@@ -707,6 +707,10 @@ func archiveSessionAfterMergeIfEnabled(
 	if archiver == nil || sess == nil {
 		return
 	}
+	if sess.ResurrectedAt != nil {
+		logger.Debug().Str("session", sess.ID).Msg("archive-after-merge: skipping resurrected session")
+		return
+	}
 	repo, err := repos.Get(ctx, sess.RepoID)
 	if err != nil {
 		logger.Warn().Err(err).Str("session", sess.ID).Msg("archive-after-merge: repo lookup failed")

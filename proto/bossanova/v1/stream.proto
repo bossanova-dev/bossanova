@@ -6,6 +6,7 @@ option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
 
 import "bossanova/v1/daemon.proto";
 import "bossanova/v1/models.proto";
+import "bossanova/v1/seal.proto";
 import "google/protobuf/timestamp.proto";
 
 // This file defines the messages for the DaemonStream bidirectional RPC.
@@ -268,6 +269,12 @@ message OrchestratorCommand {
     UpdateSessionLabelCommand update_session_label = 96;
     DeleteSessionLabelCommand delete_session_label = 97;
     SetSessionLabelsCommand set_session_labels = 98;
+    // bosso → daemon: list a session's trashed chats. Replies
+    // CommandResult{list_trashed_chats}.
+    ListTrashedChatsCommand list_trashed_chats = 99;
+    // bosso → daemon: take a chat out of its session's trash. Replies
+    // CommandResult{restore_chat}.
+    RestoreChatCommand restore_chat = 100;
   }
 }
 
@@ -418,26 +425,32 @@ message ChatDelta {
     KIND_UPDATED = 2;
     KIND_DELETED = 3;
   }
-  Kind kind = 1;
+  Kind kind = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // On CREATE/UPDATE: full metadata. On DELETE: id only.
-  AgentChatMetadata chat = 2;
+  AgentChatMetadata chat = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ChatStatusDelta reports the live status of a Claude Code chat process.
 // Named *Delta to avoid collision with the ChatStatus enum in models.proto.
 // Coalesced by the daemon in a ~100ms window (decision #11).
 message ChatStatusDelta {
-  string session_id = 1;
-  ChatStatus status = 2;
-  google.protobuf.Timestamp last_output_at = 3;
+  string session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  ChatStatus status = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp last_output_at = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Per-chat key. Empty for legacy daemons; new daemons MUST set this.
-  string agent_session_id = 4;
+  string agent_session_id = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Short human-readable reason the chat is waiting, e.g.
   // "awaiting checks_passed_ready on owner/repo#123": the callback the chat
   // has armed. Set on CHAT_STATUS_WAITING and, from API version 2026-09-18, on
   // a CHAT_STATUS_WORKING chat whose armed callback no longer hides its work
   // (older pins receive WAITING). Empty otherwise.
-  string waiting_reason = 5;
+  string waiting_reason = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- Slim metadata types ---
@@ -446,20 +459,23 @@ message ChatStatusDelta {
 // NO full transcripts — last_message_preview is a short summary only.
 // Full transcripts are fetched on demand via AttachSessionCommand.
 message AgentChatMetadata {
-  string id = 1;
-  string session_id = 2;
-  string agent_session_id = 3;
-  string title = 4;
-  string daemon_id = 5;
-  google.protobuf.Timestamp created_at = 6;
-  google.protobuf.Timestamp updated_at = 7;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string title = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string daemon_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // First ~200 characters of the last message. NOT the full message.
-  string last_message_preview = 8;
+  string last_message_preview = 8 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Agent plugin name (e.g. "claude", "opencode"). Empty in legacy data.
-  string agent_name = 9;
+  string agent_name = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Purpose the chat was created for, mirroring AgentChat.role.
   // UNSPECIFIED for older daemons and legacy chats.
-  ChatRole role = 10;
+  ChatRole role = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- Command responses ---
@@ -653,6 +669,10 @@ message CommandResult {
     CreateSessionLabelResponse create_session_label = 63;
     // Reply to update_session_label.
     UpdateSessionLabelResponse update_session_label = 64;
+    // Reply to list_trashed_chats (reuses daemon.proto type).
+    ListTrashedChatsResponse list_trashed_chats = 65;
+    // Reply to restore_chat: the restored chat (reuses daemon.proto type).
+    RestoreChatResponse restore_chat = 66;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1030,8 +1050,8 @@ message RecordChatCommand {
   string effort = 7;
 }
 
-// DeleteChatCommand asks the daemon to delete a chat.
-// Replies with CommandResult{ok:true} and no payload.
+// DeleteChatCommand asks the daemon to delete a chat, which moves it to its
+// session's trash. Replies with CommandResult{ok:true} and no payload.
 message DeleteChatCommand {
   string agent_session_id = 1;
   // session_id scopes the delete to a session the caller owns. The daemon
@@ -1230,6 +1250,18 @@ message GetChatTranscriptCommand {
 // CommandResult carrying a ListChatsResponse (list_chats = 27). session_id
 // scopes the read for authz, mirroring GetChatTranscriptCommand.
 message ListChatsCommand { string session_id = 1; }
+
+// ListTrashedChatsCommand asks the daemon for a session's trashed chats.
+// Replies with CommandResult carrying a ListTrashedChatsResponse
+// (list_trashed_chats = 65). session_id scopes the read, like ListChatsCommand.
+message ListTrashedChatsCommand { string session_id = 1; }
+
+// RestoreChatCommand asks the daemon to take a chat out of session_id's trash.
+// Replies with CommandResult carrying a RestoreChatResponse (restore_chat = 66).
+message RestoreChatCommand {
+  string session_id = 1;
+  string agent_session_id = 2;
+}
 
 // GetChatStatusesCommand asks the daemon for the per-chat status of one
 // session. Replies with CommandResult carrying a GetChatStatusesResponse
@@ -1496,23 +1528,26 @@ message WebhookEvent {
 message BroadcastEgress {
   // The ORIGIN daemon's broadcast id. Every daemon that delivers this broadcast
   // persists it under this id (see BroadcastCommand.broadcast_id).
-  string broadcast_id = 1;
+  string broadcast_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Audience as issued by the origin. Each receiving daemon re-resolves it
   // against its own local chats; a selector is not a pre-resolved target list.
-  BroadcastSelector selector = 2;
+  BroadcastSelector selector = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The persisted `.config/daemon-id` of the daemon that ORIGINATED the
   // broadcast. Carried so the ingress side can drop its own echo — see the loop
   // guard on BroadcastCommand.origin_daemon_id.
-  string origin_daemon_id = 3;
+  string origin_daemon_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Chat the broadcast was issued from (AgentChat.agent_session_id), on the
   // origin daemon. Empty = operator-issued with no originating chat.
-  string origin_chat_id = 4;
+  string origin_chat_id = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Broadcast body. SECRET — see the rule on Broadcast.message in daemon.proto:
   // never echoed on a read surface, never logged.
-  string message = 5;
+  string message = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Absolute expiry inherited from the origin's broadcast row, so a slow route
   // cannot extend a broadcast's lifetime past what the sender asked for.
-  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp expires_at = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // BroadcastCommand travels bosso → daemon: "you are a target for this
@@ -1526,28 +1561,31 @@ message BroadcastCommand {
   // be recognisable: persisting under the origin's id makes a repeat a no-op,
   // whereas a locally minted id would make every redelivery look like a brand
   // new broadcast and fan out duplicate deliveries.
-  string broadcast_id = 1;
+  string broadcast_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Audience as issued by the origin, re-resolved against the receiving
   // daemon's LOCAL chats only, under the same fan-out cap and start-error
   // filter the daemon applies to its own sends.
-  BroadcastSelector selector = 2;
+  BroadcastSelector selector = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The ORIGIN daemon's persisted `.config/daemon-id`. LOOP GUARD: a daemon
   // MUST drop, before doing anything else, any command whose origin_daemon_id
   // equals its own daemon id. Without that check a daemon whose selector names
   // itself would deliver its own broadcast twice — once locally at send time,
   // once again on the round trip through bosso.
-  string origin_daemon_id = 3;
+  string origin_daemon_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Chat the broadcast was issued from, on the ORIGIN daemon. It is not a local
   // chat id here, so it is recorded as provenance only and is not resolvable
   // against the receiver's chats.
-  string origin_chat_id = 4;
+  string origin_chat_id = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Broadcast body delivered to each resolved local target. SECRET — see the
   // rule on Broadcast.message in daemon.proto: never echoed on a read surface,
   // never logged.
-  string message = 5;
+  string message = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Absolute expiry inherited from the origin, so the receiver stops retrying
   // at the same instant the origin does rather than restarting the clock.
-  google.protobuf.Timestamp expires_at = 6;
+  google.protobuf.Timestamp expires_at = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- TerminalStream messages (web-tmux-attach feature) ---

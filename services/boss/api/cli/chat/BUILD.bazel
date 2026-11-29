@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "chat.go",
         "chat_delete.go",
+        "chat_trash.go",
     ],
     importpath = "github.com/recurser/boss/api/cli/chat",
     visibility = ["//visibility:public"],
@@ -28,6 +29,7 @@ go_test(
         "chat_new_command_test.go",
         "chat_role_test.go",
         "chat_test.go",
+        "chat_trash_test.go",
         "chat_wait_command_test.go",
     ],
     embed = [":chat"],

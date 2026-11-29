@@ -89,6 +89,11 @@ func TestClassify(t *testing.T) {
 			want: Turn{Kind: Event, Event: Notice{Source: SourceAgent, Text: "Agent \"boss-review pass 1\" completed"}},
 		},
 		{
+			name: "a task notice whose summary the harness escaped",
+			raw:  "<task-notification>\n<status>completed</status>\n<summary>Background command \"make test 2&gt;&amp;1 | tail -5\" completed (exit code 0)</summary>\n</task-notification>",
+			want: Turn{Kind: Event, Event: Notice{Source: SourceAgent, Text: "Background command \"make test 2>&1 | tail -5\" completed (exit code 0)"}},
+		},
+		{
 			name: "an interruption",
 			raw:  "[Request interrupted by user for tool use]",
 			want: Turn{Kind: Event, Event: Notice{Source: SourceAgent, Text: "Interrupted"}},

@@ -58,6 +58,10 @@ type LoginChecker interface {
 	CheckLogin(ctx context.Context, req *bossanovav1.CheckLoginRequest) (*bossanovav1.CheckLoginResponse, error)
 }
 
+type RunUsageTallier interface {
+	TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error)
+}
+
 func NewAgentRunnerGRPCPlugin(hostService sharedplugin.HostServiceRegistrar) *sharedplugin.AgentRunnerPlugin {
 	return &sharedplugin.AgentRunnerPlugin{HostService: hostService}
 }
@@ -306,6 +310,10 @@ func (c *agentRunnerGRPCClient) PlanQuestionAnswer(ctx context.Context, req *bos
 
 func (c *agentRunnerGRPCClient) CheckLogin(ctx context.Context, req *bossanovav1.CheckLoginRequest) (*bossanovav1.CheckLoginResponse, error) {
 	return invokePluginUnaryWithTimeout(ctx, sharedplugin.AgentLoginProbeTimeout+5*time.Second, c.client.CheckLogin, req)
+}
+
+func (c *agentRunnerGRPCClient) TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {
+	return invokePluginUnary(ctx, c.client.TallyAgentRunUsage, req)
 }
 
 // NewAgentRunnerClient adapts a generated client to the daemon consumer interface.

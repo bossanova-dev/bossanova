@@ -238,14 +238,22 @@ func alreadyTold(told map[string]string, sess *pb.Session) bool {
 // you attention each session's row showed. A row that leaves Needs you keeps
 // it, so the same attention coming back is not announced again.
 func rememberToldAttention(told map[string]string, incoming []*pb.Session) map[string]string {
+	return rememberToldAttentionExcluding(told, incoming, nil)
+}
+
+func rememberToldAttentionExcluding(told map[string]string, incoming []*pb.Session, exclude map[string]*pb.Session) map[string]string {
 	next := maps.Clone(told)
 	if next == nil {
 		next = make(map[string]string, len(incoming))
 	}
 	for _, sess := range incoming {
-		if sessionNeedsAttention(sess) {
-			next[sess.GetId()] = attentionIdentity(sess)
+		if !sessionNeedsAttention(sess) {
+			continue
 		}
+		if _, pending := exclude[sess.GetId()]; pending {
+			continue
+		}
+		next[sess.GetId()] = attentionIdentity(sess)
 	}
 	return next
 }
@@ -800,26 +808,49 @@ func (h Model) ApplySessionList(msg SessionListMsg) (tea.Model, tea.Cmd) {
 // the background. Called before h.sessions is replaced, so it compares the
 // previous poll against the incoming one. The first poll only records what is
 // already waiting: the board shows it, and announcing it again on every boss
-// launch is noise.
+// launch is noise. Sign-off (REVIEW) parks are batched for signOffBatchWindow
+// and flushed alongside any urgent notification that arrives sooner.
 func (h *Model) notifyNewNeedsYou(incoming []*pb.Session) tea.Cmd {
-	var notifyCmd tea.Cmd
 	shownParks := h.ShownParks
 	h.ShownParks = RememberShownParks(shownParks, incoming)
 	told := h.ToldAttention
-	h.ToldAttention = rememberToldAttention(told, incoming)
-	if told != nil && config.NotificationsEnabled(h.Settings) {
-		if newlyNeedsYou := newlyNeedsYouSessions(h.Sessions, incoming, shownParks, told); len(newlyNeedsYou) > 0 {
-			notifyCmd = notifyForSessions(newlyNeedsYou)
-			// Remember the most recent Needs you session only when boss is in the
-			// background, so a subsequent focus (e.g. the user clicking the OS
-			// notification) can jump straight into it. If boss is focused the
-			// user is already here — don't hijack their view.
-			if !h.Focused {
-				h.PendingAttentionSessionID = newlyNeedsYou[len(newlyNeedsYou)-1].GetId()
-			}
+	if !config.NotificationsEnabled(h.Settings) {
+		h.ToldAttention = rememberToldAttention(told, incoming)
+		h.clearPendingSignOffs()
+		return nil
+	}
+	if told == nil {
+		h.ToldAttention = rememberToldAttention(told, incoming)
+		return nil
+	}
+	h.prunePendingSignOffs(incoming)
+	newlyNeedsYou := newlyNeedsYouSessions(h.Sessions, incoming, shownParks, told)
+	var signOffs, immediate []*pb.Session
+	for _, sess := range newlyNeedsYou {
+		if isSignOffSession(sess) {
+			signOffs = append(signOffs, sess)
+		} else {
+			immediate = append(immediate, sess)
 		}
 	}
-	return notifyCmd
+	h.enqueueSignOffs(signOffs)
+	if len(immediate) > 0 {
+		flushed := h.consumePendingSignOffs()
+		h.ToldAttention = rememberToldAttention(told, incoming)
+		// Remember the most recent Needs you session only when boss is in the
+		// background, so a subsequent focus (e.g. the user clicking the OS
+		// notification) can jump straight into it. If boss is focused the
+		// user is already here — don't hijack their view.
+		if !h.Focused {
+			h.PendingAttentionSessionID = immediate[len(immediate)-1].GetId()
+		}
+		return notifyImmediateAndSignOffs(immediate, flushed)
+	}
+	h.ToldAttention = rememberToldAttentionExcluding(told, incoming, h.PendingSignOffs)
+	if len(signOffs) > 0 && !h.signOffBatchArmed {
+		return h.armSignOffBatchTick()
+	}
+	return nil
 }
 
 // restoreTableCursor places the cursor after a poll rebuilt the rows: an

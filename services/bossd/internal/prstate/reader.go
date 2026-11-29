@@ -19,6 +19,7 @@ type Provider interface {
 	GetCheckSet(ctx context.Context, repoPath string, prID int) (vcs.CheckSet, error)
 	VerifyPassedAtHead(ctx context.Context, repoPath, headSHA string) (bool, error)
 	ListWorkflowRuns(ctx context.Context, repoPath, headSHA string) ([]vcs.WorkflowRun, error)
+	ListDispatchedChecks(ctx context.Context, repoPath, headSHA string) ([]vcs.CheckResult, error)
 	GetReviewComments(ctx context.Context, repoPath string, prID int) ([]vcs.ReviewComment, error)
 }
 
@@ -125,7 +126,8 @@ func (r *Reader) Read(ctx context.Context, repo string, pr int, opts Options) (S
 	if status == nil {
 		return Snapshot{}, fmt.Errorf("get PR status %s#%d: %w", repo, pr, ErrNoStatus)
 	}
-	set, err := vcs.ReadCheckSet(ctx, checkSetProvider{r.provider}, repo, pr, status.HeadSHA)
+	required := r.requiredFor(ctx, repo, status.BaseBranch)
+	set, err := vcs.ReadCheckSetRequiring(ctx, checkSetProvider{r.provider}, repo, pr, status.HeadSHA, required)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("get check set %s#%d: %w", repo, pr, err)
 	}
@@ -142,20 +144,18 @@ func (r *Reader) Read(ctx context.Context, repo string, pr int, opts Options) (S
 		WorkflowRuns:    set.WorkflowRuns,
 		RunsRead:        set.RunsRead,
 	}
-	checks := set.Checks
-	if set.RunsErr != nil {
-		if !vcs.IsRateLimited(set.RunsErr) {
-			return Snapshot{}, fmt.Errorf("list workflow runs %s@%s: %w", repo, status.HeadSHA, set.RunsErr)
-		}
-		snap.Degraded = true
-		checks = pendingCancelledChecks(set.Checks)
-	} else if status.HeadSHA == "" && vcs.HasCancelledWorkflowCheck(set.Checks) {
-		checks = pendingCancelledChecks(set.Checks)
+	checks, err := checksForVerdict(repo, status.HeadSHA, set, &snap)
+	if err != nil {
+		return Snapshot{}, err
 	}
 	// apiversion-skip: boss pr state/wait and the skills toolbox ship with bossd
-	// but may skew. Restoring a false cancellation failure has no useful transform.
+	// but may skew. Restoring a false cancellation failure or a missing dispatched
+	// draft check verdict has no useful transform.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	snap.Verdict = vcs.EvaluateChecksRequiring(status.HeadSHA, checks, nil, r.requiredFor(ctx, repo, status.BaseBranch))
+	snap.Verdict = vcs.EvaluateChecksRequiring(status.HeadSHA, checks, nil, required)
+	if set.DispatchedErr != nil && (snap.Verdict.IsGreen() || snap.Verdict.Reason == vcs.CheckVerdictReasonNotRequested) {
+		snap.Verdict = vcs.EvaluateChecksRequiring(status.HeadSHA, checks, set.DispatchedErr, required)
+	}
 	if status.HeadSHA != "" && vcs.VerifyPassed(set.Checks) {
 		confirmed, confirmErr := r.provider.VerifyPassedAtHead(ctx, repo, status.HeadSHA)
 		snap.VerifyPassed = confirmErr == nil && confirmed
@@ -186,13 +186,31 @@ func (r *Reader) Read(ctx context.Context, repo string, pr int, opts Options) (S
 	return snap, nil
 }
 
-// checkSetProvider adapts Provider (which implements vcs.CheckSetReader and
-// vcs.WorkflowRunLister) to vcs.CheckResultsReader for vcs.ReadCheckSet.
+// checkSetProvider adapts Provider (which implements vcs.CheckSetReader,
+// vcs.WorkflowRunLister, and vcs.DispatchedCheckLister) to
+// vcs.CheckResultsReader for vcs.ReadCheckSetRequiring.
 type checkSetProvider struct{ Provider }
 
 func (p checkSetProvider) GetCheckResults(ctx context.Context, repoPath string, prID int) ([]vcs.CheckResult, error) {
 	set, err := p.GetCheckSet(ctx, repoPath, prID)
 	return set.Checks, err
+}
+
+func checksForVerdict(repo, headSHA string, set vcs.CheckSet, snap *Snapshot) ([]vcs.CheckResult, error) {
+	checks := set.Checks
+	if set.RunsErr != nil {
+		if !vcs.IsRateLimited(set.RunsErr) {
+			return nil, fmt.Errorf("list workflow runs %s@%s: %w", repo, headSHA, set.RunsErr)
+		}
+		snap.Degraded = true
+		checks = pendingCancelledChecks(set.Checks)
+	} else if headSHA == "" && vcs.HasCancelledWorkflowCheck(set.Checks) {
+		checks = pendingCancelledChecks(set.Checks)
+	}
+	if set.DispatchedErr != nil && vcs.IsRateLimited(set.DispatchedErr) {
+		snap.Degraded = true
+	}
+	return checks, nil
 }
 
 // pendingCancelledChecks keeps a cancellation pending until its replacement

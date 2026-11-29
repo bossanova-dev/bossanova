@@ -63,6 +63,7 @@ var methodRoutes = map[string]route{
 	"GetPRStatus":               routeRead,
 	"GetCheckResults":           routeRead,
 	"GetCheckSet":               routeRead,
+	"ListDispatchedChecks":      routeRead,
 	"VerifyPassedAtHead":        routeRead,
 	"GetReviewComments":         routeRead,
 	"GetReviewObservation":      routeRead,

@@ -300,10 +300,10 @@ type UpdateCronJobArgs struct {
 // pb.AddAgentAccountRequest. The credential is inbound only — no response ever
 // returns it.
 type AddAgentAccountArgs struct {
-	Provider   string `json:"provider" jsonschema:"account provider (claude|codex)"`
+	Provider   string `json:"provider" jsonschema:"account provider (antigravity|claude|codex)"`
 	Label      string `json:"label" jsonschema:"human label, unique per provider"`
 	Priority   int32  `json:"priority,omitempty" jsonschema:"sort order; lower = preferred"`
-	Credential string `json:"credential,omitempty" jsonschema:"credential blob (Claude setup-token string or Codex auth.json contents); stored in the keyring, never returned"`
+	Credential string `json:"credential,omitempty" jsonschema:"credential blob (Claude setup-token string, Codex auth.json contents, or Antigravity antigravity-oauth-token JSON); stored in the keyring, never returned"`
 }
 
 // RefreshAgentAccountArgs is the typed argument struct for refresh_account. It maps

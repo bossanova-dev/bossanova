@@ -66,13 +66,23 @@ func (m *Model) syncTimeline() tea.Cmd {
 		}
 		question := ""
 		if key.kind == pb.AttentionKind_ATTENTION_KIND_QUESTION && target != "" {
-			resp, err := c.GetChatTranscript(ctx, &pb.GetChatTranscriptRequest{SessionId: id, AgentSessionId: target, MaxMessages: 1})
+			resp, err := c.GetChatTranscript(ctx, &pb.GetChatTranscriptRequest{SessionId: id, AgentSessionId: target, MaxMessages: 1, ShouldIncludeActivity: true})
 			if err == nil {
-				question = resp.GetFinalAssistantText()
+				question = pendingQuestion(resp)
 			}
 		}
 		return sessionTimelineMsg{key: key, steps: steps, question: question}
 	}
+}
+
+func pendingQuestion(resp *pb.GetChatTranscriptResponse) string {
+	if msgs := resp.GetMessages(); len(msgs) > 0 {
+		last := msgs[len(msgs)-1]
+		if last.GetKind() == "question" && strings.TrimSpace(last.GetQuestion().GetText()) != "" {
+			return last.GetQuestion().GetText()
+		}
+	}
+	return resp.GetFinalAssistantText()
 }
 
 // timelineLabelInputs fingerprints what the daemon labels chat steps from:

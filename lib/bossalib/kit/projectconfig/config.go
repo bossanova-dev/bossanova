@@ -115,6 +115,8 @@ type Config struct {
 	// Scheduled jobs. Absent: not managed; []: managed and empty.
 	Crons []Cron `json:"crons,omitzero"`
 	Cloud *Cloud `json:"cloud,omitempty"`
+	// Repository-level setup-check decisions shared with the team.
+	Setup *Setup `json:"setup,omitempty"`
 }
 
 // Repo is the shared repository row. Every absent setting means "leave the

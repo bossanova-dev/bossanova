@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/kit/ghlabel"
 	"github.com/spf13/cobra"
 )
 
@@ -107,38 +108,10 @@ func (a *ghGitHubAdmin) Check(ctx context.Context, dir, repository string) (gith
 	return githubRepository{Repository: repository, Host: host}, nil
 }
 func (a *ghGitHubAdmin) ListLabels(ctx context.Context, repository string) ([]string, error) {
-	data, err := a.run(ctx, "", "label", "list", "--repo", repository, "--limit", "1000", "--json", "name")
-	if err != nil {
-		return nil, fmt.Errorf("list GitHub labels failed; check gh repository access")
-	}
-	var labels []struct {
-		Name string `json:"name"`
-	}
-	if err := json.Unmarshal(data, &labels); err != nil {
-		return nil, fmt.Errorf("unreadable GitHub labels")
-	}
-	if len(labels) >= 1000 {
-		return nil, fmt.Errorf("GitHub label listing truncated at 1000; nothing written")
-	}
-	names := make([]string, 0, len(labels))
-	for _, label := range labels {
-		names = append(names, label.Name)
-	}
-	return names, nil
+	return (ghlabel.Client{}).List(ctx, repository)
 }
 func (a *ghGitHubAdmin) CreateLabel(ctx context.Context, repository, label string) error {
-	if _, err := a.run(ctx, "", "label", "create", label, "--repo", repository); err == nil {
-		return nil
-	}
-	labels, err := a.ListLabels(ctx, repository)
-	if err == nil {
-		for _, name := range labels {
-			if strings.EqualFold(name, label) {
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("create GitHub label %q failed; check gh repository write access", label)
+	return (ghlabel.Client{}).Create(ctx, repository, label)
 }
 func (a *ghGitHubAdmin) Viewer(ctx context.Context, host string) (string, error) {
 	data, err := a.run(ctx, "", "api", "--hostname", host, "user", "--jq", ".login")
@@ -247,11 +220,10 @@ func runGitHubMapping(ctx context.Context, admin githubAdmin, repoDir string, ex
 		return result, err
 	}
 	if createLabels {
-		for _, name := range result.MissingLabels {
-			if err := admin.CreateLabel(ctx, repo.Repository, name); err != nil {
-				return result, err
-			}
-			result.CreatedLabels = append(result.CreatedLabels, name)
+		created, err := ghlabel.CreateMissing(ctx, admin, repo.Repository, result.MissingLabels)
+		result.CreatedLabels = append(result.CreatedLabels, created...)
+		if err != nil {
+			return result, err
 		}
 		result.MissingLabels = nil
 	}
@@ -265,8 +237,8 @@ func writeGitHubMapping(out io.Writer, m githubMappingResult, steps *initApplied
 	if steps != nil {
 		steps.LabelsCreated = append(steps.LabelsCreated, m.CreatedLabels...)
 	}
-	if len(m.MissingLabels) > 0 {
-		_, _ = fmt.Fprintf(out, "GitHub labels missing: %s; run boss init --merge --create-labels\n", strings.Join(m.MissingLabels, ", "))
+	if remedy := ghlabel.MissingRemedy(m.MissingLabels); remedy != "" {
+		_, _ = fmt.Fprintln(out, remedy)
 	}
 }
 

@@ -199,6 +199,7 @@ func (w *daemonWiring) wireStores() error {
 	w.viewerApprovalStore = db.NewViewerDeviceApprovalStore(database)
 	w.viewerApprovals = server.NewViewerApprovals(w.viewerApprovalStore, nil, nil, nil)
 	w.checkSnapshots = db.NewCheckSnapshotStore(database)
+	w.proofPageLinks = db.NewProofPageLinkStore(database)
 	w.pendingTrackerMerges = db.NewPendingTrackerMergeStore(database)
 	w.proxyTokens = db.NewProxyTokenStore(database)
 	w.triggerLaunches = db.NewTriggerLaunchStore(database)

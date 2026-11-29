@@ -64,6 +64,11 @@ func canonical(cfg *Config) (*Config, error) {
 		}
 		c.Cloud = &cloud
 	}
+	if cfg.Setup != nil {
+		setup := *cfg.Setup
+		setup.Declined = sortedBy(cfg.Setup.Declined, func(d SetupDecision) string { return d.ID })
+		c.Setup = &setup
+	}
 	return &c, nil
 }
 

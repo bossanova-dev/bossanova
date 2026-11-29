@@ -344,9 +344,19 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// create_session gained `policy_ref` and paid for it out of its
 	// branch_name doc (DEDUP again) and verify_only's attach sentence, which
 	// the attach Note already states.
+	// RAISED 2026-11-27 (BOS-2724): 86 tools / 69,879 bytes (+1 tool, +699 bytes
+	// resident per-turn prompt prefix cost), adding the mutating
+	// decline_setup_check tool (covering both decline and undo:true clear in one
+	// schema) so agents record or clear remembered setup-check decisions through
+	// the same daemon RPC as `boss init decline`.
+	// RAISED 2026-11-27 (BOS-2790): 89 tools / 71,186 bytes (+3 tools, +1,307
+	// bytes), same method. The epic's decision 10 names get_proof_hosting,
+	// set_proof_hosting and open_proof_page as the agent surface for
+	// `boss proof hosting` and `boss proof open`; each carries one short
+	// sentence and the fewest arguments its RPC takes.
 	const (
-		maxToolCount   = 85
-		maxSchemaBytes = 69180
+		maxToolCount   = 91
+		maxSchemaBytes = 72105
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

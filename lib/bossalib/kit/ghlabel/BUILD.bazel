@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "ghlabel",
+    srcs = ["ghlabel.go"],
+    importpath = "github.com/recurser/bossalib/kit/ghlabel",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "ghlabel_test",
+    srcs = ["ghlabel_test.go"],
+    embed = [":ghlabel"],
+)

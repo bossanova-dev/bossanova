@@ -10,6 +10,7 @@ go_library(
         "pr.go",
         "pr_accept.go",
         "pr_followup.go",
+        "pr_signoffs.go",
         "pr_state.go",
         "pr_state_json.go",
         "pr_wait.go",
@@ -29,6 +30,7 @@ go_library(
     importpath = "github.com/recurser/boss/api/cli/session",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/attention",
         "//lib/bossalib/contract/daemon/trackerref",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -67,6 +69,7 @@ go_test(
         "new_test.go",
         "pr_accept_test.go",
         "pr_followup_test.go",
+        "pr_signoffs_test.go",
         "pr_state_golden_test.go",
         "pr_state_test.go",
         "pr_test.go",

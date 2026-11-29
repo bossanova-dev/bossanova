@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -67,5 +68,34 @@ func TestViewerRequestsRejectUnavailableAndPropagateErrors(t *testing.T) {
 	_, err := NewViewerRequestReader(srv.Client(), srv.URL, func() string { return "token" })(ctx)
 	if connect.CodeOf(err) != connect.CodeCanceled {
 		t.Fatalf("canceled request: %v", err)
+	}
+}
+
+func TestViewerRequestsSigningPublicKey(t *testing.T) {
+	pub := bytes.Repeat([]byte{1}, 32)
+	signing := bytes.Repeat([]byte{2}, 32)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := fmt.Fprintf(w, `{"viewerDevices":[{"id":"with-signing","publicKey":%q,"signingPublicKey":%q,"label":"signed"},{"id":"without-signing","publicKey":%q,"label":"legacy"}]}`,
+			base64.StdEncoding.EncodeToString(pub),
+			base64.StdEncoding.EncodeToString(signing),
+			base64.StdEncoding.EncodeToString(pub),
+		); err != nil {
+			t.Errorf("write registry response: %v", err)
+		}
+	}))
+	defer srv.Close()
+	rows, err := NewViewerRequestReader(srv.Client(), srv.URL, func() string { return "token" })(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 rows, got %d", len(rows))
+	}
+	if rows[0].ID != "with-signing" || !bytes.Equal(rows[0].SigningPublicKey, signing) {
+		t.Fatalf("with-signing row: %#v", rows[0])
+	}
+	if rows[1].ID != "without-signing" || rows[1].SigningPublicKey != nil {
+		t.Fatalf("without-signing row: %#v", rows[1])
 	}
 }

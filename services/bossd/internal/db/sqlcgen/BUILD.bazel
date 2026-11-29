@@ -18,6 +18,7 @@ go_library(
         "note_sync.sql.go",
         "notes.sql.go",
         "pending_tracker_merges.sql.go",
+        "proof_page_links.sql.go",
         "proxy_tokens.sql.go",
         "repos.sql.go",
         "resume_attempts.sql.go",

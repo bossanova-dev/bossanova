@@ -22,10 +22,14 @@ type CallerAuthority interface {
 // In-process upstream commands bypass this socket gate: bosso authorizes those
 // commands before dispatching them through CommandHandlerAdapter.
 var callerCapabilities = map[string]domain.CallerCapability{
-	bossanovav1connect.DaemonServiceAcceptSessionPRBlockerProcedure: domain.CapabilityVerifyAccept,
-	bossanovav1connect.DaemonServiceFollowUpSessionPRNotesProcedure: domain.CapabilityVerifyFollowUp,
-	bossanovav1connect.DaemonServiceApproveSessionPRProcedure:       domain.CapabilityVerifyApprove,
-	bossanovav1connect.DaemonServiceOperatorMergeSessionProcedure:   domain.CapabilityOperatorMerge,
+	bossanovav1connect.DaemonServiceAcceptSessionPRBlockerProcedure:       domain.CapabilityVerifyAccept,
+	bossanovav1connect.DaemonServiceFollowUpSessionPRNotesProcedure:       domain.CapabilityVerifyFollowUp,
+	bossanovav1connect.DaemonServiceApproveSessionPRProcedure:             domain.CapabilityVerifyApprove,
+	bossanovav1connect.DaemonServiceOperatorMergeSessionProcedure:         domain.CapabilityOperatorMerge,
+	bossanovav1connect.DaemonServiceApproveViewerDeviceProcedure:          domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceRevokeViewerDeviceProcedure:           domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceApproveAgentCredentialDeviceProcedure: domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceRevokeAgentCredentialDeviceProcedure:  domain.CapabilityDeviceTrust,
 }
 
 // NewCallerInterceptor enforces caller capabilities on the local socket.
@@ -110,6 +114,46 @@ func (i *callerInterceptor) check(ctx context.Context, procedure string, header 
 	return ctx, refusal(p, capability)
 }
 
+type refusalCopy struct {
+	action string
+	owner  string
+	remedy string
+}
+
+var refusalByCapability = map[domain.CallerCapability]refusalCopy{
+	domain.CapabilityVerifyApprove: {
+		action: "acting on a PR's verify outcome",
+		owner:  "the operator's or an agent chat's call",
+		remedy: "Run it from your own terminal or an agent chat, or press [m] on the session in the TUI",
+	},
+	domain.CapabilityOperatorMerge: {
+		action: "acting on a PR's verify outcome",
+		owner:  "the operator's or an agent chat's call",
+		remedy: "Run it from your own terminal or an agent chat, or press [m] on the session in the TUI",
+	},
+	domain.CapabilityVerifyAccept: {
+		action: "acting on a PR's verify outcome",
+		owner:  "the operator's call",
+		remedy: "Run it from your own terminal or press [m] on the session in the TUI",
+	},
+	domain.CapabilityVerifyFollowUp: {
+		action: "acting on a PR's verify outcome",
+		owner:  "the operator's call",
+		remedy: "Run it from your own terminal",
+	},
+	domain.CapabilityDeviceTrust: {
+		action: "approving or revoking a trusted device",
+		owner:  "the operator's call",
+		remedy: "Run it from your own terminal",
+	},
+}
+
+var defaultRefusalCopy = refusalCopy{
+	action: "acting on this request",
+	owner:  "the operator's call",
+	remedy: "Run it from your own terminal",
+}
+
 func refusal(p domain.CallerPrincipal, capability domain.CallerCapability) error {
 	who := "bossd could not attribute this call"
 	switch p.Kind {
@@ -130,17 +174,11 @@ func refusal(p domain.CallerPrincipal, capability domain.CallerCapability) error
 			who += " from " + p.ForwardedFrom
 		}
 	}
-	owner := "the operator's call"
-	remedy := "Run it from your own terminal"
-	switch capability {
-	case domain.CapabilityVerifyApprove, domain.CapabilityOperatorMerge:
-		owner = "the operator's or an agent chat's call"
-		remedy = "Run it from your own terminal or an agent chat, or press [m] on the session in the TUI"
-	case domain.CapabilityVerifyAccept:
-		remedy += " or press [m] on the session in the TUI"
-	case domain.CapabilityVerifyFollowUp:
+	msg, ok := refusalByCapability[capability]
+	if !ok {
+		msg = defaultRefusalCopy
 	}
-	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("acting on a PR's verify outcome is %s; %s. %s", owner, who, remedy))
+	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("%s is %s; %s. %s", msg.action, msg.owner, who, msg.remedy))
 }
 
 func (i *callerInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {

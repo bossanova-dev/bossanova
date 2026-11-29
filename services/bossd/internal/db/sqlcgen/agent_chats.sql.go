@@ -13,7 +13,7 @@ import (
 
 const createAgentChat = `-- name: CreateAgentChat :one
 INSERT INTO agent_chats (id, session_id, agent_session_id, provider_session_id, agent_name, title, start_error, account_id, model, effort, role, created_at)
-VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?) RETURNING id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, rowid
+VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?) RETURNING id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid
 `
 
 type CreateAgentChatParams struct {
@@ -62,13 +62,14 @@ func (q *Queries) CreateAgentChat(ctx context.Context, arg CreateAgentChatParams
 		&i.ReclaimedAt,
 		&i.ReclaimReason,
 		&i.Effort,
+		&i.TrashedAt,
 		&i.Rowid,
 	)
 	return i, err
 }
 
 const deleteAgentChatByAgentSessionID = `-- name: DeleteAgentChatByAgentSessionID :exec
-DELETE FROM agent_chats WHERE agent_session_id = ?
+DELETE FROM agent_chats WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 func (q *Queries) DeleteAgentChatByAgentSessionID(ctx context.Context, agentSessionID string) error {
@@ -86,7 +87,7 @@ func (q *Queries) DeleteAgentChatProxyTokensByAgentSessionID(ctx context.Context
 }
 
 const getAgentChatByAgentSessionID = `-- name: GetAgentChatByAgentSessionID :one
-SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, rowid FROM agent_chats WHERE agent_session_id = ?
+SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid FROM agent_chats WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 func (q *Queries) GetAgentChatByAgentSessionID(ctx context.Context, agentSessionID string) (AgentChat, error) {
@@ -109,6 +110,7 @@ func (q *Queries) GetAgentChatByAgentSessionID(ctx context.Context, agentSession
 		&i.ReclaimedAt,
 		&i.ReclaimReason,
 		&i.Effort,
+		&i.TrashedAt,
 		&i.Rowid,
 	)
 	return i, err
@@ -131,7 +133,7 @@ func (q *Queries) GetAgentChatReclaimedPR(ctx context.Context, agentSessionID st
 }
 
 const listAgentChatsBySession = `-- name: ListAgentChatsBySession :many
-SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, rowid FROM agent_chats WHERE session_id = ? ORDER BY created_at DESC
+SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid FROM agent_chats WHERE session_id = ? AND trashed_at IS NULL ORDER BY created_at DESC
 `
 
 func (q *Queries) ListAgentChatsBySession(ctx context.Context, sessionID string) ([]AgentChat, error) {
@@ -160,6 +162,7 @@ func (q *Queries) ListAgentChatsBySession(ctx context.Context, sessionID string)
 			&i.ReclaimedAt,
 			&i.ReclaimReason,
 			&i.Effort,
+			&i.TrashedAt,
 			&i.Rowid,
 		); err != nil {
 			return nil, err
@@ -176,7 +179,7 @@ func (q *Queries) ListAgentChatsBySession(ctx context.Context, sessionID string)
 }
 
 const listAgentChatsBySessions = `-- name: ListAgentChatsBySessions :many
-SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, rowid FROM agent_chats WHERE session_id IN (/*SLICE:session_ids*/?) ORDER BY session_id, created_at DESC
+SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid FROM agent_chats WHERE session_id IN (/*SLICE:session_ids*/?) AND trashed_at IS NULL ORDER BY session_id, created_at DESC
 `
 
 func (q *Queries) ListAgentChatsBySessions(ctx context.Context, sessionIds []string) ([]AgentChat, error) {
@@ -215,6 +218,7 @@ func (q *Queries) ListAgentChatsBySessions(ctx context.Context, sessionIds []str
 			&i.ReclaimedAt,
 			&i.ReclaimReason,
 			&i.Effort,
+			&i.TrashedAt,
 			&i.Rowid,
 		); err != nil {
 			return nil, err
@@ -231,9 +235,9 @@ func (q *Queries) ListAgentChatsBySessions(ctx context.Context, sessionIds []str
 }
 
 const listAgentChatsRoutable = `-- name: ListAgentChatsRoutable :many
-SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, rowid FROM agent_chats
-WHERE (tmux_session_name IS NOT NULL AND tmux_session_name != '')
-OR ((start_error IS NULL OR start_error = '') AND reclaimed_at IS NULL)
+SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid FROM agent_chats
+WHERE trashed_at IS NULL AND ((tmux_session_name IS NOT NULL AND tmux_session_name != '')
+OR ((start_error IS NULL OR start_error = '') AND reclaimed_at IS NULL))
 ORDER BY created_at DESC
 `
 
@@ -263,6 +267,7 @@ func (q *Queries) ListAgentChatsRoutable(ctx context.Context) ([]AgentChat, erro
 			&i.ReclaimedAt,
 			&i.ReclaimReason,
 			&i.Effort,
+			&i.TrashedAt,
 			&i.Rowid,
 		); err != nil {
 			return nil, err
@@ -279,7 +284,7 @@ func (q *Queries) ListAgentChatsRoutable(ctx context.Context) ([]AgentChat, erro
 }
 
 const listAgentChatsWithTmuxSession = `-- name: ListAgentChatsWithTmuxSession :many
-SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, rowid FROM agent_chats WHERE tmux_session_name IS NOT NULL AND tmux_session_name != '' ORDER BY created_at DESC
+SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid FROM agent_chats WHERE tmux_session_name IS NOT NULL AND tmux_session_name != '' AND trashed_at IS NULL ORDER BY created_at DESC
 `
 
 func (q *Queries) ListAgentChatsWithTmuxSession(ctx context.Context) ([]AgentChat, error) {
@@ -308,6 +313,53 @@ func (q *Queries) ListAgentChatsWithTmuxSession(ctx context.Context) ([]AgentCha
 			&i.ReclaimedAt,
 			&i.ReclaimReason,
 			&i.Effort,
+			&i.TrashedAt,
+			&i.Rowid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTrashedAgentChatsBySession = `-- name: ListTrashedAgentChatsBySession :many
+SELECT id, session_id, agent_session_id, title, daemon_id, created_at, tmux_session_name, agent_name, provider_session_id, start_error, account_id, model, role, reclaimed_at, reclaim_reason, effort, trashed_at, rowid FROM agent_chats WHERE session_id = ? AND trashed_at IS NOT NULL ORDER BY trashed_at DESC
+`
+
+func (q *Queries) ListTrashedAgentChatsBySession(ctx context.Context, sessionID string) ([]AgentChat, error) {
+	rows, err := q.db.QueryContext(ctx, listTrashedAgentChatsBySession, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentChat
+	for rows.Next() {
+		var i AgentChat
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.AgentSessionID,
+			&i.Title,
+			&i.DaemonID,
+			&i.CreatedAt,
+			&i.TmuxSessionName,
+			&i.AgentName,
+			&i.ProviderSessionID,
+			&i.StartError,
+			&i.AccountID,
+			&i.Model,
+			&i.Role,
+			&i.ReclaimedAt,
+			&i.ReclaimReason,
+			&i.Effort,
+			&i.TrashedAt,
 			&i.Rowid,
 		); err != nil {
 			return nil, err
@@ -361,7 +413,7 @@ func (q *Queries) MarkAgentChatCallbacksCanceled(ctx context.Context, arg MarkAg
 }
 
 const markAgentChatReclaimed = `-- name: MarkAgentChatReclaimed :execresult
-UPDATE agent_chats SET reclaimed_at = ?, reclaim_reason = ?, start_error = NULL, tmux_session_name = NULL WHERE agent_session_id = ?
+UPDATE agent_chats SET reclaimed_at = ?, reclaim_reason = ?, start_error = NULL, tmux_session_name = NULL WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 type MarkAgentChatReclaimedParams struct {
@@ -374,8 +426,21 @@ func (q *Queries) MarkAgentChatReclaimed(ctx context.Context, arg MarkAgentChatR
 	return q.db.ExecContext(ctx, markAgentChatReclaimed, arg.ReclaimedAt, arg.ReclaimReason, arg.AgentSessionID)
 }
 
+const markAgentChatRestored = `-- name: MarkAgentChatRestored :execresult
+UPDATE agent_chats SET trashed_at = NULL WHERE agent_session_id = ? AND session_id = ? AND trashed_at IS NOT NULL
+`
+
+type MarkAgentChatRestoredParams struct {
+	AgentSessionID string
+	SessionID      string
+}
+
+func (q *Queries) MarkAgentChatRestored(ctx context.Context, arg MarkAgentChatRestoredParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, markAgentChatRestored, arg.AgentSessionID, arg.SessionID)
+}
+
 const markAgentChatStartFailed = `-- name: MarkAgentChatStartFailed :exec
-UPDATE agent_chats SET start_error = ?, tmux_session_name = NULL WHERE agent_session_id = ?
+UPDATE agent_chats SET start_error = ?, tmux_session_name = NULL WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 type MarkAgentChatStartFailedParams struct {
@@ -386,6 +451,19 @@ type MarkAgentChatStartFailedParams struct {
 func (q *Queries) MarkAgentChatStartFailed(ctx context.Context, arg MarkAgentChatStartFailedParams) error {
 	_, err := q.db.ExecContext(ctx, markAgentChatStartFailed, arg.StartError, arg.AgentSessionID)
 	return err
+}
+
+const markAgentChatTrashed = `-- name: MarkAgentChatTrashed :execresult
+UPDATE agent_chats SET trashed_at = ?, tmux_session_name = NULL WHERE agent_session_id = ? AND trashed_at IS NULL
+`
+
+type MarkAgentChatTrashedParams struct {
+	TrashedAt      *string
+	AgentSessionID string
+}
+
+func (q *Queries) MarkAgentChatTrashed(ctx context.Context, arg MarkAgentChatTrashedParams) (sql.Result, error) {
+	return q.db.ExecContext(ctx, markAgentChatTrashed, arg.TrashedAt, arg.AgentSessionID)
 }
 
 const setAgentChatTmuxSessionNameClearedIf = `-- name: SetAgentChatTmuxSessionNameClearedIf :execresult
@@ -402,7 +480,7 @@ func (q *Queries) SetAgentChatTmuxSessionNameClearedIf(ctx context.Context, arg 
 }
 
 const updateAgentChatAccountIDByAgentSessionID = `-- name: UpdateAgentChatAccountIDByAgentSessionID :exec
-UPDATE agent_chats SET account_id = ? WHERE agent_session_id = ?
+UPDATE agent_chats SET account_id = ? WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 type UpdateAgentChatAccountIDByAgentSessionIDParams struct {
@@ -416,7 +494,7 @@ func (q *Queries) UpdateAgentChatAccountIDByAgentSessionID(ctx context.Context, 
 }
 
 const updateAgentChatProviderSessionID = `-- name: UpdateAgentChatProviderSessionID :execresult
-UPDATE agent_chats SET provider_session_id = ? WHERE agent_session_id = ?
+UPDATE agent_chats SET provider_session_id = ? WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 type UpdateAgentChatProviderSessionIDParams struct {
@@ -440,7 +518,7 @@ UPDATE agent_chats SET
  start_error = CASE WHEN CAST(?10 AS BOOLEAN) THEN NULL ELSE start_error END,
  reclaimed_at = CASE WHEN CAST(?10 AS BOOLEAN) THEN NULL ELSE reclaimed_at END,
  reclaim_reason = CASE WHEN CAST(?10 AS BOOLEAN) THEN NULL ELSE reclaim_reason END
-WHERE agent_session_id = ?11
+WHERE agent_session_id = ?11 AND trashed_at IS NULL
 `
 
 type UpdateAgentChatResumedParams struct {
@@ -474,7 +552,7 @@ func (q *Queries) UpdateAgentChatResumed(ctx context.Context, arg UpdateAgentCha
 }
 
 const updateAgentChatTitle = `-- name: UpdateAgentChatTitle :exec
-UPDATE agent_chats SET title = ? WHERE id = ?
+UPDATE agent_chats SET title = ? WHERE id = ? AND trashed_at IS NULL
 `
 
 type UpdateAgentChatTitleParams struct {
@@ -488,7 +566,7 @@ func (q *Queries) UpdateAgentChatTitle(ctx context.Context, arg UpdateAgentChatT
 }
 
 const updateAgentChatTitleByAgentSessionID = `-- name: UpdateAgentChatTitleByAgentSessionID :exec
-UPDATE agent_chats SET title = ? WHERE agent_session_id = ?
+UPDATE agent_chats SET title = ? WHERE agent_session_id = ? AND trashed_at IS NULL
 `
 
 type UpdateAgentChatTitleByAgentSessionIDParams struct {
@@ -506,7 +584,7 @@ UPDATE agent_chats SET tmux_session_name = ?1,
  start_error = CASE WHEN CAST(?1 AS TEXT) IS NOT NULL THEN NULL ELSE start_error END,
  reclaimed_at = CASE WHEN CAST(?1 AS TEXT) IS NOT NULL THEN NULL ELSE reclaimed_at END,
  reclaim_reason = CASE WHEN CAST(?1 AS TEXT) IS NOT NULL THEN NULL ELSE reclaim_reason END
-WHERE agent_session_id = ?2
+WHERE agent_session_id = ?2 AND trashed_at IS NULL
 `
 
 type UpdateAgentChatTmuxSessionNameParams struct {

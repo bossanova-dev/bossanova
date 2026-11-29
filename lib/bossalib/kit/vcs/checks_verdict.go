@@ -44,6 +44,38 @@ func ReconcileSupersededCancelled(headSHA string, checks []CheckResult, runs []W
 	return out
 }
 
+// MergeDispatchedChecks folds workflow_dispatch check runs into a PR rollup
+// check slice. It drops only completed ordinary workflow checks (non-empty
+// Workflow, conclusion skipped or neutral) whose Name matches a dispatched run,
+// then appends every dispatched run. Failing, pending, or successful PR-event
+// checks and commit statuses (empty Workflow) are preserved, and an empty
+// dispatched slice returns checks unchanged.
+func MergeDispatchedChecks(checks, dispatched []CheckResult) []CheckResult {
+	if len(dispatched) == 0 {
+		return checks
+	}
+	dispatchedNames := make(map[string]bool, len(dispatched))
+	for _, c := range dispatched {
+		if c.Name != "" {
+			dispatchedNames[c.Name] = true
+		}
+	}
+	out := make([]CheckResult, 0, len(checks)+len(dispatched))
+	for _, c := range checks {
+		if skippedWorkflowCheck(c) && dispatchedNames[c.Name] {
+			continue
+		}
+		out = append(out, c)
+	}
+	return append(out, dispatched...)
+}
+
+func skippedWorkflowCheck(c CheckResult) bool {
+	return c.Name != VerifyStatusContext && c.Workflow != "" && c.Status == CheckStatusCompleted &&
+		!c.Unclassified && c.Conclusion != nil &&
+		(*c.Conclusion == CheckConclusionSkipped || *c.Conclusion == CheckConclusionNeutral)
+}
+
 func replacementWorkflowState(headSHA, workflow string, runs []WorkflowRun) (pending, passed bool) {
 	for _, run := range runs {
 		if run.Name != workflow || (run.HeadSHA != "" && run.HeadSHA != headSHA) {

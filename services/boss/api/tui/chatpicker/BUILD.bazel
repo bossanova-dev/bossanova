@@ -52,6 +52,7 @@ go_test(
     name = "chatpicker_test",
     srcs = [
         "attention_fixture_test.go",
+        "chat_trash_stub_test.go",
         "chatpicker_accept_test.go",
         "chatpicker_actionbar_table_height_test.go",
         "chatpicker_armed_test.go",
@@ -82,6 +83,7 @@ go_test(
         "session_raise_test.go",
         "session_timeline_chats_test.go",
         "session_timeline_long_test.go",
+        "session_timeline_menu_test.go",
         "session_timeline_park_test.go",
         "session_timeline_test.go",
         "telemetry_fixture_test.go",

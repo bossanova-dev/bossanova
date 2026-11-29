@@ -99,6 +99,7 @@ func (a *App) handleWindowSize(msg tea.WindowSizeMsg) {
 	a.repoList.SetSize(msg.Width, msg.Height)
 	a.repoSettings.SetWidth(msg.Width)
 	a.trash.SetSize(msg.Width, msg.Height)
+	a.chatTrash.SetSize(msg.Width, msg.Height)
 	a.reviewQueue.SetSize(msg.Width, msg.Height)
 	a.chatPicker.SetSize(msg.Width, msg.Height)
 	a.settings.SetWidth(msg.Width)
@@ -145,6 +146,9 @@ func (a *App) handleGlobalKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if a.activeView == ui.ViewAgentAccountRegister && a.accountRegister.FlowRunning() {
+			return nil, true
+		}
+		if a.activeView == ui.ViewRepoAdd && a.repoAdd.ProjectConfigBusy() {
 			return nil, true
 		}
 		a.bugReport = NewBugReportModel(a.client, a.ctx, a.auth, a.activeView, a.currentSession(), a.currentDaemonStatuses())

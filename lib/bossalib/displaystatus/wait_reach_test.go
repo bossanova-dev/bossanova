@@ -3,6 +3,7 @@ package displaystatus
 import (
 	"testing"
 
+	"github.com/recurser/bossalib/attention"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -101,11 +102,25 @@ func TestDraftCheckTransitionFromSession(t *testing.T) {
 }
 
 func TestStuckWaitAlertKey(t *testing.T) {
+	sha40 := "0123456789abcdef0123456789abcdef01234567"
+	heads := []struct {
+		in   string
+		want string
+	}{
+		{"77390726", "77390726"},
+		{sha40, sha40},
+		{"head", "unknown"},
+		{"", "unknown"},
+		{"DEADBEEF", "unknown"},
+	}
 	for _, blocker := range []WaitBlocker{"conflict", "failing", "draft"} {
-		for _, head := range []string{"head", ""} {
-			key := StuckWaitAlertKey(blocker, head)
-			if key != "stuck-wait:"+string(blocker)+":"+head {
-				t.Fatalf("key = %q", key)
+		for _, h := range heads {
+			key := StuckWaitAlertKey(blocker, h.in)
+			if want := "stuck-wait:" + string(blocker) + ":" + h.want; key != want {
+				t.Fatalf("StuckWaitAlertKey(%q, %q) = %q, want %q", blocker, h.in, key, want)
+			}
+			if !attention.ValidAlertKey(key) {
+				t.Fatalf("attention.ValidAlertKey(%q) = false, want true", key)
 			}
 			if got, ok := StuckWaitBlocker(key); !ok || got != blocker {
 				t.Fatalf("parse %q = %q, %t", key, got, ok)

@@ -4,6 +4,7 @@ package bossanova.v1;
 
 option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
 
+import "bossanova/v1/seal.proto";
 import "google/protobuf/timestamp.proto";
 
 // SessionState represents the 14 states of the session lifecycle.
@@ -291,89 +292,89 @@ message HTTPEndpoint {
 
 // Session represents a coding-agent session.
 message Session {
-  string id = 1;
-  string repo_id = 2;
-  string title = 3;
-  string plan = 4;
-  string worktree_path = 5;
-  string branch_name = 6;
-  string base_branch = 7;
-  SessionState state = 8;
-  optional string agent_session_id = 9;
-  optional int32 pr_number = 10;
-  optional string pr_url = 11;
-  ChecksOverall last_check_state = 12;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string title = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string plan = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string worktree_path = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string branch_name = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string base_branch = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  SessionState state = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string agent_session_id = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional int32 pr_number = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string pr_url = 11 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ChecksOverall last_check_state = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Raw persisted check verdict latch, before the read-time head-SHA freshness
   // gate is applied. last_check_state is promoted from this value only when
   // last_check_state_head_sha matches the display tracker's current head SHA.
-  ChecksOverall last_check_state_observed = 65;
-  optional string last_check_state_head_sha = 66;
-  optional google.protobuf.Timestamp last_check_state_at = 67;
-  optional google.protobuf.Timestamp state_entered_at = 68;
-  string effective_model = 69;
-  string effective_effort = 70;
-  string organization_id = 71;
-  string owner_user_id = 72;
-  string owner_display_name = 73;
-  bool is_automation_enabled = 13;
-  int32 attempt_count = 14;
-  optional string blocked_reason = 15;
-  optional google.protobuf.Timestamp archived_at = 16;
-  google.protobuf.Timestamp created_at = 17;
-  google.protobuf.Timestamp updated_at = 18;
+  ChecksOverall last_check_state_observed = 65 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string last_check_state_head_sha = 66 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional google.protobuf.Timestamp last_check_state_at = 67 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional google.protobuf.Timestamp state_entered_at = 68 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string effective_model = 69 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string effective_effort = 70 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string organization_id = 71 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string owner_user_id = 72 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string owner_display_name = 73 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool is_automation_enabled = 13 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int32 attempt_count = 14 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional string blocked_reason = 15 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional google.protobuf.Timestamp archived_at = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Denormalized repo display name, populated server-side for convenience.
-  string repo_display_name = 19;
+  string repo_display_name = 19 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // PR display status, hydrated server-side from the PR display tracker.
-  DisplayStatus display_status = 20;
-  bool display_has_failures = 21;
-  bool display_has_changes_requested = 23;
+  DisplayStatus display_status = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool display_has_failures = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool display_has_changes_requested = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Attention status, hydrated server-side from session state.
-  optional AttentionStatus attention_status = 22;
+  optional AttentionStatus attention_status = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Whether this session is currently being repaired by the repair plugin.
-  bool display_is_repairing = 24;
+  bool display_is_repairing = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Workflow display fields, hydrated server-side from active workflows.
-  WorkflowStatus workflow_display_status = 25;
-  int32 workflow_display_leg = 26;
-  int32 workflow_display_max_legs = 27;
+  WorkflowStatus workflow_display_status = 25 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int32 workflow_display_leg = 26 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int32 workflow_display_max_legs = 27 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Whether the session has an active Claude Code chat process (heartbeat-tracked).
-  bool has_active_chat = 28;
+  bool has_active_chat = 28 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // External issue tracker fields (eg. Linear, Jira).
-  optional string tracker_id = 29;   // External issue ID (eg. "FRE-1176")
+  optional string tracker_id = 29 [(bossanova.v1.seal) = SEAL_PART_BODY];   // External issue ID (eg. "FRE-1176")
   // Additive optional metadata; existing behavior is unchanged. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
   // Unset when no rank was ever recorded (an unranked session).
-  optional TrackerRank tracker_rank = 88;
-  optional string tracker_url = 30;  // URL to issue in external tracker
+  optional TrackerRank tracker_rank = 88 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_url = 30 [(bossanova.v1.seal) = SEAL_PART_BODY];  // URL to issue in external tracker
 
   // tmux session name for persistent terminal sessions.
-  optional string tmux_session_name = 31;
+  optional string tmux_session_name = 31 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Head commit SHA of the PR, used by repair plugin to skip duplicate repairs.
-  string pr_display_head_sha = 32;
+  string pr_display_head_sha = 32 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Composite display fields, computed by bossd's DisplayStatusComputer and
   // persisted so every client (TUI, web, future consumers) renders the same
   // label/intent/spinner verbatim — including when bosso falls back to its
   // own DB while the originating bossd is offline.
-  string display_label = 33;          // eg. "working", "checking", "running 2/4", "? question", "stopped"
-  DisplayIntent display_intent = 34;  // semantic meaning; clients map to styling
-  bool display_spinner = 35;          // whether to render the spinner glyph
+  string display_label = 33 [(bossanova.v1.seal) = SEAL_PART_HEADER];          // eg. "working", "checking", "running 2/4", "? question", "stopped"
+  DisplayIntent display_intent = 34 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // semantic meaning; clients map to styling
+  bool display_spinner = 35 [(bossanova.v1.seal) = SEAL_PART_HEADER];          // whether to render the spinner glyph
 
   // Transfer coordination markers used by the coordinated TransferSession
   // protocol. When set, the session is hidden from ListForUser on the
   // orchestrator until the transfer protocol completes.
-  string transferring_to = 36;    // empty if not transferring out
-  string transferring_from = 37;  // empty if not transferring in
+  string transferring_to = 36 [(bossanova.v1.seal) = SEAL_PART_HEADER];    // empty if not transferring out
+  string transferring_from = 37 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // empty if not transferring in
 
   // Agent plugin name (e.g. "claude", "opencode"). Empty in legacy data.
-  string agent_name = 38;
+  string agent_name = 38 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Last repair-attempt diagnostics, persisted by the repair plugin via
   // RecordRepairOutcome so the TUI can surface "failing ⚠ repair: claude
@@ -383,12 +384,12 @@ message Session {
   // last_repair_attempt_count is a *consecutive-failure* counter: clean
   // runs reset it to zero, failed runs increment it. Total attempts are
   // not tracked.
-  optional google.protobuf.Timestamp last_repair_started_at = 39;
-  string last_repair_runner_error = 40;
-  string last_repair_exit_error = 41;
-  int32 last_repair_attempt_count = 42;
-  string last_repair_head_sha = 44;
-  DisplayStatus last_repair_display_status = 45;
+  optional google.protobuf.Timestamp last_repair_started_at = 39 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string last_repair_runner_error = 40 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string last_repair_exit_error = 41 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int32 last_repair_attempt_count = 42 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string last_repair_head_sha = 44 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  DisplayStatus last_repair_display_status = 45 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Last time any of the session's live chat processes produced output.
   // Populated server-side from the chat tracker — the max LastOutputAt across
@@ -397,38 +398,38 @@ message Session {
   // uses this to gate auto-repair: an interactive chat that hasn't produced
   // output for `idle_repair_threshold_minutes` is treated as idle, so repair
   // can proceed even though the claude process is still attached.
-  optional google.protobuf.Timestamp last_chat_activity_at = 43;
+  optional google.protobuf.Timestamp last_chat_activity_at = 43 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Denormalized repo origin URL, populated server-side for webhook routing.
-  string repo_origin_url = 46;
+  string repo_origin_url = 46 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Fingerprint of review feedback targeted by the last repair run.
   // Empty for non-review-triggered repairs and for legacy rows.
-  string last_repair_review_fingerprint = 47;
+  string last_repair_review_fingerprint = 47 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // True while the repo's setup script is running during session creation
   // (the "initializing" display status). Transport-only: hydrated server-side
   // from the in-memory DisplayTracker and never persisted. Mirrors
   // display_is_repairing (field 24).
-  bool display_setting_up = 48;
+  bool display_setting_up = 48 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Denormalized repo.can_auto_repair, populated server-side so the repair
   // plugin can honor the per-repo auto-repair toggle without a separate lookup.
-  bool repo_can_auto_repair = 49;
+  bool repo_can_auto_repair = 49 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Why the repo's configured setup script failed during worktree creation.
   // A setup-script failure is non-fatal — the session still starts — so this
   // flags the degraded state for `boss show <id>` and the TUI. Empty for clean
   // runs or repos with no setup script.
-  string setup_error = 50;
+  string setup_error = 50 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Blocked-refusal lane: set when the daemon refused to START a repair chat
   // (a FailedPrecondition displace/reclaim refusal) rather than running one.
   // Recorded for operator visibility without bumping last_repair_attempt_count
   // or the runner/exit error fields. Cleared on every real repair outcome, so
   // a non-empty reason IS the latest repair-related state.
-  string last_repair_blocked_reason = 51;
-  optional google.protobuf.Timestamp last_repair_blocked_at = 52;
+  string last_repair_blocked_reason = 51 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional google.protobuf.Timestamp last_repair_blocked_at = 52 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // True while a single-repairer lease is held for this session — i.e. a repair
   // chat has started and its post-repair status has not yet been assessed.
@@ -437,18 +438,18 @@ message Session {
   // is a best-effort display flag; repair_active is the authoritative,
   // lease-backed signal a dispatcher (boss-epic driver, /boss-repair, plugin
   // sweep) reads to defer to an already-active repairer without racing.
-  bool repair_active = 53;
+  bool repair_active = 53 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // PR mergeability, hydrated server-side from the display poller's PR fetch so
   // a conflict-after-green is detectable without attempting a merge. Unset when
   // unknown/not yet polled; true = mergeable; false = conflicting. Transport-
   // only, never persisted.
-  optional bool pr_mergeable = 54;
+  optional bool pr_mergeable = 54 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Structured reason a session's PR cannot currently be merged, hydrated on
   // get_session/list_sessions from the daemon's display tracker. Lets an
   // unattended driver (boss-epic) decide repair-vs-proceed without scraping tmux.
-  MergeBlock merge_block = 55;
+  MergeBlock merge_block = 55 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Most-recent real agent output across the session's chats; advances on
   // genuine output, NOT pane mtime. Absent when never observed. Normally the
@@ -460,31 +461,31 @@ message Session {
   // restart; that persisted value is skipped once the PR is merged or closed.
   // Clients judge a give-up recovered when this field is after it or when
   // display_status is merged or closed.
-  optional google.protobuf.Timestamp last_agent_activity_at = 56;
+  optional google.protobuf.Timestamp last_agent_activity_at = 56 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // account_id binds the session to a rotation account; empty/absent =
   // system-default account 0 (no injected env, D9).
-  optional string account_id = 57;
+  optional string account_id = 57 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // account_label is the server-resolved human label for account_id ("Unmanaged
   // local credentials" when unbound); read-only, non-secret.
-  optional string account_label = 58;
+  optional string account_label = 58 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Recent rotation audit events (newest first, capped server-side at 10),
   // hydrated by bossd like the display_* fields so TUI/web render history,
   // the exhausted badge, and toasts from one field. (BOS-176)
-  repeated RotationEvent rotation_events = 59;
+  repeated RotationEvent rotation_events = 59 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // True while a PR merge (MergeSession) is in flight. Transport-only: hydrated
   // server-side from the in-memory DisplayTracker and never persisted. Drives
   // the transient blue "merging" display status. Distinct from
   // display_is_repairing (24) / display_setting_up (48).
-  bool display_merging = 60;
+  bool display_merging = 60 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Denormalized repo.should_archive_sessions_after_merge, populated server-side by
   // GetSession so the TUI session-detail view can show an "Archiving…" status
   // and know a merged session is about to be auto-archived (BOS-46 follow-up).
-  bool repo_should_archive_sessions_after_merge = 61;
+  bool repo_should_archive_sessions_after_merge = 61 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // True while an archive (ArchiveSession) is actually in flight for this
   // session. Transport-only: hydrated server-side from the in-memory
@@ -493,7 +494,7 @@ message Session {
   // when the daemon has an archive running — not inferred from steady-state
   // MERGED + repo_should_archive_sessions_after_merge, which stays true forever for a
   // merged→archived→resurrected session (BOS-425). Mirrors display_merging (60).
-  bool archive_pending = 62;
+  bool archive_pending = 62 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Verified machine-local HTTP/HTTPS endpoints for this session, hydrated
   // server-side ONLY for an opted-in local TUI read that passes the daemon's
@@ -505,7 +506,7 @@ message Session {
   // nowhere else. Default local reads, CLI/MCP callers, mutation responses,
   // daemon snapshots, reverse-stream commands, RemoteClient/orchestrator
   // requests, bosso, the MCP gateway, and DB models all carry an empty list.
-  repeated HTTPEndpoint http_endpoints = 63;
+  repeated HTTPEndpoint http_endpoints = 63 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // When this session's repair lease was released because the repair round
   // STALLED — no repair-head-SHA advance and no repair-chat output for
@@ -520,7 +521,7 @@ message Session {
   // its feet" — the signal an unattended driver reads to stop waiting on a
   // frozen lease. While it is set, last_repair_blocked_reason (51) carries the
   // stall reason.
-  optional google.protobuf.Timestamp repair_stalled_at = 64;
+  optional google.protobuf.Timestamp repair_stalled_at = 64 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Manual list rank (BOS-1230). Absent — the default for every existing row
   // and every newly created session — means the session keeps its natural
@@ -543,7 +544,7 @@ message Session {
   // down-convert transform, with tests.
   //
   // Persisted as sessions.list_rank.
-  optional int64 list_rank = 74;
+  optional int64 list_rank = 74 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // True when this row's PR-derived display label REPLACED a "waiting" label
   // (BOS-1269). The cascade demotes the waiting branch for exactly one
@@ -565,31 +566,31 @@ message Session {
   // row, and the apiversion down-convert that must restore "waiting" for a
   // pinned client has nothing else to key on. Compare
   // last_check_state_observed (field 65), carried for exactly that reason.
-  bool is_waiting_demoted = 75;
+  bool is_waiting_demoted = 75 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Transport-only fact from the current PR head: a successful boss/build receipt.
   // Refreshed from GitHub checks, never persisted; a new head clears it.
-  bool has_build_receipt = 76;
+  bool has_build_receipt = 76 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Transport-only inverse mark: Ready replaced an undemoted waiting composite.
   // Computed with the served label, never persisted.
-  bool is_ready_over_waiting = 77;
+  bool is_ready_over_waiting = 77 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // The single "what does this session need from you" answer, computed from
   // session facts by lib/bossalib/attention. Additive alongside
   // attention_status (22), which from 2026-09-23 is absent on a Blocked
   // session whose block no longer needs the operator. Served from API version
   // 2026-09-17; older pins receive it cleared.
-  SessionAttention attention = 78;
+  SessionAttention attention = 78 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Transport-only inverse mark: the composite reads "working" only because an
   // armed callback no longer hides live work (every working chat carries one),
   // where versions before 2026-09-18 served the waiting composite. Computed
   // with the served label, never persisted; the down-convert keys on it.
-  bool is_working_over_waiting = 79;
+  bool is_working_over_waiting = 79 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Base branch tip the last conflict repair ran against (see
   // RecordRepairOutcomeRequest.base_sha). Empty for other repairs.
-  string last_repair_base_sha = 80;
+  string last_repair_base_sha = 80 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Transport-only: the verify stage's park codes for a
   // DISPLAY_STATUS_NEEDS_HUMAN session, in the verify gate's report order.
@@ -598,29 +599,29 @@ message Session {
   // attention outranks the park, so this is what lets the 2026-09-22
   // down-convert restore "blocked" on a Blocked, Orphaned or auth-wedged
   // session whose park only asks for a sign-off.
-  repeated string verify_park_codes = 81;
+  repeated string verify_park_codes = 81 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Adopted only for verification; automatic repair never acts on this session.
   // Set at creation and never changes afterwards.
-  bool is_verify_only = 82;
+  bool is_verify_only = 82 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Proof confidence for the head this MERGED session merged at; unset for
   // other states, legacy proofs without a level, or an unavailable record.
-  ConfidenceLevel merged_confidence_level = 83;
+  ConfidenceLevel merged_confidence_level = 83 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // PR size from the display poller's PR fetch, never persisted. Zero changed
   // files means the size has not been polled yet (a restarted daemon, or no PR).
   // Additive fields need no dated API bump; see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  int32 pr_added_line_count = 84;
-  int32 pr_deleted_line_count = 85;
-  int32 pr_changed_file_count = 86;
+  int32 pr_added_line_count = 84 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 pr_deleted_line_count = 85 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 pr_changed_file_count = 86 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // Current PR head's non-legacy proof record digest (sha256:<64 hex>), or empty.
   // Read-only input for the web review screen's action pins, for every attention
   // kind. No dated API bump or transform: this is additive and older clients
   // ignore the unknown field without changing their existing behavior. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string pr_proof_digest = 87;
+  string pr_proof_digest = 87 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Effective cloud control mode of this session's repository, published by
   // a daemon that decides commands per repo
@@ -628,7 +629,7 @@ message Session {
   // daemon enforces its local policy. UNSPECIFIED from older daemons. No dated
   // API bump: this is additive and older clients ignore the unknown field. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  CloudControl cloud_control = 91;
+  CloudControl cloud_control = 91 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Proof page URL of the PR's latest non-legacy proof record, or empty: the
   // current head's record when it has one, else the newest one on an older
   // head, which pr_proof_head_sha then names. Served for every attention kind,
@@ -637,16 +638,16 @@ message Session {
   // both fields are additive and older clients ignore them without changing
   // their existing behavior. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string pr_proof_url = 89;
+  string pr_proof_url = 89 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Head the pr_proof_url or pr_proof_summary record was made for (40 hex),
   // or empty.
-  string pr_proof_head_sha = 90;
+  string pr_proof_head_sha = 90 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Markdown block of the PR's latest core proof note, set only when that
   // record has no proof page, with the head that pr_proof_head_sha names;
   // empty otherwise. No dated API bump or transform: the field is additive and
   // older clients ignore it. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string pr_proof_summary = 96;
+  string pr_proof_summary = 96 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The verify sign-off park on the PR's current head, as attention shows it
   // when nothing outranks the park: its confidence level, asks, lowered-by
   // reasons, proof URL and park time. Set whatever attention is, so a park
@@ -655,15 +656,15 @@ message Session {
   // alone carries. The review queue lists a session by it. No dated API bump
   // or transform: the field is additive and older clients ignore it. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  SessionAttention verify_park = 95;
+  SessionAttention verify_park = 95 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 
   // The open PR's current base branch on GitHub, read from bossd's open-PR
   // listing, never persisted; empty when unknown or the PR is not open. It
   // follows a retarget, unlike base_branch, which is fixed at creation.
-  string pr_base_branch = 92;
+  string pr_base_branch = 92 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The repository's default base branch that pr_base_branch is compared
   // with, served with it; empty whenever pr_base_branch is.
-  string repo_default_branch = 93;
+  string repo_default_branch = 93 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The other open PRs this PR is stacked on, nearest first: a PR whose head
   // branch is this PR's base, then, newest first, the owners of commits this
   // PR carries that are not its own (matched by patch id, so a rebased copy
@@ -672,25 +673,25 @@ message Session {
   // No dated API bump or transform: the three fields are additive and older
   // clients ignore them without changing their existing behavior. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  repeated StackedPullRequest pr_stacked_on = 94;
+  repeated StackedPullRequest pr_stacked_on = 94 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // Live links reported by the session's running serve command, ordered by name.
   // Transport-only, never persisted; empty when no command has reported links,
   // and blanked in private cloud-control mode. No dated API bump or transform:
   // additive, so older clients ignore it without changing existing behavior. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  repeated ServiceLink service_links = 97;
+  repeated ServiceLink service_links = 97 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The calling user's active snooze on this session, set by bosso's session
   // reads only; absent when the caller has none or it has lapsed. No dated
   // API bump: additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  SessionSnooze caller_snooze = 98;
+  SessionSnooze caller_snooze = 98 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The daemon that reports this session, stamped by bosso from the stream
   // the session arrived on; a daemon cannot set it for itself. Empty on the
   // daemon's own local reads. No dated API bump: additive output field older
   // clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string daemon_id = 99;
+  string daemon_id = 99 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // How many chats the session has: the chats ListChats returns for it.
   // Set by the daemon on the sessions it reports to the orchestrator
   // (DaemonSnapshot and SessionDelta), which the orchestrator serves as
@@ -698,33 +699,33 @@ message Session {
   // before this field, so absent means "not reported", never zero chats.
   // No dated API bump: additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  optional int32 chat_count = 100;
+  optional int32 chat_count = 100 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // How many of those chats are working: a fresh CHAT_STATUS_WORKING
   // heartbeat, the status the chat pills read as "working". Set exactly when
   // chat_count is.
-  optional int32 working_chat_count = 101;
+  optional int32 working_chat_count = 101 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether this session's repository has a serve command configured.
   // Transport-only, hydrated from the repo on daemon reads and stream
   // snapshots/deltas. No dated API bump: additive output field older clients
   // ignore. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  bool has_serve_command = 102;
+  bool has_serve_command = 102 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Whether the session's serve command is currently running on the daemon.
   // Transport-only, never persisted. No dated API bump: additive output field
   // older clients ignore.
-  bool is_serve_running = 103;
+  bool is_serve_running = 103 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Latest serve command error reported by the daemon, if any.
   // Transport-only, never persisted, blanked in private cloud-control mode.
   // No dated API bump: additive output field older clients ignore.
-  string serve_error = 104;
+  string serve_error = 104 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Labels attached to this session, ordered by name.
   // No dated API bump: additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  repeated SessionLabel labels = 105;
+  repeated SessionLabel labels = 105 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The GitHub login of the author of the session's PR, read from bossd's
   // open-PR listing and stored, so it survives the PR's merge or close and a
   // daemon restart. Cleared when the session's PR number changes; empty when
   // unknown, including PRs merged before bossd stored it.
-  string pr_author_login = 106;
+  string pr_author_login = 106 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The branch the session's PR targets: the live pr_base_branch while the PR
   // is open, and the last one bossd stored after it merges or closes or the
   // daemon restarts. Cleared when the session's PR number changes. Unlike
@@ -732,7 +733,7 @@ message Session {
   // No dated API bump or transform: both fields are additive and older
   // clients ignore them. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string pr_target_branch = 107;
+  string pr_target_branch = 107 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The verify proof record bossd holds for the head it currently tracks for
   // the PR, in any session state: the record's own level, lowered_by and asks,
   // never a sign-off park's operator-label view. Unset when the only record is
@@ -740,7 +741,7 @@ message Session {
   // Transport-only, never persisted. No dated API bump: additive output field
   // older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  ProofConfidence pr_head_proof_confidence = 108;
+  ProofConfidence pr_head_proof_confidence = 108 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Why the record pr_proof_summary comes from has no review page, from
   // verify's proof-missing note for that head: its reason code (for example
   // upload-failed) and bounded detail. Unset when the record has a page or
@@ -748,13 +749,13 @@ message Session {
   // Transport-only, never persisted. No dated API bump: additive output field
   // older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  ProofPageProblem pr_proof_page_problem = 109;
+  ProofPageProblem pr_proof_page_problem = 109 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The origin branch boss-verify reads trial policy from in this
   // verify-only session; empty for every other session. Set at creation by
   // an operator and never changes afterwards.
   // No dated API bump: additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string policy_ref = 110;
+  string policy_ref = 110 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // When this session was first deferred behind the host repair concurrency
   // cap, while the repair plugin is still refreshing its queued mark and no
   // repair lease is active. Absent when not queued or once a repair lease is
@@ -765,7 +766,11 @@ message Session {
   // No dated API bump: additive optional output field older clients ignore
   // without changing existing behavior. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  optional google.protobuf.Timestamp repair_queued_at = 111;
+  optional google.protobuf.Timestamp repair_queued_at = 111 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Encrypted body fields for in-place envelope sealing. Additive output field
+  // older clients ignore; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 112 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -780,12 +785,12 @@ message ProofPageProblem {
 // its confidence level, the reasons that lowered it and the asks for a person.
 message ProofConfidence {
   // 40 hex, the head the record was made for.
-  string head_sha = 1;
-  ConfidenceLevel level = 2;
+  string head_sha = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  ConfidenceLevel level = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Reasons that lowered the level, in record order.
-  repeated string lowered_by = 3;
+  repeated string lowered_by = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Ask names as the record wrote them.
-  repeated string asks = 4;
+  repeated string asks = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // SessionLabel is a colored tag that can be attached to sessions (Linear-style).
@@ -803,9 +808,9 @@ message SessionLabel {
 // listings carry it in Session.caller_snooze while it holds; it lapses when
 // the session's state changes or expires_at passes.
 message SessionSnooze {
-  google.protobuf.Timestamp snoozed_at = 1;
+  google.protobuf.Timestamp snoozed_at = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Absent: until the session changes.
-  google.protobuf.Timestamp expires_at = 2;
+  google.protobuf.Timestamp expires_at = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 
@@ -1040,10 +1045,10 @@ enum AttentionReason {
 
 // AttentionStatus represents whether and why a session needs human attention.
 message AttentionStatus {
-  bool needs_attention = 1;
-  AttentionReason reason = 2;
-  string summary = 3;
-  google.protobuf.Timestamp since = 4;
+  bool needs_attention = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  AttentionReason reason = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string summary = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp since = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // AttentionKind is the one answer to "what does this session need from me".
@@ -1124,82 +1129,82 @@ enum ConfidenceLevel {
 
 // SessionAttention is the computed attention answer for one session.
 message SessionAttention {
-  AttentionKind kind = 1;
+  AttentionKind kind = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // One human sentence saying what to do, e.g. "Review the migration, then
   // approve". Empty for IN_PROGRESS and DONE.
-  string sentence = 2;
+  string sentence = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The actions a client offers, in display order.
-  repeated AttentionAction actions = 3;
+  repeated AttentionAction actions = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // When the current kind began.
-  google.protobuf.Timestamp since = 4;
+  google.protobuf.Timestamp since = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Short progress label for IN_PROGRESS ("building", "checking 3/7", "waiting for
   // main CI", "working", "idle").
-  string progress_label = 5;
+  string progress_label = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The verify-stage park codes behind a REVIEW or a blocked-park FIX, in
   // report order.
-  repeated string park_codes = 6;
+  repeated string park_codes = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Identifies the FIX alert so a dismissal can be matched to it.
-  string alert_key = 7;
+  string alert_key = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The chat a FIX or QUESTION action should open.
-  string target_chat_id = 8;
+  string target_chat_id = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Evidence (video) URL behind a verify park, when one exists. Kept alongside
   // proof_url from 2026-11-01 so older pins can still receive VIDEO.
-  string evidence_url = 9;
+  string evidence_url = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What keeps a verify park's PR checklist open, one plain line each (an
   // unticked item, a missing section, a do-not-merge marker), as the park's
   // own note recorded them for the current head. Empty when the park has no
   // open checklist or its note has not been read.
-  repeated string open_items = 10;
+  repeated string open_items = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // True on an ATTENTION_KIND_MERGE whose current head the verify stage has
   // not passed. Clients label that row "ready" rather than "merge".
-  bool is_unverified = 11;
+  bool is_unverified = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // True on an ATTENTION_KIND_FIX whose session's own display state is itself
   // a failure (a failing or conflicting PR, a blocked run). Clients show the
   // session's display label on that row rather than "fix", and the sentence
   // says what failed. It is the rule the boss TUI applies, served so other
   // clients need not rebuild it.
-  bool should_show_display_label = 12;
+  bool should_show_display_label = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Operator-written path label of a verify park; empty when verify derived none.
-  string park_label = 13;
+  string park_label = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Verify park confidence from 2026-11-01; cleared for older pins.
-  ConfidenceLevel confidence_level = 14;
+  ConfidenceLevel confidence_level = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Verify park ask names in park order from 2026-11-01; cleared for older pins.
-  repeated string asks = 15;
+  repeated string asks = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Current head's proof page on a verify park from 2026-11-01; cleared for older pins.
-  string proof_url = 16;
+  string proof_url = 16 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Reasons the verify park is below High from 2026-11-01; cleared for older pins.
-  repeated string lowered_by = 17;
+  repeated string lowered_by = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The current head's standing verify blockers, grouped by severity and kind,
   // most severe first. Served on every kind once bossd has read the blockers
   // file for the head the display tracker holds; empty for any other head and
   // before that read. Additive for every pin, so no dated version is owed (see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
-  repeated BlockerTally blocker_tallies = 18;
+  repeated BlockerTally blocker_tallies = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Distinct file paths of the current head's review-finding blockers, at most
   // three, in blocker order.
-  repeated string blocker_files = 19;
+  repeated string blocker_files = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The row's STATUS phrase, which clients render verbatim: what the operator
   // must do under NEEDS YOU ("✓ review", "? question", "⨯ conflict") or
   // what the agent is doing under IN PROGRESS ("repairing 1 P2", "checking
   // 12/14"). At most 22 display cells, never cut with an ellipsis and never a
   // confidence word or level glyph; empty for DONE. Pins older than 2026-11-01
   // receive it and status_detail cleared (StatusPhraseChange).
-  string status_phrase = 20;
+  string status_phrase = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // One plain line for the row's detail, its parts joined with " · ", when
   // the row has more to say than status_phrase: every review area, the proof
   // state and open items of a review, the full blocker tally and its files,
   // or why a merge is unverified. Empty otherwise.
-  string status_detail = 21;
+  string status_detail = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // BlockerTally counts one group of a PR head's standing verify blockers.
 message BlockerTally {
   // P0, P1 or P2 for a review finding; empty for every other kind.
-  string severity = 1;
+  string severity = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The verify blocker kind: review-finding, check, conflict, operator-note
   // or no-review.
-  string kind = 2;
-  int32 blocker_count = 3;
+  string kind = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 blocker_count = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ReviewQueueSort orders the review queue. UNSPECIFIED is MOST_CONFIDENT.
@@ -1345,6 +1350,9 @@ message AgentChat {
   // empty; reclaim_reason says why it was replaced.
   google.protobuf.Timestamp reclaimed_at = 13;
   string reclaim_reason = 14;
+  // Set when a human or agent moved the chat to its session's trash. Only the
+  // trash reads (ListTrashedChats) return such a chat; the live reads skip it.
+  google.protobuf.Timestamp trashed_at = 15;
 }
 
 // ChatRole is the purpose a chat was created for. Automation may replace an
@@ -2107,19 +2115,24 @@ message ViewerDevice {
   string label = 3;
   google.protobuf.Timestamp created_at = 4;
   google.protobuf.Timestamp last_requested_at = 5;
+  // Optional 32-byte Ed25519 signing public key; empty for legacy rows.
+  // Additive output field that version-skewed daemon and web clients ignore
+  // without changing existing behavior; no dated API bump or transform is
+  // needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bytes signing_public_key = 6;
 }
 
 // TrackerRank records build-order rank from tracker facts.
 message TrackerRank {
   // Priority: 1 Urgent through 4 Low; 0 None (least urgent).
-  int32 tier = 1;
-  string tier_source = 2;
+  int32 tier = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string tier_source = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Earliest inherited calendar deadline; unset when undated.
-  optional string deadline_on = 3;
-  string deadline_source = 4;
-  bool is_scheduled = 5;
-  int32 unblocked_ticket_count = 6;
-  google.protobuf.Timestamp ranked_at = 7;
+  optional string deadline_on = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string deadline_source = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool is_scheduled = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 unblocked_ticket_count = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp ranked_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // CloudControl is a daemon's cloud control mode: the machine-wide default on

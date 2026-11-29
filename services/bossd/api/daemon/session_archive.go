@@ -165,10 +165,11 @@ func (s *Server) StreamResurrectSession(ctx context.Context, msg *pb.ResurrectSe
 }
 
 // cancelPendingArchiveForResurrect handles a resurrect of a session that is not
-// archived but has a pending archive: it cancels the pending archive and emits
-// the terminal SessionResurrected frame with the current session. handled is
-// false when there is nothing pending (or the session is already archived), in
-// which case the caller runs the ordinary resurrect.
+// archived but has a pending archive: it cancels the pending archive, stamps
+// resurrected_at so merge-driven archive sweeps keep the session unarchived,
+// and emits the terminal SessionResurrected frame with the current session.
+// handled is false when there is nothing pending (or the session is already
+// archived), in which case the caller runs the ordinary resurrect.
 func (s *Server) cancelPendingArchiveForResurrect(ctx context.Context, id string, emit func(*pb.ResurrectSessionResponse) error) (bool, error) {
 	if !s.archiveDeferral().has(id) {
 		return false, nil
@@ -181,6 +182,9 @@ func (s *Server) cancelPendingArchiveForResurrect(ctx context.Context, id string
 	// since has(), fall through to the ordinary resurrect path.
 	if !s.CancelPendingArchive(id) {
 		return false, nil
+	}
+	if _, err := s.sessions.MarkResurrected(ctx, id); err != nil {
+		s.logger.Warn().Err(err).Str("session", id).Msg("resurrect: failed to stamp resurrected_at after cancelling pending archive")
 	}
 	p := s.sessionProtoWithRepo(ctx, sess)
 	if s.onSessionUpdated != nil {

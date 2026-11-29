@@ -17,7 +17,16 @@ import {
  * before it re-recorded the fingerprint over such parks, which then never re-judged.
  * 3: an `extension-failed` park no longer holds while its head has extension reruns left.
  */
-export const PARK_HOLD_REVISION = 3
+export const PARK_HOLD_REVISION = 4
+
+export function conflictOnly(verdict) {
+  return (
+    verdict?.verdict === 'blocked' &&
+    Array.isArray(verdict.blockers) &&
+    verdict.blockers.length > 0 &&
+    verdict.blockers.every((b) => b?.kind === 'conflict')
+  )
+}
 
 // A timed-out or crashed extension usually means a busy host, not a fact about the head. A head
 // gets the first malfunction plus two reruns before its `extension-failed` park holds for a person.
@@ -303,4 +312,39 @@ export function parkStillRaised(
       fresh.includes(code) ||
       (code === 'repair-exhausted' ? repairing : NON_POLICY_CODES.has(code) || byExtension(code)),
   )
+}
+
+/**
+ * Extension inputs (`{extensionReasons, outcomes}`) needed to reconstruct confidence when a
+ * standing park holds without re-running extensions. Uses the head's clean extension record when
+ * available (excluding malfunction parks, which have no clean record); otherwise falls back to
+ * sign-off codes in `codes` that the zero-token base judge (`fresh`) did not raise.
+ * @param {string[]} codes
+ * @param {{fresh?: string[], applicable?: string[], record?: {extension: string, outcome: string}[] | null, humanReasons?: readonly string[], isSignOff?: (code: string) => boolean}} [options]
+ */
+export function heldExtensionContext(
+  codes,
+  { fresh = [], applicable = [], record = null, humanReasons = [], isSignOff = () => false } = {},
+) {
+  const live = new Set(applicable)
+  const judged = codes.includes('extension-failed') ? null : record
+  if (Array.isArray(judged)) {
+    const kept = judged.filter((entry) => live.has(entry.extension))
+    const extensionReasons = humanReasons.filter((code) =>
+      kept.some((entry) => entry.outcome === code),
+    )
+    const outcomes = kept
+      .filter((entry) => entry.outcome === 'recorded')
+      .map((entry) => ({
+        extension: entry.extension,
+        outcome: 'ok',
+        verdict: 'pass',
+        recorded: true,
+      }))
+    return { extensionReasons, outcomes }
+  }
+  return {
+    extensionReasons: codes.filter((code) => !fresh.includes(code) && isSignOff(code)),
+    outcomes: [],
+  }
 }

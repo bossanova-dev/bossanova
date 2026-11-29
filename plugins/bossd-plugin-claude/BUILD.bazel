@@ -10,6 +10,7 @@ go_library(
         "cap.go",
         "claude_trust.go",
         "dirty_files.go",
+        "hookauth.go",
         "hookconfig.go",
         "limit.go",
         "login.go",

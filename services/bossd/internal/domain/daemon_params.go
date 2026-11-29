@@ -257,3 +257,8 @@ var ErrBroadcastDeliveryLeaseConflict = errors.New("broadcast delivery lease hel
 var ErrBroadcastAlreadyResolved = errors.New("broadcast audience already resolved")
 
 var ErrAgentAccountExists = errors.New("account with this provider and label already exists")
+
+// ErrAgentChatExists is returned by AgentChatStore.Create when a row already
+// holds the agent_session_id. Live reads skip trashed rows, so a create that
+// follows a not-found read collides only with a chat in the trash.
+var ErrAgentChatExists = errors.New("chat with this agent_session_id already exists")

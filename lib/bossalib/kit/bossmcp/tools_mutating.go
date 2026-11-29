@@ -871,6 +871,8 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			"Locally the checkout must be on the default branch unless allow_branch.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: boolPtr(false), IdempotentHint: true},
 	}, applyProjectConfigHandler(backend))
+
+	registerSetupDecisionTools(server, backend, opts)
 }
 
 // registerOrganizationNoteMutatingTools installs create_organization_note and

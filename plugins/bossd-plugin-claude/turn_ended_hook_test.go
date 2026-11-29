@@ -37,10 +37,10 @@ func TestWritePromptSubmitHookConfig_InstallsOneTurnEndedHookPerChat(t *testing.
 	}
 	assertCommandContains(t, bossd[1],
 		"http://127.0.0.1:4242/hooks/turn-ended/agent-1",
-		`-H "Authorization: Bearer `+turnEndedTestToken+`"`,
 		"--data-binary @-",
 		">/dev/null 2>&1 || true",
 	)
+	assertHookAuthHeader(t, bossd[1], wt, hookAuthKindTurnEnded, "agent-1", turnEndedTestToken)
 }
 
 func TestWritePromptSubmitHookConfig_CapsTurnEndedHooksAndKeepsOthers(t *testing.T) {

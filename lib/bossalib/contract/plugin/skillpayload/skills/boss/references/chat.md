@@ -8,7 +8,7 @@ Interact with session chats headlessly
 
 ### `boss chat delete <chat-id> [flags]`
 
-Delete a chat: stop its agent pane and remove it from its session
+Delete a chat: stop its agent pane and move it to its session's trash
 
 Deletes one chat by its agent_session_id (the chat-id printed by `boss chat new --json`): the daemon stops the chat's agent pane and removes the chat from its session. The session, its worktree and its other chats are untouched. Unlike the other chat commands it refuses a session id, so a mistyped id cannot stop a session's primary agent; list a session's chats with `boss chats <session-id>`. Deleting a chat that is already gone succeeds. --json prints {agent_session_id, deleted}.
 
@@ -87,6 +87,26 @@ boss chat show <session-id|chat-id>
 boss chat show <session-id|chat-id> --result-only
 boss chat show <session-id|chat-id> --limit 10
 ```
+
+### `boss chat trash`
+
+List and restore a session's deleted chats
+
+### `boss chat trash ls <session-id> [flags]`
+
+List a session's trashed chats
+
+**Flags:**
+
+- `--json` — Emit the trashed chats as JSON
+
+### `boss chat trash restore <session-id> <chat-id> [flags]`
+
+Put a trashed chat back into its session
+
+**Flags:**
+
+- `--json` — Emit the restored chat as JSON
 
 ### `boss chat wait <session-id|chat-id> [flags]`
 

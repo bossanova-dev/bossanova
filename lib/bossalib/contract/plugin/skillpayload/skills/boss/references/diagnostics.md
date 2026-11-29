@@ -40,7 +40,44 @@ Report the GitHub calls each cron, stage and daemon subsystem made
 
 ### `boss proof`
 
-Provision credentials for the verification evidence publisher
+Hosted proof pages and the verification evidence publisher's credentials
+
+### `boss proof hosting`
+
+Show or change whether your organization hosts proof pages
+
+### `boss proof hosting off [flags]`
+
+Turn proof hosting off for your organization (owner only)
+
+**Flags:**
+
+- `--org` — Organization id (default: your only organization; required when you belong to several)
+
+### `boss proof hosting on [flags]`
+
+Turn proof hosting on for your organization (owner only)
+
+**Flags:**
+
+- `--org` — Organization id (default: your only organization; required when you belong to several)
+
+### `boss proof hosting status [flags]`
+
+Show whether proof hosting is on, who turned it off, and who can view
+
+**Flags:**
+
+- `--org` — Organization id (default: your only organization; required when you belong to several)
+
+### `boss proof open <pr> [flags]`
+
+Open a pull request's newest proof page, key included, in the browser
+
+**Flags:**
+
+- `--print` — Print the URL instead of opening it
+- `--repo` — Path to the repository checkout (default: .)
 
 ### `boss proof set-secret [proof-anthropic-api-key|proof-cloudflare-api-token] [flags]`
 

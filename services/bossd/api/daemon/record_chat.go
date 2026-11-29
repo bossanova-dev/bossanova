@@ -58,6 +58,27 @@ func (s *Server) resumable(ctx context.Context, agentName, sessionID, agentSessi
 	return deps.Transcripts.TranscriptExists(ctx, agentName, sess.WorktreePath, agentSessionID)
 }
 
+// recordChatCreateError maps a failed chat insert to its connect error. The
+// live read before the insert found no row, so a row already holding the id
+// is a chat in the trash: it must be restored, not recorded again.
+//
+// No dated apiversion bump for RecordChat or ProxyRecordChat, which now answer
+// NotFound for a trashed chat's id. Their clients are the boss CLI and TUI
+// (which mint a fresh id or resume a live one) and the hosted MCP record_chat
+// tool, some version-skewed. Before the trash a deleted id had no row, so a
+// re-record created a new chat; now the id still names a trashed chat, and
+// recording over it would fork that chat's identity. A transform cannot restore
+// the old answer without that fork, and every caller already handles NotFound
+// from RecordChat (a chat of another session, or a resume of a chat that is
+// gone, answers the same). There are no external API consumers yet. See
+// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+func recordChatCreateError(err error, agentSessionID string) error {
+	if errors.Is(err, domain.ErrAgentChatExists) {
+		return connect.NewError(connect.CodeNotFound, fmt.Errorf("chat %q is in the trash", agentSessionID))
+	}
+	return connect.NewError(connect.CodeInternal, fmt.Errorf("record chat: %w", err))
+}
+
 func (s *Server) RecordChat(ctx context.Context, req *connect.Request[pb.RecordChatRequest]) (*connect.Response[pb.RecordChatResponse], error) {
 	msg := req.Msg
 	if msg.SessionId == "" {
@@ -125,7 +146,7 @@ func (s *Server) RecordChat(ctx context.Context, req *connect.Request[pb.RecordC
 			Role:           recordChatRole(msg.GetRole()),
 		})
 		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("record chat: %w", err))
+			return nil, recordChatCreateError(err, msg.AgentSessionId)
 		}
 		// Only a NEW chat row cancels: resuming, prompts and callbacks keep
 		// an existing chat busy, so the pending request keeps waiting.

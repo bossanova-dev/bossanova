@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "chattrash",
+    srcs = ["chattrash.go"],
+    importpath = "github.com/recurser/boss/api/tui/chattrash",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//services/boss/api/tui/ui",
+        "//services/boss/internal/domain/display",
+        "@land_charm_bubbles_v2//spinner",
+        "@land_charm_bubbles_v2//table",
+        "@land_charm_bubbletea_v2//:bubbletea",
+        "@land_charm_lipgloss_v2//:lipgloss",
+    ],
+)
+
+go_test(
+    name = "chattrash_test",
+    srcs = ["chattrash_test.go"],
+    embed = [":chattrash"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@land_charm_bubbletea_v2//:bubbletea",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

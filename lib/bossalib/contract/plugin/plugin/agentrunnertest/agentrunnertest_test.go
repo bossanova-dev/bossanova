@@ -108,6 +108,10 @@ func (*referenceCore) CheckLogin(context.Context, *v1.CheckLoginRequest) (*v1.Ch
 	return &v1.CheckLoginResponse{Status: v1.AgentLoginStatus_AGENT_LOGIN_STATUS_UNKNOWN}, nil
 }
 
+func (*referenceCore) TallyAgentRunUsage(context.Context, *v1.TallyAgentRunUsageRequest) (*v1.TallyAgentRunUsageResponse, error) {
+	return &v1.TallyAgentRunUsageResponse{}, nil
+}
+
 type referenceRunner struct{ referenceCore }
 
 type staleAnswerRunner struct{ referenceRunner }
@@ -186,6 +190,12 @@ func (*loggedInWithRemedyRunner) CheckLogin(context.Context, *v1.CheckLoginReque
 	return &v1.CheckLoginResponse{Status: v1.AgentLoginStatus_AGENT_LOGIN_STATUS_LOGGED_IN, Remedy: "should be empty"}, nil
 }
 
+type knownUsageRunner struct{ referenceRunner }
+
+func (*knownUsageRunner) TallyAgentRunUsage(context.Context, *v1.TallyAgentRunUsageRequest) (*v1.TallyAgentRunUsageResponse, error) {
+	return &v1.TallyAgentRunUsageResponse{IsKnown: true}, nil
+}
+
 func testEnv(t *testing.T) Env {
 	t.Helper()
 	return Env{WorkDir: t.TempDir(), LogPath: filepath.Join(t.TempDir(), "agent.log"), UnknownSessionID: "never-started"}
@@ -214,6 +224,7 @@ func TestCheckFailsOnSeededViolations(t *testing.T) {
 		{name: "logged out without remedy", server: &loggedOutNoRemedyRunner{}, method: "CheckLogin"},
 		{name: "unspecified login status", server: &unspecifiedLoginRunner{}, method: "CheckLogin"},
 		{name: "logged in with non-empty remedy", server: &loggedInWithRemedyRunner{}, method: "CheckLogin"},
+		{name: "unknown session reports known usage", server: &knownUsageRunner{}, method: "TallyAgentRunUsage"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

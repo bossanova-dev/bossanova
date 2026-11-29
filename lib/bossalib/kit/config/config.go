@@ -1055,6 +1055,7 @@ type Settings struct {
 	InstalledAt                    time.Time         `json:"installed_at,omitzero"`
 	BossCloudGuestOfferHidden      bool              `json:"boss_cloud_guest_offer_hidden,omitempty"`
 	BossCloudValueDeliveredAt      time.Time         `json:"boss_cloud_value_delivered_at,omitzero"`
+	ProofHostingNoticeShownAt      time.Time         `json:"proof_hosting_notice_shown_at,omitzero"`
 	SkillsDeclined                 bool              `json:"skills_declined,omitempty"`
 	SkillsDeclinedByAgent          map[string]bool   `json:"skills_declined_by_agent,omitempty"`
 	SkillsDeclinedManifestByAgent  map[string]string `json:"skills_declined_manifest_by_agent,omitempty"`
@@ -1085,6 +1086,7 @@ type Settings struct {
 	GitHubPacing          GitHubPacingConfig         `json:"github_pacing,omitzero"`
 	Notes                 NotesConfig                `json:"notes,omitzero"`
 	ProofUpload           ProofUploadConfig          `json:"proof_upload,omitzero"`
+	SetupDecisions        SetupDecisions             `json:"setup_decisions,omitzero"`
 	ProvidersAcknowledged bool                       `json:"providers_acknowledged,omitempty"`
 	KnownAgentProviders   []string                   `json:"known_agent_providers,omitempty"`
 	// DaemonName is an optional, operator-chosen display name for this

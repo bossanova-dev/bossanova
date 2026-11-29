@@ -29,6 +29,19 @@ func TestBuildInteractiveCommand(t *testing.T) {
 		{
 			name:       "fresh chat without input",
 			req:        &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree, SessionId: "boss-chat", AppendSystemPrompt: "ctx"},
+			without:    []string{"--conversation", "boss-chat"},
+			lastArg:    "ctx\n\n" + contextOnlyTurnNote,
+			appendMode: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_IN_ARGV,
+		},
+		{
+			name:       "fresh chat without input or context",
+			req:        &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree, SessionId: "boss-chat"},
+			without:    []string{"--conversation", "--prompt-interactive", "boss-chat"},
+			appendMode: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_NONE,
+		},
+		{
+			name:       "fresh chat without input and whitespace-only context",
+			req:        &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree, SessionId: "boss-chat", AppendSystemPrompt: " \t\n "},
 			without:    []string{"--conversation", "--prompt-interactive", "boss-chat"},
 			appendMode: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_NONE,
 		},
@@ -48,9 +61,18 @@ func TestBuildInteractiveCommand(t *testing.T) {
 			appendMode: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_IN_ARGV,
 		},
 		{
-			name:    "resume names the conversation",
-			req:     &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree, SessionId: conversationA, Resume: true},
-			wantSeq: [][]string{{"--conversation", conversationA}},
+			name:       "resume names the conversation",
+			req:        &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree, SessionId: conversationA, Resume: true},
+			wantSeq:    [][]string{{"--conversation", conversationA}},
+			without:    []string{"--prompt-interactive"},
+			appendMode: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_NONE,
+		},
+		{
+			name:       "resume without input drops context",
+			req:        &bossanovav1.BuildInteractiveCommandRequest{WorktreePath: worktree, SessionId: conversationA, Resume: true, AppendSystemPrompt: "ctx"},
+			wantSeq:    [][]string{{"--conversation", conversationA}},
+			without:    []string{"--prompt-interactive"},
+			appendMode: bossanovav1.AppendSystemPromptSupport_APPEND_SYSTEM_PROMPT_SUPPORT_NONE,
 		},
 	}
 	for _, tt := range tests {
@@ -75,13 +97,13 @@ func TestBuildInteractiveCommand(t *testing.T) {
 					t.Errorf("argv %q has %q", argv, absent)
 				}
 			}
-			if tt.lastArg != "" && (!containsSeq(argv, []string{"--prompt-interactive", tt.lastArg}) || argv[len(argv)-1] != tt.lastArg) {
+			if tt.lastArg != "" && (len(argv) < 2 || argv[len(argv)-2] != "--prompt-interactive" || argv[len(argv)-1] != tt.lastArg) {
 				t.Errorf("argv %q does not end with --prompt-interactive %q", argv, tt.lastArg)
 			}
 			if resp.GetConsumesInitialInput() != tt.consumes || resp.GetCanConfirmDelivery() {
 				t.Errorf("consumes=%v can_confirm=%v; want consumes=%v and unconfirmed delivery", resp.GetConsumesInitialInput(), resp.GetCanConfirmDelivery(), tt.consumes)
 			}
-			if tt.appendMode != 0 && resp.GetAppendSystemPromptSupport() != tt.appendMode {
+			if resp.GetAppendSystemPromptSupport() != tt.appendMode {
 				t.Errorf("append support = %v; want %v", resp.GetAppendSystemPromptSupport(), tt.appendMode)
 			}
 		})

@@ -1,7 +1,7 @@
 {
   "agents-index-size": {
     "subjects": {
-      "AGENTS.md": 25025
+      "AGENTS.md": 25123
     }
   },
   "go-cognitive-complexity": {
@@ -37,7 +37,6 @@
       "services/boss/api/cli/skills:Group.runInit": 51,
       "services/boss/api/cli/skills:Group.runSkillCheck": 41,
       "services/boss/api/cli/skills:Group.runSkillSync": 39,
-      "services/boss/api/cli/skills:initInterview.askCrons": 41,
       "services/boss/api/cli/skills:initInterview.askRoles": 44,
       "services/boss/api/cli/skills:initReport": 33,
       "services/boss/api/cli/skills:mapLinearRoles": 34,
@@ -108,7 +107,6 @@
       "services/bossd/internal/adapter/sessionports:procfsSocketSource.Listeners": 33,
       "services/bossd/internal/adapter/tmux:Client.verifyWithEnterRetry": 61,
       "services/bossd/internal/broadcast:DeliveryWorker.scan": 31,
-      "services/bossd/internal/callback:Evaluator.EvaluatePR": 50,
       "services/bossd/internal/callback:Retirer.ReconcileSession": 47,
       "services/bossd/internal/cron:Scheduler.fireWith": 32,
       "services/bossd/internal/db:matchBackfillSession": 32,
@@ -179,8 +177,8 @@
       "services/bossd/api/daemon/server.go": 1079,
       "services/bossd/api/plugin/host_service.go": 2784,
       "services/bossd/api/proxy/proxy_server.go": 2578,
-      "services/bossd/api/upstream/adapters.go": 1681,
-      "services/bossd/api/upstream/command_dispatcher.go": 1656,
+      "services/bossd/api/upstream/adapters.go": 1683,
+      "services/bossd/api/upstream/command_dispatcher.go": 1659,
       "services/bossd/api/upstream/stream.go": 1756,
       "services/bossd/api/upstream/terminal_stream.go": 1544,
       "services/bossd/api/upstream/tokens.go": 1414,
@@ -218,8 +216,8 @@
       "services/boss/api/tui:Client": 17,
       "services/boss/cmd/proof-tui-agent:daemonMutator": 12,
       "services/bossd/api/upstream:AgentChatStore": 15,
-      "services/bossd/api/upstream:SessionCommandHandler": 60,
-      "services/bossd/api/upstream:SessionCommandServer": 53,
+      "services/bossd/api/upstream:SessionCommandHandler": 62,
+      "services/bossd/api/upstream:SessionCommandServer": 55,
       "services/bossd/internal/adapter/git:WorktreeManager": 31,
       "services/bossd/internal/agent:RunnerClient": 21,
       "services/bossd/internal/db:AgentChatStore": 15,
@@ -276,7 +274,7 @@
       "skills-toolbox/skill-config.mjs": 3815,
       "skills-toolbox/skill-extensions.mjs": 1031,
       "skills-toolbox/tracker/cli.mjs": 1066,
-      "skills-toolbox/verify/verify-gate.mjs": 4606,
+      "skills-toolbox/verify/verify-gate.mjs": 4677,
       "skills-toolbox/verify/verify-route.mjs": 1192
     }
   },

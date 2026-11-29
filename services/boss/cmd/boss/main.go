@@ -207,6 +207,7 @@ func rootCmdWithGroups(g *skills.Group, daemonGroup daemonCommands) *cobra.Comma
 			path := cmd.CommandPath()
 			if path == "boss gen-skill" || path == "boss fix-terminal" ||
 				path == "boss tail" || path == "boss cost" ||
+				path == "boss repo add" ||
 				path == "boss init" || strings.HasPrefix(path, "boss init ") ||
 				path == "boss skills" || strings.HasPrefix(path, "boss skills ") {
 				return nil

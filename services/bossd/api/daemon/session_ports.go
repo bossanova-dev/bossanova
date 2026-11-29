@@ -28,6 +28,7 @@ type sessionWriter interface {
 	Create(context.Context, domain.CreateSessionParams) (*domain.Session, error)
 	Update(context.Context, string, domain.UpdateSessionParams) (*domain.Session, error)
 	Delete(context.Context, string) error
+	MarkResurrected(context.Context, string) (bool, error)
 	SetListRanks(context.Context, map[string]*int64) (int, error)
 	SetDismissedAlert(context.Context, string, string, time.Time) error
 }

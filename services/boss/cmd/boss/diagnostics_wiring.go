@@ -4,8 +4,11 @@ import (
 	"sort"
 
 	"github.com/recurser/boss/api/cli/diagnostics"
+	proofcli "github.com/recurser/boss/api/cli/proof"
+	settingscli "github.com/recurser/boss/api/cli/settings"
 	"github.com/recurser/boss/cmd/skillgen"
 	"github.com/recurser/boss/internal/adapter/daemonrpc"
+	"github.com/recurser/boss/internal/auth"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/spf13/cobra"
 )
@@ -19,7 +22,7 @@ func newDiagnosticsGroup() *diagnostics.Group {
 		return newDaemonClient(cmd)
 	}, diagnostics.Options{GitHubReadCredentialClient: func(cmd *cobra.Command) (diagnostics.GitHubReadCredentialClient, error) {
 		return newGitHubReadCredentialClient(cmd)
-	}, CLICommandPaths: cliCommandPaths, RevisionDrift: newDaemonGroup().RevisionDrift, TelemetryClient: commandTelemetryClient, CaptureRepairStarted: captureRepairStarted, CaptureRepairCompleted: captureRepairCompleted, SessionCommand: sessionCmd})
+	}, CLICommandPaths: cliCommandPaths, RevisionDrift: newDaemonGroup().RevisionDrift, TelemetryClient: commandTelemetryClient, CaptureRepairStarted: captureRepairStarted, CaptureRepairCompleted: captureRepairCompleted, SessionCommand: sessionCmd, ProofCommands: func() []*cobra.Command { return newProofGroup().Commands() }})
 }
 func cliCommandPaths() []string {
 	groups, err := skillgen.Extract(rootCmd())
@@ -47,4 +50,16 @@ func newGitHubReadCredentialClient(*cobra.Command) (*daemonrpc.LocalClient, erro
 		return nil, err
 	}
 	return daemonrpc.NewLocal(socketPath), nil
+}
+
+func newProofGroup() *proofcli.Group {
+	return proofcli.New(proofcli.Options{
+		HostingClient: func(cmd *cobra.Command) (proofcli.HostingClient, error) {
+			return settingscli.NewCloudRemote(cmd, proofcli.ErrNotLoggedIn)
+		},
+		PageLinkClient: func(cmd *cobra.Command) (proofcli.PageLinkClient, error) {
+			return newDaemonClient(cmd)
+		},
+		OpenBrowser: auth.OpenBrowser,
+	})
 }

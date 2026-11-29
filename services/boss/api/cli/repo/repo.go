@@ -20,6 +20,16 @@ func (g *Group) RepoCommand() *cobra.Command {
 	show := &cobra.Command{Use: "show <repo-id>", Short: "Show repository settings", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error { return g.runRepoShow(cmd, args[0]) }}
 	show.Flags().Bool(cliutil.JSONFlagName, false, "Print repository settings as JSON (secrets redacted)")
 
+	factory := &cobra.Command{
+		Use:   "factory <repo-id>",
+		Short: "Show a repository's factory stages and defaults",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return g.runRepoFactory(cmd, args[0])
+		},
+	}
+	factory.Flags().Bool(cliutil.JSONFlagName, false, "Print repository factory stages and defaults as JSON")
+
 	update := &cobra.Command{
 		Use:   "update <repo-id>",
 		Short: "Update repository settings",
@@ -79,6 +89,7 @@ func (g *Group) RepoCommand() *cobra.Command {
 			},
 		},
 		show,
+		factory,
 		update,
 	)
 

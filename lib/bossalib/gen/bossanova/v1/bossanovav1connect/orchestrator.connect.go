@@ -190,6 +190,12 @@ const (
 	// OrchestratorServiceProxyListChatsProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyListChats RPC.
 	OrchestratorServiceProxyListChatsProcedure = "/bossanova.v1.OrchestratorService/ProxyListChats"
+	// OrchestratorServiceProxyListTrashedChatsProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyListTrashedChats RPC.
+	OrchestratorServiceProxyListTrashedChatsProcedure = "/bossanova.v1.OrchestratorService/ProxyListTrashedChats"
+	// OrchestratorServiceProxyRestoreChatProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyRestoreChat RPC.
+	OrchestratorServiceProxyRestoreChatProcedure = "/bossanova.v1.OrchestratorService/ProxyRestoreChat"
 	// OrchestratorServiceProxyGetChatStatusesProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyGetChatStatuses RPC.
 	OrchestratorServiceProxyGetChatStatusesProcedure = "/bossanova.v1.OrchestratorService/ProxyGetChatStatuses"
@@ -677,7 +683,8 @@ type OrchestratorServiceClient interface {
 	ProxyArchiveSession(context.Context, *connect.Request[v1.ProxyArchiveSessionRequest]) (*connect.Response[v1.ProxyArchiveSessionResponse], error)
 	// Records or resumes a chat via the owning daemon's reverse stream.
 	ProxyRecordChat(context.Context, *connect.Request[v1.ProxyRecordChatRequest]) (*connect.Response[v1.ProxyRecordChatResponse], error)
-	// Deletes a chat via the owning daemon's reverse stream.
+	// Deletes a chat via the owning daemon's reverse stream. The daemon moves it
+	// to its session's trash; ProxyRestoreChat brings it back.
 	ProxyDeleteChat(context.Context, *connect.Request[v1.ProxyDeleteChatRequest]) (*connect.Response[v1.ProxyDeleteChatResponse], error)
 	// Switches a session's live chat to a different account (stop+swap+resume)
 	// via the owning daemon's reverse stream. Routes by session_id
@@ -763,6 +770,12 @@ type OrchestratorServiceClient interface {
 	// caller's Ready daemons via the shared resolver.
 	// ProxyListChats reads a session's chats (routes by session_id).
 	ProxyListChats(context.Context, *connect.Request[v1.ProxyListChatsRequest]) (*connect.Response[v1.ProxyListChatsResponse], error)
+	// ProxyListTrashedChats reads a session's trashed chats (routes by
+	// session_id, like ProxyListChats).
+	ProxyListTrashedChats(context.Context, *connect.Request[v1.ProxyListTrashedChatsRequest]) (*connect.Response[v1.ProxyListTrashedChatsResponse], error)
+	// ProxyRestoreChat takes a chat out of its session's trash (routes by
+	// session_id). The daemon refuses a chat that is not in that session's trash.
+	ProxyRestoreChat(context.Context, *connect.Request[v1.ProxyRestoreChatRequest]) (*connect.Response[v1.ProxyRestoreChatResponse], error)
 	// ProxyGetChatStatuses reads one session's per-chat statuses (routes by
 	// session_id, exactly as ProxyListChats does). Not interchangeable with
 	// ProxyGetSessionStatuses: that aggregates across a session's chats, so it
@@ -1643,6 +1656,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceProxyListChatsProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListChats")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyListTrashedChats: connect.NewClient[v1.ProxyListTrashedChatsRequest, v1.ProxyListTrashedChatsResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyListTrashedChatsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListTrashedChats")),
+			connect.WithClientOptions(opts...),
+		),
+		proxyRestoreChat: connect.NewClient[v1.ProxyRestoreChatRequest, v1.ProxyRestoreChatResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyRestoreChatProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRestoreChat")),
 			connect.WithClientOptions(opts...),
 		),
 		proxyGetChatStatuses: connect.NewClient[v1.ProxyGetChatStatusesRequest, v1.ProxyGetChatStatusesResponse](
@@ -2566,6 +2591,8 @@ type orchestratorServiceClient struct {
 	linkSyncedAgentAccounts                *connect.Client[v1.LinkSyncedAgentAccountsRequest, v1.LinkSyncedAgentAccountsResponse]
 	separateSyncedAgentAccounts            *connect.Client[v1.SeparateSyncedAgentAccountsRequest, v1.SeparateSyncedAgentAccountsResponse]
 	proxyListChats                         *connect.Client[v1.ProxyListChatsRequest, v1.ProxyListChatsResponse]
+	proxyListTrashedChats                  *connect.Client[v1.ProxyListTrashedChatsRequest, v1.ProxyListTrashedChatsResponse]
+	proxyRestoreChat                       *connect.Client[v1.ProxyRestoreChatRequest, v1.ProxyRestoreChatResponse]
 	proxyGetChatStatuses                   *connect.Client[v1.ProxyGetChatStatusesRequest, v1.ProxyGetChatStatusesResponse]
 	proxyGetSessionStatuses                *connect.Client[v1.ProxyGetSessionStatusesRequest, v1.ProxyGetSessionStatusesResponse]
 	proxyListCheckSnapshots                *connect.Client[v1.ProxyListCheckSnapshotsRequest, v1.ProxyListCheckSnapshotsResponse]
@@ -2974,6 +3001,16 @@ func (c *orchestratorServiceClient) SeparateSyncedAgentAccounts(ctx context.Cont
 // ProxyListChats calls bossanova.v1.OrchestratorService.ProxyListChats.
 func (c *orchestratorServiceClient) ProxyListChats(ctx context.Context, req *connect.Request[v1.ProxyListChatsRequest]) (*connect.Response[v1.ProxyListChatsResponse], error) {
 	return c.proxyListChats.CallUnary(ctx, req)
+}
+
+// ProxyListTrashedChats calls bossanova.v1.OrchestratorService.ProxyListTrashedChats.
+func (c *orchestratorServiceClient) ProxyListTrashedChats(ctx context.Context, req *connect.Request[v1.ProxyListTrashedChatsRequest]) (*connect.Response[v1.ProxyListTrashedChatsResponse], error) {
+	return c.proxyListTrashedChats.CallUnary(ctx, req)
+}
+
+// ProxyRestoreChat calls bossanova.v1.OrchestratorService.ProxyRestoreChat.
+func (c *orchestratorServiceClient) ProxyRestoreChat(ctx context.Context, req *connect.Request[v1.ProxyRestoreChatRequest]) (*connect.Response[v1.ProxyRestoreChatResponse], error) {
+	return c.proxyRestoreChat.CallUnary(ctx, req)
 }
 
 // ProxyGetChatStatuses calls bossanova.v1.OrchestratorService.ProxyGetChatStatuses.
@@ -3754,7 +3791,8 @@ type OrchestratorServiceHandler interface {
 	ProxyArchiveSession(context.Context, *connect.Request[v1.ProxyArchiveSessionRequest]) (*connect.Response[v1.ProxyArchiveSessionResponse], error)
 	// Records or resumes a chat via the owning daemon's reverse stream.
 	ProxyRecordChat(context.Context, *connect.Request[v1.ProxyRecordChatRequest]) (*connect.Response[v1.ProxyRecordChatResponse], error)
-	// Deletes a chat via the owning daemon's reverse stream.
+	// Deletes a chat via the owning daemon's reverse stream. The daemon moves it
+	// to its session's trash; ProxyRestoreChat brings it back.
 	ProxyDeleteChat(context.Context, *connect.Request[v1.ProxyDeleteChatRequest]) (*connect.Response[v1.ProxyDeleteChatResponse], error)
 	// Switches a session's live chat to a different account (stop+swap+resume)
 	// via the owning daemon's reverse stream. Routes by session_id
@@ -3840,6 +3878,12 @@ type OrchestratorServiceHandler interface {
 	// caller's Ready daemons via the shared resolver.
 	// ProxyListChats reads a session's chats (routes by session_id).
 	ProxyListChats(context.Context, *connect.Request[v1.ProxyListChatsRequest]) (*connect.Response[v1.ProxyListChatsResponse], error)
+	// ProxyListTrashedChats reads a session's trashed chats (routes by
+	// session_id, like ProxyListChats).
+	ProxyListTrashedChats(context.Context, *connect.Request[v1.ProxyListTrashedChatsRequest]) (*connect.Response[v1.ProxyListTrashedChatsResponse], error)
+	// ProxyRestoreChat takes a chat out of its session's trash (routes by
+	// session_id). The daemon refuses a chat that is not in that session's trash.
+	ProxyRestoreChat(context.Context, *connect.Request[v1.ProxyRestoreChatRequest]) (*connect.Response[v1.ProxyRestoreChatResponse], error)
 	// ProxyGetChatStatuses reads one session's per-chat statuses (routes by
 	// session_id, exactly as ProxyListChats does). Not interchangeable with
 	// ProxyGetSessionStatuses: that aggregates across a session's chats, so it
@@ -4716,6 +4760,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceProxyListChatsProcedure,
 		svc.ProxyListChats,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListChats")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyListTrashedChatsHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyListTrashedChatsProcedure,
+		svc.ProxyListTrashedChats,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyListTrashedChats")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceProxyRestoreChatHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyRestoreChatProcedure,
+		svc.ProxyRestoreChat,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyRestoreChat")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceProxyGetChatStatusesHandler := connect.NewUnaryHandler(
@@ -5688,6 +5744,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceSeparateSyncedAgentAccountsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListChatsProcedure:
 			orchestratorServiceProxyListChatsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyListTrashedChatsProcedure:
+			orchestratorServiceProxyListTrashedChatsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyRestoreChatProcedure:
+			orchestratorServiceProxyRestoreChatHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetChatStatusesProcedure:
 			orchestratorServiceProxyGetChatStatusesHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetSessionStatusesProcedure:
@@ -6191,6 +6251,14 @@ func (UnimplementedOrchestratorServiceHandler) SeparateSyncedAgentAccounts(conte
 
 func (UnimplementedOrchestratorServiceHandler) ProxyListChats(context.Context, *connect.Request[v1.ProxyListChatsRequest]) (*connect.Response[v1.ProxyListChatsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyListChats is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyListTrashedChats(context.Context, *connect.Request[v1.ProxyListTrashedChatsRequest]) (*connect.Response[v1.ProxyListTrashedChatsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyListTrashedChats is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ProxyRestoreChat(context.Context, *connect.Request[v1.ProxyRestoreChatRequest]) (*connect.Response[v1.ProxyRestoreChatResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyRestoreChat is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ProxyGetChatStatuses(context.Context, *connect.Request[v1.ProxyGetChatStatusesRequest]) (*connect.Response[v1.ProxyGetChatStatusesResponse], error) {

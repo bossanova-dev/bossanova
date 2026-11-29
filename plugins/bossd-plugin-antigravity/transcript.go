@@ -130,15 +130,51 @@ func lastTurnIsUser(steps []transcriptStep) bool {
 	return false
 }
 
-func firstUserRequest(steps []transcriptStep) string {
-	for _, step := range steps {
-		if step.kind() == stepUser {
-			if text := step.userRequest(); text != "" {
-				return text
-			}
+func isContextOnlyTurn(request string) bool {
+	return strings.HasSuffix(strings.TrimSpace(request), contextOnlyTurnNote)
+}
+
+type openingUserRequest struct {
+	contextOnly bool
+	firstReal   string
+}
+
+// readOpeningUserRequest streams only as far as the opening user request(s),
+// stopping at the first non-empty non-context-only USER_INPUT step without
+// reading or buffering the rest of the transcript.
+func readOpeningUserRequest(r io.Reader) (openingUserRequest, error) {
+	scanner := jsonlscan.New(r)
+	var opening openingUserRequest
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if !bytes.Contains(line, []byte(`"USER_INPUT"`)) {
+			continue
 		}
+		var step transcriptStep
+		if json.Unmarshal(line, &step) != nil || step.kind() != stepUser {
+			continue
+		}
+		text := step.userRequest()
+		if text == "" {
+			continue
+		}
+		if isContextOnlyTurn(text) {
+			opening.contextOnly = true
+			continue
+		}
+		opening.firstReal = text
+		return opening, nil
 	}
-	return ""
+	return opening, scanner.Err()
+}
+
+func readTranscriptOpeningUserRequest(path string) (openingUserRequest, error) {
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return openingUserRequest{}, err
+	}
+	defer func() { _ = f.Close() }()
+	return readOpeningUserRequest(f)
 }
 
 // firstUserAt is when the conversation's first user turn was written.

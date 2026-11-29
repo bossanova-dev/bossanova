@@ -25,7 +25,7 @@ func New(factory cliutil.ClientFactory[Client], syncedRegistry SyncedRegistryFac
 			return g.runAccountLS(cmd)
 		},
 	}
-	ls.Flags().String("provider", "", "Filter by provider (claude|codex)")
+	ls.Flags().String("provider", "", "Filter by provider ("+trimmedProviderList()+")")
 	ls.Flags().Bool("json", false, "Emit a stable JSON schema instead of a table")
 	ls.Flags().Bool("refresh", false, "Force a live usage probe of each account before listing")
 
@@ -42,7 +42,6 @@ func New(factory cliutil.ClientFactory[Client], syncedRegistry SyncedRegistryFac
 	// land in shell history.
 	add.Flags().String("token", "", "Credential token (prefer --credential-file - or stdin to keep it out of shell history)")
 	add.Flags().String("credential-file", "", "Read the credential from a file (or '-' for stdin); preferred over --token")
-	// Interactive registration (claude setup-token walkthrough / codex device flow).
 	add.Flags().Bool("token-stdin", false, "claude only: read the setup token from stdin instead of running the walkthrough")
 	add.Flags().String("codex-bin", "", "codex only: path to the codex CLI; default: this shell’s PATH, then the daemon’s service PATH")
 	add.Flags().Duration("timeout", 10*time.Minute, "Deadline for an interactive registration walkthrough")

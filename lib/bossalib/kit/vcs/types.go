@@ -225,8 +225,9 @@ type CheckSet struct {
 	// BuildReceiptSeen is true when any boss/build status, in any state, is on
 	// the head. A receipt carrier must not post over an existing one.
 	BuildReceiptSeen bool
-	// RawChecks holds the pre-reconciliation check slice when ReadCheckSet
-	// reconciled cancelled workflow checks. Nil when no reconciliation ran.
+	// RawChecks holds the pre-reconciliation check slice (after any dispatched
+	// check merge) when ReadCheckSet reconciled cancelled workflow checks. Nil
+	// when no reconciliation ran.
 	RawChecks []CheckResult
 	// WorkflowRuns holds the head's workflow runs when ReadCheckSet listed them
 	// to reconcile a cancelled workflow check. RunsRead distinguishes a
@@ -235,6 +236,12 @@ type CheckSet struct {
 	WorkflowRuns []WorkflowRun
 	RunsRead     bool
 	RunsErr      error
+	// DispatchedRead reports that ReadCheckSetRequiring read workflow_dispatch
+	// check runs for the head commit (possibly empty) and merged them into
+	// Checks; DispatchedErr records a listing failure when that read was
+	// attempted.
+	DispatchedRead bool
+	DispatchedErr  error
 }
 
 // CheckResult represents the result of a single CI check.

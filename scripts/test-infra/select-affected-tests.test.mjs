@@ -84,6 +84,28 @@ test('other shared plugin packages keep their existing test scope', () => {
   })
 })
 
+test('envelope changes rerun orchestrator seal marks and bossd redaction marks tests', () => {
+  const file = 'lib/bossalib/kit/envelope/marking.go'
+  assert.deepEqual(selectTargets([file]), [
+    { kind: 'make', target: 'test-bossd', env: {} },
+    { kind: 'make', target: 'test-bosso-postgres', env: {} },
+    {
+      kind: 'make',
+      target: 'test-bossalib',
+      env: { GO_TEST_PACKAGES: './kit/envelope' },
+    },
+  ])
+  assert.deepEqual(selectBazelAffected([file]), {
+    full: false,
+    patterns: [
+      '//lib/bossalib/...',
+      '//services/bossd/api/upstream/...',
+      '//services/bosso/api/orchestrator/...',
+    ],
+    reason: 'affected',
+  })
+})
+
 test('selectTargets provisions Postgres while preserving the changed bosso package', () => {
   assert.deepEqual(selectTargets(['services/bosso/internal/db/store.go']), [
     {

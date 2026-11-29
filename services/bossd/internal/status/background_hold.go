@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// BackgroundWorkHoldMax bounds a static background-only pane after its last change.
 const BackgroundWorkHoldMax = 15 * time.Minute
 
 // SetBackgroundHold records the background-only deadline; zero clears it.
@@ -58,11 +57,18 @@ func backgroundHoldLabel(remaining time.Duration) string {
 	return fmt.Sprintf("background ≤%d%s", (remaining+unit-1)/unit, suffix)
 }
 
-func backgroundHoldVerdict(paneBusy, spinnerPresent bool, agentsUntil time.Time, paneStaticSince, now time.Time) (bool, time.Time, bool) {
+func backgroundHoldVerdict(paneBusy, spinnerPresent, liveTasks bool, agentsUntil time.Time, paneStaticSince, now time.Time) (bool, time.Time, bool) {
 	if paneBusy && spinnerPresent {
 		return true, time.Time{}, false
 	}
 	until := agentsUntil
+	if paneBusy && liveTasks {
+		liveUntil := now.Add(BackgroundWorkHoldMax)
+		if liveUntil.After(until) {
+			until = liveUntil
+		}
+		return true, until, true
+	}
 	if paneBusy {
 		paneUntil := paneStaticSince.Add(BackgroundWorkHoldMax)
 		if paneUntil.After(until) {

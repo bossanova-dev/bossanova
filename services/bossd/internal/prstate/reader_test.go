@@ -22,18 +22,20 @@ type providerCall struct {
 }
 
 type recordingProvider struct {
-	status     *vcs.PRStatus
-	set        vcs.CheckSet
-	runs       []vcs.WorkflowRun
-	comments   []vcs.ReviewComment
-	statusErr  error
-	setErr     error
-	runsErr    error
-	commentErr error
-	calls      []providerCall
-	verifyHead string
-	verifyPass bool
-	verifyErr  error
+	status        *vcs.PRStatus
+	set           vcs.CheckSet
+	runs          []vcs.WorkflowRun
+	dispatched    []vcs.CheckResult
+	comments      []vcs.ReviewComment
+	statusErr     error
+	setErr        error
+	runsErr       error
+	dispatchedErr error
+	commentErr    error
+	calls         []providerCall
+	verifyHead    string
+	verifyPass    bool
+	verifyErr     error
 }
 
 func (f *recordingProvider) record(ctx context.Context, method string) {
@@ -59,6 +61,11 @@ func (f *recordingProvider) VerifyPassedAtHead(ctx context.Context, _, sha strin
 func (f *recordingProvider) ListWorkflowRuns(ctx context.Context, _, _ string) ([]vcs.WorkflowRun, error) {
 	f.record(ctx, "runs")
 	return f.runs, f.runsErr
+}
+
+func (f *recordingProvider) ListDispatchedChecks(ctx context.Context, _, _ string) ([]vcs.CheckResult, error) {
+	f.record(ctx, "dispatched")
+	return f.dispatched, f.dispatchedErr
 }
 
 func (f *recordingProvider) GetReviewComments(ctx context.Context, _ string, _ int) ([]vcs.ReviewComment, error) {
@@ -370,7 +377,7 @@ func TestReadJudgesTheVerdictByTheRepoRequiredChecks(t *testing.T) {
 		wantState vcs.CheckVerdictState
 		wantCalls []string
 	}{
-		{"required check absent reads not-requested and skips the runs read", []vcs.CheckResult{passed("lint")}, vcs.CheckVerdictUnknown, []string{"status", "checks"}},
+		{"required check absent reads not-requested and skips the runs read", []vcs.CheckResult{passed("lint")}, vcs.CheckVerdictUnknown, []string{"status", "checks", "dispatched"}},
 		{"required check passed reads green", []vcs.CheckResult{passed("lint"), passed("go-test")}, vcs.CheckVerdictGreen, []string{"status", "checks", "runs"}},
 	}
 	for _, tt := range tests {
@@ -472,4 +479,150 @@ func TestReadCancelledChecksAwaitQuotaRecovery_Callbacks_AC245701(t *testing.T) 
 	if snap := read(t, p, Options{}); !snap.Verdict.IsGreen() || evaluateWait(checksWait(7), snap, head) != WaitMet {
 		t.Fatalf("recovered cancellation snapshot = %+v", snap)
 	}
+}
+
+func TestRead_DispatchedDraftChecks_Callbacks_AC279202(t *testing.T) {
+	skippedGoTest := vcs.CheckResult{Name: "go-test", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: conclusion(vcs.CheckConclusionSkipped)}
+	dispatchedGreen := vcs.CheckResult{Name: "go-test", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: conclusion(vcs.CheckConclusionSuccess)}
+	policy := &requiredSource{policy: vcs.RequiredChecks{Names: []string{"go-test"}}}
+
+	draftStatus := func() *vcs.PRStatus {
+		s := openStatus()
+		s.Draft = true
+		return s
+	}
+
+	t.Run("green dispatched draft head", func(t *testing.T) {
+		p := &recordingProvider{
+			status:     draftStatus(),
+			set:        vcs.CheckSet{Checks: []vcs.CheckResult{passed("lint"), skippedGoTest}},
+			dispatched: []vcs.CheckResult{dispatchedGreen},
+		}
+		r := NewReader(p, func() time.Time { return observed })
+		r.SetRequiredChecks(policy)
+		snap, err := r.Read(context.Background(), "acme/widgets", 7, Options{})
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		if snap.Verdict.State != vcs.CheckVerdictGreen || snap.Verdict.Reason != vcs.CheckVerdictReasonOK || snap.Verdict.Passed != 2 || snap.Verdict.Total != 2 {
+			t.Fatalf("verdict = %+v, want green/ok with 2/2 passed", snap.Verdict)
+		}
+		if snap.Degraded {
+			t.Fatalf("degraded = true, want false")
+		}
+		if got, want := p.methods(), []string{"status", "checks", "dispatched", "runs"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("non-rate-limited dispatched error reads unreadable", func(t *testing.T) {
+		p := &recordingProvider{
+			status:        draftStatus(),
+			set:           vcs.CheckSet{Checks: []vcs.CheckResult{passed("lint"), skippedGoTest}},
+			dispatchedErr: errors.New("graphql unavailable"),
+		}
+		r := NewReader(p, func() time.Time { return observed })
+		r.SetRequiredChecks(policy)
+		snap, err := r.Read(context.Background(), "acme/widgets", 7, Options{})
+		if err != nil {
+			t.Fatalf("Read failed instead of returning unreadable snapshot: %v", err)
+		}
+		if snap.Verdict.State != vcs.CheckVerdictUnknown || snap.Verdict.Reason != vcs.CheckVerdictReasonUnreadable {
+			t.Fatalf("verdict = %+v, want unknown/unreadable", snap.Verdict)
+		}
+		if snap.Degraded {
+			t.Fatalf("degraded = true, want false for non-rate-limited error")
+		}
+		if got, want := p.methods(), []string{"status", "checks", "dispatched"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("rate-limited dispatched error reads unreadable and degraded", func(t *testing.T) {
+		p := &recordingProvider{
+			status:        draftStatus(),
+			set:           vcs.CheckSet{Checks: []vcs.CheckResult{passed("lint"), skippedGoTest}},
+			dispatchedErr: fmt.Errorf("quota: %w", vcs.ErrRateLimited),
+		}
+		r := NewReader(p, func() time.Time { return observed })
+		r.SetRequiredChecks(policy)
+		snap, err := r.Read(context.Background(), "acme/widgets", 7, Options{})
+		if err != nil {
+			t.Fatalf("Read failed instead of returning degraded snapshot: %v", err)
+		}
+		if snap.Verdict.State != vcs.CheckVerdictUnknown || snap.Verdict.Reason != vcs.CheckVerdictReasonUnreadable {
+			t.Fatalf("verdict = %+v, want unknown/unreadable", snap.Verdict)
+		}
+		if !snap.Degraded {
+			t.Fatalf("degraded = false, want true for rate-limited error")
+		}
+		if got, want := p.methods(), []string{"status", "checks", "dispatched"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("confirmed cancelled check skips dispatched read and preserves failing verdict", func(t *testing.T) {
+		cancelled := vcs.CheckResult{Name: "lint", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: conclusion(vcs.CheckConclusionCancelled)}
+		p := &recordingProvider{
+			status:        draftStatus(),
+			set:           vcs.CheckSet{Checks: []vcs.CheckResult{cancelled, skippedGoTest}},
+			dispatchedErr: errors.New("graphql unavailable"),
+		}
+		r := NewReader(p, func() time.Time { return observed })
+		r.SetRequiredChecks(policy)
+		snap, err := r.Read(context.Background(), "acme/widgets", 7, Options{})
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		if snap.Verdict.State != vcs.CheckVerdictFailing || snap.Verdict.Reason != vcs.CheckVerdictReasonFailed {
+			t.Fatalf("verdict = %+v, want failing/failed", snap.Verdict)
+		}
+		if got := evaluateWait(checksWait(7), snap, head); got != WaitMet {
+			t.Fatalf("evaluateWait = %v, want WaitMet on confirmed failure", got)
+		}
+		if got, want := p.methods(), []string{"status", "checks", "runs"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("dispatched error preserves pending rollup verdict", func(t *testing.T) {
+		pending := vcs.CheckResult{Name: "lint", Workflow: "CI", Status: vcs.CheckStatusInProgress}
+		p := &recordingProvider{
+			status:        draftStatus(),
+			set:           vcs.CheckSet{Checks: []vcs.CheckResult{pending, skippedGoTest}},
+			dispatchedErr: errors.New("graphql unavailable"),
+		}
+		r := NewReader(p, func() time.Time { return observed })
+		r.SetRequiredChecks(policy)
+		snap, err := r.Read(context.Background(), "acme/widgets", 7, Options{})
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		if snap.Verdict.State != vcs.CheckVerdictPending || snap.Verdict.Reason != vcs.CheckVerdictReasonPending {
+			t.Fatalf("verdict = %+v, want pending/pending", snap.Verdict)
+		}
+		if got, want := p.methods(), []string{"status", "checks", "dispatched"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("ready head with required checks run makes zero dispatched calls", func(t *testing.T) {
+		p := &recordingProvider{
+			status:     openStatus(),
+			set:        vcs.CheckSet{Checks: []vcs.CheckResult{passed("lint"), passed("go-test")}},
+			dispatched: []vcs.CheckResult{dispatchedGreen},
+		}
+		r := NewReader(p, func() time.Time { return observed })
+		r.SetRequiredChecks(policy)
+		snap, err := r.Read(context.Background(), "acme/widgets", 7, Options{})
+		if err != nil {
+			t.Fatalf("Read: %v", err)
+		}
+		if snap.Verdict.State != vcs.CheckVerdictGreen {
+			t.Fatalf("verdict = %+v, want green", snap.Verdict)
+		}
+		if got, want := p.methods(), []string{"status", "checks", "runs"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls = %v, want %v (zero dispatched calls)", got, want)
+		}
+	})
 }

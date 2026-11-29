@@ -240,6 +240,29 @@ func (s *Server) DeleteChat(ctx context.Context, req *connect.Request[pb.DeleteC
 			req.Msg.GetReason().String(), chat.AgentName))
 	}
 
+	// Every reason but a cleanup reap moves the chat to the trash. A nil chat
+	// has nothing to trash (it is gone, or already trashed), so it stays the
+	// idempotent no-op the permanent delete gives it, still clearing any status
+	// cached under its id.
+	//
+	// No dated apiversion bump for ProxyDeleteChat, which reaches here. Its
+	// clients are the web app, the boss CLI and TUI, and the hosted MCP
+	// delete_chat tool, some version-skewed. Every read they already make
+	// answers exactly as before the change: the chat leaves ListChats, its pane
+	// stops, a repeat delete is a no-op, and its id resolves nowhere. The trash
+	// is visible only through the new ListTrashedChats and RestoreChat, which
+	// an older client cannot call, so there is no old answer for a transform to
+	// restore. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if s.chatTrash != nil && !isCleanupDeletion(req.Msg.GetReason()) {
+		if chat == nil {
+			if s.chatStatus != nil {
+				s.chatStatus.Remove(req.Msg.AgentSessionId)
+			}
+			return connect.NewResponse(&pb.DeleteChatResponse{}), nil
+		}
+		return s.trashChat(ctx, chat)
+	}
+
 	s.killChatTmuxSession(ctx, chat)
 
 	// Clear cached status while the chat row is still present. The status
@@ -261,6 +284,91 @@ func (s *Server) DeleteChat(ctx context.Context, req *connect.Request[pb.DeleteC
 	}
 
 	return connect.NewResponse(&pb.DeleteChatResponse{}), nil
+}
+
+// isCleanupDeletion reports whether reason is an automated cleanup reap, the
+// one kind of delete that removes a chat permanently instead of trashing it.
+func isCleanupDeletion(reason pb.DeleteChatRequest_DeletionReason) bool {
+	return reason == pb.DeleteChatRequest_DELETION_REASON_CLEANUP_LOCAL_CLAUDE_TRANSCRIPT_ABSENT
+}
+
+// trashChat moves a live chat to its session's trash. Its pane is killed and
+// its cached status cleared exactly as a permanent delete would, so nothing
+// keeps running for a chat no live read returns; the row and the agent's
+// transcript stay, so RestoreChat can bring the conversation back.
+func (s *Server) trashChat(ctx context.Context, chat *domain.AgentChat) (*connect.Response[pb.DeleteChatResponse], error) {
+	s.killChatTmuxSession(ctx, chat)
+	if s.chatStatus != nil {
+		s.chatStatus.Remove(chat.AgentSessionID)
+	}
+	if err := s.chatTrash.MarkTrashed(ctx, chat.AgentSessionID); err != nil && !isAgentChatNotFound(err) {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("trash chat: %w", err))
+	}
+	return connect.NewResponse(&pb.DeleteChatResponse{}), nil
+}
+
+// ListTrashedChats returns a session's trashed chats, most recently trashed
+// first.
+func (s *Server) ListTrashedChats(ctx context.Context, req *connect.Request[pb.ListTrashedChatsRequest]) (*connect.Response[pb.ListTrashedChatsResponse], error) {
+	if req.Msg.GetSessionId() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("session_id is required"))
+	}
+	if s.chatTrash == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chat trash is not wired"))
+	}
+	if err := s.requireChatTrashSession(ctx, req.Msg.GetSessionId()); err != nil {
+		return nil, err
+	}
+	chats, err := s.chatTrash.ListTrashedBySession(ctx, req.Msg.GetSessionId())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list trashed chats: %w", err))
+	}
+	out := make([]*pb.AgentChat, len(chats))
+	for i, c := range chats {
+		out[i] = agentChatToProto(c)
+	}
+	return connect.NewResponse(&pb.ListTrashedChatsResponse{Chats: out}), nil
+}
+
+// RestoreChat takes a chat out of its session's trash. The chat comes back
+// parked: trashing killed its pane, and the next open wakes it from its
+// transcript. A chat that is not in that session's trash is NotFound, so a
+// restore can never move a chat into a different session.
+func (s *Server) RestoreChat(ctx context.Context, req *connect.Request[pb.RestoreChatRequest]) (*connect.Response[pb.RestoreChatResponse], error) {
+	sessionID, agentSessionID := req.Msg.GetSessionId(), req.Msg.GetAgentSessionId()
+	if sessionID == "" || agentSessionID == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("session_id and agent_session_id are required"))
+	}
+	if s.chatTrash == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("chat trash is not wired"))
+	}
+	if err := s.requireChatTrashSession(ctx, sessionID); err != nil {
+		return nil, err
+	}
+	if err := s.chatTrash.MarkRestored(ctx, sessionID, agentSessionID); err != nil {
+		if isAgentChatNotFound(err) {
+			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("chat %q is not in the trash of session %q", agentSessionID, sessionID))
+		}
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("restore chat: %w", err))
+	}
+	chat, err := s.agentChats.GetByAgentSessionID(ctx, agentSessionID)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("read restored chat: %w", err))
+	}
+	return connect.NewResponse(&pb.RestoreChatResponse{Chat: agentChatToProto(chat)}), nil
+}
+
+// requireChatTrashSession resolves the session a trash call names through the
+// session store, so a cloud command reaches only sessions in the repositories
+// it may target, exactly as the live chat reads do.
+func (s *Server) requireChatTrashSession(ctx context.Context, sessionID string) error {
+	if _, err := s.sessions.Get(ctx, sessionID); err != nil {
+		if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrCloudTarget) {
+			return connect.NewError(connect.CodeNotFound, fmt.Errorf("session %q not found", sessionID))
+		}
+		return connect.NewError(connect.CodeInternal, fmt.Errorf("get session: %w", err))
+	}
+	return nil
 }
 
 // --- Chat Status ---

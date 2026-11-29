@@ -566,3 +566,34 @@ func TestDegradedWaitRechecksWhileHealthy_Callbacks_AC245701(t *testing.T) {
 		})
 	}
 }
+
+func TestUnreadableDispatchedWaitRechecksWhileHealthy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fakeSnapshots{answer: func(n int) (Snapshot, error) {
+			if n == 1 {
+				snap := pendingSnapshot()
+				snap.Verdict = vcs.CheckVerdict{
+					State:  vcs.CheckVerdictUnknown,
+					Reason: vcs.CheckVerdictReasonUnreadable,
+				}
+				return snap, nil
+			}
+			return settledSnapshot(), nil
+		}}
+		h := healthyHub(f)
+		done := startWait(h, checksWait(7))
+		synctest.Wait()
+		requirePending(t, done)
+		requireCalls(t, f, 1)
+		time.Sleep(unhealthyRecheckInterval)
+		synctest.Wait()
+		r := <-done
+		if r.err != nil || r.res.Outcome != WaitMet || !r.res.Snapshot.Verdict.IsGreen() {
+			t.Fatalf("Wait = %+v, %v; want recovered met", r.res, r.err)
+		}
+		fresh := f.freshness()
+		if !fresh[len(fresh)-1] {
+			t.Fatal("recheck must read fresh")
+		}
+	})
+}

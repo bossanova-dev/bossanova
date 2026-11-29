@@ -23,6 +23,7 @@ func TestMergeSessionRequiresHeadAndVerdict_Sessions_AC139_AC140_AC143(t *testin
 		{name: "verifying", pin: headPin, status: "verifying… claim", want: "being verified"},
 		{name: "CI wins", pin: headPin, failing: true, want: "gate=ci"},
 		{name: "conflict wins", pin: headPin, conflict: true, want: "gate=conflict"},
+		{name: "conflict wins while parked", pin: headPin, status: "needs human: human-review:ui", conflict: true, want: "gate=conflict"},
 		{name: "verified", pin: headPin, verified: true},
 		{name: "verified approved", pin: headPin, verified: true, status: "verified (approved)"},
 	} {
@@ -121,5 +122,40 @@ func TestOperatorMergeSessionApprovalAtOtherHeadCannotAuthorizeMerge(t *testing.
 	}
 	if h.prov.mergeCalled {
 		t.Fatal("approval of another head merged")
+	}
+}
+
+func TestOperatorMergeSession_DeferredConflictRecordsNoApproval(t *testing.T) {
+	h := newOperatorMergeHarness(t, headPin)
+	h.prov.prStatus.Mergeable = boolPtr(false)
+	h.prov.prStatus.MergeStateStatus = vcs.MergeStateStatusDirty
+	h.prov.checks = []vcs.CheckResult{
+		{Name: "go-test", Status: vcs.CheckStatusCompleted, Conclusion: checkConclusionPtr(vcs.CheckConclusionSuccess)},
+		{Name: vcs.VerifyStatusContext, Status: vcs.CheckStatusQueued, Description: "needs human: human-review:ui"},
+	}
+	h.srv.attentionCache.blockers.refreshed = func(done <-chan struct{}) { <-done }
+	h.srv.displayTracker.Set("s1", vcs.DisplayInfo{
+		Status:           vcs.DisplayStatusNeedsHuman,
+		VerifyReason:     "human-review:ui",
+		ConflictDeferred: true,
+		HeadSHA:          headPin,
+	})
+
+	_, err := h.merge(true, "human-review:ui")
+	h.refusedBeforeAnything(t, err, "merge blocked: gate=conflict", "nothing was approved or merged")
+}
+
+func TestMergeSession_ParkedConflictWhileChecksRunBlocksAsConflict(t *testing.T) {
+	h := newOperatorMergeHarness(t, headPin)
+	h.prov.prStatus.Mergeable = boolPtr(false)
+	h.prov.prStatus.MergeStateStatus = vcs.MergeStateStatusDirty
+	h.prov.checks = []vcs.CheckResult{
+		{Name: "go-test", Status: vcs.CheckStatusInProgress},
+		{Name: vcs.VerifyStatusContext, Status: vcs.CheckStatusQueued, Description: "needs human: human-review:ui"},
+	}
+
+	_, err := h.srv.MergeSession(context.Background(), pinnedMergeRequest(headPin))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "merge blocked: gate=conflict") || strings.Contains(err.Error(), "NO_VERDICT") || h.prov.mergeCalled {
+		t.Fatalf("refusal = %v, called=%v; want FailedPrecondition gate=conflict without NO_VERDICT", err, h.prov.mergeCalled)
 	}
 }

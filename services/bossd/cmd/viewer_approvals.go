@@ -18,7 +18,7 @@ func (w *daemonWiring) wireViewerApprovals(client connect.HTTPClient, url string
 		}
 		out := make([]server.ViewerDeviceRequest, 0, len(requests))
 		for _, r := range requests {
-			out = append(out, server.ViewerDeviceRequest{ViewerDeviceID: r.ID, PublicKey: r.PublicKey, Label: r.Label})
+			out = append(out, server.ViewerDeviceRequest{ViewerDeviceID: r.ID, PublicKey: r.PublicKey, SigningPublicKey: r.SigningPublicKey, Label: r.Label})
 		}
 		return out, nil
 	}, identity, func() bool { return w.streamClient != nil && w.streamClient.AuthSnapshot().Connected })

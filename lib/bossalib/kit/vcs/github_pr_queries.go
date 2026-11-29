@@ -26,7 +26,7 @@ const gitHubPRChecksQuery = `query($owner: String!, $name: String!, $number: Int
         pageInfo { hasNextPage endCursor }
         nodes {
           __typename
-          ... on CheckRun { name status conclusion startedAt checkSuite { workflowRun { event workflow { name } } } }
+          ... on CheckRun { name status conclusion startedAt checkSuite { createdAt workflowRun { createdAt event workflow { name } } } }
           ... on StatusContext { context state description }
         }
       } } } } }
@@ -36,6 +36,27 @@ const gitHubPRChecksQuery = `query($owner: String!, $name: String!, $number: Int
 
 const gitHubPRMergeCommitQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { state mergeCommit { oid } } }
+}`
+
+const gitHubCommitCheckSuitesQuery = `query($owner: String!, $name: String!, $head: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    object(oid: $head) {
+      ... on Commit {
+        checkSuites(first: 100) {
+          totalCount
+          nodes {
+            createdAt
+            commit { oid }
+            workflowRun { createdAt event workflow { name } }
+            checkRuns(first: 100) {
+              totalCount
+              nodes { name status conclusion startedAt }
+            }
+          }
+        }
+      }
+    }
+  }
 }`
 
 // GitHubRepoParts resolves a GitHub origin URL or owner/repo into GraphQL variables.
@@ -81,6 +102,17 @@ func GitHubPRMergeCommitArgs(repoPath string, number int) ([]string, bool) {
 	return GitHubPRMergeCommitQueryArgs(owner, name, host, number), true
 }
 
+func GitHubCommitCheckSuitesArgs(repoPath, headSHA string) ([]string, bool) {
+	if headSHA == "" {
+		return nil, false
+	}
+	owner, name, host, ok := GitHubRepoParts(repoPath)
+	if !ok {
+		return nil, false
+	}
+	return GitHubCommitCheckSuitesQueryArgs(owner, name, host, headSHA), true
+}
+
 // GitHubPRStatusQueryArgs builds status argv from already resolved repository parts.
 func GitHubPRStatusQueryArgs(owner, name, host string, number int, cursor string) []string {
 	return gitHubPRQueryArgs(gitHubPRStatusQuery, owner, name, host, number, cursor)
@@ -94,6 +126,14 @@ func GitHubPRChecksQueryArgs(owner, name, host string, number int, cursor string
 // GitHubPRMergeCommitQueryArgs builds merge-commit argv from resolved repository parts.
 func GitHubPRMergeCommitQueryArgs(owner, name, host string, number int) []string {
 	return gitHubPRQueryArgs(gitHubPRMergeCommitQuery, owner, name, host, number, "")
+}
+
+func GitHubCommitCheckSuitesQueryArgs(owner, name, host, headSHA string) []string {
+	args := []string{"api", "graphql", "-f", "query=" + gitHubCommitCheckSuitesQuery, "-f", "owner=" + owner, "-f", "name=" + name, "-f", "head=" + headSHA}
+	if host != "" {
+		args = append(args, "--hostname", host)
+	}
+	return args
 }
 
 func gitHubPRQueryArgs(query, owner, name, host string, number int, cursor string) []string {

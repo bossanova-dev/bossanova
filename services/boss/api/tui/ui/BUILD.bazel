@@ -8,6 +8,7 @@ go_library(
         "auth_changes.go",
         "banner.go",
         "buttons.go",
+        "chat_trash_client.go",
         "cloud_access.go",
         "cloudpromo.go",
         "confirm.go",

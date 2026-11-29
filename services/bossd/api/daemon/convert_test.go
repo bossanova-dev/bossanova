@@ -252,6 +252,8 @@ func TestSessionToProto(t *testing.T) {
 		State:                 machine.ImplementingPlan,
 		AgentSessionID:        &agentSessionID,
 		AgentName:             "codex",
+		EffectiveModel:        "gpt-5.5",
+		EffectiveEffort:       "medium",
 		PRNumber:              &prNum,
 		PRURL:                 &prURL,
 		LastCheckState:        machine.CheckStatePassed,
@@ -282,6 +284,9 @@ func TestSessionToProto(t *testing.T) {
 	}
 	if p.AgentName != "codex" {
 		t.Errorf("AgentName = %q", p.AgentName)
+	}
+	if p.GetEffectiveModel() != "gpt-5.5" || p.GetEffectiveEffort() != "medium" {
+		t.Errorf("EffectiveModel, EffectiveEffort = %q, %q, want gpt-5.5, medium", p.GetEffectiveModel(), p.GetEffectiveEffort())
 	}
 	if p.PrNumber == nil || *p.PrNumber != 42 {
 		t.Errorf("PrNumber = %v", p.PrNumber)
@@ -572,6 +577,9 @@ func (f *fakeSessionStore) Update(_ context.Context, _ string, _ db.UpdateSessio
 	panic("not used")
 }
 func (f *fakeSessionStore) MarkArchived(_ context.Context, _ string) error { panic("not used") }
+func (f *fakeSessionStore) MarkResurrected(_ context.Context, _ string) (bool, error) {
+	panic("not used")
+}
 func (f *fakeSessionStore) SetResurrectedState(_ context.Context, _ string, _ int) (bool, error) {
 	panic("not used")
 }

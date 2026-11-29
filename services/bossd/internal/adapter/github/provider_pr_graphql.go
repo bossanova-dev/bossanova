@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/recurser/bossalib/kit/vcs"
 )
+
+var _ vcs.DispatchedCheckLister = (*Provider)(nil)
 
 type prPageInfo struct {
 	HasNextPage bool   `json:"hasNextPage"`
@@ -166,4 +170,137 @@ func (p *Provider) GetPRMergeCommit(ctx context.Context, repoPath string, prID i
 		return "", fmt.Errorf("%w: no merge commit recorded", vcs.ErrPRNotMerged)
 	}
 	return pr.MergeCommit.OID, nil
+}
+
+const dispatchWorkflowEvent = "workflow_dispatch"
+
+type commitCheckRun struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	StartedAt  string `json:"startedAt"`
+}
+
+type commitCheckSuite struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Commit    struct {
+		OID string `json:"oid"`
+	} `json:"commit"`
+	WorkflowRun *rollupWorkflowRun `json:"workflowRun"`
+	CheckRuns   *struct {
+		TotalCount *int              `json:"totalCount"`
+		Nodes      []*commitCheckRun `json:"nodes"`
+	} `json:"checkRuns"`
+}
+
+func (p *Provider) ListDispatchedChecks(ctx context.Context, repoPath, headSHA string) ([]vcs.CheckResult, error) {
+	ctx = withRoute(ctx, "ListDispatchedChecks", vcs.GitHubNWO(repoPath))
+	if headSHA == "" {
+		return nil, fmt.Errorf("list dispatched checks: empty head SHA")
+	}
+	args, ok := vcs.GitHubCommitCheckSuitesArgs(repoPath, headSHA)
+	if !ok {
+		return nil, fmt.Errorf("list dispatched checks: invalid GitHub repo %q", repoPath)
+	}
+	key := headReadKey(readKindDispatchedChecks, repoPath, headSHA)
+	return cachedRead(ctx, p.cache, key, noFingerprint, slices.Clone[[]vcs.CheckResult],
+		func(ctx context.Context) ([]vcs.CheckResult, error) {
+			return p.fetchDispatchedChecks(ctx, args, headSHA)
+		})
+}
+
+func (p *Provider) fetchDispatchedChecks(ctx context.Context, args []string, headSHA string) ([]vcs.CheckResult, error) {
+	out, err := p.gh(ctx, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list dispatched checks: %w", err)
+	}
+	contexts, err := decodeDispatchedCheckContexts(out, headSHA)
+	if err != nil {
+		return nil, fmt.Errorf("parse dispatched checks: %w", err)
+	}
+	return p.buildCheckSet(checkRows(contexts)).Checks, nil
+}
+
+func decodeDispatchedCheckContexts(out, headSHA string) ([]rollupContext, error) {
+	var resp struct {
+		Data struct {
+			Repository *struct {
+				Object *struct {
+					CheckSuites *struct {
+						TotalCount *int                `json:"totalCount"`
+						Nodes      []*commitCheckSuite `json:"nodes"`
+					} `json:"checkSuites"`
+				} `json:"object"`
+			} `json:"repository"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil {
+		return nil, err
+	}
+	if len(resp.Errors) > 0 {
+		return nil, fmt.Errorf("graphql: %s", resp.Errors[0].Message)
+	}
+	if resp.Data.Repository == nil || resp.Data.Repository.Object == nil || resp.Data.Repository.Object.CheckSuites == nil {
+		return nil, fmt.Errorf("missing commit checkSuites")
+	}
+	suites := resp.Data.Repository.Object.CheckSuites
+	if suites.TotalCount == nil || suites.Nodes == nil || *suites.TotalCount < 0 {
+		return nil, fmt.Errorf("malformed checkSuites connection")
+	}
+	if *suites.TotalCount > len(suites.Nodes) {
+		return nil, fmt.Errorf("truncated checkSuites: got %d of %d", len(suites.Nodes), *suites.TotalCount)
+	}
+	var contexts []rollupContext
+	for _, suite := range suites.Nodes {
+		if suite == nil || suite.WorkflowRun == nil {
+			continue
+		}
+		if suite.WorkflowRun.Event != dispatchWorkflowEvent || suite.Commit.OID != headSHA {
+			continue
+		}
+		suiteContexts, err := dispatchedSuiteContexts(suite)
+		if err != nil {
+			return nil, err
+		}
+		contexts = append(contexts, suiteContexts...)
+	}
+	return contexts, nil
+}
+
+func dispatchedSuiteContexts(suite *commitCheckSuite) ([]rollupContext, error) {
+	runs := suite.CheckRuns
+	if runs == nil || runs.TotalCount == nil || runs.Nodes == nil || *runs.TotalCount < 0 {
+		return nil, fmt.Errorf("malformed checkRuns connection")
+	}
+	if *runs.TotalCount > len(runs.Nodes) {
+		return nil, fmt.Errorf("truncated checkRuns: got %d of %d", len(runs.Nodes), *runs.TotalCount)
+	}
+	contexts := make([]rollupContext, 0, len(runs.Nodes))
+	for _, run := range runs.Nodes {
+		if run == nil {
+			return nil, fmt.Errorf("null checkRun node")
+		}
+		var startedAt time.Time
+		if run.StartedAt != "" {
+			parsed, err := time.Parse(time.RFC3339Nano, run.StartedAt)
+			if err != nil {
+				return nil, fmt.Errorf("parse startedAt %q: %w", run.StartedAt, err)
+			}
+			startedAt = parsed
+		}
+		rc := rollupContext{
+			Typename:   "CheckRun",
+			Name:       run.Name,
+			Status:     run.Status,
+			Conclusion: run.Conclusion,
+			StartedAt:  startedAt,
+		}
+		rc.CheckSuite.CreatedAt = suite.CreatedAt
+		rc.CheckSuite.WorkflowRun = suite.WorkflowRun
+		contexts = append(contexts, rc)
+	}
+	return contexts, nil
 }

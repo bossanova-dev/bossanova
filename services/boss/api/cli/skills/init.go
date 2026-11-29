@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/recurser/boss/internal/adapter/linearadmin"
 	"github.com/recurser/bossalib/contract/plugin/skillpayload"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
@@ -92,8 +93,8 @@ func (g *Group) initCmd() *cobra.Command {
 			"nothing written. Missing labels are reported; --create-labels creates them in\n" +
 			"the team (labels are the only thing this command ever creates in Linear).\n\n" +
 			"With --cron plan,build,verify,retro (any subset) the pipeline cron jobs from\n" +
-			"docs/skills/factory.md are created enabled for a daemon-loaded agent (--agent claude|codex;\n" +
-			"Claude when both qualify), after a gate preflight in the daemon's own environment: node on\n" +
+			"docs/skills/factory.md are created enabled for a daemon-loaded agent (--agent claude|codex|antigravity;\n" +
+			"Claude when more than one qualifies), after a gate preflight in the daemon's own environment: node on\n" +
 			"the daemon's service PATH, the installed gate script, and the installed skill-config module\n" +
 			"accepting this config. A failed preflight creates that job disabled. An existing stage job\n" +
 			"(by name, or by its prompt's leading skill) is never duplicated; it is updated only with\n" +
@@ -181,11 +182,11 @@ func (g *Group) initCmd() *cobra.Command {
 	cmd.Flags().StringVar(&repoOpts.sentryOrg, "sentry-org", "", "Sentry organization slug (requires a token)")
 	cmd.Flags().BoolVar(&repoOpts.storeEnv, "store-env-keys", false, "Store environment keys: LINEAR_API_KEY and SENTRY_AUTH_TOKEN on Linear; SENTRY_AUTH_TOKEN only on GitHub")
 	cmd.Flags().StringSliceVar(&cronOpts.stages, "cron", nil, "Create or converge the pipeline cron jobs for these stages (plan,build,verify,retro)")
-	cmd.Flags().StringVar(&cronOpts.agent, "agent", "", "Agent for the pipeline cron jobs: "+cronAgentNames()+" (default: the first that qualifies, in that order)")
+	cmd.Flags().StringVar(&cronOpts.agent, "agent", "", "Agent for the pipeline cron jobs: "+cronAgentChoices()+" (default: the first that qualifies, in that order)")
 	cmd.Flags().BoolVar(&cronOpts.updateConsent, "update-crons", false, "Update an existing pipeline job's prompt, gate and agent when they differ")
 	cmd.Flags().BoolVar(&trust.Yes, "yes", false, "Apply .boss-project.json cron prompt and gate changes without asking")
 	cmd.Flags().BoolVar(&trust.AllowBranch, "allow-branch", false, "Apply .boss-project.json from a checkout that is not on the repo's default branch")
-	cmd.AddCommand(g.initCheckCmd(), initPluginsCmd())
+	cmd.AddCommand(g.initCheckCmd(), g.initDeclineCmd(), initPluginsCmd())
 	return cmd
 }
 
@@ -439,7 +440,7 @@ func resolveInitTracker(ctx context.Context, bridge *nodeBridge, opts initOption
 		teams, hasNextPage = listing.teams, listing.hasNextPage
 	}
 	truncated := func() (initTracker, error) {
-		return initTracker{}, fmt.Errorf("%w; re-run with --team naming a team among the first %d, or unset LINEAR_API_KEY; nothing written", &linearAPIError{op: "list Linear teams", class: "truncated"}, len(teams))
+		return initTracker{}, fmt.Errorf("%w; re-run with --team naming a team among the first %d, or unset LINEAR_API_KEY; nothing written", linearadmin.NewAPIError("list Linear teams", "truncated"), len(teams))
 	}
 	if *verdict.Configured {
 		result := initTracker{team: verdictText(verdict.Team), teamKey: verdictText(verdict.TeamKey), source: "detected"}

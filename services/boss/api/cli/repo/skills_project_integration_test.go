@@ -230,4 +230,48 @@ func TestInitProjectConfig(t *testing.T) {
 			t.Fatalf("hint missing: %v", err)
 		}
 	})
+
+	t.Run("setup-only minimal .boss-project.json enforces branch gate and preserves setup.declined", func(t *testing.T) {
+		f := newInitProjectFixture(t)
+		f.daemon.AddRepo(&pb.Repo{Id: "repo-1", LocalPath: f.main, OriginUrl: "https://github.com/acme/widget", DefaultBaseBranch: "main"})
+
+		minimalCfg, err := projectconfig.NewMinimalForSetup("https://github.com/acme/widget", &projectconfig.Setup{
+			Declined: []projectconfig.SetupDecision{{ID: "dependabot", Reason: "We use Renovate."}},
+		})
+		if err != nil {
+			t.Fatalf("NewMinimalForSetup: %v", err)
+		}
+		encoded, err := projectconfig.Encode(minimalCfg)
+		if err != nil {
+			t.Fatalf("Encode: %v", err)
+		}
+		f.write(t, string(encoded))
+
+		if out, err := exec.Command("git", "-C", f.dir, "checkout", "-q", "-b", "feature").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		out, err := f.runInit(t, initOptions{})
+		if err == nil || !strings.Contains(err.Error(), "--allow-branch") || f.configWritten() || f.writes() != 0 {
+			t.Fatalf("non-default branch with setup-only file: err=%v config=%v writes=%d\n%s", err, f.configWritten(), f.writes(), out)
+		}
+
+		if out, err := exec.Command("git", "-C", f.dir, "checkout", "-q", "main").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		out, err = f.runInit(t, initOptions{})
+		if err != nil {
+			t.Fatalf("default branch init with setup-only file failed: %v\n%s", err, out)
+		}
+		if !f.configWritten() || !strings.Contains(out, "Project config (") || f.writes() != 0 {
+			t.Fatalf("expected .boss-skills.json written, project step planned, and 0 daemon writes: config=%v writes=%d\n%s", f.configWritten(), f.writes(), out)
+		}
+
+		gotSetup, err := projectconfig.ReadSetup(f.dir)
+		if err != nil {
+			t.Fatalf("ReadSetup: %v", err)
+		}
+		if gotSetup == nil || len(gotSetup.Declined) != 1 || gotSetup.Declined[0].ID != "dependabot" || gotSetup.Declined[0].Reason != "We use Renovate." {
+			t.Fatalf("setup.declined changed or lost: %+v", gotSetup)
+		}
+	})
 }

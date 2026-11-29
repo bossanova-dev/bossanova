@@ -112,10 +112,11 @@ func (r *initCronRequest) normalize() error {
 			r.stages = append(r.stages, st.stage)
 		}
 	}
-	r.agent = strings.ToLower(strings.TrimSpace(r.agent))
-	if _, ok := cronAgentByName(r.agent); r.agent != "" && !ok {
-		return fmt.Errorf("--agent: unsupported agent %q (want %s)", r.agent, cronAgentNames())
+	agent, err := normalizeCronAgent(r.agent)
+	if err != nil {
+		return err
 	}
+	r.agent = agent
 	return nil
 }
 
@@ -739,7 +740,7 @@ func (run *cronSetupRun) appendBaseBranchWarnings(ctx context.Context) {
 		run.res.LeftToDo = append(run.res.LeftToDo, fmt.Sprintf("commit %s and merge it to %s: cron sessions run in fresh worktrees off %s and read the config there", filename, branch, ref))
 	}
 	if mcpServer != "" {
-		if todo := run.checkBaseMCPDeclaration(ctx, ref, mcpServer); todo != "" {
+		if todo := run.checkMCPDeclaration(ctx, ref, mcpServer); todo != "" {
 			run.res.LeftToDo = append(run.res.LeftToDo, todo)
 		}
 		if todo := untrustedCodexMCPNote(run.repo, run.res.Agent, mcpServer); todo != "" {
@@ -867,11 +868,8 @@ func (run *cronSetupRun) checkBaseMCPDeclaration(ctx context.Context, ref, serve
 	declared := false
 	if found {
 		if h.file == ".mcp.json" {
-			var parsed struct {
-				MCPServers map[string]json.RawMessage `json:"mcpServers"`
-			}
-			if json.Unmarshal(data, &parsed) == nil {
-				for name := range parsed.MCPServers {
+			if names, err := jsonMCPServerNames(data); err == nil {
+				for _, name := range names {
 					declared = declared || normalizeMCPName(name) == want
 				}
 			}

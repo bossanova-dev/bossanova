@@ -93,9 +93,16 @@ type WorkflowRunLister interface {
 	ListWorkflowRuns(ctx context.Context, repoPath, headSHA string) ([]WorkflowRun, error)
 }
 
-// CheckReadLog configures optional logging when ReadCheckSet cannot list
-// workflow runs to reconcile a cancelled workflow check. A nil Logger disables
-// logging; a nil RateLimitLog logs listing errors at Warn.
+// DispatchedCheckLister is an optional capability that lists the check runs
+// of workflow_dispatch suites on exactly headSHA, which a PR's check rollup
+// leaves out.
+type DispatchedCheckLister interface {
+	ListDispatchedChecks(ctx context.Context, repoPath, headSHA string) ([]CheckResult, error)
+}
+
+// CheckReadLog configures optional logging when ReadCheckSet or
+// ReadCheckSetRequiring cannot list workflow runs or dispatched checks. A nil
+// Logger disables logging; a nil RateLimitLog logs listing errors at Warn.
 type CheckReadLog struct {
 	Logger       *zerolog.Logger
 	RateLimitLog *RateLimitLog
@@ -135,6 +142,16 @@ type CommitStatus struct {
 // listed, the cancelled checks are retained and the failure is recorded on
 // CheckSet.RunsErr (and logged via log when provided).
 func ReadCheckSet(ctx context.Context, p CheckResultsReader, repoPath string, prID int, headSHA string, log ...CheckReadLog) (CheckSet, error) {
+	return ReadCheckSetRequiring(ctx, p, repoPath, prID, headSHA, nil, log...)
+}
+
+// ReadCheckSetRequiring is ReadCheckSet with a list of required check names.
+// It reconciles superseded cancelled checks first, then—when headSHA and
+// required are non-empty, p implements DispatchedCheckLister, and at least one
+// required check is missing or skipped without any non-cancelled check
+// failing—reads workflow_dispatch check runs once for headSHA, merges them in,
+// and reconciles any cancelled check introduced by the dispatched read.
+func ReadCheckSetRequiring(ctx context.Context, p CheckResultsReader, repoPath string, prID int, headSHA string, required []string, log ...CheckReadLog) (CheckSet, error) {
 	var set CheckSet
 	var err error
 	if reader, ok := p.(CheckSetReader); ok {
@@ -147,12 +164,73 @@ func ReadCheckSet(ctx context.Context, p CheckResultsReader, repoPath string, pr
 	if err != nil {
 		return set, err
 	}
-	if !HasCancelledWorkflowCheck(set.Checks) {
-		return set, nil
-	}
 	var cfg CheckReadLog
 	if len(log) > 0 {
 		cfg = log[0]
+	}
+	reconcileCancelledChecks(ctx, p, repoPath, prID, headSHA, cfg, &set)
+	applyDispatchedChecks(ctx, p, repoPath, prID, headSHA, required, cfg, &set)
+	if set.DispatchedRead && HasCancelledWorkflowCheck(set.Checks) {
+		if set.RunsRead {
+			set.Checks = ReconcileSupersededCancelled(headSHA, set.Checks, set.WorkflowRuns)
+		} else if set.RunsErr == nil {
+			reconcileCancelledChecks(ctx, p, repoPath, prID, headSHA, cfg, &set)
+		}
+	}
+	return set, nil
+}
+
+func applyDispatchedChecks(ctx context.Context, p CheckResultsReader, repoPath string, prID int, headSHA string, required []string, cfg CheckReadLog, set *CheckSet) {
+	if !needsDispatchedRead(headSHA, *set, required) {
+		return
+	}
+	lister, ok := p.(DispatchedCheckLister)
+	if !ok {
+		return
+	}
+	dispatched, err := lister.ListDispatchedChecks(ctx, repoPath, headSHA)
+	if err != nil {
+		set.DispatchedErr = err
+		logCheckReadErr(cfg, "list dispatched checks", "rollup checks retained; list dispatched checks failed", repoPath, prID, headSHA, err)
+		return
+	}
+	set.Checks = MergeDispatchedChecks(set.Checks, dispatched)
+	if set.RawChecks != nil {
+		set.RawChecks = MergeDispatchedChecks(set.RawChecks, dispatched)
+	}
+	set.DispatchedRead = true
+}
+
+func needsDispatchedRead(headSHA string, set CheckSet, required []string) bool {
+	if headSHA == "" || len(required) == 0 {
+		return false
+	}
+	checks := set.Checks
+	if !set.RunsRead {
+		checks = discountCancelledWorkflowChecks(checks)
+	}
+	verdict := EvaluateChecksRequiring(headSHA, checks, nil, required)
+	return len(verdict.NotRequested) > 0 && verdict.State != CheckVerdictFailing
+}
+
+func discountCancelledWorkflowChecks(checks []CheckResult) []CheckResult {
+	if !HasCancelledWorkflowCheck(checks) {
+		return checks
+	}
+	out := make([]CheckResult, len(checks))
+	copy(out, checks)
+	for i := range out {
+		if cancelledWorkflowCheck(out[i]) {
+			out[i].Status = CheckStatusInProgress
+			out[i].Conclusion = nil
+		}
+	}
+	return out
+}
+
+func reconcileCancelledChecks(ctx context.Context, p CheckResultsReader, repoPath string, prID int, headSHA string, cfg CheckReadLog, set *CheckSet) {
+	if !HasCancelledWorkflowCheck(set.Checks) {
+		return
 	}
 	lister, ok := p.(WorkflowRunLister)
 	if !ok || headSHA == "" {
@@ -160,27 +238,31 @@ func ReadCheckSet(ctx context.Context, p CheckResultsReader, repoPath string, pr
 			cfg.Logger.Debug().Str("repo", repoPath).Int("pr", prID).
 				Msg(checkReadLogPrefix(cfg.Site) + "cancelled checks retained; workflow runs unavailable")
 		}
-		return set, nil
+		return
 	}
 	runs, runsErr := lister.ListWorkflowRuns(ctx, repoPath, headSHA)
 	if runsErr != nil {
 		set.RunsErr = runsErr
-		if cfg.Logger != nil {
-			level := zerolog.WarnLevel
-			if cfg.RateLimitLog != nil {
-				level = cfg.RateLimitLog.Level(checkReadLogPrefix(cfg.Site)+"list workflow runs", runsErr)
-			}
-			cfg.Logger.WithLevel(level).Err(runsErr).Str("repo", repoPath).Int("pr", prID).
-				Str("head_sha", headSHA).
-				Msg(checkReadLogPrefix(cfg.Site) + "cancelled checks retained; list workflow runs failed")
-		}
-		return set, nil
+		logCheckReadErr(cfg, "list workflow runs", "cancelled checks retained; list workflow runs failed", repoPath, prID, headSHA, runsErr)
+		return
 	}
 	set.WorkflowRuns = runs
 	set.RunsRead = true
 	set.RawChecks = set.Checks
 	set.Checks = ReconcileSupersededCancelled(headSHA, set.Checks, runs)
-	return set, nil
+}
+
+func logCheckReadErr(cfg CheckReadLog, op, msg, repoPath string, prID int, headSHA string, err error) {
+	if cfg.Logger == nil {
+		return
+	}
+	level := zerolog.WarnLevel
+	if cfg.RateLimitLog != nil {
+		level = cfg.RateLimitLog.Level(checkReadLogPrefix(cfg.Site)+op, err)
+	}
+	cfg.Logger.WithLevel(level).Err(err).Str("repo", repoPath).Int("pr", prID).
+		Str("head_sha", headSHA).
+		Msg(checkReadLogPrefix(cfg.Site) + msg)
 }
 
 func checkReadLogPrefix(site string) string {

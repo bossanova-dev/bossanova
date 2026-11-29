@@ -282,7 +282,7 @@ func (p LocalPlan) HasWrites() bool { return len(p.ops) > 0 }
 
 // NeedsConfirmation reports whether any change the plan writes sets a cron
 // prompt or gate (every cron create, and an update or adoption changing one),
-// or grants repository trust.
+// sets a non-empty repo setup or serve script, or grants repository trust.
 func (p LocalPlan) NeedsConfirmation() bool {
 	for _, op := range p.ops {
 		if p.Changes[op.change].NeedsConfirmation {
@@ -302,6 +302,12 @@ func (p LocalPlan) WithoutClass(c LocalClass, why string) LocalPlan {
 // its id, turning their changes into skips with reason ReasonOverridden.
 func (p LocalPlan) WithoutRepoCreate(why string) LocalPlan {
 	return p.without(func(op localOp) bool { return op.register != nil || op.needsRepo }, why)
+}
+
+// WithoutConfirmation drops every write whose change needs confirmation,
+// turning its changes into skips with reason ReasonOverridden and detail why.
+func (p LocalPlan) WithoutConfirmation(why string) LocalPlan {
+	return p.without(func(op localOp) bool { return p.Changes[op.change].NeedsConfirmation }, why)
 }
 
 func (p LocalPlan) without(drop func(localOp) bool, why string) LocalPlan {
@@ -367,6 +373,7 @@ func PlanLocal(cfg *Config, st *LocalState, opts LocalOptions) LocalPlan {
 	}
 
 	status, repoID := p.planRepo(t)
+	p.planRepoScripts(status, repoID)
 	p.planTrust(status, repoID)
 	p.planSecrets(status, repoID)
 	p.planCrons(t, status, repoID)
@@ -484,6 +491,48 @@ func (p *planner) planRepo(t target) (repoStatus, string) {
 	return repoReady, repo.GetId()
 }
 
+// planRepoScripts keeps setupScript and serveScript separate from safe settings
+// so setting a non-empty command requires confirmation and can be skipped alone.
+func (p *planner) planRepoScripts(status repoStatus, repoID string) {
+	if status == repoPending {
+		// RegisterRepo carries setupScript and serveScript on creation.
+		return
+	}
+	r := p.cfg.Repo
+	repo := p.st.Registration()
+	scripts := []struct {
+		field string
+		want  *string
+		have  string
+		set   func(*pb.UpdateRepoRequest, *string)
+	}{
+		{"setupScript", r.SetupScript, repo.GetSetupScript(), func(req *pb.UpdateRepoRequest, v *string) { req.SetupScript = v }},
+		{"serveScript", r.ServeScript, repo.GetServeScript(), func(req *pb.UpdateRepoRequest, v *string) { req.ServeScript = v }},
+	}
+	for _, s := range scripts {
+		if s.want == nil {
+			continue
+		}
+		change := Change{Resource: ResourceRepo, Identity: "repo." + s.field, Daemon: p.daemon}
+		if status == repoUnavailable {
+			change.Action, change.Reason = ActionSkip, ReasonRepoUnavailable
+			p.add(change)
+			continue
+		}
+		if *s.want == s.have {
+			change.Action = ActionUnchanged
+			p.add(change)
+			continue
+		}
+		change.Action = ActionUpdate
+		change.NeedsConfirmation = *s.want != ""
+		change.Fields = []FieldDiff{{Field: s.field, Old: s.have, New: *s.want}}
+		req := &pb.UpdateRepoRequest{Id: repoID}
+		s.set(req, s.want)
+		p.op(localOp{change: p.add(change), class: ClassRepo, rank: 2, name: change.Identity, updateRepo: req})
+	}
+}
+
 // planTrust keeps trust separate from settings so a grant can be confirmed or refused.
 func (p *planner) planTrust(status repoStatus, repoID string) {
 	want := p.cfg.Repo.IsTrusted
@@ -530,18 +579,24 @@ func (p *planner) planRepoCreate(change Change, t target, v *pb.ValidateRepoPath
 	}
 	if reg.SetupScript != nil {
 		change.Fields = append(change.Fields, FieldDiff{Field: "setupScript", New: *reg.SetupScript})
+		if *reg.SetupScript != "" {
+			change.NeedsConfirmation = true
+		}
 	}
 	if reg.ServeScript != nil {
 		change.Fields = append(change.Fields, FieldDiff{Field: "serveScript", New: *reg.ServeScript})
+		if *reg.ServeScript != "" {
+			change.NeedsConfirmation = true
+		}
 	}
 	// Settings RegisterRepo cannot carry are set right after registering.
 	// Every stated setting is sent: the daemon's registration defaults are not
 	// known here, so diffing against them could leave a stated value unset.
 	all, req := p.repoDiff(&pb.Repo{}, true)
-	req.DisplayName, req.SetupScript, req.ServeScript = nil, nil, nil
+	req.DisplayName = nil
 	var settings []FieldDiff
 	for _, f := range all {
-		if f.Field != "displayName" && f.Field != "setupScript" && f.Field != "serveScript" {
+		if f.Field != "displayName" {
 			f.Old = ""
 			settings = append(settings, f)
 		}
@@ -575,8 +630,6 @@ func (p *planner) repoDiff(repo *pb.Repo, all bool) ([]FieldDiff, *pb.UpdateRepo
 		}
 	}
 	str("displayName", r.DisplayName, repo.GetDisplayName(), func(v *string) { req.DisplayName = v })
-	str("setupScript", r.SetupScript, repo.GetSetupScript(), func(v *string) { req.SetupScript = v })
-	str("serveScript", r.ServeScript, repo.GetServeScript(), func(v *string) { req.ServeScript = v })
 	str("sentryOrg", r.SentryOrg, repo.GetSentryOrg(), func(v *string) { req.SentryOrg = v })
 	if s := r.Settings; s != nil {
 		boolean("settings.canAutoMerge", s.CanAutoMerge, repo.GetCanAutoMerge(), func(v *bool) { req.CanAutoMerge = v })

@@ -459,9 +459,11 @@ func (m *mockSessionStore) MarkArchived(ctx context.Context, id string) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.sessions[id]; !ok {
+	s, ok := m.sessions[id]
+	if !ok {
 		return fmt.Errorf("session %s not found", id)
 	}
+	s.ResurrectedAt = nil
 	m.archivedIDs = append(m.archivedIDs, id)
 	return nil
 }
@@ -495,40 +497,14 @@ func (m *mockSessionStore) SetResurrectedState(_ context.Context, id string, new
 	if m.resurrectLosesRace || s.ArchivedAt == nil {
 		return false, nil
 	}
+	now := time.Now()
 	s.ArchivedAt = nil
+	s.ResurrectedAt = &now
 	s.RunBlockedReason = nil
 	s.State = machine.State(newState)
 	if m.afterResurrectToState != nil {
 		m.afterResurrectToState(s)
 	}
-	return true, nil
-}
-
-// SetFailedResurrectRolledBack mirrors the compensating CAS, including its guards:
-// the row must still be live and still wearing expectState, or the write is
-// skipped and the caller told it lost the race.
-func (m *mockSessionStore) SetFailedResurrectRolledBack(_ context.Context, id string, archivedAt time.Time, restoreState, expectState int) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.rollbackCalls = append(m.rollbackCalls, mockRollbackCall{
-		id:           id,
-		archivedAt:   archivedAt,
-		restoreState: restoreState,
-		expectState:  expectState,
-	})
-	if m.rollbackErr != nil {
-		return false, m.rollbackErr
-	}
-	s, ok := m.sessions[id]
-	if !ok {
-		return false, fmt.Errorf("session %s not found", id)
-	}
-	if s.ArchivedAt != nil || s.State != machine.State(expectState) {
-		return false, nil
-	}
-	at := archivedAt
-	s.ArchivedAt = &at
-	s.State = machine.State(restoreState)
 	return true, nil
 }
 

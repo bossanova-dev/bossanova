@@ -241,6 +241,41 @@
       ],
       "description": "SecretRef references a secret by environment variable."
     },
+    "setup": {
+      "properties": {
+        "declined": {
+          "items": {
+            "$ref": "#/$defs/setupDecision"
+          },
+          "type": "array",
+          "description": "Declined lists setup checks this repository has intentionally declined, sorted by check id."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Setup holds repository-level setup-check decisions shared through git."
+    },
+    "setupDecision": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Stable kebab-case setup check identifier."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why this repository declined the setup check."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "reason"
+      ],
+      "description": "SetupDecision records one declined setup check and why the team declined it."
+    },
     "trigger": {
       "properties": {
         "name": {
@@ -379,6 +414,10 @@
     },
     "cloud": {
       "$ref": "#/$defs/cloud"
+    },
+    "setup": {
+      "$ref": "#/$defs/setup",
+      "description": "Repository-level setup-check decisions shared with the team."
     }
   },
   "additionalProperties": false,

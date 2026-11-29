@@ -140,10 +140,10 @@ func (s *SQLiteSessionStore) MarkOrphanReattached(ctx context.Context, id, reaso
 	return n == 1, nil
 }
 
-// SetResurrectedState clears archived_at and installs the live state in ONE
-// conditional UPDATE: `SET archived_at = NULL, state = ? WHERE id = ? AND
-// archived_at IS NOT NULL`. ResurrectSession (session/lifecycle.go) is the only
-// caller.
+// SetResurrectedState clears archived_at, stamps resurrected_at, and installs
+// the live state in ONE conditional UPDATE: `SET archived_at = NULL,
+// resurrected_at = ?, state = ? WHERE id = ? AND archived_at IS NOT NULL`.
+// ResurrectSession (session/lifecycle.go) is the only caller.
 //
 // It also clears run_blocked_reason: the resurrected session starts a new agent
 // run, which must not inherit a BLOCKED report an earlier run left unconsumed.
@@ -166,7 +166,7 @@ func (s *SQLiteSessionStore) SetResurrectedState(ctx context.Context, id string,
 	now := sqlutil.TimeNow()
 	res, err := sqlcgen.New(s.db).UpdateSessionResurrectToState(ctx, sqlcgen.UpdateSessionResurrectToStateParams{
 		NewState:     int64(newState),
-		Now:          now,
+		Now:          &now,
 		BlockedState: int64(machine.Blocked),
 		ID:           id,
 	})
@@ -181,8 +181,8 @@ func (s *SQLiteSessionStore) SetResurrectedState(ctx context.Context, id string,
 }
 
 // SetFailedResurrectRolledBack undoes a resurrect whose agent start failed, also in
-// one statement: `SET archived_at = ?, state = ? WHERE id = ? AND archived_at
-// IS NULL AND state = ?`. ResurrectSession is the only caller.
+// one statement: `SET archived_at = ?, resurrected_at = NULL, state = ? WHERE id = ?
+// AND archived_at IS NULL AND state = ?`. ResurrectSession is the only caller.
 //
 // archivedAt is the timestamp the row wore before the resurrect, so the row
 // returns exactly where the failed attempt found it instead of having its trash
@@ -588,6 +588,19 @@ func (s *SQLiteSessionStore) MarkArchived(ctx context.Context, id string) error 
 	return nil
 }
 
+func (s *SQLiteSessionStore) MarkResurrected(ctx context.Context, id string) (bool, error) {
+	now := sqlutil.TimeNow()
+	n, err := sqlcgen.New(s.db).MarkSessionResurrected(ctx, sqlcgen.MarkSessionResurrectedParams{
+		ResurrectedAt: &now,
+		UpdatedAt:     now,
+		ID:            id,
+	})
+	if err != nil {
+		return false, fmt.Errorf("mark session resurrected: %w", err)
+	}
+	return n == 1, nil
+}
+
 // MarkOrphansArchived moves sessions stuck in ImplementingPlan to
 // AwaitingChecks when there are no running workflows for them. This cleans
 // up sessions whose driving autopilot goroutines were lost during a daemon
@@ -842,6 +855,7 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		LastRepairStartedAt:         optionalTextTime(row.LastRepairStartedAt),
 		LastRepairBlockedAt:         optionalTextTime(row.LastRepairBlockedAt),
 		DismissedAlertAt:            optionalTextTime(row.DismissedAlertAt),
+		ResurrectedAt:               optionalTextTime(row.ResurrectedAt),
 	}
 	// ArchivedAt historically preserves a non-NULL invalid timestamp as a zero time.
 	if row.ArchivedAt != nil {

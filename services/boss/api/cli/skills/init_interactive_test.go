@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/recurser/boss/internal/accountflow"
+	"github.com/recurser/boss/internal/adapter/linearadmin"
 	"github.com/recurser/boss/internal/adapter/repotest"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
@@ -136,7 +137,7 @@ func (g *Group) newInterviewFixture(t *testing.T) *interviewFixture {
 		if strings.TrimSpace(key) == "" {
 			return nil
 		}
-		return &graphQLLinearAdmin{endpoint: srv.URL, apiKey: key, client: srv.Client()}
+		return linearadmin.NewWithEndpoint(srv.URL, key, srv.Client())
 	}
 	g.NewInitCronEnv = func() CronEnv { return f.cron.env }
 	g.initWatchInterrupt = func(*initInterview) func() { return func() {} }

@@ -305,13 +305,14 @@ func TestServer_ConfigureFinalizeHook(t *testing.T) {
 		t.Errorf("hook file not written: %v", err)
 	}
 	data, _ := os.ReadFile(hookFile)
-	if !strings.Contains(string(data), "tkn") {
-		t.Errorf("hook file does not contain token: %q", data)
+	if strings.Contains(string(data), "tkn") {
+		t.Errorf("hook file leaked token in settings.local.json: %q", data)
 	}
 	// Session-keyed branch must POST to /hooks/finalize/{sessionID}.
 	if !strings.Contains(string(data), "/hooks/finalize/s1") {
 		t.Errorf("hook file does not contain session-keyed URL: %q", data)
 	}
+	assertHookAuthHeader(t, findBossdStop(t, readSettings(t, dir)), dir, hookAuthKindStopFinalize, "s1", "tkn")
 }
 
 // TestServer_ConfigureFinalizeHook_RunScoped exercises the
@@ -348,9 +349,12 @@ func TestServer_ConfigureFinalizeHook_RunScoped(t *testing.T) {
 	if !strings.Contains(string(data), "/hooks/agent-run-complete/agent-run-xyz") {
 		t.Errorf("hook file missing run-keyed URL: %q", data)
 	}
-	if !strings.Contains(string(data), "tkn-run") {
-		t.Errorf("hook file missing run token: %q", data)
+	if strings.Contains(string(data), "tkn-run") {
+		t.Errorf("hook file leaked run token in settings.local.json: %q", data)
 	}
+	settings := readSettings(t, dir)
+	assertHookAuthHeader(t, findRunStop(t, settings, "agent-run-xyz"), dir, hookAuthKindStopRun, "agent-run-xyz", "tkn-run")
+	assertHookAuthHeader(t, findRunNotification(t, settings, "agent-run-xyz"), dir, hookAuthKindNotification, "agent-run-xyz", "tkn-run")
 }
 
 func TestServer_RemoveAgentRunHook(t *testing.T) {
@@ -1262,7 +1266,8 @@ func TestServer_BuildInteractiveCommand_ReceiptHookAndCapability(t *testing.T) {
 			if len(bossd) != 1 {
 				t.Fatalf("prompt-submitted entries = %d, want 1", len(bossd))
 			}
-			assertCommandContains(t, bossd[0], "/hooks/prompt-submitted/abc-123", ":4242", "Authorization: Bearer feedface")
+			assertCommandContains(t, bossd[0], "/hooks/prompt-submitted/abc-123", ":4242")
+			assertHookAuthHeader(t, bossd[0], wt, hookAuthKindPromptSubmitted, "abc-123", "feedface")
 		})
 	}
 }

@@ -711,25 +711,11 @@ func (iv *initInterview) askCrons() error {
 		return nil
 	}
 	if cron.agent == "" {
-		if len(eligible) == 1 {
-			iv.p.Say("Pipeline cron jobs run under %s, the only eligible agent.", eligible[0])
-		} else {
-			for {
-				answer, err := iv.ask(fmt.Sprintf("Agent for the pipeline cron jobs: %s (--agent)", strings.Join(eligible, " or ")), eligible[0])
-				if err != nil {
-					return err
-				}
-				answer = strings.ToLower(answer)
-				if slices.Contains(eligible, answer) {
-					// The first eligible agent is what --cron picks on its own.
-					if answer != eligible[0] {
-						cron.agent = answer
-					}
-					break
-				}
-				iv.p.Say("%q is not an eligible agent.", answer)
-			}
+		chosen, err := iv.askCronAgent(eligible)
+		if err != nil {
+			return err
 		}
+		cron.agent = chosen
 	}
 	jobs, err := iv.client.ListCronJobs(iv.ctx, iv.repo.GetId())
 	if err != nil {
@@ -759,6 +745,32 @@ func (iv *initInterview) askCrons() error {
 	}
 	cron.stages = stages
 	return cron.normalize()
+}
+
+func (iv *initInterview) askCronAgent(eligible []string) (string, error) {
+	if len(eligible) == 1 {
+		iv.p.Say("Pipeline cron jobs run under %s, the only eligible agent.", eligible[0])
+		return "", nil
+	}
+	for {
+		answer, err := iv.ask(fmt.Sprintf("Agent for the pipeline cron jobs: %s (--agent)", joinOr(eligible)), eligible[0])
+		if err != nil {
+			return "", err
+		}
+		if norm, err := normalizeCronAgent(answer); err == nil && norm != "" {
+			answer = norm
+		} else {
+			answer = strings.ToLower(strings.TrimSpace(answer))
+		}
+		if slices.Contains(eligible, answer) {
+			// The first eligible agent is what --cron picks on its own.
+			if answer != eligible[0] {
+				return answer, nil
+			}
+			return "", nil
+		}
+		iv.p.Say("%q is not an eligible agent.", answer)
+	}
 }
 
 // --- Summary --------------------------------------------------------------

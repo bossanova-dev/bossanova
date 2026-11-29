@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "linearadmin",
+    srcs = [
+        "labels.go",
+        "linearadmin.go",
+    ],
+    importpath = "github.com/recurser/boss/internal/adapter/linearadmin",
+    visibility = ["//services/boss:__subpackages__"],
+)
+
+go_test(
+    name = "linearadmin_test",
+    srcs = [
+        "labels_test.go",
+        "linearadmin_test.go",
+    ],
+    embed = [":linearadmin"],
+)

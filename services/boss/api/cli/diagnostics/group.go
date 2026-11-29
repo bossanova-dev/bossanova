@@ -25,6 +25,7 @@ type Group struct {
 	envRevisionDrift           func() revisiondrift.Drift
 	newClient                  func(*cobra.Command) (Client, error)
 	osGetenv                   func(key string) string
+	proofCommands              func() []*cobra.Command
 }
 
 func defaultGroup() *Group {
@@ -52,6 +53,8 @@ type Options struct {
 	CaptureRepairStarted       func(context.Context, telemetry.Client)
 	CaptureRepairCompleted     func(context.Context, telemetry.Client, string)
 	SessionCommand             func() *cobra.Command
+	// ProofCommands supplies the hosted proof page subcommands of `boss proof`.
+	ProofCommands func() []*cobra.Command
 }
 
 func New(factory cliutil.ClientFactory[Client], opts Options) *Group {
@@ -80,6 +83,10 @@ func New(factory cliutil.ClientFactory[Client], opts Options) *Group {
 		deps.captureRepairCompleted = func(context.Context, telemetry.Client, string) {}
 	}
 	deps.sessionCommand = opts.SessionCommand
+	deps.proofCommands = opts.ProofCommands
+	if deps.proofCommands == nil {
+		deps.proofCommands = func() []*cobra.Command { return nil }
+	}
 	return deps
 }
 func (deps *Group) Commands() []*cobra.Command {
@@ -87,5 +94,5 @@ func (deps *Group) Commands() []*cobra.Command {
 	if deps.sessionCommand != nil {
 		cmds = append(cmds, deps.sessionCommand())
 	}
-	return append(cmds, deps.envCmd(), proofCmd(), fixTerminalCmd(), tailCmd(), deps.costCmd(), deps.gitHubUsageCmd(), deps.ghReadCredentialCmd())
+	return append(cmds, deps.envCmd(), proofCmd(deps.proofCommands()...), fixTerminalCmd(), tailCmd(), deps.costCmd(), deps.gitHubUsageCmd(), deps.ghReadCredentialCmd())
 }

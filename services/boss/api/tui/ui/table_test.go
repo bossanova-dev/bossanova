@@ -78,6 +78,27 @@ func TestTableMatchesBubbles(t *testing.T) {
 	check("rebuilt bottom")
 }
 
+func TestTableMatchesBubblesPaging(t *testing.T) {
+	keys := []rune{tea.KeyPgDown, tea.KeyDown, tea.KeyDown, tea.KeyUp, tea.KeyPgDown, tea.KeyUp, tea.KeyUp,
+		tea.KeyEnd, tea.KeyUp, tea.KeyUp, tea.KeyDown, tea.KeyPgUp, tea.KeyDown, tea.KeyPgUp, tea.KeyHome, tea.KeyDown}
+	for _, height := range []int{3, 5, 8} {
+		for _, count := range []int{4, 13, 30} {
+			cols, rows := lazyTableFixture(count)
+			got := newVisibleTestTable(cols, rows, height)
+			want := bubblesTableOracle(cols, rows, height)
+			for i, code := range keys {
+				msg := tea.KeyPressMsg{Code: code}
+				got, _ = got.Update(msg)
+				want, _ = want.Update(msg)
+				normalizeOracleChevron(&want)
+				if actual, expected := got.View(), want.View(); actual != expected {
+					t.Fatalf("height %d rows %d step %d: view differs\ngot:  %q\nwant: %q", height, count, i, actual, expected)
+				}
+			}
+		}
+	}
+}
+
 func TestTableMatchesBubblesFraming(t *testing.T) {
 	for _, count := range []int{0, 2, 12} {
 		for _, width := range []int{0, 18, 50} {

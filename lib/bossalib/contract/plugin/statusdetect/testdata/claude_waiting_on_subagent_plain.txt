@@ -1,0 +1,8 @@
+⏺ Dispatched the background worker.
+
+◯ general-purpose (+1)  waiting on 1 subagent · run build worker · since 8:33 PM
+────────────────────────────────────────
+❯ 
+────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent
+  ⏺ main

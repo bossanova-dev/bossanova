@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+go_test(
+    name = "contentkeys_test",
+    srcs = ["conformance_test.go"],
+    data = ["//lib/bossalib/contract/cloud/contentkey:testdata/vectors.json"],
+    deps = ["//lib/bossalib/contract/cloud/contentkey"],
+)

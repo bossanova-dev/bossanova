@@ -8,12 +8,34 @@ import (
 	"github.com/recurser/bossalib/kit/bossmcp"
 )
 
-var _ bossmcp.SetupCheckBackend = (*Backend)(nil)
+var (
+	_ bossmcp.SetupCheckBackend    = (*Backend)(nil)
+	_ bossmcp.SetupDecisionBackend = (*Backend)(nil)
+)
 
 // --- Diagnostics ---
 
 func (b *Backend) ListSetupChecks(ctx context.Context, repoID, workspacePath string) (*pb.ListSetupChecksResponse, error) {
 	resp, err := b.rpc.ListSetupChecks(ctx, connect.NewRequest(&pb.ListSetupChecksRequest{
+		RepoId:        repoID,
+		WorkspacePath: workspacePath,
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (b *Backend) SetSetupCheckDecision(ctx context.Context, req *pb.SetSetupCheckDecisionRequest) (*pb.SetSetupCheckDecisionResponse, error) {
+	resp, err := b.rpc.SetSetupCheckDecision(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (b *Backend) MarkSetupChecksReviewed(ctx context.Context, repoID, workspacePath string) (*pb.MarkSetupChecksReviewedResponse, error) {
+	resp, err := b.rpc.MarkSetupChecksReviewed(ctx, connect.NewRequest(&pb.MarkSetupChecksReviewedRequest{
 		RepoId:        repoID,
 		WorkspacePath: workspacePath,
 	}))

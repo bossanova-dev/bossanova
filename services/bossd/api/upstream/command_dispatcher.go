@@ -183,6 +183,10 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchTestAccount(ctx, cmdID, cmd.GetTestAccount(), outbound)
 	case *pb.OrchestratorCommand_ListChats:
 		return c.dispatchListChats(ctx, cmdID, cmd.GetListChats(), outbound)
+	case *pb.OrchestratorCommand_ListTrashedChats:
+		return c.dispatchListTrashedChats(ctx, cmdID, cmd.GetListTrashedChats(), outbound)
+	case *pb.OrchestratorCommand_RestoreChat:
+		return c.dispatchRestoreChat(ctx, cmdID, cmd.GetRestoreChat(), outbound)
 	case *pb.OrchestratorCommand_GetChatStatuses:
 		return c.dispatchGetChatStatuses(ctx, cmdID, cmd.GetGetChatStatuses(), outbound)
 	case *pb.OrchestratorCommand_GetSessionStatuses:

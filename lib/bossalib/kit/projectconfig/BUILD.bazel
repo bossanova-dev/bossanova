@@ -22,6 +22,7 @@ go_library(
         "reconcile.go",
         "schema.go",
         "secret.go",
+        "setup.go",
         "sources.go",
         "validate.go",
     ],
@@ -31,6 +32,7 @@ go_library(
     deps = [
         "//lib/bossalib/daemonstate",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/kit/config",
         "//lib/bossalib/kit/cronutil",
         "//lib/bossalib/kit/gatecmd",
         "//lib/bossalib/kit/vcs",
@@ -54,6 +56,7 @@ go_test(
         "helpers_test.go",
         "identity_test.go",
         "local_apply_test.go",
+        "local_disable_test.go",
         "local_test.go",
         "match_test.go",
         "plan_test.go",
@@ -61,6 +64,7 @@ go_test(
         "repository_config_test.go",
         "schema_gen_test.go",
         "serve_script_test.go",
+        "setup_test.go",
         "validate_test.go",
     ],
     # keep: TestSchemaGenerated reads the package's .go sources for the doc comments

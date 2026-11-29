@@ -12,6 +12,7 @@ import (
 	"github.com/recurser/boss/internal/attachprocess"
 
 	"github.com/recurser/boss/api/tui/chatpicker"
+	"github.com/recurser/boss/api/tui/chattrash"
 
 	"github.com/recurser/boss/api/tui/newsession"
 
@@ -50,7 +51,10 @@ type App struct {
 	ctx               context.Context
 	ptyManager        *bosspty.Manager
 	// supervisionProbe is copied into every rebuilt Home (newHomeModel).
-	supervisionProbe  DaemonSupervisionProbe
+	supervisionProbe DaemonSupervisionProbe
+	// committedConfig is copied into every RepoAddModel (newRepoAddModel).
+	committedConfig   repos.CommittedConfigApplier
+	localLinearLabels bool
 	activeView        ui.View
 	home              HomeModel
 	newSession        newsession.Model
@@ -63,6 +67,7 @@ type App struct {
 	reviewQueue       ReviewQueueModel
 	reviewQueueSort   pb.ReviewQueueSort
 	trash             TrashModel
+	chatTrash         chattrash.Model
 	settings          settings.Model
 	generalSettings   settings.GeneralSettingsModel
 	attach            attach.Model
@@ -136,6 +141,21 @@ func (a *App) WithSettings(settings config.Settings) *App {
 func (a *App) WithDaemonSupervisionProbe(probe DaemonSupervisionProbe) *App {
 	a.supervisionProbe = probe
 	a.home.SetDaemonSupervisionProbe(probe)
+	return a
+}
+
+// WithCommittedConfigApplier installs the local committed-config applier used
+// by the add-repository wizard after registration. Leave it unset (nil) when
+// the TUI is driving a remote or SSH-host daemon.
+func (a *App) WithCommittedConfigApplier(applier repos.CommittedConfigApplier) *App {
+	a.committedConfig = applier
+	return a
+}
+
+// WithLocalLinearLabels enables local-checkout Linear label resolution in the
+// add-repository wizard. Leave disabled when driving a remote or SSH-host daemon.
+func (a *App) WithLocalLinearLabels() *App {
+	a.localLinearLabels = true
 	return a
 }
 
@@ -363,6 +383,26 @@ func (a App) updateRouted(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// only report a failed rename ever gets — waiting on the board instead
 		// of being dropped by whichever view happened to be active.
 		return a.updateHome(msg)
+	case setupCheckCountMsg:
+		// Setup-check counts are fetched by Home but can finish while a modal
+		// (such as ViewBugReport) is active. Route the result to the retained
+		// Home model so the count updates and setupChecksFetching clears for
+		// future polls.
+		return a.updateHome(msg)
+	case signOffBatchTickMsg:
+		// A sign-off batch tick armed by Home can fire while another view is
+		// active. Route it to the retained Home model so the pending batch
+		// delivers and disarms instead of leaving future batches wedged,
+		// without mutating Home's focus state or recording a stale
+		// PendingAttentionSessionID that an off-Home FocusMsg would never clear.
+		if a.activeView != ui.ViewHome {
+			prevFocused := a.home.Focused
+			a.home.Focused = true
+			cmd := updateSub(&a.home, msg)
+			a.home.Focused = prevFocused
+			return a, cmd
+		}
+		return a.updateHome(msg)
 	case tea.KeyMsg:
 		if cmd, handled := a.handleGlobalKey(msg); handled {
 			return a, cmd
@@ -483,6 +523,9 @@ func (a *App) backKeyAliasEligible() bool {
 		return !a.reviewQueue.TextEntryActive()
 	case ui.ViewTrash:
 		return !a.trash.TextEntryActive()
+	case ui.ViewChatTrash:
+		// A pure list screen: Esc goes back to the chat picker.
+		return true
 	case ui.ViewRepoAdd:
 		return !a.repoAdd.TextEntryActive()
 	case ui.ViewCronForm:

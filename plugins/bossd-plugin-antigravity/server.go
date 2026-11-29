@@ -159,20 +159,27 @@ func (s *Server) ListIgnoredDirtyFiles(_ context.Context, _ *bossanovav1.ListIgn
 }
 
 // GetChatTitle prefers agy's stored conversation title and falls back to the
-// first user request. Explicit stays false: agy's title is generated, and a
-// rename is indistinguishable from it.
+// first user request. When a fresh chat opened with a context-only turn, agy's
+// stored title was generated from that turn, so it is ignored and the title
+// stays empty until a real user request arrives. Explicit stays false: agy's
+// title is generated, and a rename is indistinguishable from it.
 func (s *Server) GetChatTitle(_ context.Context, req *bossanovav1.GetChatTitleRequest) (*bossanovav1.GetChatTitleResponse, error) {
 	resp := &bossanovav1.GetChatTitleResponse{Supported: true}
 	path, ok := s.store.transcriptPath(req.GetSessionId())
 	if !ok {
 		return resp, nil
 	}
+	opening, err := readTranscriptOpeningUserRequest(path)
+	if err == nil && opening.contextOnly {
+		resp.Title = chatTitleFromRequest(opening.firstReal)
+		return resp, nil
+	}
 	if title := s.store.conversationTitle(req.GetSessionId()); title != "" {
 		resp.Title = chatTitleFromRequest(title)
 		return resp, nil
 	}
-	if steps, err := readTranscriptSteps(path); err == nil {
-		resp.Title = chatTitleFromRequest(firstUserRequest(steps))
+	if err == nil {
+		resp.Title = chatTitleFromRequest(opening.firstReal)
 	}
 	return resp, nil
 }

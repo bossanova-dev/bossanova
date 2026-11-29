@@ -236,3 +236,110 @@ func TestViewerRegistryRejectionIsNotSocketAuth(t *testing.T) {
 		}
 	}
 }
+
+func TestViewerDeviceSigningKeyApprovalAndUpgrade_TerminalEncryption_AC263102(t *testing.T) {
+	pub := bytes.Repeat([]byte{1}, 32)
+	signing := bytes.Repeat([]byte{2}, 32)
+	otherSigning := bytes.Repeat([]byte{3}, 32)
+	v1FP := streamseal.ViewerFingerprint("viewer-v2", pub)
+	v2FP := streamseal.ViewerFingerprintV2("viewer-v2", pub, signing)
+	legacyPub := bytes.Repeat([]byte{4}, 32)
+	legacyFP := streamseal.ViewerFingerprint("viewer-v1", legacyPub)
+
+	requests := []ViewerDeviceRequest{
+		{ViewerDeviceID: "viewer-v2", PublicKey: pub, SigningPublicKey: signing, Label: "signed"},
+		{ViewerDeviceID: "viewer-v1", PublicKey: legacyPub, Label: "legacy"},
+		{ViewerDeviceID: "viewer-bad", PublicKey: pub, SigningPublicKey: make([]byte, 16), Label: "malformed"},
+	}
+	m := &viewerApprovalMemory{entries: map[string]*domain.ViewerDeviceApproval{}}
+	svc := NewViewerApprovals(m, func(context.Context) ([]ViewerDeviceRequest, error) { return requests, nil }, nil, nil)
+	s := &Server{viewerApprovals: svc}
+	ctx := context.Background()
+
+	listResp, err := s.ListViewerDevices(ctx, connect.NewRequest(&pb.ListLocalViewerDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listResp.Msg.Devices) != 2 {
+		t.Fatalf("expected 2 valid devices (skipping malformed signing key), got %+v", listResp.Msg.Devices)
+	}
+	if listResp.Msg.Devices[0].ViewerDeviceId != "viewer-v1" || listResp.Msg.Devices[0].Fingerprint != legacyFP || listResp.Msg.Devices[0].HasSigningKey {
+		t.Fatalf("legacy row: %+v", listResp.Msg.Devices[0])
+	}
+	if listResp.Msg.Devices[1].ViewerDeviceId != "viewer-v2" || listResp.Msg.Devices[1].Fingerprint != v2FP || !listResp.Msg.Devices[1].HasSigningKey {
+		t.Fatalf("v2 row: %+v", listResp.Msg.Devices[1])
+	}
+
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v2", Fingerprint: v1FP})); connect.CodeOf(err) != connect.CodeFailedPrecondition || m.entries["viewer-v2"] != nil {
+		t.Fatalf("expected v1 fingerprint refusal for signed device, got err=%v entry=%#v", err, m.entries["viewer-v2"])
+	}
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v2", Fingerprint: v2FP})); err != nil {
+		t.Fatalf("v2 approval failed: %v", err)
+	}
+	signingCopy := append([]byte(nil), signing...)
+	signing[0] = 99
+	if !bytes.Equal(m.entries["viewer-v2"].SigningPublicKey, signingCopy) {
+		t.Fatalf("signing key not copied on approval: %x", m.entries["viewer-v2"].SigningPublicKey)
+	}
+	signing[0] = 2
+
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v1", Fingerprint: legacyFP})); err != nil {
+		t.Fatalf("legacy v1 approval failed: %v", err)
+	}
+	if m.entries["viewer-v1"].SigningPublicKey != nil {
+		t.Fatalf("expected nil signing key for legacy approval, got %x", m.entries["viewer-v1"].SigningPublicKey)
+	}
+
+	v2Sub, unsubV2 := svc.Subscribe("viewer-v2")
+	defer unsubV2()
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v2", Fingerprint: v2FP})); err != nil {
+		t.Fatalf("idempotent v2 approval failed: %v", err)
+	}
+	select {
+	case <-v2Sub:
+		t.Fatal("idempotent v2 approval closed live subscriber")
+	default:
+	}
+
+	requests[0].SigningPublicKey = otherSigning
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{
+		ViewerDeviceId: "viewer-v2",
+		Fingerprint:    streamseal.ViewerFingerprintV2("viewer-v2", pub, otherSigning),
+	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("expected refusal when replacing an existing signing key, got %v", err)
+	}
+	if !bytes.Equal(m.entries["viewer-v2"].SigningPublicKey, signing) {
+		t.Fatal("existing signing key was mutated")
+	}
+
+	v1Sub, unsubV1 := svc.Subscribe("viewer-v1")
+	defer unsubV1()
+	requests[1].SigningPublicKey = signing
+	upgradeFP := streamseal.ViewerFingerprintV2("viewer-v1", legacyPub, signing)
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v1", Fingerprint: legacyFP})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("expected old v1 fingerprint refusal after registry gained signing key, got %v", err)
+	}
+	select {
+	case <-v1Sub:
+		t.Fatal("failed upgrade closed live subscriber")
+	default:
+	}
+	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v1", Fingerprint: upgradeFP})); err != nil {
+		t.Fatalf("upgrade to v2 approval failed: %v", err)
+	}
+	select {
+	case <-v1Sub:
+	default:
+		t.Fatal("upgrade approval did not close live subscriber")
+	}
+	if !bytes.Equal(m.entries["viewer-v1"].SigningPublicKey, signing) {
+		t.Fatalf("upgraded approval missing signing key: %#v", m.entries["viewer-v1"])
+	}
+	listResp, err = s.ListViewerDevices(ctx, connect.NewRequest(&pb.ListLocalViewerDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listResp.Msg.Devices[0].Fingerprint != upgradeFP || !listResp.Msg.Devices[0].HasSigningKey || !listResp.Msg.Devices[0].IsApproved {
+		t.Fatalf("upgraded list row: %+v", listResp.Msg.Devices[0])
+	}
+}

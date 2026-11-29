@@ -128,6 +128,7 @@ var routedInvocations = map[string]func(context.Context, *Provider){
 	"GetPRStatus":           func(ctx context.Context, p *Provider) { _, _ = p.GetPRStatus(ctx, testOrigin, 7) },
 	"GetCheckResults":       func(ctx context.Context, p *Provider) { _, _ = p.GetCheckResults(ctx, testOrigin, 7) },
 	"GetCheckSet":           func(ctx context.Context, p *Provider) { _, _ = p.GetCheckSet(ctx, testOrigin, 7) },
+	"ListDispatchedChecks":  func(ctx context.Context, p *Provider) { _, _ = p.ListDispatchedChecks(ctx, testOrigin, testSHA) },
 	"VerifyPassedAtHead":    func(ctx context.Context, p *Provider) { _, _ = p.VerifyPassedAtHead(ctx, testOrigin, testSHA) },
 	"GetReviewComments": func(ctx context.Context, p *Provider) {
 		_, _ = p.GetReviewComments(ctx, testOrigin, 7)

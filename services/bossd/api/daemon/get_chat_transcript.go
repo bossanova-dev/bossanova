@@ -164,24 +164,33 @@ type questionMenuReader interface {
 	ReadQuestionMenu(context.Context, *pb.ReadQuestionMenuRequest) (*pb.ReadQuestionMenuResponse, error)
 }
 
+func (s *Server) menuQuestion(ctx context.Context, source transcriptSource) *pb.ChatQuestion {
+	reader, ok := source.client.(questionMenuReader)
+	chatPane, isPane := s.chatTmux.(ChatPane)
+	if !ok || !isPane || source.tmuxName == "" || !chatPane.HasSession(ctx, source.tmuxName) {
+		return nil
+	}
+	pane, err := chatPane.CapturePane(ctx, source.tmuxName)
+	if err != nil {
+		return nil
+	}
+	read, err := reader.ReadQuestionMenu(ctx, &pb.ReadQuestionMenuRequest{PaneContent: []byte(pane)})
+	if err != nil {
+		return nil
+	}
+	return read.GetQuestion()
+}
+
 // withMenuQuestion ends resp on the question the chat's terminal menu shows,
 // unless resp already ends on it. Best effort: a chat that is not running, an
 // agent with no question menu, or a pane that cannot be read leaves resp as
 // the transcript has it.
 func (s *Server) withMenuQuestion(ctx context.Context, resp *pb.GetChatTranscriptResponse, source transcriptSource) {
-	reader, ok := source.client.(questionMenuReader)
-	tmuxName := source.tmuxName
-	chatPane, isPane := s.chatTmux.(ChatPane)
-	if !ok || !isPane || !resp.GetExists() || tmuxName == "" || !chatPane.HasSession(ctx, tmuxName) {
+	if !resp.GetExists() {
 		return
 	}
-	pane, err := chatPane.CapturePane(ctx, tmuxName)
-	if err != nil {
-		return
-	}
-	read, err := reader.ReadQuestionMenu(ctx, &pb.ReadQuestionMenuRequest{PaneContent: []byte(pane)})
-	question := read.GetQuestion()
-	if err != nil || question == nil {
+	question := s.menuQuestion(ctx, source)
+	if question == nil {
 		return
 	}
 	if n := len(resp.GetMessages()); n > 0 && resp.GetMessages()[n-1].GetQuestion().GetId() == question.GetId() {

@@ -1,0 +1,8 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+go_test(
+    name = "deviceroster_test",
+    srcs = ["conformance_test.go"],
+    data = ["//lib/bossalib/contract/cloud/deviceroster:testdata/vectors.json"],  # keep
+    deps = ["//lib/bossalib/contract/cloud/deviceroster"],
+)

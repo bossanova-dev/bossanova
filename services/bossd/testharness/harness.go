@@ -85,6 +85,7 @@ type Options struct {
 	WorkflowServices []pluginpkg.WorkflowService
 	// SettingsPath, when non-empty, is the settings.json the daemon reads.
 	// Seed it before construction. Empty selects a throwaway temp file.
+	// The harness unconditionally overwrites BOSS_SETTINGS_PATH via t.Setenv.
 	SettingsPath string
 }
 

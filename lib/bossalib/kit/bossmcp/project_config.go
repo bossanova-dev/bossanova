@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -434,20 +435,52 @@ func exportLocalProjectConfig(ctx context.Context, backend Backend, args ExportP
 		}
 	}
 	home, _ := userHomeDir()
+	existingProject, existingSetup, carryOverWarning := existingLocalProjectCarryOver(repo.GetLocalPath())
 	cfg, warnings, err := projectconfig.Export(projectconfig.ExportInput{
-		Project:      args.Project,
-		Repo:         repo,
-		CronJobs:     jobs,
-		Daemon:       identity,
-		CheckoutPath: repo.GetLocalPath(),
-		HomeDir:      home,
-		Classifier:   projectconfig.DefaultFactoryStages(),
+		Project:         args.Project,
+		ExistingProject: existingProject,
+		Repo:            repo,
+		CronJobs:        jobs,
+		Daemon:          identity,
+		CheckoutPath:    repo.GetLocalPath(),
+		HomeDir:         home,
+		Classifier:      projectconfig.DefaultFactoryStages(),
+		Setup:           existingSetup,
 	})
+	if carryOverWarning != "" {
+		warnings = append([]string{carryOverWarning}, warnings...)
+	}
 	if err != nil {
 		return nil, warnings, err
 	}
 	data, err := projectconfig.Encode(cfg)
 	return data, warnings, err
+}
+
+func existingLocalProjectCarryOver(localPath string) (string, *projectconfig.Setup, string) {
+	if strings.TrimSpace(localPath) == "" {
+		return "", nil, ""
+	}
+	target := filepath.Join(localPath, projectconfig.FileName)
+	info, err := os.Lstat(target)
+	if err != nil {
+		return "", nil, ""
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", nil, fmt.Sprintf("refusing to read symlink %s; its project slug and setup decisions are not reused", target)
+	}
+	if !info.Mode().IsRegular() {
+		return "", nil, fmt.Sprintf("refusing to read non-regular %s; its project slug and setup decisions are not reused", target)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		return "", nil, ""
+	}
+	cfg, _, err := projectconfig.Decode(data)
+	if err != nil {
+		return "", nil, fmt.Sprintf("%s could not be read (%v); its project slug and setup decisions are not reused", target, err)
+	}
+	return cfg.Project, cfg.Setup.Clone(), ""
 }
 
 // exportCloudProjectConfig exports the caller's triggers for one repository

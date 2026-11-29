@@ -11,6 +11,7 @@ go_library(
         "orchestrator.pb.go",
         "plugin.pb.go",
         "plugin_grpc.pb.go",
+        "seal.pb.go",
         "stream.pb.go",
     ],
     importpath = "github.com/recurser/bossalib/gen/bossanova/v1",

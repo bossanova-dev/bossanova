@@ -669,3 +669,68 @@ func TestReconcileSupersededCancelled(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeDispatchedChecks(t *testing.T) {
+	success := CheckConclusionSuccess
+	failure := CheckConclusionFailure
+	skipped := CheckConclusionSkipped
+	neutral := CheckConclusionNeutral
+
+	dispatchedSuccess := CheckResult{Name: "go-test", Workflow: "Bazel", Status: CheckStatusCompleted, Conclusion: &success}
+	dispatchedScripts := CheckResult{Name: "scripts", Workflow: "Scripts", Status: CheckStatusCompleted, Conclusion: &success}
+
+	t.Run("empty dispatched returns input unchanged", func(t *testing.T) {
+		checks := []CheckResult{{Name: "go-test", Workflow: "Bazel", Status: CheckStatusCompleted, Conclusion: &skipped}}
+		got := MergeDispatchedChecks(checks, nil)
+		if !reflect.DeepEqual(got, checks) {
+			t.Fatalf("got %+v, want %+v", got, checks)
+		}
+		got = MergeDispatchedChecks(checks, []CheckResult{})
+		if !reflect.DeepEqual(got, checks) {
+			t.Fatalf("got %+v, want %+v", got, checks)
+		}
+	})
+
+	t.Run("drops matching skipped and neutral workflow copies only", func(t *testing.T) {
+		unmatchedSkipped := CheckResult{Name: "docs-only", Workflow: "Docs", Status: CheckStatusCompleted, Conclusion: &skipped}
+		checks := []CheckResult{
+			{Name: "go-test", Workflow: "Bazel", Status: CheckStatusCompleted, Conclusion: &skipped},
+			{Name: "scripts", Workflow: "Scripts", Status: CheckStatusCompleted, Conclusion: &neutral},
+			unmatchedSkipped,
+		}
+		before := append([]CheckResult(nil), checks...)
+		got := MergeDispatchedChecks(checks, []CheckResult{dispatchedSuccess, dispatchedScripts})
+		want := []CheckResult{unmatchedSkipped, dispatchedSuccess, dispatchedScripts}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+		if !reflect.DeepEqual(checks, before) {
+			t.Fatal("mutated checks input")
+		}
+	})
+
+	t.Run("keeps failing, pending, and successful PR-event runs", func(t *testing.T) {
+		failingPR := CheckResult{Name: "go-test", Workflow: "Bazel", Status: CheckStatusCompleted, Conclusion: &failure}
+		pendingPR := CheckResult{Name: "scripts", Workflow: "Scripts", Status: CheckStatusInProgress}
+		successPR := CheckResult{Name: "go-test", Workflow: "Other", Status: CheckStatusCompleted, Conclusion: &success}
+		checks := []CheckResult{failingPR, pendingPR, successPR}
+		got := MergeDispatchedChecks(checks, []CheckResult{dispatchedSuccess, dispatchedScripts})
+		want := []CheckResult{failingPR, pendingPR, successPR, dispatchedSuccess, dispatchedScripts}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+		if verdict := EvaluateChecksRequiring("head", got, nil, []string{"go-test", "scripts"}); verdict.State != CheckVerdictFailing {
+			t.Fatalf("verdict = %+v, want Failing so PR-event failure still wins", verdict)
+		}
+	})
+
+	t.Run("keeps commit status with same name", func(t *testing.T) {
+		commitStatus := CheckResult{Name: "go-test", Workflow: "", Status: CheckStatusCompleted, Conclusion: &skipped}
+		checks := []CheckResult{commitStatus}
+		got := MergeDispatchedChecks(checks, []CheckResult{dispatchedSuccess})
+		want := []CheckResult{commitStatus, dispatchedSuccess}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	})
+}

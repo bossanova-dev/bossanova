@@ -10,12 +10,12 @@ import CommandTabs from '@site/src/components/CommandTabs';
 
 Bossanova ships a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that lets AI coding agents (Claude Code, Claude Desktop, and any MCP-capable host) drive Bossanova directly: list and create sessions, manage repositories, inspect CI, and schedule cron jobs. The tool reference below describes the supported operations.
 
-The server exposes **85 tools** in three tiers:
+The server exposes **91 tools** in three tiers:
 
 | Tier        | Count | Behaviour                          |
 | ----------- | ----- | ---------------------------------- |
-| Read-only   | 32    | Always available                   |
-| Mutating    | 37    | Non-destructive writes             |
+| Read-only   | 35    | Always available                   |
+| Mutating    | 40    | Non-destructive writes             |
 | Destructive | 16    | Require `confirm: true` to execute |
 
 ## Install
@@ -192,13 +192,13 @@ Claude Code keeps user-scope and local-scope server configuration in `~/.claude.
 - **stdio (default)** — `bin/mcp` with no flags; the MCP host spawns it and talks over stdin/stdout.
 - **Streamable HTTP** — `bin/mcp --http 127.0.0.1:7474` (any free loopback port; non-loopback addresses are refused) serves `/mcp`, `/healthz` and `/buildinfo`, useful for `curl` or a browser-based MCP inspector. `/mcp` requires `Authorization: Bearer <token>` (see [Authenticating HTTP clients](#authenticating-http-clients)). Pass `--socket /path/to/bossd.sock` for a non-default bossd socket.
 
-Pass `--read-only` to register only the 32 read-only tools; mutating and destructive tools then never appear in `tools/list`. Use `--only get_session,list_notes` to advertise a comma-separated allowlist; it composes with `--read-only`. An empty `--only` value registers the full surface allowed by the other flags.
+Pass `--read-only` to register only the 35 read-only tools; mutating and destructive tools then never appear in `tools/list`. Use `--only get_session,list_notes` to advertise a comma-separated allowlist; it composes with `--read-only`. An empty `--only` value registers the full surface allowed by the other flags.
 
 If tools fail while `/healthz` remains healthy, check that `bossd` is running. The MCP server talks to it over a Unix socket; pass `--socket` for a non-default socket path.
 
 ## Destructive tools need confirmation
 
-The 15 destructive tools (`remove_repo`, `remove_session`, `delete_chat`, `empty_trash`, …) refuse to run unless the caller passes `"confirm": true`:
+The 16 destructive tools (`remove_repo`, `remove_session`, `delete_chat`, `empty_trash`, …) refuse to run unless the caller passes `"confirm": true`:
 
 ```
 remove_repo is destructive and requires {"confirm": true}; re-call with confirm set once you are sure
@@ -208,42 +208,45 @@ This prevents an agent from accidentally deleting a repo, session, or chat.
 
 ## Tool reference
 
-### Read-only (32)
+### Read-only (35)
 
-| Tool                           | Description                                                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `list_sessions`                | Filter by repo, state, label, PR author/target, archived; order by created/updated; limit               |
-| `get_session`                  | Get a single session by id — `state`/`last_check_state` carry no push info, see below                   |
-| `get_proof_view_link`          | Mint a short-lived signed link to a session's hosted review page. See [below](#reading-verify-results). |
-| `list_repos`                   | List every registered repository                                                                        |
-| `list_repo_prs`                | List open PRs with target branch, draft state, dates and owning session — filters below                 |
-| `list_tracker_issues`          | List issues from an external tracker (Linear, Sentry)                                                   |
-| `resolve_context`              | Resolve repo + session for a working directory                                                          |
-| `validate_repo_path`           | Validate a local path is a usable git repo                                                              |
-| `list_chats`                   | List agent chats for a session                                                                          |
-| `get_chat_statuses`            | Get live chat status for a session — `last_output_at` is a floor, see below                             |
-| `get_session_statuses`         | Get best live status across chats for multiple sessions — aggregate only, see below                     |
-| `list_check_snapshots`         | List recent CI check snapshots, newest first. See [verify verdict](#verify-verdict).                    |
-| `repair_doctor`                | Run daemon repair-doctor diagnostics                                                                    |
-| `list_setup_checks`            | Evaluate read-only machine and repository setup checks                                                  |
-| `list_agents`                  | List loaded agent-runner plugins                                                                        |
-| `list_plugins`                 | List every plugin the daemon attempted to load                                                          |
-| `list_cron_jobs`               | List every scheduled cron job                                                                           |
-| `get_cron_job`                 | Get a single cron job by id                                                                             |
-| `get_chat_transcript`          | Return the conversation transcript and final assistant text for a chat                                  |
-| `list_accounts`                | List registry accounts and cached usage metadata; credentials are never returned                        |
-| `get_settings`                 | Get the daemon's global settings — the TUI-editable subset plus each agent's config                     |
-| `list_github_callbacks`        | List registered GitHub PR callbacks; the delivery message body is never returned                        |
-| `list_notes`                   | List repo-scoped notes, optionally filtered by repo, provenance, tags, or a body substring              |
-| `get_note`                     | Get a single note by id, including its full body and normalised tags                                    |
-| `list_broadcasts`              | List broadcasts and their lifecycle state; the message body is never returned                           |
-| `list_broadcast_subscriptions` | List standing broadcast subscriptions; the registered message body is never returned                    |
-| `list_organization_notes`      | List a page of an organization's cloud notes, filtered (hosted endpoint only)                           |
-| `get_organization_note`        | Get one organization note by id, with its body, origin and 90-day `expires_at`                          |
-| `get_organization_note_quota`  | Report an organization's hourly note-write quota without spending any                                   |
-| `export_project_config`        | Export this repo's boss setup as `.boss-project.json` content                                           |
-| `diff_project_config`          | Plan converging onto a `.boss-project.json` passed as an argument; writes nothing                       |
-| `list_session_labels`          | List colored session labels and their session counts                                                    |
+| Tool                           | Description                                                                                                                                                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_sessions`                | Filter by repo, state, label, PR author/target, archived; order by created/updated; limit                                                                                                                                     |
+| `get_session`                  | Get a single session by id — `state`/`last_check_state` carry no push info, see below                                                                                                                                         |
+| `get_proof_view_link`          | Mint a short-lived signed link to a session's hosted review page. See [below](#reading-verify-results).                                                                                                                       |
+| `list_repos`                   | List every registered repository                                                                                                                                                                                              |
+| `get_repo_factory`             | Read a repository's factory stages (on/off/not set up, cron jobs, preflight failures), detected tracker and reason code, and defaults (change tracker via `adapters.tracker` in `.boss-skills.json` or `boss init --tracker`) |
+| `list_repo_prs`                | List open PRs with target branch, draft state, dates and owning session — filters below                                                                                                                                       |
+| `list_tracker_issues`          | List issues from an external tracker (Linear, Sentry)                                                                                                                                                                         |
+| `resolve_context`              | Resolve repo + session for a working directory                                                                                                                                                                                |
+| `validate_repo_path`           | Validate a local path is a usable git repo                                                                                                                                                                                    |
+| `list_chats`                   | List agent chats for a session                                                                                                                                                                                                |
+| `get_chat_statuses`            | Get live chat status for a session — `last_output_at` is a floor, see below                                                                                                                                                   |
+| `get_session_statuses`         | Get best live status across chats for multiple sessions — aggregate only, see below                                                                                                                                           |
+| `list_check_snapshots`         | List recent CI check snapshots, newest first. See [verify verdict](#verify-verdict).                                                                                                                                          |
+| `repair_doctor`                | Run daemon repair-doctor diagnostics                                                                                                                                                                                          |
+| `list_setup_checks`            | Evaluate read-only machine and repository setup checks                                                                                                                                                                        |
+| `list_agents`                  | List loaded agent-runner plugins                                                                                                                                                                                              |
+| `list_plugins`                 | List every plugin the daemon attempted to load                                                                                                                                                                                |
+| `list_cron_jobs`               | List every scheduled cron job                                                                                                                                                                                                 |
+| `get_cron_job`                 | Get a single cron job by id                                                                                                                                                                                                   |
+| `get_chat_transcript`          | Return the conversation transcript and final assistant text for a chat                                                                                                                                                        |
+| `list_accounts`                | List registry accounts and cached usage metadata; credentials are never returned                                                                                                                                              |
+| `get_settings`                 | Get the daemon's global settings — the TUI-editable subset plus each agent's config                                                                                                                                           |
+| `list_github_callbacks`        | List registered GitHub PR callbacks; the delivery message body is never returned                                                                                                                                              |
+| `list_notes`                   | List repo-scoped notes, optionally filtered by repo, provenance, tags, or a body substring                                                                                                                                    |
+| `get_note`                     | Get a single note by id, including its full body and normalised tags                                                                                                                                                          |
+| `list_broadcasts`              | List broadcasts and their lifecycle state; the message body is never returned                                                                                                                                                 |
+| `list_broadcast_subscriptions` | List standing broadcast subscriptions; the registered message body is never returned                                                                                                                                          |
+| `list_organization_notes`      | List a page of an organization's cloud notes, filtered (hosted endpoint only)                                                                                                                                                 |
+| `get_organization_note`        | Get one organization note by id, with its body, origin and 90-day `expires_at`                                                                                                                                                |
+| `get_organization_note_quota`  | Report an organization's hourly note-write quota without spending any                                                                                                                                                         |
+| `export_project_config`        | Export this repo's boss setup as `.boss-project.json` content                                                                                                                                                                 |
+| `diff_project_config`          | Plan converging onto a `.boss-project.json` passed as an argument; writes nothing                                                                                                                                             |
+| `list_session_labels`          | List colored session labels and their session counts                                                                                                                                                                          |
+| `get_proof_hosting`            | Report an organization's hosted proof pages setting. See [below](#proof-hosting-and-proof-pages).                                                                                                                             |
+| `open_proof_page`              | Return the keyed URL of a PR's newest hosted proof page this daemon published                                                                                                                                                 |
 
 ### Verify verdict
 
@@ -304,9 +307,35 @@ These arguments narrow the list, and each one is off when left out:
 
 A daemon older than this tool ignores the filters and returns no session fields.
 
-### Mutating (35)
+### Proof hosting and proof pages
 
-`register_repo`, `clone_and_register_repo`, `update_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_organization_note`, `update_organization_note`, `apply_project_config`
+`get_proof_hosting` and `set_proof_hosting` read and change an organization's
+hosted proof pages setting, as `boss proof hosting status|on|off` does. Both
+take `organization_id`; `set_proof_hosting` also takes `is_enabled`. The result
+carries `is_enabled`, `disabled_at` and `disabled_by_user_id` while hosting is
+off, and `is_link_sharing_enabled`. Only an organization owner changes the
+setting; a member's call fails with `permission_denied`. These tools call the
+cloud API, so they work through the hosted endpoint, and the local server
+answers them with an error that points at `boss proof hosting`.
+
+No tool changes who sees a hosted proof page. Link sharing is an
+owner-only privacy choice made on the organization's **Review pages** settings page,
+which lists the viewers, and an agent should not widen access.
+
+`open_proof_page` takes `repo_id` and `pr_number` and returns `page_url`, the
+newest hosted proof page this daemon published for the pull request, with its
+`#k=` key fragment, plus its `head_sha` and `published_at`. The key never leaves
+the machine that published the page, so only the local server answers it. A page
+another machine published is `not_found`; `boss proof open` then falls back to
+the PR's proof note.
+
+### Mutating (40)
+
+`register_repo`, `clone_and_register_repo`, `update_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
+
+`decline_setup_check` records or clears a remembered setup-check decline (matching `boss init decline`). Machine-area checks are stored in `settings.json`; all other checks are stored in the registered repository's `.boss-project.json`. Pass `check_id` and `reason` to decline, or `undo: true` to clear, supplying `repo_id` or `workspace_path` to target a specific repository. It is idempotent, non-destructive, and local-only (not listed by the hosted MCP gateway).
+
+`mark_setup_checks_reviewed` records that the user has seen every registered setup check (matching `boss init check --mark-reviewed`). It always updates the machine review record in `settings.json`, and also updates the repository review record when `repo_id` or `workspace_path` resolves to a registered repository. Passing both `repo_id` and `workspace_path` is refused. It is idempotent, non-destructive, and local-only (not listed by the hosted MCP gateway).
 
 `create_session` accepts `repo_id`, `prompt`, with `title` and
 `agent` accepted too. When `title` is omitted it is auto-derived from the first
@@ -453,9 +482,9 @@ The `config` argument is a JSON object, validated before a backend call; these t
 
 Hosted export requires `repo_origin_url` and `organization_id` and omits `daemons` and `crons`. Hosted diff or apply takes `organization_id` or `cloud.organization`; conflicting values are refused. Hosted apply includes crons placed on your daemons. A factory cron without a live local row is reported as `create-via-cli` because its gate contains host paths. If writes begin and then fail, inspect the result's `error` alongside `applied: true`; refusals before writing are tool errors.
 
-### Destructive — require `confirm: true` (15)
+### Destructive — require `confirm: true` (16)
 
-`remove_repo`, `remove_session`, `close_session`, `merge_session`, `archive_session`, `resurrect_session`, `delete_chat`, `empty_trash`, `delete_cron_job`, `remove_account`, `delete_github_callback`, `delete_broadcast`, `delete_broadcast_subscription`, `delete_note`, `delete_organization_note`
+`remove_repo`, `remove_session`, `close_session`, `merge_session`, `archive_session`, `resurrect_session`, `delete_chat`, `empty_trash`, `delete_cron_job`, `remove_account`, `delete_github_callback`, `delete_broadcast`, `delete_broadcast_subscription`, `delete_note`, `delete_organization_note`, `delete_session_label`
 
 ### `merge_session` results carry a `detail` note
 
@@ -623,19 +652,20 @@ a bearer access token. Missing or invalid credentials return `401` with a
 `/.well-known/oauth-protected-resource/mcp` for the
 `https://mcp.bossanova.dev/mcp` resource.
 
-The gateway advertises the permitted tools from a 64-tool subset of the local catalog (25 read-only,
-26 mutating, 13 destructive): every session/repo/chat lifecycle tool, including the
+The gateway advertises the permitted tools from a 66-tool subset of the local catalog (26 read-only,
+27 mutating, 13 destructive): every session/repo/chat lifecycle tool, including the
 destructive ones (which still require `confirm: true`), the cron-job mutators, and
-the GitHub-callback, note, organization-note and project-config tools. Organization-note tools call the cloud API directly. `switch_account` is proxiable too: it acts on a
+the GitHub-callback, note, organization-note, proof-hosting and project-config tools. Organization-note and proof-hosting tools call the cloud API directly. `switch_account` is proxiable too: it acts on a
 session's live chat, so it routes like any other session operation.
 
-The other 21 tools stay local-only, because they have no session/daemon-routed
+The other 25 tools stay local-only, because they have no session/daemon-routed
 backing RPC: repo bootstrap (`resolve_context`, `validate_repo_path`,
 `register_repo`, `clone_and_register_repo`), the six account tools
 (`list_accounts`, `add_account`, `refresh_account`, `update_account`,
 `remove_account`, `test_account`), whose credentials never leave your daemon;
 the six broadcast tools; the daemon settings tools (`get_settings`,
-`update_settings`); `list_setup_checks`; `start_repair_workflow`; and `refresh_session_pr`.
+`update_settings`); `list_setup_checks`, `decline_setup_check`, `mark_setup_checks_reviewed`;
+`get_repo_factory`; `start_repair_workflow`; `refresh_session_pr`; and `open_proof_page`, whose page key never leaves the publishing daemon.
 
 ### Personal API tokens
 

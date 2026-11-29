@@ -12,9 +12,10 @@ import (
 
 // ViewerRequest contains public registry material, never approval state.
 type ViewerRequest struct {
-	ID        string `json:"id"`
-	PublicKey []byte `json:"publicKey"`
-	Label     string `json:"label"`
+	ID               string `json:"id"`
+	PublicKey        []byte `json:"publicKey"`
+	SigningPublicKey []byte `json:"signingPublicKey"`
+	Label            string `json:"label"`
 }
 
 type viewerRequestsResponse struct {

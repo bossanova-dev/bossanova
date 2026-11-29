@@ -76,6 +76,7 @@ func (s *Server) publishHosted(ctx context.Context, repo *domain.Repo, msg *pb.U
 	if key != nil {
 		pageURL += "#k=" + proofseal.FragmentKey(key)
 	}
+	s.recordProofPageLink(ctx, repo, msg, pageURL)
 	return connect.NewResponse(&pb.UploadEvidenceResponse{ObjectKeys: names, PageUrl: pageURL, Destination: pb.EvidenceDestination_EVIDENCE_DESTINATION_HOSTED, HostedLimits: hostedProofLimitsProto(upload.Limits)}), nil
 }
 

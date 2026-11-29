@@ -575,6 +575,9 @@ func countConsecutiveOptionLines(data []byte) (count int, brokenByMarker bool) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
+		if isBackgroundStatusRow(line) {
+			return count, false
+		}
 		trimmed := bytes.TrimLeft(line, " ")
 		if r, _ := utf8.DecodeRune(trimmed); optionStopMarkers[r] {
 			return count, true
@@ -1142,6 +1145,9 @@ func approvalFooterClosesCard(span [][]byte) bool {
 // content below the footer means the CLI has rendered past the menu.
 func approvalMenuIsBottomMost(below [][]byte) bool {
 	for _, row := range below {
+		if isBackgroundStatusRow(row) {
+			continue
+		}
 		if len(bytes.Trim(row, approvalCardChrome)) != 0 {
 			return false
 		}
@@ -1244,7 +1250,8 @@ func lastFooterIsLive(tail []byte, footerRe *regexp.Regexp, terminated func([]by
 // git status bar renders a trailing "⏺ main" row. The status bar can forge a
 // response marker; it cannot forge a completed-turn summary.
 func backgroundAgentFooterIsLive(tail []byte) bool {
-	return lastFooterIsLive(tail, waitingForBackgroundAgentRe, turnEndedAfterFooter)
+	return lastFooterIsLive(tail, waitingForBackgroundAgentRe, turnEndedAfterFooter) ||
+		lastFooterIsLive(tail, waitingOnSubagentsRe, turnEndedAfterFooter)
 }
 
 // completedTurnFrameGlyphs is the subset of spinnerGlyphs that Claude uses ONLY
@@ -1377,7 +1384,8 @@ func HasWorkingIndicator(data []byte) bool {
 	// The statusline's git row is a bare "⏺ main" on every frame, so scanning
 	// the raw region below the footer retires it whenever the statusline is on
 	// screen. See responseMarkerRetiredFooter.
-	return lastFooterIsLive(tail, backgroundWorkRunningRe, responseMarkerRetiredFooter)
+	return backgroundTasksRowIsLive(tail) ||
+		lastFooterIsLive(tail, backgroundWorkRunningRe, responseMarkerRetiredFooter)
 }
 
 // workingTailLines bounds HasWorkingIndicator to the current screen. It matches

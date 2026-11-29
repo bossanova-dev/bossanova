@@ -192,10 +192,17 @@ func (s *Server) liveMergeBlock(ctx context.Context, originURL string, prNumber 
 	}
 	info := vcs.ComputeDisplayStatusWith(r.status, r.checks, r.reviews, vcs.DisplayOptions{Required: r.required})
 	verdict := mergeVerdict{verified: vcs.VerifyPassed(r.checks), info: info}
-	if !blocks[info.Status] {
+	// A verify park defers conflict display and repair, never mergeability:
+	// a conflicted head cannot merge, so gate it as Conflict before approving
+	// or falling through to NO_VERDICT.
+	blockStatus := info.Status
+	if info.ConflictDeferred || (blockStatus == vcs.DisplayStatusChecking && r.status.HasConflictBlock()) {
+		blockStatus = vcs.DisplayStatusConflict
+	}
+	if !blocks[blockStatus] {
 		return nil, verdict, nil
 	}
-	mb := vcs.DeriveMergeBlock(info.Status, info.HasFailures, info.ChangesRequestedBy, info.VerifyReason)
+	mb := vcs.DeriveMergeBlock(blockStatus, info.HasFailures, info.ChangesRequestedBy, info.VerifyReason)
 	if r.status.HeadSHA != "" {
 		mb.Detail += fmt.Sprintf("; gated at head %s", r.status.HeadSHA)
 	}

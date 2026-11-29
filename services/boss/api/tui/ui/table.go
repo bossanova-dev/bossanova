@@ -96,7 +96,7 @@ func (m *Table) Focus()          { m.focus = true }
 func (m *Table) Blur()           { m.focus = false }
 func (m *Table) SetCursor(n int) { m.cursor = n; m.keepVisible() }
 func (m *Table) MoveUp(n int) {
-	start, end := m.cursorWindow()
+	start, _ := m.cursorWindow()
 	relative := m.offset - start
 	m.cursor = min(max(m.cursor-n, 0), max(0, len(m.rows)-1))
 	switch {
@@ -107,15 +107,17 @@ func (m *Table) MoveUp(n int) {
 	case relative >= 1:
 		relative = min(max(relative+n, 1), m.height)
 	}
-	relative = min(max(relative, 0), max(0, end-start-m.height))
+	// bubbles re-renders the window before applying the offset, so it is
+	// clamped only against the new window (placeWindow), never the old one.
 	m.placeWindow(relative)
 }
 func (m *Table) MoveDown(n int) {
 	oldStart, _ := m.cursorWindow()
-	relative := m.offset - oldStart
+	// bubbles reads the offset before re-rendering, so the shrinking window
+	// does not clamp it before the scroll arithmetic below.
+	relative := max(0, m.offset-oldStart)
 	m.cursor = min(max(m.cursor+n, 0), max(0, len(m.rows)-1))
 	start, end := m.cursorWindow()
-	relative = min(max(relative, 0), max(0, end-start-m.height))
 	switch {
 	case end == len(m.rows) && relative > 0:
 		relative = min(max(relative-n, 1), m.height)
@@ -131,8 +133,8 @@ func (m *Table) GotoTop()    { m.SetCursor(0) }
 func (m *Table) GotoBottom() { m.SetCursor(len(m.rows) - 1) }
 
 // cursorWindow is bubbles' buffered window expressed only as indices. Keeping
-// its relative scroll arithmetic preserves byte-compatible line navigation
-// (notably moving up from the bottom), without rendering the buffered rows.
+// its relative scroll arithmetic preserves byte-compatible line and page
+// navigation, without rendering the buffered rows.
 func (m Table) cursorWindow() (int, int) {
 	return max(0, m.cursor-m.height), min(len(m.rows), m.cursor+m.height)
 }

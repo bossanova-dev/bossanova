@@ -71,6 +71,17 @@ type DisplayInfo struct {
 	// codes. Populated only for DisplayStatusNeedsHuman, and empty when the
 	// park names no label.
 	VerifyLabel string
+	// ConflictDeferred is true when a current-head "needs human" verify park
+	// deferred a base conflict block so the PR displays DisplayStatusNeedsHuman
+	// instead of DisplayStatusConflict. Callers can surface that the branch
+	// will rebase after approval without recomputing check state.
+	ConflictDeferred bool
+}
+
+// ParkHoldsConflict reports whether a current-head "needs human" verify park
+// defers base-branch conflict display and repair until the park is cleared.
+func ParkHoldsConflict(checks []CheckResult) bool {
+	return ClassifyVerify(checks).Kind == VerifyPhaseNeedsHuman
 }
 
 // DisplayOptions supplies session ownership facts unavailable on the PR itself.
@@ -91,6 +102,9 @@ type DisplayOptions struct {
 //	Rejected > Review > Approved > Passing >
 //	Checking (mergeable unknown) > Idle
 //
+// A current-head "needs human" verify park defers Conflict (see
+// ParkHoldsConflict): a non-draft conflicted PR falls through to the park's
+// NeedsHuman status with ConflictDeferred set until the park is cleared.
 // A draft held by bossd (through options or an unparked verify send-back)
 // instead uses Conflict > Failing > Draft; all other draft signals stay Draft.
 // Approved and Passing also require every check options.Required names for the
@@ -133,7 +147,18 @@ func ComputeDisplayStatusWith(pr *PRStatus, checks []CheckResult, reviews []Revi
 	// Conflict detection. GitHub can report a PR as generally mergeable while
 	// also marking it as not rebaseable, which blocks rebase-and-merge. A
 	// BLOCKED + REVIEW_REQUIRED gate is not a conflict; it is waiting on approval.
-	if pr.HasConflictBlock() {
+	//
+	// No dated apiversion bump: a non-draft conflicted PR whose current head
+	// carries a "needs human" verify park now displays NeedsHuman instead of
+	// Conflict at every pin. Consumers are version-skewed clients and daemons
+	// (TUI, web, MCP via bosso, and the repair plugin reading
+	// Session.display_status). Responses carry no check set, so neither a
+	// transform nor a handler gate can tell a deferred conflict apart from a
+	// plain park, and restoring CONFLICT would re-serve the repair trigger this
+	// removes. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	hasConflict := pr.HasConflictBlock()
+	if hasConflict && !ParkHoldsConflict(checks) {
 		return DisplayInfo{Status: DisplayStatusConflict}
 	}
 
@@ -195,7 +220,7 @@ func ComputeDisplayStatusWith(pr *PRStatus, checks []CheckResult, reviews []Revi
 	// Ordinary CI has settled; a pending boss/verify now holds the head.
 	switch verify := ClassifyVerify(checks); verify.Kind {
 	case VerifyPhaseNeedsHuman:
-		return DisplayInfo{Status: DisplayStatusNeedsHuman, HasChangesRequested: hasChangesRequested, ChangesRequestedBy: changesRequestedBy, VerifyReason: verify.Reason, VerifyLabel: verify.Label}
+		return DisplayInfo{Status: DisplayStatusNeedsHuman, HasChangesRequested: hasChangesRequested, ChangesRequestedBy: changesRequestedBy, VerifyReason: verify.Reason, VerifyLabel: verify.Label, ConflictDeferred: hasConflict}
 	case VerifyPhaseWaiting:
 		return DisplayInfo{Status: DisplayStatusVerifying, HasChangesRequested: hasChangesRequested, ChangesRequestedBy: changesRequestedBy, VerifyReason: verify.Reason}
 	case VerifyPhaseVerifying:

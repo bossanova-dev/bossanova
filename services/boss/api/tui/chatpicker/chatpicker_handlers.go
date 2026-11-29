@@ -129,6 +129,7 @@ func (m Model) handleChatDeleted(msg chatDeletedMsg) (tea.Model, tea.Cmd) {
 		m.buildTableRows()
 		return m, nil
 	}
+	m.trashedChats++
 	selected, toggleSelected := m.selectedChat(), m.earlierRowSelected()
 	for i, chat := range m.chats {
 		if chat.AgentSessionId == msg.agentSessionID {

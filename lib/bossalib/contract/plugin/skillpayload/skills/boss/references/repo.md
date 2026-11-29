@@ -67,6 +67,14 @@ boss repo add
 boss repo add ~/code/app
 ```
 
+### `boss repo factory <repo-id> [flags]`
+
+Show a repository's factory stages and defaults
+
+**Flags:**
+
+- `--json` — Print repository factory stages and defaults as JSON
+
 ### `boss repo ls`
 
 List registered repositories

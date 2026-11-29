@@ -208,7 +208,7 @@ func (h *WaitHub) Wait(ctx context.Context, req WaitRequest) (WaitResult, error)
 	defer deadline.Stop()
 	recheck := time.NewTicker(unhealthyRecheckInterval)
 	defer recheck.Stop()
-	retry := err != nil || snap.Degraded
+	retry := shouldRecheck(err, snap)
 	for {
 		fresh := req.Fresh
 		select {
@@ -231,11 +231,15 @@ func (h *WaitHub) Wait(ctx context.Context, req WaitRequest) (WaitResult, error)
 			continue
 		}
 		out, snap, err = h.resolve(ctx, req, next, since, fresh)
-		retry = err != nil || snap.Degraded
+		retry = shouldRecheck(err, snap)
 		if out != waitPending {
 			return WaitResult{Outcome: out, Snapshot: snap}, nil
 		}
 	}
+}
+
+func shouldRecheck(err error, snap Snapshot) bool {
+	return err != nil || snap.Degraded || snap.Verdict.Reason == vcs.CheckVerdictReasonUnreadable
 }
 
 // resolve evaluates snap and returns the outcome with the snapshot it rests

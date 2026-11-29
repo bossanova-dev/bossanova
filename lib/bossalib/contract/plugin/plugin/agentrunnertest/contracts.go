@@ -182,4 +182,11 @@ var contracts = []contract{
 	{"CheckLogin", func(ctx context.Context, c v1.AgentRunnerServiceClient, e Env, empty bool) (proto.Message, error) {
 		return c.CheckLogin(ctx, &v1.CheckLoginRequest{})
 	}},
+	{"TallyAgentRunUsage", func(ctx context.Context, c v1.AgentRunnerServiceClient, e Env, empty bool) (proto.Message, error) {
+		q := &v1.TallyAgentRunUsageRequest{}
+		if !empty {
+			*q = v1.TallyAgentRunUsageRequest{WorkDir: e.WorkDir, AgentSessionId: e.UnknownSessionID}
+		}
+		return c.TallyAgentRunUsage(ctx, q)
+	}},
 }

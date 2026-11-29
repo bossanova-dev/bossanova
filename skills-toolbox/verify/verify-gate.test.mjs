@@ -14347,3 +14347,421 @@ test('a trial session judges a head GitHub blocks or holds behind its base, sinc
   )
   assert.deepEqual([unknown.verdict, unknown.reason], ['wait', 'merge-state-unknown'])
 })
+
+const CONFLICT_DEFERRED_NOTE = {
+  trigger: 'conflict-deferred',
+  body: 'the head conflicts with its base; it is rebased once after approval',
+}
+
+test('judge holds an unapproved standing park when re-judge finds only a base conflict, and post writes no new status', async (t) => {
+  const dir = tmp()
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+  const securityPolicy = policyText({ humanReview: { security: ['src/auth/**'] } })
+  const makeConflictedPark = async ({ withConfidence }) => {
+    const w = sweepWorld({
+      statuses: [receipt()],
+      baseConfig: securityPolicy,
+      diff: ['src/auth/login.go'],
+    })
+    const d = sweepDeps(w)
+    const initial = await judged(w, d)
+    assert.deepEqual([initial.verdict, initial.reason], ['human', 'human-review:security'])
+    const initialPost = withConfidence
+      ? await post(
+          {
+            pr: 7,
+            head: initial.headSha,
+            verdict: 'human',
+            reason: initial.reason,
+            policy: initial.policyFingerprint,
+            confidence: jsonFile(dir, 'initial-confidence.json', initial.confidence),
+            repo: REPO,
+          },
+          d,
+        )
+      : await parkPost(initial, d)
+    assert.equal(initialPost.posted, true)
+    const statusesBefore = [...w.statuses[HEAD]]
+    const postsBefore = w.statusPosts().length
+
+    w.pr.mergeStateStatus = 'DIRTY'
+    w.pr.mergeable = 'CONFLICTING'
+    const held = await judged(w, d)
+    assert.deepEqual(
+      [held.verdict, held.reason, held.reasons, held.held],
+      ['human', 'human-review:security', ['human-review:security'], true],
+    )
+    assert.deepEqual(held.notes, [CONFLICT_DEFERRED_NOTE])
+    assert.deepEqual(held.confidence, initial.confidence)
+    assert.equal(held.label, initial.label)
+    assert.deepEqual(held.labels, initial.labels)
+
+    const repost = withConfidence
+      ? await post(
+          {
+            pr: 7,
+            head: held.headSha,
+            verdict: 'human',
+            reason: held.reason,
+            policy: held.policyFingerprint,
+            confidence: jsonFile(dir, 'held-confidence.json', held.confidence),
+            repo: REPO,
+          },
+          d,
+        )
+      : await parkPost(held, d)
+    assert.deepEqual([repost.posted, repost.skipped], [false, 'already-posted'])
+    assert.equal(w.statusPosts().length, postsBefore)
+    assert.deepEqual(w.statuses[HEAD], statusesBefore)
+  }
+
+  await makeConflictedPark({ withConfidence: false })
+  await makeConflictedPark({ withConfidence: true })
+})
+
+test('judge keeps returning blocked when a conflicted standing park also has a failing check, blocking review finding, partial build, or unsettled CI', async () => {
+  const securityPolicy = policyText({ humanReview: { security: ['src/auth/**'] } })
+  const basePark = (overrides = {}) =>
+    world({
+      statuses: [
+        { ...parkStatus('needs human: human-review:security'), state: 'success' },
+        receipt(),
+      ],
+      baseConfig: securityPolicy,
+      diff: ['src/auth/login.go'],
+      ...overrides,
+      pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', ...overrides.pr },
+    })
+
+  const failingCheck = await judge(
+    { pr: 7, repo: REPO },
+    deps(
+      basePark({
+        pr: { statusCheckRollup: [{ name: 'ci', status: 'COMPLETED', conclusion: 'FAILURE' }] },
+      }),
+    ),
+  )
+  assert.deepEqual([failingCheck.verdict, failingCheck.held], ['blocked', undefined])
+  assert.deepEqual(
+    failingCheck.blockers.map((b) => b.kind),
+    ['check', 'conflict'],
+  )
+
+  const headReviewReport = operatorComment(
+    `<!-- bs-review -->\n<!-- bs-review-findings v1 base=${BASE} head=${HEAD} ${Buffer.from(JSON.stringify([p2Review])).toString('base64url')} -->`,
+  )
+  const reviewFinding = await judge(
+    { pr: 7, repo: REPO },
+    deps(basePark({ comments: [headReviewReport] })),
+  )
+  assert.deepEqual([reviewFinding.verdict, reviewFinding.held], ['blocked', undefined])
+  assert.deepEqual(
+    reviewFinding.blockers.map((b) => b.kind),
+    ['review-finding', 'conflict'],
+  )
+
+  const partialBuild = await judge(
+    { pr: 7, repo: REPO },
+    deps(
+      world({
+        statuses: [{ ...parkStatus('needs human: partial-build'), state: 'success' }, receipt()],
+        pr: { body: PARTIAL_BODY, mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' },
+      }),
+    ),
+  )
+  assert.deepEqual([partialBuild.verdict, partialBuild.held], ['blocked', undefined])
+  assert.deepEqual(
+    partialBuild.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+
+  const unsettledCi = await judge(
+    { pr: 7, repo: REPO },
+    deps(
+      basePark({
+        pr: { statusCheckRollup: [{ name: 'ci', status: 'IN_PROGRESS', conclusion: null }] },
+      }),
+    ),
+  )
+  assert.deepEqual([unsettledCi.verdict, unsettledCi.held], ['blocked', undefined])
+  assert.deepEqual(
+    unsettledCi.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+})
+
+test('judge returns blocked with conflict on an approved park and when a standing park policy has cleared', async () => {
+  const securityPolicy = policyText({ humanReview: { security: ['src/auth/**'] } })
+  const approvedWorld = approving(
+    world({
+      baseConfig: securityPolicy,
+      diff: ['src/auth/login.go'],
+      pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' },
+    }),
+    'human-review:security',
+  )
+  const approved = await judge(
+    { pr: 7, repo: REPO, waive: 'human-review:security' },
+    deps(approvedWorld),
+  )
+  assert.deepEqual([approved.verdict, approved.held], ['blocked', undefined])
+  assert.deepEqual(
+    approved.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+
+  const clearedWorld = world({
+    statuses: [
+      { ...parkStatus('needs human: human-review:security'), state: 'success' },
+      receipt(),
+    ],
+    baseConfig: policyText({ humanReview: { security: [] } }),
+    diff: ['src/auth/login.go'],
+    pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' },
+  })
+  const cleared = await judge({ pr: 7, repo: REPO }, deps(clearedWorld))
+  assert.deepEqual([cleared.verdict, cleared.held], ['blocked', undefined])
+  assert.deepEqual(
+    cleared.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+})
+
+test('judge holds an extension-raised park on conflict-only re-judge while the extension is installed, and returns blocked once removed', async () => {
+  const record = `${EXT.name}:pass,${OTHER_EXT.name}:${SECURITY}`
+  const parkedWorld = () =>
+    sweepWorld({
+      pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' },
+      statuses: [parkStatus(`needs human: ${SECURITY}`), claimStatus(120_000), receipt()],
+      comments: [recordComment(HEAD, record), operatorComment(policyMarker(HEAD, OLD_POLICY))],
+    })
+
+  const installed = parkedWorld()
+  const stands = await judged(installed, sweepDeps(installed, { discover: discoverBoth }))
+  assert.deepEqual(
+    [stands.verdict, stands.reason, stands.reasons, stands.held],
+    ['human', SECURITY, [SECURITY], true],
+  )
+  assert.deepEqual(stands.notes, [CONFLICT_DEFERRED_NOTE])
+  assert.deepEqual(installed.mutating(), [])
+
+  const removed = parkedWorld()
+  const released = await judged(
+    removed,
+    sweepDeps(removed, { discover: () => ({ extensions: [EXT] }) }),
+  )
+  assert.deepEqual([released.verdict, released.held], ['blocked', undefined])
+  assert.deepEqual(
+    released.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+  assert.deepEqual(removed.mutating(), [])
+})
+
+test('judge holds an approval-required park when DIRTY masks BLOCKED, and releases it once approval is granted or no longer required', async (t) => {
+  const dir = tmp()
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+  for (const reviewDecision of ['REVIEW_REQUIRED', 'CHANGES_REQUESTED']) {
+    const w = sweepWorld({
+      statuses: [receipt()],
+      pr: { mergeStateStatus: 'BLOCKED', reviewDecision },
+    })
+    const d = sweepDeps(w)
+    const initial = await judged(w, d)
+    assert.deepEqual([initial.verdict, initial.reason], ['human', 'approval-required'])
+    const posted = await post(
+      {
+        pr: 7,
+        head: initial.headSha,
+        verdict: 'human',
+        reason: initial.reason,
+        policy: initial.policyFingerprint,
+        confidence: jsonFile(dir, `approval-${reviewDecision}-init.json`, initial.confidence),
+        repo: REPO,
+      },
+      d,
+    )
+    assert.equal(posted.posted, true)
+    const postsBefore = w.statusPosts().length
+
+    w.pr.mergeStateStatus = 'DIRTY'
+    w.pr.mergeable = 'CONFLICTING'
+    const held = await judged(w, d)
+    assert.deepEqual(
+      [held.verdict, held.reason, held.reasons, held.held],
+      ['human', 'approval-required', ['approval-required'], true],
+    )
+    assert.deepEqual(held.notes, [CONFLICT_DEFERRED_NOTE])
+
+    const repost = await post(
+      {
+        pr: 7,
+        head: held.headSha,
+        verdict: 'human',
+        reason: held.reason,
+        policy: held.policyFingerprint,
+        confidence: jsonFile(dir, `approval-${reviewDecision}-held.json`, held.confidence),
+        repo: REPO,
+      },
+      d,
+    )
+    assert.deepEqual([repost.posted, repost.skipped], [false, 'already-posted'])
+    assert.equal(w.statusPosts().length, postsBefore)
+  }
+
+  // Once GitHub records APPROVED, the approval-required park releases to blocked (conflict).
+  const approvedWorld = sweepWorld({
+    statuses: [
+      {
+        ...parkStatus('needs human: approval-required · high: Review evidence'),
+        state: 'success',
+      },
+      receipt(),
+    ],
+    pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', reviewDecision: 'APPROVED' },
+  })
+  const approved = await judged(approvedWorld, sweepDeps(approvedWorld))
+  assert.deepEqual([approved.verdict, approved.held], ['blocked', undefined])
+  assert.deepEqual(
+    approved.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+
+  // If branch protection stops requiring review while conflicted, the combined park releases too.
+  const securityPolicy = policyText({ humanReview: { security: ['src/auth/**'] } })
+  const unrequiredWorld = sweepWorld({
+    statuses: [
+      {
+        ...parkStatus('needs human: approval-required,human-review:security · moderate: Security'),
+        state: 'success',
+      },
+      receipt(),
+    ],
+    baseConfig: securityPolicy,
+    diff: ['src/auth/login.go'],
+    pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING', reviewDecision: '' },
+  })
+  const unrequired = await judged(unrequiredWorld, sweepDeps(unrequiredWorld))
+  assert.deepEqual([unrequired.verdict, unrequired.held], ['blocked', undefined])
+  assert.deepEqual(
+    unrequired.blockers.map((b) => b.kind),
+    ['conflict'],
+  )
+})
+
+test('held extension-raised parks preserve extension confidence and label on both non-conflicted and conflicted re-judge so post writes no new status or note', async (t) => {
+  const dir = tmp()
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+  for (const [extCode, expectedLabel] of [
+    [SECURITY, 'moderate: security'],
+    ['human-review:unproven', 'moderate: Unproven behavior'],
+  ]) {
+    for (const conflicted of [false, true]) {
+      const w = sweepWorld({ statuses: [claimStatus(120_000), receipt()] })
+      const d = sweepDeps(w, { discover: discoverBoth })
+      const resultsFile = jsonFile(dir, `ext-${extCode}-${conflicted}.json`, [
+        { extension: EXT.name, result: passResult },
+        { extension: OTHER_EXT.name, result: humanResult(extCode) },
+      ])
+      const areasFile = jsonFile(dir, `areas-${extCode}-${conflicted}.json`, {
+        version: 1,
+        head: HEAD,
+        areas: [],
+      })
+      const initial = await judge(
+        { pr: 7, repo: REPO, extensionResults: resultsFile, judgeAreas: areasFile },
+        d,
+      )
+      assert.deepEqual(
+        [initial.verdict, initial.reason, initial.label],
+        ['human', extCode, expectedLabel],
+      )
+      const initialPost = await post(
+        {
+          pr: 7,
+          head: initial.headSha,
+          verdict: 'human',
+          reason: initial.reason,
+          extensionRecord: initial.extensionRecord,
+          policy: OLD_POLICY,
+          confidence: jsonFile(dir, `conf-init-${extCode}-${conflicted}.json`, initial.confidence),
+          token: 't0k3n',
+          repo: REPO,
+        },
+        d,
+      )
+      assert.equal(initialPost.posted, true)
+      const statusesBefore = [...w.statuses[HEAD]]
+      const postsBefore = w.statusPosts().length
+      const noteBefore = w.comments.find((c) => c.body.includes('boss-park-note'))?.body
+
+      if (conflicted) {
+        w.pr.mergeStateStatus = 'DIRTY'
+        w.pr.mergeable = 'CONFLICTING'
+      }
+      const held = await judged(w, d)
+      assert.deepEqual(
+        [held.verdict, held.reason, held.reasons, held.held],
+        ['human', extCode, [extCode], true],
+      )
+      assert.deepEqual(held.confidence, initial.confidence)
+      assert.equal(held.label, expectedLabel)
+      assert.deepEqual(held.labels, initial.labels)
+      assert.deepEqual(held.notes, conflicted ? [CONFLICT_DEFERRED_NOTE] : [])
+
+      const repost = await post(
+        {
+          pr: 7,
+          head: held.headSha,
+          verdict: 'human',
+          reason: held.reason,
+          policy: held.policyFingerprint,
+          confidence: jsonFile(dir, `conf-held-${extCode}-${conflicted}.json`, held.confidence),
+          repo: REPO,
+        },
+        d,
+      )
+      assert.deepEqual(
+        [repost.posted, repost.skipped, repost.parkNote],
+        [false, 'already-posted', 'current'],
+      )
+      assert.equal(w.statusPosts().length, postsBefore)
+      assert.deepEqual(w.statuses[HEAD], statusesBefore)
+      assert.equal(w.comments.find((c) => c.body.includes('boss-park-note'))?.body, noteBefore)
+    }
+  }
+})
+
+test('judge waits trusted-tree-unavailable instead of releasing an extension park to blocked when the trusted tree is reaped during conflict-only applicability checks', async () => {
+  const record = `${EXT.name}:pass,${OTHER_EXT.name}:${SECURITY}`
+  for (const [label, statuses, comments] of [
+    [
+      'extension-raised park',
+      [parkStatus(`needs human: ${SECURITY}`), claimStatus(120_000), receipt()],
+      [recordComment(HEAD, record), operatorComment(policyMarker(HEAD, OLD_POLICY))],
+    ],
+    [
+      'extension-failed park',
+      [parkStatus('needs human: extension-failed'), claimStatus(120_000), receipt()],
+      [operatorComment(policyMarker(HEAD, OLD_POLICY))],
+    ],
+  ]) {
+    const w = sweepWorld({
+      pr: { mergeStateStatus: 'DIRTY', mergeable: 'CONFLICTING' },
+      statuses,
+      comments,
+    })
+    let checks = 0
+    const waited = await judged(w, {
+      ...sweepDeps(w, { discover: discoverBoth }),
+      treeExists: () => ++checks === 1,
+    })
+    assert.deepEqual(
+      [waited.verdict, waited.reason, waited.held],
+      ['wait', 'trusted-tree-unavailable', undefined],
+      label,
+    )
+    assert.deepEqual(waited.facts.extensionsApplicable, [], label)
+    assert.deepEqual(w.mutating(), [], label)
+  }
+})

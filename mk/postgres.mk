@@ -112,9 +112,10 @@ test-hermes-plugin:
 	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s services/boss/internal/hermes/plugin/tests -v
 
 ## grant-warehouse-reads: Owner step. Apply the warehouse role's read grants, minus
-## withheld credential columns, as the app-table owner. Needs WAREHOUSE_ADMIN_URL
-## (the app user's URL, e.g. through `make db-production`) and WAREHOUSE_ROLE.
-## Re-run after a migration adds a table dbt reads or the withheld list changes.
+## withheld credential and user-content columns, as the app-table owner. Needs
+## WAREHOUSE_ADMIN_URL (the app user's URL, e.g. through `make db-production`) and
+## WAREHOUSE_ROLE. Re-run after a migration adds a table dbt reads or the withheld
+## list changes.
 grant-warehouse-reads:
 	@: "$${WAREHOUSE_ADMIN_URL:?set WAREHOUSE_ADMIN_URL to the database URL of the app user}"
 	@: "$${WAREHOUSE_ROLE:?set WAREHOUSE_ROLE, e.g. bossanova_warehouse_production}"

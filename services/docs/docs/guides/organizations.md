@@ -4,6 +4,8 @@ sidebar_label: Organizations
 description: 'Create a Bossanova Cloud organization, invite people, set their roles, remove members, revoke invitations, leave, and delete an organization.'
 ---
 
+import CommandTabs from '@site/src/components/CommandTabs';
+
 # Organizations and Members
 
 An organization is the group your Bossanova Cloud sessions, notes, webhooks and
@@ -162,6 +164,46 @@ the delete.
 3. Type the organization's name and click **Delete organization**.
 
 Deleting removes the organization for everybody and cannot be undone.
+
+## Proof pages
+
+Bossanova hosts the proof pages verify publishes for your pull requests. Pages
+are stored encrypted for a limited time, and hosting is on unless an owner
+turns it off. The key that decrypts a page travels only in its link's `#k=`
+fragment and never reaches Bossanova. Owners change hosting and the page viewers
+on the organization's **Review pages** settings page, or from the CLI:
+
+<CommandTabs
+chat='"is proof hosting on for my organization?"'
+cli="boss proof hosting status"
+mcp="get_proof_hosting"
+/>
+
+<CommandTabs
+chat='"turn proof hosting off for my organization"'
+cli="boss proof hosting off"
+mcp="set_proof_hosting"
+/>
+
+`status` prints whether hosting is on, who turned it off and when, and who sees
+the pages. `on` and `off` work only for an owner; a member sees the refusal. Pass
+`--org <id>` when you belong to more than one organization. The page viewers
+(members only, or anyone with the link) have no CLI command or MCP tool: that is
+an owner's privacy choice, made on the settings page that lists the viewers.
+
+To open a pull request's newest proof page with its key, run this from the
+repository checkout, or pass `--repo <path>`:
+
+<CommandTabs
+chat='"open the proof page for PR 42"'
+cli="boss proof open 42"
+mcp="open_proof_page"
+/>
+
+The key comes from the daemon that published the page. When another machine
+published it, `boss proof open` reads the newest proof URL from the pull
+request's proof note through `gh` and says so. Add `--print` to print the URL
+instead of opening a browser.
 
 ## Seats and billing
 

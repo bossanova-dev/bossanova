@@ -226,8 +226,17 @@ func checkMethod(parent context.Context, r Runner, e Env, row contract) []Violat
 		out = append(out, questionMenuViolations(row.name, v)...)
 	case *v1.CheckLoginResponse:
 		out = append(out, checkLoginViolations(row.name, v)...)
+	case *v1.TallyAgentRunUsageResponse:
+		out = append(out, tallyAgentRunUsageViolations(row.name, v)...)
 	}
 	return out
+}
+
+func tallyAgentRunUsageViolations(method string, v *v1.TallyAgentRunUsageResponse) []Violation {
+	if v.GetIsKnown() || v.GetModelCallCount() != 0 || v.GetToolCallCount() != 0 || v.OutputTokenCount != nil || v.ReasoningTokenCount != nil || v.GetLastOutputAt() != nil {
+		return []Violation{{Method: method, Problem: "unknown session must return is_known=false with zero counts and absent last_output_at"}}
+	}
+	return nil
 }
 
 func checkLoginViolations(method string, v *v1.CheckLoginResponse) []Violation {

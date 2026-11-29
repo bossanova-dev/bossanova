@@ -100,6 +100,28 @@ func (f *deleteChatStoreFake) DeleteByAgentSessionID(_ context.Context, agentSes
 	return f.deleteErr
 }
 
+func (f *deleteChatStoreFake) MarkTrashed(_ context.Context, agentSessionID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.operations != nil {
+		*f.operations = append(*f.operations, "trash:"+agentSessionID)
+	}
+	return nil
+}
+
+func (f *deleteChatStoreFake) MarkRestored(_ context.Context, sessionID, agentSessionID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.operations != nil {
+		*f.operations = append(*f.operations, "restore:"+sessionID+"/"+agentSessionID)
+	}
+	return nil
+}
+
+func (f *deleteChatStoreFake) ListTrashedBySession(context.Context, string) ([]*domain.AgentChat, error) {
+	return nil, nil
+}
+
 func (f *deleteChatStoreFake) ListWithTmuxSession(context.Context) ([]*domain.AgentChat, error) {
 	return nil, nil
 }
@@ -320,6 +342,7 @@ func newDeleteChatFixture(chat *domain.AgentChat, getErr error) *deleteChatFixtu
 	store := &deleteChatStoreFake{operations: &operations, chat: chat, getErr: getErr}
 	srv := &Server{
 		agentChats: store,
+		chatTrash:  store,
 		chatStatus: status.NewTracker(),
 		logger:     zerolog.New(logs),
 		chatTmux: tmux.NewClient(tmux.WithCommandFactory(func(ctx context.Context, _ string, args ...string) *exec.Cmd {
@@ -437,13 +460,14 @@ func TestDeleteChat_CleanupReasonDeletesLegacyEmptyAgentChat(t *testing.T) {
 	}
 }
 
-// TestDeleteChat_UngatedReasonsDeleteACodexChat pins AC4: only the cleanup
+// TestDeleteChat_UngatedReasonsTrashACodexChat pins AC4: only the cleanup
 // reason is gated. Explicit user deletion, agent-initiated deletion, and the
-// zero value (every pre-existing caller) all delete a non-Claude chat exactly
-// as they did before this field existed. The UNSPECIFIED row is also the test
-// form of R4's no-bump argument: a pinned client cannot set the reason, so it
-// can never reach the refusal.
-func TestDeleteChat_UngatedReasonsDeleteACodexChat(t *testing.T) {
+// zero value (every pre-existing caller) all remove a non-Claude chat from the
+// session, now by moving it to the trash: its pane is killed and the row is
+// trashed, never deleted. The UNSPECIFIED row is also the test form of R4's
+// no-bump argument: a pinned client cannot set the reason, so it can never
+// reach the refusal.
+func TestDeleteChat_Sessions_AC289101_UngatedReasonsTrashACodexChat(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		reason pb.DeleteChatRequest_DeletionReason
@@ -463,7 +487,7 @@ func TestDeleteChat_UngatedReasonsDeleteACodexChat(t *testing.T) {
 			})); err != nil {
 				t.Fatalf("DeleteChat: %v", err)
 			}
-			want := []string{"kill:" + tmuxName, "delete:agent-5678"}
+			want := []string{"kill:" + tmuxName, "trash:agent-5678"}
 			if !reflect.DeepEqual(*f.operations, want) {
 				t.Fatalf("operations = %#v, want %#v", *f.operations, want)
 			}
@@ -694,5 +718,25 @@ func TestDeleteChat_AllowedDeleteNamesItsOutcome(t *testing.T) {
 	// The owning session and the requested one agree, so no second id.
 	if bytes.Contains(logs, []byte("requested_session_id")) {
 		t.Fatalf("allowed audit log emitted requested_session_id needlessly: %s", logs)
+	}
+}
+
+// A delete of a chat that is gone, or already in the trash, is the idempotent
+// no-op it always was: nothing is killed, trashed or deleted, and any status
+// cached under its id is cleared.
+func TestDeleteChat_TrashOfAMissingChatIsANoOp(t *testing.T) {
+	f := newDeleteChatFixture(nil, domain.ErrNotFound)
+	f.srv.chatStatus.Update("agent-missing", pb.ChatStatus_CHAT_STATUS_WORKING, time.Now())
+	if _, err := f.srv.DeleteChat(context.Background(), connect.NewRequest(&pb.DeleteChatRequest{
+		AgentSessionId: "agent-missing",
+		Reason:         pb.DeleteChatRequest_DELETION_REASON_USER_REQUESTED,
+	})); err != nil {
+		t.Fatalf("DeleteChat: %v", err)
+	}
+	if len(*f.operations) != 0 {
+		t.Fatalf("operations = %#v, want none", *f.operations)
+	}
+	if entry := f.srv.chatStatus.Get("agent-missing"); entry != nil {
+		t.Fatalf("status entry = %#v, want it cleared", entry)
 	}
 }

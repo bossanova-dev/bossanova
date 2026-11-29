@@ -3420,8 +3420,12 @@ type Session struct {
 	// without changing existing behavior. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	RepairQueuedAt *timestamppb.Timestamp `protobuf:"bytes,111,opt,name=repair_queued_at,json=repairQueuedAt,proto3,oneof" json:"repair_queued_at,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Encrypted body fields for in-place envelope sealing. Additive output field
+	// older clients ignore; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,112,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -4227,6 +4231,13 @@ func (x *Session) GetPolicyRef() string {
 func (x *Session) GetRepairQueuedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.RepairQueuedAt
+	}
+	return nil
+}
+
+func (x *Session) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
 	}
 	return nil
 }
@@ -6540,6 +6551,9 @@ type AgentChat struct {
 	// empty; reclaim_reason says why it was replaced.
 	ReclaimedAt   *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=reclaimed_at,json=reclaimedAt,proto3" json:"reclaimed_at,omitempty"`
 	ReclaimReason string                 `protobuf:"bytes,14,opt,name=reclaim_reason,json=reclaimReason,proto3" json:"reclaim_reason,omitempty"`
+	// Set when a human or agent moved the chat to its session's trash. Only the
+	// trash reads (ListTrashedChats) return such a chat; the live reads skip it.
+	TrashedAt     *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=trashed_at,json=trashedAt,proto3" json:"trashed_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6670,6 +6684,13 @@ func (x *AgentChat) GetReclaimReason() string {
 		return x.ReclaimReason
 	}
 	return ""
+}
+
+func (x *AgentChat) GetTrashedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.TrashedAt
+	}
+	return nil
 }
 
 // CronJob represents a scheduled prompt that fires on a cron expression.
@@ -10102,8 +10123,13 @@ type ViewerDevice struct {
 	Label           string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
 	CreatedAt       *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	LastRequestedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=last_requested_at,json=lastRequestedAt,proto3" json:"last_requested_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Optional 32-byte Ed25519 signing public key; empty for legacy rows.
+	// Additive output field that version-skewed daemon and web clients ignore
+	// without changing existing behavior; no dated API bump or transform is
+	// needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SigningPublicKey []byte `protobuf:"bytes,6,opt,name=signing_public_key,json=signingPublicKey,proto3" json:"signing_public_key,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ViewerDevice) Reset() {
@@ -10167,6 +10193,13 @@ func (x *ViewerDevice) GetCreatedAt() *timestamppb.Timestamp {
 func (x *ViewerDevice) GetLastRequestedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LastRequestedAt
+	}
+	return nil
+}
+
+func (x *ViewerDevice) GetSigningPublicKey() []byte {
+	if x != nil {
+		return x.SigningPublicKey
 	}
 	return nil
 }
@@ -10792,7 +10825,7 @@ var File_bossanova_v1_models_proto protoreflect.FileDescriptor
 
 const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\n" +
-	"\x19bossanova/v1/models.proto\x12\fbossanova.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc3\x03\n" +
+	"\x19bossanova/v1/models.proto\x12\fbossanova.v1\x1a\x17bossanova/v1/seal.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc3\x03\n" +
 	"\rRotationEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -10873,137 +10906,139 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\r_serve_script\"4\n" +
 	"\fHTTPEndpoint\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"\x801\n" +
-	"\aSession\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
-	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12\x14\n" +
-	"\x05title\x18\x03 \x01(\tR\x05title\x12\x12\n" +
-	"\x04plan\x18\x04 \x01(\tR\x04plan\x12#\n" +
-	"\rworktree_path\x18\x05 \x01(\tR\fworktreePath\x12\x1f\n" +
-	"\vbranch_name\x18\x06 \x01(\tR\n" +
-	"branchName\x12\x1f\n" +
-	"\vbase_branch\x18\a \x01(\tR\n" +
-	"baseBranch\x120\n" +
-	"\x05state\x18\b \x01(\x0e2\x1a.bossanova.v1.SessionStateR\x05state\x12-\n" +
-	"\x10agent_session_id\x18\t \x01(\tH\x00R\x0eagentSessionId\x88\x01\x01\x12 \n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"\xdb6\n" +
+	"\aSession\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
+	"\arepo_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x1a\n" +
+	"\x05title\x18\x03 \x01(\tB\x04\x90\xf4\x18\x02R\x05title\x12\x18\n" +
+	"\x04plan\x18\x04 \x01(\tB\x04\x90\xf4\x18\x02R\x04plan\x12)\n" +
+	"\rworktree_path\x18\x05 \x01(\tB\x04\x90\xf4\x18\x02R\fworktreePath\x12%\n" +
+	"\vbranch_name\x18\x06 \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"branchName\x12%\n" +
+	"\vbase_branch\x18\a \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"baseBranch\x126\n" +
+	"\x05state\x18\b \x01(\x0e2\x1a.bossanova.v1.SessionStateB\x04\x90\xf4\x18\x01R\x05state\x123\n" +
+	"\x10agent_session_id\x18\t \x01(\tB\x04\x90\xf4\x18\x01H\x00R\x0eagentSessionId\x88\x01\x01\x12&\n" +
 	"\tpr_number\x18\n" +
-	" \x01(\x05H\x01R\bprNumber\x88\x01\x01\x12\x1a\n" +
-	"\x06pr_url\x18\v \x01(\tH\x02R\x05prUrl\x88\x01\x01\x12E\n" +
-	"\x10last_check_state\x18\f \x01(\x0e2\x1b.bossanova.v1.ChecksOverallR\x0elastCheckState\x12V\n" +
-	"\x19last_check_state_observed\x18A \x01(\x0e2\x1b.bossanova.v1.ChecksOverallR\x16lastCheckStateObserved\x12=\n" +
-	"\x19last_check_state_head_sha\x18B \x01(\tH\x03R\x15lastCheckStateHeadSha\x88\x01\x01\x12N\n" +
-	"\x13last_check_state_at\x18C \x01(\v2\x1a.google.protobuf.TimestampH\x04R\x10lastCheckStateAt\x88\x01\x01\x12I\n" +
-	"\x10state_entered_at\x18D \x01(\v2\x1a.google.protobuf.TimestampH\x05R\x0estateEnteredAt\x88\x01\x01\x12'\n" +
-	"\x0feffective_model\x18E \x01(\tR\x0eeffectiveModel\x12)\n" +
-	"\x10effective_effort\x18F \x01(\tR\x0feffectiveEffort\x12'\n" +
-	"\x0forganization_id\x18G \x01(\tR\x0eorganizationId\x12\"\n" +
-	"\rowner_user_id\x18H \x01(\tR\vownerUserId\x12,\n" +
-	"\x12owner_display_name\x18I \x01(\tR\x10ownerDisplayName\x122\n" +
-	"\x15is_automation_enabled\x18\r \x01(\bR\x13isAutomationEnabled\x12#\n" +
-	"\rattempt_count\x18\x0e \x01(\x05R\fattemptCount\x12*\n" +
-	"\x0eblocked_reason\x18\x0f \x01(\tH\x06R\rblockedReason\x88\x01\x01\x12@\n" +
-	"\varchived_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampH\aR\n" +
-	"archivedAt\x88\x01\x01\x129\n" +
+	" \x01(\x05B\x04\x90\xf4\x18\x01H\x01R\bprNumber\x88\x01\x01\x12 \n" +
+	"\x06pr_url\x18\v \x01(\tB\x04\x90\xf4\x18\x02H\x02R\x05prUrl\x88\x01\x01\x12K\n" +
+	"\x10last_check_state\x18\f \x01(\x0e2\x1b.bossanova.v1.ChecksOverallB\x04\x90\xf4\x18\x01R\x0elastCheckState\x12\\\n" +
+	"\x19last_check_state_observed\x18A \x01(\x0e2\x1b.bossanova.v1.ChecksOverallB\x04\x90\xf4\x18\x01R\x16lastCheckStateObserved\x12C\n" +
+	"\x19last_check_state_head_sha\x18B \x01(\tB\x04\x90\xf4\x18\x01H\x03R\x15lastCheckStateHeadSha\x88\x01\x01\x12T\n" +
+	"\x13last_check_state_at\x18C \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01H\x04R\x10lastCheckStateAt\x88\x01\x01\x12O\n" +
+	"\x10state_entered_at\x18D \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01H\x05R\x0estateEnteredAt\x88\x01\x01\x12-\n" +
+	"\x0feffective_model\x18E \x01(\tB\x04\x90\xf4\x18\x02R\x0eeffectiveModel\x12/\n" +
+	"\x10effective_effort\x18F \x01(\tB\x04\x90\xf4\x18\x02R\x0feffectiveEffort\x12-\n" +
+	"\x0forganization_id\x18G \x01(\tB\x04\x90\xf4\x18\x01R\x0eorganizationId\x12(\n" +
+	"\rowner_user_id\x18H \x01(\tB\x04\x90\xf4\x18\x01R\vownerUserId\x122\n" +
+	"\x12owner_display_name\x18I \x01(\tB\x04\x90\xf4\x18\x02R\x10ownerDisplayName\x128\n" +
+	"\x15is_automation_enabled\x18\r \x01(\bB\x04\x90\xf4\x18\x02R\x13isAutomationEnabled\x12)\n" +
+	"\rattempt_count\x18\x0e \x01(\x05B\x04\x90\xf4\x18\x02R\fattemptCount\x120\n" +
+	"\x0eblocked_reason\x18\x0f \x01(\tB\x04\x90\xf4\x18\x02H\x06R\rblockedReason\x88\x01\x01\x12F\n" +
+	"\varchived_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01H\aR\n" +
+	"archivedAt\x88\x01\x01\x12?\n" +
 	"\n" +
-	"created_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"created_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tcreatedAt\x12?\n" +
 	"\n" +
-	"updated_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12*\n" +
-	"\x11repo_display_name\x18\x13 \x01(\tR\x0frepoDisplayName\x12B\n" +
-	"\x0edisplay_status\x18\x14 \x01(\x0e2\x1b.bossanova.v1.DisplayStatusR\rdisplayStatus\x120\n" +
-	"\x14display_has_failures\x18\x15 \x01(\bR\x12displayHasFailures\x12A\n" +
-	"\x1ddisplay_has_changes_requested\x18\x17 \x01(\bR\x1adisplayHasChangesRequested\x12M\n" +
-	"\x10attention_status\x18\x16 \x01(\v2\x1d.bossanova.v1.AttentionStatusH\bR\x0fattentionStatus\x88\x01\x01\x120\n" +
-	"\x14display_is_repairing\x18\x18 \x01(\bR\x12displayIsRepairing\x12T\n" +
-	"\x17workflow_display_status\x18\x19 \x01(\x0e2\x1c.bossanova.v1.WorkflowStatusR\x15workflowDisplayStatus\x120\n" +
-	"\x14workflow_display_leg\x18\x1a \x01(\x05R\x12workflowDisplayLeg\x129\n" +
-	"\x19workflow_display_max_legs\x18\x1b \x01(\x05R\x16workflowDisplayMaxLegs\x12&\n" +
-	"\x0fhas_active_chat\x18\x1c \x01(\bR\rhasActiveChat\x12\"\n" +
+	"updated_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x120\n" +
+	"\x11repo_display_name\x18\x13 \x01(\tB\x04\x90\xf4\x18\x02R\x0frepoDisplayName\x12H\n" +
+	"\x0edisplay_status\x18\x14 \x01(\x0e2\x1b.bossanova.v1.DisplayStatusB\x04\x90\xf4\x18\x01R\rdisplayStatus\x126\n" +
+	"\x14display_has_failures\x18\x15 \x01(\bB\x04\x90\xf4\x18\x01R\x12displayHasFailures\x12G\n" +
+	"\x1ddisplay_has_changes_requested\x18\x17 \x01(\bB\x04\x90\xf4\x18\x01R\x1adisplayHasChangesRequested\x12S\n" +
+	"\x10attention_status\x18\x16 \x01(\v2\x1d.bossanova.v1.AttentionStatusB\x04\x90\xf4\x18\x01H\bR\x0fattentionStatus\x88\x01\x01\x126\n" +
+	"\x14display_is_repairing\x18\x18 \x01(\bB\x04\x90\xf4\x18\x01R\x12displayIsRepairing\x12Z\n" +
+	"\x17workflow_display_status\x18\x19 \x01(\x0e2\x1c.bossanova.v1.WorkflowStatusB\x04\x90\xf4\x18\x02R\x15workflowDisplayStatus\x126\n" +
+	"\x14workflow_display_leg\x18\x1a \x01(\x05B\x04\x90\xf4\x18\x02R\x12workflowDisplayLeg\x12?\n" +
+	"\x19workflow_display_max_legs\x18\x1b \x01(\x05B\x04\x90\xf4\x18\x02R\x16workflowDisplayMaxLegs\x12,\n" +
+	"\x0fhas_active_chat\x18\x1c \x01(\bB\x04\x90\xf4\x18\x02R\rhasActiveChat\x12(\n" +
 	"\n" +
-	"tracker_id\x18\x1d \x01(\tH\tR\ttrackerId\x88\x01\x01\x12A\n" +
-	"\ftracker_rank\x18X \x01(\v2\x19.bossanova.v1.TrackerRankH\n" +
-	"R\vtrackerRank\x88\x01\x01\x12$\n" +
-	"\vtracker_url\x18\x1e \x01(\tH\vR\n" +
-	"trackerUrl\x88\x01\x01\x12/\n" +
-	"\x11tmux_session_name\x18\x1f \x01(\tH\fR\x0ftmuxSessionName\x88\x01\x01\x12-\n" +
-	"\x13pr_display_head_sha\x18  \x01(\tR\x10prDisplayHeadSha\x12#\n" +
-	"\rdisplay_label\x18! \x01(\tR\fdisplayLabel\x12B\n" +
-	"\x0edisplay_intent\x18\" \x01(\x0e2\x1b.bossanova.v1.DisplayIntentR\rdisplayIntent\x12'\n" +
-	"\x0fdisplay_spinner\x18# \x01(\bR\x0edisplaySpinner\x12'\n" +
-	"\x0ftransferring_to\x18$ \x01(\tR\x0etransferringTo\x12+\n" +
-	"\x11transferring_from\x18% \x01(\tR\x10transferringFrom\x12\x1d\n" +
+	"tracker_id\x18\x1d \x01(\tB\x04\x90\xf4\x18\x02H\tR\ttrackerId\x88\x01\x01\x12G\n" +
+	"\ftracker_rank\x18X \x01(\v2\x19.bossanova.v1.TrackerRankB\x04\x90\xf4\x18\x01H\n" +
+	"R\vtrackerRank\x88\x01\x01\x12*\n" +
+	"\vtracker_url\x18\x1e \x01(\tB\x04\x90\xf4\x18\x02H\vR\n" +
+	"trackerUrl\x88\x01\x01\x125\n" +
+	"\x11tmux_session_name\x18\x1f \x01(\tB\x04\x90\xf4\x18\x02H\fR\x0ftmuxSessionName\x88\x01\x01\x123\n" +
+	"\x13pr_display_head_sha\x18  \x01(\tB\x04\x90\xf4\x18\x01R\x10prDisplayHeadSha\x12)\n" +
+	"\rdisplay_label\x18! \x01(\tB\x04\x90\xf4\x18\x01R\fdisplayLabel\x12H\n" +
+	"\x0edisplay_intent\x18\" \x01(\x0e2\x1b.bossanova.v1.DisplayIntentB\x04\x90\xf4\x18\x01R\rdisplayIntent\x12-\n" +
+	"\x0fdisplay_spinner\x18# \x01(\bB\x04\x90\xf4\x18\x01R\x0edisplaySpinner\x12-\n" +
+	"\x0ftransferring_to\x18$ \x01(\tB\x04\x90\xf4\x18\x01R\x0etransferringTo\x121\n" +
+	"\x11transferring_from\x18% \x01(\tB\x04\x90\xf4\x18\x01R\x10transferringFrom\x12#\n" +
 	"\n" +
-	"agent_name\x18& \x01(\tR\tagentName\x12T\n" +
-	"\x16last_repair_started_at\x18' \x01(\v2\x1a.google.protobuf.TimestampH\rR\x13lastRepairStartedAt\x88\x01\x01\x127\n" +
-	"\x18last_repair_runner_error\x18( \x01(\tR\x15lastRepairRunnerError\x123\n" +
-	"\x16last_repair_exit_error\x18) \x01(\tR\x13lastRepairExitError\x129\n" +
-	"\x19last_repair_attempt_count\x18* \x01(\x05R\x16lastRepairAttemptCount\x12/\n" +
-	"\x14last_repair_head_sha\x18, \x01(\tR\x11lastRepairHeadSha\x12X\n" +
-	"\x1alast_repair_display_status\x18- \x01(\x0e2\x1b.bossanova.v1.DisplayStatusR\x17lastRepairDisplayStatus\x12R\n" +
-	"\x15last_chat_activity_at\x18+ \x01(\v2\x1a.google.protobuf.TimestampH\x0eR\x12lastChatActivityAt\x88\x01\x01\x12&\n" +
-	"\x0frepo_origin_url\x18. \x01(\tR\rrepoOriginUrl\x12C\n" +
-	"\x1elast_repair_review_fingerprint\x18/ \x01(\tR\x1blastRepairReviewFingerprint\x12,\n" +
-	"\x12display_setting_up\x180 \x01(\bR\x10displaySettingUp\x12/\n" +
-	"\x14repo_can_auto_repair\x181 \x01(\bR\x11repoCanAutoRepair\x12\x1f\n" +
-	"\vsetup_error\x182 \x01(\tR\n" +
-	"setupError\x12;\n" +
-	"\x1alast_repair_blocked_reason\x183 \x01(\tR\x17lastRepairBlockedReason\x12T\n" +
-	"\x16last_repair_blocked_at\x184 \x01(\v2\x1a.google.protobuf.TimestampH\x0fR\x13lastRepairBlockedAt\x88\x01\x01\x12#\n" +
-	"\rrepair_active\x185 \x01(\bR\frepairActive\x12&\n" +
-	"\fpr_mergeable\x186 \x01(\bH\x10R\vprMergeable\x88\x01\x01\x129\n" +
-	"\vmerge_block\x187 \x01(\v2\x18.bossanova.v1.MergeBlockR\n" +
-	"mergeBlock\x12T\n" +
-	"\x16last_agent_activity_at\x188 \x01(\v2\x1a.google.protobuf.TimestampH\x11R\x13lastAgentActivityAt\x88\x01\x01\x12\"\n" +
+	"agent_name\x18& \x01(\tB\x04\x90\xf4\x18\x01R\tagentName\x12Z\n" +
+	"\x16last_repair_started_at\x18' \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\rR\x13lastRepairStartedAt\x88\x01\x01\x12=\n" +
+	"\x18last_repair_runner_error\x18( \x01(\tB\x04\x90\xf4\x18\x02R\x15lastRepairRunnerError\x129\n" +
+	"\x16last_repair_exit_error\x18) \x01(\tB\x04\x90\xf4\x18\x02R\x13lastRepairExitError\x12?\n" +
+	"\x19last_repair_attempt_count\x18* \x01(\x05B\x04\x90\xf4\x18\x02R\x16lastRepairAttemptCount\x125\n" +
+	"\x14last_repair_head_sha\x18, \x01(\tB\x04\x90\xf4\x18\x02R\x11lastRepairHeadSha\x12^\n" +
+	"\x1alast_repair_display_status\x18- \x01(\x0e2\x1b.bossanova.v1.DisplayStatusB\x04\x90\xf4\x18\x02R\x17lastRepairDisplayStatus\x12X\n" +
+	"\x15last_chat_activity_at\x18+ \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x0eR\x12lastChatActivityAt\x88\x01\x01\x12,\n" +
+	"\x0frepo_origin_url\x18. \x01(\tB\x04\x90\xf4\x18\x01R\rrepoOriginUrl\x12I\n" +
+	"\x1elast_repair_review_fingerprint\x18/ \x01(\tB\x04\x90\xf4\x18\x02R\x1blastRepairReviewFingerprint\x122\n" +
+	"\x12display_setting_up\x180 \x01(\bB\x04\x90\xf4\x18\x01R\x10displaySettingUp\x125\n" +
+	"\x14repo_can_auto_repair\x181 \x01(\bB\x04\x90\xf4\x18\x02R\x11repoCanAutoRepair\x12%\n" +
+	"\vsetup_error\x182 \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"setupError\x12A\n" +
+	"\x1alast_repair_blocked_reason\x183 \x01(\tB\x04\x90\xf4\x18\x02R\x17lastRepairBlockedReason\x12Z\n" +
+	"\x16last_repair_blocked_at\x184 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x0fR\x13lastRepairBlockedAt\x88\x01\x01\x12)\n" +
+	"\rrepair_active\x185 \x01(\bB\x04\x90\xf4\x18\x02R\frepairActive\x12,\n" +
+	"\fpr_mergeable\x186 \x01(\bB\x04\x90\xf4\x18\x02H\x10R\vprMergeable\x88\x01\x01\x12?\n" +
+	"\vmerge_block\x187 \x01(\v2\x18.bossanova.v1.MergeBlockB\x04\x90\xf4\x18\x02R\n" +
+	"mergeBlock\x12Z\n" +
+	"\x16last_agent_activity_at\x188 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x11R\x13lastAgentActivityAt\x88\x01\x01\x12(\n" +
 	"\n" +
-	"account_id\x189 \x01(\tH\x12R\taccountId\x88\x01\x01\x12(\n" +
-	"\raccount_label\x18: \x01(\tH\x13R\faccountLabel\x88\x01\x01\x12D\n" +
-	"\x0frotation_events\x18; \x03(\v2\x1b.bossanova.v1.RotationEventR\x0erotationEvents\x12'\n" +
-	"\x0fdisplay_merging\x18< \x01(\bR\x0edisplayMerging\x12U\n" +
-	"(repo_should_archive_sessions_after_merge\x18= \x01(\bR#repoShouldArchiveSessionsAfterMerge\x12'\n" +
-	"\x0farchive_pending\x18> \x01(\bR\x0earchivePending\x12A\n" +
-	"\x0ehttp_endpoints\x18? \x03(\v2\x1a.bossanova.v1.HTTPEndpointR\rhttpEndpoints\x12K\n" +
-	"\x11repair_stalled_at\x18@ \x01(\v2\x1a.google.protobuf.TimestampH\x14R\x0frepairStalledAt\x88\x01\x01\x12 \n" +
-	"\tlist_rank\x18J \x01(\x03H\x15R\blistRank\x88\x01\x01\x12,\n" +
-	"\x12is_waiting_demoted\x18K \x01(\bR\x10isWaitingDemoted\x12*\n" +
-	"\x11has_build_receipt\x18L \x01(\bR\x0fhasBuildReceipt\x121\n" +
-	"\x15is_ready_over_waiting\x18M \x01(\bR\x12isReadyOverWaiting\x12<\n" +
-	"\tattention\x18N \x01(\v2\x1e.bossanova.v1.SessionAttentionR\tattention\x125\n" +
-	"\x17is_working_over_waiting\x18O \x01(\bR\x14isWorkingOverWaiting\x12/\n" +
-	"\x14last_repair_base_sha\x18P \x01(\tR\x11lastRepairBaseSha\x12*\n" +
-	"\x11verify_park_codes\x18Q \x03(\tR\x0fverifyParkCodes\x12$\n" +
-	"\x0eis_verify_only\x18R \x01(\bR\fisVerifyOnly\x12U\n" +
-	"\x17merged_confidence_level\x18S \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelR\x15mergedConfidenceLevel\x12-\n" +
-	"\x13pr_added_line_count\x18T \x01(\x05R\x10prAddedLineCount\x121\n" +
-	"\x15pr_deleted_line_count\x18U \x01(\x05R\x12prDeletedLineCount\x121\n" +
-	"\x15pr_changed_file_count\x18V \x01(\x05R\x12prChangedFileCount\x12&\n" +
-	"\x0fpr_proof_digest\x18W \x01(\tR\rprProofDigest\x12?\n" +
-	"\rcloud_control\x18[ \x01(\x0e2\x1a.bossanova.v1.CloudControlR\fcloudControl\x12 \n" +
-	"\fpr_proof_url\x18Y \x01(\tR\n" +
-	"prProofUrl\x12)\n" +
-	"\x11pr_proof_head_sha\x18Z \x01(\tR\x0eprProofHeadSha\x12(\n" +
-	"\x10pr_proof_summary\x18` \x01(\tR\x0eprProofSummary\x12?\n" +
-	"\vverify_park\x18_ \x01(\v2\x1e.bossanova.v1.SessionAttentionR\n" +
-	"verifyPark\x12$\n" +
-	"\x0epr_base_branch\x18\\ \x01(\tR\fprBaseBranch\x12.\n" +
-	"\x13repo_default_branch\x18] \x01(\tR\x11repoDefaultBranch\x12D\n" +
-	"\rpr_stacked_on\x18^ \x03(\v2 .bossanova.v1.StackedPullRequestR\vprStackedOn\x12>\n" +
-	"\rservice_links\x18a \x03(\v2\x19.bossanova.v1.ServiceLinkR\fserviceLinks\x12@\n" +
-	"\rcaller_snooze\x18b \x01(\v2\x1b.bossanova.v1.SessionSnoozeR\fcallerSnooze\x12\x1b\n" +
-	"\tdaemon_id\x18c \x01(\tR\bdaemonId\x12\"\n" +
+	"account_id\x189 \x01(\tB\x04\x90\xf4\x18\x02H\x12R\taccountId\x88\x01\x01\x12.\n" +
+	"\raccount_label\x18: \x01(\tB\x04\x90\xf4\x18\x02H\x13R\faccountLabel\x88\x01\x01\x12J\n" +
+	"\x0frotation_events\x18; \x03(\v2\x1b.bossanova.v1.RotationEventB\x04\x90\xf4\x18\x02R\x0erotationEvents\x12-\n" +
+	"\x0fdisplay_merging\x18< \x01(\bB\x04\x90\xf4\x18\x01R\x0edisplayMerging\x12[\n" +
+	"(repo_should_archive_sessions_after_merge\x18= \x01(\bB\x04\x90\xf4\x18\x02R#repoShouldArchiveSessionsAfterMerge\x12-\n" +
+	"\x0farchive_pending\x18> \x01(\bB\x04\x90\xf4\x18\x02R\x0earchivePending\x12G\n" +
+	"\x0ehttp_endpoints\x18? \x03(\v2\x1a.bossanova.v1.HTTPEndpointB\x04\x90\xf4\x18\x02R\rhttpEndpoints\x12Q\n" +
+	"\x11repair_stalled_at\x18@ \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x14R\x0frepairStalledAt\x88\x01\x01\x12&\n" +
+	"\tlist_rank\x18J \x01(\x03B\x04\x90\xf4\x18\x01H\x15R\blistRank\x88\x01\x01\x122\n" +
+	"\x12is_waiting_demoted\x18K \x01(\bB\x04\x90\xf4\x18\x01R\x10isWaitingDemoted\x120\n" +
+	"\x11has_build_receipt\x18L \x01(\bB\x04\x90\xf4\x18\x01R\x0fhasBuildReceipt\x127\n" +
+	"\x15is_ready_over_waiting\x18M \x01(\bB\x04\x90\xf4\x18\x01R\x12isReadyOverWaiting\x12B\n" +
+	"\tattention\x18N \x01(\v2\x1e.bossanova.v1.SessionAttentionB\x04\x90\xf4\x18\x01R\tattention\x12;\n" +
+	"\x17is_working_over_waiting\x18O \x01(\bB\x04\x90\xf4\x18\x01R\x14isWorkingOverWaiting\x125\n" +
+	"\x14last_repair_base_sha\x18P \x01(\tB\x04\x90\xf4\x18\x02R\x11lastRepairBaseSha\x120\n" +
+	"\x11verify_park_codes\x18Q \x03(\tB\x04\x90\xf4\x18\x01R\x0fverifyParkCodes\x12*\n" +
+	"\x0eis_verify_only\x18R \x01(\bB\x04\x90\xf4\x18\x01R\fisVerifyOnly\x12[\n" +
+	"\x17merged_confidence_level\x18S \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelB\x04\x90\xf4\x18\x01R\x15mergedConfidenceLevel\x123\n" +
+	"\x13pr_added_line_count\x18T \x01(\x05B\x04\x90\xf4\x18\x01R\x10prAddedLineCount\x127\n" +
+	"\x15pr_deleted_line_count\x18U \x01(\x05B\x04\x90\xf4\x18\x01R\x12prDeletedLineCount\x127\n" +
+	"\x15pr_changed_file_count\x18V \x01(\x05B\x04\x90\xf4\x18\x01R\x12prChangedFileCount\x12,\n" +
+	"\x0fpr_proof_digest\x18W \x01(\tB\x04\x90\xf4\x18\x02R\rprProofDigest\x12E\n" +
+	"\rcloud_control\x18[ \x01(\x0e2\x1a.bossanova.v1.CloudControlB\x04\x90\xf4\x18\x01R\fcloudControl\x12&\n" +
+	"\fpr_proof_url\x18Y \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"prProofUrl\x12/\n" +
+	"\x11pr_proof_head_sha\x18Z \x01(\tB\x04\x90\xf4\x18\x02R\x0eprProofHeadSha\x12.\n" +
+	"\x10pr_proof_summary\x18` \x01(\tB\x04\x90\xf4\x18\x02R\x0eprProofSummary\x12E\n" +
+	"\vverify_park\x18_ \x01(\v2\x1e.bossanova.v1.SessionAttentionB\x04\x90\xf4\x18\x01R\n" +
+	"verifyPark\x12*\n" +
+	"\x0epr_base_branch\x18\\ \x01(\tB\x04\x90\xf4\x18\x02R\fprBaseBranch\x124\n" +
+	"\x13repo_default_branch\x18] \x01(\tB\x04\x90\xf4\x18\x02R\x11repoDefaultBranch\x12J\n" +
+	"\rpr_stacked_on\x18^ \x03(\v2 .bossanova.v1.StackedPullRequestB\x04\x90\xf4\x18\x02R\vprStackedOn\x12D\n" +
+	"\rservice_links\x18a \x03(\v2\x19.bossanova.v1.ServiceLinkB\x04\x90\xf4\x18\x02R\fserviceLinks\x12F\n" +
+	"\rcaller_snooze\x18b \x01(\v2\x1b.bossanova.v1.SessionSnoozeB\x04\x90\xf4\x18\x01R\fcallerSnooze\x12!\n" +
+	"\tdaemon_id\x18c \x01(\tB\x04\x90\xf4\x18\x01R\bdaemonId\x12(\n" +
 	"\n" +
-	"chat_count\x18d \x01(\x05H\x16R\tchatCount\x88\x01\x01\x121\n" +
-	"\x12working_chat_count\x18e \x01(\x05H\x17R\x10workingChatCount\x88\x01\x01\x12*\n" +
-	"\x11has_serve_command\x18f \x01(\bR\x0fhasServeCommand\x12(\n" +
-	"\x10is_serve_running\x18g \x01(\bR\x0eisServeRunning\x12\x1f\n" +
-	"\vserve_error\x18h \x01(\tR\n" +
-	"serveError\x122\n" +
-	"\x06labels\x18i \x03(\v2\x1a.bossanova.v1.SessionLabelR\x06labels\x12&\n" +
-	"\x0fpr_author_login\x18j \x01(\tR\rprAuthorLogin\x12(\n" +
-	"\x10pr_target_branch\x18k \x01(\tR\x0eprTargetBranch\x12V\n" +
-	"\x18pr_head_proof_confidence\x18l \x01(\v2\x1d.bossanova.v1.ProofConfidenceR\x15prHeadProofConfidence\x12Q\n" +
-	"\x15pr_proof_page_problem\x18m \x01(\v2\x1e.bossanova.v1.ProofPageProblemR\x12prProofPageProblem\x12\x1d\n" +
+	"chat_count\x18d \x01(\x05B\x04\x90\xf4\x18\x01H\x16R\tchatCount\x88\x01\x01\x127\n" +
+	"\x12working_chat_count\x18e \x01(\x05B\x04\x90\xf4\x18\x01H\x17R\x10workingChatCount\x88\x01\x01\x120\n" +
+	"\x11has_serve_command\x18f \x01(\bB\x04\x90\xf4\x18\x02R\x0fhasServeCommand\x12.\n" +
+	"\x10is_serve_running\x18g \x01(\bB\x04\x90\xf4\x18\x02R\x0eisServeRunning\x12%\n" +
+	"\vserve_error\x18h \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"serveError\x128\n" +
+	"\x06labels\x18i \x03(\v2\x1a.bossanova.v1.SessionLabelB\x04\x90\xf4\x18\x02R\x06labels\x12,\n" +
+	"\x0fpr_author_login\x18j \x01(\tB\x04\x90\xf4\x18\x02R\rprAuthorLogin\x12.\n" +
+	"\x10pr_target_branch\x18k \x01(\tB\x04\x90\xf4\x18\x02R\x0eprTargetBranch\x12\\\n" +
+	"\x18pr_head_proof_confidence\x18l \x01(\v2\x1d.bossanova.v1.ProofConfidenceB\x04\x90\xf4\x18\x01R\x15prHeadProofConfidence\x12W\n" +
+	"\x15pr_proof_page_problem\x18m \x01(\v2\x1e.bossanova.v1.ProofPageProblemB\x04\x90\xf4\x18\x02R\x12prProofPageProblem\x12#\n" +
 	"\n" +
-	"policy_ref\x18n \x01(\tR\tpolicyRef\x12I\n" +
-	"\x10repair_queued_at\x18o \x01(\v2\x1a.google.protobuf.TimestampH\x18R\x0erepairQueuedAt\x88\x01\x01B\x13\n" +
+	"policy_ref\x18n \x01(\tB\x04\x90\xf4\x18\x02R\tpolicyRef\x12O\n" +
+	"\x10repair_queued_at\x18o \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x18R\x0erepairQueuedAt\x88\x01\x01\x12?\n" +
+	"\vsealed_body\x18p \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBodyB\x13\n" +
 	"\x11_agent_session_idB\f\n" +
 	"\n" +
 	"_pr_numberB\t\n" +
@@ -11033,13 +11068,13 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x11_repair_queued_at\"B\n" +
 	"\x10ProofPageProblem\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail\"\x94\x01\n" +
-	"\x0fProofConfidence\x12\x19\n" +
-	"\bhead_sha\x18\x01 \x01(\tR\aheadSha\x123\n" +
-	"\x05level\x18\x02 \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelR\x05level\x12\x1d\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xac\x01\n" +
+	"\x0fProofConfidence\x12\x1f\n" +
+	"\bhead_sha\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\aheadSha\x129\n" +
+	"\x05level\x18\x02 \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelB\x04\x90\xf4\x18\x01R\x05level\x12#\n" +
 	"\n" +
-	"lowered_by\x18\x03 \x03(\tR\tloweredBy\x12\x12\n" +
-	"\x04asks\x18\x04 \x03(\tR\x04asks\"\x85\x02\n" +
+	"lowered_by\x18\x03 \x03(\tB\x04\x90\xf4\x18\x01R\tloweredBy\x12\x18\n" +
+	"\x04asks\x18\x04 \x03(\tB\x04\x90\xf4\x18\x01R\x04asks\"\x85\x02\n" +
 	"\fSessionLabel\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -11049,12 +11084,12 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
 	"updated_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12#\n" +
-	"\rsession_count\x18\a \x01(\x05R\fsessionCount\"\x85\x01\n" +
-	"\rSessionSnooze\x129\n" +
+	"\rsession_count\x18\a \x01(\x05R\fsessionCount\"\x91\x01\n" +
+	"\rSessionSnooze\x12?\n" +
 	"\n" +
-	"snoozed_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tsnoozedAt\x129\n" +
+	"snoozed_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tsnoozedAt\x12?\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"3\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\texpiresAt\"3\n" +
 	"\vServiceLink\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\"\xf3\x01\n" +
@@ -11182,43 +11217,43 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rPRMergedEvent\x12\x13\n" +
 	"\x05pr_id\x18\x01 \x01(\x05R\x04prId\"$\n" +
 	"\rPRClosedEvent\x12\x13\n" +
-	"\x05pr_id\x18\x01 \x01(\x05R\x04prId\"\xbd\x01\n" +
-	"\x0fAttentionStatus\x12'\n" +
-	"\x0fneeds_attention\x18\x01 \x01(\bR\x0eneedsAttention\x125\n" +
-	"\x06reason\x18\x02 \x01(\x0e2\x1d.bossanova.v1.AttentionReasonR\x06reason\x12\x18\n" +
-	"\asummary\x18\x03 \x01(\tR\asummary\x120\n" +
-	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xe2\x06\n" +
-	"\x10SessionAttention\x12/\n" +
-	"\x04kind\x18\x01 \x01(\x0e2\x1b.bossanova.v1.AttentionKindR\x04kind\x12\x1a\n" +
-	"\bsentence\x18\x02 \x01(\tR\bsentence\x127\n" +
-	"\aactions\x18\x03 \x03(\x0e2\x1d.bossanova.v1.AttentionActionR\aactions\x120\n" +
-	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12%\n" +
-	"\x0eprogress_label\x18\x05 \x01(\tR\rprogressLabel\x12\x1d\n" +
+	"\x05pr_id\x18\x01 \x01(\x05R\x04prId\"\xd5\x01\n" +
+	"\x0fAttentionStatus\x12-\n" +
+	"\x0fneeds_attention\x18\x01 \x01(\bB\x04\x90\xf4\x18\x01R\x0eneedsAttention\x12;\n" +
+	"\x06reason\x18\x02 \x01(\x0e2\x1d.bossanova.v1.AttentionReasonB\x04\x90\xf4\x18\x01R\x06reason\x12\x1e\n" +
+	"\asummary\x18\x03 \x01(\tB\x04\x90\xf4\x18\x01R\asummary\x126\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\x05since\"\xe0\a\n" +
+	"\x10SessionAttention\x125\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1b.bossanova.v1.AttentionKindB\x04\x90\xf4\x18\x01R\x04kind\x12 \n" +
+	"\bsentence\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\bsentence\x12=\n" +
+	"\aactions\x18\x03 \x03(\x0e2\x1d.bossanova.v1.AttentionActionB\x04\x90\xf4\x18\x01R\aactions\x126\n" +
+	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\x05since\x12+\n" +
+	"\x0eprogress_label\x18\x05 \x01(\tB\x04\x90\xf4\x18\x01R\rprogressLabel\x12#\n" +
 	"\n" +
-	"park_codes\x18\x06 \x03(\tR\tparkCodes\x12\x1b\n" +
-	"\talert_key\x18\a \x01(\tR\balertKey\x12$\n" +
-	"\x0etarget_chat_id\x18\b \x01(\tR\ftargetChatId\x12!\n" +
-	"\fevidence_url\x18\t \x01(\tR\vevidenceUrl\x12\x1d\n" +
+	"park_codes\x18\x06 \x03(\tB\x04\x90\xf4\x18\x01R\tparkCodes\x12!\n" +
+	"\talert_key\x18\a \x01(\tB\x04\x90\xf4\x18\x01R\balertKey\x12*\n" +
+	"\x0etarget_chat_id\x18\b \x01(\tB\x04\x90\xf4\x18\x01R\ftargetChatId\x12'\n" +
+	"\fevidence_url\x18\t \x01(\tB\x04\x90\xf4\x18\x01R\vevidenceUrl\x12#\n" +
 	"\n" +
 	"open_items\x18\n" +
-	" \x03(\tR\topenItems\x12#\n" +
-	"\ris_unverified\x18\v \x01(\bR\fisUnverified\x129\n" +
-	"\x19should_show_display_label\x18\f \x01(\bR\x16shouldShowDisplayLabel\x12\x1d\n" +
+	" \x03(\tB\x04\x90\xf4\x18\x01R\topenItems\x12)\n" +
+	"\ris_unverified\x18\v \x01(\bB\x04\x90\xf4\x18\x01R\fisUnverified\x12?\n" +
+	"\x19should_show_display_label\x18\f \x01(\bB\x04\x90\xf4\x18\x01R\x16shouldShowDisplayLabel\x12#\n" +
 	"\n" +
-	"park_label\x18\r \x01(\tR\tparkLabel\x12H\n" +
-	"\x10confidence_level\x18\x0e \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelR\x0fconfidenceLevel\x12\x12\n" +
-	"\x04asks\x18\x0f \x03(\tR\x04asks\x12\x1b\n" +
-	"\tproof_url\x18\x10 \x01(\tR\bproofUrl\x12\x1d\n" +
+	"park_label\x18\r \x01(\tB\x04\x90\xf4\x18\x01R\tparkLabel\x12N\n" +
+	"\x10confidence_level\x18\x0e \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelB\x04\x90\xf4\x18\x01R\x0fconfidenceLevel\x12\x18\n" +
+	"\x04asks\x18\x0f \x03(\tB\x04\x90\xf4\x18\x01R\x04asks\x12!\n" +
+	"\tproof_url\x18\x10 \x01(\tB\x04\x90\xf4\x18\x02R\bproofUrl\x12#\n" +
 	"\n" +
-	"lowered_by\x18\x11 \x03(\tR\tloweredBy\x12C\n" +
-	"\x0fblocker_tallies\x18\x12 \x03(\v2\x1a.bossanova.v1.BlockerTallyR\x0eblockerTallies\x12#\n" +
-	"\rblocker_files\x18\x13 \x03(\tR\fblockerFiles\x12#\n" +
-	"\rstatus_phrase\x18\x14 \x01(\tR\fstatusPhrase\x12#\n" +
-	"\rstatus_detail\x18\x15 \x01(\tR\fstatusDetail\"c\n" +
-	"\fBlockerTally\x12\x1a\n" +
-	"\bseverity\x18\x01 \x01(\tR\bseverity\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\x12#\n" +
-	"\rblocker_count\x18\x03 \x01(\x05R\fblockerCount\"\xa2\x01\n" +
+	"lowered_by\x18\x11 \x03(\tB\x04\x90\xf4\x18\x01R\tloweredBy\x12I\n" +
+	"\x0fblocker_tallies\x18\x12 \x03(\v2\x1a.bossanova.v1.BlockerTallyB\x04\x90\xf4\x18\x01R\x0eblockerTallies\x12)\n" +
+	"\rblocker_files\x18\x13 \x03(\tB\x04\x90\xf4\x18\x01R\fblockerFiles\x12)\n" +
+	"\rstatus_phrase\x18\x14 \x01(\tB\x04\x90\xf4\x18\x01R\fstatusPhrase\x12)\n" +
+	"\rstatus_detail\x18\x15 \x01(\tB\x04\x90\xf4\x18\x01R\fstatusDetail\"u\n" +
+	"\fBlockerTally\x12 \n" +
+	"\bseverity\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\bseverity\x12\x18\n" +
+	"\x04kind\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x04kind\x12)\n" +
+	"\rblocker_count\x18\x03 \x01(\x05B\x04\x90\xf4\x18\x01R\fblockerCount\"\xa2\x01\n" +
 	"\x0eReviewQueueRow\x12/\n" +
 	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionR\asession\x12H\n" +
 	"\x10confidence_level\x18\x02 \x01(\x0e2\x1d.bossanova.v1.ConfidenceLevelR\x0fconfidenceLevelJ\x04\b\x03\x10\x04R\x0fis_audit_sample\"\x86\x01\n" +
@@ -11240,7 +11275,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rGATE_CONFLICT\x10\x05\x12\x12\n" +
 	"\x0eGATE_BASE_SYNC\x10\x06\x12\x0e\n" +
 	"\n" +
-	"GATE_DRAFT\x10\a\"\xa4\x04\n" +
+	"GATE_DRAFT\x10\a\"\xdf\x04\n" +
 	"\tAgentChat\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -11260,7 +11295,9 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rowner_user_id\x18\v \x01(\tR\vownerUserId\x12*\n" +
 	"\x04role\x18\f \x01(\x0e2\x16.bossanova.v1.ChatRoleR\x04role\x12=\n" +
 	"\freclaimed_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vreclaimedAt\x12%\n" +
-	"\x0ereclaim_reason\x18\x0e \x01(\tR\rreclaimReason\"\x9d\a\n" +
+	"\x0ereclaim_reason\x18\x0e \x01(\tR\rreclaimReason\x129\n" +
+	"\n" +
+	"trashed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\ttrashedAt\"\x9d\a\n" +
 	"\aCronJob\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12\x12\n" +
@@ -11574,7 +11611,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\tholder_id\x18\x04 \x01(\tR\bholderId\"C\n" +
 	" ReleaseTrackerIssueLeaseResponse\x12\x1f\n" +
 	"\vis_released\x18\x01 \x01(\bR\n" +
-	"isReleased\"\xd6\x01\n" +
+	"isReleased\"\x84\x02\n" +
 	"\fViewerDevice\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -11582,17 +11619,18 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x129\n" +
 	"\n" +
 	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12F\n" +
-	"\x11last_requested_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastRequestedAt\"\xb3\x02\n" +
-	"\vTrackerRank\x12\x12\n" +
-	"\x04tier\x18\x01 \x01(\x05R\x04tier\x12\x1f\n" +
-	"\vtier_source\x18\x02 \x01(\tR\n" +
-	"tierSource\x12$\n" +
-	"\vdeadline_on\x18\x03 \x01(\tH\x00R\n" +
-	"deadlineOn\x88\x01\x01\x12'\n" +
-	"\x0fdeadline_source\x18\x04 \x01(\tR\x0edeadlineSource\x12!\n" +
-	"\fis_scheduled\x18\x05 \x01(\bR\visScheduled\x124\n" +
-	"\x16unblocked_ticket_count\x18\x06 \x01(\x05R\x14unblockedTicketCount\x127\n" +
-	"\tranked_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\brankedAtB\x0e\n" +
+	"\x11last_requested_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x0flastRequestedAt\x12,\n" +
+	"\x12signing_public_key\x18\x06 \x01(\fR\x10signingPublicKey\"\xdd\x02\n" +
+	"\vTrackerRank\x12\x18\n" +
+	"\x04tier\x18\x01 \x01(\x05B\x04\x90\xf4\x18\x01R\x04tier\x12%\n" +
+	"\vtier_source\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"tierSource\x12*\n" +
+	"\vdeadline_on\x18\x03 \x01(\tB\x04\x90\xf4\x18\x01H\x00R\n" +
+	"deadlineOn\x88\x01\x01\x12-\n" +
+	"\x0fdeadline_source\x18\x04 \x01(\tB\x04\x90\xf4\x18\x02R\x0edeadlineSource\x12'\n" +
+	"\fis_scheduled\x18\x05 \x01(\bB\x04\x90\xf4\x18\x01R\visScheduled\x12:\n" +
+	"\x16unblocked_ticket_count\x18\x06 \x01(\x05B\x04\x90\xf4\x18\x01R\x14unblockedTicketCount\x12=\n" +
+	"\tranked_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\brankedAtB\x0e\n" +
 	"\f_deadline_on\"\xd4\x01\n" +
 	"\n" +
 	"AgentModel\x12\x0e\n" +
@@ -12056,6 +12094,7 @@ var file_bossanova_v1_models_proto_goTypes = []any{
 	(*DaemonSettingsUpdate)(nil),                 // 114: bossanova.v1.DaemonSettingsUpdate
 	(*DaemonAgentSettingsUpdate)(nil),            // 115: bossanova.v1.DaemonAgentSettingsUpdate
 	(*timestamppb.Timestamp)(nil),                // 116: google.protobuf.Timestamp
+	(*SealedBody)(nil),                           // 117: bossanova.v1.SealedBody
 }
 var file_bossanova_v1_models_proto_depIdxs = []int32{
 	2,   // 0: bossanova.v1.RotationEvent.trigger:type_name -> bossanova.v1.RotationTrigger
@@ -12100,123 +12139,125 @@ var file_bossanova_v1_models_proto_depIdxs = []int32{
 	43,  // 39: bossanova.v1.Session.pr_head_proof_confidence:type_name -> bossanova.v1.ProofConfidence
 	42,  // 40: bossanova.v1.Session.pr_proof_page_problem:type_name -> bossanova.v1.ProofPageProblem
 	116, // 41: bossanova.v1.Session.repair_queued_at:type_name -> google.protobuf.Timestamp
-	19,  // 42: bossanova.v1.ProofConfidence.level:type_name -> bossanova.v1.ConfidenceLevel
-	116, // 43: bossanova.v1.SessionLabel.created_at:type_name -> google.protobuf.Timestamp
-	116, // 44: bossanova.v1.SessionLabel.updated_at:type_name -> google.protobuf.Timestamp
-	116, // 45: bossanova.v1.SessionSnooze.snoozed_at:type_name -> google.protobuf.Timestamp
-	116, // 46: bossanova.v1.SessionSnooze.expires_at:type_name -> google.protobuf.Timestamp
-	9,   // 47: bossanova.v1.FixAttempt.trigger:type_name -> bossanova.v1.FixAttemptTrigger
-	10,  // 48: bossanova.v1.FixAttempt.result:type_name -> bossanova.v1.FixAttemptResult
-	116, // 49: bossanova.v1.FixAttempt.created_at:type_name -> google.protobuf.Timestamp
-	116, // 50: bossanova.v1.FixAttempt.updated_at:type_name -> google.protobuf.Timestamp
-	7,   // 51: bossanova.v1.PRStatus.state:type_name -> bossanova.v1.PRState
-	4,   // 52: bossanova.v1.CheckResult.status:type_name -> bossanova.v1.CheckStatus
-	5,   // 53: bossanova.v1.CheckResult.conclusion:type_name -> bossanova.v1.CheckConclusion
-	8,   // 54: bossanova.v1.ReviewComment.state:type_name -> bossanova.v1.ReviewState
-	7,   // 55: bossanova.v1.PRSummary.state:type_name -> bossanova.v1.PRState
-	52,  // 56: bossanova.v1.PRSummary.commit_authors:type_name -> bossanova.v1.PRCommitAuthor
-	116, // 57: bossanova.v1.PRSummary.created_at:type_name -> google.protobuf.Timestamp
-	116, // 58: bossanova.v1.PRSummary.updated_at:type_name -> google.protobuf.Timestamp
-	21,  // 59: bossanova.v1.PRSummary.session_display_status:type_name -> bossanova.v1.DisplayStatus
-	14,  // 60: bossanova.v1.PRListQuery.order:type_name -> bossanova.v1.PRListOrder
-	15,  // 61: bossanova.v1.PRListQuery.owner_filter:type_name -> bossanova.v1.PRListOwnerFilter
-	59,  // 62: bossanova.v1.VCSEvent.checks_passed:type_name -> bossanova.v1.ChecksPassedEvent
-	60,  // 63: bossanova.v1.VCSEvent.checks_failed:type_name -> bossanova.v1.ChecksFailedEvent
-	61,  // 64: bossanova.v1.VCSEvent.conflict_detected:type_name -> bossanova.v1.ConflictDetectedEvent
-	62,  // 65: bossanova.v1.VCSEvent.review_submitted:type_name -> bossanova.v1.ReviewSubmittedEvent
-	63,  // 66: bossanova.v1.VCSEvent.pr_merged:type_name -> bossanova.v1.PRMergedEvent
-	64,  // 67: bossanova.v1.VCSEvent.pr_closed:type_name -> bossanova.v1.PRClosedEvent
-	50,  // 68: bossanova.v1.ChecksFailedEvent.failed_checks:type_name -> bossanova.v1.CheckResult
-	51,  // 69: bossanova.v1.ReviewSubmittedEvent.comments:type_name -> bossanova.v1.ReviewComment
-	16,  // 70: bossanova.v1.AttentionStatus.reason:type_name -> bossanova.v1.AttentionReason
-	116, // 71: bossanova.v1.AttentionStatus.since:type_name -> google.protobuf.Timestamp
-	17,  // 72: bossanova.v1.SessionAttention.kind:type_name -> bossanova.v1.AttentionKind
-	18,  // 73: bossanova.v1.SessionAttention.actions:type_name -> bossanova.v1.AttentionAction
-	116, // 74: bossanova.v1.SessionAttention.since:type_name -> google.protobuf.Timestamp
-	19,  // 75: bossanova.v1.SessionAttention.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	67,  // 76: bossanova.v1.SessionAttention.blocker_tallies:type_name -> bossanova.v1.BlockerTally
-	41,  // 77: bossanova.v1.ReviewQueueRow.session:type_name -> bossanova.v1.Session
-	19,  // 78: bossanova.v1.ReviewQueueRow.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	19,  // 79: bossanova.v1.ReviewQueueLevelCount.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	35,  // 80: bossanova.v1.MergeBlock.gate:type_name -> bossanova.v1.MergeBlock.Gate
-	21,  // 81: bossanova.v1.MergeBlock.display_status:type_name -> bossanova.v1.DisplayStatus
-	116, // 82: bossanova.v1.AgentChat.created_at:type_name -> google.protobuf.Timestamp
-	25,  // 83: bossanova.v1.AgentChat.role:type_name -> bossanova.v1.ChatRole
-	116, // 84: bossanova.v1.AgentChat.reclaimed_at:type_name -> google.protobuf.Timestamp
-	116, // 85: bossanova.v1.CronJob.last_run_at:type_name -> google.protobuf.Timestamp
-	116, // 86: bossanova.v1.CronJob.next_run_at:type_name -> google.protobuf.Timestamp
-	116, // 87: bossanova.v1.CronJob.created_at:type_name -> google.protobuf.Timestamp
-	116, // 88: bossanova.v1.CronJob.updated_at:type_name -> google.protobuf.Timestamp
-	26,  // 89: bossanova.v1.CronJob.last_run_status:type_name -> bossanova.v1.CronJobStatus
-	27,  // 90: bossanova.v1.CronJob.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	116, // 91: bossanova.v1.GitHubCallback.lease_deadline_at:type_name -> google.protobuf.Timestamp
-	116, // 92: bossanova.v1.GitHubCallback.next_attempt_at:type_name -> google.protobuf.Timestamp
-	116, // 93: bossanova.v1.GitHubCallback.triggered_at:type_name -> google.protobuf.Timestamp
-	116, // 94: bossanova.v1.GitHubCallback.delivered_at:type_name -> google.protobuf.Timestamp
-	116, // 95: bossanova.v1.GitHubCallback.expires_at:type_name -> google.protobuf.Timestamp
-	116, // 96: bossanova.v1.GitHubCallback.created_at:type_name -> google.protobuf.Timestamp
-	116, // 97: bossanova.v1.GitHubCallback.updated_at:type_name -> google.protobuf.Timestamp
-	116, // 98: bossanova.v1.AgentAccount.cooldown_until:type_name -> google.protobuf.Timestamp
-	116, // 99: bossanova.v1.AgentAccount.last_used_at:type_name -> google.protobuf.Timestamp
-	116, // 100: bossanova.v1.AgentAccount.last_test_ok_at:type_name -> google.protobuf.Timestamp
-	116, // 101: bossanova.v1.AgentAccount.created_at:type_name -> google.protobuf.Timestamp
-	116, // 102: bossanova.v1.AgentAccount.updated_at:type_name -> google.protobuf.Timestamp
-	78,  // 103: bossanova.v1.AgentAccount.usage:type_name -> bossanova.v1.UsageSnapshot
-	76,  // 104: bossanova.v1.AgentAccount.auth_check:type_name -> bossanova.v1.AuthCheck
-	75,  // 105: bossanova.v1.AgentAccount.identity:type_name -> bossanova.v1.AgentAccountIdentity
-	116, // 106: bossanova.v1.AuthCheck.checked_at:type_name -> google.protobuf.Timestamp
-	116, // 107: bossanova.v1.AuthCheck.next_retry_at:type_name -> google.protobuf.Timestamp
-	116, // 108: bossanova.v1.UsageModelWindow.resets_at:type_name -> google.protobuf.Timestamp
-	116, // 109: bossanova.v1.UsageSnapshot.reset_5h:type_name -> google.protobuf.Timestamp
-	116, // 110: bossanova.v1.UsageSnapshot.reset_7d:type_name -> google.protobuf.Timestamp
-	116, // 111: bossanova.v1.UsageSnapshot.fetched_at:type_name -> google.protobuf.Timestamp
-	77,  // 112: bossanova.v1.UsageSnapshot.model_windows:type_name -> bossanova.v1.UsageModelWindow
-	80,  // 113: bossanova.v1.ChatMessage.step:type_name -> bossanova.v1.ChatStep
-	81,  // 114: bossanova.v1.ChatMessage.event:type_name -> bossanova.v1.ChatEvent
-	82,  // 115: bossanova.v1.ChatMessage.question:type_name -> bossanova.v1.ChatQuestion
-	83,  // 116: bossanova.v1.ChatQuestion.tabs:type_name -> bossanova.v1.ChatQuestionTab
-	87,  // 117: bossanova.v1.Trigger.http:type_name -> bossanova.v1.HTTPTriggerConfig
-	88,  // 118: bossanova.v1.Trigger.github:type_name -> bossanova.v1.GitHubTriggerConfig
-	89,  // 119: bossanova.v1.Trigger.launch:type_name -> bossanova.v1.TriggerLaunchSettings
-	90,  // 120: bossanova.v1.Trigger.placement:type_name -> bossanova.v1.TriggerPlacement
-	29,  // 121: bossanova.v1.Trigger.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
-	91,  // 122: bossanova.v1.Trigger.filters:type_name -> bossanova.v1.TriggerFilter
-	93,  // 123: bossanova.v1.Trigger.last_invocation:type_name -> bossanova.v1.TriggerInvocationSummary
-	116, // 124: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
-	116, // 125: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
-	86,  // 126: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
-	28,  // 127: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
-	30,  // 128: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
-	31,  // 129: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	116, // 130: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
-	116, // 131: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
-	116, // 132: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
-	31,  // 133: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	116, // 134: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
-	95,  // 135: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
-	96,  // 136: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
-	97,  // 137: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
-	30,  // 138: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
-	116, // 139: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
-	116, // 140: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
-	116, // 141: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
-	116, // 142: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
-	98,  // 143: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
-	32,  // 144: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	116, // 145: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
-	33,  // 146: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
-	32,  // 147: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	116, // 148: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
-	116, // 149: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
-	116, // 150: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
-	34,  // 151: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
-	113, // 152: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
-	115, // 153: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
-	154, // [154:154] is the sub-list for method output_type
-	154, // [154:154] is the sub-list for method input_type
-	154, // [154:154] is the sub-list for extension type_name
-	154, // [154:154] is the sub-list for extension extendee
-	0,   // [0:154] is the sub-list for field type_name
+	117, // 42: bossanova.v1.Session.sealed_body:type_name -> bossanova.v1.SealedBody
+	19,  // 43: bossanova.v1.ProofConfidence.level:type_name -> bossanova.v1.ConfidenceLevel
+	116, // 44: bossanova.v1.SessionLabel.created_at:type_name -> google.protobuf.Timestamp
+	116, // 45: bossanova.v1.SessionLabel.updated_at:type_name -> google.protobuf.Timestamp
+	116, // 46: bossanova.v1.SessionSnooze.snoozed_at:type_name -> google.protobuf.Timestamp
+	116, // 47: bossanova.v1.SessionSnooze.expires_at:type_name -> google.protobuf.Timestamp
+	9,   // 48: bossanova.v1.FixAttempt.trigger:type_name -> bossanova.v1.FixAttemptTrigger
+	10,  // 49: bossanova.v1.FixAttempt.result:type_name -> bossanova.v1.FixAttemptResult
+	116, // 50: bossanova.v1.FixAttempt.created_at:type_name -> google.protobuf.Timestamp
+	116, // 51: bossanova.v1.FixAttempt.updated_at:type_name -> google.protobuf.Timestamp
+	7,   // 52: bossanova.v1.PRStatus.state:type_name -> bossanova.v1.PRState
+	4,   // 53: bossanova.v1.CheckResult.status:type_name -> bossanova.v1.CheckStatus
+	5,   // 54: bossanova.v1.CheckResult.conclusion:type_name -> bossanova.v1.CheckConclusion
+	8,   // 55: bossanova.v1.ReviewComment.state:type_name -> bossanova.v1.ReviewState
+	7,   // 56: bossanova.v1.PRSummary.state:type_name -> bossanova.v1.PRState
+	52,  // 57: bossanova.v1.PRSummary.commit_authors:type_name -> bossanova.v1.PRCommitAuthor
+	116, // 58: bossanova.v1.PRSummary.created_at:type_name -> google.protobuf.Timestamp
+	116, // 59: bossanova.v1.PRSummary.updated_at:type_name -> google.protobuf.Timestamp
+	21,  // 60: bossanova.v1.PRSummary.session_display_status:type_name -> bossanova.v1.DisplayStatus
+	14,  // 61: bossanova.v1.PRListQuery.order:type_name -> bossanova.v1.PRListOrder
+	15,  // 62: bossanova.v1.PRListQuery.owner_filter:type_name -> bossanova.v1.PRListOwnerFilter
+	59,  // 63: bossanova.v1.VCSEvent.checks_passed:type_name -> bossanova.v1.ChecksPassedEvent
+	60,  // 64: bossanova.v1.VCSEvent.checks_failed:type_name -> bossanova.v1.ChecksFailedEvent
+	61,  // 65: bossanova.v1.VCSEvent.conflict_detected:type_name -> bossanova.v1.ConflictDetectedEvent
+	62,  // 66: bossanova.v1.VCSEvent.review_submitted:type_name -> bossanova.v1.ReviewSubmittedEvent
+	63,  // 67: bossanova.v1.VCSEvent.pr_merged:type_name -> bossanova.v1.PRMergedEvent
+	64,  // 68: bossanova.v1.VCSEvent.pr_closed:type_name -> bossanova.v1.PRClosedEvent
+	50,  // 69: bossanova.v1.ChecksFailedEvent.failed_checks:type_name -> bossanova.v1.CheckResult
+	51,  // 70: bossanova.v1.ReviewSubmittedEvent.comments:type_name -> bossanova.v1.ReviewComment
+	16,  // 71: bossanova.v1.AttentionStatus.reason:type_name -> bossanova.v1.AttentionReason
+	116, // 72: bossanova.v1.AttentionStatus.since:type_name -> google.protobuf.Timestamp
+	17,  // 73: bossanova.v1.SessionAttention.kind:type_name -> bossanova.v1.AttentionKind
+	18,  // 74: bossanova.v1.SessionAttention.actions:type_name -> bossanova.v1.AttentionAction
+	116, // 75: bossanova.v1.SessionAttention.since:type_name -> google.protobuf.Timestamp
+	19,  // 76: bossanova.v1.SessionAttention.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	67,  // 77: bossanova.v1.SessionAttention.blocker_tallies:type_name -> bossanova.v1.BlockerTally
+	41,  // 78: bossanova.v1.ReviewQueueRow.session:type_name -> bossanova.v1.Session
+	19,  // 79: bossanova.v1.ReviewQueueRow.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	19,  // 80: bossanova.v1.ReviewQueueLevelCount.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	35,  // 81: bossanova.v1.MergeBlock.gate:type_name -> bossanova.v1.MergeBlock.Gate
+	21,  // 82: bossanova.v1.MergeBlock.display_status:type_name -> bossanova.v1.DisplayStatus
+	116, // 83: bossanova.v1.AgentChat.created_at:type_name -> google.protobuf.Timestamp
+	25,  // 84: bossanova.v1.AgentChat.role:type_name -> bossanova.v1.ChatRole
+	116, // 85: bossanova.v1.AgentChat.reclaimed_at:type_name -> google.protobuf.Timestamp
+	116, // 86: bossanova.v1.AgentChat.trashed_at:type_name -> google.protobuf.Timestamp
+	116, // 87: bossanova.v1.CronJob.last_run_at:type_name -> google.protobuf.Timestamp
+	116, // 88: bossanova.v1.CronJob.next_run_at:type_name -> google.protobuf.Timestamp
+	116, // 89: bossanova.v1.CronJob.created_at:type_name -> google.protobuf.Timestamp
+	116, // 90: bossanova.v1.CronJob.updated_at:type_name -> google.protobuf.Timestamp
+	26,  // 91: bossanova.v1.CronJob.last_run_status:type_name -> bossanova.v1.CronJobStatus
+	27,  // 92: bossanova.v1.CronJob.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	116, // 93: bossanova.v1.GitHubCallback.lease_deadline_at:type_name -> google.protobuf.Timestamp
+	116, // 94: bossanova.v1.GitHubCallback.next_attempt_at:type_name -> google.protobuf.Timestamp
+	116, // 95: bossanova.v1.GitHubCallback.triggered_at:type_name -> google.protobuf.Timestamp
+	116, // 96: bossanova.v1.GitHubCallback.delivered_at:type_name -> google.protobuf.Timestamp
+	116, // 97: bossanova.v1.GitHubCallback.expires_at:type_name -> google.protobuf.Timestamp
+	116, // 98: bossanova.v1.GitHubCallback.created_at:type_name -> google.protobuf.Timestamp
+	116, // 99: bossanova.v1.GitHubCallback.updated_at:type_name -> google.protobuf.Timestamp
+	116, // 100: bossanova.v1.AgentAccount.cooldown_until:type_name -> google.protobuf.Timestamp
+	116, // 101: bossanova.v1.AgentAccount.last_used_at:type_name -> google.protobuf.Timestamp
+	116, // 102: bossanova.v1.AgentAccount.last_test_ok_at:type_name -> google.protobuf.Timestamp
+	116, // 103: bossanova.v1.AgentAccount.created_at:type_name -> google.protobuf.Timestamp
+	116, // 104: bossanova.v1.AgentAccount.updated_at:type_name -> google.protobuf.Timestamp
+	78,  // 105: bossanova.v1.AgentAccount.usage:type_name -> bossanova.v1.UsageSnapshot
+	76,  // 106: bossanova.v1.AgentAccount.auth_check:type_name -> bossanova.v1.AuthCheck
+	75,  // 107: bossanova.v1.AgentAccount.identity:type_name -> bossanova.v1.AgentAccountIdentity
+	116, // 108: bossanova.v1.AuthCheck.checked_at:type_name -> google.protobuf.Timestamp
+	116, // 109: bossanova.v1.AuthCheck.next_retry_at:type_name -> google.protobuf.Timestamp
+	116, // 110: bossanova.v1.UsageModelWindow.resets_at:type_name -> google.protobuf.Timestamp
+	116, // 111: bossanova.v1.UsageSnapshot.reset_5h:type_name -> google.protobuf.Timestamp
+	116, // 112: bossanova.v1.UsageSnapshot.reset_7d:type_name -> google.protobuf.Timestamp
+	116, // 113: bossanova.v1.UsageSnapshot.fetched_at:type_name -> google.protobuf.Timestamp
+	77,  // 114: bossanova.v1.UsageSnapshot.model_windows:type_name -> bossanova.v1.UsageModelWindow
+	80,  // 115: bossanova.v1.ChatMessage.step:type_name -> bossanova.v1.ChatStep
+	81,  // 116: bossanova.v1.ChatMessage.event:type_name -> bossanova.v1.ChatEvent
+	82,  // 117: bossanova.v1.ChatMessage.question:type_name -> bossanova.v1.ChatQuestion
+	83,  // 118: bossanova.v1.ChatQuestion.tabs:type_name -> bossanova.v1.ChatQuestionTab
+	87,  // 119: bossanova.v1.Trigger.http:type_name -> bossanova.v1.HTTPTriggerConfig
+	88,  // 120: bossanova.v1.Trigger.github:type_name -> bossanova.v1.GitHubTriggerConfig
+	89,  // 121: bossanova.v1.Trigger.launch:type_name -> bossanova.v1.TriggerLaunchSettings
+	90,  // 122: bossanova.v1.Trigger.placement:type_name -> bossanova.v1.TriggerPlacement
+	29,  // 123: bossanova.v1.Trigger.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
+	91,  // 124: bossanova.v1.Trigger.filters:type_name -> bossanova.v1.TriggerFilter
+	93,  // 125: bossanova.v1.Trigger.last_invocation:type_name -> bossanova.v1.TriggerInvocationSummary
+	116, // 126: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
+	116, // 127: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
+	86,  // 128: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
+	28,  // 129: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
+	30,  // 130: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
+	31,  // 131: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	116, // 132: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
+	116, // 133: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
+	116, // 134: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
+	31,  // 135: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	116, // 136: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
+	95,  // 137: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
+	96,  // 138: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
+	97,  // 139: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
+	30,  // 140: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
+	116, // 141: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
+	116, // 142: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
+	116, // 143: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
+	116, // 144: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
+	98,  // 145: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
+	32,  // 146: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	116, // 147: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
+	33,  // 148: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
+	32,  // 149: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	116, // 150: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
+	116, // 151: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
+	116, // 152: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
+	34,  // 153: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
+	113, // 154: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
+	115, // 155: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
+	156, // [156:156] is the sub-list for method output_type
+	156, // [156:156] is the sub-list for method input_type
+	156, // [156:156] is the sub-list for extension type_name
+	156, // [156:156] is the sub-list for extension extendee
+	0,   // [0:156] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_models_proto_init() }
@@ -12224,6 +12265,7 @@ func file_bossanova_v1_models_proto_init() {
 	if File_bossanova_v1_models_proto != nil {
 		return
 	}
+	file_bossanova_v1_seal_proto_init()
 	file_bossanova_v1_models_proto_msgTypes[0].OneofWrappers = []any{}
 	file_bossanova_v1_models_proto_msgTypes[1].OneofWrappers = []any{}
 	file_bossanova_v1_models_proto_msgTypes[2].OneofWrappers = []any{}

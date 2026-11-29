@@ -35,6 +35,7 @@ go_test(
         "gate_options_test.go",
         "login_gate_test.go",
         "quota_floor_test.go",
+        "resurrect_fake_test.go",
         "scheduler_test.go",
         "tick_test.go",
         "tracker_rank_fake_test.go",

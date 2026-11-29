@@ -21,9 +21,11 @@ import {
   hasTerminalVerdict,
   receiptHeads,
   approvedHeads,
+  conflictHeads,
   mergesWithoutVerdict,
   unjudgedHeads,
   unnecessaryHolds,
+  signOffWaits,
   verifyCronHealth,
   secondModelHealth,
   areaCaps,
@@ -342,16 +344,38 @@ export function collect(options = {}, deps = {}) {
     sections.secondModelHealth = secondModelHealth(prs)
     try {
       const candidates = approvedHeads(prs, window)
-      truncated ||= candidates.length > MAX_HOLD_HEADS
-      const holdHistory = candidates
-        .slice(0, MAX_HOLD_HEADS)
-        .map((head) => ({ ...head, statuses: history(head.head) }))
+      const holdHistory = []
+      let holdsTruncated = false
+      for (const head of candidates) {
+        if (!histories.has(head.head) && historyReads >= MAX_HOLD_HEADS) {
+          holdsTruncated = true
+          continue
+        }
+        holdHistory.push({ ...head, statuses: history(head.head) })
+      }
+      truncated ||= holdsTruncated
       sections.unnecessaryHolds = unnecessaryHolds(holdHistory, prs, {
         holdMinutes: options.holdMinutes ?? HOLD_MINUTES,
         window,
       })
+      const conflictHistory = []
+      let signOffTruncated = holdsTruncated
+      for (const head of conflictHeads(prs, window)) {
+        if (!histories.has(head.head) && historyReads >= MAX_HOLD_HEADS) {
+          signOffTruncated = true
+          continue
+        }
+        conflictHistory.push({ ...head, statuses: history(head.head) })
+      }
+      truncated ||= signOffTruncated
+      sections.signOffWaits = signOffWaits(prs, holdHistory, {
+        window,
+        truncated: signOffTruncated,
+        conflictHistory,
+      })
     } catch (error) {
-      sections.unnecessaryHolds = failed(error)
+      sections.unnecessaryHolds ??= failed(error)
+      sections.signOffWaits = failed(error)
     }
   } catch (error) {
     if (!repo) repoError = error
@@ -360,6 +384,7 @@ export function collect(options = {}, deps = {}) {
       'mergesWithoutVerdict',
       'unjudgedHeads',
       'unnecessaryHolds',
+      'signOffWaits',
       'secondModelHealth',
     ])
       sections[name] = failed(error)

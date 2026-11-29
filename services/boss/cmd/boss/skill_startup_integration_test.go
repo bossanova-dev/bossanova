@@ -238,6 +238,33 @@ func TestInitBypassesStartupSkillPrompt(t *testing.T) {
 	}
 }
 
+func TestRepoAddBypassesStartupSkillPrompt_MultiSurfaceJourneys_AC268001(t *testing.T) {
+	g := newSkillsGroup()
+
+	setupStartupGroup(t, g)
+	setStartupAgents(g, map[string]bool{"claude": true})
+	prompted := false
+	g.StartupReadAnswer = func() string {
+		prompted = true
+		return "n"
+	}
+	g.StartupIsTerminal = func() bool { return true }
+
+	root := rootCmdWithSkills(g)
+	addC, _, err := root.Find([]string{"repo", "add"})
+	if err != nil || addC.CommandPath() != "boss repo add" {
+		t.Fatalf("find boss repo add: %v", err)
+	}
+	var preErr error
+	stderr := captureStderr(t, func() { preErr = root.PersistentPreRunE(addC, nil) })
+	if preErr != nil {
+		t.Fatalf("pre-run: %v", preErr)
+	}
+	if prompted || strings.Contains(stderr, "[Y/n]") {
+		t.Fatalf("boss repo add reached the startup skills prompt (stderr %q)", stderr)
+	}
+}
+
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	read, write, err := os.Pipe()

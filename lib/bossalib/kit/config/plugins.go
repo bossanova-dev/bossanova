@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -128,6 +129,9 @@ func DiscoverPluginsVerified() ([]PluginConfig, []PluginRejection) {
 	if plugins, rej := discoverPluginsFrom("", policy); len(plugins) > 0 || len(rej) > 0 {
 		return plugins, rej
 	}
+	if plugins, rej := discoverPluginsFromStagedPrefix(policy); len(plugins) > 0 || len(rej) > 0 {
+		return plugins, rej
+	}
 	if policy.allowCWDWalk {
 		if plugins, rej := discoverDevPluginsFromCWD(policy); len(plugins) > 0 || len(rej) > 0 {
 			return plugins, rej
@@ -140,9 +144,55 @@ func DiscoverPluginsVerified() ([]PluginConfig, []PluginRejection) {
 	return scanForPlugins(dir, policy)
 }
 
-// osExecutable indirects os.Executable so the binDir=="" fallback (which
-// locates plugins relative to the running binary) is unit-testable.
-var osExecutable = os.Executable
+var (
+	osExecutable  = os.Executable
+	lookPathBossd = func() (string, error) { return exec.LookPath("bossd") }
+)
+
+func isStagedBossdExecutable(exe string) bool {
+	clean := filepath.Clean(exe)
+	if clean == "/usr/local/libexec/bossanova/bossd" {
+		return true
+	}
+	if appDataDir, err := DefaultAppDataDir(); err == nil {
+		staged := filepath.Clean(filepath.Join(appDataDir, "bin", "bossd"))
+		if clean == staged {
+			return true
+		}
+		if resolvedStaged, err := filepath.EvalSymlinks(staged); err == nil && clean == filepath.Clean(resolvedStaged) {
+			return true
+		}
+	}
+	return false
+}
+
+func discoverPluginsFromStagedPrefix(policy discoveryPolicy) ([]PluginConfig, []PluginRejection) {
+	exe, err := osExecutable()
+	if err != nil {
+		return nil, nil
+	}
+	resolvedExe, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		resolvedExe = exe
+	}
+	if !isStagedBossdExecutable(resolvedExe) {
+		return nil, nil
+	}
+	found, err := lookPathBossd()
+	if err != nil || !filepath.IsAbs(found) {
+		return nil, nil
+	}
+	resolvedBossd, err := filepath.EvalSymlinks(found)
+	if err != nil {
+		return nil, nil
+	}
+	libexecDir := filepath.Clean(filepath.Join(filepath.Dir(resolvedBossd), "..", "libexec", "plugins"))
+	plugins, rej := scanForPlugins(libexecDir, policy)
+	for i := range plugins {
+		plugins[i].Path = stableHomebrewPluginPath(plugins[i].Path)
+	}
+	return plugins, rej
+}
 
 func discoverPluginsFrom(binDir string, policy discoveryPolicy) ([]PluginConfig, []PluginRejection) {
 	if binDir == "" {

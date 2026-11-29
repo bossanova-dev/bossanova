@@ -14,8 +14,11 @@ import (
 func (g *group) chatDeleteCmd() *cobra.Command {
 	del := &cobra.Command{
 		Use:   "delete <chat-id>",
-		Short: "Delete a chat: stop its agent pane and remove it from its session",
-		Args:  cobra.ExactArgs(1),
+		Short: "Delete a chat: stop its agent pane and move it to its session's trash",
+		Long: "Delete a chat: stop its agent pane and move it to its session's trash.\n\n" +
+			"List a session's trash with `boss chat trash ls <session-id>` and bring a chat back with " +
+			"`boss chat trash restore <session-id> <chat-id>`. Trashed chats are removed for good when their session is.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			asJSON, _ := cmd.Flags().GetBool(cliutil.JSONFlagName)
 			c, err := g.newClient(cmd)
@@ -63,6 +66,10 @@ func chatDelete(ctx context.Context, c chatDeleteClient, cmd *cobra.Command, tar
 	if asJSON {
 		return cliutil.EmitJSON(cmd, chatDeleteJSON{AgentSessionID: resolved.AgentSessionID, Deleted: true})
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Chat %s deleted.\n", resolved.AgentSessionID)
+	// This reports a delete that already happened, so it assumes the daemon
+	// keeps a chat trash; a daemon built before it is unsupported, as no one
+	// runs one yet.
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Chat %s moved to the trash. Restore it with `boss chat trash restore <session-id> %s`.\n",
+		resolved.AgentSessionID, resolved.AgentSessionID)
 	return nil
 }

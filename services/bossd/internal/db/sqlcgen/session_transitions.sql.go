@@ -413,26 +413,27 @@ func (q *Queries) UpdateSessionReparkOrphanResume(ctx context.Context, arg Updat
 const updateSessionResurrectToState = `-- name: UpdateSessionResurrectToState :execresult
 UPDATE sessions
 SET archived_at = NULL,
+    resurrected_at = ?1,
     run_blocked_reason = NULL,
-    state = CAST(?1 AS INTEGER),
-    state_entered_at = CASE WHEN state != CAST(?1 AS INTEGER) THEN ?2 ELSE state_entered_at END,
-    rotation_resume_at = CASE WHEN CAST(?1 AS INTEGER) = CAST(?3 AS INTEGER) THEN rotation_resume_at ELSE NULL END,
-    updated_at = ?2
+    state = CAST(?2 AS INTEGER),
+    state_entered_at = CASE WHEN state != CAST(?2 AS INTEGER) THEN ?1 ELSE state_entered_at END,
+    rotation_resume_at = CASE WHEN CAST(?2 AS INTEGER) = CAST(?3 AS INTEGER) THEN rotation_resume_at ELSE NULL END,
+    updated_at = ?1
 WHERE id = ?4
   AND archived_at IS NOT NULL
 `
 
 type UpdateSessionResurrectToStateParams struct {
+	Now          *string
 	NewState     int64
-	Now          string
 	BlockedState int64
 	ID           string
 }
 
 func (q *Queries) UpdateSessionResurrectToState(ctx context.Context, arg UpdateSessionResurrectToStateParams) (sql.Result, error) {
 	return q.db.ExecContext(ctx, updateSessionResurrectToState,
-		arg.NewState,
 		arg.Now,
+		arg.NewState,
 		arg.BlockedState,
 		arg.ID,
 	)
@@ -441,6 +442,7 @@ func (q *Queries) UpdateSessionResurrectToState(ctx context.Context, arg UpdateS
 const updateSessionRollbackFailedResurrect = `-- name: UpdateSessionRollbackFailedResurrect :execresult
 UPDATE sessions
 SET archived_at = ?1,
+    resurrected_at = NULL,
     state = CAST(?2 AS INTEGER),
     state_entered_at = CASE WHEN state != CAST(?2 AS INTEGER) THEN ?3 ELSE state_entered_at END,
     updated_at = ?3

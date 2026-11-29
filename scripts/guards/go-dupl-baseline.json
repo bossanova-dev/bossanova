@@ -34,7 +34,7 @@
     },
     "services/bosso": {
       "api/orchestrator/agentaccounts/proxy.go|api/orchestrator/repos/proxy.go": 1,
-      "api/orchestrator/chats/proxy.go|api/orchestrator/chats/proxy.go": 1,
+      "api/orchestrator/chats/proxy.go|api/orchestrator/chats/proxy.go": 3,
       "api/orchestrator/cron/proxy_cross_org_cron.go|api/orchestrator/repos/proxy_cross_org_repos.go": 1,
       "api/orchestrator/sessions/proxy.go|api/orchestrator/sessions/proxy.go": 11,
       "internal/live/ownership.go|internal/live/ownership.go": 1,

@@ -69,6 +69,7 @@ func (s *Server) RegisterRepo(ctx context.Context, req *connect.Request[pb.Regis
 	}
 	s.installFactorySkills(ctx, "repo-register")
 	s.seedStageCrons(context.WithoutCancel(ctx), repo)
+	s.enqueueTrackerLabelSeed(repo)
 
 	return connect.NewResponse(&pb.RegisterRepoResponse{Repo: repoToProto(repo)}), nil
 }
@@ -153,6 +154,7 @@ func (s *Server) CloneAndRegisterRepo(ctx context.Context, req *connect.Request[
 	}
 	s.installFactorySkills(ctx, "repo-register")
 	s.seedStageCrons(context.WithoutCancel(ctx), repo)
+	s.enqueueTrackerLabelSeed(repo)
 
 	return connect.NewResponse(&pb.CloneAndRegisterRepoResponse{Repo: repoToProto(repo)}), nil
 }

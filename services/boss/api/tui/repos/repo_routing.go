@@ -13,6 +13,7 @@ func (m *RepoAddModel) SetHeight(h int)               { m.height = h }
 func (m *RepoAddModel) SetReturnHomeOnCancel(v bool)  { m.returnHomeOnCancel = v }
 func (m RepoAddModel) ReturnHomeOnCancel() bool       { return m.returnHomeOnCancel }
 func (m RepoAddModel) CreatedRepo() *pb.Repo          { return m.createdRepo }
+func (m RepoAddModel) ProjectConfigBusy() bool        { return m.projectConfigBusy != "" }
 func (m RepoAddModel) TextEntryActive() bool          { return m.textEntryActive() }
 func (m RepoAddModel) Form() *huh.Form                { return m.form }
 func (m *RepoListModel) SetSize(w, h int)             { m.width, m.height = w, h }

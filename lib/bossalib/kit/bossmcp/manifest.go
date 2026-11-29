@@ -44,6 +44,9 @@ var readOnlyToolNames = []string{
 	"diff_project_config",
 	"list_session_labels",
 	"list_setup_checks",
+	"get_repo_factory",
+	"get_proof_hosting",
+	"open_proof_page",
 }
 
 // writeToolNames is the canonical union of mutating + destructive tool names,
@@ -61,7 +64,9 @@ var writeToolNames = []string{
 	"create_note", "update_note",
 	"create_organization_note", "update_organization_note",
 	"apply_project_config",
+	"decline_setup_check", "mark_setup_checks_reviewed",
 	"save_session_label", "set_session_labels",
+	"set_proof_hosting",
 	// destructive
 	"remove_repo", "close_session", "merge_session", "remove_session",
 	"archive_session", "resurrect_session", "delete_chat", "empty_trash",

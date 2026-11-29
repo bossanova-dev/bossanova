@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/recurser/boss/internal/adapter/linearadmin"
 )
 
 // --- Pure Linear role mapping ---------------------------------------------
@@ -17,7 +19,7 @@ import (
 // linearStateRoles and linearLabelRoles fix the order roles are reported in.
 var (
 	linearStateRoles = []string{"unplanned", "planned", "inProgress", "inReview", "done"}
-	linearLabelRoles = []string{"agentBuild", "needsHuman", "agentPlan", "agentQuestion", "epic"}
+	linearLabelRoles = linearadmin.PipelineLabelRoles
 )
 
 // linearStateRoleTypes is the Linear state type each state role expects. A

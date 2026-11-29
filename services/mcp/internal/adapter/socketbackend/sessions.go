@@ -64,6 +64,16 @@ func (b *Backend) MintProofViewLink(ctx context.Context, req *pb.MintProofViewLi
 	return &pb.MintProofViewLinkResponse{ViewUrl: resp.Msg.GetViewUrl(), ExpiresAt: resp.Msg.GetExpiresAt()}, nil
 }
 
+// GetProofPageLink reads the keyed page URL bossd kept for a PR's newest
+// hosted proof page. bossd answers NotFound when it published none.
+func (b *Backend) GetProofPageLink(ctx context.Context, req *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error) {
+	resp, err := b.rpc.GetProofPageLink(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (b *Backend) ListSessions(ctx context.Context, req *pb.ListSessionsRequest) ([]*pb.Session, error) {
 	resp, err := b.rpc.ListSessions(ctx, connect.NewRequest(req))
 	if err != nil {

@@ -390,7 +390,11 @@ func (s *cleanupSessionStore) MarkArchived(_ context.Context, id string) error {
 		return s.Delete(context.Background(), id)
 	}
 	sess.ArchivedAt = cleanupPtr(time.Now())
+	sess.ResurrectedAt = nil
 	return nil
+}
+func (s *cleanupSessionStore) MarkResurrected(context.Context, string) (bool, error) {
+	panic("not used")
 }
 func (s *cleanupSessionStore) SetResurrectedState(context.Context, string, int) (bool, error) {
 	panic("not used")

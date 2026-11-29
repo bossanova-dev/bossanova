@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -903,6 +905,88 @@ func TestExportProjectConfigTool(t *testing.T) {
 		}
 		if w := d.writes(); len(w) != 0 {
 			t.Fatalf("export wrote %q", w)
+		}
+	})
+
+	t.Run("local: preserves existing setup.declined block (BossInit_AC272404)", func(t *testing.T) {
+		checkout := t.TempDir()
+		existing := `{
+  "version": 1,
+  "project": "custom-widget",
+  "repo": {
+    "originUrl": "https://github.com/acme/widget"
+  },
+  "setup": {
+    "declined": [
+      { "id": "repo-registered", "reason": "kept through re-export" },
+      { "id": "dependabot", "reason": "We use Renovate." }
+    ]
+  }
+}
+`
+		if err := os.WriteFile(filepath.Join(checkout, projectconfig.FileName), []byte(existing), 0o644); err != nil {
+			t.Fatalf("write existing project config: %v", err)
+		}
+		d := newProjectLocal()
+		checkoutRepo := proto.CloneOf(repo)
+		checkoutRepo.LocalPath = checkout
+		d.repos = []*pb.Repo{checkoutRepo}
+		out := callProjectOK(t, d, "export_project_config", map[string]any{"working_dir": checkout})
+		cfg, _, err := projectconfig.Decode([]byte(out.Content))
+		if err != nil {
+			t.Fatalf("decode exported content: %v\n%s", err, out.Content)
+		}
+		if cfg.Project != "custom-widget" {
+			t.Fatalf("project = %q, want custom-widget", cfg.Project)
+		}
+		if cfg.Setup == nil || len(cfg.Setup.Declined) != 2 {
+			t.Fatalf("setup = %+v, want 2 declined entries", cfg.Setup)
+		}
+		if cfg.Setup.Declined[0].ID != "dependabot" || cfg.Setup.Declined[0].Reason != "We use Renovate." ||
+			cfg.Setup.Declined[1].ID != "repo-registered" || cfg.Setup.Declined[1].Reason != "kept through re-export" {
+			t.Fatalf("declined = %+v, want sorted carried-over entries", cfg.Setup.Declined)
+		}
+	})
+
+	t.Run("local: refuses symlinked or non-regular .boss-project.json without leaking target", func(t *testing.T) {
+		outside := t.TempDir()
+		secretTarget := filepath.Join(outside, projectconfig.FileName)
+		secretBody := `{"version":1,"project":"secret-other","repo":{"originUrl":"https://github.com/acme/other"},"setup":{"declined":[{"id":"dependabot","reason":"secret-reason"}]}}`
+		if err := os.WriteFile(secretTarget, []byte(secretBody), 0o644); err != nil {
+			t.Fatalf("write target: %v", err)
+		}
+
+		symlinkCheckout := t.TempDir()
+		if err := os.Symlink(secretTarget, filepath.Join(symlinkCheckout, projectconfig.FileName)); err != nil {
+			t.Fatalf("symlink: %v", err)
+		}
+		d := newProjectLocal()
+		symlinkRepo := proto.CloneOf(repo)
+		symlinkRepo.LocalPath = symlinkCheckout
+		d.repos = []*pb.Repo{symlinkRepo}
+		out := callProjectOK(t, d, "export_project_config", map[string]any{"working_dir": symlinkCheckout})
+		cfg, _, err := projectconfig.Decode([]byte(out.Content))
+		if err != nil {
+			t.Fatalf("decode exported content: %v\n%s", err, out.Content)
+		}
+		if cfg.Project != "widget" || cfg.Setup != nil || strings.Contains(out.Content, "secret-other") || strings.Contains(out.Content, "secret-reason") {
+			t.Fatalf("symlink target leaked into export:\n%s", out.Content)
+		}
+		if !slices.ContainsFunc(out.Warnings, func(w string) bool { return strings.Contains(w, "refusing to read symlink") }) {
+			t.Fatalf("warnings = %q, want symlink refusal", out.Warnings)
+		}
+
+		dirCheckout := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dirCheckout, projectconfig.FileName), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		d2 := newProjectLocal()
+		dirRepo := proto.CloneOf(repo)
+		dirRepo.LocalPath = dirCheckout
+		d2.repos = []*pb.Repo{dirRepo}
+		out2 := callProjectOK(t, d2, "export_project_config", map[string]any{"working_dir": dirCheckout})
+		if !slices.ContainsFunc(out2.Warnings, func(w string) bool { return strings.Contains(w, "refusing to read non-regular") }) {
+			t.Fatalf("warnings = %q, want non-regular refusal", out2.Warnings)
 		}
 	})
 

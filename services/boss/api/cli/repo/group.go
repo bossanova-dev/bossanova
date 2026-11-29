@@ -21,6 +21,7 @@ type Client interface {
 	projectconfig.LocalWriter
 	RemoveRepo(context.Context, string) error
 	RefreshRepoOrigin(context.Context, string) (*pb.RefreshRepoOriginResponse, error)
+	GetRepoFactory(context.Context, string) (*pb.GetRepoFactoryResponse, error)
 }
 
 // DaemonProfile identifies the local daemon's persisted state and socket.

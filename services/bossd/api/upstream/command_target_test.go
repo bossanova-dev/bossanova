@@ -149,6 +149,36 @@ func TestRepoTargetChatOnlyTranscript(t *testing.T) {
 	}
 }
 
+// A trashed chat is invisible to the chat target lookup, so restore_chat must
+// authorize on its session: the granted session restores, a protected or
+// unknown one is refused before the handler runs.
+func TestRepoTargetRestoreTrashedChat(t *testing.T) {
+	for _, sessionID := range []string{"sa", "sb", "missing"} {
+		t.Run("session="+sessionID, func(t *testing.T) {
+			client, handler, _ := targetClient()
+			handler.restoreChatResult = &pb.RestoreChatResponse{Chat: &pb.AgentChat{AgentSessionId: "trashed"}}
+			out := make(chan *pb.DaemonEvent, 1)
+			event := client.dispatchCommand(context.Background(), &pb.OrchestratorCommand{
+				Cmd: &pb.OrchestratorCommand_RestoreChat{RestoreChat: &pb.RestoreChatCommand{SessionId: sessionID, AgentSessionId: "trashed"}},
+			}, out)
+			if event == nil {
+				event = recvEvent(t, out)
+			}
+			result := event.GetResult()
+			allowed := sessionID == "sa"
+			if result.GetOk() != allowed {
+				t.Fatalf("allowed=%v: %v", allowed, result)
+			}
+			if allowed && handler.restoreChatAgentSession != "trashed" {
+				t.Fatalf("restore handler was not reached: %v", result)
+			}
+			if !allowed && result.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+				t.Fatalf("protected session escaped authorization: %v", result)
+			}
+		})
+	}
+}
+
 func TestRepoTargetStoredObjects_ScheduledJobs_AC237801(t *testing.T) {
 	for _, repo := range []string{"a", "b", "missing"} {
 		for _, kind := range []string{"run_cron_job_now", "update_cron_job", "update_note", "delete_note"} {

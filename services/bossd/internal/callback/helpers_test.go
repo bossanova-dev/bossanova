@@ -178,6 +178,22 @@ func (f *fakeProvider) ListWorkflowRuns(_ context.Context, _, headSHA string) ([
 	return f.runs, f.runsErr
 }
 
+type callbackDispatchedProvider struct {
+	*fakeProvider
+	dispatched      []vcs.CheckResult
+	dispatchedErr   error
+	dispatchedCalls int
+	dispatchedSHA   string
+}
+
+func (f *callbackDispatchedProvider) ListDispatchedChecks(_ context.Context, _, headSHA string) ([]vcs.CheckResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dispatchedCalls++
+	f.dispatchedSHA = headSHA
+	return f.dispatched, f.dispatchedErr
+}
+
 // scriptedProvider is a mutex-guarded vcs provider whose status/checks can be
 // mutated between rounds, unlike fakeProvider's fixed snapshot — used by flow
 // tests that need to flip PR state (e.g. Draft) across successive evaluations.

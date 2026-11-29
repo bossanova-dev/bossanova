@@ -654,6 +654,55 @@ func TestDispatcherPRMerged_ArchivesWhenEnabled(t *testing.T) {
 	}
 }
 
+func TestDispatcherPRMerged_SkipsArchiveForResurrectedSession(t *testing.T) {
+	ctx := context.Background()
+	sessions := newMockSessionStore()
+	repos := newMockRepoStore()
+	vp := newMockVCSProvider()
+
+	repos.repos["repo-1"] = &models.Repo{ID: "repo-1", ShouldArchiveSessionsAfterMerge: true}
+	resurrectedAt := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	sessions.sessions["sess-1"] = &models.Session{
+		ID:            "sess-1",
+		RepoID:        "repo-1",
+		State:         machine.ImplementingPlan,
+		ResurrectedAt: &resurrectedAt,
+	}
+
+	arch := newFakeArchiver()
+	var launched []string
+	var dones []<-chan struct{}
+	track := func(sessionID string, done <-chan struct{}) {
+		launched = append(launched, sessionID)
+		dones = append(dones, done)
+	}
+
+	d := NewDispatcher(sessions, repos, vp, zerolog.Nop())
+	d.SetArchiver(arch, track)
+
+	ch := make(chan Event, 1)
+	ch <- Event{SessionID: "sess-1", Event: vcs.PRMerged{PRID: 42}}
+	close(ch)
+
+	d.Run(ctx, ch)
+	for _, done := range dones {
+		<-done
+	}
+
+	if got := sessions.sessions["sess-1"].State; got != machine.Merged {
+		t.Errorf("state = %v, want Merged", got)
+	}
+	if len(launched) != 0 {
+		t.Fatalf("launched archive handles = %v, want none", launched)
+	}
+	if len(arch.calls) != 0 {
+		t.Fatalf("archiver calls = %d, want 0", len(arch.calls))
+	}
+	if got := repos.getCalls.Load(); got != 0 {
+		t.Errorf("repo lookups = %d, want 0 (skip must return before repos.Get)", got)
+	}
+}
+
 // TestDispatcherPRMerged_ArchivesWhenAlreadyReconciledToMerged pins the
 // interaction BOS-534 exposes. MergeSession's post-merge display refresh
 // reconciles the session to Merged synchronously, before its RPC returns — so

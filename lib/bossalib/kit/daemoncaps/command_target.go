@@ -66,6 +66,8 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"remove_account":                   {Fields: []CommandTargetField{{Field: "id", Kind: "account"}}, Machine: true},
 	"test_account":                     {Fields: []CommandTargetField{{Field: "id", Kind: "account"}}, Machine: true},
 	"list_chats":                       {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
+	"list_trashed_chats":               {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
+	"restore_chat":                     {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"get_session_statuses":             {Fields: []CommandTargetField{{Field: "session_ids", Kind: "session", Optional: true}}},
 	"list_check_snapshots":             {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"list_plugins":                     {},

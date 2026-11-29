@@ -40,12 +40,15 @@ const (
 	ViewGeneralSettings
 	// ViewReviewQueue is appended at the END to preserve existing view values.
 	ViewReviewQueue
+	// ViewChatTrash lists one session's deleted chats, reached with [u] from
+	// the chat picker. Appended at the END to preserve existing view values.
+	ViewChatTrash
 )
 
 // switchViewMsg requests the app to switch to a different view.
 type SwitchViewMsg struct {
 	View           View
-	SessionID      string           // used for ViewAttach and ViewChatPicker
+	SessionID      string           // used for ViewAttach, ViewChatPicker and ViewChatTrash
 	ResumeID       string           // Claude Code session UUID to resume (ViewAttach only)
 	ChatID         string           // agent session ID of the chat to select once the list loads (ViewChatPicker only)
 	AgentName      string           // optional per-chat agent override (ViewAttach only); empty = inherit session

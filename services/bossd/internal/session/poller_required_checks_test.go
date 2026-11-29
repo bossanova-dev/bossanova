@@ -63,3 +63,55 @@ func TestPollerChecksPassedHonoursRequiredChecks(t *testing.T) {
 		})
 	}
 }
+
+type pollerDispatchedProvider struct {
+	*mockVCSProvider
+	dispatched      []vcs.CheckResult
+	dispatchedErr   error
+	dispatchedCalls int
+}
+
+func (p *pollerDispatchedProvider) ListDispatchedChecks(_ context.Context, _, _ string) ([]vcs.CheckResult, error) {
+	p.dispatchedCalls++
+	return p.dispatched, p.dispatchedErr
+}
+
+func TestPollerChecksPassed_DispatchedDraftChecks_Sessions_AC279201(t *testing.T) {
+	success := vcs.CheckConclusionSuccess
+	skipped := vcs.CheckConclusionSkipped
+	policy := pollerPolicyByPath{"/repos/widgets": {Names: []string{"go-test"}}}
+
+	vp := newMockVCSProvider()
+	vp.nextPRStatus = &vcs.PRStatus{State: vcs.PRStateOpen, Draft: true, HeadSHA: "sha-draft", BaseBranch: "main"}
+	vp.nextCheckResults = []vcs.CheckResult{
+		{Name: "lint", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: &success},
+		{Name: "go-test", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: &skipped},
+	}
+	prov := &pollerDispatchedProvider{
+		mockVCSProvider: vp,
+		dispatched: []vcs.CheckResult{
+			{Name: "go-test", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: &success},
+		},
+	}
+
+	prNum := 42
+	sess := &models.Session{ID: "sess-1", RepoID: "repo-1", State: machine.AwaitingChecks, PRNumber: &prNum}
+	poller := NewPoller(newMockSessionStore(), newMockRepoStore(), prov, time.Minute, DefaultPollTimeout, zerolog.Nop())
+	poller.SetRequiredChecks(policy)
+	ch := make(chan Event, 4)
+	poller.checkSession(context.Background(), ch, &models.Repo{ID: "repo-1", LocalPath: "/repos/widgets", OriginURL: "owner/widgets"}, sess)
+	close(ch)
+
+	var got bool
+	for ev := range ch {
+		if _, ok := ev.Event.(vcs.ChecksPassed); ok {
+			got = true
+		}
+	}
+	if !got {
+		t.Fatal("ChecksPassed not emitted for draft head with green dispatched required check")
+	}
+	if prov.dispatchedCalls != 1 {
+		t.Fatalf("dispatchedCalls = %d, want 1", prov.dispatchedCalls)
+	}
+}

@@ -1,0 +1,5 @@
+Constructed from the BOS-2816 row shape on top of the existing captured
+idle Claude Code pane (claude_turn_done_background_shell_plain.txt) on 2026-11-28.
+No live pane capture was available on the build host. This fixture preserves the
+waiting-on-subagent row above an idle prompt, the permissions statusline and the
+trailing git statusline row.

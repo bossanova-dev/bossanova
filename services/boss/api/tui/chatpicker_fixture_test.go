@@ -24,8 +24,12 @@ type routerClientFixture struct {
 	// asked for, so a test can assert the explicit-delete key path states its
 	// own reason instead of defaulting to UNSPECIFIED (BOS-1299).
 	deleteChatFixtured bool
-	deleteChatCalls    int
-	lastDeleteReason   pb.DeleteChatRequest_DeletionReason
+	// trashedChats is the session's chat trash; restoreCalls records each
+	// RestoreChat as session/chat.
+	trashedChats     []*pb.AgentChat
+	restoreCalls     []string
+	deleteChatCalls  int
+	lastDeleteReason pb.DeleteChatRequest_DeletionReason
 
 	// archiveResp opts this stub into answering ArchiveSession (BOS-1380);
 	// lastArchiveReq records the request the picker sent.
@@ -158,6 +162,21 @@ func (s *routerClientFixture) DeleteChat(_ context.Context, _ string, reason pb.
 	s.deleteChatCalls++
 	s.lastDeleteReason = reason
 	return nil
+}
+
+// ListTrashedChats answers the session's trash: trashedChats, or nothing.
+func (s *routerClientFixture) ListTrashedChats(context.Context, string) ([]*pb.AgentChat, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.trashedChats, nil
+}
+
+// RestoreChat records the restore and answers the chat.
+func (s *routerClientFixture) RestoreChat(_ context.Context, sessionID, agentSessionID string) (*pb.AgentChat, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.restoreCalls = append(s.restoreCalls, sessionID+"/"+agentSessionID)
+	return &pb.AgentChat{SessionId: sessionID, AgentSessionId: agentSessionID}, nil
 }
 
 func (s *routerClientFixture) GetChatTranscript(context.Context, *pb.GetChatTranscriptRequest) (*pb.GetChatTranscriptResponse, error) {

@@ -6,6 +6,7 @@ option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
 
 import "bossanova/v1/models.proto";
 import "bossanova/v1/plugin.proto";
+import "bossanova/v1/seal.proto";
 import "google/protobuf/timestamp.proto";
 
 // DaemonService exposes the daemon's RPCs over a Unix socket for the boss CLI.
@@ -33,12 +34,28 @@ service DaemonService {
   // upload. Local socket API; additive, so no dated API bump
   // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc GetHostedProofLimits(GetHostedProofLimitsRequest) returns (GetHostedProofLimitsResponse);
+  // GetProofPageLink reads the page URL, key fragment included, of the newest
+  // hosted proof page this daemon published for a repository's pull request.
+  // The key never reaches the orchestrator, so only the publishing daemon can
+  // answer; NotFound when it published none. Local socket API; additive, so no
+  // dated API bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc GetProofPageLink(GetProofPageLinkRequest) returns (GetProofPageLinkResponse);
   // GetFactoryHealth reads host-local factory problems for one repository.
   rpc GetFactoryHealth(GetFactoryHealthRequest) returns (GetFactoryHealthResponse);
+  // GetRepoFactory reads one repository's factory stages and defaults. Local only.
+  rpc GetRepoFactory(GetRepoFactoryRequest) returns (GetRepoFactoryResponse);
 
   // ListSetupChecks evaluates every registered setup check for this machine and,
   // when given, one repository. Read-only: it never writes state.
   rpc ListSetupChecks(ListSetupChecksRequest) returns (ListSetupChecksResponse);
+  // SetSetupCheckDecision declines a setup check, or clears a decline. The
+  // daemon stores a MACHINE-area decision in settings and every other area's
+  // decision in the repository's .boss-project.json.
+  rpc SetSetupCheckDecision(SetSetupCheckDecisionRequest) returns (SetSetupCheckDecisionResponse);
+  // MarkSetupChecksReviewed records that the user has seen every registered
+  // setup check: the machine record always, and the repository's record when
+  // one resolves. The only write behind "new since you last reviewed".
+  rpc MarkSetupChecksReviewed(MarkSetupChecksReviewedRequest) returns (MarkSetupChecksReviewedResponse);
 
   // Repo management
   rpc ValidateRepoPath(ValidateRepoPathRequest) returns (ValidateRepoPathResponse);
@@ -187,7 +204,15 @@ service DaemonService {
   rpc RecordChat(RecordChatRequest) returns (RecordChatResponse);
   rpc ListChats(ListChatsRequest) returns (ListChatsResponse);
   rpc UpdateChatTitle(UpdateChatTitleRequest) returns (UpdateChatTitleResponse);
+  // DeleteChat moves the chat to its session's trash, unless the reason is a
+  // cleanup reap, which deletes it permanently. See DeleteChatRequest.reason.
   rpc DeleteChat(DeleteChatRequest) returns (DeleteChatResponse);
+  // ListTrashedChats returns the session's trashed chats, most recently
+  // trashed first.
+  rpc ListTrashedChats(ListTrashedChatsRequest) returns (ListTrashedChatsResponse);
+  // RestoreChat takes a chat out of its session's trash. The chat comes back
+  // parked; the next open wakes it from its transcript.
+  rpc RestoreChat(RestoreChatRequest) returns (RestoreChatResponse);
   // WakeChat brings a previously-started chat back to life when its tmux
   // session has died (host reboot, manual kill, OOM). Idempotent under
   // concurrent calls via per-chat singleflight. Decides --resume vs
@@ -1415,8 +1440,8 @@ message DeleteChatRequest {
   // unrecognised value must be inert (it falls into the legacy delete path)
   // rather than permissive, which a closed enum gives and a free string does not.
   enum DeletionReason {
-    // Unset: the caller predates this field, or states no reason. Deletes
-    // exactly as the daemon did before the field existed — no gate applies.
+    // Unset: the caller predates this field, or states no reason. Moves the
+    // chat to the trash, like USER_REQUESTED — no gate applies.
     DELETION_REASON_UNSPECIFIED = 0;
     // A human asked for this chat to be deleted (chat picker, web UI). Never
     // gated.
@@ -1437,13 +1462,34 @@ message DeleteChatRequest {
     // resolves to claude by the same legacy default the rest of bossd uses.
     DELETION_REASON_CLEANUP_LOCAL_CLAUDE_TRANSCRIPT_ABSENT = 3;
   }
-  // reason is UNSPECIFIED for any caller that predates the field, which deletes
-  // exactly as before. Only CLEANUP_LOCAL_CLAUDE_TRANSCRIPT_ABSENT can be
-  // refused; every other value (including unset) deletes.
+  // reason decides what the delete does. CLEANUP_LOCAL_CLAUDE_TRANSCRIPT_ABSENT
+  // deletes the chat permanently, and is the only value that can be refused.
+  // Every other value, including unset, moves the chat to its session's
+  // trash, from which RestoreChat brings it back. A trashed chat is removed
+  // permanently only when its session is.
   DeletionReason reason = 3;
 }
 
 message DeleteChatResponse {}
+
+message ListTrashedChatsRequest {
+  string session_id = 1;
+}
+
+message ListTrashedChatsResponse {
+  repeated AgentChat chats = 1;
+}
+
+message RestoreChatRequest {
+  // The session whose trash holds the chat. Required: a chat is only ever
+  // restored into the session it was trashed from.
+  string session_id = 1;
+  string agent_session_id = 2;
+}
+
+message RestoreChatResponse {
+  AgentChat chat = 1;
+}
 
 message WakeChatRequest {
   // agent_session_id of the chat to wake. Chat must already exist
@@ -2029,17 +2075,17 @@ message DeleteGitHubCallbackResponse {
 // "+" or "," separators either, since the canonical selector string must
 // re-parse to the same selector.
 message BroadcastSelectorClause {
-  repeated string chat_ids    = 1;   // AgentChat.agent_session_id
-  repeated string session_ids = 2;   // Session.id
-  repeated string repo_ids    = 3;   // Session.repo_id
-  repeated string agent_names = 4;   // AgentChat.agent_name
+  repeated string chat_ids    = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // AgentChat.agent_session_id
+  repeated string session_ids = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // Session.id
+  repeated string repo_ids    = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // Session.repo_id
+  repeated string agent_names = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // AgentChat.agent_name
   // No wire message carries a chat's account today (AgentChat has no
   // account_id), so this dimension is resolved daemon-side from the
   // agent_chats.account_id column. The delivery child either keeps resolving it
   // there or adds account_id to AgentChat. The "" default account is not
   // addressable.
-  repeated string account_ids = 5;
-  repeated string daemon_ids  = 6;   // AgentChat.daemon_id (the "" local daemon is not addressable)
+  repeated string account_ids = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated string daemon_ids  = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // AgentChat.daemon_id (the "" local daemon is not addressable)
 }
 
 // BroadcastSelector is a disjunction of clauses: a candidate chat is in the
@@ -2047,7 +2093,7 @@ message BroadcastSelectorClause {
 // never universal — an empty selector must never mean everyone, and the
 // delivery boundary re-validates before fanning out.
 message BroadcastSelector {
-  repeated BroadcastSelectorClause clauses = 1;
+  repeated BroadcastSelectorClause clauses = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // Broadcast is one message addressed at the set of chats a selector resolves
@@ -3149,6 +3195,40 @@ message FactoryHealthProblem {
   google.protobuf.Timestamp started_at = 3;
 }
 
+message GetRepoFactoryRequest {
+  string repo_id = 1;
+}
+
+message GetRepoFactoryResponse {
+  repeated RepoFactoryStage stages = 1; // every stage-table row, pipeline order
+  RepoSettings settings = 2;            // the existing secret-masked projection
+  RepoFactoryTracker tracker = 3;
+}
+
+enum RepoFactoryStageState {
+  REPO_FACTORY_STAGE_STATE_UNSPECIFIED = 0;
+  REPO_FACTORY_STAGE_STATE_ENABLED = 1;  // at least one matching job is enabled
+  REPO_FACTORY_STAGE_STATE_DISABLED = 2; // matching jobs exist, none enabled
+  REPO_FACTORY_STAGE_STATE_MISSING = 3;  // no job serves the stage
+}
+
+message RepoFactoryStage {
+  string stage = 1;                       // plan, build, verify, retro
+  string job_name = 2;                    // the stage table's job name
+  RepoFactoryStageState state = 3;
+  repeated CronJob cron_jobs = 4;         // every job serving the stage
+  repeated string preflight_failures = 5; // DISABLED only: the gate preflight's failures now
+  bool is_preflight_checked = 6;          // DISABLED only: true when the daemon ran gate preflight for this stage
+}
+
+// RepoFactoryTracker is the issue tracker the boss skills detect for a repository's checkout.
+message RepoFactoryTracker {
+  string tracker = 1;           // linear, github, or the adapter .boss-skills.json names; empty on error
+  string reason = 2;            // detectTracker's reason code; empty on error
+  string github_repository = 3; // owner/name; set only for reason github-origin
+  string error_message = 4;     // set when detection could not run; never paired with a default tracker
+}
+
 // --- Setup Checks ---
 
 message ListSetupChecksRequest {
@@ -3160,6 +3240,8 @@ message ListSetupChecksResponse {
   repeated SetupCheck checks = 1;
   google.protobuf.Timestamp checked_at = 2;
   string repo_id = 3; // empty when the path is unregistered or none was given
+  google.protobuf.Timestamp machine_reviewed_at = 4;
+  google.protobuf.Timestamp repo_reviewed_at = 5;
 }
 
 message SetupCheck {
@@ -3171,6 +3253,8 @@ message SetupCheck {
   string recommendation = 6;
   SetupCheckFix fix = 7;
   string added_in_version = 8;
+  SetupCheckDecline decline = 9;
+  bool is_new = 10;
 }
 
 message SetupCheckFix {
@@ -3204,6 +3288,49 @@ enum SetupCheckFixKind {
   SETUP_CHECK_FIX_KIND_UNSPECIFIED = 0;
   SETUP_CHECK_FIX_KIND_COMMAND = 1;
   SETUP_CHECK_FIX_KIND_AGENT_TASK = 2;
+}
+
+message SetSetupCheckDecisionRequest {
+  string check_id = 1;
+  SetupCheckDecisionAction action = 2;
+  string reason = 3; // required for DECLINE
+  string repo_id = 4; // set at most one of repo_id / workspace_path
+  string workspace_path = 5; // required for a non-MACHINE check
+}
+
+message SetSetupCheckDecisionResponse {
+  SetupCheckDecisionScope scope = 1;
+  string written_path = 2; // the settings or project file; empty when unchanged
+  bool is_changed = 3;
+}
+
+message SetupCheckDecline {
+  string reason = 1;
+  SetupCheckDecisionScope scope = 2;
+}
+
+enum SetupCheckDecisionAction {
+  SETUP_CHECK_DECISION_ACTION_UNSPECIFIED = 0;
+  SETUP_CHECK_DECISION_ACTION_DECLINE = 1;
+  SETUP_CHECK_DECISION_ACTION_CLEAR = 2;
+}
+
+enum SetupCheckDecisionScope {
+  SETUP_CHECK_DECISION_SCOPE_UNSPECIFIED = 0;
+  SETUP_CHECK_DECISION_SCOPE_REPO = 1;
+  SETUP_CHECK_DECISION_SCOPE_MACHINE = 2;
+}
+
+message MarkSetupChecksReviewedRequest {
+  string repo_id = 1; // set at most one of repo_id / workspace_path
+  string workspace_path = 2;
+}
+
+message MarkSetupChecksReviewedResponse {
+  google.protobuf.Timestamp reviewed_at = 1;
+  string repo_id = 2; // empty when only the machine record was written
+  int32 reviewed_check_count = 3;
+  string written_path = 4; // the settings file
 }
 
 message VerifyBlocker {
@@ -3273,6 +3400,10 @@ message LocalViewerDevice {
   string fingerprint = 3;
   bool is_approved = 4;
   google.protobuf.Timestamp approved_at = 5;
+  // Whether this device carries a pinned/requested Ed25519 signing key.
+  // Additive daemon-local output field; older boss CLIs ignore it and the
+  // versioned OrchestratorService is unchanged.
+  bool has_signing_key = 6;
 }
 message ListLocalViewerDevicesRequest {}
 message ListLocalViewerDevicesResponse { repeated LocalViewerDevice devices = 1; }
@@ -3353,6 +3484,21 @@ message GetHostedProofLimitsRequest {
 // for the repository in the last hour.
 message GetHostedProofLimitsResponse {
   HostedProofPageLimits limits = 1;
+}
+
+// GetProofPageLinkRequest names one registered repository's pull request.
+message GetProofPageLinkRequest {
+  string repo_id = 1;
+  int32 pr_number = 2;
+}
+
+// GetProofPageLinkResponse is the newest hosted proof page this daemon
+// published for the pull request.
+message GetProofPageLinkResponse {
+  // The page URL with its #k= key fragment.
+  string page_url = 1;
+  string head_sha = 2;
+  google.protobuf.Timestamp published_at = 3;
 }
 
 // SessionServe is the latest snapshot of the repository serve command.

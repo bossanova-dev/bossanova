@@ -1206,3 +1206,193 @@ func TestPollerEmitsPRReadyForReviewOnlyForAGreenDraftOutOfDraft(t *testing.T) {
 		})
 	}
 }
+
+func TestPollerDefersConflictWhenParkedForSignOff(t *testing.T) {
+	success := vcs.CheckConclusionSuccess
+	failure := vcs.CheckConclusionFailure
+	greenCI := vcs.CheckResult{Name: "ci", Status: vcs.CheckStatusCompleted, Conclusion: &success}
+	parkedVerify := vcs.CheckResult{
+		Name:        vcs.VerifyStatusContext,
+		Status:      vcs.CheckStatusQueued,
+		Description: "needs human: always-human-path",
+	}
+	failedVerify := vcs.CheckResult{
+		Name:        vcs.VerifyStatusContext,
+		Status:      vcs.CheckStatusCompleted,
+		Conclusion:  &failure,
+		Description: "blocked: conflict with base",
+	}
+
+	tests := []struct {
+		name              string
+		state             machine.State
+		repoMergeStrategy models.MergeStrategy
+		allowedStrategies []string
+		prStatus          *vcs.PRStatus
+		checks            []vcs.CheckResult
+		checkResultsErr   error
+		wantEvent         string
+		wantCheckCalls    int
+		wantDebugDeferred bool
+	}{
+		{
+			name:  "parked conflicted non-draft ReadyForReview emits no ConflictDetected",
+			state: machine.ReadyForReview,
+			prStatus: &vcs.PRStatus{
+				State:     vcs.PRStateOpen,
+				Mergeable: boolPtr(false),
+				HeadSHA:   "sha-parked",
+			},
+			checks:            []vcs.CheckResult{greenCI, parkedVerify},
+			wantEvent:         "",
+			wantCheckCalls:    1,
+			wantDebugDeferred: true,
+		},
+		{
+			name:  "parked conflicted non-draft AwaitingChecks continues check read and emits ChecksPassed",
+			state: machine.AwaitingChecks,
+			prStatus: &vcs.PRStatus{
+				State:     vcs.PRStateOpen,
+				Mergeable: boolPtr(false),
+				HeadSHA:   "sha-parked",
+			},
+			checks:            []vcs.CheckResult{greenCI, parkedVerify},
+			wantEvent:         "passed",
+			wantCheckCalls:    1,
+			wantDebugDeferred: true,
+		},
+		{
+			name:              "parked rebase-only conflict defers ConflictDetected",
+			state:             machine.ReadyForReview,
+			repoMergeStrategy: models.MergeStrategyRebase,
+			allowedStrategies: []string{"rebase"},
+			prStatus: &vcs.PRStatus{
+				State:            vcs.PRStateOpen,
+				Mergeable:        boolPtr(true),
+				Rebaseable:       boolPtr(false),
+				MergeStateStatus: vcs.MergeStateStatusClean,
+				HeadSHA:          "sha-parked",
+			},
+			checks:            []vcs.CheckResult{greenCI, parkedVerify},
+			wantEvent:         "",
+			wantCheckCalls:    1,
+			wantDebugDeferred: true,
+		},
+		{
+			name:  "park replaced by verify failure emits ConflictDetected",
+			state: machine.ReadyForReview,
+			prStatus: &vcs.PRStatus{
+				State:     vcs.PRStateOpen,
+				Mergeable: boolPtr(false),
+				HeadSHA:   "sha-failed",
+			},
+			checks:         []vcs.CheckResult{greenCI, failedVerify},
+			wantEvent:      "conflict",
+			wantCheckCalls: 1,
+		},
+		{
+			name:  "unparked conflicted non-draft PR emits ConflictDetected",
+			state: machine.ReadyForReview,
+			prStatus: &vcs.PRStatus{
+				State:     vcs.PRStateOpen,
+				Mergeable: boolPtr(false),
+				HeadSHA:   "sha-unparked",
+			},
+			checks:         []vcs.CheckResult{greenCI},
+			wantEvent:      "conflict",
+			wantCheckCalls: 1,
+		},
+		{
+			name:  "draft PR with conflict and park still emits ConflictDetected",
+			state: machine.GreenDraft,
+			prStatus: &vcs.PRStatus{
+				State:     vcs.PRStateOpen,
+				Draft:     true,
+				Mergeable: boolPtr(false),
+				HeadSHA:   "sha-draft",
+			},
+			checks:         []vcs.CheckResult{greenCI, parkedVerify},
+			wantEvent:      "conflict",
+			wantCheckCalls: 0,
+		},
+		{
+			name:  "check read error on conflicted non-draft PR waits instead of emitting ConflictDetected",
+			state: machine.ReadyForReview,
+			prStatus: &vcs.PRStatus{
+				State:     vcs.PRStateOpen,
+				Mergeable: boolPtr(false),
+				HeadSHA:   "sha-err",
+			},
+			checkResultsErr: errors.New("API rate limited"),
+			wantEvent:       "",
+			wantCheckCalls:  1,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			vp := newMockVCSProvider()
+			vp.nextPRStatus = tc.prStatus
+			vp.nextCheckResults = tc.checks
+			vp.checkResultsErr = tc.checkResultsErr
+			if tc.allowedStrategies != nil {
+				vp.allowedStrategies = tc.allowedStrategies
+			}
+			repo := &models.Repo{
+				ID:            "repo-1",
+				OriginURL:     "owner/repo",
+				MergeStrategy: tc.repoMergeStrategy,
+			}
+			prNum := 42
+			sess := &models.Session{
+				ID:       "sess-1",
+				RepoID:   repo.ID,
+				State:    tc.state,
+				PRNumber: &prNum,
+			}
+			var logBuf bytes.Buffer
+			logger := zerolog.New(&logBuf).Level(zerolog.DebugLevel)
+			poller := NewPoller(newMockSessionStore(), newMockRepoStore(), vp, time.Minute, DefaultPollTimeout, logger)
+			ch := make(chan Event, 4)
+
+			poller.checkSession(context.Background(), ch, repo, sess)
+			close(ch)
+
+			var gotEvents []vcs.Event
+			for ev := range ch {
+				gotEvents = append(gotEvents, ev.Event)
+			}
+
+			switch tc.wantEvent {
+			case "":
+				if len(gotEvents) != 0 {
+					t.Fatalf("emitted %+v, want no event", gotEvents)
+				}
+			case "conflict":
+				if len(gotEvents) != 1 {
+					t.Fatalf("emitted %+v, want 1 ConflictDetected", gotEvents)
+				}
+				got, ok := gotEvents[0].(vcs.ConflictDetected)
+				if !ok || got.PRID != prNum || got.HeadSHA != tc.prStatus.HeadSHA {
+					t.Fatalf("event = %#v, want ConflictDetected{PRID:%d, HeadSHA:%q}", gotEvents[0], prNum, tc.prStatus.HeadSHA)
+				}
+			case "passed":
+				if len(gotEvents) != 1 {
+					t.Fatalf("emitted %+v, want 1 ChecksPassed", gotEvents)
+				}
+				got, ok := gotEvents[0].(vcs.ChecksPassed)
+				if !ok || got.HeadSHA != tc.prStatus.HeadSHA {
+					t.Fatalf("event = %#v, want ChecksPassed{HeadSHA:%q}", gotEvents[0], tc.prStatus.HeadSHA)
+				}
+			}
+
+			if vp.getCheckResultsCalls != tc.wantCheckCalls {
+				t.Errorf("GetCheckResults calls = %d, want %d", vp.getCheckResultsCalls, tc.wantCheckCalls)
+			}
+			logged := strings.Contains(logBuf.String(), "conflict deferred: head is parked for sign-off")
+			if logged != tc.wantDebugDeferred {
+				t.Errorf("debug log contains conflict deferred = %v, want %v (logs=%s)", logged, tc.wantDebugDeferred, logBuf.String())
+			}
+		})
+	}
+}

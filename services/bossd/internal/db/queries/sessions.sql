@@ -78,7 +78,10 @@ UPDATE sessions SET
 WHERE id = sqlc.arg(id) RETURNING *;
 
 -- name: MarkSessionArchived :execrows
-UPDATE sessions SET archived_at = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL;
+UPDATE sessions SET archived_at = ?, resurrected_at = NULL, updated_at = ? WHERE id = ? AND archived_at IS NULL;
+
+-- name: MarkSessionResurrected :execrows
+UPDATE sessions SET resurrected_at = ?, updated_at = ? WHERE id = ? AND archived_at IS NULL;
 
 -- name: UpdateSessionRepairBlocked :execrows
 UPDATE sessions

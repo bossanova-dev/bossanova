@@ -5,12 +5,20 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { HTMLRewriter } from './html-rewriter-adapter.mjs'
 import worker, {
   CONTENT_TYPES,
+  PROOF_QUOTE_PATH,
+  PROOF_QUOTE_SCRIPT,
+  PROOF_QUOTE_VERSION,
   contentSecurityPolicy,
   contentTypeFor,
   handleRequest,
+  orgLabelFor,
 } from '../../infra/modules/cf-user-uploads/worker.mjs'
+
+const PROOF_QUOTE_TAG = `<script src="${PROOF_QUOTE_PATH}" defer data-proof-quote></script>`
+const HTML_ETAG = `"etag-pq${PROOF_QUOTE_VERSION}"`
 
 const DOMAIN = 'bossanova-user-uploads.com'
 const KEY = 'ab'.repeat(32)
@@ -51,19 +59,28 @@ function url({
 }
 
 // A fake R2 bucket. Stored objects carry hostile HTTP metadata the Worker must never copy.
-function bucket(entries = {}) {
+function bucket(entries = {}, { etag = '"etag"' } = {}) {
   return {
     gets: [],
+    calls: [],
     lists: [],
     deleted: [],
     async get(key, options) {
       this.gets.push(key)
-      const content = entries[key]
-      if (content === undefined) return null
+      this.calls.push({
+        key,
+        hasRangeOption: Boolean(options && 'range' in options && options.range !== undefined),
+        range: options?.range?.get?.('Range') ?? null,
+        onlyIf: options?.onlyIf ? Object.fromEntries(options.onlyIf.entries()) : null,
+      })
+      const entry = entries[key]
+      if (entry === undefined) return null
+      const content = typeof entry === 'string' ? entry : entry.body
+      const httpEtag = typeof entry === 'string' ? etag : (entry.etag ?? etag)
       const bytes = new TextEncoder().encode(content)
       const metadata = {
         size: bytes.length,
-        httpEtag: '"etag"',
+        httpEtag,
         uploaded: new Date(NOW - 1000),
         httpMetadata: { contentType: 'text/html', contentDisposition: 'inline' },
         writeHttpMetadata(headers) {
@@ -72,10 +89,35 @@ function bucket(entries = {}) {
           headers.set('Set-Cookie', 'session=stolen')
         },
       }
-      if (options.onlyIf.get('If-None-Match') === metadata.httpEtag) return metadata
-      const ifMatch = options.onlyIf.get('If-Match')
-      if (ifMatch && ifMatch !== '*' && ifMatch !== metadata.httpEtag) return metadata
-      const match = /^bytes=(\d+)-(\d+)$/.exec(options.range.get('Range') ?? '')
+      const ifNoneMatch = options?.onlyIf?.get?.('If-None-Match')
+      if (
+        ifNoneMatch &&
+        (ifNoneMatch === '*' ||
+          ifNoneMatch.split(',').some((tag) => tag.trim() === metadata.httpEtag))
+      )
+        return metadata
+      const ifMatch = options?.onlyIf?.get?.('If-Match')
+      if (
+        ifMatch &&
+        ifMatch !== '*' &&
+        !ifMatch.split(',').some((tag) => tag.trim() === metadata.httpEtag)
+      )
+        return metadata
+      const ifModifiedSince = options?.onlyIf?.get?.('If-Modified-Since')
+      if (
+        !ifNoneMatch &&
+        ifModifiedSince &&
+        Math.floor(metadata.uploaded.getTime() / 1000) <= Date.parse(ifModifiedSince) / 1000
+      )
+        return metadata
+      const ifUnmodifiedSince = options?.onlyIf?.get?.('If-Unmodified-Since')
+      if (
+        !ifMatch &&
+        ifUnmodifiedSince &&
+        Math.floor(metadata.uploaded.getTime() / 1000) > Date.parse(ifUnmodifiedSince) / 1000
+      )
+        return metadata
+      const match = /^bytes=(\d+)-(\d+)$/.exec(options?.range?.get?.('Range') ?? '')
       if (match) {
         const offset = Number(match[1])
         const length = Number(match[2]) - offset + 1
@@ -119,7 +161,10 @@ function staging(b = bucket(), overrides = {}) {
 }
 
 function fetch(target, env, { method = 'GET', headers = {} } = {}) {
-  return handleRequest(new Request(target, { method, headers }), env, { now: NOW })
+  return handleRequest(new Request(target, { method, headers }), env, {
+    HTMLRewriter,
+    now: NOW,
+  })
 }
 
 function secure(response, csp = PRODUCTION_CSP) {
@@ -151,8 +196,8 @@ test('a signed page, its root and its relative assets are served with the pinned
   const b = pageBucket()
   const env = production(b)
   for (const [path, body, type] of [
-    ['index.html', '<html>proof</html>', TYPES.html],
-    ['', '<html>proof</html>', TYPES.html],
+    ['index.html', `<html>proof</html>${PROOF_QUOTE_TAG}`, TYPES.html],
+    ['', `<html>proof</html>${PROOF_QUOTE_TAG}`, TYPES.html],
     ['player.js', 'play()', TYPES.js],
     ['media/clip.mp4', 'mp4-bytes', TYPES.mp4],
   ]) {
@@ -303,7 +348,7 @@ test('every status carries the security headers and never a Set-Cookie', async (
   const statuses = []
   for (const [target, init] of [
     [url(), {}],
-    [url(), { headers: { 'If-None-Match': '"etag"' } }],
+    [url(), { headers: { 'If-None-Match': HTML_ETAG } }],
     [url({ path: 'missing.html' }), {}],
     [url(), { method: 'POST' }],
     [url(), { headers: { 'If-Match': '"other"' } }],
@@ -465,7 +510,7 @@ test('staging serves <org>-staging hosts with its own key and frame origin; each
   const b = pageBucket()
   const response = await fetch(url({ host: stagingHost, segment: stagingSignature }), staging(b))
   assert.equal(response.status, 200)
-  assert.equal(await response.text(), '<html>proof</html>')
+  assert.equal(await response.text(), `<html>proof</html>${PROOF_QUOTE_TAG}`)
   secure(response, `${CSP_PREFIX}https://app-staging.bossanova.dev`)
   assert.deepEqual(b.gets, [`acme/${TOKEN}/index.html`])
 
@@ -542,12 +587,13 @@ test('the shared view-signature vectors open their page and the tampered ones ar
     )
   const at = (v, env) =>
     handleRequest(new Request(`https://${v.label}.${DOMAIN}/${v.segment}/${v.token}/`), env, {
+      HTMLRewriter,
       now: v.now * 1000,
     })
   for (const v of VECTORS.valid) {
     const response = await at(v, production(vectorBucket(), { UPLOADS_VIEW_KEY: VECTORS.key }))
     assert.equal(response.status, 200, v.name)
-    assert.equal(await response.text(), 'page', v.name)
+    assert.equal(await response.text(), `page${PROOF_QUOTE_TAG}`, v.name)
   }
   for (const v of VECTORS.refused) {
     const env = production(vectorBucket(), { UPLOADS_VIEW_KEY: VECTORS.key })
@@ -555,4 +601,254 @@ test('the shared view-signature vectors open their page and the tampered ones ar
     assert.equal(response.status, 404, v.name)
     assert.deepEqual(env.UPLOADS_BUCKET.gets, [], `${v.name}: no R2 read`)
   }
+})
+
+test('the shared host vectors map back to their org label in their environment and fail in the other @sessions.AC267401', () => {
+  assert.ok(Array.isArray(VECTORS.hosts) && VECTORS.hosts.length > 0, 'hosts section must exist')
+  const seenEnvironments = new Set()
+  for (const v of VECTORS.hosts) {
+    seenEnvironments.add(v.environment)
+    assert.equal(orgLabelFor(v.host, v.domain, v.environment), v.label, v.name)
+    const other = v.environment === 'staging' ? 'production' : 'staging'
+    assert.equal(orgLabelFor(v.host, v.domain, other), null, `${v.name}: refused in ${other}`)
+  }
+  assert.ok(seenEnvironments.has('production') && seenEnvironments.has('staging'))
+})
+
+test('HTML without the helper gets one injected tag at the real body end or document end @sessions.AC279101', async () => {
+  const pages = {
+    [`acme/${TOKEN}/basic.html`]: '<!doctype html><html><body><p>hello</p></body></html>',
+    [`acme/${TOKEN}/script.html`]:
+      '<html><body><script>const s = "</body>"</script><p>ok</p></body></html>',
+    [`acme/${TOKEN}/textarea.html`]:
+      '<html><body><textarea></body></textarea><p>ok</p></body></html>',
+    [`acme/${TOKEN}/comment.html`]: '<html><body><!-- </body> --><p>ok</p></body></html>',
+    [`acme/${TOKEN}/template.html`]:
+      '<html><body><template><body>fake</body></template><p>ok</p></body></html>',
+    [`acme/${TOKEN}/template-stray.html`]:
+      '<html><body><template></body></template><p>ok</p></body></html>',
+    [`acme/${TOKEN}/nobody.html`]: '<!doctype html><html><p>fragment</p></html>',
+  }
+  const env = production(bucket(pages))
+
+  for (const [path, expected] of [
+    ['basic.html', `<!doctype html><html><body><p>hello</p>${PROOF_QUOTE_TAG}</body></html>`],
+    [
+      'script.html',
+      `<html><body><script>const s = "</body>"</script><p>ok</p>${PROOF_QUOTE_TAG}</body></html>`,
+    ],
+    [
+      'textarea.html',
+      `<html><body><textarea></body></textarea><p>ok</p>${PROOF_QUOTE_TAG}</body></html>`,
+    ],
+    ['comment.html', `<html><body><!-- </body> --><p>ok</p>${PROOF_QUOTE_TAG}</body></html>`],
+    [
+      'template.html',
+      `<html><body><template><body>fake</body></template><p>ok</p>${PROOF_QUOTE_TAG}</body></html>`,
+    ],
+    ['nobody.html', `<!doctype html><html><p>fragment</p></html>${PROOF_QUOTE_TAG}`],
+  ]) {
+    const response = await fetch(url({ path }), env)
+    assert.equal(response.status, 200, path)
+    const body = await response.text()
+    assert.equal(body, expected, path)
+    assert.equal(body.split(PROOF_QUOTE_TAG).length - 1, 1, `${path}: exactly one tag`)
+  }
+
+  const strayResponse = await fetch(url({ path: 'template-stray.html' }), env)
+  assert.equal(strayResponse.status, 200)
+  const strayBody = await strayResponse.text()
+  assert.equal(strayBody.split(PROOF_QUOTE_TAG).length - 1, 1, 'template-stray: exactly one tag')
+  assert.ok(
+    strayBody.indexOf(PROOF_QUOTE_TAG) > strayBody.indexOf('</template>'),
+    'template-stray: injected outside <template>',
+  )
+})
+
+test('HTML that already carries a [data-proof-quote] element is served unchanged @sessions.AC279102', async () => {
+  const cases = {
+    [`acme/${TOKEN}/script-tag.html`]:
+      '<html><head><script src="/_boss/proof-quote.v1.js" defer data-proof-quote></script></head><body>hi</body></html>',
+    [`acme/${TOKEN}/root-attr.html`]: '<html data-proof-quote="1"><body>hi</body></html>',
+    [`acme/${TOKEN}/mark.html`]: '<html><body><mark data-proof-quote>quoted</mark></body></html>',
+  }
+  const env = production(bucket(cases))
+  for (const [key, original] of Object.entries(cases)) {
+    const path = key.split('/').pop()
+    const response = await fetch(url({ path }), env)
+    assert.equal(response.status, 200, path)
+    assert.equal(await response.text(), original, path)
+  }
+})
+
+test('non-HTML objects (SVG, JSON, JS) are served byte for byte with R2 ETag and native Range @sessions.AC279103', async () => {
+  const entries = {
+    [`acme/${TOKEN}/diagram.svg`]:
+      '<svg xmlns="http://www.w3.org/2000/svg"><text></body></text></svg>',
+    [`acme/${TOKEN}/data.json`]: '{"html":"</body>"}',
+    [`acme/${TOKEN}/app.js`]: 'console.log("</body>")',
+  }
+  const b = bucket(entries)
+  const env = production(b)
+
+  for (const [path, type] of [
+    ['diagram.svg', TYPES.svg],
+    ['data.json', TYPES.json],
+    ['app.js', TYPES.js],
+  ]) {
+    const original = entries[`acme/${TOKEN}/${path}`]
+    const full = await fetch(url({ path }), env)
+    assert.equal(full.status, 200, path)
+    assert.equal(full.headers.get('Content-Type'), type, path)
+    assert.equal(full.headers.get('ETag'), '"etag"', path)
+    assert.equal(full.headers.get('Accept-Ranges'), 'bytes', path)
+    assert.equal(full.headers.get('Content-Length'), String(Buffer.byteLength(original)), path)
+    assert.equal(await full.text(), original, path)
+
+    const partial = await fetch(url({ path }), env, { headers: { Range: 'bytes=0-4' } })
+    assert.equal(partial.status, 206, `${path}: range status`)
+    assert.equal(
+      partial.headers.get('Content-Range'),
+      `bytes 0-4/${Buffer.byteLength(original)}`,
+      path,
+    )
+    assert.equal(partial.headers.get('Content-Length'), '5', path)
+    assert.equal(await partial.text(), original.slice(0, 5), `${path}: range body`)
+  }
+})
+
+test('Range on HTML returns 200 with the whole injected page and never forwards Range to R2 @sessions.AC279103', async () => {
+  const b = bucket({
+    [`acme/${TOKEN}/index.html`]: '<html><body>0123456789abcdefghij</body></html>',
+  })
+  const env = production(b)
+  const response = await fetch(url(), env, { headers: { Range: 'bytes=0-9' } })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('Content-Range'), null)
+  assert.equal(response.headers.get('Accept-Ranges'), null)
+  assert.equal(response.headers.get('Content-Length'), null)
+  assert.equal(
+    await response.text(),
+    `<html><body>0123456789abcdefghij${PROOF_QUOTE_TAG}</body></html>`,
+  )
+  assert.equal(b.calls.length, 1)
+  assert.equal(b.calls[0].hasRangeOption, false)
+  assert.equal(b.calls[0].range, null)
+})
+
+test('rewritten HTML versions strong and weak ETags and enforces versioned preconditions @sessions.AC279103', async () => {
+  const weakEtag = `W/"etag-pq${PROOF_QUOTE_VERSION}"`
+  const b = bucket({
+    [`acme/${TOKEN}/index.html`]: '<html><body>hello</body></html>',
+    [`acme/${TOKEN}/weak.html`]: { body: '<html><body>weak</body></html>', etag: 'W/"etag"' },
+  })
+  const env = production(b)
+
+  const fresh = await fetch(url(), env)
+  assert.equal(fresh.status, 200)
+  assert.equal(fresh.headers.get('ETag'), HTML_ETAG)
+  assert.equal(await fresh.text(), `<html><body>hello${PROOF_QUOTE_TAG}</body></html>`)
+
+  const weakFresh = await fetch(url({ path: 'weak.html' }), env)
+  assert.equal(weakFresh.status, 200)
+  assert.equal(weakFresh.headers.get('ETag'), weakEtag)
+  assert.equal(await weakFresh.text(), `<html><body>weak${PROOF_QUOTE_TAG}</body></html>`)
+
+  const hit = await fetch(url(), env, { headers: { 'If-None-Match': HTML_ETAG } })
+  assert.equal(hit.status, 304)
+  assert.equal(hit.headers.get('ETag'), HTML_ETAG)
+  assert.equal(hit.headers.get('Accept-Ranges'), null)
+  assert.equal(hit.headers.get('Content-Length'), null)
+  assert.equal(await hit.text(), '')
+
+  const weakHit = await fetch(url({ path: 'weak.html' }), env, {
+    headers: { 'If-None-Match': weakEtag },
+  })
+  assert.equal(weakHit.status, 304)
+  assert.equal(weakHit.headers.get('ETag'), weakEtag)
+
+  for (const stale of ['"etag"', '"etag-pq000000000000"']) {
+    const miss = await fetch(url(), env, { headers: { 'If-None-Match': stale } })
+    assert.equal(miss.status, 200, `If-None-Match ${stale}`)
+    assert.equal(miss.headers.get('ETag'), HTML_ETAG, `If-None-Match ${stale}`)
+    assert.equal(await miss.text(), `<html><body>hello${PROOF_QUOTE_TAG}</body></html>`)
+  }
+
+  const mismatch = await fetch(url(), env, { headers: { 'If-Match': '"etag"' } })
+  assert.equal(mismatch.status, 412)
+  assert.equal(mismatch.headers.get('ETag'), HTML_ETAG)
+
+  const matched = await fetch(url(), env, { headers: { 'If-Match': HTML_ETAG } })
+  assert.equal(matched.status, 200)
+  assert.equal(matched.headers.get('ETag'), HTML_ETAG)
+  assert.equal(await matched.text(), `<html><body>hello${PROOF_QUOTE_TAG}</body></html>`)
+
+  const ims = await fetch(url(), env, {
+    headers: { 'If-Modified-Since': new Date(NOW + 60_000).toUTCString() },
+  })
+  assert.equal(ims.status, 200)
+  assert.equal(await ims.text(), `<html><body>hello${PROOF_QUOTE_TAG}</body></html>`)
+  assert.equal(b.calls.at(-1).onlyIf['if-modified-since'], undefined)
+
+  const ius = await fetch(url(), env, {
+    headers: { 'If-Unmodified-Since': new Date(NOW - 60_000).toUTCString() },
+  })
+  assert.equal(ius.status, 200)
+  assert.equal(await ius.text(), `<html><body>hello${PROOF_QUOTE_TAG}</body></html>`)
+  assert.equal(b.calls.at(-1).onlyIf['if-unmodified-since'], undefined)
+})
+
+test('proof-quote helper route serves the embedded script with security headers and zero R2 reads', async () => {
+  const b = pageBucket()
+  const env = production(b)
+  const route = `https://acme.${DOMAIN}${PROOF_QUOTE_PATH}`
+
+  const getRes = await fetch(route, env)
+  assert.equal(getRes.status, 200)
+  assert.equal(getRes.headers.get('Content-Type'), TYPES.js)
+  assert.equal(getRes.headers.get('ETag'), `"pq-${PROOF_QUOTE_VERSION}"`)
+  assert.equal(await getRes.text(), PROOF_QUOTE_SCRIPT)
+  secure(getRes)
+
+  const headRes = await fetch(route, env, { method: 'HEAD' })
+  assert.equal(headRes.status, 200)
+  assert.equal(headRes.headers.get('Content-Type'), TYPES.js)
+  assert.equal(headRes.headers.get('ETag'), `"pq-${PROOF_QUOTE_VERSION}"`)
+  assert.equal(await headRes.text(), '')
+  secure(headRes)
+
+  const postRes = await fetch(route, env, { method: 'POST' })
+  assert.equal(postRes.status, 405)
+  assert.equal(postRes.headers.get('Allow'), 'GET, HEAD')
+  secure(postRes)
+
+  assert.deepEqual(b.gets, [])
+
+  for (const [label, target, targetEnv] of [
+    ['apex', `https://${DOMAIN}${PROOF_QUOTE_PATH}`, production(pageBucket())],
+    ['two levels', `https://www.acme.${DOMAIN}${PROOF_QUOTE_PATH}`, production(pageBucket())],
+    [
+      'staging host on production',
+      `https://acme-staging.${DOMAIN}${PROOF_QUOTE_PATH}`,
+      production(pageBucket()),
+    ],
+    [
+      'production host on staging',
+      `https://acme.${DOMAIN}${PROOF_QUOTE_PATH}`,
+      staging(pageBucket()),
+    ],
+  ])
+    await refused(target, targetEnv, label)
+})
+
+test('HEAD on an HTML page returns 200 with empty body, no length or range headers, and versioned ETag', async () => {
+  const env = production(pageBucket())
+  const response = await fetch(url(), env, { method: 'HEAD' })
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('Content-Type'), TYPES.html)
+  assert.equal(response.headers.get('ETag'), HTML_ETAG)
+  assert.equal(response.headers.get('Content-Length'), null)
+  assert.equal(response.headers.get('Accept-Ranges'), null)
+  assert.equal(await response.text(), '')
+  secure(response)
 })

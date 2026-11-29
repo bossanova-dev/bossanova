@@ -4,12 +4,14 @@ import (
 	"context"
 	"maps"
 	"net/url"
+	"os"
 
 	"github.com/recurser/boss/api/tui/attach"
 	"github.com/recurser/boss/api/tui/home"
 	"github.com/recurser/boss/internal/attachprocess"
 
 	"github.com/recurser/boss/api/tui/chatpicker"
+	"github.com/recurser/boss/api/tui/chattrash"
 
 	"github.com/recurser/boss/api/tui/newsession"
 
@@ -87,6 +89,10 @@ func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 		a.trash.SetReturnView(msg.ReturnView)
 		a.trash.SetSize(a.width, a.height)
 		return a, a.trash.Init()
+	case ui.ViewChatTrash:
+		a.chatTrash = chattrash.NewModel(a.client, a.ctx, msg.SessionID)
+		a.chatTrash.SetSize(a.width, a.height)
+		return a, a.chatTrash.Init()
 	case ui.ViewSettings:
 		cmd := a.enterSettings()
 		return a, cmd
@@ -293,6 +299,10 @@ func (a App) newChatPickerModel(sessionID, highlightAgentSessionID string) chatp
 func (a App) newRepoAddModel() repos.RepoAddModel {
 	m := repos.NewRepoAddModel(a.client, a.ctx)
 	m.SetGitHubActions(repoGitHubActions{})
+	m.SetCommittedConfigApplier(a.committedConfig)
+	if a.localLinearLabels && !ui.IsRemoteHost() {
+		m.SetLinearLabels(newRepoLinearLabels(os.Getenv))
+	}
 	if githubAppClient, ok := a.cloudAccess.(repos.GitHubAppClient); ok {
 		m.SetGitHubAppInstall(a.auth, githubAppClient)
 	}
@@ -346,6 +356,7 @@ func (a *App) newHomeModel() HomeModel {
 	// safe: rememberShownParks builds a fresh one on every poll.
 	home.ShownParks = a.home.ShownParks
 	home.ToldAttention = a.home.ToldAttention
+	home.RetainSignOffBatch(a.home)
 	// Preserve all optimistic archive state across rebuilds without sharing map
 	// storage with the prior model. Both lingering success overrides and active
 	// RPCs must survive until the next poll or result reconciles each session.

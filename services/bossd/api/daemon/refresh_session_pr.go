@@ -162,8 +162,9 @@ func (s *Server) refreshSessionPRSnapshot(ctx context.Context, repo *models.Repo
 
 	var checkSet vcs.CheckSet
 	var reviews []vcs.ReviewComment
+	required := s.requiredChecksFor(ctx, repo.LocalPath)
 	if prStatus.State != vcs.PRStateMerged && prStatus.State != vcs.PRStateClosed {
-		checkSet, err = vcs.ReadCheckSet(ctx, s.provider, repo.OriginURL, prNumber, prStatus.HeadSHA, vcs.CheckReadLog{
+		checkSet, err = vcs.ReadCheckSetRequiring(ctx, s.provider, repo.OriginURL, prNumber, prStatus.HeadSHA, required.For(prStatus.BaseBranch), vcs.CheckReadLog{
 			Logger: &s.logger,
 			Site:   "refresh session PR",
 		})
@@ -178,7 +179,7 @@ func (s *Server) refreshSessionPRSnapshot(ctx context.Context, repo *models.Repo
 		}
 	}
 
-	info := vcs.ComputeDisplayStatusWith(prStatus, checkSet.Checks, reviews, vcs.DisplayOptions{DraftHeldByBossd: sess.State.HoldsBossdDraft(), Required: s.requiredChecksFor(ctx, repo.LocalPath)})
+	info := vcs.ComputeDisplayStatusWith(prStatus, checkSet.Checks, reviews, vcs.DisplayOptions{DraftHeldByBossd: sess.State.HoldsBossdDraft(), Required: required})
 	info.HasBuildReceipt = checkSet.HasBuildReceipt
 	info.BuildReceiptSeen = checkSet.BuildReceiptSeen
 	info.HeadSHA = prStatus.HeadSHA

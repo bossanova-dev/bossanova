@@ -190,7 +190,7 @@ CHAT=$(boss new --repo my-repo --prompt "/boss-build PROJ-42" --json | jq -r .se
 
 ### `boss pr`
 
-Read or wait on PR state, approve PR verification, accept blockers, or file note follow-ups
+Read or wait on PR state, list sign-offs, approve PR verification, accept blockers, or file note follow-ups
 
 ### `boss pr accept <pr-number> <blocker-id> [flags]`
 
@@ -224,6 +224,23 @@ File selected verify notes as follow-up tickets on the daemon host
 - `--json` — Emit a stable JSON envelope instead of human-readable text
 - `--note` — Verify note id to follow up (repeatable)
 - `--repo` — Repository as owner/repo, when sessions in two repos share the PR number
+
+### `boss pr sign-offs [flags]`
+
+List PRs waiting for your sign-off
+
+Lists every non-archived session whose attention kind is REVIEW (verify parks waiting for your sign-off), oldest park first. Each row shows the PR number, title, park label or asks, how long it has waited, and the `boss pr approve <n>` command to approve it. An empty list prints "No PRs wait for your sign-off." and exits 0. `--json` emits `{"sign_offs": […]}` — always an array, never `null`.
+
+**Flags:**
+
+- `--json` — Emit a stable JSON envelope instead of human-readable text
+- `--repo` — Repository as owner/repo, to filter to one repository
+
+```bash
+boss pr sign-offs
+boss pr sign-offs --repo acme/app
+boss pr sign-offs --json
+```
 
 ### `boss pr state <pr> [flags]`
 

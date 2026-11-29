@@ -77,8 +77,9 @@ func (s *deferralChatStore) Create(_ context.Context, p db.CreateAgentChatParams
 // deferralSessionStore is a minimal db.SessionStore holding unarchived rows.
 type deferralSessionStore struct {
 	db.SessionStore
-	mu   sync.Mutex
-	rows map[string]*models.Session
+	mu              sync.Mutex
+	rows            map[string]*models.Session
+	markResurrectFn func(ctx context.Context, id string) (bool, error)
 }
 
 func (s *deferralSessionStore) Get(_ context.Context, id string) (*models.Session, error) {
@@ -90,6 +91,21 @@ func (s *deferralSessionStore) Get(_ context.Context, id string) (*models.Sessio
 	}
 	cp := *r
 	return &cp, nil
+}
+
+func (s *deferralSessionStore) MarkResurrected(ctx context.Context, id string) (bool, error) {
+	if s.markResurrectFn != nil {
+		return s.markResurrectFn(ctx, id)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, ok := s.rows[id]
+	if !ok || r.ArchivedAt != nil {
+		return false, nil
+	}
+	now := time.Now()
+	r.ResurrectedAt = &now
+	return true, nil
 }
 
 // recordingExecutor stands in for ArchiveSessionAndNotify.
@@ -583,6 +599,112 @@ func TestCancelPendingArchive_ViaResurrect(t *testing.T) {
 	h.tracker.Update("chat-a", pb.ChatStatus_CHAT_STATUS_IDLE, time.Now())
 	h.d.sweep(context.Background(), nil)
 	h.exec.expectNone(t, 50*time.Millisecond)
+}
+
+func TestCancelPendingArchive_ViaResurrectStampsMarker(t *testing.T) {
+	ctx := context.Background()
+	sqlDB := setupServerTestDB(t)
+	repos := db.NewRepoStore(sqlDB)
+	sessions := db.NewSessionStore(sqlDB)
+	chats := db.NewAgentChatStore(sqlDB)
+
+	repo, err := repos.Create(ctx, db.CreateRepoParams{
+		DisplayName:       "r",
+		LocalPath:         "/tmp/r",
+		OriginURL:         "https://github.com/acme/r",
+		DefaultBaseBranch: "main",
+		WorktreeBaseDir:   "/tmp/wt",
+	})
+	if err != nil {
+		t.Fatalf("create repo: %v", err)
+	}
+	sess, err := sessions.Create(ctx, db.CreateSessionParams{
+		RepoID:     repo.ID,
+		Title:      "s",
+		BranchName: "feature",
+		BaseBranch: "main",
+	})
+	if err != nil {
+		t.Fatalf("create session: %v", err)
+	}
+	if _, err := chats.Create(ctx, db.CreateAgentChatParams{SessionID: sess.ID, AgentSessionID: "chat-a"}); err != nil {
+		t.Fatalf("create chat: %v", err)
+	}
+
+	tracker := status.NewTracker()
+	tracker.Update("chat-a", pb.ChatStatus_CHAT_STATUS_WORKING, time.Now())
+	display := status.NewDisplayTracker()
+	exec := newRecordingExecutor()
+	var updated []*pb.Session
+	srv := &Server{
+		sessions:         sessions,
+		repos:            repos,
+		agentChats:       chats,
+		chatStatus:       tracker,
+		displayTracker:   display,
+		logger:           zerolog.Nop(),
+		onSessionUpdated: func(_ context.Context, p *pb.Session) { updated = append(updated, p) },
+	}
+	d := newArchiveDeferrer(chats, tracker, display, sessions, exec.archive, zerolog.Nop())
+	d.interval = time.Hour
+	srv.archiveDeferrer = d
+
+	if out, err := srv.RequestArchive(ctx, sess.ID, ArchiveRequest{}); err != nil || !out.Pending {
+		t.Fatalf("RequestArchive = %+v, %v; want pending", out, err)
+	}
+
+	var frames []*pb.ResurrectSessionResponse
+	err = srv.StreamResurrectSession(ctx, &pb.ResurrectSessionRequest{Id: sess.ID}, func(r *pb.ResurrectSessionResponse) error {
+		frames = append(frames, r)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("StreamResurrectSession: %v", err)
+	}
+	if len(frames) != 1 || frames[0].GetSessionResurrected() == nil {
+		t.Fatalf("frames = %v, want one SessionResurrected", frames)
+	}
+	if len(updated) != 1 || updated[0].GetId() != sess.ID {
+		t.Fatalf("onSessionUpdated calls = %v, want one update for %s", updated, sess.ID)
+	}
+	if d.has(sess.ID) {
+		t.Error("pending entry survived the resurrect")
+	}
+
+	got, err := db.NewSessionStore(sqlDB).Get(ctx, sess.ID)
+	if err != nil {
+		t.Fatalf("get session after resurrect: %v", err)
+	}
+	if got.ArchivedAt != nil {
+		t.Fatalf("ArchivedAt = %v, want nil", got.ArchivedAt)
+	}
+	if got.ResurrectedAt == nil || got.ResurrectedAt.IsZero() {
+		t.Fatalf("ResurrectedAt after cancelling pending archive = %v, want non-zero timestamp", got.ResurrectedAt)
+	}
+
+	t.Run("stamp error does not fail restore", func(t *testing.T) {
+		h := newDeferralHarness(t, "chat-a")
+		h.sessions.markResurrectFn = func(context.Context, string) (bool, error) {
+			return false, errors.New("db busy")
+		}
+		h.tracker.Update("chat-a", pb.ChatStatus_CHAT_STATUS_WORKING, time.Now())
+		if out, err := h.srv.RequestArchive(ctx, deferralSessionID, ArchiveRequest{}); err != nil || !out.Pending {
+			t.Fatalf("RequestArchive = %+v, %v; want pending", out, err)
+		}
+		var errFrames []*pb.ResurrectSessionResponse
+		if err := h.srv.StreamResurrectSession(ctx, &pb.ResurrectSessionRequest{Id: deferralSessionID}, func(r *pb.ResurrectSessionResponse) error {
+			errFrames = append(errFrames, r)
+			return nil
+		}); err != nil {
+			t.Fatalf("StreamResurrectSession failed when MarkResurrected errored: %v", err)
+		}
+		if len(errFrames) != 1 || errFrames[0].GetSessionResurrected() == nil {
+			t.Fatalf("frames = %v, want one SessionResurrected", errFrames)
+		}
+		if h.d.has(deferralSessionID) {
+			t.Error("pending entry survived the resurrect")
+		}
+	})
 }
 
 func TestCancelPendingArchive_ViaNewChat(t *testing.T) {

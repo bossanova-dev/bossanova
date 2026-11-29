@@ -84,6 +84,7 @@ type Server struct {
 	sealHostedProof           bool
 	proofCheckRuns            ProofCheckRuns
 	hostedProofViews          HostedProofViews
+	proofPageLinks            ProofPageLinks
 	proofCheckRunSessionToken func() string
 	validateBranchName        func(context.Context, string) error
 	remoteBranchExists        func(context.Context, string, string) (bool, error)
@@ -92,12 +93,15 @@ type Server struct {
 	repos                     repoStore
 	sessions                  sessionStore
 	agentChats                agentChatStore
+	chatTrash                 chatTrashStore
 	taskMappings              taskMappingFailureReader
 	cronJobs                  cronJobStore
 	factoryRepoChecker        *verifyjob.Checker
 	factoryHealthVersions     func(context.Context, string) (string, string, bool, error)
 	factorySkills             factorySkillsInstaller
 	stageCronHost             stageCronHost
+	trackerLabels             trackerLabelSeeder
+	repoTracker               repoTrackerDetector
 	resumeAttempts            resumeAttemptReader
 	// pendingTrackerMerges queues post-merge tracker writes for the worker;
 	// trackerMerges is what an operator merge leaves it besides the entry.
@@ -272,6 +276,7 @@ type Server struct {
 	wakeHook              wakeHook             // test-only: zero in production; see wake_chat.go
 	mcpSurfaceHook        mcpSurfaceProber     // test-only: nil in production; see describe_chat_mcp.go
 	keepCurrentSweepHook  keepCurrentSweepHook // test-only: zero in production; see keep_current.go
+	trackerLabelSeedHook  trackerLabelSeedHook
 	completionNotifier    session.CompletionNotifier
 	authNotifier          AuthNotifier
 	authStateReporter     AuthStateReporter
@@ -318,6 +323,7 @@ type Server struct {
 	// defaultOperatorMergeBudget. Tests shrink it.
 	operatorMergeBudget operatorMergeBudget
 	setupProbes         SetupProbes
+	setupDecisionMu     sync.Mutex
 
 	bossanovav1connect.UnimplementedDaemonServiceHandler
 }
@@ -389,6 +395,7 @@ type Config struct {
 	EvidenceBucketOpener      evidenceBucketOpener
 	ProofCheckRuns            ProofCheckRuns
 	HostedProofViews          HostedProofViews
+	ProofPageLinks            ProofPageLinks
 	ProofCheckRunSessionToken func() string
 	ChatTmux                  ChatTmuxSpawner
 	ProtectedRootsProbe       domain.TCCProbe
@@ -407,17 +414,23 @@ type Config struct {
 	DetectSetupScript func(context.Context, string) (SetupScriptDetection, error)
 
 	// AgentLogsDir is the daemon-owned directory containing live agent logs.
-	AgentLogsDir          string
-	Repos                 repoStore
-	Sessions              sessionStore
-	AgentChats            agentChatStore
+	AgentLogsDir string
+	Repos        repoStore
+	Sessions     sessionStore
+	AgentChats   agentChatStore
+	// ChatTrash moves chats in and out of their session's trash. Nil makes
+	// DeleteChat delete permanently and the trash RPCs answer Unimplemented.
+	ChatTrash             chatTrashStore
 	TaskMappings          taskMappingFailureReader
 	CronJobs              cronJobStore
 	FactoryRepoChecker    *verifyjob.Checker
 	FactoryHealthVersions func(context.Context, string) (string, string, bool, error)
 	FactorySkills         factorySkillsInstaller
 	// StageCronHost probes bossd's host environment to seed default factory stage crons; pass a nil interface, never a typed nil pointer.
-	StageCronHost  stageCronHost
+	StageCronHost stageCronHost
+	// TrackerLabels seeds missing required GitHub labels after repo registration; pass a nil interface, never a typed nil pointer.
+	TrackerLabels  trackerLabelSeeder
+	RepoTracker    repoTrackerDetector
 	ResumeAttempts resumeAttemptReader
 	// PendingTrackerMerges queues post-merge tracker writes to retry. Optional.
 	PendingTrackerMerges pendingTrackerMergeStore
@@ -649,12 +662,15 @@ func New(cfg Config) *Server {
 		repos:                 cfg.Repos,
 		sessions:              cfg.Sessions,
 		agentChats:            cfg.AgentChats,
+		chatTrash:             cfg.ChatTrash,
 		taskMappings:          cfg.TaskMappings,
 		cronJobs:              cfg.CronJobs,
 		factoryRepoChecker:    cfg.FactoryRepoChecker,
 		factoryHealthVersions: cfg.FactoryHealthVersions,
 		factorySkills:         cfg.FactorySkills,
 		stageCronHost:         cfg.StageCronHost,
+		trackerLabels:         cfg.TrackerLabels,
+		repoTracker:           cfg.RepoTracker,
 		resumeAttempts:        cfg.ResumeAttempts,
 
 		pendingTrackerMerges: cfg.PendingTrackerMerges,
@@ -672,6 +688,7 @@ func New(cfg Config) *Server {
 		sealHostedProof:           hostedProofSealing,
 		proofCheckRuns:            cfg.ProofCheckRuns,
 		hostedProofViews:          cfg.HostedProofViews,
+		proofPageLinks:            cfg.ProofPageLinks,
 		proofCheckRunSessionToken: cfg.ProofCheckRunSessionToken,
 		noteSyncStates:            cfg.NoteSyncStates,
 		noteSyncWorker:            cfg.NoteSyncWorker,

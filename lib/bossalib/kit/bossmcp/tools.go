@@ -211,6 +211,7 @@ func RegisterTools(server *mcp.Server, backend Backend, opts Options) {
 	webhooks := hostedSessionWebhookBackend(backend, opts)
 	registerReadTools(server, backend, opts)
 	registerSessionLabelReadTools(server, backend, opts)
+	registerProofReadTools(server, backend, opts)
 	if triggers != nil {
 		registerTriggerReadTools(server, triggers, opts)
 	}
@@ -222,6 +223,7 @@ func RegisterTools(server *mcp.Server, backend Backend, opts Options) {
 	}
 	registerMutatingTools(server, backend, opts)
 	registerSessionLabelWriteTools(server, backend, opts)
+	registerProofWriteTools(server, backend, opts)
 	registerDestructiveTools(server, backend, opts)
 	if triggers != nil {
 		registerTriggerWriteTools(server, triggers, opts)
@@ -489,7 +491,7 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "list_accounts",
-		Description: "List registry accounts and cached usage metadata, optionally filtered by provider. Credentials are never returned. Set refresh to force a live usage probe before returning.",
+		Description: "List registry accounts and cached usage metadata. Credentials are never returned.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ListAgentAccountsArgs) (*mcp.CallToolResult, any, error) {
 		out, err := backend.ListAgentAccounts(ctx, args.Provider, args.Refresh)
@@ -709,6 +711,8 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ListSetupChecksArgs) (*mcp.CallToolResult, any, error) {
 		return listSetupChecks(ctx, backend, args)
 	})
+
+	registerRepoFactoryTool(server, backend, opts)
 }
 
 // registerOrganizationNoteReadTools installs the three read-only
@@ -794,7 +798,7 @@ type ListBroadcastSubscriptionsArgs struct {
 
 // ListAgentAccountsArgs is the typed argument struct for list_accounts.
 type ListAgentAccountsArgs struct {
-	Provider string `json:"provider,omitempty" jsonschema:"optional provider filter (claude|codex); empty returns all"`
+	Provider string `json:"provider,omitempty" jsonschema:"optional provider filter (antigravity|claude|codex); empty returns all"`
 	Refresh  bool   `json:"refresh,omitempty" jsonschema:"force a live usage probe of each account before returning (default: cached values plus age)"`
 }
 

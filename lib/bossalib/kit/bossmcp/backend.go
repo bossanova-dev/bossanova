@@ -309,3 +309,36 @@ type ProofViewBackend interface {
 type SetupCheckBackend interface {
 	ListSetupChecks(ctx context.Context, repoID, workspacePath string) (*pb.ListSetupChecksResponse, error)
 }
+
+// SetupDecisionBackend is the optional backend interface for recording or
+// clearing setup-check decisions and review markers. Discovered via type
+// assertion on Backend so Backend stays within its method-width budget.
+type SetupDecisionBackend interface {
+	SetSetupCheckDecision(ctx context.Context, req *pb.SetSetupCheckDecisionRequest) (*pb.SetSetupCheckDecisionResponse, error)
+	MarkSetupChecksReviewed(ctx context.Context, repoID, workspacePath string) (*pb.MarkSetupChecksReviewedResponse, error)
+}
+
+// ProofHostingBackend is the optional backend for an organization's hosted
+// proof pages setting (the bosso-owned Get/SetOrganizationProofHosting RPCs).
+// Only a backend that reaches bosso as the caller implements it, so the local
+// socket server answers the tools with an error naming `boss proof hosting`.
+// Both methods pass the request through so owner-only refusals are bosso's own.
+type ProofHostingBackend interface {
+	GetOrganizationProofHosting(ctx context.Context, req *pb.GetOrganizationProofHostingRequest) (*pb.OrganizationProofHosting, error)
+	SetOrganizationProofHosting(ctx context.Context, req *pb.SetOrganizationProofHostingRequest) (*pb.OrganizationProofHosting, error)
+}
+
+// ProofPageLinkBackend is the optional backend that reads the page URL, key
+// fragment included, of a PR's newest hosted proof page from the daemon that
+// published it. The key never reaches bosso, so only the local socket
+// backend implements it.
+type ProofPageLinkBackend interface {
+	GetProofPageLink(ctx context.Context, req *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error)
+}
+
+// RepoFactoryBackend is the optional backend interface for read-only
+// repository factory inspection. Discovered via type assertion on Backend
+// so Backend stays within its method-width budget.
+type RepoFactoryBackend interface {
+	GetRepoFactory(ctx context.Context, repoID string) (*pb.GetRepoFactoryResponse, error)
+}

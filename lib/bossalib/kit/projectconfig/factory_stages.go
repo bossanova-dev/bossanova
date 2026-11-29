@@ -95,6 +95,70 @@ func (s FactoryStage) GateCommand(nodeCommand, skillRoot, home string) string {
 	return nodeCommand + ` "` + RenderSkillRoot(skillRoot, home) + "/" + s.GatePath() + `"`
 }
 
+// ParseFactoryGateNode parses a gate command having the installed-skill shape
+// GateCommand produces: `<node> "<$HOME/... or /...>/<GatePath()>"`, where
+// `<node>` is bare `node` or an absolute path to `node` (plain or
+// ShellWord-quoted). It returns the raw node shell word, the unquoted absolute
+// node path (empty for bare `node`), and whether gate matched that shape.
+func (s FactoryStage) ParseFactoryGateNode(gate string) (nodeWord, nodePath string, ok bool) {
+	suffix := "/" + s.GatePath() + `"`
+	if !strings.HasSuffix(gate, suffix) {
+		return "", "", false
+	}
+	sep := strings.LastIndex(gate, ` "`)
+	if sep <= 0 {
+		return "", "", false
+	}
+	nodeWord = gate[:sep]
+	scriptPath := gate[sep+2 : len(gate)-1]
+	if strings.Contains(scriptPath, `"`) {
+		return "", "", false
+	}
+	if !strings.HasPrefix(scriptPath, "$HOME/") && !strings.HasPrefix(scriptPath, "/") {
+		return "", "", false
+	}
+	nodePath, ok = parseFactoryNodeWord(nodeWord)
+	if !ok {
+		return "", "", false
+	}
+	return nodeWord, nodePath, true
+}
+
+func parseFactoryNodeWord(word string) (string, bool) {
+	if word == "node" {
+		return "", true
+	}
+	unquoted, ok := unquoteFactoryNodeWord(word)
+	if !ok || !strings.HasPrefix(unquoted, "/") || filepath.Base(unquoted) != "node" {
+		return "", false
+	}
+	return unquoted, true
+}
+
+func unquoteFactoryNodeWord(word string) (string, bool) {
+	if shellSafeWord.MatchString(word) {
+		return word, true
+	}
+	if len(word) < 2 || word[0] != '\'' || word[len(word)-1] != '\'' {
+		return "", false
+	}
+	var b strings.Builder
+	inner := word[1 : len(word)-1]
+	for i := 0; i < len(inner); {
+		if inner[i] != '\'' {
+			b.WriteByte(inner[i])
+			i++
+			continue
+		}
+		if !strings.HasPrefix(inner[i:], `'\''`) {
+			return "", false
+		}
+		b.WriteByte('\'')
+		i += len(`'\''`)
+	}
+	return b.String(), true
+}
+
 // MatchesPrompt reports whether prompt's leading token invokes the stage's
 // skill, in either agent's spelling.
 func (s FactoryStage) MatchesPrompt(prompt string) bool {
@@ -114,6 +178,12 @@ func (s FactoryStage) MatchesJob(name, prompt string) bool {
 // still counts as the stage.
 func (s FactoryStage) MatchesGate(gate string) bool {
 	return strings.Contains(gate, "cron-gates/"+s.Skill+".mjs")
+}
+
+// ServesJob reports whether a job serves this stage, either by canonical name,
+// leading prompt token, or cron gate script.
+func (s FactoryStage) ServesJob(name, prompt, gate string) bool {
+	return s.MatchesJob(name, prompt) || s.MatchesGate(gate)
 }
 
 var shellSafeWord = regexp.MustCompile(`^[A-Za-z0-9_./+=:@%-]+$`)

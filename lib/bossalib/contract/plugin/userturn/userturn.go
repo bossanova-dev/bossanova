@@ -9,6 +9,7 @@
 package userturn
 
 import (
+	"html"
 	"regexp"
 	"strings"
 )
@@ -152,7 +153,8 @@ func notice(text string) (Turn, bool) {
 	case strings.HasPrefix(text, "<task-notification>"):
 		summary := "A background task finished"
 		if m := taskSummaryRe.FindStringSubmatch(text); m != nil && strings.TrimSpace(m[1]) != "" {
-			summary = strings.TrimSpace(m[1])
+			// The harness escapes the summary as XML text: `2>&1` arrives as `2&gt;&amp;1`.
+			summary = html.UnescapeString(strings.TrimSpace(m[1]))
 		}
 		return event(SourceAgent, summary, "")
 	case strings.HasPrefix(text, "[Request interrupted by user"):

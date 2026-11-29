@@ -19,6 +19,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/recurser/boss/internal/adapter/linearadmin"
 	"github.com/recurser/bossalib/contract/plugin/skillpayload"
 )
 
@@ -1327,8 +1328,8 @@ func TestTeamListerFromEnv(t *testing.T) {
 			return "lin_test_key"
 		}
 		return ""
-	}).(*graphQLLinearAdmin)
-	if !ok || l.endpoint != linearGraphQLEndpoint || l.apiKey != "lin_test_key" || l.client == nil {
+	}).(*linearadmin.Client)
+	if !ok || l == nil {
 		t.Fatalf("lister = %#v; want the production GraphQL lister", l)
 	}
 }
@@ -1346,7 +1347,7 @@ func TestTeamListerGraphQL(t *testing.T) {
 		_, _ = io.WriteString(w, response)
 	}))
 	defer srv.Close()
-	lister := &graphQLLinearAdmin{endpoint: srv.URL, apiKey: key, client: srv.Client()}
+	lister := linearadmin.NewWithEndpoint(srv.URL, key, srv.Client())
 
 	response = `{"data":{"teams":{"nodes":[{"id":"a","name":"Alpha","key":"ALP"},{"id":"b","name":"Beta","key":"BET"}],"pageInfo":{"hasNextPage":true}}}}`
 	teams, hasNext, err := lister.ListTeams(context.Background())
@@ -1381,7 +1382,7 @@ func TestTeamListerGraphQL(t *testing.T) {
 				t.Fatal("ListTeams succeeded")
 			}
 			var listErr *linearAPIError
-			if !errors.As(err, &listErr) || listErr.class != tc.class {
+			if !errors.As(err, &listErr) || listErr.Class() != tc.class {
 				t.Fatalf("err = %v; want a linearAPIError of class %q", err, tc.class)
 			}
 			if strings.Contains(err.Error(), secret) {
@@ -1591,7 +1592,6 @@ func linearClient(t *testing.T, f *fakeLinear) linearAdmin {
 
 func TestInitTrackerMapRolesControlsTruncatedListing(t *testing.T) {
 	g := newTestGroup()
-
 	for _, team := range []string{"", "Elsewhere"} {
 		f := newFakeLinear()
 		f.teamsHasNext = true
@@ -1601,7 +1601,7 @@ func TestInitTrackerMapRolesControlsTruncatedListing(t *testing.T) {
 				report, tracker, err := g.runInitWithTracker(t, initOptions{linear: client, mapRoles: mapRoles, team: team})
 				if mapRoles {
 					var apiErr *linearAPIError
-					if !errors.As(err, &apiErr) || apiErr.class != "truncated" || tracker != nil {
+					if !errors.As(err, &apiErr) || apiErr.Class() != "truncated" || tracker != nil {
 						t.Fatalf("strict result: %v, %v", tracker, err)
 					}
 					assertNoLeak(t, "strict listing error", err.Error())

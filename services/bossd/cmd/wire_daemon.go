@@ -22,7 +22,9 @@ import (
 	"github.com/recurser/bossd/internal/adapter/proofenvkeyring"
 	"github.com/recurser/bossd/internal/adapter/r2upload"
 	"github.com/recurser/bossd/internal/adapter/sessionports"
+	"github.com/recurser/bossd/internal/adapter/skillconfig"
 	"github.com/recurser/bossd/internal/adapter/tccprobe"
+	"github.com/recurser/bossd/internal/adapter/trackerlabels"
 	"github.com/recurser/bossd/internal/session"
 	"github.com/recurser/bossd/internal/taskorchestrator"
 )
@@ -60,6 +62,7 @@ func (w *daemonWiring) wireDaemon() {
 		TrackerIssueLeaseSessionToken: w.trackerIssueLeaseSessionToken,
 		ProofCheckRuns:                w.proofCheckRuns,
 		HostedProofViews:              w.hostedProofViews,
+		ProofPageLinks:                w.proofPageLinks,
 		ProofCheckRunSessionToken:     w.trackerIssueLeaseSessionToken,
 		CredentialPublisher: func(ctx context.Context, syncedID, localID string) error {
 			if w.credentialSync == nil {
@@ -82,12 +85,15 @@ func (w *daemonWiring) wireDaemon() {
 		Repos:                 w.repos,
 		Sessions:              w.sessions,
 		AgentChats:            w.agentChats,
+		ChatTrash:             w.agentChats,
 		TaskMappings:          w.taskMappings,
 		CronJobs:              w.cronJobs,
 		FactoryRepoChecker:    w.factoryRepoChecker,
 		FactoryHealthVersions: factoryversions.Read,
 		FactorySkills:         w.factorySkills,
 		StageCronHost:         factoryhost.New(),
+		TrackerLabels:         trackerlabels.New(),
+		RepoTracker:           &skillconfig.Runner{},
 		GithubCallbacks:       w.githubCallbacks,
 		Telemetry:             w.telemetryClient,
 		Notes:                 w.notes,

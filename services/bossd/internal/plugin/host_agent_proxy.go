@@ -57,6 +57,9 @@ var (
 
 	_ LoginChecker = (*agentRunnerProxy)(nil)
 	_ LoginChecker = (*agentRunnerGRPCClient)(nil)
+
+	_ RunUsageTallier = (*agentRunnerProxy)(nil)
+	_ RunUsageTallier = (*agentRunnerGRPCClient)(nil)
 )
 
 func (p *agentRunnerProxy) GetInfo(ctx context.Context) (*bossanovav1.PluginInfo, error) {
@@ -297,4 +300,16 @@ func (p *agentRunnerProxy) CheckLogin(ctx context.Context, req *bossanovav1.Chec
 		return nil, grpcstatus.Errorf(codes.Unimplemented, "agent %q cannot check login", p.name)
 	}
 	return checker.CheckLogin(ctx, req)
+}
+
+func (p *agentRunnerProxy) TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {
+	r, err := p.resolve()
+	if err != nil {
+		return nil, err
+	}
+	tallier, ok := r.(RunUsageTallier)
+	if !ok {
+		return nil, grpcstatus.Errorf(codes.Unimplemented, "agent %q cannot tally run usage", p.name)
+	}
+	return tallier.TallyAgentRunUsage(ctx, req)
 }

@@ -5,12 +5,14 @@ go_library(
     srcs = [
         "group.go",
         "project.go",
+        "project_add.go",
         "project_apply.go",
         "project_cloud.go",
         "project_export.go",
         "project_identity.go",
         "project_init.go",
         "repo.go",
+        "repo_factory.go",
         "repo_handlers.go",
         "repo_settings.go",
     ],
@@ -31,6 +33,7 @@ go_library(
         "//services/boss/internal/domain/display",
         "@com_github_spf13_cobra//:cobra",
         "@land_charm_bubbles_v2//table",
+        "@org_golang_google_protobuf//encoding/protojson",
         "@org_golang_x_term//:term",
     ],
 )
@@ -38,12 +41,14 @@ go_library(
 go_test(
     name = "repo_test",
     srcs = [
+        "project_add_test.go",
         "project_apply_test.go",
         "project_cloud_test.go",
         "project_helpers_test.go",
         "project_identity_test.go",
         "project_test.go",
         "repo_add_test.go",
+        "repo_factory_test.go",
         "repo_serve_script_test.go",
         "repo_show_test.go",
         "repo_update_test.go",
@@ -64,6 +69,7 @@ go_test(
         "//services/boss/internal/auth",
         "@com_connectrpc_connect//:connect",
         "@com_github_spf13_cobra//:cobra",
+        "@org_golang_google_protobuf//encoding/protojson",
         "@org_golang_google_protobuf//proto",
     ],
 )

@@ -7,6 +7,7 @@ option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
 import "bossanova/v1/authz.proto";
 import "bossanova/v1/daemon.proto";
 import "bossanova/v1/models.proto";
+import "bossanova/v1/seal.proto";
 import "bossanova/v1/stream.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -142,7 +143,8 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
     option (bossanova.v1.permission) = "chats:write";
   }
-  // Deletes a chat via the owning daemon's reverse stream.
+  // Deletes a chat via the owning daemon's reverse stream. The daemon moves it
+  // to its session's trash; ProxyRestoreChat brings it back.
   rpc ProxyDeleteChat(ProxyDeleteChatRequest) returns (ProxyDeleteChatResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
@@ -359,6 +361,20 @@ service OrchestratorService {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
     option (bossanova.v1.permission) = "chats:read";
+  }
+  // ProxyListTrashedChats reads a session's trashed chats (routes by
+  // session_id, like ProxyListChats).
+  rpc ProxyListTrashedChats(ProxyListTrashedChatsRequest) returns (ProxyListTrashedChatsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.permission) = "chats:read";
+  }
+  // ProxyRestoreChat takes a chat out of its session's trash (routes by
+  // session_id). The daemon refuses a chat that is not in that session's trash.
+  rpc ProxyRestoreChat(ProxyRestoreChatRequest) returns (ProxyRestoreChatResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.permission) = "chats:write";
   }
   // ProxyGetChatStatuses reads one session's per-chat statuses (routes by
   // session_id, exactly as ProxyListChats does). Not interchangeable with
@@ -4190,6 +4206,15 @@ message ReportContext {
 message ProxyListChatsRequest { string session_id = 1; }
 message ProxyListChatsResponse { repeated AgentChat chats = 1; }
 
+message ProxyListTrashedChatsRequest { string session_id = 1; }
+message ProxyListTrashedChatsResponse { repeated AgentChat chats = 1; }
+
+message ProxyRestoreChatRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+}
+message ProxyRestoreChatResponse { AgentChat chat = 1; }
+
 // ProxyGetChatStatusesRequest reads a session's per-chat statuses. session_id
 // routes to the owning daemon (FindSessionDaemon) and scopes authz, matching
 // ProxyListChatsRequest.
@@ -4353,30 +4378,33 @@ message ProxyOperatorMergeSessionResponse {
 
 // Non-secret account registry shared by the caller's daemons.
 message SyncedAgentAccount {
-  string id = 1;
-  string provider = 2;
-  string label = 3;
-  string desired_status = 4;
-  int32 priority = 5;
-  string sync_scope = 6;
-  int64 version = 7;
-  string identity_kind = 8;
-  bool is_identity_confident = 9;
-  repeated SyncedAgentAccountMember members = 10;
-  bool is_quarantined = 11;
-  google.protobuf.Timestamp quarantined_at = 12;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string provider = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string desired_status = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 priority = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string sync_scope = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 version = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string identity_kind = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_identity_confident = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated SyncedAgentAccountMember members = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_quarantined = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp quarantined_at = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message SyncedAgentAccountMember {
-  string daemon_id = 1;
-  string local_agent_account_id = 2;
-  string reported_label = 3;
-  string reported_status = 4;
-  int32 reported_priority = 5;
-  string reported_health = 6;
-  google.protobuf.Timestamp reported_at = 7;
-  bool is_selected = 8;
-  int64 reported_sync_version = 9;
-  string reported_auth_outcome = 10;
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string local_agent_account_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string reported_label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string reported_status = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 reported_priority = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string reported_health = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp reported_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_selected = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 reported_sync_version = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string reported_auth_outcome = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message SyncedAgentAccountSuggestion {
   string first_id = 1;
@@ -4533,6 +4561,11 @@ message ProxySendBackToRepairResponse {
 message RegisterViewerDeviceRequest {
   bytes public_key = 1;
   string label = 2;
+  // Optional 32-byte Ed25519 signing public key. Additive optional field:
+  // co-deployed web and version-skewed clients that omit it keep existing
+  // X25519-only registration behavior; no dated API bump or transform is
+  // needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bytes signing_public_key = 3;
 }
 message RegisterViewerDeviceResponse { ViewerDevice viewer_device = 1; }
 message ListViewerDevicesRequest {}
@@ -4580,24 +4613,27 @@ message SessionsDisplay {
 // organization, and Sessions grouped by status, ordered by quickest call,
 // showing repository, size, ticket, chats and updated.
 message UserPreferences {
-  UserTheme theme = 1;
-  SessionOpenTarget session_open_target = 2;
-  SessionsLayout sessions_layout = 3;
-  bool is_idle_shown = 4;
+  UserTheme theme = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  SessionOpenTarget session_open_target = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  SessionsLayout sessions_layout = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool is_idle_shown = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Session action IDs pinned beside the session's menu, in order.
-  repeated string pinned_actions = 5;
+  repeated string pinned_actions = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Whether browser notifications cover every organization, not only the
   // active one.
-  bool is_notify_all_orgs = 6;
+  bool is_notify_all_orgs = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Absent until the person first saves a preference.
-  google.protobuf.Timestamp updated_at = 7;
+  google.protobuf.Timestamp updated_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The Sessions page's current display; its layout and idle toggle are
   // sessions_layout and is_idle_shown.
-  SessionsDisplay sessions_display = 8;
+  SessionsDisplay sessions_display = 8 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The display the Sessions page's Reset returns to. Absent until the person
   // first sets one; the web then falls back to its built-in display. bosso
   // validates it as a SessionsDisplay, with a board or list layout.
-  ViewDisplay default_sessions_display = 9;
+  ViewDisplay default_sessions_display = 9 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // PinnedSessionActions wraps the pinned list so an update can tell "leave
@@ -4715,17 +4751,20 @@ message ViewDisplay {
 
 // SavedView is a person's private, named filter and display combination.
 message SavedView {
-  string id = 1;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // 1 to 60 characters.
-  string name = 2;
+  string name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // At most 500 characters.
-  string description = 3;
-  ViewFilter filter = 4;
-  ViewDisplay display = 5;
+  string description = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewFilter filter = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewDisplay display = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Zero-based tab order among the person's views.
-  int32 position = 6;
-  google.protobuf.Timestamp created_at = 7;
-  google.protobuf.Timestamp updated_at = 8;
+  int32 position = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message ListSavedViewsRequest {}

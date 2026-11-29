@@ -30,15 +30,33 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "create policy settings temp dir: %v\n", err)
 		os.Exit(1)
 	}
+	hookAuthDir, err := os.MkdirTemp("", "bossd-plugin-claude-hook-auth-*")
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		_ = os.RemoveAll(policyDir)
+		fmt.Fprintf(os.Stderr, "create hook auth temp dir: %v\n", err)
+		os.Exit(1)
+	}
+	if err := os.Chmod(hookAuthDir, 0o700); err != nil {
+		_ = os.RemoveAll(dir)
+		_ = os.RemoveAll(policyDir)
+		_ = os.RemoveAll(hookAuthDir)
+		fmt.Fprintf(os.Stderr, "chmod hook auth temp dir: %v\n", err)
+		os.Exit(1)
+	}
 	prev := trackerMCPDefaultDir
 	prevPolicy := policySettingsDefaultDir
+	prevHookAuth := hookAuthDefaultDir
 	trackerMCPDefaultDir = func() (string, error) { return dir, nil }
 	policySettingsDefaultDir = func() (string, error) { return policyDir, nil }
+	hookAuthDefaultDir = func() (string, error) { return hookAuthDir, nil }
 	code := m.Run()
 	trackerMCPDefaultDir = prev
 	policySettingsDefaultDir = prevPolicy
+	hookAuthDefaultDir = prevHookAuth
 	_ = os.RemoveAll(dir)
 	_ = os.RemoveAll(policyDir)
+	_ = os.RemoveAll(hookAuthDir)
 	os.Exit(code)
 }
 

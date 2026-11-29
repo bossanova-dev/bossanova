@@ -232,9 +232,14 @@ func (m Model) renderConfirm() (string, bool) {
 			if chatTitle == "" {
 				chatTitle = "New chat"
 			}
+			// Only a daemon that answered the trash read keeps one; an older
+			// daemon deletes for good, so it gets no restore promise.
+			prompt := fmt.Sprintf("Delete %q?", chatTitle)
+			if m.keepsTrash {
+				prompt = fmt.Sprintf("Delete %q? It moves to the session's trash; [u]ndelete restores it.", chatTitle)
+			}
 			b.WriteString("\n")
-			b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorDanger).Render(
-				fmt.Sprintf("Delete %q?", chatTitle)))
+			b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorDanger).Render(prompt))
 			b.WriteString("\n")
 			b.WriteString(ui.StyleActionBar.Render("[y/enter] confirm  [n/esc] cancel"))
 		}
@@ -333,6 +338,9 @@ func (m Model) chatListActionGroups() (left, middle, back []string) {
 	}
 	if m.sessionID != "" {
 		middle = append(middle, "[a]rchive")
+	}
+	if m.sessionID != "" && m.trashedChats > 0 {
+		middle = append(middle, "[u]ndelete")
 	}
 	if chat := m.selectedChat(); chat != nil {
 		left = []string{"[enter] select", "[d]elete"}

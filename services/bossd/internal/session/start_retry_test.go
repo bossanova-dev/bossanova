@@ -159,7 +159,11 @@ func (r *retryPreflightRunner) PreflightByAgentWithHeadlessCapabilityProfile(ctx
 
 func retryIntegrationHarness(t *testing.T) *startTmuxChatHarness {
 	t.Helper()
-	h := newStartTmuxChatHarness(t, tmux.WithSessionStartReadyDeadline(30*time.Millisecond))
+	h := newStartTmuxChatHarness(
+		t,
+		tmux.WithSessionStartReadyDeadline(30*time.Millisecond),
+		tmux.WithStartTypedDrawWaits(300*time.Millisecond, 400*time.Millisecond, 500*time.Millisecond),
+	)
 	h.sessions.sessions["sess-1"].State = machine.CreatingWorktree
 	h.sessions.sessions["sess-1"].WorktreePath = ""
 	h.wt.worktreePath = t.TempDir()

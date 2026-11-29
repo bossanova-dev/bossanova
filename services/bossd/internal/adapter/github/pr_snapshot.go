@@ -51,7 +51,7 @@ var openPRSnapshotQuery = fmt.Sprintf(`query($owner: String!, $name: String!, $c
           pageInfo { hasNextPage }
           nodes {
             __typename
-            ... on CheckRun { name status conclusion startedAt checkSuite { workflowRun { event workflow { name } } } }
+            ... on CheckRun { name status conclusion startedAt checkSuite { createdAt workflowRun { createdAt event workflow { name } } } }
             ... on StatusContext { context state description }
           }
         } } } } }
@@ -59,6 +59,14 @@ var openPRSnapshotQuery = fmt.Sprintf(`query($owner: String!, $name: String!, $c
     }
   }
 }`, openPRSnapshotPageSize)
+
+type rollupWorkflowRun struct {
+	CreatedAt time.Time `json:"createdAt"`
+	Event     string    `json:"event"`
+	Workflow  struct {
+		Name string `json:"name"`
+	} `json:"workflow"`
+}
 
 // rollupContext is one status-check rollup node: a CheckRun or a StatusContext.
 type rollupContext struct {
@@ -68,12 +76,8 @@ type rollupContext struct {
 	Conclusion string    `json:"conclusion"`
 	StartedAt  time.Time `json:"startedAt"`
 	CheckSuite struct {
-		WorkflowRun *struct {
-			Event    string `json:"event"`
-			Workflow struct {
-				Name string `json:"name"`
-			} `json:"workflow"`
-		} `json:"workflowRun"`
+		CreatedAt   time.Time          `json:"createdAt"`
+		WorkflowRun *rollupWorkflowRun `json:"workflowRun"`
 	} `json:"checkSuite"`
 	Context     string `json:"context"`
 	State       string `json:"state"`
@@ -331,14 +335,36 @@ func (s *prSnapshot) checkSet(prID int) (vcs.CheckSet, bool) {
 	return s.p.buildCheckSet(checkRows(contexts)), true
 }
 
-// checkRows converts rollup contexts into `gh pr checks` rows the way gh does
-// (cli/cli pkg/cmd/pr/checks aggregate.go): newest first by start time, one
-// row per status context and per (check name, workflow, event), a check run's
-// state is its conclusion once completed and its status before, and gh reads
-// no description for a check run.
+func (c rollupContext) createdAt() time.Time {
+	if c.CheckSuite.WorkflowRun != nil && !c.CheckSuite.WorkflowRun.CreatedAt.IsZero() {
+		return c.CheckSuite.WorkflowRun.CreatedAt
+	}
+	return c.CheckSuite.CreatedAt
+}
+
+func (c rollupContext) orderTime() (primary, secondary time.Time) {
+	if created := c.createdAt(); !created.IsZero() {
+		return created, c.StartedAt
+	}
+	return c.StartedAt, time.Time{}
+}
+
+// checkRows converts rollup contexts into `gh pr checks` rows: newest first by
+// workflow-run/suite creation time (falling back to start time when creation
+// time is absent, and breaking same-suite ties by start time), one row per
+// status context and per (check name, workflow, event), a check run's state is
+// its conclusion once completed and its status before, and gh reads no
+// description for a check run.
 func checkRows(contexts []rollupContext) []checkRow {
 	sorted := append([]rollupContext(nil), contexts...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].StartedAt.After(sorted[j].StartedAt) })
+	sort.SliceStable(sorted, func(i, j int) bool {
+		pi, si := sorted[i].orderTime()
+		pj, sj := sorted[j].orderTime()
+		if !pi.Equal(pj) {
+			return pi.After(pj)
+		}
+		return si.After(sj)
+	})
 	seen := make(map[string]bool, len(sorted))
 	rows := make([]checkRow, 0, len(sorted))
 	for _, c := range sorted {

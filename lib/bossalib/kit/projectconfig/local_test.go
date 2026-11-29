@@ -937,3 +937,70 @@ func TestPlanLocalTrust_ProjectConfig_AC11_AC12(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanLocalRepoScriptsRequireConfirmation(t *testing.T) {
+	t.Run("non-empty scripts require confirmation and drop cleanly under WithoutConfirmation", func(t *testing.T) {
+		cfg := localCfg(func(c *Config) {
+			c.Repo.SetupScript = ptr("make setup")
+			c.Repo.ServeScript = ptr("make serve")
+			c.Repo.Settings = &RepoSettings{CanAutoMerge: ptr(true)}
+			c.Crons = nil
+		})
+		plan := PlanLocal(cfg, localState(localRepo()), localOpts(nil))
+		if !plan.NeedsConfirmation() {
+			t.Fatalf("expected NeedsConfirmation=true:\n%s", plan.Text())
+		}
+		for _, id := range []string{"repo.setupScript", "repo.serveScript"} {
+			c := changeFor(t, plan, ResourceRepo, id)
+			if c.Action != ActionUpdate || !c.NeedsConfirmation {
+				t.Fatalf("%s = %+v, want ActionUpdate needing confirmation", id, c)
+			}
+		}
+		if c := changeFor(t, plan, ResourceRepo, "https://github.com/acme/widget"); c.Action != ActionUpdate || c.NeedsConfirmation {
+			t.Fatalf("settings change = %+v, want ActionUpdate without confirmation", c)
+		}
+
+		filtered := plan.WithoutConfirmation("skipped")
+		if filtered.NeedsConfirmation() {
+			t.Fatalf("filtered plan still needs confirmation:\n%s", filtered.Text())
+		}
+		w := &recordingWriter{}
+		if _, err := ApplyLocal(context.Background(), w, filtered); err != nil {
+			t.Fatalf("ApplyLocal: %v", err)
+		}
+		if len(w.updates) != 1 || !w.updates[0].GetCanAutoMerge() || w.updates[0].SetupScript != nil || w.updates[0].ServeScript != nil {
+			t.Fatalf("updates = %+v, want only canAutoMerge without scripts", w.updates)
+		}
+	})
+
+	t.Run("clearing an existing script does not need confirmation", func(t *testing.T) {
+		cfg := localCfg(func(c *Config) {
+			c.Repo.SetupScript = ptr("")
+			c.Repo.ServeScript = ptr("")
+			c.Crons = nil
+		})
+		repo := localRepo()
+		repo.SetupScript = ptr("make setup")
+		repo.ServeScript = ptr("make serve")
+		plan := PlanLocal(cfg, localState(repo), localOpts(nil))
+		if plan.NeedsConfirmation() {
+			t.Fatalf("clearing scripts must not require confirmation:\n%s", plan.Text())
+		}
+		for _, id := range []string{"repo.setupScript", "repo.serveScript"} {
+			if c := changeFor(t, plan, ResourceRepo, id); c.Action != ActionUpdate || c.NeedsConfirmation {
+				t.Fatalf("%s = %+v, want ActionUpdate without confirmation", id, c)
+			}
+		}
+	})
+
+	t.Run("repo creation with non-empty setupScript needs confirmation", func(t *testing.T) {
+		cfg := localCfg(func(c *Config) {
+			c.Repo.SetupScript = ptr("make setup")
+			c.Crons = nil
+		})
+		plan := PlanLocal(cfg, localState(nil), localOpts(nil))
+		if !plan.NeedsConfirmation() {
+			t.Fatalf("repo create with setupScript must require confirmation:\n%s", plan.Text())
+		}
+	})
+}

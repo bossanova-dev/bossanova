@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { DEFAULT_CONFIG, validateConfig } from './skill-config.mjs'
+import { validate } from './skill-config-validate.generated.mjs'
 import { SECTION_ID } from './verify/verify-proof-sections.mjs'
 
 const GENERATED = join(
@@ -461,4 +462,71 @@ test('proof media sources warn on unknown keys and reject malformed fields and o
     assert.ok(check([{ ...source, ...bad }]).error, JSON.stringify(bad))
   assert.ok(check(Array.from({ length: 9 }, () => source)).error)
   assert.equal(check(Array.from({ length: 8 }, () => source)).error, undefined)
+})
+
+test('verifyDefaults.secondJudge accepts valid asks, rejects malformed shapes and warns on unknown keys', () => {
+  const buildConfig = (secondJudge) => ({
+    ...structuredClone(DEFAULT_CONFIG),
+    verifyDefaults: { secondJudge },
+  })
+  const check = (secondJudge) =>
+    capture(() => validateConfig(buildConfig(secondJudge), 'fixture.json'))
+
+  for (const valid of [
+    {},
+    { asks: [] },
+    { asks: ['agent-rules', 'config:the-verify-judge'] },
+    { asks: Array.from({ length: 16 }, (_, i) => `config:area-${i}`) },
+  ]) {
+    const result = check(valid)
+    assert.equal(result.error, undefined, JSON.stringify(valid))
+    assert.deepEqual(result.warnings, [], JSON.stringify(valid))
+  }
+
+  for (const badSecondJudge of [null, [], 'agent-rules', true]) {
+    assert.match(
+      check(badSecondJudge).error?.message ?? '',
+      /verifyDefaults\.secondJudge must be an object when present/,
+      JSON.stringify(badSecondJudge),
+    )
+  }
+
+  for (const badAsks of ['agent-rules', {}, null, 42]) {
+    assert.match(
+      check({ asks: badAsks }).error?.message ?? '',
+      /verifyDefaults\.secondJudge\.asks must be an array of non-blank, single-line ask ids/,
+      JSON.stringify(badAsks),
+    )
+  }
+
+  for (const badEntry of ['', '   ', 'agent-rules\nother', 'a\rb', 42, null, {}]) {
+    assert.match(
+      check({ asks: [badEntry] }).error?.message ?? '',
+      /verifyDefaults\.secondJudge\.asks\.0 must be a non-blank, single-line ask id/,
+      JSON.stringify(badEntry),
+    )
+  }
+
+  assert.match(
+    check({ asks: Array.from({ length: 17 }, (_, i) => `config:area-${i}`) }).error?.message ?? '',
+    /verifyDefaults\.secondJudge\.asks holds at most 16 ask ids/,
+  )
+
+  const unknownCfg = buildConfig({ asks: ['agent-rules'], extraKey: true })
+  assert.equal(validate(unknownCfg), false)
+  assert.ok(
+    validate.errors?.some(
+      (error) =>
+        error.keyword === 'additionalProperties' &&
+        error.instancePath === '/verifyDefaults/secondJudge' &&
+        error.params?.additionalProperty === 'extraKey',
+    ),
+    JSON.stringify(validate.errors),
+  )
+
+  const unknownResult = check({ asks: ['agent-rules'], extraKey: true })
+  assert.equal(unknownResult.error, undefined)
+  assert.deepEqual(unknownResult.warnings, [
+    'skill-config: fixture.json: verifyDefaults.secondJudge.extraKey is not a known key; ignored',
+  ])
 })

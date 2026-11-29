@@ -2986,7 +2986,9 @@ paths:
       tags:
         - bossanova.v1.OrchestratorService
       summary: ProxyDeleteChat
-      description: Deletes a chat via the owning daemon's reverse stream.
+      description: |-
+        Deletes a chat via the owning daemon's reverse stream. The daemon moves it
+         to its session's trash; ProxyRestoreChat brings it back.
       operationId: bossanova.v1.OrchestratorService.ProxyDeleteChat
       parameters:
         - name: Connect-Protocol-Version
@@ -4237,6 +4239,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyListTrackerIssuesResponse'
+  /bossanova.v1.OrchestratorService/ProxyListTrashedChats:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyListTrashedChats
+      description: |-
+        ProxyListTrashedChats reads a session's trashed chats (routes by
+         session_id, like ProxyListChats).
+      operationId: bossanova.v1.OrchestratorService.ProxyListTrashedChats
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyListTrashedChatsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyListTrashedChatsResponse'
   /bossanova.v1.OrchestratorService/ProxyManageListAgentAccounts:
     post:
       tags:
@@ -4678,6 +4718,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyReportChatStatusResponse'
+  /bossanova.v1.OrchestratorService/ProxyRestoreChat:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyRestoreChat
+      description: |-
+        ProxyRestoreChat takes a chat out of its session's trash (routes by
+         session_id). The daemon refuses a chat that is not in that session's trash.
+      operationId: bossanova.v1.OrchestratorService.ProxyRestoreChat
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyRestoreChatRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyRestoreChatResponse'
   /bossanova.v1.OrchestratorService/ProxyResumeSession:
     post:
       tags:
@@ -7697,6 +7775,12 @@ components:
         reclaimReason:
           type: string
           title: reclaim_reason
+        trashedAt:
+          title: trashed_at
+          description: |-
+            Set when a human or agent moved the chat to its session's trash. Only the
+             trash reads (ListTrashedChats) return such a chat; the live reads skip it.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: AgentChat
       additionalProperties: false
       description: AgentChat represents an agent conversation associated with a session.
@@ -7738,6 +7822,12 @@ components:
             Purpose the chat was created for, mirroring AgentChat.role.
              UNSPECIFIED for older daemons and legacy chats.
           $ref: '#/components/schemas/bossanova.v1.ChatRole'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: AgentChatMetadata
       additionalProperties: false
       description: |-
@@ -8877,6 +8967,12 @@ components:
             Absolute expiry inherited from the origin, so the receiver stops retrying
              at the same instant the origin does rather than restarting the clock.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: BroadcastCommand
       additionalProperties: false
       description: |-
@@ -8955,6 +9051,12 @@ components:
             Absolute expiry inherited from the origin's broadcast row, so a slow route
              cannot extend a broadcast's lifetime past what the sender asked for.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: BroadcastEgress
       additionalProperties: false
       description: |-
@@ -9359,6 +9461,12 @@ components:
           title: chat
           description: 'On CREATE/UPDATE: full metadata. On DELETE: id only.'
           $ref: '#/components/schemas/bossanova.v1.AgentChatMetadata'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ChatDelta
       additionalProperties: false
       description: ChatDelta is a single AgentChatMetadata lifecycle change.
@@ -9624,6 +9732,12 @@ components:
              has armed. Set on CHAT_STATUS_WAITING and, from API version 2026-09-18, on
              a CHAT_STATUS_WORKING chat whose armed callback no longer hides its work
              (older pins receive WAITING). Empty otherwise.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ChatStatusDelta
       additionalProperties: false
       description: |-
@@ -10355,6 +10469,15 @@ components:
                 - listTrackerIssues
             - type: object
               properties:
+                listTrashedChats:
+                  title: list_trashed_chats
+                  description: Reply to list_trashed_chats (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.ListTrashedChatsResponse'
+              title: list_trashed_chats
+              required:
+                - listTrashedChats
+            - type: object
+              properties:
                 moveSession:
                   title: move_session
                   description: |-
@@ -10407,6 +10530,15 @@ components:
               title: repair_doctor
               required:
                 - repairDoctor
+            - type: object
+              properties:
+                restoreChat:
+                  title: restore_chat
+                  description: 'Reply to restore_chat: the restored chat (reuses daemon.proto type).'
+                  $ref: '#/components/schemas/bossanova.v1.RestoreChatResponse'
+              title: restore_chat
+              required:
+                - restoreChat
             - type: object
               properties:
                 runCronJobNow:
@@ -10655,6 +10787,31 @@ components:
           format: int32
       title: ConflictDetectedEvent
       additionalProperties: false
+    bossanova.v1.ContentKeyRef:
+      type: object
+      properties:
+        scopeKind:
+          title: scope_kind
+          $ref: '#/components/schemas/bossanova.v1.ContentKeyScope'
+        scopeId:
+          type: string
+          title: scope_id
+        keyVersion:
+          type: integer
+          title: key_version
+      title: ContentKeyRef
+      additionalProperties: false
+      description: ContentKeyRef names the content key version used to seal a SealedBody.
+    bossanova.v1.ContentKeyScope:
+      type: string
+      title: ContentKeyScope
+      enum:
+        - CONTENT_KEY_SCOPE_UNSPECIFIED
+        - CONTENT_KEY_SCOPE_USER
+        - CONTENT_KEY_SCOPE_ORGANIZATION
+      description: |-
+        ContentKeyScope identifies whether a content key belongs to one user or one
+         organization. A personal organization uses its owner's user key.
     bossanova.v1.CreateAPITokenRequest:
       type: object
       properties:
@@ -12746,8 +12903,8 @@ components:
       title: DeleteChatCommand
       additionalProperties: false
       description: |-
-        DeleteChatCommand asks the daemon to delete a chat.
-         Replies with CommandResult{ok:true} and no payload.
+        DeleteChatCommand asks the daemon to delete a chat, which moves it to its
+         session's trash. Replies with CommandResult{ok:true} and no payload.
     bossanova.v1.DeleteChatRequest:
       type: object
       properties:
@@ -12765,9 +12922,11 @@ components:
         reason:
           title: reason
           description: |-
-            reason is UNSPECIFIED for any caller that predates the field, which deletes
-             exactly as before. Only CLEANUP_LOCAL_CLAUDE_TRANSCRIPT_ABSENT can be
-             refused; every other value (including unset) deletes.
+            reason decides what the delete does. CLEANUP_LOCAL_CLAUDE_TRANSCRIPT_ABSENT
+             deletes the chat permanently, and is the only value that can be refused.
+             Every other value, including unset, moves the chat to its session's
+             trash, from which RestoreChat brings it back. A trashed chat is removed
+             permanently only when its session is.
           $ref: '#/components/schemas/bossanova.v1.DeleteChatRequest.DeletionReason'
       title: DeleteChatRequest
       additionalProperties: false
@@ -14484,6 +14643,37 @@ components:
           $ref: '#/components/schemas/bossanova.v1.PRStatus'
       title: GetPRStatusResponse
       additionalProperties: false
+    bossanova.v1.GetProofPageLinkRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+        prNumber:
+          type: integer
+          title: pr_number
+          format: int32
+      title: GetProofPageLinkRequest
+      additionalProperties: false
+      description: GetProofPageLinkRequest names one registered repository's pull request.
+    bossanova.v1.GetProofPageLinkResponse:
+      type: object
+      properties:
+        pageUrl:
+          type: string
+          title: page_url
+          description: 'The page URL with its #k= key fragment.'
+        headSha:
+          type: string
+          title: head_sha
+        publishedAt:
+          title: published_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: GetProofPageLinkResponse
+      additionalProperties: false
+      description: |-
+        GetProofPageLinkResponse is the newest hosted proof page this daemon
+         published for the pull request.
     bossanova.v1.GetRepoCommand:
       type: object
       properties:
@@ -14495,6 +14685,32 @@ components:
       description: |-
         GetRepoCommand asks the daemon for its web-safe repo settings. It reuses the
          existing GetRepoSettings daemon handler and therefore never carries secrets.
+    bossanova.v1.GetRepoFactoryRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+      title: GetRepoFactoryRequest
+      additionalProperties: false
+    bossanova.v1.GetRepoFactoryResponse:
+      type: object
+      properties:
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RepoFactoryStage'
+          title: stages
+          description: every stage-table row, pipeline order
+        settings:
+          title: settings
+          description: the existing secret-masked projection
+          $ref: '#/components/schemas/bossanova.v1.RepoSettings'
+        tracker:
+          title: tracker
+          $ref: '#/components/schemas/bossanova.v1.RepoFactoryTracker'
+      title: GetRepoFactoryResponse
+      additionalProperties: false
     bossanova.v1.GetRepoOrganizationRequest:
       type: object
       properties:
@@ -16983,6 +17199,12 @@ components:
           type: string
           title: repo_id
           description: empty when the path is unregistered or none was given
+        machineReviewedAt:
+          title: machine_reviewed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        repoReviewedAt:
+          title: repo_reviewed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: ListSetupChecksResponse
       additionalProperties: false
     bossanova.v1.ListSyncedAgentAccountsRequest:
@@ -17050,6 +17272,36 @@ components:
             $ref: '#/components/schemas/bossanova.v1.TrackerIssue'
           title: issues
       title: ListTrackerIssuesResponse
+      additionalProperties: false
+    bossanova.v1.ListTrashedChatsCommand:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+      title: ListTrashedChatsCommand
+      additionalProperties: false
+      description: |-
+        ListTrashedChatsCommand asks the daemon for a session's trashed chats.
+         Replies with CommandResult carrying a ListTrashedChatsResponse
+         (list_trashed_chats = 65). session_id scopes the read, like ListChatsCommand.
+    bossanova.v1.ListTrashedChatsRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+      title: ListTrashedChatsRequest
+      additionalProperties: false
+    bossanova.v1.ListTrashedChatsResponse:
+      type: object
+      properties:
+        chats:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.AgentChat'
+          title: chats
+      title: ListTrashedChatsResponse
       additionalProperties: false
     bossanova.v1.ListTriggerInvocationsRequest:
       type: object
@@ -17189,6 +17441,13 @@ components:
         approvedAt:
           title: approved_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        hasSigningKey:
+          type: boolean
+          title: has_signing_key
+          description: |-
+            Whether this device carries a pinned/requested Ed25519 signing key.
+             Additive daemon-local output field; older boss CLIs ignore it and the
+             versioned OrchestratorService is unchanged.
       title: LocalViewerDevice
       additionalProperties: false
     bossanova.v1.MCPServerReport:
@@ -17267,6 +17526,38 @@ components:
          honest answer: neither harness reports provenance, so it is derived from a
          bounded scan of that harness's own config locations and is UNKNOWN whenever the
          scan cannot attribute the server. Never inferred from tool names.
+    bossanova.v1.MarkSetupChecksReviewedRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+          description: set at most one of repo_id / workspace_path
+        workspacePath:
+          type: string
+          title: workspace_path
+      title: MarkSetupChecksReviewedRequest
+      additionalProperties: false
+    bossanova.v1.MarkSetupChecksReviewedResponse:
+      type: object
+      properties:
+        reviewedAt:
+          title: reviewed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        repoId:
+          type: string
+          title: repo_id
+          description: empty when only the machine record was written
+        reviewedCheckCount:
+          type: integer
+          title: reviewed_check_count
+          format: int32
+        writtenPath:
+          type: string
+          title: written_path
+          description: the settings file
+      title: MarkSetupChecksReviewedResponse
+      additionalProperties: false
     bossanova.v1.MaterializeAgentAccountRequest:
       type: object
       properties:
@@ -18446,6 +18737,17 @@ components:
                 - listTrackerIssues
             - type: object
               properties:
+                listTrashedChats:
+                  title: list_trashed_chats
+                  description: |-
+                    bosso → daemon: list a session's trashed chats. Replies
+                     CommandResult{list_trashed_chats}.
+                  $ref: '#/components/schemas/bossanova.v1.ListTrashedChatsCommand'
+              title: list_trashed_chats
+              required:
+                - listTrashedChats
+            - type: object
+              properties:
                 merge:
                   title: merge
                   description: 'bosso → daemon: merge a session''s PR. Replies CommandResult{Session}.'
@@ -18549,6 +18851,17 @@ components:
               title: report_chat_status
               required:
                 - reportChatStatus
+            - type: object
+              properties:
+                restoreChat:
+                  title: restore_chat
+                  description: |-
+                    bosso → daemon: take a chat out of its session's trash. Replies
+                     CommandResult{restore_chat}.
+                  $ref: '#/components/schemas/bossanova.v1.RestoreChatCommand'
+              title: restore_chat
+              required:
+                - restoreChat
             - type: object
               properties:
                 resume:
@@ -21990,6 +22303,24 @@ components:
           title: issues
       title: ProxyListTrackerIssuesResponse
       additionalProperties: false
+    bossanova.v1.ProxyListTrashedChatsRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+      title: ProxyListTrashedChatsRequest
+      additionalProperties: false
+    bossanova.v1.ProxyListTrashedChatsResponse:
+      type: object
+      properties:
+        chats:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.AgentChat'
+          title: chats
+      title: ProxyListTrashedChatsResponse
+      additionalProperties: false
     bossanova.v1.ProxyManageListAgentAccountsRequest:
       type: object
       properties:
@@ -22348,6 +22679,25 @@ components:
     bossanova.v1.ProxyReportChatStatusResponse:
       type: object
       title: ProxyReportChatStatusResponse
+      additionalProperties: false
+    bossanova.v1.ProxyRestoreChatRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+      title: ProxyRestoreChatRequest
+      additionalProperties: false
+    bossanova.v1.ProxyRestoreChatResponse:
+      type: object
+      properties:
+        chat:
+          title: chat
+          $ref: '#/components/schemas/bossanova.v1.AgentChat'
+      title: ProxyRestoreChatResponse
       additionalProperties: false
     bossanova.v1.ProxyResumeSessionRequest:
       type: object
@@ -23855,6 +24205,15 @@ components:
         label:
           type: string
           title: label
+        signingPublicKey:
+          type: string
+          title: signing_public_key
+          format: byte
+          description: |-
+            Optional 32-byte Ed25519 signing public key. Additive optional field:
+             co-deployed web and version-skewed clients that omit it keep existing
+             X25519-only registration behavior; no dated API bump or transform is
+             needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: RegisterViewerDeviceRequest
       additionalProperties: false
       description: Public registry material only; daemon-local approval is never stored here.
@@ -24373,6 +24732,68 @@ components:
         RepoCloudControlsChanged updates the per-repo modes a DaemonSnapshot
          published. bosso applies it only when revision is newer than the one it
          holds; a later snapshot replaces the whole set.
+    bossanova.v1.RepoFactoryStage:
+      type: object
+      properties:
+        stage:
+          type: string
+          title: stage
+          description: plan, build, verify, retro
+        jobName:
+          type: string
+          title: job_name
+          description: the stage table's job name
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.RepoFactoryStageState'
+        cronJobs:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.CronJob'
+          title: cron_jobs
+          description: every job serving the stage
+        preflightFailures:
+          type: array
+          items:
+            type: string
+          title: preflight_failures
+          description: 'DISABLED only: the gate preflight''s failures now'
+        isPreflightChecked:
+          type: boolean
+          title: is_preflight_checked
+          description: 'DISABLED only: true when the daemon ran gate preflight for this stage'
+      title: RepoFactoryStage
+      additionalProperties: false
+    bossanova.v1.RepoFactoryStageState:
+      type: string
+      title: RepoFactoryStageState
+      enum:
+        - REPO_FACTORY_STAGE_STATE_UNSPECIFIED
+        - REPO_FACTORY_STAGE_STATE_ENABLED
+        - REPO_FACTORY_STAGE_STATE_DISABLED
+        - REPO_FACTORY_STAGE_STATE_MISSING
+    bossanova.v1.RepoFactoryTracker:
+      type: object
+      properties:
+        tracker:
+          type: string
+          title: tracker
+          description: linear, github, or the adapter .boss-skills.json names; empty on error
+        reason:
+          type: string
+          title: reason
+          description: detectTracker's reason code; empty on error
+        githubRepository:
+          type: string
+          title: github_repository
+          description: owner/name; set only for reason github-origin
+        errorMessage:
+          type: string
+          title: error_message
+          description: set when detection could not run; never paired with a default tracker
+      title: RepoFactoryTracker
+      additionalProperties: false
+      description: RepoFactoryTracker is the issue tracker the boss skills detect for a repository's checkout.
     bossanova.v1.RepoOrganizationMapping:
       type: object
       properties:
@@ -24689,6 +25110,42 @@ components:
           type: string
           title: reason
       title: ResolveInteractiveSessionIDResponse
+      additionalProperties: false
+    bossanova.v1.RestoreChatCommand:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+      title: RestoreChatCommand
+      additionalProperties: false
+      description: |-
+        RestoreChatCommand asks the daemon to take a chat out of session_id's trash.
+         Replies with CommandResult carrying a RestoreChatResponse (restore_chat = 66).
+    bossanova.v1.RestoreChatRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+          description: |-
+            The session whose trash holds the chat. Required: a chat is only ever
+             restored into the session it was trashed from.
+        agentSessionId:
+          type: string
+          title: agent_session_id
+      title: RestoreChatRequest
+      additionalProperties: false
+    bossanova.v1.RestoreChatResponse:
+      type: object
+      properties:
+        chat:
+          title: chat
+          $ref: '#/components/schemas/bossanova.v1.AgentChat'
+      title: RestoreChatResponse
       additionalProperties: false
     bossanova.v1.ResumeSessionCommand:
       type: object
@@ -25428,9 +25885,48 @@ components:
         updatedAt:
           title: updated_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: SavedView
       additionalProperties: false
       description: SavedView is a person's private, named filter and display combination.
+    bossanova.v1.SealPart:
+      type: string
+      title: SealPart
+      enum:
+        - SEAL_PART_UNSPECIFIED
+        - SEAL_PART_HEADER
+        - SEAL_PART_BODY
+      description: |-
+        SealPart classifies a proto field for in-place envelope sealing.
+         Every field of a sealed root (a message carrying a sealed_body field) and
+         every field of a message reachable through a header-marked message field
+         must declare either HEADER or BODY; an unmarked field is treated as BODY at
+         runtime and fails CI.
+    bossanova.v1.SealedBody:
+      type: object
+      properties:
+        keyRef:
+          title: key_ref
+          $ref: '#/components/schemas/bossanova.v1.ContentKeyRef'
+        salt:
+          type: string
+          title: salt
+          format: byte
+        ciphertext:
+          type: string
+          title: ciphertext
+          format: byte
+      title: SealedBody
+      additionalProperties: false
+      description: |-
+        SealedBody carries the encrypted body fields of a sealed root message.
+         Its fields stay in the plaintext header so recipients can select the key and
+         open the ciphertext.
     bossanova.v1.SecretAction:
       type: string
       title: SecretAction
@@ -26599,6 +27095,13 @@ components:
              No dated API bump: additive optional output field older clients ignore
              without changing existing behavior. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Encrypted body fields for in-place envelope sealing. Additive output field
+             older clients ignore; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -27616,6 +28119,44 @@ components:
           $ref: '#/components/schemas/bossanova.v1.Session'
       title: SetSessionTrackerResponse
       additionalProperties: false
+    bossanova.v1.SetSetupCheckDecisionRequest:
+      type: object
+      properties:
+        checkId:
+          type: string
+          title: check_id
+        action:
+          title: action
+          $ref: '#/components/schemas/bossanova.v1.SetupCheckDecisionAction'
+        reason:
+          type: string
+          title: reason
+          description: required for DECLINE
+        repoId:
+          type: string
+          title: repo_id
+          description: set at most one of repo_id / workspace_path
+        workspacePath:
+          type: string
+          title: workspace_path
+          description: required for a non-MACHINE check
+      title: SetSetupCheckDecisionRequest
+      additionalProperties: false
+    bossanova.v1.SetSetupCheckDecisionResponse:
+      type: object
+      properties:
+        scope:
+          title: scope
+          $ref: '#/components/schemas/bossanova.v1.SetupCheckDecisionScope'
+        writtenPath:
+          type: string
+          title: written_path
+          description: the settings or project file; empty when unchanged
+        isChanged:
+          type: boolean
+          title: is_changed
+      title: SetSetupCheckDecisionResponse
+      additionalProperties: false
     bossanova.v1.SetupCheck:
       type: object
       properties:
@@ -27644,6 +28185,12 @@ components:
         addedInVersion:
           type: string
           title: added_in_version
+        decline:
+          title: decline
+          $ref: '#/components/schemas/bossanova.v1.SetupCheckDecline'
+        isNew:
+          type: boolean
+          title: is_new
       title: SetupCheck
       additionalProperties: false
     bossanova.v1.SetupCheckArea:
@@ -27658,6 +28205,31 @@ components:
         - SETUP_CHECK_AREA_PROOF
         - SETUP_CHECK_AREA_CRONS
         - SETUP_CHECK_AREA_CLOUDS_AND_DEVICES
+    bossanova.v1.SetupCheckDecisionAction:
+      type: string
+      title: SetupCheckDecisionAction
+      enum:
+        - SETUP_CHECK_DECISION_ACTION_UNSPECIFIED
+        - SETUP_CHECK_DECISION_ACTION_DECLINE
+        - SETUP_CHECK_DECISION_ACTION_CLEAR
+    bossanova.v1.SetupCheckDecisionScope:
+      type: string
+      title: SetupCheckDecisionScope
+      enum:
+        - SETUP_CHECK_DECISION_SCOPE_UNSPECIFIED
+        - SETUP_CHECK_DECISION_SCOPE_REPO
+        - SETUP_CHECK_DECISION_SCOPE_MACHINE
+    bossanova.v1.SetupCheckDecline:
+      type: object
+      properties:
+        reason:
+          type: string
+          title: reason
+        scope:
+          title: scope
+          $ref: '#/components/schemas/bossanova.v1.SetupCheckDecisionScope'
+      title: SetupCheckDecline
+      additionalProperties: false
     bossanova.v1.SetupCheckFix:
       type: object
       properties:
@@ -28473,6 +29045,12 @@ components:
         quarantinedAt:
           title: quarantined_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: SyncedAgentAccount
       additionalProperties: false
       description: Non-secret account registry shared by the caller's daemons.
@@ -28528,6 +29106,62 @@ components:
           type: string
           title: reason
       title: SyncedAgentAccountSuggestion
+      additionalProperties: false
+    bossanova.v1.TallyAgentRunUsageRequest:
+      type: object
+      properties:
+        workDir:
+          type: string
+          title: work_dir
+        agentSessionId:
+          type: string
+          title: agent_session_id
+        since:
+          title: since
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        until:
+          title: until
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: TallyAgentRunUsageRequest
+      additionalProperties: false
+    bossanova.v1.TallyAgentRunUsageResponse:
+      type: object
+      properties:
+        isKnown:
+          type: boolean
+          title: is_known
+        modelCallCount:
+          type:
+            - integer
+            - string
+          title: model_call_count
+          format: int64
+        toolCallCount:
+          type:
+            - integer
+            - string
+          title: tool_call_count
+          format: int64
+        outputTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: output_token_count
+          format: int64
+          description: 'unset: no step in the window reported it'
+        reasoningTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: reasoning_token_count
+          format: int64
+          description: 'unset: no step in the window reported it'
+        lastOutputAt:
+          title: last_output_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: TallyAgentRunUsageResponse
       additionalProperties: false
     bossanova.v1.TaskAction:
       type: string
@@ -31350,6 +31984,12 @@ components:
              first sets one; the web then falls back to its built-in display. bosso
              validates it as a SessionsDisplay, with a board or list layout.
           $ref: '#/components/schemas/bossanova.v1.ViewDisplay'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: UserPreferences
       additionalProperties: false
       description: |-
@@ -31736,6 +32376,15 @@ components:
         lastRequestedAt:
           title: last_requested_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        signingPublicKey:
+          type: string
+          title: signing_public_key
+          format: byte
+          description: |-
+            Optional 32-byte Ed25519 signing public key; empty for legacy rows.
+             Additive output field that version-skewed daemon and web clients ignore
+             without changing existing behavior; no dated API bump or transform is
+             needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ViewerDevice
       additionalProperties: false
       description: A browser viewer key registered as a request, never evidence of local approval.

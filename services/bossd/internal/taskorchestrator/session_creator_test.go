@@ -84,6 +84,10 @@ func (m *mockSessionStore) MarkArchived(ctx context.Context, id string) error {
 	return nil
 }
 
+func (m *mockSessionStore) MarkResurrected(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
+
 func (m *mockSessionStore) SetResurrectedState(_ context.Context, _ string, _ int) (bool, error) {
 	return false, nil
 }

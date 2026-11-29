@@ -5,6 +5,7 @@ go_library(
     srcs = ["resumepolicy.go"],
     importpath = "github.com/recurser/bossd/internal/domain/resumepolicy",
     visibility = ["//visibility:public"],
+    deps = ["//lib/bossalib/attention"],
 )
 
 go_test(

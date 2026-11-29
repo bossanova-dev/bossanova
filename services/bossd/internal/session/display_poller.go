@@ -559,7 +559,7 @@ func (p *DisplayPoller) pollSession(ctx context.Context, repo *models.Repo, sess
 
 	// Drafts held by bossd remain repairable; reviews stay skipped until ready.
 	if prStatus.Draft {
-		checkSet, err := vcs.ReadCheckSet(ctx, p.provider, repoPath, prNumber, prStatus.HeadSHA, vcs.CheckReadLog{
+		checkSet, err := vcs.ReadCheckSetRequiring(ctx, p.provider, repoPath, prNumber, prStatus.HeadSHA, requiredChecksPolicy(ctx, p.required, repo.LocalPath).For(prStatus.BaseBranch), vcs.CheckReadLog{
 			Logger:       &p.logger,
 			RateLimitLog: &p.rateLimitLog,
 			Site:         "display poller",
@@ -620,7 +620,7 @@ func (p *DisplayPoller) pollSession(ctx context.Context, repo *models.Repo, sess
 	if p.maybeCarryReceipt(ctx, repo, sess, prNumber, prStatus.HeadSHA, checkSet) {
 		info.HasBuildReceipt = true
 	}
-	if conflict {
+	if conflict && !vcs.ParkHoldsConflict(checks) {
 		info.Status = vcs.DisplayStatusConflict
 	}
 	info.HeadSHA = prStatus.HeadSHA

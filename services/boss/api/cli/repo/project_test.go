@@ -377,3 +377,52 @@ func TestFactoryStagesClassifiesRetro(t *testing.T) {
 		t.Fatalf("live retro job not exported as a symbolic factoryStage retro: %+v\n%s", retro, out)
 	}
 }
+
+func TestProjectExportPreservesSetupDecisions_BossInit_AC272404(t *testing.T) {
+	f := newProjectFixture(t)
+	minimal, err := projectconfig.NewMinimalForSetup("git@github.com:acme/widget.git", &projectconfig.Setup{
+		Declined: []projectconfig.SetupDecision{
+			{ID: "sentry", Reason: "No error tracking in this repo."},
+			{ID: "dependabot", Reason: "We use Renovate."},
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewMinimalForSetup: %v", err)
+	}
+	minimal.Project = "custom-slug"
+	data, err := projectconfig.Encode(minimal)
+	if err != nil {
+		t.Fatalf("Encode: %v", err)
+	}
+	target := filepath.Join(f.main, projectconfig.FileName)
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, stderr, err := f.run(t)
+	if err != nil {
+		t.Fatalf("export: %v\n%s", err, stderr)
+	}
+	cfg := decodeExport(t, out)
+	if cfg.Project != "custom-slug" {
+		t.Fatalf("project = %q, want custom-slug", cfg.Project)
+	}
+	if cfg.Setup == nil || len(cfg.Setup.Declined) != 2 ||
+		cfg.Setup.Declined[0].ID != "dependabot" || cfg.Setup.Declined[0].Reason != "We use Renovate." ||
+		cfg.Setup.Declined[1].ID != "sentry" || cfg.Setup.Declined[1].Reason != "No error tracking in this repo." {
+		t.Fatalf("setup.declined not preserved on stdout re-export: %+v", cfg.Setup)
+	}
+
+	if _, stderr, err := f.run(t, "--write", "--force"); err != nil {
+		t.Fatalf("export --write --force: %v\n%s", err, stderr)
+	}
+	written, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writtenCfg := decodeExport(t, string(written))
+	if writtenCfg.Setup == nil || len(writtenCfg.Setup.Declined) != 2 ||
+		writtenCfg.Setup.Declined[0].ID != "dependabot" || writtenCfg.Setup.Declined[1].ID != "sentry" {
+		t.Fatalf("setup.declined not preserved on --write --force: %+v", writtenCfg.Setup)
+	}
+}

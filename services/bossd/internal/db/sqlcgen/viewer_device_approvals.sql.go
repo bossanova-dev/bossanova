@@ -10,22 +10,24 @@ import (
 )
 
 const createViewerDeviceApproval = `-- name: CreateViewerDeviceApproval :exec
-INSERT INTO viewer_device_approvals (viewer_device_id, public_key, label, approved_at, created_at)
-VALUES (?, ?, ?, ?, ?)
+INSERT INTO viewer_device_approvals (viewer_device_id, public_key, signing_public_key, label, approved_at, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type CreateViewerDeviceApprovalParams struct {
-	ViewerDeviceID string
-	PublicKey      []byte
-	Label          string
-	ApprovedAt     string
-	CreatedAt      string
+	ViewerDeviceID   string
+	PublicKey        []byte
+	SigningPublicKey []byte
+	Label            string
+	ApprovedAt       string
+	CreatedAt        string
 }
 
 func (q *Queries) CreateViewerDeviceApproval(ctx context.Context, arg CreateViewerDeviceApprovalParams) error {
 	_, err := q.db.ExecContext(ctx, createViewerDeviceApproval,
 		arg.ViewerDeviceID,
 		arg.PublicKey,
+		arg.SigningPublicKey,
 		arg.Label,
 		arg.ApprovedAt,
 		arg.CreatedAt,
@@ -43,7 +45,7 @@ func (q *Queries) DeleteViewerDeviceApproval(ctx context.Context, viewerDeviceID
 }
 
 const getViewerDeviceApproval = `-- name: GetViewerDeviceApproval :one
-SELECT viewer_device_id, public_key, label, approved_at, created_at FROM viewer_device_approvals WHERE viewer_device_id = ?
+SELECT viewer_device_id, public_key, label, approved_at, created_at, signing_public_key FROM viewer_device_approvals WHERE viewer_device_id = ?
 `
 
 func (q *Queries) GetViewerDeviceApproval(ctx context.Context, viewerDeviceID string) (ViewerDeviceApproval, error) {
@@ -55,12 +57,13 @@ func (q *Queries) GetViewerDeviceApproval(ctx context.Context, viewerDeviceID st
 		&i.Label,
 		&i.ApprovedAt,
 		&i.CreatedAt,
+		&i.SigningPublicKey,
 	)
 	return i, err
 }
 
 const listViewerDeviceApprovals = `-- name: ListViewerDeviceApprovals :many
-SELECT viewer_device_id, public_key, label, approved_at, created_at FROM viewer_device_approvals ORDER BY created_at, viewer_device_id
+SELECT viewer_device_id, public_key, label, approved_at, created_at, signing_public_key FROM viewer_device_approvals ORDER BY created_at, viewer_device_id
 `
 
 func (q *Queries) ListViewerDeviceApprovals(ctx context.Context) ([]ViewerDeviceApproval, error) {
@@ -78,6 +81,7 @@ func (q *Queries) ListViewerDeviceApprovals(ctx context.Context) ([]ViewerDevice
 			&i.Label,
 			&i.ApprovedAt,
 			&i.CreatedAt,
+			&i.SigningPublicKey,
 		); err != nil {
 			return nil, err
 		}

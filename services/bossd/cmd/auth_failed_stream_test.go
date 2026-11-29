@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/vcs"
@@ -20,6 +22,7 @@ import (
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/plugin"
 	"github.com/recurser/bossd/internal/status"
 )
 
@@ -578,4 +581,152 @@ type failingStreamChatStore struct{ db.AgentChatStore }
 
 func (failingStreamChatStore) ListBySession(context.Context, string) ([]*domain.AgentChat, error) {
 	return nil, domain.ErrNotFound
+}
+
+type cmdStreamWedgeRunUsageFake struct {
+	plugin.AgentRunner
+	mu         sync.Mutex
+	usageResp  *bossanovav1.TallyAgentRunUsageResponse
+	usageErr   error
+	usageReq   *bossanovav1.TallyAgentRunUsageRequest
+	usageCalls int
+}
+
+func (f *cmdStreamWedgeRunUsageFake) TallyAgentRunUsage(_ context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.usageCalls++
+	f.usageReq = req
+	return f.usageResp, f.usageErr
+}
+
+func (f *cmdStreamWedgeRunUsageFake) calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.usageCalls
+}
+
+func (f *cmdStreamWedgeRunUsageFake) lastReq() *bossanovav1.TallyAgentRunUsageRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.usageReq
+}
+
+func TestStreamHydrator_AntigravityWedgeActivityUsesPluginClientAndSharedCache(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	giveUpAt := time.Date(2026, 10, 13, 23, 16, 0, 0, time.UTC)
+	outputAt := giveUpAt.Add(4 * time.Minute)
+	sessionID := "sess-agy-wedge-1"
+	agentSessionID := "chat-agy-wedge-1"
+	providerID := "agy-conv-stream-1"
+
+	row := &models.Session{
+		ID:           sessionID,
+		RepoID:       "repo-1",
+		Title:        "agy stream wedge",
+		WorktreePath: "/work/agy",
+		AgentName:    "antigravity",
+		State:        machine.ImplementingPlan,
+		CreatedAt:    giveUpAt.Add(-time.Hour),
+		UpdatedAt:    giveUpAt,
+	}
+	sessions := &fakeSessionStore{byID: map[string]*models.Session{sessionID: row}}
+	repos := &fakeRepoStore{byID: map[string]*models.Repo{"repo-1": {ID: "repo-1"}}}
+	chats := &fakeDispatcherChatStore{byAgentSessionID: map[string]*domain.AgentChat{
+		agentSessionID: {
+			ID:                "chat-1",
+			SessionID:         sessionID,
+			AgentSessionID:    agentSessionID,
+			ProviderSessionID: &providerID,
+			AgentName:         "antigravity",
+		},
+	}}
+	rotationEvents := fakeRotationEventStore{bySession: map[string][]db.RotationEvent{
+		sessionID: {{
+			ID: "rot-agy-1", SessionID: sessionID, ChatID: agentSessionID, Provider: "antigravity",
+			Trigger:   "ROTATION_TRIGGER_AUTH_INVALIDATED",
+			Outcome:   "ROTATION_OUTCOME_RESPAWN_CAP_EXHAUSTED",
+			CreatedAt: giveUpAt,
+		}},
+	}}
+	tracker := status.NewTracker()
+	sharedCache := server.NewWedgeActivityCache()
+	advanced := make(chan struct{}, 1)
+	sharedCache.SetOnChange(func(id string) {
+		if id == sessionID {
+			select {
+			case advanced <- struct{}{}:
+			default:
+			}
+		}
+	})
+
+	agyFake := &cmdStreamWedgeRunUsageFake{
+		usageResp: &bossanovav1.TallyAgentRunUsageResponse{
+			IsKnown:      true,
+			LastOutputAt: timestamppb.New(outputAt),
+		},
+	}
+
+	hydrator := &streamSessionHydrator{
+		agentChats:        chats,
+		rawSessions:       sessions,
+		repos:             repos,
+		chatStatusTracker: tracker,
+		rotationEvents:    rotationEvents,
+		wedgeActivity:     server.WedgeActivity{Cache: sharedCache, Logger: zerolog.Nop()},
+		logger:            zerolog.Nop(),
+	}
+	w := &daemonWiring{
+		sessions:       sessions,
+		agentChats:     upstream.NewNotifyingAgentChatStore(chats),
+		streamHydrator: hydrator,
+	}
+	w.wireLoadedAgents(map[string]plugin.AgentRunner{"antigravity": agyFake})
+
+	srv := server.New(server.Config{
+		Sessions:           sessions,
+		Repos:              repos,
+		AgentChats:         chats,
+		RotationEvents:     rotationEvents,
+		ChatStatus:         tracker,
+		AgentClients:       w.agentClients,
+		WedgeActivityCache: sharedCache,
+		Logger:             zerolog.Nop(),
+	})
+
+	pbSess := server.SessionToProto(row)
+	hydrator.Hydrate(ctx, pbSess)
+	if pbSess.GetLastAgentActivityAt() == nil {
+		select {
+		case <-advanced:
+		case <-ctx.Done():
+			t.Fatal("context ended before stream wedge activity read finished")
+		}
+		hydrator.Hydrate(ctx, pbSess)
+	}
+	if ts := pbSess.GetLastAgentActivityAt(); ts == nil || !ts.AsTime().Equal(outputAt) {
+		t.Fatalf("stream last_agent_activity_at = %v, want %v", ts, outputAt)
+	}
+	if agyFake.calls() != 1 {
+		t.Fatalf("TallyAgentRunUsage calls after stream hydrate = %d, want 1", agyFake.calls())
+	}
+	req := agyFake.lastReq()
+	if req.GetWorkDir() != "/work/agy" || req.GetAgentSessionId() != providerID || !req.GetSince().AsTime().Equal(giveUpAt) {
+		t.Fatalf("TallyAgentRunUsage req = (%q, %q, %v), want (/work/agy, %q, %v)",
+			req.GetWorkDir(), req.GetAgentSessionId(), req.GetSince(), providerID, giveUpAt)
+	}
+
+	rpcResp, err := srv.GetSession(ctx, connect.NewRequest(&bossanovav1.GetSessionRequest{Id: sessionID}))
+	if err != nil {
+		t.Fatalf("GetSession: %v", err)
+	}
+	if ts := rpcResp.Msg.GetSession().GetLastAgentActivityAt(); ts == nil || !ts.AsTime().Equal(outputAt) {
+		t.Fatalf("GetSession last_agent_activity_at = %v, want %v (must not be suppressed by zero-output cache entry)", ts, outputAt)
+	}
+	if agyFake.calls() != 1 {
+		t.Fatalf("TallyAgentRunUsage calls after GetSession = %d, want 1 (shared cache hit)", agyFake.calls())
+	}
 }

@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "statusdetect",
     srcs = [
+        "background_footer.go",
         "limit.go",
         "login.go",
         "prompt.go",
@@ -18,6 +19,7 @@ go_library(
 go_test(
     name = "statusdetect_test",
     srcs = [
+        "background_footer_test.go",
         "background_hold_test.go",
         "limit_test.go",
         "login_test.go",
@@ -33,4 +35,10 @@ go_test(
     deps = ["//lib/bossalib/contract/plugin/agenterr"],
 )
 
-exports_files(["testdata/claude_turn_done_background_shell_plain.txt"])
+exports_files([
+    "testdata/claude_approval_menu_background_tasks_plain.txt",
+    "testdata/claude_background_tasks_plain.txt",
+    "testdata/claude_permission_menu_background_tasks_plain.txt",
+    "testdata/claude_turn_done_background_shell_plain.txt",
+    "testdata/claude_waiting_on_subagent_plain.txt",
+])

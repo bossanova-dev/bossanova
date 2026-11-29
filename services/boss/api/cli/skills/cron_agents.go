@@ -67,21 +67,12 @@ func cronAgentByName(name string) (cronAgent, bool) {
 	return cronAgents[i], true
 }
 
-// cronAgentNames lists the agents for help and usage text:
-// "claude, codex or antigravity".
-func cronAgentNames() string {
-	names := make([]string, len(cronAgents))
-	for i, a := range cronAgents {
-		names[i] = a.name
-	}
-	return joinOr(names)
-}
-
 // cronAgentEligibility says whether one agent can run factory jobs: the daemon
 // must have loaded its runner (CreateCronJob rejects one it has not), and its
 // CLI must resolve on the daemon's service PATH.
 type cronAgentEligibility struct {
 	Name    string
+	CLI     string
 	Loaded  bool
 	CLIPath string // empty when the CLI is not on the service PATH
 }
@@ -95,7 +86,11 @@ func (e cronAgentEligibility) reason() string {
 		why = append(why, "the daemon has not loaded its runner plugin")
 	}
 	if e.CLIPath == "" {
-		why = append(why, "the `"+e.Name+"` CLI is not on the daemon's service PATH")
+		cli := e.CLI
+		if cli == "" {
+			cli = e.Name
+		}
+		why = append(why, "the `"+cli+"` CLI is not on the daemon's service PATH")
 	}
 	return strings.Join(why, ", and ")
 }
@@ -109,7 +104,7 @@ func initCronAgentEligibility(ctx context.Context, c Client, servicePath string)
 	}
 	out := make([]cronAgentEligibility, 0, len(cronAgents))
 	for _, a := range cronAgents {
-		e := cronAgentEligibility{Name: a.name}
+		e := cronAgentEligibility{Name: a.name, CLI: a.cli}
 		e.Loaded = slices.ContainsFunc(loaded, func(info rpc.AgentInfo) bool { return info.Name == a.name })
 		if path, ok := daemon.LookPathIn(servicePath, a.cli); ok {
 			e.CLIPath = path

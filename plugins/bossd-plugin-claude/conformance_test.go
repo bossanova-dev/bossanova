@@ -21,5 +21,8 @@ func TestAgentRunnerConformance(t *testing.T) {
 	srv.loginProbe = func(context.Context) agentruntime.LoginStatusOutput {
 		return agentruntime.LoginStatusOutput{Output: []byte(`{"loggedIn":false}`), ExitCode: 1}
 	}
-	agentrunnertest.Run(t, agentrunnertest.Runner{Name: "claude", Client: agentrunnertest.Serve(t, srv), Unsupported: []string{bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName}})
+	agentrunnertest.Run(t, agentrunnertest.Runner{Name: "claude", Client: agentrunnertest.Serve(t, srv), Unsupported: []string{
+		bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName,
+		bossanovav1.AgentRunnerService_TallyAgentRunUsage_FullMethodName,
+	}})
 }

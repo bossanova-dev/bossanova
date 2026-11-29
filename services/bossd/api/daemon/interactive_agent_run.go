@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 	"github.com/recurser/bossd/internal/session"
@@ -105,7 +106,7 @@ func (s *Server) openInteractiveAgentRunAt(ctx context.Context, sessionID, agent
 }
 
 func (s *Server) recordInteractiveAgentRunTelemetry(ctx context.Context, sess *models.Session, chat *domain.AgentChat, run domain.AgentRun, until time.Time) {
-	counts, err := tallyInteractiveAgentRunForServer(ctx, sess.WorktreePath, chat, run.StartedAt, until)
+	counts, err := s.tallyInteractiveAgentRun(ctx, sess.WorktreePath, chat, run.StartedAt, until)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			s.logger.Warn().Err(err).
@@ -127,7 +128,24 @@ func (s *Server) recordInteractiveAgentRunTelemetry(ctx context.Context, sess *m
 	}
 }
 
-func tallyInteractiveAgentRunForServer(ctx context.Context, worktreePath string, chat *domain.AgentChat, since, until time.Time) (agenttelemetry.Counts, error) {
+func (s *Server) tallyInteractiveAgentRun(ctx context.Context, worktreePath string, chat *domain.AgentChat, since, until time.Time) (agenttelemetry.Counts, error) {
+	var client agent.RunnerClient
+	if chat != nil {
+		client = s.agentClients[chat.AgentName]
+	}
+	return tallyInteractiveAgentRunForServer(ctx, client, worktreePath, chat, since, until)
+}
+
+func tallyInteractiveAgentRunForServer(ctx context.Context, client agent.RunnerClient, worktreePath string, chat *domain.AgentChat, since, until time.Time) (agenttelemetry.Counts, error) {
+	if chat == nil || chat.AgentSessionID == "" {
+		return agenttelemetry.Counts{}, os.ErrNotExist
+	}
+	if chat.AgentName != "claude" && chat.AgentName != "codex" {
+		if counts, ok := agent.TallyRunUsage(ctx, client, worktreePath, chatResumeSessionIDForServer(chat), since, until); ok {
+			return counts, nil
+		}
+		return agenttelemetry.Counts{}, os.ErrNotExist
+	}
 	transcripts, err := interactiveTranscriptPaths(worktreePath, chat)
 	if err != nil {
 		return agenttelemetry.Counts{}, err

@@ -155,6 +155,11 @@ type fakeCommandHandler struct {
 	// Read-tier parity knobs (BOS-401).
 	listChatsResult          *pb.ListChatsResponse
 	listChatsSession         string // last sessionID passed to ListChats
+	listTrashedChatsResult   *pb.ListTrashedChatsResponse
+	listTrashedChatsSession  string
+	restoreChatResult        *pb.RestoreChatResponse
+	restoreChatSession       string
+	restoreChatAgentSession  string
 	chatStatusesResult       *pb.GetChatStatusesResponse
 	chatStatusesSession      string // last sessionID passed to GetChatStatuses
 	sessionStatusesResult    *pb.GetSessionStatusesResponse
@@ -393,6 +398,14 @@ func (f *fakeCommandHandler) TestAgentAccount(_ context.Context, cmd *pb.TestAge
 func (f *fakeCommandHandler) ListChats(_ context.Context, sessionID string) (*pb.ListChatsResponse, error) {
 	f.listChatsSession = sessionID
 	return f.listChatsResult, f.returnErr
+}
+func (f *fakeCommandHandler) ListTrashedChats(_ context.Context, sessionID string) (*pb.ListTrashedChatsResponse, error) {
+	f.listTrashedChatsSession = sessionID
+	return f.listTrashedChatsResult, f.returnErr
+}
+func (f *fakeCommandHandler) RestoreChat(_ context.Context, sessionID, agentSessionID string) (*pb.RestoreChatResponse, error) {
+	f.restoreChatSession, f.restoreChatAgentSession = sessionID, agentSessionID
+	return f.restoreChatResult, f.returnErr
 }
 func (f *fakeCommandHandler) GetChatStatuses(_ context.Context, sessionID string) (*pb.GetChatStatusesResponse, error) {
 	f.chatStatusesSession = sessionID

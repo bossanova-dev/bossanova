@@ -47,10 +47,16 @@ type fakeDaemon struct {
 	capabilityProbeCalls  int
 	// mintReq records the last MintHostedProofViewLinkRequest; mintErr, when
 	// set, is the relay's refusal.
-	mintReq         *pb.MintHostedProofViewLinkRequest
-	mintErr         error
-	setupChecksReq  *pb.ListSetupChecksRequest
-	setupChecksResp *pb.ListSetupChecksResponse
+	mintReq           *pb.MintHostedProofViewLinkRequest
+	mintErr           error
+	setupChecksReq    *pb.ListSetupChecksRequest
+	setupChecksResp   *pb.ListSetupChecksResponse
+	setupDecisionReq  *pb.SetSetupCheckDecisionRequest
+	setupDecisionResp *pb.SetSetupCheckDecisionResponse
+	markReviewedReq   *pb.MarkSetupChecksReviewedRequest
+	markReviewedResp  *pb.MarkSetupChecksReviewedResponse
+	repoFactoryReq    *pb.GetRepoFactoryRequest
+	repoFactoryResp   *pb.GetRepoFactoryResponse
 	// omitPolicyRefCapability models a daemon that predates trial policy refs.
 	omitPolicyRefCapability bool
 	createCalls             int
@@ -70,6 +76,30 @@ func (f *fakeDaemon) ListSetupChecks(_ context.Context, req *connect.Request[pb.
 		return connect.NewResponse(f.setupChecksResp), nil
 	}
 	return connect.NewResponse(&pb.ListSetupChecksResponse{}), nil
+}
+
+func (f *fakeDaemon) SetSetupCheckDecision(_ context.Context, req *connect.Request[pb.SetSetupCheckDecisionRequest]) (*connect.Response[pb.SetSetupCheckDecisionResponse], error) {
+	f.setupDecisionReq = req.Msg
+	if f.setupDecisionResp != nil {
+		return connect.NewResponse(f.setupDecisionResp), nil
+	}
+	return connect.NewResponse(&pb.SetSetupCheckDecisionResponse{}), nil
+}
+
+func (f *fakeDaemon) MarkSetupChecksReviewed(_ context.Context, req *connect.Request[pb.MarkSetupChecksReviewedRequest]) (*connect.Response[pb.MarkSetupChecksReviewedResponse], error) {
+	f.markReviewedReq = req.Msg
+	if f.markReviewedResp != nil {
+		return connect.NewResponse(f.markReviewedResp), nil
+	}
+	return connect.NewResponse(&pb.MarkSetupChecksReviewedResponse{}), nil
+}
+
+func (f *fakeDaemon) GetRepoFactory(_ context.Context, req *connect.Request[pb.GetRepoFactoryRequest]) (*connect.Response[pb.GetRepoFactoryResponse], error) {
+	f.repoFactoryReq = req.Msg
+	if f.repoFactoryResp != nil {
+		return connect.NewResponse(f.repoFactoryResp), nil
+	}
+	return connect.NewResponse(&pb.GetRepoFactoryResponse{}), nil
 }
 
 func (f *fakeDaemon) MergeSession(_ context.Context, req *connect.Request[pb.MergeSessionRequest]) (*connect.Response[pb.MergeSessionResponse], error) {
@@ -694,6 +724,39 @@ func TestListSetupChecksRoundTrips(t *testing.T) {
 	}
 }
 
+func TestGetRepoFactoryRoundTrips(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeDaemon{
+		repoFactoryResp: &pb.GetRepoFactoryResponse{
+			Stages: []*pb.RepoFactoryStage{{
+				Stage:   "plan",
+				JobName: "factory-plan",
+				State:   pb.RepoFactoryStageState_REPO_FACTORY_STAGE_STATE_ENABLED,
+			}},
+			Settings: &pb.RepoSettings{
+				Id:           "repo-1",
+				CanAutoMerge: true,
+			},
+		},
+	}
+	backend, err := New(serveFakeDaemon(t, fake))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	got, err := backend.GetRepoFactory(context.Background(), "repo-1")
+	if err != nil {
+		t.Fatalf("GetRepoFactory: %v", err)
+	}
+	if fake.repoFactoryReq.GetRepoId() != "repo-1" {
+		t.Fatalf("request not forwarded: %+v", fake.repoFactoryReq)
+	}
+	if len(got.GetStages()) != 1 || got.GetStages()[0].GetStage() != "plan" || got.GetSettings().GetId() != "repo-1" {
+		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
 func TestCreatePolicyRefRefusedBeforeCreate(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -750,5 +813,80 @@ func TestCreateProbesOnlyForPolicyRef(t *testing.T) {
 	}
 	if legacy.capabilityProbeCalls != 0 || legacy.createCalls != 1 {
 		t.Fatalf("probes=%d creates=%d, want 0 and 1", legacy.capabilityProbeCalls, legacy.createCalls)
+	}
+}
+
+func TestSetSetupCheckDecision_McpServer_AC272401(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeDaemon{
+		setupDecisionResp: &pb.SetSetupCheckDecisionResponse{
+			Scope:       pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_REPO,
+			WrittenPath: "/tmp/work/.boss-project.json",
+			IsChanged:   true,
+		},
+	}
+	socketPath := shortSocketPath(t)
+	serveFakeDaemonAt(t, fake, socketPath)
+
+	backend, err := New(socketPath)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	got, err := backend.SetSetupCheckDecision(context.Background(), &pb.SetSetupCheckDecisionRequest{
+		CheckId:       "repo-registered",
+		Action:        pb.SetupCheckDecisionAction_SETUP_CHECK_DECISION_ACTION_DECLINE,
+		Reason:        "managed elsewhere",
+		WorkspacePath: "/tmp/work",
+	})
+	if err != nil {
+		t.Fatalf("SetSetupCheckDecision: %v", err)
+	}
+	if fake.setupDecisionReq.GetCheckId() != "repo-registered" ||
+		fake.setupDecisionReq.GetAction() != pb.SetupCheckDecisionAction_SETUP_CHECK_DECISION_ACTION_DECLINE ||
+		fake.setupDecisionReq.GetReason() != "managed elsewhere" ||
+		fake.setupDecisionReq.GetWorkspacePath() != "/tmp/work" {
+		t.Fatalf("request not forwarded: %+v", fake.setupDecisionReq)
+	}
+	if got.GetScope() != pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_REPO ||
+		got.GetWrittenPath() != "/tmp/work/.boss-project.json" ||
+		!got.GetIsChanged() {
+		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestMarkSetupChecksReviewed_McpServer_AC275301(t *testing.T) {
+	t.Parallel()
+
+	reviewedAt := time.Date(2026, 11, 28, 4, 0, 0, 0, time.UTC)
+	fake := &fakeDaemon{
+		markReviewedResp: &pb.MarkSetupChecksReviewedResponse{
+			ReviewedAt:         timestamppb.New(reviewedAt),
+			RepoId:             "repo-1",
+			ReviewedCheckCount: 5,
+			WrittenPath:        "/tmp/settings.json",
+		},
+	}
+	socketPath := shortSocketPath(t)
+	serveFakeDaemonAt(t, fake, socketPath)
+
+	backend, err := New(socketPath)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	got, err := backend.MarkSetupChecksReviewed(context.Background(), "repo-1", "/tmp/work")
+	if err != nil {
+		t.Fatalf("MarkSetupChecksReviewed: %v", err)
+	}
+	if fake.markReviewedReq.GetRepoId() != "repo-1" || fake.markReviewedReq.GetWorkspacePath() != "/tmp/work" {
+		t.Fatalf("request not forwarded: %+v", fake.markReviewedReq)
+	}
+	if !got.GetReviewedAt().AsTime().Equal(reviewedAt) ||
+		got.GetRepoId() != "repo-1" ||
+		got.GetReviewedCheckCount() != 5 ||
+		got.GetWrittenPath() != "/tmp/settings.json" {
+		t.Fatalf("unexpected response: %+v", got)
 	}
 }

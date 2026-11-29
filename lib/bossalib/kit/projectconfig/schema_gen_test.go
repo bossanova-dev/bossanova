@@ -112,6 +112,7 @@ func generateSchema() ([]byte, error) {
 		{reflect.TypeFor[Config](), "version", func(p *jsonschema.Schema) { p.Const = SchemaVersion }},
 		{reflect.TypeFor[Config](), "project", func(p *jsonschema.Schema) { p.Pattern = projectSlug.String() }},
 		{reflect.TypeFor[SecretRef](), "env", func(p *jsonschema.Schema) { p.Pattern = secretEnvName.String() }},
+		{reflect.TypeFor[SetupDecision](), "id", func(p *jsonschema.Schema) { p.Pattern = setupCheckID.String() }},
 		{reflect.TypeFor[RepoSettings](), "mergeStrategy", examples(MergeStrategies)},
 		{reflect.TypeFor[Cron](), "factoryStage", examples(FactoryStages)},
 		{reflect.TypeFor[Cron](), "concurrencyPolicy", examples(CronConcurrencyPolicies)},

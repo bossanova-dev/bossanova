@@ -67,6 +67,9 @@ const (
 	// readKindBranchHead is keyed per branch, not per PR, so no PR webhook
 	// invalidates it: a cached base branch tip is at most one TTL stale.
 	readKindBranchHead = "branch-head"
+	// readKindDispatchedChecks is keyed per head commit, not per PR: a new push
+	// never reads an old head's entry, and repo-wide invalidation drops it.
+	readKindDispatchedChecks = "dispatched-checks"
 )
 
 type readCacheEntry struct {
@@ -191,6 +194,10 @@ func repoReadKey(kind, repoPath string) string {
 // branchReadKey keeps the branch name's case: branch names are case-sensitive.
 func branchReadKey(kind, repoPath, branch string) string {
 	return repoReadKey(kind, repoPath) + "@" + branch
+}
+
+func headReadKey(kind, repoPath, headSHA string) string {
+	return repoReadKey(kind, repoPath) + "@" + headSHA
 }
 
 func (c *readCache) get(key string) (any, bool) {

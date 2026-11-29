@@ -40,6 +40,9 @@ func TestFactoryStageTable(t *testing.T) {
 			if got := s.Prompt("codex"); got != w.codex {
 				t.Errorf("%s codex prompt %q, want %q", stage, got, w.codex)
 			}
+			if got := s.Prompt("antigravity"); got != w.claude {
+				t.Errorf("%s antigravity prompt %q, want %q", stage, got, w.claude)
+			}
 			if got, ok := table.DefaultSchedule(stage); !ok || got != w.schedule {
 				t.Errorf("%s schedule %q (%v), want %q", stage, got, ok, w.schedule)
 			}
@@ -57,6 +60,9 @@ func TestFactoryStageTable(t *testing.T) {
 			{"/boss-build", "", "build", true},
 			{"/boss-build", "claude", "build", true},
 			{"$boss-build", "codex", "build", true},
+			{"/boss-plan", "antigravity", "plan", true},
+			{"/boss-build", "antigravity", "build", true},
+			{"$boss-plan", "antigravity", "", false},
 			{"$boss-build", "claude", "", false},
 			{"/boss-build", "codex", "", false},
 			{"/boss-build --ticket BOS-1", "claude", "", false},
@@ -109,8 +115,10 @@ func TestFactoryStageTable(t *testing.T) {
 		if fc, err := r.Resolve("build", "antigravity"); err != nil || fc.Agent != "antigravity" || fc.Prompt != "/boss-build" || fc.GateCommand != "" {
 			t.Fatalf("antigravity: %+v %v", fc, err)
 		}
-		if _, err := r.Resolve("build", "gemini"); err == nil {
-			t.Fatal("an agent with no skill spelling must not resolve")
+		for _, unknown := range []string{"gemini", "opencode"} {
+			if _, err := r.Resolve("build", unknown); err == nil {
+				t.Fatalf("unknown agent %q must not resolve", unknown)
+			}
 		}
 	})
 
@@ -502,5 +510,111 @@ func TestFactoryStageMatchesJob(t *testing.T) {
 		if got := verify.MatchesJob(tc.name, tc.prompt); got != tc.want {
 			t.Errorf("verify.MatchesJob(%q, %q) = %v, want %v", tc.name, tc.prompt, got, tc.want)
 		}
+	}
+}
+
+func TestFactoryStageServesJob(t *testing.T) {
+	verify, _ := DefaultFactoryStages().Lookup("verify")
+	cases := []struct {
+		desc               string
+		name, prompt, gate string
+		want               bool
+	}{
+		{"canonical job name", "factory-verify", "anything", "", true},
+		{"slash prompt spelling", "custom-name", "/boss-verify", "", true},
+		{"slash prompt with args", "custom-name", "  /boss-verify --pr 42", "", true},
+		{"dollar prompt spelling", "custom-name", "$boss-verify", "", true},
+		{"dollar prompt with args", "custom-name", "$boss-verify extra", "", true},
+		{"gate-only match from installed skill tree", "repo-verify", "/repo-verify", `node "$HOME/.claude/skills/boss-verify/toolbox/cron-gates/boss-verify.mjs"`, true},
+		{"gate-only match from repo toolbox", "repo-verify", "/repo-verify", "node skills-toolbox/cron-gates/boss-verify.mjs --dry-run", true},
+		{"other stage name prompt and gate", "factory-build", "/boss-build", "node skills-toolbox/cron-gates/boss-build.mjs", false},
+		{"unmatched name prompt and gate", "custom-name", "/custom-job", "node scripts/gate.mjs", false},
+		{"empty fields", "", "", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.desc, func(t *testing.T) {
+			if got := verify.ServesJob(tc.name, tc.prompt, tc.gate); got != tc.want {
+				t.Errorf("verify.ServesJob(%q, %q, %q) = %v, want %v", tc.name, tc.prompt, tc.gate, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFactoryStageParseFactoryGateNode(t *testing.T) {
+	build, _ := DefaultFactoryStages().Lookup("build")
+	cases := []struct {
+		desc     string
+		gate     string
+		wantWord string
+		wantPath string
+		wantOK   bool
+	}{
+		{
+			desc:     "bare node under HOME",
+			gate:     build.GateCommand("node", "/Users/alice/.claude/skills", "/Users/alice"),
+			wantWord: "node",
+			wantPath: "",
+			wantOK:   true,
+		},
+		{
+			desc:     "unquoted absolute node path under HOME",
+			gate:     build.GateCommand("/opt/homebrew/bin/node", "/Users/alice/.claude/skills", "/Users/alice"),
+			wantWord: "/opt/homebrew/bin/node",
+			wantPath: "/opt/homebrew/bin/node",
+			wantOK:   true,
+		},
+		{
+			desc:     "single-quoted node path with spaces",
+			gate:     build.GateCommand(ShellWord("/Applications/My Node/bin/node"), "/Users/alice/.claude/skills", "/Users/alice"),
+			wantWord: "'/Applications/My Node/bin/node'",
+			wantPath: "/Applications/My Node/bin/node",
+			wantOK:   true,
+		},
+		{
+			desc:     "single-quoted node path with apostrophe and absolute skill root",
+			gate:     build.GateCommand(ShellWord("/Users/o'reilly/bin/node"), "/opt/skills", "/Users/alice"),
+			wantWord: `'/Users/o'\''reilly/bin/node'`,
+			wantPath: "/Users/o'reilly/bin/node",
+			wantOK:   true,
+		},
+		{
+			desc:   "repo-local relative gate is rejected",
+			gate:   "node ./toolbox/cron-gates/boss-build.mjs",
+			wantOK: false,
+		},
+		{
+			desc:   "quoted relative path is rejected",
+			gate:   `node "./boss-build/toolbox/cron-gates/boss-build.mjs"`,
+			wantOK: false,
+		},
+		{
+			desc:   "other stage gate is rejected",
+			gate:   `node "$HOME/.claude/skills/boss-verify/toolbox/cron-gates/boss-verify.mjs"`,
+			wantOK: false,
+		},
+		{
+			desc:   "non-node binary is rejected",
+			gate:   `/usr/bin/python3 "$HOME/.claude/skills/boss-build/toolbox/cron-gates/boss-build.mjs"`,
+			wantOK: false,
+		},
+		{
+			desc:   "extra node flags are rejected",
+			gate:   `/opt/homebrew/bin/node --inspect "$HOME/.claude/skills/boss-build/toolbox/cron-gates/boss-build.mjs"`,
+			wantOK: false,
+		},
+		{
+			desc:   "shell metacharacters inside single-quoted node word are rejected",
+			gate:   `'/bin/node'; evil '/node' "$HOME/.claude/skills/boss-build/toolbox/cron-gates/boss-build.mjs"`,
+			wantOK: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.desc, func(t *testing.T) {
+			word, path, ok := build.ParseFactoryGateNode(tc.gate)
+			if word != tc.wantWord || path != tc.wantPath || ok != tc.wantOK {
+				t.Errorf("ParseFactoryGateNode(%q) = (%q, %q, %v), want (%q, %q, %v)",
+					tc.gate, word, path, ok, tc.wantWord, tc.wantPath, tc.wantOK)
+			}
+		})
 	}
 }

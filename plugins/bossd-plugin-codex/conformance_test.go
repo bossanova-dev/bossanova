@@ -8,6 +8,7 @@ import (
 
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/plugin/agentrunnertest"
+	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
 func TestAgentRunnerConformance(t *testing.T) {
@@ -19,5 +20,5 @@ func TestAgentRunnerConformance(t *testing.T) {
 	srv.loginProbe = func(context.Context) agentruntime.LoginStatusOutput {
 		return agentruntime.LoginStatusOutput{Output: []byte("Not logged in\n"), ExitCode: 1}
 	}
-	agentrunnertest.Run(t, agentrunnertest.Runner{Name: "codex", Client: agentrunnertest.Serve(t, srv)})
+	agentrunnertest.Run(t, agentrunnertest.Runner{Name: "codex", Client: agentrunnertest.Serve(t, srv), Unsupported: []string{bossanovav1.AgentRunnerService_TallyAgentRunUsage_FullMethodName}})
 }

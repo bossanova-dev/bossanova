@@ -23,5 +23,5 @@ func TestAgentRunnerConformance(t *testing.T) {
 			Output: []byte("┌  Credentials ~/.local/share/opencode/auth.json\n│\n└  0 credentials\n"),
 		}
 	}
-	agentrunnertest.Run(t, agentrunnertest.Runner{Name: "opencode", Client: agentrunnertest.Serve(t, srv), Unsupported: []string{bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName, bossanovav1.AgentRunnerService_DescribeMCPSurface_FullMethodName, bossanovav1.AgentRunnerService_ProbeProgressLiveness_FullMethodName, bossanovav1.AgentRunnerService_ListModels_FullMethodName, bossanovav1.AgentRunnerService_PlanQuestionAnswer_FullMethodName, bossanovav1.AgentRunnerService_ReadQuestionMenu_FullMethodName}})
+	agentrunnertest.Run(t, agentrunnertest.Runner{Name: "opencode", Client: agentrunnertest.Serve(t, srv), Unsupported: []string{bossanovav1.AgentRunnerService_PreflightHeadlessRun_FullMethodName, bossanovav1.AgentRunnerService_DescribeMCPSurface_FullMethodName, bossanovav1.AgentRunnerService_ProbeProgressLiveness_FullMethodName, bossanovav1.AgentRunnerService_ListModels_FullMethodName, bossanovav1.AgentRunnerService_PlanQuestionAnswer_FullMethodName, bossanovav1.AgentRunnerService_ReadQuestionMenu_FullMethodName, bossanovav1.AgentRunnerService_TallyAgentRunUsage_FullMethodName}})
 }

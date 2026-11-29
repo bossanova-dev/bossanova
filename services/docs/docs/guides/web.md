@@ -38,7 +38,13 @@ can also see and drive from the web.
   file's path ahead of your message. The files go to your machine through
   Bossanova Cloud, as the conversation does, so they upload even when the
   terminal is end-to-end encrypted. **New chat** opens an empty composer
-  with the agent, model and effort to start it with.
+  with the agent, model and effort to start it with. **Delete chat** moves
+  a chat to the session's trash: **Undo** on the toast, or **Chat trash**
+  under **⋯**, puts it back. Deleted chats go for good when the session does.
+- **Trash.** The sidebar's **Trash** lists archived sessions. **Restore**
+  brings one back on its branch with a fresh worktree; **Delete** and
+  **Empty trash** remove sessions, their chats and their local branches for
+  good.
 - **Settings.** Your own settings (Preferences, Profile, Notifications,
   Security & access, Agent accounts, Session actions, Views & favorites),
   then each organization's (General, Members, Repositories, Daemons,
@@ -120,6 +126,7 @@ page, so moving between sessions and chats keeps the list where it was:
 | `/sessions/:id/terminal`             | Terminal    | The live terminal of the session's default chat.                      |
 | `/sessions/:id/chats/new`            | New chat    | The composer for a new chat in the session.                           |
 | `/sessions/new`                      | New session | The composer for a new session.                                       |
+| `/trash`                             | Trash       | Archived sessions, to restore or delete for good.                     |
 | `/settings/…`, `/:org/settings/…`    | Settings    | Your settings, and each organization's.                               |
 
 Bookmarkable URLs mean a teammate can paste you a link to a specific

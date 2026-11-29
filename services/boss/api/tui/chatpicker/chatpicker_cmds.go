@@ -230,3 +230,26 @@ func (m Model) archiveCmd() tea.Cmd {
 		return ArchiveResultMsg{SessionID: id, Err: err, Deferred: err == nil && resp.GetIsDeferred()}
 	}
 }
+
+// trashedChatsMsg carries how many deleted chats a session's trash holds.
+type trashedChatsMsg struct {
+	sessionID string
+	count     int
+}
+
+// fetchTrashedChats counts the session's deleted chats. The count only decides
+// whether [u]ndelete is advertised, so a failed read leaves the key working and
+// the hint hidden.
+func (m Model) fetchTrashedChats() tea.Cmd {
+	if m.client == nil || m.sessionID == "" {
+		return nil
+	}
+	c, ctx, sessionID := m.client, m.ctx, m.sessionID
+	return func() tea.Msg {
+		chats, err := c.ListTrashedChats(ctx, sessionID)
+		if err != nil {
+			return nil
+		}
+		return trashedChatsMsg{sessionID: sessionID, count: len(chats)}
+	}
+}

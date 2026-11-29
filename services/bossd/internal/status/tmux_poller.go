@@ -437,6 +437,7 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 			var working bool
 			working, holdUntil, backgroundOnly = backgroundHoldVerdict(
 				p.paneShowsWorking(ctx, chat, content), spinnerPresent,
+				statusdetect.HasLiveBackgroundTasks([]byte(content)),
 				p.tracker.backgroundAgentsUntil(agentSessionID), prev.at, now)
 			if working {
 				status = pb.ChatStatus_CHAT_STATUS_WORKING
@@ -507,7 +508,7 @@ func (p *TmuxStatusPoller) recordAgentRunTelemetry(ctx context.Context, chat *do
 	if err != nil || sess == nil || sess.WorktreePath == "" {
 		return
 	}
-	counts, err := tallyInteractiveAgentRun(sess.WorktreePath, chat, run.StartedAt)
+	counts, err := tallyInteractiveAgentRun(ctx, p.agentClients[chat.AgentName], sess.WorktreePath, chat, run.StartedAt)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			p.logger.Warn().Err(err).Str("agent_session", chat.AgentSessionID).Msg("pollOnce: failed to tally interactive agent run telemetry")
@@ -548,7 +549,7 @@ func (p *TmuxStatusPoller) openAgentRunAt(ctx context.Context, sessionID, agentS
 	return selected, selected.ID != ""
 }
 
-func tallyInteractiveAgentRun(worktreePath string, chat *domain.AgentChat, since time.Time) (agenttelemetry.Counts, error) {
+func tallyInteractiveAgentRun(ctx context.Context, client agent.RunnerClient, worktreePath string, chat *domain.AgentChat, since time.Time) (agenttelemetry.Counts, error) {
 	if chat == nil || chat.AgentSessionID == "" {
 		return agenttelemetry.Counts{}, os.ErrNotExist
 	}
@@ -566,6 +567,9 @@ func tallyInteractiveAgentRun(worktreePath string, chat *domain.AgentChat, since
 		}
 		return agenttelemetry.TallyCodexPathsSince(transcripts, since)
 	default:
+		if counts, ok := agent.TallyRunUsage(ctx, client, worktreePath, chatResumeSessionID(chat), since, time.Time{}); ok {
+			return counts, nil
+		}
 		return agenttelemetry.Counts{}, os.ErrNotExist
 	}
 }
@@ -717,6 +721,7 @@ func (p *TmuxStatusPoller) Bootstrap(ctx context.Context) {
 			var working bool
 			working, holdUntil, _ = backgroundHoldVerdict(
 				p.paneShowsWorking(ctx, chat, content), spinnerPresent,
+				statusdetect.HasLiveBackgroundTasks([]byte(content)),
 				p.tracker.backgroundAgentsUntil(chat.AgentSessionID), pastTime, now)
 			status = pb.ChatStatus_CHAT_STATUS_IDLE
 			if working {

@@ -10,25 +10,35 @@ import (
 
 func TestBackgroundHoldVerdict_ChatPicker_AC24(t *testing.T) {
 	now := time.Now()
+	liveUntil := now.Add(BackgroundWorkHoldMax)
 	tests := []struct {
-		name            string
-		busy, spinner   bool
-		agents, changed time.Time
-		working         bool
-		held            bool
+		name                   string
+		busy, spinner, liveRow bool
+		agents, changed        time.Time
+		working                bool
+		held                   bool
+		wantUntil              time.Time
 	}{
-		{"shell under bound", true, false, time.Time{}, now.Add(-time.Minute), true, true},
-		{"shell at bound", true, false, time.Time{}, now.Add(-BackgroundWorkHoldMax), false, false},
-		{"shell past bound", true, false, time.Time{}, now.Add(-time.Hour), false, false},
-		{"live spinner", true, true, time.Time{}, now.Add(-5 * time.Hour), true, false},
-		{"subagent report", false, false, now.Add(time.Hour), now.Add(-time.Hour), true, true},
-		{"expired subagent", false, false, now, now.Add(-time.Hour), false, false},
+		{"shell under bound", true, false, false, time.Time{}, now.Add(-time.Minute), true, true, now.Add(-time.Minute + BackgroundWorkHoldMax)},
+		{"shell at bound", true, false, false, time.Time{}, now.Add(-BackgroundWorkHoldMax), false, false, time.Time{}},
+		{"shell past bound", true, false, false, time.Time{}, now.Add(-time.Hour), false, false, time.Time{}},
+		{"live spinner", true, true, false, time.Time{}, now.Add(-5 * time.Hour), true, false, time.Time{}},
+		{"live spinner beats live tasks", true, true, true, time.Time{}, now.Add(-5 * time.Hour), true, false, time.Time{}},
+		{"live tasks with busy pane slides past static cap", true, false, true, time.Time{}, now.Add(-time.Hour), true, true, liveUntil},
+		{"live tasks requires busy pane", false, false, true, time.Time{}, now.Add(-time.Hour), false, false, time.Time{}},
+		{"live tasks without busy pane keeps subagent report", false, false, true, now.Add(time.Hour), now.Add(-time.Hour), true, true, now.Add(time.Hour)},
+		{"live tasks keeps later subagent report", true, false, true, now.Add(time.Hour), now.Add(-time.Hour), true, true, now.Add(time.Hour)},
+		{"subagent report", false, false, false, now.Add(time.Hour), now.Add(-time.Hour), true, true, now.Add(time.Hour)},
+		{"expired subagent", false, false, false, now, now.Add(-time.Hour), false, false, time.Time{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, until, only := backgroundHoldVerdict(tt.busy, tt.spinner, tt.agents, tt.changed, now)
+			got, until, only := backgroundHoldVerdict(tt.busy, tt.spinner, tt.liveRow, tt.agents, tt.changed, now)
 			if got != tt.working || only != tt.held || until.IsZero() == tt.held {
 				t.Fatalf("got %v, %v, %v", got, until, only)
+			}
+			if !until.Equal(tt.wantUntil) {
+				t.Fatalf("until = %v, want %v", until, tt.wantUntil)
 			}
 		})
 	}

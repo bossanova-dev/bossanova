@@ -726,83 +726,22 @@ func TestInitCronFlagValidation(t *testing.T) {
 	if err := req.normalize(); err != nil || strings.Join(req.stages, ",") != "plan,verify" || req.agent != "codex" {
 		t.Fatalf("normalize: %v %+v", err, req)
 	}
-	agy := initCronRequest{stages: []string{"build"}, agent: " Antigravity"}
-	if err := agy.normalize(); err != nil || agy.agent != "antigravity" {
-		t.Fatalf("normalize antigravity: %v %+v", err, agy)
+	for _, raw := range []string{" Antigravity", "agy", " AGY "} {
+		agy := initCronRequest{stages: []string{"build"}, agent: raw}
+		if err := agy.normalize(); err != nil || agy.agent != "antigravity" {
+			t.Fatalf("normalize %q: %v %+v", raw, err, agy)
+		}
 	}
-}
-
-// newAntigravityCronFixture is a cron fixture whose skill roots are the real
-// per-agent install directories under the fixture's home, with Antigravity's
-// stage gates installed and its `agy` CLI on the service PATH.
-func newAntigravityCronFixture(t *testing.T, loaded ...string) *cronFixture {
-	t.Helper()
-	f := newCronFixture(t, loaded...)
-	t.Setenv("HOME", f.home)
-	f.env.SkillRoot = defaultCronSkillRoot
-	installStubStageGates(t, filepath.Join(f.home, ".gemini", "config", "skills"))
-	writeExecutable(t, f.serviceDir, "agy", "exit 0\n")
-	f.repo.IsTrusted = true
-	return f
-}
-
-const antigravityBuildGate = `node "$HOME/.gemini/config/skills/boss-build/toolbox/cron-gates/boss-build.mjs"`
-
-func TestInitCronAntigravityVariant(t *testing.T) {
-	t.Run("build job invokes /boss-build and gates from agy's skill root", func(t *testing.T) {
-		f := newAntigravityCronFixture(t, "claude", "antigravity")
-		res, report := f.run(initCronRequest{stages: []string{"build"}, agent: "antigravity"})
-		calls := f.daemon.CreateCronJobCalls()
-		if len(calls) != 1 {
-			t.Fatalf("want 1 create, got %+v\n%s", calls, report)
+	bad := initCronRequest{stages: []string{"plan"}, agent: "opencode"}
+	err := bad.normalize()
+	if err == nil {
+		t.Fatal("opencode accepted")
+	}
+	for _, want := range []string{"claude", "codex", "antigravity"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("opencode error %q missing %q", err.Error(), want)
 		}
-		c := calls[0]
-		if c.Prompt != "/boss-build" || c.GateCommand != antigravityBuildGate || c.AgentName != "antigravity" || !c.IsEnabled {
-			t.Fatalf("antigravity build job %+v\n%s", c, report)
-		}
-		if res.Agent != "antigravity" {
-			t.Fatalf("agent %q", res.Agent)
-		}
-	})
-
-	t.Run("resolver resolves antigravity and keeps claude the default", func(t *testing.T) {
-		f := newAntigravityCronFixture(t, "claude", "codex", "antigravity")
-		r, err := NewFactoryCronResolver(context.Background(), f.c, f.configPath, f.env)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := r.Resolve("build", "antigravity")
-		if err != nil || got.Agent != "antigravity" || got.Prompt != "/boss-build" || got.GateCommand != antigravityBuildGate || len(got.PreflightFailures) != 0 {
-			t.Fatalf("antigravity %+v %v", got, err)
-		}
-		if def, err := r.Resolve("build", ""); err != nil || def.Agent != "claude" {
-			t.Fatalf("default %+v %v", def, err)
-		}
-		if _, err := r.Resolve("build", "hermes"); err == nil {
-			t.Fatal("hermes resolved a pipeline cron")
-		}
-	})
-
-	t.Run("untrusted repository is left to trust", func(t *testing.T) {
-		const trustNote = "run `boss repo update repo-1 --trusted`"
-		for _, trusted := range []bool{false, true} {
-			f := newAntigravityCronFixture(t, "antigravity")
-			f.repo.IsTrusted = trusted
-			res, report := f.run(initCronRequest{stages: []string{"plan"}})
-			if got := strings.Contains(strings.Join(res.LeftToDo, "\n"), trustNote); got == trusted {
-				t.Fatalf("trusted=%v: trust note present = %v\n%s", trusted, got, report)
-			}
-		}
-	})
-
-	t.Run("no harness file is checked for the tracker MCP server", func(t *testing.T) {
-		f := newAntigravityCronFixture(t, "antigravity")
-		f.baseFiles = map[string][]byte{}
-		res, report := f.run(initCronRequest{stages: []string{"plan"}})
-		if len(res.LeftToDo) != 0 {
-			t.Fatalf("left to do for a trusted antigravity repo:\n%s", report)
-		}
-	})
+	}
 }
 
 func TestInitCronSkippedWithoutALocalRepoID(t *testing.T) {

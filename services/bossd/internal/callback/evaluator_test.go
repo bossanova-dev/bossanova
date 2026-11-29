@@ -884,7 +884,7 @@ func TestRunsSettled_HoldLogs(t *testing.T) {
 			var buf bytes.Buffer
 			prov := &fakeProvider{status: prStatus(vcs.PRStateOpen), checks: []vcs.CheckResult{completedCheck("build", vcs.CheckConclusionSuccess)}, runs: []vcs.WorkflowRun{{Name: "deploy", Status: tc.status, Event: "push", HeadSHA: testHeadSHA}}}
 			ev := NewEvaluator(nil, prov, fixedNow(), zerolog.New(&buf))
-			if _, _, settled, err := ev.readPRState(context.Background(), "acme/widgets", 7); err != nil || settled {
+			if reading, err := ev.readPRState(context.Background(), "acme/widgets", 7); err != nil || reading.runsSettled {
 				t.Fatal("held run must not settle")
 			}
 			var record struct {

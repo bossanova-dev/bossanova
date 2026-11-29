@@ -20,6 +20,37 @@ type stageCronHost interface {
 	FileExists(path string) bool
 }
 
+func (s *Server) stageGatePreflight(st projectconfig.FactoryStage, agent string) []string {
+	return s.stageGatePreflightForNode(st, agent, "")
+}
+
+func (s *Server) stageGatePreflightForNode(st projectconfig.FactoryStage, agent, explicitNodePath string) []string {
+	if s.stageCronHost == nil {
+		return nil
+	}
+	var (
+		nodePath string
+		failures []string
+	)
+	if explicitNodePath != "" {
+		nodePath = explicitNodePath
+		if !s.stageCronHost.FileExists(explicitNodePath) {
+			failures = append(failures, "node binary "+explicitNodePath+" is not installed")
+		}
+	} else {
+		nodePath, _ = s.stageCronHost.LookPath("node")
+	}
+	root, rootErr := s.stageCronHost.SkillRoot(agent)
+	home := s.stageCronHost.HomeDir()
+	return append(failures, projectconfig.FactoryGatePreflight(st, projectconfig.FactoryGateHost{
+		NodePath:     nodePath,
+		SkillRoot:    root,
+		SkillRootErr: rootErr,
+		Home:         home,
+		FileExists:   s.stageCronHost.FileExists,
+	})...)
+}
+
 func (s *Server) seedStageCrons(ctx context.Context, repo *models.Repo) {
 	if s.stageCronHost == nil || s.cronJobs == nil {
 		return
@@ -54,8 +85,7 @@ func (s *Server) seedStageCrons(ctx context.Context, repo *models.Repo) {
 		return
 	}
 
-	nodePath, _ := s.stageCronHost.LookPath("node")
-	root, rootErr := s.stageCronHost.SkillRoot(agent)
+	root, _ := s.stageCronHost.SkillRoot(agent)
 	home := s.stageCronHost.HomeDir()
 
 	existing, err := s.cronJobs.ListByRepo(ctx, repoID)
@@ -77,13 +107,7 @@ func (s *Server) seedStageCrons(ctx context.Context, repo *models.Repo) {
 			continue
 		}
 
-		failures := projectconfig.FactoryGatePreflight(st, projectconfig.FactoryGateHost{
-			NodePath:     nodePath,
-			SkillRoot:    root,
-			SkillRootErr: rootErr,
-			Home:         home,
-			FileExists:   s.stageCronHost.FileExists,
-		})
+		failures := s.stageGatePreflight(st, agent)
 		_, err := s.CreateCronJob(ctx, connect.NewRequest(&pb.CreateCronJobRequest{
 			RepoId:      repoID,
 			Name:        st.JobName,

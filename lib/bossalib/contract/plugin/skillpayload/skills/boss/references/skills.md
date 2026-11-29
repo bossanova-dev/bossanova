@@ -8,7 +8,7 @@ Write a detected .boss-skills.json for this repository
 
 **Flags:**
 
-- `--agent` — Agent for the pipeline cron jobs: claude, codex or antigravity (default: the first that qualifies, in that order)
+- `--agent` — Agent for the pipeline cron jobs: claude, codex or antigravity (agy) (default: the first that qualifies, in that order)
 - `--allow-branch` — Apply .boss-project.json from a checkout that is not on the repo's default branch
 - `--assignee-me` — Include only my tickets when no shared assignee filter exists
 - `--create-labels` — Create missing required tracker labels
@@ -39,6 +39,17 @@ Inspect Bossanova setup checks without changing anything
 
 - `--dir` — Repository directory to inspect (default: the working directory)
 - `--json` — Emit setup checks as JSON matching the MCP list_setup_checks tool
+- `--mark-reviewed` — Record the current setup checks as reviewed after printing the report
+
+### `boss init decline <check-id> [flags]`
+
+Decline a setup check recommendation or clear an existing decline
+
+**Flags:**
+
+- `--dir` — Repository directory (default: the working directory)
+- `--reason` — Why this setup check is being declined (required unless --undo is set)
+- `--undo` — Clear an existing decline for this setup check
 
 ### `boss init plugins [flags]`
 

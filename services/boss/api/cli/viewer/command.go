@@ -64,6 +64,7 @@ type deviceJSON struct {
 	ViewerDeviceID string `json:"viewer_device_id"`
 	Label          string `json:"label"`
 	Fingerprint    string `json:"fingerprint"`
+	HasSigningKey  bool   `json:"has_signing_key"`
 	IsApproved     bool   `json:"is_approved"`
 	ApprovedAt     string `json:"approved_at"`
 }
@@ -79,7 +80,7 @@ func (g *group) list(cmd *cobra.Command, _ []string) error {
 	}
 	devices := make([]deviceJSON, 0, len(response.GetDevices()))
 	for _, d := range response.GetDevices() {
-		row := deviceJSON{ViewerDeviceID: d.GetViewerDeviceId(), Label: d.GetLabel(), Fingerprint: d.GetFingerprint(), IsApproved: d.GetIsApproved()}
+		row := deviceJSON{ViewerDeviceID: d.GetViewerDeviceId(), Label: d.GetLabel(), Fingerprint: d.GetFingerprint(), HasSigningKey: d.GetHasSigningKey(), IsApproved: d.GetIsApproved()}
 		if timestamp := d.GetApprovedAt(); timestamp != nil {
 			row.ApprovedAt = timestamp.AsTime().UTC().Format(time.RFC3339)
 		}
@@ -90,11 +91,15 @@ func (g *group) list(cmd *cobra.Command, _ []string) error {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(devices)
 	}
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-	if _, err = fmt.Fprintln(w, "VIEWER DEVICE ID\tLABEL\tFINGERPRINT\tAPPROVED\tAPPROVED AT"); err != nil {
+	if _, err = fmt.Fprintln(w, "VIEWER DEVICE ID\tLABEL\tFINGERPRINT\tSIGNING\tAPPROVED\tAPPROVED AT"); err != nil {
 		return err
 	}
 	for _, d := range devices {
-		if _, err = fmt.Fprintf(w, "%s\t%s\t%s\t%t\t%s\n", tableText(d.ViewerDeviceID), tableText(d.Label), tableText(d.Fingerprint), d.IsApproved, d.ApprovedAt); err != nil {
+		signing := "no"
+		if d.HasSigningKey {
+			signing = "yes"
+		}
+		if _, err = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\t%s\n", tableText(d.ViewerDeviceID), tableText(d.Label), tableText(d.Fingerprint), signing, d.IsApproved, d.ApprovedAt); err != nil {
 			return err
 		}
 	}

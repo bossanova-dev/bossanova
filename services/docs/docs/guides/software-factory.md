@@ -222,7 +222,12 @@ You need:
   as `LINEAR_API_KEY`.
 
 For GitHub Issues, your `gh` login replaces the Linear key and tracker MCP server.
-Run `boss init --tracker github --register --create-labels --cron plan,build,verify,retro`.
+Registering a GitHub-tracked repository with bossd creates any missing required state,
+pipeline and ranking labels in that repository automatically (existing labels stay
+untouched). If label creation fails, the repository stays registered, the daemon log
+names the missing labels, and `boss init --merge --create-labels` creates them. Linear
+teams are never changed at registration. To configure the tracker and every stage in one
+command, run `boss init --tracker github --register --create-labels --cron plan,build,verify,retro`.
 Init checks GitHub CLI 2.88.0 or newer, authentication, repository access and enabled
 Issues, then offers to create the required state, pipeline and ranking labels. Plan,
 build, verify and retro run when `gh` is on the daemon's service PATH; a missing `gh` creates
@@ -253,7 +258,11 @@ enabled `factory-plan`, `factory-build` and `factory-verify` jobs marked `boss-d
 Untrusted repositories skip automatic seeding so repository-controlled configuration and
 scripts never run without explicit trust. `factory-retro` (and `factory-release`)
 stays opt-in. If a stage's gate preflight fails in bossd's environment, bossd creates
-that job disabled and records why in the daemon log.
+that job disabled and records why in the daemon log. When the registered repository uses
+GitHub Issues, bossd also creates any missing pipeline labels in that repository; a
+failure leaves the repository registered, writes the missing labels to the daemon log,
+and points to `boss init --merge --create-labels`. Linear teams are never changed at
+registration.
 
 Run `boss cron disable <id>` to turn a seeded job off. Running `boss init --cron`
 re-checks the stages and reports what already matches, what failed preflight, or what

@@ -630,6 +630,7 @@ const (
 	AgentRunnerService_ReadQuestionMenu_FullMethodName            = "/bossanova.v1.AgentRunnerService/ReadQuestionMenu"
 	AgentRunnerService_PlanQuestionAnswer_FullMethodName          = "/bossanova.v1.AgentRunnerService/PlanQuestionAnswer"
 	AgentRunnerService_CheckLogin_FullMethodName                  = "/bossanova.v1.AgentRunnerService/CheckLogin"
+	AgentRunnerService_TallyAgentRunUsage_FullMethodName          = "/bossanova.v1.AgentRunnerService/TallyAgentRunUsage"
 )
 
 // AgentRunnerServiceClient is the client API for AgentRunnerService service.
@@ -818,6 +819,14 @@ type AgentRunnerServiceClient interface {
 	// status command returns codes.Unimplemented. The response never carries the
 	// CLI's raw output, which can include an account email or a masked key.
 	CheckLogin(ctx context.Context, in *CheckLoginRequest, opts ...grpc.CallOption) (*CheckLoginResponse, error)
+	// TallyAgentRunUsage tallies one run of a chat from the agent's own transcript:
+	// model calls, tool calls and tokens written in [since, until). An unset bound
+	// is open. The plugin resolves the transcript the same way it does for
+	// TranscriptExists. is_known=false means the plugin could not read a transcript
+	// for agent_session_id. A plugin whose host-side parser already covers it
+	// (claude, codex), or that has no usage data, returns codes.Unimplemented, and
+	// the daemon keeps its own tally.
+	TallyAgentRunUsage(ctx context.Context, in *TallyAgentRunUsageRequest, opts ...grpc.CallOption) (*TallyAgentRunUsageResponse, error)
 }
 
 type agentRunnerServiceClient struct {
@@ -1108,6 +1117,16 @@ func (c *agentRunnerServiceClient) CheckLogin(ctx context.Context, in *CheckLogi
 	return out, nil
 }
 
+func (c *agentRunnerServiceClient) TallyAgentRunUsage(ctx context.Context, in *TallyAgentRunUsageRequest, opts ...grpc.CallOption) (*TallyAgentRunUsageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(TallyAgentRunUsageResponse)
+	err := c.cc.Invoke(ctx, AgentRunnerService_TallyAgentRunUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentRunnerServiceServer is the server API for AgentRunnerService service.
 // All implementations must embed UnimplementedAgentRunnerServiceServer
 // for forward compatibility.
@@ -1294,6 +1313,14 @@ type AgentRunnerServiceServer interface {
 	// status command returns codes.Unimplemented. The response never carries the
 	// CLI's raw output, which can include an account email or a masked key.
 	CheckLogin(context.Context, *CheckLoginRequest) (*CheckLoginResponse, error)
+	// TallyAgentRunUsage tallies one run of a chat from the agent's own transcript:
+	// model calls, tool calls and tokens written in [since, until). An unset bound
+	// is open. The plugin resolves the transcript the same way it does for
+	// TranscriptExists. is_known=false means the plugin could not read a transcript
+	// for agent_session_id. A plugin whose host-side parser already covers it
+	// (claude, codex), or that has no usage data, returns codes.Unimplemented, and
+	// the daemon keeps its own tally.
+	TallyAgentRunUsage(context.Context, *TallyAgentRunUsageRequest) (*TallyAgentRunUsageResponse, error)
 	mustEmbedUnimplementedAgentRunnerServiceServer()
 }
 
@@ -1387,6 +1414,9 @@ func (UnimplementedAgentRunnerServiceServer) PlanQuestionAnswer(context.Context,
 }
 func (UnimplementedAgentRunnerServiceServer) CheckLogin(context.Context, *CheckLoginRequest) (*CheckLoginResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckLogin not implemented")
+}
+func (UnimplementedAgentRunnerServiceServer) TallyAgentRunUsage(context.Context, *TallyAgentRunUsageRequest) (*TallyAgentRunUsageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method TallyAgentRunUsage not implemented")
 }
 func (UnimplementedAgentRunnerServiceServer) mustEmbedUnimplementedAgentRunnerServiceServer() {}
 func (UnimplementedAgentRunnerServiceServer) testEmbeddedByValue()                            {}
@@ -1913,6 +1943,24 @@ func _AgentRunnerService_CheckLogin_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentRunnerService_TallyAgentRunUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TallyAgentRunUsageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentRunnerServiceServer).TallyAgentRunUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentRunnerService_TallyAgentRunUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentRunnerServiceServer).TallyAgentRunUsage(ctx, req.(*TallyAgentRunUsageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentRunnerService_ServiceDesc is the grpc.ServiceDesc for AgentRunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2031,6 +2079,10 @@ var AgentRunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckLogin",
 			Handler:    _AgentRunnerService_CheckLogin_Handler,
+		},
+		{
+			MethodName: "TallyAgentRunUsage",
+			Handler:    _AgentRunnerService_TallyAgentRunUsage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

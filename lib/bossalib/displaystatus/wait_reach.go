@@ -3,6 +3,7 @@ package displaystatus
 import (
 	"strings"
 
+	"github.com/recurser/bossalib/attention"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -29,7 +30,7 @@ type WaitBlocker string
 
 // StuckWaitAlertKey identifies the blocker and head of a stuck-wait FIX.
 func StuckWaitAlertKey(blocker WaitBlocker, head string) string {
-	return "stuck-wait:" + string(blocker) + ":" + head
+	return attention.StuckWaitAlertKey(string(blocker), head)
 }
 
 // StuckWaitBlocker reads a blocker from a stuck-wait FIX alert key.

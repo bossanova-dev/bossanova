@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "contentkey",
+    srcs = ["contentkey.go"],
+    importpath = "github.com/recurser/bossalib/contract/cloud/contentkey",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "contentkey_test",
+    srcs = [
+        "contentkey_test.go",
+        "vectors_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":contentkey"],
+)
+
+exports_files(["testdata/vectors.json"])

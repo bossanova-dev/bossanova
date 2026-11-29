@@ -51,6 +51,7 @@ WHERE id = sqlc.arg(id)
 -- name: UpdateSessionResurrectToState :execresult
 UPDATE sessions
 SET archived_at = NULL,
+    resurrected_at = sqlc.arg(now),
     run_blocked_reason = NULL,
     state = CAST(sqlc.arg(new_state) AS INTEGER),
     state_entered_at = CASE WHEN state != CAST(sqlc.arg(new_state) AS INTEGER) THEN sqlc.arg(now) ELSE state_entered_at END,
@@ -62,6 +63,7 @@ WHERE id = sqlc.arg(id)
 -- name: UpdateSessionRollbackFailedResurrect :execresult
 UPDATE sessions
 SET archived_at = sqlc.arg(archived_at),
+    resurrected_at = NULL,
     state = CAST(sqlc.arg(restore_state) AS INTEGER),
     state_entered_at = CASE WHEN state != CAST(sqlc.arg(restore_state) AS INTEGER) THEN sqlc.arg(now) ELSE state_entered_at END,
     updated_at = sqlc.arg(now)

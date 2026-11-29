@@ -60,7 +60,13 @@ function fixture({
   }
   return { calls, writes, deps: { run, fs, now, resolveBoss: () => ({ ok: true, path: '/boss' }) } }
 }
-const sections = ['mergesWithoutVerdict', 'unjudgedHeads', 'unnecessaryHolds', 'secondModelHealth']
+const sections = [
+  'mergesWithoutVerdict',
+  'unjudgedHeads',
+  'unnecessaryHolds',
+  'signOffWaits',
+  'secondModelHealth',
+]
 test('GitHub failure preserves independently readable cron health and writes a report', () => {
   const f = fixture({ failure: 'API rate limit exceeded' })
   assert.equal(main(['report', '--out', '/out'], f.deps), 0)
@@ -482,4 +488,330 @@ test('area-cap history failures fail only that section while the CLI still write
   }
   const noRepo = collect({}, fixture({ failure: 'API rate limit exceeded' }).deps)
   assert.equal(noRepo.sections.areaCaps.reason, 'rate-limited')
+})
+
+test('signOffWaits reuses fetched holdHistory without extra status reads', () => {
+  const merged = (number, description = VERIFY_DESCRIPTIONS.verifiedApproved) => {
+    const sample = pr(number)
+    sample.mergedAt = '2026-11-01T11:30:00Z'
+    sample.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[1].description = description
+    return sample
+  }
+  const histories = new Map([
+    [
+      'head1',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T10:00:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.blocked} conflict`,
+          created_at: '2026-11-01T10:15:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: VERIFY_DESCRIPTIONS.verifiedApproved,
+          created_at: '2026-11-01T10:30:00Z',
+        },
+      ],
+    ],
+    [
+      'head2',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T09:00:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: VERIFY_DESCRIPTIONS.verifiedApproved,
+          created_at: '2026-11-01T10:00:00Z',
+        },
+      ],
+    ],
+    [
+      'head3',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T08:00:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: VERIFY_DESCRIPTIONS.verifiedApproved,
+          created_at: '2026-11-01T11:00:00Z',
+        },
+      ],
+    ],
+  ])
+  const f = fixture({
+    prs: [merged(1), merged(2), merged(3), merged(4, VERIFY_DESCRIPTIONS.verified)],
+  })
+  const base = f.deps.run
+  f.deps.run = (cmd, args) => {
+    const match = args[1]?.match(/commits\/(head\d+)\/statuses/)
+    if (match) {
+      f.calls.push([cmd, ...args])
+      return ok(histories.get(match[1]) ?? [])
+    }
+    return base(cmd, args)
+  }
+  assert.equal(main(['report', '--out', '/out'], f.deps), 0)
+  const report = JSON.parse(f.writes.get('/out'))
+  assert.equal(f.calls.filter((c) => c[2]?.includes('/statuses')).length, 3)
+  assert.deepEqual(report.sections.signOffWaits, {
+    status: 'ok',
+    rows: [
+      {
+        merged: 4,
+        parked: 3,
+        parkedShare: 0.75,
+        waits: 3,
+        medianMinutes: 60,
+        meanMinutes: 90,
+        conflictChurn: 1,
+      },
+    ],
+  })
+})
+
+test('signOffWaits marks truncated at the head cap without exceeding 50 status reads', () => {
+  const prs = Array.from({ length: 51 }, (_, i) => ({
+    ...pr(i),
+    mergedAt: '2026-11-01T11:30:00Z',
+  }))
+  const f = fixture({ prs })
+  const base = f.deps.run
+  f.deps.run = (cmd, args) => {
+    if (args[1]?.includes('/statuses')) {
+      f.calls.push([cmd, ...args])
+      return ok([
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T10:30:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: VERIFY_DESCRIPTIONS.verifiedApproved,
+          created_at: '2026-11-01T11:00:00Z',
+        },
+      ])
+    }
+    return base(cmd, args)
+  }
+  const report = collect({}, f.deps)
+  assert.equal(report.truncated, true)
+  assert.equal(report.sections.signOffWaits.status, 'ok')
+  assert.equal(report.sections.signOffWaits.truncated, true)
+  assert.equal(report.sections.signOffWaits.rows[0].merged, 51)
+  assert.equal(report.sections.signOffWaits.rows[0].waits, 50)
+  assert.equal(f.calls.filter((c) => c[2]?.includes('/statuses')).length, 50)
+})
+
+test('signOffWaits truncates to remaining shared budget when earlier backfill reads consumed part of the 50-head cap', () => {
+  const unjudgedPrs = Array.from({ length: 5 }, (_, i) => {
+    const sample = pr(i + 1)
+    sample.commits.nodes[0].commit.statusCheckRollup.contexts.nodes.pop()
+    return sample
+  })
+  const approvedPrs = Array.from({ length: 48 }, (_, i) => ({
+    ...pr(i + 100),
+    mergedAt: '2026-11-01T11:30:00Z',
+  }))
+  const f = fixture({ prs: [...unjudgedPrs, ...approvedPrs] })
+  const base = f.deps.run
+  f.deps.run = (cmd, args) => {
+    const match = args[1]?.match(/commits\/head(\d+)\/statuses/)
+    if (match) {
+      f.calls.push([cmd, ...args])
+      const num = Number(match[1])
+      return ok(
+        num >= 100
+          ? [
+              {
+                context: VERIFY_CONTEXT,
+                description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+                created_at: '2026-11-01T10:30:00Z',
+              },
+              {
+                context: VERIFY_CONTEXT,
+                description: VERIFY_DESCRIPTIONS.verifiedApproved,
+                created_at: '2026-11-01T11:00:00Z',
+              },
+            ]
+          : [],
+      )
+    }
+    return base(cmd, args)
+  }
+  const report = collect({}, f.deps)
+  assert.equal(report.truncated, true)
+  assert.equal(report.sections.unnecessaryHolds.status, 'ok')
+  assert.equal(report.sections.signOffWaits.status, 'ok')
+  assert.equal(report.sections.signOffWaits.truncated, true)
+  assert.equal(report.sections.signOffWaits.rows[0].merged, 48)
+  assert.equal(report.sections.signOffWaits.rows[0].parked, 48)
+  assert.equal(report.sections.signOffWaits.rows[0].waits, 45)
+  assert.equal(f.calls.filter((c) => c[2]?.includes('/statuses')).length, 50)
+})
+
+test('signOffWaits fails with history read error alongside unnecessaryHolds while independent sections stay ok', () => {
+  const f = fixture({ prs: [pr(1)] })
+  const base = f.deps.run
+  f.deps.run = (cmd, args) =>
+    args[1]?.includes('/statuses')
+      ? { status: 1, stderr: 'API rate limit exceeded' }
+      : base(cmd, args)
+  const report = collect({}, f.deps)
+  assert.equal(report.sections.signOffWaits.status, 'failed')
+  assert.equal(report.sections.signOffWaits.reason, 'rate-limited')
+  assert.equal(report.sections.unnecessaryHolds.status, 'failed')
+  assert.equal(report.sections.unnecessaryHolds.reason, 'rate-limited')
+  assert.equal(report.sections.mergesWithoutVerdict.status, 'ok')
+  assert.equal(report.sections.secondModelHealth.status, 'ok')
+})
+
+test('signOffWaits loads status history for earlier conflict-blocked heads so overwritten parks count in conflictChurn', () => {
+  const withEarlierConflict = (number) => {
+    const sample = pr(number)
+    sample.mergedAt = '2026-11-01T11:30:00Z'
+    sample.commits.nodes.unshift({
+      commit: {
+        oid: `old${number}`,
+        statusCheckRollup: {
+          contexts: {
+            nodes: [
+              { context: RECEIPT_CONTEXT, state: 'SUCCESS', createdAt: '2026-11-01T09:00:00Z' },
+              {
+                context: VERIFY_CONTEXT,
+                description: `${VERIFY_DESCRIPTIONS.blocked} conflict`,
+                createdAt: '2026-11-01T10:15:00Z',
+              },
+            ],
+          },
+        },
+      },
+    })
+    return sample
+  }
+  const histories = new Map([
+    [
+      'old1',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T10:00:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.blocked} conflict`,
+          created_at: '2026-11-01T10:15:00Z',
+        },
+      ],
+    ],
+    [
+      'head1',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T10:30:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: VERIFY_DESCRIPTIONS.verifiedApproved,
+          created_at: '2026-11-01T11:00:00Z',
+        },
+      ],
+    ],
+    [
+      'old2',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.needsHuman} review`,
+          created_at: '2026-11-01T10:00:00Z',
+        },
+        {
+          context: VERIFY_CONTEXT,
+          description: `${VERIFY_DESCRIPTIONS.blocked} conflict`,
+          created_at: '2026-11-01T10:15:00Z',
+        },
+      ],
+    ],
+    [
+      'head2',
+      [
+        {
+          context: VERIFY_CONTEXT,
+          description: VERIFY_DESCRIPTIONS.verifiedApproved,
+          created_at: '2026-11-01T11:00:00Z',
+        },
+      ],
+    ],
+  ])
+  const f = fixture({ prs: [withEarlierConflict(1), withEarlierConflict(2)] })
+  const base = f.deps.run
+  f.deps.run = (cmd, args) => {
+    const match = args[1]?.match(/commits\/((?:old|head)\d+)\/statuses/)
+    if (match) {
+      f.calls.push([cmd, ...args])
+      return ok(histories.get(match[1]) ?? [])
+    }
+    return base(cmd, args)
+  }
+  const report = collect({}, f.deps)
+  assert.equal(f.calls.filter((c) => c[2]?.includes('/statuses')).length, 4)
+  assert.deepEqual(report.sections.signOffWaits, {
+    status: 'ok',
+    rows: [
+      {
+        merged: 2,
+        parked: 2,
+        parkedShare: 1,
+        waits: 1,
+        medianMinutes: 30,
+        meanMinutes: 30,
+        conflictChurn: 2,
+      },
+    ],
+  })
+})
+
+test('signOffWaits truncates conflict-head history reads at the shared 50-head budget without failing', () => {
+  const prs = Array.from({ length: 50 }, (_, i) => {
+    const sample = { ...pr(i + 1), mergedAt: '2026-11-01T11:30:00Z' }
+    if (i === 0)
+      sample.commits.nodes.unshift({
+        commit: {
+          oid: 'old1',
+          statusCheckRollup: {
+            contexts: {
+              nodes: [
+                {
+                  context: VERIFY_CONTEXT,
+                  description: `${VERIFY_DESCRIPTIONS.blocked} conflict`,
+                  createdAt: '2026-11-01T10:15:00Z',
+                },
+              ],
+            },
+          },
+        },
+      })
+    return sample
+  })
+  const f = fixture({ prs })
+  const report = collect({}, f.deps)
+  assert.equal(report.truncated, true)
+  assert.equal(report.sections.unnecessaryHolds.status, 'ok')
+  assert.equal(report.sections.signOffWaits.status, 'ok')
+  assert.equal(report.sections.signOffWaits.truncated, true)
+  assert.equal(f.calls.filter((c) => c[2]?.includes('/statuses')).length, 50)
 })

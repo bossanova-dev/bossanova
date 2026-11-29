@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/table"
 	"github.com/recurser/boss/api/tui/accounts"
+	"github.com/recurser/boss/api/tui/repos"
 	"github.com/recurser/boss/api/tui/ui"
 
 	// Characterization tests for App.Update's routing contract (BOS-529).
@@ -650,25 +652,115 @@ func TestAppUpdateBugReportChordSuppressedDuringInFlightWork(t *testing.T) {
 			wantView:   ui.ViewBugReport,
 			suppressed: false,
 		},
+		{
+			name: "repo add committed config preview in flight",
+			build: func(a App) App {
+				m := repos.NewRepoAddModel(nil, a.ctx)
+				m.SetCommittedConfigApplier(stubRepoAddProjectConfigApplier{})
+				m, _ = updateModel(m, repos.RepoRegisteredMsg{Repo: &pb.Repo{Id: "r-1", LocalPath: "/tmp/demo"}})
+				a.repoAdd = m
+				a.activeView = ui.ViewRepoAdd
+				return a
+			},
+			wantView:   ui.ViewRepoAdd,
+			suppressed: true,
+		},
+		{
+			name: "repo add committed config apply in flight",
+			build: func(a App) App {
+				m := repos.NewRepoAddModel(nil, a.ctx)
+				m.SetCommittedConfigApplier(stubRepoAddProjectConfigApplier{
+					preview: repos.CommittedConfigPreview{Found: true, HasWrites: true, NeedsConfirmation: false, Text: "update repo"},
+				})
+				var cmd tea.Cmd
+				m, cmd = updateModel(m, repos.RepoRegisteredMsg{Repo: &pb.Repo{Id: "r-1", LocalPath: "/tmp/demo"}})
+				for _, msg := range collectCmdMsgs(cmd) {
+					if _, isTick := msg.(spinner.TickMsg); !isTick {
+						m, _ = updateModel(m, msg)
+					}
+				}
+				a.repoAdd = m
+				a.activeView = ui.ViewRepoAdd
+				return a
+			},
+			wantView:   ui.ViewRepoAdd,
+			suppressed: true,
+		},
+		{
+			name: "repo add committed config awaiting confirmation still opens the reporter",
+			build: func(a App) App {
+				m := repos.NewRepoAddModel(nil, a.ctx)
+				m.SetCommittedConfigApplier(stubRepoAddProjectConfigApplier{
+					preview: repos.CommittedConfigPreview{Found: true, HasWrites: true, NeedsConfirmation: true, Text: "update repo"},
+				})
+				var cmd tea.Cmd
+				m, cmd = updateModel(m, repos.RepoRegisteredMsg{Repo: &pb.Repo{Id: "r-1", LocalPath: "/tmp/demo"}})
+				for _, msg := range collectCmdMsgs(cmd) {
+					if _, isTick := msg.(spinner.TickMsg); !isTick {
+						m, _ = updateModel(m, msg)
+					}
+				}
+				a.repoAdd = m
+				a.activeView = ui.ViewRepoAdd
+				return a
+			},
+			wantView:   ui.ViewBugReport,
+			suppressed: false,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			a := tt.build(NewApp(nil, nil))
+			for _, chord := range []tea.KeyPressMsg{
+				{Code: 'g', Mod: tea.ModCtrl},
+				{Code: 'b', Mod: tea.ModCtrl},
+			} {
+				a := tt.build(NewApp(nil, nil))
 
-			model, _ := a.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-			got := model.(App)
+				model, _ := a.Update(chord)
+				got := model.(App)
 
-			if got.activeView != tt.wantView {
-				if tt.suppressed {
-					t.Fatalf("activeView = %v, want %v: the bug-report chord must be suppressed "+
-						"while this view owns an in-flight operation, or its result is delivered "+
-						"to the modal and the view is left stuck", got.activeView, tt.wantView)
+				if got.activeView != tt.wantView {
+					if tt.suppressed {
+						t.Fatalf("%s: activeView = %v, want %v: the bug-report chord must be suppressed "+
+							"while this view owns an in-flight operation, or its result is delivered "+
+							"to the modal and the view is left stuck", chord.String(), got.activeView, tt.wantView)
+					}
+					t.Fatalf("%s: activeView = %v, want %v: the chord must still work when nothing is "+
+						"in flight — the guard has to be narrow, not a blanket block",
+						chord.String(), got.activeView, tt.wantView)
 				}
-				t.Fatalf("activeView = %v, want %v: the chord must still work when nothing is "+
-					"in flight — the guard has to be narrow, not a blanket block",
-					got.activeView, tt.wantView)
 			}
 		})
 	}
+}
+
+type stubRepoAddProjectConfigApplier struct {
+	preview repos.CommittedConfigPreview
+}
+
+func (s stubRepoAddProjectConfigApplier) PreviewCommitted(context.Context, *pb.Repo) (repos.CommittedConfigPreview, error) {
+	return s.preview, nil
+}
+
+func (s stubRepoAddProjectConfigApplier) ApplyCommitted(context.Context, *pb.Repo, repos.CommittedConfigPreview, bool) (string, error) {
+	return "", nil
+}
+
+func collectCmdMsgs(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if msg == nil {
+		return nil
+	}
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		var out []tea.Msg
+		for _, sub := range batch {
+			out = append(out, collectCmdMsgs(sub)...)
+		}
+		return out
+	}
+	return []tea.Msg{msg}
 }
 
 // TestAppUpdateSessionListMsgFallsThroughToActiveView pins fall-through arm #4.

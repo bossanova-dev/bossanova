@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/recurser/bossalib/contract/cloud/sqlutil"
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
@@ -61,6 +62,47 @@ func ReadLastTurnError(ctx context.Context, client RunnerClient, workDir, agentS
 
 type headlessCapabilityProfilePreflightClient interface {
 	PreflightHeadlessRun(context.Context, *bossanovav1.PreflightHeadlessRunRequest) (*bossanovav1.PreflightHeadlessRunResponse, error)
+}
+
+type runUsageTallier interface {
+	TallyAgentRunUsage(context.Context, *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error)
+}
+
+func TallyRunUsage(ctx context.Context, client any, workDir, agentSessionID string, since, until time.Time) (agenttelemetry.Counts, bool) {
+	tallier, ok := client.(runUsageTallier)
+	if !ok {
+		return agenttelemetry.Counts{}, false
+	}
+	req := &bossanovav1.TallyAgentRunUsageRequest{
+		WorkDir:        workDir,
+		AgentSessionId: agentSessionID,
+	}
+	if !since.IsZero() {
+		req.Since = timestamppb.New(since)
+	}
+	if !until.IsZero() {
+		req.Until = timestamppb.New(until)
+	}
+	resp, err := tallier.TallyAgentRunUsage(ctx, req)
+	if err != nil || resp == nil || !resp.GetIsKnown() {
+		return agenttelemetry.Counts{}, false
+	}
+	counts := agenttelemetry.Counts{
+		ParentModelCallCount: resp.GetModelCallCount(),
+		ToolCallCount:        resp.GetToolCallCount(),
+	}
+	if resp.OutputTokenCount != nil {
+		v := *resp.OutputTokenCount
+		counts.OutputTokenCount = &v
+	}
+	if resp.ReasoningTokenCount != nil {
+		v := *resp.ReasoningTokenCount
+		counts.ReasoningTokenCount = &v
+	}
+	if ts := resp.GetLastOutputAt(); ts != nil && ts.IsValid() {
+		counts.LastOutputAt = ts.AsTime()
+	}
+	return counts, true
 }
 
 var (
@@ -301,11 +343,17 @@ func (r *PluginRunner) recordTelemetryFromLog(ctx context.Context, agentSessionI
 	if r.runs == nil {
 		return
 	}
-	path := r.rememberedLogPath(agentSessionID)
-	counts, err := tallyAgentLog(ctx, path, agentSessionID, r.rememberedWorkDir(agentSessionID), r.rememberedRunStartedAt(agentSessionID))
-	if err != nil {
-		r.logger.Warn().Err(err).Str("agent_session", agentSessionID).Msg("tally agent log telemetry failed")
-		return
+	workDir := r.rememberedWorkDir(agentSessionID)
+	since := r.rememberedRunStartedAt(agentSessionID)
+	counts, ok := TallyRunUsage(ctx, r.client, workDir, agentSessionID, since, time.Time{})
+	if !ok {
+		path := r.rememberedLogPath(agentSessionID)
+		var err error
+		counts, err = tallyAgentLog(ctx, path, agentSessionID, workDir, since)
+		if err != nil {
+			r.logger.Warn().Err(err).Str("agent_session", agentSessionID).Msg("tally agent log telemetry failed")
+			return
+		}
 	}
 	telemetry := domain.AgentRunTelemetry{
 		ParentModelCallCount:  counts.ParentModelCallCount,

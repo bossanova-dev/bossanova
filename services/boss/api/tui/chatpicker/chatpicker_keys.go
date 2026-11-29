@@ -138,6 +138,8 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keySwitchAccount()
 	case "d":
 		return m.keyDelete()
+	case "u":
+		return m.keyOpenTrash()
 	case "r":
 		return m.keyRename()
 	case "e":
@@ -276,6 +278,18 @@ func (m Model) keyDelete() (tea.Model, tea.Cmd) {
 		m.confirm = confirmDelete
 	}
 	return m, nil
+}
+
+// keyOpenTrash handles [u]ndelete: open the session's deleted chats, where a
+// chat can be put back.
+func (m Model) keyOpenTrash() (tea.Model, tea.Cmd) {
+	if m.sessionID == "" {
+		return m, nil
+	}
+	sessionID := m.sessionID
+	return m, func() tea.Msg {
+		return ui.SwitchViewMsg{View: ui.ViewChatTrash, SessionID: sessionID}
+	}
 }
 
 // keyRename handles [r]ename: open the inline title prompt over the selected

@@ -433,32 +433,11 @@ func (p *Poller) checkSession(ctx context.Context, ch chan<- Event, repo *models
 	default:
 	}
 
-	// Check for merge conflicts. Carry the head SHA so the dispatcher can
-	// head-SHA-gate attempt counting (BOS-235): a conflict re-observed on an
-	// unchanged commit is a free settle lap, not a fresh attempt.
-	conflict, err := repairableConflictBlock(ctx, p.provider, repo, prStatus, p.logger, "poller")
-	if err != nil {
-		p.logger.Warn().Err(err).Str("session", sess.ID).Msg("poller: classify rebase-only block; waiting for next poll")
-		return
-	}
-	if conflict {
-		emitIf(machine.ConflictDetected, vcs.ConflictDetected{PRID: prID, HeadSHA: prStatus.HeadSHA})
-		return
-	}
-
-	// Check CI results.
-	checkSet, err := vcs.ReadCheckSet(ctx, p.provider, repoPath, prID, prStatus.HeadSHA, vcs.CheckReadLog{
-		Logger:       &p.logger,
-		RateLimitLog: &p.rateLimitLog,
-		Site:         "poller",
-	})
-	if err != nil {
-		p.logger.WithLevel(p.rateLimitLog.Level("poller: get check results", err)).Err(err).Str("session", sess.ID).Msg("poller: get check results")
-		return
-	}
-
-	checks := checkSet.Checks
 	required := requiredChecksPolicy(ctx, p.required, repo.LocalPath).For(prStatus.BaseBranch)
+	checks, ok := p.readChecksAfterConflict(ctx, repo, sess, prStatus, required, emitIf)
+	if !ok {
+		return
+	}
 	verdict := vcs.EvaluateChecksRequiring(prStatus.HeadSHA, checks, nil, required)
 	switch verdict.State {
 	case vcs.CheckVerdictGreen:
@@ -499,6 +478,50 @@ func (p *Poller) checkSession(ctx context.Context, ch chan<- Event, repo *models
 		}
 		emitIf(machine.ReviewSubmitted, event)
 	}
+}
+
+func (p *Poller) readChecksAfterConflict(
+	ctx context.Context,
+	repo *models.Repo,
+	sess *models.Session,
+	prStatus *vcs.PRStatus,
+	required []string,
+	emitIf func(machine.Event, vcs.Event) bool,
+) ([]vcs.CheckResult, bool) {
+	prID := *sess.PRNumber
+	conflict, err := repairableConflictBlock(ctx, p.provider, repo, prStatus, p.logger, "poller")
+	if err != nil {
+		p.logger.Warn().Err(err).Str("session", sess.ID).Msg("poller: classify rebase-only block; waiting for next poll")
+		return nil, false
+	}
+	if conflict && prStatus.Draft {
+		emitIf(machine.ConflictDetected, vcs.ConflictDetected{PRID: prID, HeadSHA: prStatus.HeadSHA})
+		return nil, false
+	}
+
+	checkSet, err := vcs.ReadCheckSetRequiring(ctx, p.provider, repo.OriginURL, prID, prStatus.HeadSHA, required, vcs.CheckReadLog{
+		Logger:       &p.logger,
+		RateLimitLog: &p.rateLimitLog,
+		Site:         "poller",
+	})
+	if err != nil {
+		p.logger.WithLevel(p.rateLimitLog.Level("poller: get check results", err)).Err(err).Str("session", sess.ID).Msg("poller: get check results")
+		return nil, false
+	}
+
+	checks := checkSet.Checks
+	if conflict && !vcs.ParkHoldsConflict(checks) {
+		emitIf(machine.ConflictDetected, vcs.ConflictDetected{PRID: prID, HeadSHA: prStatus.HeadSHA})
+		return nil, false
+	}
+	if conflict {
+		p.logger.Debug().
+			Str("session", sess.ID).
+			Int("pr", prID).
+			Str("head_sha", prStatus.HeadSHA).
+			Msg("conflict deferred: head is parked for sign-off")
+	}
+	return checks, true
 }
 
 func reviewSubmittedState(state vcs.ReviewState) bool {

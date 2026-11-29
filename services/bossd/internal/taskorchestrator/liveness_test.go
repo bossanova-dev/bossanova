@@ -62,6 +62,9 @@ func (m *mockSessionStoreLiveness) Update(_ context.Context, _ string, _ db.Upda
 	return nil, nil
 }
 func (m *mockSessionStoreLiveness) MarkArchived(_ context.Context, _ string) error { return nil }
+func (m *mockSessionStoreLiveness) MarkResurrected(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
 func (m *mockSessionStoreLiveness) SetResurrectedState(_ context.Context, _ string, _ int) (bool, error) {
 	return false, nil
 }

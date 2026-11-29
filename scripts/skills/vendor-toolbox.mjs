@@ -292,6 +292,7 @@ export const VENDOR_MAP = {
     'verify/verify-publish-hook.mjs',
     // The merge-policy replay is a CLI an operator runs; no toolbox module imports it.
     'verify/verify-replay.mjs',
+    'verify/verify-second-judge.mjs',
     'worktree-sync.mjs',
   ],
   'bs-sweep-debt': ['bs-run-sentinel.mjs'],
@@ -327,11 +328,11 @@ export function expandImportClosure(sourceRoot, roots) {
     // Match `from` independently of line-leading import/export so multiline
     // specifier lists work too. Over-inclusion keeps the installed copy closed.
     const specs = [
-      ...src.matchAll(/\bfrom\s*['"](\.[^'"]+)['"]/g),
-      ...src.matchAll(/(?:^|\n)\s*import\s*['"](\.[^'"]+)['"]/g),
-      ...src.matchAll(/\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g),
+      ...src.matchAll(/\bfrom\s*(['"])(\.\.?\/[^'"\r\n]+)\1/g),
+      ...src.matchAll(/(?:^|\n)\s*import\s*(['"])(\.\.?\/[^'"\r\n]+)\1/g),
+      ...src.matchAll(/\bimport\(\s*(['"])(\.\.?\/[^'"\r\n]+)\1\s*\)/g),
     ]
-    for (const [, spec] of specs) {
+    for (const [, , spec] of specs) {
       walk(relative(sourceRoot, join(dirname(absolute), spec)))
     }
   }

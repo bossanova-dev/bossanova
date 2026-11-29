@@ -294,6 +294,14 @@ func (f *fakeSessionCommandServer) TestAgentAccount(_ context.Context, req *conn
 	return connect.NewResponse(&pb.TestAgentAccountResponse{Account: &pb.AgentAccount{Id: req.Msg.GetId()}, LiveSmokeRan: true, Detail: "credential test passed"}), nil
 }
 
+func (f *fakeSessionCommandServer) ListTrashedChats(_ context.Context, _ *connect.Request[pb.ListTrashedChatsRequest]) (*connect.Response[pb.ListTrashedChatsResponse], error) {
+	return connect.NewResponse(&pb.ListTrashedChatsResponse{}), nil
+}
+
+func (f *fakeSessionCommandServer) RestoreChat(_ context.Context, _ *connect.Request[pb.RestoreChatRequest]) (*connect.Response[pb.RestoreChatResponse], error) {
+	return connect.NewResponse(&pb.RestoreChatResponse{}), nil
+}
+
 func (f *fakeSessionCommandServer) ListChats(_ context.Context, _ *connect.Request[pb.ListChatsRequest]) (*connect.Response[pb.ListChatsResponse], error) {
 	return connect.NewResponse(&pb.ListChatsResponse{}), nil
 }
@@ -532,6 +540,14 @@ func (e *errCommandServer) RemoveAgentAccount(context.Context, *connect.Request[
 }
 
 func (e *errCommandServer) TestAgentAccount(context.Context, *connect.Request[pb.TestAgentAccountRequest]) (*connect.Response[pb.TestAgentAccountResponse], error) {
+	return nil, e.err
+}
+
+func (e *errCommandServer) ListTrashedChats(context.Context, *connect.Request[pb.ListTrashedChatsRequest]) (*connect.Response[pb.ListTrashedChatsResponse], error) {
+	return nil, e.err
+}
+
+func (e *errCommandServer) RestoreChat(context.Context, *connect.Request[pb.RestoreChatRequest]) (*connect.Response[pb.RestoreChatResponse], error) {
 	return nil, e.err
 }
 

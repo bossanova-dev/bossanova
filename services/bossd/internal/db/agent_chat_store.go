@@ -45,6 +45,9 @@ func (s *SQLiteAgentChatStore) Create(ctx context.Context, params CreateAgentCha
 		AgentName: agentName, Title: params.Title, AccountID: params.AccountID, Model: params.Model, Effort: params.Effort, Role: role, CreatedAt: sqlutil.TimeNow(),
 	})
 	if err != nil {
+		if isUniqueConstraintErr(err) {
+			return nil, fmt.Errorf("insert agent_chat: %w", domain.ErrAgentChatExists)
+		}
 		return nil, fmt.Errorf("insert agent_chat: %w", err)
 	}
 	chat := agentChatFromRow(row)
@@ -297,6 +300,70 @@ func (s *SQLiteAgentChatStore) DeleteByAgentSessionID(ctx context.Context, agent
 	return nil
 }
 
+// TrashedCallbackEvent is the last_event of a callback canceled because its
+// target chat was moved to the trash.
+const TrashedCallbackEvent = "chat trashed"
+
+// MarkTrashed moves a live chat to its session's trash. The row stays, so Restore
+// can bring it back, but every live read skips it from here on. The same
+// transaction deletes the chat's proxy tokens, as DeleteByAgentSessionID does,
+// and cancels the callbacks it armed: a trashed chat must not be woken, and a
+// restore brings back the conversation, not the watches.
+func (s *SQLiteAgentChatStore) MarkTrashed(ctx context.Context, agentSessionID string) error {
+	conn, err := beginImmediate(ctx, s.db, "agent_chat")
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer closeImmediate(ctx, conn, &committed)
+	q := sqlcgen.New(conn)
+	now := sqlutil.TimeNow()
+	res, err := q.MarkAgentChatTrashed(ctx, sqlcgen.MarkAgentChatTrashedParams{TrashedAt: &now, AgentSessionID: agentSessionID})
+	if err != nil {
+		return fmt.Errorf("trash agent_chat: %w", err)
+	}
+	if err := requireRowAffected(res, "trash agent_chat", agentSessionID); err != nil {
+		return err
+	}
+	if err := q.DeleteAgentChatProxyTokensByAgentSessionID(ctx, &agentSessionID); err != nil {
+		return fmt.Errorf("delete proxy_tokens by agent_session_id: %w", err)
+	}
+	event := TrashedCallbackEvent
+	// MergeTrigger is empty so the statement's own-PR carve-out matches no
+	// callback: trashing cancels every unfinished watch the chat armed.
+	if err := q.MarkAgentChatCallbacksCanceled(ctx, sqlcgen.MarkAgentChatCallbacksCanceledParams{
+		State: string(models.GitHubCallbackStateCanceled), LastEvent: &event, UpdatedAt: now, TargetChatID: agentSessionID,
+		ActiveState: string(models.GitHubCallbackStateActive), LeasedState: string(models.GitHubCallbackStateLeased), TriggeredState: string(models.GitHubCallbackStateTriggered),
+	}); err != nil {
+		return fmt.Errorf("cancel trashed agent_chat callbacks: %w", err)
+	}
+	if err := execCommit(ctx, conn); err != nil {
+		return fmt.Errorf("commit agent_chat trash: %w", err)
+	}
+	committed = true
+	return nil
+}
+
+// MarkRestored takes a chat out of sessionID's trash. The chat comes back parked:
+// Trash cleared its pane, so the next open wakes it with its transcript.
+func (s *SQLiteAgentChatStore) MarkRestored(ctx context.Context, sessionID, agentSessionID string) error {
+	res, err := sqlcgen.New(s.db).MarkAgentChatRestored(ctx, sqlcgen.MarkAgentChatRestoredParams{AgentSessionID: agentSessionID, SessionID: sessionID})
+	if err != nil {
+		return fmt.Errorf("restore agent_chat: %w", err)
+	}
+	return requireRowAffected(res, "restore agent_chat", agentSessionID)
+}
+
+// ListTrashedBySession returns the session's trashed chats, most recently
+// trashed first.
+func (s *SQLiteAgentChatStore) ListTrashedBySession(ctx context.Context, sessionID string) ([]*domain.AgentChat, error) {
+	rows, err := sqlcgen.New(s.db).ListTrashedAgentChatsBySession(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("list trashed agent_chats: %w", err)
+	}
+	return mapRows(rows, agentChatFromRow), nil
+}
+
 func (s *SQLiteAgentChatStore) ListWithTmuxSession(ctx context.Context) ([]*domain.AgentChat, error) {
 	rows, err := sqlcgen.New(s.db).ListAgentChatsWithTmuxSession(ctx)
 	if err != nil {
@@ -335,6 +402,10 @@ func agentChatFromRow(row sqlcgen.AgentChat) *domain.AgentChat {
 	if row.ReclaimedAt != nil {
 		value := textTime(*row.ReclaimedAt)
 		chat.ReclaimedAt = &value
+	}
+	if row.TrashedAt != nil {
+		value := textTime(*row.TrashedAt)
+		chat.TrashedAt = &value
 	}
 	return chat
 }

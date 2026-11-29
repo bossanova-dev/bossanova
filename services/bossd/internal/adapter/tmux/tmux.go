@@ -167,6 +167,8 @@ type Client struct {
 	// meaning what it said the moment either factor moved. Exposing both lets a
 	// caller state the product it wants.
 	sessionStartReadyAttempts int
+
+	startTypedDrawSchedule []time.Duration
 }
 
 // Option configures a Client.
@@ -1245,28 +1247,6 @@ const pasteSettleWait = time.Second
 // never suppresses that retry.
 const startReceiptGrace = 4 * time.Second
 
-// A Claude pane that has just drawn its composer can still be loading, and
-// keys sent then are read late: the typed line and its Enter arrive in one read,
-// which Claude treats as a paste, so the Enter becomes a newline and the next
-// Enter is eaten too. Some typed lines are dropped outright. Measured on Claude
-// Code 2.1.302 under load, a typed line took up to ~3s to draw. Session start
-// therefore waits for the line to draw before Enter. Escalating windows give
-// a slow composer time to read its keys without restarting a growing draw.
-// An established chat is already reading its input, so it gets the paste
-// settle bound and one attempt, which keeps its tail inside the relay
-// reservation (TestEstablishedSendTailFitsRelayReservation).
-func startTypedDrawWaits() []time.Duration {
-	return []time.Duration{5 * time.Second, 10 * time.Second, 25 * time.Second}
-}
-
-func typedDrawBudget(opts sendPlanOpts) time.Duration {
-	var total time.Duration
-	for _, wait := range opts.typedDrawWaits {
-		total += wait
-	}
-	return total
-}
-
 // startDeliveryOpts builds the production timing for a SESSION-START (or
 // resume) delivery: this client's configured session-start readiness budget, or
 // DefaultSessionStartReadyDeadline when nothing is configured, plus the shared
@@ -1286,7 +1266,7 @@ func (c *Client) startDeliveryOpts(readyMarker string, submit bool, detector Mod
 	}
 	opts := c.deliveryOpts(c.sessionStartReadyDeadline, DefaultSessionStartReadyDeadline, attempts, readyMarker, submit, detector)
 	if len(opts.typedDrawWaits) > 0 {
-		opts.typedDrawWaits = startTypedDrawWaits()
+		opts.typedDrawWaits = c.startTypedDrawWaits()
 	}
 	return opts
 }

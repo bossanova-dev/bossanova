@@ -182,14 +182,19 @@ func loadProjectFile(ctx context.Context, dir string) (proj *loadedProject, foun
 	if err != nil {
 		return nil, true, fmt.Errorf("read %s: %w", path, err)
 	}
+	proj, err = decodeProjectFile(data, path, top)
+	return proj, true, err
+}
+
+func decodeProjectFile(data []byte, path, checkout string) (*loadedProject, error) {
 	cfg, warnings, err := projectconfig.Decode(data)
 	if err != nil {
-		return nil, true, fmt.Errorf("%s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if err := projectconfig.Validate(cfg); err != nil {
-		return nil, true, fmt.Errorf("%s is not a valid project config:\n%w", path, err)
+		return nil, fmt.Errorf("%s is not a valid project config:\n%w", path, err)
 	}
-	return &loadedProject{cfg: cfg, path: path, checkout: top, warnings: warnings}, true, nil
+	return &loadedProject{cfg: cfg, path: path, checkout: checkout, warnings: warnings}, nil
 }
 
 // projectRun is one planned run against the local daemon, plus the cloud
@@ -261,12 +266,16 @@ func localProjectOptions(ctx context.Context, env projectApplyEnv, proj *loadedP
 		warnings = append(warnings, identityWarning)
 	}
 
+	var secrets projectconfig.SecretResolver
+	if env.getenv != nil {
+		secrets = projectconfig.EnvResolver(env.getenv)
+	}
 	opts := projectconfig.LocalOptions{
 		Daemon:       identity,
 		CheckoutPath: main,
 		HomeDir:      home,
 		Prune:        prune,
-		Secrets:      projectconfig.EnvResolver(env.getenv),
+		Secrets:      secrets,
 		MainCheckout: skills.MainCheckout,
 	}
 	return opts, main, warnings, nil

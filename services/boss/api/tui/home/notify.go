@@ -240,6 +240,74 @@ func notifyForSessions(sessions []*pb.Session) tea.Cmd {
 	}
 }
 
+const maxSignOffBatchLabels = 5
+
+func signOffSessionLabel(s *pb.Session) string {
+	if pr := s.GetPrNumber(); pr != 0 {
+		return fmt.Sprintf("#%d", pr)
+	}
+	return notificationSessionName(s)
+}
+
+func signOffBatchNotificationBody(sessions []*pb.Session) string {
+	valid := make([]*pb.Session, 0, len(sessions))
+	for _, s := range sessions {
+		if s != nil {
+			valid = append(valid, s)
+		}
+	}
+	switch len(valid) {
+	case 0:
+		return ""
+	case 1:
+		return attentionNotificationBody(valid[0])
+	}
+	shown := min(len(valid), maxSignOffBatchLabels)
+	labels := make([]string, shown)
+	for i := range shown {
+		labels[i] = signOffSessionLabel(valid[i])
+	}
+	list := strings.Join(labels, ", ")
+	if extra := len(valid) - shown; extra > 0 {
+		list = fmt.Sprintf("%s +%d", list, extra)
+	}
+	return fmt.Sprintf("%d PRs wait for your sign-off: %s", len(valid), list)
+}
+
+func notifyForSignOffBatch(sessions []*pb.Session) tea.Cmd {
+	body := signOffBatchNotificationBody(sessions)
+	if body == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		_ = RunNotify(NotifyRequest{
+			Title: "Bossanova",
+			Body:  body,
+			Sound: true,
+		})
+		return nil
+	}
+}
+
+func notifyImmediateAndSignOffs(immediate, signOffs []*pb.Session) tea.Cmd {
+	signOffBody := signOffBatchNotificationBody(signOffs)
+	if len(immediate) == 0 && signOffBody == "" {
+		return nil
+	}
+	if signOffBody == "" {
+		return notifyForSessions(immediate)
+	}
+	return func() tea.Msg {
+		notifyForSessions(immediate)()
+		_ = RunNotify(NotifyRequest{
+			Title: "Bossanova",
+			Body:  signOffBody,
+			Sound: true,
+		})
+		return nil
+	}
+}
+
 func notificationSessionName(sess *pb.Session) string {
 	if title := strings.TrimSpace(sess.GetTitle()); title != "" {
 		return title

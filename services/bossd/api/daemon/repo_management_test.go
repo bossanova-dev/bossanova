@@ -55,6 +55,7 @@ func (f *repoMgmtRepoStore) Create(_ context.Context, params db.CreateRepoParams
 		LocalPath:   params.LocalPath,
 		OriginURL:   params.OriginURL,
 		SetupScript: params.SetupScript,
+		IsTrusted:   params.IsTrusted,
 	}, nil
 }
 

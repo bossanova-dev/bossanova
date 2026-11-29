@@ -431,13 +431,6 @@ func (m *reconcileMockSessionStore) SetTrackerIfUnlinked(_ context.Context, id, 
 	return true, nil
 }
 
-func (m *reconcileMockSessionStore) MarkArchived(_ context.Context, _ string) error { return nil }
-func (m *reconcileMockSessionStore) SetResurrectedState(_ context.Context, _ string, _ int) (bool, error) {
-	return false, nil
-}
-func (m *reconcileMockSessionStore) SetFailedResurrectRolledBack(_ context.Context, _ string, _ time.Time, _, _ int) (bool, error) {
-	return false, nil
-}
 func (m *reconcileMockSessionStore) Delete(_ context.Context, _ string) error { return nil }
 func (m *reconcileMockSessionStore) MarkOrphansArchived(_ context.Context) (int64, error) {
 	return 0, nil

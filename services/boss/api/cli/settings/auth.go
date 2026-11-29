@@ -20,6 +20,7 @@ import (
 	"github.com/recurser/boss/internal/auth"
 	"github.com/recurser/bossalib/contract/cloud/cloudorigin"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/telemetry"
 )
 
@@ -199,6 +200,7 @@ func (g *Group) runLogin(cmd *cobra.Command) error {
 				if !active {
 					daemonNote := g.announceLoginSuccess(cmd, verdict.Email, g.notifyDaemonAuthChange)
 					writeDaemonLoginNote(cmd, daemonNote)
+					writeProofHostingNoticeOnce(cmd)
 					return nil
 				}
 			}
@@ -319,6 +321,7 @@ func (g *Group) renderLoginVerdict(cmd *cobra.Command, verdict auth.LoginVerific
 		// After the success line: the credential write DID land, and the
 		// daemon's complaint is about what it could then do with it.
 		writeDaemonLoginNote(cmd, daemonNote)
+		writeProofHostingNoticeOnce(cmd)
 		return nil
 
 	case auth.LoginVerifyInconclusive:
@@ -338,6 +341,21 @@ func (g *Group) renderLoginVerdict(cmd *cobra.Command, verdict auth.LoginVerific
 		// Report it rather than reporting a success nobody checked.
 		return fmt.Errorf("login: %s", verdict.Note())
 	}
+}
+
+const proofHostingNotice = "Proof pages for your pull requests are stored encrypted on Bossanova for a limited time. You can turn this off in your organization's settings."
+
+func writeProofHostingNoticeOnce(cmd *cobra.Command) {
+	settings, err := config.Load()
+	if err == nil && !settings.ProofHostingNoticeShownAt.IsZero() {
+		return
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), proofHostingNotice)
+	if err != nil {
+		return
+	}
+	settings.ProofHostingNoticeShownAt = time.Now().UTC()
+	_ = config.Save(settings)
 }
 
 type authCloudAccessClient struct {

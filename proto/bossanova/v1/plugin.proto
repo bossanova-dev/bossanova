@@ -496,6 +496,15 @@ service AgentRunnerService {
   // status command returns codes.Unimplemented. The response never carries the
   // CLI's raw output, which can include an account email or a masked key.
   rpc CheckLogin(CheckLoginRequest) returns (CheckLoginResponse);
+
+  // TallyAgentRunUsage tallies one run of a chat from the agent's own transcript:
+  // model calls, tool calls and tokens written in [since, until). An unset bound
+  // is open. The plugin resolves the transcript the same way it does for
+  // TranscriptExists. is_known=false means the plugin could not read a transcript
+  // for agent_session_id. A plugin whose host-side parser already covers it
+  // (claude, codex), or that has no usage data, returns codes.Unimplemented, and
+  // the daemon keeps its own tally.
+  rpc TallyAgentRunUsage(TallyAgentRunUsageRequest) returns (TallyAgentRunUsageResponse);
 }
 
 message AgentRunnerServiceGetInfoRequest {}
@@ -1242,4 +1251,20 @@ message CheckLoginResponse {
   // remedy is the command that fixes a LOGGED_OUT status, e.g. "run `codex login`".
   // Empty for any other status.
   string remedy = 2;
+}
+
+message TallyAgentRunUsageRequest {
+  string work_dir = 1;
+  string agent_session_id = 2;
+  google.protobuf.Timestamp since = 3;
+  google.protobuf.Timestamp until = 4;
+}
+
+message TallyAgentRunUsageResponse {
+  bool is_known = 1;
+  int64 model_call_count = 2;
+  int64 tool_call_count = 3;
+  optional int64 output_token_count = 4;     // unset: no step in the window reported it
+  optional int64 reasoning_token_count = 5;  // unset: no step in the window reported it
+  google.protobuf.Timestamp last_output_at = 6;
 }

@@ -22,6 +22,15 @@ type cronSpec struct {
 	createSchedule string
 	stage          string
 	preflight      []string
+	// disableOnly is true for a factory cron whose file entry sets
+	// enabled: false: matching live rows converge only enabled (and name
+	// on a prompt-fallback match), without needing factory resolution or
+	// passing preflight.
+	disableOnly bool
+	// createSkipReason and createSkipDetail record a factory resolution
+	// failure on a disableOnly spec so ActionCreate (no live row) still
+	// skips with the resolution's reason while existing rows still match.
+	createSkipReason, createSkipDetail string
 	// blockAction is set when the cron cannot be planned.
 	blockAction              Action
 	blockReason, blockDetail string
@@ -59,7 +68,16 @@ func (p *planner) planCrons(t target, status repoStatus, repoID string) {
 	for i, c := range selected {
 		specs[i] = p.cronSpec(c)
 		if specs[i].stage != "" && specs[i].blockAction == "" {
-			stageSkills[specs[i].stage] = p.st.Factory[c.Name].Cron.Skill
+			res, ok := p.st.Factory[c.Name]
+			skill := res.Cron.Skill
+			if specs[i].disableOnly && (!ok || res.Err != nil || skill == "") {
+				if st, found := DefaultFactoryStages().Lookup(specs[i].stage); found {
+					skill = st.Skill
+				}
+			}
+			if skill != "" {
+				stageSkills[specs[i].stage] = skill
+			}
 		}
 	}
 
@@ -109,13 +127,23 @@ func (p *planner) cronSpec(c Cron) *cronSpec {
 	}
 	if c.IsFactory() {
 		s.stage = *c.FactoryStage
+		s.disableOnly = c.Enabled != nil && !*c.Enabled
 		res, ok := p.st.Factory[c.Name]
 		switch {
 		case !ok:
-			return block(ActionSkip, ReasonFactoryUnavailable, "pipeline stages resolve only through the CLI")
+			const detail = "pipeline stages resolve only through the CLI"
+			if s.disableOnly {
+				s.createSkipReason, s.createSkipDetail = ReasonFactoryUnavailable, detail
+				return s
+			}
+			return block(ActionSkip, ReasonFactoryUnavailable, detail)
 		case errors.Is(res.Err, ErrUnknownFactoryStage):
 			return block(ActionSkip, ReasonUnknownStage, fmt.Sprintf("this boss has no pipeline stage %q", s.stage))
 		case res.Err != nil:
+			if s.disableOnly {
+				s.createSkipReason, s.createSkipDetail = ReasonFactoryUnavailable, res.Err.Error()
+				return s
+			}
 			return block(ActionSkip, ReasonFactoryUnavailable, res.Err.Error())
 		}
 		fc := res.Cron
@@ -199,6 +227,12 @@ func (p *planner) cronDiff(s *cronSpec, job *pb.CronJob) ([]FieldDiff, *pb.Updat
 	if diff("name", job.GetName(), c.Name) {
 		req.Name = ptr(c.Name)
 	}
+	if s.disableOnly {
+		if diff("enabled", strconv.FormatBool(job.GetIsEnabled()), strconv.FormatBool(*c.Enabled)) {
+			req.IsEnabled = ptr(*c.Enabled)
+		}
+		return fields, req
+	}
 	if s.promptSet && diff("prompt", job.GetPrompt(), s.prompt) {
 		req.Prompt = ptr(s.prompt)
 	}
@@ -281,6 +315,11 @@ func (p *planner) mapDesired(s *cronSpec, change Change, jobs []*pb.CronJob, sta
 	}
 	switch change.Action {
 	case ActionCreate:
+		if s.createSkipReason != "" {
+			change.Action, change.Reason, change.Detail, change.Fields = ActionSkip, s.createSkipReason, s.createSkipDetail, nil
+			p.add(change)
+			return
+		}
 		if p.remote && s.stage != "" {
 			change.Action, change.Fields = ActionSkip, nil
 			if p.opts.HostFreeFactory {
@@ -302,7 +341,7 @@ func (p *planner) mapDesired(s *cronSpec, change Change, jobs []*pb.CronJob, sta
 		}
 		p.op(localOp{change: p.add(change), class: ClassCrons, name: s.cron.Name, needsRepo: status == repoPending, createCron: req, stage: s.stage, marker: p.marker})
 	case ActionUpdate, ActionAdopt:
-		if len(s.preflight) > 0 {
+		if !s.disableOnly && len(s.preflight) > 0 {
 			change.Action, change.Reason, change.Detail, change.Fields = ActionSkip, ReasonPreflightFailed, strings.Join(s.preflight, "; "), nil
 			p.add(change)
 			return
@@ -319,7 +358,7 @@ func (p *planner) mapDesired(s *cronSpec, change Change, jobs []*pb.CronJob, sta
 		})
 		p.op(localOp{change: p.add(change), class: ClassCrons, name: s.cron.Name, updateCron: req, marker: p.marker})
 	case ActionUnchanged:
-		if len(s.preflight) > 0 {
+		if !s.disableOnly && len(s.preflight) > 0 {
 			p.warn(fmt.Sprintf("cron %q: the gate preflight failed (%s)", s.cron.Name, strings.Join(s.preflight, "; ")))
 		}
 		p.add(change)

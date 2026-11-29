@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "encoding": "All byte fields are lowercase hex. Lengths are uint32 big-endian. KeyRef encodes as scopeKind (1 byte: 1=user, 2=org) || len(scopeID) || scopeID || version (uint32 big-endian). HPKE suite is DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / AES-256-GCM base mode with empty AAD; box = enc (32 bytes) || ciphertext. Wrap info = 'bossanova content key v1\\x00' || field(keyRef) || field(recipientDeviceID). Wrap statement = 'bossanova content key wrap v1\\x00' || field(keyRef) || field(recipientDeviceID) || field(signerDeviceID) || field(box). AAD = 'bossanova content aad v1\\x00' || field(messageFullName) || field(keyRef) || field(headerBytes). Body seal derives a 32-byte key via HKDF-SHA256(key, salt, 'bossanova content body v1\\x00') and encrypts with AES-256-GCM, 12-byte zero nonce, and bodyAAD = 'bossanova content body v1\\x00' || field(keyRef) || field(header). In seal vectors, Seal/Open are called with header = aad. KeyedHash derives a 32-byte subkey via HKDF-SHA256(key, empty salt, 'bossanova keyed hash v1\\x00' || field(purpose)) and returns lowercase hex HMAC-SHA256(subkey, value).",
+  "keyRefs": [
+    {
+      "name": "user-v1",
+      "ref": {
+        "scopeKind": 1,
+        "scopeID": "user-vector-1",
+        "version": 1
+      },
+      "encoded": "010000000d757365722d766563746f722d3100000001"
+    },
+    {
+      "name": "org-v3",
+      "ref": {
+        "scopeKind": 2,
+        "scopeID": "org-vector-2",
+        "version": 3
+      },
+      "encoded": "020000000c6f72672d766563746f722d3200000003"
+    }
+  ],
+  "wraps": [
+    {
+      "name": "user-v1",
+      "ref": {
+        "scopeKind": 1,
+        "scopeID": "user-vector-1",
+        "version": 1
+      },
+      "recipientDeviceID": "device-recipient-1",
+      "recipientPrivateKey": "2121212121212121212121212121212121212121212121212121212121212121",
+      "recipientPublicKey": "7d34a4815fa6b982535e60af3bd9b49556816080f1641ff81d2b7c8ae8268a44",
+      "signerDeviceID": "device-signer-1",
+      "signerSeed": "4242424242424242424242424242424242424242424242424242424242424242",
+      "signerPublicKey": "2152f8d19b791d24453242e15f2eab6cb7cffa7b6a5ed30097960e069881db12",
+      "contentKey": "6363636363636363636363636363636363636363636363636363636363636363",
+      "info": "626f7373616e6f766120636f6e74656e74206b65792076310000000016010000000d757365722d766563746f722d3100000001000000126465766963652d726563697069656e742d31",
+      "statement": "626f7373616e6f766120636f6e74656e74206b657920777261702076310000000016010000000d757365722d766563746f722d3100000001000000126465766963652d726563697069656e742d310000000f6465766963652d7369676e65722d31000000501885883808281f372eede4567d63c594688f588eb81595c6e4825a7e3b22384a53aa797231047a295ebe41b7c515c57d4e993a5b291778c4d4c80ebcb484acee89e4a8cd2f027cf9020624022f56aadd",
+      "enc": "1885883808281f372eede4567d63c594688f588eb81595c6e4825a7e3b22384a",
+      "ciphertext": "53aa797231047a295ebe41b7c515c57d4e993a5b291778c4d4c80ebcb484acee89e4a8cd2f027cf9020624022f56aadd",
+      "box": "1885883808281f372eede4567d63c594688f588eb81595c6e4825a7e3b22384a53aa797231047a295ebe41b7c515c57d4e993a5b291778c4d4c80ebcb484acee89e4a8cd2f027cf9020624022f56aadd",
+      "signature": "bdb5ef8ccbf6fb594133ae3dd311014c39bf74ed5d9bef61032dbfafa0681f0836692e5d7aac06f6933f5430eb0d820c043f719f1d5d97b9139cd07783fa6900"
+    },
+    {
+      "name": "org-v3",
+      "ref": {
+        "scopeKind": 2,
+        "scopeID": "org-vector-2",
+        "version": 3
+      },
+      "recipientDeviceID": "device-recipient-2",
+      "recipientPrivateKey": "2525252525252525252525252525252525252525252525252525252525252525",
+      "recipientPublicKey": "3430e0014dd50b6127e4beb4eecc411591e061ef9792a317c36056191002b72f",
+      "signerDeviceID": "device-admin-1",
+      "signerSeed": "4747474747474747474747474747474747474747474747474747474747474747",
+      "signerPublicKey": "e28a8970753332bd72fef413e6b0b2ef1b4aadda7aa2c141f233712a6876b351",
+      "contentKey": "6969696969696969696969696969696969696969696969696969696969696969",
+      "info": "626f7373616e6f766120636f6e74656e74206b65792076310000000015020000000c6f72672d766563746f722d3200000003000000126465766963652d726563697069656e742d32",
+      "statement": "626f7373616e6f766120636f6e74656e74206b657920777261702076310000000015020000000c6f72672d766563746f722d3200000003000000126465766963652d726563697069656e742d320000000e6465766963652d61646d696e2d310000005086874e9a38a4d635d1ec1c2787a5be4afd800b64dc35567b1c65bf30af85954a294936813e2132d0e73595b403c04985235d6a29785b39c465e0e4f490d857f683d21375e5922dff702da6d76a2cba12",
+      "enc": "86874e9a38a4d635d1ec1c2787a5be4afd800b64dc35567b1c65bf30af85954a",
+      "ciphertext": "294936813e2132d0e73595b403c04985235d6a29785b39c465e0e4f490d857f683d21375e5922dff702da6d76a2cba12",
+      "box": "86874e9a38a4d635d1ec1c2787a5be4afd800b64dc35567b1c65bf30af85954a294936813e2132d0e73595b403c04985235d6a29785b39c465e0e4f490d857f683d21375e5922dff702da6d76a2cba12",
+      "signature": "ecd7d47201af2d62d5e1155a936b3573fb298a930d086443049db82c90e25b8bb9b1f196a2ae20a83f238bc8497e6e91c86a287416c8f879c7f9c7da9136f10f"
+    }
+  ],
+  "wrapNegatives": [
+    {
+      "name": "unauthorizedSigner",
+      "wrapIndex": 0,
+      "authorizeAllowed": false,
+      "recipientDeviceID": "device-recipient-1",
+      "ref": {
+        "scopeKind": 1,
+        "scopeID": "user-vector-1",
+        "version": 1
+      },
+      "reason": "authorize callback rejects signer"
+    },
+    {
+      "name": "wrongRecipientID",
+      "wrapIndex": 0,
+      "authorizeAllowed": true,
+      "recipientDeviceID": "device-other-99",
+      "ref": {
+        "scopeKind": 1,
+        "scopeID": "user-vector-1",
+        "version": 1
+      },
+      "reason": "wrap addressed to another recipient device"
+    },
+    {
+      "name": "wrongRefVersion",
+      "wrapIndex": 0,
+      "authorizeAllowed": true,
+      "recipientDeviceID": "device-recipient-1",
+      "ref": {
+        "scopeKind": 1,
+        "scopeID": "user-vector-1",
+        "version": 2
+      },
+      "reason": "wrong version in key ref"
+    }
+  ],
+  "seals": [
+    {
+      "name": "session-body-non-empty",
+      "key": "6969696969696969696969696969696969696969696969696969696969696969",
+      "ref": {
+        "scopeKind": 2,
+        "scopeID": "org-vector-2",
+        "version": 3
+      },
+      "messageFullName": "bossanova.v1.Session",
+      "headerBytes": "73657373696f6e5f69643d736573735f7665635f313b6f72675f69643d6f72672d766563746f722d32",
+      "aad": "626f7373616e6f766120636f6e74656e74206161642076310000000014626f7373616e6f76612e76312e53657373696f6e00000015020000000c6f72672d766563746f722d32000000030000002973657373696f6e5f69643d736573735f7665635f313b6f72675f69643d6f72672d766563746f722d32",
+      "bodyAad": "626f7373616e6f766120636f6e74656e7420626f64792076310000000015020000000c6f72672d766563746f722d320000000300000077626f7373616e6f766120636f6e74656e74206161642076310000000014626f7373616e6f76612e76312e53657373696f6e00000015020000000c6f72672d766563746f722d32000000030000002973657373696f6e5f69643d736573735f7665635f313b6f72675f69643d6f72672d766563746f722d32",
+      "salt": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "derivedKey": "b8e230a2fa1950dbca8205985b245c73560e1283739e0be383260fc800875449",
+      "nonce": "000000000000000000000000",
+      "plaintext": "4669782074686520636f6e74656e742d6b6579207365616c20636f6e74726163740a",
+      "ciphertext": "549a8fc10c67fa4468fa981354bd861617b0fc926a6af6f78e1f9eeeb515af4f869ed266e0e9eb399eac55e080d37d7a7d58"
+    },
+    {
+      "name": "user-pref-empty-plaintext",
+      "key": "6363636363636363636363636363636363636363636363636363636363636363",
+      "ref": {
+        "scopeKind": 1,
+        "scopeID": "user-vector-1",
+        "version": 1
+      },
+      "messageFullName": "bossanova.v1.UserPreferences",
+      "headerBytes": "757365725f69643d757365722d766563746f722d31",
+      "aad": "626f7373616e6f766120636f6e74656e7420616164207631000000001c626f7373616e6f76612e76312e55736572507265666572656e63657300000016010000000d757365722d766563746f722d310000000100000015757365725f69643d757365722d766563746f722d31",
+      "bodyAad": "626f7373616e6f766120636f6e74656e7420626f64792076310000000016010000000d757365722d766563746f722d31000000010000006c626f7373616e6f766120636f6e74656e7420616164207631000000001c626f7373616e6f76612e76312e55736572507265666572656e63657300000016010000000d757365722d766563746f722d310000000100000015757365725f69643d757365722d766563746f722d31",
+      "salt": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+      "derivedKey": "6cb311e4ac2f119f062b1efbb38d2ab2c6fbd5683df7e3e5cab57eab41bc4c4c",
+      "nonce": "000000000000000000000000",
+      "plaintext": "",
+      "ciphertext": "226f323878b6f97737b15f13af5a729e"
+    }
+  ],
+  "sealNegatives": [
+    {
+      "name": "tamperedHeader",
+      "sealIndex": 0,
+      "ref": {
+        "scopeKind": 2,
+        "scopeID": "org-vector-2",
+        "version": 3
+      },
+      "header": "626f7373616e6f766120636f6e74656e74206161642076310000000014626f7373616e6f76612e76312e53657373696f6e00000015020000000c6f72672d766563746f722d32000000030000002973657373696f6e5f69643d736573735f7665635f313b6f72675f69643d6f72672d766563746f722d33",
+      "salt": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ciphertext": "549a8fc10c67fa4468fa981354bd861617b0fc926a6af6f78e1f9eeeb515af4f869ed266e0e9eb399eac55e080d37d7a7d58",
+      "reason": "tampered header bytes"
+    },
+    {
+      "name": "wrongRefVersion",
+      "sealIndex": 0,
+      "ref": {
+        "scopeKind": 2,
+        "scopeID": "org-vector-2",
+        "version": 4
+      },
+      "header": "626f7373616e6f766120636f6e74656e74206161642076310000000014626f7373616e6f76612e76312e53657373696f6e00000015020000000c6f72672d766563746f722d32000000030000002973657373696f6e5f69643d736573735f7665635f313b6f72675f69643d6f72672d766563746f722d32",
+      "salt": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ciphertext": "549a8fc10c67fa4468fa981354bd861617b0fc926a6af6f78e1f9eeeb515af4f869ed266e0e9eb399eac55e080d37d7a7d58",
+      "reason": "changed key ref version"
+    },
+    {
+      "name": "truncatedCiphertext",
+      "sealIndex": 0,
+      "ref": {
+        "scopeKind": 2,
+        "scopeID": "org-vector-2",
+        "version": 3
+      },
+      "header": "626f7373616e6f766120636f6e74656e74206161642076310000000014626f7373616e6f76612e76312e53657373696f6e00000015020000000c6f72672d766563746f722d32000000030000002973657373696f6e5f69643d736573735f7665635f313b6f72675f69643d6f72672d766563746f722d32",
+      "salt": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ciphertext": "549a8fc10c67fa4468fa981354bd861617b0fc926a6af6f78e1f9eeeb515af4f869ed266e0e9eb399eac55e080d37d7a7d",
+      "reason": "truncated ciphertext"
+    }
+  ],
+  "keyedHashes": [
+    {
+      "name": "issue-lease-v1",
+      "key": "6969696969696969696969696969696969696969696969696969696969696969",
+      "purpose": "issue-lease v1",
+      "value": "BOS-2868",
+      "subkey": "8276ee7b23659f97398170c04ab64b2f31b25e60ee58a3ef003a12bcdd4b2770",
+      "hash": "9c65738df875429276790f39b48158f88eefb9358ef8e0d142c64d4d4909dbec"
+    },
+    {
+      "name": "agent-account-label-v1",
+      "key": "6363636363636363636363636363636363636363636363636363636363636363",
+      "purpose": "agent-account-label v1",
+      "value": "work-claude",
+      "subkey": "bf22421e67ce9a7007f40986a37aae659d955f4adbfe359077daa693095fe238",
+      "hash": "a3be7237f65ca12ae3907b92bc10b457737647d6f98fd14e2d5557166b993f22"
+    },
+    {
+      "name": "same-value-different-purpose",
+      "key": "6969696969696969696969696969696969696969696969696969696969696969",
+      "purpose": "agent-account-label v1",
+      "value": "BOS-2868",
+      "subkey": "580554d9323745758bfc865f45cfcd82d91de977f2db192b56b8338586399641",
+      "hash": "6dc86de904cb50af8bb3c184e0d063baf19a53cc83810e47b6b7325449d5c188"
+    }
+  ]
+}

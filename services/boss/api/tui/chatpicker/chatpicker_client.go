@@ -29,4 +29,5 @@ type Client interface {
 	ResumeSessionRun(ctx context.Context, sessionID string) (*pb.Session, error)
 	OperatorMergeSession(ctx context.Context, id, head string, approve bool, waives []string) (*pb.OperatorMergeSessionResponse, error)
 	ui.BlockerAcceptClient
+	ui.ChatTrashClient
 }

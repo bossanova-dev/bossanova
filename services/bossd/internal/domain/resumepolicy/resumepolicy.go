@@ -10,6 +10,8 @@ package resumepolicy
 import (
 	"strings"
 	"time"
+
+	"github.com/recurser/bossalib/attention"
 )
 
 // FailureClass names why a run (or a resume attempt) died. The string values
@@ -263,5 +265,5 @@ func joinAnd(items []string) string {
 // key is deliberately not an input, so the same failure recurring on a later
 // run stays dismissed while a different class shows again.
 func AlertKey(class FailureClass) string {
-	return "resume:" + string(class)
+	return attention.ResumeAlertKey(string(class))
 }

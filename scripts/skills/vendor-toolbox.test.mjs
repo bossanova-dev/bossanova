@@ -1002,28 +1002,49 @@ test('directory roots expand sorted files before following their imports', (t) =
   ])
 })
 
+test('expandImportClosure ignores non-specifier text after "from" in string literals', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'vt-from-literal-'))
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }))
+  writeFileSync(
+    join(root, 'diff.mjs'),
+    [
+      "import { helper } from './helper.mjs'",
+      'export const parse = (line) => {',
+      "  if (line.startsWith('rename from ')) return helper(line.slice('rename from '.length))",
+      "  if (line.startsWith('rename to ')) return helper(line.slice('rename to '.length))",
+      "  return ''",
+      '}',
+    ].join('\n'),
+  )
+  writeFileSync(join(root, 'helper.mjs'), 'export const helper = (s) => s\n')
+  assert.deepEqual(expandImportClosure(root, ['diff.mjs']), ['diff.mjs', 'helper.mjs'])
+})
+
 test('each notes-consuming core vendors the extension helper', () => {
   for (const core of ['boss-build', 'boss-plan', 'boss-epic', 'boss-repair']) {
     assert.ok(VENDORED_FILES[core].includes('skill-extensions.mjs'), core)
   }
 })
 
-test('the review-specific helpers route only to boss-review (BOS-196)', () => {
-  // cross-review-lib/codex-review/claude-review are review-only: bundling them into any
-  // other skill's toolbox would leak review machinery it never runs.
-  // Assert exclusive boss-review routing.
-  const reviewOnly = [
-    'review/cross-review-lib.mjs',
-    'review/codex-review.mjs',
-    'review/claude-review.mjs',
-  ]
-  for (const helper of reviewOnly) {
-    assert.ok(VENDORED_FILES['boss-review'].includes(helper), `boss-review must vendor ${helper}`)
+test('the review-specific helpers route only to their intended consumers (BOS-196, BOS-2804)', () => {
+  const consumersByHelper = {
+    'review/codex-review.mjs': new Set(['boss-review']),
+    'review/claude-review.mjs': new Set(['boss-review']),
+    'review/cross-review-lib.mjs': new Set(['boss-review', 'boss-verify']),
+  }
+  for (const [helper, consumers] of Object.entries(consumersByHelper)) {
     for (const [skill, files] of Object.entries(VENDORED_FILES)) {
-      if (skill === 'boss-review') continue
-      assert.ok(!files.includes(helper), `${helper} must not leak into ${skill}`)
+      if (consumers.has(skill)) {
+        assert.ok(files.includes(helper), `${skill} must vendor ${helper}`)
+      } else {
+        assert.ok(!files.includes(helper), `${helper} must not leak into ${skill}`)
+      }
     }
   }
+  assert.ok(
+    VENDORED_FILES['boss-verify'].includes('verify/verify-second-judge.mjs'),
+    'boss-verify must vendor verify/verify-second-judge.mjs',
+  )
   // skill-config.mjs (BOS-192) is NOT review-exclusive: boss-review vendors it as a
   // transitive dep of cross-review-lib.mjs, boss-build vendors it as a direct
   // dep of the Step 4 plan-contract check (validatePlanDescription, BOS-204), and every
@@ -1055,7 +1076,11 @@ test('the review-specific helpers route only to boss-review (BOS-196)', () => {
     VENDORED_FILES['boss-build'].includes('review-verdict.mjs'),
     'boss-build reads verdicts',
   )
-  for (const helper of ['review-verdict.mjs', 'skill-config.mjs', ...reviewOnly]) {
+  for (const helper of [
+    'review-verdict.mjs',
+    'skill-config.mjs',
+    ...Object.keys(consumersByHelper),
+  ]) {
     assert.ok(VENDORED_FILES['boss-review'].includes(helper), `boss-review missing ${helper}`)
   }
 })

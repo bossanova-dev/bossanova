@@ -644,10 +644,12 @@ func TestE2E_RecordChat_CodexResumeTwicePreservesChatIdentity(t *testing.T) {
 	// The parent session is deliberately a *claude* session: the defect was
 	// resume re-deriving the chat's agent from the session, so a session whose
 	// agent differs from the chat's is what makes the regression visible.
+	claude := "claude"
 	sess := createSessionFromStream(t, h, ctx, &pb.CreateSessionRequest{
-		RepoId: repoResp.Msg.Repo.Id,
-		Title:  "Codex Resume Twice",
-		Plan:   "test plan",
+		RepoId:    repoResp.Msg.Repo.Id,
+		Title:     "Codex Resume Twice",
+		Plan:      "test plan",
+		AgentName: &claude,
 	})
 
 	codex := "codex"

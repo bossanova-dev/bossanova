@@ -2,7 +2,6 @@ package skills
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,15 +13,18 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/recurser/boss/internal/adapter/linearadmin"
 )
 
 // The fake Linear server speaks just enough of Linear's GraphQL shapes for the
 // admin client. No test here reaches the network or reads LINEAR_API_KEY.
 
 const (
-	fakeLinearKey  = "lin_api_FAKE-KEY-MARKER"
-	fakeBodyMarker = "FAKE-RESPONSE-BODY-MARKER"
-	fakeTeamID     = "team-1"
+	fakeLinearKey      = "lin_api_FAKE-KEY-MARKER"
+	fakeBodyMarker     = "FAKE-RESPONSE-BODY-MARKER"
+	fakeTeamID         = "team-1"
+	fakeLinearPageSize = 250
 )
 
 type fakeLinearLabel struct {
@@ -99,9 +101,9 @@ func (f *fakeLinear) server(t *testing.T) *httptest.Server {
 	return srv
 }
 
-func (f *fakeLinear) admin(t *testing.T) *graphQLLinearAdmin {
+func (f *fakeLinear) admin(t *testing.T) *linearadmin.Client {
 	srv := f.server(t)
-	return &graphQLLinearAdmin{endpoint: srv.URL, apiKey: fakeLinearKey, client: srv.Client()}
+	return linearadmin.NewWithEndpoint(srv.URL, fakeLinearKey, srv.Client())
 }
 
 func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
@@ -179,9 +181,9 @@ func (f *fakeLinear) serve(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		hasNext := len(nodes) > linearPageSize
+		hasNext := len(nodes) > fakeLinearPageSize
 		if hasNext {
-			nodes = nodes[:linearPageSize]
+			nodes = nodes[:fakeLinearPageSize]
 		}
 		write(map[string]any{"issueLabels": map[string]any{"nodes": nodes, "pageInfo": map[string]bool{"hasNextPage": hasNext}}})
 	case "create":
@@ -218,105 +220,6 @@ func linearSection(t *testing.T, tracker map[string]any, key string) map[string]
 	linear, _ := tracker["linear"].(map[string]any)
 	section, _ := linear[key].(map[string]any)
 	return section
-}
-
-func TestInitLinearClientRequestShapes(t *testing.T) {
-	f := newFakeLinear()
-	admin := f.admin(t)
-	ctx := context.Background()
-
-	if _, _, err := admin.ListTeams(ctx); err != nil {
-		t.Fatalf("ListTeams: %v", err)
-	}
-	if _, err := admin.ListStates(ctx, fakeTeamID); err != nil {
-		t.Fatalf("ListStates: %v", err)
-	}
-	if _, err := admin.FindLabels(ctx, fakeTeamID, []string{"agent-build", "Needs-Human", "needs-human"}); err != nil {
-		t.Fatalf("FindLabels: %v", err)
-	}
-	if _, err := admin.CreateLabel(ctx, fakeTeamID, "agent-plan"); err != nil {
-		t.Fatalf("CreateLabel: %v", err)
-	}
-	for _, got := range f.auth {
-		if got != fakeLinearKey {
-			t.Fatalf("Authorization = %q; want the candidate key, raw", got)
-		}
-	}
-	for _, want := range []string{"teams(first: 250)", "states(first: 250)", "issueLabels(first: 250, filter: $labels)"} {
-		if !strings.Contains(strings.Join(f.queries, "\n"), want) {
-			t.Errorf("no query contains %q:\n%s", want, strings.Join(f.queries, "\n"))
-		}
-	}
-	// The label filter is linear-gate-lib.mjs's shape, byte for byte, with
-	// case-insensitive duplicates collapsed.
-	const wantFilter = `{"or":[{"name":{"eqIgnoreCase":"agent-build"}},{"name":{"eqIgnoreCase":"Needs-Human"}}]}`
-	if len(f.labelFilters) != 1 || string(f.labelFilters[0]) != wantFilter {
-		t.Errorf("label filter = %s; want %s", f.labelFilters, wantFilter)
-	}
-	if len(f.createInputs) != 1 || string(f.createInputs[0]) != `{"name":"agent-plan","teamId":"team-1"}` {
-		t.Errorf("create input = %s; want a team-scoped agent-plan", f.createInputs)
-	}
-}
-
-func TestInitLinearFindLabelsScopesToTeamAndWorkspace(t *testing.T) {
-	f := newFakeLinear()
-	f.labels = []fakeLinearLabel{
-		{id: "g", name: "epic", teamID: fakeTeamID, isGroup: true}, // a group cannot be applied
-		{id: "other", name: "agent-build", teamID: "team-2"},       // invisible to this team
-		{id: "ws", name: "agent-plan"},                             // workspace label
-		{id: "child", name: "needs-human", teamID: fakeTeamID},     // child of a group
-	}
-	labels, err := f.admin(t).FindLabels(context.Background(), fakeTeamID, linearLabelLookupNames(linearOverrides{}))
-	if err != nil {
-		t.Fatalf("FindLabels: %v", err)
-	}
-	var got []string
-	for _, l := range labels {
-		got = append(got, l.ID)
-	}
-	if strings.Join(got, ",") != "ws,child" {
-		t.Fatalf("labels = %v; want the workspace label and the team's child label only", got)
-	}
-}
-
-func TestInitLinearErrorsAreClassOnly(t *testing.T) {
-	cases := []struct {
-		name, op, class string
-		status          int
-		call            func(linearAdmin) error
-	}{
-		{"teams 401", "teams", "unauthorized", http.StatusUnauthorized, func(a linearAdmin) error { _, _, err := a.ListTeams(context.Background()); return err }},
-		{"viewer 500", "viewer", "HTTP status 500", http.StatusInternalServerError, func(a linearAdmin) error { _, err := a.Viewer(context.Background()); return err }},
-		{"states GraphQL error", "states", "GraphQL error", http.StatusOK, func(a linearAdmin) error { _, err := a.ListStates(context.Background(), fakeTeamID); return err }},
-		{"labels 403", "labels", "HTTP status 403", http.StatusForbidden, func(a linearAdmin) error {
-			_, err := a.FindLabels(context.Background(), fakeTeamID, []string{"epic"})
-			return err
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newFakeLinear()
-			f.failOp, f.failStatus = tc.op, tc.status
-			err := tc.call(f.admin(t))
-			var apiErr *linearAPIError
-			if !errors.As(err, &apiErr) || apiErr.class != tc.class {
-				t.Fatalf("err = %v; want class %q", err, tc.class)
-			}
-			assertNoLeak(t, "error", err.Error())
-		})
-	}
-	t.Run("AUTHENTICATION_ERROR on HTTP 400", func(t *testing.T) {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = io.WriteString(w, `{"errors":[{"message":"`+fakeBodyMarker+`","extensions":{"code":"AUTHENTICATION_ERROR"}}]}`)
-		}))
-		defer srv.Close()
-		_, err := (&graphQLLinearAdmin{endpoint: srv.URL, apiKey: fakeLinearKey, client: srv.Client()}).Viewer(context.Background())
-		if linearErrorClass(err, "") != "unauthorized" {
-			t.Fatalf("err = %v; want class unauthorized", err)
-		}
-		assertNoLeak(t, "error", err.Error())
-	})
 }
 
 func TestInitLinearUnauthorizedKeyNeverLeaks(t *testing.T) {
@@ -401,7 +304,7 @@ func TestInitLinearTruncatedListingsFailClosed(t *testing.T) {
 			// runInitWithTracker fails the test if a config exists after an error.
 			report, _, err := g.runInitWithTracker(t, initOptions{mapRoles: true, linear: f.admin(t), team: tc.team})
 			var apiErr *linearAPIError
-			if !errors.As(err, &apiErr) || apiErr.class != "truncated" || !strings.Contains(err.Error(), "nothing written") {
+			if !errors.As(err, &apiErr) || apiErr.Class() != "truncated" || !strings.Contains(err.Error(), "nothing written") {
 				t.Fatalf("err = %v; want a class-only truncated failure", err)
 			}
 			assertNoLeak(t, "error", err.Error())

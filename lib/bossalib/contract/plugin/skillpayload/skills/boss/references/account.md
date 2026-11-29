@@ -68,7 +68,7 @@ List accounts
 **Flags:**
 
 - `--json` — Emit a stable JSON schema instead of a table
-- `--provider` — Filter by provider (claude|codex)
+- `--provider` — Filter by provider (antigravity|claude|codex)
 - `--refresh` — Force a live usage probe of each account before listing
 
 ### `boss account reauth <account-id> [flags]`

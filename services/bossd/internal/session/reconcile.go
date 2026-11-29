@@ -411,23 +411,6 @@ func (r *PRAssociationResolver) ReconcileSessions(ctx context.Context, sessions 
 //
 // Known limits, deliberately not papered over:
 //
-//   - The predicate cannot distinguish a row this pass exists to heal from a
-//     session someone deliberately resurrected on a flag-on repo, because a
-//     resurrect is not durably recorded anywhere — clearing archived_at is all
-//     it writes. ResurrectSession writes archived_at and the live state in ONE
-//     conditional statement (BOS-924), so the {archived_at NULL, state Merged}
-//     shape this predicate matches is never observable mid-resurrect, and a
-//     failed resurrect rolls itself back rather than sitting in this set
-//     forever. That closes the write-side window; it does NOT close the
-//     read-side one, which is why the loop below re-reads each candidate — the
-//     snapshot it is handed was taken by ListActive an unbounded time ago. It
-//     does not make the resurrect a durable override: once the display poller sees
-//     the still-merged PR on a cold tracker it reconciles the row back to Merged
-//     and archives it right there (reconcileNonTerminalToResolved), so that path
-//     — not this sweep — is what re-archives a resurrected session. On a repo
-//     that opted into archive-after-merge that is the flag being applied, but
-//     making a resurrect win would need a persisted resurrect marker, which is
-//     out of scope for BOS-697.
 //   - Turning the repo flag ON backfills. Merged rows accumulated while it was
 //     off are all archived within one tick (worktrees removed, and local
 //     branches reaped when CanAutoDeleteBranches is also on), because the flag

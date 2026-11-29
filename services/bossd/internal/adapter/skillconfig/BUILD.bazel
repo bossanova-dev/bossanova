@@ -1,0 +1,28 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "skillconfig",
+    srcs = [
+        "skillconfig.go",
+        "tracker.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/adapter/skillconfig",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/contract/plugin/skillpayload",
+        "//services/bossd/internal/domain",
+    ],
+)
+
+go_test(
+    name = "skillconfig_test",
+    srcs = [
+        "skillconfig_test.go",
+        "tracker_test.go",
+    ],
+    embed = [":skillconfig"],
+    deps = [
+        "//lib/bossalib/contract/plugin/skillpayload",
+        "//services/bossd/internal/domain",
+    ],
+)

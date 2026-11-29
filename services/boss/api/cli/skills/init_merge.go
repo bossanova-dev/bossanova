@@ -10,11 +10,13 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/recurser/boss/internal/adapter/linearadmin"
 )
 
 // These role names and defaults mirror the embedded skill-config module.
 var linearStateDefaults = map[string]string{"unplanned": "Backlog", "planned": "Todo", "inProgress": "In Progress", "inReview": "In Review", "done": "Done"}
-var linearLabelDefaults = map[string]string{"agentBuild": "agent-build", "needsHuman": "needs-human", "agentPlan": "agent-plan", "agentQuestion": "agent-question", "epic": "epic"}
+var linearLabelDefaults = linearadmin.PipelineLabelDefaults
 
 type linearOverrides struct {
 	Team, TeamKey       string

@@ -202,6 +202,8 @@ type SessionCommandServer interface {
 	RemoveAgentAccount(context.Context, *connect.Request[pb.RemoveAgentAccountRequest]) (*connect.Response[pb.RemoveAgentAccountResponse], error)
 	TestAgentAccount(context.Context, *connect.Request[pb.TestAgentAccountRequest]) (*connect.Response[pb.TestAgentAccountResponse], error)
 	ListChats(context.Context, *connect.Request[pb.ListChatsRequest]) (*connect.Response[pb.ListChatsResponse], error)
+	ListTrashedChats(context.Context, *connect.Request[pb.ListTrashedChatsRequest]) (*connect.Response[pb.ListTrashedChatsResponse], error)
+	RestoreChat(context.Context, *connect.Request[pb.RestoreChatRequest]) (*connect.Response[pb.RestoreChatResponse], error)
 	GetChatStatuses(context.Context, *connect.Request[pb.GetChatStatusesRequest]) (*connect.Response[pb.GetChatStatusesResponse], error)
 	GetSessionStatuses(context.Context, *connect.Request[pb.GetSessionStatusesRequest]) (*connect.Response[pb.GetSessionStatusesResponse], error)
 	ListCheckSnapshots(context.Context, *connect.Request[pb.ListCheckSnapshotsRequest]) (*connect.Response[pb.ListCheckSnapshotsResponse], error)

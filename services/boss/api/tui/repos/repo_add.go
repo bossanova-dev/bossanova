@@ -35,8 +35,10 @@ const (
 	repoAddPhaseSource          repoAddPhase = iota // Phase 1: table pick (open/clone)
 	repoAddPhaseInput                               // Phase 2: path/URL input
 	repoAddPhaseDetails                             // Phase 3: name + setup + confirm
-	repoAddPhaseGitHubAppPrompt                     // Phase 4: confirm GitHub App install
-	repoAddPhaseGitHubApp                           // Phase 5: GitHub App install follow-up
+	repoAddPhaseProjectConfig                       // Phase 4: confirm committed .boss-project.json
+	repoAddPhaseLinearLabels                        // Phase 5: ask once before creating Linear labels
+	repoAddPhaseGitHubAppPrompt                     // Phase 6: confirm GitHub App install
+	repoAddPhaseGitHubApp                           // Phase 7: GitHub App install follow-up
 	repoAddPhaseDone                                // Terminal state
 )
 
@@ -237,6 +239,16 @@ type RepoAddModel struct {
 	detectedSetup      *pb.DetectSetupScriptResponse
 
 	createdRepo *pb.Repo
+
+	committedConfig      CommittedConfigApplier
+	projectConfigBusy    string
+	projectConfigPreview CommittedConfigPreview
+	projectConfigScroll  int
+	projectConfigErr     error
+	heldConfigErr        error
+
+	linearLabelClient LinearLabelClient
+	linearLabels      repoAddLinearLabels
 
 	githubAppClient        GitHubAppClient
 	githubAppAttempt       int
@@ -445,6 +457,10 @@ func (m RepoAddModel) Init() tea.Cmd {
 }
 
 func (m RepoAddModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.phase == repoAddPhaseLinearLabels {
+		return m.updateLinearLabels(msg)
+	}
+
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -455,21 +471,17 @@ func (m RepoAddModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case RepoRegisteredMsg:
-		if msg.Err != nil {
-			m.err = msg.Err
-			return m, nil
-		}
-		m.createdRepo = msg.Repo
-		return m.afterRepoCreated(msg.ConfigErr), nil
+		return m.handleRepoCreated(msg.Repo, msg.Err, msg.ConfigErr)
 
 	case RepoClonedMsg:
 		m.cloning = false
-		if msg.Err != nil {
-			m.err = msg.Err
-			return m, nil
-		}
-		m.createdRepo = msg.Repo
-		return m.afterRepoCreated(msg.ConfigErr), nil
+		return m.handleRepoCreated(msg.Repo, msg.Err, msg.ConfigErr)
+
+	case committedConfigPreviewMsg:
+		return m.handleCommittedConfigPreview(msg)
+
+	case committedConfigAppliedMsg:
+		return m.handleCommittedConfigApplied(msg)
 
 	case RepoValidatedMsg:
 		m.validating = false
@@ -494,61 +506,21 @@ func (m RepoAddModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.buildDetailsForm()
 		return m, m.form.Init()
 
-	case githubAppInstallURLMsg:
-		if msg.attempt != m.githubAppAttempt || m.phase != repoAddPhaseGitHubApp {
-			return m, nil
-		}
-		if msg.err != nil {
-			m.githubAppInstallErr = msg.err
-			return m, nil
-		}
-		m.githubAppInstallURL = msg.url
-		m.githubAppInstallOpen = true
-		return m, tea.Batch(
-			m.openGitHubAppInstall(msg.url, msg.attempt),
-			m.githubAppPollTick(msg.attempt),
-		)
-
-	case githubAppBrowserOpenedMsg:
-		if msg.attempt != m.githubAppAttempt || m.phase != repoAddPhaseGitHubApp {
-			return m, nil
-		}
-		m.githubAppInstallURL = msg.url
-		m.githubAppInstallErr = msg.err
-		return m, nil
-
-	case githubAppPollTickMsg:
-		if msg.attempt != m.githubAppAttempt || m.phase != repoAddPhaseGitHubApp {
-			return m, nil
-		}
-		return m, m.listGitHubAppRepos(msg.attempt)
-
-	case githubAppReposMsg:
-		if msg.attempt != m.githubAppAttempt || m.phase != repoAddPhaseGitHubApp {
-			return m, nil
-		}
-		if msg.err != nil {
-			m.githubAppInstallErr = msg.err
-			cmd := m.nextGitHubAppPoll(msg.attempt)
-			return m, cmd
-		}
-		if m.githubAppRepoInstalled(msg.repos) {
-			m.githubAppInstallReady = true
-			m.done = true
-			return m, nil
-		}
-		cmd := m.nextGitHubAppPoll(msg.attempt)
-		return m, cmd
+	case githubAppInstallURLMsg, githubAppBrowserOpenedMsg, githubAppPollTickMsg, githubAppReposMsg:
+		return m.updateGitHubAppMsg(msg)
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
-		if m.phase == repoAddPhaseGitHubApp || m.cloning {
+		if m.spinnerActive() {
 			return m, cmd
 		}
 		return m, nil
 
 	case tea.KeyMsg:
+		if m.projectConfigActive() {
+			return m.updateProjectConfigKey(msg)
+		}
 		if m.phase == repoAddPhaseGitHubAppPrompt {
 			switch msg.String() {
 			case "esc":
@@ -627,7 +599,7 @@ func (m RepoAddModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// created but its options failed to save, the config-error notice owns the
 	// screen — keep stray keys away from the now-hidden details form so they
 	// can't re-submit it.
-	if m.form != nil && m.phase != repoAddPhaseDone && m.configErr == nil {
+	if m.form != nil && m.phase != repoAddPhaseDone && m.configErr == nil && !m.projectConfigActive() {
 		// Click-to-focus, ahead of huh: huh v2 has no mouse support, so every
 		// mouse-shaped message is consumed here rather than forwarded (BOS-512).
 		if cmd, handled := m.formFields.HandleMouse(msg, m.form, ui.LinesBefore(m.formPrefix())); handled {
@@ -697,18 +669,17 @@ func (m RepoAddModel) promptGitHubAppInstall() RepoAddModel {
 // afterRepoCreated advances the wizard once the repo exists. A non-nil configErr
 // means the repo was created but persisting its add-time options failed; that is
 // non-fatal, so the wizard shows a notice (esc completes) instead of offering
-// the GitHub App install. Otherwise it offers the install follow-up when
-// applicable, or finishes.
-func (m RepoAddModel) afterRepoCreated(configErr error) RepoAddModel {
+// follow-up steps. Otherwise it checks Linear pipeline labels when applicable,
+// then offers the GitHub App install or finishes.
+func (m RepoAddModel) afterRepoCreated(configErr error) (RepoAddModel, tea.Cmd) {
 	if configErr != nil {
 		m.configErr = configErr
-		return m
+		return m, nil
 	}
-	if m.shouldOfferGitHubAppInstall() {
-		return m.promptGitHubAppInstall()
+	if !m.linearLabels.asked && m.linearLabelClient != nil && m.linearLabelClient.LinearLabelTarget(m.createdRepo) {
+		return m.startLinearLabels()
 	}
-	m.done = true
-	return m
+	return m.finishAfterLinearLabels(), nil
 }
 
 func (m RepoAddModel) startGitHubAppInstall() (RepoAddModel, tea.Cmd) {
@@ -823,8 +794,8 @@ func (m *RepoAddModel) handleFormCompleted() (tea.Model, tea.Cmd) {
 
 	case repoAddPhaseSource:
 		// Source table selection — no form completion to handle.
-	case repoAddPhaseGitHubAppPrompt:
-		// GitHub App prompt is handled by key messages, not form completion.
+	case repoAddPhaseProjectConfig, repoAddPhaseLinearLabels, repoAddPhaseGitHubAppPrompt:
+		// Post-create prompts are handled by key and async messages, not form completion.
 	case repoAddPhaseGitHubApp:
 		// GitHub App installation is driven by cloud poll messages, not form completion.
 	case repoAddPhaseDone:
@@ -884,59 +855,6 @@ func (m *RepoAddModel) submitRepo() tea.Cmd {
 	}
 }
 
-// applyRepoConfig persists the add-form merge-strategy / automation options onto
-// a freshly-created repo via UpdateRepo. It returns the updated repo (or the
-// original when nothing changed) and any error from the settings write. The repo
-// already exists, so callers treat that error as non-fatal.
-func applyRepoConfig(ctx context.Context, c AddClient, repo *pb.Repo, snap repoConfigSnapshot) (*pb.Repo, error) {
-	req, changed := repoConfigUpdate(repo.GetId(), snap)
-	if !changed {
-		return repo, nil
-	}
-	updated, err := c.UpdateRepo(ctx, req)
-	if err != nil {
-		return repo, err
-	}
-	return updated, nil
-}
-
-// changedBool reports whether cur differs from the creation default def. Wrapping
-// the comparison keeps the named default constants readable (a bare `cur != true`
-// literal would be folded away by staticcheck) while documenting the WYSIWYG
-// "persist only what the user changed" intent.
-func changedBool(cur, def bool) bool { return cur != def }
-
-// repoConfigUpdate builds an UpdateRepoRequest for any add-form options that
-// differ from the bossd creation defaults. The bool reports whether anything
-// needs persisting.
-func repoConfigUpdate(repoID string, snap repoConfigSnapshot) (*pb.UpdateRepoRequest, bool) {
-	req := &pb.UpdateRepoRequest{Id: repoID}
-	changed := false
-
-	if ms := snap.mergeStrategy; ms != "" && ms != defaultRepoMergeStrategy {
-		req.MergeStrategy = &ms
-		changed = true
-	}
-
-	autoMerge := slices.Contains(snap.automation, automationAutoMerge)
-	dependabot := slices.Contains(snap.automation, automationDependabot)
-	repair := slices.Contains(snap.automation, automationRepair)
-	if changedBool(autoMerge, defaultCanAutoMerge) {
-		req.CanAutoMerge = &autoMerge
-		changed = true
-	}
-	if changedBool(dependabot, defaultCanAutoMergeDependabot) {
-		req.CanAutoMergeDependabot = &dependabot
-		changed = true
-	}
-	if changedBool(repair, defaultCanAutoRepair) {
-		req.CanAutoRepair = &repair
-		changed = true
-	}
-
-	return req, changed
-}
-
 // Cancelled returns true if the user cancelled.
 func (m RepoAddModel) Cancelled() bool { return m.cancel }
 
@@ -963,16 +881,24 @@ func (m RepoAddModel) Done() bool { return m.done }
 // (which clears the error and returns to the input form), so ctrl+x must reach
 // that branch rather than be blocked by a form nobody can see.
 func (m RepoAddModel) textEntryActive() bool {
-	return m.err == nil && ui.FormOnScreen(m.form)
+	return m.phase != repoAddPhaseLinearLabels && m.err == nil && !m.projectConfigActive() && ui.FormOnScreen(m.form)
 }
 
 func (m RepoAddModel) View() tea.View {
+	if m.phase == repoAddPhaseLinearLabels {
+		return tea.NewView(m.linearLabelsView())
+	}
+
 	if m.phase == repoAddPhaseGitHubAppPrompt {
 		return tea.NewView(m.githubAppInstallPromptView())
 	}
 
 	if m.phase == repoAddPhaseGitHubApp {
 		return tea.NewView(m.githubAppInstallView())
+	}
+
+	if m.projectConfigActive() {
+		return tea.NewView(m.projectConfigView())
 	}
 
 	if m.validating {
@@ -1074,60 +1000,4 @@ func (m RepoAddModel) formPrefix() string {
 		title = "Clone a repository from URL"
 	}
 	return ui.StyleTitle.Render(title) + "\n\n"
-}
-
-func (m RepoAddModel) githubAppInstallPromptView() string {
-	repoLabel := m.githubAppInstallNWO
-	if repoLabel == "" && m.createdRepo != nil {
-		repoLabel = m.createdRepo.DisplayName
-	}
-	if repoLabel == "" {
-		repoLabel = "this repository"
-	}
-
-	return githubAppInstallPromptContent(repoLabel)
-}
-
-func githubAppInstallPromptContent(repoLabel string) string {
-	padding := lipgloss.NewStyle().Padding(0, 2)
-	body := "Install the Bossanova Github App on " + repoLabel + "?\n\n" +
-		"This enables automated realtime response to conflicts, failing tests and code reviews.\n\n" +
-		"You can always set this up later if you don't want to decide yet."
-	return padding.Render(body) + "\n" +
-		ui.StyleActionBar.Render("[enter] install  [esc] skip")
-}
-
-func (m RepoAddModel) githubAppInstallView() string {
-	padding := lipgloss.NewStyle().Padding(0, 2)
-	repoLabel := m.githubAppInstallNWO
-	if repoLabel == "" && m.createdRepo != nil {
-		repoLabel = m.createdRepo.DisplayName
-	}
-	if repoLabel == "" {
-		repoLabel = "this repository"
-	}
-
-	if m.githubAppPollExhausted {
-		body := "Still waiting for the GitHub App installation on " + repoLabel + ".\n" +
-			"Automatic checking has paused."
-		if m.githubAppInstallURL != "" {
-			body += "\nInstall URL: " + m.githubAppInstallURL
-		}
-		return padding.Render(body) + "\n" +
-			ui.StyleActionBar.Render("[enter] keep checking  [esc] skip")
-	}
-
-	body := m.spinner.View() + "Waiting for GitHub App installation on " + repoLabel + "…"
-	if !m.githubAppInstallOpen {
-		body = m.spinner.View() + "Opening GitHub App installation page…"
-	}
-	if m.githubAppInstallErr != nil && m.githubAppInstallURL != "" {
-		body += "\nOpen this GitHub App URL: " + m.githubAppInstallURL
-	}
-	if m.githubAppInstallErr != nil && m.githubAppInstallURL == "" {
-		body = "Could not start GitHub App installation: " + m.githubAppInstallErr.Error()
-	}
-
-	return padding.Render(body) + "\n" +
-		ui.StyleActionBar.Render("[enter] re-open install page  [esc] skip")
 }

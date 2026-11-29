@@ -24,6 +24,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+var _ SetupReviewClient = (*daemonrpc.LocalClient)(nil)
+
 type setupCheckClientFake struct {
 	Client
 	listSetupChecks func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error)
@@ -31,6 +33,15 @@ type setupCheckClientFake struct {
 
 func (f *setupCheckClientFake) ListSetupChecks(ctx context.Context, req *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
 	return f.listSetupChecks(ctx, req)
+}
+
+type setupReviewClientFake struct {
+	setupCheckClientFake
+	markSetupChecksReviewed func(context.Context, *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error)
+}
+
+func (f *setupReviewClientFake) MarkSetupChecksReviewed(ctx context.Context, req *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+	return f.markSetupChecksReviewed(ctx, req)
 }
 
 type setupCheckWireUnavailableError struct{ msg string }
@@ -105,17 +116,23 @@ func sampleSetupCheckReport() *pb.ListSetupChecksResponse {
 
 func runInitSubtree(t *testing.T, g *Group, remote string, args ...string) (string, error) {
 	t.Helper()
+	out, _, err := runInitSubtreeWithErr(t, g, remote, args...)
+	return out, err
+}
+
+func runInitSubtreeWithErr(t *testing.T, g *Group, remote string, args ...string) (string, string, error) {
+	t.Helper()
 	root := &cobra.Command{Use: "boss", SilenceUsage: true, SilenceErrors: true}
 	root.PersistentFlags().String("remote", remote, "")
 	root.PersistentFlags().String("host", "", "")
 	root.AddCommand(g.initCmd())
 
-	var out bytes.Buffer
+	var out, errBuf bytes.Buffer
 	root.SetOut(&out)
-	root.SetErr(&bytes.Buffer{})
+	root.SetErr(&errBuf)
 	root.SetArgs(args)
 	err := root.Execute()
-	return out.String(), err
+	return out.String(), errBuf.String(), err
 }
 
 func TestInitCheckTextAndJSONGolden_BossInit_AC268301(t *testing.T) {
@@ -260,7 +277,7 @@ func TestInitCheckTextAndJSONGolden_BossInit_AC268301(t *testing.T) {
 		if err != nil {
 			t.Fatalf("boss init check: %v", err)
 		}
-		if !strings.Contains(got, "2 of 3 checks need attention\n") ||
+		if !strings.Contains(got, "1 of 3 checks need attention\n") ||
 			!strings.Contains(got, "RECOMMENDED  notifications  Desktop notifications\n") ||
 			!strings.Contains(got, "DECLINED  sentry  Sentry configured\n") {
 			t.Fatalf("unexpected status rendering:\n%s", got)
@@ -650,5 +667,644 @@ func TestInitCheckHostWorkspacePath(t *testing.T) {
 		if _, err := runInitSubtree(t, g, "", "--host", "user@example.test", "init", "check", "--dir", "relative/repo"); err == nil {
 			t.Fatal("expected error for relative --dir under --host")
 		}
+	})
+}
+
+func TestInitCheckDeclinedRenderingAndJSON_BossInit_AC272402(t *testing.T) {
+	dir := t.TempDir()
+	resp := &pb.ListSetupChecksResponse{
+		Checks: []*pb.SetupCheck{
+			{
+				Id:             "daemon-running",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_MACHINE,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_OK,
+				Title:          "Bossanova daemon running",
+				Evidence:       "bossd daemon is running and answering RPCs",
+				AddedInVersion: setupCheckAddedInVersion,
+			},
+			{
+				Id:             "gh-auth",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_MACHINE,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_DECLINED,
+				Title:          "GitHub CLI authenticated in daemon environment",
+				Evidence:       "bossd's gh CLI is not authenticated to GitHub",
+				Recommendation: "Authenticate gh in the daemon environment.",
+				Fix: &pb.SetupCheckFix{
+					Kind:    pb.SetupCheckFixKind_SETUP_CHECK_FIX_KIND_COMMAND,
+					Command: "gh auth login",
+				},
+				Decline: &pb.SetupCheckDecline{
+					Reason: "Air-gapped host",
+					Scope:  pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_MACHINE,
+				},
+				AddedInVersion: setupCheckAddedInVersion,
+			},
+			{
+				Id:             "dependabot",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_REPO,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_DECLINED,
+				Title:          "Dependabot configured",
+				Evidence:       ".github/dependabot.yml not found",
+				Recommendation: "Enable Dependabot updates.",
+				Fix: &pb.SetupCheckFix{
+					Kind:      pb.SetupCheckFixKind_SETUP_CHECK_FIX_KIND_AGENT_TASK,
+					AgentTask: "Add .github/dependabot.yml.",
+				},
+				Decline: &pb.SetupCheckDecline{
+					Reason: "We use Renovate.",
+					Scope:  pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_REPO,
+				},
+				AddedInVersion: setupCheckAddedInVersion,
+			},
+			{
+				Id:             "skills-current",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_MACHINE,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_MISSING,
+				Title:          "Installed skills match daemon version",
+				Evidence:       "skills not installed",
+				Recommendation: "Install skills.",
+				Fix: &pb.SetupCheckFix{
+					Kind:    pb.SetupCheckFixKind_SETUP_CHECK_FIX_KIND_COMMAND,
+					Command: "boss skills sync",
+				},
+				AddedInVersion: setupCheckAddedInVersion,
+			},
+		},
+		CheckedAt: timestamppb.New(time.Date(2026, 11, 27, 1, 0, 0, 0, time.UTC)),
+		RepoId:    "repo-1",
+	}
+
+	g := New(func(*cobra.Command) (Client, error) {
+		return &setupCheckClientFake{
+			listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+				return resp, nil
+			},
+		}, nil
+	}, Config{})
+
+	textOut, err := runInitSubtree(t, g, "", "init", "check", "--dir", dir)
+	if err != nil {
+		t.Fatalf("boss init check: %v", err)
+	}
+	want := strings.Join([]string{
+		"1 of 4 checks need attention",
+		"OK  daemon-running  Bossanova daemon running",
+		"DECLINED  gh-auth  GitHub CLI authenticated in daemon environment",
+		"  evidence: bossd's gh CLI is not authenticated to GitHub",
+		"  recommendation: Authenticate gh in the daemon environment.",
+		"  declined (machine): Air-gapped host",
+		"  fix: gh auth login",
+		"DECLINED  dependabot  Dependabot configured",
+		"  evidence: .github/dependabot.yml not found",
+		"  recommendation: Enable Dependabot updates.",
+		"  declined (repo): We use Renovate.",
+		"  fix: Add .github/dependabot.yml.",
+		"MISSING  skills-current  Installed skills match daemon version",
+		"  evidence: skills not installed",
+		"  recommendation: Install skills.",
+		"  fix: boss skills sync",
+		"",
+	}, "\n")
+	if textOut != want {
+		t.Fatalf("DECLINED text output mismatch:\ngot:\n%s\nwant:\n%s", textOut, want)
+	}
+
+	jsonOut, err := runInitSubtree(t, g, "", "init", "check", "--dir", dir, "--json")
+	if err != nil {
+		t.Fatalf("boss init check --json: %v", err)
+	}
+	wantJSON, err := bossmcp.MarshalSetupChecks(resp)
+	if err != nil {
+		t.Fatalf("MarshalSetupChecks: %v", err)
+	}
+	if !bytes.Equal([]byte(jsonOut), wantJSON) {
+		t.Fatalf("CLI --json differs from MarshalSetupChecks:\ngot:\n%s\nwant:\n%s", jsonOut, wantJSON)
+	}
+	var decoded struct {
+		Checks []struct {
+			ID      string `json:"id"`
+			Status  string `json:"status"`
+			Decline *struct {
+				Reason string `json:"reason"`
+				Scope  string `json:"scope"`
+			} `json:"decline"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &decoded); err != nil {
+		t.Fatalf("unmarshal json: %v", err)
+	}
+	byID := map[string]struct {
+		status  string
+		reason  string
+		scope   string
+		hasDecl bool
+	}{}
+	for _, c := range decoded.Checks {
+		entry := struct {
+			status  string
+			reason  string
+			scope   string
+			hasDecl bool
+		}{status: c.Status}
+		if c.Decline != nil {
+			entry.hasDecl = true
+			entry.reason = c.Decline.Reason
+			entry.scope = c.Decline.Scope
+		}
+		byID[c.ID] = entry
+	}
+	if got := byID["dependabot"]; !got.hasDecl || got.status != "SETUP_CHECK_STATUS_DECLINED" || got.reason != "We use Renovate." || got.scope != "SETUP_CHECK_DECISION_SCOPE_REPO" {
+		t.Fatalf("dependabot JSON decline = %+v", got)
+	}
+	if got := byID["gh-auth"]; !got.hasDecl || got.status != "SETUP_CHECK_STATUS_DECLINED" || got.reason != "Air-gapped host" || got.scope != "SETUP_CHECK_DECISION_SCOPE_MACHINE" {
+		t.Fatalf("gh-auth JSON decline = %+v", got)
+	}
+	if got := byID["daemon-running"]; got.hasDecl {
+		t.Fatalf("OK check should have no decline in JSON, got %+v", got)
+	}
+}
+
+func TestInitCheckDeclinedReadOnly_BossInit_AC272405(t *testing.T) {
+	dir := t.TempDir()
+	writeFixture(t, dir, map[string]string{
+		".boss-project.json": "{\n  \"version\": 1,\n  \"project\": \"demo\",\n  \"repo\": {\"originUrl\": \"https://github.com/acme/demo\"},\n  \"setup\": {\"declined\": [{\"id\": \"dependabot\", \"reason\": \"We use Renovate.\"}]}\n}\n",
+	})
+	beforeHash := hashDirectoryTree(t, dir)
+
+	g := New(func(*cobra.Command) (Client, error) {
+		return &setupDecisionClientFake{
+			setupCheckClientFake: setupCheckClientFake{
+				listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+					return &pb.ListSetupChecksResponse{
+						Checks: []*pb.SetupCheck{
+							{
+								Id:     "dependabot",
+								Area:   pb.SetupCheckArea_SETUP_CHECK_AREA_REPO,
+								Status: pb.SetupCheckStatus_SETUP_CHECK_STATUS_DECLINED,
+								Title:  "Dependabot configured",
+								Decline: &pb.SetupCheckDecline{
+									Reason: "We use Renovate.",
+									Scope:  pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_REPO,
+								},
+								AddedInVersion: setupCheckAddedInVersion,
+							},
+						},
+						CheckedAt: timestamppb.Now(),
+					}, nil
+				},
+			},
+			setSetupCheckDecision: func(context.Context, *pb.SetSetupCheckDecisionRequest) (*pb.SetSetupCheckDecisionResponse, error) {
+				t.Fatal("boss init check must never call SetSetupCheckDecision")
+				return nil, nil
+			},
+		}, nil
+	}, Config{})
+
+	if _, err := runInitSubtree(t, g, "", "init", "check", "--dir", dir); err != nil {
+		t.Fatalf("text check: %v", err)
+	}
+	if _, err := runInitSubtree(t, g, "", "init", "check", "--dir", dir, "--json"); err != nil {
+		t.Fatalf("json check: %v", err)
+	}
+	if afterHash := hashDirectoryTree(t, dir); beforeHash != afterHash {
+		t.Fatalf("directory tree hash changed after boss init check: before=%s after=%s", beforeHash, afterHash)
+	}
+}
+
+func sampleNewSinceSetupCheckReport() *pb.ListSetupChecksResponse {
+	return &pb.ListSetupChecksResponse{
+		Checks: []*pb.SetupCheck{
+			{
+				Id:             "daemon-running",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_MACHINE,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_OK,
+				Title:          "Bossanova daemon running",
+				Evidence:       "bossd daemon is running and answering RPCs",
+				AddedInVersion: setupCheckAddedInVersion,
+				IsNew:          true,
+			},
+			{
+				Id:             "gh-auth",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_MACHINE,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_MISSING,
+				Title:          "GitHub CLI authenticated in daemon environment",
+				Evidence:       "bossd's gh CLI is not authenticated to GitHub",
+				Recommendation: "Authenticate gh.",
+				Fix:            &pb.SetupCheckFix{Kind: pb.SetupCheckFixKind_SETUP_CHECK_FIX_KIND_COMMAND, Command: "gh auth login"},
+				AddedInVersion: setupCheckAddedInVersion,
+				IsNew:          true,
+			},
+			{
+				Id:             "dependabot",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_REPO,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_RECOMMENDED,
+				Title:          "Dependabot configured",
+				Evidence:       ".github/dependabot.yml not found",
+				Recommendation: "Enable Dependabot updates.",
+				Fix:            &pb.SetupCheckFix{Kind: pb.SetupCheckFixKind_SETUP_CHECK_FIX_KIND_AGENT_TASK, AgentTask: "Add .github/dependabot.yml."},
+				AddedInVersion: setupCheckAddedInVersion,
+				IsNew:          true,
+			},
+			{
+				Id:             "skills-current",
+				Area:           pb.SetupCheckArea_SETUP_CHECK_AREA_MACHINE,
+				Status:         pb.SetupCheckStatus_SETUP_CHECK_STATUS_OUTDATED,
+				Title:          "Installed skills match daemon version",
+				Evidence:       "skills outdated",
+				Recommendation: "Sync installed skills.",
+				Fix:            &pb.SetupCheckFix{Kind: pb.SetupCheckFixKind_SETUP_CHECK_FIX_KIND_COMMAND, Command: "boss skills sync"},
+				AddedInVersion: setupCheckAddedInVersion,
+				IsNew:          false,
+			},
+		},
+		CheckedAt:         timestamppb.New(time.Date(2026, 11, 28, 3, 0, 0, 0, time.UTC)),
+		RepoId:            "repo-1",
+		MachineReviewedAt: timestamppb.New(time.Date(2026, 11, 25, 14, 0, 0, 0, time.UTC)),
+		RepoReviewedAt:    timestamppb.New(time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)),
+	}
+}
+
+func TestInitCheckNewSince_BossInit_AC275303(t *testing.T) {
+	baseDir := t.TempDir()
+	repoDir := filepath.Join(baseDir, "demo-repo")
+	if err := os.MkdirAll(repoDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	absRepoDir, err := filepath.Abs(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("dated heading uses earlier reviewed_at across scopes and skips daemon-running", func(t *testing.T) {
+		resp := sampleNewSinceSetupCheckReport()
+		g := New(func(*cobra.Command) (Client, error) {
+			return &setupReviewClientFake{
+				setupCheckClientFake: setupCheckClientFake{
+					listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+						return resp, nil
+					},
+				},
+				markSetupChecksReviewed: func(context.Context, *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+					t.Fatal("boss init check without --mark-reviewed must never call MarkSetupChecksReviewed")
+					return nil, nil
+				},
+			}, nil
+		}, Config{})
+
+		got, stderr, err := runInitSubtreeWithErr(t, g, "", "init", "check", "--dir", repoDir)
+		if err != nil {
+			t.Fatalf("boss init check: %v", err)
+		}
+		if stderr != "" {
+			t.Fatalf("unexpected stderr: %q", stderr)
+		}
+		want := strings.Join([]string{
+			"New since you last reviewed (2026-11-20):",
+			"  MISSING  gh-auth  GitHub CLI authenticated in daemon environment",
+			"  RECOMMENDED  dependabot  Dependabot configured",
+			"Run boss init check --mark-reviewed once you have read them.",
+			"",
+			"3 of 4 checks need attention",
+			"OK  daemon-running  Bossanova daemon running",
+			"MISSING  gh-auth  GitHub CLI authenticated in daemon environment",
+			"  evidence: bossd's gh CLI is not authenticated to GitHub",
+			"  recommendation: Authenticate gh.",
+			"  fix: gh auth login",
+			"RECOMMENDED  dependabot  Dependabot configured",
+			"  evidence: .github/dependabot.yml not found",
+			"  recommendation: Enable Dependabot updates.",
+			"  fix: Add .github/dependabot.yml.",
+			"OUTDATED  skills-current  Installed skills match daemon version",
+			"  evidence: skills outdated",
+			"  recommendation: Sync installed skills.",
+			"  fix: boss skills sync",
+			"",
+		}, "\n")
+		if got != want {
+			t.Fatalf("text output mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("not reviewed yet heading when any represented scope has unset reviewed_at", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			machineTime *timestamppb.Timestamp
+			repoTime    *timestamppb.Timestamp
+		}{
+			{
+				name:        "neither scope reviewed",
+				machineTime: nil,
+				repoTime:    nil,
+			},
+			{
+				name:        "machine reviewed but repo unreviewed with new repo check",
+				machineTime: timestamppb.New(time.Date(2026, 11, 25, 14, 0, 0, 0, time.UTC)),
+				repoTime:    nil,
+			},
+			{
+				name:        "repo reviewed but machine unreviewed with new machine check",
+				machineTime: nil,
+				repoTime:    timestamppb.New(time.Date(2026, 11, 25, 14, 0, 0, 0, time.UTC)),
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				resp := sampleNewSinceSetupCheckReport()
+				resp.MachineReviewedAt = tc.machineTime
+				resp.RepoReviewedAt = tc.repoTime
+				g := New(func(*cobra.Command) (Client, error) {
+					return &setupCheckClientFake{
+						listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+							return resp, nil
+						},
+					}, nil
+				}, Config{})
+
+				got, err := runInitSubtree(t, g, "", "init", "check", "--dir", repoDir)
+				if err != nil {
+					t.Fatalf("boss init check: %v", err)
+				}
+				wantPrefix := strings.Join([]string{
+					"Not reviewed yet:",
+					"  MISSING  gh-auth  GitHub CLI authenticated in daemon environment",
+					"  RECOMMENDED  dependabot  Dependabot configured",
+					"Run boss init check --mark-reviewed once you have read them.",
+					"",
+					"3 of 4 checks need attention",
+					"",
+				}, "\n")
+				if !strings.HasPrefix(got, wantPrefix) {
+					t.Fatalf("output did not start with expected prefix:\ngot:\n%s\nwant prefix:\n%s", got, wantPrefix)
+				}
+			})
+		}
+	})
+
+	t.Run("no new-since section when nothing is new or only daemon-running has is_new", func(t *testing.T) {
+		resp := sampleSetupCheckReport()
+		resp.Checks[0].IsNew = true
+		g := New(func(*cobra.Command) (Client, error) {
+			return &setupCheckClientFake{
+				listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+					return resp, nil
+				},
+			}, nil
+		}, Config{})
+
+		got, err := runInitSubtree(t, g, "", "init", "check", "--dir", repoDir)
+		if err != nil {
+			t.Fatalf("boss init check: %v", err)
+		}
+		if strings.Contains(got, "Not reviewed yet:") || strings.Contains(got, "New since you last reviewed") {
+			t.Fatalf("expected no new-since section, got:\n%s", got)
+		}
+		if !strings.HasPrefix(got, "3 of 5 checks need attention\n") {
+			t.Fatalf("expected report to open with attention line, got:\n%s", got)
+		}
+	})
+
+	t.Run("json carries is_new true and false", func(t *testing.T) {
+		resp := sampleNewSinceSetupCheckReport()
+		g := New(func(*cobra.Command) (Client, error) {
+			return &setupReviewClientFake{
+				setupCheckClientFake: setupCheckClientFake{
+					listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+						return resp, nil
+					},
+				},
+				markSetupChecksReviewed: func(context.Context, *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+					t.Fatal("boss init check --json without --mark-reviewed must never call MarkSetupChecksReviewed")
+					return nil, nil
+				},
+			}, nil
+		}, Config{})
+
+		got, err := runInitSubtree(t, g, "", "init", "check", "--dir", repoDir, "--json")
+		if err != nil {
+			t.Fatalf("boss init check --json: %v", err)
+		}
+		var doc struct {
+			Checks []map[string]any `json:"checks"`
+		}
+		if err := json.Unmarshal([]byte(got), &doc); err != nil {
+			t.Fatalf("unmarshal json: %v\n%s", err, got)
+		}
+		byID := map[string]map[string]any{}
+		for _, c := range doc.Checks {
+			id, _ := c["id"].(string)
+			byID[id] = c
+		}
+		if v, ok := byID["gh-auth"]["is_new"].(bool); !ok || !v {
+			t.Fatalf("gh-auth is_new = %#v, want true", byID["gh-auth"]["is_new"])
+		}
+		if v, ok := byID["skills-current"]["is_new"].(bool); !ok || v {
+			t.Fatalf("skills-current is_new = %#v, want false (present)", byID["skills-current"]["is_new"])
+		}
+	})
+
+	t.Run("mark-reviewed prints report first then records and prints confirmation", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			args     []string
+			wantPath string
+			markResp *pb.MarkSetupChecksReviewedResponse
+			wantLine string
+		}{
+			{
+				name:     "machine only",
+				args:     []string{"init", "check", "--dir", repoDir, "--mark-reviewed"},
+				wantPath: absRepoDir,
+				markResp: &pb.MarkSetupChecksReviewedResponse{
+					ReviewedAt:         timestamppb.New(time.Date(2026, 11, 28, 3, 5, 0, 0, time.UTC)),
+					RepoId:             "",
+					ReviewedCheckCount: 5,
+					WrittenPath:        "/home/user/.bossanova/settings.json",
+				},
+				wantLine: "Marked 5 checks reviewed (machine).\n",
+			},
+			{
+				name:     "machine and repo uses workspace basename",
+				args:     []string{"init", "check", "--dir", repoDir, "--mark-reviewed"},
+				wantPath: absRepoDir,
+				markResp: &pb.MarkSetupChecksReviewedResponse{
+					ReviewedAt:         timestamppb.New(time.Date(2026, 11, 28, 3, 5, 0, 0, time.UTC)),
+					RepoId:             "repo-1",
+					ReviewedCheckCount: 8,
+					WrittenPath:        "/home/user/.bossanova/settings.json",
+				},
+				wantLine: "Marked 8 checks reviewed (machine, repo demo-repo).\n",
+			},
+			{
+				name:     "machine and repo falls back to repo id when workspace path empty",
+				args:     []string{"--host", "user@example.test", "init", "check", "--mark-reviewed"},
+				wantPath: "",
+				markResp: &pb.MarkSetupChecksReviewedResponse{
+					ReviewedAt:         timestamppb.New(time.Date(2026, 11, 28, 3, 5, 0, 0, time.UTC)),
+					RepoId:             "repo-42",
+					ReviewedCheckCount: 1,
+					WrittenPath:        "/home/user/.bossanova/settings.json",
+				},
+				wantLine: "Marked 1 check reviewed (machine, repo repo-42).\n",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				resp := sampleNewSinceSetupCheckReport()
+				var order []string
+				var gotReq *pb.MarkSetupChecksReviewedRequest
+				g := New(func(*cobra.Command) (Client, error) {
+					return &setupReviewClientFake{
+						setupCheckClientFake: setupCheckClientFake{
+							listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+								order = append(order, "list")
+								return resp, nil
+							},
+						},
+						markSetupChecksReviewed: func(_ context.Context, req *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+							order = append(order, "mark")
+							gotReq = req
+							return tc.markResp, nil
+						},
+					}, nil
+				}, Config{})
+
+				stdout, stderr, err := runInitSubtreeWithErr(t, g, "", tc.args...)
+				if err != nil {
+					t.Fatalf("boss init check --mark-reviewed: %v", err)
+				}
+				if stderr != "" {
+					t.Fatalf("unexpected stderr: %q", stderr)
+				}
+				if len(order) != 2 || order[0] != "list" || order[1] != "mark" {
+					t.Fatalf("call order = %v, want [list mark]", order)
+				}
+				if gotReq.GetWorkspacePath() != tc.wantPath {
+					t.Fatalf("MarkSetupChecksReviewed WorkspacePath = %q, want %q", gotReq.GetWorkspacePath(), tc.wantPath)
+				}
+				if !strings.HasPrefix(stdout, "New since you last reviewed (2026-11-20):\n") {
+					t.Fatalf("report did not preserve pre-mark is_new section:\n%s", stdout)
+				}
+				if !strings.HasSuffix(stdout, tc.wantLine) {
+					t.Fatalf("stdout did not end with %q:\n%s", tc.wantLine, stdout)
+				}
+			})
+		}
+	})
+
+	t.Run("json with mark-reviewed keeps stdout byte-identical and writes confirmation to stderr", func(t *testing.T) {
+		resp := sampleNewSinceSetupCheckReport()
+		g := New(func(*cobra.Command) (Client, error) {
+			return &setupReviewClientFake{
+				setupCheckClientFake: setupCheckClientFake{
+					listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+						return resp, nil
+					},
+				},
+				markSetupChecksReviewed: func(context.Context, *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+					return &pb.MarkSetupChecksReviewedResponse{
+						ReviewedAt:         timestamppb.New(time.Date(2026, 11, 28, 3, 5, 0, 0, time.UTC)),
+						RepoId:             "repo-1",
+						ReviewedCheckCount: 8,
+						WrittenPath:        "/home/user/.bossanova/settings.json",
+					}, nil
+				},
+			}, nil
+		}, Config{})
+
+		stdout, stderr, err := runInitSubtreeWithErr(t, g, "", "init", "check", "--dir", repoDir, "--json", "--mark-reviewed")
+		if err != nil {
+			t.Fatalf("boss init check --json --mark-reviewed: %v", err)
+		}
+		wantJSON, err := bossmcp.MarshalSetupChecks(resp)
+		if err != nil {
+			t.Fatalf("MarshalSetupChecks: %v", err)
+		}
+		if !bytes.Equal([]byte(stdout), wantJSON) {
+			t.Fatalf("stdout differed from bossmcp.MarshalSetupChecks:\ngot:\n%s\nwant:\n%s", stdout, wantJSON)
+		}
+		const wantStderr = "Marked 8 checks reviewed (machine, repo demo-repo).\n"
+		if stderr != wantStderr {
+			t.Fatalf("stderr = %q, want %q", stderr, wantStderr)
+		}
+	})
+
+	t.Run("mark-reviewed exits non-zero after printing report when review cannot be recorded", func(t *testing.T) {
+		t.Run("daemon unreachable", func(t *testing.T) {
+			socketPath := filepath.Join(t.TempDir(), "missing-bossd.sock")
+			g := New(func(*cobra.Command) (Client, error) {
+				return &setupReviewClientFake{
+					setupCheckClientFake: setupCheckClientFake{
+						listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+							return nil, rpcerr.New(rpcerr.Unavailable, errors.New("dial unix: connect: no such file or directory"))
+						},
+					},
+					markSetupChecksReviewed: func(context.Context, *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+						t.Fatal("MarkSetupChecksReviewed should not be called when daemon was already unreachable")
+						return nil, nil
+					},
+				}, nil
+			}, Config{
+				SetupCheckSocketPath:       func() (string, error) { return socketPath, nil },
+				SetupCheckServiceInstalled: func() bool { return true },
+			})
+
+			stdout, _, err := runInitSubtreeWithErr(t, g, "", "init", "check", "--dir", repoDir, "--mark-reviewed")
+			if err == nil {
+				t.Fatal("expected non-zero error when daemon is unreachable with --mark-reviewed")
+			}
+			if !strings.Contains(err.Error(), "cannot record the review:") {
+				t.Fatalf("error = %q, want prefix %q", err.Error(), "cannot record the review:")
+			}
+			if !strings.Contains(stdout, "MISSING  daemon-running  Bossanova daemon running") {
+				t.Fatalf("expected unreachable report to be printed before failing, got:\n%s", stdout)
+			}
+		})
+
+		t.Run("remote client returns Unimplemented", func(t *testing.T) {
+			resp := sampleNewSinceSetupCheckReport()
+			g := New(func(*cobra.Command) (Client, error) {
+				return &setupReviewClientFake{
+					setupCheckClientFake: setupCheckClientFake{
+						listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+							return resp, nil
+						},
+					},
+					markSetupChecksReviewed: func(context.Context, *pb.MarkSetupChecksReviewedRequest) (*pb.MarkSetupChecksReviewedResponse, error) {
+						return nil, rpcerr.New(rpcerr.Unimplemented, errors.New("setup reviews are host-local; run boss init check --mark-reviewed on the host"))
+					},
+				}, nil
+			}, Config{})
+
+			stdout, _, err := runInitSubtreeWithErr(t, g, "", "init", "check", "--dir", repoDir, "--mark-reviewed")
+			if err == nil {
+				t.Fatal("expected non-zero error when MarkSetupChecksReviewed returns Unimplemented")
+			}
+			if !strings.Contains(err.Error(), "cannot record the review:") || !strings.Contains(err.Error(), "setup reviews are host-local") {
+				t.Fatalf("error = %q, want cannot record the review + host-local message", err.Error())
+			}
+			if !strings.Contains(stdout, "3 of 4 checks need attention\n") {
+				t.Fatalf("expected report to be printed before failing, got:\n%s", stdout)
+			}
+		})
+
+		t.Run("client lacks SetupReviewClient", func(t *testing.T) {
+			resp := sampleNewSinceSetupCheckReport()
+			g := New(func(*cobra.Command) (Client, error) {
+				return &setupCheckClientFake{
+					listSetupChecks: func(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
+						return resp, nil
+					},
+				}, nil
+			}, Config{})
+
+			stdout, _, err := runInitSubtreeWithErr(t, g, "", "init", "check", "--dir", repoDir, "--mark-reviewed")
+			if err == nil {
+				t.Fatal("expected non-zero error when client does not implement SetupReviewClient")
+			}
+			if !strings.Contains(err.Error(), "cannot record the review:") {
+				t.Fatalf("error = %q, want prefix %q", err.Error(), "cannot record the review:")
+			}
+			if !strings.Contains(stdout, "3 of 4 checks need attention\n") {
+				t.Fatalf("expected report to be printed before failing, got:\n%s", stdout)
+			}
+		})
 	})
 }

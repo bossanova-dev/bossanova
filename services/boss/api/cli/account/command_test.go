@@ -58,3 +58,53 @@ func TestNewKeepsClientFactoriesIndependent(t *testing.T) {
 		t.Fatalf("second group output: %s", &secondOutput)
 	}
 }
+
+func TestAccountLSProviderHelpMatchesAdd_Accounts_AC262201(t *testing.T) {
+	runHelp := func(subcommand string) string {
+		t.Helper()
+		var out bytes.Buffer
+		cmd := New(nil, nil, nil, nil, nil)
+		cmd.SetOut(&out)
+		cmd.SetErr(&out)
+		cmd.SetArgs([]string{subcommand, "--help"})
+		if err := cmd.Execute(); err != nil {
+			t.Fatalf("%s --help failed: %v", subcommand, err)
+		}
+		return out.String()
+	}
+
+	lsHelp := runHelp("ls")
+	addHelp := runHelp("add")
+
+	const wantLSUsage = "Filter by provider (antigravity|claude|codex)"
+	if !strings.Contains(lsHelp, wantLSUsage) {
+		t.Fatalf("ls --help missing %q:\n%s", wantLSUsage, lsHelp)
+	}
+
+	lsProviders := providerFlagChoices(t, "ls", lsHelp)
+	addProviders := providerFlagChoices(t, "add", addHelp)
+	if lsProviders != addProviders {
+		t.Fatalf("ls --provider choices %q != add --provider choices %q", lsProviders, addProviders)
+	}
+}
+
+func providerFlagChoices(t *testing.T, subcommand, help string) string {
+	t.Helper()
+	for _, line := range strings.Split(help, "\n") {
+		if !strings.Contains(line, "--provider") {
+			continue
+		}
+		start := strings.IndexByte(line, '(')
+		if start == -1 {
+			continue
+		}
+		rest := line[start+1:]
+		end := strings.IndexByte(rest, ')')
+		if end == -1 {
+			continue
+		}
+		return rest[:end]
+	}
+	t.Fatalf("could not find parenthesized provider list in %s --help:\n%s", subcommand, help)
+	return ""
+}

@@ -69,6 +69,8 @@ func (a App) delegateToActiveView(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, cmd
 	case ui.ViewTrash:
 		return a.updateTrash(msg)
+	case ui.ViewChatTrash:
+		return a.updateChatTrash(msg)
 	case ui.ViewSettings:
 		return a.updateSettings(msg)
 	case ui.ViewGeneralSettings:
@@ -246,6 +248,18 @@ func (a App) updateTrash(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if a.trash.Cancelled() {
 		return a, a.switchToReturn(a.trash.ReturnView())
+	}
+	return a, cmd
+}
+
+// updateChatTrash returns to the session's chat picker once a chat is restored,
+// highlighting it, or when the user leaves the trash.
+func (a App) updateChatTrash(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := updateSub(&a.chatTrash, msg)
+	if chatID := a.chatTrash.RestoredChatID(); chatID != "" || a.chatTrash.Cancelled() {
+		a.chatPicker = a.newChatPickerModel(a.chatTrash.SessionID(), chatID)
+		a.activeView = ui.ViewChatPicker
+		return a, a.chatPicker.Init()
 	}
 	return a, cmd
 }

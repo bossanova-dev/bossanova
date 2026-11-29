@@ -154,16 +154,16 @@ func TestAttentionStuckWaitGreenDraftTransition(t *testing.T) {
 	yes := true
 	for _, fresh := range []bool{true, false} {
 		t.Run(fmt.Sprintf("fresh=%t", fresh), func(t *testing.T) {
-			s := stuckWaitServer(t, vcs.DisplayInfo{Status: vcs.DisplayStatusDraft, Mergeable: &yes, HeadSHA: "head"}, "none", "checks_passed")
+			s := stuckWaitServer(t, vcs.DisplayInfo{Status: vcs.DisplayStatusDraft, Mergeable: &yes, HeadSHA: "deadbeef"}, "none", "checks_passed")
 			row := s.sessions.(*listSessionsSessionStoreFake).sessions[0]
 			row.LastCheckState = machine.CheckStatePassed
-			head := "previous-head"
+			head := "cafebabe"
 			if fresh {
-				head = "head"
+				head = "deadbeef"
 			}
 			row.LastCheckStateHeadSHA = &head
 			got := listStuckAttention(t, s)
-			stuck := got.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX && got.GetAlertKey() == "stuck-wait:draft:head"
+			stuck := got.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX && got.GetAlertKey() == "stuck-wait:draft:deadbeef"
 			if stuck != fresh {
 				t.Fatalf("attention = %v; want stuck=%t", got, fresh)
 			}

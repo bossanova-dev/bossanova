@@ -15,6 +15,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 	"github.com/recurser/bossd/internal/sessionattention"
@@ -455,7 +456,7 @@ func (w WedgeActivity) persistedOutputAfter(ctx context.Context, sessionID, work
 func (w WedgeActivity) transcriptOutputAfter(ctx context.Context, worktreePath string, chat *domain.AgentChat, since, until time.Time) (time.Time, error) {
 	tally := w.Tally
 	if tally == nil {
-		tally = tallyInteractiveAgentRunForServer
+		tally = TranscriptTallyForWedge(nil)
 	}
 	version, modified, versionErr := transcriptVersion(worktreePath, chat)
 	if versionErr == nil {
@@ -549,7 +550,11 @@ func productiveRun(r domain.AgentRun) bool {
 // wedgeActivity is the server's WedgeActivity: its agent-run store, its
 // transcript tally, and its cache.
 func (s *Server) wedgeActivity() WedgeActivity {
-	w := WedgeActivity{Tally: s.transcriptTally, Cache: s.wedgeCache, Logger: s.logger}
+	tally := s.transcriptTally
+	if tally == nil {
+		tally = s.tallyInteractiveAgentRun
+	}
+	w := WedgeActivity{Tally: tally, Cache: s.wedgeCache, Logger: s.logger}
 	if s.agentRuns != nil {
 		w.Runs = AgentRunsForWedge(s.agentRuns)
 	}
@@ -564,6 +569,19 @@ func AgentRunsForWedge(store agentRunReader) func(ctx context.Context, sessionID
 	}
 	return func(ctx context.Context, sessionID string) ([]domain.AgentRun, error) {
 		return store.List(ctx, wedgeRunFilter(sessionID))
+	}
+}
+
+// TranscriptTallyForWedge returns a TranscriptTallier that reads Claude and
+// Codex transcripts directly and asks clients[chat.AgentName] for other
+// agents, matching Server.wedgeActivity.
+func TranscriptTallyForWedge(clients map[string]agent.RunnerClient) TranscriptTallier {
+	return func(ctx context.Context, worktreePath string, chat *domain.AgentChat, since, until time.Time) (agenttelemetry.Counts, error) {
+		var client agent.RunnerClient
+		if chat != nil {
+			client = clients[chat.AgentName]
+		}
+		return tallyInteractiveAgentRunForServer(ctx, client, worktreePath, chat, since, until)
 	}
 }
 

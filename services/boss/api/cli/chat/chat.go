@@ -30,6 +30,8 @@ type Client interface {
 	GetChatTranscript(context.Context, *pb.GetChatTranscriptRequest) (*pb.GetChatTranscriptResponse, error)
 	GetChatStatuses(context.Context, string) ([]*pb.ChatStatusEntry, error)
 	DeleteChat(context.Context, string, pb.DeleteChatRequest_DeletionReason) error
+	ListTrashedChats(context.Context, string) ([]*pb.AgentChat, error)
+	RestoreChat(context.Context, string, string) (*pb.AgentChat, error)
 }
 
 type group struct{ newClient cliutil.ClientFactory[Client] }
@@ -125,7 +127,7 @@ func (g *group) chatCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(newChat, send, show, wait, rename, g.chatDeleteCmd())
+	cmd.AddCommand(newChat, send, show, wait, rename, g.chatDeleteCmd(), g.chatTrashCmd())
 	return cmd
 }
 

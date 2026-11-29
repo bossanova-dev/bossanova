@@ -20,9 +20,10 @@ import (
 
 // ViewerDeviceRequest is untrusted public registry material. Its fingerprint is computed locally.
 type ViewerDeviceRequest struct {
-	ViewerDeviceID string
-	PublicKey      []byte
-	Label          string
+	ViewerDeviceID   string
+	PublicKey        []byte
+	SigningPublicKey []byte
+	Label            string
 }
 type viewerApprovalStore interface {
 	Get(context.Context, string) (*domain.ViewerDeviceApproval, error)
@@ -105,13 +106,15 @@ func (s *Server) ListViewerDevices(ctx context.Context, _ *connect.Request[pb.Li
 			requests = nil
 		}
 		for _, r := range requests {
-			if r.ViewerDeviceID != "" && len(r.PublicKey) == 32 {
-				rows[r.ViewerDeviceID] = &pb.LocalViewerDevice{ViewerDeviceId: r.ViewerDeviceID, Label: r.Label, Fingerprint: streamseal.ViewerFingerprint(r.ViewerDeviceID, r.PublicKey)}
+			if r.ViewerDeviceID != "" && len(r.PublicKey) == 32 && validViewerSigningKey(r.SigningPublicKey) {
+				fp, hasSigning := viewerDeviceFingerprint(r.ViewerDeviceID, r.PublicKey, r.SigningPublicKey)
+				rows[r.ViewerDeviceID] = &pb.LocalViewerDevice{ViewerDeviceId: r.ViewerDeviceID, Label: r.Label, Fingerprint: fp, HasSigningKey: hasSigning}
 			}
 		}
 	}
 	for _, a := range approvals {
-		rows[a.ViewerDeviceID] = &pb.LocalViewerDevice{ViewerDeviceId: a.ViewerDeviceID, Label: a.Label, Fingerprint: streamseal.ViewerFingerprint(a.ViewerDeviceID, a.PublicKey), IsApproved: true, ApprovedAt: timestamppb.New(a.ApprovedAt)}
+		fp, hasSigning := viewerDeviceFingerprint(a.ViewerDeviceID, a.PublicKey, a.SigningPublicKey)
+		rows[a.ViewerDeviceID] = &pb.LocalViewerDevice{ViewerDeviceId: a.ViewerDeviceID, Label: a.Label, Fingerprint: fp, IsApproved: true, ApprovedAt: timestamppb.New(a.ApprovedAt), HasSigningKey: hasSigning}
 	}
 	out := &pb.ListLocalViewerDevicesResponse{Devices: make([]*pb.LocalViewerDevice, 0, len(rows))}
 	for _, r := range rows {
@@ -132,10 +135,11 @@ func (s *Server) ApproveViewerDevice(ctx context.Context, req *connect.Request[p
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	for _, r := range requests {
-		if r.ViewerDeviceID != req.Msg.ViewerDeviceId || len(r.PublicKey) != 32 {
+		if r.ViewerDeviceID != req.Msg.ViewerDeviceId || len(r.PublicKey) != 32 || !validViewerSigningKey(r.SigningPublicKey) {
 			continue
 		}
-		actual := normalizeViewerFingerprint(streamseal.ViewerFingerprint(r.ViewerDeviceID, r.PublicKey))
+		fp, _ := viewerDeviceFingerprint(r.ViewerDeviceID, r.PublicKey, r.SigningPublicKey)
+		actual := normalizeViewerFingerprint(fp)
 		typed := normalizeViewerFingerprint(req.Msg.Fingerprint)
 		if typed == "" || subtle.ConstantTimeCompare([]byte(actual), []byte(typed)) != 1 {
 			return nil, viewerMismatch()
@@ -149,10 +153,29 @@ func (s *Server) ApproveViewerDevice(ctx context.Context, req *connect.Request[p
 			if subtle.ConstantTimeCompare(existing.PublicKey, r.PublicKey) != 1 {
 				return nil, viewerMismatch()
 			}
-			return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
+			switch {
+			case len(existing.SigningPublicKey) == 0 && len(r.SigningPublicKey) == 0:
+				return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
+			case len(existing.SigningPublicKey) == 32 && len(r.SigningPublicKey) == 32 && subtle.ConstantTimeCompare(existing.SigningPublicKey, r.SigningPublicKey) == 1:
+				return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
+			case len(existing.SigningPublicKey) == 0 && len(r.SigningPublicKey) == 32:
+				if err := v.store.Delete(ctx, r.ViewerDeviceID); err != nil {
+					return nil, connect.NewError(connect.CodeInternal, err)
+				}
+				v.closeSubscribersLocked(r.ViewerDeviceID)
+			default:
+				return nil, viewerMismatch()
+			}
 		}
 		now := time.Now().UTC()
-		if err := v.store.Create(ctx, &domain.ViewerDeviceApproval{ViewerDeviceID: r.ViewerDeviceID, PublicKey: append([]byte(nil), r.PublicKey...), Label: r.Label, ApprovedAt: now, CreatedAt: now}); err != nil {
+		if err := v.store.Create(ctx, &domain.ViewerDeviceApproval{
+			ViewerDeviceID:   r.ViewerDeviceID,
+			PublicKey:        append([]byte(nil), r.PublicKey...),
+			SigningPublicKey: cloneOptionalKey(r.SigningPublicKey),
+			Label:            r.Label,
+			ApprovedAt:       now,
+			CreatedAt:        now,
+		}); err != nil {
 			return nil, connect.NewError(connect.CodeInternal, err)
 		}
 		return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
@@ -170,11 +193,29 @@ func (s *Server) RevokeViewerDevice(ctx context.Context, req *connect.Request[pb
 	if err := v.store.Delete(ctx, req.Msg.ViewerDeviceId); err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	for ch := range v.subscribers[req.Msg.ViewerDeviceId] {
+	v.closeSubscribersLocked(req.Msg.ViewerDeviceId)
+	return connect.NewResponse(&pb.RevokeViewerDeviceResponse{}), nil
+}
+func (v *ViewerApprovals) closeSubscribersLocked(id string) {
+	for ch := range v.subscribers[id] {
 		close(ch)
 	}
-	delete(v.subscribers, req.Msg.ViewerDeviceId)
-	return connect.NewResponse(&pb.RevokeViewerDeviceResponse{}), nil
+	delete(v.subscribers, id)
+}
+func validViewerSigningKey(signingPub []byte) bool {
+	return len(signingPub) == 0 || len(signingPub) == 32
+}
+func viewerDeviceFingerprint(id string, pub, signingPub []byte) (string, bool) {
+	if len(signingPub) == 32 {
+		return streamseal.ViewerFingerprintV2(id, pub, signingPub), true
+	}
+	return streamseal.ViewerFingerprint(id, pub), false
+}
+func cloneOptionalKey(key []byte) []byte {
+	if len(key) == 0 {
+		return nil
+	}
+	return append([]byte(nil), key...)
 }
 func normalizeViewerFingerprint(s string) string {
 	return strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "-", ""))

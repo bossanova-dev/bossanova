@@ -1,0 +1,24 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "trackerlabels",
+    srcs = ["seeder.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/trackerlabels",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/ghlabel",
+        "//services/bossd/internal/adapter/verifybridge",
+        "//services/bossd/internal/domain",
+    ],
+)
+
+go_test(
+    name = "trackerlabels_test",
+    srcs = ["seeder_test.go"],
+    embed = [":trackerlabels"],
+    deps = [
+        "//lib/bossalib/contract/plugin/skillpayload",
+        "//lib/bossalib/kit/ghlabel",
+        "//services/bossd/internal/adapter/verifybridge",
+    ],
+)

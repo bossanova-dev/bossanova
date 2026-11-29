@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"errors"
 
 	"github.com/recurser/bossd/internal/domain"
 )
@@ -184,6 +185,59 @@ func (s *NotifyingAgentChatStore) DeleteByAgentSessionID(ctx context.Context, ag
 		s.notify(ChatChangeDeleted, chat)
 	}
 	return nil
+}
+
+// AgentChatTrashStore moves chats in and out of their session's trash. The
+// SQLite chat store implements it; it is kept off AgentChatStore so the many
+// stores that never trash a chat need not.
+type AgentChatTrashStore interface {
+	MarkTrashed(ctx context.Context, agentSessionID string) error
+	MarkRestored(ctx context.Context, sessionID, agentSessionID string) error
+	ListTrashedBySession(ctx context.Context, sessionID string) ([]*domain.AgentChat, error)
+}
+
+var _ AgentChatTrashStore = (*NotifyingAgentChatStore)(nil)
+
+var errChatTrashUnsupported = errors.New("chat store does not support the trash")
+
+// MarkTrashed notifies a delete: to every subscriber a trashed chat is gone from
+// the session's chat list until Restore brings it back.
+func (s *NotifyingAgentChatStore) MarkTrashed(ctx context.Context, agentSessionID string) error {
+	trash, ok := s.inner.(AgentChatTrashStore)
+	if !ok {
+		return errChatTrashUnsupported
+	}
+	chat, getErr := s.inner.GetByAgentSessionID(ctx, agentSessionID)
+	if err := trash.MarkTrashed(ctx, agentSessionID); err != nil {
+		return err
+	}
+	if getErr == nil {
+		s.notify(ChatChangeDeleted, chat)
+	}
+	return nil
+}
+
+// MarkRestored notifies a create: the chat rejoins the session's chat list.
+func (s *NotifyingAgentChatStore) MarkRestored(ctx context.Context, sessionID, agentSessionID string) error {
+	trash, ok := s.inner.(AgentChatTrashStore)
+	if !ok {
+		return errChatTrashUnsupported
+	}
+	if err := trash.MarkRestored(ctx, sessionID, agentSessionID); err != nil {
+		return err
+	}
+	if chat, err := s.inner.GetByAgentSessionID(ctx, agentSessionID); err == nil {
+		s.notify(ChatChangeCreated, chat)
+	}
+	return nil
+}
+
+func (s *NotifyingAgentChatStore) ListTrashedBySession(ctx context.Context, sessionID string) ([]*domain.AgentChat, error) {
+	trash, ok := s.inner.(AgentChatTrashStore)
+	if !ok {
+		return nil, errChatTrashUnsupported
+	}
+	return trash.ListTrashedBySession(ctx, sessionID)
 }
 
 func (s *NotifyingAgentChatStore) ListWithTmuxSession(ctx context.Context) ([]*domain.AgentChat, error) {

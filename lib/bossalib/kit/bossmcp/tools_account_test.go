@@ -2,6 +2,7 @@ package bossmcp
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"sort"
 	"strings"
@@ -226,5 +227,118 @@ func TestAccountArgStructsMatchProto(t *testing.T) {
 				t.Errorf("%s arg/proto field mismatch:\n  args: %v\n  proto: %v", tc.name, argFields, reqFields)
 			}
 		})
+	}
+}
+
+func TestAccountToolsAntigravity(t *testing.T) {
+	t.Run("list_accounts forwards antigravity provider", func(t *testing.T) {
+		var gotProvider string
+		var gotRefresh bool
+		backend := &fakeBackend{listAccounts: func(_ context.Context, provider string, refresh bool) ([]*pb.AgentAccount, error) {
+			gotProvider = provider
+			gotRefresh = refresh
+			return []*pb.AgentAccount{{Id: "acct-ag-1", Provider: "antigravity", Label: "work"}}, nil
+		}}
+		cs := newConnectedClient(t, backend, Options{})
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+			Name:      "list_accounts",
+			Arguments: map[string]any{"provider": "antigravity", "refresh": true},
+		})
+		if err != nil {
+			t.Fatalf("call list_accounts: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("list_accounts returned error: %s", textOf(t, res))
+		}
+		if gotProvider != "antigravity" || !gotRefresh {
+			t.Errorf("list_accounts forwarded (%q, %v), want (%q, true)", gotProvider, gotRefresh, "antigravity")
+		}
+		if got := textOf(t, res); !strings.Contains(got, "acct-ag-1") {
+			t.Errorf("list_accounts result missing account id: %s", got)
+		}
+	})
+
+	t.Run("add_account forwards antigravity credential without echoing it", func(t *testing.T) {
+		tokenJSON := `{"access_token":"ag-secret-access","refresh_token":"ag-secret-refresh"}`
+		var gotReq *pb.AddAgentAccountRequest
+		backend := &fakeBackend{addAccount: func(_ context.Context, req *pb.AddAgentAccountRequest) (*pb.AgentAccount, error) {
+			gotReq = req
+			return &pb.AgentAccount{Id: "acct-ag-2", Provider: "antigravity", Label: "work"}, nil
+		}}
+		cs := newConnectedClient(t, backend, Options{})
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+			Name: "add_account",
+			Arguments: map[string]any{
+				"provider":   "antigravity",
+				"label":      "work",
+				"priority":   2,
+				"credential": tokenJSON,
+			},
+		})
+		if err != nil {
+			t.Fatalf("call add_account: %v", err)
+		}
+		if res.IsError {
+			t.Fatalf("add_account returned error: %s", textOf(t, res))
+		}
+		if gotReq == nil || gotReq.GetProvider() != "antigravity" || gotReq.GetLabel() != "work" || gotReq.GetPriority() != 2 || string(gotReq.GetCredential()) != tokenJSON {
+			t.Errorf("add_account forwarded unexpected request: %+v", gotReq)
+		}
+		got := textOf(t, res)
+		if !strings.Contains(got, "acct-ag-2") {
+			t.Errorf("add_account result missing account id: %s", got)
+		}
+		if strings.Contains(got, "ag-secret-access") || strings.Contains(got, "ag-secret-refresh") {
+			t.Fatalf("add_account response echoed the antigravity credential: %s", got)
+		}
+	})
+}
+
+func TestAccountToolSchemasExposeAntigravity(t *testing.T) {
+	cs := newConnectedClient(t, &fakeBackend{}, Options{})
+	listRes, err := cs.ListTools(context.Background(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	byName := make(map[string]*mcp.Tool, len(listRes.Tools))
+	for _, tool := range listRes.Tools {
+		byName[tool.Name] = tool
+	}
+
+	for _, toolName := range []string{"add_account", "list_accounts"} {
+		tool, ok := byName[toolName]
+		if !ok {
+			t.Fatalf("tool %q not registered", toolName)
+		}
+		raw, err := json.Marshal(tool.InputSchema)
+		if err != nil {
+			t.Fatalf("marshal %s input schema: %v", toolName, err)
+		}
+		var schema struct {
+			Properties map[string]struct {
+				Description string `json:"description"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatalf("unmarshal %s input schema: %v", toolName, err)
+		}
+		providerProp, ok := schema.Properties["provider"]
+		if !ok {
+			t.Fatalf("%s schema missing provider property: %s", toolName, raw)
+		}
+		for _, want := range []string{"antigravity", "claude", "codex"} {
+			if !strings.Contains(providerProp.Description, want) {
+				t.Errorf("%s provider schema missing %q: %q", toolName, want, providerProp.Description)
+			}
+		}
+		if toolName == "add_account" {
+			credProp, ok := schema.Properties["credential"]
+			if !ok {
+				t.Fatalf("add_account schema missing credential property: %s", raw)
+			}
+			if !strings.Contains(credProp.Description, "antigravity-oauth-token") {
+				t.Errorf("add_account credential schema missing antigravity-oauth-token: %q", credProp.Description)
+			}
+		}
 	}
 }

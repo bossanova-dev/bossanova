@@ -31,15 +31,17 @@ const proofKeyringService = "bossanova"
 // sorted for deterministic --check output.
 var proofSecretKeys = []string{proofItemAnthropicAPIKey, proofItemCloudflareAPIToken}
 
-func proofCmd() *cobra.Command {
+func proofCmd(extra ...*cobra.Command) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "proof",
-		Short: "Provision credentials for the verification evidence publisher",
-		Long: "Provision the secrets the verification evidence publisher (.claude/skills/verify) needs.\n" +
+		Short: "Hosted proof pages and the verification evidence publisher's credentials",
+		Long: "Open hosted proof pages, turn proof hosting on or off, and provision the secrets\n" +
+			"the verification evidence publisher (.claude/skills/verify) needs.\n" +
 			"bossd uses the Cloudflare token to upload evidence; it never enters an agent environment.\n" +
 			"The proof Anthropic key is injected into managed sessions; provisioning is an ops action.",
 	}
 	cmd.AddCommand(proofSetSecretCmd())
+	cmd.AddCommand(extra...)
 	return cmd
 }
 

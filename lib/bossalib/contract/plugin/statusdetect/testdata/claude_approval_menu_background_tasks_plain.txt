@@ -1,0 +1,16 @@
+⏺ I'll clear the stale build output before the rebuild.
+
+╭─────────────────────────────────────────────────────────╮
+│ Bash command                                            │
+│                                                         │
+│   rm -rf "$BUILD_DIR"/                                  │
+│   Remove stale build artifacts                          │
+│                                                         │
+│ Dangerous rm operation on possibly-empty variable path  │
+│                                                         │
+│ Do you want to proceed?                                 │
+│ ❯ 1. Yes                                                │
+│   2. No, and tell Claude what to do differently (esc)   │
+╰─────────────────────────────────────────────────────────╯
+  Esc to cancel · Tab to amend
+  · 2 background tasks · ↓ to manage

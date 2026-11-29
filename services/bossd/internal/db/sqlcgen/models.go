@@ -55,6 +55,7 @@ type AgentChat struct {
 	ReclaimedAt       *string
 	ReclaimReason     *string
 	Effort            string
+	TrashedAt         *string
 	Rowid             int64
 }
 
@@ -248,6 +249,14 @@ type PendingTrackerMerge struct {
 	UpdatedAt     string
 }
 
+type ProofPageLink struct {
+	RepoID      string
+	PrNumber    int64
+	HeadSha     string
+	PageUrl     string
+	PublishedAt string
+}
+
 type ProxyToken struct {
 	TokenSha256       string
 	SessionID         string
@@ -372,6 +381,7 @@ type Session struct {
 	PrAuthorLogin                   string
 	PrTargetBranch                  string
 	PolicyRef                       string
+	ResurrectedAt                   *string
 }
 
 type SessionCheckSnapshot struct {
@@ -436,11 +446,12 @@ type TriggerLaunch struct {
 }
 
 type ViewerDeviceApproval struct {
-	ViewerDeviceID string
-	PublicKey      []byte
-	Label          string
-	ApprovedAt     string
-	CreatedAt      string
+	ViewerDeviceID   string
+	PublicKey        []byte
+	Label            string
+	ApprovedAt       string
+	CreatedAt        string
+	SigningPublicKey []byte
 }
 
 type Workflow struct {

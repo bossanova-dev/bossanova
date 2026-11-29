@@ -52,12 +52,24 @@ const (
 	// DaemonServiceGetHostedProofLimitsProcedure is the fully-qualified name of the DaemonService's
 	// GetHostedProofLimits RPC.
 	DaemonServiceGetHostedProofLimitsProcedure = "/bossanova.v1.DaemonService/GetHostedProofLimits"
+	// DaemonServiceGetProofPageLinkProcedure is the fully-qualified name of the DaemonService's
+	// GetProofPageLink RPC.
+	DaemonServiceGetProofPageLinkProcedure = "/bossanova.v1.DaemonService/GetProofPageLink"
 	// DaemonServiceGetFactoryHealthProcedure is the fully-qualified name of the DaemonService's
 	// GetFactoryHealth RPC.
 	DaemonServiceGetFactoryHealthProcedure = "/bossanova.v1.DaemonService/GetFactoryHealth"
+	// DaemonServiceGetRepoFactoryProcedure is the fully-qualified name of the DaemonService's
+	// GetRepoFactory RPC.
+	DaemonServiceGetRepoFactoryProcedure = "/bossanova.v1.DaemonService/GetRepoFactory"
 	// DaemonServiceListSetupChecksProcedure is the fully-qualified name of the DaemonService's
 	// ListSetupChecks RPC.
 	DaemonServiceListSetupChecksProcedure = "/bossanova.v1.DaemonService/ListSetupChecks"
+	// DaemonServiceSetSetupCheckDecisionProcedure is the fully-qualified name of the DaemonService's
+	// SetSetupCheckDecision RPC.
+	DaemonServiceSetSetupCheckDecisionProcedure = "/bossanova.v1.DaemonService/SetSetupCheckDecision"
+	// DaemonServiceMarkSetupChecksReviewedProcedure is the fully-qualified name of the DaemonService's
+	// MarkSetupChecksReviewed RPC.
+	DaemonServiceMarkSetupChecksReviewedProcedure = "/bossanova.v1.DaemonService/MarkSetupChecksReviewed"
 	// DaemonServiceValidateRepoPathProcedure is the fully-qualified name of the DaemonService's
 	// ValidateRepoPath RPC.
 	DaemonServiceValidateRepoPathProcedure = "/bossanova.v1.DaemonService/ValidateRepoPath"
@@ -221,6 +233,12 @@ const (
 	// DaemonServiceDeleteChatProcedure is the fully-qualified name of the DaemonService's DeleteChat
 	// RPC.
 	DaemonServiceDeleteChatProcedure = "/bossanova.v1.DaemonService/DeleteChat"
+	// DaemonServiceListTrashedChatsProcedure is the fully-qualified name of the DaemonService's
+	// ListTrashedChats RPC.
+	DaemonServiceListTrashedChatsProcedure = "/bossanova.v1.DaemonService/ListTrashedChats"
+	// DaemonServiceRestoreChatProcedure is the fully-qualified name of the DaemonService's RestoreChat
+	// RPC.
+	DaemonServiceRestoreChatProcedure = "/bossanova.v1.DaemonService/RestoreChat"
 	// DaemonServiceWakeChatProcedure is the fully-qualified name of the DaemonService's WakeChat RPC.
 	DaemonServiceWakeChatProcedure = "/bossanova.v1.DaemonService/WakeChat"
 	// DaemonServiceDescribeChatLaunchProcedure is the fully-qualified name of the DaemonService's
@@ -442,11 +460,27 @@ type DaemonServiceClient interface {
 	// upload. Local socket API; additive, so no dated API bump
 	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	GetHostedProofLimits(context.Context, *connect.Request[v1.GetHostedProofLimitsRequest]) (*connect.Response[v1.GetHostedProofLimitsResponse], error)
+	// GetProofPageLink reads the page URL, key fragment included, of the newest
+	// hosted proof page this daemon published for a repository's pull request.
+	// The key never reaches the orchestrator, so only the publishing daemon can
+	// answer; NotFound when it published none. Local socket API; additive, so no
+	// dated API bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	GetProofPageLink(context.Context, *connect.Request[v1.GetProofPageLinkRequest]) (*connect.Response[v1.GetProofPageLinkResponse], error)
 	// GetFactoryHealth reads host-local factory problems for one repository.
 	GetFactoryHealth(context.Context, *connect.Request[v1.GetFactoryHealthRequest]) (*connect.Response[v1.GetFactoryHealthResponse], error)
+	// GetRepoFactory reads one repository's factory stages and defaults. Local only.
+	GetRepoFactory(context.Context, *connect.Request[v1.GetRepoFactoryRequest]) (*connect.Response[v1.GetRepoFactoryResponse], error)
 	// ListSetupChecks evaluates every registered setup check for this machine and,
 	// when given, one repository. Read-only: it never writes state.
 	ListSetupChecks(context.Context, *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error)
+	// SetSetupCheckDecision declines a setup check, or clears a decline. The
+	// daemon stores a MACHINE-area decision in settings and every other area's
+	// decision in the repository's .boss-project.json.
+	SetSetupCheckDecision(context.Context, *connect.Request[v1.SetSetupCheckDecisionRequest]) (*connect.Response[v1.SetSetupCheckDecisionResponse], error)
+	// MarkSetupChecksReviewed records that the user has seen every registered
+	// setup check: the machine record always, and the repository's record when
+	// one resolves. The only write behind "new since you last reviewed".
+	MarkSetupChecksReviewed(context.Context, *connect.Request[v1.MarkSetupChecksReviewedRequest]) (*connect.Response[v1.MarkSetupChecksReviewedResponse], error)
 	// Repo management
 	ValidateRepoPath(context.Context, *connect.Request[v1.ValidateRepoPathRequest]) (*connect.Response[v1.ValidateRepoPathResponse], error)
 	// DetectSetupScript inspects a local repository directory read-only to suggest
@@ -588,7 +622,15 @@ type DaemonServiceClient interface {
 	RecordChat(context.Context, *connect.Request[v1.RecordChatRequest]) (*connect.Response[v1.RecordChatResponse], error)
 	ListChats(context.Context, *connect.Request[v1.ListChatsRequest]) (*connect.Response[v1.ListChatsResponse], error)
 	UpdateChatTitle(context.Context, *connect.Request[v1.UpdateChatTitleRequest]) (*connect.Response[v1.UpdateChatTitleResponse], error)
+	// DeleteChat moves the chat to its session's trash, unless the reason is a
+	// cleanup reap, which deletes it permanently. See DeleteChatRequest.reason.
 	DeleteChat(context.Context, *connect.Request[v1.DeleteChatRequest]) (*connect.Response[v1.DeleteChatResponse], error)
+	// ListTrashedChats returns the session's trashed chats, most recently
+	// trashed first.
+	ListTrashedChats(context.Context, *connect.Request[v1.ListTrashedChatsRequest]) (*connect.Response[v1.ListTrashedChatsResponse], error)
+	// RestoreChat takes a chat out of its session's trash. The chat comes back
+	// parked; the next open wakes it from its transcript.
+	RestoreChat(context.Context, *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error)
 	// WakeChat brings a previously-started chat back to life when its tmux
 	// session has died (host reboot, manual kill, OOM). Idempotent under
 	// concurrent calls via per-chat singleflight. Decides --resume vs
@@ -909,16 +951,40 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("GetHostedProofLimits")),
 			connect.WithClientOptions(opts...),
 		),
+		getProofPageLink: connect.NewClient[v1.GetProofPageLinkRequest, v1.GetProofPageLinkResponse](
+			httpClient,
+			baseURL+DaemonServiceGetProofPageLinkProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetProofPageLink")),
+			connect.WithClientOptions(opts...),
+		),
 		getFactoryHealth: connect.NewClient[v1.GetFactoryHealthRequest, v1.GetFactoryHealthResponse](
 			httpClient,
 			baseURL+DaemonServiceGetFactoryHealthProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("GetFactoryHealth")),
 			connect.WithClientOptions(opts...),
 		),
+		getRepoFactory: connect.NewClient[v1.GetRepoFactoryRequest, v1.GetRepoFactoryResponse](
+			httpClient,
+			baseURL+DaemonServiceGetRepoFactoryProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetRepoFactory")),
+			connect.WithClientOptions(opts...),
+		),
 		listSetupChecks: connect.NewClient[v1.ListSetupChecksRequest, v1.ListSetupChecksResponse](
 			httpClient,
 			baseURL+DaemonServiceListSetupChecksProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("ListSetupChecks")),
+			connect.WithClientOptions(opts...),
+		),
+		setSetupCheckDecision: connect.NewClient[v1.SetSetupCheckDecisionRequest, v1.SetSetupCheckDecisionResponse](
+			httpClient,
+			baseURL+DaemonServiceSetSetupCheckDecisionProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SetSetupCheckDecision")),
+			connect.WithClientOptions(opts...),
+		),
+		markSetupChecksReviewed: connect.NewClient[v1.MarkSetupChecksReviewedRequest, v1.MarkSetupChecksReviewedResponse](
+			httpClient,
+			baseURL+DaemonServiceMarkSetupChecksReviewedProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("MarkSetupChecksReviewed")),
 			connect.WithClientOptions(opts...),
 		),
 		validateRepoPath: connect.NewClient[v1.ValidateRepoPathRequest, v1.ValidateRepoPathResponse](
@@ -1249,6 +1315,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceDeleteChatProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("DeleteChat")),
+			connect.WithClientOptions(opts...),
+		),
+		listTrashedChats: connect.NewClient[v1.ListTrashedChatsRequest, v1.ListTrashedChatsResponse](
+			httpClient,
+			baseURL+DaemonServiceListTrashedChatsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListTrashedChats")),
+			connect.WithClientOptions(opts...),
+		),
+		restoreChat: connect.NewClient[v1.RestoreChatRequest, v1.RestoreChatResponse](
+			httpClient,
+			baseURL+DaemonServiceRestoreChatProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("RestoreChat")),
 			connect.WithClientOptions(opts...),
 		),
 		wakeChat: connect.NewClient[v1.WakeChatRequest, v1.WakeChatResponse](
@@ -1658,8 +1736,12 @@ type daemonServiceClient struct {
 	postProofCheckRun                    *connect.Client[v1.PostProofCheckRunRequest, v1.PostProofCheckRunResponse]
 	mintHostedProofViewLink              *connect.Client[v1.MintHostedProofViewLinkRequest, v1.MintHostedProofViewLinkResponse]
 	getHostedProofLimits                 *connect.Client[v1.GetHostedProofLimitsRequest, v1.GetHostedProofLimitsResponse]
+	getProofPageLink                     *connect.Client[v1.GetProofPageLinkRequest, v1.GetProofPageLinkResponse]
 	getFactoryHealth                     *connect.Client[v1.GetFactoryHealthRequest, v1.GetFactoryHealthResponse]
+	getRepoFactory                       *connect.Client[v1.GetRepoFactoryRequest, v1.GetRepoFactoryResponse]
 	listSetupChecks                      *connect.Client[v1.ListSetupChecksRequest, v1.ListSetupChecksResponse]
+	setSetupCheckDecision                *connect.Client[v1.SetSetupCheckDecisionRequest, v1.SetSetupCheckDecisionResponse]
+	markSetupChecksReviewed              *connect.Client[v1.MarkSetupChecksReviewedRequest, v1.MarkSetupChecksReviewedResponse]
 	validateRepoPath                     *connect.Client[v1.ValidateRepoPathRequest, v1.ValidateRepoPathResponse]
 	detectSetupScript                    *connect.Client[v1.DetectSetupScriptRequest, v1.DetectSetupScriptResponse]
 	registerRepo                         *connect.Client[v1.RegisterRepoRequest, v1.RegisterRepoResponse]
@@ -1715,6 +1797,8 @@ type daemonServiceClient struct {
 	listChats                            *connect.Client[v1.ListChatsRequest, v1.ListChatsResponse]
 	updateChatTitle                      *connect.Client[v1.UpdateChatTitleRequest, v1.UpdateChatTitleResponse]
 	deleteChat                           *connect.Client[v1.DeleteChatRequest, v1.DeleteChatResponse]
+	listTrashedChats                     *connect.Client[v1.ListTrashedChatsRequest, v1.ListTrashedChatsResponse]
+	restoreChat                          *connect.Client[v1.RestoreChatRequest, v1.RestoreChatResponse]
 	wakeChat                             *connect.Client[v1.WakeChatRequest, v1.WakeChatResponse]
 	describeChatLaunch                   *connect.Client[v1.DescribeChatLaunchRequest, v1.DescribeChatLaunchResponse]
 	describeChatMCP                      *connect.Client[v1.DescribeChatMCPRequest, v1.DescribeChatMCPResponse]
@@ -1813,14 +1897,34 @@ func (c *daemonServiceClient) GetHostedProofLimits(ctx context.Context, req *con
 	return c.getHostedProofLimits.CallUnary(ctx, req)
 }
 
+// GetProofPageLink calls bossanova.v1.DaemonService.GetProofPageLink.
+func (c *daemonServiceClient) GetProofPageLink(ctx context.Context, req *connect.Request[v1.GetProofPageLinkRequest]) (*connect.Response[v1.GetProofPageLinkResponse], error) {
+	return c.getProofPageLink.CallUnary(ctx, req)
+}
+
 // GetFactoryHealth calls bossanova.v1.DaemonService.GetFactoryHealth.
 func (c *daemonServiceClient) GetFactoryHealth(ctx context.Context, req *connect.Request[v1.GetFactoryHealthRequest]) (*connect.Response[v1.GetFactoryHealthResponse], error) {
 	return c.getFactoryHealth.CallUnary(ctx, req)
 }
 
+// GetRepoFactory calls bossanova.v1.DaemonService.GetRepoFactory.
+func (c *daemonServiceClient) GetRepoFactory(ctx context.Context, req *connect.Request[v1.GetRepoFactoryRequest]) (*connect.Response[v1.GetRepoFactoryResponse], error) {
+	return c.getRepoFactory.CallUnary(ctx, req)
+}
+
 // ListSetupChecks calls bossanova.v1.DaemonService.ListSetupChecks.
 func (c *daemonServiceClient) ListSetupChecks(ctx context.Context, req *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error) {
 	return c.listSetupChecks.CallUnary(ctx, req)
+}
+
+// SetSetupCheckDecision calls bossanova.v1.DaemonService.SetSetupCheckDecision.
+func (c *daemonServiceClient) SetSetupCheckDecision(ctx context.Context, req *connect.Request[v1.SetSetupCheckDecisionRequest]) (*connect.Response[v1.SetSetupCheckDecisionResponse], error) {
+	return c.setSetupCheckDecision.CallUnary(ctx, req)
+}
+
+// MarkSetupChecksReviewed calls bossanova.v1.DaemonService.MarkSetupChecksReviewed.
+func (c *daemonServiceClient) MarkSetupChecksReviewed(ctx context.Context, req *connect.Request[v1.MarkSetupChecksReviewedRequest]) (*connect.Response[v1.MarkSetupChecksReviewedResponse], error) {
+	return c.markSetupChecksReviewed.CallUnary(ctx, req)
 }
 
 // ValidateRepoPath calls bossanova.v1.DaemonService.ValidateRepoPath.
@@ -2096,6 +2200,16 @@ func (c *daemonServiceClient) UpdateChatTitle(ctx context.Context, req *connect.
 // DeleteChat calls bossanova.v1.DaemonService.DeleteChat.
 func (c *daemonServiceClient) DeleteChat(ctx context.Context, req *connect.Request[v1.DeleteChatRequest]) (*connect.Response[v1.DeleteChatResponse], error) {
 	return c.deleteChat.CallUnary(ctx, req)
+}
+
+// ListTrashedChats calls bossanova.v1.DaemonService.ListTrashedChats.
+func (c *daemonServiceClient) ListTrashedChats(ctx context.Context, req *connect.Request[v1.ListTrashedChatsRequest]) (*connect.Response[v1.ListTrashedChatsResponse], error) {
+	return c.listTrashedChats.CallUnary(ctx, req)
+}
+
+// RestoreChat calls bossanova.v1.DaemonService.RestoreChat.
+func (c *daemonServiceClient) RestoreChat(ctx context.Context, req *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error) {
+	return c.restoreChat.CallUnary(ctx, req)
 }
 
 // WakeChat calls bossanova.v1.DaemonService.WakeChat.
@@ -2453,11 +2567,27 @@ type DaemonServiceHandler interface {
 	// upload. Local socket API; additive, so no dated API bump
 	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	GetHostedProofLimits(context.Context, *connect.Request[v1.GetHostedProofLimitsRequest]) (*connect.Response[v1.GetHostedProofLimitsResponse], error)
+	// GetProofPageLink reads the page URL, key fragment included, of the newest
+	// hosted proof page this daemon published for a repository's pull request.
+	// The key never reaches the orchestrator, so only the publishing daemon can
+	// answer; NotFound when it published none. Local socket API; additive, so no
+	// dated API bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	GetProofPageLink(context.Context, *connect.Request[v1.GetProofPageLinkRequest]) (*connect.Response[v1.GetProofPageLinkResponse], error)
 	// GetFactoryHealth reads host-local factory problems for one repository.
 	GetFactoryHealth(context.Context, *connect.Request[v1.GetFactoryHealthRequest]) (*connect.Response[v1.GetFactoryHealthResponse], error)
+	// GetRepoFactory reads one repository's factory stages and defaults. Local only.
+	GetRepoFactory(context.Context, *connect.Request[v1.GetRepoFactoryRequest]) (*connect.Response[v1.GetRepoFactoryResponse], error)
 	// ListSetupChecks evaluates every registered setup check for this machine and,
 	// when given, one repository. Read-only: it never writes state.
 	ListSetupChecks(context.Context, *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error)
+	// SetSetupCheckDecision declines a setup check, or clears a decline. The
+	// daemon stores a MACHINE-area decision in settings and every other area's
+	// decision in the repository's .boss-project.json.
+	SetSetupCheckDecision(context.Context, *connect.Request[v1.SetSetupCheckDecisionRequest]) (*connect.Response[v1.SetSetupCheckDecisionResponse], error)
+	// MarkSetupChecksReviewed records that the user has seen every registered
+	// setup check: the machine record always, and the repository's record when
+	// one resolves. The only write behind "new since you last reviewed".
+	MarkSetupChecksReviewed(context.Context, *connect.Request[v1.MarkSetupChecksReviewedRequest]) (*connect.Response[v1.MarkSetupChecksReviewedResponse], error)
 	// Repo management
 	ValidateRepoPath(context.Context, *connect.Request[v1.ValidateRepoPathRequest]) (*connect.Response[v1.ValidateRepoPathResponse], error)
 	// DetectSetupScript inspects a local repository directory read-only to suggest
@@ -2599,7 +2729,15 @@ type DaemonServiceHandler interface {
 	RecordChat(context.Context, *connect.Request[v1.RecordChatRequest]) (*connect.Response[v1.RecordChatResponse], error)
 	ListChats(context.Context, *connect.Request[v1.ListChatsRequest]) (*connect.Response[v1.ListChatsResponse], error)
 	UpdateChatTitle(context.Context, *connect.Request[v1.UpdateChatTitleRequest]) (*connect.Response[v1.UpdateChatTitleResponse], error)
+	// DeleteChat moves the chat to its session's trash, unless the reason is a
+	// cleanup reap, which deletes it permanently. See DeleteChatRequest.reason.
 	DeleteChat(context.Context, *connect.Request[v1.DeleteChatRequest]) (*connect.Response[v1.DeleteChatResponse], error)
+	// ListTrashedChats returns the session's trashed chats, most recently
+	// trashed first.
+	ListTrashedChats(context.Context, *connect.Request[v1.ListTrashedChatsRequest]) (*connect.Response[v1.ListTrashedChatsResponse], error)
+	// RestoreChat takes a chat out of its session's trash. The chat comes back
+	// parked; the next open wakes it from its transcript.
+	RestoreChat(context.Context, *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error)
 	// WakeChat brings a previously-started chat back to life when its tmux
 	// session has died (host reboot, manual kill, OOM). Idempotent under
 	// concurrent calls via per-chat singleflight. Decides --resume vs
@@ -2916,16 +3054,40 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("GetHostedProofLimits")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceGetProofPageLinkHandler := connect.NewUnaryHandler(
+		DaemonServiceGetProofPageLinkProcedure,
+		svc.GetProofPageLink,
+		connect.WithSchema(daemonServiceMethods.ByName("GetProofPageLink")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceGetFactoryHealthHandler := connect.NewUnaryHandler(
 		DaemonServiceGetFactoryHealthProcedure,
 		svc.GetFactoryHealth,
 		connect.WithSchema(daemonServiceMethods.ByName("GetFactoryHealth")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceGetRepoFactoryHandler := connect.NewUnaryHandler(
+		DaemonServiceGetRepoFactoryProcedure,
+		svc.GetRepoFactory,
+		connect.WithSchema(daemonServiceMethods.ByName("GetRepoFactory")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceListSetupChecksHandler := connect.NewUnaryHandler(
 		DaemonServiceListSetupChecksProcedure,
 		svc.ListSetupChecks,
 		connect.WithSchema(daemonServiceMethods.ByName("ListSetupChecks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSetSetupCheckDecisionHandler := connect.NewUnaryHandler(
+		DaemonServiceSetSetupCheckDecisionProcedure,
+		svc.SetSetupCheckDecision,
+		connect.WithSchema(daemonServiceMethods.ByName("SetSetupCheckDecision")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceMarkSetupChecksReviewedHandler := connect.NewUnaryHandler(
+		DaemonServiceMarkSetupChecksReviewedProcedure,
+		svc.MarkSetupChecksReviewed,
+		connect.WithSchema(daemonServiceMethods.ByName("MarkSetupChecksReviewed")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceValidateRepoPathHandler := connect.NewUnaryHandler(
@@ -3256,6 +3418,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceDeleteChatProcedure,
 		svc.DeleteChat,
 		connect.WithSchema(daemonServiceMethods.ByName("DeleteChat")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListTrashedChatsHandler := connect.NewUnaryHandler(
+		DaemonServiceListTrashedChatsProcedure,
+		svc.ListTrashedChats,
+		connect.WithSchema(daemonServiceMethods.ByName("ListTrashedChats")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceRestoreChatHandler := connect.NewUnaryHandler(
+		DaemonServiceRestoreChatProcedure,
+		svc.RestoreChat,
+		connect.WithSchema(daemonServiceMethods.ByName("RestoreChat")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceWakeChatHandler := connect.NewUnaryHandler(
@@ -3668,10 +3842,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceMintHostedProofViewLinkHandler.ServeHTTP(w, r)
 		case DaemonServiceGetHostedProofLimitsProcedure:
 			daemonServiceGetHostedProofLimitsHandler.ServeHTTP(w, r)
+		case DaemonServiceGetProofPageLinkProcedure:
+			daemonServiceGetProofPageLinkHandler.ServeHTTP(w, r)
 		case DaemonServiceGetFactoryHealthProcedure:
 			daemonServiceGetFactoryHealthHandler.ServeHTTP(w, r)
+		case DaemonServiceGetRepoFactoryProcedure:
+			daemonServiceGetRepoFactoryHandler.ServeHTTP(w, r)
 		case DaemonServiceListSetupChecksProcedure:
 			daemonServiceListSetupChecksHandler.ServeHTTP(w, r)
+		case DaemonServiceSetSetupCheckDecisionProcedure:
+			daemonServiceSetSetupCheckDecisionHandler.ServeHTTP(w, r)
+		case DaemonServiceMarkSetupChecksReviewedProcedure:
+			daemonServiceMarkSetupChecksReviewedHandler.ServeHTTP(w, r)
 		case DaemonServiceValidateRepoPathProcedure:
 			daemonServiceValidateRepoPathHandler.ServeHTTP(w, r)
 		case DaemonServiceDetectSetupScriptProcedure:
@@ -3782,6 +3964,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceUpdateChatTitleHandler.ServeHTTP(w, r)
 		case DaemonServiceDeleteChatProcedure:
 			daemonServiceDeleteChatHandler.ServeHTTP(w, r)
+		case DaemonServiceListTrashedChatsProcedure:
+			daemonServiceListTrashedChatsHandler.ServeHTTP(w, r)
+		case DaemonServiceRestoreChatProcedure:
+			daemonServiceRestoreChatHandler.ServeHTTP(w, r)
 		case DaemonServiceWakeChatProcedure:
 			daemonServiceWakeChatHandler.ServeHTTP(w, r)
 		case DaemonServiceDescribeChatLaunchProcedure:
@@ -3947,12 +4133,28 @@ func (UnimplementedDaemonServiceHandler) GetHostedProofLimits(context.Context, *
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetHostedProofLimits is not implemented"))
 }
 
+func (UnimplementedDaemonServiceHandler) GetProofPageLink(context.Context, *connect.Request[v1.GetProofPageLinkRequest]) (*connect.Response[v1.GetProofPageLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetProofPageLink is not implemented"))
+}
+
 func (UnimplementedDaemonServiceHandler) GetFactoryHealth(context.Context, *connect.Request[v1.GetFactoryHealthRequest]) (*connect.Response[v1.GetFactoryHealthResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetFactoryHealth is not implemented"))
 }
 
+func (UnimplementedDaemonServiceHandler) GetRepoFactory(context.Context, *connect.Request[v1.GetRepoFactoryRequest]) (*connect.Response[v1.GetRepoFactoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetRepoFactory is not implemented"))
+}
+
 func (UnimplementedDaemonServiceHandler) ListSetupChecks(context.Context, *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListSetupChecks is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SetSetupCheckDecision(context.Context, *connect.Request[v1.SetSetupCheckDecisionRequest]) (*connect.Response[v1.SetSetupCheckDecisionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SetSetupCheckDecision is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) MarkSetupChecksReviewed(context.Context, *connect.Request[v1.MarkSetupChecksReviewedRequest]) (*connect.Response[v1.MarkSetupChecksReviewedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.MarkSetupChecksReviewed is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ValidateRepoPath(context.Context, *connect.Request[v1.ValidateRepoPathRequest]) (*connect.Response[v1.ValidateRepoPathResponse], error) {
@@ -4173,6 +4375,14 @@ func (UnimplementedDaemonServiceHandler) UpdateChatTitle(context.Context, *conne
 
 func (UnimplementedDaemonServiceHandler) DeleteChat(context.Context, *connect.Request[v1.DeleteChatRequest]) (*connect.Response[v1.DeleteChatResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.DeleteChat is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListTrashedChats(context.Context, *connect.Request[v1.ListTrashedChatsRequest]) (*connect.Response[v1.ListTrashedChatsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListTrashedChats is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) RestoreChat(context.Context, *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RestoreChat is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) WakeChat(context.Context, *connect.Request[v1.WakeChatRequest]) (*connect.Response[v1.WakeChatResponse], error) {

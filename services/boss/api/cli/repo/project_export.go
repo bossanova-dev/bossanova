@@ -141,7 +141,7 @@ func runProjectExport(cmd *cobra.Command, env projectExportEnv) error {
 	var warnings []string
 	target := filepath.Join(main, projectconfig.FileName)
 	project, _ := flags.GetString("project")
-	existing, existingWarning := existingProjectSlug(target)
+	existing, existingSetup, existingWarning := existingProjectCarryOver(target)
 	if existingWarning != "" {
 		warnings = append(warnings, existingWarning)
 	}
@@ -155,6 +155,7 @@ func runProjectExport(cmd *cobra.Command, env projectExportEnv) error {
 		CheckoutPath:    main,
 		HomeDir:         home,
 		Classifier:      factoryStageClassifier{},
+		Setup:           existingSetup,
 	}
 	if cloud != nil {
 		in.Cloud, err = readProjectCloud(cmd, cloud, repo)
@@ -245,18 +246,19 @@ func fallbackDaemonName(env projectExportEnv, settingsPath string) string {
 	return config.DaemonDisplayName(settings, hostname)
 }
 
-// existingProjectSlug reads the project slug of an existing file, so a
-// re-export keeps it. A file that does not decode is reported, not fatal.
-func existingProjectSlug(path string) (string, string) {
+// existingProjectCarryOver reads the project slug and setup decisions of an
+// existing file, so a re-export keeps both. A file that does not decode is
+// reported, not fatal.
+func existingProjectCarryOver(path string) (string, *projectconfig.Setup, string) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return "", ""
+		return "", nil, ""
 	}
 	cfg, _, err := projectconfig.Decode(data)
 	if err != nil {
-		return "", fmt.Sprintf("%s could not be read (%v); its project slug is not reused", path, err)
+		return "", nil, fmt.Sprintf("%s could not be read (%v); its project slug and setup decisions are not reused", path, err)
 	}
-	return cfg.Project, ""
+	return cfg.Project, cfg.Setup.Clone(), ""
 }
 
 // gitIgnores reports whether git ignores name inside repoDir.

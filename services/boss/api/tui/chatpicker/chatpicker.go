@@ -125,6 +125,12 @@ type Model struct {
 	acceptBlocker          ui.AcceptBlockerFlow
 	confirm                confirmKind
 	deletingAgentSessionID string
+	// trashedChats counts the session's deleted chats, so the action bar
+	// offers [u]ndelete only when there is something to restore.
+	trashedChats int
+	// keepsTrash records that the daemon answered a trash read, so the delete
+	// confirmation promises a restore only on a daemon that keeps a chat trash.
+	keepsTrash bool
 
 	// In-flight spinners for the async RPCs.
 	merging   bool
@@ -249,7 +255,7 @@ func newChatRenameInput() textinput.Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchSession(), fetchAgents(m.client, m.ctx), m.spinner.Tick, tickCmd())
+	return tea.Batch(m.fetchSession(), fetchAgents(m.client, m.ctx), m.fetchTrashedChats(), m.spinner.Tick, tickCmd())
 }
 
 // hasPR reports whether the current session has a known pull-request number.
@@ -412,6 +418,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case chatDeletedMsg:
 		return m.handleChatDeleted(msg)
+
+	case trashedChatsMsg:
+		if msg.sessionID == m.sessionID {
+			m.trashedChats = msg.count
+			m.keepsTrash = true
+		}
+		return m, nil
 
 	case chatRenamedMsg:
 		return m.handleChatRenamed(msg)

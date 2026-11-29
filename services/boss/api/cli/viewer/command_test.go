@@ -74,7 +74,10 @@ func TestViewerCommands(t *testing.T) {
 	}
 }
 func TestViewerList(t *testing.T) {
-	s := &viewerCommandStub{devices: []*pb.LocalViewerDevice{{ViewerDeviceId: "device", Label: "Laptop\t\n\x1b[31m", Fingerprint: "abcd", IsApproved: true, ApprovedAt: timestamppb.New(time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))}}}
+	s := &viewerCommandStub{devices: []*pb.LocalViewerDevice{
+		{ViewerDeviceId: "device", Label: "Laptop\t\n\x1b[31m", Fingerprint: "abcd", HasSigningKey: true, IsApproved: true, ApprovedAt: timestamppb.New(time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))},
+		{ViewerDeviceId: "legacy", Label: "Old Browser", Fingerprint: "efgh", HasSigningKey: false, IsApproved: true},
+	}}
 	out, err := executeViewer(t, s, "list", "--json")
 	if err != nil {
 		t.Fatal(err)
@@ -83,17 +86,20 @@ func TestViewerList(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || len(got[0]) != 5 || got[0]["viewer_device_id"] != "device" || got[0]["is_approved"] != true || got[0]["approved_at"] != "2026-11-01T12:00:00Z" {
+	if len(got) != 2 || len(got[0]) != 6 || got[0]["viewer_device_id"] != "device" || got[0]["has_signing_key"] != true || got[0]["is_approved"] != true || got[0]["approved_at"] != "2026-11-01T12:00:00Z" {
 		t.Fatalf("json=%s", out)
+	}
+	if got[1]["viewer_device_id"] != "legacy" || got[1]["has_signing_key"] != false {
+		t.Fatalf("legacy json=%s", out)
 	}
 	out, err = executeViewer(t, s, "list")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "device") || !strings.Contains(out, "abcd") || strings.ContainsAny(out, "\x1b\r") {
+	if !strings.Contains(out, "SIGNING") || !strings.Contains(out, "device") || !strings.Contains(out, "abcd") || !strings.Contains(out, "yes") || !strings.Contains(out, "no") || strings.ContainsAny(out, "\x1b\r") {
 		t.Fatalf("table=%q", out)
 	}
-	if strings.Count(out, "\n") != 2 {
+	if strings.Count(out, "\n") != 3 {
 		t.Fatalf("unsafe rows: %q", out)
 	}
 	s.devices = nil

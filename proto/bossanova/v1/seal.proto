@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package bossanova.v1;
+
+option go_package = "github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1";
+
+import "google/protobuf/descriptor.proto";
+
+// SealPart classifies a proto field for in-place envelope sealing.
+// Every field of a sealed root (a message carrying a sealed_body field) and
+// every field of a message reachable through a header-marked message field
+// must declare either HEADER or BODY; an unmarked field is treated as BODY at
+// runtime and fails CI.
+enum SealPart {
+  // Fail-closed: an absent or unspecified mark is treated as BODY at runtime.
+  SEAL_PART_UNSPECIFIED = 0;
+  // Stays in plaintext on the wire so the orchestrator can route, filter and sort.
+  SEAL_PART_HEADER = 1;
+  // Moves into the message's sealed_body ciphertext and is cleared on the wire.
+  SEAL_PART_BODY = 2;
+}
+
+extend google.protobuf.FieldOptions {
+  // seal marks whether a field stays in the plaintext header or moves into the
+  // sealed body. Field number from the 50000-99999 private option range, next
+  // to the 51001-51003 MethodOptions block in authz.proto.
+  SealPart seal = 51010;
+}
+
+// ContentKeyScope identifies whether a content key belongs to one user or one
+// organization. A personal organization uses its owner's user key.
+enum ContentKeyScope {
+  CONTENT_KEY_SCOPE_UNSPECIFIED = 0;
+  CONTENT_KEY_SCOPE_USER = 1;
+  CONTENT_KEY_SCOPE_ORGANIZATION = 2;
+}
+
+// ContentKeyRef names the content key version used to seal a SealedBody.
+message ContentKeyRef {
+  ContentKeyScope scope_kind = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string scope_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  uint32 key_version = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}
+
+// SealedBody carries the encrypted body fields of a sealed root message.
+// Its fields stay in the plaintext header so recipients can select the key and
+// open the ciphertext.
+message SealedBody {
+  ContentKeyRef key_ref = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bytes salt = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bytes ciphertext = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+}

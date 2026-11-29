@@ -101,6 +101,12 @@ type Model struct {
 	// by session id (rememberToldAttention); nil until the first poll. It keeps
 	// an attention the operator already knows about from being announced again.
 	ToldAttention map[string]string
+	// PendingSignOffs gathers newly-parked REVIEW sessions across polls until
+	// signOffBatchWindow closes or an urgent notification flushes the batch.
+	PendingSignOffs     map[string]*pb.Session
+	pendingSignOffOrder []string
+	signOffBatchSeq     uint64
+	signOffBatchArmed   bool
 
 	// mergedOptimisticID is set when the user returns from a successful merge
 	// in the chat picker. While set, the matching session's DisplayStatus
@@ -231,6 +237,11 @@ type Model struct {
 	ticketNoticesFetching  bool
 	ticketNoticesFetchedAt time.Time
 
+	newSetupCheckCount     int
+	setupChecksFetching    bool
+	setupChecksFetchedAt   time.Time
+	setupChecksUnsupported bool
+
 	// logoutError holds the rendered text of a failed logout. Cleared by the
 	// next successful one. Never carries token material: Manager.Logout's
 	// errors wrap the credential-lock and keychain errors only.
@@ -295,12 +306,17 @@ func NewModel(c Client, ctx context.Context, authMgr *auth.Manager, services ...
 		// Init, which every path that builds a Home calls next, issues the
 		// first read; the tick must not start a second one alongside it.
 		ticketNoticesFetching:  c != nil,
-		ticketNoticesFetchedAt: now(),
+		ticketNoticesFetchedAt: startedAt,
+		setupChecksFetching:    canListSetupChecks(c),
+		setupChecksFetchedAt:   startedAt,
 	}
 }
 
 func (h *Model) SetSettings(settings config.Settings) {
 	h.Settings = settings
+	if !config.NotificationsEnabled(settings) {
+		h.clearPendingSignOffs()
+	}
 }
 
 func (h Model) currentTime() time.Time {
@@ -348,6 +364,9 @@ func (h Model) Init() tea.Cmd {
 	if notices := fetchTicketNotices(h.Client, h.Ctx, h.Generation); notices != nil {
 		cmds = append(cmds, notices)
 	}
+	if setupChecks := fetchSetupCheckCount(h.Client, h.Ctx, h.Generation); setupChecks != nil {
+		cmds = append(cmds, setupChecks)
+	}
 	if expire := h.statusExpiry(); expire != nil {
 		cmds = append(cmds, expire)
 	}
@@ -388,6 +407,8 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h.handleTicketNotices(msg)
 	case ticketNoticesDismissedMsg:
 		return h.handleTicketNoticesDismissed(msg)
+	case SetupCheckCountMsg:
+		return h.handleSetupCheckCount(msg), nil
 	case DaemonSupervisionMsg:
 		return h.handleDaemonSupervision(msg)
 	case LogoutMsg:
@@ -398,6 +419,8 @@ func (h Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return h.handleSpinnerTick(msg)
 	case TickMsg:
 		return h.handleTick()
+	case SignOffBatchTickMsg:
+		return h.handleSignOffBatchTick(msg)
 	case ui.AttentionActionResultMsg:
 		if h.AttentionAction.SessionID == msg.SessionID && h.AttentionAction.Action == msg.Action {
 			h.AttentionAction = ui.AttentionActionState{}
@@ -564,6 +587,9 @@ func (h *Model) pollCmds() []tea.Cmd {
 	}
 	if notices := h.tickTicketNotices(); notices != nil {
 		cmds = append(cmds, notices)
+	}
+	if setupChecks := h.tickSetupCheckCount(); setupChecks != nil {
+		cmds = append(cmds, setupChecks)
 	}
 	return cmds
 }

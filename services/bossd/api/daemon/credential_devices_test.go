@@ -22,6 +22,7 @@ type credentialDeviceRPCSpy struct {
 	CredentialDeviceUpstream
 	devices       []*pb.AgentCredentialDevice
 	approvals     int
+	revocations   int
 	signature     []byte
 	enrollments   int
 	enrollment    *pb.RequestAgentCredentialDeviceEnrollmentRequest
@@ -42,6 +43,10 @@ func (f *credentialDeviceRPCSpy) ApproveAgentCredentialDevice(_ context.Context,
 	f.approvals++
 	f.signature = r.Msg.ApprovalSignature
 	return connect.NewResponse(&pb.ApproveAgentCredentialDeviceResponse{}), nil
+}
+func (f *credentialDeviceRPCSpy) RevokeAgentCredentialDevice(context.Context, *connect.Request[pb.RevokeAgentCredentialDeviceRequest]) (*connect.Response[pb.RevokeAgentCredentialDeviceResponse], error) {
+	f.revocations++
+	return connect.NewResponse(&pb.RevokeAgentCredentialDeviceResponse{}), nil
 }
 func TestApproveCredentialDeviceFingerprint_Accounts_AC21(t *testing.T) {
 	pub, private, err := ed25519.GenerateKey(rand.Reader)

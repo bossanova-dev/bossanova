@@ -120,17 +120,27 @@ func WriteHookConfig(worktreePath, sessionID, agentSessionID, token string, port
 
 	hooks := asMap(root, "hooks")
 	stops := asSlice(hooks, "Stop")
+	var staleRunIDs, staleNotifIDs []string
 
 	// Run-keyed writes sweep stale sibling run entries first so the file can't
 	// grow one bossd-agent-run-* entry per run forever. The legacy/finalize
 	// path (agentSessionID == "") upserts in place and may legitimately coexist
 	// with an active run entry, so it does not sweep.
+	stopKind, stopIdentity := hookAuthKindStopFinalize, sessionID
 	if agentSessionID != "" {
-		stops = pruneRunHooks(stops)
+		stopKind, stopIdentity = hookAuthKindStopRun, agentSessionID
+		stops, staleRunIDs = pruneRunHooks(stops)
 	}
 
+	stopHeaderPath, err := writeHookAuthFile(worktreePath, stopKind, stopIdentity, token)
+	if err != nil {
+		return err
+	}
 	matcher, urlPath := hookEntryShape(sessionID, agentSessionID)
-	entry := bossdStopEntry(matcher, urlPath, token, port)
+	entry, err := bossdStopEntry(matcher, urlPath, stopHeaderPath, port)
+	if err != nil {
+		return err
+	}
 
 	stops = upsertByMatcher(stops, matcher, entry)
 	hooks["Stop"] = stops
@@ -155,23 +165,31 @@ func WriteHookConfig(worktreePath, sessionID, agentSessionID, token string, port
 	// heals itself.
 	if agentSessionID != "" {
 		notifURL := questionHookURLPrefix + agentSessionID
-		notifs := pruneQuestionHooks(asSlice(hooks, "Notification"))
-		notifEntry := bossdNotificationEntry(notifURL, token, port)
+		var notifs []any
+		notifs, staleNotifIDs = pruneQuestionHooks(asSlice(hooks, "Notification"))
+		notifHeaderPath, err := writeHookAuthFile(worktreePath, hookAuthKindNotification, agentSessionID, token)
+		if err != nil {
+			return err
+		}
+		notifEntry, err := bossdNotificationEntry(notifURL, notifHeaderPath, port)
+		if err != nil {
+			return err
+		}
 		notifs = upsertByCommandURL(notifs, notifURL, notifEntry)
 		hooks["Notification"] = notifs
 	}
 
 	root["hooks"] = hooks
-
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal hook config: %w", err)
+	if err := writeHookConfigJSON(worktree, root); err != nil {
+		return err
 	}
-	// Trailing newline is a user-friendliness convention for JSON files
-	// a human might open; keep the file hygienic on disk.
-	out = append(out, '\n')
-
-	return atomicWrite(worktree, out)
+	if agentSessionID == "" {
+		return nil
+	}
+	return errors.Join(
+		removeStaleHookAuthFiles(worktreePath, hookAuthKindStopRun, staleRunIDs, agentSessionID),
+		removeStaleHookAuthFiles(worktreePath, hookAuthKindNotification, staleNotifIDs, agentSessionID),
+	)
 }
 
 // hookEntryShape returns (matcher, urlPath) for the Stop-hook entry
@@ -208,25 +226,58 @@ func upsertByMatcher(stops []any, matcher string, entry map[string]any) []any {
 }
 
 // pruneRunHooks drops every Stop entry whose matcher carries the run-scoped
-// prefix (runHookMatcherPrefix). The session-keyed bossd-finalize entry and
-// any user/repo Stop hooks are preserved. Returns a fresh slice — never
-// aliases or mutates the input backing array.
+// prefix (runHookMatcherPrefix) and returns the removed agent session IDs. The
+// session-keyed bossd-finalize entry and any user/repo Stop hooks are
+// preserved. Returns a fresh slice — never aliases or mutates the input backing
+// array.
 //
 // Safe because runs are sequential per worktree (see Global Constraints): any
 // pre-existing run entry belongs to a finished run whose RemoveAgentRunHook
 // cleanup was missed (e.g. a daemon crash), so removing it can't orphan a live
 // run's completion ping.
-func pruneRunHooks(stops []any) []any {
+func pruneRunHooks(stops []any) ([]any, []string) {
 	kept := make([]any, 0, len(stops))
+	var removedIDs []string
 	for _, raw := range stops {
 		if m, ok := raw.(map[string]any); ok {
 			if matcher, _ := m["matcher"].(string); strings.HasPrefix(matcher, runHookMatcherPrefix) {
+				if id := strings.TrimPrefix(matcher, runHookMatcherPrefix); id != "" {
+					removedIDs = append(removedIDs, id)
+				}
 				continue
 			}
 		}
 		kept = append(kept, raw)
 	}
-	return kept
+	return kept, removedIDs
+}
+
+func entryCommandURLIdentity(raw any, urlPrefix string) (string, bool) {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return "", false
+	}
+	inner, ok := m["hooks"].([]any)
+	if !ok {
+		return "", false
+	}
+	for _, h := range inner {
+		hm, ok := h.(map[string]any)
+		if !ok {
+			continue
+		}
+		cmd, _ := hm["command"].(string)
+		idx := strings.Index(cmd, urlPrefix)
+		if idx < 0 {
+			continue
+		}
+		rest := cmd[idx+len(urlPrefix):]
+		if end := strings.IndexAny(rest, " \t\r\n'\"&|;><"); end >= 0 {
+			rest = rest[:end]
+		}
+		return rest, true
+	}
+	return "", false
 }
 
 // entryCommandContains reports whether raw is a Claude hook group whose inner
@@ -234,43 +285,21 @@ func pruneRunHooks(stops []any) []any {
 // Notification array identifies bossd's own question hook — by its POST URL
 // rather than by matcher, since the matcher is now a shared type filter.
 func entryCommandContains(raw any, substr string) bool {
-	m, ok := raw.(map[string]any)
-	if !ok {
-		return false
-	}
-	inner, ok := m["hooks"].([]any)
-	if !ok {
-		return false
-	}
-	for _, h := range inner {
-		hm, ok := h.(map[string]any)
-		if !ok {
-			continue
-		}
-		if cmd, _ := hm["command"].(string); strings.Contains(cmd, substr) {
-			return true
-		}
-	}
-	return false
+	_, ok := entryCommandURLIdentity(raw, substr)
+	return ok
 }
 
 // pruneQuestionHooks drops every Notification entry that is one of bossd's
 // question hooks (its command POSTs to questionHookURLPrefix), regardless of
-// agent_session_id. User/repo Notification hooks are preserved. Returns a fresh
-// slice — never aliases or mutates the input backing array. The URL-based
-// analogue of pruneRunHooks, and safe for the same reason: runs are sequential
-// per worktree, so a pre-existing question hook belongs to a finished run whose
-// cleanup was missed. It also sweeps the pre-fix inert entry (same URL, old
-// per-run matcher), so an upgrade heals itself.
-func pruneQuestionHooks(notifs []any) []any {
-	kept := make([]any, 0, len(notifs))
-	for _, raw := range notifs {
-		if entryCommandContains(raw, questionHookURLPrefix) {
-			continue
-		}
-		kept = append(kept, raw)
-	}
-	return kept
+// agent_session_id, and returns the removed agent session IDs. User/repo
+// Notification hooks are preserved. Returns a fresh slice — never aliases or
+// mutates the input backing array. The URL-based analogue of pruneRunHooks, and
+// safe for the same reason: runs are sequential per worktree, so a pre-existing
+// question hook belongs to a finished run whose cleanup was missed. It also
+// sweeps the pre-fix inert entry (same URL, old per-run matcher), so an upgrade
+// heals itself.
+func pruneQuestionHooks(notifs []any) ([]any, []string) {
+	return pruneCommandURLHooks(notifs, questionHookURLPrefix)
 }
 
 // upsertByCommandURL replaces the first Notification entry whose command
@@ -330,7 +359,7 @@ func RemoveRunHookConfig(worktreePath, agentSessionID string) error {
 	}
 	worktree, err := openClaudeDir(worktreePath, false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return removeRunHookAuthFiles(worktreePath, agentSessionID)
 	}
 	if err != nil {
 		return err
@@ -341,39 +370,32 @@ func RemoveRunHookConfig(worktreePath, agentSessionID string) error {
 	if err != nil {
 		return err
 	}
-	hooks, ok := root["hooks"].(map[string]any)
-	if !ok {
-		return nil
+	if hooks, ok := root["hooks"].(map[string]any); ok {
+		// Remove the run-keyed entry from BOTH the Stop and Notification arrays
+		// (BOS-485 added the Notification run hook). Each removal is independent —
+		// a file that only ever had a Stop entry (pre-BOS-485, or a session-keyed
+		// write) still cleans up correctly. Only rewrite when something changed.
+		//
+		// The Stop entry is keyed by its unique per-run matcher, but the Notification
+		// entry uses an empty (type-filter) matcher, so it must be removed by the
+		// unique substring of its POST URL instead — the same ownership key
+		// WriteHookConfig upserts on (see questionHookURLPrefix). Matching the full
+		// per-run URL removes only THIS run's entry, never a sibling's.
+		matcher := runHookMatcherPrefix + agentSessionID
+		changed := false
+		changed = removeMatcherFromHookArray(hooks, "Stop", matcher) || changed
+		changed = removeCommandURLFromHookArray(hooks, "Notification", questionHookURLPrefix+agentSessionID) || changed
+		changed = removeCommandURLFromHookArray(hooks, "UserPromptSubmit", promptSubmittedHookURLPrefix+agentSessionID) || changed
+		// The turn-ended entry stays: it belongs to the chat, not the run. The
+		// run's last Stop can record a subagent still running, and only the chat's
+		// next Stop reports it finished; maxTurnEndedHooks bounds the leftovers.
+		if changed {
+			if err := writeHookConfigJSON(worktree, root); err != nil {
+				return err
+			}
+		}
 	}
-
-	// Remove the run-keyed entry from BOTH the Stop and Notification arrays
-	// (BOS-485 added the Notification run hook). Each removal is independent —
-	// a file that only ever had a Stop entry (pre-BOS-485, or a session-keyed
-	// write) still cleans up correctly. Only rewrite when something changed.
-	//
-	// The Stop entry is keyed by its unique per-run matcher, but the Notification
-	// entry uses an empty (type-filter) matcher, so it must be removed by the
-	// unique substring of its POST URL instead — the same ownership key
-	// WriteHookConfig upserts on (see questionHookURLPrefix). Matching the full
-	// per-run URL removes only THIS run's entry, never a sibling's.
-	matcher := runHookMatcherPrefix + agentSessionID
-	changed := false
-	changed = removeMatcherFromHookArray(hooks, "Stop", matcher) || changed
-	changed = removeCommandURLFromHookArray(hooks, "Notification", questionHookURLPrefix+agentSessionID) || changed
-	changed = removeCommandURLFromHookArray(hooks, "UserPromptSubmit", promptSubmittedHookURLPrefix+agentSessionID) || changed
-	// The turn-ended entry stays: it belongs to the chat, not the run. The
-	// run's last Stop can record a subagent still running, and only the chat's
-	// next Stop reports it finished; maxTurnEndedHooks bounds the leftovers.
-	if !changed {
-		return nil // nothing removed — don't rewrite the file
-	}
-
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal hook config: %w", err)
-	}
-	out = append(out, '\n')
-	return atomicWrite(worktree, out)
+	return removeRunHookAuthFiles(worktreePath, agentSessionID)
 }
 
 // WritePromptSubmitHookConfig installs the delivery-receipt UserPromptSubmit
@@ -383,10 +405,11 @@ func RemoveRunHookConfig(worktreePath, agentSessionID string) error {
 // chat's prompt was submitted.
 //
 // receiptToken is the per-chat bearer token bossd derives and expects as
-// "Authorization: Bearer <token>"; bossd rejects a receipt without it. An empty
-// token (an older bossd that sends none) writes the command without the
-// header. The token must be URL-safe base64/hex characters only, because it is
-// embedded in a shell command. Every Claude process in the worktree fires every
+// "Authorization: Bearer <token>"; bossd rejects a receipt without it. The
+// token is written to an owner-only header file (passed to curl via -H @<file>)
+// so it never appears in process argv. An empty token (an older bossd that
+// sends none) writes the command without the header. The token must be URL-safe
+// base64/hex characters only. Every Claude process in the worktree fires every
 // entry, so bossd also discards a payload whose session_id names another chat.
 //
 // The command can never block or alter a prompt: UserPromptSubmit treats exit
@@ -422,26 +445,49 @@ func WritePromptSubmitHookConfig(worktreePath, agentSessionID string, port int, 
 	}
 	hooks := asMap(root, "hooks")
 	urlPath := promptSubmittedHookURLPrefix + agentSessionID
-	submits := pruneCommandURLHooks(asSlice(hooks, "UserPromptSubmit"), promptSubmittedHookURLPrefix)
-	hooks["UserPromptSubmit"] = append(submits, bossdPromptSubmittedEntry(urlPath, port, receiptToken))
+	submits, staleSubmitIDs := pruneCommandURLHooks(asSlice(hooks, "UserPromptSubmit"), promptSubmittedHookURLPrefix)
+
+	var submitHeaderPath, keepSubmitID string
+	var staleTurnIDs []string
 	// The turn-ended hook reports the background work a finished turn leaves
 	// running, so a chat idle at its prompt over a running subagent reads
 	// WORKING. bossd authenticates it with the receipt token, so an older bossd
 	// that sends none gets no entry.
 	if receiptToken != "" {
+		submitHeaderPath, err = writeHookAuthFile(worktreePath, hookAuthKindPromptSubmitted, agentSessionID, receiptToken)
+		if err != nil {
+			return err
+		}
+		keepSubmitID = agentSessionID
+
+		turnHeaderPath, err := writeHookAuthFile(worktreePath, hookAuthKindTurnEnded, agentSessionID, receiptToken)
+		if err != nil {
+			return err
+		}
 		turnURL := turnEndedHookURLPrefix + agentSessionID
-		stops := pruneCommandURLHooks(asSlice(hooks, "Stop"), turnURL)
-		stops = append(stops, bossdTurnEndedEntry(turnURL, port, receiptToken))
-		hooks["Stop"] = capCommandURLHooks(stops, turnEndedHookURLPrefix, maxTurnEndedHooks)
+		stops, _ := pruneCommandURLHooks(asSlice(hooks, "Stop"), turnURL)
+		turnEntry, err := bossdTurnEndedEntry(turnURL, port, turnHeaderPath)
+		if err != nil {
+			return err
+		}
+		stops = append(stops, turnEntry)
+		hooks["Stop"], staleTurnIDs = capCommandURLHooks(stops, turnEndedHookURLPrefix, maxTurnEndedHooks)
 	}
+
+	submitEntry, err := bossdPromptSubmittedEntry(urlPath, port, submitHeaderPath)
+	if err != nil {
+		return err
+	}
+	hooks["UserPromptSubmit"] = append(submits, submitEntry)
 	root["hooks"] = hooks
 
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshal hook config: %w", err)
+	if err := writeHookConfigJSON(worktree, root); err != nil {
+		return err
 	}
-	out = append(out, '\n')
-	return atomicWrite(worktree, out)
+	return errors.Join(
+		removeStaleHookAuthFiles(worktreePath, hookAuthKindPromptSubmitted, staleSubmitIDs, keepSubmitID),
+		removeStaleHookAuthFiles(worktreePath, hookAuthKindTurnEnded, staleTurnIDs, agentSessionID),
+	)
 }
 
 const hookConfigPath = ".claude/settings.local.json"
@@ -489,27 +535,33 @@ func checkHookConfigFile(root *os.Root) error {
 	return nil
 }
 
-// receiptTokenPattern bounds the prompt-receipt token to characters that are
-// inert inside the double-quoted curl header (bossd sends lowercase hex).
+// receiptTokenPattern bounds the prompt-receipt token to URL-safe base64/hex
+// characters (bossd sends lowercase hex).
 var receiptTokenPattern = regexp.MustCompile(`^[A-Za-z0-9._~+/=-]*$`)
 
-// pruneCommandURLHooks drops every entry whose command contains urlPrefix.
-// Returns a fresh slice — never aliases or mutates the input backing array.
-func pruneCommandURLHooks(entries []any, urlPrefix string) []any {
+// pruneCommandURLHooks drops every entry whose command contains urlPrefix and
+// returns the trailing URL identifiers of the removed entries. Returns a fresh
+// slice — never aliases or mutates the input backing array.
+func pruneCommandURLHooks(entries []any, urlPrefix string) ([]any, []string) {
 	kept := make([]any, 0, len(entries)+1)
+	var removedIDs []string
 	for _, raw := range entries {
-		if entryCommandContains(raw, urlPrefix) {
+		if id, ok := entryCommandURLIdentity(raw, urlPrefix); ok {
+			if id != "" {
+				removedIDs = append(removedIDs, id)
+			}
 			continue
 		}
 		kept = append(kept, raw)
 	}
-	return kept
+	return kept, removedIDs
 }
 
 // capCommandURLHooks keeps at most limit entries whose command contains
-// urlPrefix, dropping the oldest (earliest in the slice); every other entry is
-// kept in place. Returns a fresh slice.
-func capCommandURLHooks(entries []any, urlPrefix string, limit int) []any {
+// urlPrefix, dropping the oldest (earliest in the slice) and returning their
+// trailing URL identifiers; every other entry is kept in place. Returns a fresh
+// slice.
+func capCommandURLHooks(entries []any, urlPrefix string, limit int) ([]any, []string) {
 	owned := 0
 	for _, raw := range entries {
 		if entryCommandContains(raw, urlPrefix) {
@@ -518,14 +570,70 @@ func capCommandURLHooks(entries []any, urlPrefix string, limit int) []any {
 	}
 	drop := owned - limit
 	kept := make([]any, 0, len(entries))
+	var removedIDs []string
 	for _, raw := range entries {
-		if drop > 0 && entryCommandContains(raw, urlPrefix) {
-			drop--
-			continue
+		if drop > 0 {
+			if id, ok := entryCommandURLIdentity(raw, urlPrefix); ok {
+				drop--
+				if id != "" {
+					removedIDs = append(removedIDs, id)
+				}
+				continue
+			}
 		}
 		kept = append(kept, raw)
 	}
-	return kept
+	return kept, removedIDs
+}
+
+func removeRunHookAuthFiles(worktreePath, agentSessionID string) error {
+	var errs []error
+	for _, kind := range []string{
+		hookAuthKindStopRun,
+		hookAuthKindNotification,
+		hookAuthKindPromptSubmitted,
+	} {
+		if err := removeHookAuthFile(worktreePath, kind, agentSessionID); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func removeStaleHookAuthFiles(worktreePath, hookKind string, removedIDs []string, keepID string) error {
+	var errs []error
+	for _, id := range removedIDs {
+		if id == "" || id == keepID {
+			continue
+		}
+		if err := removeHookAuthFile(worktreePath, hookKind, id); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func writeHookConfigJSON(worktree *os.Root, root map[string]any) error {
+	out, err := json.MarshalIndent(root, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal hook config: %w", err)
+	}
+	// Trailing newline is a user-friendliness convention for JSON files
+	// a human might open; keep the file hygienic on disk.
+	out = append(out, '\n')
+	return atomicWrite(worktree, out)
+}
+
+func commandHookEntry(matcher, cmd string) map[string]any {
+	return map[string]any{
+		"matcher": matcher,
+		"hooks": []any{
+			map[string]any{
+				"type":    "command",
+				"command": cmd,
+			},
+		},
+	}
 }
 
 // bossdTurnEndedEntry returns the Stop group that forwards the hook payload
@@ -533,43 +641,35 @@ func capCommandURLHooks(entries []any, urlPrefix string, limit int) []any {
 // prompt receipt it can never alter the turn: a Stop hook's exit code 2 or a
 // JSON "block" decision on stdout would keep Claude running, so curl's output
 // is discarded and its exit status forced to 0.
-func bossdTurnEndedEntry(urlPath string, port int, receiptToken string) map[string]any {
-	cmd := fmt.Sprintf(
-		`curl -s --max-time 2 -X POST -H "Authorization: Bearer %s" -H "Content-Type: application/json" --data-binary @- http://127.0.0.1:%d%s >/dev/null 2>&1 || true`,
-		receiptToken, port, urlPath,
-	)
-	return map[string]any{
-		"matcher": "",
-		"hooks": []any{
-			map[string]any{
-				"type":    "command",
-				"command": cmd,
-			},
-		},
+func bossdTurnEndedEntry(urlPath string, port int, headerPath string) (map[string]any, error) {
+	authArg, err := curlAuthHeaderArg(headerPath)
+	if err != nil {
+		return nil, err
 	}
+	cmd := fmt.Sprintf(
+		`curl -s --max-time 2 -X POST %s -H "Content-Type: application/json" --data-binary @- http://127.0.0.1:%d%s >/dev/null 2>&1 || true`,
+		authArg, port, urlPath,
+	)
+	return commandHookEntry("", cmd), nil
 }
 
 // bossdPromptSubmittedEntry returns the UserPromptSubmit group for the
 // delivery receipt. The empty matcher fires on every prompt; the payload is
 // forwarded from stdin so bossd can check its session_id.
-func bossdPromptSubmittedEntry(urlPath string, port int, receiptToken string) map[string]any {
+func bossdPromptSubmittedEntry(urlPath string, port int, headerPath string) (map[string]any, error) {
 	auth := ""
-	if receiptToken != "" {
-		auth = fmt.Sprintf(`-H "Authorization: Bearer %s" `, receiptToken)
+	if headerPath != "" {
+		authArg, err := curlAuthHeaderArg(headerPath)
+		if err != nil {
+			return nil, err
+		}
+		auth = authArg + " "
 	}
 	cmd := fmt.Sprintf(
 		`curl -s --max-time 2 -X POST %s-H "Content-Type: application/json" --data-binary @- http://127.0.0.1:%d%s >/dev/null 2>&1 || true`,
 		auth, port, urlPath,
 	)
-	return map[string]any{
-		"matcher": "",
-		"hooks": []any{
-			map[string]any{
-				"type":    "command",
-				"command": cmd,
-			},
-		},
-	}
+	return commandHookEntry("", cmd), nil
 }
 
 // removeMatcherFromHookArray drops the entry with the given matcher from
@@ -672,20 +772,16 @@ func atomicWrite(root *os.Root, data []byte) error {
 //     asynchronously and returns 200 in milliseconds, so a real
 //     response will never approach this ceiling; the cap exists to
 //     keep a wedged daemon from blocking the Stop hook forever.
-func bossdStopEntry(matcher, urlPath, token string, port int) map[string]any {
-	cmd := fmt.Sprintf(
-		`curl -sf --max-time 5 -X POST -H "Authorization: Bearer %s" http://127.0.0.1:%d%s`,
-		token, port, urlPath,
-	)
-	return map[string]any{
-		"matcher": matcher,
-		"hooks": []any{
-			map[string]any{
-				"type":    "command",
-				"command": cmd,
-			},
-		},
+func bossdStopEntry(matcher, urlPath, headerPath string, port int) (map[string]any, error) {
+	authArg, err := curlAuthHeaderArg(headerPath)
+	if err != nil {
+		return nil, err
 	}
+	cmd := fmt.Sprintf(
+		`curl -sf --max-time 5 -X POST %s http://127.0.0.1:%d%s`,
+		authArg, port, urlPath,
+	)
+	return commandHookEntry(matcher, cmd), nil
 }
 
 // bossdNotificationEntry returns the Notification-hook group for BOS-485. It
@@ -699,20 +795,16 @@ func bossdStopEntry(matcher, urlPath, token string, port int) map[string]any {
 //   - `--data-binary @-` + Content-Type: application/json. The notification
 //     payload arrives on the hook's stdin; forwarding it verbatim lets bossd
 //     read notification_type and ignore benign types (auth_success, idle_prompt).
-func bossdNotificationEntry(urlPath, token string, port int) map[string]any {
-	cmd := fmt.Sprintf(
-		`curl -sf --max-time 5 -X POST -H "Authorization: Bearer %s" -H "Content-Type: application/json" --data-binary @- http://127.0.0.1:%d%s`,
-		token, port, urlPath,
-	)
-	return map[string]any{
-		"matcher": "",
-		"hooks": []any{
-			map[string]any{
-				"type":    "command",
-				"command": cmd,
-			},
-		},
+func bossdNotificationEntry(urlPath, headerPath string, port int) (map[string]any, error) {
+	authArg, err := curlAuthHeaderArg(headerPath)
+	if err != nil {
+		return nil, err
 	}
+	cmd := fmt.Sprintf(
+		`curl -sf --max-time 5 -X POST %s -H "Content-Type: application/json" --data-binary @- http://127.0.0.1:%d%s`,
+		authArg, port, urlPath,
+	)
+	return commandHookEntry("", cmd), nil
 }
 
 // asMap returns root[key] coerced to a map. If the key is absent or the

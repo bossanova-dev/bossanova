@@ -143,6 +143,15 @@ lands in Trash (open it from Settings with `t`), where you can restore or
 permanently delete it. Archiving
 keeps the branch and removes the worktree, which is usually what you want.
 
+### How do I get back a chat I deleted by mistake?
+
+Deleting a chat moves it to its session's trash. In the TUI, press `u` in
+the session's chat list and restore it; on the web, use **Chat trash** in the
+session's **⋯** menu, or **Undo** on the toast; from the CLI, run
+`boss chat trash ls <session-id>` and `boss chat trash restore <session-id> <chat-id>`.
+A restored chat picks up its conversation the next time you open it. Deleted
+chats are removed for good only when their session is deleted.
+
 ## Skills
 
 ### What's a "skill" and where do they come from?

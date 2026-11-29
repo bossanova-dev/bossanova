@@ -11,6 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/projectconfig"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/setupcheck"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -30,7 +32,7 @@ func (s *Server) ListSetupChecks(ctx context.Context, req *connect.Request[pb.Li
 	facts := setupcheck.Facts{
 		GOOS: runtime.GOOS,
 	}
-	resolvedRepoID, _, err := s.gatherSetupCheckRepo(ctx, req.Msg, &facts)
+	resolvedRepoID, repoLocalPath, err := s.gatherSetupCheckRepo(ctx, req.Msg, &facts)
 	if err != nil {
 		return nil, err
 	}
@@ -41,16 +43,43 @@ func (s *Server) ListSetupChecks(ctx context.Context, req *connect.Request[pb.Li
 	facts.Tmux = s.probeSetupBinary("tmux")
 	facts.Skills = s.probeSetupSkills(ctx)
 
+	machineDecisions := readMachineSetupDecisions()
 	results := setupcheck.Evaluate(facts)
+	results = setupcheck.ApplyDecisions(results, readRepoSetupDeclined(repoLocalPath), machineDecisions.DeclinedMap())
+
+	var (
+		machineSeen       map[string]bool
+		machineReviewedAt *timestamppb.Timestamp
+		repoSeen          map[string]bool
+		repoReviewedAt    *timestamppb.Timestamp
+	)
+	if review, ok := machineDecisions.MachineReviewed(); ok {
+		machineSeen = setupReviewIDSet(review.CheckIDs)
+		if !review.ReviewedAt.IsZero() {
+			machineReviewedAt = timestamppb.New(review.ReviewedAt)
+		}
+	}
+	if resolvedRepoID != "" {
+		if review, ok := machineDecisions.RepoReviewed(resolvedRepoID); ok {
+			repoSeen = setupReviewIDSet(review.CheckIDs)
+			if !review.ReviewedAt.IsZero() {
+				repoReviewedAt = timestamppb.New(review.ReviewedAt)
+			}
+		}
+	}
+	results = setupcheck.MarkNew(results, machineSeen, repoSeen)
+
 	checks := make([]*pb.SetupCheck, 0, len(results))
 	for _, r := range results {
 		checks = append(checks, setupCheckResultToProto(r))
 	}
 
 	return connect.NewResponse(&pb.ListSetupChecksResponse{
-		Checks:    checks,
-		CheckedAt: timestamppb.Now(),
-		RepoId:    resolvedRepoID,
+		Checks:            checks,
+		CheckedAt:         timestamppb.Now(),
+		RepoId:            resolvedRepoID,
+		MachineReviewedAt: machineReviewedAt,
+		RepoReviewedAt:    repoReviewedAt,
 	}), nil
 }
 
@@ -214,6 +243,33 @@ func (s *Server) probeSetupSkills(ctx context.Context) setupcheck.SkillsFact {
 	return s.setupProbes.Skills(ctx)
 }
 
+func readRepoSetupDeclined(repoLocalPath string) map[string]string {
+	if strings.TrimSpace(repoLocalPath) == "" {
+		return nil
+	}
+	setup, err := projectconfig.ReadSetup(repoLocalPath)
+	if err != nil || setup == nil {
+		return nil
+	}
+	return setup.DeclinedMap()
+}
+
+func readMachineSetupDecisions() config.SetupDecisions {
+	settings, err := config.Load()
+	if err != nil {
+		return config.SetupDecisions{}
+	}
+	return settings.SetupDecisions
+}
+
+func setupReviewIDSet(ids []string) map[string]bool {
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		seen[id] = true
+	}
+	return seen
+}
+
 func setupCheckResultToProto(r setupcheck.Result) *pb.SetupCheck {
 	out := &pb.SetupCheck{
 		Id:             r.ID,
@@ -223,6 +279,7 @@ func setupCheckResultToProto(r setupcheck.Result) *pb.SetupCheck {
 		Evidence:       r.Evidence,
 		Recommendation: r.Recommendation,
 		AddedInVersion: r.AddedInVersion,
+		IsNew:          r.IsNew,
 	}
 	if r.Fix != nil {
 		out.Fix = &pb.SetupCheckFix{
@@ -231,7 +288,24 @@ func setupCheckResultToProto(r setupcheck.Result) *pb.SetupCheck {
 			AgentTask: r.Fix.AgentTask,
 		}
 	}
+	if r.Status == setupcheck.StatusDeclined && r.Decline != nil {
+		out.Decline = &pb.SetupCheckDecline{
+			Reason: r.Decline.Reason,
+			Scope:  setupCheckDeclineScopeToProto(r.Decline.Scope),
+		}
+	}
 	return out
+}
+
+func setupCheckDeclineScopeToProto(scope setupcheck.DeclineScope) pb.SetupCheckDecisionScope {
+	switch scope {
+	case setupcheck.DeclineScopeRepo:
+		return pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_REPO
+	case setupcheck.DeclineScopeMachine:
+		return pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_MACHINE
+	default:
+		return pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_UNSPECIFIED
+	}
 }
 
 func setupCheckAreaToProto(a setupcheck.Area) pb.SetupCheckArea {

@@ -303,9 +303,21 @@ func (s *Server) attentionQuestion(ctx context.Context, row *models.Session, cha
 	defer cancel()
 	askedAt := s.questionAskedAt(readCtx, row, chats, chatID)
 	text := ""
-	resp, err := s.GetChatTranscript(readCtx, connect.NewRequest(&pb.GetChatTranscriptRequest{SessionId: row.ID, AgentSessionId: chatID, MaxMessages: 1}))
+	resp, source, err := s.readChatTranscript(readCtx, connect.NewRequest(&pb.GetChatTranscriptRequest{SessionId: row.ID, AgentSessionId: chatID, MaxMessages: 1}))
 	if err == nil {
 		text = resp.Msg.GetFinalAssistantText()
+		// No dated apiversion bump for reading a waiting pane menu's question
+		// into Session.attention.sentence, and why: for a chat stopped on a
+		// menu (such as an Antigravity approval prompt or a Claude
+		// AskUserQuestion menu), the sentence changes from the last reply to
+		// the menu's question. Session.attention reaches version-skewed
+		// clients — the boss TUI against a remote daemon and the web through
+		// bosso — which render the sentence verbatim; a down-convert could
+		// only restore the wrong words. See
+		// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		if q := s.menuQuestion(readCtx, source); strings.TrimSpace(q.GetText()) != "" {
+			text = q.GetText()
+		}
 		if msgs := resp.Msg.GetMessages(); askedAt.IsZero() && len(msgs) > 0 && msgs[len(msgs)-1].GetRole() == "assistant" {
 			askedAt, _ = time.Parse(time.RFC3339Nano, msgs[len(msgs)-1].GetTimestamp())
 		}
@@ -445,7 +457,7 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 	staleBlocked := !alertstate.BlockedAlertCurrent(blockedFacts)
 	if row.State == machine.Blocked && sessionreason.IsBootstrapStranded(row.BlockedReason) {
 		return &attention.FixFact{
-			AlertKey:     "blocked:" + row.State.String(),
+			AlertKey:     attention.BlockedStateAlertKey(row.State.String()),
 			Sentence:     deadBootstrapSentence(row),
 			Since:        since,
 			WorktreeGone: true,
@@ -459,22 +471,22 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 		if row.BlockedReason != nil && strings.TrimSpace(*row.BlockedReason) != "" {
 			sentence = "Run blocked: " + sessionreason.WithoutBlockedLabel(*row.BlockedReason)
 		}
-		return fix("blocked:"+row.State.String(), sentence, since)
+		return fix(attention.BlockedStateAlertKey(row.State.String()), sentence, since)
 	}
 	_, stalled := s.repairLease.StalledAt(row.ID)
 	if row.LastRepairAttemptCount >= repairExhaustedAttempts && alertstate.RepairAlertCurrent(session.RepairAlertFacts(row, d.display, stalled)) {
-		return fix("repair-exhausted", "Automatic repair exhausted its attempts", since)
+		return fix(attention.RepairExhaustedAlertKey, "Automatic repair exhausted its attempts", since)
 	}
 	recovered := alertstate.WedgeRecovery{LastAgentActivityAt: protoTime(p.LastAgentActivityAt), PRDone: p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_MERGED || p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CLOSED}
 	if alertstate.AuthWedgeCurrent(p.RotationEvents, recovered) {
-		return fix("auth-wedge", "Agent authentication failed", since)
+		return fix(attention.AuthWedgeAlertKey, "Agent authentication failed", since)
 	}
 	// No dated apiversion bump: the version-skewed TUI and web must not
 	// promise a rebase when no repair workflow is loaded. A down-convert would
 	// restore that false promise, rather than a useful compatibility contract.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	if p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT && d.repo != nil && (!d.repo.CanAutoRepair || !d.repairLoaded) {
-		return fix("merge-conflict", "Merge conflict", since)
+		return fix(attention.MergeConflictAlertKey, "Merge conflict", since)
 	}
 	// A conflict in a state the repair plugin never acts on (madverts-core#6672:
 	// an attended session still in ImplementingPlan) has no one coming for it,
@@ -487,7 +499,7 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 	// the defect, not a contract. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	if p.DisplayStatus == pb.DisplayStatus_DISPLAY_STATUS_CONFLICT && !agentWorking && !repairActsOn(row.State) {
-		return fix("merge-conflict", "Merge conflict", since)
+		return fix(attention.MergeConflictAlertKey, "Merge conflict", since)
 	}
 	// No dated apiversion bump: attention is consumed by the version-skewed
 	// TUI and web through bosso. Down-converting FIX back to IN_PROGRESS would
@@ -514,7 +526,7 @@ func (s *Server) hydrateRepairAttention(ctx context.Context, p *pb.Session, d at
 	// Until then the existing conflict FIX is truthful, rather than promising
 	// a rebase that may never run. A new head is eligible again immediately.
 	if !s.repairLease.Active(d.row.ID) && !s.repairQueued(d.row.ID) && repairAttemptFinishedOn(d.row, d.display) {
-		in.Fix = &attention.FixFact{AlertKey: "merge-conflict", Sentence: "Merge conflict", Since: in.StateSince}
+		in.Fix = &attention.FixFact{AlertKey: attention.MergeConflictAlertKey, Sentence: "Merge conflict", Since: in.StateSince}
 		return
 	}
 	in.IsRebasing = true

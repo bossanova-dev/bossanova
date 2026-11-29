@@ -143,8 +143,12 @@ type Session struct {
 	RotationResumeAt *time.Time
 
 	ArchivedAt *time.Time
-	CronJobID  *string
-	HookToken  *string
+	// ResurrectedAt records when the user restored this session. Set by a
+	// restore (un-archive or cancelling a deferred archive) and cleared by any
+	// landed archive so merge-driven archive paths keep restored sessions live.
+	ResurrectedAt *time.Time
+	CronJobID     *string
+	HookToken     *string
 	// AccountID binds the session to a rotation account; nil/empty = the
 	// system-default account 0 (no injected env, D9).
 	AccountID        *string

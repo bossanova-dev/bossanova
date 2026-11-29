@@ -23,6 +23,8 @@ import {
   mergesWithoutVerdict,
   unjudgedHeads,
   unnecessaryHolds,
+  signOffWaits,
+  conflictHeads,
   verifyCronHealth,
   secondModelHealth,
   receiptHeads,
@@ -520,4 +522,399 @@ test('area caps render one line per episode with state, escapes and clear attrib
   })
   assert.deepEqual(counts.sections.areaCaps, { status: 'ok', count: 4, active: 3 })
   assert.deepEqual(counts.sections.mergesWithoutVerdict, { status: 'ok', count: 2 })
+})
+
+test('sign-off waits count factory PRs in window, parked PRs across heads, and all approved waits', () => {
+  const touchedPr = pr(1, [status(D.verifiedApproved, 30)])
+  touchedPr.reviews.nodes.push({
+    state: 'CHANGES_REQUESTED',
+    body: 'please update',
+    submittedAt: at(10),
+    author: { __typename: 'User' },
+  })
+  const earlierParkedPr = pr(2, [status(D.verified, 20)])
+  earlierParkedPr.commits.nodes.unshift(commit('old2', [status(park, 5)]))
+  const approvedOnlyPr = pr(3, [status(D.verifiedApproved, 25)])
+  const cleanPr = pr(4, [status(D.verified, 15)])
+  const outOfWindowPr = { ...pr(5, [status(park, 5)]), mergedAt: at(90) }
+  const nonFactoryPr = {
+    ...pr(6),
+    commits: { nodes: [commit('head6', [status(D.verifiedApproved, 20)])] },
+  }
+  const snakeCasePr = pr(7, [status(D.verifiedApproved, 50)])
+  const thirdWaitPr = pr(8, [status(D.verifiedApproved, 60)])
+  const fourthWaitPr = pr(9, [status(D.verifiedApproved, 60)])
+  const negativeWaitPr = pr(10, [status(D.verifiedApproved, 10)])
+  const outOfWindowApprovalPr = pr(11, [status(D.verifiedApproved, 120)])
+
+  const basePrs = [
+    touchedPr,
+    earlierParkedPr,
+    approvedOnlyPr,
+    cleanPr,
+    outOfWindowPr,
+    nonFactoryPr,
+    snakeCasePr,
+    thirdWaitPr,
+    negativeWaitPr,
+    outOfWindowApprovalPr,
+  ]
+  const baseHistory = [
+    { number: 1, head: 'head1', statuses: [status(D.verifiedApproved, 30), status(park, 0)] },
+    { number: 6, head: 'head6', statuses: [status(D.verifiedApproved, 20), status(park, 0)] },
+    {
+      number: 7,
+      head: 'head7',
+      statuses: [
+        { context: VERIFY_CONTEXT, state: 'PENDING', description: park, created_at: at(-70) },
+        {
+          context: VERIFY_CONTEXT,
+          state: 'SUCCESS',
+          description: D.verifiedApproved,
+          created_at: at(50),
+        },
+      ],
+    },
+    { number: 8, head: 'head8', statuses: [status(D.verifiedApproved, 60), status(park, 0)] },
+    { number: 10, head: 'head10', statuses: [status(D.verifiedApproved, 10), status(park, 20)] },
+    { number: 11, head: 'head11', statuses: [status(D.verifiedApproved, 120), status(park, 0)] },
+  ]
+
+  const odd = signOffWaits(basePrs, baseHistory, { window })
+  assert.equal(odd.status, 'ok')
+  assert.equal('truncated' in odd, false)
+  assert.deepEqual(odd.rows, [
+    {
+      merged: 8,
+      parked: 7,
+      parkedShare: 7 / 8,
+      waits: 3,
+      medianMinutes: 60,
+      meanMinutes: 70,
+      conflictChurn: 0,
+    },
+  ])
+
+  const even = signOffWaits(
+    [...basePrs, fourthWaitPr],
+    [
+      ...baseHistory,
+      { number: 9, head: 'head9', statuses: [status(D.verifiedApproved, 60), status(park, -130)] },
+    ],
+    { window, truncated: true },
+  )
+  assert.equal(even.truncated, true)
+  assert.deepEqual(even.rows, [
+    {
+      merged: 9,
+      parked: 8,
+      parkedShare: 8 / 9,
+      waits: 4,
+      medianMinutes: 90,
+      meanMinutes: 100,
+      conflictChurn: 0,
+    },
+  ])
+
+  const empty = signOffWaits([], [], { window })
+  assert.deepEqual(empty, {
+    status: 'ok',
+    rows: [
+      {
+        merged: 0,
+        parked: 0,
+        parkedShare: null,
+        waits: 0,
+        medianMinutes: null,
+        meanMinutes: null,
+        conflictChurn: 0,
+      },
+    ],
+  })
+})
+
+test('sign-off waits count distinct parked factory PRs with conflict churn between park and approval', () => {
+  const repeatedConflictPr = pr(1, [status(D.verifiedApproved, 30)])
+  const compoundConflictPr = pr(2, [status(D.verifiedApproved, 30)])
+  const multiHeadConflictPr = pr(3, [status(D.verifiedApproved, 25)])
+  multiHeadConflictPr.commits.nodes.unshift(commit('old3', [status(`${D.blocked} conflict`, 10)]))
+  const reparkedMultiHeadConflictPr = pr(11, [status(D.verifiedApproved, 30)])
+  reparkedMultiHeadConflictPr.commits.nodes.unshift(
+    commit('old11', [status(`${D.blocked} conflict`, 10)]),
+  )
+  const nonConflictBlockerPr = pr(4, [status(D.verifiedApproved, 20)])
+  const beforeParkConflictPr = pr(5, [status(D.verifiedApproved, 20)])
+  const afterApprovalConflictPr = pr(6, [status(D.verifiedApproved, 10)])
+  const unparkedConflictPr = pr(7, [status(D.verifiedApproved, 20)])
+  const nonFactoryConflictPr = {
+    ...pr(8),
+    commits: { nodes: [commit('head8', [status(D.verifiedApproved, 20)])] },
+  }
+  const outOfWindowConflictPr = { ...pr(9, [status(D.verifiedApproved, 90)]), mergedAt: at(100) }
+  const boundaryConflictPr = pr(10, [status(D.verifiedApproved, 20)])
+
+  const holdHistory = [
+    {
+      number: 1,
+      head: 'head1',
+      statuses: [
+        status(park, 0),
+        status(`${D.blocked} conflict`, 10),
+        status(`${D.blocked} conflict, needs human`, 20),
+        status(D.verifiedApproved, 30),
+      ],
+    },
+    {
+      number: 2,
+      head: 'head2',
+      statuses: [
+        status(park, 0),
+        status(`${D.blocked} 1 P1, conflict`, 15),
+        status(D.verifiedApproved, 30),
+      ],
+    },
+    {
+      number: 3,
+      head: 'head3',
+      statuses: [status(D.verifiedApproved, 25)],
+    },
+    {
+      number: 4,
+      head: 'head4',
+      statuses: [status(park, 0), status(`${D.blocked} 1 P1`, 10), status(D.verifiedApproved, 20)],
+    },
+    {
+      number: 5,
+      head: 'head5',
+      statuses: [
+        status(`${D.blocked} conflict`, 5),
+        status(park, 10),
+        status(D.verifiedApproved, 20),
+      ],
+    },
+    {
+      number: 6,
+      head: 'head6',
+      statuses: [
+        status(park, 0),
+        status(D.verifiedApproved, 10),
+        status(`${D.blocked} conflict`, 20),
+      ],
+    },
+    {
+      number: 7,
+      head: 'head7',
+      statuses: [status(`${D.blocked} conflict`, 10), status(D.verifiedApproved, 20)],
+    },
+    {
+      number: 8,
+      head: 'head8',
+      statuses: [
+        status(park, 0),
+        status(`${D.blocked} conflict`, 10),
+        status(D.verifiedApproved, 20),
+      ],
+    },
+    {
+      number: 9,
+      head: 'head9',
+      statuses: [
+        status(park, 70),
+        status(`${D.blocked} conflict`, 80),
+        status(D.verifiedApproved, 90),
+      ],
+    },
+    {
+      number: 10,
+      head: 'head10',
+      statuses: [
+        status(park, 0),
+        status(`${D.blocked} conflict`, 0),
+        status(`${D.blocked} conflict`, 20),
+        status(D.verifiedApproved, 20),
+      ],
+    },
+    {
+      number: 11,
+      head: 'head11',
+      statuses: [status(park, 20), status(D.verifiedApproved, 30)],
+    },
+  ]
+  const conflictHistory = [
+    {
+      number: 3,
+      head: 'old3',
+      statuses: [status(park, 0), status(`${D.blocked} conflict`, 10)],
+    },
+    {
+      number: 11,
+      head: 'old11',
+      statuses: [
+        status(park, 0),
+        status(D.verifiedApproved, 5),
+        status(`${D.blocked} conflict`, 10),
+      ],
+    },
+  ]
+
+  const result = signOffWaits(
+    [
+      repeatedConflictPr,
+      compoundConflictPr,
+      multiHeadConflictPr,
+      nonConflictBlockerPr,
+      beforeParkConflictPr,
+      afterApprovalConflictPr,
+      unparkedConflictPr,
+      nonFactoryConflictPr,
+      outOfWindowConflictPr,
+      boundaryConflictPr,
+      reparkedMultiHeadConflictPr,
+    ],
+    holdHistory,
+    { window, conflictHistory },
+  )
+  assert.equal(result.rows[0].conflictChurn, 4)
+  // conflictHistory contributes to PR-level churn without adding non-approved heads to waits
+  assert.equal(result.rows[0].waits, 7)
+})
+
+test('conflictHeads selects earlier conflict-blocked heads on approved PRs without an earlier visible park', () => {
+  const overwrittenParkPr = pr(1, [status(D.verifiedApproved, 30)])
+  overwrittenParkPr.commits.nodes.unshift(commit('old1', [status(`${D.blocked} conflict`, 10)]))
+  const compoundConflictPr = pr(2, [status(D.verifiedApproved, 30)])
+  compoundConflictPr.commits.nodes.unshift(
+    commit('old2', [status(`${D.blocked} 1 P1, conflict`, 10)]),
+  )
+  const visibleEarlierParkPr = pr(3, [status(D.verifiedApproved, 30)])
+  visibleEarlierParkPr.commits.nodes.unshift(
+    commit('parked3', [status(park, 0)]),
+    commit('old3', [status(`${D.blocked} conflict`, 10)]),
+  )
+  const nonConflictPr = pr(4, [status(D.verifiedApproved, 30)])
+  nonConflictPr.commits.nodes.unshift(commit('old4', [status(`${D.blocked} 1 P1`, 10)]))
+  const afterApprovalPr = pr(5, [status(D.verifiedApproved, 10)])
+  afterApprovalPr.commits.nodes.push(commit('later5', [status(`${D.blocked} conflict`, 20)]))
+  const unapprovedPr = pr(6, [status(D.verified, 30)])
+  unapprovedPr.commits.nodes.unshift(commit('old6', [status(`${D.blocked} conflict`, 10)]))
+  const outOfWindowPr = pr(7, [status(D.verifiedApproved, 90)])
+  outOfWindowPr.commits.nodes.unshift(commit('old7', [status(`${D.blocked} conflict`, 10)]))
+
+  assert.deepEqual(
+    conflictHeads(
+      [
+        overwrittenParkPr,
+        compoundConflictPr,
+        visibleEarlierParkPr,
+        nonConflictPr,
+        afterApprovalPr,
+        unapprovedPr,
+        outOfWindowPr,
+      ],
+      window,
+    ).map(({ number, head }) => [number, head]),
+    [
+      [1, 'old1'],
+      [2, 'old2'],
+    ],
+  )
+})
+
+test('renderReport formats sign-off waits with share, units, truncation, empty window and counts', () => {
+  const baseline = buildReport({
+    window,
+    sections: {
+      signOffWaits: {
+        status: 'ok',
+        rows: [
+          {
+            merged: 130,
+            parked: 91,
+            parkedShare: 91 / 130,
+            waits: 88,
+            medianMinutes: 75,
+            meanMinutes: 198,
+            conflictChurn: 9,
+          },
+        ],
+      },
+    },
+  })
+  const baselineText = renderReport(baseline)
+  assert.ok(baselineText.includes('### Sign-off waits\n\n'))
+  assert.ok(
+    baselineText.includes(
+      'Parked: 91/130 (70%); park to approval: median 75 min, mean 3.3 h (88 waits); conflict churn: 9.',
+    ),
+  )
+  assert.equal(baselineText.includes('- merged:'), false)
+
+  const counts = outcomeCounts(baseline)
+  assert.deepEqual(counts.sections.signOffWaits, { status: 'ok', count: 91, merged: 130 })
+  assert.equal(JSON.stringify(counts).includes('rows'), false)
+
+  const singleTruncated = renderReport(
+    buildReport({
+      window,
+      sections: {
+        signOffWaits: {
+          status: 'ok',
+          truncated: true,
+          rows: [
+            {
+              merged: 2,
+              parked: 1,
+              parkedShare: 0.5,
+              waits: 1,
+              medianMinutes: 90,
+              meanMinutes: 90,
+              conflictChurn: 1,
+            },
+          ],
+        },
+      },
+    }),
+  )
+  assert.ok(
+    singleTruncated.includes(
+      'Parked: 1/2 (50%); park to approval: median 1.5 h, mean 1.5 h (1 wait); conflict churn: 1. (truncated)',
+    ),
+  )
+
+  const noWaits = renderReport(
+    buildReport({
+      window,
+      sections: {
+        signOffWaits: {
+          status: 'ok',
+          rows: [
+            {
+              merged: 4,
+              parked: 1,
+              parkedShare: 0.25,
+              waits: 0,
+              medianMinutes: null,
+              meanMinutes: null,
+              conflictChurn: 0,
+            },
+          ],
+        },
+      },
+    }),
+  )
+  assert.ok(
+    noWaits.includes('Parked: 1/4 (25%); park to approval: n/a (0 waits); conflict churn: 0.'),
+  )
+
+  const emptyText = renderReport(
+    buildReport({ window, sections: { signOffWaits: signOffWaits([], [], { window }) } }),
+  )
+  assert.ok(emptyText.includes('Parked: n/a; park to approval: n/a (0 waits); conflict churn: 0.'))
+
+  const failedReport = buildReport({
+    window,
+    sections: { signOffWaits: { status: 'failed', reason: 'status-history-limit' } },
+  })
+  assert.ok(renderReport(failedReport).includes('failed: status-history-limit'))
+  assert.deepEqual(outcomeCounts(failedReport).sections.signOffWaits, { status: 'failed' })
 })

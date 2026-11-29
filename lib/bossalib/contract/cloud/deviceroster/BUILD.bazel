@@ -1,0 +1,33 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+exports_files(["testdata/vectors.json"])
+
+go_library(
+    name = "deviceroster",
+    srcs = [
+        "doc.go",
+        "entry.go",
+        "fingerprint.go",
+        "id.go",
+        "joinpayload.go",
+        "sas.go",
+        "verify.go",
+    ],
+    importpath = "github.com/recurser/bossalib/contract/cloud/deviceroster",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "deviceroster_test",
+    srcs = [
+        "entry_test.go",
+        "fingerprint_test.go",
+        "id_test.go",
+        "joinpayload_test.go",
+        "sas_test.go",
+        "vectors_test.go",
+        "verify_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":deviceroster"],
+)

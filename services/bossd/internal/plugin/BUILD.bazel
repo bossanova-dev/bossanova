@@ -59,6 +59,7 @@ go_test(
         "plugin_binary_test.go",
         "repair_conflict_base_move_integration_test.go",
         "repair_workflow_integration_test.go",
+        "run_usage_test.go",
         "shared_test.go",
         "stub_runner_conformance_integration_test.go",
     ],

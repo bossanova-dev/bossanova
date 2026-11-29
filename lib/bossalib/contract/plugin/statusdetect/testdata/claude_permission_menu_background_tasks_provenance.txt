@@ -1,0 +1,5 @@
+Constructed from the BOS-2816 row shape on top of Claude Code's numbered
+permission menu layout and the captured statusline chrome on 2026-11-28.
+No live pane capture was available on the build host. This fixture preserves the
+numbered permission menu with the live background-tasks row rendered directly
+below the options and the trailing git statusline row.

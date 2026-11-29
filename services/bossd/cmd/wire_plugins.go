@@ -203,7 +203,12 @@ func (w *daemonWiring) wirePlugins() error {
 		return fmt.Errorf("plugin host: %w", err)
 	}
 
-	loadedAgents := w.pluginHost.AgentRunners()
+	w.wireLoadedAgents(w.pluginHost.AgentRunners())
+
+	return nil
+}
+
+func (w *daemonWiring) wireLoadedAgents(loadedAgents map[string]plugin.AgentRunner) {
 	w.agentClients = map[string]agent.RunnerClient{}
 	pluginRunners := map[string]agent.Runner{}
 
@@ -233,16 +238,19 @@ func (w *daemonWiring) wirePlugins() error {
 			runner.SetAgentRunStore(w.agentRuns)
 			pluginRunners[name] = runner
 		}
-		w.hostService.SetAgentClients(w.agentClients)
-		w.hostService.SetAgentLogsDir(w.agentLogsDir)
+		if w.hostService != nil {
+			w.hostService.SetAgentClients(w.agentClients)
+			w.hostService.SetAgentLogsDir(w.agentLogsDir)
+		}
 
 		// Dispatcher routes Start/Stop/IsRunning by reading AgentName from
 		// SQLite via the lookup closure built below.
 		lookup := newDispatcherLookup(w.sessions, w.agentChats)
 		w.agentRunner = agent.NewDispatcher(pluginRunners, lookup, w.settings.DefaultAgent, log.Logger)
 	}
-
-	return nil
+	if w.streamHydrator != nil {
+		w.streamHydrator.wedgeActivity.Tally = server.TranscriptTallyForWedge(w.agentClients)
+	}
 }
 
 func (w *daemonWiring) hasLiveTmuxPane(ctx context.Context, tmuxSessionName string) bool {

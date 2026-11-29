@@ -34,6 +34,7 @@ func TestComputeDisplayStatus_Sessions_AC159(t *testing.T) {
 		wantChangesRequestedBy  []string
 		wantVerifyReason        string
 		wantVerifyLabel         string
+		wantConflictDeferred    bool
 	}{
 		{name: "draft defect", pr: &PRStatus{State: PRStateOpen, Draft: true}, checks: []CheckResult{{Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "defect: 2 finding(s)"}}, wantStatus: DisplayStatusFailing, wantHasFailure: true},
 		{name: "draft blocked", pr: &PRStatus{State: PRStateOpen, Draft: true}, checks: []CheckResult{{Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "blocked: 1 P1, no review"}}, wantStatus: DisplayStatusFailing, wantHasFailure: true},
@@ -42,8 +43,9 @@ func TestComputeDisplayStatus_Sessions_AC159(t *testing.T) {
 		{name: "draft unrelated failure", pr: &PRStatus{State: PRStateOpen, Draft: true}, checks: []CheckResult{{Name: "build", Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "defect: 2 finding(s)"}}, wantStatus: DisplayStatusDraft, wantHasFailure: false},
 		{name: "merged draft defect", pr: &PRStatus{State: PRStateMerged, Draft: true}, checks: []CheckResult{{Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "defect: x"}}, wantStatus: DisplayStatusMerged, wantHasFailure: false},
 		{name: "closed draft defect", pr: &PRStatus{State: PRStateClosed, Draft: true}, checks: []CheckResult{{Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "defect: x"}}, wantStatus: DisplayStatusClosed, wantHasFailure: false},
-		// Verify precedence edges (BOS-1382):
-		// Conflict > Failing > Checking(ordinary) > NeedsHuman > Verifying >
+		// Verify precedence edges (BOS-1382, BOS-2806):
+		// Conflict (unless deferred by a current-head NeedsHuman park) > Failing >
+		// Checking(ordinary) > NeedsHuman > Verifying >
 		// Rejected > Review > Approved > Passing > Checking(mergeable unknown).
 		{
 			name:       "verify: conflict beats verifying",
@@ -52,10 +54,12 @@ func TestComputeDisplayStatus_Sessions_AC159(t *testing.T) {
 			wantStatus: DisplayStatusConflict,
 		},
 		{
-			name:       "verify: conflict beats needs human",
-			pr:         &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
-			checks:     []CheckResult{greenCheck(), pendingVerify("needs human: x")},
-			wantStatus: DisplayStatusConflict,
+			name:                 "verify: needs human defers conflict",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), pendingVerify("needs human: x")},
+			wantStatus:           DisplayStatusNeedsHuman,
+			wantVerifyReason:     "x",
+			wantConflictDeferred: true,
 		},
 		{
 			name:       "verify: failing beats verifying",
@@ -708,6 +712,9 @@ func TestComputeDisplayStatus_Sessions_AC159(t *testing.T) {
 			if got.VerifyLabel != tt.wantVerifyLabel {
 				t.Errorf("VerifyLabel = %q, want %q", got.VerifyLabel, tt.wantVerifyLabel)
 			}
+			if got.ConflictDeferred != tt.wantConflictDeferred {
+				t.Errorf("ConflictDeferred = %v, want %v", got.ConflictDeferred, tt.wantConflictDeferred)
+			}
 		})
 	}
 }
@@ -981,6 +988,149 @@ func TestComputeDisplayStatusWith_Sessions_AC160(t *testing.T) {
 			got := ComputeDisplayStatusWith(&PRStatus{State: tc.state, Draft: true, Mergeable: boolPtr(tc.mergeable)}, tc.checks, nil, DisplayOptions{DraftHeldByBossd: tc.held})
 			if got.Status != tc.want || got.HasFailures != (tc.want == DisplayStatusFailing) {
 				t.Fatalf("got %+v, want status %v and failures %v", got, tc.want, tc.want == DisplayStatusFailing)
+			}
+		})
+	}
+}
+
+func TestParkHoldsConflict(t *testing.T) {
+	tests := []struct {
+		name   string
+		checks []CheckResult
+		want   bool
+	}{
+		{name: "no checks", checks: nil, want: false},
+		{name: "green ordinary check only", checks: []CheckResult{greenCheck()}, want: false},
+		{name: "pending verifying claim", checks: []CheckResult{greenCheck(), pendingVerify("verifying… tok")}, want: false},
+		{name: "pending waiting verify", checks: []CheckResult{greenCheck(), pendingVerify("waiting: checks-pending")}, want: false},
+		{name: "completed verify failure", checks: []CheckResult{greenCheck(), {Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "blocked: conflict"}}, want: false},
+		{name: "completed verify success", checks: []CheckResult{greenCheck(), {Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionSuccess), Description: "verified"}}, want: false},
+		{name: "unrelated check with needs human description", checks: []CheckResult{{Name: "build", Status: CheckStatusQueued, Description: "needs human: x"}}, want: false},
+		{name: "pending needs human park", checks: []CheckResult{greenCheck(), pendingVerify("needs human: human-review:security · verify gate rules")}, want: true},
+		{name: "completed needs human park", checks: []CheckResult{greenCheck(), {Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusionPtr(CheckConclusionFailure), Description: "needs human: always-human-path"}}, want: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ParkHoldsConflict(tt.checks); got != tt.want {
+				t.Errorf("ParkHoldsConflict() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestComputeDisplayStatusWith_ParkDefersConflict(t *testing.T) {
+	labelledPark := pendingVerify("needs human: human-review:security · verify gate rules")
+	completedPark := CheckResult{
+		Name:        VerifyStatusContext,
+		Status:      CheckStatusCompleted,
+		Conclusion:  conclusionPtr(CheckConclusionFailure),
+		Description: "needs human: always-human-path · visual change",
+	}
+	verifyFailure := CheckResult{
+		Name:        VerifyStatusContext,
+		Status:      CheckStatusCompleted,
+		Conclusion:  conclusionPtr(CheckConclusionFailure),
+		Description: "blocked: conflict",
+	}
+
+	tests := []struct {
+		name                 string
+		pr                   *PRStatus
+		checks               []CheckResult
+		reviews              []ReviewComment
+		opts                 DisplayOptions
+		wantStatus           DisplayStatus
+		wantVerifyReason     string
+		wantVerifyLabel      string
+		wantConflictDeferred bool
+	}{
+		{
+			name:                 "non-draft conflict with pending needs human park",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), labelledPark},
+			wantStatus:           DisplayStatusNeedsHuman,
+			wantVerifyReason:     "human-review:security",
+			wantVerifyLabel:      "verify gate rules",
+			wantConflictDeferred: true,
+		},
+		{
+			name:                 "non-draft conflict with completed needs human park",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), completedPark},
+			wantStatus:           DisplayStatusNeedsHuman,
+			wantVerifyReason:     "always-human-path",
+			wantVerifyLabel:      "visual change",
+			wantConflictDeferred: true,
+		},
+		{
+			name:                 "non-draft conflict without park displays conflict",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck()},
+			wantStatus:           DisplayStatusConflict,
+			wantConflictDeferred: false,
+		},
+		{
+			name:                 "non-draft conflict with verify failure displays conflict",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), verifyFailure},
+			wantStatus:           DisplayStatusConflict,
+			wantConflictDeferred: false,
+		},
+		{
+			name:                 "non-draft conflict with verifying displays conflict",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), pendingVerify("verifying… tok")},
+			wantStatus:           DisplayStatusConflict,
+			wantConflictDeferred: false,
+		},
+		{
+			name:                 "non-draft conflict with waiting displays conflict",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), pendingVerify("waiting: checks-pending")},
+			wantStatus:           DisplayStatusConflict,
+			wantConflictDeferred: false,
+		},
+		{
+			name:                 "non-draft parked without conflict leaves ConflictDeferred false",
+			pr:                   &PRStatus{State: PRStateOpen, Mergeable: boolPtr(true)},
+			checks:               []CheckResult{greenCheck(), labelledPark},
+			wantStatus:           DisplayStatusNeedsHuman,
+			wantVerifyReason:     "human-review:security",
+			wantVerifyLabel:      "verify gate rules",
+			wantConflictDeferred: false,
+		},
+		{
+			name:                 "ordinary draft with conflict and park keeps draft precedence",
+			pr:                   &PRStatus{State: PRStateOpen, Draft: true, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), labelledPark},
+			wantStatus:           DisplayStatusDraft,
+			wantConflictDeferred: false,
+		},
+		{
+			name:                 "bossd-held draft with conflict and park keeps draft precedence",
+			pr:                   &PRStatus{State: PRStateOpen, Draft: true, Mergeable: boolPtr(false)},
+			checks:               []CheckResult{greenCheck(), labelledPark},
+			opts:                 DisplayOptions{DraftHeldByBossd: true},
+			wantStatus:           DisplayStatusConflict,
+			wantConflictDeferred: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ComputeDisplayStatusWith(tt.pr, tt.checks, tt.reviews, tt.opts)
+			if got.Status != tt.wantStatus {
+				t.Errorf("Status = %d, want %d", got.Status, tt.wantStatus)
+			}
+			if got.VerifyReason != tt.wantVerifyReason {
+				t.Errorf("VerifyReason = %q, want %q", got.VerifyReason, tt.wantVerifyReason)
+			}
+			if got.VerifyLabel != tt.wantVerifyLabel {
+				t.Errorf("VerifyLabel = %q, want %q", got.VerifyLabel, tt.wantVerifyLabel)
+			}
+			if got.ConflictDeferred != tt.wantConflictDeferred {
+				t.Errorf("ConflictDeferred = %v, want %v", got.ConflictDeferred, tt.wantConflictDeferred)
 			}
 		})
 	}

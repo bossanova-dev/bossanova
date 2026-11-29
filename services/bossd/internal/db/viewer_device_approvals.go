@@ -29,6 +29,13 @@ func (s *ViewerDeviceApprovalStore) Create(ctx context.Context, approval *domain
 	if len(approval.PublicKey) != 32 {
 		return errors.New("create viewer device approval: public key must contain 32 bytes")
 	}
+	if len(approval.SigningPublicKey) != 0 && len(approval.SigningPublicKey) != 32 {
+		return errors.New("create viewer device approval: signing public key must contain 32 bytes when present")
+	}
+	var signingKey []byte
+	if len(approval.SigningPublicKey) == 32 {
+		signingKey = approval.SigningPublicKey
+	}
 	now := time.Now().UTC()
 	if approval.ApprovedAt.IsZero() {
 		approval.ApprovedAt = now
@@ -37,7 +44,7 @@ func (s *ViewerDeviceApprovalStore) Create(ctx context.Context, approval *domain
 		approval.CreatedAt = now
 	}
 	if err := sqlcgen.New(s.db).CreateViewerDeviceApproval(ctx, sqlcgen.CreateViewerDeviceApprovalParams{
-		ViewerDeviceID: approval.ViewerDeviceID, PublicKey: approval.PublicKey, Label: approval.Label,
+		ViewerDeviceID: approval.ViewerDeviceID, PublicKey: approval.PublicKey, SigningPublicKey: signingKey, Label: approval.Label,
 		ApprovedAt: sqlutil.FormatTime(approval.ApprovedAt), CreatedAt: sqlutil.FormatTime(approval.CreatedAt),
 	}); err != nil {
 		return fmt.Errorf("create viewer device approval: %w", err)
@@ -76,8 +83,12 @@ func (s *ViewerDeviceApprovalStore) Delete(ctx context.Context, id string) error
 }
 
 func viewerDeviceApprovalFromRow(row sqlcgen.ViewerDeviceApproval) *domain.ViewerDeviceApproval {
+	var signingKey []byte
+	if len(row.SigningPublicKey) > 0 {
+		signingKey = row.SigningPublicKey
+	}
 	return &domain.ViewerDeviceApproval{
-		ViewerDeviceID: row.ViewerDeviceID, PublicKey: row.PublicKey, Label: row.Label,
+		ViewerDeviceID: row.ViewerDeviceID, PublicKey: row.PublicKey, SigningPublicKey: signingKey, Label: row.Label,
 		ApprovedAt: sqlutil.ParseTime(row.ApprovedAt), CreatedAt: sqlutil.ParseTime(row.CreatedAt),
 	}
 }

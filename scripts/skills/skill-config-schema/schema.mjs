@@ -375,6 +375,28 @@ const verifyDefaults = object({
       additionalProperties: false,
       'x-unknown': 'warn',
     }),
+    secondJudge: object({
+      'x-msg': {
+        type: 'verifyDefaults.secondJudge must be an object when present',
+        additionalProperties: 'verifyDefaults.secondJudge.{extra} is unknown (expected asks)',
+      },
+      properties: {
+        asks: {
+          type: 'array',
+          maxItems: 16,
+          'x-msg': {
+            type: 'verifyDefaults.secondJudge.asks must be an array of non-blank, single-line ask ids',
+            maxItems: 'verifyDefaults.secondJudge.asks holds at most 16 ask ids',
+          },
+          items: {
+            ...singleLine,
+            'x-msg': 'verifyDefaults.secondJudge.asks.{3} must be a non-blank, single-line ask id',
+          },
+        },
+      },
+      additionalProperties: false,
+      'x-unknown': 'warn',
+    }),
     generatedPaths: globList(`verifyDefaults.generatedPaths must be ${GLOB_LIST_SHAPE}`),
     generatedChecks: {
       type: 'array',

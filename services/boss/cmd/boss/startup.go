@@ -211,6 +211,7 @@ func launchTUIWithOptions(cmd *cobra.Command, opts launchTUIOptions) error {
 	// alt screen takes over, so the TUI carries its own health line. nil under
 	// --remote/--host/BOSS_SOCKET, where Home stays silent.
 	app.WithDaemonSupervisionProbe(tuiDaemonSupervisionProbe(cmd))
+	wireCommittedConfigApplier(&app, cmd)
 	if settingscli.ResolveE2ELoginEmail() != "" || settingscli.ResolveE2ECloudAccessClient() != nil {
 		tui.DisableExternalBrowserForE2E()
 	}

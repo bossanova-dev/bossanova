@@ -570,3 +570,379 @@ func TestEvaluateAllBranches_BossInit_AC268305(t *testing.T) {
 		})
 	}
 }
+
+func TestAreaOf(t *testing.T) {
+	cases := []struct {
+		id       string
+		wantArea setupcheck.Area
+		wantOK   bool
+	}{
+		{id: "daemon-running", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "repo-registered", wantArea: setupcheck.AreaRepo, wantOK: true},
+		{id: "agent-runner", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "agent-cli-on-path", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "gh-auth", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "node-on-daemon-path", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "tmux-on-daemon-path", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "skills-current", wantArea: setupcheck.AreaMachine, wantOK: true},
+		{id: "", wantArea: setupcheck.AreaUnspecified, wantOK: false},
+		{id: "unknown-check", wantArea: setupcheck.AreaUnspecified, wantOK: false},
+		{id: " gh-auth ", wantArea: setupcheck.AreaUnspecified, wantOK: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.id, func(t *testing.T) {
+			gotArea, gotOK := setupcheck.AreaOf(tc.id)
+			if gotOK != tc.wantOK || gotArea != tc.wantArea {
+				t.Fatalf("AreaOf(%q) = (%v, %v), want (%v, %v)", tc.id, gotArea, gotOK, tc.wantArea, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestApplyDecisions_BossInit_AC272402(t *testing.T) {
+	makeResult := func(id string, area setupcheck.Area, status setupcheck.Status) setupcheck.Result {
+		r := setupcheck.Result{
+			ID:             id,
+			Area:           area,
+			Status:         status,
+			Title:          "Title for " + id,
+			Evidence:       "evidence for " + id,
+			AddedInVersion: setupcheck.AddedInVersion,
+		}
+		if status != setupcheck.StatusOK {
+			r.Recommendation = "recommendation for " + id
+			r.Fix = &setupcheck.Fix{
+				Kind:    setupcheck.FixKindCommand,
+				Command: "boss fix " + id,
+			}
+		}
+		return r
+	}
+
+	cases := []struct {
+		name        string
+		in          []setupcheck.Result
+		repo        map[string]string
+		machine     map[string]string
+		wantStatus  setupcheck.Status
+		wantDecline *setupcheck.Decline
+	}{
+		{
+			name:        "OK repo check ignores repo decline",
+			in:          []setupcheck.Result{makeResult("repo-registered", setupcheck.AreaRepo, setupcheck.StatusOK)},
+			repo:        map[string]string{"repo-registered": "not needed"},
+			wantStatus:  setupcheck.StatusOK,
+			wantDecline: nil,
+		},
+		{
+			name:        "OK machine check ignores machine decline",
+			in:          []setupcheck.Result{makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusOK)},
+			machine:     map[string]string{"gh-auth": "offline machine"},
+			wantStatus:  setupcheck.StatusOK,
+			wantDecline: nil,
+		},
+		{
+			name:        "MISSING machine check declined with trimmed reason",
+			in:          []setupcheck.Result{makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusMissing)},
+			machine:     map[string]string{"gh-auth": "  air-gapped host  "},
+			wantStatus:  setupcheck.StatusDeclined,
+			wantDecline: &setupcheck.Decline{Reason: "air-gapped host", Scope: setupcheck.DeclineScopeMachine},
+		},
+		{
+			name:        "OUTDATED machine check declined",
+			in:          []setupcheck.Result{makeResult("skills-current", setupcheck.AreaMachine, setupcheck.StatusOutdated)},
+			machine:     map[string]string{"skills-current": "pinned skill release"},
+			wantStatus:  setupcheck.StatusDeclined,
+			wantDecline: &setupcheck.Decline{Reason: "pinned skill release", Scope: setupcheck.DeclineScopeMachine},
+		},
+		{
+			name:        "RECOMMENDED repo check declined",
+			in:          []setupcheck.Result{makeResult("dependabot", setupcheck.AreaCI, setupcheck.StatusRecommended)},
+			repo:        map[string]string{"dependabot": "We use Renovate."},
+			wantStatus:  setupcheck.StatusDeclined,
+			wantDecline: &setupcheck.Decline{Reason: "We use Renovate.", Scope: setupcheck.DeclineScopeRepo},
+		},
+		{
+			name:        "BLOCKED repo check declined",
+			in:          []setupcheck.Result{makeResult("tracker-linked", setupcheck.AreaTracker, setupcheck.StatusBlocked)},
+			repo:        map[string]string{"tracker-linked": "No tracker for this scratch repo."},
+			wantStatus:  setupcheck.StatusDeclined,
+			wantDecline: &setupcheck.Decline{Reason: "No tracker for this scratch repo.", Scope: setupcheck.DeclineScopeRepo},
+		},
+		{
+			name:        "machine check ignores repo decision map",
+			in:          []setupcheck.Result{makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusMissing)},
+			repo:        map[string]string{"gh-auth": "wrong scope"},
+			wantStatus:  setupcheck.StatusMissing,
+			wantDecline: nil,
+		},
+		{
+			name:        "repo check ignores machine decision map",
+			in:          []setupcheck.Result{makeResult("dependabot", setupcheck.AreaCI, setupcheck.StatusMissing)},
+			machine:     map[string]string{"dependabot": "wrong scope"},
+			wantStatus:  setupcheck.StatusMissing,
+			wantDecline: nil,
+		},
+		{
+			name:        "whitespace-only reason does not decline",
+			in:          []setupcheck.Result{makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusMissing)},
+			machine:     map[string]string{"gh-auth": "   \t  "},
+			wantStatus:  setupcheck.StatusMissing,
+			wantDecline: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			origFix := tc.in[0].Fix
+			origStatus := tc.in[0].Status
+			got := setupcheck.ApplyDecisions(tc.in, tc.repo, tc.machine)
+			if len(got) != 1 {
+				t.Fatalf("len(got) = %d, want 1", len(got))
+			}
+			if tc.in[0].Status != origStatus || tc.in[0].Decline != nil {
+				t.Fatalf("input mutated: %+v", tc.in[0])
+			}
+			if origFix != nil && got[0].Fix == origFix {
+				t.Fatalf("Fix pointer was aliased instead of cloned")
+			}
+
+			r := got[0]
+			if r.Status != tc.wantStatus {
+				t.Fatalf("status = %v, want %v", r.Status, tc.wantStatus)
+			}
+			if !reflect.DeepEqual(r.Decline, tc.wantDecline) {
+				t.Fatalf("decline = %+v, want %+v", r.Decline, tc.wantDecline)
+			}
+			if r.Evidence != tc.in[0].Evidence {
+				t.Errorf("evidence changed: got %q, want %q", r.Evidence, tc.in[0].Evidence)
+			}
+			if r.Recommendation != tc.in[0].Recommendation {
+				t.Errorf("recommendation changed: got %q, want %q", r.Recommendation, tc.in[0].Recommendation)
+			}
+			if !reflect.DeepEqual(r.Fix, tc.in[0].Fix) {
+				t.Errorf("fix changed: got %+v, want %+v", r.Fix, tc.in[0].Fix)
+			}
+			assertValidNonOKFix(t, r)
+		})
+	}
+
+	results := setupcheck.Evaluate(allHealthyFacts())
+	withUnknowns := setupcheck.ApplyDecisions(
+		results,
+		map[string]string{"removed-repo-check": "legacy"},
+		map[string]string{"removed-machine-check": "legacy"},
+	)
+	if !reflect.DeepEqual(withUnknowns, results) {
+		t.Fatalf("unknown decision IDs altered results:\ngot:  %+v\nwant: %+v", withUnknowns, results)
+	}
+}
+
+func TestMarkNew_BossInit_AC275301(t *testing.T) {
+	makeResult := func(id string, area setupcheck.Area, status setupcheck.Status) setupcheck.Result {
+		r := setupcheck.Result{
+			ID:             id,
+			Area:           area,
+			Status:         status,
+			Title:          "Title for " + id,
+			Evidence:       "evidence for " + id,
+			AddedInVersion: setupcheck.AddedInVersion,
+		}
+		if status != setupcheck.StatusOK && status != setupcheck.StatusUnspecified {
+			r.Recommendation = "recommendation for " + id
+			r.Fix = &setupcheck.Fix{
+				Kind:    setupcheck.FixKindCommand,
+				Command: "boss fix " + id,
+			}
+		}
+		if status == setupcheck.StatusDeclined {
+			r.Decline = &setupcheck.Decline{
+				Reason: "not needed",
+				Scope:  setupcheck.DeclineScopeMachine,
+			}
+		}
+		return r
+	}
+
+	cases := []struct {
+		name        string
+		in          setupcheck.Result
+		machineSeen map[string]bool
+		repoSeen    map[string]bool
+		wantNew     bool
+	}{
+		{
+			name:        "OK machine check is never new even when never reviewed",
+			in:          makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusOK),
+			machineSeen: nil,
+			repoSeen:    nil,
+			wantNew:     false,
+		},
+		{
+			name:        "OK repo check is never new even when never reviewed",
+			in:          makeResult("repo-registered", setupcheck.AreaRepo, setupcheck.StatusOK),
+			machineSeen: nil,
+			repoSeen:    nil,
+			wantNew:     false,
+		},
+		{
+			name:        "DECLINED check is never new even when unseen",
+			in:          makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusDeclined),
+			machineSeen: map[string]bool{},
+			repoSeen:    map[string]bool{},
+			wantNew:     false,
+		},
+		{
+			name:        "UNSPECIFIED status is never new",
+			in:          makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusUnspecified),
+			machineSeen: nil,
+			repoSeen:    nil,
+			wantNew:     false,
+		},
+		{
+			name:        "UNSPECIFIED area is never new",
+			in:          makeResult("mystery", setupcheck.AreaUnspecified, setupcheck.StatusMissing),
+			machineSeen: nil,
+			repoSeen:    nil,
+			wantNew:     false,
+		},
+		{
+			name:        "MISSING machine check is new when machine scope never reviewed (nil)",
+			in:          makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusMissing),
+			machineSeen: nil,
+			repoSeen:    map[string]bool{"gh-auth": true},
+			wantNew:     true,
+		},
+		{
+			name:        "MISSING machine check is new when absent from empty machine seen map",
+			in:          makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusMissing),
+			machineSeen: map[string]bool{},
+			repoSeen:    map[string]bool{"gh-auth": true},
+			wantNew:     true,
+		},
+		{
+			name:        "MISSING machine check is not new when present in machine seen map",
+			in:          makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusMissing),
+			machineSeen: map[string]bool{"gh-auth": true},
+			repoSeen:    nil,
+			wantNew:     false,
+		},
+		{
+			name:        "OUTDATED machine check is new when unseen",
+			in:          makeResult("skills-current", setupcheck.AreaMachine, setupcheck.StatusOutdated),
+			machineSeen: map[string]bool{"gh-auth": true},
+			repoSeen:    nil,
+			wantNew:     true,
+		},
+		{
+			name:        "OUTDATED machine check is not new when seen",
+			in:          makeResult("skills-current", setupcheck.AreaMachine, setupcheck.StatusOutdated),
+			machineSeen: map[string]bool{"skills-current": true},
+			repoSeen:    nil,
+			wantNew:     false,
+		},
+		{
+			name:        "RECOMMENDED repo check is new when repo scope never reviewed (nil)",
+			in:          makeResult("dependabot", setupcheck.AreaCI, setupcheck.StatusRecommended),
+			machineSeen: map[string]bool{"dependabot": true},
+			repoSeen:    nil,
+			wantNew:     true,
+		},
+		{
+			name:        "RECOMMENDED repo check is new when absent from empty repo seen map",
+			in:          makeResult("dependabot", setupcheck.AreaCI, setupcheck.StatusRecommended),
+			machineSeen: map[string]bool{"dependabot": true},
+			repoSeen:    map[string]bool{},
+			wantNew:     true,
+		},
+		{
+			name:        "RECOMMENDED repo check is not new when present in repo seen map",
+			in:          makeResult("dependabot", setupcheck.AreaCI, setupcheck.StatusRecommended),
+			machineSeen: nil,
+			repoSeen:    map[string]bool{"dependabot": true},
+			wantNew:     false,
+		},
+		{
+			name:        "BLOCKED repo check is new when unseen",
+			in:          makeResult("repo-registered", setupcheck.AreaRepo, setupcheck.StatusBlocked),
+			machineSeen: map[string]bool{"repo-registered": true},
+			repoSeen:    map[string]bool{"other": true},
+			wantNew:     true,
+		},
+		{
+			name:        "BLOCKED repo check is not new when seen",
+			in:          makeResult("repo-registered", setupcheck.AreaRepo, setupcheck.StatusBlocked),
+			machineSeen: nil,
+			repoSeen:    map[string]bool{"repo-registered": true},
+			wantNew:     false,
+		},
+		{
+			name:        "BLOCKED machine check is new when unseen",
+			in:          makeResult("agent-cli-on-path", setupcheck.AreaMachine, setupcheck.StatusBlocked),
+			machineSeen: map[string]bool{"gh-auth": true},
+			repoSeen:    nil,
+			wantNew:     true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := []setupcheck.Result{tc.in}
+			origFix := in[0].Fix
+			origDecline := in[0].Decline
+			got := setupcheck.MarkNew(in, tc.machineSeen, tc.repoSeen)
+			if len(got) != 1 {
+				t.Fatalf("len(got) = %d, want 1", len(got))
+			}
+			if in[0].IsNew {
+				t.Fatalf("MarkNew mutated input IsNew")
+			}
+			if origFix != nil && got[0].Fix == origFix {
+				t.Fatalf("Fix pointer was aliased instead of cloned")
+			}
+			if origDecline != nil && got[0].Decline == origDecline {
+				t.Fatalf("Decline pointer was aliased instead of cloned")
+			}
+			if got[0].IsNew != tc.wantNew {
+				t.Fatalf("IsNew = %v, want %v", got[0].IsNew, tc.wantNew)
+			}
+		})
+	}
+
+	preMarked := makeResult("gh-auth", setupcheck.AreaMachine, setupcheck.StatusOK)
+	preMarked.IsNew = true
+	gotCleared := setupcheck.MarkNew([]setupcheck.Result{preMarked}, nil, nil)
+	if gotCleared[0].IsNew {
+		t.Fatalf("pre-marked OK check remained IsNew=true")
+	}
+}
+
+func TestIDsInScope(t *testing.T) {
+	wantMachine := []string{
+		"daemon-running",
+		"agent-runner",
+		"agent-cli-on-path",
+		"gh-auth",
+		"node-on-daemon-path",
+		"tmux-on-daemon-path",
+		"skills-current",
+	}
+	wantRepo := []string{
+		"repo-registered",
+	}
+
+	gotMachine := setupcheck.IDsInScope(true)
+	if !reflect.DeepEqual(gotMachine, wantMachine) {
+		t.Fatalf("IDsInScope(true) = %v, want %v", gotMachine, wantMachine)
+	}
+	gotRepo := setupcheck.IDsInScope(false)
+	if !reflect.DeepEqual(gotRepo, wantRepo) {
+		t.Fatalf("IDsInScope(false) = %v, want %v", gotRepo, wantRepo)
+	}
+
+	all := setupcheck.IDs()
+	if len(gotMachine)+len(gotRepo) != len(all) {
+		t.Fatalf("len(machine)=%d + len(repo)=%d != len(IDs())=%d", len(gotMachine), len(gotRepo), len(all))
+	}
+}

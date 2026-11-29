@@ -226,7 +226,8 @@ export function renderIndex(map) {
         const guideLinks = list(data.guide)
           .map((guide) => `[guide](${path.posix.relative(MAP, guide)})`)
           .join(', ')
-        return `- [${feature.title}](${feature.file}) (${feature.surfaces.join(', ')})${summary}${guideLinks ? `; ${guideLinks}` : ''}`
+        const surfaces = feature.surfaces.length > 0 ? ` (${feature.surfaces.join(', ')})` : ''
+        return `- [${feature.title}](${feature.file})${surfaces}${summary}${guideLinks ? `; ${guideLinks}` : ''}`
       })
       .join('\n') + '\n'
   )

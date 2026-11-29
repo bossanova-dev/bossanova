@@ -1,0 +1,828 @@
+package deviceroster
+
+import (
+	"bytes"
+	"crypto/ecdh"
+	"crypto/ed25519"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"os"
+	"reflect"
+	"testing"
+)
+
+var updateVectors = flag.Bool("update", false, "regenerate deviceroster interoperability vectors")
+
+type deviceIDVector struct {
+	Name       string `json:"name"`
+	SigningPub string `json:"signingPub"`
+	DeviceID   string `json:"deviceID"`
+}
+
+type legacyDeviceIDVector struct {
+	Name       string `json:"name"`
+	SealingPub string `json:"sealingPub"`
+	DeviceID   string `json:"deviceID"`
+}
+
+type fingerprintVector struct {
+	Name        string `json:"name"`
+	SigningPub  string `json:"signingPub"`
+	SealingPub  string `json:"sealingPub"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+type entryFieldsVector struct {
+	Version     uint8      `json:"version"`
+	UserScope   string     `json:"userScope"`
+	Seq         uint64     `json:"seq"`
+	PrevHash    string     `json:"prevHash"`
+	Kind        EntryKind  `json:"kind"`
+	DeviceID    string     `json:"deviceID"`
+	DeviceKind  DeviceKind `json:"deviceKind"`
+	Label       string     `json:"label"`
+	SigningPub  string     `json:"signingPub"`
+	SealingPub  string     `json:"sealingPub"`
+	CloudID     string     `json:"cloudID"`
+	RecoveryPub string     `json:"recoveryPub"`
+	CreatedAt   uint64     `json:"createdAt"`
+	Signer      string     `json:"signer"`
+}
+
+type entryVector struct {
+	Name       string            `json:"name"`
+	Entry      entryFieldsVector `json:"entry"`
+	SignerSeed string            `json:"signerSeed"`
+	Canonical  string            `json:"canonical"`
+	EntryHash  string            `json:"entryHash"`
+	Signature  string            `json:"signature"`
+}
+
+type sasVector struct {
+	Name                string `json:"name"`
+	RequestID           string `json:"requestID"`
+	ApproverSigningPub  string `json:"approverSigningPub"`
+	RequesterSigningPub string `json:"requesterSigningPub"`
+	RequesterSealingPub string `json:"requesterSealingPub"`
+	NonceA              string `json:"nonceA"`
+	NonceB              string `json:"nonceB"`
+	CommitA             string `json:"commitA"`
+	Code                string `json:"code"`
+}
+
+type joinPayloadFieldsVector struct {
+	Version    uint8      `json:"version"`
+	RequestID  string     `json:"requestID"`
+	DeviceKind DeviceKind `json:"deviceKind"`
+	SigningPub string     `json:"signingPub"`
+	SealingPub string     `json:"sealingPub"`
+	Label      string     `json:"label"`
+}
+
+type joinPayloadVector struct {
+	Name    string                  `json:"name"`
+	Payload joinPayloadFieldsVector `json:"payload"`
+	Encoded string                  `json:"encoded"`
+}
+
+type recordVector struct {
+	Entry     string `json:"entry"`
+	Signature string `json:"signature"`
+}
+
+type headVector struct {
+	Seq  uint64 `json:"seq"`
+	Hash string `json:"hash"`
+}
+
+type verifyCaseVector struct {
+	Name                string         `json:"name"`
+	UserScope           string         `json:"userScope"`
+	Records             []recordVector `json:"records"`
+	Pinned              *headVector    `json:"pinned,omitempty"`
+	ExpectValid         bool           `json:"expectValid"`
+	ExpectError         string         `json:"expectError,omitempty"`
+	ExpectedHead        *headVector    `json:"expectedHead,omitempty"`
+	ExpectedActiveIDs   []string       `json:"expectedActiveIDs,omitempty"`
+	ExpectedRevokedIDs  []string       `json:"expectedRevokedIDs,omitempty"`
+	ExpectedRecoveryPub string         `json:"expectedRecoveryPub,omitempty"`
+}
+
+type vectorFile struct {
+	Version         int                    `json:"version"`
+	Encoding        string                 `json:"encoding"`
+	DeviceIDs       []deviceIDVector       `json:"deviceIDs"`
+	LegacyDeviceIDs []legacyDeviceIDVector `json:"legacyDeviceIDs"`
+	Fingerprints    []fingerprintVector    `json:"fingerprints"`
+	Entries         []entryVector          `json:"entries"`
+	SAS             []sasVector            `json:"sas"`
+	JoinPayloads    []joinPayloadVector    `json:"joinPayloads"`
+	VerifyCases     []verifyCaseVector     `json:"verifyCases"`
+}
+
+func mustHex(t *testing.T, s string) []byte {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatalf("hex decode %q: %v", s, err)
+	}
+	return b
+}
+
+func deterministicX25519Pub(t *testing.T, fill byte) []byte {
+	t.Helper()
+	k, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{fill}, 32))
+	if err != nil {
+		t.Fatalf("x25519 key: %v", err)
+	}
+	return k.PublicKey().Bytes()
+}
+
+func TestVectors(t *testing.T) {
+	const path = "testdata/vectors.json"
+	if *updateVectors {
+		v := generateVectors(t)
+		data, err := json.MarshalIndent(v, "", "  ")
+		if err != nil {
+			t.Fatalf("marshal vectors: %v", err)
+		}
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatalf("mkdir testdata: %v", err)
+		}
+		if err := os.WriteFile(path, append(data, '\n'), 0o644); err != nil {
+			t.Fatalf("write vectors: %v", err)
+		}
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var v vectorFile
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatalf("unmarshal %s: %v", path, err)
+	}
+	if v.Version != 1 {
+		t.Fatalf("unsupported vector version %d", v.Version)
+	}
+	if want := generateVectors(t); !reflect.DeepEqual(v, want) {
+		t.Fatalf("checked-in %s drifted from deterministic generator; run with -update", path)
+	}
+
+	verifyIDVectors(t, v)
+	verifyEntryVectors(t, v)
+	verifySASAndJoinPayloadVectors(t, v)
+	verifyChainCaseVectors(t, v)
+}
+
+func verifyIDVectors(t *testing.T, v vectorFile) {
+	t.Helper()
+	for _, tc := range v.DeviceIDs {
+		got, err := DeviceID(mustHex(t, tc.SigningPub))
+		if err != nil || got != tc.DeviceID {
+			t.Fatalf("deviceID[%s] = (%q, %v), want %q", tc.Name, got, err, tc.DeviceID)
+		}
+	}
+	for _, tc := range v.LegacyDeviceIDs {
+		got, err := LegacyDeviceID(mustHex(t, tc.SealingPub))
+		if err != nil || got != tc.DeviceID {
+			t.Fatalf("legacyDeviceID[%s] = (%q, %v), want %q", tc.Name, got, err, tc.DeviceID)
+		}
+	}
+	for _, tc := range v.Fingerprints {
+		got, err := Fingerprint(mustHex(t, tc.SigningPub), mustHex(t, tc.SealingPub))
+		if err != nil || got != tc.Fingerprint {
+			t.Fatalf("fingerprint[%s] = (%q, %v), want %q", tc.Name, got, err, tc.Fingerprint)
+		}
+	}
+}
+
+func verifyEntryVectors(t *testing.T, v vectorFile) {
+	t.Helper()
+	for _, tc := range v.Entries {
+		entry := Entry{
+			Version:     tc.Entry.Version,
+			UserScope:   tc.Entry.UserScope,
+			Seq:         tc.Entry.Seq,
+			PrevHash:    mustHex(t, tc.Entry.PrevHash),
+			Kind:        tc.Entry.Kind,
+			DeviceID:    tc.Entry.DeviceID,
+			DeviceKind:  tc.Entry.DeviceKind,
+			Label:       tc.Entry.Label,
+			SigningPub:  mustHex(t, tc.Entry.SigningPub),
+			SealingPub:  mustHex(t, tc.Entry.SealingPub),
+			CloudID:     tc.Entry.CloudID,
+			RecoveryPub: mustHex(t, tc.Entry.RecoveryPub),
+			CreatedAt:   tc.Entry.CreatedAt,
+			Signer:      tc.Entry.Signer,
+		}
+		raw, err := Encode(entry)
+		if err != nil {
+			t.Fatalf("entry[%s] Encode: %v", tc.Name, err)
+		}
+		if hex.EncodeToString(raw) != tc.Canonical {
+			t.Fatalf("entry[%s] canonical mismatch", tc.Name)
+		}
+		decoded, err := Decode(raw)
+		if err != nil || !reflect.DeepEqual(decoded, entry) {
+			t.Fatalf("entry[%s] Decode mismatch: got %+v err %v", tc.Name, decoded, err)
+		}
+		sum := EntryHash(raw)
+		if hex.EncodeToString(sum[:]) != tc.EntryHash {
+			t.Fatalf("entry[%s] hash mismatch", tc.Name)
+		}
+		key := ed25519.NewKeyFromSeed(mustHex(t, tc.SignerSeed))
+		rec, err := Sign(entry, key)
+		if err != nil || hex.EncodeToString(rec.Signature) != tc.Signature {
+			t.Fatalf("entry[%s] Sign mismatch: err=%v", tc.Name, err)
+		}
+	}
+}
+
+func verifySASAndJoinPayloadVectors(t *testing.T, v vectorFile) {
+	t.Helper()
+	for _, tc := range v.SAS {
+		commit, err := Commit(mustHex(t, tc.NonceA))
+		if err != nil || hex.EncodeToString(commit[:]) != tc.CommitA {
+			t.Fatalf("sas[%s] Commit mismatch: err=%v", tc.Name, err)
+		}
+		if !VerifyCommit(commit[:], mustHex(t, tc.NonceA)) {
+			t.Fatalf("sas[%s] VerifyCommit false", tc.Name)
+		}
+		code, err := SAS(tc.RequestID, mustHex(t, tc.ApproverSigningPub), mustHex(t, tc.RequesterSigningPub), mustHex(t, tc.RequesterSealingPub), mustHex(t, tc.NonceA), mustHex(t, tc.NonceB))
+		if err != nil || code != tc.Code {
+			t.Fatalf("sas[%s] = (%q, %v), want %q", tc.Name, code, err, tc.Code)
+		}
+	}
+	for _, tc := range v.JoinPayloads {
+		p := JoinPayload{
+			Version:    tc.Payload.Version,
+			RequestID:  tc.Payload.RequestID,
+			DeviceKind: tc.Payload.DeviceKind,
+			SigningPub: mustHex(t, tc.Payload.SigningPub),
+			SealingPub: mustHex(t, tc.Payload.SealingPub),
+			Label:      tc.Payload.Label,
+		}
+		enc, err := EncodeJoinPayload(p)
+		if err != nil || enc != tc.Encoded {
+			t.Fatalf("joinPayload[%s] encode = (%q, %v), want %q", tc.Name, enc, err, tc.Encoded)
+		}
+		dec, err := DecodeJoinPayload(tc.Encoded)
+		if err != nil || !reflect.DeepEqual(dec, p) {
+			t.Fatalf("joinPayload[%s] decode mismatch: got %+v err %v", tc.Name, dec, err)
+		}
+	}
+}
+
+func verifyChainCaseVectors(t *testing.T, v vectorFile) {
+	t.Helper()
+	errByCode := map[string]error{
+		"empty_chain":          ErrEmptyChain,
+		"invalid_entry":        ErrInvalidEntry,
+		"wrong_user_scope":     ErrWrongUserScope,
+		"bad_sequence":         ErrBadSequence,
+		"bad_prev_hash":        ErrBadPrevHash,
+		"bad_signature":        ErrBadSignature,
+		"invalid_genesis":      ErrInvalidGenesis,
+		"unauthorized_signer":  ErrUnauthorizedSigner,
+		"signer_revoked":       ErrSignerRevoked,
+		"recovery_not_allowed": ErrRecoveryNotAllowed,
+		"no_recovery_key":      ErrNoRecoveryKey,
+		"device_id_mismatch":   ErrDeviceIDMismatch,
+		"duplicate_device":     ErrDuplicateDevice,
+		"duplicate_cloud_id":   ErrDuplicateCloudID,
+		"device_not_found":     ErrDeviceNotFound,
+		"already_revoked":      ErrAlreadyRevoked,
+		"rollback":             ErrRollback,
+	}
+
+	for _, tc := range v.VerifyCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			records := make([]Record, 0, len(tc.Records))
+			for _, rv := range tc.Records {
+				records = append(records, Record{
+					Entry:     mustHex(t, rv.Entry),
+					Signature: mustHex(t, rv.Signature),
+				})
+			}
+			var pinned *Head
+			if tc.Pinned != nil {
+				var h [32]byte
+				copy(h[:], mustHex(t, tc.Pinned.Hash))
+				pinned = &Head{Seq: tc.Pinned.Seq, Hash: h}
+			}
+
+			roster, err := Verify(tc.UserScope, records, pinned)
+			if tc.ExpectValid {
+				if err != nil {
+					t.Fatalf("Verify(%s) unexpected error: %v", tc.Name, err)
+				}
+				assertExpectedRoster(t, roster, tc)
+				return
+			}
+			wantErr, ok := errByCode[tc.ExpectError]
+			if !ok {
+				t.Fatalf("unknown expectError code %q", tc.ExpectError)
+			}
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("Verify(%s) error = %v, want %v", tc.Name, err, wantErr)
+			}
+		})
+	}
+}
+
+func assertExpectedRoster(t *testing.T, roster *Roster, tc verifyCaseVector) {
+	t.Helper()
+	if tc.ExpectedHead != nil {
+		gotHead := roster.Head()
+		if gotHead.Seq != tc.ExpectedHead.Seq || hex.EncodeToString(gotHead.Hash[:]) != tc.ExpectedHead.Hash {
+			t.Fatalf("head = (%d, %x), want (%d, %s)", gotHead.Seq, gotHead.Hash, tc.ExpectedHead.Seq, tc.ExpectedHead.Hash)
+		}
+	}
+	var gotActive, gotRevoked []string
+	for _, d := range roster.Devices() {
+		if d.Active {
+			gotActive = append(gotActive, d.ID)
+		} else {
+			gotRevoked = append(gotRevoked, d.ID)
+		}
+	}
+	if !reflect.DeepEqual(gotActive, tc.ExpectedActiveIDs) {
+		t.Fatalf("active IDs = %v, want %v", gotActive, tc.ExpectedActiveIDs)
+	}
+	if !reflect.DeepEqual(gotRevoked, tc.ExpectedRevokedIDs) {
+		t.Fatalf("revoked IDs = %v, want %v", gotRevoked, tc.ExpectedRevokedIDs)
+	}
+	if hex.EncodeToString(roster.RecoveryKey()) != tc.ExpectedRecoveryPub {
+		t.Fatalf("recoveryPub = %x, want %s", roster.RecoveryKey(), tc.ExpectedRecoveryPub)
+	}
+}
+
+func generateVectors(t *testing.T) vectorFile {
+	t.Helper()
+	h := hex.EncodeToString
+
+	daemonSeed := bytes.Repeat([]byte{0x11}, ed25519.SeedSize)
+	daemonPriv := ed25519.NewKeyFromSeed(daemonSeed)
+	daemonPub := daemonPriv.Public().(ed25519.PublicKey)
+	daemonID, _ := DeviceID(daemonPub)
+
+	browserSeed := bytes.Repeat([]byte{0x22}, ed25519.SeedSize)
+	browserPriv := ed25519.NewKeyFromSeed(browserSeed)
+	browserPub := browserPriv.Public().(ed25519.PublicKey)
+	browserID, _ := DeviceID(browserPub)
+	browserSeal := deterministicX25519Pub(t, 0x2a)
+
+	legacySeal := deterministicX25519Pub(t, 0x3a)
+	legacyID, _ := LegacyDeviceID(legacySeal)
+
+	cliSeed := bytes.Repeat([]byte{0x44}, ed25519.SeedSize)
+	cliPriv := ed25519.NewKeyFromSeed(cliSeed)
+	cliPub := cliPriv.Public().(ed25519.PublicKey)
+	cliID, _ := DeviceID(cliPub)
+
+	macSeed := bytes.Repeat([]byte{0x55}, ed25519.SeedSize)
+	macPriv := ed25519.NewKeyFromSeed(macSeed)
+	macPub := macPriv.Public().(ed25519.PublicKey)
+	macID, _ := DeviceID(macPub)
+
+	recoverySeed := bytes.Repeat([]byte{0x66}, ed25519.SeedSize)
+	recoveryPriv := ed25519.NewKeyFromSeed(recoverySeed)
+	recoveryPub := recoveryPriv.Public().(ed25519.PublicKey)
+
+	attackerSeed := bytes.Repeat([]byte{0x99}, ed25519.SeedSize)
+	attackerPriv := ed25519.NewKeyFromSeed(attackerSeed)
+	attackerPub := attackerPriv.Public().(ed25519.PublicKey)
+	attackerID, _ := DeviceID(attackerPub)
+
+	fpSigning, _ := Fingerprint(daemonPub, nil)
+	fpSealing, _ := Fingerprint(nil, legacySeal)
+	fpBoth, _ := Fingerprint(browserPub, browserSeal)
+
+	const scope = "user_vec_01"
+	type builtEntry struct {
+		name  string
+		entry Entry
+		seed  []byte
+		rec   Record
+		hash  [32]byte
+	}
+	var built []builtEntry
+	addEntry := func(name string, e Entry, seed []byte, priv ed25519.PrivateKey) {
+		e.Version = EntryVersion
+		e.UserScope = scope
+		if len(built) > 0 {
+			prev := built[len(built)-1]
+			e.Seq = prev.entry.Seq + 1
+			e.PrevHash = prev.hash[:]
+		}
+		rec, err := Sign(e, priv)
+		if err != nil {
+			t.Fatalf("Sign %s: %v", name, err)
+		}
+		built = append(built, builtEntry{name: name, entry: e, seed: seed, rec: rec, hash: EntryHash(rec.Entry)})
+	}
+
+	addEntry("genesis_daemon", Entry{
+		Kind:       KindGenesis,
+		DeviceID:   daemonID,
+		DeviceKind: DeviceKindDaemon,
+		Label:      "Work MacBook",
+		SigningPub: daemonPub,
+		CloudID:    "dmn_vec_01",
+		CreatedAt:  1700000000000,
+		Signer:     daemonID,
+	}, daemonSeed, daemonPriv)
+
+	addEntry("add_browser", Entry{
+		Kind:       KindAdd,
+		DeviceID:   browserID,
+		DeviceKind: DeviceKindBrowser,
+		Label:      "Chrome on MacBook",
+		SigningPub: browserPub,
+		SealingPub: browserSeal,
+		CloudID:    "vwr_vec_01",
+		CreatedAt:  1700000001000,
+		Signer:     daemonID,
+	}, daemonSeed, daemonPriv)
+
+	addEntry("add_legacy_browser", Entry{
+		Kind:       KindAdd,
+		DeviceID:   legacyID,
+		DeviceKind: DeviceKindBrowser,
+		Label:      "Legacy Safari",
+		SealingPub: legacySeal,
+		CloudID:    "vwr_vec_legacy",
+		CreatedAt:  1700000002000,
+		Signer:     browserID,
+	}, browserSeed, browserPriv)
+
+	addEntry("set_recovery", Entry{
+		Kind:        KindSetRecovery,
+		RecoveryPub: recoveryPub,
+		CreatedAt:   1700000003000,
+		Signer:      daemonID,
+	}, daemonSeed, daemonPriv)
+
+	addEntry("revoke_browser", Entry{
+		Kind:      KindRevoke,
+		DeviceID:  browserID,
+		CreatedAt: 1700000004000,
+		Signer:    daemonID,
+	}, daemonSeed, daemonPriv)
+
+	addEntry("add_cli_via_recovery", Entry{
+		Kind:       KindAdd,
+		DeviceID:   cliID,
+		DeviceKind: DeviceKindCLI,
+		Label:      "Recovery CLI",
+		SigningPub: cliPub,
+		CreatedAt:  1700000005000,
+		Signer:     RecoverySigner,
+	}, recoverySeed, recoveryPriv)
+
+	addEntry("add_mac", Entry{
+		Kind:       KindAdd,
+		DeviceID:   macID,
+		DeviceKind: DeviceKindMac,
+		Label:      "Bossanova Mac",
+		SigningPub: macPub,
+		CreatedAt:  1700000006000,
+		Signer:     cliID,
+	}, cliSeed, cliPriv)
+
+	toRecordVectors := func(recs []Record) []recordVector {
+		out := make([]recordVector, 0, len(recs))
+		for _, r := range recs {
+			out = append(out, recordVector{Entry: h(r.Entry), Signature: h(r.Signature)})
+		}
+		return out
+	}
+
+	entryVectors := make([]entryVector, 0, len(built))
+	fullRecords := make([]Record, 0, len(built))
+	for _, be := range built {
+		fullRecords = append(fullRecords, be.rec)
+		entryVectors = append(entryVectors, entryVector{
+			Name: be.name,
+			Entry: entryFieldsVector{
+				Version:     be.entry.Version,
+				UserScope:   be.entry.UserScope,
+				Seq:         be.entry.Seq,
+				PrevHash:    h(be.entry.PrevHash),
+				Kind:        be.entry.Kind,
+				DeviceID:    be.entry.DeviceID,
+				DeviceKind:  be.entry.DeviceKind,
+				Label:       be.entry.Label,
+				SigningPub:  h(be.entry.SigningPub),
+				SealingPub:  h(be.entry.SealingPub),
+				CloudID:     be.entry.CloudID,
+				RecoveryPub: h(be.entry.RecoveryPub),
+				CreatedAt:   be.entry.CreatedAt,
+				Signer:      be.entry.Signer,
+			},
+			SignerSeed: h(be.seed),
+			Canonical:  h(be.rec.Entry),
+			EntryHash:  h(be.hash[:]),
+			Signature:  h(be.rec.Signature),
+		})
+	}
+
+	nonceA := bytes.Repeat([]byte{0xa1}, NonceSize)
+	nonceB := bytes.Repeat([]byte{0xb2}, NonceSize)
+	commitA, _ := Commit(nonceA)
+	sasCode, _ := SAS("req_vec_01", daemonPub, browserPub, browserSeal, nonceA, nonceB)
+	sasCLICode, _ := SAS("req_vec_02", daemonPub, cliPub, nil, nonceA, nonceB)
+	sasPaddedCode, _ := SAS("req_vec_pad_47", daemonPub, browserPub, browserSeal, nonceA, nonceB)
+
+	jpBrowser := JoinPayload{
+		Version:    JoinPayloadVersion,
+		RequestID:  "req_vec_01",
+		DeviceKind: DeviceKindBrowser,
+		SigningPub: browserPub,
+		SealingPub: browserSeal,
+		Label:      "Chrome on MacBook",
+	}
+	jpBrowserEnc, _ := EncodeJoinPayload(jpBrowser)
+	jpCLI := JoinPayload{
+		Version:    JoinPayloadVersion,
+		RequestID:  "req_vec_02",
+		DeviceKind: DeviceKindCLI,
+		SigningPub: cliPub,
+		Label:      "boss cli",
+	}
+	jpCLIEnc, _ := EncodeJoinPayload(jpCLI)
+
+	revokeLastSelfRec, _ := Sign(Entry{
+		Version:   EntryVersion,
+		UserScope: scope,
+		Seq:       1,
+		PrevHash:  built[0].hash[:],
+		Kind:      KindRevoke,
+		DeviceID:  daemonID,
+		CreatedAt: 1700000001000,
+		Signer:    daemonID,
+	}, daemonPriv)
+	revokeLastHead := EntryHash(revokeLastSelfRec.Entry)
+
+	injectedRec, _ := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        1,
+		PrevHash:   built[0].hash[:],
+		Kind:       KindAdd,
+		DeviceID:   cliID,
+		DeviceKind: DeviceKindCLI,
+		Label:      "Injected",
+		SigningPub: cliPub,
+		CreatedAt:  1700000001000,
+		Signer:     attackerID,
+	}, attackerPriv)
+
+	alteredEntry := append([]byte(nil), built[1].rec.Entry...)
+	labelPos := bytes.Index(alteredEntry, []byte("Chrome"))
+	alteredEntry[labelPos] ^= 0x01
+
+	revokedSignerRec, _ := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        5,
+		PrevHash:   built[4].hash[:],
+		Kind:       KindAdd,
+		DeviceID:   cliID,
+		DeviceKind: DeviceKindCLI,
+		SigningPub: cliPub,
+		CreatedAt:  1700000005000,
+		Signer:     browserID,
+	}, browserPriv)
+
+	mismatchStdRec, _ := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        1,
+		PrevHash:   built[0].hash[:],
+		Kind:       KindAdd,
+		DeviceID:   browserID,
+		DeviceKind: DeviceKindCLI,
+		SigningPub: cliPub,
+		CreatedAt:  1700000001000,
+		Signer:     daemonID,
+	}, daemonPriv)
+
+	mismatchLegacyRec, _ := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        1,
+		PrevHash:   built[0].hash[:],
+		Kind:       KindAdd,
+		DeviceID:   browserID,
+		DeviceKind: DeviceKindBrowser,
+		SealingPub: legacySeal,
+		CreatedAt:  1700000001000,
+		Signer:     daemonID,
+	}, daemonPriv)
+
+	recoveryRevokeRec, _ := Sign(Entry{
+		Version:   EntryVersion,
+		UserScope: scope,
+		Seq:       4,
+		PrevHash:  built[3].hash[:],
+		Kind:      KindRevoke,
+		DeviceID:  browserID,
+		CreatedAt: 1700000004000,
+		Signer:    RecoverySigner,
+	}, recoveryPriv)
+
+	forkRec, _ := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        1,
+		PrevHash:   built[0].hash[:],
+		Kind:       KindAdd,
+		DeviceID:   cliID,
+		DeviceKind: DeviceKindCLI,
+		Label:      "Forked CLI",
+		SigningPub: cliPub,
+		CreatedAt:  1700000001500,
+		Signer:     daemonID,
+	}, daemonPriv)
+
+	verifyCases := []verifyCaseVector{
+		{
+			Name:                "valid_full_lifecycle",
+			UserScope:           scope,
+			Records:             toRecordVectors(fullRecords),
+			Pinned:              &headVector{Seq: 1, Hash: h(built[1].hash[:])},
+			ExpectValid:         true,
+			ExpectedHead:        &headVector{Seq: 6, Hash: h(built[6].hash[:])},
+			ExpectedActiveIDs:   []string{daemonID, legacyID, cliID, macID},
+			ExpectedRevokedIDs:  []string{browserID},
+			ExpectedRecoveryPub: h(recoveryPub),
+		},
+		{
+			Name:               "valid_revoke_last_active_device",
+			UserScope:          scope,
+			Records:            toRecordVectors([]Record{built[0].rec, revokeLastSelfRec}),
+			ExpectValid:        true,
+			ExpectedHead:       &headVector{Seq: 1, Hash: h(revokeLastHead[:])},
+			ExpectedRevokedIDs: []string{daemonID},
+		},
+		{
+			Name:        "reject_injected_entry",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, injectedRec}),
+			ExpectValid: false,
+			ExpectError: "unauthorized_signer",
+		},
+		{
+			Name:        "reject_altered_byte",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, {Entry: alteredEntry, Signature: built[1].rec.Signature}}),
+			ExpectValid: false,
+			ExpectError: "bad_signature",
+		},
+		{
+			Name:        "reject_reordered_entries",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, built[2].rec, built[1].rec}),
+			ExpectValid: false,
+			ExpectError: "bad_sequence",
+		},
+		{
+			Name:        "reject_signer_revoked_earlier",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, built[1].rec, built[2].rec, built[3].rec, built[4].rec, revokedSignerRec}),
+			ExpectValid: false,
+			ExpectError: "signer_revoked",
+		},
+		{
+			Name:        "reject_device_id_mismatch_standard",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, mismatchStdRec}),
+			ExpectValid: false,
+			ExpectError: "device_id_mismatch",
+		},
+		{
+			Name:        "reject_device_id_mismatch_legacy",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, mismatchLegacyRec}),
+			ExpectValid: false,
+			ExpectError: "device_id_mismatch",
+		},
+		{
+			Name:        "reject_recovery_signed_revoke",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, built[1].rec, built[2].rec, built[3].rec, recoveryRevokeRec}),
+			ExpectValid: false,
+			ExpectError: "recovery_not_allowed",
+		},
+		{
+			Name:        "reject_wrong_user_scope",
+			UserScope:   "user_vec_other",
+			Records:     toRecordVectors([]Record{built[0].rec, built[1].rec}),
+			ExpectValid: false,
+			ExpectError: "wrong_user_scope",
+		},
+		{
+			Name:        "reject_rollback_below_pinned_head",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec}),
+			Pinned:      &headVector{Seq: 1, Hash: h(built[1].hash[:])},
+			ExpectValid: false,
+			ExpectError: "rollback",
+		},
+		{
+			Name:        "reject_fork_at_pinned_head",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, forkRec}),
+			Pinned:      &headVector{Seq: 1, Hash: h(built[1].hash[:])},
+			ExpectValid: false,
+			ExpectError: "rollback",
+		},
+	}
+
+	return vectorFile{
+		Version:  1,
+		Encoding: "All byte fields are lowercase hex. Lengths are uint32 big-endian; seq and createdAt are uint64 big-endian. Join payloads are unpadded base64url (RFC 4648). Domains terminate with NUL (0x00).",
+		DeviceIDs: []deviceIDVector{
+			{Name: "daemon_signing", SigningPub: h(daemonPub), DeviceID: daemonID},
+			{Name: "browser_signing", SigningPub: h(browserPub), DeviceID: browserID},
+		},
+		LegacyDeviceIDs: []legacyDeviceIDVector{
+			{Name: "legacy_browser", SealingPub: h(legacySeal), DeviceID: legacyID},
+		},
+		Fingerprints: []fingerprintVector{
+			{Name: "signing_only", SigningPub: h(daemonPub), SealingPub: "", Fingerprint: fpSigning},
+			{Name: "sealing_only", SigningPub: "", SealingPub: h(legacySeal), Fingerprint: fpSealing},
+			{Name: "both_keys", SigningPub: h(browserPub), SealingPub: h(browserSeal), Fingerprint: fpBoth},
+		},
+		Entries: entryVectors,
+		SAS: []sasVector{
+			{
+				Name:                "browser_join_daemon",
+				RequestID:           "req_vec_01",
+				ApproverSigningPub:  h(daemonPub),
+				RequesterSigningPub: h(browserPub),
+				RequesterSealingPub: h(browserSeal),
+				NonceA:              h(nonceA),
+				NonceB:              h(nonceB),
+				CommitA:             h(commitA[:]),
+				Code:                sasCode,
+			},
+			{
+				Name:                "cli_join_daemon",
+				RequestID:           "req_vec_02",
+				ApproverSigningPub:  h(daemonPub),
+				RequesterSigningPub: h(cliPub),
+				RequesterSealingPub: "",
+				NonceA:              h(nonceA),
+				NonceB:              h(nonceB),
+				CommitA:             h(commitA[:]),
+				Code:                sasCLICode,
+			},
+			{
+				Name:                "leading_zero_code",
+				RequestID:           "req_vec_pad_47",
+				ApproverSigningPub:  h(daemonPub),
+				RequesterSigningPub: h(browserPub),
+				RequesterSealingPub: h(browserSeal),
+				NonceA:              h(nonceA),
+				NonceB:              h(nonceB),
+				CommitA:             h(commitA[:]),
+				Code:                sasPaddedCode,
+			},
+		},
+		JoinPayloads: []joinPayloadVector{
+			{
+				Name: "browser_with_sealing",
+				Payload: joinPayloadFieldsVector{
+					Version:    jpBrowser.Version,
+					RequestID:  jpBrowser.RequestID,
+					DeviceKind: jpBrowser.DeviceKind,
+					SigningPub: h(jpBrowser.SigningPub),
+					SealingPub: h(jpBrowser.SealingPub),
+					Label:      jpBrowser.Label,
+				},
+				Encoded: jpBrowserEnc,
+			},
+			{
+				Name: "cli_signing_only",
+				Payload: joinPayloadFieldsVector{
+					Version:    jpCLI.Version,
+					RequestID:  jpCLI.RequestID,
+					DeviceKind: jpCLI.DeviceKind,
+					SigningPub: h(jpCLI.SigningPub),
+					SealingPub: "",
+					Label:      jpCLI.Label,
+				},
+				Encoded: jpCLIEnc,
+			},
+		},
+		VerifyCases: verifyCases,
+	}
+}

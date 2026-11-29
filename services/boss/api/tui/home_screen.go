@@ -26,6 +26,8 @@ type authStatusMsg = home.AuthStatusMsg
 type startSubscriptionFlowMsg = home.StartSubscriptionFlowMsg
 type logoutMsg = home.LogoutMsg
 type sessionRenamedMsg = home.SessionRenamedMsg
+type setupCheckCountMsg = home.SetupCheckCountMsg
+type signOffBatchTickMsg = home.SignOffBatchTickMsg
 type tickMsg = home.TickMsg
 
 var tickCmd = home.TickCmd

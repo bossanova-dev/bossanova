@@ -37,6 +37,7 @@ go_test(
         "socketbackend_notes_test.go",
         "socketbackend_organization_notes_test.go",
         "socketbackend_project_test.go",
+        "socketbackend_proof_page_link_test.go",
         "socketbackend_test.go",
     ],
     embed = [":socketbackend"],

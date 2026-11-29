@@ -43,10 +43,12 @@ type sequenceVector struct {
 	IsValid   []bool    `json:"isValid"`
 }
 type fingerprintVector struct {
-	ViewerDeviceID string `json:"viewerDeviceID"`
-	PublicKey      string `json:"publicKey"`
-	Viewer         string `json:"viewer"`
-	Daemon         string `json:"daemon"`
+	ViewerDeviceID   string `json:"viewerDeviceID"`
+	PublicKey        string `json:"publicKey"`
+	SigningPublicKey string `json:"signingPublicKey"`
+	Viewer           string `json:"viewer"`
+	ViewerV2         string `json:"viewerV2"`
+	Daemon           string `json:"daemon"`
 }
 type vectors struct {
 	Version      int               `json:"version"`
@@ -129,8 +131,30 @@ func TestVectors(t *testing.T) {
 	}
 	checkSequences(t, v, key)
 	fp := v.Fingerprints
-	if ViewerFingerprint(fp.ViewerDeviceID, unhex(t, fp.PublicKey)) != fp.Viewer || DaemonFingerprint(unhex(t, fp.PublicKey)) != fp.Daemon || fp.Viewer == fp.Daemon {
+	pub := unhex(t, fp.PublicKey)
+	signingPub := unhex(t, fp.SigningPublicKey)
+	if len(signingPub) != ed25519.PublicKeySize {
+		t.Fatalf("signing public key length = %d, want %d", len(signingPub), ed25519.PublicKeySize)
+	}
+	if ViewerFingerprint(fp.ViewerDeviceID, pub) != fp.Viewer || DaemonFingerprint(pub) != fp.Daemon || fp.Viewer == fp.Daemon {
 		t.Fatal("fingerprint vectors differ")
+	}
+	gotV2 := ViewerFingerprintV2(fp.ViewerDeviceID, pub, signingPub)
+	if gotV2 != fp.ViewerV2 || fp.ViewerV2 == fp.Viewer {
+		t.Fatalf("v2 fingerprint = %q, vector = %q, v1 = %q", gotV2, fp.ViewerV2, fp.Viewer)
+	}
+	altPub := append([]byte(nil), pub...)
+	altPub[0] ^= 1
+	altSigningPub := append([]byte(nil), signingPub...)
+	altSigningPub[0] ^= 1
+	if ViewerFingerprintV2(fp.ViewerDeviceID+"-other", pub, signingPub) == fp.ViewerV2 {
+		t.Fatal("v2 fingerprint did not change when viewerDeviceID changed")
+	}
+	if ViewerFingerprintV2(fp.ViewerDeviceID, altPub, signingPub) == fp.ViewerV2 {
+		t.Fatal("v2 fingerprint did not change when publicKey changed")
+	}
+	if ViewerFingerprintV2(fp.ViewerDeviceID, pub, altSigningPub) == fp.ViewerV2 {
+		t.Fatal("v2 fingerprint did not change when signingPublicKey changed")
 	}
 }
 
@@ -189,7 +213,15 @@ func generateVectors(t *testing.T) vectors {
 			sequenceVector{d, []uint64{1, 3, 2}, []bool{true, false, false}})
 	}
 	pub := viewer.PublicKey().Bytes()
-	v.Fingerprints = fingerprintVector{ac.ViewerDeviceID, h(pub), ViewerFingerprint(ac.ViewerDeviceID, pub), DaemonFingerprint(pub)}
+	signingPub := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x37}, 32)).Public().(ed25519.PublicKey)
+	v.Fingerprints = fingerprintVector{
+		ViewerDeviceID:   ac.ViewerDeviceID,
+		PublicKey:        h(pub),
+		SigningPublicKey: h(signingPub),
+		Viewer:           ViewerFingerprint(ac.ViewerDeviceID, pub),
+		ViewerV2:         ViewerFingerprintV2(ac.ViewerDeviceID, pub, signingPub),
+		Daemon:           DaemonFingerprint(pub),
+	}
 	return v
 }
 

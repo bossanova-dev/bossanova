@@ -1450,7 +1450,7 @@ func (l *Lifecycle) recordAgentRunCompletion(ctx context.Context, sessionID, age
 	}
 	startedAt := l.agentRunStartedAt(ctx, sessionID, agentSessionID)
 	tallyCtx, cancelTally := context.WithTimeout(ctx, lifecycleRunTallyTimeout)
-	counts, err := l.tallyAgentRunLog(tallyCtx, sessionID, agentSessionID, startedAt)
+	counts, err := l.tallyAgentRunUsage(tallyCtx, sessionID, agentSessionID, startedAt)
 	cancelTally()
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {

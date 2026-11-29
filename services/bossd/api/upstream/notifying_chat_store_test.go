@@ -337,3 +337,33 @@ func createTestRepo(t *testing.T, store *db.SQLiteRepoStore) *models.Repo {
 	}
 	return repo
 }
+
+// Trashing a chat removes it from every subscriber's chat list, and restoring
+// it adds it back, so the web's live list follows the trash.
+func TestNotifyingAgentChatStore_TrashAndRestoreFireDeletedThenCreated(t *testing.T) {
+	store, sessionID, got := newSeededNotifyingStore(t)
+	ctx := context.Background()
+	if _, err := store.Create(ctx, db.CreateAgentChatParams{SessionID: sessionID, AgentSessionID: "claude-trash", Title: "Trash me"}); err != nil {
+		t.Fatalf("seed create: %v", err)
+	}
+	*got = nil
+
+	if err := store.MarkTrashed(ctx, "claude-trash"); err != nil {
+		t.Fatalf("trash: %v", err)
+	}
+	if err := store.MarkRestored(ctx, sessionID, "claude-trash"); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	if err := store.MarkRestored(ctx, sessionID, "claude-trash"); err == nil {
+		t.Fatal("restore of a live chat succeeded, want an error")
+	}
+
+	if len(*got) != 2 {
+		t.Fatalf("hook fired %d times, want 2", len(*got))
+	}
+	for i, want := range []ChatChangeKind{ChatChangeDeleted, ChatChangeCreated} {
+		if (*got)[i].kind != want || (*got)[i].chat.SessionID != sessionID {
+			t.Errorf("change %d = %v for session %q, want %v for %q", i, (*got)[i].kind, (*got)[i].chat.SessionID, want, sessionID)
+		}
+	}
+}

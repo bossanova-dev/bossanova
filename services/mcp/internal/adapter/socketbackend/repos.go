@@ -5,7 +5,10 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/bossmcp"
 )
+
+var _ bossmcp.RepoFactoryBackend = (*Backend)(nil)
 
 func (b *Backend) ResolveContext(ctx context.Context, workingDir string) (*pb.ResolveContextResponse, error) {
 	resp, err := b.rpc.ResolveContext(ctx, connect.NewRequest(&pb.ResolveContextRequest{WorkingDirectory: workingDir}))
@@ -68,6 +71,14 @@ func (b *Backend) ListRepoPRs(ctx context.Context, req *pb.ListRepoPRsRequest) (
 		return nil, err
 	}
 	return resp.Msg.GetPullRequests(), nil
+}
+
+func (b *Backend) GetRepoFactory(ctx context.Context, repoID string) (*pb.GetRepoFactoryResponse, error) {
+	resp, err := b.rpc.GetRepoFactory(ctx, connect.NewRequest(&pb.GetRepoFactoryRequest{RepoId: repoID}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
 }
 
 func (b *Backend) ReportChatStatus(ctx context.Context, statuses []*pb.ChatStatusReport) error {

@@ -3,13 +3,17 @@ package server
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/projectconfig"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/plugin"
 	"github.com/recurser/bossd/internal/setupcheck"
@@ -79,6 +83,7 @@ func (c *setupCheckCrons) ListByRepo(context.Context, string) ([]*domain.CronJob
 
 func newSetupCheckTestServer(t *testing.T, repoPath string) (*Server, *setupCheckRepos, *setupCheckCrons) {
 	t.Helper()
+	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
 	repos := &setupCheckRepos{
 		repos: []*domain.Repo{{ID: "repo-1", LocalPath: repoPath}},
 	}
@@ -513,4 +518,151 @@ func TestListSetupChecksSkillsStates(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestListSetupChecksAppliesDecisionsAndStaysReadOnly_BossInit_AC272402_AC272405(t *testing.T) {
+	t.Run("machine declines appear as DECLINED with reason, scope, and fix while OK ignores declines", func(t *testing.T) {
+		repoDir := t.TempDir()
+		srv, _, _ := newSetupCheckTestServer(t, repoDir)
+		srv.setupProbes.GHAuth = func(context.Context) *pb.RepairDoctorCheck {
+			return &pb.RepairDoctorCheck{Name: "github auth", Ok: false, Detail: "not authenticated; run gh auth login"}
+		}
+
+		settingsPath, err := config.Path()
+		if err != nil {
+			t.Fatalf("config.Path: %v", err)
+		}
+		var settings config.Settings
+		settings.SetupDecisions.Decline("gh-auth", "air-gapped host")
+		settings.SetupDecisions.Decline("node-on-daemon-path", "node is OK so ignore this")
+		if err := config.SaveTo(settingsPath, settings); err != nil {
+			t.Fatalf("SaveTo: %v", err)
+		}
+
+		cfg, err := projectconfig.NewMinimalForSetup("https://github.com/acme/demo.git", &projectconfig.Setup{
+			Declined: []projectconfig.SetupDecision{{ID: "repo-registered", Reason: "OK ignores decline"}},
+		})
+		if err != nil {
+			t.Fatalf("NewMinimalForSetup: %v", err)
+		}
+		encoded, err := projectconfig.Encode(cfg)
+		if err != nil {
+			t.Fatalf("Encode: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(repoDir, projectconfig.FileName), encoded, 0o644); err != nil {
+			t.Fatalf("write project config: %v", err)
+		}
+
+		resp, err := srv.ListSetupChecks(t.Context(), connect.NewRequest(&pb.ListSetupChecksRequest{WorkspacePath: repoDir}))
+		if err != nil {
+			t.Fatalf("ListSetupChecks: %v", err)
+		}
+
+		gh := findProtoCheck(t, resp.Msg.GetChecks(), "gh-auth")
+		if gh.GetStatus() != pb.SetupCheckStatus_SETUP_CHECK_STATUS_DECLINED {
+			t.Fatalf("gh-auth status = %v, want DECLINED", gh.GetStatus())
+		}
+		if gh.GetDecline() == nil || gh.GetDecline().GetReason() != "air-gapped host" ||
+			gh.GetDecline().GetScope() != pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_MACHINE {
+			t.Fatalf("gh-auth decline = %+v, want (air-gapped host, MACHINE)", gh.GetDecline())
+		}
+		if gh.GetFix().GetCommand() != "gh auth login" {
+			t.Fatalf("gh-auth fix = %+v, want command gh auth login", gh.GetFix())
+		}
+
+		nodeCheck := findProtoCheck(t, resp.Msg.GetChecks(), "node-on-daemon-path")
+		if nodeCheck.GetStatus() != pb.SetupCheckStatus_SETUP_CHECK_STATUS_OK || nodeCheck.GetDecline() != nil {
+			t.Fatalf("node-on-daemon-path = (status=%v, decline=%+v), want (OK, nil)", nodeCheck.GetStatus(), nodeCheck.GetDecline())
+		}
+		repoCheck := findProtoCheck(t, resp.Msg.GetChecks(), "repo-registered")
+		if repoCheck.GetStatus() != pb.SetupCheckStatus_SETUP_CHECK_STATUS_OK || repoCheck.GetDecline() != nil {
+			t.Fatalf("repo-registered = (status=%v, decline=%+v), want (OK, nil)", repoCheck.GetStatus(), repoCheck.GetDecline())
+		}
+	})
+
+	t.Run("corrupt project config and corrupt settings do not fail ListSetupChecks and write no files", func(t *testing.T) {
+		repoDir := t.TempDir()
+		srv, _, _ := newSetupCheckTestServer(t, repoDir)
+		projectPath := filepath.Join(repoDir, projectconfig.FileName)
+		const corruptProject = "{ not valid json"
+		if err := os.WriteFile(projectPath, []byte(corruptProject), 0o644); err != nil {
+			t.Fatalf("write corrupt project config: %v", err)
+		}
+		settingsPath, err := config.Path()
+		if err != nil {
+			t.Fatalf("config.Path: %v", err)
+		}
+		const corruptSettings = "{ broken settings"
+		if err := os.WriteFile(settingsPath, []byte(corruptSettings), 0o600); err != nil {
+			t.Fatalf("write corrupt settings: %v", err)
+		}
+
+		resp, err := srv.ListSetupChecks(t.Context(), connect.NewRequest(&pb.ListSetupChecksRequest{WorkspacePath: repoDir}))
+		if err != nil {
+			t.Fatalf("ListSetupChecks failed on corrupt configs: %v", err)
+		}
+		if len(resp.Msg.GetChecks()) != len(setupcheck.IDs()) {
+			t.Fatalf("check count = %d, want %d", len(resp.Msg.GetChecks()), len(setupcheck.IDs()))
+		}
+		gotProject, err := os.ReadFile(projectPath)
+		if err != nil || string(gotProject) != corruptProject {
+			t.Fatalf("corrupt project file changed: err=%v content=%q", err, string(gotProject))
+		}
+		gotSettings, err := os.ReadFile(settingsPath)
+		if err != nil || string(gotSettings) != corruptSettings {
+			t.Fatalf("corrupt settings file changed: err=%v content=%q", err, string(gotSettings))
+		}
+	})
+
+	t.Run("proto mapping carries repo decline only when status is DECLINED", func(t *testing.T) {
+		declined := setupCheckResultToProto(setupcheck.Result{
+			ID:             "dependabot",
+			Area:           setupcheck.AreaCI,
+			Status:         setupcheck.StatusDeclined,
+			Title:          "Dependabot",
+			Evidence:       "missing dependabot.yml",
+			Recommendation: "Configure Dependabot.",
+			Fix:            &setupcheck.Fix{Kind: setupcheck.FixKindAgentTask, AgentTask: "Add dependabot.yml"},
+			Decline:        &setupcheck.Decline{Reason: "We use Renovate.", Scope: setupcheck.DeclineScopeRepo},
+		})
+		if declined.GetStatus() != pb.SetupCheckStatus_SETUP_CHECK_STATUS_DECLINED {
+			t.Fatalf("status = %v, want DECLINED", declined.GetStatus())
+		}
+		if declined.GetDecline() == nil || declined.GetDecline().GetReason() != "We use Renovate." ||
+			declined.GetDecline().GetScope() != pb.SetupCheckDecisionScope_SETUP_CHECK_DECISION_SCOPE_REPO {
+			t.Fatalf("decline = %+v, want (We use Renovate., REPO)", declined.GetDecline())
+		}
+		if declined.GetFix().GetAgentTask() != "Add dependabot.yml" {
+			t.Fatalf("fix = %+v, want agent task preserved", declined.GetFix())
+		}
+
+		notDeclined := setupCheckResultToProto(setupcheck.Result{
+			ID:      "dependabot",
+			Area:    setupcheck.AreaCI,
+			Status:  setupcheck.StatusOK,
+			Decline: &setupcheck.Decline{Reason: "stale", Scope: setupcheck.DeclineScopeRepo},
+		})
+		if notDeclined.GetDecline() != nil {
+			t.Fatalf("OK result unexpectedly populated decline: %+v", notDeclined.GetDecline())
+		}
+	})
+
+	t.Run("ListSetupChecks creates no files when neither settings nor project file exists", func(t *testing.T) {
+		repoDir := t.TempDir()
+		srv, _, _ := newSetupCheckTestServer(t, repoDir)
+
+		if _, err := srv.ListSetupChecks(t.Context(), connect.NewRequest(&pb.ListSetupChecksRequest{WorkspacePath: repoDir})); err != nil {
+			t.Fatalf("ListSetupChecks: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(repoDir, projectconfig.FileName)); !os.IsNotExist(err) {
+			t.Fatalf("ListSetupChecks created %s", projectconfig.FileName)
+		}
+		settingsPath, err := config.Path()
+		if err != nil {
+			t.Fatalf("config.Path: %v", err)
+		}
+		if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
+			t.Fatalf("ListSetupChecks created %s", settingsPath)
+		}
+	})
 }

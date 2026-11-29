@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,6 +34,7 @@ func (s *loginVerdictStreams) String() string { return s.combined.String() }
 // loginVerdictCmd returns a command whose output is captured, plus the streams.
 func loginVerdictCmd(t *testing.T) (*cobra.Command, *loginVerdictStreams) {
 	t.Helper()
+	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
 	s := &loginVerdictStreams{}
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.MultiWriter(&s.combined, &s.stdout))

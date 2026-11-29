@@ -2,13 +2,21 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/recurser/boss/api/cli/skills"
+	"github.com/recurser/boss/api/tui/home"
 	"github.com/recurser/boss/internal/adapter/daemonrpc"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/spf13/cobra"
+)
+
+var (
+	_ home.SetupCheckLister    = (*daemonrpc.LocalClient)(nil)
+	_ skills.SetupReviewClient = (*daemonrpc.LocalClient)(nil)
 )
 
 func TestInitCheckNeverAutoStartsDaemon_BossInit_AC268303(t *testing.T) {
@@ -90,5 +98,48 @@ func TestSetupCheckClientRespectsHostWithoutAutoStart(t *testing.T) {
 	got, err := newLocalSetupCheckClient(hostTestCommand(t))
 	if err != nil || got != want {
 		t.Fatalf("newLocalSetupCheckClient = (%v, %v), want (%v, nil)", got, err, want)
+	}
+}
+
+func TestInitDeclineAutoStartsDaemonWhenStopped(t *testing.T) {
+	t.Setenv("BOSS_SOCKET", "")
+	settingsDir := t.TempDir()
+	settingsPath := filepath.Join(settingsDir, "settings.json")
+	t.Setenv("BOSS_SETTINGS_PATH", settingsPath)
+
+	absentSocket := filepath.Join(t.TempDir(), "absent-bossd.sock")
+	settings := config.DefaultSettings()
+	settings.SocketPath = absentSocket
+	if err := config.SaveTo(settingsPath, settings); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotSocket string
+	ensureSentinel := errors.New("auto-start invoked")
+	oldEnsure := daemonEnsureRunning
+	daemonEnsureRunning = func(sock string) error {
+		gotSocket = sock
+		return ensureSentinel
+	}
+	t.Cleanup(func() { daemonEnsureRunning = oldEnsure })
+
+	g := newSkillsGroup()
+	setupStartupGroup(t, g)
+	t.Setenv("BOSS_SOCKET", "")
+	t.Setenv("BOSS_SETTINGS_PATH", settingsPath)
+
+	repoDir := t.TempDir()
+	root := rootCmdWithSkills(g)
+	var out, errOut bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	root.SetArgs([]string{"init", "decline", "gh-auth", "--reason", "offline", "--dir", repoDir})
+
+	err := root.Execute()
+	if !errors.Is(err, ensureSentinel) {
+		t.Fatalf("err = %v, want wrapped %v", err, ensureSentinel)
+	}
+	if gotSocket != absentSocket {
+		t.Fatalf("daemonEnsureRunning socket = %q, want %q", gotSocket, absentSocket)
 	}
 }

@@ -1396,7 +1396,7 @@ func (s *HostServiceServer) recordChatRunTelemetry(ctx context.Context, agentSes
 		return
 	}
 	telemetrySessionID := s.chatRunTelemetrySessionID(ctx, agentSessionID)
-	counts, err := tallyAgentLog(ctx, bossalog.AgentLogFile(s.agentLogsDir, agentSessionID), s.chatRunWorktreePath(ctx, agentSessionID), telemetrySessionID, run.startedAt)
+	counts, err := s.tallyChatRunUsage(ctx, agentSessionID, telemetrySessionID, run.startedAt)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			log.Warn().Err(err).Str("agent_session", agentSessionID).Msg("tally chat run telemetry failed")

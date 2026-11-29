@@ -78,6 +78,31 @@ func assertCommandContains(t *testing.T, entry map[string]any, wants ...string) 
 	}
 }
 
+func assertHookAuthHeader(t *testing.T, entry map[string]any, worktree, hookKind, identity, wantToken string) {
+	t.Helper()
+	authDir, err := hookAuthDefaultDir()
+	if err != nil {
+		t.Fatalf("hookAuthDefaultDir: %v", err)
+	}
+	headerPath := filepath.Join(authDir, hookAuthFileName(worktree, hookKind, identity))
+	cmd := notifCommand(entry)
+	if strings.Contains(cmd, wantToken) {
+		t.Errorf("command leaked bearer token %q in argv: %s", wantToken, cmd)
+	}
+	wantArg := "-H @'" + headerPath + "'"
+	if !strings.Contains(cmd, wantArg) {
+		t.Errorf("command missing %q: %s", wantArg, cmd)
+	}
+	got, err := os.ReadFile(headerPath)
+	if err != nil {
+		t.Fatalf("read hook auth header file %q: %v", headerPath, err)
+	}
+	wantContent := "Authorization: Bearer " + wantToken + "\n"
+	if string(got) != wantContent {
+		t.Errorf("header file %q = %q, want %q", headerPath, string(got), wantContent)
+	}
+}
+
 // TestWriteHookConfig_EmptyWorktree — no .claude dir yet, no existing
 // settings. Writes a fresh file with our Stop entry.
 func TestWriteHookConfig_EmptyWorktree(t *testing.T) {
@@ -90,9 +115,9 @@ func TestWriteHookConfig_EmptyWorktree(t *testing.T) {
 	settings := readSettings(t, worktree)
 	entry := findBossdStop(t, settings)
 	assertCommandContains(t, entry,
-		"Authorization: Bearer tok-abc",
 		"http://127.0.0.1:45678/hooks/finalize/sess-1",
 	)
+	assertHookAuthHeader(t, entry, worktree, hookAuthKindStopFinalize, "sess-1", "tok-abc")
 }
 
 // TestWriteHookConfig_EmptyFile — .claude/settings.local.json exists
@@ -223,9 +248,9 @@ func TestWriteHookConfig_ReplacesOwnEntry(t *testing.T) {
 	}
 	entry := findBossdStop(t, settings)
 	assertCommandContains(t, entry,
-		"Authorization: Bearer tok-new",
 		"127.0.0.1:2222",
 	)
+	assertHookAuthHeader(t, entry, worktree, hookAuthKindStopFinalize, "sess-5", "tok-new")
 }
 
 // TestWriteHookConfig_MalformedJSON — refuse to clobber a file we
@@ -445,19 +470,19 @@ func TestWriteHookConfig_RunKeyed_InstallsNotificationHook(t *testing.T) {
 	// Stop hook still present and correct.
 	stopEntry := findRunStop(t, settings, agentSession)
 	assertCommandContains(t, stopEntry,
-		"Authorization: Bearer tok-q",
 		"http://127.0.0.1:45678/hooks/agent-run-complete/"+agentSession,
 	)
+	assertHookAuthHeader(t, stopEntry, worktree, hookAuthKindStopRun, agentSession, "tok-q")
 
 	// Notification hook present, POSTs to question with the same token, and
 	// forwards the JSON payload on stdin for server-side classification.
 	notifEntry := findRunNotification(t, settings, agentSession)
 	assertCommandContains(t, notifEntry,
-		"Authorization: Bearer tok-q",
 		"http://127.0.0.1:45678/hooks/question/"+agentSession,
 		"--data-binary @-",
 		"Content-Type: application/json",
 	)
+	assertHookAuthHeader(t, notifEntry, worktree, hookAuthKindNotification, agentSession, "tok-q")
 
 	// Empty matcher: Claude filters the Notification matcher by notification
 	// type, so anything non-empty (e.g. a synthetic per-run id) matches no type
@@ -637,9 +662,9 @@ func TestWriteHookConfig_RunKeyed_ReplacesSameNotification(t *testing.T) {
 	}
 	entry := findRunNotification(t, settings, agentSession)
 	assertCommandContains(t, entry,
-		"Authorization: Bearer tok-new",
 		"http://127.0.0.1:8888/hooks/question/"+agentSession,
 	)
+	assertHookAuthHeader(t, entry, worktree, hookAuthKindNotification, agentSession, "tok-new")
 }
 
 // TestRemoveRunHookConfig_RemovesNotificationToo — RemoveRunHookConfig
@@ -697,9 +722,9 @@ func TestWriteHookConfig_RunKeyed_Empty(t *testing.T) {
 	settings := readSettings(t, worktree)
 	entry := findRunStop(t, settings, agentSession)
 	assertCommandContains(t, entry,
-		"Authorization: Bearer tok-run",
 		"http://127.0.0.1:45678/hooks/agent-run-complete/"+agentSession,
 	)
+	assertHookAuthHeader(t, entry, worktree, hookAuthKindStopRun, agentSession, "tok-run")
 
 	// session-keyed entry must NOT have been installed by a run-keyed write.
 	stops := settings["hooks"].(map[string]any)["Stop"].([]any)
@@ -735,15 +760,15 @@ func TestWriteHookConfig_RunKeyed_CoexistsWithSessionKeyed(t *testing.T) {
 
 	sessEntry := findBossdStop(t, settings)
 	assertCommandContains(t, sessEntry,
-		"Authorization: Bearer tok-sess",
 		"http://127.0.0.1:1111/hooks/finalize/sess-coexist",
 	)
+	assertHookAuthHeader(t, sessEntry, worktree, hookAuthKindStopFinalize, "sess-coexist", "tok-sess")
 
 	runEntry := findRunStop(t, settings, "agent-run-coexist")
 	assertCommandContains(t, runEntry,
-		"Authorization: Bearer tok-run",
 		"http://127.0.0.1:2222/hooks/agent-run-complete/agent-run-coexist",
 	)
+	assertHookAuthHeader(t, runEntry, worktree, hookAuthKindStopRun, "agent-run-coexist", "tok-run")
 }
 
 // TestWriteHookConfig_SessionKeyed_PreservesRunKeyed — file already
@@ -767,15 +792,15 @@ func TestWriteHookConfig_SessionKeyed_PreservesRunKeyed(t *testing.T) {
 
 	runEntry := findRunStop(t, settings, "agent-run-first")
 	assertCommandContains(t, runEntry,
-		"Authorization: Bearer tok-run",
 		"http://127.0.0.1:3333/hooks/agent-run-complete/agent-run-first",
 	)
+	assertHookAuthHeader(t, runEntry, worktree, hookAuthKindStopRun, "agent-run-first", "tok-run")
 
 	sessEntry := findBossdStop(t, settings)
 	assertCommandContains(t, sessEntry,
-		"Authorization: Bearer tok-sess",
 		"http://127.0.0.1:4444/hooks/finalize/sess-after-run",
 	)
+	assertHookAuthHeader(t, sessEntry, worktree, hookAuthKindStopFinalize, "sess-after-run", "tok-sess")
 }
 
 // TestWriteHookConfig_RunKeyed_LatestRunWins — a second run-keyed write
@@ -802,9 +827,9 @@ func TestWriteHookConfig_RunKeyed_LatestRunWins(t *testing.T) {
 	// proves the stale agent-A sibling was swept.
 	entryB := findRunStop(t, settings, "agent-B")
 	assertCommandContains(t, entryB,
-		"Authorization: Bearer tok-B",
 		"http://127.0.0.1:6666/hooks/agent-run-complete/agent-B",
 	)
+	assertHookAuthHeader(t, entryB, worktree, hookAuthKindStopRun, "agent-B", "tok-B")
 }
 
 // TestWriteHookConfig_RunWritePrunesStaleRunHooks — a run-keyed write must
@@ -903,9 +928,9 @@ func TestWriteHookConfig_RunKeyed_ReplacesSameRun(t *testing.T) {
 	}
 	entry := findRunStop(t, settings, agentSession)
 	assertCommandContains(t, entry,
-		"Authorization: Bearer tok-new",
 		"http://127.0.0.1:8888/hooks/agent-run-complete/"+agentSession,
 	)
+	assertHookAuthHeader(t, entry, worktree, hookAuthKindStopRun, agentSession, "tok-new")
 }
 
 // promptSubmitEntries returns the UserPromptSubmit entries whose command POSTs
@@ -1022,10 +1047,10 @@ func TestWritePromptSubmitHookConfig_CarriesBearerHeaderWhenTokenGiven(t *testin
 		t.Fatalf("bossd prompt-submitted entries = %d, want 1", len(bossd))
 	}
 	assertCommandContains(t, bossd[0],
-		`-H "Authorization: Bearer `+tok+`"`,
 		"http://127.0.0.1:4242/hooks/prompt-submitted/agent-1",
 		">/dev/null 2>&1 || true",
 	)
+	assertHookAuthHeader(t, bossd[0], wt, hookAuthKindPromptSubmitted, "agent-1", tok)
 }
 
 func TestWritePromptSubmitHookConfig_OmitsBearerHeaderWhenTokenEmpty(t *testing.T) {
@@ -1037,8 +1062,16 @@ func TestWritePromptSubmitHookConfig_OmitsBearerHeaderWhenTokenEmpty(t *testing.
 	if len(bossd) != 1 {
 		t.Fatalf("bossd prompt-submitted entries = %d, want 1", len(bossd))
 	}
-	if entryCommandContains(bossd[0], "Authorization") {
-		t.Fatalf("empty token must write the command without an Authorization header: %#v", bossd[0])
+	if entryCommandContains(bossd[0], "Authorization") || entryCommandContains(bossd[0], "-H @") {
+		t.Fatalf("empty token must write the command without an Authorization header or header file: %#v", bossd[0])
+	}
+	authDir, err := hookAuthDefaultDir()
+	if err != nil {
+		t.Fatalf("hookAuthDefaultDir: %v", err)
+	}
+	headerPath := filepath.Join(authDir, hookAuthFileName(wt, hookAuthKindPromptSubmitted, "agent-1"))
+	if _, err := os.Lstat(headerPath); !os.IsNotExist(err) {
+		t.Fatalf("empty token must not write a header file at %q (err=%v)", headerPath, err)
 	}
 }
 

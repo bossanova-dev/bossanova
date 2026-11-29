@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -96,6 +97,26 @@ func perPRResponse(args []string, body string) string {
 }
 
 func isPRChecks(args []string) bool { kind, _, ok := perPRQuery(args); return ok && kind == "checks" }
+
+func isCommitCheckSuitesQuery(args []string) (headSHA string, ok bool) {
+	if !isGraphQL(args) {
+		return "", false
+	}
+	expected := vcs.GitHubCommitCheckSuitesQueryArgs("", "", "", "")
+	if !slices.Contains(args, expected[3]) {
+		return "", false
+	}
+	for _, a := range args {
+		if h, found := strings.CutPrefix(a, "head="); found {
+			return h, true
+		}
+	}
+	return "", true
+}
+
+func commitCheckSuitesGraphQL(totalCount int, suites string) string {
+	return fmt.Sprintf(`{"data":{"repository":{"object":{"checkSuites":{"totalCount":%d,"nodes":%s}}}}}`, totalCount, suites)
+}
 
 func perPRFixtureGH(run ghFunc) ghFunc {
 	return func(ctx context.Context, args ...string) (string, error) {

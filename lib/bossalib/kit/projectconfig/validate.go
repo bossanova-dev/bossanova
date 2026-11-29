@@ -36,6 +36,9 @@ func Validate(cfg *Config) error {
 	if cfg.Cloud != nil {
 		v.cloud(cfg.Cloud, daemons)
 	}
+	if cfg.Setup != nil {
+		v.setup(cfg.Setup)
+	}
 	return errors.Join(v.errs...)
 }
 
@@ -188,6 +191,24 @@ func (v *validator) cloud(cloud *Cloud, daemons map[string]Daemon) {
 		urls[w.URL] = true
 		if len(w.EventTypes) == 0 {
 			v.fail(p+".eventTypes", "must list at least one event type")
+		}
+	}
+}
+
+func (v *validator) setup(setup *Setup) {
+	seen := map[string]bool{}
+	for i, d := range setup.Declined {
+		p := joinIndex("setup.declined", i)
+		switch {
+		case !ValidSetupCheckID(d.ID):
+			v.fail(p+".id", "must be a kebab-case check id matching %s", setupCheckID.String())
+		case seen[d.ID]:
+			v.fail(p+".id", "duplicate check id %q", d.ID)
+		default:
+			seen[d.ID] = true
+		}
+		if strings.TrimSpace(d.Reason) == "" {
+			v.fail(p+".reason", "required")
 		}
 	}
 }

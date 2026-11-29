@@ -235,6 +235,8 @@ func SessionToProto(s *models.Session) *pb.Session {
 		LastCheckStateObserved: pb.ChecksOverall(clampInt32(int(s.LastCheckState))),
 		LastCheckStateHeadSha:  s.LastCheckStateHeadSHA,
 		AgentName:              protoString(s.AgentName),
+		EffectiveModel:         s.EffectiveModel,
+		EffectiveEffort:        s.EffectiveEffort,
 		IsAutomationEnabled:    s.IsAutomationEnabled,
 		IsVerifyOnly:           s.IsVerifyOnly,
 		PolicyRef:              s.PolicyRef,
@@ -409,6 +411,9 @@ func agentChatToProto(c *domain.AgentChat) *pb.AgentChat {
 	}
 	if c.ReclaimReason != nil {
 		out.ReclaimReason = protoString(*c.ReclaimReason)
+	}
+	if c.TrashedAt != nil {
+		out.TrashedAt = timestamppb.New(*c.TrashedAt)
 	}
 	return out
 }

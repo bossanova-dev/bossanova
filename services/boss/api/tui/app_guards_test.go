@@ -198,6 +198,7 @@ func TestHandleSwitchViewConstructsEveryRoutableView(t *testing.T) {
 		ui.ViewRepoSettings:         func(a App) bool { return a.repoSettings.Width() == width },
 		ui.ViewReviewQueue:          func(a App) bool { return a.reviewQueue.Width() == width },
 		ui.ViewTrash:                func(a App) bool { return a.trash.Width() == width },
+		ui.ViewChatTrash:            func(a App) bool { return a.chatTrash.Width() == width },
 		ui.ViewSettings:             func(a App) bool { return a.settings.Width() == width },
 		ui.ViewSessionSettings:      func(a App) bool { return a.sessionSettings.Width() == width },
 		ui.ViewLogin:                func(a App) bool { return a.login.Width() == width },

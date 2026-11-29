@@ -368,6 +368,9 @@ func (h Model) RenderEmptyState() string {
 	if notice := h.ticketNoticeLine(); notice != "" {
 		content += "\n" + notice
 	}
+	if setupLine := h.setupCheckLine(); setupLine != "" && !h.Confirm.Active {
+		content += "\n" + setupLine
+	}
 	if supervision := h.DaemonSupervisionLine(); supervision != "" && !h.Confirm.Active {
 		// Hidden behind a confirm prompt like the re-login warning above.
 		content += "\n" + supervision
@@ -530,6 +533,10 @@ func (h Model) RenderSessionTableFooter() string {
 		b.WriteString("\n")
 		b.WriteString(notice)
 	}
+	if setupLine := h.setupCheckLine(); setupLine != "" {
+		b.WriteString("\n")
+		b.WriteString(setupLine)
+	}
 	if supervision := h.DaemonSupervisionLine(); supervision != "" {
 		b.WriteString("\n")
 		b.WriteString(supervision)
@@ -601,6 +608,9 @@ func (h Model) SessionTableFooterLineCount() int {
 	}
 	if notice := h.ticketNoticeLine(); notice != "" {
 		lines += 1 + lipgloss.Height(notice)
+	}
+	if setupLine := h.setupCheckLine(); setupLine != "" {
+		lines += 1 + lipgloss.Height(setupLine)
 	}
 	if supervision := h.DaemonSupervisionLine(); supervision != "" {
 		// The unsupervised-daemon line follows with its own separator row.

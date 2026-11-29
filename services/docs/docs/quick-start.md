@@ -240,13 +240,18 @@ history available.
 
 <AsciinemaDemo src="/img/screenshots/tour/boss-archive.cast" />
 
-## 11. Clean up old chats
+## 11. Clean up old sessions and chats
 
 Press `s` to open Settings, then `t` to open Trash, where you can review
-archived chats and permanently delete the ones you no longer need.
+archived sessions, restore them, and permanently delete the ones you no longer
+need.
 
 Archiving keeps completed work out of the active dashboard. Trash gives you the
 final cleanup step when a branch, PR, or chat history is no longer useful.
+
+Deleting a chat (`d` in a session's chat list) moves it to that session's own
+trash. Press `u` in the chat list to see the session's deleted chats and
+restore one. A deleted chat is removed for good when its session is deleted.
 
 <AsciinemaDemo src="/img/screenshots/tour/boss-trash.cast" />
 

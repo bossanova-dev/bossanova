@@ -152,39 +152,47 @@ func repoPath(owner, name string) string {
 	return fmt.Sprintf("%s/%s", owner, name)
 }
 
+type prStateReading struct {
+	status        *vcs.PRStatus
+	checks        []vcs.CheckResult
+	runsSettled   bool
+	dispatchedErr error
+}
+
 // ChecksPassedReady reports the same authoritative green-and-ready predicate
 // used by callback evaluation. Reads share the webhook dispatcher's VCS cache.
 func (e *Evaluator) ChecksPassedReady(ctx context.Context, owner, name string, pr int) (headSHA string, ready bool, err error) {
 	if pr <= 0 || owner == "" || name == "" {
 		return "", false, nil
 	}
-	status, checks, settled, err := e.readPRState(vcs.WithCachedReads(ctx), repoPath(owner, name), pr)
+	reading, err := e.readPRState(vcs.WithCachedReads(ctx), repoPath(owner, name), pr)
 	if err != nil {
 		return "", false, err
 	}
-	if status != nil {
-		headSHA = status.HeadSHA
+	if reading.status != nil {
+		headSHA = reading.status.HeadSHA
 	}
-	return headSHA, satisfiedTriggers(status, checks, e.requiredFor(ctx, repoPath(owner, name), status), settled)[models.GitHubCallbackTriggerChecksPassedReady], nil
+	return headSHA, satisfiedTriggers(reading.status, reading.checks, e.requiredFor(ctx, repoPath(owner, name), reading.status), reading.runsSettled)[models.GitHubCallbackTriggerChecksPassedReady], nil
 }
 
 // readPRState reads the PR status, its checks and, when green or cancelled, its
 // workflow runs. These reads feed merge decisions, so they are marked
 // reserve-tier: below the standard background quota floor they keep reading
 // down to the reserve floor (see vcs.WithReserveQuotaReads).
-func (e *Evaluator) readPRState(ctx context.Context, rp string, prNumber int) (*vcs.PRStatus, []vcs.CheckResult, bool, error) {
+func (e *Evaluator) readPRState(ctx context.Context, rp string, prNumber int) (prStateReading, error) {
 	ctx = vcs.WithReserveQuotaReads(ctx)
 	status, err := e.provider.GetPRStatus(ctx, rp, prNumber)
 	if err != nil {
 		e.logger.WithLevel(e.rateLimitLog.Level("get PR status", err)).Err(err).Str("repo", rp).Int("pr", prNumber).
 			Msg("callback evaluator: get PR status failed")
-		return nil, nil, false, fmt.Errorf("get PR status %s#%d: %w", rp, prNumber, err)
+		return prStateReading{}, fmt.Errorf("get PR status %s#%d: %w", rp, prNumber, err)
 	}
 	headSHA := ""
 	if status != nil {
 		headSHA = status.HeadSHA
 	}
-	checkSet, err := vcs.ReadCheckSet(ctx, e.provider, rp, prNumber, headSHA, vcs.CheckReadLog{
+	required := e.requiredFor(ctx, rp, status)
+	checkSet, err := vcs.ReadCheckSetRequiring(ctx, e.provider, rp, prNumber, headSHA, required, vcs.CheckReadLog{
 		Logger:       &e.logger,
 		RateLimitLog: &e.rateLimitLog,
 		Site:         "callback evaluator",
@@ -192,14 +200,14 @@ func (e *Evaluator) readPRState(ctx context.Context, rp string, prNumber int) (*
 	if err != nil {
 		e.logger.WithLevel(e.rateLimitLog.Level("get check results", err)).Err(err).Str("repo", rp).Int("pr", prNumber).
 			Msg("callback evaluator: get check results failed")
-		return nil, nil, false, fmt.Errorf("get check results %s#%d: %w", rp, prNumber, err)
+		return prStateReading{}, fmt.Errorf("get check results %s#%d: %w", rp, prNumber, err)
 	}
 
 	checks := checkSet.Checks
 	runs, read := checkSet.WorkflowRuns, checkSet.RunsRead
 	attempted := checkSet.RunsRead || checkSet.RunsErr != nil
 	settled := false
-	if vcs.EvaluateChecksRequiring("", checks, nil, e.requiredFor(ctx, rp, status)).IsGreen() {
+	if vcs.EvaluateChecksRequiring("", checks, nil, required).IsGreen() {
 		if !attempted {
 			runs, read = e.headRuns(ctx, rp, prNumber, status)
 		}
@@ -207,7 +215,12 @@ func (e *Evaluator) readPRState(ctx context.Context, rp string, prNumber int) (*
 			settled, _ = e.runsSettled(rp, prNumber, headSHA, runs)
 		}
 	}
-	return status, checks, settled, nil
+	return prStateReading{
+		status:        status,
+		checks:        checks,
+		runsSettled:   settled,
+		dispatchedErr: checkSet.DispatchedErr,
+	}, nil
 }
 
 // EvaluatePR lists active callbacks for repoOwner/repoName#prNumber, queries the
@@ -243,41 +256,19 @@ func (e *Evaluator) EvaluatePR(ctx context.Context, repoOwner, repoName string, 
 	e.markEvaluated(prKey{cbs[0].RepoOwner, cbs[0].RepoName, prNumber}, e.now())
 
 	rp := repoPath(cbs[0].RepoOwner, cbs[0].RepoName)
-	status, checks, runsSettled, err := e.readPRState(ctx, rp, prNumber)
+	reading, err := e.readPRState(ctx, rp, prNumber)
 	if err != nil {
 		return err
 	}
+	status, checks, runsSettled := reading.status, reading.checks, reading.runsSettled
 	required := e.requiredFor(ctx, rp, status)
 	satisfied := satisfiedTriggers(status, checks, required, runsSettled)
 	checkState := vcs.EvaluateChecksRequiring("", checks, nil, required).State
 	now := e.now()
 	for _, cb := range cbs {
 		if !satisfied[cb.Trigger] {
-			if unreachableAfterMerge(status, checkState, cb.Trigger) {
-				if err := e.store.MarkUnreachable(ctx, cb.ID, "unreachable: pr merged", now); err != nil {
-					if errors.Is(err, db.ErrGitHubCallbackTriggerConflict) || errors.Is(err, domain.ErrNotFound) {
-						continue
-					}
-					e.logger.Warn().Err(err).Str("callback_id", cb.ID).
-						Msg("callback evaluator: cancel unreachable callback failed")
-					return fmt.Errorf("cancel unreachable callback %s: %w", cb.ID, err)
-				}
-				e.logger.Info().Str("callback_id", cb.ID).Str("trigger", string(cb.Trigger)).
-					Str("repo", rp).Int("pr", prNumber).
-					Msg("callback evaluator: canceled callback the merged PR can no longer satisfy")
-				continue
-			}
-			if cb.ShouldRequireTransition && !cb.HasObservedBaseline {
-				if err := e.store.MarkBaselineObserved(ctx, cb.ID, now); err != nil {
-					if errors.Is(err, db.ErrGitHubCallbackTriggerConflict) || errors.Is(err, domain.ErrNotFound) {
-						continue
-					}
-					e.logger.Warn().Err(err).Str("callback_id", cb.ID).
-						Msg("callback evaluator: observe baseline failed")
-					return fmt.Errorf("observe callback baseline %s: %w", cb.ID, err)
-				}
-				e.logger.Info().Str("callback_id", cb.ID).Str("trigger", string(cb.Trigger)).
-					Str("repo", rp).Int("pr", prNumber).Msg("callback evaluator: baseline observed")
+			if err := e.evaluateUnsatisfiedCallback(ctx, cb, rp, prNumber, status, checkState, reading.dispatchedErr, now); err != nil {
+				return err
 			}
 			continue
 		}
@@ -299,6 +290,48 @@ func (e *Evaluator) EvaluatePR(ctx context.Context, repoOwner, repoName string, 
 	}
 	if e.retirer != nil && status != nil && (status.State == vcs.PRStateMerged || status.State == vcs.PRStateClosed) {
 		return e.retirer.reconcilePR(ctx, cbs)
+	}
+	return nil
+}
+
+func (e *Evaluator) evaluateUnsatisfiedCallback(
+	ctx context.Context,
+	cb *domain.GitHubCallback,
+	rp string,
+	prNumber int,
+	status *vcs.PRStatus,
+	checkState vcs.CheckVerdictState,
+	dispatchedErr error,
+	now time.Time,
+) error {
+	if triggerUnreadable(status, checkState, dispatchedErr, cb.Trigger) {
+		return nil
+	}
+	if unreachableAfterMerge(status, checkState, cb.Trigger) {
+		if err := e.store.MarkUnreachable(ctx, cb.ID, "unreachable: pr merged", now); err != nil {
+			if errors.Is(err, db.ErrGitHubCallbackTriggerConflict) || errors.Is(err, domain.ErrNotFound) {
+				return nil
+			}
+			e.logger.Warn().Err(err).Str("callback_id", cb.ID).
+				Msg("callback evaluator: cancel unreachable callback failed")
+			return fmt.Errorf("cancel unreachable callback %s: %w", cb.ID, err)
+		}
+		e.logger.Info().Str("callback_id", cb.ID).Str("trigger", string(cb.Trigger)).
+			Str("repo", rp).Int("pr", prNumber).
+			Msg("callback evaluator: canceled callback the merged PR can no longer satisfy")
+		return nil
+	}
+	if cb.ShouldRequireTransition && !cb.HasObservedBaseline {
+		if err := e.store.MarkBaselineObserved(ctx, cb.ID, now); err != nil {
+			if errors.Is(err, db.ErrGitHubCallbackTriggerConflict) || errors.Is(err, domain.ErrNotFound) {
+				return nil
+			}
+			e.logger.Warn().Err(err).Str("callback_id", cb.ID).
+				Msg("callback evaluator: observe baseline failed")
+			return fmt.Errorf("observe callback baseline %s: %w", cb.ID, err)
+		}
+		e.logger.Info().Str("callback_id", cb.ID).Str("trigger", string(cb.Trigger)).
+			Str("repo", rp).Int("pr", prNumber).Msg("callback evaluator: baseline observed")
 	}
 	return nil
 }
@@ -379,6 +412,28 @@ func (e *Evaluator) runsSettled(rp string, prNumber int, headSHA string, runs []
 	e.logger.WithLevel(level).Str("repo", rp).Int("pr", prNumber).Str("head_sha", headSHA).
 		Interface("held_runs", held).Msg(message)
 	return false, held
+}
+
+// triggerUnreadable reports whether an unreadable dispatched-check read leaves
+// trigger's current satisfaction unknown, so EvaluatePR must not record a
+// transition baseline from the incomplete rollup.
+func triggerUnreadable(status *vcs.PRStatus, checkState vcs.CheckVerdictState, dispatchedErr error, trigger models.GitHubCallbackTrigger) bool {
+	if dispatchedErr == nil {
+		return false
+	}
+	switch trigger {
+	case models.GitHubCallbackTriggerChecksFailed:
+		return checkState != vcs.CheckVerdictFailing
+	case models.GitHubCallbackTriggerChecksPassed:
+		return checkState != vcs.CheckVerdictFailing && checkState != vcs.CheckVerdictPending
+	case models.GitHubCallbackTriggerChecksPassedReady:
+		if status != nil && (status.State != vcs.PRStateOpen || status.Draft) {
+			return false
+		}
+		return checkState != vcs.CheckVerdictFailing && checkState != vcs.CheckVerdictPending
+	default:
+		return false
+	}
 }
 
 // unreachableAfterMerge reports whether an unsatisfied trigger can never fire

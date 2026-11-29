@@ -629,7 +629,8 @@ func (c *RemoteClient) UpdateChatTitle(ctx context.Context, agentSessionID, titl
 // reason survives the wire, which owes a dated apiversion bump and a
 // down-convert transform; until then, do not add a cleanup-reason caller on a
 // remote-capable path without carrying that work. The daemon gate covers local
-// callers only.
+// callers only. A re-stamped USER_REQUESTED delete now trashes the chat, so
+// even a reap that slipped through would leave it restorable.
 func (c *RemoteClient) DeleteChat(ctx context.Context, agentSessionID string, _ pb.DeleteChatRequest_DeletionReason) error {
 	_, err := c.rpc.ProxyDeleteChat(ctx, connect.NewRequest(&pb.ProxyDeleteChatRequest{
 		AgentSessionId: agentSessionID,

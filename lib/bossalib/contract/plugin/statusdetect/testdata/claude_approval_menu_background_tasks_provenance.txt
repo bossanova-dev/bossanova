@@ -1,0 +1,5 @@
+Constructed from the BOS-2816 row shape on top of the BOS-1266 boxed
+destructive-command approval menu fixture (question_test.go boxedApprovalPane)
+on 2026-11-28. No live pane capture was available on the build host. This
+fixture preserves the boxed approval menu, its Esc to cancel / Tab to amend
+control footer and the live background-tasks row rendered directly below it.

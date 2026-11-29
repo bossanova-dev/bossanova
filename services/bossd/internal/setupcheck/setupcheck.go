@@ -72,6 +72,19 @@ type Fix struct {
 	AgentTask string
 }
 
+type DeclineScope int
+
+const (
+	DeclineScopeUnspecified DeclineScope = iota
+	DeclineScopeRepo
+	DeclineScopeMachine
+)
+
+type Decline struct {
+	Reason string
+	Scope  DeclineScope
+}
+
 // Check defines a registered setup check's stable metadata.
 type Check struct {
 	ID             string
@@ -90,6 +103,8 @@ type Result struct {
 	Recommendation string
 	Fix            *Fix
 	AddedInVersion string
+	Decline        *Decline
+	IsNew          bool
 }
 
 // BinaryState classifies a PATH lookup result; the zero value fails closed.
@@ -240,6 +255,109 @@ func IDs() []string {
 	out := make([]string, len(registry))
 	for i, c := range registry {
 		out[i] = c.ID
+	}
+	return out
+}
+
+func AreaOf(id string) (Area, bool) {
+	for _, c := range registry {
+		if c.ID == id {
+			return c.Area, true
+		}
+	}
+	return AreaUnspecified, false
+}
+
+func IDsInScope(machine bool) []string {
+	var out []string
+	for _, id := range IDs() {
+		area, ok := AreaOf(id)
+		if !ok {
+			continue
+		}
+		if machine {
+			if area == AreaMachine {
+				out = append(out, id)
+			}
+		} else if area != AreaMachine {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func MarkNew(results []Result, machineSeen, repoSeen map[string]bool) []Result {
+	out := make([]Result, len(results))
+	for i, r := range results {
+		if r.Fix != nil {
+			fixCopy := *r.Fix
+			r.Fix = &fixCopy
+		}
+		if r.Decline != nil {
+			declineCopy := *r.Decline
+			r.Decline = &declineCopy
+		}
+		r.IsNew = false
+		if isActionable(r.Status) {
+			if r.Area == AreaMachine {
+				r.IsNew = machineSeen == nil || !machineSeen[r.ID]
+			} else if r.Area != AreaUnspecified {
+				r.IsNew = repoSeen == nil || !repoSeen[r.ID]
+			}
+		}
+		out[i] = r
+	}
+	return out
+}
+
+func isActionable(status Status) bool {
+	switch status {
+	case StatusMissing, StatusOutdated, StatusRecommended, StatusBlocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// ApplyDecisions overlays remembered repo and machine declines onto evaluated
+// results without mutating results. StatusOK is never overridden, unknown IDs
+// in the decision maps are ignored, and declined results preserve Evidence,
+// Recommendation, and Fix.
+func ApplyDecisions(results []Result, repo, machine map[string]string) []Result {
+	out := make([]Result, len(results))
+	for i, r := range results {
+		if r.Fix != nil {
+			fixCopy := *r.Fix
+			r.Fix = &fixCopy
+		}
+		if r.Status == StatusOK {
+			r.Decline = nil
+			out[i] = r
+			continue
+		}
+		if r.Decline != nil {
+			declineCopy := *r.Decline
+			r.Decline = &declineCopy
+		}
+		var (
+			lookup map[string]string
+			scope  DeclineScope
+		)
+		if r.Area == AreaMachine {
+			lookup = machine
+			scope = DeclineScopeMachine
+		} else if r.Area != AreaUnspecified {
+			lookup = repo
+			scope = DeclineScopeRepo
+		}
+		if reason := strings.TrimSpace(lookup[r.ID]); reason != "" {
+			r.Status = StatusDeclined
+			r.Decline = &Decline{
+				Reason: reason,
+				Scope:  scope,
+			}
+		}
+		out[i] = r
 	}
 	return out
 }

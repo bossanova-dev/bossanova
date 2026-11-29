@@ -20,7 +20,7 @@ func (c *Client) freshPaneDeliveryOpts(marker string, submit bool, detector Moda
 	}
 	opts.freshPaneDeadline = time.Now().Add(freshPaneSendBudget)
 	opts.deadline = freshPaneSendBudget - freshPaneSubmitReserve
-	opts.typedDrawWaits = startTypedDrawWaits()
+	opts.typedDrawWaits = c.startTypedDrawWaits()
 	return opts
 }
 

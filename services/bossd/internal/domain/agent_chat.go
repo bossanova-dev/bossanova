@@ -81,7 +81,11 @@ type AgentChat struct {
 	// chat did run; nil means it was never replaced.
 	ReclaimedAt   *time.Time
 	ReclaimReason *string
-	CreatedAt     time.Time
+	// TrashedAt is set when a human or agent moved the chat to its session's
+	// trash; nil means it is not in the trash. Live store reads never return
+	// a trashed chat.
+	TrashedAt *time.Time
+	CreatedAt time.Time
 	// Seq is the store's insertion sequence (SQLite rowid). CreatedAt is stored
 	// to the millisecond, so two chats can share it; Seq orders them. Zero for
 	// a chat that was never read from the store.

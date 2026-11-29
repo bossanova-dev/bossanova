@@ -23,6 +23,7 @@ type Client interface {
 	accounts.RegisterClient
 	attach.Client
 	bugreport.Client
+	// chatpicker.Client also carries chattrash.Client (ui.ChatTrashClient).
 	chatpicker.Client
 	cron.Client
 	home.Client

@@ -26,6 +26,9 @@ type fakeBackend struct {
 	createSession        func(ctx context.Context, req *pb.CreateSessionRequest) (*CreateSessionResult, error)
 	getSession           func(ctx context.Context, id string) (*pb.Session, error)
 	mintProofViewLink    func(ctx context.Context, req *pb.MintProofViewLinkRequest) (*pb.MintProofViewLinkResponse, error)
+	getProofHosting      func(ctx context.Context, req *pb.GetOrganizationProofHostingRequest) (*pb.OrganizationProofHosting, error)
+	setProofHosting      func(ctx context.Context, req *pb.SetOrganizationProofHostingRequest) (*pb.OrganizationProofHosting, error)
+	getProofPageLink     func(ctx context.Context, req *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error)
 	listSessions         func(ctx context.Context, req *pb.ListSessionsRequest) ([]*pb.Session, error)
 	stopSession          func(ctx context.Context, id string) (*pb.Session, error)
 	pauseSession         func(ctx context.Context, id string) (*pb.Session, error)
@@ -186,6 +189,27 @@ func (f *fakeBackend) GetSession(ctx context.Context, id string) (*pb.Session, e
 func (f *fakeBackend) MintProofViewLink(ctx context.Context, req *pb.MintProofViewLinkRequest) (*pb.MintProofViewLinkResponse, error) {
 	if f.mintProofViewLink != nil {
 		return f.mintProofViewLink(ctx, req)
+	}
+	return nil, errNotImpl
+}
+
+func (f *fakeBackend) GetOrganizationProofHosting(ctx context.Context, req *pb.GetOrganizationProofHostingRequest) (*pb.OrganizationProofHosting, error) {
+	if f.getProofHosting != nil {
+		return f.getProofHosting(ctx, req)
+	}
+	return nil, errNotImpl
+}
+
+func (f *fakeBackend) SetOrganizationProofHosting(ctx context.Context, req *pb.SetOrganizationProofHostingRequest) (*pb.OrganizationProofHosting, error) {
+	if f.setProofHosting != nil {
+		return f.setProofHosting(ctx, req)
+	}
+	return nil, errNotImpl
+}
+
+func (f *fakeBackend) GetProofPageLink(ctx context.Context, req *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error) {
+	if f.getProofPageLink != nil {
+		return f.getProofPageLink(ctx, req)
 	}
 	return nil, errNotImpl
 }

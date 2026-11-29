@@ -20,6 +20,14 @@ type agentChatStore interface {
 	DeleteByAgentSessionID(context.Context, string) error
 }
 
+// chatTrashStore moves chats in and out of their session's trash. It is kept
+// apart from agentChatStore so only the trash handlers depend on it.
+type chatTrashStore interface {
+	MarkTrashed(context.Context, string) error
+	MarkRestored(ctx context.Context, sessionID, agentSessionID string) error
+	ListTrashedBySession(context.Context, string) ([]*domain.AgentChat, error)
+}
+
 // agentRunStore records interactive launches and supplies the run-cost projection.
 type agentRunReader interface {
 	List(context.Context, domain.AgentRunFilter) ([]domain.AgentRun, error)

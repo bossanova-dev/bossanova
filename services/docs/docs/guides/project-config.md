@@ -14,7 +14,8 @@ is reviewable in a pull request and replayed on another machine.
 The file is not required: every command behaves exactly as before when it is absent.
 `boss project export` writes it, `boss project diff` and `boss project apply` converge the
 local daemon onto it (with `--cloud`, also your cloud triggers and the organization's session
-webhooks), and `boss init` applies it when it is present.
+webhooks), adding a repository in the TUI or with `boss repo add` applies the committed file
+from its default branch, and `boss init` applies it when it is present.
 
 Editors validate against the [JSON Schema](https://github.com/bossanova-dev/bossanova/blob/main/lib/bossalib/kit/projectconfig/schema/boss-project.schema.json)
 (draft 2020-12). For editor validation, use the raw JSON URL in your file:
@@ -157,6 +158,16 @@ A gate compares by the command it executes, so a quoting, `$HOME` or `~` respell
 same command (for example an absolute, unquoted path to the stage's own gate script) is
 `unchanged`.
 
+When a factory cron sets `enabled: false` and matches an existing row (by name or through
+the prompt fallback), it manages only that row's on/off state (plus its rename when matched
+through the prompt fallback): it writes `enabled: false` (and the project marker on
+adoption) without resolving the stage, running gate preflight, comparing prompt, gate, agent
+or schedule, or asking for confirmation. This rule applies across `boss project diff`,
+`boss project apply`, adding a repository, and the MCP project tools alike. While the stage
+stays disabled in the file, its prompt, gate, agent and schedule are not converged; they
+converge again once the file turns the stage back on. If no live row exists yet, creating a
+disabled factory cron keeps its normal stage-resolution behaviour.
+
 A plain cron's `gateCommand` is a repo-relative script path: `./<path>` (run without a
 shell) or `node <path>`; a bare `<path>` is stored as `./<path>`. Absolute paths, `..`
 segments and characters outside `[A-Za-z0-9._/-]` are a `conflict` (`gate-path`).
@@ -283,6 +294,19 @@ be unreachable is reported `daemon-offline`, and one too old to store the owners
 run `boss project apply` there for those. Any `skip` or `conflict` keeps
 `diff --cloud --exit-code` at 1 and makes `apply --cloud` exit non-zero.
 
+### Adding a repository
+
+When adding a repository in the TUI or with `boss repo add` against a local daemon, Boss
+reads `.boss-project.json` from the repository's default branch (`origin/<branch>`, falling
+back to the local branch or `origin/HEAD`) rather than the working tree, and applies the
+local leg after registration without pruning or registering the repository again. Changes
+that need confirmation (repo trust grants, cron creates, or cron prompt or gate changes) are
+shown in a confirmation view with those lines marked `(needs confirmation)`: Enter applies
+all changes, while Esc skips the marked changes and still applies safe changes (such as repo
+settings and disabling factory stages). Errors reading or applying the file are non-fatal
+and leave the registered repository in place. Remote and SSH-host TUI sessions skip this
+step.
+
 ### `boss init`
 
 With the file present, `boss init` loads and validates it and runs the branch check before
@@ -305,8 +329,9 @@ rules hold except for the prompt: `apply_project_config` writes only with
 default branch unless `"allow_branch": true`. MCP never prunes, never resolves a `BOSS_*`
 reference and never mints a signing secret, so those changes are skips (`secret-unresolved`,
 `create-via-cli`) left for `boss project apply`; so is a factory cron with no live row,
-whose gate embeds this host's paths. The result's `plan` is the `--json` plan. See
-[MCP project config tools](./mcp.md#project-config).
+whose gate embeds this host's paths (a factory cron set to `enabled: false` that matches an
+existing row still disables it over MCP without needing stage resolution). The result's
+`plan` is the `--json` plan. See [MCP project config tools](./mcp.md#project-config).
 
 Local MCP never grants repo trust, even with `"dry_run": false`: a grant is a `skip`
 with reason `trust-via-cli`, left for `boss project apply` with terminal confirmation or

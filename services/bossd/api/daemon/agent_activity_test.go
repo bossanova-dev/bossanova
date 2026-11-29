@@ -764,7 +764,7 @@ func (g *gatedTally) tally(ctx context.Context, worktreePath string, chat *domai
 	case <-ctx.Done():
 		return agenttelemetry.Counts{}, ctx.Err()
 	}
-	return tallyInteractiveAgentRunForServer(ctx, worktreePath, chat, since, until)
+	return tallyInteractiveAgentRunForServer(ctx, nil, worktreePath, chat, since, until)
 }
 
 // clockedWedgeCache is a cache reading the time from now whose callers wait

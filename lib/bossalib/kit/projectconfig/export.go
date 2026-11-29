@@ -35,6 +35,8 @@ type ExportInput struct {
 	Classifier   FactoryClassifier
 	// Cloud is nil when cloud state was not requested.
 	Cloud *CloudInput
+	// Setup carries over existing repository setup-check decisions, if any.
+	Setup *Setup
 }
 
 // CloudInput is the organization-scoped state export reads with a login.
@@ -111,6 +113,10 @@ func Export(in ExportInput) (*Config, []string, error) {
 		cfg.Cloud = cloud
 	}
 
+	if !in.Setup.IsEmpty() {
+		cfg.Setup = in.Setup.Clone()
+	}
+
 	if err := Validate(cfg); err != nil {
 		return nil, warnings, fmt.Errorf("export: live state does not form a valid project config:\n%w", err)
 	}
@@ -127,7 +133,11 @@ func exportProject(in ExportInput, origin string) (string, error) {
 	case ValidProject(in.ExistingProject):
 		return in.ExistingProject, nil
 	}
-	return Slugify(origin[strings.LastIndex(origin, "/")+1:]), nil
+	return projectSlugFromCanonicalOrigin(origin), nil
+}
+
+func projectSlugFromCanonicalOrigin(origin string) string {
+	return Slugify(origin[strings.LastIndex(origin, "/")+1:])
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

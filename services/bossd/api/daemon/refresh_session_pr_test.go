@@ -716,3 +716,69 @@ func TestRefreshSessionPRLeavesUnblockedStateAlone(t *testing.T) {
 		t.Fatalf("state = %v, want green_draft", sess.State)
 	}
 }
+
+type refreshDispatchedProvider struct {
+	*refreshPRProvider
+	dispatched      []vcs.CheckResult
+	dispatchedCalls int
+}
+
+func (p *refreshDispatchedProvider) ListDispatchedChecks(context.Context, string, string) ([]vcs.CheckResult, error) {
+	p.dispatchedCalls++
+	return p.dispatched, nil
+}
+
+type refreshRequiredChecksPolicy map[string]vcs.RequiredChecks
+
+func (m refreshRequiredChecksPolicy) RequiredChecks(_ context.Context, repoRef string) vcs.RequiredChecks {
+	return m[repoRef]
+}
+
+func TestRefreshSessionPRDraftDispatchedChecks_Sessions_AC279201(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		conclusion vcs.CheckConclusion
+		wantStatus pb.DisplayStatus
+	}{
+		{"dispatched failure surfaces failing on held draft", vcs.CheckConclusionFailure, pb.DisplayStatus_DISPLAY_STATUS_FAILING},
+		{"dispatched green keeps held draft clean", vcs.CheckConclusionSuccess, pb.DisplayStatus_DISPLAY_STATUS_DRAFT},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker := status.NewDisplayTracker()
+			base := &refreshPRProvider{
+				prStatus: &vcs.PRStatus{
+					State:      vcs.PRStateOpen,
+					Draft:      true,
+					HeadSHA:    "draft-sha",
+					BaseBranch: "main",
+				},
+				checks: []vcs.CheckResult{
+					{Name: "lint", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: checkConclusionPtr(vcs.CheckConclusionSuccess)},
+					{Name: "go-test", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: checkConclusionPtr(vcs.CheckConclusionSkipped)},
+				},
+			}
+			provider := &refreshDispatchedProvider{
+				refreshPRProvider: base,
+				dispatched: []vcs.CheckResult{
+					{Name: "go-test", Workflow: "CI", Status: vcs.CheckStatusCompleted, Conclusion: checkConclusionPtr(tc.conclusion)},
+				},
+			}
+			sess := refreshPRSession()
+			sess.State = machine.AwaitingChecks
+			srv := newRefreshPRServer(tracker, provider, sess)
+			srv.repos = &refreshPRRepoStore{repo: &models.Repo{ID: "r1", DisplayName: "repo", LocalPath: "/repos/widgets", OriginURL: "https://github.com/acme/repo"}}
+			srv.SetRequiredChecks(refreshRequiredChecksPolicy{"/repos/widgets": {Names: []string{"go-test"}}})
+
+			resp, err := srv.RefreshSessionPR(context.Background(), connect.NewRequest(&pb.RefreshSessionPRRequest{Id: strPtr(sess.ID)}))
+			if err != nil {
+				t.Fatalf("RefreshSessionPR: %v", err)
+			}
+			if provider.dispatchedCalls != 1 {
+				t.Fatalf("dispatchedCalls = %d, want 1", provider.dispatchedCalls)
+			}
+			if got := resp.Msg.GetSession().GetDisplayStatus(); got != tc.wantStatus {
+				t.Fatalf("display_status = %v, want %v", got, tc.wantStatus)
+			}
+		})
+	}
+}

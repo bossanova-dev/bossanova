@@ -1,0 +1,9 @@
+⏺ Bash(make test)
+
+  Do you want to proceed?
+  ❯ 1. Yes
+    2. Yes, and don't ask again for make test commands in this repo
+    3. No, and tell Claude what to do differently (esc)
+  · 2 background tasks · ↓ to manage
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent
+  ⏺ main

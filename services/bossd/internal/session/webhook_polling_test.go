@@ -293,10 +293,7 @@ func TestDisplayPollerBaseMoveHoldsUntilMergeabilityKnown(t *testing.T) {
 	}
 }
 
-// TestDisplayPollerBaseMoveConflictReplacesPark pins the outcome: a parked PR
-// that a base push made conflicting shows CONFLICT after the first cycle that
-// reads Mergeable == false.
-func TestDisplayPollerBaseMoveConflictReplacesPark(t *testing.T) {
+func TestDisplayPollerBaseMoveConflictDeferredWhileParked(t *testing.T) {
 	p, vp := baseMoveFixture(t)
 	conflicting := false
 	vp.nextPRStatus = &vcs.PRStatus{State: vcs.PRStateOpen, HeadSHA: "head-1", Mergeable: &conflicting}
@@ -304,11 +301,19 @@ func TestDisplayPollerBaseMoveConflictReplacesPark(t *testing.T) {
 	p.NoteBaseMoved(context.Background(), "owner/repo", "main")
 	p.poll(context.Background())
 
-	if got := p.tracker.Get("sess-main"); got == nil || got.Status != vcs.DisplayStatusConflict {
-		t.Fatalf("sess-main display = %+v, want CONFLICT", got)
+	if got := p.tracker.Get("sess-main"); got == nil || got.Status != vcs.DisplayStatusNeedsHuman || got.Mergeable == nil || *got.Mergeable {
+		t.Fatalf("sess-main display = %+v, want NEEDS_HUMAN with Mergeable=false while parked", got)
 	}
-	if got := p.tracker.Get("sess-dev"); got == nil || got.Status != vcs.DisplayStatusNeedsHuman {
-		t.Fatalf("sess-dev display = %+v, want NEEDS_HUMAN (its base did not move)", got)
+	if got := p.tracker.Get("sess-dev"); got == nil || got.Status != vcs.DisplayStatusNeedsHuman || got.Mergeable == nil || !*got.Mergeable {
+		t.Fatalf("sess-dev display = %+v, want NEEDS_HUMAN with Mergeable=true (its base did not move)", got)
+	}
+
+	vp.nextCheckResults = nil
+	p.NoteBaseMoved(context.Background(), "owner/repo", "main")
+	p.poll(context.Background())
+
+	if got := p.tracker.Get("sess-main"); got == nil || got.Status != vcs.DisplayStatusConflict {
+		t.Fatalf("sess-main display after park cleared = %+v, want CONFLICT", got)
 	}
 }
 

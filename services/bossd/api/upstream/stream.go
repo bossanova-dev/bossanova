@@ -667,6 +667,12 @@ type SessionCommandHandler interface {
 	// ListChats returns a session's chats. sessionID scopes the read for authz.
 	// Store-bound — dispatched async.
 	ListChats(ctx context.Context, sessionID string) (*pb.ListChatsResponse, error)
+	// ListTrashedChats returns a session's trashed chats. sessionID scopes the
+	// read. Store-bound — dispatched async.
+	ListTrashedChats(ctx context.Context, sessionID string) (*pb.ListTrashedChatsResponse, error)
+	// RestoreChat takes a chat out of sessionID's trash. Store-bound —
+	// dispatched async.
+	RestoreChat(ctx context.Context, sessionID, agentSessionID string) (*pb.RestoreChatResponse, error)
 	// GetChatStatuses returns a session's per-chat statuses. sessionID scopes the
 	// read for authz. Distinct from GetSessionStatuses, which collapses a
 	// session's chats into one aggregate. Store-bound — dispatched async.

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -79,12 +81,41 @@ func TestLastTurnIsUser(t *testing.T) {
 	}
 }
 
+func testUserStep(t *testing.T, text string) string {
+	t.Helper()
+	line, err := json.Marshal(transcriptStep{
+		Type:      "USER_INPUT",
+		Source:    "USER_EXPLICIT",
+		Status:    "DONE",
+		CreatedAt: "2026-11-20T10:00:00Z",
+		Content:   "<USER_REQUEST>\n" + text + "\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(line)
+}
+
 func TestGetChatTitle(t *testing.T) {
 	s, home := newTestServer(t)
+	assistantStep := `{"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","created_at":"2026-11-20T10:00:01Z","content":"Ready."}`
+	contextTurn := "You are running inside a bossanova-managed chat.\n\n" + contextOnlyTurnNote
+
 	installTranscript(t, home, conversationA, string(readTestdata(t, "transcripts/create-file.jsonl")))
 	installTranscript(t, home, conversationB, string(readTestdata(t, "transcripts/resume.jsonl")))
+	installTranscript(t, home, conversationC, strings.Join([]string{
+		testUserStep(t, contextTurn),
+		assistantStep,
+		testUserStep(t, "Fix the login redirect\nwith a regression test"),
+	}, "\n")+"\n")
+	installTranscript(t, home, conversationD, strings.Join([]string{
+		testUserStep(t, contextTurn),
+		assistantStep,
+	}, "\n")+"\n")
 	installJSON(t, home, "conversation_metadata.json", map[string]any{"conversations": map[string]any{
 		conversationB: map[string]any{"summary": map[string]any{"Title": "Echo a word back"}},
+		conversationC: map[string]any{"summary": map[string]any{"Title": "Session context acknowledgement"}},
+		conversationD: map[string]any{"summary": map[string]any{"Title": "Session context acknowledgement"}},
 	}})
 
 	fromRequest, _ := s.GetChatTitle(context.Background(), &bossanovav1.GetChatTitleRequest{SessionId: conversationA})
@@ -94,6 +125,74 @@ func TestGetChatTitle(t *testing.T) {
 	stored, _ := s.GetChatTitle(context.Background(), &bossanovav1.GetChatTitleRequest{SessionId: conversationB})
 	if stored.GetTitle() != "Echo a word back" {
 		t.Errorf("title = %q; want agy's stored title", stored.GetTitle())
+	}
+	afterContext, err := s.GetChatTitle(context.Background(), &bossanovav1.GetChatTitleRequest{SessionId: conversationC})
+	if err != nil || afterContext.GetTitle() != "Fix the login redirect" || afterContext.GetExplicit() {
+		t.Errorf("after context-only turn: title = %q explicit=%v err=%v; want first real request line", afterContext.GetTitle(), afterContext.GetExplicit(), err)
+	}
+	contextOnly, err := s.GetChatTitle(context.Background(), &bossanovav1.GetChatTitleRequest{SessionId: conversationD})
+	if err != nil || contextOnly.GetTitle() != "" || contextOnly.GetExplicit() {
+		t.Errorf("context-only transcript: title = %q explicit=%v err=%v; want empty title", contextOnly.GetTitle(), contextOnly.GetExplicit(), err)
+	}
+}
+
+type failingTailReader struct {
+	head      []byte
+	tailReads int
+}
+
+func (r *failingTailReader) Read(p []byte) (int, error) {
+	if len(r.head) > 0 {
+		n := copy(p, r.head)
+		r.head = r.head[n:]
+		return n, nil
+	}
+	r.tailReads++
+	return 0, errors.New("unexpected read past opening user request")
+}
+
+func TestReadOpeningUserRequestStopsBeforeTail(t *testing.T) {
+	assistantStep := `{"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","created_at":"2026-11-20T10:00:01Z","content":"Ready."}`
+	contextTurn := "You are running inside a bossanova-managed chat.\n\n" + contextOnlyTurnNote
+
+	tests := []struct {
+		name            string
+		head            string
+		wantContextOnly bool
+		wantFirstReal   string
+	}{
+		{
+			name:            "normal opening turn stops on first user step",
+			head:            testUserStep(t, "Fix the login redirect") + "\n",
+			wantContextOnly: false,
+			wantFirstReal:   "Fix the login redirect",
+		},
+		{
+			name: "context-only opening turn stops on first real user step",
+			head: strings.Join([]string{
+				testUserStep(t, contextTurn),
+				assistantStep,
+				testUserStep(t, "Fix the login redirect"),
+			}, "\n") + "\n",
+			wantContextOnly: true,
+			wantFirstReal:   "Fix the login redirect",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &failingTailReader{head: []byte(tt.head)}
+			got, err := readOpeningUserRequest(r)
+			if err != nil {
+				t.Fatalf("readOpeningUserRequest() err = %v; want nil without reading tail", err)
+			}
+			if r.tailReads != 0 {
+				t.Errorf("tailReads = %d; want 0", r.tailReads)
+			}
+			if got.contextOnly != tt.wantContextOnly || got.firstReal != tt.wantFirstReal {
+				t.Errorf("got = %+v; want contextOnly=%v firstReal=%q", got, tt.wantContextOnly, tt.wantFirstReal)
+			}
+		})
 	}
 }
 

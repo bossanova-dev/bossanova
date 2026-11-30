@@ -47,6 +47,9 @@ func (s *Server) GetGitHubReadCredential(ctx context.Context, req *connect.Reque
 			return reply("write_permission")
 		}
 	}
+	if !hasReadPermissions(credential.Permissions, route.Permissions) {
+		return reply("missing_permission")
+	}
 	if time.Until(credential.ExpiresAt) < time.Minute {
 		return reply("expiring")
 	}
@@ -54,6 +57,18 @@ func (s *Server) GetGitHubReadCredential(ctx context.Context, req *connect.Reque
 		return reply(string(credential.Reason))
 	}
 	return connect.NewResponse(&pb.GetGitHubReadCredentialResponse{Token: credential.Token(), InstallationId: credential.InstallationID, Reason: "installation"}), nil
+}
+
+func hasReadPermissions(granted map[string]string, required []string) bool {
+	if len(required) == 0 {
+		return false
+	}
+	for _, perm := range required {
+		if granted[perm] != "read" {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) readCredentialRepo(ctx context.Context, slug, workingDirectory string) *domain.Repo {

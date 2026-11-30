@@ -1,3 +1,4 @@
 [
+  "lib/bossalib/contract/cloud/deviceroster \u2014 Anchors bossd's cross-process device-roster conformance test until bossd's production consumer lands.",
   "lib/bossalib/gitremote \u2014 Anchors boss's cross-process transient-push classifier parity test; Go internal visibility would prevent that import after moving into bossd."
 ]

@@ -337,6 +337,48 @@ const (
 	// OrchestratorServiceListViewerDeviceRequestsProcedure is the fully-qualified name of the
 	// OrchestratorService's ListViewerDeviceRequests RPC.
 	OrchestratorServiceListViewerDeviceRequestsProcedure = "/bossanova.v1.OrchestratorService/ListViewerDeviceRequests"
+	// OrchestratorServiceListDeviceRosterProcedure is the fully-qualified name of the
+	// OrchestratorService's ListDeviceRoster RPC.
+	OrchestratorServiceListDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ListDeviceRoster"
+	// OrchestratorServiceAppendDeviceRosterEntryProcedure is the fully-qualified name of the
+	// OrchestratorService's AppendDeviceRosterEntry RPC.
+	OrchestratorServiceAppendDeviceRosterEntryProcedure = "/bossanova.v1.OrchestratorService/AppendDeviceRosterEntry"
+	// OrchestratorServiceCreateDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's CreateDeviceJoinRequest RPC.
+	OrchestratorServiceCreateDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/CreateDeviceJoinRequest"
+	// OrchestratorServiceListDeviceJoinRequestsProcedure is the fully-qualified name of the
+	// OrchestratorService's ListDeviceJoinRequests RPC.
+	OrchestratorServiceListDeviceJoinRequestsProcedure = "/bossanova.v1.OrchestratorService/ListDeviceJoinRequests"
+	// OrchestratorServiceGetDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's GetDeviceJoinRequest RPC.
+	OrchestratorServiceGetDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/GetDeviceJoinRequest"
+	// OrchestratorServiceRespondDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's RespondDeviceJoinRequest RPC.
+	OrchestratorServiceRespondDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/RespondDeviceJoinRequest"
+	// OrchestratorServiceCompleteDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's CompleteDeviceJoinRequest RPC.
+	OrchestratorServiceCompleteDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/CompleteDeviceJoinRequest"
+	// OrchestratorServiceListDaemonDeviceRosterProcedure is the fully-qualified name of the
+	// OrchestratorService's ListDaemonDeviceRoster RPC.
+	OrchestratorServiceListDaemonDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ListDaemonDeviceRoster"
+	// OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure is the fully-qualified name of the
+	// OrchestratorService's AppendDaemonDeviceRosterEntry RPC.
+	OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure = "/bossanova.v1.OrchestratorService/AppendDaemonDeviceRosterEntry"
+	// OrchestratorServiceCreateDaemonDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's CreateDaemonDeviceJoinRequest RPC.
+	OrchestratorServiceCreateDaemonDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/CreateDaemonDeviceJoinRequest"
+	// OrchestratorServiceListDaemonDeviceJoinRequestsProcedure is the fully-qualified name of the
+	// OrchestratorService's ListDaemonDeviceJoinRequests RPC.
+	OrchestratorServiceListDaemonDeviceJoinRequestsProcedure = "/bossanova.v1.OrchestratorService/ListDaemonDeviceJoinRequests"
+	// OrchestratorServiceGetDaemonDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's GetDaemonDeviceJoinRequest RPC.
+	OrchestratorServiceGetDaemonDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/GetDaemonDeviceJoinRequest"
+	// OrchestratorServiceRespondDaemonDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's RespondDaemonDeviceJoinRequest RPC.
+	OrchestratorServiceRespondDaemonDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/RespondDaemonDeviceJoinRequest"
+	// OrchestratorServiceCompleteDaemonDeviceJoinRequestProcedure is the fully-qualified name of the
+	// OrchestratorService's CompleteDaemonDeviceJoinRequest RPC.
+	OrchestratorServiceCompleteDaemonDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/CompleteDaemonDeviceJoinRequest"
 	// OrchestratorServiceRequestAgentCredentialDeviceEnrollmentProcedure is the fully-qualified name of
 	// the OrchestratorService's RequestAgentCredentialDeviceEnrollment RPC.
 	OrchestratorServiceRequestAgentCredentialDeviceEnrollmentProcedure = "/bossanova.v1.OrchestratorService/RequestAgentCredentialDeviceEnrollment"
@@ -628,6 +670,15 @@ const (
 	// OrchestratorServiceUnsnoozeSessionProcedure is the fully-qualified name of the
 	// OrchestratorService's UnsnoozeSession RPC.
 	OrchestratorServiceUnsnoozeSessionProcedure = "/bossanova.v1.OrchestratorService/UnsnoozeSession"
+	// OrchestratorServicePublishContentKeyWrapsProcedure is the fully-qualified name of the
+	// OrchestratorService's PublishContentKeyWraps RPC.
+	OrchestratorServicePublishContentKeyWrapsProcedure = "/bossanova.v1.OrchestratorService/PublishContentKeyWraps"
+	// OrchestratorServiceListContentKeyWrapsProcedure is the fully-qualified name of the
+	// OrchestratorService's ListContentKeyWraps RPC.
+	OrchestratorServiceListContentKeyWrapsProcedure = "/bossanova.v1.OrchestratorService/ListContentKeyWraps"
+	// OrchestratorServiceGetContentKeyRotationStateProcedure is the fully-qualified name of the
+	// OrchestratorService's GetContentKeyRotationState RPC.
+	OrchestratorServiceGetContentKeyRotationStateProcedure = "/bossanova.v1.OrchestratorService/GetContentKeyRotationState"
 )
 
 // OrchestratorServiceClient is a client for the bossanova.v1.OrchestratorService service.
@@ -908,6 +959,24 @@ type OrchestratorServiceClient interface {
 	DeleteViewerDevice(context.Context, *connect.Request[v1.DeleteViewerDeviceRequest]) (*connect.Response[v1.DeleteViewerDeviceResponse], error)
 	// Lists viewer requests for the authenticated daemon's owner.
 	ListViewerDeviceRequests(context.Context, *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error)
+	// Device roster and join-request relay RPCs (user-level and daemon-level).
+	// bosso stores signed entries and relays join-request commit/reveal steps
+	// without holding device keys or authoring entries. Additive RPCs; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	ListDeviceRoster(context.Context, *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error)
+	AppendDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDeviceRosterEntryResponse], error)
+	CreateDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDeviceJoinRequestResponse], error)
+	ListDeviceJoinRequests(context.Context, *connect.Request[v1.ListDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDeviceJoinRequestsResponse], error)
+	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
+	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
+	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error)
+	AppendDaemonDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDaemonDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDaemonDeviceRosterEntryResponse], error)
+	CreateDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDaemonDeviceJoinRequestResponse], error)
+	ListDaemonDeviceJoinRequests(context.Context, *connect.Request[v1.ListDaemonDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDaemonDeviceJoinRequestsResponse], error)
+	GetDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.GetDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.GetDaemonDeviceJoinRequestResponse], error)
+	RespondDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDaemonDeviceJoinRequestResponse], error)
+	CompleteDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDaemonDeviceJoinRequestResponse], error)
 	// RequestAgentCredentialDeviceEnrollment manages daemon credential encryption enrollment.
 	RequestAgentCredentialDeviceEnrollment(context.Context, *connect.Request[v1.RequestAgentCredentialDeviceEnrollmentRequest]) (*connect.Response[v1.RequestAgentCredentialDeviceEnrollmentResponse], error)
 	// ListAgentCredentialDevices manages daemon credential encryption enrollment.
@@ -1333,6 +1402,24 @@ type OrchestratorServiceClient interface {
 	// the caller.
 	SnoozeSession(context.Context, *connect.Request[v1.SnoozeSessionRequest]) (*connect.Response[v1.SnoozeSessionResponse], error)
 	UnsnoozeSession(context.Context, *connect.Request[v1.UnsnoozeSessionRequest]) (*connect.Response[v1.UnsnoozeSessionResponse], error)
+	// Content-key wrap store (BOS-2870). Stores opaque per-device HPKE wraps of
+	// user and organization content keys and reports organization key rotation
+	// state from the shared membership-revocation sequence. All three RPCs are
+	// additive, so no dated API version bump is needed; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	//
+	// PublishContentKeyWraps stores one or more opaque content-key wraps.
+	// Idempotent on (scope_kind, scope_id, key_version, recipient_device_id):
+	// re-publishing identical wrap bytes succeeds, while different bytes for an
+	// existing wrap are refused with ALREADY_EXISTS.
+	PublishContentKeyWraps(context.Context, *connect.Request[v1.PublishContentKeyWrapsRequest]) (*connect.Response[v1.PublishContentKeyWrapsResponse], error)
+	// ListContentKeyWraps pages content-key wraps visible to the caller for a
+	// recipient device, optionally narrowed to one scope.
+	ListContentKeyWraps(context.Context, *connect.Request[v1.ListContentKeyWrapsRequest]) (*connect.Response[v1.ListContentKeyWrapsResponse], error)
+	// GetContentKeyRotationState reports an organization's newest published
+	// content-key version, whether a member removal occurred after that version
+	// was published, and the organization's latest revocation sequence.
+	GetContentKeyRotationState(context.Context, *connect.Request[v1.GetContentKeyRotationStateRequest]) (*connect.Response[v1.GetContentKeyRotationStateResponse], error)
 }
 
 // NewOrchestratorServiceClient constructs a client for the bossanova.v1.OrchestratorService
@@ -1952,6 +2039,90 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ListViewerDeviceRequests")),
 			connect.WithClientOptions(opts...),
 		),
+		listDeviceRoster: connect.NewClient[v1.ListDeviceRosterRequest, v1.ListDeviceRosterResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListDeviceRosterProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListDeviceRoster")),
+			connect.WithClientOptions(opts...),
+		),
+		appendDeviceRosterEntry: connect.NewClient[v1.AppendDeviceRosterEntryRequest, v1.AppendDeviceRosterEntryResponse](
+			httpClient,
+			baseURL+OrchestratorServiceAppendDeviceRosterEntryProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("AppendDeviceRosterEntry")),
+			connect.WithClientOptions(opts...),
+		),
+		createDeviceJoinRequest: connect.NewClient[v1.CreateDeviceJoinRequestRequest, v1.CreateDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceCreateDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("CreateDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		listDeviceJoinRequests: connect.NewClient[v1.ListDeviceJoinRequestsRequest, v1.ListDeviceJoinRequestsResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListDeviceJoinRequestsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListDeviceJoinRequests")),
+			connect.WithClientOptions(opts...),
+		),
+		getDeviceJoinRequest: connect.NewClient[v1.GetDeviceJoinRequestRequest, v1.GetDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceGetDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("GetDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		respondDeviceJoinRequest: connect.NewClient[v1.RespondDeviceJoinRequestRequest, v1.RespondDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceRespondDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("RespondDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		completeDeviceJoinRequest: connect.NewClient[v1.CompleteDeviceJoinRequestRequest, v1.CompleteDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceCompleteDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		listDaemonDeviceRoster: connect.NewClient[v1.ListDaemonDeviceRosterRequest, v1.ListDaemonDeviceRosterResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListDaemonDeviceRosterProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListDaemonDeviceRoster")),
+			connect.WithClientOptions(opts...),
+		),
+		appendDaemonDeviceRosterEntry: connect.NewClient[v1.AppendDaemonDeviceRosterEntryRequest, v1.AppendDaemonDeviceRosterEntryResponse](
+			httpClient,
+			baseURL+OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("AppendDaemonDeviceRosterEntry")),
+			connect.WithClientOptions(opts...),
+		),
+		createDaemonDeviceJoinRequest: connect.NewClient[v1.CreateDaemonDeviceJoinRequestRequest, v1.CreateDaemonDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceCreateDaemonDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("CreateDaemonDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		listDaemonDeviceJoinRequests: connect.NewClient[v1.ListDaemonDeviceJoinRequestsRequest, v1.ListDaemonDeviceJoinRequestsResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListDaemonDeviceJoinRequestsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListDaemonDeviceJoinRequests")),
+			connect.WithClientOptions(opts...),
+		),
+		getDaemonDeviceJoinRequest: connect.NewClient[v1.GetDaemonDeviceJoinRequestRequest, v1.GetDaemonDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceGetDaemonDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("GetDaemonDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		respondDaemonDeviceJoinRequest: connect.NewClient[v1.RespondDaemonDeviceJoinRequestRequest, v1.RespondDaemonDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceRespondDaemonDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("RespondDaemonDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		completeDaemonDeviceJoinRequest: connect.NewClient[v1.CompleteDaemonDeviceJoinRequestRequest, v1.CompleteDaemonDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+OrchestratorServiceCompleteDaemonDeviceJoinRequestProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDaemonDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		requestAgentCredentialDeviceEnrollment: connect.NewClient[v1.RequestAgentCredentialDeviceEnrollmentRequest, v1.RequestAgentCredentialDeviceEnrollmentResponse](
 			httpClient,
 			baseURL+OrchestratorServiceRequestAgentCredentialDeviceEnrollmentProcedure,
@@ -2534,6 +2705,24 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("UnsnoozeSession")),
 			connect.WithClientOptions(opts...),
 		),
+		publishContentKeyWraps: connect.NewClient[v1.PublishContentKeyWrapsRequest, v1.PublishContentKeyWrapsResponse](
+			httpClient,
+			baseURL+OrchestratorServicePublishContentKeyWrapsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("PublishContentKeyWraps")),
+			connect.WithClientOptions(opts...),
+		),
+		listContentKeyWraps: connect.NewClient[v1.ListContentKeyWrapsRequest, v1.ListContentKeyWrapsResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListContentKeyWrapsProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListContentKeyWraps")),
+			connect.WithClientOptions(opts...),
+		),
+		getContentKeyRotationState: connect.NewClient[v1.GetContentKeyRotationStateRequest, v1.GetContentKeyRotationStateResponse](
+			httpClient,
+			baseURL+OrchestratorServiceGetContentKeyRotationStateProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("GetContentKeyRotationState")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -2640,6 +2829,20 @@ type orchestratorServiceClient struct {
 	listViewerDevices                      *connect.Client[v1.ListViewerDevicesRequest, v1.ListViewerDevicesResponse]
 	deleteViewerDevice                     *connect.Client[v1.DeleteViewerDeviceRequest, v1.DeleteViewerDeviceResponse]
 	listViewerDeviceRequests               *connect.Client[v1.ListViewerDeviceRequestsRequest, v1.ListViewerDeviceRequestsResponse]
+	listDeviceRoster                       *connect.Client[v1.ListDeviceRosterRequest, v1.ListDeviceRosterResponse]
+	appendDeviceRosterEntry                *connect.Client[v1.AppendDeviceRosterEntryRequest, v1.AppendDeviceRosterEntryResponse]
+	createDeviceJoinRequest                *connect.Client[v1.CreateDeviceJoinRequestRequest, v1.CreateDeviceJoinRequestResponse]
+	listDeviceJoinRequests                 *connect.Client[v1.ListDeviceJoinRequestsRequest, v1.ListDeviceJoinRequestsResponse]
+	getDeviceJoinRequest                   *connect.Client[v1.GetDeviceJoinRequestRequest, v1.GetDeviceJoinRequestResponse]
+	respondDeviceJoinRequest               *connect.Client[v1.RespondDeviceJoinRequestRequest, v1.RespondDeviceJoinRequestResponse]
+	completeDeviceJoinRequest              *connect.Client[v1.CompleteDeviceJoinRequestRequest, v1.CompleteDeviceJoinRequestResponse]
+	listDaemonDeviceRoster                 *connect.Client[v1.ListDaemonDeviceRosterRequest, v1.ListDaemonDeviceRosterResponse]
+	appendDaemonDeviceRosterEntry          *connect.Client[v1.AppendDaemonDeviceRosterEntryRequest, v1.AppendDaemonDeviceRosterEntryResponse]
+	createDaemonDeviceJoinRequest          *connect.Client[v1.CreateDaemonDeviceJoinRequestRequest, v1.CreateDaemonDeviceJoinRequestResponse]
+	listDaemonDeviceJoinRequests           *connect.Client[v1.ListDaemonDeviceJoinRequestsRequest, v1.ListDaemonDeviceJoinRequestsResponse]
+	getDaemonDeviceJoinRequest             *connect.Client[v1.GetDaemonDeviceJoinRequestRequest, v1.GetDaemonDeviceJoinRequestResponse]
+	respondDaemonDeviceJoinRequest         *connect.Client[v1.RespondDaemonDeviceJoinRequestRequest, v1.RespondDaemonDeviceJoinRequestResponse]
+	completeDaemonDeviceJoinRequest        *connect.Client[v1.CompleteDaemonDeviceJoinRequestRequest, v1.CompleteDaemonDeviceJoinRequestResponse]
 	requestAgentCredentialDeviceEnrollment *connect.Client[v1.RequestAgentCredentialDeviceEnrollmentRequest, v1.RequestAgentCredentialDeviceEnrollmentResponse]
 	listAgentCredentialDevices             *connect.Client[v1.ListAgentCredentialDevicesRequest, v1.ListAgentCredentialDevicesResponse]
 	approveAgentCredentialDevice           *connect.Client[v1.ApproveAgentCredentialDeviceRequest, v1.ApproveAgentCredentialDeviceResponse]
@@ -2737,6 +2940,9 @@ type orchestratorServiceClient struct {
 	removeFavorite                         *connect.Client[v1.RemoveFavoriteRequest, v1.RemoveFavoriteResponse]
 	snoozeSession                          *connect.Client[v1.SnoozeSessionRequest, v1.SnoozeSessionResponse]
 	unsnoozeSession                        *connect.Client[v1.UnsnoozeSessionRequest, v1.UnsnoozeSessionResponse]
+	publishContentKeyWraps                 *connect.Client[v1.PublishContentKeyWrapsRequest, v1.PublishContentKeyWrapsResponse]
+	listContentKeyWraps                    *connect.Client[v1.ListContentKeyWrapsRequest, v1.ListContentKeyWrapsResponse]
+	getContentKeyRotationState             *connect.Client[v1.GetContentKeyRotationStateRequest, v1.GetContentKeyRotationStateResponse]
 }
 
 // RegisterDaemon calls bossanova.v1.OrchestratorService.RegisterDaemon.
@@ -3248,6 +3454,80 @@ func (c *orchestratorServiceClient) ListViewerDeviceRequests(ctx context.Context
 	return c.listViewerDeviceRequests.CallUnary(ctx, req)
 }
 
+// ListDeviceRoster calls bossanova.v1.OrchestratorService.ListDeviceRoster.
+func (c *orchestratorServiceClient) ListDeviceRoster(ctx context.Context, req *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error) {
+	return c.listDeviceRoster.CallUnary(ctx, req)
+}
+
+// AppendDeviceRosterEntry calls bossanova.v1.OrchestratorService.AppendDeviceRosterEntry.
+func (c *orchestratorServiceClient) AppendDeviceRosterEntry(ctx context.Context, req *connect.Request[v1.AppendDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDeviceRosterEntryResponse], error) {
+	return c.appendDeviceRosterEntry.CallUnary(ctx, req)
+}
+
+// CreateDeviceJoinRequest calls bossanova.v1.OrchestratorService.CreateDeviceJoinRequest.
+func (c *orchestratorServiceClient) CreateDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.CreateDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDeviceJoinRequestResponse], error) {
+	return c.createDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// ListDeviceJoinRequests calls bossanova.v1.OrchestratorService.ListDeviceJoinRequests.
+func (c *orchestratorServiceClient) ListDeviceJoinRequests(ctx context.Context, req *connect.Request[v1.ListDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDeviceJoinRequestsResponse], error) {
+	return c.listDeviceJoinRequests.CallUnary(ctx, req)
+}
+
+// GetDeviceJoinRequest calls bossanova.v1.OrchestratorService.GetDeviceJoinRequest.
+func (c *orchestratorServiceClient) GetDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error) {
+	return c.getDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// RespondDeviceJoinRequest calls bossanova.v1.OrchestratorService.RespondDeviceJoinRequest.
+func (c *orchestratorServiceClient) RespondDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error) {
+	return c.respondDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// CompleteDeviceJoinRequest calls bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest.
+func (c *orchestratorServiceClient) CompleteDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error) {
+	return c.completeDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// ListDaemonDeviceRoster calls bossanova.v1.OrchestratorService.ListDaemonDeviceRoster.
+func (c *orchestratorServiceClient) ListDaemonDeviceRoster(ctx context.Context, req *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error) {
+	return c.listDaemonDeviceRoster.CallUnary(ctx, req)
+}
+
+// AppendDaemonDeviceRosterEntry calls
+// bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry.
+func (c *orchestratorServiceClient) AppendDaemonDeviceRosterEntry(ctx context.Context, req *connect.Request[v1.AppendDaemonDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDaemonDeviceRosterEntryResponse], error) {
+	return c.appendDaemonDeviceRosterEntry.CallUnary(ctx, req)
+}
+
+// CreateDaemonDeviceJoinRequest calls
+// bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest.
+func (c *orchestratorServiceClient) CreateDaemonDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.CreateDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDaemonDeviceJoinRequestResponse], error) {
+	return c.createDaemonDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// ListDaemonDeviceJoinRequests calls bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests.
+func (c *orchestratorServiceClient) ListDaemonDeviceJoinRequests(ctx context.Context, req *connect.Request[v1.ListDaemonDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDaemonDeviceJoinRequestsResponse], error) {
+	return c.listDaemonDeviceJoinRequests.CallUnary(ctx, req)
+}
+
+// GetDaemonDeviceJoinRequest calls bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest.
+func (c *orchestratorServiceClient) GetDaemonDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.GetDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.GetDaemonDeviceJoinRequestResponse], error) {
+	return c.getDaemonDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// RespondDaemonDeviceJoinRequest calls
+// bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest.
+func (c *orchestratorServiceClient) RespondDaemonDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.RespondDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDaemonDeviceJoinRequestResponse], error) {
+	return c.respondDaemonDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// CompleteDaemonDeviceJoinRequest calls
+// bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest.
+func (c *orchestratorServiceClient) CompleteDaemonDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.CompleteDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDaemonDeviceJoinRequestResponse], error) {
+	return c.completeDaemonDeviceJoinRequest.CallUnary(ctx, req)
+}
+
 // RequestAgentCredentialDeviceEnrollment calls
 // bossanova.v1.OrchestratorService.RequestAgentCredentialDeviceEnrollment.
 func (c *orchestratorServiceClient) RequestAgentCredentialDeviceEnrollment(ctx context.Context, req *connect.Request[v1.RequestAgentCredentialDeviceEnrollmentRequest]) (*connect.Response[v1.RequestAgentCredentialDeviceEnrollmentResponse], error) {
@@ -3738,6 +4018,21 @@ func (c *orchestratorServiceClient) UnsnoozeSession(ctx context.Context, req *co
 	return c.unsnoozeSession.CallUnary(ctx, req)
 }
 
+// PublishContentKeyWraps calls bossanova.v1.OrchestratorService.PublishContentKeyWraps.
+func (c *orchestratorServiceClient) PublishContentKeyWraps(ctx context.Context, req *connect.Request[v1.PublishContentKeyWrapsRequest]) (*connect.Response[v1.PublishContentKeyWrapsResponse], error) {
+	return c.publishContentKeyWraps.CallUnary(ctx, req)
+}
+
+// ListContentKeyWraps calls bossanova.v1.OrchestratorService.ListContentKeyWraps.
+func (c *orchestratorServiceClient) ListContentKeyWraps(ctx context.Context, req *connect.Request[v1.ListContentKeyWrapsRequest]) (*connect.Response[v1.ListContentKeyWrapsResponse], error) {
+	return c.listContentKeyWraps.CallUnary(ctx, req)
+}
+
+// GetContentKeyRotationState calls bossanova.v1.OrchestratorService.GetContentKeyRotationState.
+func (c *orchestratorServiceClient) GetContentKeyRotationState(ctx context.Context, req *connect.Request[v1.GetContentKeyRotationStateRequest]) (*connect.Response[v1.GetContentKeyRotationStateResponse], error) {
+	return c.getContentKeyRotationState.CallUnary(ctx, req)
+}
+
 // OrchestratorServiceHandler is an implementation of the bossanova.v1.OrchestratorService service.
 type OrchestratorServiceHandler interface {
 	// Daemon registry
@@ -4016,6 +4311,24 @@ type OrchestratorServiceHandler interface {
 	DeleteViewerDevice(context.Context, *connect.Request[v1.DeleteViewerDeviceRequest]) (*connect.Response[v1.DeleteViewerDeviceResponse], error)
 	// Lists viewer requests for the authenticated daemon's owner.
 	ListViewerDeviceRequests(context.Context, *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error)
+	// Device roster and join-request relay RPCs (user-level and daemon-level).
+	// bosso stores signed entries and relays join-request commit/reveal steps
+	// without holding device keys or authoring entries. Additive RPCs; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	ListDeviceRoster(context.Context, *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error)
+	AppendDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDeviceRosterEntryResponse], error)
+	CreateDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDeviceJoinRequestResponse], error)
+	ListDeviceJoinRequests(context.Context, *connect.Request[v1.ListDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDeviceJoinRequestsResponse], error)
+	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
+	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
+	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error)
+	AppendDaemonDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDaemonDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDaemonDeviceRosterEntryResponse], error)
+	CreateDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDaemonDeviceJoinRequestResponse], error)
+	ListDaemonDeviceJoinRequests(context.Context, *connect.Request[v1.ListDaemonDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDaemonDeviceJoinRequestsResponse], error)
+	GetDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.GetDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.GetDaemonDeviceJoinRequestResponse], error)
+	RespondDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDaemonDeviceJoinRequestResponse], error)
+	CompleteDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDaemonDeviceJoinRequestResponse], error)
 	// RequestAgentCredentialDeviceEnrollment manages daemon credential encryption enrollment.
 	RequestAgentCredentialDeviceEnrollment(context.Context, *connect.Request[v1.RequestAgentCredentialDeviceEnrollmentRequest]) (*connect.Response[v1.RequestAgentCredentialDeviceEnrollmentResponse], error)
 	// ListAgentCredentialDevices manages daemon credential encryption enrollment.
@@ -4441,6 +4754,24 @@ type OrchestratorServiceHandler interface {
 	// the caller.
 	SnoozeSession(context.Context, *connect.Request[v1.SnoozeSessionRequest]) (*connect.Response[v1.SnoozeSessionResponse], error)
 	UnsnoozeSession(context.Context, *connect.Request[v1.UnsnoozeSessionRequest]) (*connect.Response[v1.UnsnoozeSessionResponse], error)
+	// Content-key wrap store (BOS-2870). Stores opaque per-device HPKE wraps of
+	// user and organization content keys and reports organization key rotation
+	// state from the shared membership-revocation sequence. All three RPCs are
+	// additive, so no dated API version bump is needed; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	//
+	// PublishContentKeyWraps stores one or more opaque content-key wraps.
+	// Idempotent on (scope_kind, scope_id, key_version, recipient_device_id):
+	// re-publishing identical wrap bytes succeeds, while different bytes for an
+	// existing wrap are refused with ALREADY_EXISTS.
+	PublishContentKeyWraps(context.Context, *connect.Request[v1.PublishContentKeyWrapsRequest]) (*connect.Response[v1.PublishContentKeyWrapsResponse], error)
+	// ListContentKeyWraps pages content-key wraps visible to the caller for a
+	// recipient device, optionally narrowed to one scope.
+	ListContentKeyWraps(context.Context, *connect.Request[v1.ListContentKeyWrapsRequest]) (*connect.Response[v1.ListContentKeyWrapsResponse], error)
+	// GetContentKeyRotationState reports an organization's newest published
+	// content-key version, whether a member removal occurred after that version
+	// was published, and the organization's latest revocation sequence.
+	GetContentKeyRotationState(context.Context, *connect.Request[v1.GetContentKeyRotationStateRequest]) (*connect.Response[v1.GetContentKeyRotationStateResponse], error)
 }
 
 // NewOrchestratorServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -5056,6 +5387,90 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ListViewerDeviceRequests")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceListDeviceRosterHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListDeviceRosterProcedure,
+		svc.ListDeviceRoster,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListDeviceRoster")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceAppendDeviceRosterEntryHandler := connect.NewUnaryHandler(
+		OrchestratorServiceAppendDeviceRosterEntryProcedure,
+		svc.AppendDeviceRosterEntry,
+		connect.WithSchema(orchestratorServiceMethods.ByName("AppendDeviceRosterEntry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceCreateDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceCreateDeviceJoinRequestProcedure,
+		svc.CreateDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("CreateDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceListDeviceJoinRequestsHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListDeviceJoinRequestsProcedure,
+		svc.ListDeviceJoinRequests,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListDeviceJoinRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceGetDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceGetDeviceJoinRequestProcedure,
+		svc.GetDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("GetDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceRespondDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceRespondDeviceJoinRequestProcedure,
+		svc.RespondDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("RespondDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceCompleteDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceCompleteDeviceJoinRequestProcedure,
+		svc.CompleteDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceListDaemonDeviceRosterHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListDaemonDeviceRosterProcedure,
+		svc.ListDaemonDeviceRoster,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListDaemonDeviceRoster")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceAppendDaemonDeviceRosterEntryHandler := connect.NewUnaryHandler(
+		OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure,
+		svc.AppendDaemonDeviceRosterEntry,
+		connect.WithSchema(orchestratorServiceMethods.ByName("AppendDaemonDeviceRosterEntry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceCreateDaemonDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceCreateDaemonDeviceJoinRequestProcedure,
+		svc.CreateDaemonDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("CreateDaemonDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceListDaemonDeviceJoinRequestsHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListDaemonDeviceJoinRequestsProcedure,
+		svc.ListDaemonDeviceJoinRequests,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListDaemonDeviceJoinRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceGetDaemonDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceGetDaemonDeviceJoinRequestProcedure,
+		svc.GetDaemonDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("GetDaemonDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceRespondDaemonDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceRespondDaemonDeviceJoinRequestProcedure,
+		svc.RespondDaemonDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("RespondDaemonDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceCompleteDaemonDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		OrchestratorServiceCompleteDaemonDeviceJoinRequestProcedure,
+		svc.CompleteDaemonDeviceJoinRequest,
+		connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDaemonDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceRequestAgentCredentialDeviceEnrollmentHandler := connect.NewUnaryHandler(
 		OrchestratorServiceRequestAgentCredentialDeviceEnrollmentProcedure,
 		svc.RequestAgentCredentialDeviceEnrollment,
@@ -5638,6 +6053,24 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("UnsnoozeSession")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServicePublishContentKeyWrapsHandler := connect.NewUnaryHandler(
+		OrchestratorServicePublishContentKeyWrapsProcedure,
+		svc.PublishContentKeyWraps,
+		connect.WithSchema(orchestratorServiceMethods.ByName("PublishContentKeyWraps")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceListContentKeyWrapsHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListContentKeyWrapsProcedure,
+		svc.ListContentKeyWraps,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListContentKeyWraps")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceGetContentKeyRotationStateHandler := connect.NewUnaryHandler(
+		OrchestratorServiceGetContentKeyRotationStateProcedure,
+		svc.GetContentKeyRotationState,
+		connect.WithSchema(orchestratorServiceMethods.ByName("GetContentKeyRotationState")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/bossanova.v1.OrchestratorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OrchestratorServiceRegisterDaemonProcedure:
@@ -5842,6 +6275,34 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceDeleteViewerDeviceHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListViewerDeviceRequestsProcedure:
 			orchestratorServiceListViewerDeviceRequestsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListDeviceRosterProcedure:
+			orchestratorServiceListDeviceRosterHandler.ServeHTTP(w, r)
+		case OrchestratorServiceAppendDeviceRosterEntryProcedure:
+			orchestratorServiceAppendDeviceRosterEntryHandler.ServeHTTP(w, r)
+		case OrchestratorServiceCreateDeviceJoinRequestProcedure:
+			orchestratorServiceCreateDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListDeviceJoinRequestsProcedure:
+			orchestratorServiceListDeviceJoinRequestsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceGetDeviceJoinRequestProcedure:
+			orchestratorServiceGetDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceRespondDeviceJoinRequestProcedure:
+			orchestratorServiceRespondDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceCompleteDeviceJoinRequestProcedure:
+			orchestratorServiceCompleteDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListDaemonDeviceRosterProcedure:
+			orchestratorServiceListDaemonDeviceRosterHandler.ServeHTTP(w, r)
+		case OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure:
+			orchestratorServiceAppendDaemonDeviceRosterEntryHandler.ServeHTTP(w, r)
+		case OrchestratorServiceCreateDaemonDeviceJoinRequestProcedure:
+			orchestratorServiceCreateDaemonDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListDaemonDeviceJoinRequestsProcedure:
+			orchestratorServiceListDaemonDeviceJoinRequestsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceGetDaemonDeviceJoinRequestProcedure:
+			orchestratorServiceGetDaemonDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceRespondDaemonDeviceJoinRequestProcedure:
+			orchestratorServiceRespondDaemonDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServiceCompleteDaemonDeviceJoinRequestProcedure:
+			orchestratorServiceCompleteDaemonDeviceJoinRequestHandler.ServeHTTP(w, r)
 		case OrchestratorServiceRequestAgentCredentialDeviceEnrollmentProcedure:
 			orchestratorServiceRequestAgentCredentialDeviceEnrollmentHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListAgentCredentialDevicesProcedure:
@@ -6036,6 +6497,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceSnoozeSessionHandler.ServeHTTP(w, r)
 		case OrchestratorServiceUnsnoozeSessionProcedure:
 			orchestratorServiceUnsnoozeSessionHandler.ServeHTTP(w, r)
+		case OrchestratorServicePublishContentKeyWrapsProcedure:
+			orchestratorServicePublishContentKeyWrapsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListContentKeyWrapsProcedure:
+			orchestratorServiceListContentKeyWrapsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceGetContentKeyRotationStateProcedure:
+			orchestratorServiceGetContentKeyRotationStateHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -6449,6 +6916,62 @@ func (UnimplementedOrchestratorServiceHandler) ListViewerDeviceRequests(context.
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListViewerDeviceRequests is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) ListDeviceRoster(context.Context, *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListDeviceRoster is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) AppendDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDeviceRosterEntryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.AppendDeviceRosterEntry is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) CreateDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.CreateDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ListDeviceJoinRequests(context.Context, *connect.Request[v1.ListDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDeviceJoinRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListDeviceJoinRequests is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.GetDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RespondDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListDaemonDeviceRoster is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) AppendDaemonDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDaemonDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDaemonDeviceRosterEntryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) CreateDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDaemonDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ListDaemonDeviceJoinRequests(context.Context, *connect.Request[v1.ListDaemonDeviceJoinRequestsRequest]) (*connect.Response[v1.ListDaemonDeviceJoinRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) GetDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.GetDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.GetDaemonDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) RespondDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDaemonDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) CompleteDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDaemonDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) RequestAgentCredentialDeviceEnrollment(context.Context, *connect.Request[v1.RequestAgentCredentialDeviceEnrollmentRequest]) (*connect.Response[v1.RequestAgentCredentialDeviceEnrollmentResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RequestAgentCredentialDeviceEnrollment is not implemented"))
 }
@@ -6835,4 +7358,16 @@ func (UnimplementedOrchestratorServiceHandler) SnoozeSession(context.Context, *c
 
 func (UnimplementedOrchestratorServiceHandler) UnsnoozeSession(context.Context, *connect.Request[v1.UnsnoozeSessionRequest]) (*connect.Response[v1.UnsnoozeSessionResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.UnsnoozeSession is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) PublishContentKeyWraps(context.Context, *connect.Request[v1.PublishContentKeyWrapsRequest]) (*connect.Response[v1.PublishContentKeyWrapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.PublishContentKeyWraps is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ListContentKeyWraps(context.Context, *connect.Request[v1.ListContentKeyWrapsRequest]) (*connect.Response[v1.ListContentKeyWrapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListContentKeyWraps is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) GetContentKeyRotationState(context.Context, *connect.Request[v1.GetContentKeyRotationStateRequest]) (*connect.Response[v1.GetContentKeyRotationStateResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.GetContentKeyRotationState is not implemented"))
 }

@@ -45,6 +45,7 @@ var readOnlyToolNames = []string{
 	"list_session_labels",
 	"list_setup_checks",
 	"get_repo_factory",
+	"get_repo_setup",
 	"get_proof_hosting",
 	"open_proof_page",
 }

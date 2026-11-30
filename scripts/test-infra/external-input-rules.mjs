@@ -53,6 +53,18 @@ export const externalInputRules = [
     ledgerModules: [],
   },
   {
+    match: (f) => f.startsWith('lib/bossalib/contract/cloud/devicesig/'),
+    samplePath: 'lib/bossalib/contract/cloud/devicesig/testdata/vectors.json',
+    patterns: ['//services/bossd/api/upstream/...', '//services/bosso/api/auth/...'],
+    ledgerModules: [],
+  },
+  {
+    match: (f) => f.startsWith('lib/bossalib/contract/cloud/orgroster/'),
+    samplePath: 'lib/bossalib/contract/cloud/orgroster/testdata/vectors.json',
+    patterns: ['//services/bossd/api/upstream/...', '//services/bosso/api/orchestrator/...'],
+    ledgerModules: [],
+  },
+  {
     // Every runner's conformance test imports the shared suite. Suite-only changes
     // must rerun those callers as well as the suite's owning module.
     match: (f) => f.startsWith('lib/bossalib/contract/plugin/plugin/agentrunnertest/'),

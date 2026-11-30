@@ -1,6 +1,9 @@
 package ghusage
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestClassifyRead(t *testing.T) {
 	tests := []struct {
@@ -90,6 +93,15 @@ func TestClassifyGraphQLRead(t *testing.T) {
 		{"fragments", `{... Repo} fragment Repo on Query {viewer{login}}`, nil, "", "not_single_repo"},
 		{"malformed", `{repository(owner:"o",name:"r"){id}`, nil, "", "not_single_repo"},
 		{"multiple operations", `query A{repository(owner:"o",name:"r"){id}} query B{viewer{login}}`, nil, "", "not_single_repo"},
+		{"unknown field", `{repository(owner:"o",name:"r"){collaborators(first:1){nodes{login}}}}`, nil, "", "not_single_repo"},
+		{"empty selection", `{repository(owner:"o",name:"r"){}}`, nil, "", "not_single_repo"},
+		{"named fragment spread", `{repository(owner:"o",name:"r"){...RepoFields}}`, nil, "", "not_single_repo"},
+		{"nested unknown object field", `{repository(owner:"o",name:"r"){pullRequest(number:1){deployments(first:1){nodes{id}}}}}`, nil, "", "not_single_repo"},
+		{"nested repository jump", `{repository(owner:"o",name:"r"){pullRequest(number:1){repository{object(oid:"HEAD"){oid}}}}}`, nil, "", "not_single_repo"},
+		{"nested owner repositories", `{repository(owner:"o",name:"r"){owner{repositories(first:1){nodes{name}}}}}`, nil, "", "not_single_repo"},
+		{"nested unknown inline fragment", `{repository(owner:"o",name:"r"){pullRequest(number:1){timelineItems(last:5){nodes{... on CrossReferencedEvent{id}}}}}}`, nil, "", "not_single_repo"},
+		{"nested named fragment spread", `{repository(owner:"o",name:"r"){pullRequest(number:1){...PRFields}}}`, nil, "", "not_single_repo"},
+		{"nested empty selection", `{repository(owner:"o",name:"r"){pullRequest(number:1){}}}`, nil, "", "not_single_repo"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,6 +112,103 @@ func TestClassifyGraphQLRead(t *testing.T) {
 			got := ClassifyRead(args, ReadEnv{})
 			if got.Repo != tt.repo || got.Reason != tt.reason || got.Routable != (tt.reason == "installation") {
 				t.Fatalf("got %+v, want repo %q reason %q", got, tt.repo, tt.reason)
+			}
+			if !got.Routable && len(got.Permissions) != 0 {
+				t.Fatalf("non-routable route carried permissions %v", got.Permissions)
+			}
+		})
+	}
+}
+
+func TestClassifyReadPermissions(t *testing.T) {
+	tests := []struct {
+		name  string
+		args  []string
+		perms []string
+	}{
+		{"pr view", []string{"pr", "view", "12"}, []string{"pull_requests"}},
+		{"pr list", []string{"pr", "list", "-R", "o/r"}, []string{"pull_requests"}},
+		{"pr checks", []string{"pr", "checks", "12"}, []string{"checks", "pull_requests", "statuses"}},
+		{"pr diff", []string{"pr", "diff", "12"}, []string{"contents", "pull_requests"}},
+		{"run list", []string{"run", "list"}, []string{"actions"}},
+		{"run view", []string{"run", "view", "99", "--log"}, []string{"actions"}},
+		{"rest repo", []string{"api", "repos/o/r"}, []string{"metadata"}},
+		{"rest languages", []string{"api", "repos/o/r/languages"}, []string{"metadata"}},
+		{"rest pulls", []string{"api", "repos/o/r/pulls"}, []string{"pull_requests"}},
+		{"rest pull files", []string{"api", "repos/o/r/pulls/12/files"}, []string{"pull_requests"}},
+		{"rest pull comments", []string{"api", "repos/o/r/pulls/12/comments"}, []string{"pull_requests"}},
+		{"rest issues", []string{"api", "repos/o/r/issues/1"}, []string{"issues"}},
+		{"rest labels", []string{"api", "repos/o/r/labels"}, []string{"issues"}},
+		{"rest milestones", []string{"api", "repos/o/r/milestones"}, []string{"issues"}},
+		{"rest contents", []string{"api", "repos/o/r/contents/README.md"}, []string{"contents"}},
+		{"rest readme", []string{"api", "repos/o/r/readme"}, []string{"contents"}},
+		{"rest git", []string{"api", "repos/o/r/git/refs/heads/main"}, []string{"contents"}},
+		{"rest commits list", []string{"api", "repos/o/r/commits"}, []string{"contents"}},
+		{"rest commit detail", []string{"api", "repos/o/r/commits/deadbeef"}, []string{"contents"}},
+		{"rest commit check-runs", []string{"api", "repos/o/r/commits/deadbeef/check-runs"}, []string{"checks"}},
+		{"rest commit check-suites", []string{"api", "repos/o/r/commits/deadbeef/check-suites"}, []string{"checks"}},
+		{"rest commit status", []string{"api", "repos/o/r/commits/deadbeef/status"}, []string{"statuses"}},
+		{"rest commit statuses", []string{"api", "repos/o/r/commits/deadbeef/statuses"}, []string{"statuses"}},
+		{"rest commit pulls", []string{"api", "repos/o/r/commits/deadbeef/pulls"}, []string{"pull_requests"}},
+		{"rest compare", []string{"api", "repos/o/r/compare/main...head"}, []string{"contents"}},
+		{"rest branches", []string{"api", "repos/o/r/branches/main"}, []string{"contents"}},
+		{"rest tags", []string{"api", "repos/o/r/tags"}, []string{"contents"}},
+		{"rest releases", []string{"api", "repos/o/r/releases/latest"}, []string{"contents"}},
+		{"rest check-runs", []string{"api", "repos/o/r/check-runs/1"}, []string{"checks"}},
+		{"rest check-suites", []string{"api", "repos/o/r/check-suites/1"}, []string{"checks"}},
+		{"rest statuses", []string{"api", "repos/o/r/statuses/deadbeef"}, []string{"statuses"}},
+		{"rest actions", []string{"api", "repos/o/r/actions/runs"}, []string{"actions"}},
+		{"graphql metadata", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){id name}}`}, []string{"metadata"}},
+		{"graphql pullRequest", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequest(number:1){title}}}`}, []string{"pull_requests"}},
+		{"graphql pullRequests", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequests(first:10){nodes{number}}}}`}, []string{"pull_requests"}},
+		{"graphql issue aliased", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){i1:issue(number:1){title} i2:labels(first:5){nodes{name}}}}`}, []string{"issues"}},
+		{"graphql object", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){object(oid:"deadbeef"){... on Commit{oid}}}}`}, []string{"contents"}},
+		{"graphql defaultBranchRef", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){defaultBranchRef{name}}}`}, []string{"contents"}},
+		{"graphql ref", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){ref(qualifiedName:"refs/heads/main"){name}}}`}, []string{"contents"}},
+		{"graphql releases", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){releases(first:5){nodes{tagName}}}}`}, []string{"contents"}},
+		{"graphql mixed contents and pr", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){object(oid:"abc"){oid} pullRequest(number:1){title}}}`}, []string{"contents", "pull_requests"}},
+		{"graphql mixed aliased repos", []string{"api", "graphql", "-f", `query={a:repository(owner:"o",name:"r"){pullRequest(number:1){title}} b:repository(owner:"o",name:"r"){issues(first:1){totalCount}}}`}, []string{"issues", "pull_requests"}},
+		{"graphql directive on field", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequest(number:1) @include(if: true) {title}}}`}, []string{"pull_requests"}},
+		{"graphql inline fragment", []string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){... on Repository {issues(first:1){totalCount}}}}`}, []string{"issues"}},
+		{
+			"graphql nested closingIssuesReferences and commit status",
+			[]string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequest(number:1){number title labels(first:100){nodes{name}} closingIssuesReferences(first:100){nodes{title url}} files(first:100){nodes{path} pageInfo{hasNextPage endCursor}} comments(first:100){nodes{body author{login}}} commits(last:1){nodes{commit{oid status{contexts{context state description}}}}}}}}`},
+			[]string{"issues", "pull_requests", "statuses"},
+		},
+		{
+			"graphql nested open PRs with baseRef and statusCheckRollup",
+			[]string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequests(states:OPEN,first:100){pageInfo{hasNextPage endCursor} nodes{number title baseRef{target{oid}} commits(last:1){nodes{commit{oid status{context(name:"boss/verify"){state description createdAt}} statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ... on CheckRun{name status conclusion checkSuite{workflowRun{workflow{name}}}} ... on StatusContext{context state}}}}}}}}}}}`},
+			[]string{"actions", "checks", "contents", "pull_requests", "statuses"},
+		},
+		{
+			"graphql nested statusCheckRollup without baseRef",
+			[]string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequests(states:OPEN,first:10){nodes{number commits(last:1){nodes{commit{oid statusCheckRollup{contexts(first:10){nodes{__typename ... on CheckRun{name status conclusion checkSuite{workflowRun{workflow{name}}}} ... on StatusContext{context state}}}}}}}}}}}`},
+			[]string{"actions", "checks", "pull_requests", "statuses"},
+		},
+		{
+			"graphql nested aliased closingIssuesReferences",
+			[]string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequest(number:1){linked:closingIssuesReferences(first:10){nodes{title}}}}}`},
+			[]string{"issues", "pull_requests"},
+		},
+		{
+			"graphql nested commit tarballUrl scalar",
+			[]string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequest(number:1){commits(last:1){nodes{commit{oid tarballUrl}}}}}}`},
+			[]string{"contents", "pull_requests"},
+		},
+		{
+			"graphql nested CheckRun status scalar does not add statuses",
+			[]string{"api", "graphql", "-f", `query={repository(owner:"o",name:"r"){pullRequest(number:1){commits(last:1){nodes{commit{checkSuites(first:10){nodes{checkRuns(first:10){nodes{name status conclusion}}}}}}}}}}`},
+			[]string{"checks", "pull_requests"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ClassifyRead(tt.args, ReadEnv{})
+			if !got.Routable {
+				t.Fatalf("ClassifyRead(%v) not routable: %+v", tt.args, got)
+			}
+			if !slices.Equal(got.Permissions, tt.perms) {
+				t.Fatalf("ClassifyRead(%v).Permissions = %v, want %v", tt.args, got.Permissions, tt.perms)
 			}
 		})
 	}

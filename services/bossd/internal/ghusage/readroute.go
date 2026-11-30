@@ -10,10 +10,21 @@ import (
 type ReadEnv struct{ GHHost, GHRepo string }
 
 // ReadRoute identifies a single-repository read. An empty Repo uses the working directory.
+// Permissions lists the GitHub App repository permissions the read requires at read access.
 type ReadRoute struct {
-	Routable bool
-	Repo     string
-	Reason   string
+	Routable    bool
+	Repo        string
+	Reason      string
+	Permissions []string
+}
+
+var readCommandPermissions = map[string][]string{
+	"pr view":   {"pull_requests"},
+	"pr list":   {"pull_requests"},
+	"pr checks": {"checks", "pull_requests", "statuses"},
+	"pr diff":   {"contents", "pull_requests"},
+	"run list":  {"actions"},
+	"run view":  {"actions"},
 }
 
 // ClassifyRead fails closed when gh's target or read semantics cannot be established.
@@ -68,7 +79,7 @@ func classifyCommandRead(args []string, env ReadEnv) ReadRoute {
 	if repo == "" {
 		repo = env.GHRepo
 	}
-	return routeRepository(repo)
+	return routeRepository(repo, readCommandPermissions[command]...)
 }
 
 func positionalReadRepo(args []string) (string, string) {
@@ -92,9 +103,10 @@ func positionalReadRepo(args []string) (string, string) {
 
 func readRefusal(reason string) ReadRoute { return ReadRoute{Reason: reason} }
 
-func routeRepository(repo string) ReadRoute {
+func routeRepository(repo string, permissions ...string) ReadRoute {
+	perms := slices.Clone(permissions)
 	if repo == "" || repo == "{owner}/{repo}" {
-		return ReadRoute{Routable: true, Reason: "installation"}
+		return ReadRoute{Routable: true, Reason: "installation", Permissions: perms}
 	}
 	parts := strings.Split(repo, "/")
 	if len(parts) == 3 {
@@ -106,7 +118,7 @@ func routeRepository(repo string) ReadRoute {
 	if len(parts) != 2 || !readSlugPart(parts[0]) || !readSlugPart(parts[1]) {
 		return readRefusal("not_single_repo")
 	}
-	return ReadRoute{Routable: true, Repo: strings.Join(parts, "/"), Reason: "installation"}
+	return ReadRoute{Routable: true, Repo: strings.Join(parts, "/"), Reason: "installation", Permissions: perms}
 }
 
 func readSlugPart(s string) bool {
@@ -280,6 +292,49 @@ func classifyAPIRead(args []string, env ReadEnv) ReadRoute {
 	return classifyRESTRead(path, env)
 }
 
+var restResourcePermissions = map[string]string{
+	"pulls":        "pull_requests",
+	"issues":       "issues",
+	"labels":       "issues",
+	"milestones":   "issues",
+	"commits":      "contents",
+	"git":          "contents",
+	"contents":     "contents",
+	"readme":       "contents",
+	"compare":      "contents",
+	"branches":     "contents",
+	"tags":         "contents",
+	"releases":     "contents",
+	"check-runs":   "checks",
+	"check-suites": "checks",
+	"statuses":     "statuses",
+	"actions":      "actions",
+	"languages":    "metadata",
+}
+
+func restReadPermission(parts []string) (string, bool) {
+	if len(parts) == 3 {
+		return "metadata", true
+	}
+	perm, ok := restResourcePermissions[parts[3]]
+	if !ok {
+		return "", false
+	}
+	// /repos/{owner}/{repo}/commits/{ref}/{subresource} endpoints for checks,
+	// statuses and PR lookup use those narrower permissions rather than contents.
+	if parts[3] == "commits" && len(parts) == 6 {
+		switch parts[5] {
+		case "check-runs", "check-suites":
+			return "checks", true
+		case "status", "statuses":
+			return "statuses", true
+		case "pulls":
+			return "pull_requests", true
+		}
+	}
+	return perm, true
+}
+
 func classifyRESTRead(path string, env ReadEnv) ReadRoute {
 	path, _, _ = strings.Cut(strings.TrimPrefix(path, "/"), "?")
 	parts := strings.Split(path, "/")
@@ -291,12 +346,13 @@ func classifyRESTRead(path string, env ReadEnv) ReadRoute {
 			return readRefusal("not_single_repo")
 		}
 	}
-	if len(parts) > 3 && !slices.Contains([]string{"pulls", "issues", "commits", "git", "contents", "compare", "branches", "check-runs", "check-suites", "statuses", "actions", "readme", "tags", "releases", "labels", "milestones", "languages"}, parts[3]) {
+	perm, ok := restReadPermission(parts)
+	if !ok {
 		return readRefusal("not_single_repo")
 	}
 	repo := parts[1] + "/" + parts[2]
 	if repo == "{owner}/{repo}" {
 		repo = env.GHRepo
 	}
-	return routeRepository(repo)
+	return routeRepository(repo, perm)
 }

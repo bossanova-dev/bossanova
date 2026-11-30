@@ -1,0 +1,189 @@
+package skillconfig
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/recurser/bossd/internal/domain"
+)
+
+const resolveRepoSetupScript = `import { readFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+const file = mod.findConfigFile(facts.dir)
+let user = {}
+if (file) {
+  const raw = readFileSync(file, 'utf8')
+  user = JSON.parse(raw)
+  if (!user || typeof user !== 'object' || Array.isArray(user)) {
+    throw new Error('skill-config: ' + file + ' must contain a JSON object')
+  }
+}
+const env = {}
+if (facts.hasLinearKey) env.LINEAR_API_KEY = 'present'
+if (facts.override === 'linear' || facts.override === 'github') env.TRACKER = facts.override
+const config = mod.loadSkillConfig({ cwd: facts.dir, env, home: facts.home })
+const root = file ? dirname(file) : facts.dir
+const rawCommands =
+  user.commands && typeof user.commands === 'object' && !Array.isArray(user.commands)
+    ? user.commands
+    : {}
+const detected = mod.detectRepoDefaults({ cwd: root })
+const detectedCommands =
+  detected.commands && typeof detected.commands === 'object' ? detected.commands : {}
+const hasRawAdapter = (kind) =>
+  typeof user.adapters?.[kind] === 'string' && user.adapters[kind].length > 0
+const trackerDetection = mod.detectTracker({ user, env, cwd: root, home: facts.home })
+let trackerSource = 'default'
+if (trackerDetection.reason === 'explicit' || trackerDetection.reason === 'declared-block') {
+  trackerSource = 'skills_config'
+} else if (
+  trackerDetection.reason === 'env-override' ||
+  trackerDetection.reason === 'linear-api-key' ||
+  trackerDetection.reason === 'linear-mcp' ||
+  trackerDetection.reason === 'github-origin'
+) {
+  trackerSource = 'detected'
+}
+const tracker = mod.adapterFor(config, 'tracker') ?? ''
+const tc = mod.trackerConfigFor(config)
+const trackerTeam = typeof tc?.team === 'string' ? tc.team : ''
+const publish = mod.adapterFor(config, 'publish') ?? ''
+const cmdField = (key) => {
+  const value = mod.command(config, key) ?? ''
+  let source = 'default'
+  if (typeof rawCommands[key] === 'string' && rawCommands[key].length > 0) {
+    source = 'skills_config'
+  } else if (
+    !Object.hasOwn(rawCommands, key) &&
+    typeof detectedCommands[key] === 'string' &&
+    detectedCommands[key].length > 0
+  ) {
+    source = 'detected'
+  }
+  return { value, source }
+}
+process.stdout.write(JSON.stringify({
+  tracker: {
+    value: tracker,
+    source: trackerSource,
+  },
+  tracker_team: {
+    value: trackerTeam,
+    source: trackerTeam !== '' ? 'skills_config' : 'default',
+  },
+  command_build: cmdField('build'),
+  command_test: cmdField('test'),
+  command_lint: cmdField('lint'),
+  proof_publisher: {
+    value: publish,
+    source: hasRawAdapter('publish') ? 'skills_config' : 'default',
+  },
+}))`
+
+type repoSetupFieldWire struct {
+	Value  string `json:"value"`
+	Source string `json:"source"`
+}
+
+type repoSetupWire struct {
+	Tracker        *repoSetupFieldWire `json:"tracker"`
+	TrackerTeam    *repoSetupFieldWire `json:"tracker_team"`
+	CommandBuild   *repoSetupFieldWire `json:"command_build"`
+	CommandTest    *repoSetupFieldWire `json:"command_test"`
+	CommandLint    *repoSetupFieldWire `json:"command_lint"`
+	ProofPublisher *repoSetupFieldWire `json:"proof_publisher"`
+}
+
+var validSkillConfigSources = map[string]domain.RepoSetupSource{
+	string(domain.RepoSetupSourceDefault):      domain.RepoSetupSourceDefault,
+	string(domain.RepoSetupSourceDetected):     domain.RepoSetupSourceDetected,
+	string(domain.RepoSetupSourceSkillsConfig): domain.RepoSetupSourceSkillsConfig,
+}
+
+func (r *Runner) ResolveRepoSetup(ctx context.Context, req domain.RepoSetupRequest) []domain.RepoSetupField {
+	if r == nil {
+		return domain.SkillConfigSetupErrorFields("skill-config resolver is not configured")
+	}
+	validDir, err := validateReadableDir(req.Dir)
+	if err != nil {
+		return domain.SkillConfigSetupErrorFields(err.Error())
+	}
+
+	override := strings.TrimSpace(req.TrackerOverride)
+	if override != "linear" && override != "github" {
+		override = ""
+	}
+	home := r.resolveHome(req.Home)
+	facts := struct {
+		Dir          string `json:"dir"`
+		HasLinearKey bool   `json:"hasLinearKey"`
+		Override     string `json:"override"`
+		Home         string `json:"home"`
+	}{
+		Dir:          validDir,
+		HasLinearKey: req.HasLinearKey,
+		Override:     override,
+		Home:         home,
+	}
+
+	out, err := r.run(ctx, resolveRepoSetupScript, facts, home)
+	if err != nil {
+		return domain.SkillConfigSetupErrorFields(err.Error())
+	}
+	fields, err := decodeRepoSetup(out)
+	if err != nil {
+		return domain.SkillConfigSetupErrorFields(err.Error())
+	}
+	return fields
+}
+
+func decodeRepoSetup(out []byte) ([]domain.RepoSetupField, error) {
+	var wire repoSetupWire
+	dec := json.NewDecoder(bytes.NewReader(out))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&wire); err != nil {
+		var obj map[string]any
+		if json.Unmarshal(out, &obj) == nil && obj != nil {
+			return nil, fmt.Errorf("%w: %v: %s", ErrShape, err, truncate(out))
+		}
+		return nil, fmt.Errorf("%w: %v: %s", ErrBadJSON, err, truncate(out))
+	}
+	var trailing any
+	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: trailing output after JSON object: %s", ErrBadJSON, truncate(out))
+	}
+
+	entries := []struct {
+		key  string
+		wire *repoSetupFieldWire
+	}{
+		{domain.RepoSetupKeyTracker, wire.Tracker},
+		{domain.RepoSetupKeyTrackerTeam, wire.TrackerTeam},
+		{domain.RepoSetupKeyCommandBuild, wire.CommandBuild},
+		{domain.RepoSetupKeyCommandTest, wire.CommandTest},
+		{domain.RepoSetupKeyCommandLint, wire.CommandLint},
+		{domain.RepoSetupKeyProofPublisher, wire.ProofPublisher},
+	}
+
+	fields := make([]domain.RepoSetupField, 0, len(entries))
+	for _, entry := range entries {
+		if entry.wire == nil {
+			return nil, fmt.Errorf("%w: missing field %q: %s", ErrShape, entry.key, truncate(out))
+		}
+		src, ok := validSkillConfigSources[entry.wire.Source]
+		if !ok {
+			return nil, fmt.Errorf("%w: field %q has unknown source %q: %s", ErrShape, entry.key, entry.wire.Source, truncate(out))
+		}
+		fields = append(fields, domain.RepoSetupField{
+			Key:    entry.key,
+			Value:  entry.wire.Value,
+			Source: src,
+		})
+	}
+	return fields, nil
+}

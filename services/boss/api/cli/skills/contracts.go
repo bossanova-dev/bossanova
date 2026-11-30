@@ -26,6 +26,7 @@ type Client interface {
 	CreateCronJob(context.Context, *pb.CreateCronJobRequest) (*pb.CronJob, error)
 	UpdateCronJob(context.Context, *pb.UpdateCronJobRequest) (*pb.CronJob, error)
 	ListSetupChecks(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error)
+	GetRepoSetup(context.Context, string) (*pb.GetRepoSetupResponse, error)
 }
 type ClientFactory func(*cobra.Command) (Client, error)
 

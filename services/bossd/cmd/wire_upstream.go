@@ -448,6 +448,7 @@ func (w *daemonWiring) wireUpstream() {
 		w.streamClient = upstream.NewStreamClient(upstream.StreamClientConfig{
 			Redialer:                 redialer,
 			CloudControl:             cloudControl,
+			ViewerCommands:           upstream.NewViewerCommandVerifier(w.viewerApprovals, w.viewerCommandNonces, cfg.DaemonID, nil),
 			TargetObjects:            targets,
 			TerminalSealingSupported: terminalSealing.IsAvailable(),
 			ChatAttachmentSupported:  w.chatUploadMgr != nil,

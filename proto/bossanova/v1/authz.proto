@@ -62,6 +62,8 @@ extend google.protobuf.MethodOptions {
   // bosso's authorization interceptor refuses a caller whose effective
   // permissions in their active organization lack it. An empty or unknown
   // value is refused; "none" means no user permission, for PUBLIC and
-  // daemon-only methods and the permission catalogue itself.
+  // daemon-only methods and the permission catalogue itself. On
+  // AUTHZ_LEVEL_USER_OR_DAEMON methods, a catalogue slug is required: user
+  // callers must hold it while daemon session tokens are exempt.
   string permission = 51003;
 }

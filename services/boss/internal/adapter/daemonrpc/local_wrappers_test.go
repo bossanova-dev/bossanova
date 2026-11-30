@@ -144,6 +144,18 @@ func (f *fakeDaemonRPC) ListSetupChecks(_ context.Context, req *connect.Request[
 	})
 }
 
+func (f *fakeDaemonRPC) GetRepoSetup(_ context.Context, req *connect.Request[pb.GetRepoSetupRequest]) (*connect.Response[pb.GetRepoSetupResponse], error) {
+	return sessionResp(f, func() *pb.GetRepoSetupResponse {
+		return &pb.GetRepoSetupResponse{
+			Fields: []*pb.RepoSetupField{{
+				Key:    "tracker",
+				Value:  req.Msg.GetRepoId(),
+				Source: pb.RepoSetupSource_REPO_SETUP_SOURCE_DEFAULT,
+			}},
+		}
+	})
+}
+
 func (f *fakeDaemonRPC) StartRepairWorkflow(_ context.Context, _ *connect.Request[pb.StartRepairWorkflowRequest]) (*connect.Response[pb.StartRepairWorkflowResponse], error) {
 	return sessionResp(f, func() *pb.StartRepairWorkflowResponse {
 		return &pb.StartRepairWorkflowResponse{AlreadyRunning: false, Detail: "re-armed (was CANCELLED)"}
@@ -314,6 +326,10 @@ func TestLocalClientValueWrappers(t *testing.T) {
 		{"ListSetupChecks", func(_ *testing.T, c *LocalClient) (bool, bool, error) {
 			got, err := c.ListSetupChecks(ctx, &pb.ListSetupChecksRequest{RepoId: "repo-1"})
 			return err == nil && got.GetRepoId() == "repo-1" && len(got.GetChecks()) == 1 && got.GetChecks()[0].GetId() == "daemon-running", got == nil, err
+		}},
+		{"GetRepoSetup", func(_ *testing.T, c *LocalClient) (bool, bool, error) {
+			got, err := c.GetRepoSetup(ctx, "repo-1")
+			return err == nil && len(got.GetFields()) == 1 && got.GetFields()[0].GetKey() == "tracker" && got.GetFields()[0].GetValue() == "repo-1", got == nil, err
 		}},
 		{"StartRepairWorkflow", func(_ *testing.T, c *LocalClient) (bool, bool, error) {
 			got, err := c.StartRepairWorkflow(ctx)

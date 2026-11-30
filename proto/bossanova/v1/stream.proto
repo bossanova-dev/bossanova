@@ -275,7 +275,29 @@ message OrchestratorCommand {
     // bosso → daemon: take a chat out of its session's trash. Replies
     // CommandResult{restore_chat}.
     RestoreChatCommand restore_chat = 100;
+    // bosso → daemon: the owning user's device roster head advanced. Carries
+    // only head coordinates; the daemon fetches and verifies entries itself.
+    DeviceRosterChangedCommand device_roster_changed = 101;
+    // bosso → daemon: a new device join request was created for the owning
+    // user. Carries only the request id; the daemon fetches and verifies it.
+    DeviceJoinRequestedCommand device_join_requested = 102;
   }
+  // Signed authorization from a locally approved viewer device (BOS-2511).
+  ViewerCommandSignature viewer_signature = 103;
+}
+
+// A control command authorized by a locally approved viewer device (BOS-2511).
+message ViewerCommandStatement {
+  string daemon_id = 1;
+  string viewer_device_id = 2;
+  bytes nonce = 3; // 16 random bytes
+  google.protobuf.Timestamp issued_at = 4;
+  OrchestratorCommand command = 5; // command_id and viewer_signature unset
+}
+
+message ViewerCommandSignature {
+  bytes statement = 1; // serialized ViewerCommandStatement
+  bytes signature = 2; // Ed25519 over the domain and statement bytes
 }
 
 // CommandCancel asks the daemon to cancel an in-flight command whose original
@@ -1992,4 +2014,19 @@ message DeleteSessionLabelCommand {
 message SetSessionLabelsCommand {
   string session_id = 1;
   repeated string label_ids = 2;
+}
+
+// DeviceRosterChangedCommand notifies a daemon that the owning user's device
+// roster head advanced. Carries only head coordinates (no entry bytes, keys or
+// approvals); the daemon fetches and verifies entries itself.
+message DeviceRosterChangedCommand {
+  uint64 head_seq = 1;
+  bytes head_hash = 2;
+}
+
+// DeviceJoinRequestedCommand notifies a daemon that a new device join request
+// was created for the owning user. Carries only the request id; the daemon
+// fetches and verifies the request payload itself.
+message DeviceJoinRequestedCommand {
+  string join_request_id = 1;
 }

@@ -16,6 +16,7 @@ Write a detected .boss-skills.json for this repository
 - `--dir` — Repository directory to inspect and write into (default: the working directory)
 - `--force` — Overwrite an existing .boss-skills.json instead of refusing
 - `--github-repo` — GitHub repository: [HOST/]OWNER/REPO
+- `--json` — Emit --show output as JSON
 - `--label` — Tracker label override role=name (repeatable)
 - `--linear-key-stdin` — Read the Linear API key from stdin
 - `--merge` — Merge into an existing .boss-skills.json
@@ -23,6 +24,7 @@ Write a detected .boss-skills.json for this repository
 - `--register` — Find or register this repository with local bossd
 - `--sentry-org` — Sentry organization slug (requires a token)
 - `--sentry-token-stdin` — Read the Sentry token from stdin
+- `--show` — Print the repository's effective setup projection without writing anything
 - `--state` — Tracker state override role=name (repeatable)
 - `--store-env-keys` — Store environment keys: LINEAR_API_KEY and SENTRY_AUTH_TOKEN on Linear; SENTRY_AUTH_TOKEN only on GitHub
 - `--team` — Linear team name to pin as trackerConfig.linear.team (a key or id resolves to the name only when LINEAR_API_KEY lists it)

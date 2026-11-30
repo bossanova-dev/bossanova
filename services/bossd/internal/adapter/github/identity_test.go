@@ -191,7 +191,18 @@ func TestEveryProviderMethodHasARoute(t *testing.T) {
 			t.Errorf("exported method %s has no route in methodRoutes", name)
 			continue
 		}
-		if _, invoked := routedInvocations[name]; r != routeNone && !invoked {
+		if r.kind == routeRead && len(r.perms) == 0 {
+			t.Errorf("routeRead method %s declares no required permissions", name)
+		}
+		for _, perm := range r.perms {
+			if perm == "" {
+				t.Errorf("method %s declares an empty permission name", name)
+			}
+		}
+		if r.kind != routeRead && len(r.perms) != 0 {
+			t.Errorf("non-routeRead method %s declares unused read permissions %v", name, r.perms)
+		}
+		if _, invoked := routedInvocations[name]; r.kind != routeNone && !invoked {
 			t.Errorf("routed method %s is missing from routedInvocations, so no test proves its identity", name)
 		}
 	}
@@ -202,10 +213,22 @@ func TestEveryProviderMethodHasARoute(t *testing.T) {
 	}
 }
 
+func allReadPermissions(statusAccess string) map[string]string {
+	return map[string]string{
+		"metadata":      "read",
+		"contents":      "read",
+		"pull_requests": "read",
+		"checks":        "read",
+		"statuses":      statusAccess,
+		"actions":       "read",
+		"issues":        "read",
+	}
+}
+
 // identityWant is the token each of a method's gh calls must carry.
-func identityWant(r route, statusWrite bool) string {
+func identityWant(r methodRoute, statusWrite bool) string {
 	switch {
-	case r == routeRead, r == routeStatusWrite && statusWrite:
+	case r.kind == routeRead, r.kind == routeStatusWrite && statusWrite:
 		return testInstallTok
 	}
 	return ""
@@ -220,10 +243,10 @@ func TestRoutedMethodsRunAsTheirIdentity(t *testing.T) {
 		noToken     bool
 	}{
 		{name: "token with statuses write", src: func() InstallationTokenSource {
-			return installationSource(map[string]string{"pull_requests": "read", "statuses": "write"})
+			return installationSource(allReadPermissions("write"))
 		}, statusWrite: true},
 		{name: "token without statuses write", src: func() InstallationTokenSource {
-			return installationSource(map[string]string{"pull_requests": "read", "statuses": "read"})
+			return installationSource(allReadPermissions("read"))
 		}},
 		{name: "no source attached", src: func() InstallationTokenSource { return nil }, noToken: true},
 		{name: "source answers user login", src: func() InstallationTokenSource { return &fakeTokenSource{} }, noToken: true},
@@ -252,10 +275,162 @@ func TestRoutedMethodsRunAsTheirIdentity(t *testing.T) {
 	}
 }
 
+func TestReadRoutesByPermission(t *testing.T) {
+	t.Parallel()
+	narrowedDaemonPerms := map[string]string{
+		"metadata":      "read",
+		"pull_requests": "read",
+		"checks":        "read",
+		"statuses":      "read",
+		"actions":       "read",
+	}
+
+	t.Run("narrowed daemon token routes contents and issues reads to user login up front", func(t *testing.T) {
+		t.Parallel()
+		userUpFront := []string{"GetBranchHeadSHA", "ListDispatchedChecks", "OpenIssueURL"}
+		for _, name := range userUpFront {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				var logs bytes.Buffer
+				gh := &tokenGH{reply: func(args []string, token string) (string, error) {
+					if token != "" {
+						return "", &ghError{args: args, stderr: refusalStderr["not accessible"], err: errors.New("exit status 1")}
+					}
+					return "{}", nil
+				}}
+				p := New(zerolog.New(&logs), WithRunGH(gh.run), WithSleepFunc(func(time.Duration) {}))
+				p.SetInstallationTokens(installationSource(narrowedDaemonPerms))
+
+				routedInvocations[name](context.Background(), p)
+
+				calls := gh.snapshot()
+				if len(calls) != 1 || calls[0].token != "" {
+					t.Fatalf("%s made calls %+v, want exactly 1 user-login call with no refused installation call", name, calls)
+				}
+				if strings.Contains(logs.String(), "retrying once on the user login") {
+					t.Fatalf("%s triggered a refusal retry log:\n%s", name, logs.String())
+				}
+			})
+		}
+
+		installReads := []string{
+			"GetRepositoryIdentity",
+			"GetPRStatus",
+			"GetCheckResults",
+			"GetCheckSet",
+			"VerifyPassedAtHead",
+			"GetReviewComments",
+			"GetReviewObservation",
+			"GetReviewInlineComments",
+			"BlockingThreadAuthors",
+			"ListOpenPRs",
+			"ListClosedPRs",
+			"SearchPRsByTitleTag",
+			"ListWorkflowRuns",
+			"GetFailedCheckLogs",
+			"GetPRMergeCommit",
+		}
+		for _, name := range installReads {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				gh := &tokenGH{}
+				p := newRoutedProvider(gh, installationSource(narrowedDaemonPerms))
+
+				routedInvocations[name](context.Background(), p)
+
+				calls := gh.snapshot()
+				if len(calls) == 0 {
+					t.Fatalf("%s made no gh call", name)
+				}
+				for _, c := range calls {
+					if c.token != testInstallTok {
+						t.Errorf("%s: gh %v ran with token %q, want installation token", name, c.args, c.token)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("missing or insufficient permissions fall back to user login; write and admin satisfy read", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name      string
+			method    string
+			perms     map[string]string
+			wantToken string
+		}{
+			{
+				name:      "empty permissions fall back to user login",
+				method:    "GetPRStatus",
+				perms:     nil,
+				wantToken: "",
+			},
+			{
+				name:      "missing checks falls back for GetCheckSet",
+				method:    "GetCheckSet",
+				perms:     map[string]string{"pull_requests": "read", "statuses": "read", "actions": "read"},
+				wantToken: "",
+			},
+			{
+				name:      "missing actions falls back for GetCheckSet",
+				method:    "GetCheckSet",
+				perms:     map[string]string{"pull_requests": "read", "checks": "read", "statuses": "read"},
+				wantToken: "",
+			},
+			{
+				name:      "missing actions falls back for ListWorkflowRuns",
+				method:    "ListWorkflowRuns",
+				perms:     map[string]string{"pull_requests": "read"},
+				wantToken: "",
+			},
+			{
+				name:      "unrecognized access level fails closed",
+				method:    "GetPRStatus",
+				perms:     map[string]string{"pull_requests": "none"},
+				wantToken: "",
+			},
+			{
+				name:      "write satisfies read for pull_requests",
+				method:    "GetPRStatus",
+				perms:     map[string]string{"pull_requests": "write"},
+				wantToken: testInstallTok,
+			},
+			{
+				name:      "admin satisfies read for contents",
+				method:    "GetBranchHeadSHA",
+				perms:     map[string]string{"contents": "admin"},
+				wantToken: testInstallTok,
+			},
+			{
+				name:      "write satisfies read for issues",
+				method:    "OpenIssueURL",
+				perms:     map[string]string{"issues": "write"},
+				wantToken: testInstallTok,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				gh := &tokenGH{}
+				p := newRoutedProvider(gh, installationSource(tc.perms))
+				routedInvocations[tc.method](context.Background(), p)
+				calls := gh.snapshot()
+				if len(calls) == 0 {
+					t.Fatalf("%s made no gh call", tc.method)
+				}
+				for _, c := range calls {
+					if c.token != tc.wantToken {
+						t.Errorf("%s: gh %v ran with token %q, want %q", tc.method, c.args, c.token, tc.wantToken)
+					}
+				}
+			})
+		}
+	})
+}
+
 func TestOperatorActionsKeepTheUserLoginForTheirReads(t *testing.T) {
 	t.Parallel()
 	gh := &tokenGH{}
-	p := newRoutedProvider(gh, installationSource(map[string]string{"statuses": "write"}))
+	p := newRoutedProvider(gh, installationSource(allReadPermissions("write")))
 	ctx := withRoute(context.Background(), "MergePR", testNWO)
 	_, _ = p.GetPRStatus(ctx, testOrigin, 7)
 	_, _ = p.GetAllowedMergeStrategies(ctx, testOrigin)
@@ -329,7 +504,7 @@ func TestFindPRCommentsWithMarkerReadsOnTheUserLogin(t *testing.T) {
 func TestNonGitHubReposUseTheUserLogin(t *testing.T) {
 	t.Parallel()
 	gh := &tokenGH{}
-	p := newRoutedProvider(gh, installationSource(nil))
+	p := newRoutedProvider(gh, installationSource(allReadPermissions("read")))
 	_, _ = p.GetPRStatus(context.Background(), "https://gitlab.com/o/r", 7)
 	_, _, _ = p.OpenIssueURL(context.Background(), "github.example.com", "o", "r", 3)
 	calls := gh.snapshot()
@@ -373,7 +548,7 @@ func TestInstallationRefusalFallsBackToTheUserOnce(t *testing.T) {
 				}
 				return "user logs", nil
 			}}
-			src := installationSource(nil)
+			src := installationSource(map[string]string{"actions": "read"})
 			p := New(zerolog.New(&logs), WithRunGH(gh.run))
 			p.SetInstallationTokens(src)
 
@@ -435,7 +610,7 @@ func TestInstallationAndUserPoolsPauseIndependently(t *testing.T) {
 				}
 				return "{}", nil
 			}}
-			p := newRoutedProvider(gh, installationSource(nil), WithNowFunc(clock.Now))
+			p := newRoutedProvider(gh, installationSource(map[string]string{"pull_requests": "read"}), WithNowFunc(clock.Now))
 			ctx := context.Background()
 			read := func() error { _, err := primaryPRRead(p, ctx, testOrigin, 7); return err }
 			userRead := func() error {
@@ -533,7 +708,7 @@ func TestFailedInstallationCallErrorOmitsTheToken(t *testing.T) {
 	})
 	var logs bytes.Buffer
 	p := New(zerolog.New(&logs), WithRunGH(e.run))
-	p.SetInstallationTokens(installationSource(nil))
+	p.SetInstallationTokens(installationSource(map[string]string{"actions": "read"}))
 	_, err := p.GetFailedCheckLogs(context.Background(), testOrigin, "1")
 	if err == nil || !strings.Contains(err.Error(), "server error") {
 		t.Fatalf("err = %v, want the stub's failure", err)
@@ -575,7 +750,7 @@ func TestLedgerRecordsTheCallIdentity_GitHubUsage_AC226501(t *testing.T) {
 		}
 		return "{}", nil
 	}}
-	p := newRoutedProvider(gh, installationSource(nil), WithUsageRecorder(usage))
+	p := newRoutedProvider(gh, installationSource(map[string]string{"actions": "read"}), WithUsageRecorder(usage))
 	ctx := context.Background()
 	_, _ = p.GetFailedCheckLogs(ctx, testOrigin, "1")
 	_ = p.MergePR(ctx, testOrigin, 7, vcs.MergePROpts{})
@@ -604,7 +779,7 @@ func TestBreakerSkipIsMeteredUnderTheRefusedIdentity_GitHubUsage_AC226501(t *tes
 	t.Parallel()
 	usage := &fakeUsageRecorder{}
 	gh := &tokenGH{}
-	p := newRoutedProvider(gh, installationSource(nil), WithUsageRecorder(usage))
+	p := newRoutedProvider(gh, installationSource(map[string]string{"actions": "read"}), WithUsageRecorder(usage))
 	p.limits.pause(quotaPool{identity: "installation:42", quota: quotaCore}, time.Now().Add(time.Hour))
 
 	if _, err := p.GetFailedCheckLogs(context.Background(), testOrigin, "1"); !errors.Is(err, vcs.ErrRateLimited) {

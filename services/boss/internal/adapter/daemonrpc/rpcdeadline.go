@@ -156,6 +156,7 @@ var slowProcedures = map[string]struct{}{
 	bossanovav1connect.DaemonServiceListAgentAccountsProcedure:         {},
 	bossanovav1connect.DaemonServiceRepairDoctorProcedure:              {},
 	bossanovav1connect.DaemonServiceListSetupChecksProcedure:           {},
+	bossanovav1connect.DaemonServiceGetRepoSetupProcedure:              {},
 	bossanovav1connect.DaemonServiceTestAgentAccountProcedure:          {},
 	bossanovav1connect.DaemonServiceAddAgentAccountProcedure:           {},
 	bossanovav1connect.DaemonServiceRefreshAgentAccountProcedure:       {},

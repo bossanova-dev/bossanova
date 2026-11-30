@@ -342,3 +342,10 @@ type ProofPageLinkBackend interface {
 type RepoFactoryBackend interface {
 	GetRepoFactory(ctx context.Context, repoID string) (*pb.GetRepoFactoryResponse, error)
 }
+
+// RepoSetupBackend is the optional backend interface for read-only
+// repository setup projection. Discovered via type assertion on Backend
+// so Backend stays within its method-width budget.
+type RepoSetupBackend interface {
+	GetRepoSetup(ctx context.Context, repoID string) (*pb.GetRepoSetupResponse, error)
+}

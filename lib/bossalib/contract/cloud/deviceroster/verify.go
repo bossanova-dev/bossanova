@@ -60,11 +60,23 @@ type Device struct {
 
 // Roster is the verified projection of a user's signed device roster chain.
 type Roster struct {
+	userScope     string
+	genesisHash   [32]byte
 	head          Head
 	order         []string
 	byID          map[string]*Device
 	activeCloudID map[string]string
 	recoveryKey   ed25519.PublicKey
+}
+
+// UserScope returns the user scope this roster was verified against.
+func (r *Roster) UserScope() string {
+	return r.userScope
+}
+
+// GenesisHash returns the SHA-256 hash of the genesis (seq 0) entry in the roster.
+func (r *Roster) GenesisHash() [32]byte {
+	return r.genesisHash
 }
 
 // Head returns the sequence number and hash of the final entry in the roster.
@@ -125,6 +137,7 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 		byID:          make(map[string]*Device, len(records)),
 		activeCloudID: make(map[string]string, len(records)),
 	}
+	var genesisHash [32]byte
 	var prevHash [32]byte
 	pinnedMatched := pinned == nil
 
@@ -138,6 +151,9 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 			return nil, err
 		}
 		entryHash := EntryHash(rec.Entry)
+		if seq == 0 {
+			genesisHash = entryHash
+		}
 		if pinned != nil && seq == pinned.Seq {
 			if entryHash != pinned.Hash {
 				return nil, fmt.Errorf("%w: hash mismatch at pinned seq %d", ErrRollback, pinned.Seq)
@@ -151,6 +167,8 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 	}
 
 	return &Roster{
+		userScope:     userScope,
+		genesisHash:   genesisHash,
 		head:          Head{Seq: uint64(len(records) - 1), Hash: prevHash},
 		order:         state.order,
 		byID:          state.byID,

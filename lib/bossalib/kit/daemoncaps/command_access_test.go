@@ -48,6 +48,8 @@ func TestOrchestratorCommandAccess(t *testing.T) {
 		{"transcript", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_GetChatTranscript{}}, AccessObserve, true},
 		{"repos", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_ListRepos{}}, AccessObserve, true},
 		{"credential", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_AgentCredentialAvailable{}}, AccessHousekeeping, true},
+		{"device_roster_changed", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_DeviceRosterChanged{}}, AccessHousekeeping, true},
+		{"device_join_requested", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_DeviceJoinRequested{}}, AccessHousekeeping, true},
 		{"unset", &pb.OrchestratorCommand{}, AccessControl, false},
 		{"nil", nil, AccessControl, false},
 	}
@@ -162,6 +164,16 @@ func TestCloudControlAllows(t *testing.T) {
 	}
 	if !OrchestratorCommandCarriesContent(nil) || !OrchestratorCommandCarriesContent(&pb.OrchestratorCommand{}) {
 		t.Fatal("unset commands must fail closed")
+	}
+	for _, cmd := range []*pb.OrchestratorCommand{
+		{Cmd: &pb.OrchestratorCommand_DeviceRosterChanged{}},
+		{Cmd: &pb.OrchestratorCommand_DeviceJoinRequested{}},
+	} {
+		for _, mode := range []pb.CloudControl{pb.CloudControl_CLOUD_CONTROL_READ_ONLY, pb.CloudControl_CLOUD_CONTROL_PRIVATE} {
+			if !CloudControlAllows(mode, cmd) {
+				t.Errorf("mode %s refused housekeeping command %T", mode, cmd.GetCmd())
+			}
+		}
 	}
 }
 

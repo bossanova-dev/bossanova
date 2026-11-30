@@ -27,6 +27,10 @@ func (c *RemoteClient) GetRepoFactory(context.Context, string) (*pb.GetRepoFacto
 	return nil, errLocalOnly("repository factory view")
 }
 
+func (c *RemoteClient) GetRepoSetup(context.Context, string) (*pb.GetRepoSetupResponse, error) {
+	return nil, errLocalOnly("repository setup")
+}
+
 // GetGitHubUsage reads one daemon's own usage ledger, so it has no remote form.
 func (c *RemoteClient) GetGitHubUsage(context.Context, *pb.GetGitHubUsageRequest) (*pb.GetGitHubUsageResponse, error) {
 	return nil, errLocalOnly("GitHub usage")

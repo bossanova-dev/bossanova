@@ -713,6 +713,7 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 	})
 
 	registerRepoFactoryTool(server, backend, opts)
+	registerRepoSetupTool(server, backend, opts)
 }
 
 // registerOrganizationNoteReadTools installs the three read-only

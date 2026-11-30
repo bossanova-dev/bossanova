@@ -31,6 +31,7 @@ go_library(
         "proxy_token.go",
         "repo.go",
         "repo_secrets.go",
+        "repo_setup.go",
         "resume_attempt.go",
         "rotation.go",
         "rotation_event.go",

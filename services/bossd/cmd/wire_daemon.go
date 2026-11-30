@@ -53,6 +53,7 @@ func (w *daemonWiring) wireDaemon() {
 	// started, and the second would leave bootstraps running past shutdown.
 	bootstrapRunner := session.NewBootstrapRunner(w.pollerCtx, w.lifecycle, log.Logger)
 	w.factorySkills = factoryskills.New(log.Logger)
+	skillConfigRunner := &skillconfig.Runner{}
 
 	daemonConfig := server.Config{
 		Callers:                       w.callerAuthority(),
@@ -93,7 +94,8 @@ func (w *daemonWiring) wireDaemon() {
 		FactorySkills:         w.factorySkills,
 		StageCronHost:         factoryhost.New(),
 		TrackerLabels:         trackerlabels.New(),
-		RepoTracker:           &skillconfig.Runner{},
+		RepoTracker:           skillConfigRunner,
+		RepoSetup:             skillConfigRunner,
 		GithubCallbacks:       w.githubCallbacks,
 		Telemetry:             w.telemetryClient,
 		Notes:                 w.notes,

@@ -788,6 +788,7 @@ type StreamClient struct {
 
 	targetObjects    CommandTargetObjects
 	cloudControl     CloudControlPolicy
+	viewerCommands   *ViewerCommandVerifier
 	resultRepos      sync.Map
 	sessionAttachMu  sync.Mutex
 	sessionAttaches  map[string]*sessionAttachState
@@ -1048,6 +1049,7 @@ type StreamClientConfig struct {
 	ChatAttachmentSupported bool
 	TargetObjects           CommandTargetObjects
 	CloudControl            CloudControlPolicy
+	ViewerCommands          *ViewerCommandVerifier
 	// Opener is the live ConnectRPC client. If nil, the client will be
 	// built from Client + AuthToken at construction time.
 	Opener    streamOpener
@@ -1172,6 +1174,7 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 	client := &StreamClient{
 		targetObjects:            cfg.TargetObjects,
 		cloudControl:             cfg.CloudControl,
+		viewerCommands:           cfg.ViewerCommands,
 		terminalSealingSupported: cfg.TerminalSealingSupported,
 		chatAttachmentSupported:  cfg.ChatAttachmentSupported,
 
@@ -1206,6 +1209,13 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 	client.sessionDeltaSeq.Store(uint64(clock.Now().UnixNano()))
 	client.repoCloudControlRevision.Store(uint64(clock.Now().UnixNano()))
 	return client
+}
+
+func (c *StreamClient) ViewerCommands() *ViewerCommandVerifier {
+	if c == nil {
+		return nil
+	}
+	return c.viewerCommands
 }
 
 // Run is the reconnect outer loop. It returns only when ctx is cancelled.

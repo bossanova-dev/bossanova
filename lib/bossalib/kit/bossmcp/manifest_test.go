@@ -354,9 +354,13 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// set_proof_hosting and open_proof_page as the agent surface for
 	// `boss proof hosting` and `boss proof open`; each carries one short
 	// sentence and the fewest arguments its RPC takes.
+	// RAISED 2026-11-30 (BOS-2679): 92 tools / 72,507 bytes (+1 tool, +402
+	// bytes), same method. Adds the read-only local-only get_repo_setup tool
+	// so agents inspect a repository's effective setup projection (matching
+	// `boss init --show --json`) without shelling out.
 	const (
-		maxToolCount   = 91
-		maxSchemaBytes = 72105
+		maxToolCount   = 92
+		maxSchemaBytes = 72507
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

@@ -127,8 +127,26 @@ func TestVerifyFullLifecycleAndDefensiveCopies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Verify failed: %v", err)
 	}
+	if roster.UserScope() != "user_alpha" {
+		t.Fatalf("UserScope = %q, want %q", roster.UserScope(), "user_alpha")
+	}
+	wantGenesisHash := EntryHash(cb.records[0].Entry)
+	if roster.GenesisHash() != wantGenesisHash {
+		t.Fatalf("GenesisHash = %x, want %x", roster.GenesisHash(), wantGenesisHash)
+	}
+	if roster.GenesisHash() == roster.Head().Hash {
+		t.Fatal("multi-entry GenesisHash unexpectedly equals tip Head.Hash")
+	}
 	if roster.Head() != *cb.head {
 		t.Fatalf("Head = %+v, want %+v", roster.Head(), *cb.head)
+	}
+
+	genesisOnly, err := Verify("user_alpha", cb.records[:1], nil)
+	if err != nil {
+		t.Fatalf("Verify genesis-only failed: %v", err)
+	}
+	if genesisOnly.UserScope() != "user_alpha" || genesisOnly.GenesisHash() != wantGenesisHash || genesisOnly.GenesisHash() != genesisOnly.Head().Hash {
+		t.Fatalf("genesis-only roster mismatch: scope=%q genesis=%x head=%+v", genesisOnly.UserScope(), genesisOnly.GenesisHash(), genesisOnly.Head())
 	}
 	if !bytes.Equal(roster.RecoveryKey(), rec2Pub) {
 		t.Fatalf("RecoveryKey mismatch")

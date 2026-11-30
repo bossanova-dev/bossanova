@@ -445,6 +445,13 @@ type TriggerLaunch struct {
 	AcceptedSessionID *string
 }
 
+type ViewerCommandNonce struct {
+	ViewerDeviceID string
+	Nonce          []byte
+	ExpiresAt      string
+	CreatedAt      string
+}
+
 type ViewerDeviceApproval struct {
 	ViewerDeviceID   string
 	PublicKey        []byte

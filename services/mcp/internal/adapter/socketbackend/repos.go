@@ -8,7 +8,10 @@ import (
 	"github.com/recurser/bossalib/kit/bossmcp"
 )
 
-var _ bossmcp.RepoFactoryBackend = (*Backend)(nil)
+var (
+	_ bossmcp.RepoFactoryBackend = (*Backend)(nil)
+	_ bossmcp.RepoSetupBackend   = (*Backend)(nil)
+)
 
 func (b *Backend) ResolveContext(ctx context.Context, workingDir string) (*pb.ResolveContextResponse, error) {
 	resp, err := b.rpc.ResolveContext(ctx, connect.NewRequest(&pb.ResolveContextRequest{WorkingDirectory: workingDir}))
@@ -75,6 +78,14 @@ func (b *Backend) ListRepoPRs(ctx context.Context, req *pb.ListRepoPRsRequest) (
 
 func (b *Backend) GetRepoFactory(ctx context.Context, repoID string) (*pb.GetRepoFactoryResponse, error) {
 	resp, err := b.rpc.GetRepoFactory(ctx, connect.NewRequest(&pb.GetRepoFactoryRequest{RepoId: repoID}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+func (b *Backend) GetRepoSetup(ctx context.Context, repoID string) (*pb.GetRepoSetupResponse, error) {
+	resp, err := b.rpc.GetRepoSetup(ctx, connect.NewRequest(&pb.GetRepoSetupRequest{RepoId: repoID}))
 	if err != nil {
 		return nil, err
 	}

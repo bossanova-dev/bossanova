@@ -696,6 +696,80 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }
+  // Device roster and join-request relay RPCs (user-level and daemon-level).
+  // bosso stores signed entries and relays join-request commit/reveal steps
+  // without holding device keys or authoring entries. Additive RPCs; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  rpc ListDeviceRoster(ListDeviceRosterRequest) returns (ListDeviceRosterResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
+  }
+  rpc AppendDeviceRosterEntry(AppendDeviceRosterEntryRequest) returns (AppendDeviceRosterEntryResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  rpc CreateDeviceJoinRequest(CreateDeviceJoinRequestRequest) returns (CreateDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  rpc ListDeviceJoinRequests(ListDeviceJoinRequestsRequest) returns (ListDeviceJoinRequestsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
+  }
+  rpc GetDeviceJoinRequest(GetDeviceJoinRequestRequest) returns (GetDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
+  }
+  rpc RespondDeviceJoinRequest(RespondDeviceJoinRequestRequest) returns (RespondDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  rpc CompleteDeviceJoinRequest(CompleteDeviceJoinRequestRequest) returns (CompleteDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  rpc ListDaemonDeviceRoster(ListDaemonDeviceRosterRequest) returns (ListDaemonDeviceRosterResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  rpc AppendDaemonDeviceRosterEntry(AppendDaemonDeviceRosterEntryRequest) returns (AppendDaemonDeviceRosterEntryResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  rpc CreateDaemonDeviceJoinRequest(CreateDaemonDeviceJoinRequestRequest) returns (CreateDaemonDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  rpc ListDaemonDeviceJoinRequests(ListDaemonDeviceJoinRequestsRequest) returns (ListDaemonDeviceJoinRequestsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  rpc GetDaemonDeviceJoinRequest(GetDaemonDeviceJoinRequestRequest) returns (GetDaemonDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  rpc RespondDaemonDeviceJoinRequest(RespondDaemonDeviceJoinRequestRequest) returns (RespondDaemonDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
+  rpc CompleteDaemonDeviceJoinRequest(CompleteDaemonDeviceJoinRequestRequest) returns (CompleteDaemonDeviceJoinRequestResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "none";
+  }
   // RequestAgentCredentialDeviceEnrollment manages daemon credential encryption enrollment.
   rpc RequestAgentCredentialDeviceEnrollment(RequestAgentCredentialDeviceEnrollmentRequest) returns (RequestAgentCredentialDeviceEnrollmentResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
@@ -1521,6 +1595,37 @@ service OrchestratorService {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
+  }
+
+  // Content-key wrap store (BOS-2870). Stores opaque per-device HPKE wraps of
+  // user and organization content keys and reports organization key rotation
+  // state from the shared membership-revocation sequence. All three RPCs are
+  // additive, so no dated API version bump is needed; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  //
+  // PublishContentKeyWraps stores one or more opaque content-key wraps.
+  // Idempotent on (scope_kind, scope_id, key_version, recipient_device_id):
+  // re-publishing identical wrap bytes succeeds, while different bytes for an
+  // existing wrap are refused with ALREADY_EXISTS.
+  rpc PublishContentKeyWraps(PublishContentKeyWrapsRequest) returns (PublishContentKeyWrapsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER_OR_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  // ListContentKeyWraps pages content-key wraps visible to the caller for a
+  // recipient device, optionally narrowed to one scope.
+  rpc ListContentKeyWraps(ListContentKeyWrapsRequest) returns (ListContentKeyWrapsResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER_OR_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
+  }
+  // GetContentKeyRotationState reports an organization's newest published
+  // content-key version, whether a member removal occurred after that version
+  // was published, and the organization's latest revocation sequence.
+  rpc GetContentKeyRotationState(GetContentKeyRotationStateRequest) returns (GetContentKeyRotationStateResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER_OR_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
   }
 }
 
@@ -4920,4 +5025,220 @@ message ProxySetSessionLabelsRequest {
 }
 message ProxySetSessionLabelsResponse {
   Session session = 1;
+}
+
+message DeviceRosterEntry {
+  uint64 seq = 1;
+  bytes entry = 2;
+  bytes signature = 3;
+  bytes entry_hash = 4;
+  google.protobuf.Timestamp created_at = 5;
+}
+
+message DeviceRosterHead {
+  uint64 seq = 1;
+  bytes entry_hash = 2;
+}
+
+// DeviceRosterHeadConflict is attached as a Connect error detail when a
+// compare-and-append fails with FailedPrecondition. Unset current_head means
+// the roster is currently empty.
+message DeviceRosterHeadConflict {
+  DeviceRosterHead current_head = 1;
+}
+
+enum DeviceJoinRequestState {
+  DEVICE_JOIN_REQUEST_STATE_UNSPECIFIED = 0;
+  DEVICE_JOIN_REQUEST_STATE_PENDING = 1;
+  DEVICE_JOIN_REQUEST_STATE_COMMITTED = 2;
+  DEVICE_JOIN_REQUEST_STATE_REVEALED = 3;
+  DEVICE_JOIN_REQUEST_STATE_COMPLETED = 4;
+  DEVICE_JOIN_REQUEST_STATE_EXPIRED = 5;
+  DEVICE_JOIN_REQUEST_STATE_CANCELED = 6;
+}
+
+message DeviceJoinRequest {
+  string id = 1;
+  bytes requester_payload = 2;
+  string requester_daemon_id = 3;
+  bytes approver_commit = 4;
+  bytes approver_signing_public_key = 5;
+  bytes requester_nonce = 6;
+  bytes approver_nonce = 7;
+  DeviceJoinRequestState state = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp expires_at = 10;
+  google.protobuf.Timestamp completed_at = 11;
+}
+
+message DeviceJoinApproverCommit {
+  bytes approver_commit = 1;
+  bytes approver_signing_public_key = 2;
+}
+
+message DeviceJoinRequesterNonce {
+  bytes requester_nonce = 1;
+}
+
+message DeviceJoinApproverNonce {
+  bytes approver_nonce = 1;
+}
+
+message ListDeviceRosterRequest {
+  uint64 since_seq = 1;
+}
+message ListDeviceRosterResponse {
+  repeated DeviceRosterEntry entries = 1;
+  DeviceRosterHead head = 2;
+}
+
+message ListDaemonDeviceRosterRequest {
+  uint64 since_seq = 1;
+}
+message ListDaemonDeviceRosterResponse {
+  repeated DeviceRosterEntry entries = 1;
+  DeviceRosterHead head = 2;
+}
+
+message AppendDeviceRosterEntryRequest {
+  bytes expected_prev_hash = 1;
+  bytes entry = 2;
+  bytes signature = 3;
+}
+message AppendDeviceRosterEntryResponse {
+  DeviceRosterEntry entry = 1;
+  DeviceRosterHead head = 2;
+}
+
+message AppendDaemonDeviceRosterEntryRequest {
+  bytes expected_prev_hash = 1;
+  bytes entry = 2;
+  bytes signature = 3;
+}
+message AppendDaemonDeviceRosterEntryResponse {
+  DeviceRosterEntry entry = 1;
+  DeviceRosterHead head = 2;
+}
+
+message CreateDeviceJoinRequestRequest {
+  bytes requester_payload = 1;
+}
+message CreateDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message CreateDaemonDeviceJoinRequestRequest {
+  bytes requester_payload = 1;
+}
+message CreateDaemonDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message ListDeviceJoinRequestsRequest {}
+message ListDeviceJoinRequestsResponse {
+  repeated DeviceJoinRequest join_requests = 1;
+}
+
+message ListDaemonDeviceJoinRequestsRequest {}
+message ListDaemonDeviceJoinRequestsResponse {
+  repeated DeviceJoinRequest join_requests = 1;
+}
+
+message GetDeviceJoinRequestRequest {
+  string id = 1;
+}
+message GetDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message GetDaemonDeviceJoinRequestRequest {
+  string id = 1;
+}
+message GetDaemonDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message RespondDeviceJoinRequestRequest {
+  string id = 1;
+  oneof step {
+    DeviceJoinApproverCommit approver_commit = 2;
+    DeviceJoinRequesterNonce requester_nonce = 3;
+    DeviceJoinApproverNonce approver_nonce = 4;
+  }
+}
+message RespondDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message RespondDaemonDeviceJoinRequestRequest {
+  string id = 1;
+  oneof step {
+    DeviceJoinApproverCommit approver_commit = 2;
+    DeviceJoinRequesterNonce requester_nonce = 3;
+    DeviceJoinApproverNonce approver_nonce = 4;
+  }
+}
+message RespondDaemonDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message CompleteDeviceJoinRequestRequest {
+  string id = 1;
+}
+message CompleteDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+message CompleteDaemonDeviceJoinRequestRequest {
+  string id = 1;
+}
+message CompleteDaemonDeviceJoinRequestResponse {
+  DeviceJoinRequest join_request = 1;
+}
+
+// ContentKeyWrap is one opaque HPKE-wrapped content key addressed to a single
+// recipient device, signed by the wrapping device's roster key.
+message ContentKeyWrap {
+  ContentKeyRef key_ref = 1;
+  string recipient_device_id = 2;
+  string signer_device_id = 3;
+  bytes wrap_box = 4;
+  bytes signature = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message PublishContentKeyWrapsRequest {
+  repeated ContentKeyWrap wraps = 1;
+}
+
+message PublishContentKeyWrapsResponse {
+  // Stored wraps in request order with server-stamped created_at.
+  repeated ContentKeyWrap wraps = 1;
+}
+
+message ListContentKeyWrapsRequest {
+  string recipient_device_id = 1;
+  // Optional scope filter. When scope_kind is set, scope_id must also be set.
+  ContentKeyScope scope_kind = 2;
+  string scope_id = 3;
+  // Maximum wraps per page. Zero means the server default; negative is InvalidArgument.
+  int32 page_size = 4;
+  // Opaque next_page_token from a previous response with the same filters.
+  string page_token = 5;
+}
+
+message ListContentKeyWrapsResponse {
+  repeated ContentKeyWrap wraps = 1;
+  // Pass as page_token to fetch the next page. Empty on the last page.
+  string next_page_token = 2;
+}
+
+message GetContentKeyRotationStateRequest {
+  string organization_id = 1;
+}
+
+message GetContentKeyRotationStateResponse {
+  uint32 latest_key_version = 1;
+  bool is_rotation_due = 2;
+  int64 latest_revocation_sequence = 3;
 }

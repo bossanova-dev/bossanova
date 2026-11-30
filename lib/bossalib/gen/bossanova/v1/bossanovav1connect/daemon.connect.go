@@ -96,6 +96,9 @@ const (
 	// DaemonServiceGetRepoSettingsProcedure is the fully-qualified name of the DaemonService's
 	// GetRepoSettings RPC.
 	DaemonServiceGetRepoSettingsProcedure = "/bossanova.v1.DaemonService/GetRepoSettings"
+	// DaemonServiceGetRepoSetupProcedure is the fully-qualified name of the DaemonService's
+	// GetRepoSetup RPC.
+	DaemonServiceGetRepoSetupProcedure = "/bossanova.v1.DaemonService/GetRepoSetup"
 	// DaemonServiceListRepoPRsProcedure is the fully-qualified name of the DaemonService's ListRepoPRs
 	// RPC.
 	DaemonServiceListRepoPRsProcedure = "/bossanova.v1.DaemonService/ListRepoPRs"
@@ -498,6 +501,11 @@ type DaemonServiceClient interface {
 	RefreshRepoOrigin(context.Context, *connect.Request[v1.RefreshRepoOriginRequest]) (*connect.Response[v1.RefreshRepoOriginResponse], error)
 	// GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
 	GetRepoSettings(context.Context, *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error)
+	// GetRepoSetup returns the effective setup projection for a repo (skill config,
+	// repo settings and enabled pipeline stages) with each field's source. Local only;
+	// additive daemon RPC so no dated API bump
+	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	GetRepoSetup(context.Context, *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error)
 	ListRepoPRs(context.Context, *connect.Request[v1.ListRepoPRsRequest]) (*connect.Response[v1.ListRepoPRsResponse], error)
 	ListTrackerIssues(context.Context, *connect.Request[v1.ListTrackerIssuesRequest]) (*connect.Response[v1.ListTrackerIssuesResponse], error)
 	// Session lifecycle
@@ -1039,6 +1047,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceGetRepoSettingsProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("GetRepoSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		getRepoSetup: connect.NewClient[v1.GetRepoSetupRequest, v1.GetRepoSetupResponse](
+			httpClient,
+			baseURL+DaemonServiceGetRepoSetupProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetRepoSetup")),
 			connect.WithClientOptions(opts...),
 		),
 		listRepoPRs: connect.NewClient[v1.ListRepoPRsRequest, v1.ListRepoPRsResponse](
@@ -1751,6 +1765,7 @@ type daemonServiceClient struct {
 	updateRepo                           *connect.Client[v1.UpdateRepoRequest, v1.UpdateRepoResponse]
 	refreshRepoOrigin                    *connect.Client[v1.RefreshRepoOriginRequest, v1.RefreshRepoOriginResponse]
 	getRepoSettings                      *connect.Client[v1.GetRepoSettingsRequest, v1.GetRepoSettingsResponse]
+	getRepoSetup                         *connect.Client[v1.GetRepoSetupRequest, v1.GetRepoSetupResponse]
 	listRepoPRs                          *connect.Client[v1.ListRepoPRsRequest, v1.ListRepoPRsResponse]
 	listTrackerIssues                    *connect.Client[v1.ListTrackerIssuesRequest, v1.ListTrackerIssuesResponse]
 	createSession                        *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
@@ -1970,6 +1985,11 @@ func (c *daemonServiceClient) RefreshRepoOrigin(ctx context.Context, req *connec
 // GetRepoSettings calls bossanova.v1.DaemonService.GetRepoSettings.
 func (c *daemonServiceClient) GetRepoSettings(ctx context.Context, req *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error) {
 	return c.getRepoSettings.CallUnary(ctx, req)
+}
+
+// GetRepoSetup calls bossanova.v1.DaemonService.GetRepoSetup.
+func (c *daemonServiceClient) GetRepoSetup(ctx context.Context, req *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error) {
+	return c.getRepoSetup.CallUnary(ctx, req)
 }
 
 // ListRepoPRs calls bossanova.v1.DaemonService.ListRepoPRs.
@@ -2605,6 +2625,11 @@ type DaemonServiceHandler interface {
 	RefreshRepoOrigin(context.Context, *connect.Request[v1.RefreshRepoOriginRequest]) (*connect.Response[v1.RefreshRepoOriginResponse], error)
 	// GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
 	GetRepoSettings(context.Context, *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error)
+	// GetRepoSetup returns the effective setup projection for a repo (skill config,
+	// repo settings and enabled pipeline stages) with each field's source. Local only;
+	// additive daemon RPC so no dated API bump
+	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	GetRepoSetup(context.Context, *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error)
 	ListRepoPRs(context.Context, *connect.Request[v1.ListRepoPRsRequest]) (*connect.Response[v1.ListRepoPRsResponse], error)
 	ListTrackerIssues(context.Context, *connect.Request[v1.ListTrackerIssuesRequest]) (*connect.Response[v1.ListTrackerIssuesResponse], error)
 	// Session lifecycle
@@ -3142,6 +3167,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceGetRepoSettingsProcedure,
 		svc.GetRepoSettings,
 		connect.WithSchema(daemonServiceMethods.ByName("GetRepoSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceGetRepoSetupHandler := connect.NewUnaryHandler(
+		DaemonServiceGetRepoSetupProcedure,
+		svc.GetRepoSetup,
+		connect.WithSchema(daemonServiceMethods.ByName("GetRepoSetup")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceListRepoPRsHandler := connect.NewUnaryHandler(
@@ -3872,6 +3903,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceRefreshRepoOriginHandler.ServeHTTP(w, r)
 		case DaemonServiceGetRepoSettingsProcedure:
 			daemonServiceGetRepoSettingsHandler.ServeHTTP(w, r)
+		case DaemonServiceGetRepoSetupProcedure:
+			daemonServiceGetRepoSetupHandler.ServeHTTP(w, r)
 		case DaemonServiceListRepoPRsProcedure:
 			daemonServiceListRepoPRsHandler.ServeHTTP(w, r)
 		case DaemonServiceListTrackerIssuesProcedure:
@@ -4191,6 +4224,10 @@ func (UnimplementedDaemonServiceHandler) RefreshRepoOrigin(context.Context, *con
 
 func (UnimplementedDaemonServiceHandler) GetRepoSettings(context.Context, *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetRepoSettings is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetRepoSetup(context.Context, *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetRepoSetup is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ListRepoPRs(context.Context, *connect.Request[v1.ListRepoPRsRequest]) (*connect.Response[v1.ListRepoPRsResponse], error) {

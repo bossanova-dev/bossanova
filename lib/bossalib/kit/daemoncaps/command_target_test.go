@@ -17,3 +17,15 @@ func TestCommandTargetsComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceRosterCommandTargetsEmpty(t *testing.T) {
+	for _, cmd := range []*pb.OrchestratorCommand{
+		{Cmd: &pb.OrchestratorCommand_DeviceRosterChanged{}},
+		{Cmd: &pb.OrchestratorCommand_DeviceJoinRequested{}},
+	} {
+		target, ok := OrchestratorCommandTargets(cmd)
+		if !ok || len(target.Fields) != 0 || target.Machine || target.Fanout {
+			t.Errorf("%T targets = (%+v, %v), want empty declaration", cmd.GetCmd(), target, ok)
+		}
+	}
+}

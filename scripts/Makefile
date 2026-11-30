@@ -188,6 +188,7 @@ lint:
 	@node guards/boss-tui-screens-no-adapters.mjs --check
 	@node guards/domain-imports.mjs
 	@node guards/bossalib-consumers.mjs
+	@node guards/bossalib-contract-subgroups.mjs
 	@node guards/entity-names.mjs
 	@cd .. && node scripts/guards/script-layout.mjs
 	@cd .. && node scripts/guards/file-size.mjs

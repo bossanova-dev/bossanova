@@ -275,6 +275,25 @@ message RepoSettings {
   bool is_trusted = 17;
 }
 
+// RepoSetupSource identifies where a RepoSetupField's effective value came from.
+enum RepoSetupSource {
+  REPO_SETUP_SOURCE_UNSPECIFIED = 0;
+  REPO_SETUP_SOURCE_DEFAULT = 1;
+  REPO_SETUP_SOURCE_DETECTED = 2;
+  REPO_SETUP_SOURCE_SKILLS_CONFIG = 3;
+  REPO_SETUP_SOURCE_REPO_SETTINGS = 4;
+  REPO_SETUP_SOURCE_CRON_JOBS = 5;
+}
+
+// RepoSetupField is one entry in the daemon's read-only projection of a
+// repository's effective setup. It never carries secret material.
+message RepoSetupField {
+  string key = 1;
+  string value = 2;
+  RepoSetupSource source = 3;
+  string error_message = 4;
+}
+
 // HTTPEndpoint is a single verified, machine-local web endpoint for a session:
 // the listening TCP port and the reachable loopback URL (scheme + loopback host
 // + port), e.g. "http://127.0.0.1:8080" or "https://[::1]:8443".

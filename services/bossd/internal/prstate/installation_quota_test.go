@@ -93,7 +93,7 @@ func (installationTokens) Token(context.Context, string) (github.InstallationTok
 	return github.InstallationToken{
 		Value:          quotaToken,
 		InstallationID: quotaInstID,
-		Permissions:    map[string]string{"pull_requests": "read", "checks": "read", "actions": "read"},
+		Permissions:    map[string]string{"pull_requests": "read", "checks": "read", "statuses": "read", "actions": "read"},
 	}, true
 }
 

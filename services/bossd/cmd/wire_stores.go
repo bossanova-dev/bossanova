@@ -198,6 +198,7 @@ func (w *daemonWiring) wireStores() error {
 	// so later wiring stages consume stores without carrying a SQL handle.
 	w.viewerApprovalStore = db.NewViewerDeviceApprovalStore(database)
 	w.viewerApprovals = server.NewViewerApprovals(w.viewerApprovalStore, nil, nil, nil)
+	w.viewerCommandNonces = db.NewViewerCommandNonceStore(database)
 	w.checkSnapshots = db.NewCheckSnapshotStore(database)
 	w.proofPageLinks = db.NewProofPageLinkStore(database)
 	w.pendingTrackerMerges = db.NewPendingTrackerMergeStore(database)

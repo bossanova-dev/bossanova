@@ -129,6 +129,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.AcquireTrackerIssueLeaseResponse'
+  /bossanova.v1.OrchestratorService/AppendDaemonDeviceRosterEntry:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: AppendDaemonDeviceRosterEntry
+      operationId: bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.AppendDaemonDeviceRosterEntryRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.AppendDaemonDeviceRosterEntryResponse'
+  /bossanova.v1.OrchestratorService/AppendDeviceRosterEntry:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: AppendDeviceRosterEntry
+      operationId: bossanova.v1.OrchestratorService.AppendDeviceRosterEntry
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.AppendDeviceRosterEntryRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.AppendDeviceRosterEntryResponse'
   /bossanova.v1.OrchestratorService/ApproveAgentCredentialDevice:
     post:
       tags:
@@ -203,6 +273,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ClearRepoOrganizationResponse'
+  /bossanova.v1.OrchestratorService/CompleteDaemonDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: CompleteDaemonDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.CompleteDaemonDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.CompleteDaemonDeviceJoinRequestResponse'
+  /bossanova.v1.OrchestratorService/CompleteDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: CompleteDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.CompleteDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.CompleteDeviceJoinRequestResponse'
   /bossanova.v1.OrchestratorService/CompleteGitHubAppSetup:
     post:
       tags:
@@ -345,6 +485,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.CreateCheckoutSessionResponse'
+  /bossanova.v1.OrchestratorService/CreateDaemonDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: CreateDaemonDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.CreateDaemonDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.CreateDaemonDeviceJoinRequestResponse'
+  /bossanova.v1.OrchestratorService/CreateDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: CreateDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.CreateDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.CreateDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.CreateDeviceJoinRequestResponse'
   /bossanova.v1.OrchestratorService/CreateOrganization:
     post:
       tags:
@@ -990,6 +1200,115 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.GetCloudAccessStatusResponse'
+  /bossanova.v1.OrchestratorService/GetContentKeyRotationState:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: GetContentKeyRotationState
+      description: |-
+        GetContentKeyRotationState reports an organization's newest published
+         content-key version, whether a member removal occurred after that version
+         was published, and the organization's latest revocation sequence.
+      operationId: bossanova.v1.OrchestratorService.GetContentKeyRotationState
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.GetContentKeyRotationStateRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.GetContentKeyRotationStateResponse'
+  /bossanova.v1.OrchestratorService/GetDaemonDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: GetDaemonDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.GetDaemonDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.GetDaemonDeviceJoinRequestResponse'
+  /bossanova.v1.OrchestratorService/GetDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: GetDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.GetDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.GetDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.GetDeviceJoinRequestResponse'
   /bossanova.v1.OrchestratorService/GetGitHubAppInstallURL:
     post:
       tags:
@@ -1764,6 +2083,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ListAgentCredentialDevicesResponse'
+  /bossanova.v1.OrchestratorService/ListContentKeyWraps:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListContentKeyWraps
+      description: |-
+        ListContentKeyWraps pages content-key wraps visible to the caller for a
+         recipient device, optionally narrowed to one scope.
+      operationId: bossanova.v1.OrchestratorService.ListContentKeyWraps
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListContentKeyWrapsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListContentKeyWrapsResponse'
   /bossanova.v1.OrchestratorService/ListCredentialAgentAccounts:
     post:
       tags:
@@ -1805,6 +2162,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ListCredentialAgentAccountsResponse'
+  /bossanova.v1.OrchestratorService/ListDaemonDeviceJoinRequests:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListDaemonDeviceJoinRequests
+      operationId: bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListDaemonDeviceJoinRequestsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListDaemonDeviceJoinRequestsResponse'
+  /bossanova.v1.OrchestratorService/ListDaemonDeviceRoster:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListDaemonDeviceRoster
+      operationId: bossanova.v1.OrchestratorService.ListDaemonDeviceRoster
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListDaemonDeviceRosterRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListDaemonDeviceRosterResponse'
   /bossanova.v1.OrchestratorService/ListDaemons:
     post:
       tags:
@@ -1840,6 +2267,81 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ListDaemonsResponse'
+  /bossanova.v1.OrchestratorService/ListDeviceJoinRequests:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListDeviceJoinRequests
+      operationId: bossanova.v1.OrchestratorService.ListDeviceJoinRequests
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListDeviceJoinRequestsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListDeviceJoinRequestsResponse'
+  /bossanova.v1.OrchestratorService/ListDeviceRoster:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListDeviceRoster
+      description: |-
+        Device roster and join-request relay RPCs (user-level and daemon-level).
+         bosso stores signed entries and relays join-request commit/reveal steps
+         without holding device keys or authoring entries. Additive RPCs; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.ListDeviceRoster
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListDeviceRosterRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListDeviceRosterResponse'
   /bossanova.v1.OrchestratorService/ListFavorites:
     post:
       tags:
@@ -5592,6 +6094,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyWakeChatResponse'
+  /bossanova.v1.OrchestratorService/PublishContentKeyWraps:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: |-
+        Content-key wrap store (BOS-2870). Stores opaque per-device HPKE wraps of
+         user and organization content keys and reports organization key rotation
+         state from the shared membership-revocation sequence. All three RPCs are
+         additive, so no dated API version bump is needed; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      description: |-
+        PublishContentKeyWraps stores one or more opaque content-key wraps.
+         Idempotent on (scope_kind, scope_id, key_version, recipient_device_id):
+         re-publishing identical wrap bytes succeeds, while different bytes for an
+         existing wrap are refused with ALREADY_EXISTS.
+      operationId: bossanova.v1.OrchestratorService.PublishContentKeyWraps
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.PublishContentKeyWrapsRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.PublishContentKeyWrapsResponse'
   /bossanova.v1.OrchestratorService/PublishDaemonSnapshot:
     post:
       tags:
@@ -6188,6 +6735,76 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse'
+  /bossanova.v1.OrchestratorService/RespondDaemonDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: RespondDaemonDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.RespondDaemonDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.RespondDaemonDeviceJoinRequestResponse'
+  /bossanova.v1.OrchestratorService/RespondDeviceJoinRequest:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: RespondDeviceJoinRequest
+      operationId: bossanova.v1.OrchestratorService.RespondDeviceJoinRequest
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.RespondDeviceJoinRequestRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.RespondDeviceJoinRequestResponse'
   /bossanova.v1.OrchestratorService/RevokeAPIToken:
     post:
       tags:
@@ -8462,6 +9079,62 @@ components:
          keys were sent either way; is_answered is false when the menu was still
          showing at the end of the daemon's wait, so the answer is unconfirmed and
          sending it again could answer the next question.
+    bossanova.v1.AppendDaemonDeviceRosterEntryRequest:
+      type: object
+      properties:
+        expectedPrevHash:
+          type: string
+          title: expected_prev_hash
+          format: byte
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: AppendDaemonDeviceRosterEntryRequest
+      additionalProperties: false
+    bossanova.v1.AppendDaemonDeviceRosterEntryResponse:
+      type: object
+      properties:
+        entry:
+          title: entry
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterEntry'
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: AppendDaemonDeviceRosterEntryResponse
+      additionalProperties: false
+    bossanova.v1.AppendDeviceRosterEntryRequest:
+      type: object
+      properties:
+        expectedPrevHash:
+          type: string
+          title: expected_prev_hash
+          format: byte
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: AppendDeviceRosterEntryRequest
+      additionalProperties: false
+    bossanova.v1.AppendDeviceRosterEntryResponse:
+      type: object
+      properties:
+        entry:
+          title: entry
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterEntry'
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: AppendDeviceRosterEntryResponse
+      additionalProperties: false
     bossanova.v1.AppendSystemPromptSupport:
       type: string
       title: AppendSystemPromptSupport
@@ -10702,6 +11375,38 @@ components:
          readable `error` string. Append-only — old daemons emit
          ERROR_CODE_UNSPECIFIED, which bosso treats as CodeAborted (the
          historical default before this field existed).
+    bossanova.v1.CompleteDaemonDeviceJoinRequestRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: CompleteDaemonDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.CompleteDaemonDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: CompleteDaemonDeviceJoinRequestResponse
+      additionalProperties: false
+    bossanova.v1.CompleteDeviceJoinRequestRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: CompleteDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.CompleteDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: CompleteDeviceJoinRequestResponse
+      additionalProperties: false
     bossanova.v1.CompleteGitHubAppSetupRequest:
       type: object
       properties:
@@ -10812,6 +11517,34 @@ components:
       description: |-
         ContentKeyScope identifies whether a content key belongs to one user or one
          organization. A personal organization uses its owner's user key.
+    bossanova.v1.ContentKeyWrap:
+      type: object
+      properties:
+        keyRef:
+          title: key_ref
+          $ref: '#/components/schemas/bossanova.v1.ContentKeyRef'
+        recipientDeviceId:
+          type: string
+          title: recipient_device_id
+        signerDeviceId:
+          type: string
+          title: signer_device_id
+        wrapBox:
+          type: string
+          title: wrap_box
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: ContentKeyWrap
+      additionalProperties: false
+      description: |-
+        ContentKeyWrap is one opaque HPKE-wrapped content key addressed to a single
+         recipient device, signed by the wrapping device's roster key.
     bossanova.v1.CreateAPITokenRequest:
       type: object
       properties:
@@ -11096,6 +11829,40 @@ components:
           title: cron_job
           $ref: '#/components/schemas/bossanova.v1.CronJob'
       title: CreateCronJobResponse
+      additionalProperties: false
+    bossanova.v1.CreateDaemonDeviceJoinRequestRequest:
+      type: object
+      properties:
+        requesterPayload:
+          type: string
+          title: requester_payload
+          format: byte
+      title: CreateDaemonDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.CreateDaemonDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: CreateDaemonDeviceJoinRequestResponse
+      additionalProperties: false
+    bossanova.v1.CreateDeviceJoinRequestRequest:
+      type: object
+      properties:
+        requesterPayload:
+          type: string
+          title: requester_payload
+          format: byte
+      title: CreateDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.CreateDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: CreateDeviceJoinRequestResponse
       additionalProperties: false
     bossanova.v1.CreateError:
       type: object
@@ -13431,6 +14198,175 @@ components:
           title: reset_at
       title: DetectUsageLimitResponse
       additionalProperties: false
+    bossanova.v1.DeviceJoinApproverCommit:
+      type: object
+      properties:
+        approverCommit:
+          type: string
+          title: approver_commit
+          format: byte
+        approverSigningPublicKey:
+          type: string
+          title: approver_signing_public_key
+          format: byte
+      title: DeviceJoinApproverCommit
+      additionalProperties: false
+    bossanova.v1.DeviceJoinApproverNonce:
+      type: object
+      properties:
+        approverNonce:
+          type: string
+          title: approver_nonce
+          format: byte
+      title: DeviceJoinApproverNonce
+      additionalProperties: false
+    bossanova.v1.DeviceJoinRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        requesterPayload:
+          type: string
+          title: requester_payload
+          format: byte
+        requesterDaemonId:
+          type: string
+          title: requester_daemon_id
+        approverCommit:
+          type: string
+          title: approver_commit
+          format: byte
+        approverSigningPublicKey:
+          type: string
+          title: approver_signing_public_key
+          format: byte
+        requesterNonce:
+          type: string
+          title: requester_nonce
+          format: byte
+        approverNonce:
+          type: string
+          title: approver_nonce
+          format: byte
+        state:
+          title: state
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequestState'
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        expiresAt:
+          title: expires_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        completedAt:
+          title: completed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: DeviceJoinRequest
+      additionalProperties: false
+    bossanova.v1.DeviceJoinRequestState:
+      type: string
+      title: DeviceJoinRequestState
+      enum:
+        - DEVICE_JOIN_REQUEST_STATE_UNSPECIFIED
+        - DEVICE_JOIN_REQUEST_STATE_PENDING
+        - DEVICE_JOIN_REQUEST_STATE_COMMITTED
+        - DEVICE_JOIN_REQUEST_STATE_REVEALED
+        - DEVICE_JOIN_REQUEST_STATE_COMPLETED
+        - DEVICE_JOIN_REQUEST_STATE_EXPIRED
+        - DEVICE_JOIN_REQUEST_STATE_CANCELED
+    bossanova.v1.DeviceJoinRequestedCommand:
+      type: object
+      properties:
+        joinRequestId:
+          type: string
+          title: join_request_id
+      title: DeviceJoinRequestedCommand
+      additionalProperties: false
+      description: |-
+        DeviceJoinRequestedCommand notifies a daemon that a new device join request
+         was created for the owning user. Carries only the request id; the daemon
+         fetches and verifies the request payload itself.
+    bossanova.v1.DeviceJoinRequesterNonce:
+      type: object
+      properties:
+        requesterNonce:
+          type: string
+          title: requester_nonce
+          format: byte
+      title: DeviceJoinRequesterNonce
+      additionalProperties: false
+    bossanova.v1.DeviceRosterChangedCommand:
+      type: object
+      properties:
+        headSeq:
+          type:
+            - integer
+            - string
+          title: head_seq
+          format: int64
+        headHash:
+          type: string
+          title: head_hash
+          format: byte
+      title: DeviceRosterChangedCommand
+      additionalProperties: false
+      description: |-
+        DeviceRosterChangedCommand notifies a daemon that the owning user's device
+         roster head advanced. Carries only head coordinates (no entry bytes, keys or
+         approvals); the daemon fetches and verifies entries itself.
+    bossanova.v1.DeviceRosterEntry:
+      type: object
+      properties:
+        seq:
+          type:
+            - integer
+            - string
+          title: seq
+          format: int64
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+        entryHash:
+          type: string
+          title: entry_hash
+          format: byte
+        createdAt:
+          title: created_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: DeviceRosterEntry
+      additionalProperties: false
+    bossanova.v1.DeviceRosterHead:
+      type: object
+      properties:
+        seq:
+          type:
+            - integer
+            - string
+          title: seq
+          format: int64
+        entryHash:
+          type: string
+          title: entry_hash
+          format: byte
+      title: DeviceRosterHead
+      additionalProperties: false
+    bossanova.v1.DeviceRosterHeadConflict:
+      type: object
+      properties:
+        currentHead:
+          title: current_head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: DeviceRosterHeadConflict
+      additionalProperties: false
+      description: |-
+        DeviceRosterHeadConflict is attached as a Connect error detail when a
+         compare-and-append fails with FailedPrecondition. Unset current_head means
+         the roster is currently empty.
     bossanova.v1.DisconnectGitHubAppRepoRequest:
       type: object
       properties:
@@ -14160,6 +15096,31 @@ components:
           $ref: '#/components/schemas/bossanova.v1.CloudAccessStatus'
       title: GetCloudAccessStatusResponse
       additionalProperties: false
+    bossanova.v1.GetContentKeyRotationStateRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+      title: GetContentKeyRotationStateRequest
+      additionalProperties: false
+    bossanova.v1.GetContentKeyRotationStateResponse:
+      type: object
+      properties:
+        latestKeyVersion:
+          type: integer
+          title: latest_key_version
+        isRotationDue:
+          type: boolean
+          title: is_rotation_due
+        latestRevocationSequence:
+          type:
+            - integer
+            - string
+          title: latest_revocation_sequence
+          format: int64
+      title: GetContentKeyRotationStateResponse
+      additionalProperties: false
     bossanova.v1.GetCronJobCommand:
       type: object
       properties:
@@ -14202,11 +15163,43 @@ components:
           title: capabilities
       title: GetDaemonCapabilitiesResponse
       additionalProperties: false
+    bossanova.v1.GetDaemonDeviceJoinRequestRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: GetDaemonDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.GetDaemonDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: GetDaemonDeviceJoinRequestResponse
+      additionalProperties: false
     bossanova.v1.GetDaemonSettingsCommand:
       type: object
       title: GetDaemonSettingsCommand
       additionalProperties: false
       description: GetDaemonSettingsCommand asks the daemon for its web-editable settings.
+    bossanova.v1.GetDeviceJoinRequestRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: GetDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.GetDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: GetDeviceJoinRequestResponse
+      additionalProperties: false
     bossanova.v1.GetFactoryHealthRequest:
       type: object
       properties:
@@ -14745,6 +15738,24 @@ components:
           title: settings
           $ref: '#/components/schemas/bossanova.v1.RepoSettings'
       title: GetRepoSettingsResponse
+      additionalProperties: false
+    bossanova.v1.GetRepoSetupRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+      title: GetRepoSetupRequest
+      additionalProperties: false
+    bossanova.v1.GetRepoSetupResponse:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RepoSetupField'
+          title: fields
+      title: GetRepoSetupResponse
       additionalProperties: false
     bossanova.v1.GetReviewCommentsRequest:
       type: object
@@ -16286,6 +17297,44 @@ components:
           title: prs
       title: ListClosedPRsResponse
       additionalProperties: false
+    bossanova.v1.ListContentKeyWrapsRequest:
+      type: object
+      properties:
+        recipientDeviceId:
+          type: string
+          title: recipient_device_id
+        scopeKind:
+          title: scope_kind
+          description: Optional scope filter. When scope_kind is set, scope_id must also be set.
+          $ref: '#/components/schemas/bossanova.v1.ContentKeyScope'
+        scopeId:
+          type: string
+          title: scope_id
+        pageSize:
+          type: integer
+          title: page_size
+          format: int32
+          description: Maximum wraps per page. Zero means the server default; negative is InvalidArgument.
+        pageToken:
+          type: string
+          title: page_token
+          description: Opaque next_page_token from a previous response with the same filters.
+      title: ListContentKeyWrapsRequest
+      additionalProperties: false
+    bossanova.v1.ListContentKeyWrapsResponse:
+      type: object
+      properties:
+        wraps:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ContentKeyWrap'
+          title: wraps
+        nextPageToken:
+          type: string
+          title: next_page_token
+          description: Pass as page_token to fetch the next page. Empty on the last page.
+      title: ListContentKeyWrapsResponse
+      additionalProperties: false
     bossanova.v1.ListCredentialAgentAccountsRequest:
       type: object
       title: ListCredentialAgentAccountsRequest
@@ -16328,6 +17377,44 @@ components:
           title: cron_jobs
       title: ListCronJobsResponse
       additionalProperties: false
+    bossanova.v1.ListDaemonDeviceJoinRequestsRequest:
+      type: object
+      title: ListDaemonDeviceJoinRequestsRequest
+      additionalProperties: false
+    bossanova.v1.ListDaemonDeviceJoinRequestsResponse:
+      type: object
+      properties:
+        joinRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+          title: join_requests
+      title: ListDaemonDeviceJoinRequestsResponse
+      additionalProperties: false
+    bossanova.v1.ListDaemonDeviceRosterRequest:
+      type: object
+      properties:
+        sinceSeq:
+          type:
+            - integer
+            - string
+          title: since_seq
+          format: int64
+      title: ListDaemonDeviceRosterRequest
+      additionalProperties: false
+    bossanova.v1.ListDaemonDeviceRosterResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.DeviceRosterEntry'
+          title: entries
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: ListDaemonDeviceRosterResponse
+      additionalProperties: false
     bossanova.v1.ListDaemonsRequest:
       type: object
       properties:
@@ -16369,6 +17456,44 @@ components:
             Minimal references for peer daemons serving sessions visible to the
              caller. This is intentionally distinct from the acting-user inventory.
       title: ListDaemonsResponse
+      additionalProperties: false
+    bossanova.v1.ListDeviceJoinRequestsRequest:
+      type: object
+      title: ListDeviceJoinRequestsRequest
+      additionalProperties: false
+    bossanova.v1.ListDeviceJoinRequestsResponse:
+      type: object
+      properties:
+        joinRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+          title: join_requests
+      title: ListDeviceJoinRequestsResponse
+      additionalProperties: false
+    bossanova.v1.ListDeviceRosterRequest:
+      type: object
+      properties:
+        sinceSeq:
+          type:
+            - integer
+            - string
+          title: since_seq
+          format: int64
+      title: ListDeviceRosterRequest
+      additionalProperties: false
+    bossanova.v1.ListDeviceRosterResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.DeviceRosterEntry'
+          title: entries
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: ListDeviceRosterResponse
       additionalProperties: false
     bossanova.v1.ListFavoritesRequest:
       type: object
@@ -18303,6 +19428,10 @@ components:
               type: string
               title: command_id
               description: Correlates with CommandResult/WebhookAck/SessionAttachChunk responses.
+            viewerSignature:
+              title: viewer_signature
+              description: Signed authorization from a locally approved viewer device (BOS-2511).
+              $ref: '#/components/schemas/bossanova.v1.ViewerCommandSignature'
         - oneOf:
             - type: object
               properties:
@@ -18503,6 +19632,28 @@ components:
               title: delete_session_label
               required:
                 - deleteSessionLabel
+            - type: object
+              properties:
+                deviceJoinRequested:
+                  title: device_join_requested
+                  description: |-
+                    bosso → daemon: a new device join request was created for the owning
+                     user. Carries only the request id; the daemon fetches and verifies it.
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequestedCommand'
+              title: device_join_requested
+              required:
+                - deviceJoinRequested
+            - type: object
+              properties:
+                deviceRosterChanged:
+                  title: device_roster_changed
+                  description: |-
+                    bosso → daemon: the owning user's device roster head advanced. Carries
+                     only head coordinates; the daemon fetches and verifies entries itself.
+                  $ref: '#/components/schemas/bossanova.v1.DeviceRosterChangedCommand'
+              title: device_roster_changed
+              required:
+                - deviceRosterChanged
             - type: object
               properties:
                 dismissSessionAlert:
@@ -23470,6 +24621,27 @@ components:
           description: Stable machine-readable reason when outcome is OUTCOME_FRESH_FALLBACK.
       title: ProxyWakeChatResponse
       additionalProperties: false
+    bossanova.v1.PublishContentKeyWrapsRequest:
+      type: object
+      properties:
+        wraps:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ContentKeyWrap'
+          title: wraps
+      title: PublishContentKeyWrapsRequest
+      additionalProperties: false
+    bossanova.v1.PublishContentKeyWrapsResponse:
+      type: object
+      properties:
+        wraps:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.ContentKeyWrap'
+          title: wraps
+          description: Stored wraps in request order with server-stamped created_at.
+      title: PublishContentKeyWrapsResponse
+      additionalProperties: false
     bossanova.v1.PublishDaemonSnapshotRequest:
       type: object
       properties:
@@ -24895,6 +26067,37 @@ components:
         RepoSettings is the web-safe projection of a Repo: non-secret fields plus
          has_* booleans that report whether a secret is present. It NEVER carries a
          plaintext key. Mirrors the masking done by DaemonRepoRef.
+    bossanova.v1.RepoSetupField:
+      type: object
+      properties:
+        key:
+          type: string
+          title: key
+        value:
+          type: string
+          title: value
+        source:
+          title: source
+          $ref: '#/components/schemas/bossanova.v1.RepoSetupSource'
+        errorMessage:
+          type: string
+          title: error_message
+      title: RepoSetupField
+      additionalProperties: false
+      description: |-
+        RepoSetupField is one entry in the daemon's read-only projection of a
+         repository's effective setup. It never carries secret material.
+    bossanova.v1.RepoSetupSource:
+      type: string
+      title: RepoSetupSource
+      enum:
+        - REPO_SETUP_SOURCE_UNSPECIFIED
+        - REPO_SETUP_SOURCE_DEFAULT
+        - REPO_SETUP_SOURCE_DETECTED
+        - REPO_SETUP_SOURCE_SKILLS_CONFIG
+        - REPO_SETUP_SOURCE_REPO_SETTINGS
+        - REPO_SETUP_SOURCE_CRON_JOBS
+      description: RepoSetupSource identifies where a RepoSetupField's effective value came from.
     bossanova.v1.ReportBugRequest:
       type: object
       properties:
@@ -25110,6 +26313,90 @@ components:
           type: string
           title: reason
       title: ResolveInteractiveSessionIDResponse
+      additionalProperties: false
+    bossanova.v1.RespondDaemonDeviceJoinRequestRequest:
+      type: object
+      allOf:
+        - properties:
+            id:
+              type: string
+              title: id
+        - oneOf:
+            - type: object
+              properties:
+                approverCommit:
+                  title: approver_commit
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinApproverCommit'
+              title: approver_commit
+              required:
+                - approverCommit
+            - type: object
+              properties:
+                approverNonce:
+                  title: approver_nonce
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinApproverNonce'
+              title: approver_nonce
+              required:
+                - approverNonce
+            - type: object
+              properties:
+                requesterNonce:
+                  title: requester_nonce
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequesterNonce'
+              title: requester_nonce
+              required:
+                - requesterNonce
+      title: RespondDaemonDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.RespondDaemonDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: RespondDaemonDeviceJoinRequestResponse
+      additionalProperties: false
+    bossanova.v1.RespondDeviceJoinRequestRequest:
+      type: object
+      allOf:
+        - properties:
+            id:
+              type: string
+              title: id
+        - oneOf:
+            - type: object
+              properties:
+                approverCommit:
+                  title: approver_commit
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinApproverCommit'
+              title: approver_commit
+              required:
+                - approverCommit
+            - type: object
+              properties:
+                approverNonce:
+                  title: approver_nonce
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinApproverNonce'
+              title: approver_nonce
+              required:
+                - approverNonce
+            - type: object
+              properties:
+                requesterNonce:
+                  title: requester_nonce
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequesterNonce'
+              title: requester_nonce
+              required:
+                - requesterNonce
+      title: RespondDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.RespondDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
+      title: RespondDeviceJoinRequestResponse
       additionalProperties: false
     bossanova.v1.RestoreChatCommand:
       type: object
@@ -32357,6 +33644,45 @@ components:
         - VIEW_ORDERING_CREATED_NEWEST_FIRST
         - VIEW_ORDERING_CREATED_OLDEST_FIRST
         - VIEW_ORDERING_UPDATED_OLDEST_FIRST
+    bossanova.v1.ViewerCommandSignature:
+      type: object
+      properties:
+        statement:
+          type: string
+          title: statement
+          format: byte
+          description: serialized ViewerCommandStatement
+        signature:
+          type: string
+          title: signature
+          format: byte
+          description: Ed25519 over the domain and statement bytes
+      title: ViewerCommandSignature
+      additionalProperties: false
+    bossanova.v1.ViewerCommandStatement:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        viewerDeviceId:
+          type: string
+          title: viewer_device_id
+        nonce:
+          type: string
+          title: nonce
+          format: byte
+          description: 16 random bytes
+        issuedAt:
+          title: issued_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        command:
+          title: command
+          description: command_id and viewer_signature unset
+          $ref: '#/components/schemas/bossanova.v1.OrchestratorCommand'
+      title: ViewerCommandStatement
+      additionalProperties: false
+      description: A control command authorized by a locally approved viewer device (BOS-2511).
     bossanova.v1.ViewerDevice:
       type: object
       properties:

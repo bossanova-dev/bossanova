@@ -1,0 +1,451 @@
+{
+  "version": 1,
+  "domain": "bossanova.cloud-request.v1",
+  "encoding": "All byte fields are lowercase hex. Message = domain || 0x00 || len32be(origin) || origin || len32be(method) || method || len32be(procedure) || procedure || len32be(bodySha256) || bodySha256 || len32be(deviceId) || deviceId || len32be(decimal(signedAt)) || decimal(signedAt) || len32be(nonce) || nonce. Nonce and signature headers use unpadded base64url (RFC 4648).",
+  "now": 1700000000,
+  "key": {
+    "seedHex": "1f2e3d4c5b6a798897a6b5c4d3e2f1000112233445566778899aabbccddeeff0",
+    "publicKeyHex": "a4573fdd03e8f6a58b2ed02e9e76696bd7d4b0adc8be8142860103892ea806a3",
+    "pkcs8Base64": "MC4CAQAwBQYDK2VwBCIEIB8uPUxbanmIl6a1xNPi8QABEiM0RVZneImaq7zN3u/w"
+  },
+  "originCases": [
+    { "input": "https://cloud.bossanova.dev", "canonical": "https://cloud.bossanova.dev" },
+    { "input": "https://cloud.bossanova.dev:443", "canonical": "https://cloud.bossanova.dev" },
+    { "input": "HTTPS://CLOUD.BOSSANOVA.DEV", "canonical": "https://cloud.bossanova.dev" },
+    { "input": "HTTPS://CLOUD.BOSSANOVA.DEV:443", "canonical": "https://cloud.bossanova.dev" },
+    { "input": "http://cloud.bossanova.dev", "canonical": "http://cloud.bossanova.dev" },
+    { "input": "http://cloud.bossanova.dev:80", "canonical": "http://cloud.bossanova.dev" },
+    { "input": "HTTP://LOCALHOST:80", "canonical": "http://localhost" },
+    { "input": "http://localhost:8080", "canonical": "http://localhost:8080" },
+    {
+      "input": "https://cloud.bossanova.dev:8443",
+      "canonical": "https://cloud.bossanova.dev:8443"
+    },
+    { "input": "http://cloud.bossanova.dev:443", "canonical": "http://cloud.bossanova.dev:443" },
+    { "input": "https://cloud.bossanova.dev:80", "canonical": "https://cloud.bossanova.dev:80" },
+    { "input": "http://127.0.0.1:8080", "canonical": "http://127.0.0.1:8080" },
+    { "input": "https://127.0.0.1:443", "canonical": "https://127.0.0.1" },
+    { "input": "https://[::1]:8443", "canonical": "https://[::1]:8443" },
+    { "input": "https://[::1]:443", "canonical": "https://[::1]" },
+    { "input": "http://[::1]:80", "canonical": "http://[::1]" },
+    { "input": "https://[2001:db8::1]", "canonical": "https://[2001:db8::1]" },
+    { "input": "https://[2001:DB8::1]:443", "canonical": "https://[2001:db8::1]" },
+    { "input": "https://[2001:0db8::1]:8443", "canonical": "https://[2001:db8::1]:8443" },
+    { "input": "https://[::ffff:127.0.0.1]", "canonical": "https://[::ffff:7f00:1]" },
+    { "input": "https://[::ffff:7f00:1]", "canonical": "https://[::ffff:7f00:1]" },
+    { "input": "https://[::FFFF:192.0.2.128]:443", "canonical": "https://[::ffff:c000:280]" },
+    {
+      "input": "https://[0:0:0:0:0:ffff:c000:0280]:8443",
+      "canonical": "https://[::ffff:c000:280]:8443"
+    },
+    { "input": "https://[::ffff:0.0.0.0]", "canonical": "https://[::ffff:0:0]" },
+    { "input": "https://[::ffff:0:0]", "canonical": "https://[::ffff:0:0]" },
+    { "input": "https://[::ffff:0.0.0.1]", "canonical": "https://[::ffff:0:1]" },
+    { "input": "https://[::ffff:127.0.0.0]", "canonical": "https://[::ffff:7f00:0]" },
+    { "input": "https://[2001:0:0:1:0:0:0:1]", "canonical": "https://[2001:0:0:1::1]" },
+    { "input": "https://[2001:0:0:1:0:0:1:1]", "canonical": "https://[2001::1:0:0:1:1]" },
+    { "input": "https://[2001:db8:0:1:1:1:1:1]", "canonical": "https://[2001:db8:0:1:1:1:1:1]" },
+    { "input": "https://a.example:1", "canonical": "https://a.example:1" },
+    { "input": "https://a.example:65535", "canonical": "https://a.example:65535" },
+    { "input": "https://xn--i-9bb.example", "canonical": "https://xn--i-9bb.example" },
+    { "input": "HTTPS://XN--I-9BB.EXAMPLE:443", "canonical": "https://xn--i-9bb.example" },
+    { "input": "", "canonical": null },
+    { "input": "cloud.bossanova.dev", "canonical": null },
+    { "input": "//cloud.bossanova.dev", "canonical": null },
+    { "input": "ftp://cloud.bossanova.dev", "canonical": null },
+    { "input": "ws://cloud.bossanova.dev", "canonical": null },
+    { "input": "wss://cloud.bossanova.dev", "canonical": null },
+    { "input": "https:", "canonical": null },
+    { "input": "https://", "canonical": null },
+    { "input": "https://:443", "canonical": null },
+    { "input": "https://cloud.bossanova.dev/", "canonical": null },
+    { "input": "https://cloud.bossanova.dev/path", "canonical": null },
+    { "input": "https://cloud.bossanova.dev?", "canonical": null },
+    { "input": "https://cloud.bossanova.dev?a=1", "canonical": null },
+    { "input": "https://cloud.bossanova.dev#", "canonical": null },
+    { "input": "https://cloud.bossanova.dev#frag", "canonical": null },
+    { "input": "https://user@cloud.bossanova.dev", "canonical": null },
+    { "input": "https://user:pass@cloud.bossanova.dev", "canonical": null },
+    { "input": "https://@cloud.bossanova.dev", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:0", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:0443", "canonical": null },
+    { "input": "http://cloud.bossanova.dev:080", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:65536", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:999999", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:abc", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:-1", "canonical": null },
+    { "input": "https://cloud.bossanova.dev:+443", "canonical": null },
+    { "input": " https://cloud.bossanova.dev", "canonical": null },
+    { "input": "https://cloud.bossanova.dev ", "canonical": null },
+    { "input": "https://cloud .bossanova.dev", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\n", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\r", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\t", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\u0000", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\u007f", "canonical": null },
+    { "input": "https://[::1", "canonical": null },
+    { "input": "https://[]", "canonical": null },
+    { "input": "https://[not-ipv6]", "canonical": null },
+    { "input": "https://[127.0.0.1]", "canonical": null },
+    { "input": "https://[fe80::1%25eth0]", "canonical": null },
+    { "input": "https://[::1]extra", "canonical": null },
+    { "input": "https://[::1]:", "canonical": null },
+    { "input": "https://[::1]:0443", "canonical": null },
+    { "input": "https://::1", "canonical": null },
+    { "input": "https://[::1::1]", "canonical": null },
+    { "input": "https://[::ffff:999.0.0.1]", "canonical": null },
+    { "input": "https://[::ffff:01.02.03.04]", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\\foo", "canonical": null },
+    { "input": "https://exa%20mple.com", "canonical": null },
+    { "input": "https://\u0130.example", "canonical": null },
+    { "input": "https://\u212a.example", "canonical": null },
+    { "input": "https://m\u00fcnchen.example", "canonical": null },
+    { "input": "https://cloud.bossanova.dev\u00a0", "canonical": null },
+    { "input": "https://cloud\uff0ebossanova.dev", "canonical": null }
+  ],
+  "cases": [
+    {
+      "name": "valid_unary",
+      "description": "Valid unary POST request with SHA-256 body digest.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "000102030405060708090a0b0c0d0e0f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "000102030405060708090a0b0c0d0e0f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030303000000010000102030405060708090a0b0c0d0e0f",
+      "signatureHex": "986b7346679edb062250b4fc1fa84ac43978dcd4cd38512f51c97d9854ee1d20921526a11475578c6a6a3a862bdaa81861fb3f78bc35671b4a8bd42110cc5a00",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "Bossanova-Device-Signature": "mGtzRmee2wYiULT8H6hKxDl43NTNOFEvUcl9mFTuHSCSFSahFHVXjGpqOoYr2qgYYfs_eLw1ZxtKi9QhEMxaAA"
+      },
+      "expectedError": ""
+    },
+    {
+      "name": "valid_streaming",
+      "description": "Valid streaming request with empty body digest.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/StreamEvents",
+        "bodySha256Hex": "",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "101112131415161718191a1b1c1d1e1f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/StreamEvents",
+        "bodySha256Hex": "",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "101112131415161718191a1b1c1d1e1f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f53540000003b2f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f53747265616d4576656e747300000000000000106465765f3031746573746465766963650000000a3137303030303030303000000010101112131415161718191a1b1c1d1e1f",
+      "signatureHex": "56b0204b7527521050b552e04d99797faa0b0eedde27f118b20ad1ac6ab42edf708c3f37b0eeea8ee07c7ea9cf05503719dfc8a73063911d9539b37fdcdf3700",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "EBESExQVFhcYGRobHB0eHw",
+        "Bossanova-Device-Signature": "VrAgS3UnUhBQtVLgTZl5f6oLDu3eJ_EYsgrRrGq0Lt9wjD83sO7qjuB8fqnPBVA3Gd_IpzBjkR2VObN_3N83AA"
+      },
+      "expectedError": ""
+    },
+    {
+      "name": "signed_for_other_origin",
+      "description": "Signature created for another origin is rejected at the verifier origin.",
+      "signRequest": {
+        "origin": "https://attacker.example.com",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "202122232425262728292a2b2c2d2e2f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "202122232425262728292a2b2c2d2e2f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001c68747470733a2f2f61747461636b65722e6578616d706c652e636f6d00000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030303000000010202122232425262728292a2b2c2d2e2f",
+      "signatureHex": "d3560718355ee57708a6a17f46309ccef364be1d15bdb5e29f30861af1bd7bfc2cfdc84ce6140e7c35eb2b4c540a3390294ba3310282a474a020aff7a66c1f0d",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "ICEiIyQlJicoKSorLC0uLw",
+        "Bossanova-Device-Signature": "01YHGDVe5XcIpqF_RjCczvNkvh0VvbXinzCGGvG9e_ws_chM5hQOfDXrK0xUCjOQKUujMQKCpHSgIK_3pmwfDQ"
+      },
+      "expectedError": "bad_signature"
+    },
+    {
+      "name": "default_port_explicit",
+      "description": "Explicit default HTTPS port :443 canonicalizes to the bare origin.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev:443",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "303132333435363738393a3b3c3d3e3f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "303132333435363738393a3b3c3d3e3f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030303000000010303132333435363738393a3b3c3d3e3f",
+      "signatureHex": "2bf4b3bd8e8c22bfc306f1f0b36aff31ccb3b45cfe8eb437588fee91cca169a513cf0544cf638e48a308b27eadb4acd3f971b135931caf1436037ed451364002",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "MDEyMzQ1Njc4OTo7PD0-Pw",
+        "Bossanova-Device-Signature": "K_SzvY6MIr_DBvHws2r_McyztFz-jrQ3WI_ukcyhaaUTzwVEz2OOSKMIsn6ttKzT-XGxNZMcrxQ2A37UUTZAAg"
+      },
+      "expectedError": ""
+    },
+    {
+      "name": "uppercase_host",
+      "description": "Upper-case scheme and host canonicalize to lower-case.",
+      "signRequest": {
+        "origin": "HTTPS://CLOUD.BOSSANOVA.DEV",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "404142434445464748494a4b4c4d4e4f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "404142434445464748494a4b4c4d4e4f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030303000000010404142434445464748494a4b4c4d4e4f",
+      "signatureHex": "14add78f3041415b7ab14c0c8359eb5eabbdf89e4204861dd73923e3053e44e806d76ff151d3ec60064d0fcec5f734c88ae78c525e81a8af585bbcec7c08ac05",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "QEFCQ0RFRkdISUpLTE1OTw",
+        "Bossanova-Device-Signature": "FK3XjzBBQVt6sUwMg1nrXqu9-J5CBIYd1zkj4wU-ROgG12_xUdPsYAZND87F9zTIiueMUl6BqK9YW7zsfAisBQ"
+      },
+      "expectedError": ""
+    },
+    {
+      "name": "altered_body",
+      "description": "Signature fails verification when the verified body digest differs.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "505152535455565758595a5b5c5d5e5f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "60ffdba77fb732ea50a028b5d090bc7b37ffe66375bd6050658217279f60d999",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "505152535455565758595a5b5c5d5e5f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030303000000010505152535455565758595a5b5c5d5e5f",
+      "signatureHex": "3984afdc12eb0374fa9b0a83c6250f19720d0d756a2dfb2eb966f6b0836390dc4460ec4acd09aca2d0e2ea9f085e14feb5c459f8ed3eed7b63e37bf14cbde40f",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "UFFSU1RVVldYWVpbXF1eXw",
+        "Bossanova-Device-Signature": "OYSv3BLrA3T6mwqDxiUPGXINDXVqLfsuuWb2sINjkNxEYOxKzQmsotDi6p8IXhT-tcRZ-O0-7Xtj43vxTL3kDw"
+      },
+      "expectedError": "bad_signature"
+    },
+    {
+      "name": "altered_procedure",
+      "description": "Signature fails verification when the verified procedure or query differs.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "GET",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession?encoding=proto&message=abc",
+        "bodySha256Hex": "",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "606162636465666768696a6b6c6d6e6f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "GET",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession?encoding=proto&message=xyz",
+        "bodySha256Hex": "",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "606162636465666768696a6b6c6d6e6f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000003474554000000542f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e3f656e636f64696e673d70726f746f266d6573736167653d61626300000000000000106465765f3031746573746465766963650000000a3137303030303030303000000010606162636465666768696a6b6c6d6e6f",
+      "signatureHex": "4d9de6f4db23bd9469d0f25801dcf4f02aa56edf15017d97a04674bb627df3dca36c7e133613e351dc4e0e0a1c04b028167ecdcdd1f76b567bfa25bcc8e85704",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "YGFiY2RlZmdoaWprbG1ubw",
+        "Bossanova-Device-Signature": "TZ3m9NsjvZRp0PJYAdz08Cqlbt8VAX2XoEZ0u2J989yjbH4TNhPjUdxODgocBLAoFn7NzdH3a1Z7-iW8yOhXBA"
+      },
+      "expectedError": "bad_signature"
+    },
+    {
+      "name": "stale",
+      "description": "Request signed more than MaxAge (2m) before now is refused as stale.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1699999879,
+        "nonceHex": "707172737475767778797a7b7c7d7e7f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1699999879,
+        "nonceHex": "707172737475767778797a7b7c7d7e7f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3136393939393938373900000010707172737475767778797a7b7c7d7e7f",
+      "signatureHex": "7ecaee09b05b317812b6559e6e6512e3753cce542851ea338071c62df80ee6763699040974cd230d8d84105084d4b2355b122fcc1f4b1a9cbb9dfdc2d8ed0a0f",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1699999879",
+        "Bossanova-Device-Nonce": "cHFyc3R1dnd4eXp7fH1-fw",
+        "Bossanova-Device-Signature": "fsruCbBbMXgStlWebmUS43U8zlQoUeozgHHGLfgO5nY2mQQJdM0jDY2EEFCE1LI1WxIvzB9LGpy7nf3C2O0KDw"
+      },
+      "expectedError": "stale"
+    },
+    {
+      "name": "future_beyond_skew",
+      "description": "Request signed more than MaxFuture (1m) ahead of now is refused as stale.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000061,
+        "nonceHex": "808182838485868788898a8b8c8d8e8f"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000061,
+        "nonceHex": "808182838485868788898a8b8c8d8e8f"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030363100000010808182838485868788898a8b8c8d8e8f",
+      "signatureHex": "57c45541d26039fef5d91e65e58cfc54c1a66e4a90c67b1ce7891e97e3371a70252b44d0b72332f1e2f8c6a876250ef60720c25ca7bdbdf09867ce6df0ea1007",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000061",
+        "Bossanova-Device-Nonce": "gIGCg4SFhoeIiYqLjI2Ojw",
+        "Bossanova-Device-Signature": "V8RVQdJgOf712R5l5Yz8VMGmbkqQxnsc54kel-M3GnAlK0TQtyMy8eL4xqh2JQ72ByDCXKe9vfCYZ85t8OoQBw"
+      },
+      "expectedError": "stale"
+    },
+    {
+      "name": "short_nonce",
+      "description": "Request with a 15-byte nonce is refused as malformed.",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "909192939495969798999a9b9c9d9e"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "909192939495969798999a9b9c9d9e"
+      },
+      "messageHex": "626f7373616e6f76612e636c6f75642d726571756573742e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a313730303030303030300000000f909192939495969798999a9b9c9d9e",
+      "signatureHex": "0fd22caa7cc56c939ca3d4e120b04e0e2613a3495f75127790984f0dde1adc3359c3fbef9a86bf20cace1e2141045b5e398ce50f22332f99b5881bf528f7d107",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "kJGSk5SVlpeYmZqbnJ2e",
+        "Bossanova-Device-Signature": "D9IsqnzFbJOco9ThILBODiYTo0lfdRJ3kJhPDd4a3DNZw_vvmoa_IMrOHiFBBFteOYzlDyIzL5m1iBv1KPfRBw"
+      },
+      "expectedError": "malformed"
+    },
+    {
+      "name": "wrong_domain",
+      "description": "Signature made under a different domain separation string is refused as bad_signature.",
+      "signingDomain": "bossanova.wrong-domain.v1",
+      "signRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+      },
+      "verifyRequest": {
+        "origin": "https://cloud.bossanova.dev",
+        "method": "POST",
+        "procedure": "/bossanova.orchestrator.v1.OrchestratorService/GetSession",
+        "bodySha256Hex": "d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce",
+        "deviceId": "dev_01testdevice",
+        "signedAt": 1700000000,
+        "nonceHex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
+      },
+      "messageHex": "626f7373616e6f76612e77726f6e672d646f6d61696e2e7631000000001b68747470733a2f2f636c6f75642e626f7373616e6f76612e64657600000004504f5354000000392f626f7373616e6f76612e6f7263686573747261746f722e76312e4f7263686573747261746f72536572766963652f47657453657373696f6e00000020d82c72fd062b728b491152665fc464d5270acac9c09d9f65b99bd491edf302ce000000106465765f3031746573746465766963650000000a3137303030303030303000000010a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+      "signatureHex": "007ed46faf5d8df66167e80e0eb629146179fe7a7ef57b7324b451a0fbc41ceb7a03d0dcbaeac67ef48123acc6480bc351b31e57ae4abde2f5226da15a75100b",
+      "headers": {
+        "Bossanova-Device-Id": "dev_01testdevice",
+        "Bossanova-Device-Signed-At": "1700000000",
+        "Bossanova-Device-Nonce": "oKGio6SlpqeoqaqrrK2urw",
+        "Bossanova-Device-Signature": "AH7Ub69djfZhZ-gODrYpFGF5_np-9XtzJLRRoPvEHOt6A9DcuurGfvSBI6zGSAvDUbMeV65KveL1Im2hWnUQCw"
+      },
+      "expectedError": "bad_signature"
+    }
+  ]
+}

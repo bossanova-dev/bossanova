@@ -211,7 +211,9 @@ var (
 	// bosso's authorization interceptor refuses a caller whose effective
 	// permissions in their active organization lack it. An empty or unknown
 	// value is refused; "none" means no user permission, for PUBLIC and
-	// daemon-only methods and the permission catalogue itself.
+	// daemon-only methods and the permission catalogue itself. On
+	// AUTHZ_LEVEL_USER_OR_DAEMON methods, a catalogue slug is required: user
+	// callers must hold it while daemon session tokens are exempt.
 	//
 	// optional string permission = 51003;
 	E_Permission = &file_bossanova_v1_authz_proto_extTypes[2]

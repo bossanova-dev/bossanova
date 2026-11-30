@@ -134,7 +134,7 @@ func installationTokenResponse(token string) *bossanovav1.IssueGitHubInstallatio
 		Token:          token,
 		ExpiresAt:      timestamppb.New(time.Now().Add(time.Hour)),
 		InstallationId: 7,
-		Permissions:    map[string]string{"pull_requests": "read", "statuses": "write"},
+		Permissions:    map[string]string{"pull_requests": "read", "statuses": "write", "actions": "read"},
 	}
 }
 

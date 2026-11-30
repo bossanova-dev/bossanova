@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "skillconfig",
     srcs = [
+        "resolve.go",
         "skillconfig.go",
         "tracker.go",
     ],
@@ -17,6 +18,7 @@ go_library(
 go_test(
     name = "skillconfig_test",
     srcs = [
+        "resolve_test.go",
         "skillconfig_test.go",
         "tracker_test.go",
     ],

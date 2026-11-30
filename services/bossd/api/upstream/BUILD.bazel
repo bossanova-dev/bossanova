@@ -23,6 +23,7 @@ go_library(
         "coalescer.go",
         "command_dispatcher.go",
         "command_dispatcher_chat_trash.go",
+        "command_dispatcher_errors.go",
         "command_result_scope.go",
         "command_results.go",
         "command_target.go",
@@ -64,6 +65,7 @@ go_library(
         "trigger_gate.go",
         "trigger_launch.go",
         "usage_share.go",
+        "viewer_command.go",
         "viewer_requests.go",
         "webhook_dispatcher.go",
         "webhook_events.go",
@@ -134,6 +136,7 @@ go_test(
         "daemon_key_test.go",
         "daemon_settings_dispatch_test.go",
         "device_key_test.go",
+        "devicesig_vectors_test.go",
         "dochan_ratchet_test.go",
         "event_forwarding_test.go",
         "httpclient_redial_test.go",
@@ -141,6 +144,7 @@ go_test(
         "logout_stream_test.go",
         "merge_test.go",
         "notifying_chat_store_test.go",
+        "orgroster_vectors_test.go",
         "provider_conformance_test.go",
         "registrar_test.go",
         "repo_cloud_control_local_test.go",
@@ -175,6 +179,7 @@ go_test(
         "trigger_launch_test.go",
         "unsupported_command_test.go",
         "usage_share_test.go",
+        "viewer_command_test.go",
         "viewer_local_only_test.go",
         "viewer_requests_test.go",
         "webhook_dispatcher_repo_test.go",
@@ -187,15 +192,21 @@ go_test(
         "webhook_repo_policy_test.go",
         "wiring_test.go",
     ],
-    data = glob(["testdata/**"]) + glob(
+    data = [
+        "//lib/bossalib/contract/cloud/devicesig:testdata/vectors.json",
+        "//lib/bossalib/contract/cloud/orgroster:testdata/vectors.json",
+    ] + glob(["testdata/**"]) + glob(
         ["*.go"],
         exclude = ["*_test.go"],
-    ),  # keep: TestNoRawDoChanCallInThisPackage parses this package's own sources from disk
+    ),  # keep: TestNoRawDoChanCallInThisPackage parses this package's own sources from disk and vector tests read shared devicesig and orgroster vectors
     embed = [":upstream"],
     deps = [
         "//lib/bossalib/broadcast",
         "//lib/bossalib/contract/cloud/cloudorigin",
         "//lib/bossalib/contract/cloud/daemonproof",
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/devicesig",
+        "//lib/bossalib/contract/cloud/orgroster",
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/gen/bossanova/v1/bossanovav1connect",

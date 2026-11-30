@@ -1,10 +1,175 @@
 package ghusage
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 )
+
+var graphQLRepositoryFieldPermissions = map[string]string{
+	"__typename":                    "metadata",
+	"id":                            "metadata",
+	"databaseId":                    "metadata",
+	"name":                          "metadata",
+	"nameWithOwner":                 "metadata",
+	"url":                           "metadata",
+	"homepageUrl":                   "metadata",
+	"sshUrl":                        "metadata",
+	"description":                   "metadata",
+	"descriptionHTML":               "metadata",
+	"shortDescriptionHTML":          "metadata",
+	"isPrivate":                     "metadata",
+	"isArchived":                    "metadata",
+	"isDisabled":                    "metadata",
+	"isEmpty":                       "metadata",
+	"isFork":                        "metadata",
+	"isInOrganization":              "metadata",
+	"isLocked":                      "metadata",
+	"isMirror":                      "metadata",
+	"isTemplate":                    "metadata",
+	"isUserConfigurationRepository": "metadata",
+	"visibility":                    "metadata",
+	"createdAt":                     "metadata",
+	"updatedAt":                     "metadata",
+	"pushedAt":                      "metadata",
+	"diskUsage":                     "metadata",
+	"forkCount":                     "metadata",
+	"stargazerCount":                "metadata",
+	"hasIssuesEnabled":              "metadata",
+	"hasProjectsEnabled":            "metadata",
+	"hasWikiEnabled":                "metadata",
+	"hasDiscussionsEnabled":         "metadata",
+	"hasSponsorshipsEnabled":        "metadata",
+	"owner":                         "metadata",
+	"primaryLanguage":               "metadata",
+	"languages":                     "metadata",
+	"licenseInfo":                   "metadata",
+	"repositoryTopics":              "metadata",
+	"viewerPermission":              "metadata",
+	"viewerCanAdminister":           "metadata",
+	"mergeCommitAllowed":            "metadata",
+	"rebaseMergeAllowed":            "metadata",
+	"squashMergeAllowed":            "metadata",
+	"autoMergeAllowed":              "metadata",
+	"deleteBranchOnMerge":           "metadata",
+	"allowUpdateBranch":             "metadata",
+	"forkingAllowed":                "metadata",
+
+	"pullRequest":  "pull_requests",
+	"pullRequests": "pull_requests",
+	"mergeQueue":   "pull_requests",
+
+	"issue":              "issues",
+	"issues":             "issues",
+	"issueOrPullRequest": "issues",
+	"label":              "issues",
+	"labels":             "issues",
+	"milestone":          "issues",
+	"milestones":         "issues",
+
+	"object":                "contents",
+	"ref":                   "contents",
+	"refs":                  "contents",
+	"defaultBranchRef":      "contents",
+	"release":               "contents",
+	"releases":              "contents",
+	"latestRelease":         "contents",
+	"commitComments":        "contents",
+	"branchProtectionRules": "contents",
+	"rulesets":              "contents",
+}
+
+// graphQLNestedObjectFieldPermissions allowlists nested fields that open a
+// selection set and records any additional permissions they cross into. Nil
+// inherits the enclosing selection's permissions; unlisted nested object fields
+// fail closed so unmapped traversals never receive an under-scoped token.
+var graphQLNestedObjectFieldPermissions = map[string][]string{
+	"nodes":            nil,
+	"edges":            nil,
+	"node":             nil,
+	"pageInfo":         nil,
+	"author":           nil,
+	"authors":          nil,
+	"user":             nil,
+	"actor":            nil,
+	"editor":           nil,
+	"assignees":        nil,
+	"participants":     nil,
+	"languages":        nil,
+	"primaryLanguage":  nil,
+	"licenseInfo":      nil,
+	"repositoryTopics": nil,
+	"topic":            nil,
+
+	"comments":          nil,
+	"reviews":           nil,
+	"reviewThreads":     nil,
+	"reviewRequests":    nil,
+	"requestedReviewer": nil,
+	"files":             nil,
+	"labels":            nil,
+	"commits":           nil,
+	"commit":            nil,
+	"beforeCommit":      nil,
+	"mergeCommit":       nil,
+	"timelineItems":     nil,
+	"entries":           nil,
+	"contexts":          nil,
+
+	"closingIssuesReferences": {"issues"},
+	"milestone":               {"issues"},
+
+	"baseRef":       {"contents"},
+	"headRef":       {"contents"},
+	"target":        {"contents"},
+	"object":        {"contents"},
+	"tree":          {"contents"},
+	"file":          {"contents"},
+	"blame":         {"contents"},
+	"history":       {"contents"},
+	"releaseAssets": {"contents"},
+
+	"status":            {"statuses"},
+	"context":           {"statuses"},
+	"statusCheckRollup": {"checks", "statuses"},
+	"checkSuite":        {"checks"},
+	"checkSuites":       {"checks"},
+	"checkRuns":         {"checks"},
+	"workflowRun":       {"actions"},
+	"workflow":          {"actions"},
+}
+
+var graphQLNestedScalarFieldPermissions = map[string][]string{
+	"tarballUrl": {"contents"},
+	"zipballUrl": {"contents"},
+}
+
+var graphQLNestedFragmentPermissions = map[string][]string{
+	"CheckRun":                 {"checks"},
+	"CheckSuite":               {"checks"},
+	"StatusContext":            {"statuses"},
+	"WorkflowRun":              {"actions"},
+	"Workflow":                 {"actions"},
+	"Issue":                    {"issues"},
+	"Blob":                     {"contents"},
+	"Tree":                     {"contents"},
+	"Tag":                      {"contents"},
+	"Ref":                      {"contents"},
+	"PullRequest":              {"pull_requests"},
+	"Commit":                   nil,
+	"PullRequestCommit":        nil,
+	"HeadRefForcePushedEvent":  nil,
+	"ConvertToDraftEvent":      nil,
+	"ReadyForReviewEvent":      nil,
+	"IssueComment":             nil,
+	"PullRequestReview":        nil,
+	"PullRequestReviewComment": nil,
+	"PullRequestReviewThread":  nil,
+	"User":                     nil,
+	"Bot":                      nil,
+	"Mannequin":                nil,
+}
 
 type readQueryToken struct {
 	text    string
@@ -73,7 +238,7 @@ func (s *readQueryScanner) take(text string) bool {
 	return true
 }
 
-// skipGroup checks nested delimiter balance without interpreting child fields.
+// skipGroup checks delimiter balance for variable, argument, and input-object groups.
 func (s *readQueryScanner) skipGroup() bool {
 	end := map[string]string{"{": "}", "(": ")", "[": "]"}[s.peek()]
 	if end == "" {
@@ -119,20 +284,26 @@ func classifyGraphQLRead(fields map[string]string, env ReadEnv) ReadRoute {
 		return readRefusal("not_single_repo")
 	}
 	repo, seen := "", false
+	permSet := map[string]struct{}{}
 	for s.pos < len(s.tokens) && s.peek() != "}" {
-		target, ok := s.repository(fields, env)
+		target, ok := s.repository(fields, env, permSet)
 		if !ok || seen && target != repo {
 			return readRefusal("not_single_repo")
 		}
 		repo, seen = target, true
 	}
-	if !seen || !s.take("}") || s.pos != len(tokens) {
+	if !seen || len(permSet) == 0 || !s.take("}") || s.pos != len(tokens) {
 		return readRefusal("not_single_repo")
 	}
-	return ReadRoute{Routable: true, Repo: repo, Reason: "installation"}
+	perms := make([]string, 0, len(permSet))
+	for perm := range permSet {
+		perms = append(perms, perm)
+	}
+	slices.Sort(perms)
+	return ReadRoute{Routable: true, Repo: repo, Reason: "installation", Permissions: perms}
 }
 
-func (s *readQueryScanner) repository(fields map[string]string, env ReadEnv) (string, bool) {
+func (s *readQueryScanner) repository(fields map[string]string, env ReadEnv, perms map[string]struct{}) (string, bool) {
 	name := s.peek()
 	s.pos++
 	if s.take(":") {
@@ -169,7 +340,7 @@ func (s *readQueryScanner) repository(fields map[string]string, env ReadEnv) (st
 			s.pos++
 		}
 	}
-	if !s.take(")") || s.peek() != "{" || !s.skipGroup() {
+	if !s.take(")") || !s.skipDirectives() || !s.collectRepositoryPermissions(perms) {
 		return "", false
 	}
 	owner, ownerOK := values["owner"]
@@ -183,6 +354,168 @@ func (s *readQueryScanner) repository(fields map[string]string, env ReadEnv) (st
 	}
 	route := routeRepository(repo)
 	return route.Repo, route.Routable
+}
+
+func isGraphQLName(name string) bool {
+	if name == "" {
+		return false
+	}
+	c := name[0]
+	return c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+func (s *readQueryScanner) skipDirectives() bool {
+	for s.take("@") {
+		if !isGraphQLName(s.peek()) {
+			return false
+		}
+		s.pos++
+		if s.peek() == "(" && !s.skipGroup() {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *readQueryScanner) collectRepositoryPermissions(perms map[string]struct{}) bool {
+	if !s.take("{") {
+		return false
+	}
+	seenField := false
+	for s.pos < len(s.tokens) && s.peek() != "}" {
+		if !s.collectRepositorySelection(perms) {
+			return false
+		}
+		seenField = true
+	}
+	return seenField && s.take("}")
+}
+
+func (s *readQueryScanner) readFieldName() (string, bool) {
+	name := s.peek()
+	if !isGraphQLName(name) {
+		return "", false
+	}
+	s.pos++
+	if s.take(":") {
+		name = s.peek()
+		if !isGraphQLName(name) {
+			return "", false
+		}
+		s.pos++
+	}
+	return name, true
+}
+
+func addPermissions(dst map[string]struct{}, extra []string) {
+	for _, perm := range extra {
+		dst[perm] = struct{}{}
+	}
+}
+
+func (s *readQueryScanner) collectRepositorySelection(perms map[string]struct{}) bool {
+	if s.take(".") {
+		return s.collectInlineFragmentPermissions(perms)
+	}
+	name, ok := s.readFieldName()
+	if !ok {
+		return false
+	}
+	perm, ok := graphQLRepositoryFieldPermissions[name]
+	if !ok {
+		return false
+	}
+	perms[perm] = struct{}{}
+	if s.peek() == "(" && !s.skipGroup() {
+		return false
+	}
+	if !s.skipDirectives() {
+		return false
+	}
+	if s.peek() == "{" && !s.collectNestedPermissions(perms) {
+		return false
+	}
+	return true
+}
+
+func (s *readQueryScanner) collectInlineFragmentPermissions(perms map[string]struct{}) bool {
+	for range 2 {
+		if !s.take(".") {
+			return false
+		}
+	}
+	if s.take("on") {
+		if s.peek() != "Repository" {
+			return false
+		}
+		s.pos++
+	} else if s.peek() != "@" && s.peek() != "{" {
+		return false
+	}
+	return s.skipDirectives() && s.collectRepositoryPermissions(perms)
+}
+
+func (s *readQueryScanner) collectNestedPermissions(perms map[string]struct{}) bool {
+	if !s.take("{") {
+		return false
+	}
+	seenField := false
+	for s.pos < len(s.tokens) && s.peek() != "}" {
+		if !s.collectNestedSelection(perms) {
+			return false
+		}
+		seenField = true
+	}
+	return seenField && s.take("}")
+}
+
+func (s *readQueryScanner) collectNestedSelection(perms map[string]struct{}) bool {
+	if s.take(".") {
+		return s.collectNestedInlineFragment(perms)
+	}
+	name, ok := s.readFieldName()
+	if !ok {
+		return false
+	}
+	if s.peek() == "(" && !s.skipGroup() {
+		return false
+	}
+	if !s.skipDirectives() {
+		return false
+	}
+	if s.peek() == "{" {
+		extra, known := graphQLNestedObjectFieldPermissions[name]
+		if !known {
+			return false
+		}
+		addPermissions(perms, extra)
+		return s.collectNestedPermissions(perms)
+	}
+	addPermissions(perms, graphQLNestedScalarFieldPermissions[name])
+	return true
+}
+
+func (s *readQueryScanner) collectNestedInlineFragment(perms map[string]struct{}) bool {
+	for range 2 {
+		if !s.take(".") {
+			return false
+		}
+	}
+	if s.take("on") {
+		typeName := s.peek()
+		if !isGraphQLName(typeName) {
+			return false
+		}
+		extra, known := graphQLNestedFragmentPermissions[typeName]
+		if !known {
+			return false
+		}
+		addPermissions(perms, extra)
+		s.pos++
+	} else if s.peek() != "@" && s.peek() != "{" {
+		return false
+	}
+	return s.skipDirectives() && s.collectNestedPermissions(perms)
 }
 
 // readQueryNameByte also accepts numeric tokens in nested argument lists.

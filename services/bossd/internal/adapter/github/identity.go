@@ -46,7 +46,6 @@ const (
 	// action to the operator. It is the zero value: an unrouted call is a
 	// user call, which is the pre-BOS-2265 behaviour.
 	routeOperator route = iota
-	// routeRead uses the repo's installation token when the source has one.
 	routeRead
 	// routeStatusWrite uses the installation token only when it was granted
 	// statuses: write.
@@ -55,46 +54,66 @@ const (
 	routeNone
 )
 
-// methodRoutes maps every exported *Provider method to its route. A method
-// missing from it runs on the user's login; TestEveryProviderMethodHasARoute
-// fails on one.
-var methodRoutes = map[string]route{
-	"GetRepositoryIdentity":     routeRead,
-	"GetPRStatus":               routeRead,
-	"GetCheckResults":           routeRead,
-	"GetCheckSet":               routeRead,
-	"ListDispatchedChecks":      routeRead,
-	"VerifyPassedAtHead":        routeRead,
-	"GetReviewComments":         routeRead,
-	"GetReviewObservation":      routeRead,
-	"GetReviewInlineComments":   routeRead,
-	"BlockingThreadAuthors":     routeRead,
-	"FindPRCommentsWithMarker":  routeOperator, // repo-scoped installation tokens omit org members: read, hiding private org membership in author_association; conditional ETags keep unchanged polls free of user core quota
-	"ListOpenPRs":               routeRead,
-	"ListClosedPRs":             routeRead,
-	"SearchPRsByTitleTag":       routeRead,
-	"GetBranchHeadSHA":          routeRead,
-	"ListWorkflowRuns":          routeRead,
-	"GetFailedCheckLogs":        routeRead,
-	"GetPRMergeCommit":          routeRead,
-	"GetAllowedMergeStrategies": routeOperator, // merge settings need contents: write; the installation token is read-only
-	"OpenIssueURL":              routeRead,
+type methodRoute struct {
+	kind  route
+	perms []string
+}
 
-	"PostCommitStatus": routeStatusWrite,
-	"PostPRComment":    routeOperator,
+func readRoute(perms ...string) methodRoute {
+	return methodRoute{kind: routeRead, perms: perms}
+}
 
-	"CreateDraftPR":      routeOperator,
-	"MarkReadyForReview": routeOperator,
-	"MergePR":            routeOperator,
-	"UpdatePRTitle":      routeOperator,
-	"UpdatePRBody":       routeOperator,
+// Endpoint-to-permission mapping (verified against GitHub REST/GraphQL docs):
+//   - GET /repos/{owner}/{repo}                                       -> metadata
+//   - GET /repos/{owner}/{repo}/pulls/{pr}, /reviews,
+//     /reviews/{id}/comments; GraphQL repository.pullRequest,
+//     repository.pullRequests, reviewThreads, mergeCommit; gh pr list -> pull_requests
+//   - GET /repos/{owner}/{repo}/commits/{sha}/check-runs;
+//     GraphQL CheckRun, checkSuites, checkRuns                        -> checks
+//   - GET /repos/{owner}/{repo}/commits/{sha}/status;
+//     GraphQL StatusContext                                           -> statuses
+//   - GET /repos/{owner}/{repo}/actions/runs,
+//     /actions/jobs/{id}/logs; GraphQL workflowRun.workflow           -> actions
+//   - GET /repos/{owner}/{repo}/git/ref/heads/{branch};
+//     GraphQL repository.object(oid:)                                 -> contents
+//   - GET /repos/{owner}/{repo}/issues/{number}                       -> issues
+var methodRoutes = map[string]methodRoute{
+	"GetRepositoryIdentity":     readRoute("metadata"),
+	"GetPRStatus":               readRoute("pull_requests"),
+	"GetCheckResults":           readRoute("pull_requests", "checks", "statuses", "actions"),
+	"GetCheckSet":               readRoute("pull_requests", "checks", "statuses", "actions"),
+	"ListDispatchedChecks":      readRoute("contents", "checks", "actions"),
+	"VerifyPassedAtHead":        readRoute("statuses"),
+	"GetReviewComments":         readRoute("pull_requests"),
+	"GetReviewObservation":      readRoute("pull_requests"),
+	"GetReviewInlineComments":   readRoute("pull_requests"),
+	"BlockingThreadAuthors":     readRoute("pull_requests"),
+	"FindPRCommentsWithMarker":  {kind: routeOperator}, // repo-scoped installation tokens omit org members: read, hiding private org membership in author_association; conditional ETags keep unchanged polls free of user core quota
+	"ListOpenPRs":               readRoute("pull_requests"),
+	"ListClosedPRs":             readRoute("pull_requests"),
+	"SearchPRsByTitleTag":       readRoute("pull_requests"),
+	"GetBranchHeadSHA":          readRoute("contents"),
+	"ListWorkflowRuns":          readRoute("actions"),
+	"GetFailedCheckLogs":        readRoute("actions"),
+	"GetPRMergeCommit":          readRoute("pull_requests"),
+	"GetAllowedMergeStrategies": {kind: routeOperator}, // merge settings need contents: write; the installation token is read-only
+	"OpenIssueURL":              readRoute("issues"),
+
+	"PostCommitStatus": {kind: routeStatusWrite},
+	"PostPRComment":    {kind: routeOperator},
+
+	"CreateDraftPR":      {kind: routeOperator},
+	"MarkReadyForReview": {kind: routeOperator},
+	"MergePR":            {kind: routeOperator},
+	"UpdatePRTitle":      {kind: routeOperator},
+	"UpdatePRBody":       {kind: routeOperator},
 	// QuotaStatus reports the user's quotas, which the crons and gates spend.
-	"QuotaStatus": routeOperator,
+	"QuotaStatus": {kind: routeOperator},
 
-	"InvalidatePR":          routeNone,
-	"InvalidateRepo":        routeNone,
-	"SetWebhookHealth":      routeNone,
-	"SetInstallationTokens": routeNone,
+	"InvalidatePR":          {kind: routeNone},
+	"InvalidateRepo":        {kind: routeNone},
+	"SetWebhookHealth":      {kind: routeNone},
+	"SetInstallationTokens": {kind: routeNone},
 }
 
 type routeCtxKey struct{}
@@ -102,7 +121,7 @@ type routeCtxKey struct{}
 // routeInfo is the route the outermost Provider method put on a call's ctx.
 type routeInfo struct {
 	method string
-	route  route
+	route  methodRoute
 	// nwo is the repo's owner/name, "" when it is not on github.com.
 	nwo string
 }
@@ -162,18 +181,35 @@ func (p *Provider) SetInstallationTokens(src InstallationTokenSource) {
 	p.tokens.Store(&tokenSourceBox{src: src})
 }
 
+func hasReadPermissions(granted map[string]string, required []string) bool {
+	if len(required) == 0 {
+		return false
+	}
+	for _, perm := range required {
+		switch granted[perm] {
+		case "read", "write", "admin":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // resolveIdentity picks the identity for one gh call from the route on ctx.
 func (p *Provider) resolveIdentity(ctx context.Context) ghIdentity {
 	info, ok := ctx.Value(routeCtxKey{}).(routeInfo)
 	box := p.tokens.Load()
-	if !ok || box == nil || info.nwo == "" || (info.route != routeRead && info.route != routeStatusWrite) {
+	if !ok || box == nil || info.nwo == "" || (info.route.kind != routeRead && info.route.kind != routeStatusWrite) {
 		return userIdentity
 	}
 	tok, ok := box.src.Token(ctx, info.nwo)
 	if !ok || tok.Value == "" {
 		return userIdentity
 	}
-	if info.route == routeStatusWrite && tok.Permissions["statuses"] != "write" {
+	if info.route.kind == routeRead && !hasReadPermissions(tok.Permissions, info.route.perms) {
+		return userIdentity
+	}
+	if info.route.kind == routeStatusWrite && tok.Permissions["statuses"] != "write" {
 		return userIdentity
 	}
 	return ghIdentity{key: ghusage.InstallationIdentity(tok.InstallationID), token: tok.Value, nwo: info.nwo}

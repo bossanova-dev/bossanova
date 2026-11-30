@@ -95,10 +95,7 @@ func (s *Server) GetRepoFactory(ctx context.Context, req *connect.Request[pb.Get
 	}), nil
 }
 
-func (s *Server) repoFactoryTracker(ctx context.Context, repo *domain.Repo) *pb.RepoFactoryTracker {
-	if s.repoTracker == nil {
-		return nil
-	}
+func (s *Server) repoTrackerRequest(repo *domain.Repo) domain.TrackerDetectionRequest {
 	var (
 		hasLinearKey    bool
 		trackerOverride string
@@ -120,12 +117,19 @@ func (s *Server) repoFactoryTracker(ctx context.Context, repo *domain.Repo) *pb.
 	} else {
 		hasLinearKey = repo.LinearAPIKey != ""
 	}
-	det, err := s.repoTracker.DetectTracker(ctx, domain.TrackerDetectionRequest{
+	return domain.TrackerDetectionRequest{
 		Dir:             repo.LocalPath,
 		HasLinearKey:    hasLinearKey,
 		TrackerOverride: trackerOverride,
 		Home:            home,
-	})
+	}
+}
+
+func (s *Server) repoFactoryTracker(ctx context.Context, repo *domain.Repo) *pb.RepoFactoryTracker {
+	if s.repoTracker == nil {
+		return nil
+	}
+	det, err := s.repoTracker.DetectTracker(ctx, s.repoTrackerRequest(repo))
 	if err != nil {
 		s.logger.Warn().Err(err).Str("repo_id", repo.ID).Msg("GetRepoFactory: tracker detection failed")
 		return &pb.RepoFactoryTracker{ErrorMessage: err.Error()}

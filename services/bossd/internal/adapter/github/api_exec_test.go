@@ -385,7 +385,7 @@ func TestHotPathAPIReadsMakeNoSubprocessCall(t *testing.T) {
 				return "", errors.New("unexpected subprocess")
 			}}), WithUsageRecorder(ledger))
 			if installation {
-				p.SetInstallationTokens(installationSource(nil))
+				p.SetInstallationTokens(installationSource(allReadPermissions("read")))
 			}
 			ctx := ghusage.WithLabel(context.Background(), "test:pooled")
 			if reviews, err := p.GetReviewComments(ctx, testOrigin, 7); err != nil || len(reviews) != 0 {

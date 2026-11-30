@@ -74,6 +74,11 @@ service DaemonService {
   rpc RefreshRepoOrigin(RefreshRepoOriginRequest) returns (RefreshRepoOriginResponse);
   // GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
   rpc GetRepoSettings(GetRepoSettingsRequest) returns (GetRepoSettingsResponse);
+  // GetRepoSetup returns the effective setup projection for a repo (skill config,
+  // repo settings and enabled pipeline stages) with each field's source. Local only;
+  // additive daemon RPC so no dated API bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc GetRepoSetup(GetRepoSetupRequest) returns (GetRepoSetupResponse);
   rpc ListRepoPRs(ListRepoPRsRequest) returns (ListRepoPRsResponse);
   rpc ListTrackerIssues(ListTrackerIssuesRequest) returns (ListTrackerIssuesResponse);
 
@@ -731,6 +736,14 @@ message RefreshRepoOriginResponse {
 
 message GetRepoSettingsRequest { string id = 1; }
 message GetRepoSettingsResponse { RepoSettings settings = 1; }
+
+message GetRepoSetupRequest {
+  string repo_id = 1;
+}
+
+message GetRepoSetupResponse {
+  repeated RepoSetupField fields = 1;
+}
 
 message ListRepoPRsRequest {
   string repo_id = 1;

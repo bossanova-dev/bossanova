@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+exports_files(["testdata/vectors.json"])
+
+go_library(
+    name = "devicesig",
+    srcs = ["devicesig.go"],
+    importpath = "github.com/recurser/bossalib/contract/cloud/devicesig",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "devicesig_test",
+    srcs = ["devicesig_test.go"],
+    data = glob(["testdata/**"]),
+    embed = [":devicesig"],
+)

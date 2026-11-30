@@ -10,11 +10,11 @@ import CommandTabs from '@site/src/components/CommandTabs';
 
 Bossanova ships a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that lets AI coding agents (Claude Code, Claude Desktop, and any MCP-capable host) drive Bossanova directly: list and create sessions, manage repositories, inspect CI, and schedule cron jobs. The tool reference below describes the supported operations.
 
-The server exposes **91 tools** in three tiers:
+The server exposes **92 tools** in three tiers:
 
 | Tier        | Count | Behaviour                          |
 | ----------- | ----- | ---------------------------------- |
-| Read-only   | 35    | Always available                   |
+| Read-only   | 36    | Always available                   |
 | Mutating    | 40    | Non-destructive writes             |
 | Destructive | 16    | Require `confirm: true` to execute |
 
@@ -192,7 +192,7 @@ Claude Code keeps user-scope and local-scope server configuration in `~/.claude.
 - **stdio (default)** — `bin/mcp` with no flags; the MCP host spawns it and talks over stdin/stdout.
 - **Streamable HTTP** — `bin/mcp --http 127.0.0.1:7474` (any free loopback port; non-loopback addresses are refused) serves `/mcp`, `/healthz` and `/buildinfo`, useful for `curl` or a browser-based MCP inspector. `/mcp` requires `Authorization: Bearer <token>` (see [Authenticating HTTP clients](#authenticating-http-clients)). Pass `--socket /path/to/bossd.sock` for a non-default bossd socket.
 
-Pass `--read-only` to register only the 35 read-only tools; mutating and destructive tools then never appear in `tools/list`. Use `--only get_session,list_notes` to advertise a comma-separated allowlist; it composes with `--read-only`. An empty `--only` value registers the full surface allowed by the other flags.
+Pass `--read-only` to register only the 36 read-only tools; mutating and destructive tools then never appear in `tools/list`. Use `--only get_session,list_notes` to advertise a comma-separated allowlist; it composes with `--read-only`. An empty `--only` value registers the full surface allowed by the other flags.
 
 If tools fail while `/healthz` remains healthy, check that `bossd` is running. The MCP server talks to it over a Unix socket; pass `--socket` for a non-default socket path.
 
@@ -208,7 +208,7 @@ This prevents an agent from accidentally deleting a repo, session, or chat.
 
 ## Tool reference
 
-### Read-only (35)
+### Read-only (36)
 
 | Tool                           | Description                                                                                                                                                                                                                   |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -217,6 +217,7 @@ This prevents an agent from accidentally deleting a repo, session, or chat.
 | `get_proof_view_link`          | Mint a short-lived signed link to a session's hosted review page. See [below](#reading-verify-results).                                                                                                                       |
 | `list_repos`                   | List every registered repository                                                                                                                                                                                              |
 | `get_repo_factory`             | Read a repository's factory stages (on/off/not set up, cron jobs, preflight failures), detected tracker and reason code, and defaults (change tracker via `adapters.tracker` in `.boss-skills.json` or `boss init --tracker`) |
+| `get_repo_setup`               | Read a repository's effective setup projection (tracker, commands, scripts, stages, merge policy and trust) with each field's source, matching `boss init --show --json`                                                      |
 | `list_repo_prs`                | List open PRs with target branch, draft state, dates and owning session — filters below                                                                                                                                       |
 | `list_tracker_issues`          | List issues from an external tracker (Linear, Sentry)                                                                                                                                                                         |
 | `resolve_context`              | Resolve repo + session for a working directory                                                                                                                                                                                |
@@ -658,14 +659,14 @@ destructive ones (which still require `confirm: true`), the cron-job mutators, a
 the GitHub-callback, note, organization-note, proof-hosting and project-config tools. Organization-note and proof-hosting tools call the cloud API directly. `switch_account` is proxiable too: it acts on a
 session's live chat, so it routes like any other session operation.
 
-The other 25 tools stay local-only, because they have no session/daemon-routed
+The other 26 tools stay local-only, because they have no session/daemon-routed
 backing RPC: repo bootstrap (`resolve_context`, `validate_repo_path`,
 `register_repo`, `clone_and_register_repo`), the six account tools
 (`list_accounts`, `add_account`, `refresh_account`, `update_account`,
 `remove_account`, `test_account`), whose credentials never leave your daemon;
 the six broadcast tools; the daemon settings tools (`get_settings`,
 `update_settings`); `list_setup_checks`, `decline_setup_check`, `mark_setup_checks_reviewed`;
-`get_repo_factory`; `start_repair_workflow`; `refresh_session_pr`; and `open_proof_page`, whose page key never leaves the publishing daemon.
+`get_repo_factory`, `get_repo_setup`; `start_repair_workflow`; `refresh_session_pr`; and `open_proof_page`, whose page key never leaves the publishing daemon.
 
 ### Personal API tokens
 

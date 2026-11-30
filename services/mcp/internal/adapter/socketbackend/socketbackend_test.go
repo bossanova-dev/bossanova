@@ -57,6 +57,8 @@ type fakeDaemon struct {
 	markReviewedResp  *pb.MarkSetupChecksReviewedResponse
 	repoFactoryReq    *pb.GetRepoFactoryRequest
 	repoFactoryResp   *pb.GetRepoFactoryResponse
+	repoSetupReq      *pb.GetRepoSetupRequest
+	repoSetupResp     *pb.GetRepoSetupResponse
 	// omitPolicyRefCapability models a daemon that predates trial policy refs.
 	omitPolicyRefCapability bool
 	createCalls             int
@@ -100,6 +102,14 @@ func (f *fakeDaemon) GetRepoFactory(_ context.Context, req *connect.Request[pb.G
 		return connect.NewResponse(f.repoFactoryResp), nil
 	}
 	return connect.NewResponse(&pb.GetRepoFactoryResponse{}), nil
+}
+
+func (f *fakeDaemon) GetRepoSetup(_ context.Context, req *connect.Request[pb.GetRepoSetupRequest]) (*connect.Response[pb.GetRepoSetupResponse], error) {
+	f.repoSetupReq = req.Msg
+	if f.repoSetupResp != nil {
+		return connect.NewResponse(f.repoSetupResp), nil
+	}
+	return connect.NewResponse(&pb.GetRepoSetupResponse{}), nil
 }
 
 func (f *fakeDaemon) MergeSession(_ context.Context, req *connect.Request[pb.MergeSessionRequest]) (*connect.Response[pb.MergeSessionResponse], error) {
@@ -753,6 +763,45 @@ func TestGetRepoFactoryRoundTrips(t *testing.T) {
 		t.Fatalf("request not forwarded: %+v", fake.repoFactoryReq)
 	}
 	if len(got.GetStages()) != 1 || got.GetStages()[0].GetStage() != "plan" || got.GetSettings().GetId() != "repo-1" {
+		t.Fatalf("unexpected response: %+v", got)
+	}
+}
+
+func TestGetRepoSetupRoundTrips(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeDaemon{
+		repoSetupResp: &pb.GetRepoSetupResponse{
+			Fields: []*pb.RepoSetupField{
+				{
+					Key:    "tracker",
+					Value:  "linear",
+					Source: pb.RepoSetupSource_REPO_SETUP_SOURCE_SKILLS_CONFIG,
+				},
+				{
+					Key:          "command_test",
+					ErrorMessage: "node missing",
+				},
+			},
+		},
+	}
+	backend, err := New(serveFakeDaemon(t, fake))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	got, err := backend.GetRepoSetup(context.Background(), "repo-1")
+	if err != nil {
+		t.Fatalf("GetRepoSetup: %v", err)
+	}
+	if fake.repoSetupReq.GetRepoId() != "repo-1" {
+		t.Fatalf("request not forwarded: %+v", fake.repoSetupReq)
+	}
+	if len(got.GetFields()) != 2 ||
+		got.GetFields()[0].GetKey() != "tracker" ||
+		got.GetFields()[0].GetValue() != "linear" ||
+		got.GetFields()[0].GetSource() != pb.RepoSetupSource_REPO_SETUP_SOURCE_SKILLS_CONFIG ||
+		got.GetFields()[1].GetErrorMessage() != "node missing" {
 		t.Fatalf("unexpected response: %+v", got)
 	}
 }

@@ -57,6 +57,37 @@ for (const workflow of ['test-web.yml', 'test-web-real-stack.yml']) {
     ],
     ['PR scopes unrelated paths', 'pull_request', '', 'main', 'README.md', false, false],
     ['PR runs web changes', 'pull_request', '', 'main', 'services/web/src/App.tsx', true, false],
+    ...(workflow === 'test-web.yml'
+      ? [
+          [
+            'PR runs devicesig shared Go vector changes',
+            'pull_request',
+            '',
+            'main',
+            'lib/bossalib/contract/cloud/devicesig/testdata/vectors.json',
+            true,
+            false,
+          ],
+          [
+            'PR runs contentkey shared Go vector changes',
+            'pull_request',
+            '',
+            'main',
+            'lib/bossalib/contract/cloud/contentkey/testdata/vectors.json',
+            true,
+            false,
+          ],
+          [
+            'PR runs streamseal shared Go vector changes',
+            'pull_request',
+            '',
+            'main',
+            'services/bossd/internal/streamseal/testdata/vectors.json',
+            true,
+            false,
+          ],
+        ]
+      : []),
     ['release always runs', 'pull_request', '', 'production', 'README.md', true, true],
   ]) {
     test(`${workflow}: ${name}`, (t) => {

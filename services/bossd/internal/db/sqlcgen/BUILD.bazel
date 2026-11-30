@@ -28,6 +28,7 @@ go_library(
         "sessions.sql.go",
         "task_mappings.sql.go",
         "trigger_launches.sql.go",
+        "viewer_command_nonces.sql.go",
         "viewer_device_approvals.sql.go",
         "workflows.sql.go",
     ],

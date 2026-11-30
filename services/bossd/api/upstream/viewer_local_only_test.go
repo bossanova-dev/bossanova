@@ -16,9 +16,20 @@ func TestViewerApprovalsAreLocalOnly(t *testing.T) {
 	for _, message := range []protoreflect.MessageDescriptor{(&pb.OrchestratorCommand{}).ProtoReflect().Descriptor(), (&pb.UpdateSettingsRequest{}).ProtoReflect().Descriptor(), (&pb.GlobalSettings{}).ProtoReflect().Descriptor()} {
 		fields := message.Fields()
 		for i := 0; i < fields.Len(); i++ {
-			if strings.Contains(string(fields.Get(i).Name()), "viewer") {
-				t.Fatalf("%s exposes viewer approval arm %s", message.FullName(), fields.Get(i).Name())
+			field := fields.Get(i)
+			if !strings.Contains(string(field.Name()), "viewer") {
+				continue
 			}
+			// OrchestratorCommand.viewer_signature is envelope auth metadata
+			// outside oneof cmd (BOS-2632), not a viewer approval command arm.
+			if message.FullName() == "bossanova.v1.OrchestratorCommand" &&
+				field.ContainingOneof() == nil &&
+				field.Name() == "viewer_signature" &&
+				field.Message() != nil &&
+				field.Message().FullName() == "bossanova.v1.ViewerCommandSignature" {
+				continue
+			}
+			t.Fatalf("%s exposes viewer approval arm %s", message.FullName(), field.Name())
 		}
 	}
 	// A newer cloud cannot tunnel an approval payload through an unknown arm.

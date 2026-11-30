@@ -76,6 +76,24 @@ func TestBuildSnapshot_AdvertisesSupportedCommands(t *testing.T) {
 	}
 }
 
+func TestDispatchCommand_DeviceRosterNotifications(t *testing.T) {
+	cmds := []*pb.OrchestratorCommand{
+		{CommandId: "c-roster", Cmd: &pb.OrchestratorCommand_DeviceRosterChanged{DeviceRosterChanged: &pb.DeviceRosterChangedCommand{HeadSeq: 1}}},
+		{CommandId: "c-join", Cmd: &pb.OrchestratorCommand_DeviceJoinRequested{DeviceJoinRequested: &pb.DeviceJoinRequestedCommand{JoinRequestId: "jr-1"}}},
+	}
+	for _, mode := range []string{"full", "read-only", "private"} {
+		client := NewStreamClient(StreamClientConfig{
+			CloudControl: fixedCloudControl(mode), Hostname: "mac-mini", Logger: zerolog.Nop(),
+		})
+		for _, cmd := range cmds {
+			res := client.dispatchCommand(context.Background(), cmd, make(chan *pb.DaemonEvent, 4)).GetResult()
+			if res == nil || !res.GetOk() || res.GetCommandId() != cmd.GetCommandId() {
+				t.Fatalf("mode=%s cmd=%s result=%+v, want Ok=true", mode, cmd.GetCommandId(), res)
+			}
+		}
+	}
+}
+
 // reachesACase dispatches cmd against a client with no collaborators. Only the
 // default branch answers ERROR_CODE_UNIMPLEMENTED, so a panic, a block or any
 // other answer means a case took the command.

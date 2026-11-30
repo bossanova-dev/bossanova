@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+exports_files(["testdata/vectors.json"])
+
+go_library(
+    name = "orgroster",
+    srcs = ["orgroster.go"],
+    importpath = "github.com/recurser/bossalib/contract/cloud/orgroster",
+    visibility = ["//visibility:public"],
+    deps = ["//lib/bossalib/contract/cloud/deviceroster"],
+)
+
+go_test(
+    name = "orgroster_test",
+    srcs = [
+        "orgroster_test.go",
+        "vectors_test.go",
+    ],
+    data = glob(["testdata/**"]),
+    embed = [":orgroster"],
+    deps = ["//lib/bossalib/contract/cloud/deviceroster"],
+)

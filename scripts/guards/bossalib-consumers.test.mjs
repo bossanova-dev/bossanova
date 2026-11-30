@@ -48,6 +48,22 @@ test('test support uses test imports only when there are no production importers
   assert.equal(analyze(listing).packages[0].testSupport, false)
   assert.equal(analyze(listing).violations.length, 1)
 })
+test('shared package imported only by another test-consumed shared package still counts test consumers', () => {
+  const listing = [
+    pkg(`${shared}/base`),
+    pkg(`${shared}/upper`, [`${shared}/base`]),
+    pkg('example/bossd', [], { TestImports: [`${shared}/upper`] }),
+    pkg('example/runner-a', [], { XTestImports: [`${shared}/upper`] }),
+  ]
+  const result = analyze(listing)
+  assert.equal(result.violations.length, 0)
+  assert.ok(result.packages.every((entry) => entry.testSupport === true))
+  assert.ok(result.packages.every((entry) => entry.consumers.length === 2))
+  listing[2].Imports.push(`${shared}/upper`)
+  const prodResult = analyze(listing)
+  assert.ok(prodResult.packages.every((entry) => entry.testSupport === false))
+  assert.equal(prodResult.violations.length, 2)
+})
 test('gen packages are excluded but their imports propagate consumers', () => {
   const result = analyze([
     pkg(`${shared}/gen/api`, [`${shared}/one`]),

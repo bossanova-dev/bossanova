@@ -102,6 +102,7 @@ type Server struct {
 	stageCronHost             stageCronHost
 	trackerLabels             trackerLabelSeeder
 	repoTracker               repoTrackerDetector
+	repoSetup                 RepoSetupResolver
 	resumeAttempts            resumeAttemptReader
 	// pendingTrackerMerges queues post-merge tracker writes for the worker;
 	// trackerMerges is what an operator merge leaves it besides the entry.
@@ -431,6 +432,7 @@ type Config struct {
 	// TrackerLabels seeds missing required GitHub labels after repo registration; pass a nil interface, never a typed nil pointer.
 	TrackerLabels  trackerLabelSeeder
 	RepoTracker    repoTrackerDetector
+	RepoSetup      RepoSetupResolver
 	ResumeAttempts resumeAttemptReader
 	// PendingTrackerMerges queues post-merge tracker writes to retry. Optional.
 	PendingTrackerMerges pendingTrackerMergeStore
@@ -671,6 +673,7 @@ func New(cfg Config) *Server {
 		stageCronHost:         cfg.StageCronHost,
 		trackerLabels:         cfg.TrackerLabels,
 		repoTracker:           cfg.RepoTracker,
+		repoSetup:             cfg.RepoSetup,
 		resumeAttempts:        cfg.ResumeAttempts,
 
 		pendingTrackerMerges: cfg.PendingTrackerMerges,

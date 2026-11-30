@@ -135,6 +135,7 @@ type daemonWiring struct {
 	orchestrator                   *taskorchestrator.Orchestrator
 	viewerApprovals                *server.ViewerApprovals
 	viewerApprovalStore            *db.ViewerDeviceApprovalStore
+	viewerCommandNonces            *db.ViewerCommandNonceStore
 	proofPageLinks                 *db.ProofPageLinkStore
 	credentialDevices              *server.CredentialDeviceService
 	trackerIssueLeaseUpstream      server.TrackerIssueLeaseUpstream

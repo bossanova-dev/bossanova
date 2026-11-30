@@ -528,6 +528,28 @@ test('selectTargets maps marketing changes to the turbo web target', () => {
   ])
 })
 
+test('selectTargets maps shared Go vector fixtures to test-web WITHOUT dropping Go suites', () => {
+  assert.deepEqual(selectTargets(['lib/bossalib/contract/cloud/devicesig/testdata/vectors.json']), [
+    { kind: 'make', target: 'test-bossd', env: {} },
+    { kind: 'make', target: 'test-bosso-postgres', env: {} },
+    { kind: 'make', target: 'test-web', env: {} },
+    { kind: 'make', target: 'test-bossalib', env: {} },
+  ])
+  assert.deepEqual(
+    selectTargets(['lib/bossalib/contract/cloud/contentkey/testdata/vectors.json']),
+    [
+      { kind: 'make', target: 'test-bossd', env: {} },
+      { kind: 'make', target: 'test-boss', env: {} },
+      { kind: 'make', target: 'test-web', env: {} },
+      { kind: 'make', target: 'test-bossalib', env: {} },
+    ],
+  )
+  assert.deepEqual(selectTargets(['services/bossd/internal/streamseal/testdata/vectors.json']), [
+    { kind: 'make', target: 'test-web', env: {} },
+    { kind: 'make', target: 'test-bossd', env: {} },
+  ])
+})
+
 test('selectTargets maps ui-tokens changes to the turbo web target', () => {
   assert.deepEqual(selectTargets(['lib/ui-tokens/index.css']), [
     { kind: 'make', target: 'test-web', env: {} },

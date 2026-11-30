@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /**
  * Count external workspace modules reaching each shared package through production imports.
- * Test imports supply consumers only for packages with no production importers anywhere.
+ * Test imports supply consumers only for packages with no external production importers.
  * @param {GoPackage[]} listing
  * @param {GoModule[]} modules
  * @param {string[]} baseline
@@ -26,7 +26,6 @@ export function consumersByPackage(listing, modules, baseline = []) {
   if (!library) throw new Error(`workspace has no ${SHARED} module`)
   const root = path.resolve(library.Dir, '../..')
   const graph = new Map(listing.map((pkg) => [pkg.ImportPath, pkg.Imports ?? []]))
-  const imported = new Set(listing.flatMap((pkg) => pkg.Imports ?? []))
   /** @type {Map<string, Set<string>>} */
   const production = new Map()
   /** @type {Map<string, Set<string>>} */
@@ -62,7 +61,7 @@ export function consumersByPackage(listing, modules, baseline = []) {
         !pkg.ImportPath.startsWith(`${SHARED}/gen/`),
     )
     .map((pkg) => {
-      const testSupport = !imported.has(pkg.ImportPath)
+      const testSupport = !production.has(pkg.ImportPath)
       return {
         package: pkg.ImportPath.replace(SHARED, 'lib/bossalib'),
         consumers: [...((testSupport ? tests : production).get(pkg.ImportPath) ?? [])].sort(),

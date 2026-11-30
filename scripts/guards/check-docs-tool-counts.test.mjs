@@ -46,6 +46,7 @@ function writeToolSources(repoRoot, names) {
   fs.writeFileSync(path.join(bossmcp, 'tools_setup_decisions.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_proof.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_factory.go'), '')
+  fs.writeFileSync(path.join(bossmcp, 'tools_repo_setup.go'), '')
 }
 
 function writeDoc(repoRoot, relativePath, contents) {

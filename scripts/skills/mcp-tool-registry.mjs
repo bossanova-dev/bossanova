@@ -12,6 +12,7 @@ export const TOOL_SOURCE_FILES = [
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_setup_decisions.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_proof.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_factory.go'),
+  path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_setup.go'),
 ]
 
 // The hosted-only tool families. They register only on the hosted Bossanova

@@ -42,11 +42,11 @@ public enum Metrics {
   /// A conversation's reading measure: the web's chat column (`--panel-w-chat`).
   public static let chatColumnWidth: CGFloat = 821
   /// Added to the chat font's own leading to reach the web's 1.6 line height (`--lh-relaxed`):
-  /// the system's 14pt line is about 17pt, and 1.6 × 14 is about 22. The guidelines ask for loose
+  /// the system's 15pt line is about 18pt, and 1.6 × 15 is 24. The guidelines ask for loose
   /// leading in long passages and wide columns.
-  public static let chatLineSpacing: CGFloat = 5
-  /// Between a conversation's paragraphs and messages, the web's 16px paragraph gap.
-  public static let chatBlockGap: CGFloat = 14
+  public static let chatLineSpacing: CGFloat = 6
+  /// Between a conversation's paragraphs, the web's 16px paragraph gap.
+  public static let chatBlockGap: CGFloat = Scale.sp16
   /// The window's close, minimise and zoom buttons, which a row in the title bar starts after.
   public static let trafficLightsWidth: CGFloat = 64
   /// The pane's breadcrumb row, then its row of view tabs or filters, as the web stacks them.
@@ -54,6 +54,12 @@ public enum Metrics {
   /// The band the window's close, minimise and zoom buttons take at the top of the sidebar.
   public static let trafficLightsHeight: CGFloat = 28
   public static let tabBarHeight: CGFloat = 36
+  /// The menu bar's panel: wide enough for a row's reference, title, status and age, its rows
+  /// scrolling past ten.
+  public static let menuBarPanelWidth: CGFloat = 480
+  public static let menuBarListMaxHeight: CGFloat = 10 * Scale.hRow + 3 * (Scale.hCtlXl + 2 * Scale.sp2)
+  /// The panel's room for a spinner or an empty state in place of the rows.
+  public static let menuBarEmptyHeight: CGFloat = 160
 }
 
 public enum Typography {
@@ -68,8 +74,8 @@ public enum Typography {
   public static let tab = Font.system(size: 13, weight: .medium)
   /// The new-session window's name field, as large as the web's.
   public static let composeTitle = Font.system(size: 22, weight: .semibold)
-  /// A conversation's text and message box: the chat list's row size, so the two read alike.
-  public static let chat = row
+  /// A conversation's text, the web's `.chat-prose` (`--fs-regular`).
+  public static let chat = Font.system(size: Scale.fsRegular)
   public static let chatHeading = Font.system(size: 16, weight: .semibold)
   /// Code and tool steps in a conversation, a step under the text as the web sets them.
   public static let chatMono = Font.system(size: 13, design: .monospaced)
@@ -155,6 +161,12 @@ public enum Palette {
   public static let count = secondary
   /// `--text-4`: the faintest text: separators, placeholders, hints.
   public static let tertiary = Token.increased(Token.text4, to: Token.text3)
+  /// `--chat-text-2` and `--chat-text-3`: a settings card's body and secondary text, which the
+  /// web's settings groups draw a shade softer than the page's.
+  public static let cardBody = Token.increased(Token.chatText2, to: Token.text)
+  public static let cardSecondary = Token.increased(Token.chatText3, to: Token.chatText2)
+  /// `--side-text-3`: the settings sidebar's section names and rows at rest.
+  public static let sidebarSecondary = Token.increased(Token.sideText3, to: Token.sideText2)
   /// `--border-2`: the lines between panes and under headings.
   public static let hairline = Token.border2
   /// `--on-accent`: text on the accent.
@@ -174,6 +186,10 @@ public enum Palette {
   /// orange that read on any bar.
   public static let menuBarProblem = Token.web(light: 0xFF453A, dark: 0xFF453A)
   public static let menuBarQuestion = Token.web(light: 0xFF9F0A, dark: 0xFF9F0A)
+  /// `--danger` and `--danger-bg` (lib/ui-tokens/index.css, which the token generator does not
+  /// read): the notice a read that left part of a list out draws, as the web's danger Alert.
+  public static let dangerNotice = Token.web(light: 0xC8323D, dark: 0xFF7A85)
+  public static let dangerNoticeGround = Token.web(light: 0xC8323D, lightAlpha: 0.08, dark: 0xFF7A85, darkAlpha: 0.12)
   /// `--star`: a favourite's star.
   public static let star = Token.star
   /// `--accent-soft`: the accent mixed 14% (light) or 18% (dark) into nothing, which the web
@@ -311,6 +327,12 @@ extension View {
   public func primaryButton(_ size: WebButtonSize = .regular, isFullWidth: Bool = false) -> some View {
     buttonStyle(WebButtonStyle(size: size, isFullWidth: isFullWidth))
   }
+
+  /// An action that deletes for good, the web's `.ui-btn.is-danger`: a 28pt pill on `--red-fill`
+  /// with its words in `--on-danger`.
+  public func dangerButton() -> some View {
+    buttonStyle(WebButtonStyle(size: .page, isFullWidth: false, isDanger: true))
+  }
 }
 
 extension View {
@@ -320,19 +342,23 @@ extension View {
 
   /// A secondary action, the web's `.ui-btn.is-out`: an outlined pill the primary's height, so
   /// buttons that sit together share one shape.
-  public func secondaryButton(_ size: WebButtonSize = .regular) -> some View {
-    buttonStyle(SecondaryWebButtonStyle(size: size))
+  /// `dims` false keeps a disabled one's look, as a docked question's options that answer only
+  /// in the terminal keep theirs.
+  public func secondaryButton(_ size: WebButtonSize = .regular, dims: Bool = true) -> some View {
+    buttonStyle(SecondaryWebButtonStyle(size: size, dims: dims))
   }
 }
 
 struct SecondaryWebButtonStyle: ButtonStyle {
   let size: WebButtonSize
-  func makeBody(configuration: Configuration) -> some View { SecondaryWebButtonBody(configuration: configuration, size: size) }
+  var dims = true
+  func makeBody(configuration: Configuration) -> some View { SecondaryWebButtonBody(configuration: configuration, size: size, dims: dims) }
 }
 
 struct SecondaryWebButtonBody: View {
   let configuration: ButtonStyleConfiguration
   let size: WebButtonSize
+  let dims: Bool
   @Environment(\.isEnabled) var isEnabled
   @State var isHovered = false
 
@@ -348,7 +374,7 @@ struct SecondaryWebButtonBody: View {
       .background(shape.fill(Token.btn))
       .overlay(shape.strokeBorder(Token.border2, lineWidth: 1))
       .contentShape(shape)
-      .opacity(isEnabled ? 1 : 0.55)
+      .opacity(isEnabled || !dims ? 1 : 0.55)
       .onHover { isHovered = $0 }
   }
 }
@@ -378,19 +404,22 @@ struct PlainWebButtonBody: View {
 }
 
 public enum WebButtonSize: Sendable {
-  case regular, large
+  /// 28pt with 12pt words; large is 32pt with 13pt; page is 28pt with the page's 13pt words, as a
+  /// `.ui-btn` that sets no size of its own inherits them.
+  case regular, large, page
 
-  var height: CGFloat { self == .regular ? Scale.hCtl : Scale.hCtlLg }
-  var inset: CGFloat { self == .regular ? Scale.sp10 : Scale.sp12 }
+  var height: CGFloat { self == .large ? Scale.hCtlLg : Scale.hCtl }
+  var inset: CGFloat { self == .large ? Scale.sp12 : Scale.sp10 }
   var fontSize: CGFloat { self == .regular ? Scale.fsMini : Scale.fsSmall }
 }
 
 struct WebButtonStyle: ButtonStyle {
   let size: WebButtonSize
   let isFullWidth: Bool
+  var isDanger = false
 
   func makeBody(configuration: Configuration) -> some View {
-    WebButtonBody(configuration: configuration, size: size, isFullWidth: isFullWidth)
+    WebButtonBody(configuration: configuration, size: size, isFullWidth: isFullWidth, isDanger: isDanger)
   }
 }
 
@@ -399,21 +428,24 @@ struct WebButtonBody: View {
   let configuration: ButtonStyleConfiguration
   let size: WebButtonSize
   let isFullWidth: Bool
+  var isDanger = false
   @Environment(\.isEnabled) var isEnabled
   @State var isHovered = false
 
   var body: some View {
     let lit = isEnabled && (isHovered || configuration.isPressed)
+    // The danger pill keeps its red under the pointer, as the web's has no hover of its own.
+    let ground = isDanger ? Token.redFill : lit ? Token.accentHover : Token.accent
     // One under half the height: a radius of exactly half leaves slivers at the ends.
     let shape = RoundedRectangle(cornerRadius: size.height / 2 - 1)
     HStack(spacing: Scale.sp6) { configuration.label }
       .font(.system(size: size.fontSize, weight: .medium))
-      .foregroundStyle(Palette.onAccent)
+      .foregroundStyle(isDanger ? Token.onDanger : Palette.onAccent)
       .lineLimit(1)
       .padding(.horizontal, size.inset)
       .frame(maxWidth: isFullWidth ? .infinity : nil)
       .frame(height: size.height)
-      .background(shape.fill(lit ? Token.accentHover : Token.accent).shadow(color: Palette.cardShadow, radius: 1, y: 0.5))
+      .background(shape.fill(ground).shadow(color: isDanger ? .clear : Palette.cardShadow, radius: 1, y: 0.5))
       .contentShape(shape)
       .opacity(isEnabled ? 1 : 0.55)
       .onHover { isHovered = $0 }

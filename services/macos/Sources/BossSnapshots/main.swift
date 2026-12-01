@@ -15,6 +15,12 @@ import SwiftUI
 struct Shot {
   var screen: NativeScreen
   var size = CGSize(width: 1440, height: 900)
+  /// A settings page alone: the web's settings body at its 1440×900 window, the frame's 244pt
+  /// sidebar and 44pt top bar taken off, so both sides place each element at the same point.
+  static let settingsPage = CGSize(width: 1196, height: 856)
+  /// A part of a page alone, as the web's scoped screens are: no title bar, whose buttons the web's
+  /// part never has and under which an offscreen scroll view draws blank.
+  var isBorderless = false
   /// Prepares the world and the window model, then returns the view to draw.
   var make: @MainActor (FakeBackend, AppModel) -> AnyView
 
@@ -59,13 +65,15 @@ func shot(_ screen: NativeScreen) -> Shot {
     }
   case .groupedByNeed: return window { _, m in m.grouping = .needs }
   case .reviewReplies:
-    return Shot(screen: screen, size: CGSize(width: 300, height: 640)) { fake, m in
+    // The pane at its first width beside the web's 1440 by 900 review page, under the 44pt header.
+    return Shot(screen: screen, size: CGSize(width: 350, height: 856), isBorderless: true) { fake, m in
       AnyView(RepliesPreview(model: m, session: fake.world.sessions.first { $0.id == "s12680" }!))
     }
   case .board:
     return window { _, m in
       m.layout = .board
     }
+  case .trash: return window { _, m in m.sidebarSelection = .trash }
   case .favorites:
     return window { fake, m in
       fake.update {
@@ -116,26 +124,26 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .newChat:
     return Shot(screen: screen, size: CGSize(width: 640, height: 330)) { _, _ in AnyView(NewChatPreviewHost()) }
   case .settings:
-    return Shot(screen: screen, size: CGSize(width: 820, height: 560)) { _, m in
+    return Shot(screen: screen) { _, m in
       AnyView(SettingsView(model: m).environment(\.opaqueColumns, true))
     }
   case .scheduler:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 420)) { _, m in AnyView(SettingsPagePreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(SettingsPagePreview(model: m)) }
   case .jobEditor:
-    return Shot(screen: screen, size: CGSize(width: 520, height: 640)) { _, m in AnyView(JobEditorPreview(model: m)) }
+    return Shot(screen: screen, size: CGSize(width: 688, height: 640)) { _, m in AnyView(JobEditorPreview(model: m)) }
   case .repositorySettings:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 760)) { _, m in AnyView(RepoSettingsPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(RepoSettingsPreview(model: m)) }
   case .machineSettings:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 700)) { _, m in AnyView(MachineSettingsPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(MachineSettingsPreview(model: m)) }
   case .agentAccounts:
-    return Shot(screen: screen, size: CGSize(width: 620, height: 520)) { _, m in AnyView(AgentAccountsPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(AgentAccountsPreview(model: m)) }
   case .sessionActions:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 700)) { _, m in
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in
       m.pinnedActions = ["proof", "terminal", "github", "history"]
       return AnyView(SessionActionsPreview(model: m))
     }
   case .profile:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 520)) { fake, m in
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
       fake.update { $0.githubLogin = "dave-acme" }
       let tokens = CloudTokens(accessToken: "a", refreshToken: "r", email: "dave@acme.dev", environment: .production, name: "Dave Example")
       let account = AccountModel(auth: CloudAuth(store: MemoryTokenStore(tokens)), local: { fake })
@@ -144,33 +152,33 @@ func shot(_ screen: NativeScreen) -> Shot {
       return AnyView(ProfilePreview(model: m))
     }
   case .orgGeneral:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 560)) { _, m in AnyView(OrgPagePreview(model: m, page: .general)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(OrgPagePreview(model: m, page: .general)) }
   case .members:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 560)) { _, m in AnyView(OrgPagePreview(model: m, page: .members)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(OrgPagePreview(model: m, page: .members)) }
   case .notes:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 560)) { _, m in AnyView(OrgPagePreview(model: m, page: .notes)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(OrgPagePreview(model: m, page: .notes)) }
   case .reviewPages:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 560)) { _, m in AnyView(OrgPagePreview(model: m, page: .reviewPages)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(OrgPagePreview(model: m, page: .reviewPages)) }
   case .billing:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 560)) { _, m in AnyView(OrgPagePreview(model: m, page: .billing)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(OrgPagePreview(model: m, page: .billing)) }
   case .triggers:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 420)) { _, m in
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in
       AnyView(TriggersPreview(model: m))
     }
   case .trigger:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 640)) { fake, m in
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
       AnyView(TriggerPreview(model: m, trigger: fake.world.triggers[0]))
     }
   case .webhooks:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 420)) { _, m in AnyView(WebhooksPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(WebhooksPreview(model: m)) }
   case .webhook:
-    return Shot(screen: screen, size: CGSize(width: 600, height: 700)) { fake, m in
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
       AnyView(WebhookPreview(model: m, webhook: fake.world.webhooks[0]))
     }
   case .security:
-    return Shot(screen: screen, size: CGSize(width: 640, height: 820)) { _, m in AnyView(SecurityPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(SecurityPreview(model: m)) }
   case .newToken:
-    return Shot(screen: screen, size: CGSize(width: 460, height: 420)) { _, m in AnyView(NewTokenPreview(model: m)) }
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(NewTokenPreview(model: m)) }
   case .shortcuts:
     return Shot(screen: screen, size: CGSize(width: 420, height: 560)) { _, _ in AnyView(ShortcutsPreview()) }
   case .firstRunAccount:
@@ -179,6 +187,12 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { _, m in AnyView(FirstRunPreview(model: m, step: .skills)) }
   case .firstRunAgents:
     return Shot(screen: screen, size: CGSize(width: 620, height: 500)) { _, m in AnyView(FirstRunPreview(model: m, step: .agents)) }
+  case .menuBar:
+    // The panel alone at its own size, with the session the window has open selected.
+    return Shot(screen: screen, size: CGSize(width: Metrics.menuBarPanelWidth, height: 656), isBorderless: true) { _, m in
+      m.selectedSessionID = "s12644"
+      return AnyView(MenuBarContent(model: m))
+    }
   }
 }
 
@@ -274,6 +288,9 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
 
   func render(_ shot: Shot, dark: Bool, highContrast: Bool = false, to url: URL) async throws {
     let fake = FakeBackend.designed()
+    // The fixture's review host does not resolve here; the web's frame stays blank for it, so the
+    // Mac's loads a blank page rather than saying it could not load.
+    fake.update { $0.proofPageStandIn = URL(string: "about:blank") }
     // Throwaway preferences, so the machine's saved settings never change the pixels.
     let model = AppModel(preferences: UserDefaults(suiteName: "snapshots-\(UUID().uuidString)")!)
     // The narrow shots open with the inspector shown, so they show the width folding it away; the
@@ -284,14 +301,16 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
     let made = shot.make(fake, model)
     @Dependency(\.backend) var router
     router.set(fake)
+    // The window sets the size: a fixed frame would sit below the title bar's safe area, and a view
+    // that runs up under the bar would then reach past the window's foot.
     let view = made
-      .frame(width: shot.size.width, height: shot.size.height)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .environment(\.opaqueColumns, true)
       .environment(\.drawsIncreasedContrast, highContrast)
     let window = NSWindow(
       contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: shot.size),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
-      defer: false)
+      styleMask: shot.isBorderless ? [.borderless] : [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+      backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(
       named: highContrast
@@ -302,7 +321,10 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
     window.titlebarSeparatorStyle = .none
     window.toolbarStyle = .unified
     window.backgroundColor = Palette.windowGround
-    window.contentView = NSHostingView(rootView: view)
+    let host = NSHostingView(rootView: view)
+    // Left to size the window, the host adds the title bar's height to the view's fixed frame.
+    host.sizingOptions = []
+    window.contentView = host
     // The content runs under the hidden title bar, so the whole window is the shot's size, as
     // the web's viewport is.
     window.setFrame(CGRect(origin: window.frame.origin, size: shot.size), display: false)
@@ -382,20 +404,22 @@ enum Inventory {
     }
     guard let (ax, origin) = found else { throw CocoaError(.featureUnsupported, userInfo: [NSLocalizedDescriptionKey: "no accessibility window; grant the terminal the Accessibility permission"]) }
     var out: [Element] = []
-    func walk(_ e: AXUIElement, depth: Int) {
+    func walk(_ e: AXUIElement, depth: Int, clip: CGRect) {
       guard depth < 80 else { return }
       let role = (attribute(e, kAXRoleAttribute, as: String.self) ?? "").replacingOccurrences(of: "AX", with: "")
       let name = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, kAXPlaceholderValueAttribute]
         .compactMap { attribute(e, $0, as: String.self) }.first { !$0.isEmpty } ?? ""
-      // Only what the window shows: a scroll view's rows below the fold are not on screen.
-      if let f = frame(e), f.width > 0, f.height > 0, f.intersects(origin), !name.isEmpty || role.hasSuffix("Button") || role.hasSuffix("Field") || role == "TextArea" {
+      // Only what the window shows: a scroll view's rows scrolled past either edge are not on screen.
+      var clip = clip
+      if role == "ScrollArea", let f = frame(e) { clip = clip.intersection(f) }
+      if let f = frame(e), f.width > 0, f.height > 0, f.intersects(clip), !name.isEmpty || role.hasSuffix("Button") || role.hasSuffix("Field") || role == "TextArea" {
         out.append(Element(
           role: role, name: name, x: Int((f.minX - origin.minX).rounded()), y: Int((f.minY - origin.minY).rounded()),
           w: Int(f.width.rounded()), h: Int(f.height.rounded())))
       }
-      for child in attribute(e, kAXChildrenAttribute, as: [AXUIElement].self) ?? [] { walk(child, depth: depth + 1) }
+      for child in attribute(e, kAXChildrenAttribute, as: [AXUIElement].self) ?? [] { walk(child, depth: depth + 1, clip: clip) }
     }
-    walk(ax, depth: 0)
+    walk(ax, depth: 0, clip: origin)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     return try encoder.encode(out)

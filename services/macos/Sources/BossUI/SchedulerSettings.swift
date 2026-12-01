@@ -5,13 +5,19 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// Scheduled jobs on every machine: their schedule, last and next run, Pause or Resume, and
-/// Run now.
+/// Scheduled jobs, as the web's Scheduler lists them: a search and a repository filter over the
+/// running and paused jobs. A job's menu pauses or resumes it and runs it now; pressing it opens
+/// its editor. On an organization's page it lists only the jobs on that organization's daemons.
 struct SchedulerPage: View {
   let model: AppModel
-  @SharedReader(.scheduledJobs) var jobs
+  var organizationID: String?
+  @SharedReader(.scheduledJobs) var allJobs
+  @SharedReader(.machines) var machines
+  @SharedReader(.repositories) var repositories
   @Dependency(\.date.now) var now
   @State var editing: Editing?
+  @State var query = ""
+  @State var repository: String?
 
   enum Editing: Identifiable {
     case new
@@ -24,73 +30,114 @@ struct SchedulerPage: View {
     }
   }
 
+  static let columns = [
+    SettingsColumn(title: "Name", weight: 3), SettingsColumn(title: "Skill"), SettingsColumn(title: "Schedule"),
+    SettingsColumn(title: "Repository"), SettingsColumn(title: "Daemon"), SettingsColumn(title: "", width: 150),
+  ]
+
+  var jobs: [ScheduledJob] { Self.jobs(allJobs, in: organizationID, machines: machines) }
+
+  var shown: [ScheduledJob] { Self.shown(jobs, query: query, repository: repository, repoName: repoName) }
+
+  /// The jobs an organization's page lists: those on its daemons; every job outside one.
+  static func jobs(_ all: [ScheduledJob], in organizationID: String?, machines: [Machine]) -> [ScheduledJob] {
+    guard let organizationID else { return all }
+    let ids = Set(machines.filter { $0.organizationID == organizationID }.map(\.id))
+    return all.filter { ids.contains($0.machineID) }
+  }
+
+  /// The jobs whose name, skill or repository holds the search, in the chosen repository, by name.
+  static func shown(_ jobs: [ScheduledJob], query: String, repository: String?, repoName: (ScheduledJob) -> String) -> [ScheduledJob] {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    return jobs
+      .filter { j in
+        (q.isEmpty || "\(j.name) \(j.skill) \(repoName(j))".lowercased().contains(q)) && (repository == nil || repoName(j) == repository)
+      }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
   var body: some View {
-    Form {
-      Section {
-        if jobs.isEmpty {
-          Text($jobs.loadError?.localizedDescription ?? "No scheduled jobs yet.")
-            .foregroundStyle(Palette.secondary)
-        }
-        ForEach(jobs) { job in
-          HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 3) {
-              HStack(spacing: 6) {
-                Text(job.name).fontWeight(.medium)
-                if !job.isEnabled {
-                  Text("PAUSED").font(Typography.pill).foregroundStyle(Palette.secondary)
-                }
-                if job.isProjectFile {
-                  Text("PROJECT FILE").font(Typography.pill).foregroundStyle(Palette.secondary)
-                    .help("Defined by the repository’s .boss-project.json")
-                }
-              }
-              Text("\(job.schedule)\(job.timezone.isEmpty ? "" : " · \(job.timezone)") · \(job.machineName)")
-                .font(Typography.mono)
-                .foregroundStyle(Palette.secondary)
-              Text(runLine(job)).font(Typography.rowSecondary).foregroundStyle(job.lastRun == .failed ? Color.bossDanger : Palette.secondary)
-            }
-            Spacer()
-            Button(job.isEnabled ? "Pause" : "Resume") {
-              let backend = model.router.current
-              Task {
-                do {
-                  try await backend.setJobEnabled(job, !job.isEnabled)
-                } catch {
-                  model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
-                }
-                try? await $jobs.load()
-              }
-            }
-            Button("Run now") {
-              let backend = model.router.current
-              Task {
-                do {
-                  let skipped = try await backend.runJobNow(job)
-                  model.banner = AppModel.Banner(text: skipped.map { "Skipped: \($0)" } ?? "Started \(job.name)", isError: skipped != nil)
-                } catch {
-                  model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
-                }
-                try? await $jobs.load()
-              }
-            }
-            Button(job.isProjectFile ? "View" : "Edit…") { editing = .job(job) }
-          }
-          .padding(.vertical, 2)
-        }
-      } header: {
-        HStack {
-          Text("Scheduled jobs")
-          Spacer()
-          Button("New Job…") { editing = .new }.linkButton()
+    SettingsListPage("Scheduler") {
+      SettingsTools(placeholder: "Filter by name…", query: $query) {
+        SettingsListFilter(allLabel: "All repositories", options: Array(Set(jobs.map(repoName))).sorted(), selection: $repository)
+      } actions: {
+        Button("New schedule") { editing = .new }.pillButton(.accent)
+      }
+    } content: {
+      if shown.isEmpty {
+        SettingsListEmpty(
+          text: $allJobs.loadError?.localizedDescription
+            ?? (!query.isEmpty || repository != nil
+              ? "No schedules match." : organizationID == nil ? "No scheduled jobs yet." : "No schedules in this organization."))
+      } else {
+        SettingsTable(
+          columns: Self.columns,
+          bands: [SettingsBand(label: "Running", rows: shown.filter(\.isEnabled)), SettingsBand(label: "Paused", rows: shown.filter { !$0.isEnabled })],
+          open: { editing = .job($0) }
+        ) { job in
+          SettingsNameCell(avatar: .icon(.clock), title: job.name, sub: when(job))
+          SettingsCell(text: job.skill, isMono: true)
+          SettingsCell(text: job.schedule, isMono: true)
+          SettingsCell(text: repoName(job))
+          SettingsCell(text: job.machineName)
+          trailing(job).help(runLine(job))
         }
       }
     }
-    .tokenForm()
-    .navigationTitle("Scheduler")
     .tokenSheet(item: $editing) { e in
       JobEditor(model: model, job: { if case .job(let j) = e { j } else { nil } }()) {
-        Task { try? await $jobs.load() }
+        Task { try? await $allJobs.load() }
       }
+    }
+  }
+
+  /// The row's end: a project file's pill, a failed last run, and the job's menu.
+  func trailing(_ job: ScheduledJob) -> some View {
+    HStack(spacing: Scale.sp8) {
+      Spacer(minLength: 0)
+      if job.lastRun == .failed { StatusDot(text: "Failed", intent: .danger) }
+      if job.isProjectFile { RolePill(text: "Project file", isMuted: true).help("Defined by the repository’s .boss-project.json") }
+      RowMenuButton(label: "Actions for \(job.name)") {
+        Button(job.isEnabled ? "Pause" : "Resume") { setEnabled(job, !job.isEnabled) }
+        Button("Run Now") { runNow(job) }
+        Divider()
+        Button(job.isProjectFile ? "View…" : "Edit…") { editing = .job(job) }
+      }
+    }
+  }
+
+  /// The schedule in words where it is a preset, else its expression, with its time zone.
+  func when(_ job: ScheduledJob) -> String {
+    let words = ScheduledJob.presets.first { $0.schedule == job.schedule }?.label.lowercased() ?? job.schedule
+    return job.timezone.isEmpty ? words : "\(words) (\(job.timezone))"
+  }
+
+  func repoName(_ job: ScheduledJob) -> String {
+    repositories.first { $0.machineRepoIDs[job.machineID] == job.repoID }?.displayName ?? job.repoID
+  }
+
+  func setEnabled(_ job: ScheduledJob, _ on: Bool) {
+    let backend = model.router.current
+    Task {
+      do {
+        try await backend.setJobEnabled(job, on)
+      } catch {
+        model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
+      }
+      try? await $allJobs.load()
+    }
+  }
+
+  func runNow(_ job: ScheduledJob) {
+    let backend = model.router.current
+    Task {
+      do {
+        let skipped = try await backend.runJobNow(job)
+        model.banner = AppModel.Banner(text: skipped.map { "Skipped: \($0)" } ?? "Started \(job.name)", isError: skipped != nil)
+      } catch {
+        model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
+      }
+      try? await $allJobs.load()
     }
   }
 

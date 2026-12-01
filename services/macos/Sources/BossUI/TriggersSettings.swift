@@ -14,40 +14,59 @@ struct TriggersPage: View {
   @State var triggers: [OrgTrigger]?
   @State var eventNames: [String: String] = [:]
   @State var error: String?
+  @State var query = ""
+  @State var opened: OrgTrigger?
+
+  static let explanation =
+    "A trigger starts a session when an event arrives: an HTTP request signed with its secret, or a GitHub event on one of this organization’s repositories."
+  static let columns = [
+    SettingsColumn(title: "Name", weight: 2.4), SettingsColumn(title: "Type"), SettingsColumn(title: "Repository"),
+    SettingsColumn(title: "Fires on", weight: 1.4), SettingsColumn(title: "Status"),
+  ]
+
+  var shown: [OrgTrigger] {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    return (triggers ?? []).filter { q.isEmpty || $0.name.lowercased().contains(q) }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
 
   var body: some View {
-    Form {
-      Section {
-        if let error {
-          Text(error).foregroundStyle(Color.bossDanger)
-        } else if let triggers {
-          if triggers.isEmpty {
-            Text("A trigger starts a session when an event arrives: an HTTP request signed with its secret, or a GitHub event on one of this organization’s repositories.")
-              .foregroundStyle(Palette.secondary)
-          }
-          ForEach(triggers) { t in
-            NavigationLink(value: t) { TriggerRow(trigger: t, eventNames: eventNames) }
-          }
+    SettingsListPage("Triggers") {
+      SettingsTools(placeholder: "Filter by name…", query: $query) {
+        Button("New trigger") { NSWorkspace.shared.open(orgWebURL(model, organizationID, "triggers/new")) }.pillButton(.accent)
+      }
+    } content: {
+      if let error {
+        SettingsListEmpty(text: error)
+      } else if let triggers {
+        if triggers.isEmpty {
+          SettingsListEmpty(text: Self.explanation)
+        } else if shown.isEmpty {
+          SettingsListEmpty(text: "No triggers match the filter.")
         } else {
-          Text("Loading triggers…").foregroundStyle(Palette.secondary)
+          SettingsTable(columns: Self.columns, bands: [SettingsBand(label: "Triggers", rows: shown)], open: { opened = $0 }) { t in
+            SettingsNameCell(avatar: .icon(.bolt), title: t.name, sub: t.id)
+            SettingsCell(text: t.typeLabel)
+            SettingsCell(text: Self.repoName(t.repoOriginURL))
+            SettingsCell(text: t.firesOn(eventNames: eventNames))
+            StatusDot(text: t.isEnabled ? "Enabled" : "Disabled", intent: t.isEnabled ? .success : .muted)
+          }
         }
-      } header: {
-        HStack {
-          Text("Triggers")
-          Spacer()
-          Button("New Trigger…") { NSWorkspace.shared.open(orgWebURL(model, organizationID, "triggers/new")) }
-            .linkButton()
-        }
+      } else {
+        SettingsListEmpty(text: "Loading triggers…")
       }
     }
-    .tokenForm()
-    .navigationTitle("Triggers")
-    .navigationDestination(for: OrgTrigger.self) { t in
+    .navigationDestination(item: $opened) { t in
       TriggerDetailPage(model: model, organizationID: organizationID, trigger: t, eventNames: eventNames) {
         Task { await reload() }
       }
     }
     .task { await reload() }
+  }
+
+  /// The repository's last path segment, as the web names one it has no display name for.
+  static func repoName(_ originURL: String) -> String {
+    Repository.key(originURL: originURL).split(separator: "/").last.map(String.init) ?? originURL
   }
 
   func reload() async {
@@ -60,40 +79,6 @@ struct TriggersPage: View {
       self.error = "The triggers could not be loaded. \(error.localizedDescription)"
     }
     eventNames = (try? await router.current.triggerEventNames()) ?? [:]
-  }
-}
-
-struct TriggerRow: View {
-  let trigger: OrgTrigger
-  let eventNames: [String: String]
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Image(web: .bolt).foregroundStyle(Palette.secondary).frame(width: 18)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(trigger.name)
-        Text("\(Repository.key(originURL: trigger.repoOriginURL).split(separator: "/").last.map(String.init) ?? trigger.repoOriginURL) · \(trigger.firesOn(eventNames: eventNames))")
-          .font(Typography.rowSecondary)
-          .foregroundStyle(Palette.secondary)
-          .lineLimit(1)
-      }
-      Spacer()
-      StatusDot(text: trigger.isEnabled ? "Enabled" : "Disabled", intent: trigger.isEnabled ? .success : .muted)
-    }
-  }
-}
-
-/// A colored dot and a word, as the web's settings tables mark status.
-struct StatusDot: View {
-  let text: String
-  let intent: DisplayIntent
-
-  var body: some View {
-    HStack(spacing: 5) {
-      Circle().fill(intent.color).frame(width: 7, height: 7)
-      Text(text).foregroundStyle(Palette.secondary)
-    }
-    .font(Typography.rowSecondary)
   }
 }
 
@@ -122,55 +107,57 @@ struct TriggerDetailPage: View {
   }
 
   var body: some View {
-    Form {
-      Section {
-        Toggle("Enabled", isOn: Binding(get: { trigger.isEnabled }, set: { setEnabled($0) }))
-        LabeledContent("Type", value: trigger.typeLabel)
-        LabeledContent("Repository", value: Repository.key(originURL: trigger.repoOriginURL))
-        LabeledContent("Fires on", value: trigger.firesOn(eventNames: eventNames))
+    SettingsPage(trigger.name, lede: error) {
+      SettingsSection("General") {
+        SettingsRow("Enabled", description: "Turned off, events no longer start sessions") {
+          SettingsToggle(label: "Enabled", isOn: Binding(get: { trigger.isEnabled }, set: { setEnabled($0) }))
+        }
+        SettingsRow("Type") { SettingsValue(text: trigger.typeLabel) }
+        SettingsRow("Repository") { SettingsValue(text: Repository.key(originURL: trigger.repoOriginURL)) }
+        SettingsRow("Fires on") { SettingsValue(text: trigger.firesOn(eventNames: eventNames)) }
         if case .http(let path) = trigger.kind, !path.isEmpty {
-          LabeledContent("Endpoint") { Text(path).font(Typography.mono).textSelection(.enabled) }
+          SettingsRow("Endpoint") { SettingsCode(text: path).frame(maxWidth: 360) }
         }
         if !trigger.managedBy.isEmpty {
-          LabeledContent("Managed by", value: trigger.managedBy)
+          SettingsRow("Managed by") { SettingsValue(text: trigger.managedBy) }
         }
-        if let error { Text(error).foregroundStyle(Color.bossDanger) }
       }
       if case .http = trigger.kind {
-        Section("Signing secret") {
+        SettingsSection("Signing secret") {
           if let secret {
-            LabeledContent("New secret") {
-              HStack {
-                Text(secret).font(Typography.mono).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                Button("Copy") {
-                  NSPasteboard.general.clearContents()
-                  NSPasteboard.general.setString(secret, forType: .string)
-                }
-              }
-            }
-            Text("Copy it now: it is not shown again. Senders using the old secret are refused from now on.")
-              .font(Typography.rowSecondary)
-              .foregroundStyle(Palette.secondary)
+            SettingsSecretRow(
+              title: "New secret", description: "Copy it now: it is not shown again. Senders using the old secret are refused from now on.",
+              value: secret
+            ) { self.secret = nil }
           } else {
-            Button("Rotate Secret…") { confirm = .rotate }
+            SettingsRow("Rotate the secret", description: "Requests signed with the current secret are refused once the new one is made") {
+              Button("Rotate…") { confirm = .rotate }.pillButton(small: true)
+            }
           }
         }
       }
-      Section("Recent runs") {
+      SettingsSection("Recent runs") {
         if let runs {
-          if runs.isEmpty { Text("Nothing has fired it yet.").foregroundStyle(Palette.secondary) }
+          if runs.isEmpty { SettingsEmptyRow(note: "Nothing has fired it yet.") }
           ForEach(runs) { r in TriggerRunRow(run: r, eventNames: eventNames, now: now) }
         } else {
-          Text("Loading runs…").foregroundStyle(Palette.secondary)
+          SettingsEmptyRow(note: "Loading runs…")
         }
       }
-      Section {
-        Button("Edit in Browser…") { NSWorkspace.shared.open(orgWebURL(model, organizationID, "triggers/\(trigger.id)")) }
-        Button("Delete Trigger…", role: .destructive) { confirm = .delete }
+      SettingsSection("Danger zone") {
+        SettingsRow("Edit the trigger", description: "Its filters and launch settings are edited on the web") {
+          Button { NSWorkspace.shared.open(orgWebURL(model, organizationID, "triggers/\(trigger.id)")) } label: {
+            Text("Edit in Browser")
+            Image(web: .ext, size: Scale.iconMd)
+          }
+          .ghostButton()
+        }
+        SettingsRow("Delete trigger", description: "Events stop starting sessions. Sessions it already started stay") {
+          Button("Delete…", role: .destructive) { confirm = .delete }.pillButton(.danger, small: true)
+        }
       }
     }
-    .tokenForm()
-    .navigationTitle(trigger.name)
+    .settingsDrill(trigger.name)
     .task { runs = (try? await router.current.triggerRuns(id: trigger.id)) ?? [] }
     .confirmationDialog(
       confirm == .delete ? "Delete “\(trigger.name)”?" : "Rotate the signing secret?",
@@ -228,31 +215,23 @@ struct TriggerDetailPage: View {
   }
 }
 
+/// One run: its outcome and the event that fired it, why, and how long ago.
 struct TriggerRunRow: View {
   let run: TriggerRun
   let eventNames: [String: String]
   let now: Date
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 4) {
-          StatusDot(text: run.status.label, intent: run.status.intent)
-          if !run.eventType.isEmpty {
-            Text("· \(eventNames[run.eventType] ?? run.eventType)").font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
-          }
-        }
-        if !run.reasonText.isEmpty {
-          Text(run.reasonText).font(Typography.rowSecondary)
-        }
-        if !run.errorDetail.isEmpty {
-          Text(run.errorDetail).font(Typography.rowSecondary).foregroundStyle(Color.bossDanger)
+    SettingsRow(description: [run.reasonText, run.errorDetail].filter { !$0.isEmpty }.joined(separator: " · ")) {
+      HStack(spacing: Scale.sp6) {
+        StatusDot(text: run.status.label, intent: run.status.intent)
+        if !run.eventType.isEmpty {
+          Text("· \(eventNames[run.eventType] ?? run.eventType)").font(.system(size: Scale.fsMini)).foregroundStyle(Palette.cardSecondary)
         }
       }
-      Spacer()
+    } control: {
       if let at = run.receivedAt {
-        Text(RelativeTime.since(at, now: now) + " ago").font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
-          .help(at.formatted())
+        SettingsValue(text: RelativeTime.since(at, now: now) + " ago").help(at.formatted())
       }
     }
   }

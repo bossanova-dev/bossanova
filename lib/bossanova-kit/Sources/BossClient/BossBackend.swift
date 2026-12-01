@@ -117,6 +117,14 @@ public protocol BossBackend: Sendable {
   /// The session's deleted chats, which wait until restored or the session is deleted.
   func trashedChats(sessionID: String) async throws -> [Chat]
   func restoreChat(sessionID: String, chatID: String) async throws
+  /// The caller's own archived sessions, newest first, and any organization that could not be read.
+  func trashedSessions() async throws -> TrashedSessions
+  /// Brings an archived session back on its branch with a new worktree.
+  func restoreSession(id: String) async throws -> RestoredSession
+  /// Deletes an archived session, its chats and its local branch for good.
+  func deleteSession(id: String) async throws
+  /// Deletes every archived session the caller's machines hold; returns how many went.
+  func emptyTrash() async throws -> Int
   func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error>
   func setServing(sessionID: String, on: Bool) async throws
 
@@ -222,6 +230,8 @@ public protocol BossBackend: Sendable {
 
   func savedViews() async throws -> [SavedView]
   func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView
+  /// Saves `filter` over a saved view's own; returns the view as stored.
+  func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView
   func deleteSavedView(id: String) async throws
 
   /// Favorite targets in sidebar order: `builtin:needs`, `quick:org=…&repo=…`, `view:<id>`.
@@ -349,6 +359,15 @@ public struct LocalSavedViews: @unchecked Sendable {
   }
 
   public func remove(id: String) { save(list().filter { $0.id != id }) }
+
+  /// Replaces a view's filter; nil when no view has the id.
+  public func update(id: String, filter: FacetFilter) -> SavedView? {
+    var views = list()
+    guard let i = views.firstIndex(where: { $0.id == id }) else { return nil }
+    views[i].filter = filter
+    save(views)
+    return views[i]
+  }
 
   /// Moves the views saved on this Mac while signed out into the account, so they show on the web
   /// and other Macs. A view the account already has under the same name and filter is not saved

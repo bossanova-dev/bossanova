@@ -25,6 +25,13 @@ public enum RelativeTime {
     return s == "<1m" ? "now" : s
   }
 
+  /// "2h ago", or "just now" under a minute; "—" with no date, as the web's relativeTime.
+  public static func ago(_ date: Date?, now: Date) -> String {
+    guard let date else { return "—" }
+    let s = since(date, now: now)
+    return s == "<1m" ? "just now" : "\(s) ago"
+  }
+
   /// "Updated 4h ago", or "Updated just now".
   public static func updated(_ date: Date?, now: Date) -> String {
     guard let date else { return "" }

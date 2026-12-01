@@ -127,6 +127,47 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.archiveSession(request: req, headers: [:]))
   }
 
+  /// Every session here runs on this Mac, so all of its archived sessions are the caller's own.
+  public func trashedSessions() async throws -> TrashedSessions {
+    var req = Bossanova_V1_ListSessionsRequest()
+    req.includeArchived = true
+    let all = try call(await client.listSessions(request: req, headers: [:])).sessions.map(Self.local)
+    return TrashedSessions(sessions: SessionTrash.listed(all, ownMachines: [Self.machineID]))
+  }
+
+  /// bossd streams the setup script's output while the worktree comes back, then the session; a
+  /// failed script still restores it, and its error is passed on.
+  public func restoreSession(id: String) async throws -> RestoredSession {
+    var req = Bossanova_V1_ResurrectSessionRequest()
+    req.id = id
+    let stream = client.resurrectSession(headers: [:])
+    try stream.send(req)
+    var restored: RestoredSession?
+    for await result in stream.results() {
+      switch result {
+      case .headers: break
+      case .message(let m):
+        if case .sessionResurrected(let r) = m.event {
+          restored = RestoredSession(session: Self.local(r.session), setupError: r.setupError)
+        }
+      case .complete(let code, let error, _):
+        if code != .ok { throw (error as? ConnectError).map(Self.map) ?? BackendError(.failed, "Could not restore the session") }
+      }
+    }
+    guard let restored else { throw BackendError(.failed, "bossd ended the restore without the session") }
+    return restored
+  }
+
+  public func deleteSession(id: String) async throws {
+    var req = Bossanova_V1_RemoveSessionRequest()
+    req.id = id
+    _ = try call(await client.removeSession(request: req, headers: [:]))
+  }
+
+  public func emptyTrash() async throws -> Int {
+    Int(try call(await client.emptyTrash(request: .init(), headers: [:])).deletedCount)
+  }
+
   /// The operator merge the TUI and `boss merge --approve` use: it approves a review park first,
   /// refuses a FIX, and runs the tracker's mark-merged bookkeeping.
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome {
@@ -444,6 +485,10 @@ public struct LocalDaemonBackend: BossBackend {
   public func savedViews() async throws -> [SavedView] { LocalSavedViews().list() }
   public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView {
     LocalSavedViews().add(name: name, description: description, filter: filter)
+  }
+  public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView {
+    guard let v = LocalSavedViews().update(id: id, filter: filter) else { throw BackendError(.notFound, "View not found") }
+    return v
   }
   public func deleteSavedView(id: String) async throws { LocalSavedViews().remove(id: id) }
 

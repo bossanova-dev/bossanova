@@ -15,7 +15,10 @@ import Testing
     let world = FakeBackend.design.world
     let sessions = ((raw["sessions"] as? [String: Any])?["sessions"] as? [Any])?.count ?? 0
     #expect(sessions > 0)
-    #expect(world.sessions.count == sessions)
+    #expect(world.sessions.count + world.archivedSessions.count == sessions)
+    // The archived ones wait in the Trash, so its screen has rows.
+    #expect(!world.archivedSessions.isEmpty)
+    #expect(world.sessions.allSatisfy { $0.archivedAt == nil })
     #expect(world.machines.count == (((raw["daemons"] as? [String: Any])?["daemons"] as? [Any])?.count ?? 0))
     #expect(world.repositories.count == (((raw["repos"] as? [String: Any])?["repos"] as? [Any])?.count ?? 0))
     #expect(world.chats.count == (raw["chats"] as? [String: Any])?.count)

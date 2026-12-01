@@ -10,6 +10,10 @@ public struct SessionListView: View {
   @SharedReader(.sessions) var list
   /// The groups folded to their bands, as the web's fold caret folds them.
   @State var folded: Set<String> = []
+  /// Columns the filters emptied that the operator showed again; each can be hidden again.
+  @State var shownAgain: Set<String> = []
+  /// Whether the board's Hidden columns rail is folded to its heading.
+  @State var isHiddenFolded = false
   @SharedReader(.repositories) var repositories
   @SharedReader(.machines) var machines
   @SharedReader(.organizations) var organizations
@@ -20,19 +24,38 @@ public struct SessionListView: View {
   }
 
   var visible: [Session] { model.visible(list.sessions, repositories: repositories) }
+  /// The sessions on the page: the visible ones past Display options' idle toggle.
+  var onPage: [Session] { SessionGrouping.unfiltered(visible, showIdle: model.showIdle) }
+  var isBoard: Bool { model.shownLayout == .board }
   var groups: [ListGroup] {
-    SessionGrouping.listGroups(
-      visible, grouping: model.grouping, ordering: model.ordering, showIdle: model.showIdle, repositories: repositories)
+    SessionGrouping.boardGroups(
+      visible: onPage, unfiltered: SessionGrouping.unfiltered(list.sessions, showIdle: model.showIdle),
+      grouping: model.grouping, ordering: model.ordering, layout: model.shownLayout, repositories: repositories)
   }
+  var columns: BoardColumns {
+    SessionGrouping.boardColumns(groups, filtered: isBoard && model.isFiltered, shownAgain: shownAgain)
+  }
+  /// What is drawn: the board's shown columns, or the list's groups.
+  var drawn: [ListGroup] { isBoard ? columns.shown : groups }
 
   /// Rows in display order, for arrow-key movement.
-  var ordered: [Session] { groups.flatMap(\.sessions) }
+  var ordered: [Session] { drawn.flatMap(\.sessions) }
+
+  /// Sessions the filters and Find leave off the page, which Clear filters brings back.
+  var hiddenCount: Int {
+    model.isFiltered ? SessionGrouping.hiddenCount(list.sessions, visible: visible, showIdle: model.showIdle) : 0
+  }
+  var snoozed: [Session] { list.sessions.filter(\.snoozedUntilChange) }
 
   public var body: some View {
     VStack(spacing: 0) {
       SessionsHeader(model: model, sessions: SessionGrouping.listed(list.sessions), names: names, crumb: crumb)
       // Fills the pane, so an empty state centres below the header instead of pulling it down.
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
+      // Under the board or the list; filters that leave nothing box it in the empty state instead.
+      if !list.sessions.isEmpty, !(model.isFiltered && onPage.isEmpty) {
+        SessionsFoot(hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze)
+      }
     }
       .background(Palette.content)
       .navigationTitle(model.title(repositories: repositories, machines: machines, organizations: organizations))
@@ -65,7 +88,9 @@ public struct SessionListView: View {
     Section {
       ForEach(folded.contains(g.id) ? [] : g.sessions) { s in row(s) }
     } header: {
-      GroupHeader(label: g.label, glyph: g.glyph(model.grouping), count: g.sessions.count, isFolded: folded.contains(g.id)) {
+      GroupHeader(
+        label: g.label, glyph: g.glyph(model.grouping), count: SessionGrouping.groupCount(g, filtered: model.isFiltered),
+        isFolded: folded.contains(g.id)) {
         if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
       }
       // The band is held over the rows scrolling under it, so it carries the pane's ground.
@@ -89,18 +114,18 @@ public struct SessionListView: View {
       EmptyState(title: "No sessions could be loaded", message: error.localizedDescription, isDanger: true)
     } else if list.sessions.isEmpty {
       EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")
-    } else if groups.isEmpty {
-      let query = model.search.trimmingCharacters(in: .whitespaces)
-      EmptyState(
-        title: query.isEmpty
-          ? (model.filter.isEmpty ? emptyViewTitle : "No sessions match the selected filters")
-          : "No sessions match \u{201C}\(query)\u{201D}"
-      ) {
-        if !query.isEmpty { Button("Clear search") { model.search = "" }.secondaryButton() }
-        if !model.filter.isEmpty { Button("Clear filters") { model.filter.clear() }.secondaryButton() }
+    } else if drawn.isEmpty, columns.hidden.isEmpty || model.isFiltered {
+      // Filters that leave nothing say so, with the way back boxed under the title, as the web's
+      // NoSessions; with nothing filtered, every session is snoozed or idle and hidden.
+      if model.isFiltered {
+        NoSessions(hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze)
+      } else {
+        EmptyState(title: "No sessions")
       }
-    } else if model.shownLayout == .board {
-      SessionBoard(groups: groups, model: model, icon: icon(for:))
+    } else if isBoard {
+      SessionBoard(
+        columns: columns, isFiltered: model.isFiltered, shownAgain: $shownAgain, isHiddenFolded: $isHiddenFolded,
+        model: model)
     } else {
       // Plain rows, as the web draws its list: no system separators or selection, the group bands
       // held at the top while their rows scroll under them.
@@ -108,7 +133,6 @@ public struct SessionListView: View {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
             ForEach(groups) { g in section(g) }
-            foot
           }
           .padding(.bottom, Scale.sp12)
         }
@@ -133,45 +157,6 @@ public struct SessionListView: View {
     }
   }
 
-  /// What the filters hide and what is snoozed, under the rows (SessionsFoot).
-  @ViewBuilder var foot: some View {
-    let hidden = SessionGrouping.listed(list.sessions).count - visible.count
-    let snoozed = list.sessions.filter(\.snoozedUntilChange).count
-    VStack(alignment: .leading, spacing: Scale.sp4) {
-      if !model.filter.isEmpty, hidden > 0 {
-        HStack {
-          Text(hidden == 1 ? "1 session hidden by filters" : "\(hidden) sessions hidden by filters")
-          Button("Clear filters") { model.filter.clear() }.linkButton()
-        }
-      }
-      if snoozed > 0 {
-        Text(snoozed == 1 ? "1 snoozed until it changes" : "\(snoozed) snoozed until they change")
-      }
-    }
-    .font(.system(size: Scale.fsMini))
-    .foregroundStyle(Palette.secondary)
-    .padding(.horizontal, Scale.sp20)
-    .padding(.top, Scale.sp12)
-  }
-
-  func icon(for g: ListGroup) -> WebIconName {
-    switch model.grouping {
-    case .status: SessionGroup(rawValue: g.id)?.icon ?? .clock
-    case .needs: SessionNeed(rawValue: g.id)?.icon ?? .clock
-    case .repository: .repo
-    }
-  }
-
-  /// The empty state of a view with no filter or search of its own to blame.
-  var emptyViewTitle: String {
-    if model.savedViewID != nil || !model.quick.isEmpty { return "No sessions here" }
-    switch model.view {
-    case .all: return "No sessions"
-    case .needs: return "Nothing needs you"
-    case .working: return "No sessions are working"
-    }
-  }
-
   /// What the breadcrumb names after Sessions: the view, saved view or picks; nil on All sessions.
   var crumb: String? {
     model.savedViewID == nil && model.quick.isEmpty && model.view == .all
@@ -188,7 +173,8 @@ public struct SessionListView: View {
 struct GroupHeader: View {
   let label: String
   let glyph: StatusGlyph.Kind?
-  let count: Int
+  /// "3", or "3 / 5" while filtered.
+  let count: String
   let isFolded: Bool
   let toggle: () -> Void
   @State var isCaretHovered = false
@@ -208,7 +194,7 @@ struct GroupHeader: View {
       .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
       Group { if let glyph { StatusGlyph(kind: glyph) } }.frame(width: Scale.iconLg)
       Text(label).fontWeight(.medium).foregroundStyle(Palette.body)
-      Text("\(count)").monospacedDigit().foregroundStyle(Palette.secondary)
+      Text(count).monospacedDigit().foregroundStyle(Palette.secondary)
       Spacer(minLength: 0)
     }
     .font(.system(size: Scale.fsSmall))
@@ -230,6 +216,9 @@ struct SessionRow: View {
   let model: AppModel
   /// The keys' highlight: the web's selected row, filled and ringed.
   var isHighlighted = false
+  /// The menu bar panel's row: the web's row with its chips gone, as below 860pt, but keeping the
+  /// full reference column, so the repository and PR number show on every row.
+  var isCompact = false
   @Dependency(\.date.now) var now
   @State var isHovered = false
 
@@ -241,9 +230,13 @@ struct SessionRow: View {
         ConfidenceIcon(glyph: mark.glyph).help(mark.label).accessibilityLabel(mark.label)
       }
       ViewThatFits(in: .horizontal) {
-        line(reference: true, chips: true)
-        line(reference: true, chips: false)
-        line(reference: false, chips: false)
+        if isCompact {
+          line(reference: 136, chips: false)
+        } else {
+          line(reference: 136, chips: true)
+          line(reference: 136, chips: false)
+        }
+        line(reference: nil, chips: false)
       }
       StatusPill(status: session.status).fixedSize()
       if model.properties.contains(.updated) {
@@ -270,16 +263,20 @@ struct SessionRow: View {
     .accessibilityIdentifier("session-row-\(session.id)")
   }
 
-  func line(reference showsReference: Bool, chips showsChips: Bool) -> some View {
+  /// The row's middle: the reference in a column `reference` wide, when there is one, then the
+  /// title and the chips.
+  func line(reference: CGFloat?, chips showsChips: Bool) -> some View {
     HStack(spacing: Scale.sp10) {
-      if showsReference {
+      if let reference {
         Text(session.reference(showingRepository: model.properties.contains(.repository)))
           .foregroundStyle(Palette.secondary)
           .lineLimit(1)
           .truncationMode(.tail)
-          .frame(width: 136, alignment: .leading)
+          .frame(width: reference, alignment: .leading)
       }
-      title.frame(minWidth: 120, maxWidth: .infinity, alignment: .leading)
+      // Compact, the title asks for only its minimum, so every row keeps its reference at one width
+      // as the web's do, rather than a long title dropping its row's.
+      title.frame(minWidth: 120, idealWidth: isCompact ? 120 : nil, maxWidth: .infinity, alignment: .leading)
       if showsChips { SessionChips(session: session, properties: model.properties).fixedSize() }
     }
   }

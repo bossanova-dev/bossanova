@@ -722,6 +722,109 @@
     "daemonId": "delta",
     "chatCount": 1,
     "workingChatCount": 0
+   },
+   {
+    "id": "s12611",
+    "repoId": "fresh-claim",
+    "title": "Retry receipt uploads that time out",
+    "branchName": "fre-2531-upload-retry",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 12611,
+    "prUrl": "https://github.com/freshclaim/fresh-claim/pull/12611",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "archivedAt": "2026-11-19T03:00:00Z",
+    "createdAt": "2026-11-16T05:00:00Z",
+    "updatedAt": "2026-11-19T03:00:00Z",
+    "repoDisplayName": "fresh-claim",
+    "prDisplayHeadSha": "5d0e9b1000000000000000000000000000000000",
+    "displayLabel": "merged",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-19T03:00:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-19T03:00:00Z",
+     "progressLabel": "merged",
+     "statusPhrase": "merged"
+    },
+    "prAddedLineCount": 64,
+    "prDeletedLineCount": 12,
+    "prChangedFileCount": 3,
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "daemonId": "delta",
+    "chatCount": 0,
+    "workingChatCount": 0,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "tmux-spike",
+    "repoId": "bossanova",
+    "title": "Spike: chat state in the tmux status line",
+    "branchName": "tmux-spike-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "archivedAt": "2026-11-18T05:00:00Z",
+    "createdAt": "2026-11-17T05:00:00Z",
+    "updatedAt": "2026-11-18T05:00:00Z",
+    "repoDisplayName": "bossanova",
+    "displayLabel": "idle",
+    "displayIntent": "DISPLAY_INTENT_MUTED",
+    "agentName": "codex",
+    "lastChatActivityAt": "2026-11-18T05:00:00Z",
+    "repoOriginUrl": "https://github.com/recurser/bossanova",
+    "organizationId": "org-bossanova",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-18T05:00:00Z",
+     "progressLabel": "idle",
+     "statusPhrase": "idle"
+    },
+    "daemonId": "macbook",
+    "chatCount": 0,
+    "workingChatCount": 0
+   },
+   {
+    "id": "s2390",
+    "repoId": "madverts-core",
+    "title": "Move the creative renderer to Node 22",
+    "branchName": "node-22-renderer",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 2390,
+    "prUrl": "https://github.com/madverts/madverts-core/pull/2390",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "archivedAt": "2026-11-15T05:00:00Z",
+    "createdAt": "2026-11-13T05:00:00Z",
+    "updatedAt": "2026-11-15T05:00:00Z",
+    "repoDisplayName": "madverts-core",
+    "prDisplayHeadSha": "a71c3f0000000000000000000000000000000000",
+    "displayLabel": "merged",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-15T05:00:00Z",
+    "repoOriginUrl": "https://github.com/madverts/madverts-core",
+    "organizationId": "org-madverts",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-15T05:00:00Z",
+     "progressLabel": "merged",
+     "statusPhrase": "merged"
+    },
+    "prAddedLineCount": 31,
+    "prDeletedLineCount": 27,
+    "prChangedFileCount": 4,
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "daemonId": "delta",
+    "chatCount": 0,
+    "workingChatCount": 0,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "main"
    }
   ]
  },
@@ -1346,6 +1449,24 @@
       "lastOutputAt": "2026-11-19T05:00:00Z"
      }
     ]
+   }
+  },
+  "s12611": {
+   "snapshot": {
+    "sessionId": "s12611",
+    "daemonId": "delta"
+   }
+  },
+  "tmux-spike": {
+   "snapshot": {
+    "sessionId": "tmux-spike",
+    "daemonId": "macbook"
+   }
+  },
+  "s2390": {
+   "snapshot": {
+    "sessionId": "s2390",
+    "daemonId": "delta"
    }
   }
  },

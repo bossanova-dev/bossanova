@@ -34,7 +34,12 @@ public struct DesignWorld: Sendable {
 
   static func decode(_ raw: [String: Any]) -> DesignWorld {
     var w = FakeBackend.World()
-    if let r = message(Bossanova_V1_ProxyListSessionsResponse.self, raw["sessions"]) { w.sessions = r.sessions.map { Session($0) } }
+    // Recorded with the archived sessions, which wait in the Trash rather than on the list.
+    if let r = message(Bossanova_V1_ProxyListSessionsResponse.self, raw["sessions"]) {
+      let all = r.sessions.map { Session($0) }
+      w.sessions = all.filter { $0.archivedAt == nil }
+      w.archivedSessions = all.filter { $0.archivedAt != nil }
+    }
     if let r = message(Bossanova_V1_ListDaemonsResponse.self, raw["daemons"]) { w.machines = r.daemons.map(Machine.init) }
     if let r = message(Bossanova_V1_ProxyListReposAggregatedResponse.self, raw["repos"]) { w.repositories = r.repos.map(Repository.init) }
     if let r = message(Bossanova_V1_ListOrganizationsResponse.self, raw["organizations"]) {

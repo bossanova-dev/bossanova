@@ -358,9 +358,14 @@ struct RepliesPane: View {
       )
       .onSubmit(send)
       .textFieldStyle(.plain)
+      // The web's box is the chat's reply box, named Message; Other comments is its prompt.
+      .accessibilityLabel("Message")
       .font(.system(size: Scale.fsRegular))
       .foregroundStyle(Palette.title)
       .lineLimit(2...8)
+      // The chat reply box's inset, as the web reuses that box here.
+      .padding(.horizontal, Scale.sp6)
+      .padding(.vertical, Scale.sp2)
       .frame(minHeight: Scale.hComposeDesc - Scale.sp12, alignment: .topLeading)
       if !isRecorded {
         ViewThatFits(in: .horizontal) {

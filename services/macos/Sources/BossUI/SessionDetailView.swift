@@ -33,7 +33,7 @@ public struct SessionDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         if model.isDetailsShown, !model.isDetailsOverReview {
-          ResizeHandle(width: $detailsWidth, range: .details, column: .trailing, label: "Resize the details panel")
+          ResizeHandle(width: $detailsWidth, range: .details, column: .trailing, label: "Resize the details panel", showsLine: false)
           InspectorView(session: s, model: model).frame(width: ColumnRange.details.clamp(detailsWidth))
         }
       }
@@ -54,7 +54,10 @@ public struct SessionDetailView: View {
 
   public var body: some View {
     Group {
-      if let s = session {
+      if let s = session, model.windowLayout == .compact {
+        OnePaneSession(session: s, model: model)
+          .onChange(of: s.hasProofPage, initial: true) { _, has in model.openSessionHasProofPage = has }
+      } else if let s = session {
         content(s)
       } else if let error = $session.loadError {
         EmptyState(title: "Session not found", message: error.localizedDescription)
@@ -71,67 +74,19 @@ public struct SessionDetailView: View {
 struct SessionHeader: View {
   let session: Session
   @Bindable var model: AppModel
-  @State var isMoreShown = false
 
   var body: some View {
-    if model.windowLayout == .compact { compact } else { wide }
-  }
-
-  var wide: some View {
     FrameHeader {
       SidebarToggle(model: model)
       CrumbRoot(title: "Sessions") { model.selectedSessionID = nil }
         .help("Back to the sessions")
       CrumbSeparator()
+      // The web runs the reference into the title with no separator between them.
       IDValue(value: session.reference, usesSurroundingFont: true).fixedSize()
-      CrumbSeparator()
       title
       Spacer(minLength: Scale.sp12)
       tools
     }
-  }
-
-  /// A one-pane window's header, as the web's phone header (SessionPhone): back to the list, the
-  /// title over its reference, then More, which holds every action. Nothing in it keeps its width,
-  /// so the pane never grows past the window.
-  var compact: some View {
-    HStack(spacing: Scale.sp8) {
-      Button { model.selectedSessionID = nil } label: { Label("Back to the sessions", web: .left) }
-        .roundItem()
-        .help("Back to the sessions")
-      VStack(alignment: .leading, spacing: 0) {
-        Text(session.displayTitle).font(.system(size: Scale.fsRegular, weight: .medium)).foregroundStyle(Palette.title)
-        Text(session.reference).font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary)
-      }
-      .lineLimit(1)
-      .truncationMode(.tail)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      more
-    }
-    // Clear of the window's close, minimise and zoom buttons.
-    .padding(.leading, Metrics.trafficLightsWidth)
-    .padding(.trailing, Scale.sp8)
-    .frame(height: Scale.hBar + Scale.sp8)
-    .overlay(alignment: .bottom) { Rectangle().fill(Token.borderPanel).frame(height: 1) }
-  }
-
-  var more: some View {
-    Button { isMoreShown.toggle() } label: { Label("More actions", web: .more) }
-      .roundItem()
-      .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(isMoreShown ? Palette.selection : .clear))
-      .help("More actions")
-      .tokenPopover(isPresented: $isMoreShown, arrowEdge: .bottom) {
-        SessionMoreMenu(session: session, model: model) { isMoreShown = false }
-      }
-      // Labels… from the menu opens the label picker where the menu hung.
-      .background {
-        Color.clear.tokenPopover(
-          isPresented: Binding(
-            get: { model.labelPickerSessionID == session.id && !isMoreShown },
-            set: { if !$0 { model.labelPickerSessionID = nil } }),
-          arrowEdge: .bottom
-        ) { LabelPickerView(session: session, model: model) }
-      }
   }
 
   @ViewBuilder var title: some View {
@@ -181,7 +136,7 @@ struct SessionHeader: View {
           .fixedSize()
           .padding(.leading, 4)
       }
-      more
+      SessionMoreButton(session: session, model: model)
     }
   }
 
@@ -194,6 +149,32 @@ struct SessionHeader: View {
     case .details: model.isDetailsShown
     default: false
     }
+  }
+}
+
+/// More actions on the open session: ⋯, which holds the menu, and the label picker its Labels…
+/// opens where the menu hung.
+struct SessionMoreButton: View {
+  let session: Session
+  @Bindable var model: AppModel
+  @State var isMoreShown = false
+
+  var body: some View {
+    Button { isMoreShown.toggle() } label: { Label("More actions", web: .more) }
+      .roundItem()
+      .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(isMoreShown ? Palette.selection : .clear))
+      .help("More actions")
+      .tokenPopover(isPresented: $isMoreShown, arrowEdge: .bottom) {
+        SessionMoreMenu(session: session, model: model) { isMoreShown = false }
+      }
+      .background {
+        Color.clear.tokenPopover(
+          isPresented: Binding(
+            get: { model.labelPickerSessionID == session.id && !isMoreShown },
+            set: { if !$0 { model.labelPickerSessionID = nil } }),
+          arrowEdge: .bottom
+        ) { LabelPickerView(session: session, model: model) }
+      }
   }
 }
 
@@ -215,10 +196,29 @@ struct SessionMoreMenu: View {
 
   var actions: [SessionAction] { SessionAction.allCases.filter { model.applies($0, to: session) } }
 
+  /// In a one-pane window, the screen on show, where Chats and Details go as its buttons do.
+  var onePaneScreen: OnePaneScreen? {
+    model.windowLayout == .compact ? model.onePaneScreen(session, chats: chats.chats) : nil
+  }
+
   /// The chat on screen, whose actions the menu offers: on Chats or Terminal only.
   var shownChat: Chat? {
-    guard model.detailTab != .proof else { return nil }
-    return chats.chats.first { $0.id == model.selectedChatID } ?? chats.defaultChat
+    switch onePaneScreen {
+    case .chat(let id?), .terminal(let id?): return chats.chats.first { $0.id == id }
+    case .some: return nil
+    case nil:
+      guard model.detailTab != .proof else { return nil }
+      return chats.chats.first { $0.id == model.selectedChatID } ?? chats.defaultChat
+    }
+  }
+
+  /// Runs an action; in a one-pane window Chats and Details switch the screen, as on a phone.
+  func perform(_ action: SessionAction) {
+    switch (onePaneScreen, action) {
+    case (let screen?, .chat): model.go(screen.chats(chats.chats))
+    case (.some, .details): model.go(.details)
+    default: model.perform(action, on: session)
+    }
   }
 
   var body: some View {
@@ -274,7 +274,7 @@ struct SessionMoreMenu: View {
     let pinned = model.pinnedActions.contains(action.id)
     return HStack(spacing: 0) {
       MenuRow(icon: action.webIcon(for: session), title: action.label(for: session), isDanger: action == .archive) {
-        run { model.perform(action, on: session) }
+        run { perform(action) }
       }
       PinToggle(isPinned: pinned, label: action.label(for: session)) { model.setPin(action, !pinned) }
     }

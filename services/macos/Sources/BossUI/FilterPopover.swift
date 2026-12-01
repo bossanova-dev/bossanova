@@ -12,6 +12,7 @@ struct FilterMenu: View {
   let names: [String: String]
   var title = "Filter"
   var icon = WebIconName.filter
+  var iconSize: CGFloat = 16
   /// The header's Filter opens on `f`, as on the web; the filter bar's Add filter has its own state.
   var opensOnKey = true
   @State var isOpen = false
@@ -19,7 +20,7 @@ struct FilterMenu: View {
   var isShown: Binding<Bool> { opensOnKey ? $model.isFilterMenuShown : $isOpen }
 
   var body: some View {
-    Button { isShown.wrappedValue.toggle() } label: { Label(title, web: icon) }
+    Button { isShown.wrappedValue.toggle() } label: { Label(title, web: icon, size: iconSize) }
       .help("Add a filter")
       .tokenPopover(isPresented: isShown, arrowEdge: .bottom) {
         FilterPanel(model: model, sessions: sessions, names: names)
@@ -27,7 +28,8 @@ struct FilterMenu: View {
   }
 }
 
-/// A filter chip's values (the web's FilterMenu with `only`): the one facet's panel alone.
+/// A filter chip's values (the web's FilterMenu with `only`): the one facet's panel alone. The
+/// chip styles the button.
 struct FacetValuesButton<Label: View>: View {
   @Bindable var model: AppModel
   let facet: SessionFacet
@@ -38,7 +40,6 @@ struct FacetValuesButton<Label: View>: View {
 
   var body: some View {
     Button { isOpen.toggle() } label: { label }
-      .buttonStyle(.plain)
       .tokenPopover(isPresented: $isOpen, arrowEdge: .bottom) {
         FilterPanel(model: model, sessions: sessions, names: names, only: facet)
       }
@@ -262,13 +263,15 @@ struct ValueGlyph: View {
   let facet: SessionFacet
   let value: String
   let sessions: [Session]
+  /// A status glyph's size: the menu's 14pt, or a chip's 12pt.
+  var statusSize = Scale.iconMd
 
   var body: some View {
     switch facet {
     case .status:
-      if let g = SessionGroup(rawValue: value) { StatusGlyph(kind: g.glyph) }
+      if let g = SessionGroup(rawValue: value) { status(g.glyph) }
     case .needs:
-      if let n = SessionNeed(rawValue: value) { StatusGlyph(kind: n.glyph) }
+      if let n = SessionNeed(rawValue: value) { status(n.glyph) }
     case .label:
       let color = sessions.lazy.flatMap(\.labels).first { $0.name == value }?.color ?? ""
       Circle().fill(Color(hex: color) ?? Palette.secondary).frame(width: Scale.icon2xs, height: Scale.icon2xs)
@@ -290,6 +293,10 @@ struct ValueGlyph: View {
     case .repository, .organization, .machine:
       EmptyView()
     }
+  }
+
+  func status(_ kind: StatusGlyph.Kind) -> some View {
+    StatusGlyph(kind: kind).scaleEffect(statusSize / Scale.iconMd).frame(width: statusSize, height: statusSize)
   }
 }
 

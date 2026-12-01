@@ -113,40 +113,43 @@ struct AccountSettings: View {
   let model: AppModel
 
   var body: some View {
-    Form {
+    SettingsPage("Account") {
       if let account = model.account {
         AccountSection(account: account)
       } else {
-        Text("Account settings are unavailable.").foregroundStyle(Palette.secondary)
+        SettingsGroup { SettingsEmptyRow(note: "Account settings are unavailable.") }
       }
     }
-    .tokenForm()
   }
 }
 
+/// This Mac's sign-in to Bossanova Cloud: signed out it reads this Mac's bossd; waiting it shows
+/// the code to approve; signed in it names the account.
 struct AccountSection: View {
   let account: AccountModel
 
   var body: some View {
-    Section("Bossanova Cloud") {
+    SettingsSection("Bossanova Cloud") {
       switch account.state {
       case .signedOut:
-        Text("Signed out, the app shows this Mac’s sessions. Sign in to see every machine in your organizations.")
-          .foregroundStyle(Palette.secondary)
-        Button("Sign In…") { account.signIn() }
+        SettingsRow("Signed out", description: "The app shows this Mac’s sessions. Sign in to see every machine in your organizations.") {
+          Button("Sign In…") { account.signIn() }.pillButton(.accent, small: true)
+        }
       case .waiting(let code, let url):
-        LabeledContent("Code", value: code).font(Typography.mono)
-        Text("Approve the code in your browser to finish signing in.").foregroundStyle(Palette.secondary)
-        HStack {
-          Button("Open Browser") { NSWorkspace.shared.open(url) }
-          Button("Cancel") { account.cancel() }
+        SettingsRow("Code", description: "Approve the code in your browser to finish signing in.") {
+          Text(code).font(.system(size: Scale.fsSmall, design: .monospaced)).foregroundStyle(Palette.title).textSelection(.enabled)
+        }
+        SettingsEmptyRow(note: "") {
+          Button("Cancel") { account.cancel() }.pillButton(small: true)
+          Button("Open Browser") { NSWorkspace.shared.open(url) }.pillButton(.accent, small: true)
         }
       case .signedIn(let email):
-        LabeledContent("Signed in as", value: email.isEmpty ? "Bossanova Cloud" : email)
-        Button("Sign Out") { account.signOut() }
+        SettingsRow("Signed in as", description: email.isEmpty ? "Bossanova Cloud" : email) {
+          Button("Sign Out") { account.signOut() }.pillButton(small: true)
+        }
       }
       if let e = account.error {
-        Text(e).foregroundStyle(Color.bossDanger)
+        SettingsEmptyRow(note: e)
       }
     }
   }

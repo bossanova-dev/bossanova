@@ -42,81 +42,43 @@ struct JobEditor: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text(isNew ? "New scheduled job" : job.name).font(.headline).padding([.horizontal, .top], 20)
-      Form {
+    ScrollView {
+      VStack(alignment: .leading, spacing: Scale.sp16) {
+        Text(isNew ? "New schedule" : job.name)
+          .font(.system(size: Scale.fsLarge, weight: .semibold))
+          .foregroundStyle(Palette.title)
+          .padding(.horizontal, Scale.sp16)
         if readOnly {
           Text("This schedule comes from the repository’s .boss-project.json. Change it there; the daemon picks it up on its next sync.")
+            .font(.system(size: Scale.fsSmall))
             .foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, Scale.sp16)
         }
-        Section {
-          TextField("Name", text: $job.name, prompt: Text("nightly-report"))
-          if isNew {
-            Picker("Machine", selection: $job.machineID) {
-              if job.machineID.isEmpty { Text("Choose…").tag("") }
-              ForEach(onlineMachines) { Text($0.hostname).tag($0.id) }
-            }
-            Picker("Repository", selection: $job.repoID) {
-              if job.repoID.isEmpty { Text("Choose…").tag("") }
-              ForEach(machineRepos, id: \.id) { Text($0.name).tag($0.id) }
-            }
-            .disabled(job.machineID.isEmpty)
-          } else {
-            LabeledContent("Machine", value: job.machineName)
-          }
+        Group {
+          whatRuns
+          whenItRuns
         }
-        Section {
-          LabeledContent("Schedule") {
-            HStack {
-              TextField("Schedule", text: $job.schedule).labelsHidden().font(Typography.mono)
-                .multilineTextAlignment(.trailing)
-              Menu("Presets") {
-                ForEach(ScheduledJob.presets, id: \.schedule) { p in
-                  Button("\(p.label)  \(p.schedule)") { job.schedule = p.schedule }
-                }
-              }
-              .menuStyle(.borderlessButton)
-              .fixedSize()
-            }
+        .disabled(readOnly)
+        SettingsFormButtons(error: error) {
+          if !isNew && !readOnly {
+            Button("Delete…", role: .destructive) { isDeleteShown = true }.pillButton(.danger)
+            Spacer(minLength: 0)
           }
-          Picker("Time zone", selection: $job.timezone) {
-            ForEach(ScheduledJob.timezoneChoices(current: job.timezone), id: \.self) { z in
-              Text(z.isEmpty ? "Daemon’s time zone" : z).tag(z)
-            }
+          Button(readOnly ? "Close" : "Cancel") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+          if !readOnly {
+            Button(isNew ? "Add schedule" : "Save", action: save)
+              .pillButton(.accent)
+              .keyboardShortcut(.defaultAction)
+              .disabled(!canSave)
           }
-        } footer: {
-          Text("Minute, hour, day of month, month, day of week, as cron reads them.")
-        }
-        Section {
-          TextField("Prompt", text: $job.prompt, prompt: Text("/boss-plan, or what the agent should do"), axis: .vertical)
-            .lineLimit(3...8)
-          if !job.skill.isEmpty {
-            LabeledContent("Runs the skill", value: job.skill)
-          }
-          Toggle("Enabled", isOn: $job.isEnabled)
         }
       }
-      .tokenForm()
-      .disabled(readOnly)
-      if let error {
-        Text(error).foregroundStyle(Color.bossDanger).padding(.horizontal, 20)
-      }
-      HStack {
-        if !isNew && !readOnly {
-          Button("Delete…", role: .destructive) { isDeleteShown = true }
-        }
-        Spacer()
-        Button(readOnly ? "Close" : "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        if !readOnly {
-          Button(isNew ? "Add Job" : "Save", action: save)
-            .keyboardShortcut(.defaultAction)
-            .primaryButton()
-            .disabled(!canSave)
-        }
-      }
-      .padding(20)
+      .padding(.horizontal, Scale.sp24)
+      .padding(.vertical, Scale.sp24)
     }
-    .frame(width: 520)
+    .background(Palette.content)
+    .frame(width: SettingsMetrics.column + 2 * Scale.sp24, height: 640)
     .onChange(of: job.machineID) {
       // A repository belongs to the machine it was picked on.
       if isNew && !machineRepos.contains(where: { $0.id == job.repoID }) { job.repoID = machineRepos.first?.id ?? "" }
@@ -131,6 +93,68 @@ struct JobEditor: View {
       Button("Delete", role: .destructive, action: delete)
     } message: {
       Text("It stops running. Sessions it already started stay.")
+    }
+  }
+
+  var whatRuns: some View {
+    SettingsSection("What runs") {
+      SettingsRow("Name") {
+        TextField("Name", text: $job.name, prompt: Text("nightly-report")).labelsHidden().accessibilityLabel("Name").settingsField()
+      }
+      if isNew {
+        SettingsRow("Machine", description: "Where the session starts") {
+          SettingsSelect(
+            label: "Machine", selection: $job.machineID,
+            options: (job.machineID.isEmpty ? [("", "Choose…")] : []) + onlineMachines.map { ($0.id, $0.hostname) })
+        }
+        SettingsRow("Repository") {
+          SettingsSelect(
+            label: "Repository", selection: $job.repoID,
+            options: (job.repoID.isEmpty ? [("", "Choose…")] : []) + machineRepos.map { ($0.id, $0.name) })
+            .disabled(job.machineID.isEmpty)
+        }
+      } else {
+        SettingsRow("Machine", description: "Where the session starts") { SettingsValue(text: job.machineName) }
+      }
+      SettingsStackRow {
+        SettingsRowText(title: { Text("Prompt") }, description: job.skill.isEmpty ? "What the agent should do, or a skill such as /boss-plan" : "Runs the skill \(job.skill)")
+        TextField("Prompt", text: $job.prompt, prompt: Text("/boss-plan, or what the agent should do"), axis: .vertical)
+          .lineLimit(3...8)
+          .settingsField(width: nil)
+      }
+    }
+  }
+
+  var whenItRuns: some View {
+    SettingsSection("When") {
+      SettingsRow("Schedule", description: "Minute, hour, day of month, month, day of week, as cron reads them") {
+        HStack(spacing: Scale.sp6) {
+          TextField("Schedule", text: $job.schedule, prompt: Text("0 9 * * 1-5"))
+            .labelsHidden()
+            .accessibilityLabel("Schedule")
+            .font(.system(size: Scale.fsSmall, design: .monospaced))
+            .settingsField(width: 160)
+          Menu {
+            ForEach(ScheduledJob.presets, id: \.schedule) { p in
+              Button("\(p.label)  \(p.schedule)") { job.schedule = p.schedule }
+            }
+          } label: {
+            SelectFace(text: "Presets")
+          }
+          .menuStyle(.button)
+          .buttonStyle(.plain)
+          .menuIndicator(.hidden)
+          .fixedSize()
+        }
+      }
+      SettingsRow("Timezone") {
+        SettingsSelect(
+          label: "Timezone", selection: $job.timezone,
+          options: ScheduledJob.timezoneChoices(current: job.timezone).map { ($0, $0.isEmpty ? "Daemon’s time zone" : $0) })
+      }
+      SettingsRow("Paused", description: "Skip this job’s schedule until it is resumed.") {
+        SettingsToggle(label: "Paused", isOn: Binding(get: { !job.isEnabled }, set: { job.isEnabled = !$0 }))
+      }
     }
   }
 

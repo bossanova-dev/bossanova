@@ -6,12 +6,13 @@ import Foundation
 import Observation
 import Sharing
 
-/// What the sidebar has selected: a built-in view or a favorite. Quick filters by organization,
-/// machine and repository are toggles beside the selection, as on the web.
+/// What the sidebar has selected: a built-in view, a favorite or the Trash. Quick filters by
+/// organization, machine and repository are toggles beside the selection, as on the web.
 public enum SidebarItem: Hashable, Sendable {
   case view(BuiltinView)
   case saved(String)
   case favorite(String)
+  case trash
 }
 
 public enum DetailTab: String, CaseIterable, Identifiable, Sendable {
@@ -39,8 +40,27 @@ public enum DetailTab: String, CaseIterable, Identifiable, Sendable {
 @MainActor
 @Observable
 public final class AppModel {
-  public var view: BuiltinView = .all
-  public var quick = QuickSelection()
+  /// The built-in view on screen. Choosing one shows its own filter unedited, as its tab does on
+  /// the web; Needs you and Working are All sessions filtered to that status.
+  public var view: BuiltinView = .all {
+    didSet {
+      savedViewID = nil
+      isTrashShown = false
+      showOwnFilter(view.filter)
+    }
+  }
+  /// The Trash shows in the list's place, as the web's `/trash` route does.
+  public var isTrashShown = false
+  /// The sidebar's organization, machine and repository picks: on All sessions, those the filter
+  /// makes, as the web's `quickSelectionOf` reads them. Picking replaces the filter with the picks
+  /// alone, starting All sessions afresh.
+  public var quick: QuickSelection {
+    get { view == .all && savedViewID == nil ? QuickSelection(filter: filter) : QuickSelection() }
+    set {
+      view = .all
+      filter = newValue.filter
+    }
+  }
   /// The saved view whose filter the list shows, if one is open, and its name.
   public var savedViewID: String? { didSet { if savedViewID == nil { savedViewName = nil } } }
   public var savedViewName: String?
@@ -68,8 +88,11 @@ public final class AppModel {
   /// The session the list's keys point at (the web's board selection): the arrows and j and k
   /// move it, and Enter or → opens it. Distinct from the open session, so moving never opens one.
   public var highlightedSessionID: String?
-  public var detailTab: DetailTab = .chats
-  public var selectedChatID: String?
+  public var detailTab: DetailTab = .chats { didSet { onePanePage = nil } }
+  public var selectedChatID: String? { didSet { onePanePage = nil } }
+  /// A one-pane window's own screen, Details or the chat list, while it shows; a wider window shows
+  /// them beside the view. Choosing a view or a chat leaves it.
+  public private(set) var onePanePage: SessionPlace?
   public var isInspectorShown = true
   /// Whether the open session has a review page, whose replies pane takes the details panel's
   /// place beside it. The open session's view keeps it current.
@@ -82,7 +105,13 @@ public final class AppModel {
   /// Whether narrowing the window hid the inspector, so widening it again brings it back.
   private var isInspectorFoldedByWidth = false
   public var search = ""
+  /// What the list is filtered by: the open view's own filter, or the person's edit of it.
   public var filter = FacetFilter()
+  /// The open view's own filter, which the filter bar's Clear (Reset on a saved view) returns to.
+  public private(set) var viewFilter = FacetFilter()
+  /// A saved view keeps its chips out of sight until it is edited or the Filter menu is opened on
+  /// it, as on the web.
+  public private(set) var showsSavedFilter = false
   // Preferences, kept between launches.
   public var ordering: SessionOrdering = .quickest { didSet { prefs.set(ordering.rawValue, forKey: "ordering") } }
   public var showIdle = true {
@@ -165,7 +194,7 @@ public final class AppModel {
   /// Settings opens on the Scheduler when the command menu asks for it.
   public var opensSchedulerInSettings = false
   /// The filter menu, which `f` opens from the list as on the web.
-  public var isFilterMenuShown = false
+  public var isFilterMenuShown = false { didSet { if isFilterMenuShown { showsSavedFilter = true } } }
   public var isCommandMenuShown = false
   public var isShortcutsShown = false
   public var renamingSessionID: String?
@@ -272,9 +301,8 @@ public final class AppModel {
   func leaveBackend() {
     selectedSessionID = nil
     selectedChatID = nil
-    quick = QuickSelection()
     savedViewID = nil
-    filter = FacetFilter()
+    showOwnFilter(view.filter)
   }
 
   func adopt(_ p: AccountPreferences) {
@@ -373,6 +401,34 @@ public final class AppModel {
     if isDetailsOverReview { isDetailsOverReviewShown.toggle() } else { isInspectorShown.toggle() }
   }
 
+  /// Where the open session is, as the web's address would name it.
+  public var sessionPlace: SessionPlace {
+    if let onePanePage { return onePanePage }
+    switch detailTab {
+    case .proof: return .proof
+    case .terminal: return .terminal(chatID: selectedChatID)
+    case .chats: return selectedChatID.map { .chat($0) } ?? .chats
+    }
+  }
+
+  /// What a one-pane window shows of the open session `s`, whose chats are `chats`.
+  public func onePaneScreen(_ s: Session, chats: [Chat]) -> OnePaneScreen {
+    OnePaneScreen(sessionPlace, proofApplies: applies(.proof, to: s), chats: chats)
+  }
+
+  /// Goes to a place in the open session, or back to the sessions for nil, as a one-pane window's
+  /// back arrow and round buttons do.
+  public func go(_ place: SessionPlace?) {
+    switch place {
+    case nil: selectedSessionID = nil
+    case .details, .chatList: onePanePage = place
+    case .proof: detailTab = .proof
+    case .chats: (detailTab, selectedChatID) = (.chats, nil)
+    case .chat(let id): (detailTab, selectedChatID) = (.chats, id)
+    case .terminal(let id): (detailTab, selectedChatID) = (.terminal, id)
+    }
+  }
+
   /// Opens the session working on a PR, as a click on its row would, and says whether there was one.
   public func openPullRequest(_ pr: PullRequestRef, in sessions: [Session]) -> Bool {
     guard let s = pr.session(in: SessionGrouping.listed(sessions)) else { return false }
@@ -407,6 +463,7 @@ public final class AppModel {
     let named = namedOpening?.sessionID == selectedSessionID ? namedOpening : nil
     namedOpening = nil
     isDetailsOverReviewShown = false
+    onePanePage = nil
     if named?.chatID == nil {
       selectedChatID = s?.need == .answer && s?.attention.targetChatID.isEmpty == false ? s?.attention.targetChatID : nil
     }
@@ -424,10 +481,52 @@ public final class AppModel {
 
   // MARK: Filtering
 
+  /// Shows a view's own filter, unedited.
+  private func showOwnFilter(_ own: FacetFilter) {
+    viewFilter = own
+    filter = own
+    showsSavedFilter = false
+  }
+
+  /// The filter differs from the open view's own (the web's `dirty`).
+  public var isFilterEdited: Bool { filter != viewFilter }
+
+  /// Something beyond the view's own filter narrows the list, or any filter or Find does (the
+  /// web's `filtersActive`): the board folds emptied columns away and the foot counts what is hidden.
+  public var isFiltered: Bool {
+    isFilterEdited || !filter.isEmpty || !search.trimmingCharacters(in: .whitespaces).isEmpty
+  }
+
+  /// The filter bar shows while there are chips or a view is being named; a saved view's own chips
+  /// only once edited or the Filter menu was opened on it.
+  public var isFilterBarShown: Bool {
+    (!filter.isEmpty || isNamingView) && (savedViewID == nil || isFilterEdited || isNamingView || showsSavedFilter)
+  }
+
+  /// The bar's Clear (Reset on a saved view) and Save, while the filter is edited and no view is
+  /// being named; nil hides them.
+  public var filterResetLabel: String? {
+    guard isFilterEdited, !isNamingView else { return nil }
+    return savedViewID == nil ? "Clear" : "Reset"
+  }
+
+  /// Back to the view's own filter, emptying Find if it is open.
+  public func resetFilter() {
+    filter = viewFilter
+    search = ""
+  }
+
+  /// The foot's Clear filters: All sessions with nothing filtered, Find closed.
+  public func clearFilters() {
+    isNamingView = false
+    view = .all
+    search = ""
+    isFindShown = false
+  }
+
   /// The sessions the list shows for the view, quick filters, filter and search, before grouping.
   public func visible(_ sessions: [Session], repositories: [Repository]) -> [Session] {
-    var out = SessionGrouping.listed(sessions).filter { view.matches($0) && quick.matches($0) }
-    out = out.filter(filter.matches)
+    var out = SessionGrouping.listed(sessions).filter(filter.matches)
     let q = search.trimmingCharacters(in: .whitespaces).lowercased()
     if !q.isEmpty {
       out = out.filter { s in
@@ -476,21 +575,20 @@ public final class AppModel {
 
   public var sidebarSelection: SidebarItem? {
     get {
+      if isTrashShown { return .trash }
       if let id = savedViewID, quick.isEmpty { return .saved(id) }
       return quick.isEmpty ? .view(view) : currentTarget.map(SidebarItem.favorite)
     }
     set {
+      isTrashShown = newValue == .trash
       switch newValue {
       case .view(let v):
         view = v
-        quick = QuickSelection()
-        savedViewID = nil
-        filter = FacetFilter()
       case .saved(let id):
         savedViewID = id
       case .favorite(let t):
         open(target: t)
-      case nil:
+      case .trash, nil:
         break
       }
     }
@@ -499,19 +597,15 @@ public final class AppModel {
   /// Opens a saved view: All sessions through its filter.
   public func open(_ saved: SavedView) {
     view = .all
-    quick = QuickSelection()
-    filter = saved.filter
     savedViewID = saved.id
     savedViewName = saved.name
+    showOwnFilter(saved.filter)
   }
 
   public func open(target: String) {
-    savedViewID = nil
     if let v = BuiltinView(target: target) {
       view = v
-      quick = QuickSelection()
     } else if let q = QuickSelection(target: target) {
-      view = .all
       quick = q
     }
   }
@@ -536,9 +630,7 @@ public final class AppModel {
       case .repository: q.repository = nil
       }
     }
-    view = .all
     quick = q
-    savedViewID = nil
   }
 
   /// How many sessions a quick row would show alongside the other picks.
@@ -621,6 +713,20 @@ public final class AppModel {
         banner = Banner(text: error.localizedDescription, isError: true)
       }
     }
+  }
+
+  /// The foot's Show them: brings every snoozed session back at once, and says so if any stays.
+  public func unsnooze(_ sessions: [Session]) async {
+    let backend = router.current
+    let failed = await withTaskGroup(of: Bool.self) { group in
+      for s in sessions {
+        group.addTask { (try? await backend.unsnoozeSession(id: s.id)) == nil }
+      }
+      var failed = false
+      for await f in group { failed = failed || f }
+      return failed
+    }
+    if failed { banner = Banner(text: "Could not bring every snoozed session back", isError: true) }
   }
 
   /// How long a send-back waits for Undo; the web holds it about five seconds.

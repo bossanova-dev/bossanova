@@ -14,6 +14,7 @@ public enum NativeScreen: String, CaseIterable, Sendable {
   case filtered = "filtered"
   case groupedByNeed = "grouped-by-need"
   case board = "board"
+  case trash = "trash"
   case reviewReplies = "review-replies"
   case favorites = "favorites"
   case savedView = "saved-view"
@@ -52,6 +53,7 @@ public enum NativeScreen: String, CaseIterable, Sendable {
   case firstRunAccount = "first-run-account"
   case firstRunSkills = "first-run-skills"
   case firstRunAgents = "first-run-agents"
+  case menuBar = "menu-bar"
 
   public var title: String {
     switch self {
@@ -64,6 +66,7 @@ public enum NativeScreen: String, CaseIterable, Sendable {
     case .filtered: "Filtered by agent and status"
     case .groupedByNeed: "Grouped by what is needed"
     case .board: "The board, with confidence shown"
+    case .trash: "Trash: archived sessions"
     case .reviewReplies: "Replies to a review page, before Send"
     case .favorites: "Favorites and a combined quick filter"
     case .savedView: "A saved view"
@@ -102,6 +105,7 @@ public enum NativeScreen: String, CaseIterable, Sendable {
     case .firstRunAccount: "First run: where to work"
     case .firstRunSkills: "First run: installing the Bossanova skills"
     case .firstRunAgents: "First run: agent CLIs"
+    case .menuBar: "The menu bar's panel"
     }
   }
 

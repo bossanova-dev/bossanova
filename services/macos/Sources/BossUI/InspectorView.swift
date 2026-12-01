@@ -5,145 +5,206 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// The details panel: properties, services, labels and why the session is here.
+/// The Details panel (features/sessions/components/SessionDetails.tsx): the session's properties
+/// in titled groups, each a name over a 92pt column and its value, then services, labels and why
+/// the session is here. The rows and their order are BossCore's `SessionDetails`, as the web's are
+/// its sessionDetails.ts.
 struct InspectorView: View {
   let session: Session
   let model: AppModel
-  @SharedReader(.machines) var machines
+  @SharedReader var chats: ChatList
   @Dependency(\.date.now) var now
-
-  var machine: Machine? { machines.first { $0.id == session.daemonID } ?? (machines.count == 1 ? machines.first : nil) }
-
   @State var isLabelPickerShown = false
 
-  /// The web's Details groups (features/sessions/lib/sessionDetails.ts GROUPS): what the session is
-  /// doing, its pull request, its git state, its agent and its times; then services, labels and why
-  /// it is here.
+  init(session: Session, model: AppModel) {
+    self.session = session
+    self.model = model
+    _chats = SharedReader(.chats(session.id))
+  }
+
+  /// The web counts the chats working now, and takes the first one's last line as the activity.
+  var details: SessionDetails {
+    let working = chats.chats.filter { $0.status == .working }
+    return SessionDetails(session, running: working.count, activity: working.first?.preview ?? "")
+  }
+
   var body: some View {
-    Form {
-      Section("Status") {
-        LabeledContent("Status") {
-          StatusPill(status: session.status)
-        }
-        if session.confidence != .unspecified {
-          LabeledContent("Confidence", value: confidenceText)
-        }
-        if session.checks != .unknown {
-          LabeledContent("Checks") {
-            // The same pill as Status, as the web's checks chip.
-            StatusPill(text: checksText, intent: checksIntent, spinner: session.checks == .pending)
-          }
-        }
-        if let n = session.chatCount, n > 0 { LabeledContent("Running", value: n == 1 ? "1 chat" : "\(n) chats") }
-      }
-      if session.prNumber != nil || session.trackerID != nil {
-        Section("Pull request") {
-          if let pr = session.prNumber {
-            LabeledContent("Pull request") {
-              if let url = session.prLink {
-                Link(String("#\(pr)"), destination: url).linkCursor()
-              } else {
-                Text(verbatim: "#\(pr)")
-              }
+    let details = details
+    ScrollView {
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(details.groups, id: \.title) { group in
+          DetailsGroup(title: group.title) {
+            ForEach(group.rows, id: \.key) { row in
+              DetailsRow(label: row.label) { DetailsValue(value: row.value, session: session, now: now) }
             }
-            if !session.prAuthorLogin.isEmpty { LabeledContent("Author", value: session.prAuthorLogin) }
-            LabeledContent("Size", value: "+\(session.prAddedLines) −\(session.prDeletedLines) · \(session.prChangedFiles) files")
           }
-          if let t = session.trackerID {
-            LabeledContent("Tracker") {
-              if let url = session.trackerLink { Link(t, destination: url).linkCursor() } else { Text(t) }
+        }
+        if session.hasServeCommand { services }
+        DetailsGroup(title: "Labels") { labels }
+        if !details.why.isEmpty {
+          DetailsGroup(title: "Why it's here") {
+            ForEach(details.why, id: \.self) { line in
+              Text(line).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true).padding(.bottom, Scale.sp6)
             }
           }
         }
       }
-      Section("Git") {
-        LabeledContent("Repository", value: session.repoDisplayName)
-        LabeledContent("Branch") { Text(session.branchName).font(Typography.mono).lineLimit(1).truncationMode(.middle) }
-        if !session.prTargetBranch.isEmpty {
-          LabeledContent("Target branch") { Text(session.prTargetBranch).font(Typography.mono).lineLimit(1) }
-        }
-        if !session.prHeadSHA.isEmpty {
-          LabeledContent("Head") { Text(String(session.prHeadSHA.prefix(7))).font(Typography.mono) }
-        }
-      }
-      if !session.agentName.isEmpty || machine != nil {
-        Section("Agent") {
-          if !session.agentName.isEmpty { LabeledContent("Agent", value: session.agentName) }
-          if let m = machine {
-            LabeledContent("Daemon") {
-              HStack(spacing: 4) {
-                Circle().fill(m.isOnline ? Color.bossSuccess : Palette.secondary).frame(width: 6, height: 6)
-                Text(m.hostname)
-              }
-            }
-          }
-        }
-      }
-      if session.createdAt != nil || session.updatedAt != nil {
-        Section("Activity") {
-          if let c = session.createdAt { LabeledContent("Started", value: RelativeTime.since(c, now: now) + " ago").help(c.formatted()) }
-          if let u = session.updatedAt { LabeledContent("Updated", value: RelativeTime.updated(u, now: now)).help(u.formatted()) }
-        }
-      }
-      if session.hasServeCommand {
-        Section("Services") {
-          ForEach(session.safeServiceLinks, id: \.url) { link in
-            Link(link.label, destination: link.url).linkCursor()
-          }
-          Button(session.isServeRunning ? "Stop serving" : "Start serving") {
-            model.setServing(session, !session.isServeRunning)
-          }
-        }
-      }
-      Section("Labels") {
-        ForEach(session.labels) { l in
-          Label { Text(l.name) } icon: { Circle().fill(Color(hex: l.color) ?? Palette.secondary).frame(width: 8, height: 8) }
-        }
-        Button { isLabelPickerShown = true } label: { Label("Add label", web: .tag) }
-          .buttonStyle(.plain)
-          .foregroundStyle(Palette.secondary)
-          .tokenPopover(isPresented: $isLabelPickerShown, arrowEdge: .bottom) { LabelPickerView(session: session, model: model) }
-      }
-      if let why = why {
-        Section("Why it’s here") {
-          Text(why).fixedSize(horizontal: false, vertical: true)
-        }
-      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      // The first title's 6pt margin, which collapses into the gap between later groups.
+      .padding(.top, Scale.sp16 + Scale.sp6)
+      .padding(.leading, Scale.sp24)
+      .padding(.trailing, Scale.sp18)
+      .padding(.bottom, Scale.sp16)
     }
-    .tokenForm()
-    .font(Typography.row)
+    .font(.system(size: Scale.fsSmall))
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel("Details")
   }
 
-  var why: String? {
-    if !session.attention.sentence.isEmpty { return session.attention.sentence }
-    return session.attention.loweredBy.first
-  }
-
-  var confidenceText: String {
-    switch session.confidence {
-    case .high: "High"
-    case .moderate: "Moderate"
-    case .low: "Low"
-    case .blocked: "Blocked"
-    case .cannotAssess: "Cannot assess"
-    case .unspecified: "No confidence yet"
+  /// Services: each published link, then Start or Stop as an action row.
+  @ViewBuilder var services: some View {
+    DetailsGroup(title: "Services") {
+      ForEach(session.safeServiceLinks, id: \.url) { link in
+        DetailsRow(label: link.label) { DetailsLink(text: link.url.host() ?? link.url.absoluteString, url: link.url) }
+      }
+      Button { model.setServing(session, !session.isServeRunning) } label: {
+        HStack(spacing: Scale.sp10) {
+          Image(web: session.isServeRunning ? .stop : .play, size: Scale.iconMd)
+          Text(session.isServeRunning ? "Stop serving" : "Start serving")
+        }
+        .foregroundStyle(Palette.secondary)
+        .frame(maxWidth: .infinity, minHeight: Scale.hCtl, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
     }
   }
 
-  var checksText: String {
-    switch session.checks {
-    case .pending: "Running"
-    case .passed: "✓ Passing"
-    case .failed: "× Failing"
-    case .unknown: ""
+  /// The session's labels as outlined pills, then the dashed "Add label", or a + once it has some.
+  var labels: some View {
+    FlowLayout(spacing: Scale.sp6) {
+      ForEach(session.labels) { l in
+        HStack(spacing: Scale.sp6) {
+          Circle().fill(Color(hex: l.color) ?? Palette.secondary).frame(width: Scale.iconXs / 2, height: Scale.iconXs / 2)
+          Text(l.name).lineLimit(1)
+        }
+        .font(.system(size: Scale.fsMini))
+        .foregroundStyle(Palette.body)
+        .padding(.horizontal, Scale.sp8)
+        .frame(height: Scale.hCtlSm)
+        .overlay(Capsule().strokeBorder(Token.chipBorder))
+      }
+      Button { isLabelPickerShown = true } label: {
+        HStack(spacing: Scale.sp4) {
+          Image(web: session.labels.isEmpty ? .tag : .plus, size: Scale.iconSm)
+          if session.labels.isEmpty { Text("Add label") }
+        }
+        .font(.system(size: Scale.fsMini))
+        .foregroundStyle(Palette.secondary)
+        .padding(.horizontal, session.labels.isEmpty ? Scale.sp8 : 0)
+        .frame(minWidth: Scale.hCtlSm, minHeight: Scale.hCtlSm)
+        .overlay {
+          if session.labels.isEmpty { Capsule().strokeBorder(Token.border, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
+        }
+        .contentShape(Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(session.labels.isEmpty ? "Add label" : "Change labels")
+      .tokenPopover(isPresented: $isLabelPickerShown, arrowEdge: .bottom) { LabelPickerView(session: session, model: model) }
     }
   }
+}
 
-  var checksIntent: DisplayIntent {
-    switch session.checks {
-    case .passed: .success
-    case .failed: .danger
-    default: .muted
+/// `.session-props-grp`: a quiet 13pt title over its rows, 18pt above the next group, the web's
+/// margins collapsed: a row's 4pt and the title's 6pt fall inside the group's 18pt.
+struct DetailsGroup<Content: View>: View {
+  let title: String
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title)
+        .font(.system(size: Scale.fsSmall, weight: .medium))
+        .foregroundStyle(Palette.secondary)
+        .padding(.bottom, Scale.sp10)
+        .accessibilityAddTraits(.isHeader)
+      content
     }
+    .padding(.bottom, Scale.sp18 - Scale.sp4)
+  }
+}
+
+/// `.session-prop`: the name in a 92pt column, then its value, on a pill that fills under the pointer.
+struct DetailsRow<Value: View>: View {
+  let label: String
+  @ViewBuilder let value: Value
+  @State var isHovered = false
+
+  var body: some View {
+    HStack(spacing: Scale.sp10) {
+      Text(label).foregroundStyle(Palette.secondary).lineLimit(1).frame(width: 92, alignment: .leading)
+      HStack(spacing: Scale.sp6) { value }
+        .fontWeight(.medium)
+        .foregroundStyle(Palette.body)
+        .lineLimit(1)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, Scale.sp8)
+    .frame(height: Scale.hCtl)
+    .background(Capsule().fill(isHovered ? Token.hover : .clear))
+    .padding(.horizontal, -Scale.sp8)
+    .padding(.bottom, Scale.sp4)
+    .onHover { isHovered = $0 }
+  }
+}
+
+/// A property's value as the web's `Value` draws it.
+struct DetailsValue: View {
+  let value: SessionDetails.Value
+  let session: Session
+  let now: Date
+
+  var body: some View {
+    switch value {
+    case .text(let text, let copy):
+      if let copy { IDValue(value: copy, display: text) } else { Text(text) }
+    case .link(let text, let url, let icon, let copy):
+      DetailsLink(text: text, url: url, icon: icon, copy: copy)
+    case .size(let added, let deleted, let files):
+      HStack(spacing: Scale.sp4) {
+        Text(verbatim: "+\(added.formatted())").foregroundStyle(Token.green)
+        Text(verbatim: "−\(deleted.formatted())").foregroundStyle(Token.red)
+      }
+      .font(.system(size: Scale.fsMini, design: .monospaced))
+      .fontWeight(.regular)
+      Text(verbatim: "· \(files == 1 ? "1 file" : "\(files) files")").padding(.leading, -Scale.sp2)
+    case .status:
+      StatusPill(status: session.status)
+    case .time(let at):
+      Text(RelativeTime.since(at, now: now) + " ago").help(at.formatted(date: .complete, time: .shortened))
+    }
+  }
+}
+
+/// `.session-plink`: an address that reads as plain text until the pointer is over it, then shows
+/// ↗; its icon leads it, and a value a person copies keeps its copy button.
+struct DetailsLink: View {
+  let text: String
+  let url: URL
+  var icon: SessionDetails.Icon?
+  var copy: String?
+  @State var isHovered = false
+
+  var body: some View {
+    HStack(spacing: Scale.sp6) {
+      if let icon { Image(web: icon == .pr ? .pr : .branch, size: Scale.iconLg) }
+      if let copy {
+        IDValue(value: copy, display: text, opens: url)
+      } else {
+        Button { NSWorkspace.shared.open(url) } label: { Text(text) }.buttonStyle(.plain).linkCursor().help(url.absoluteString)
+      }
+      Image(web: .outward, size: Scale.iconSm).foregroundStyle(Palette.secondary).opacity(isHovered ? 1 : 0).accessibilityHidden(true)
+    }
+    .onHover { isHovered = $0 }
   }
 }

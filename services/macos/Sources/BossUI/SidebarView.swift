@@ -5,9 +5,9 @@ import Sharing
 import SwiftUI
 
 /// The web's sidebar (services/web/src/app/frame/Sidebar.tsx): the Bossanova menu, Sessions with
-/// its needs-you count, then Favorites, Organizations, Daemons and Repositories as sections that
-/// fold. The last three are quick filters on Sessions that combine; a second click clears one.
-/// Rows are names and counts, with no icons, as on the web.
+/// its needs-you count and Trash, then Favorites, Organizations, Daemons and Repositories as
+/// sections that fold. The last three are quick filters on Sessions that combine; a second click
+/// clears one. Sessions and Trash carry the web's icons; the sections' rows are names and counts.
 public struct SidebarView: View {
   @Bindable var model: AppModel
   @SharedReader(.sessions) var list
@@ -30,7 +30,7 @@ public struct SidebarView: View {
   }
 
   /// Sessions is on while the list shows every session: no view, saved view or pick narrows it.
-  var allOn: Bool { model.view == .all && model.quick.isEmpty && model.savedViewID == nil }
+  var allOn: Bool { model.view == .all && model.quick.isEmpty && model.savedViewID == nil && !model.isTrashShown }
 
   public var body: some View {
     ScrollView {
@@ -38,10 +38,12 @@ public struct SidebarView: View {
         WorkspaceMenu(model: model)
           .frame(height: Scale.hBar)
           .padding(.bottom, Scale.sp8)
-        SidebarRow(title: "Sessions", count: SessionGrouping.needsYouCount(list.sessions), isSelected: allOn) {
+        SidebarRow(title: "Sessions", icon: .sessions, count: SessionGrouping.needsYouCount(list.sessions), isSelected: allOn) {
           select(.view(.all))
         }
         .help("Every session; the count is how many need you")
+        SidebarRow(title: "Trash", icon: .trash, count: nil, isSelected: model.isTrashShown) { select(.trash) }
+          .help("Archived sessions, to restore or delete for good")
         if !favorites.isEmpty {
           SidebarSection(title: "Favorites", isOpen: $favoritesOpen) {
             ForEach(favorites.sortedByName(favoriteName), id: \.self) { target in
@@ -221,10 +223,11 @@ struct SidebarSection<Rows: View>: View {
   }
 }
 
-/// One sidebar row (app/frame/Sidebar.css `.frame-nav`): a 28pt row in `--text-3`, its count at
-/// the trailing edge, on `--active` while it is the one picked.
+/// One sidebar row (app/frame/Sidebar.css `.frame-nav`): a 28pt row in `--text-3`, its icon
+/// first where it has one, its count at the trailing edge, on `--active` while it is the one picked.
 struct SidebarRow: View {
   let title: String
+  var icon: WebIconName?
   let count: Int?
   let isSelected: Bool
   let action: () -> Void
@@ -233,6 +236,9 @@ struct SidebarRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: Scale.sp6) {
+        if let icon {
+          Image(web: icon, size: Scale.iconMd).foregroundStyle(isSelected ? Palette.title : Palette.secondary)
+        }
         Text(title)
           .font(.system(size: Scale.fsSmall, weight: .medium))
           .foregroundStyle(isSelected || isHovered ? Palette.title : Palette.secondary)

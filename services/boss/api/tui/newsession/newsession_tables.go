@@ -140,7 +140,8 @@ func (m *Model) buildTypeTable() {
 	for i, opt := range opts {
 		optionTypes[i] = opt.typ
 	}
-	cursor := 0
+	// A new session starts on Quick Chat, as on the web and the Mac.
+	cursor := max(slices.Index(optionTypes, sessionTypeQuickChat), 0)
 	if slices.Equal(m.typeTableOptionTypes, optionTypes) {
 		cursor = tableCursor(m.typeTable, len(opts))
 	}

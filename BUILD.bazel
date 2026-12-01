@@ -3,6 +3,8 @@ load("@gazelle//:def.bzl", "gazelle")
 # gazelle:proto disable_global
 # gazelle:exclude node_modules
 # gazelle:exclude tools
+# gazelle:exclude lib/bossanova-kit
+# gazelle:exclude services/macos
 gazelle(name = "gazelle")
 
 # Read by //lib/bossalib/kit/projectconfig:projectconfig_test.

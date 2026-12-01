@@ -58,3 +58,7 @@ docs/roadmap/
 
 # Import-free third-party YAML bundle, pinned by gh-hosts-parser/build.mjs --check.
 **/gh-hosts.generated.cjs
+
+# The Mac's design world is recorded by scripts/dev/macos-design-world.mjs and
+# pinned byte-for-byte by its --check mode.
+lib/bossanova-kit/Sources/BossClient/Resources/design-world.json

@@ -200,8 +200,10 @@ test('a framed page read with no session gets the frameable gate and never reads
     const body = await assertGate(await call(path, { headers: framed }, env(b)), path)
     assert.match(body, /<h1>Sign in to review this PR<\/h1>/)
     const links = [...body.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag)
+    // The Sign in button, and the same sign-in as "the review page" for when no tab opens.
     assert.deepEqual(links, [
       `<a class="signin" href="${signinFor(path)}" target="_blank" rel="noopener noreferrer">`,
+      `<a href="${signinFor(path)}" target="_blank" rel="noopener noreferrer">`,
     ])
     assert.deepEqual(
       [...body.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag),

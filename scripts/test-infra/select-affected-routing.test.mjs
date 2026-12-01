@@ -29,6 +29,8 @@ const repoRoot = path.dirname(fileURLToPath(new URL('../../Makefile', import.met
 export const workflowRouteRules = [
   { workflow: 'test-docs.yml', requiredTarget: null },
   { workflow: 'test-hermes-plugin.yml', requiredTarget: 'test-hermes-plugin' },
+  // Swift needs macOS and Xcode, so `make test` does not route to it; `make macos-test` runs it.
+  { workflow: 'test-macos.yml', requiredTarget: null },
   { workflow: 'test-marketing.yml', requiredTarget: 'test-web' },
   { workflow: 'test-plugin-distribution.yml', requiredTarget: null },
   { workflow: 'test-proto.yml', requiredTarget: null },

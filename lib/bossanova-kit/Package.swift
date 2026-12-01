@@ -1,0 +1,83 @@
+// swift-tools-version: 6.2
+// BossanovaKit: everything the native apps share. No AppKit or UIKit, so the
+// macOS app and the later iOS app are two shells over one package.
+import PackageDescription
+
+// Linux CI (Ubicloud) builds only the portable targets: connect-swift needs Apple's os.log, so
+// BossProto and BossClient build on Apple platforms alone. CryptoKit is Apple's too, and
+// swift-crypto stands in for it there.
+#if os(Linux)
+let crypto: [Target.Dependency] = [.product(name: "Crypto", package: "swift-crypto")]
+let portableDependencies: [Package.Dependency] = [
+  .package(url: "https://github.com/apple/swift-crypto.git", exact: "5.1.2")
+]
+#else
+let crypto: [Target.Dependency] = []
+let portableDependencies: [Package.Dependency] = []
+#endif
+
+let portableProducts: [Product] = [
+  .library(name: "BossCore", targets: ["BossCore"]),
+  .library(name: "BossCrypto", targets: ["BossCrypto"]),
+]
+
+let portableTargets: [Target] = [
+  .target(name: "BossCore", dependencies: crypto),
+  .target(name: "BossCrypto", dependencies: crypto),
+  .testTarget(name: "BossCoreTests", dependencies: ["BossCore"] + crypto, resources: [.copy("Fixtures")]),
+  .testTarget(name: "BossCryptoTests", dependencies: ["BossCrypto"] + crypto),
+]
+
+#if os(Linux)
+let package = Package(
+  name: "BossanovaKit",
+  products: portableProducts,
+  dependencies: portableDependencies,
+  targets: portableTargets
+)
+#else
+let package = Package(
+  name: "BossanovaKit",
+  platforms: [.macOS(.v26), .iOS(.v26)],
+  products: portableProducts + [
+    .library(name: "BossProto", targets: ["BossProto"]),
+    .library(name: "BossClient", targets: ["BossClient"]),
+  ],
+  dependencies: portableDependencies + [
+    // Keep these two in step with tools/swift-protoc-plugins, which generates BossProto.
+    .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.41.0"),
+    .package(url: "https://github.com/connectrpc/connect-swift.git", exact: "1.2.3"),
+    .package(url: "https://github.com/pointfreeco/swift-sharing.git", exact: "2.10.1"),
+    .package(url: "https://github.com/pointfreeco/swift-dependencies.git", exact: "1.17.2"),
+  ],
+  targets: portableTargets + [
+    .target(
+      name: "BossProto",
+      dependencies: [
+        .product(name: "SwiftProtobuf", package: "swift-protobuf"),
+        .product(name: "Connect", package: "connect-swift"),
+      ],
+      swiftSettings: [.swiftLanguageMode(.v5)]
+    ),
+    .target(
+      name: "BossClient",
+      dependencies: [
+        "BossCore", "BossProto",
+        .product(name: "Sharing", package: "swift-sharing"),
+        .product(name: "Dependencies", package: "swift-dependencies"),
+        .product(name: "DependenciesMacros", package: "swift-dependencies"),
+      ],
+      // The web's design world, recorded by scripts/dev/macos-design-world.mjs.
+      resources: [.copy("Resources/design-world.json")]
+    ),
+    .testTarget(
+      name: "BossClientTests",
+      dependencies: [
+        "BossClient", "BossCore", "BossProto",
+        .product(name: "Connect", package: "connect-swift"),
+        .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
+      ]
+    ),
+  ]
+)
+#endif

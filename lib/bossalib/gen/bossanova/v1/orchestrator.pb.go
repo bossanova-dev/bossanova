@@ -11269,6 +11269,142 @@ func (x *MintProofViewLinkResponse) GetExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// GetProofPageKeyRequest names the session and the head of the hosted proof
+// page whose key the signing viewer device asks for.
+type GetProofPageKeyRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	HeadSha   string                 `protobuf:"bytes,2,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
+	// The viewer device's signature over a GetProofPageKeyCommand carrying
+	// session_id and head_sha, relayed to the daemon unchanged.
+	ViewerSignature *ViewerCommandSignature `protobuf:"bytes,3,opt,name=viewer_signature,json=viewerSignature,proto3" json:"viewer_signature,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetProofPageKeyRequest) Reset() {
+	*x = GetProofPageKeyRequest{}
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[160]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProofPageKeyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProofPageKeyRequest) ProtoMessage() {}
+
+func (x *GetProofPageKeyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[160]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProofPageKeyRequest.ProtoReflect.Descriptor instead.
+func (*GetProofPageKeyRequest) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{160}
+}
+
+func (x *GetProofPageKeyRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *GetProofPageKeyRequest) GetHeadSha() string {
+	if x != nil {
+		return x.HeadSha
+	}
+	return ""
+}
+
+func (x *GetProofPageKeyRequest) GetViewerSignature() *ViewerCommandSignature {
+	if x != nil {
+		return x.ViewerSignature
+	}
+	return nil
+}
+
+// GetProofPageKeyResponse carries the page key only as a box sealed to the
+// signing viewer device; see GetProofPageKeyResult.
+type GetProofPageKeyResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// HPKE enc (32 bytes) followed by the ciphertext.
+	Box []byte `protobuf:"bytes,1,opt,name=box,proto3" json:"box,omitempty"`
+	// Ed25519 over the proof page key statement, by the daemon identity.
+	Signature     []byte `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
+	HeadSha       string `protobuf:"bytes,3,opt,name=head_sha,json=headSha,proto3" json:"head_sha,omitempty"`
+	DaemonId      string `protobuf:"bytes,4,opt,name=daemon_id,json=daemonId,proto3" json:"daemon_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetProofPageKeyResponse) Reset() {
+	*x = GetProofPageKeyResponse{}
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[161]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetProofPageKeyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetProofPageKeyResponse) ProtoMessage() {}
+
+func (x *GetProofPageKeyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[161]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetProofPageKeyResponse.ProtoReflect.Descriptor instead.
+func (*GetProofPageKeyResponse) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{161}
+}
+
+func (x *GetProofPageKeyResponse) GetBox() []byte {
+	if x != nil {
+		return x.Box
+	}
+	return nil
+}
+
+func (x *GetProofPageKeyResponse) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
+	}
+	return nil
+}
+
+func (x *GetProofPageKeyResponse) GetHeadSha() string {
+	if x != nil {
+		return x.HeadSha
+	}
+	return ""
+}
+
+func (x *GetProofPageKeyResponse) GetDaemonId() string {
+	if x != nil {
+		return x.DaemonId
+	}
+	return ""
+}
+
 // MintPublicProofViewLinkRequest names one pull request's hosted proof page
 // for an unauthenticated viewer when the owning organization enables link
 // sharing.
@@ -11286,7 +11422,7 @@ type MintPublicProofViewLinkRequest struct {
 
 func (x *MintPublicProofViewLinkRequest) Reset() {
 	*x = MintPublicProofViewLinkRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[160]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11298,7 +11434,7 @@ func (x *MintPublicProofViewLinkRequest) String() string {
 func (*MintPublicProofViewLinkRequest) ProtoMessage() {}
 
 func (x *MintPublicProofViewLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[160]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11311,7 +11447,7 @@ func (x *MintPublicProofViewLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintPublicProofViewLinkRequest.ProtoReflect.Descriptor instead.
 func (*MintPublicProofViewLinkRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{160}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *MintPublicProofViewLinkRequest) GetRepoOriginUrl() string {
@@ -11346,7 +11482,7 @@ type MintPublicProofViewLinkResponse struct {
 
 func (x *MintPublicProofViewLinkResponse) Reset() {
 	*x = MintPublicProofViewLinkResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[161]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11358,7 +11494,7 @@ func (x *MintPublicProofViewLinkResponse) String() string {
 func (*MintPublicProofViewLinkResponse) ProtoMessage() {}
 
 func (x *MintPublicProofViewLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[161]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11371,7 +11507,7 @@ func (x *MintPublicProofViewLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MintPublicProofViewLinkResponse.ProtoReflect.Descriptor instead.
 func (*MintPublicProofViewLinkResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{161}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *MintPublicProofViewLinkResponse) GetViewUrl() string {
@@ -11401,7 +11537,7 @@ type ProofUploadLimitExceeded struct {
 
 func (x *ProofUploadLimitExceeded) Reset() {
 	*x = ProofUploadLimitExceeded{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[162]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11413,7 +11549,7 @@ func (x *ProofUploadLimitExceeded) String() string {
 func (*ProofUploadLimitExceeded) ProtoMessage() {}
 
 func (x *ProofUploadLimitExceeded) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[162]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11426,7 +11562,7 @@ func (x *ProofUploadLimitExceeded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProofUploadLimitExceeded.ProtoReflect.Descriptor instead.
 func (*ProofUploadLimitExceeded) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{162}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *ProofUploadLimitExceeded) GetLimit() ProofUploadLimit {
@@ -11461,7 +11597,7 @@ type ProofHostingNotConfigured struct {
 
 func (x *ProofHostingNotConfigured) Reset() {
 	*x = ProofHostingNotConfigured{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[163]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11473,7 +11609,7 @@ func (x *ProofHostingNotConfigured) String() string {
 func (*ProofHostingNotConfigured) ProtoMessage() {}
 
 func (x *ProofHostingNotConfigured) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[163]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11486,7 +11622,7 @@ func (x *ProofHostingNotConfigured) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProofHostingNotConfigured.ProtoReflect.Descriptor instead.
 func (*ProofHostingNotConfigured) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{163}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{165}
 }
 
 type SyncDaemonNotesResponse struct {
@@ -11499,7 +11635,7 @@ type SyncDaemonNotesResponse struct {
 
 func (x *SyncDaemonNotesResponse) Reset() {
 	*x = SyncDaemonNotesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[164]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11511,7 +11647,7 @@ func (x *SyncDaemonNotesResponse) String() string {
 func (*SyncDaemonNotesResponse) ProtoMessage() {}
 
 func (x *SyncDaemonNotesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[164]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11524,7 +11660,7 @@ func (x *SyncDaemonNotesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncDaemonNotesResponse.ProtoReflect.Descriptor instead.
 func (*SyncDaemonNotesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{164}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *SyncDaemonNotesResponse) GetResults() []*NoteSyncResult {
@@ -11556,7 +11692,7 @@ type NoteSyncResult struct {
 
 func (x *NoteSyncResult) Reset() {
 	*x = NoteSyncResult{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[165]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11568,7 +11704,7 @@ func (x *NoteSyncResult) String() string {
 func (*NoteSyncResult) ProtoMessage() {}
 
 func (x *NoteSyncResult) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[165]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11581,7 +11717,7 @@ func (x *NoteSyncResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NoteSyncResult.ProtoReflect.Descriptor instead.
 func (*NoteSyncResult) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{165}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *NoteSyncResult) GetSourceNoteId() string {
@@ -11643,7 +11779,7 @@ type ProxyRunCronJobNowRequest struct {
 
 func (x *ProxyRunCronJobNowRequest) Reset() {
 	*x = ProxyRunCronJobNowRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[166]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11655,7 +11791,7 @@ func (x *ProxyRunCronJobNowRequest) String() string {
 func (*ProxyRunCronJobNowRequest) ProtoMessage() {}
 
 func (x *ProxyRunCronJobNowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[166]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11668,7 +11804,7 @@ func (x *ProxyRunCronJobNowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRunCronJobNowRequest.ProtoReflect.Descriptor instead.
 func (*ProxyRunCronJobNowRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{166}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *ProxyRunCronJobNowRequest) GetDaemonId() string {
@@ -11695,7 +11831,7 @@ type ProxyRunCronJobNowResponse struct {
 
 func (x *ProxyRunCronJobNowResponse) Reset() {
 	*x = ProxyRunCronJobNowResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[167]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11707,7 +11843,7 @@ func (x *ProxyRunCronJobNowResponse) String() string {
 func (*ProxyRunCronJobNowResponse) ProtoMessage() {}
 
 func (x *ProxyRunCronJobNowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[167]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11720,7 +11856,7 @@ func (x *ProxyRunCronJobNowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRunCronJobNowResponse.ProtoReflect.Descriptor instead.
 func (*ProxyRunCronJobNowResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{167}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *ProxyRunCronJobNowResponse) GetSession() *Session {
@@ -11749,7 +11885,7 @@ type ProxyStreamChatsRequest struct {
 
 func (x *ProxyStreamChatsRequest) Reset() {
 	*x = ProxyStreamChatsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[168]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11761,7 +11897,7 @@ func (x *ProxyStreamChatsRequest) String() string {
 func (*ProxyStreamChatsRequest) ProtoMessage() {}
 
 func (x *ProxyStreamChatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[168]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11774,7 +11910,7 @@ func (x *ProxyStreamChatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStreamChatsRequest.ProtoReflect.Descriptor instead.
 func (*ProxyStreamChatsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{168}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *ProxyStreamChatsRequest) GetSessionId() string {
@@ -11804,7 +11940,7 @@ type ProxyChatListEvent struct {
 
 func (x *ProxyChatListEvent) Reset() {
 	*x = ProxyChatListEvent{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[169]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11816,7 +11952,7 @@ func (x *ProxyChatListEvent) String() string {
 func (*ProxyChatListEvent) ProtoMessage() {}
 
 func (x *ProxyChatListEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[169]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11829,7 +11965,7 @@ func (x *ProxyChatListEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyChatListEvent.ProtoReflect.Descriptor instead.
 func (*ProxyChatListEvent) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{169}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *ProxyChatListEvent) GetEvent() isProxyChatListEvent_Event {
@@ -11939,7 +12075,7 @@ type ProxyChatListSnapshot struct {
 
 func (x *ProxyChatListSnapshot) Reset() {
 	*x = ProxyChatListSnapshot{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[170]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11951,7 +12087,7 @@ func (x *ProxyChatListSnapshot) String() string {
 func (*ProxyChatListSnapshot) ProtoMessage() {}
 
 func (x *ProxyChatListSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[170]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11964,7 +12100,7 @@ func (x *ProxyChatListSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyChatListSnapshot.ProtoReflect.Descriptor instead.
 func (*ProxyChatListSnapshot) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{170}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *ProxyChatListSnapshot) GetSessionId() string {
@@ -12009,7 +12145,7 @@ type DaemonOffline struct {
 
 func (x *DaemonOffline) Reset() {
 	*x = DaemonOffline{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[171]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12021,7 +12157,7 @@ func (x *DaemonOffline) String() string {
 func (*DaemonOffline) ProtoMessage() {}
 
 func (x *DaemonOffline) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[171]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12034,7 +12170,7 @@ func (x *DaemonOffline) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonOffline.ProtoReflect.Descriptor instead.
 func (*DaemonOffline) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{171}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *DaemonOffline) GetDaemonId() string {
@@ -12069,7 +12205,7 @@ type IssueAttachTokenRequest struct {
 
 func (x *IssueAttachTokenRequest) Reset() {
 	*x = IssueAttachTokenRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[172]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12081,7 +12217,7 @@ func (x *IssueAttachTokenRequest) String() string {
 func (*IssueAttachTokenRequest) ProtoMessage() {}
 
 func (x *IssueAttachTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[172]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12094,7 +12230,7 @@ func (x *IssueAttachTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueAttachTokenRequest.ProtoReflect.Descriptor instead.
 func (*IssueAttachTokenRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{172}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *IssueAttachTokenRequest) GetSessionId() string {
@@ -12138,7 +12274,7 @@ type IssueAttachTokenResponse struct {
 
 func (x *IssueAttachTokenResponse) Reset() {
 	*x = IssueAttachTokenResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[173]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12150,7 +12286,7 @@ func (x *IssueAttachTokenResponse) String() string {
 func (*IssueAttachTokenResponse) ProtoMessage() {}
 
 func (x *IssueAttachTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[173]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12163,7 +12299,7 @@ func (x *IssueAttachTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueAttachTokenResponse.ProtoReflect.Descriptor instead.
 func (*IssueAttachTokenResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{173}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *IssueAttachTokenResponse) GetToken() string {
@@ -12197,7 +12333,7 @@ type WebhookConfig struct {
 
 func (x *WebhookConfig) Reset() {
 	*x = WebhookConfig{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[174]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12209,7 +12345,7 @@ func (x *WebhookConfig) String() string {
 func (*WebhookConfig) ProtoMessage() {}
 
 func (x *WebhookConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[174]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12222,7 +12358,7 @@ func (x *WebhookConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebhookConfig.ProtoReflect.Descriptor instead.
 func (*WebhookConfig) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{174}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *WebhookConfig) GetId() string {
@@ -12273,7 +12409,7 @@ type CreateWebhookConfigRequest struct {
 
 func (x *CreateWebhookConfigRequest) Reset() {
 	*x = CreateWebhookConfigRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[175]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12285,7 +12421,7 @@ func (x *CreateWebhookConfigRequest) String() string {
 func (*CreateWebhookConfigRequest) ProtoMessage() {}
 
 func (x *CreateWebhookConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[175]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12298,7 +12434,7 @@ func (x *CreateWebhookConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWebhookConfigRequest.ProtoReflect.Descriptor instead.
 func (*CreateWebhookConfigRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{175}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *CreateWebhookConfigRequest) GetRepoOriginUrl() string {
@@ -12331,7 +12467,7 @@ type CreateWebhookConfigResponse struct {
 
 func (x *CreateWebhookConfigResponse) Reset() {
 	*x = CreateWebhookConfigResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[176]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12343,7 +12479,7 @@ func (x *CreateWebhookConfigResponse) String() string {
 func (*CreateWebhookConfigResponse) ProtoMessage() {}
 
 func (x *CreateWebhookConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[176]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12356,7 +12492,7 @@ func (x *CreateWebhookConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWebhookConfigResponse.ProtoReflect.Descriptor instead.
 func (*CreateWebhookConfigResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{176}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *CreateWebhookConfigResponse) GetConfig() *WebhookConfig {
@@ -12374,7 +12510,7 @@ type ListWebhookConfigsRequest struct {
 
 func (x *ListWebhookConfigsRequest) Reset() {
 	*x = ListWebhookConfigsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[177]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12386,7 +12522,7 @@ func (x *ListWebhookConfigsRequest) String() string {
 func (*ListWebhookConfigsRequest) ProtoMessage() {}
 
 func (x *ListWebhookConfigsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[177]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12399,7 +12535,7 @@ func (x *ListWebhookConfigsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWebhookConfigsRequest.ProtoReflect.Descriptor instead.
 func (*ListWebhookConfigsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{177}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{179}
 }
 
 type ListWebhookConfigsResponse struct {
@@ -12411,7 +12547,7 @@ type ListWebhookConfigsResponse struct {
 
 func (x *ListWebhookConfigsResponse) Reset() {
 	*x = ListWebhookConfigsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[178]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12423,7 +12559,7 @@ func (x *ListWebhookConfigsResponse) String() string {
 func (*ListWebhookConfigsResponse) ProtoMessage() {}
 
 func (x *ListWebhookConfigsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[178]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12436,7 +12572,7 @@ func (x *ListWebhookConfigsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWebhookConfigsResponse.ProtoReflect.Descriptor instead.
 func (*ListWebhookConfigsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{178}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *ListWebhookConfigsResponse) GetConfigs() []*WebhookConfig {
@@ -12455,7 +12591,7 @@ type DeleteWebhookConfigRequest struct {
 
 func (x *DeleteWebhookConfigRequest) Reset() {
 	*x = DeleteWebhookConfigRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[179]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12467,7 +12603,7 @@ func (x *DeleteWebhookConfigRequest) String() string {
 func (*DeleteWebhookConfigRequest) ProtoMessage() {}
 
 func (x *DeleteWebhookConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[179]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12480,7 +12616,7 @@ func (x *DeleteWebhookConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWebhookConfigRequest.ProtoReflect.Descriptor instead.
 func (*DeleteWebhookConfigRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{179}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *DeleteWebhookConfigRequest) GetId() string {
@@ -12498,7 +12634,7 @@ type DeleteWebhookConfigResponse struct {
 
 func (x *DeleteWebhookConfigResponse) Reset() {
 	*x = DeleteWebhookConfigResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[180]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12510,7 +12646,7 @@ func (x *DeleteWebhookConfigResponse) String() string {
 func (*DeleteWebhookConfigResponse) ProtoMessage() {}
 
 func (x *DeleteWebhookConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[180]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12523,7 +12659,7 @@ func (x *DeleteWebhookConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteWebhookConfigResponse.ProtoReflect.Descriptor instead.
 func (*DeleteWebhookConfigResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{180}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{182}
 }
 
 type GetGitHubAppInstallURLRequest struct {
@@ -12536,7 +12672,7 @@ type GetGitHubAppInstallURLRequest struct {
 
 func (x *GetGitHubAppInstallURLRequest) Reset() {
 	*x = GetGitHubAppInstallURLRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[181]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12548,7 +12684,7 @@ func (x *GetGitHubAppInstallURLRequest) String() string {
 func (*GetGitHubAppInstallURLRequest) ProtoMessage() {}
 
 func (x *GetGitHubAppInstallURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[181]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12561,7 +12697,7 @@ func (x *GetGitHubAppInstallURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGitHubAppInstallURLRequest.ProtoReflect.Descriptor instead.
 func (*GetGitHubAppInstallURLRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{181}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *GetGitHubAppInstallURLRequest) GetReturnUrl() string {
@@ -12580,7 +12716,7 @@ type GetGitHubAppInstallURLResponse struct {
 
 func (x *GetGitHubAppInstallURLResponse) Reset() {
 	*x = GetGitHubAppInstallURLResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[182]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12592,7 +12728,7 @@ func (x *GetGitHubAppInstallURLResponse) String() string {
 func (*GetGitHubAppInstallURLResponse) ProtoMessage() {}
 
 func (x *GetGitHubAppInstallURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[182]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12605,7 +12741,7 @@ func (x *GetGitHubAppInstallURLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGitHubAppInstallURLResponse.ProtoReflect.Descriptor instead.
 func (*GetGitHubAppInstallURLResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{182}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *GetGitHubAppInstallURLResponse) GetInstallUrl() string {
@@ -12629,7 +12765,7 @@ type CompleteGitHubAppSetupRequest struct {
 
 func (x *CompleteGitHubAppSetupRequest) Reset() {
 	*x = CompleteGitHubAppSetupRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[183]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12641,7 +12777,7 @@ func (x *CompleteGitHubAppSetupRequest) String() string {
 func (*CompleteGitHubAppSetupRequest) ProtoMessage() {}
 
 func (x *CompleteGitHubAppSetupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[183]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12654,7 +12790,7 @@ func (x *CompleteGitHubAppSetupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteGitHubAppSetupRequest.ProtoReflect.Descriptor instead.
 func (*CompleteGitHubAppSetupRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{183}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *CompleteGitHubAppSetupRequest) GetInstallationId() int64 {
@@ -12687,7 +12823,7 @@ type CompleteGitHubAppSetupResponse struct {
 
 func (x *CompleteGitHubAppSetupResponse) Reset() {
 	*x = CompleteGitHubAppSetupResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[184]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12699,7 +12835,7 @@ func (x *CompleteGitHubAppSetupResponse) String() string {
 func (*CompleteGitHubAppSetupResponse) ProtoMessage() {}
 
 func (x *CompleteGitHubAppSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[184]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12712,7 +12848,7 @@ func (x *CompleteGitHubAppSetupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteGitHubAppSetupResponse.ProtoReflect.Descriptor instead.
 func (*CompleteGitHubAppSetupResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{184}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *CompleteGitHubAppSetupResponse) GetRepos() []*GitHubAppRepoStatus {
@@ -12734,7 +12870,7 @@ type GitHubAppSetupDenied struct {
 
 func (x *GitHubAppSetupDenied) Reset() {
 	*x = GitHubAppSetupDenied{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[185]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12746,7 +12882,7 @@ func (x *GitHubAppSetupDenied) String() string {
 func (*GitHubAppSetupDenied) ProtoMessage() {}
 
 func (x *GitHubAppSetupDenied) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[185]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12759,7 +12895,7 @@ func (x *GitHubAppSetupDenied) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubAppSetupDenied.ProtoReflect.Descriptor instead.
 func (*GitHubAppSetupDenied) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{185}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *GitHubAppSetupDenied) GetReason() GitHubAppSetupDeniedReason {
@@ -12784,7 +12920,7 @@ type ListGitHubAppReposRequest struct {
 
 func (x *ListGitHubAppReposRequest) Reset() {
 	*x = ListGitHubAppReposRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[186]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12796,7 +12932,7 @@ func (x *ListGitHubAppReposRequest) String() string {
 func (*ListGitHubAppReposRequest) ProtoMessage() {}
 
 func (x *ListGitHubAppReposRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[186]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12809,7 +12945,7 @@ func (x *ListGitHubAppReposRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubAppReposRequest.ProtoReflect.Descriptor instead.
 func (*ListGitHubAppReposRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{186}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{188}
 }
 
 type GitHubAppUnverifiedInstallation struct {
@@ -12822,7 +12958,7 @@ type GitHubAppUnverifiedInstallation struct {
 
 func (x *GitHubAppUnverifiedInstallation) Reset() {
 	*x = GitHubAppUnverifiedInstallation{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[187]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12834,7 +12970,7 @@ func (x *GitHubAppUnverifiedInstallation) String() string {
 func (*GitHubAppUnverifiedInstallation) ProtoMessage() {}
 
 func (x *GitHubAppUnverifiedInstallation) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[187]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12847,7 +12983,7 @@ func (x *GitHubAppUnverifiedInstallation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubAppUnverifiedInstallation.ProtoReflect.Descriptor instead.
 func (*GitHubAppUnverifiedInstallation) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{187}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *GitHubAppUnverifiedInstallation) GetInstallationId() int64 {
@@ -12874,7 +13010,7 @@ type ListGitHubAppReposResponse struct {
 
 func (x *ListGitHubAppReposResponse) Reset() {
 	*x = ListGitHubAppReposResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[188]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12886,7 +13022,7 @@ func (x *ListGitHubAppReposResponse) String() string {
 func (*ListGitHubAppReposResponse) ProtoMessage() {}
 
 func (x *ListGitHubAppReposResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[188]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12899,7 +13035,7 @@ func (x *ListGitHubAppReposResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGitHubAppReposResponse.ProtoReflect.Descriptor instead.
 func (*ListGitHubAppReposResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{188}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *ListGitHubAppReposResponse) GetRepos() []*GitHubAppRepoStatus {
@@ -12925,7 +13061,7 @@ type DisconnectGitHubAppRepoRequest struct {
 
 func (x *DisconnectGitHubAppRepoRequest) Reset() {
 	*x = DisconnectGitHubAppRepoRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[189]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12937,7 +13073,7 @@ func (x *DisconnectGitHubAppRepoRequest) String() string {
 func (*DisconnectGitHubAppRepoRequest) ProtoMessage() {}
 
 func (x *DisconnectGitHubAppRepoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[189]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12950,7 +13086,7 @@ func (x *DisconnectGitHubAppRepoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectGitHubAppRepoRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectGitHubAppRepoRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{189}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *DisconnectGitHubAppRepoRequest) GetRepoOriginUrl() string {
@@ -12968,7 +13104,7 @@ type DisconnectGitHubAppRepoResponse struct {
 
 func (x *DisconnectGitHubAppRepoResponse) Reset() {
 	*x = DisconnectGitHubAppRepoResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[190]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12980,7 +13116,7 @@ func (x *DisconnectGitHubAppRepoResponse) String() string {
 func (*DisconnectGitHubAppRepoResponse) ProtoMessage() {}
 
 func (x *DisconnectGitHubAppRepoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[190]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12993,7 +13129,7 @@ func (x *DisconnectGitHubAppRepoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectGitHubAppRepoResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectGitHubAppRepoResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{190}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{192}
 }
 
 type GitHubAppRepoStatus struct {
@@ -13013,7 +13149,7 @@ type GitHubAppRepoStatus struct {
 
 func (x *GitHubAppRepoStatus) Reset() {
 	*x = GitHubAppRepoStatus{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[191]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13025,7 +13161,7 @@ func (x *GitHubAppRepoStatus) String() string {
 func (*GitHubAppRepoStatus) ProtoMessage() {}
 
 func (x *GitHubAppRepoStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[191]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13038,7 +13174,7 @@ func (x *GitHubAppRepoStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitHubAppRepoStatus.ProtoReflect.Descriptor instead.
 func (*GitHubAppRepoStatus) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{191}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *GitHubAppRepoStatus) GetRepoOriginUrl() string {
@@ -13131,7 +13267,7 @@ type CloudAccessStatus struct {
 
 func (x *CloudAccessStatus) Reset() {
 	*x = CloudAccessStatus{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[192]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13143,7 +13279,7 @@ func (x *CloudAccessStatus) String() string {
 func (*CloudAccessStatus) ProtoMessage() {}
 
 func (x *CloudAccessStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[192]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13156,7 +13292,7 @@ func (x *CloudAccessStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloudAccessStatus.ProtoReflect.Descriptor instead.
 func (*CloudAccessStatus) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{192}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *CloudAccessStatus) GetState() CloudAccessState {
@@ -13230,7 +13366,7 @@ type GetCloudAccessStatusRequest struct {
 
 func (x *GetCloudAccessStatusRequest) Reset() {
 	*x = GetCloudAccessStatusRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[193]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[195]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13242,7 +13378,7 @@ func (x *GetCloudAccessStatusRequest) String() string {
 func (*GetCloudAccessStatusRequest) ProtoMessage() {}
 
 func (x *GetCloudAccessStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[193]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[195]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13255,7 +13391,7 @@ func (x *GetCloudAccessStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCloudAccessStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetCloudAccessStatusRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{193}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{195}
 }
 
 type GetCloudAccessStatusResponse struct {
@@ -13267,7 +13403,7 @@ type GetCloudAccessStatusResponse struct {
 
 func (x *GetCloudAccessStatusResponse) Reset() {
 	*x = GetCloudAccessStatusResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[194]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[196]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13279,7 +13415,7 @@ func (x *GetCloudAccessStatusResponse) String() string {
 func (*GetCloudAccessStatusResponse) ProtoMessage() {}
 
 func (x *GetCloudAccessStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[194]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[196]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13292,7 +13428,7 @@ func (x *GetCloudAccessStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetCloudAccessStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetCloudAccessStatusResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{194}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{196}
 }
 
 func (x *GetCloudAccessStatusResponse) GetStatus() *CloudAccessStatus {
@@ -13312,7 +13448,7 @@ type CreateCheckoutSessionRequest struct {
 
 func (x *CreateCheckoutSessionRequest) Reset() {
 	*x = CreateCheckoutSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[195]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[197]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13324,7 +13460,7 @@ func (x *CreateCheckoutSessionRequest) String() string {
 func (*CreateCheckoutSessionRequest) ProtoMessage() {}
 
 func (x *CreateCheckoutSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[195]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[197]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13337,7 +13473,7 @@ func (x *CreateCheckoutSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCheckoutSessionRequest.ProtoReflect.Descriptor instead.
 func (*CreateCheckoutSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{195}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{197}
 }
 
 func (x *CreateCheckoutSessionRequest) GetReturnUrl() string {
@@ -13364,7 +13500,7 @@ type CreateCheckoutSessionResponse struct {
 
 func (x *CreateCheckoutSessionResponse) Reset() {
 	*x = CreateCheckoutSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[196]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[198]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13376,7 +13512,7 @@ func (x *CreateCheckoutSessionResponse) String() string {
 func (*CreateCheckoutSessionResponse) ProtoMessage() {}
 
 func (x *CreateCheckoutSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[196]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[198]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13389,7 +13525,7 @@ func (x *CreateCheckoutSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateCheckoutSessionResponse.ProtoReflect.Descriptor instead.
 func (*CreateCheckoutSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{196}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{198}
 }
 
 func (x *CreateCheckoutSessionResponse) GetUrl() string {
@@ -13425,7 +13561,7 @@ type CreateBillingPortalSessionRequest struct {
 
 func (x *CreateBillingPortalSessionRequest) Reset() {
 	*x = CreateBillingPortalSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[197]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[199]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13437,7 +13573,7 @@ func (x *CreateBillingPortalSessionRequest) String() string {
 func (*CreateBillingPortalSessionRequest) ProtoMessage() {}
 
 func (x *CreateBillingPortalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[197]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[199]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13450,7 +13586,7 @@ func (x *CreateBillingPortalSessionRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CreateBillingPortalSessionRequest.ProtoReflect.Descriptor instead.
 func (*CreateBillingPortalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{197}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{199}
 }
 
 func (x *CreateBillingPortalSessionRequest) GetReturnUrl() string {
@@ -13476,7 +13612,7 @@ type CreateBillingPortalSessionResponse struct {
 
 func (x *CreateBillingPortalSessionResponse) Reset() {
 	*x = CreateBillingPortalSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[198]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[200]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13488,7 +13624,7 @@ func (x *CreateBillingPortalSessionResponse) String() string {
 func (*CreateBillingPortalSessionResponse) ProtoMessage() {}
 
 func (x *CreateBillingPortalSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[198]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[200]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13501,7 +13637,7 @@ func (x *CreateBillingPortalSessionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateBillingPortalSessionResponse.ProtoReflect.Descriptor instead.
 func (*CreateBillingPortalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{198}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{200}
 }
 
 func (x *CreateBillingPortalSessionResponse) GetUrl() string {
@@ -13519,7 +13655,7 @@ type RefreshCloudEntitlementsRequest struct {
 
 func (x *RefreshCloudEntitlementsRequest) Reset() {
 	*x = RefreshCloudEntitlementsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[199]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[201]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13531,7 +13667,7 @@ func (x *RefreshCloudEntitlementsRequest) String() string {
 func (*RefreshCloudEntitlementsRequest) ProtoMessage() {}
 
 func (x *RefreshCloudEntitlementsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[199]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[201]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13544,7 +13680,7 @@ func (x *RefreshCloudEntitlementsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshCloudEntitlementsRequest.ProtoReflect.Descriptor instead.
 func (*RefreshCloudEntitlementsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{199}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{201}
 }
 
 type RefreshCloudEntitlementsResponse struct {
@@ -13556,7 +13692,7 @@ type RefreshCloudEntitlementsResponse struct {
 
 func (x *RefreshCloudEntitlementsResponse) Reset() {
 	*x = RefreshCloudEntitlementsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[200]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[202]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13568,7 +13704,7 @@ func (x *RefreshCloudEntitlementsResponse) String() string {
 func (*RefreshCloudEntitlementsResponse) ProtoMessage() {}
 
 func (x *RefreshCloudEntitlementsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[200]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[202]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13581,7 +13717,7 @@ func (x *RefreshCloudEntitlementsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshCloudEntitlementsResponse.ProtoReflect.Descriptor instead.
 func (*RefreshCloudEntitlementsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{200}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{202}
 }
 
 func (x *RefreshCloudEntitlementsResponse) GetStatus() *CloudAccessStatus {
@@ -13610,7 +13746,7 @@ type NewsletterConsent struct {
 
 func (x *NewsletterConsent) Reset() {
 	*x = NewsletterConsent{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[201]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[203]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13622,7 +13758,7 @@ func (x *NewsletterConsent) String() string {
 func (*NewsletterConsent) ProtoMessage() {}
 
 func (x *NewsletterConsent) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[201]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[203]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13635,7 +13771,7 @@ func (x *NewsletterConsent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NewsletterConsent.ProtoReflect.Descriptor instead.
 func (*NewsletterConsent) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{201}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{203}
 }
 
 func (x *NewsletterConsent) GetConsentedAt() *timestamppb.Timestamp {
@@ -13674,7 +13810,7 @@ type GetNewsletterStatusRequest struct {
 
 func (x *GetNewsletterStatusRequest) Reset() {
 	*x = GetNewsletterStatusRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[202]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[204]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13686,7 +13822,7 @@ func (x *GetNewsletterStatusRequest) String() string {
 func (*GetNewsletterStatusRequest) ProtoMessage() {}
 
 func (x *GetNewsletterStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[202]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[204]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13699,7 +13835,7 @@ func (x *GetNewsletterStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNewsletterStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetNewsletterStatusRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{202}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{204}
 }
 
 type GetNewsletterStatusResponse struct {
@@ -13719,7 +13855,7 @@ type GetNewsletterStatusResponse struct {
 
 func (x *GetNewsletterStatusResponse) Reset() {
 	*x = GetNewsletterStatusResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[203]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[205]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13731,7 +13867,7 @@ func (x *GetNewsletterStatusResponse) String() string {
 func (*GetNewsletterStatusResponse) ProtoMessage() {}
 
 func (x *GetNewsletterStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[203]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[205]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13744,7 +13880,7 @@ func (x *GetNewsletterStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNewsletterStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetNewsletterStatusResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{203}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{205}
 }
 
 func (x *GetNewsletterStatusResponse) GetIsAvailable() bool {
@@ -13789,7 +13925,7 @@ type SubscribeToNewsletterRequest struct {
 
 func (x *SubscribeToNewsletterRequest) Reset() {
 	*x = SubscribeToNewsletterRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[204]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[206]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13801,7 +13937,7 @@ func (x *SubscribeToNewsletterRequest) String() string {
 func (*SubscribeToNewsletterRequest) ProtoMessage() {}
 
 func (x *SubscribeToNewsletterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[204]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[206]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13814,7 +13950,7 @@ func (x *SubscribeToNewsletterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeToNewsletterRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeToNewsletterRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{204}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{206}
 }
 
 func (x *SubscribeToNewsletterRequest) GetWordingVersion() string {
@@ -13840,7 +13976,7 @@ type SubscribeToNewsletterResponse struct {
 
 func (x *SubscribeToNewsletterResponse) Reset() {
 	*x = SubscribeToNewsletterResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[205]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[207]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13852,7 +13988,7 @@ func (x *SubscribeToNewsletterResponse) String() string {
 func (*SubscribeToNewsletterResponse) ProtoMessage() {}
 
 func (x *SubscribeToNewsletterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[205]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[207]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13865,7 +14001,7 @@ func (x *SubscribeToNewsletterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubscribeToNewsletterResponse.ProtoReflect.Descriptor instead.
 func (*SubscribeToNewsletterResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{205}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{207}
 }
 
 func (x *SubscribeToNewsletterResponse) GetConsent() *NewsletterConsent {
@@ -13883,7 +14019,7 @@ type UnsubscribeFromNewsletterRequest struct {
 
 func (x *UnsubscribeFromNewsletterRequest) Reset() {
 	*x = UnsubscribeFromNewsletterRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[206]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[208]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13895,7 +14031,7 @@ func (x *UnsubscribeFromNewsletterRequest) String() string {
 func (*UnsubscribeFromNewsletterRequest) ProtoMessage() {}
 
 func (x *UnsubscribeFromNewsletterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[206]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[208]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13908,7 +14044,7 @@ func (x *UnsubscribeFromNewsletterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsubscribeFromNewsletterRequest.ProtoReflect.Descriptor instead.
 func (*UnsubscribeFromNewsletterRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{206}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{208}
 }
 
 type UnsubscribeFromNewsletterResponse struct {
@@ -13919,7 +14055,7 @@ type UnsubscribeFromNewsletterResponse struct {
 
 func (x *UnsubscribeFromNewsletterResponse) Reset() {
 	*x = UnsubscribeFromNewsletterResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[207]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[209]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13931,7 +14067,7 @@ func (x *UnsubscribeFromNewsletterResponse) String() string {
 func (*UnsubscribeFromNewsletterResponse) ProtoMessage() {}
 
 func (x *UnsubscribeFromNewsletterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[207]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[209]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13944,7 +14080,7 @@ func (x *UnsubscribeFromNewsletterResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UnsubscribeFromNewsletterResponse.ProtoReflect.Descriptor instead.
 func (*UnsubscribeFromNewsletterResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{207}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{209}
 }
 
 type Organization struct {
@@ -13974,7 +14110,7 @@ type Organization struct {
 
 func (x *Organization) Reset() {
 	*x = Organization{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[208]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[210]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13986,7 +14122,7 @@ func (x *Organization) String() string {
 func (*Organization) ProtoMessage() {}
 
 func (x *Organization) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[208]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[210]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13999,7 +14135,7 @@ func (x *Organization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Organization.ProtoReflect.Descriptor instead.
 func (*Organization) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{208}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{210}
 }
 
 func (x *Organization) GetId() string {
@@ -14085,7 +14221,7 @@ type OrganizationMember struct {
 
 func (x *OrganizationMember) Reset() {
 	*x = OrganizationMember{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[209]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[211]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14097,7 +14233,7 @@ func (x *OrganizationMember) String() string {
 func (*OrganizationMember) ProtoMessage() {}
 
 func (x *OrganizationMember) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[209]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[211]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14110,7 +14246,7 @@ func (x *OrganizationMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrganizationMember.ProtoReflect.Descriptor instead.
 func (*OrganizationMember) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{209}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{211}
 }
 
 func (x *OrganizationMember) GetUserId() string {
@@ -14191,7 +14327,7 @@ type ListOrganizationsRequest struct {
 
 func (x *ListOrganizationsRequest) Reset() {
 	*x = ListOrganizationsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[210]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[212]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14203,7 +14339,7 @@ func (x *ListOrganizationsRequest) String() string {
 func (*ListOrganizationsRequest) ProtoMessage() {}
 
 func (x *ListOrganizationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[210]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[212]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14216,7 +14352,7 @@ func (x *ListOrganizationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrganizationsRequest.ProtoReflect.Descriptor instead.
 func (*ListOrganizationsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{210}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{212}
 }
 
 type ListOrganizationsResponse struct {
@@ -14228,7 +14364,7 @@ type ListOrganizationsResponse struct {
 
 func (x *ListOrganizationsResponse) Reset() {
 	*x = ListOrganizationsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[211]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[213]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14240,7 +14376,7 @@ func (x *ListOrganizationsResponse) String() string {
 func (*ListOrganizationsResponse) ProtoMessage() {}
 
 func (x *ListOrganizationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[211]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[213]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14253,7 +14389,7 @@ func (x *ListOrganizationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrganizationsResponse.ProtoReflect.Descriptor instead.
 func (*ListOrganizationsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{211}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{213}
 }
 
 func (x *ListOrganizationsResponse) GetOrganizations() []*Organization {
@@ -14272,7 +14408,7 @@ type GetOrganizationRequest struct {
 
 func (x *GetOrganizationRequest) Reset() {
 	*x = GetOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[212]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[214]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14284,7 +14420,7 @@ func (x *GetOrganizationRequest) String() string {
 func (*GetOrganizationRequest) ProtoMessage() {}
 
 func (x *GetOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[212]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[214]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14297,7 +14433,7 @@ func (x *GetOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*GetOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{212}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{214}
 }
 
 func (x *GetOrganizationRequest) GetOrganizationId() string {
@@ -14316,7 +14452,7 @@ type GetOrganizationResponse struct {
 
 func (x *GetOrganizationResponse) Reset() {
 	*x = GetOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[213]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[215]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14328,7 +14464,7 @@ func (x *GetOrganizationResponse) String() string {
 func (*GetOrganizationResponse) ProtoMessage() {}
 
 func (x *GetOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[213]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[215]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14341,7 +14477,7 @@ func (x *GetOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*GetOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{213}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{215}
 }
 
 func (x *GetOrganizationResponse) GetOrganization() *Organization {
@@ -14360,7 +14496,7 @@ type CreateOrganizationRequest struct {
 
 func (x *CreateOrganizationRequest) Reset() {
 	*x = CreateOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[214]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[216]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14372,7 +14508,7 @@ func (x *CreateOrganizationRequest) String() string {
 func (*CreateOrganizationRequest) ProtoMessage() {}
 
 func (x *CreateOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[214]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[216]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14385,7 +14521,7 @@ func (x *CreateOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*CreateOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{214}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{216}
 }
 
 func (x *CreateOrganizationRequest) GetName() string {
@@ -14405,7 +14541,7 @@ type CreateOrganizationResponse struct {
 
 func (x *CreateOrganizationResponse) Reset() {
 	*x = CreateOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[215]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[217]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14417,7 +14553,7 @@ func (x *CreateOrganizationResponse) String() string {
 func (*CreateOrganizationResponse) ProtoMessage() {}
 
 func (x *CreateOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[215]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[217]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14430,7 +14566,7 @@ func (x *CreateOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*CreateOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{215}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{217}
 }
 
 func (x *CreateOrganizationResponse) GetOrganization() *Organization {
@@ -14457,7 +14593,7 @@ type RenameOrganizationRequest struct {
 
 func (x *RenameOrganizationRequest) Reset() {
 	*x = RenameOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[216]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[218]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14469,7 +14605,7 @@ func (x *RenameOrganizationRequest) String() string {
 func (*RenameOrganizationRequest) ProtoMessage() {}
 
 func (x *RenameOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[216]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[218]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14482,7 +14618,7 @@ func (x *RenameOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*RenameOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{216}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{218}
 }
 
 func (x *RenameOrganizationRequest) GetOrganizationId() string {
@@ -14508,7 +14644,7 @@ type RenameOrganizationResponse struct {
 
 func (x *RenameOrganizationResponse) Reset() {
 	*x = RenameOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[217]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[219]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14520,7 +14656,7 @@ func (x *RenameOrganizationResponse) String() string {
 func (*RenameOrganizationResponse) ProtoMessage() {}
 
 func (x *RenameOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[217]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[219]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14533,7 +14669,7 @@ func (x *RenameOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*RenameOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{217}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{219}
 }
 
 func (x *RenameOrganizationResponse) GetOrganization() *Organization {
@@ -14579,7 +14715,7 @@ type OrganizationProofHosting struct {
 
 func (x *OrganizationProofHosting) Reset() {
 	*x = OrganizationProofHosting{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[218]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[220]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14591,7 +14727,7 @@ func (x *OrganizationProofHosting) String() string {
 func (*OrganizationProofHosting) ProtoMessage() {}
 
 func (x *OrganizationProofHosting) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[218]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[220]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14604,7 +14740,7 @@ func (x *OrganizationProofHosting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrganizationProofHosting.ProtoReflect.Descriptor instead.
 func (*OrganizationProofHosting) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{218}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{220}
 }
 
 func (x *OrganizationProofHosting) GetIsEnabled() bool {
@@ -14681,7 +14817,7 @@ type GetOrganizationProofHostingRequest struct {
 
 func (x *GetOrganizationProofHostingRequest) Reset() {
 	*x = GetOrganizationProofHostingRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[219]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[221]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14693,7 +14829,7 @@ func (x *GetOrganizationProofHostingRequest) String() string {
 func (*GetOrganizationProofHostingRequest) ProtoMessage() {}
 
 func (x *GetOrganizationProofHostingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[219]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[221]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14706,7 +14842,7 @@ func (x *GetOrganizationProofHostingRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetOrganizationProofHostingRequest.ProtoReflect.Descriptor instead.
 func (*GetOrganizationProofHostingRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{219}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{221}
 }
 
 func (x *GetOrganizationProofHostingRequest) GetOrganizationId() string {
@@ -14725,7 +14861,7 @@ type GetOrganizationProofHostingResponse struct {
 
 func (x *GetOrganizationProofHostingResponse) Reset() {
 	*x = GetOrganizationProofHostingResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[220]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[222]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14737,7 +14873,7 @@ func (x *GetOrganizationProofHostingResponse) String() string {
 func (*GetOrganizationProofHostingResponse) ProtoMessage() {}
 
 func (x *GetOrganizationProofHostingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[220]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[222]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14750,7 +14886,7 @@ func (x *GetOrganizationProofHostingResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetOrganizationProofHostingResponse.ProtoReflect.Descriptor instead.
 func (*GetOrganizationProofHostingResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{220}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{222}
 }
 
 func (x *GetOrganizationProofHostingResponse) GetProofHosting() *OrganizationProofHosting {
@@ -14774,7 +14910,7 @@ type SetOrganizationProofHostingRequest struct {
 
 func (x *SetOrganizationProofHostingRequest) Reset() {
 	*x = SetOrganizationProofHostingRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[221]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[223]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14786,7 +14922,7 @@ func (x *SetOrganizationProofHostingRequest) String() string {
 func (*SetOrganizationProofHostingRequest) ProtoMessage() {}
 
 func (x *SetOrganizationProofHostingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[221]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[223]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14799,7 +14935,7 @@ func (x *SetOrganizationProofHostingRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SetOrganizationProofHostingRequest.ProtoReflect.Descriptor instead.
 func (*SetOrganizationProofHostingRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{221}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{223}
 }
 
 func (x *SetOrganizationProofHostingRequest) GetOrganizationId() string {
@@ -14832,7 +14968,7 @@ type SetOrganizationProofHostingResponse struct {
 
 func (x *SetOrganizationProofHostingResponse) Reset() {
 	*x = SetOrganizationProofHostingResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[222]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[224]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14844,7 +14980,7 @@ func (x *SetOrganizationProofHostingResponse) String() string {
 func (*SetOrganizationProofHostingResponse) ProtoMessage() {}
 
 func (x *SetOrganizationProofHostingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[222]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[224]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14857,7 +14993,7 @@ func (x *SetOrganizationProofHostingResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SetOrganizationProofHostingResponse.ProtoReflect.Descriptor instead.
 func (*SetOrganizationProofHostingResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{222}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{224}
 }
 
 func (x *SetOrganizationProofHostingResponse) GetProofHosting() *OrganizationProofHosting {
@@ -14877,7 +15013,7 @@ type SetMemberSessionSharingRequest struct {
 
 func (x *SetMemberSessionSharingRequest) Reset() {
 	*x = SetMemberSessionSharingRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[223]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[225]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14889,7 +15025,7 @@ func (x *SetMemberSessionSharingRequest) String() string {
 func (*SetMemberSessionSharingRequest) ProtoMessage() {}
 
 func (x *SetMemberSessionSharingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[223]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[225]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14902,7 +15038,7 @@ func (x *SetMemberSessionSharingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberSessionSharingRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberSessionSharingRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{223}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{225}
 }
 
 func (x *SetMemberSessionSharingRequest) GetOrganizationId() string {
@@ -14928,7 +15064,7 @@ type SetMemberSessionSharingResponse struct {
 
 func (x *SetMemberSessionSharingResponse) Reset() {
 	*x = SetMemberSessionSharingResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[224]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[226]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14940,7 +15076,7 @@ func (x *SetMemberSessionSharingResponse) String() string {
 func (*SetMemberSessionSharingResponse) ProtoMessage() {}
 
 func (x *SetMemberSessionSharingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[224]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[226]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14953,7 +15089,7 @@ func (x *SetMemberSessionSharingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberSessionSharingResponse.ProtoReflect.Descriptor instead.
 func (*SetMemberSessionSharingResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{224}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{226}
 }
 
 func (x *SetMemberSessionSharingResponse) GetOrganization() *Organization {
@@ -14972,7 +15108,7 @@ type GetOrganizationBillingRequest struct {
 
 func (x *GetOrganizationBillingRequest) Reset() {
 	*x = GetOrganizationBillingRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[225]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[227]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14984,7 +15120,7 @@ func (x *GetOrganizationBillingRequest) String() string {
 func (*GetOrganizationBillingRequest) ProtoMessage() {}
 
 func (x *GetOrganizationBillingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[225]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[227]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14997,7 +15133,7 @@ func (x *GetOrganizationBillingRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationBillingRequest.ProtoReflect.Descriptor instead.
 func (*GetOrganizationBillingRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{225}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{227}
 }
 
 func (x *GetOrganizationBillingRequest) GetOrganizationId() string {
@@ -15016,7 +15152,7 @@ type GetOrganizationBillingResponse struct {
 
 func (x *GetOrganizationBillingResponse) Reset() {
 	*x = GetOrganizationBillingResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[226]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[228]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15028,7 +15164,7 @@ func (x *GetOrganizationBillingResponse) String() string {
 func (*GetOrganizationBillingResponse) ProtoMessage() {}
 
 func (x *GetOrganizationBillingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[226]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[228]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15041,7 +15177,7 @@ func (x *GetOrganizationBillingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetOrganizationBillingResponse.ProtoReflect.Descriptor instead.
 func (*GetOrganizationBillingResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{226}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{228}
 }
 
 func (x *GetOrganizationBillingResponse) GetBilling() *OrganizationBilling {
@@ -15077,7 +15213,7 @@ type OrganizationBilling struct {
 
 func (x *OrganizationBilling) Reset() {
 	*x = OrganizationBilling{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[227]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[229]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15089,7 +15225,7 @@ func (x *OrganizationBilling) String() string {
 func (*OrganizationBilling) ProtoMessage() {}
 
 func (x *OrganizationBilling) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[227]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[229]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15102,7 +15238,7 @@ func (x *OrganizationBilling) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrganizationBilling.ProtoReflect.Descriptor instead.
 func (*OrganizationBilling) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{227}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{229}
 }
 
 func (x *OrganizationBilling) GetPlanName() string {
@@ -15170,7 +15306,7 @@ type ListOrganizationMembersRequest struct {
 
 func (x *ListOrganizationMembersRequest) Reset() {
 	*x = ListOrganizationMembersRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[228]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[230]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15182,7 +15318,7 @@ func (x *ListOrganizationMembersRequest) String() string {
 func (*ListOrganizationMembersRequest) ProtoMessage() {}
 
 func (x *ListOrganizationMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[228]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[230]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15195,7 +15331,7 @@ func (x *ListOrganizationMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrganizationMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListOrganizationMembersRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{228}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{230}
 }
 
 func (x *ListOrganizationMembersRequest) GetOrganizationId() string {
@@ -15214,7 +15350,7 @@ type ListOrganizationMembersResponse struct {
 
 func (x *ListOrganizationMembersResponse) Reset() {
 	*x = ListOrganizationMembersResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[229]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[231]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15226,7 +15362,7 @@ func (x *ListOrganizationMembersResponse) String() string {
 func (*ListOrganizationMembersResponse) ProtoMessage() {}
 
 func (x *ListOrganizationMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[229]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[231]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15239,7 +15375,7 @@ func (x *ListOrganizationMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrganizationMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListOrganizationMembersResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{229}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{231}
 }
 
 func (x *ListOrganizationMembersResponse) GetMembers() []*OrganizationMember {
@@ -15260,7 +15396,7 @@ type InviteOrganizationMemberRequest struct {
 
 func (x *InviteOrganizationMemberRequest) Reset() {
 	*x = InviteOrganizationMemberRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[230]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[232]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15272,7 +15408,7 @@ func (x *InviteOrganizationMemberRequest) String() string {
 func (*InviteOrganizationMemberRequest) ProtoMessage() {}
 
 func (x *InviteOrganizationMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[230]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[232]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15285,7 +15421,7 @@ func (x *InviteOrganizationMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteOrganizationMemberRequest.ProtoReflect.Descriptor instead.
 func (*InviteOrganizationMemberRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{230}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{232}
 }
 
 func (x *InviteOrganizationMemberRequest) GetOrganizationId() string {
@@ -15318,7 +15454,7 @@ type InviteOrganizationMemberResponse struct {
 
 func (x *InviteOrganizationMemberResponse) Reset() {
 	*x = InviteOrganizationMemberResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[231]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[233]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15330,7 +15466,7 @@ func (x *InviteOrganizationMemberResponse) String() string {
 func (*InviteOrganizationMemberResponse) ProtoMessage() {}
 
 func (x *InviteOrganizationMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[231]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[233]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15343,7 +15479,7 @@ func (x *InviteOrganizationMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteOrganizationMemberResponse.ProtoReflect.Descriptor instead.
 func (*InviteOrganizationMemberResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{231}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{233}
 }
 
 func (x *InviteOrganizationMemberResponse) GetMember() *OrganizationMember {
@@ -15367,7 +15503,7 @@ type RemoveOrganizationMemberRequest struct {
 
 func (x *RemoveOrganizationMemberRequest) Reset() {
 	*x = RemoveOrganizationMemberRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[232]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[234]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15379,7 +15515,7 @@ func (x *RemoveOrganizationMemberRequest) String() string {
 func (*RemoveOrganizationMemberRequest) ProtoMessage() {}
 
 func (x *RemoveOrganizationMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[232]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[234]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15392,7 +15528,7 @@ func (x *RemoveOrganizationMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveOrganizationMemberRequest.ProtoReflect.Descriptor instead.
 func (*RemoveOrganizationMemberRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{232}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{234}
 }
 
 func (x *RemoveOrganizationMemberRequest) GetOrganizationId() string {
@@ -15431,7 +15567,7 @@ type RemoveOrganizationMemberResponse struct {
 
 func (x *RemoveOrganizationMemberResponse) Reset() {
 	*x = RemoveOrganizationMemberResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[233]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[235]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15443,7 +15579,7 @@ func (x *RemoveOrganizationMemberResponse) String() string {
 func (*RemoveOrganizationMemberResponse) ProtoMessage() {}
 
 func (x *RemoveOrganizationMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[233]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[235]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15456,7 +15592,7 @@ func (x *RemoveOrganizationMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveOrganizationMemberResponse.ProtoReflect.Descriptor instead.
 func (*RemoveOrganizationMemberResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{233}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{235}
 }
 
 type SetOrganizationMemberRoleRequest struct {
@@ -15471,7 +15607,7 @@ type SetOrganizationMemberRoleRequest struct {
 
 func (x *SetOrganizationMemberRoleRequest) Reset() {
 	*x = SetOrganizationMemberRoleRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[234]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[236]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15483,7 +15619,7 @@ func (x *SetOrganizationMemberRoleRequest) String() string {
 func (*SetOrganizationMemberRoleRequest) ProtoMessage() {}
 
 func (x *SetOrganizationMemberRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[234]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[236]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15496,7 +15632,7 @@ func (x *SetOrganizationMemberRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOrganizationMemberRoleRequest.ProtoReflect.Descriptor instead.
 func (*SetOrganizationMemberRoleRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{234}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{236}
 }
 
 func (x *SetOrganizationMemberRoleRequest) GetOrganizationId() string {
@@ -15536,7 +15672,7 @@ type SetOrganizationMemberRoleResponse struct {
 
 func (x *SetOrganizationMemberRoleResponse) Reset() {
 	*x = SetOrganizationMemberRoleResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[235]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[237]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15548,7 +15684,7 @@ func (x *SetOrganizationMemberRoleResponse) String() string {
 func (*SetOrganizationMemberRoleResponse) ProtoMessage() {}
 
 func (x *SetOrganizationMemberRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[235]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[237]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15561,7 +15697,7 @@ func (x *SetOrganizationMemberRoleResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SetOrganizationMemberRoleResponse.ProtoReflect.Descriptor instead.
 func (*SetOrganizationMemberRoleResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{235}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{237}
 }
 
 func (x *SetOrganizationMemberRoleResponse) GetMember() *OrganizationMember {
@@ -15580,7 +15716,7 @@ type DeleteOrganizationRequest struct {
 
 func (x *DeleteOrganizationRequest) Reset() {
 	*x = DeleteOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[236]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[238]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15592,7 +15728,7 @@ func (x *DeleteOrganizationRequest) String() string {
 func (*DeleteOrganizationRequest) ProtoMessage() {}
 
 func (x *DeleteOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[236]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[238]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15605,7 +15741,7 @@ func (x *DeleteOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{236}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{238}
 }
 
 func (x *DeleteOrganizationRequest) GetOrganizationId() string {
@@ -15623,7 +15759,7 @@ type DeleteOrganizationResponse struct {
 
 func (x *DeleteOrganizationResponse) Reset() {
 	*x = DeleteOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[237]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[239]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15635,7 +15771,7 @@ func (x *DeleteOrganizationResponse) String() string {
 func (*DeleteOrganizationResponse) ProtoMessage() {}
 
 func (x *DeleteOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[237]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[239]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15648,7 +15784,7 @@ func (x *DeleteOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*DeleteOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{237}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{239}
 }
 
 type LeaveOrganizationRequest struct {
@@ -15660,7 +15796,7 @@ type LeaveOrganizationRequest struct {
 
 func (x *LeaveOrganizationRequest) Reset() {
 	*x = LeaveOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[238]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[240]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15672,7 +15808,7 @@ func (x *LeaveOrganizationRequest) String() string {
 func (*LeaveOrganizationRequest) ProtoMessage() {}
 
 func (x *LeaveOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[238]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[240]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15685,7 +15821,7 @@ func (x *LeaveOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*LeaveOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{238}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{240}
 }
 
 func (x *LeaveOrganizationRequest) GetOrganizationId() string {
@@ -15703,7 +15839,7 @@ type LeaveOrganizationResponse struct {
 
 func (x *LeaveOrganizationResponse) Reset() {
 	*x = LeaveOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[239]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[241]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15715,7 +15851,7 @@ func (x *LeaveOrganizationResponse) String() string {
 func (*LeaveOrganizationResponse) ProtoMessage() {}
 
 func (x *LeaveOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[239]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[241]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15728,7 +15864,7 @@ func (x *LeaveOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*LeaveOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{239}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{241}
 }
 
 type PrepareOrganizationSwitchRequest struct {
@@ -15740,7 +15876,7 @@ type PrepareOrganizationSwitchRequest struct {
 
 func (x *PrepareOrganizationSwitchRequest) Reset() {
 	*x = PrepareOrganizationSwitchRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[240]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[242]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15752,7 +15888,7 @@ func (x *PrepareOrganizationSwitchRequest) String() string {
 func (*PrepareOrganizationSwitchRequest) ProtoMessage() {}
 
 func (x *PrepareOrganizationSwitchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[240]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[242]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15765,7 +15901,7 @@ func (x *PrepareOrganizationSwitchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareOrganizationSwitchRequest.ProtoReflect.Descriptor instead.
 func (*PrepareOrganizationSwitchRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{240}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{242}
 }
 
 func (x *PrepareOrganizationSwitchRequest) GetOrganizationId() string {
@@ -15789,7 +15925,7 @@ type PrepareOrganizationSwitchResponse struct {
 
 func (x *PrepareOrganizationSwitchResponse) Reset() {
 	*x = PrepareOrganizationSwitchResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[241]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[243]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15801,7 +15937,7 @@ func (x *PrepareOrganizationSwitchResponse) String() string {
 func (*PrepareOrganizationSwitchResponse) ProtoMessage() {}
 
 func (x *PrepareOrganizationSwitchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[241]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[243]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15814,7 +15950,7 @@ func (x *PrepareOrganizationSwitchResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PrepareOrganizationSwitchResponse.ProtoReflect.Descriptor instead.
 func (*PrepareOrganizationSwitchResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{241}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{243}
 }
 
 func (x *PrepareOrganizationSwitchResponse) GetStatus() OrganizationSwitchStatus {
@@ -15853,7 +15989,7 @@ type SwitchActiveOrganizationRequest struct {
 
 func (x *SwitchActiveOrganizationRequest) Reset() {
 	*x = SwitchActiveOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[242]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[244]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15865,7 +16001,7 @@ func (x *SwitchActiveOrganizationRequest) String() string {
 func (*SwitchActiveOrganizationRequest) ProtoMessage() {}
 
 func (x *SwitchActiveOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[242]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[244]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15878,7 +16014,7 @@ func (x *SwitchActiveOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwitchActiveOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*SwitchActiveOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{242}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{244}
 }
 
 func (x *SwitchActiveOrganizationRequest) GetOrganizationId() string {
@@ -15910,7 +16046,7 @@ type SwitchActiveOrganizationResponse struct {
 
 func (x *SwitchActiveOrganizationResponse) Reset() {
 	*x = SwitchActiveOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[243]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[245]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15922,7 +16058,7 @@ func (x *SwitchActiveOrganizationResponse) String() string {
 func (*SwitchActiveOrganizationResponse) ProtoMessage() {}
 
 func (x *SwitchActiveOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[243]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[245]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15935,7 +16071,7 @@ func (x *SwitchActiveOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SwitchActiveOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*SwitchActiveOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{243}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{245}
 }
 
 func (x *SwitchActiveOrganizationResponse) GetOrganization() *Organization {
@@ -15968,7 +16104,7 @@ type RepoOrganizationMapping struct {
 
 func (x *RepoOrganizationMapping) Reset() {
 	*x = RepoOrganizationMapping{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[244]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[246]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15980,7 +16116,7 @@ func (x *RepoOrganizationMapping) String() string {
 func (*RepoOrganizationMapping) ProtoMessage() {}
 
 func (x *RepoOrganizationMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[244]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[246]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15993,7 +16129,7 @@ func (x *RepoOrganizationMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepoOrganizationMapping.ProtoReflect.Descriptor instead.
 func (*RepoOrganizationMapping) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{244}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{246}
 }
 
 func (x *RepoOrganizationMapping) GetId() string {
@@ -16041,7 +16177,7 @@ type SetRepoOrganizationRequest struct {
 
 func (x *SetRepoOrganizationRequest) Reset() {
 	*x = SetRepoOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[245]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[247]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16053,7 +16189,7 @@ func (x *SetRepoOrganizationRequest) String() string {
 func (*SetRepoOrganizationRequest) ProtoMessage() {}
 
 func (x *SetRepoOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[245]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[247]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16066,7 +16202,7 @@ func (x *SetRepoOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRepoOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*SetRepoOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{245}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{247}
 }
 
 func (x *SetRepoOrganizationRequest) GetRepoOriginUrl() string {
@@ -16092,7 +16228,7 @@ type SetRepoOrganizationResponse struct {
 
 func (x *SetRepoOrganizationResponse) Reset() {
 	*x = SetRepoOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[246]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[248]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16104,7 +16240,7 @@ func (x *SetRepoOrganizationResponse) String() string {
 func (*SetRepoOrganizationResponse) ProtoMessage() {}
 
 func (x *SetRepoOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[246]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[248]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16117,7 +16253,7 @@ func (x *SetRepoOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRepoOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*SetRepoOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{246}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{248}
 }
 
 func (x *SetRepoOrganizationResponse) GetMapping() *RepoOrganizationMapping {
@@ -16136,7 +16272,7 @@ type GetRepoOrganizationRequest struct {
 
 func (x *GetRepoOrganizationRequest) Reset() {
 	*x = GetRepoOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[247]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[249]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16148,7 +16284,7 @@ func (x *GetRepoOrganizationRequest) String() string {
 func (*GetRepoOrganizationRequest) ProtoMessage() {}
 
 func (x *GetRepoOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[247]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[249]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16161,7 +16297,7 @@ func (x *GetRepoOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepoOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*GetRepoOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{247}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{249}
 }
 
 func (x *GetRepoOrganizationRequest) GetRepoOriginUrl() string {
@@ -16182,7 +16318,7 @@ type GetRepoOrganizationResponse struct {
 
 func (x *GetRepoOrganizationResponse) Reset() {
 	*x = GetRepoOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[248]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[250]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16194,7 +16330,7 @@ func (x *GetRepoOrganizationResponse) String() string {
 func (*GetRepoOrganizationResponse) ProtoMessage() {}
 
 func (x *GetRepoOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[248]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[250]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16207,7 +16343,7 @@ func (x *GetRepoOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRepoOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*GetRepoOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{248}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{250}
 }
 
 func (x *GetRepoOrganizationResponse) GetMapping() *RepoOrganizationMapping {
@@ -16229,7 +16365,7 @@ type ClearRepoOrganizationRequest struct {
 
 func (x *ClearRepoOrganizationRequest) Reset() {
 	*x = ClearRepoOrganizationRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[249]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[251]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16241,7 +16377,7 @@ func (x *ClearRepoOrganizationRequest) String() string {
 func (*ClearRepoOrganizationRequest) ProtoMessage() {}
 
 func (x *ClearRepoOrganizationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[249]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[251]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16254,7 +16390,7 @@ func (x *ClearRepoOrganizationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearRepoOrganizationRequest.ProtoReflect.Descriptor instead.
 func (*ClearRepoOrganizationRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{249}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{251}
 }
 
 func (x *ClearRepoOrganizationRequest) GetRepoOriginUrl() string {
@@ -16279,7 +16415,7 @@ type ClearRepoOrganizationResponse struct {
 
 func (x *ClearRepoOrganizationResponse) Reset() {
 	*x = ClearRepoOrganizationResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[250]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[252]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16291,7 +16427,7 @@ func (x *ClearRepoOrganizationResponse) String() string {
 func (*ClearRepoOrganizationResponse) ProtoMessage() {}
 
 func (x *ClearRepoOrganizationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[250]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[252]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16304,7 +16440,7 @@ func (x *ClearRepoOrganizationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearRepoOrganizationResponse.ProtoReflect.Descriptor instead.
 func (*ClearRepoOrganizationResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{250}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{252}
 }
 
 type ListRepoOrganizationsRequest struct {
@@ -16316,7 +16452,7 @@ type ListRepoOrganizationsRequest struct {
 
 func (x *ListRepoOrganizationsRequest) Reset() {
 	*x = ListRepoOrganizationsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[251]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[253]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16328,7 +16464,7 @@ func (x *ListRepoOrganizationsRequest) String() string {
 func (*ListRepoOrganizationsRequest) ProtoMessage() {}
 
 func (x *ListRepoOrganizationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[251]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[253]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16341,7 +16477,7 @@ func (x *ListRepoOrganizationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepoOrganizationsRequest.ProtoReflect.Descriptor instead.
 func (*ListRepoOrganizationsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{251}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{253}
 }
 
 func (x *ListRepoOrganizationsRequest) GetOrganizationId() string {
@@ -16360,7 +16496,7 @@ type ListRepoOrganizationsResponse struct {
 
 func (x *ListRepoOrganizationsResponse) Reset() {
 	*x = ListRepoOrganizationsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[252]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[254]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16372,7 +16508,7 @@ func (x *ListRepoOrganizationsResponse) String() string {
 func (*ListRepoOrganizationsResponse) ProtoMessage() {}
 
 func (x *ListRepoOrganizationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[252]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[254]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16385,7 +16521,7 @@ func (x *ListRepoOrganizationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepoOrganizationsResponse.ProtoReflect.Descriptor instead.
 func (*ListRepoOrganizationsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{252}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{254}
 }
 
 func (x *ListRepoOrganizationsResponse) GetMappings() []*RepoOrganizationMapping {
@@ -16437,7 +16573,7 @@ type SessionWebhook struct {
 
 func (x *SessionWebhook) Reset() {
 	*x = SessionWebhook{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[253]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[255]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16449,7 +16585,7 @@ func (x *SessionWebhook) String() string {
 func (*SessionWebhook) ProtoMessage() {}
 
 func (x *SessionWebhook) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[253]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[255]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16462,7 +16598,7 @@ func (x *SessionWebhook) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionWebhook.ProtoReflect.Descriptor instead.
 func (*SessionWebhook) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{253}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{255}
 }
 
 func (x *SessionWebhook) GetId() string {
@@ -16573,7 +16709,7 @@ type SessionWebhookEventType struct {
 
 func (x *SessionWebhookEventType) Reset() {
 	*x = SessionWebhookEventType{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[254]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[256]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16585,7 +16721,7 @@ func (x *SessionWebhookEventType) String() string {
 func (*SessionWebhookEventType) ProtoMessage() {}
 
 func (x *SessionWebhookEventType) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[254]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[256]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16598,7 +16734,7 @@ func (x *SessionWebhookEventType) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionWebhookEventType.ProtoReflect.Descriptor instead.
 func (*SessionWebhookEventType) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{254}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{256}
 }
 
 func (x *SessionWebhookEventType) GetType() string {
@@ -16638,7 +16774,7 @@ type ListSessionWebhookEventTypesRequest struct {
 
 func (x *ListSessionWebhookEventTypesRequest) Reset() {
 	*x = ListSessionWebhookEventTypesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[255]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[257]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16650,7 +16786,7 @@ func (x *ListSessionWebhookEventTypesRequest) String() string {
 func (*ListSessionWebhookEventTypesRequest) ProtoMessage() {}
 
 func (x *ListSessionWebhookEventTypesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[255]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[257]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16663,7 +16799,7 @@ func (x *ListSessionWebhookEventTypesRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListSessionWebhookEventTypesRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhookEventTypesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{255}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{257}
 }
 
 func (x *ListSessionWebhookEventTypesRequest) GetOrganizationId() string {
@@ -16682,7 +16818,7 @@ type ListSessionWebhookEventTypesResponse struct {
 
 func (x *ListSessionWebhookEventTypesResponse) Reset() {
 	*x = ListSessionWebhookEventTypesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[256]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[258]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16694,7 +16830,7 @@ func (x *ListSessionWebhookEventTypesResponse) String() string {
 func (*ListSessionWebhookEventTypesResponse) ProtoMessage() {}
 
 func (x *ListSessionWebhookEventTypesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[256]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[258]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16707,7 +16843,7 @@ func (x *ListSessionWebhookEventTypesResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListSessionWebhookEventTypesResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhookEventTypesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{256}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{258}
 }
 
 func (x *ListSessionWebhookEventTypesResponse) GetEventTypes() []*SessionWebhookEventType {
@@ -16733,7 +16869,7 @@ type SessionWebhookFormat struct {
 
 func (x *SessionWebhookFormat) Reset() {
 	*x = SessionWebhookFormat{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[257]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[259]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16745,7 +16881,7 @@ func (x *SessionWebhookFormat) String() string {
 func (*SessionWebhookFormat) ProtoMessage() {}
 
 func (x *SessionWebhookFormat) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[257]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[259]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16758,7 +16894,7 @@ func (x *SessionWebhookFormat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionWebhookFormat.ProtoReflect.Descriptor instead.
 func (*SessionWebhookFormat) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{257}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{259}
 }
 
 func (x *SessionWebhookFormat) GetId() string {
@@ -16791,7 +16927,7 @@ type ListSessionWebhookFormatsRequest struct {
 
 func (x *ListSessionWebhookFormatsRequest) Reset() {
 	*x = ListSessionWebhookFormatsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[258]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[260]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16803,7 +16939,7 @@ func (x *ListSessionWebhookFormatsRequest) String() string {
 func (*ListSessionWebhookFormatsRequest) ProtoMessage() {}
 
 func (x *ListSessionWebhookFormatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[258]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[260]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16816,7 +16952,7 @@ func (x *ListSessionWebhookFormatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionWebhookFormatsRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhookFormatsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{258}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{260}
 }
 
 func (x *ListSessionWebhookFormatsRequest) GetOrganizationId() string {
@@ -16835,7 +16971,7 @@ type ListSessionWebhookFormatsResponse struct {
 
 func (x *ListSessionWebhookFormatsResponse) Reset() {
 	*x = ListSessionWebhookFormatsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[259]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[261]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16847,7 +16983,7 @@ func (x *ListSessionWebhookFormatsResponse) String() string {
 func (*ListSessionWebhookFormatsResponse) ProtoMessage() {}
 
 func (x *ListSessionWebhookFormatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[259]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[261]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16860,7 +16996,7 @@ func (x *ListSessionWebhookFormatsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListSessionWebhookFormatsResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhookFormatsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{259}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{261}
 }
 
 func (x *ListSessionWebhookFormatsResponse) GetFormats() []*SessionWebhookFormat {
@@ -16879,7 +17015,7 @@ type ListSessionWebhooksRequest struct {
 
 func (x *ListSessionWebhooksRequest) Reset() {
 	*x = ListSessionWebhooksRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[260]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[262]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16891,7 +17027,7 @@ func (x *ListSessionWebhooksRequest) String() string {
 func (*ListSessionWebhooksRequest) ProtoMessage() {}
 
 func (x *ListSessionWebhooksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[260]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[262]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16904,7 +17040,7 @@ func (x *ListSessionWebhooksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionWebhooksRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhooksRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{260}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{262}
 }
 
 func (x *ListSessionWebhooksRequest) GetOrganizationId() string {
@@ -16923,7 +17059,7 @@ type ListSessionWebhooksResponse struct {
 
 func (x *ListSessionWebhooksResponse) Reset() {
 	*x = ListSessionWebhooksResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[261]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[263]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16935,7 +17071,7 @@ func (x *ListSessionWebhooksResponse) String() string {
 func (*ListSessionWebhooksResponse) ProtoMessage() {}
 
 func (x *ListSessionWebhooksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[261]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[263]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16948,7 +17084,7 @@ func (x *ListSessionWebhooksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSessionWebhooksResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhooksResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{261}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{263}
 }
 
 func (x *ListSessionWebhooksResponse) GetWebhooks() []*SessionWebhook {
@@ -16983,7 +17119,7 @@ type CreateSessionWebhookRequest struct {
 
 func (x *CreateSessionWebhookRequest) Reset() {
 	*x = CreateSessionWebhookRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[262]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[264]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16995,7 +17131,7 @@ func (x *CreateSessionWebhookRequest) String() string {
 func (*CreateSessionWebhookRequest) ProtoMessage() {}
 
 func (x *CreateSessionWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[262]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[264]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17008,7 +17144,7 @@ func (x *CreateSessionWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionWebhookRequest.ProtoReflect.Descriptor instead.
 func (*CreateSessionWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{262}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{264}
 }
 
 func (x *CreateSessionWebhookRequest) GetOrganizationId() string {
@@ -17079,7 +17215,7 @@ type CreateSessionWebhookResponse struct {
 
 func (x *CreateSessionWebhookResponse) Reset() {
 	*x = CreateSessionWebhookResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[263]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[265]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17091,7 +17227,7 @@ func (x *CreateSessionWebhookResponse) String() string {
 func (*CreateSessionWebhookResponse) ProtoMessage() {}
 
 func (x *CreateSessionWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[263]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[265]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17104,7 +17240,7 @@ func (x *CreateSessionWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSessionWebhookResponse.ProtoReflect.Descriptor instead.
 func (*CreateSessionWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{263}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{265}
 }
 
 func (x *CreateSessionWebhookResponse) GetWebhook() *SessionWebhook {
@@ -17146,7 +17282,7 @@ type UpdateSessionWebhookRequest struct {
 
 func (x *UpdateSessionWebhookRequest) Reset() {
 	*x = UpdateSessionWebhookRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[264]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[266]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17158,7 +17294,7 @@ func (x *UpdateSessionWebhookRequest) String() string {
 func (*UpdateSessionWebhookRequest) ProtoMessage() {}
 
 func (x *UpdateSessionWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[264]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[266]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17171,7 +17307,7 @@ func (x *UpdateSessionWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionWebhookRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSessionWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{264}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{266}
 }
 
 func (x *UpdateSessionWebhookRequest) GetOrganizationId() string {
@@ -17246,7 +17382,7 @@ type UpdateSessionWebhookResponse struct {
 
 func (x *UpdateSessionWebhookResponse) Reset() {
 	*x = UpdateSessionWebhookResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[265]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[267]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17258,7 +17394,7 @@ func (x *UpdateSessionWebhookResponse) String() string {
 func (*UpdateSessionWebhookResponse) ProtoMessage() {}
 
 func (x *UpdateSessionWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[265]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[267]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17271,7 +17407,7 @@ func (x *UpdateSessionWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSessionWebhookResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSessionWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{265}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{267}
 }
 
 func (x *UpdateSessionWebhookResponse) GetWebhook() *SessionWebhook {
@@ -17293,7 +17429,7 @@ type RotateSessionWebhookSecretRequest struct {
 
 func (x *RotateSessionWebhookSecretRequest) Reset() {
 	*x = RotateSessionWebhookSecretRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[266]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[268]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17305,7 +17441,7 @@ func (x *RotateSessionWebhookSecretRequest) String() string {
 func (*RotateSessionWebhookSecretRequest) ProtoMessage() {}
 
 func (x *RotateSessionWebhookSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[266]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[268]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17318,7 +17454,7 @@ func (x *RotateSessionWebhookSecretRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use RotateSessionWebhookSecretRequest.ProtoReflect.Descriptor instead.
 func (*RotateSessionWebhookSecretRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{266}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{268}
 }
 
 func (x *RotateSessionWebhookSecretRequest) GetOrganizationId() string {
@@ -17354,7 +17490,7 @@ type RotateSessionWebhookSecretResponse struct {
 
 func (x *RotateSessionWebhookSecretResponse) Reset() {
 	*x = RotateSessionWebhookSecretResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[267]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[269]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17366,7 +17502,7 @@ func (x *RotateSessionWebhookSecretResponse) String() string {
 func (*RotateSessionWebhookSecretResponse) ProtoMessage() {}
 
 func (x *RotateSessionWebhookSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[267]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[269]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17379,7 +17515,7 @@ func (x *RotateSessionWebhookSecretResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use RotateSessionWebhookSecretResponse.ProtoReflect.Descriptor instead.
 func (*RotateSessionWebhookSecretResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{267}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{269}
 }
 
 func (x *RotateSessionWebhookSecretResponse) GetWebhook() *SessionWebhook {
@@ -17406,7 +17542,7 @@ type DeleteSessionWebhookRequest struct {
 
 func (x *DeleteSessionWebhookRequest) Reset() {
 	*x = DeleteSessionWebhookRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[268]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[270]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17418,7 +17554,7 @@ func (x *DeleteSessionWebhookRequest) String() string {
 func (*DeleteSessionWebhookRequest) ProtoMessage() {}
 
 func (x *DeleteSessionWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[268]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[270]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17431,7 +17567,7 @@ func (x *DeleteSessionWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionWebhookRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSessionWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{268}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{270}
 }
 
 func (x *DeleteSessionWebhookRequest) GetOrganizationId() string {
@@ -17456,7 +17592,7 @@ type DeleteSessionWebhookResponse struct {
 
 func (x *DeleteSessionWebhookResponse) Reset() {
 	*x = DeleteSessionWebhookResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[269]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[271]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17468,7 +17604,7 @@ func (x *DeleteSessionWebhookResponse) String() string {
 func (*DeleteSessionWebhookResponse) ProtoMessage() {}
 
 func (x *DeleteSessionWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[269]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[271]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17481,7 +17617,7 @@ func (x *DeleteSessionWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSessionWebhookResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSessionWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{269}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{271}
 }
 
 // SessionWebhookDelivery is one event's delivery to one endpoint.
@@ -17512,7 +17648,7 @@ type SessionWebhookDelivery struct {
 
 func (x *SessionWebhookDelivery) Reset() {
 	*x = SessionWebhookDelivery{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[270]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[272]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17524,7 +17660,7 @@ func (x *SessionWebhookDelivery) String() string {
 func (*SessionWebhookDelivery) ProtoMessage() {}
 
 func (x *SessionWebhookDelivery) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[270]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[272]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17537,7 +17673,7 @@ func (x *SessionWebhookDelivery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionWebhookDelivery.ProtoReflect.Descriptor instead.
 func (*SessionWebhookDelivery) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{270}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{272}
 }
 
 func (x *SessionWebhookDelivery) GetId() string {
@@ -17643,7 +17779,7 @@ type SessionWebhookDeliveryAttempt struct {
 
 func (x *SessionWebhookDeliveryAttempt) Reset() {
 	*x = SessionWebhookDeliveryAttempt{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[271]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[273]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17655,7 +17791,7 @@ func (x *SessionWebhookDeliveryAttempt) String() string {
 func (*SessionWebhookDeliveryAttempt) ProtoMessage() {}
 
 func (x *SessionWebhookDeliveryAttempt) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[271]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[273]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17668,7 +17804,7 @@ func (x *SessionWebhookDeliveryAttempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionWebhookDeliveryAttempt.ProtoReflect.Descriptor instead.
 func (*SessionWebhookDeliveryAttempt) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{271}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{273}
 }
 
 func (x *SessionWebhookDeliveryAttempt) GetAttemptNumber() int32 {
@@ -17731,7 +17867,7 @@ type SessionWebhookRequestHeader struct {
 
 func (x *SessionWebhookRequestHeader) Reset() {
 	*x = SessionWebhookRequestHeader{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[272]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[274]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17743,7 +17879,7 @@ func (x *SessionWebhookRequestHeader) String() string {
 func (*SessionWebhookRequestHeader) ProtoMessage() {}
 
 func (x *SessionWebhookRequestHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[272]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[274]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17756,7 +17892,7 @@ func (x *SessionWebhookRequestHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionWebhookRequestHeader.ProtoReflect.Descriptor instead.
 func (*SessionWebhookRequestHeader) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{272}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{274}
 }
 
 func (x *SessionWebhookRequestHeader) GetName() string {
@@ -17788,7 +17924,7 @@ type SendSessionWebhookTestEventRequest struct {
 
 func (x *SendSessionWebhookTestEventRequest) Reset() {
 	*x = SendSessionWebhookTestEventRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[273]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[275]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17800,7 +17936,7 @@ func (x *SendSessionWebhookTestEventRequest) String() string {
 func (*SendSessionWebhookTestEventRequest) ProtoMessage() {}
 
 func (x *SendSessionWebhookTestEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[273]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[275]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17813,7 +17949,7 @@ func (x *SendSessionWebhookTestEventRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SendSessionWebhookTestEventRequest.ProtoReflect.Descriptor instead.
 func (*SendSessionWebhookTestEventRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{273}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{275}
 }
 
 func (x *SendSessionWebhookTestEventRequest) GetOrganizationId() string {
@@ -17858,7 +17994,7 @@ type SendSessionWebhookTestEventResponse struct {
 
 func (x *SendSessionWebhookTestEventResponse) Reset() {
 	*x = SendSessionWebhookTestEventResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[274]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[276]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17870,7 +18006,7 @@ func (x *SendSessionWebhookTestEventResponse) String() string {
 func (*SendSessionWebhookTestEventResponse) ProtoMessage() {}
 
 func (x *SendSessionWebhookTestEventResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[274]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[276]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17883,7 +18019,7 @@ func (x *SendSessionWebhookTestEventResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SendSessionWebhookTestEventResponse.ProtoReflect.Descriptor instead.
 func (*SendSessionWebhookTestEventResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{274}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{276}
 }
 
 func (x *SendSessionWebhookTestEventResponse) GetDelivery() *SessionWebhookDelivery {
@@ -17921,7 +18057,7 @@ type ListSessionWebhookDeliveriesRequest struct {
 
 func (x *ListSessionWebhookDeliveriesRequest) Reset() {
 	*x = ListSessionWebhookDeliveriesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[275]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[277]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17933,7 +18069,7 @@ func (x *ListSessionWebhookDeliveriesRequest) String() string {
 func (*ListSessionWebhookDeliveriesRequest) ProtoMessage() {}
 
 func (x *ListSessionWebhookDeliveriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[275]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[277]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17946,7 +18082,7 @@ func (x *ListSessionWebhookDeliveriesRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListSessionWebhookDeliveriesRequest.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhookDeliveriesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{275}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{277}
 }
 
 func (x *ListSessionWebhookDeliveriesRequest) GetOrganizationId() string {
@@ -18009,7 +18145,7 @@ type ListSessionWebhookDeliveriesResponse struct {
 
 func (x *ListSessionWebhookDeliveriesResponse) Reset() {
 	*x = ListSessionWebhookDeliveriesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[276]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[278]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18021,7 +18157,7 @@ func (x *ListSessionWebhookDeliveriesResponse) String() string {
 func (*ListSessionWebhookDeliveriesResponse) ProtoMessage() {}
 
 func (x *ListSessionWebhookDeliveriesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[276]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[278]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18034,7 +18170,7 @@ func (x *ListSessionWebhookDeliveriesResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListSessionWebhookDeliveriesResponse.ProtoReflect.Descriptor instead.
 func (*ListSessionWebhookDeliveriesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{276}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{278}
 }
 
 func (x *ListSessionWebhookDeliveriesResponse) GetDeliveries() []*SessionWebhookDelivery {
@@ -18061,7 +18197,7 @@ type GetSessionWebhookDeliveryRequest struct {
 
 func (x *GetSessionWebhookDeliveryRequest) Reset() {
 	*x = GetSessionWebhookDeliveryRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[277]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[279]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18073,7 +18209,7 @@ func (x *GetSessionWebhookDeliveryRequest) String() string {
 func (*GetSessionWebhookDeliveryRequest) ProtoMessage() {}
 
 func (x *GetSessionWebhookDeliveryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[277]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[279]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18086,7 +18222,7 @@ func (x *GetSessionWebhookDeliveryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSessionWebhookDeliveryRequest.ProtoReflect.Descriptor instead.
 func (*GetSessionWebhookDeliveryRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{277}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{279}
 }
 
 func (x *GetSessionWebhookDeliveryRequest) GetOrganizationId() string {
@@ -18125,7 +18261,7 @@ type GetSessionWebhookDeliveryResponse struct {
 
 func (x *GetSessionWebhookDeliveryResponse) Reset() {
 	*x = GetSessionWebhookDeliveryResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[278]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[280]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18137,7 +18273,7 @@ func (x *GetSessionWebhookDeliveryResponse) String() string {
 func (*GetSessionWebhookDeliveryResponse) ProtoMessage() {}
 
 func (x *GetSessionWebhookDeliveryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[278]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[280]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18150,7 +18286,7 @@ func (x *GetSessionWebhookDeliveryResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetSessionWebhookDeliveryResponse.ProtoReflect.Descriptor instead.
 func (*GetSessionWebhookDeliveryResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{278}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{280}
 }
 
 func (x *GetSessionWebhookDeliveryResponse) GetDelivery() *SessionWebhookDelivery {
@@ -18189,7 +18325,7 @@ type GetTriggerCatalogRequest struct {
 
 func (x *GetTriggerCatalogRequest) Reset() {
 	*x = GetTriggerCatalogRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[279]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[281]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18201,7 +18337,7 @@ func (x *GetTriggerCatalogRequest) String() string {
 func (*GetTriggerCatalogRequest) ProtoMessage() {}
 
 func (x *GetTriggerCatalogRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[279]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[281]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18214,7 +18350,7 @@ func (x *GetTriggerCatalogRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTriggerCatalogRequest.ProtoReflect.Descriptor instead.
 func (*GetTriggerCatalogRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{279}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{281}
 }
 
 type GetTriggerCatalogResponse struct {
@@ -18226,7 +18362,7 @@ type GetTriggerCatalogResponse struct {
 
 func (x *GetTriggerCatalogResponse) Reset() {
 	*x = GetTriggerCatalogResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[280]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[282]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18238,7 +18374,7 @@ func (x *GetTriggerCatalogResponse) String() string {
 func (*GetTriggerCatalogResponse) ProtoMessage() {}
 
 func (x *GetTriggerCatalogResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[280]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[282]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18251,7 +18387,7 @@ func (x *GetTriggerCatalogResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTriggerCatalogResponse.ProtoReflect.Descriptor instead.
 func (*GetTriggerCatalogResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{280}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{282}
 }
 
 func (x *GetTriggerCatalogResponse) GetCatalog() *TriggerCatalog {
@@ -18277,7 +18413,7 @@ type ListTriggersRequest struct {
 
 func (x *ListTriggersRequest) Reset() {
 	*x = ListTriggersRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[281]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[283]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18289,7 +18425,7 @@ func (x *ListTriggersRequest) String() string {
 func (*ListTriggersRequest) ProtoMessage() {}
 
 func (x *ListTriggersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[281]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[283]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18302,7 +18438,7 @@ func (x *ListTriggersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTriggersRequest.ProtoReflect.Descriptor instead.
 func (*ListTriggersRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{281}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{283}
 }
 
 func (x *ListTriggersRequest) GetOrganizationId() string {
@@ -18328,7 +18464,7 @@ type ListTriggersResponse struct {
 
 func (x *ListTriggersResponse) Reset() {
 	*x = ListTriggersResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[282]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[284]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18340,7 +18476,7 @@ func (x *ListTriggersResponse) String() string {
 func (*ListTriggersResponse) ProtoMessage() {}
 
 func (x *ListTriggersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[282]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[284]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18353,7 +18489,7 @@ func (x *ListTriggersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTriggersResponse.ProtoReflect.Descriptor instead.
 func (*ListTriggersResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{282}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{284}
 }
 
 func (x *ListTriggersResponse) GetTriggers() []*Trigger {
@@ -18372,7 +18508,7 @@ type GetTriggerRequest struct {
 
 func (x *GetTriggerRequest) Reset() {
 	*x = GetTriggerRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[283]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[285]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18384,7 +18520,7 @@ func (x *GetTriggerRequest) String() string {
 func (*GetTriggerRequest) ProtoMessage() {}
 
 func (x *GetTriggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[283]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[285]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18397,7 +18533,7 @@ func (x *GetTriggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTriggerRequest.ProtoReflect.Descriptor instead.
 func (*GetTriggerRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{283}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{285}
 }
 
 func (x *GetTriggerRequest) GetId() string {
@@ -18416,7 +18552,7 @@ type GetTriggerResponse struct {
 
 func (x *GetTriggerResponse) Reset() {
 	*x = GetTriggerResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[284]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[286]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18428,7 +18564,7 @@ func (x *GetTriggerResponse) String() string {
 func (*GetTriggerResponse) ProtoMessage() {}
 
 func (x *GetTriggerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[284]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[286]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18441,7 +18577,7 @@ func (x *GetTriggerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetTriggerResponse.ProtoReflect.Descriptor instead.
 func (*GetTriggerResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{284}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{286}
 }
 
 func (x *GetTriggerResponse) GetTrigger() *Trigger {
@@ -18492,7 +18628,7 @@ type CreateTriggerRequest struct {
 
 func (x *CreateTriggerRequest) Reset() {
 	*x = CreateTriggerRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[285]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[287]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18504,7 +18640,7 @@ func (x *CreateTriggerRequest) String() string {
 func (*CreateTriggerRequest) ProtoMessage() {}
 
 func (x *CreateTriggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[285]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[287]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18517,7 +18653,7 @@ func (x *CreateTriggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTriggerRequest.ProtoReflect.Descriptor instead.
 func (*CreateTriggerRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{285}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{287}
 }
 
 func (x *CreateTriggerRequest) GetOrganizationId() string {
@@ -18665,7 +18801,7 @@ type CreateTriggerResponse struct {
 
 func (x *CreateTriggerResponse) Reset() {
 	*x = CreateTriggerResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[286]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[288]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18677,7 +18813,7 @@ func (x *CreateTriggerResponse) String() string {
 func (*CreateTriggerResponse) ProtoMessage() {}
 
 func (x *CreateTriggerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[286]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[288]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18690,7 +18826,7 @@ func (x *CreateTriggerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateTriggerResponse.ProtoReflect.Descriptor instead.
 func (*CreateTriggerResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{286}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{288}
 }
 
 func (x *CreateTriggerResponse) GetTrigger() *Trigger {
@@ -18754,7 +18890,7 @@ type UpdateTriggerRequest struct {
 
 func (x *UpdateTriggerRequest) Reset() {
 	*x = UpdateTriggerRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[287]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[289]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18766,7 +18902,7 @@ func (x *UpdateTriggerRequest) String() string {
 func (*UpdateTriggerRequest) ProtoMessage() {}
 
 func (x *UpdateTriggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[287]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[289]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18779,7 +18915,7 @@ func (x *UpdateTriggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTriggerRequest.ProtoReflect.Descriptor instead.
 func (*UpdateTriggerRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{287}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{289}
 }
 
 func (x *UpdateTriggerRequest) GetId() string {
@@ -18930,7 +19066,7 @@ type UpdateTriggerResponse struct {
 
 func (x *UpdateTriggerResponse) Reset() {
 	*x = UpdateTriggerResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[288]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[290]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18942,7 +19078,7 @@ func (x *UpdateTriggerResponse) String() string {
 func (*UpdateTriggerResponse) ProtoMessage() {}
 
 func (x *UpdateTriggerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[288]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[290]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18955,7 +19091,7 @@ func (x *UpdateTriggerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateTriggerResponse.ProtoReflect.Descriptor instead.
 func (*UpdateTriggerResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{288}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{290}
 }
 
 func (x *UpdateTriggerResponse) GetTrigger() *Trigger {
@@ -18974,7 +19110,7 @@ type DeleteTriggerRequest struct {
 
 func (x *DeleteTriggerRequest) Reset() {
 	*x = DeleteTriggerRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[289]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[291]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18986,7 +19122,7 @@ func (x *DeleteTriggerRequest) String() string {
 func (*DeleteTriggerRequest) ProtoMessage() {}
 
 func (x *DeleteTriggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[289]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[291]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18999,7 +19135,7 @@ func (x *DeleteTriggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTriggerRequest.ProtoReflect.Descriptor instead.
 func (*DeleteTriggerRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{289}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{291}
 }
 
 func (x *DeleteTriggerRequest) GetId() string {
@@ -19017,7 +19153,7 @@ type DeleteTriggerResponse struct {
 
 func (x *DeleteTriggerResponse) Reset() {
 	*x = DeleteTriggerResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[290]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[292]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19029,7 +19165,7 @@ func (x *DeleteTriggerResponse) String() string {
 func (*DeleteTriggerResponse) ProtoMessage() {}
 
 func (x *DeleteTriggerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[290]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[292]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19042,7 +19178,7 @@ func (x *DeleteTriggerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteTriggerResponse.ProtoReflect.Descriptor instead.
 func (*DeleteTriggerResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{290}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{292}
 }
 
 type RotateTriggerSecretRequest struct {
@@ -19054,7 +19190,7 @@ type RotateTriggerSecretRequest struct {
 
 func (x *RotateTriggerSecretRequest) Reset() {
 	*x = RotateTriggerSecretRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[291]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[293]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19066,7 +19202,7 @@ func (x *RotateTriggerSecretRequest) String() string {
 func (*RotateTriggerSecretRequest) ProtoMessage() {}
 
 func (x *RotateTriggerSecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[291]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[293]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19079,7 +19215,7 @@ func (x *RotateTriggerSecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateTriggerSecretRequest.ProtoReflect.Descriptor instead.
 func (*RotateTriggerSecretRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{291}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{293}
 }
 
 func (x *RotateTriggerSecretRequest) GetId() string {
@@ -19101,7 +19237,7 @@ type RotateTriggerSecretResponse struct {
 
 func (x *RotateTriggerSecretResponse) Reset() {
 	*x = RotateTriggerSecretResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[292]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[294]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19113,7 +19249,7 @@ func (x *RotateTriggerSecretResponse) String() string {
 func (*RotateTriggerSecretResponse) ProtoMessage() {}
 
 func (x *RotateTriggerSecretResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[292]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[294]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19126,7 +19262,7 @@ func (x *RotateTriggerSecretResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateTriggerSecretResponse.ProtoReflect.Descriptor instead.
 func (*RotateTriggerSecretResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{292}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{294}
 }
 
 func (x *RotateTriggerSecretResponse) GetTrigger() *Trigger {
@@ -19161,7 +19297,7 @@ type TestTriggerRequest struct {
 
 func (x *TestTriggerRequest) Reset() {
 	*x = TestTriggerRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[293]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[295]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19173,7 +19309,7 @@ func (x *TestTriggerRequest) String() string {
 func (*TestTriggerRequest) ProtoMessage() {}
 
 func (x *TestTriggerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[293]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[295]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19186,7 +19322,7 @@ func (x *TestTriggerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestTriggerRequest.ProtoReflect.Descriptor instead.
 func (*TestTriggerRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{293}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{295}
 }
 
 func (x *TestTriggerRequest) GetTriggerId() string {
@@ -19226,7 +19362,7 @@ type TestTriggerResponse struct {
 
 func (x *TestTriggerResponse) Reset() {
 	*x = TestTriggerResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[294]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[296]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19238,7 +19374,7 @@ func (x *TestTriggerResponse) String() string {
 func (*TestTriggerResponse) ProtoMessage() {}
 
 func (x *TestTriggerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[294]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[296]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19251,7 +19387,7 @@ func (x *TestTriggerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestTriggerResponse.ProtoReflect.Descriptor instead.
 func (*TestTriggerResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{294}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{296}
 }
 
 func (x *TestTriggerResponse) GetInvocation() *TriggerInvocation {
@@ -19282,7 +19418,7 @@ type ListTriggerInvocationsRequest struct {
 
 func (x *ListTriggerInvocationsRequest) Reset() {
 	*x = ListTriggerInvocationsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[295]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[297]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19294,7 +19430,7 @@ func (x *ListTriggerInvocationsRequest) String() string {
 func (*ListTriggerInvocationsRequest) ProtoMessage() {}
 
 func (x *ListTriggerInvocationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[295]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[297]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19307,7 +19443,7 @@ func (x *ListTriggerInvocationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTriggerInvocationsRequest.ProtoReflect.Descriptor instead.
 func (*ListTriggerInvocationsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{295}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{297}
 }
 
 func (x *ListTriggerInvocationsRequest) GetTriggerId() string {
@@ -19348,7 +19484,7 @@ type ListTriggerInvocationsResponse struct {
 
 func (x *ListTriggerInvocationsResponse) Reset() {
 	*x = ListTriggerInvocationsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[296]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[298]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19360,7 +19496,7 @@ func (x *ListTriggerInvocationsResponse) String() string {
 func (*ListTriggerInvocationsResponse) ProtoMessage() {}
 
 func (x *ListTriggerInvocationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[296]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[298]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19373,7 +19509,7 @@ func (x *ListTriggerInvocationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTriggerInvocationsResponse.ProtoReflect.Descriptor instead.
 func (*ListTriggerInvocationsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{296}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{298}
 }
 
 func (x *ListTriggerInvocationsResponse) GetInvocations() []*TriggerInvocation {
@@ -19393,7 +19529,7 @@ type ReportBugRequest struct {
 
 func (x *ReportBugRequest) Reset() {
 	*x = ReportBugRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[297]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[299]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19405,7 +19541,7 @@ func (x *ReportBugRequest) String() string {
 func (*ReportBugRequest) ProtoMessage() {}
 
 func (x *ReportBugRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[297]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[299]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19418,7 +19554,7 @@ func (x *ReportBugRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportBugRequest.ProtoReflect.Descriptor instead.
 func (*ReportBugRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{297}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{299}
 }
 
 func (x *ReportBugRequest) GetComment() string {
@@ -19444,7 +19580,7 @@ type ReportBugResponse struct {
 
 func (x *ReportBugResponse) Reset() {
 	*x = ReportBugResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[298]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[300]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19456,7 +19592,7 @@ func (x *ReportBugResponse) String() string {
 func (*ReportBugResponse) ProtoMessage() {}
 
 func (x *ReportBugResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[298]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[300]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19469,7 +19605,7 @@ func (x *ReportBugResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportBugResponse.ProtoReflect.Descriptor instead.
 func (*ReportBugResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{298}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{300}
 }
 
 func (x *ReportBugResponse) GetReportId() string {
@@ -19504,7 +19640,7 @@ type ReportContext struct {
 
 func (x *ReportContext) Reset() {
 	*x = ReportContext{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[299]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[301]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19516,7 +19652,7 @@ func (x *ReportContext) String() string {
 func (*ReportContext) ProtoMessage() {}
 
 func (x *ReportContext) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[299]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[301]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19529,7 +19665,7 @@ func (x *ReportContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportContext.ProtoReflect.Descriptor instead.
 func (*ReportContext) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{299}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{301}
 }
 
 func (x *ReportContext) GetBossVersion() string {
@@ -19620,7 +19756,7 @@ type ProxyListChatsRequest struct {
 
 func (x *ProxyListChatsRequest) Reset() {
 	*x = ProxyListChatsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[300]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[302]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19632,7 +19768,7 @@ func (x *ProxyListChatsRequest) String() string {
 func (*ProxyListChatsRequest) ProtoMessage() {}
 
 func (x *ProxyListChatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[300]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[302]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19645,7 +19781,7 @@ func (x *ProxyListChatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListChatsRequest.ProtoReflect.Descriptor instead.
 func (*ProxyListChatsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{300}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{302}
 }
 
 func (x *ProxyListChatsRequest) GetSessionId() string {
@@ -19664,7 +19800,7 @@ type ProxyListChatsResponse struct {
 
 func (x *ProxyListChatsResponse) Reset() {
 	*x = ProxyListChatsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[301]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[303]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19676,7 +19812,7 @@ func (x *ProxyListChatsResponse) String() string {
 func (*ProxyListChatsResponse) ProtoMessage() {}
 
 func (x *ProxyListChatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[301]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[303]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19689,7 +19825,7 @@ func (x *ProxyListChatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListChatsResponse.ProtoReflect.Descriptor instead.
 func (*ProxyListChatsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{301}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{303}
 }
 
 func (x *ProxyListChatsResponse) GetChats() []*AgentChat {
@@ -19708,7 +19844,7 @@ type ProxyListTrashedChatsRequest struct {
 
 func (x *ProxyListTrashedChatsRequest) Reset() {
 	*x = ProxyListTrashedChatsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[302]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[304]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19720,7 +19856,7 @@ func (x *ProxyListTrashedChatsRequest) String() string {
 func (*ProxyListTrashedChatsRequest) ProtoMessage() {}
 
 func (x *ProxyListTrashedChatsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[302]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[304]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19733,7 +19869,7 @@ func (x *ProxyListTrashedChatsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListTrashedChatsRequest.ProtoReflect.Descriptor instead.
 func (*ProxyListTrashedChatsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{302}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{304}
 }
 
 func (x *ProxyListTrashedChatsRequest) GetSessionId() string {
@@ -19752,7 +19888,7 @@ type ProxyListTrashedChatsResponse struct {
 
 func (x *ProxyListTrashedChatsResponse) Reset() {
 	*x = ProxyListTrashedChatsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[303]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[305]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19764,7 +19900,7 @@ func (x *ProxyListTrashedChatsResponse) String() string {
 func (*ProxyListTrashedChatsResponse) ProtoMessage() {}
 
 func (x *ProxyListTrashedChatsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[303]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[305]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19777,7 +19913,7 @@ func (x *ProxyListTrashedChatsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListTrashedChatsResponse.ProtoReflect.Descriptor instead.
 func (*ProxyListTrashedChatsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{303}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{305}
 }
 
 func (x *ProxyListTrashedChatsResponse) GetChats() []*AgentChat {
@@ -19797,7 +19933,7 @@ type ProxyRestoreChatRequest struct {
 
 func (x *ProxyRestoreChatRequest) Reset() {
 	*x = ProxyRestoreChatRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[304]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[306]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19809,7 +19945,7 @@ func (x *ProxyRestoreChatRequest) String() string {
 func (*ProxyRestoreChatRequest) ProtoMessage() {}
 
 func (x *ProxyRestoreChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[304]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[306]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19822,7 +19958,7 @@ func (x *ProxyRestoreChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRestoreChatRequest.ProtoReflect.Descriptor instead.
 func (*ProxyRestoreChatRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{304}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{306}
 }
 
 func (x *ProxyRestoreChatRequest) GetSessionId() string {
@@ -19848,7 +19984,7 @@ type ProxyRestoreChatResponse struct {
 
 func (x *ProxyRestoreChatResponse) Reset() {
 	*x = ProxyRestoreChatResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[305]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[307]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19860,7 +19996,7 @@ func (x *ProxyRestoreChatResponse) String() string {
 func (*ProxyRestoreChatResponse) ProtoMessage() {}
 
 func (x *ProxyRestoreChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[305]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[307]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19873,7 +20009,7 @@ func (x *ProxyRestoreChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRestoreChatResponse.ProtoReflect.Descriptor instead.
 func (*ProxyRestoreChatResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{305}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{307}
 }
 
 func (x *ProxyRestoreChatResponse) GetChat() *AgentChat {
@@ -19895,7 +20031,7 @@ type ProxyGetChatStatusesRequest struct {
 
 func (x *ProxyGetChatStatusesRequest) Reset() {
 	*x = ProxyGetChatStatusesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[306]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[308]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19907,7 +20043,7 @@ func (x *ProxyGetChatStatusesRequest) String() string {
 func (*ProxyGetChatStatusesRequest) ProtoMessage() {}
 
 func (x *ProxyGetChatStatusesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[306]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[308]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19920,7 +20056,7 @@ func (x *ProxyGetChatStatusesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetChatStatusesRequest.ProtoReflect.Descriptor instead.
 func (*ProxyGetChatStatusesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{306}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{308}
 }
 
 func (x *ProxyGetChatStatusesRequest) GetSessionId() string {
@@ -19939,7 +20075,7 @@ type ProxyGetChatStatusesResponse struct {
 
 func (x *ProxyGetChatStatusesResponse) Reset() {
 	*x = ProxyGetChatStatusesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[307]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[309]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19951,7 +20087,7 @@ func (x *ProxyGetChatStatusesResponse) String() string {
 func (*ProxyGetChatStatusesResponse) ProtoMessage() {}
 
 func (x *ProxyGetChatStatusesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[307]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[309]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19964,7 +20100,7 @@ func (x *ProxyGetChatStatusesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetChatStatusesResponse.ProtoReflect.Descriptor instead.
 func (*ProxyGetChatStatusesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{307}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{309}
 }
 
 func (x *ProxyGetChatStatusesResponse) GetStatuses() []*ChatStatusEntry {
@@ -19985,7 +20121,7 @@ type ProxyGetSessionStatusesRequest struct {
 
 func (x *ProxyGetSessionStatusesRequest) Reset() {
 	*x = ProxyGetSessionStatusesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[308]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[310]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19997,7 +20133,7 @@ func (x *ProxyGetSessionStatusesRequest) String() string {
 func (*ProxyGetSessionStatusesRequest) ProtoMessage() {}
 
 func (x *ProxyGetSessionStatusesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[308]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[310]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20010,7 +20146,7 @@ func (x *ProxyGetSessionStatusesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetSessionStatusesRequest.ProtoReflect.Descriptor instead.
 func (*ProxyGetSessionStatusesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{308}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{310}
 }
 
 func (x *ProxyGetSessionStatusesRequest) GetSessionIds() []string {
@@ -20029,7 +20165,7 @@ type ProxyGetSessionStatusesResponse struct {
 
 func (x *ProxyGetSessionStatusesResponse) Reset() {
 	*x = ProxyGetSessionStatusesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[309]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[311]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20041,7 +20177,7 @@ func (x *ProxyGetSessionStatusesResponse) String() string {
 func (*ProxyGetSessionStatusesResponse) ProtoMessage() {}
 
 func (x *ProxyGetSessionStatusesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[309]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[311]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20054,7 +20190,7 @@ func (x *ProxyGetSessionStatusesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetSessionStatusesResponse.ProtoReflect.Descriptor instead.
 func (*ProxyGetSessionStatusesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{309}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{311}
 }
 
 func (x *ProxyGetSessionStatusesResponse) GetStatuses() []*SessionStatusEntry {
@@ -20076,7 +20212,7 @@ type ProxyListCheckSnapshotsRequest struct {
 
 func (x *ProxyListCheckSnapshotsRequest) Reset() {
 	*x = ProxyListCheckSnapshotsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[310]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[312]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20088,7 +20224,7 @@ func (x *ProxyListCheckSnapshotsRequest) String() string {
 func (*ProxyListCheckSnapshotsRequest) ProtoMessage() {}
 
 func (x *ProxyListCheckSnapshotsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[310]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[312]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20101,7 +20237,7 @@ func (x *ProxyListCheckSnapshotsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListCheckSnapshotsRequest.ProtoReflect.Descriptor instead.
 func (*ProxyListCheckSnapshotsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{310}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{312}
 }
 
 func (x *ProxyListCheckSnapshotsRequest) GetSessionId() string {
@@ -20127,7 +20263,7 @@ type ProxyListCheckSnapshotsResponse struct {
 
 func (x *ProxyListCheckSnapshotsResponse) Reset() {
 	*x = ProxyListCheckSnapshotsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[311]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[313]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20139,7 +20275,7 @@ func (x *ProxyListCheckSnapshotsResponse) String() string {
 func (*ProxyListCheckSnapshotsResponse) ProtoMessage() {}
 
 func (x *ProxyListCheckSnapshotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[311]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[313]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20152,7 +20288,7 @@ func (x *ProxyListCheckSnapshotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListCheckSnapshotsResponse.ProtoReflect.Descriptor instead.
 func (*ProxyListCheckSnapshotsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{311}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{313}
 }
 
 func (x *ProxyListCheckSnapshotsResponse) GetSnapshots() []*CheckSnapshot {
@@ -20172,7 +20308,7 @@ type ProxyGetSessionTimelineRequest struct {
 
 func (x *ProxyGetSessionTimelineRequest) Reset() {
 	*x = ProxyGetSessionTimelineRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[312]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[314]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20184,7 +20320,7 @@ func (x *ProxyGetSessionTimelineRequest) String() string {
 func (*ProxyGetSessionTimelineRequest) ProtoMessage() {}
 
 func (x *ProxyGetSessionTimelineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[312]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[314]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20197,7 +20333,7 @@ func (x *ProxyGetSessionTimelineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetSessionTimelineRequest.ProtoReflect.Descriptor instead.
 func (*ProxyGetSessionTimelineRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{312}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{314}
 }
 
 func (x *ProxyGetSessionTimelineRequest) GetSessionId() string {
@@ -20217,7 +20353,7 @@ type ProxyGetSessionTimelineResponse struct {
 
 func (x *ProxyGetSessionTimelineResponse) Reset() {
 	*x = ProxyGetSessionTimelineResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[313]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[315]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20229,7 +20365,7 @@ func (x *ProxyGetSessionTimelineResponse) String() string {
 func (*ProxyGetSessionTimelineResponse) ProtoMessage() {}
 
 func (x *ProxyGetSessionTimelineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[313]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[315]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20242,7 +20378,7 @@ func (x *ProxyGetSessionTimelineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetSessionTimelineResponse.ProtoReflect.Descriptor instead.
 func (*ProxyGetSessionTimelineResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{313}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{315}
 }
 
 func (x *ProxyGetSessionTimelineResponse) GetSteps() []*TimelineStep {
@@ -20268,7 +20404,7 @@ type ProxyListAgentsAggregatedRequest struct {
 
 func (x *ProxyListAgentsAggregatedRequest) Reset() {
 	*x = ProxyListAgentsAggregatedRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[314]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[316]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20280,7 +20416,7 @@ func (x *ProxyListAgentsAggregatedRequest) String() string {
 func (*ProxyListAgentsAggregatedRequest) ProtoMessage() {}
 
 func (x *ProxyListAgentsAggregatedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[314]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[316]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20293,7 +20429,7 @@ func (x *ProxyListAgentsAggregatedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListAgentsAggregatedRequest.ProtoReflect.Descriptor instead.
 func (*ProxyListAgentsAggregatedRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{314}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{316}
 }
 
 func (x *ProxyListAgentsAggregatedRequest) GetOrganizationId() string {
@@ -20313,7 +20449,7 @@ type ProxyListAgentsAggregatedResponse struct {
 
 func (x *ProxyListAgentsAggregatedResponse) Reset() {
 	*x = ProxyListAgentsAggregatedResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[315]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[317]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20325,7 +20461,7 @@ func (x *ProxyListAgentsAggregatedResponse) String() string {
 func (*ProxyListAgentsAggregatedResponse) ProtoMessage() {}
 
 func (x *ProxyListAgentsAggregatedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[315]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[317]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20338,7 +20474,7 @@ func (x *ProxyListAgentsAggregatedResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ProxyListAgentsAggregatedResponse.ProtoReflect.Descriptor instead.
 func (*ProxyListAgentsAggregatedResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{315}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{317}
 }
 
 func (x *ProxyListAgentsAggregatedResponse) GetAgents() []*AgentInfo {
@@ -20370,7 +20506,7 @@ type ProxyListPluginsRequest struct {
 
 func (x *ProxyListPluginsRequest) Reset() {
 	*x = ProxyListPluginsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[316]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[318]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20382,7 +20518,7 @@ func (x *ProxyListPluginsRequest) String() string {
 func (*ProxyListPluginsRequest) ProtoMessage() {}
 
 func (x *ProxyListPluginsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[316]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[318]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20395,7 +20531,7 @@ func (x *ProxyListPluginsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListPluginsRequest.ProtoReflect.Descriptor instead.
 func (*ProxyListPluginsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{316}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{318}
 }
 
 func (x *ProxyListPluginsRequest) GetOrganizationId() string {
@@ -20415,7 +20551,7 @@ type ProxyListPluginsResponse struct {
 
 func (x *ProxyListPluginsResponse) Reset() {
 	*x = ProxyListPluginsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[317]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[319]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20427,7 +20563,7 @@ func (x *ProxyListPluginsResponse) String() string {
 func (*ProxyListPluginsResponse) ProtoMessage() {}
 
 func (x *ProxyListPluginsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[317]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[319]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20440,7 +20576,7 @@ func (x *ProxyListPluginsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListPluginsResponse.ProtoReflect.Descriptor instead.
 func (*ProxyListPluginsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{317}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{319}
 }
 
 func (x *ProxyListPluginsResponse) GetPlugins() []*InstalledPlugin {
@@ -20473,7 +20609,7 @@ type ProxyGetCronJobRequest struct {
 
 func (x *ProxyGetCronJobRequest) Reset() {
 	*x = ProxyGetCronJobRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[318]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[320]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20485,7 +20621,7 @@ func (x *ProxyGetCronJobRequest) String() string {
 func (*ProxyGetCronJobRequest) ProtoMessage() {}
 
 func (x *ProxyGetCronJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[318]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[320]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20498,7 +20634,7 @@ func (x *ProxyGetCronJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetCronJobRequest.ProtoReflect.Descriptor instead.
 func (*ProxyGetCronJobRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{318}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{320}
 }
 
 func (x *ProxyGetCronJobRequest) GetId() string {
@@ -20525,7 +20661,7 @@ type ProxyGetCronJobResponse struct {
 
 func (x *ProxyGetCronJobResponse) Reset() {
 	*x = ProxyGetCronJobResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[319]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[321]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20537,7 +20673,7 @@ func (x *ProxyGetCronJobResponse) String() string {
 func (*ProxyGetCronJobResponse) ProtoMessage() {}
 
 func (x *ProxyGetCronJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[319]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[321]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20550,7 +20686,7 @@ func (x *ProxyGetCronJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyGetCronJobResponse.ProtoReflect.Descriptor instead.
 func (*ProxyGetCronJobResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{319}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{321}
 }
 
 func (x *ProxyGetCronJobResponse) GetCronJob() *CronJob {
@@ -20583,7 +20719,7 @@ type ProxyRepairDoctorRequest struct {
 
 func (x *ProxyRepairDoctorRequest) Reset() {
 	*x = ProxyRepairDoctorRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[320]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[322]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20595,7 +20731,7 @@ func (x *ProxyRepairDoctorRequest) String() string {
 func (*ProxyRepairDoctorRequest) ProtoMessage() {}
 
 func (x *ProxyRepairDoctorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[320]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[322]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20608,7 +20744,7 @@ func (x *ProxyRepairDoctorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRepairDoctorRequest.ProtoReflect.Descriptor instead.
 func (*ProxyRepairDoctorRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{320}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{322}
 }
 
 func (x *ProxyRepairDoctorRequest) GetOrganizationId() string {
@@ -20629,7 +20765,7 @@ type ProxyRepairDoctorResponse struct {
 
 func (x *ProxyRepairDoctorResponse) Reset() {
 	*x = ProxyRepairDoctorResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[321]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[323]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20641,7 +20777,7 @@ func (x *ProxyRepairDoctorResponse) String() string {
 func (*ProxyRepairDoctorResponse) ProtoMessage() {}
 
 func (x *ProxyRepairDoctorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[321]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[323]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20654,7 +20790,7 @@ func (x *ProxyRepairDoctorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRepairDoctorResponse.ProtoReflect.Descriptor instead.
 func (*ProxyRepairDoctorResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{321}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{323}
 }
 
 func (x *ProxyRepairDoctorResponse) GetChecks() []*RepairDoctorCheck {
@@ -20689,7 +20825,7 @@ type ProxyCloseSessionRequest struct {
 
 func (x *ProxyCloseSessionRequest) Reset() {
 	*x = ProxyCloseSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[322]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[324]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20701,7 +20837,7 @@ func (x *ProxyCloseSessionRequest) String() string {
 func (*ProxyCloseSessionRequest) ProtoMessage() {}
 
 func (x *ProxyCloseSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[322]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[324]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20714,7 +20850,7 @@ func (x *ProxyCloseSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyCloseSessionRequest.ProtoReflect.Descriptor instead.
 func (*ProxyCloseSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{322}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{324}
 }
 
 func (x *ProxyCloseSessionRequest) GetId() string {
@@ -20733,7 +20869,7 @@ type ProxyCloseSessionResponse struct {
 
 func (x *ProxyCloseSessionResponse) Reset() {
 	*x = ProxyCloseSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[323]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[325]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20745,7 +20881,7 @@ func (x *ProxyCloseSessionResponse) String() string {
 func (*ProxyCloseSessionResponse) ProtoMessage() {}
 
 func (x *ProxyCloseSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[323]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[325]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20758,7 +20894,7 @@ func (x *ProxyCloseSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyCloseSessionResponse.ProtoReflect.Descriptor instead.
 func (*ProxyCloseSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{323}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{325}
 }
 
 func (x *ProxyCloseSessionResponse) GetSession() *Session {
@@ -20777,7 +20913,7 @@ type ProxyResurrectSessionRequest struct {
 
 func (x *ProxyResurrectSessionRequest) Reset() {
 	*x = ProxyResurrectSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[324]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[326]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20789,7 +20925,7 @@ func (x *ProxyResurrectSessionRequest) String() string {
 func (*ProxyResurrectSessionRequest) ProtoMessage() {}
 
 func (x *ProxyResurrectSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[324]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[326]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20802,7 +20938,7 @@ func (x *ProxyResurrectSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyResurrectSessionRequest.ProtoReflect.Descriptor instead.
 func (*ProxyResurrectSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{324}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{326}
 }
 
 func (x *ProxyResurrectSessionRequest) GetId() string {
@@ -20821,7 +20957,7 @@ type ProxyResurrectSessionResponse struct {
 
 func (x *ProxyResurrectSessionResponse) Reset() {
 	*x = ProxyResurrectSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[325]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[327]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20833,7 +20969,7 @@ func (x *ProxyResurrectSessionResponse) String() string {
 func (*ProxyResurrectSessionResponse) ProtoMessage() {}
 
 func (x *ProxyResurrectSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[325]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[327]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20846,7 +20982,7 @@ func (x *ProxyResurrectSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyResurrectSessionResponse.ProtoReflect.Descriptor instead.
 func (*ProxyResurrectSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{325}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{327}
 }
 
 func (x *ProxyResurrectSessionResponse) GetSession() *Session {
@@ -20865,7 +21001,7 @@ type ProxyRemoveSessionRequest struct {
 
 func (x *ProxyRemoveSessionRequest) Reset() {
 	*x = ProxyRemoveSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[326]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[328]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20877,7 +21013,7 @@ func (x *ProxyRemoveSessionRequest) String() string {
 func (*ProxyRemoveSessionRequest) ProtoMessage() {}
 
 func (x *ProxyRemoveSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[326]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[328]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20890,7 +21026,7 @@ func (x *ProxyRemoveSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRemoveSessionRequest.ProtoReflect.Descriptor instead.
 func (*ProxyRemoveSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{326}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{328}
 }
 
 func (x *ProxyRemoveSessionRequest) GetId() string {
@@ -20908,7 +21044,7 @@ type ProxyRemoveSessionResponse struct {
 
 func (x *ProxyRemoveSessionResponse) Reset() {
 	*x = ProxyRemoveSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[327]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[329]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20920,7 +21056,7 @@ func (x *ProxyRemoveSessionResponse) String() string {
 func (*ProxyRemoveSessionResponse) ProtoMessage() {}
 
 func (x *ProxyRemoveSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[327]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[329]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20933,7 +21069,7 @@ func (x *ProxyRemoveSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyRemoveSessionResponse.ProtoReflect.Descriptor instead.
 func (*ProxyRemoveSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{327}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{329}
 }
 
 // ProxyEmptyTrash is daemon-wide (no session/repo id). older_than mirrors the
@@ -20953,7 +21089,7 @@ type ProxyEmptyTrashRequest struct {
 
 func (x *ProxyEmptyTrashRequest) Reset() {
 	*x = ProxyEmptyTrashRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[328]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[330]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -20965,7 +21101,7 @@ func (x *ProxyEmptyTrashRequest) String() string {
 func (*ProxyEmptyTrashRequest) ProtoMessage() {}
 
 func (x *ProxyEmptyTrashRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[328]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[330]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -20978,7 +21114,7 @@ func (x *ProxyEmptyTrashRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyEmptyTrashRequest.ProtoReflect.Descriptor instead.
 func (*ProxyEmptyTrashRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{328}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{330}
 }
 
 func (x *ProxyEmptyTrashRequest) GetOlderThan() *timestamppb.Timestamp {
@@ -21006,7 +21142,7 @@ type ProxyEmptyTrashResponse struct {
 
 func (x *ProxyEmptyTrashResponse) Reset() {
 	*x = ProxyEmptyTrashResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[329]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[331]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21018,7 +21154,7 @@ func (x *ProxyEmptyTrashResponse) String() string {
 func (*ProxyEmptyTrashResponse) ProtoMessage() {}
 
 func (x *ProxyEmptyTrashResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[329]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[331]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21031,7 +21167,7 @@ func (x *ProxyEmptyTrashResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyEmptyTrashResponse.ProtoReflect.Descriptor instead.
 func (*ProxyEmptyTrashResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{329}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{331}
 }
 
 func (x *ProxyEmptyTrashResponse) GetDeletedCount() int32 {
@@ -21066,7 +21202,7 @@ type OrganizationTrashDeletion struct {
 
 func (x *OrganizationTrashDeletion) Reset() {
 	*x = OrganizationTrashDeletion{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[330]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[332]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21078,7 +21214,7 @@ func (x *OrganizationTrashDeletion) String() string {
 func (*OrganizationTrashDeletion) ProtoMessage() {}
 
 func (x *OrganizationTrashDeletion) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[330]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[332]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21091,7 +21227,7 @@ func (x *OrganizationTrashDeletion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrganizationTrashDeletion.ProtoReflect.Descriptor instead.
 func (*OrganizationTrashDeletion) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{330}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{332}
 }
 
 func (x *OrganizationTrashDeletion) GetOrganizationId() string {
@@ -21131,7 +21267,7 @@ type SessionSummary struct {
 
 func (x *SessionSummary) Reset() {
 	*x = SessionSummary{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[331]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[333]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21143,7 +21279,7 @@ func (x *SessionSummary) String() string {
 func (*SessionSummary) ProtoMessage() {}
 
 func (x *SessionSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[331]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[333]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21156,7 +21292,7 @@ func (x *SessionSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionSummary.ProtoReflect.Descriptor instead.
 func (*SessionSummary) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{331}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{333}
 }
 
 func (x *SessionSummary) GetId() string {
@@ -21221,7 +21357,7 @@ type AgentTurn struct {
 
 func (x *AgentTurn) Reset() {
 	*x = AgentTurn{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[332]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[334]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21233,7 +21369,7 @@ func (x *AgentTurn) String() string {
 func (*AgentTurn) ProtoMessage() {}
 
 func (x *AgentTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[332]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[334]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21246,7 +21382,7 @@ func (x *AgentTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentTurn.ProtoReflect.Descriptor instead.
 func (*AgentTurn) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{332}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{334}
 }
 
 func (x *AgentTurn) GetRole() string {
@@ -21281,7 +21417,7 @@ type ProxyDismissSessionAlertRequest struct {
 
 func (x *ProxyDismissSessionAlertRequest) Reset() {
 	*x = ProxyDismissSessionAlertRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[333]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[335]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21293,7 +21429,7 @@ func (x *ProxyDismissSessionAlertRequest) String() string {
 func (*ProxyDismissSessionAlertRequest) ProtoMessage() {}
 
 func (x *ProxyDismissSessionAlertRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[333]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[335]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21306,7 +21442,7 @@ func (x *ProxyDismissSessionAlertRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyDismissSessionAlertRequest.ProtoReflect.Descriptor instead.
 func (*ProxyDismissSessionAlertRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{333}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{335}
 }
 
 func (x *ProxyDismissSessionAlertRequest) GetId() string {
@@ -21332,7 +21468,7 @@ type ProxyDismissSessionAlertResponse struct {
 
 func (x *ProxyDismissSessionAlertResponse) Reset() {
 	*x = ProxyDismissSessionAlertResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[334]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[336]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21344,7 +21480,7 @@ func (x *ProxyDismissSessionAlertResponse) String() string {
 func (*ProxyDismissSessionAlertResponse) ProtoMessage() {}
 
 func (x *ProxyDismissSessionAlertResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[334]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[336]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21357,7 +21493,7 @@ func (x *ProxyDismissSessionAlertResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyDismissSessionAlertResponse.ProtoReflect.Descriptor instead.
 func (*ProxyDismissSessionAlertResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{334}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{336}
 }
 
 func (x *ProxyDismissSessionAlertResponse) GetSession() *Session {
@@ -21376,7 +21512,7 @@ type ProxyResumeSessionRunRequest struct {
 
 func (x *ProxyResumeSessionRunRequest) Reset() {
 	*x = ProxyResumeSessionRunRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[335]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[337]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21388,7 +21524,7 @@ func (x *ProxyResumeSessionRunRequest) String() string {
 func (*ProxyResumeSessionRunRequest) ProtoMessage() {}
 
 func (x *ProxyResumeSessionRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[335]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[337]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21401,7 +21537,7 @@ func (x *ProxyResumeSessionRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyResumeSessionRunRequest.ProtoReflect.Descriptor instead.
 func (*ProxyResumeSessionRunRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{335}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{337}
 }
 
 func (x *ProxyResumeSessionRunRequest) GetId() string {
@@ -21420,7 +21556,7 @@ type ProxyResumeSessionRunResponse struct {
 
 func (x *ProxyResumeSessionRunResponse) Reset() {
 	*x = ProxyResumeSessionRunResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[336]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[338]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21432,7 +21568,7 @@ func (x *ProxyResumeSessionRunResponse) String() string {
 func (*ProxyResumeSessionRunResponse) ProtoMessage() {}
 
 func (x *ProxyResumeSessionRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[336]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[338]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21445,7 +21581,7 @@ func (x *ProxyResumeSessionRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyResumeSessionRunResponse.ProtoReflect.Descriptor instead.
 func (*ProxyResumeSessionRunResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{336}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{338}
 }
 
 func (x *ProxyResumeSessionRunResponse) GetSession() *Session {
@@ -21470,7 +21606,7 @@ type ProxyOperatorMergeSessionRequest struct {
 
 func (x *ProxyOperatorMergeSessionRequest) Reset() {
 	*x = ProxyOperatorMergeSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[337]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[339]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21482,7 +21618,7 @@ func (x *ProxyOperatorMergeSessionRequest) String() string {
 func (*ProxyOperatorMergeSessionRequest) ProtoMessage() {}
 
 func (x *ProxyOperatorMergeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[337]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[339]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21495,7 +21631,7 @@ func (x *ProxyOperatorMergeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyOperatorMergeSessionRequest.ProtoReflect.Descriptor instead.
 func (*ProxyOperatorMergeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{337}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{339}
 }
 
 func (x *ProxyOperatorMergeSessionRequest) GetId() string {
@@ -21541,7 +21677,7 @@ type ProxyOperatorMergeSessionResponse struct {
 
 func (x *ProxyOperatorMergeSessionResponse) Reset() {
 	*x = ProxyOperatorMergeSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[338]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[340]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21553,7 +21689,7 @@ func (x *ProxyOperatorMergeSessionResponse) String() string {
 func (*ProxyOperatorMergeSessionResponse) ProtoMessage() {}
 
 func (x *ProxyOperatorMergeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[338]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[340]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21566,7 +21702,7 @@ func (x *ProxyOperatorMergeSessionResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ProxyOperatorMergeSessionResponse.ProtoReflect.Descriptor instead.
 func (*ProxyOperatorMergeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{338}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{340}
 }
 
 func (x *ProxyOperatorMergeSessionResponse) GetIsMerged() bool {
@@ -21642,7 +21778,7 @@ type SyncedAgentAccount struct {
 
 func (x *SyncedAgentAccount) Reset() {
 	*x = SyncedAgentAccount{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[339]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[341]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21654,7 +21790,7 @@ func (x *SyncedAgentAccount) String() string {
 func (*SyncedAgentAccount) ProtoMessage() {}
 
 func (x *SyncedAgentAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[339]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[341]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21667,7 +21803,7 @@ func (x *SyncedAgentAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedAgentAccount.ProtoReflect.Descriptor instead.
 func (*SyncedAgentAccount) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{339}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{341}
 }
 
 func (x *SyncedAgentAccount) GetId() string {
@@ -21779,7 +21915,7 @@ type SyncedAgentAccountMember struct {
 
 func (x *SyncedAgentAccountMember) Reset() {
 	*x = SyncedAgentAccountMember{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[340]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[342]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21791,7 +21927,7 @@ func (x *SyncedAgentAccountMember) String() string {
 func (*SyncedAgentAccountMember) ProtoMessage() {}
 
 func (x *SyncedAgentAccountMember) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[340]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[342]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21804,7 +21940,7 @@ func (x *SyncedAgentAccountMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedAgentAccountMember.ProtoReflect.Descriptor instead.
 func (*SyncedAgentAccountMember) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{340}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{342}
 }
 
 func (x *SyncedAgentAccountMember) GetDaemonId() string {
@@ -21888,7 +22024,7 @@ type SyncedAgentAccountSuggestion struct {
 
 func (x *SyncedAgentAccountSuggestion) Reset() {
 	*x = SyncedAgentAccountSuggestion{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[341]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[343]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21900,7 +22036,7 @@ func (x *SyncedAgentAccountSuggestion) String() string {
 func (*SyncedAgentAccountSuggestion) ProtoMessage() {}
 
 func (x *SyncedAgentAccountSuggestion) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[341]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[343]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21913,7 +22049,7 @@ func (x *SyncedAgentAccountSuggestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SyncedAgentAccountSuggestion.ProtoReflect.Descriptor instead.
 func (*SyncedAgentAccountSuggestion) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{341}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{343}
 }
 
 func (x *SyncedAgentAccountSuggestion) GetFirstId() string {
@@ -21945,7 +22081,7 @@ type ListSyncedAgentAccountsRequest struct {
 
 func (x *ListSyncedAgentAccountsRequest) Reset() {
 	*x = ListSyncedAgentAccountsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[342]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[344]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21957,7 +22093,7 @@ func (x *ListSyncedAgentAccountsRequest) String() string {
 func (*ListSyncedAgentAccountsRequest) ProtoMessage() {}
 
 func (x *ListSyncedAgentAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[342]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[344]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -21970,7 +22106,7 @@ func (x *ListSyncedAgentAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSyncedAgentAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListSyncedAgentAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{342}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{344}
 }
 
 type ListSyncedAgentAccountsResponse struct {
@@ -21983,7 +22119,7 @@ type ListSyncedAgentAccountsResponse struct {
 
 func (x *ListSyncedAgentAccountsResponse) Reset() {
 	*x = ListSyncedAgentAccountsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[343]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[345]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -21995,7 +22131,7 @@ func (x *ListSyncedAgentAccountsResponse) String() string {
 func (*ListSyncedAgentAccountsResponse) ProtoMessage() {}
 
 func (x *ListSyncedAgentAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[343]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[345]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22008,7 +22144,7 @@ func (x *ListSyncedAgentAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSyncedAgentAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListSyncedAgentAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{343}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{345}
 }
 
 func (x *ListSyncedAgentAccountsResponse) GetAccounts() []*SyncedAgentAccount {
@@ -22035,7 +22171,7 @@ type LinkSyncedAgentAccountsRequest struct {
 
 func (x *LinkSyncedAgentAccountsRequest) Reset() {
 	*x = LinkSyncedAgentAccountsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[344]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[346]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22047,7 +22183,7 @@ func (x *LinkSyncedAgentAccountsRequest) String() string {
 func (*LinkSyncedAgentAccountsRequest) ProtoMessage() {}
 
 func (x *LinkSyncedAgentAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[344]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[346]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22060,7 +22196,7 @@ func (x *LinkSyncedAgentAccountsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkSyncedAgentAccountsRequest.ProtoReflect.Descriptor instead.
 func (*LinkSyncedAgentAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{344}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{346}
 }
 
 func (x *LinkSyncedAgentAccountsRequest) GetKeepId() string {
@@ -22085,7 +22221,7 @@ type LinkSyncedAgentAccountsResponse struct {
 
 func (x *LinkSyncedAgentAccountsResponse) Reset() {
 	*x = LinkSyncedAgentAccountsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[345]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[347]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22097,7 +22233,7 @@ func (x *LinkSyncedAgentAccountsResponse) String() string {
 func (*LinkSyncedAgentAccountsResponse) ProtoMessage() {}
 
 func (x *LinkSyncedAgentAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[345]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[347]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22110,7 +22246,7 @@ func (x *LinkSyncedAgentAccountsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkSyncedAgentAccountsResponse.ProtoReflect.Descriptor instead.
 func (*LinkSyncedAgentAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{345}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{347}
 }
 
 type SeparateSyncedAgentAccountsRequest struct {
@@ -22123,7 +22259,7 @@ type SeparateSyncedAgentAccountsRequest struct {
 
 func (x *SeparateSyncedAgentAccountsRequest) Reset() {
 	*x = SeparateSyncedAgentAccountsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[346]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[348]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22135,7 +22271,7 @@ func (x *SeparateSyncedAgentAccountsRequest) String() string {
 func (*SeparateSyncedAgentAccountsRequest) ProtoMessage() {}
 
 func (x *SeparateSyncedAgentAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[346]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[348]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22148,7 +22284,7 @@ func (x *SeparateSyncedAgentAccountsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SeparateSyncedAgentAccountsRequest.ProtoReflect.Descriptor instead.
 func (*SeparateSyncedAgentAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{346}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{348}
 }
 
 func (x *SeparateSyncedAgentAccountsRequest) GetFirstId() string {
@@ -22173,7 +22309,7 @@ type SeparateSyncedAgentAccountsResponse struct {
 
 func (x *SeparateSyncedAgentAccountsResponse) Reset() {
 	*x = SeparateSyncedAgentAccountsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[347]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[349]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22185,7 +22321,7 @@ func (x *SeparateSyncedAgentAccountsResponse) String() string {
 func (*SeparateSyncedAgentAccountsResponse) ProtoMessage() {}
 
 func (x *SeparateSyncedAgentAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[347]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[349]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22198,7 +22334,7 @@ func (x *SeparateSyncedAgentAccountsResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SeparateSyncedAgentAccountsResponse.ProtoReflect.Descriptor instead.
 func (*SeparateSyncedAgentAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{347}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{349}
 }
 
 type ListPermissionsRequest struct {
@@ -22209,7 +22345,7 @@ type ListPermissionsRequest struct {
 
 func (x *ListPermissionsRequest) Reset() {
 	*x = ListPermissionsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[348]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[350]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22221,7 +22357,7 @@ func (x *ListPermissionsRequest) String() string {
 func (*ListPermissionsRequest) ProtoMessage() {}
 
 func (x *ListPermissionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[348]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[350]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22234,7 +22370,7 @@ func (x *ListPermissionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPermissionsRequest.ProtoReflect.Descriptor instead.
 func (*ListPermissionsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{348}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{350}
 }
 
 // Permission is one catalogue entry: the "resource:action" slug an RPC
@@ -22253,7 +22389,7 @@ type Permission struct {
 
 func (x *Permission) Reset() {
 	*x = Permission{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[349]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[351]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22265,7 +22401,7 @@ func (x *Permission) String() string {
 func (*Permission) ProtoMessage() {}
 
 func (x *Permission) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[349]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[351]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22278,7 +22414,7 @@ func (x *Permission) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Permission.ProtoReflect.Descriptor instead.
 func (*Permission) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{349}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{351}
 }
 
 func (x *Permission) GetSlug() string {
@@ -22328,7 +22464,7 @@ type ListPermissionsResponse struct {
 
 func (x *ListPermissionsResponse) Reset() {
 	*x = ListPermissionsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[350]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[352]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22340,7 +22476,7 @@ func (x *ListPermissionsResponse) String() string {
 func (*ListPermissionsResponse) ProtoMessage() {}
 
 func (x *ListPermissionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[350]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[352]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22353,7 +22489,7 @@ func (x *ListPermissionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPermissionsResponse.ProtoReflect.Descriptor instead.
 func (*ListPermissionsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{350}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{352}
 }
 
 func (x *ListPermissionsResponse) GetPermissions() []*Permission {
@@ -22389,7 +22525,7 @@ type APIToken struct {
 
 func (x *APIToken) Reset() {
 	*x = APIToken{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[351]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[353]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22401,7 +22537,7 @@ func (x *APIToken) String() string {
 func (*APIToken) ProtoMessage() {}
 
 func (x *APIToken) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[351]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[353]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22414,7 +22550,7 @@ func (x *APIToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use APIToken.ProtoReflect.Descriptor instead.
 func (*APIToken) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{351}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{353}
 }
 
 func (x *APIToken) GetId() string {
@@ -22503,7 +22639,7 @@ type CreateAPITokenRequest struct {
 
 func (x *CreateAPITokenRequest) Reset() {
 	*x = CreateAPITokenRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[352]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[354]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22515,7 +22651,7 @@ func (x *CreateAPITokenRequest) String() string {
 func (*CreateAPITokenRequest) ProtoMessage() {}
 
 func (x *CreateAPITokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[352]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[354]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22528,7 +22664,7 @@ func (x *CreateAPITokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAPITokenRequest.ProtoReflect.Descriptor instead.
 func (*CreateAPITokenRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{352}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{354}
 }
 
 func (x *CreateAPITokenRequest) GetName() string {
@@ -22570,7 +22706,7 @@ type CreateAPITokenResponse struct {
 
 func (x *CreateAPITokenResponse) Reset() {
 	*x = CreateAPITokenResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[353]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[355]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22582,7 +22718,7 @@ func (x *CreateAPITokenResponse) String() string {
 func (*CreateAPITokenResponse) ProtoMessage() {}
 
 func (x *CreateAPITokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[353]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[355]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22595,7 +22731,7 @@ func (x *CreateAPITokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateAPITokenResponse.ProtoReflect.Descriptor instead.
 func (*CreateAPITokenResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{353}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{355}
 }
 
 func (x *CreateAPITokenResponse) GetToken() *APIToken {
@@ -22620,7 +22756,7 @@ type ListAPITokensRequest struct {
 
 func (x *ListAPITokensRequest) Reset() {
 	*x = ListAPITokensRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[354]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22632,7 +22768,7 @@ func (x *ListAPITokensRequest) String() string {
 func (*ListAPITokensRequest) ProtoMessage() {}
 
 func (x *ListAPITokensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[354]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22645,7 +22781,7 @@ func (x *ListAPITokensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAPITokensRequest.ProtoReflect.Descriptor instead.
 func (*ListAPITokensRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{354}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{356}
 }
 
 type ListAPITokensResponse struct {
@@ -22657,7 +22793,7 @@ type ListAPITokensResponse struct {
 
 func (x *ListAPITokensResponse) Reset() {
 	*x = ListAPITokensResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[355]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22669,7 +22805,7 @@ func (x *ListAPITokensResponse) String() string {
 func (*ListAPITokensResponse) ProtoMessage() {}
 
 func (x *ListAPITokensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[355]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22682,7 +22818,7 @@ func (x *ListAPITokensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAPITokensResponse.ProtoReflect.Descriptor instead.
 func (*ListAPITokensResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{355}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{357}
 }
 
 func (x *ListAPITokensResponse) GetTokens() []*APIToken {
@@ -22701,7 +22837,7 @@ type RevokeAPITokenRequest struct {
 
 func (x *RevokeAPITokenRequest) Reset() {
 	*x = RevokeAPITokenRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[356]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22713,7 +22849,7 @@ func (x *RevokeAPITokenRequest) String() string {
 func (*RevokeAPITokenRequest) ProtoMessage() {}
 
 func (x *RevokeAPITokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[356]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22726,7 +22862,7 @@ func (x *RevokeAPITokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAPITokenRequest.ProtoReflect.Descriptor instead.
 func (*RevokeAPITokenRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{356}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{358}
 }
 
 func (x *RevokeAPITokenRequest) GetId() string {
@@ -22744,7 +22880,7 @@ type RevokeAPITokenResponse struct {
 
 func (x *RevokeAPITokenResponse) Reset() {
 	*x = RevokeAPITokenResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[357]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22756,7 +22892,7 @@ func (x *RevokeAPITokenResponse) String() string {
 func (*RevokeAPITokenResponse) ProtoMessage() {}
 
 func (x *RevokeAPITokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[357]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22769,7 +22905,7 @@ func (x *RevokeAPITokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeAPITokenResponse.ProtoReflect.Descriptor instead.
 func (*RevokeAPITokenResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{357}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{359}
 }
 
 type UpdateSyncedAgentAccountRequest struct {
@@ -22787,7 +22923,7 @@ type UpdateSyncedAgentAccountRequest struct {
 
 func (x *UpdateSyncedAgentAccountRequest) Reset() {
 	*x = UpdateSyncedAgentAccountRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[358]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22799,7 +22935,7 @@ func (x *UpdateSyncedAgentAccountRequest) String() string {
 func (*UpdateSyncedAgentAccountRequest) ProtoMessage() {}
 
 func (x *UpdateSyncedAgentAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[358]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22812,7 +22948,7 @@ func (x *UpdateSyncedAgentAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSyncedAgentAccountRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSyncedAgentAccountRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{358}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *UpdateSyncedAgentAccountRequest) GetId() string {
@@ -22873,7 +23009,7 @@ type UpdateSyncedAgentAccountResponse struct {
 
 func (x *UpdateSyncedAgentAccountResponse) Reset() {
 	*x = UpdateSyncedAgentAccountResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[359]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[361]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22885,7 +23021,7 @@ func (x *UpdateSyncedAgentAccountResponse) String() string {
 func (*UpdateSyncedAgentAccountResponse) ProtoMessage() {}
 
 func (x *UpdateSyncedAgentAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[359]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[361]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22898,7 +23034,7 @@ func (x *UpdateSyncedAgentAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSyncedAgentAccountResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSyncedAgentAccountResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{359}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{361}
 }
 
 func (x *UpdateSyncedAgentAccountResponse) GetAccount() *SyncedAgentAccount {
@@ -22919,7 +23055,7 @@ type RequestAgentCredentialDeviceEnrollmentRequest struct {
 
 func (x *RequestAgentCredentialDeviceEnrollmentRequest) Reset() {
 	*x = RequestAgentCredentialDeviceEnrollmentRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[360]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[362]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22931,7 +23067,7 @@ func (x *RequestAgentCredentialDeviceEnrollmentRequest) String() string {
 func (*RequestAgentCredentialDeviceEnrollmentRequest) ProtoMessage() {}
 
 func (x *RequestAgentCredentialDeviceEnrollmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[360]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[362]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -22944,7 +23080,7 @@ func (x *RequestAgentCredentialDeviceEnrollmentRequest) ProtoReflect() protorefl
 
 // Deprecated: Use RequestAgentCredentialDeviceEnrollmentRequest.ProtoReflect.Descriptor instead.
 func (*RequestAgentCredentialDeviceEnrollmentRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{360}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{362}
 }
 
 func (x *RequestAgentCredentialDeviceEnrollmentRequest) GetDevicePublicKey() []byte {
@@ -22977,7 +23113,7 @@ type RequestAgentCredentialDeviceEnrollmentResponse struct {
 
 func (x *RequestAgentCredentialDeviceEnrollmentResponse) Reset() {
 	*x = RequestAgentCredentialDeviceEnrollmentResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[361]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[363]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -22989,7 +23125,7 @@ func (x *RequestAgentCredentialDeviceEnrollmentResponse) String() string {
 func (*RequestAgentCredentialDeviceEnrollmentResponse) ProtoMessage() {}
 
 func (x *RequestAgentCredentialDeviceEnrollmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[361]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[363]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23002,7 +23138,7 @@ func (x *RequestAgentCredentialDeviceEnrollmentResponse) ProtoReflect() protoref
 
 // Deprecated: Use RequestAgentCredentialDeviceEnrollmentResponse.ProtoReflect.Descriptor instead.
 func (*RequestAgentCredentialDeviceEnrollmentResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{361}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{363}
 }
 
 func (x *RequestAgentCredentialDeviceEnrollmentResponse) GetDevice() *AgentCredentialDevice {
@@ -23023,7 +23159,7 @@ type AgentCredentialDeviceKeyRevoked struct {
 
 func (x *AgentCredentialDeviceKeyRevoked) Reset() {
 	*x = AgentCredentialDeviceKeyRevoked{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[362]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[364]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23035,7 +23171,7 @@ func (x *AgentCredentialDeviceKeyRevoked) String() string {
 func (*AgentCredentialDeviceKeyRevoked) ProtoMessage() {}
 
 func (x *AgentCredentialDeviceKeyRevoked) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[362]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[364]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23048,7 +23184,7 @@ func (x *AgentCredentialDeviceKeyRevoked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredentialDeviceKeyRevoked.ProtoReflect.Descriptor instead.
 func (*AgentCredentialDeviceKeyRevoked) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{362}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{364}
 }
 
 type AgentCredentialKeySeal struct {
@@ -23061,7 +23197,7 @@ type AgentCredentialKeySeal struct {
 
 func (x *AgentCredentialKeySeal) Reset() {
 	*x = AgentCredentialKeySeal{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[363]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[365]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23073,7 +23209,7 @@ func (x *AgentCredentialKeySeal) String() string {
 func (*AgentCredentialKeySeal) ProtoMessage() {}
 
 func (x *AgentCredentialKeySeal) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[363]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[365]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23086,7 +23222,7 @@ func (x *AgentCredentialKeySeal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredentialKeySeal.ProtoReflect.Descriptor instead.
 func (*AgentCredentialKeySeal) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{363}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{365}
 }
 
 func (x *AgentCredentialKeySeal) GetDaemonId() string {
@@ -23115,7 +23251,7 @@ type AgentCredentialBlob struct {
 
 func (x *AgentCredentialBlob) Reset() {
 	*x = AgentCredentialBlob{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[364]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[366]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23127,7 +23263,7 @@ func (x *AgentCredentialBlob) String() string {
 func (*AgentCredentialBlob) ProtoMessage() {}
 
 func (x *AgentCredentialBlob) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[364]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[366]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23140,7 +23276,7 @@ func (x *AgentCredentialBlob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCredentialBlob.ProtoReflect.Descriptor instead.
 func (*AgentCredentialBlob) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{364}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{366}
 }
 
 func (x *AgentCredentialBlob) GetSyncedAgentAccountId() string {
@@ -23179,7 +23315,7 @@ type GetAgentCredentialKeySealRequest struct {
 
 func (x *GetAgentCredentialKeySealRequest) Reset() {
 	*x = GetAgentCredentialKeySealRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[365]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[367]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23191,7 +23327,7 @@ func (x *GetAgentCredentialKeySealRequest) String() string {
 func (*GetAgentCredentialKeySealRequest) ProtoMessage() {}
 
 func (x *GetAgentCredentialKeySealRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[365]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[367]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23204,7 +23340,7 @@ func (x *GetAgentCredentialKeySealRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentCredentialKeySealRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentCredentialKeySealRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{365}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{367}
 }
 
 type GetAgentCredentialKeySealResponse struct {
@@ -23217,7 +23353,7 @@ type GetAgentCredentialKeySealResponse struct {
 
 func (x *GetAgentCredentialKeySealResponse) Reset() {
 	*x = GetAgentCredentialKeySealResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[366]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[368]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23229,7 +23365,7 @@ func (x *GetAgentCredentialKeySealResponse) String() string {
 func (*GetAgentCredentialKeySealResponse) ProtoMessage() {}
 
 func (x *GetAgentCredentialKeySealResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[366]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[368]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23242,7 +23378,7 @@ func (x *GetAgentCredentialKeySealResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetAgentCredentialKeySealResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentCredentialKeySealResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{366}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{368}
 }
 
 func (x *GetAgentCredentialKeySealResponse) GetKeyGeneration() int64 {
@@ -23270,7 +23406,7 @@ type PutAgentCredentialKeySealsRequest struct {
 
 func (x *PutAgentCredentialKeySealsRequest) Reset() {
 	*x = PutAgentCredentialKeySealsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[367]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[369]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23282,7 +23418,7 @@ func (x *PutAgentCredentialKeySealsRequest) String() string {
 func (*PutAgentCredentialKeySealsRequest) ProtoMessage() {}
 
 func (x *PutAgentCredentialKeySealsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[367]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[369]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23295,7 +23431,7 @@ func (x *PutAgentCredentialKeySealsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use PutAgentCredentialKeySealsRequest.ProtoReflect.Descriptor instead.
 func (*PutAgentCredentialKeySealsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{367}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{369}
 }
 
 func (x *PutAgentCredentialKeySealsRequest) GetExpectedKeyGeneration() int64 {
@@ -23327,7 +23463,7 @@ type PutAgentCredentialKeySealsResponse struct {
 
 func (x *PutAgentCredentialKeySealsResponse) Reset() {
 	*x = PutAgentCredentialKeySealsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[368]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[370]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23339,7 +23475,7 @@ func (x *PutAgentCredentialKeySealsResponse) String() string {
 func (*PutAgentCredentialKeySealsResponse) ProtoMessage() {}
 
 func (x *PutAgentCredentialKeySealsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[368]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[370]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23352,7 +23488,7 @@ func (x *PutAgentCredentialKeySealsResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use PutAgentCredentialKeySealsResponse.ProtoReflect.Descriptor instead.
 func (*PutAgentCredentialKeySealsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{368}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{370}
 }
 
 type GetAgentCredentialBlobRequest struct {
@@ -23364,7 +23500,7 @@ type GetAgentCredentialBlobRequest struct {
 
 func (x *GetAgentCredentialBlobRequest) Reset() {
 	*x = GetAgentCredentialBlobRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[369]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[371]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23376,7 +23512,7 @@ func (x *GetAgentCredentialBlobRequest) String() string {
 func (*GetAgentCredentialBlobRequest) ProtoMessage() {}
 
 func (x *GetAgentCredentialBlobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[369]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[371]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23389,7 +23525,7 @@ func (x *GetAgentCredentialBlobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentCredentialBlobRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentCredentialBlobRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{369}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{371}
 }
 
 func (x *GetAgentCredentialBlobRequest) GetSyncedAgentAccountId() string {
@@ -23408,7 +23544,7 @@ type GetAgentCredentialBlobResponse struct {
 
 func (x *GetAgentCredentialBlobResponse) Reset() {
 	*x = GetAgentCredentialBlobResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[370]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[372]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23420,7 +23556,7 @@ func (x *GetAgentCredentialBlobResponse) String() string {
 func (*GetAgentCredentialBlobResponse) ProtoMessage() {}
 
 func (x *GetAgentCredentialBlobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[370]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[372]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23433,7 +23569,7 @@ func (x *GetAgentCredentialBlobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentCredentialBlobResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentCredentialBlobResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{370}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{372}
 }
 
 func (x *GetAgentCredentialBlobResponse) GetBlob() *AgentCredentialBlob {
@@ -23453,7 +23589,7 @@ type PutAgentCredentialBlobRequest struct {
 
 func (x *PutAgentCredentialBlobRequest) Reset() {
 	*x = PutAgentCredentialBlobRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[371]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[373]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23465,7 +23601,7 @@ func (x *PutAgentCredentialBlobRequest) String() string {
 func (*PutAgentCredentialBlobRequest) ProtoMessage() {}
 
 func (x *PutAgentCredentialBlobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[371]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[373]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23478,7 +23614,7 @@ func (x *PutAgentCredentialBlobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutAgentCredentialBlobRequest.ProtoReflect.Descriptor instead.
 func (*PutAgentCredentialBlobRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{371}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{373}
 }
 
 func (x *PutAgentCredentialBlobRequest) GetExpectedVersion() int64 {
@@ -23504,7 +23640,7 @@ type PutAgentCredentialBlobResponse struct {
 
 func (x *PutAgentCredentialBlobResponse) Reset() {
 	*x = PutAgentCredentialBlobResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[372]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[374]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23516,7 +23652,7 @@ func (x *PutAgentCredentialBlobResponse) String() string {
 func (*PutAgentCredentialBlobResponse) ProtoMessage() {}
 
 func (x *PutAgentCredentialBlobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[372]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[374]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23529,7 +23665,7 @@ func (x *PutAgentCredentialBlobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutAgentCredentialBlobResponse.ProtoReflect.Descriptor instead.
 func (*PutAgentCredentialBlobResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{372}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{374}
 }
 
 func (x *PutAgentCredentialBlobResponse) GetCredentialVersion() int64 {
@@ -23551,7 +23687,7 @@ type RollAgentCredentialKeyRequest struct {
 
 func (x *RollAgentCredentialKeyRequest) Reset() {
 	*x = RollAgentCredentialKeyRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[373]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[375]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23563,7 +23699,7 @@ func (x *RollAgentCredentialKeyRequest) String() string {
 func (*RollAgentCredentialKeyRequest) ProtoMessage() {}
 
 func (x *RollAgentCredentialKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[373]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[375]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23576,7 +23712,7 @@ func (x *RollAgentCredentialKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollAgentCredentialKeyRequest.ProtoReflect.Descriptor instead.
 func (*RollAgentCredentialKeyRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{373}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{375}
 }
 
 func (x *RollAgentCredentialKeyRequest) GetExpectedKeyGeneration() int64 {
@@ -23615,7 +23751,7 @@ type RollAgentCredentialKeyResponse struct {
 
 func (x *RollAgentCredentialKeyResponse) Reset() {
 	*x = RollAgentCredentialKeyResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[374]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[376]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23627,7 +23763,7 @@ func (x *RollAgentCredentialKeyResponse) String() string {
 func (*RollAgentCredentialKeyResponse) ProtoMessage() {}
 
 func (x *RollAgentCredentialKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[374]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[376]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23640,7 +23776,7 @@ func (x *RollAgentCredentialKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RollAgentCredentialKeyResponse.ProtoReflect.Descriptor instead.
 func (*RollAgentCredentialKeyResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{374}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{376}
 }
 
 type AcquireAgentCredentialRefreshLeaseRequest struct {
@@ -23655,7 +23791,7 @@ type AcquireAgentCredentialRefreshLeaseRequest struct {
 
 func (x *AcquireAgentCredentialRefreshLeaseRequest) Reset() {
 	*x = AcquireAgentCredentialRefreshLeaseRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[375]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[377]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23667,7 +23803,7 @@ func (x *AcquireAgentCredentialRefreshLeaseRequest) String() string {
 func (*AcquireAgentCredentialRefreshLeaseRequest) ProtoMessage() {}
 
 func (x *AcquireAgentCredentialRefreshLeaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[375]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[377]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23680,7 +23816,7 @@ func (x *AcquireAgentCredentialRefreshLeaseRequest) ProtoReflect() protoreflect.
 
 // Deprecated: Use AcquireAgentCredentialRefreshLeaseRequest.ProtoReflect.Descriptor instead.
 func (*AcquireAgentCredentialRefreshLeaseRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{375}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{377}
 }
 
 func (x *AcquireAgentCredentialRefreshLeaseRequest) GetSyncedAgentAccountId() string {
@@ -23721,7 +23857,7 @@ type AcquireAgentCredentialRefreshLeaseResponse struct {
 
 func (x *AcquireAgentCredentialRefreshLeaseResponse) Reset() {
 	*x = AcquireAgentCredentialRefreshLeaseResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[376]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[378]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23733,7 +23869,7 @@ func (x *AcquireAgentCredentialRefreshLeaseResponse) String() string {
 func (*AcquireAgentCredentialRefreshLeaseResponse) ProtoMessage() {}
 
 func (x *AcquireAgentCredentialRefreshLeaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[376]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[378]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23746,7 +23882,7 @@ func (x *AcquireAgentCredentialRefreshLeaseResponse) ProtoReflect() protoreflect
 
 // Deprecated: Use AcquireAgentCredentialRefreshLeaseResponse.ProtoReflect.Descriptor instead.
 func (*AcquireAgentCredentialRefreshLeaseResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{376}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{378}
 }
 
 func (x *AcquireAgentCredentialRefreshLeaseResponse) GetIsAcquired() bool {
@@ -23772,7 +23908,7 @@ type ReleaseAgentCredentialRefreshLeaseRequest struct {
 
 func (x *ReleaseAgentCredentialRefreshLeaseRequest) Reset() {
 	*x = ReleaseAgentCredentialRefreshLeaseRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[377]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[379]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23784,7 +23920,7 @@ func (x *ReleaseAgentCredentialRefreshLeaseRequest) String() string {
 func (*ReleaseAgentCredentialRefreshLeaseRequest) ProtoMessage() {}
 
 func (x *ReleaseAgentCredentialRefreshLeaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[377]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[379]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23797,7 +23933,7 @@ func (x *ReleaseAgentCredentialRefreshLeaseRequest) ProtoReflect() protoreflect.
 
 // Deprecated: Use ReleaseAgentCredentialRefreshLeaseRequest.ProtoReflect.Descriptor instead.
 func (*ReleaseAgentCredentialRefreshLeaseRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{377}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{379}
 }
 
 func (x *ReleaseAgentCredentialRefreshLeaseRequest) GetSyncedAgentAccountId() string {
@@ -23815,7 +23951,7 @@ type ReleaseAgentCredentialRefreshLeaseResponse struct {
 
 func (x *ReleaseAgentCredentialRefreshLeaseResponse) Reset() {
 	*x = ReleaseAgentCredentialRefreshLeaseResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[378]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[380]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23827,7 +23963,7 @@ func (x *ReleaseAgentCredentialRefreshLeaseResponse) String() string {
 func (*ReleaseAgentCredentialRefreshLeaseResponse) ProtoMessage() {}
 
 func (x *ReleaseAgentCredentialRefreshLeaseResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[378]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[380]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23840,7 +23976,7 @@ func (x *ReleaseAgentCredentialRefreshLeaseResponse) ProtoReflect() protoreflect
 
 // Deprecated: Use ReleaseAgentCredentialRefreshLeaseResponse.ProtoReflect.Descriptor instead.
 func (*ReleaseAgentCredentialRefreshLeaseResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{378}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{380}
 }
 
 type ListCredentialAgentAccountsRequest struct {
@@ -23851,7 +23987,7 @@ type ListCredentialAgentAccountsRequest struct {
 
 func (x *ListCredentialAgentAccountsRequest) Reset() {
 	*x = ListCredentialAgentAccountsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[379]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[381]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23863,7 +23999,7 @@ func (x *ListCredentialAgentAccountsRequest) String() string {
 func (*ListCredentialAgentAccountsRequest) ProtoMessage() {}
 
 func (x *ListCredentialAgentAccountsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[379]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[381]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23876,7 +24012,7 @@ func (x *ListCredentialAgentAccountsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListCredentialAgentAccountsRequest.ProtoReflect.Descriptor instead.
 func (*ListCredentialAgentAccountsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{379}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{381}
 }
 
 type ListCredentialAgentAccountsResponse struct {
@@ -23888,7 +24024,7 @@ type ListCredentialAgentAccountsResponse struct {
 
 func (x *ListCredentialAgentAccountsResponse) Reset() {
 	*x = ListCredentialAgentAccountsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[380]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[382]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23900,7 +24036,7 @@ func (x *ListCredentialAgentAccountsResponse) String() string {
 func (*ListCredentialAgentAccountsResponse) ProtoMessage() {}
 
 func (x *ListCredentialAgentAccountsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[380]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[382]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23913,7 +24049,7 @@ func (x *ListCredentialAgentAccountsResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListCredentialAgentAccountsResponse.ProtoReflect.Descriptor instead.
 func (*ListCredentialAgentAccountsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{380}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{382}
 }
 
 func (x *ListCredentialAgentAccountsResponse) GetAccounts() []*CredentialAgentAccount {
@@ -23940,7 +24076,7 @@ type CredentialAgentAccount struct {
 
 func (x *CredentialAgentAccount) Reset() {
 	*x = CredentialAgentAccount{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[381]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[383]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23952,7 +24088,7 @@ func (x *CredentialAgentAccount) String() string {
 func (*CredentialAgentAccount) ProtoMessage() {}
 
 func (x *CredentialAgentAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[381]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[383]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23965,7 +24101,7 @@ func (x *CredentialAgentAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialAgentAccount.ProtoReflect.Descriptor instead.
 func (*CredentialAgentAccount) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{381}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{383}
 }
 
 func (x *CredentialAgentAccount) GetSyncedAgentAccountId() string {
@@ -24025,7 +24161,7 @@ type ProxySendBackToRepairRequest struct {
 
 func (x *ProxySendBackToRepairRequest) Reset() {
 	*x = ProxySendBackToRepairRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[382]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[384]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24037,7 +24173,7 @@ func (x *ProxySendBackToRepairRequest) String() string {
 func (*ProxySendBackToRepairRequest) ProtoMessage() {}
 
 func (x *ProxySendBackToRepairRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[382]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[384]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24050,7 +24186,7 @@ func (x *ProxySendBackToRepairRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxySendBackToRepairRequest.ProtoReflect.Descriptor instead.
 func (*ProxySendBackToRepairRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{382}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{384}
 }
 
 func (x *ProxySendBackToRepairRequest) GetId() string {
@@ -24093,7 +24229,7 @@ type ProxySendBackToRepairResponse struct {
 
 func (x *ProxySendBackToRepairResponse) Reset() {
 	*x = ProxySendBackToRepairResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[383]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[385]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24105,7 +24241,7 @@ func (x *ProxySendBackToRepairResponse) String() string {
 func (*ProxySendBackToRepairResponse) ProtoMessage() {}
 
 func (x *ProxySendBackToRepairResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[383]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[385]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24118,7 +24254,7 @@ func (x *ProxySendBackToRepairResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxySendBackToRepairResponse.ProtoReflect.Descriptor instead.
 func (*ProxySendBackToRepairResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{383}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{385}
 }
 
 func (x *ProxySendBackToRepairResponse) GetIsSentBack() bool {
@@ -24165,7 +24301,7 @@ type RegisterViewerDeviceRequest struct {
 
 func (x *RegisterViewerDeviceRequest) Reset() {
 	*x = RegisterViewerDeviceRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[384]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[386]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24177,7 +24313,7 @@ func (x *RegisterViewerDeviceRequest) String() string {
 func (*RegisterViewerDeviceRequest) ProtoMessage() {}
 
 func (x *RegisterViewerDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[384]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[386]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24190,7 +24326,7 @@ func (x *RegisterViewerDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterViewerDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RegisterViewerDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{384}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{386}
 }
 
 func (x *RegisterViewerDeviceRequest) GetPublicKey() []byte {
@@ -24223,7 +24359,7 @@ type RegisterViewerDeviceResponse struct {
 
 func (x *RegisterViewerDeviceResponse) Reset() {
 	*x = RegisterViewerDeviceResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[385]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[387]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24235,7 +24371,7 @@ func (x *RegisterViewerDeviceResponse) String() string {
 func (*RegisterViewerDeviceResponse) ProtoMessage() {}
 
 func (x *RegisterViewerDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[385]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[387]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24248,7 +24384,7 @@ func (x *RegisterViewerDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterViewerDeviceResponse.ProtoReflect.Descriptor instead.
 func (*RegisterViewerDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{385}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{387}
 }
 
 func (x *RegisterViewerDeviceResponse) GetViewerDevice() *ViewerDevice {
@@ -24266,7 +24402,7 @@ type ListViewerDevicesRequest struct {
 
 func (x *ListViewerDevicesRequest) Reset() {
 	*x = ListViewerDevicesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[386]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[388]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24278,7 +24414,7 @@ func (x *ListViewerDevicesRequest) String() string {
 func (*ListViewerDevicesRequest) ProtoMessage() {}
 
 func (x *ListViewerDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[386]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[388]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24291,7 +24427,7 @@ func (x *ListViewerDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListViewerDevicesRequest.ProtoReflect.Descriptor instead.
 func (*ListViewerDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{386}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{388}
 }
 
 type ListViewerDevicesResponse struct {
@@ -24303,7 +24439,7 @@ type ListViewerDevicesResponse struct {
 
 func (x *ListViewerDevicesResponse) Reset() {
 	*x = ListViewerDevicesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[387]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[389]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24315,7 +24451,7 @@ func (x *ListViewerDevicesResponse) String() string {
 func (*ListViewerDevicesResponse) ProtoMessage() {}
 
 func (x *ListViewerDevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[387]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[389]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24328,7 +24464,7 @@ func (x *ListViewerDevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListViewerDevicesResponse.ProtoReflect.Descriptor instead.
 func (*ListViewerDevicesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{387}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{389}
 }
 
 func (x *ListViewerDevicesResponse) GetViewerDevices() []*ViewerDevice {
@@ -24347,7 +24483,7 @@ type DeleteViewerDeviceRequest struct {
 
 func (x *DeleteViewerDeviceRequest) Reset() {
 	*x = DeleteViewerDeviceRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[388]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[390]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24359,7 +24495,7 @@ func (x *DeleteViewerDeviceRequest) String() string {
 func (*DeleteViewerDeviceRequest) ProtoMessage() {}
 
 func (x *DeleteViewerDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[388]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[390]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24372,7 +24508,7 @@ func (x *DeleteViewerDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteViewerDeviceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteViewerDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{388}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{390}
 }
 
 func (x *DeleteViewerDeviceRequest) GetId() string {
@@ -24390,7 +24526,7 @@ type DeleteViewerDeviceResponse struct {
 
 func (x *DeleteViewerDeviceResponse) Reset() {
 	*x = DeleteViewerDeviceResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[389]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[391]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24402,7 +24538,7 @@ func (x *DeleteViewerDeviceResponse) String() string {
 func (*DeleteViewerDeviceResponse) ProtoMessage() {}
 
 func (x *DeleteViewerDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[389]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[391]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24415,7 +24551,7 @@ func (x *DeleteViewerDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteViewerDeviceResponse.ProtoReflect.Descriptor instead.
 func (*DeleteViewerDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{389}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{391}
 }
 
 type ListViewerDeviceRequestsRequest struct {
@@ -24426,7 +24562,7 @@ type ListViewerDeviceRequestsRequest struct {
 
 func (x *ListViewerDeviceRequestsRequest) Reset() {
 	*x = ListViewerDeviceRequestsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[390]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[392]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24438,7 +24574,7 @@ func (x *ListViewerDeviceRequestsRequest) String() string {
 func (*ListViewerDeviceRequestsRequest) ProtoMessage() {}
 
 func (x *ListViewerDeviceRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[390]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[392]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24451,7 +24587,7 @@ func (x *ListViewerDeviceRequestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListViewerDeviceRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListViewerDeviceRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{390}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{392}
 }
 
 type ListViewerDeviceRequestsResponse struct {
@@ -24463,7 +24599,7 @@ type ListViewerDeviceRequestsResponse struct {
 
 func (x *ListViewerDeviceRequestsResponse) Reset() {
 	*x = ListViewerDeviceRequestsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[391]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[393]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24475,7 +24611,7 @@ func (x *ListViewerDeviceRequestsResponse) String() string {
 func (*ListViewerDeviceRequestsResponse) ProtoMessage() {}
 
 func (x *ListViewerDeviceRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[391]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[393]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24488,7 +24624,7 @@ func (x *ListViewerDeviceRequestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListViewerDeviceRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListViewerDeviceRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{391}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{393}
 }
 
 func (x *ListViewerDeviceRequestsResponse) GetViewerDevices() []*ViewerDevice {
@@ -24513,7 +24649,7 @@ type SessionsDisplay struct {
 
 func (x *SessionsDisplay) Reset() {
 	*x = SessionsDisplay{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[392]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[394]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24525,7 +24661,7 @@ func (x *SessionsDisplay) String() string {
 func (*SessionsDisplay) ProtoMessage() {}
 
 func (x *SessionsDisplay) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[392]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[394]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24538,7 +24674,7 @@ func (x *SessionsDisplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionsDisplay.ProtoReflect.Descriptor instead.
 func (*SessionsDisplay) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{392}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{394}
 }
 
 func (x *SessionsDisplay) GetGrouping() ViewGrouping {
@@ -24596,7 +24732,7 @@ type UserPreferences struct {
 
 func (x *UserPreferences) Reset() {
 	*x = UserPreferences{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[393]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[395]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24608,7 +24744,7 @@ func (x *UserPreferences) String() string {
 func (*UserPreferences) ProtoMessage() {}
 
 func (x *UserPreferences) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[393]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[395]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24621,7 +24757,7 @@ func (x *UserPreferences) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserPreferences.ProtoReflect.Descriptor instead.
 func (*UserPreferences) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{393}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{395}
 }
 
 func (x *UserPreferences) GetTheme() UserTheme {
@@ -24705,7 +24841,7 @@ type PinnedSessionActions struct {
 
 func (x *PinnedSessionActions) Reset() {
 	*x = PinnedSessionActions{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[394]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[396]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24717,7 +24853,7 @@ func (x *PinnedSessionActions) String() string {
 func (*PinnedSessionActions) ProtoMessage() {}
 
 func (x *PinnedSessionActions) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[394]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[396]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24730,7 +24866,7 @@ func (x *PinnedSessionActions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PinnedSessionActions.ProtoReflect.Descriptor instead.
 func (*PinnedSessionActions) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{394}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{396}
 }
 
 func (x *PinnedSessionActions) GetActions() []string {
@@ -24748,7 +24884,7 @@ type GetUserPreferencesRequest struct {
 
 func (x *GetUserPreferencesRequest) Reset() {
 	*x = GetUserPreferencesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[395]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[397]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24760,7 +24896,7 @@ func (x *GetUserPreferencesRequest) String() string {
 func (*GetUserPreferencesRequest) ProtoMessage() {}
 
 func (x *GetUserPreferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[395]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[397]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24773,7 +24909,7 @@ func (x *GetUserPreferencesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserPreferencesRequest.ProtoReflect.Descriptor instead.
 func (*GetUserPreferencesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{395}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{397}
 }
 
 type GetUserPreferencesResponse struct {
@@ -24785,7 +24921,7 @@ type GetUserPreferencesResponse struct {
 
 func (x *GetUserPreferencesResponse) Reset() {
 	*x = GetUserPreferencesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[396]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[398]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24797,7 +24933,7 @@ func (x *GetUserPreferencesResponse) String() string {
 func (*GetUserPreferencesResponse) ProtoMessage() {}
 
 func (x *GetUserPreferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[396]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[398]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24810,7 +24946,7 @@ func (x *GetUserPreferencesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserPreferencesResponse.ProtoReflect.Descriptor instead.
 func (*GetUserPreferencesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{396}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{398}
 }
 
 func (x *GetUserPreferencesResponse) GetPreferences() *UserPreferences {
@@ -24839,7 +24975,7 @@ type UpdateUserPreferencesRequest struct {
 
 func (x *UpdateUserPreferencesRequest) Reset() {
 	*x = UpdateUserPreferencesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[397]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[399]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24851,7 +24987,7 @@ func (x *UpdateUserPreferencesRequest) String() string {
 func (*UpdateUserPreferencesRequest) ProtoMessage() {}
 
 func (x *UpdateUserPreferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[397]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[399]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24864,7 +25000,7 @@ func (x *UpdateUserPreferencesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserPreferencesRequest.ProtoReflect.Descriptor instead.
 func (*UpdateUserPreferencesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{397}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{399}
 }
 
 func (x *UpdateUserPreferencesRequest) GetTheme() UserTheme {
@@ -24932,7 +25068,7 @@ type UpdateUserPreferencesResponse struct {
 
 func (x *UpdateUserPreferencesResponse) Reset() {
 	*x = UpdateUserPreferencesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[398]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[400]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24944,7 +25080,7 @@ func (x *UpdateUserPreferencesResponse) String() string {
 func (*UpdateUserPreferencesResponse) ProtoMessage() {}
 
 func (x *UpdateUserPreferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[398]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[400]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24957,7 +25093,7 @@ func (x *UpdateUserPreferencesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserPreferencesResponse.ProtoReflect.Descriptor instead.
 func (*UpdateUserPreferencesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{398}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{400}
 }
 
 func (x *UpdateUserPreferencesResponse) GetPreferences() *UserPreferences {
@@ -24978,7 +25114,7 @@ type UserProfile struct {
 
 func (x *UserProfile) Reset() {
 	*x = UserProfile{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[399]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[401]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24990,7 +25126,7 @@ func (x *UserProfile) String() string {
 func (*UserProfile) ProtoMessage() {}
 
 func (x *UserProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[399]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[401]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25003,7 +25139,7 @@ func (x *UserProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserProfile.ProtoReflect.Descriptor instead.
 func (*UserProfile) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{399}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{401}
 }
 
 func (x *UserProfile) GetUserId() string {
@@ -25037,7 +25173,7 @@ type UpdateUserProfileRequest struct {
 
 func (x *UpdateUserProfileRequest) Reset() {
 	*x = UpdateUserProfileRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[400]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[402]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25049,7 +25185,7 @@ func (x *UpdateUserProfileRequest) String() string {
 func (*UpdateUserProfileRequest) ProtoMessage() {}
 
 func (x *UpdateUserProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[400]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[402]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25062,7 +25198,7 @@ func (x *UpdateUserProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserProfileRequest.ProtoReflect.Descriptor instead.
 func (*UpdateUserProfileRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{400}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{402}
 }
 
 func (x *UpdateUserProfileRequest) GetName() string {
@@ -25081,7 +25217,7 @@ type UpdateUserProfileResponse struct {
 
 func (x *UpdateUserProfileResponse) Reset() {
 	*x = UpdateUserProfileResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[401]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[403]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25093,7 +25229,7 @@ func (x *UpdateUserProfileResponse) String() string {
 func (*UpdateUserProfileResponse) ProtoMessage() {}
 
 func (x *UpdateUserProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[401]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[403]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25106,7 +25242,7 @@ func (x *UpdateUserProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserProfileResponse.ProtoReflect.Descriptor instead.
 func (*UpdateUserProfileResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{401}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{403}
 }
 
 func (x *UpdateUserProfileResponse) GetProfile() *UserProfile {
@@ -25128,7 +25264,7 @@ type UserGitHubIdentity struct {
 
 func (x *UserGitHubIdentity) Reset() {
 	*x = UserGitHubIdentity{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[402]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[404]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25140,7 +25276,7 @@ func (x *UserGitHubIdentity) String() string {
 func (*UserGitHubIdentity) ProtoMessage() {}
 
 func (x *UserGitHubIdentity) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[402]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[404]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25153,7 +25289,7 @@ func (x *UserGitHubIdentity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserGitHubIdentity.ProtoReflect.Descriptor instead.
 func (*UserGitHubIdentity) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{402}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{404}
 }
 
 func (x *UserGitHubIdentity) GetGithubUserId() int64 {
@@ -25192,7 +25328,7 @@ type GetUserGitHubIdentityRequest struct {
 
 func (x *GetUserGitHubIdentityRequest) Reset() {
 	*x = GetUserGitHubIdentityRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[403]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[405]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25204,7 +25340,7 @@ func (x *GetUserGitHubIdentityRequest) String() string {
 func (*GetUserGitHubIdentityRequest) ProtoMessage() {}
 
 func (x *GetUserGitHubIdentityRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[403]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[405]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25217,7 +25353,7 @@ func (x *GetUserGitHubIdentityRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserGitHubIdentityRequest.ProtoReflect.Descriptor instead.
 func (*GetUserGitHubIdentityRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{403}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{405}
 }
 
 type GetUserGitHubIdentityResponse struct {
@@ -25230,7 +25366,7 @@ type GetUserGitHubIdentityResponse struct {
 
 func (x *GetUserGitHubIdentityResponse) Reset() {
 	*x = GetUserGitHubIdentityResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[404]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[406]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25242,7 +25378,7 @@ func (x *GetUserGitHubIdentityResponse) String() string {
 func (*GetUserGitHubIdentityResponse) ProtoMessage() {}
 
 func (x *GetUserGitHubIdentityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[404]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[406]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25255,7 +25391,7 @@ func (x *GetUserGitHubIdentityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserGitHubIdentityResponse.ProtoReflect.Descriptor instead.
 func (*GetUserGitHubIdentityResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{404}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{406}
 }
 
 func (x *GetUserGitHubIdentityResponse) GetIdentity() *UserGitHubIdentity {
@@ -25281,7 +25417,7 @@ type ViewFilterClause struct {
 
 func (x *ViewFilterClause) Reset() {
 	*x = ViewFilterClause{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[405]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[407]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25293,7 +25429,7 @@ func (x *ViewFilterClause) String() string {
 func (*ViewFilterClause) ProtoMessage() {}
 
 func (x *ViewFilterClause) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[405]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[407]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25306,7 +25442,7 @@ func (x *ViewFilterClause) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewFilterClause.ProtoReflect.Descriptor instead.
 func (*ViewFilterClause) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{405}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{407}
 }
 
 func (x *ViewFilterClause) GetFacet() string {
@@ -25340,7 +25476,7 @@ type ViewFilter struct {
 
 func (x *ViewFilter) Reset() {
 	*x = ViewFilter{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[406]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[408]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25352,7 +25488,7 @@ func (x *ViewFilter) String() string {
 func (*ViewFilter) ProtoMessage() {}
 
 func (x *ViewFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[406]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[408]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25365,7 +25501,7 @@ func (x *ViewFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewFilter.ProtoReflect.Descriptor instead.
 func (*ViewFilter) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{406}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{408}
 }
 
 func (x *ViewFilter) GetClauses() []*ViewFilterClause {
@@ -25391,7 +25527,7 @@ type ViewDisplay struct {
 
 func (x *ViewDisplay) Reset() {
 	*x = ViewDisplay{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[407]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[409]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25403,7 +25539,7 @@ func (x *ViewDisplay) String() string {
 func (*ViewDisplay) ProtoMessage() {}
 
 func (x *ViewDisplay) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[407]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[409]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25416,7 +25552,7 @@ func (x *ViewDisplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ViewDisplay.ProtoReflect.Descriptor instead.
 func (*ViewDisplay) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{407}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{409}
 }
 
 func (x *ViewDisplay) GetLayout() SessionsLayout {
@@ -25477,7 +25613,7 @@ type SavedView struct {
 
 func (x *SavedView) Reset() {
 	*x = SavedView{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[408]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[410]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25489,7 +25625,7 @@ func (x *SavedView) String() string {
 func (*SavedView) ProtoMessage() {}
 
 func (x *SavedView) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[408]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[410]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25502,7 +25638,7 @@ func (x *SavedView) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SavedView.ProtoReflect.Descriptor instead.
 func (*SavedView) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{408}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{410}
 }
 
 func (x *SavedView) GetId() string {
@@ -25576,7 +25712,7 @@ type ListSavedViewsRequest struct {
 
 func (x *ListSavedViewsRequest) Reset() {
 	*x = ListSavedViewsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[409]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[411]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25588,7 +25724,7 @@ func (x *ListSavedViewsRequest) String() string {
 func (*ListSavedViewsRequest) ProtoMessage() {}
 
 func (x *ListSavedViewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[409]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[411]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25601,7 +25737,7 @@ func (x *ListSavedViewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSavedViewsRequest.ProtoReflect.Descriptor instead.
 func (*ListSavedViewsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{409}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{411}
 }
 
 type ListSavedViewsResponse struct {
@@ -25614,7 +25750,7 @@ type ListSavedViewsResponse struct {
 
 func (x *ListSavedViewsResponse) Reset() {
 	*x = ListSavedViewsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[410]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[412]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25626,7 +25762,7 @@ func (x *ListSavedViewsResponse) String() string {
 func (*ListSavedViewsResponse) ProtoMessage() {}
 
 func (x *ListSavedViewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[410]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[412]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25639,7 +25775,7 @@ func (x *ListSavedViewsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSavedViewsResponse.ProtoReflect.Descriptor instead.
 func (*ListSavedViewsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{410}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{412}
 }
 
 func (x *ListSavedViewsResponse) GetViews() []*SavedView {
@@ -25662,7 +25798,7 @@ type CreateSavedViewRequest struct {
 
 func (x *CreateSavedViewRequest) Reset() {
 	*x = CreateSavedViewRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[411]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[413]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25674,7 +25810,7 @@ func (x *CreateSavedViewRequest) String() string {
 func (*CreateSavedViewRequest) ProtoMessage() {}
 
 func (x *CreateSavedViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[411]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[413]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25687,7 +25823,7 @@ func (x *CreateSavedViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSavedViewRequest.ProtoReflect.Descriptor instead.
 func (*CreateSavedViewRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{411}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{413}
 }
 
 func (x *CreateSavedViewRequest) GetName() string {
@@ -25727,7 +25863,7 @@ type CreateSavedViewResponse struct {
 
 func (x *CreateSavedViewResponse) Reset() {
 	*x = CreateSavedViewResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[412]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[414]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25739,7 +25875,7 @@ func (x *CreateSavedViewResponse) String() string {
 func (*CreateSavedViewResponse) ProtoMessage() {}
 
 func (x *CreateSavedViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[412]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[414]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25752,7 +25888,7 @@ func (x *CreateSavedViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSavedViewResponse.ProtoReflect.Descriptor instead.
 func (*CreateSavedViewResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{412}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{414}
 }
 
 func (x *CreateSavedViewResponse) GetView() *SavedView {
@@ -25777,7 +25913,7 @@ type UpdateSavedViewRequest struct {
 
 func (x *UpdateSavedViewRequest) Reset() {
 	*x = UpdateSavedViewRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[413]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[415]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25789,7 +25925,7 @@ func (x *UpdateSavedViewRequest) String() string {
 func (*UpdateSavedViewRequest) ProtoMessage() {}
 
 func (x *UpdateSavedViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[413]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[415]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25802,7 +25938,7 @@ func (x *UpdateSavedViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSavedViewRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSavedViewRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{413}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{415}
 }
 
 func (x *UpdateSavedViewRequest) GetId() string {
@@ -25849,7 +25985,7 @@ type UpdateSavedViewResponse struct {
 
 func (x *UpdateSavedViewResponse) Reset() {
 	*x = UpdateSavedViewResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[414]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[416]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25861,7 +25997,7 @@ func (x *UpdateSavedViewResponse) String() string {
 func (*UpdateSavedViewResponse) ProtoMessage() {}
 
 func (x *UpdateSavedViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[414]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[416]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25874,7 +26010,7 @@ func (x *UpdateSavedViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSavedViewResponse.ProtoReflect.Descriptor instead.
 func (*UpdateSavedViewResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{414}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{416}
 }
 
 func (x *UpdateSavedViewResponse) GetView() *SavedView {
@@ -25894,7 +26030,7 @@ type DeleteSavedViewRequest struct {
 
 func (x *DeleteSavedViewRequest) Reset() {
 	*x = DeleteSavedViewRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[415]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[417]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25906,7 +26042,7 @@ func (x *DeleteSavedViewRequest) String() string {
 func (*DeleteSavedViewRequest) ProtoMessage() {}
 
 func (x *DeleteSavedViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[415]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[417]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25919,7 +26055,7 @@ func (x *DeleteSavedViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSavedViewRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSavedViewRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{415}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{417}
 }
 
 func (x *DeleteSavedViewRequest) GetId() string {
@@ -25937,7 +26073,7 @@ type DeleteSavedViewResponse struct {
 
 func (x *DeleteSavedViewResponse) Reset() {
 	*x = DeleteSavedViewResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[416]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[418]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25949,7 +26085,7 @@ func (x *DeleteSavedViewResponse) String() string {
 func (*DeleteSavedViewResponse) ProtoMessage() {}
 
 func (x *DeleteSavedViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[416]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[418]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -25962,7 +26098,7 @@ func (x *DeleteSavedViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSavedViewResponse.ProtoReflect.Descriptor instead.
 func (*DeleteSavedViewResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{416}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{418}
 }
 
 // ReorderSavedViewsRequest names every one of the person's view IDs exactly
@@ -25976,7 +26112,7 @@ type ReorderSavedViewsRequest struct {
 
 func (x *ReorderSavedViewsRequest) Reset() {
 	*x = ReorderSavedViewsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[417]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[419]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -25988,7 +26124,7 @@ func (x *ReorderSavedViewsRequest) String() string {
 func (*ReorderSavedViewsRequest) ProtoMessage() {}
 
 func (x *ReorderSavedViewsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[417]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[419]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26001,7 +26137,7 @@ func (x *ReorderSavedViewsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderSavedViewsRequest.ProtoReflect.Descriptor instead.
 func (*ReorderSavedViewsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{417}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{419}
 }
 
 func (x *ReorderSavedViewsRequest) GetViewIds() []string {
@@ -26020,7 +26156,7 @@ type ReorderSavedViewsResponse struct {
 
 func (x *ReorderSavedViewsResponse) Reset() {
 	*x = ReorderSavedViewsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[418]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[420]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26032,7 +26168,7 @@ func (x *ReorderSavedViewsResponse) String() string {
 func (*ReorderSavedViewsResponse) ProtoMessage() {}
 
 func (x *ReorderSavedViewsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[418]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[420]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26045,7 +26181,7 @@ func (x *ReorderSavedViewsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderSavedViewsResponse.ProtoReflect.Descriptor instead.
 func (*ReorderSavedViewsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{418}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{420}
 }
 
 func (x *ReorderSavedViewsResponse) GetViews() []*SavedView {
@@ -26077,7 +26213,7 @@ type Favorite struct {
 
 func (x *Favorite) Reset() {
 	*x = Favorite{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[419]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[421]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26089,7 +26225,7 @@ func (x *Favorite) String() string {
 func (*Favorite) ProtoMessage() {}
 
 func (x *Favorite) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[419]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[421]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26102,7 +26238,7 @@ func (x *Favorite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Favorite.ProtoReflect.Descriptor instead.
 func (*Favorite) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{419}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{421}
 }
 
 func (x *Favorite) GetTarget() string {
@@ -26134,7 +26270,7 @@ type ListFavoritesRequest struct {
 
 func (x *ListFavoritesRequest) Reset() {
 	*x = ListFavoritesRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[420]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[422]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26146,7 +26282,7 @@ func (x *ListFavoritesRequest) String() string {
 func (*ListFavoritesRequest) ProtoMessage() {}
 
 func (x *ListFavoritesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[420]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[422]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26159,7 +26295,7 @@ func (x *ListFavoritesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFavoritesRequest.ProtoReflect.Descriptor instead.
 func (*ListFavoritesRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{420}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{422}
 }
 
 type ListFavoritesResponse struct {
@@ -26172,7 +26308,7 @@ type ListFavoritesResponse struct {
 
 func (x *ListFavoritesResponse) Reset() {
 	*x = ListFavoritesResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[421]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[423]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26184,7 +26320,7 @@ func (x *ListFavoritesResponse) String() string {
 func (*ListFavoritesResponse) ProtoMessage() {}
 
 func (x *ListFavoritesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[421]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[423]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26197,7 +26333,7 @@ func (x *ListFavoritesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFavoritesResponse.ProtoReflect.Descriptor instead.
 func (*ListFavoritesResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{421}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{423}
 }
 
 func (x *ListFavoritesResponse) GetFavorites() []*Favorite {
@@ -26219,7 +26355,7 @@ type SetFavoriteRequest struct {
 
 func (x *SetFavoriteRequest) Reset() {
 	*x = SetFavoriteRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[422]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[424]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26231,7 +26367,7 @@ func (x *SetFavoriteRequest) String() string {
 func (*SetFavoriteRequest) ProtoMessage() {}
 
 func (x *SetFavoriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[422]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[424]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26244,7 +26380,7 @@ func (x *SetFavoriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFavoriteRequest.ProtoReflect.Descriptor instead.
 func (*SetFavoriteRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{422}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{424}
 }
 
 func (x *SetFavoriteRequest) GetTarget() string {
@@ -26270,7 +26406,7 @@ type SetFavoriteResponse struct {
 
 func (x *SetFavoriteResponse) Reset() {
 	*x = SetFavoriteResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[423]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[425]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26282,7 +26418,7 @@ func (x *SetFavoriteResponse) String() string {
 func (*SetFavoriteResponse) ProtoMessage() {}
 
 func (x *SetFavoriteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[423]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[425]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26295,7 +26431,7 @@ func (x *SetFavoriteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFavoriteResponse.ProtoReflect.Descriptor instead.
 func (*SetFavoriteResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{423}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{425}
 }
 
 func (x *SetFavoriteResponse) GetFavorite() *Favorite {
@@ -26315,7 +26451,7 @@ type RemoveFavoriteRequest struct {
 
 func (x *RemoveFavoriteRequest) Reset() {
 	*x = RemoveFavoriteRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[424]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[426]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26327,7 +26463,7 @@ func (x *RemoveFavoriteRequest) String() string {
 func (*RemoveFavoriteRequest) ProtoMessage() {}
 
 func (x *RemoveFavoriteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[424]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[426]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26340,7 +26476,7 @@ func (x *RemoveFavoriteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveFavoriteRequest.ProtoReflect.Descriptor instead.
 func (*RemoveFavoriteRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{424}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{426}
 }
 
 func (x *RemoveFavoriteRequest) GetTarget() string {
@@ -26358,7 +26494,7 @@ type RemoveFavoriteResponse struct {
 
 func (x *RemoveFavoriteResponse) Reset() {
 	*x = RemoveFavoriteResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[425]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[427]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26370,7 +26506,7 @@ func (x *RemoveFavoriteResponse) String() string {
 func (*RemoveFavoriteResponse) ProtoMessage() {}
 
 func (x *RemoveFavoriteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[425]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[427]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26383,7 +26519,7 @@ func (x *RemoveFavoriteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveFavoriteResponse.ProtoReflect.Descriptor instead.
 func (*RemoveFavoriteResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{425}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{427}
 }
 
 type SnoozeSessionRequest struct {
@@ -26397,7 +26533,7 @@ type SnoozeSessionRequest struct {
 
 func (x *SnoozeSessionRequest) Reset() {
 	*x = SnoozeSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[426]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[428]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26409,7 +26545,7 @@ func (x *SnoozeSessionRequest) String() string {
 func (*SnoozeSessionRequest) ProtoMessage() {}
 
 func (x *SnoozeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[426]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[428]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26422,7 +26558,7 @@ func (x *SnoozeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnoozeSessionRequest.ProtoReflect.Descriptor instead.
 func (*SnoozeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{426}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{428}
 }
 
 func (x *SnoozeSessionRequest) GetSessionId() string {
@@ -26448,7 +26584,7 @@ type SnoozeSessionResponse struct {
 
 func (x *SnoozeSessionResponse) Reset() {
 	*x = SnoozeSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[427]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[429]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26460,7 +26596,7 @@ func (x *SnoozeSessionResponse) String() string {
 func (*SnoozeSessionResponse) ProtoMessage() {}
 
 func (x *SnoozeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[427]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[429]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26473,7 +26609,7 @@ func (x *SnoozeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SnoozeSessionResponse.ProtoReflect.Descriptor instead.
 func (*SnoozeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{427}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{429}
 }
 
 func (x *SnoozeSessionResponse) GetSnooze() *SessionSnooze {
@@ -26493,7 +26629,7 @@ type UnsnoozeSessionRequest struct {
 
 func (x *UnsnoozeSessionRequest) Reset() {
 	*x = UnsnoozeSessionRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[428]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[430]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26505,7 +26641,7 @@ func (x *UnsnoozeSessionRequest) String() string {
 func (*UnsnoozeSessionRequest) ProtoMessage() {}
 
 func (x *UnsnoozeSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[428]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[430]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26518,7 +26654,7 @@ func (x *UnsnoozeSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsnoozeSessionRequest.ProtoReflect.Descriptor instead.
 func (*UnsnoozeSessionRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{428}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{430}
 }
 
 func (x *UnsnoozeSessionRequest) GetSessionId() string {
@@ -26536,7 +26672,7 @@ type UnsnoozeSessionResponse struct {
 
 func (x *UnsnoozeSessionResponse) Reset() {
 	*x = UnsnoozeSessionResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[429]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[431]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26548,7 +26684,7 @@ func (x *UnsnoozeSessionResponse) String() string {
 func (*UnsnoozeSessionResponse) ProtoMessage() {}
 
 func (x *UnsnoozeSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[429]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[431]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26561,7 +26697,7 @@ func (x *UnsnoozeSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnsnoozeSessionResponse.ProtoReflect.Descriptor instead.
 func (*UnsnoozeSessionResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{429}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{431}
 }
 
 type ProxyStartSessionServeRequest struct {
@@ -26573,7 +26709,7 @@ type ProxyStartSessionServeRequest struct {
 
 func (x *ProxyStartSessionServeRequest) Reset() {
 	*x = ProxyStartSessionServeRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[430]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[432]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26585,7 +26721,7 @@ func (x *ProxyStartSessionServeRequest) String() string {
 func (*ProxyStartSessionServeRequest) ProtoMessage() {}
 
 func (x *ProxyStartSessionServeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[430]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[432]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26598,7 +26734,7 @@ func (x *ProxyStartSessionServeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStartSessionServeRequest.ProtoReflect.Descriptor instead.
 func (*ProxyStartSessionServeRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{430}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{432}
 }
 
 func (x *ProxyStartSessionServeRequest) GetId() string {
@@ -26617,7 +26753,7 @@ type ProxyStartSessionServeResponse struct {
 
 func (x *ProxyStartSessionServeResponse) Reset() {
 	*x = ProxyStartSessionServeResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[431]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[433]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26629,7 +26765,7 @@ func (x *ProxyStartSessionServeResponse) String() string {
 func (*ProxyStartSessionServeResponse) ProtoMessage() {}
 
 func (x *ProxyStartSessionServeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[431]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[433]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26642,7 +26778,7 @@ func (x *ProxyStartSessionServeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStartSessionServeResponse.ProtoReflect.Descriptor instead.
 func (*ProxyStartSessionServeResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{431}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{433}
 }
 
 func (x *ProxyStartSessionServeResponse) GetServe() *SessionServe {
@@ -26661,7 +26797,7 @@ type ProxyStopSessionServeRequest struct {
 
 func (x *ProxyStopSessionServeRequest) Reset() {
 	*x = ProxyStopSessionServeRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[432]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[434]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26673,7 +26809,7 @@ func (x *ProxyStopSessionServeRequest) String() string {
 func (*ProxyStopSessionServeRequest) ProtoMessage() {}
 
 func (x *ProxyStopSessionServeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[432]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[434]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26686,7 +26822,7 @@ func (x *ProxyStopSessionServeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStopSessionServeRequest.ProtoReflect.Descriptor instead.
 func (*ProxyStopSessionServeRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{432}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{434}
 }
 
 func (x *ProxyStopSessionServeRequest) GetId() string {
@@ -26705,7 +26841,7 @@ type ProxyStopSessionServeResponse struct {
 
 func (x *ProxyStopSessionServeResponse) Reset() {
 	*x = ProxyStopSessionServeResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[433]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[435]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26717,7 +26853,7 @@ func (x *ProxyStopSessionServeResponse) String() string {
 func (*ProxyStopSessionServeResponse) ProtoMessage() {}
 
 func (x *ProxyStopSessionServeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[433]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[435]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26730,7 +26866,7 @@ func (x *ProxyStopSessionServeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStopSessionServeResponse.ProtoReflect.Descriptor instead.
 func (*ProxyStopSessionServeResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{433}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{435}
 }
 
 func (x *ProxyStopSessionServeResponse) GetServe() *SessionServe {
@@ -26749,7 +26885,7 @@ type ProxyListSessionLabelsRequest struct {
 
 func (x *ProxyListSessionLabelsRequest) Reset() {
 	*x = ProxyListSessionLabelsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[434]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[436]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26761,7 +26897,7 @@ func (x *ProxyListSessionLabelsRequest) String() string {
 func (*ProxyListSessionLabelsRequest) ProtoMessage() {}
 
 func (x *ProxyListSessionLabelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[434]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[436]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26774,7 +26910,7 @@ func (x *ProxyListSessionLabelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListSessionLabelsRequest.ProtoReflect.Descriptor instead.
 func (*ProxyListSessionLabelsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{434}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{436}
 }
 
 func (x *ProxyListSessionLabelsRequest) GetDaemonId() string {
@@ -26793,7 +26929,7 @@ type ProxyListSessionLabelsResponse struct {
 
 func (x *ProxyListSessionLabelsResponse) Reset() {
 	*x = ProxyListSessionLabelsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[435]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[437]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26805,7 +26941,7 @@ func (x *ProxyListSessionLabelsResponse) String() string {
 func (*ProxyListSessionLabelsResponse) ProtoMessage() {}
 
 func (x *ProxyListSessionLabelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[435]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[437]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26818,7 +26954,7 @@ func (x *ProxyListSessionLabelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyListSessionLabelsResponse.ProtoReflect.Descriptor instead.
 func (*ProxyListSessionLabelsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{435}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{437}
 }
 
 func (x *ProxyListSessionLabelsResponse) GetLabels() []*SessionLabel {
@@ -26840,7 +26976,7 @@ type ProxyCreateSessionLabelRequest struct {
 
 func (x *ProxyCreateSessionLabelRequest) Reset() {
 	*x = ProxyCreateSessionLabelRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[436]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[438]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26852,7 +26988,7 @@ func (x *ProxyCreateSessionLabelRequest) String() string {
 func (*ProxyCreateSessionLabelRequest) ProtoMessage() {}
 
 func (x *ProxyCreateSessionLabelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[436]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[438]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26865,7 +27001,7 @@ func (x *ProxyCreateSessionLabelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyCreateSessionLabelRequest.ProtoReflect.Descriptor instead.
 func (*ProxyCreateSessionLabelRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{436}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{438}
 }
 
 func (x *ProxyCreateSessionLabelRequest) GetDaemonId() string {
@@ -26905,7 +27041,7 @@ type ProxyCreateSessionLabelResponse struct {
 
 func (x *ProxyCreateSessionLabelResponse) Reset() {
 	*x = ProxyCreateSessionLabelResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[437]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[439]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26917,7 +27053,7 @@ func (x *ProxyCreateSessionLabelResponse) String() string {
 func (*ProxyCreateSessionLabelResponse) ProtoMessage() {}
 
 func (x *ProxyCreateSessionLabelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[437]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[439]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26930,7 +27066,7 @@ func (x *ProxyCreateSessionLabelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyCreateSessionLabelResponse.ProtoReflect.Descriptor instead.
 func (*ProxyCreateSessionLabelResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{437}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{439}
 }
 
 func (x *ProxyCreateSessionLabelResponse) GetLabel() *SessionLabel {
@@ -26953,7 +27089,7 @@ type ProxyUpdateSessionLabelRequest struct {
 
 func (x *ProxyUpdateSessionLabelRequest) Reset() {
 	*x = ProxyUpdateSessionLabelRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[438]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[440]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -26965,7 +27101,7 @@ func (x *ProxyUpdateSessionLabelRequest) String() string {
 func (*ProxyUpdateSessionLabelRequest) ProtoMessage() {}
 
 func (x *ProxyUpdateSessionLabelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[438]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[440]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -26978,7 +27114,7 @@ func (x *ProxyUpdateSessionLabelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyUpdateSessionLabelRequest.ProtoReflect.Descriptor instead.
 func (*ProxyUpdateSessionLabelRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{438}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{440}
 }
 
 func (x *ProxyUpdateSessionLabelRequest) GetDaemonId() string {
@@ -27025,7 +27161,7 @@ type ProxyUpdateSessionLabelResponse struct {
 
 func (x *ProxyUpdateSessionLabelResponse) Reset() {
 	*x = ProxyUpdateSessionLabelResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[439]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[441]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27037,7 +27173,7 @@ func (x *ProxyUpdateSessionLabelResponse) String() string {
 func (*ProxyUpdateSessionLabelResponse) ProtoMessage() {}
 
 func (x *ProxyUpdateSessionLabelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[439]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[441]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27050,7 +27186,7 @@ func (x *ProxyUpdateSessionLabelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyUpdateSessionLabelResponse.ProtoReflect.Descriptor instead.
 func (*ProxyUpdateSessionLabelResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{439}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{441}
 }
 
 func (x *ProxyUpdateSessionLabelResponse) GetLabel() *SessionLabel {
@@ -27070,7 +27206,7 @@ type ProxyDeleteSessionLabelRequest struct {
 
 func (x *ProxyDeleteSessionLabelRequest) Reset() {
 	*x = ProxyDeleteSessionLabelRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[440]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[442]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27082,7 +27218,7 @@ func (x *ProxyDeleteSessionLabelRequest) String() string {
 func (*ProxyDeleteSessionLabelRequest) ProtoMessage() {}
 
 func (x *ProxyDeleteSessionLabelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[440]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[442]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27095,7 +27231,7 @@ func (x *ProxyDeleteSessionLabelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyDeleteSessionLabelRequest.ProtoReflect.Descriptor instead.
 func (*ProxyDeleteSessionLabelRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{440}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{442}
 }
 
 func (x *ProxyDeleteSessionLabelRequest) GetDaemonId() string {
@@ -27120,7 +27256,7 @@ type ProxyDeleteSessionLabelResponse struct {
 
 func (x *ProxyDeleteSessionLabelResponse) Reset() {
 	*x = ProxyDeleteSessionLabelResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[441]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[443]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27132,7 +27268,7 @@ func (x *ProxyDeleteSessionLabelResponse) String() string {
 func (*ProxyDeleteSessionLabelResponse) ProtoMessage() {}
 
 func (x *ProxyDeleteSessionLabelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[441]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[443]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27145,7 +27281,7 @@ func (x *ProxyDeleteSessionLabelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyDeleteSessionLabelResponse.ProtoReflect.Descriptor instead.
 func (*ProxyDeleteSessionLabelResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{441}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{443}
 }
 
 type ProxySetSessionLabelsRequest struct {
@@ -27158,7 +27294,7 @@ type ProxySetSessionLabelsRequest struct {
 
 func (x *ProxySetSessionLabelsRequest) Reset() {
 	*x = ProxySetSessionLabelsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[442]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[444]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27170,7 +27306,7 @@ func (x *ProxySetSessionLabelsRequest) String() string {
 func (*ProxySetSessionLabelsRequest) ProtoMessage() {}
 
 func (x *ProxySetSessionLabelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[442]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[444]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27183,7 +27319,7 @@ func (x *ProxySetSessionLabelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxySetSessionLabelsRequest.ProtoReflect.Descriptor instead.
 func (*ProxySetSessionLabelsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{442}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{444}
 }
 
 func (x *ProxySetSessionLabelsRequest) GetSessionId() string {
@@ -27209,7 +27345,7 @@ type ProxySetSessionLabelsResponse struct {
 
 func (x *ProxySetSessionLabelsResponse) Reset() {
 	*x = ProxySetSessionLabelsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[443]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[445]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27221,7 +27357,7 @@ func (x *ProxySetSessionLabelsResponse) String() string {
 func (*ProxySetSessionLabelsResponse) ProtoMessage() {}
 
 func (x *ProxySetSessionLabelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[443]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[445]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27234,7 +27370,7 @@ func (x *ProxySetSessionLabelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxySetSessionLabelsResponse.ProtoReflect.Descriptor instead.
 func (*ProxySetSessionLabelsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{443}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{445}
 }
 
 func (x *ProxySetSessionLabelsResponse) GetSession() *Session {
@@ -27257,7 +27393,7 @@ type DeviceRosterEntry struct {
 
 func (x *DeviceRosterEntry) Reset() {
 	*x = DeviceRosterEntry{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[444]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[446]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27269,7 +27405,7 @@ func (x *DeviceRosterEntry) String() string {
 func (*DeviceRosterEntry) ProtoMessage() {}
 
 func (x *DeviceRosterEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[444]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[446]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27282,7 +27418,7 @@ func (x *DeviceRosterEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceRosterEntry.ProtoReflect.Descriptor instead.
 func (*DeviceRosterEntry) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{444}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{446}
 }
 
 func (x *DeviceRosterEntry) GetSeq() uint64 {
@@ -27330,7 +27466,7 @@ type DeviceRosterHead struct {
 
 func (x *DeviceRosterHead) Reset() {
 	*x = DeviceRosterHead{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[445]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[447]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27342,7 +27478,7 @@ func (x *DeviceRosterHead) String() string {
 func (*DeviceRosterHead) ProtoMessage() {}
 
 func (x *DeviceRosterHead) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[445]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[447]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27355,7 +27491,7 @@ func (x *DeviceRosterHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceRosterHead.ProtoReflect.Descriptor instead.
 func (*DeviceRosterHead) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{445}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{447}
 }
 
 func (x *DeviceRosterHead) GetSeq() uint64 {
@@ -27384,7 +27520,7 @@ type DeviceRosterHeadConflict struct {
 
 func (x *DeviceRosterHeadConflict) Reset() {
 	*x = DeviceRosterHeadConflict{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[446]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[448]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27396,7 +27532,7 @@ func (x *DeviceRosterHeadConflict) String() string {
 func (*DeviceRosterHeadConflict) ProtoMessage() {}
 
 func (x *DeviceRosterHeadConflict) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[446]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[448]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27409,7 +27545,7 @@ func (x *DeviceRosterHeadConflict) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceRosterHeadConflict.ProtoReflect.Descriptor instead.
 func (*DeviceRosterHeadConflict) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{446}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{448}
 }
 
 func (x *DeviceRosterHeadConflict) GetCurrentHead() *DeviceRosterHead {
@@ -27438,7 +27574,7 @@ type DeviceJoinRequest struct {
 
 func (x *DeviceJoinRequest) Reset() {
 	*x = DeviceJoinRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[447]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[449]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27450,7 +27586,7 @@ func (x *DeviceJoinRequest) String() string {
 func (*DeviceJoinRequest) ProtoMessage() {}
 
 func (x *DeviceJoinRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[447]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[449]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27463,7 +27599,7 @@ func (x *DeviceJoinRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceJoinRequest.ProtoReflect.Descriptor instead.
 func (*DeviceJoinRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{447}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{449}
 }
 
 func (x *DeviceJoinRequest) GetId() string {
@@ -27553,7 +27689,7 @@ type DeviceJoinApproverCommit struct {
 
 func (x *DeviceJoinApproverCommit) Reset() {
 	*x = DeviceJoinApproverCommit{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[448]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[450]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27565,7 +27701,7 @@ func (x *DeviceJoinApproverCommit) String() string {
 func (*DeviceJoinApproverCommit) ProtoMessage() {}
 
 func (x *DeviceJoinApproverCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[448]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[450]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27578,7 +27714,7 @@ func (x *DeviceJoinApproverCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceJoinApproverCommit.ProtoReflect.Descriptor instead.
 func (*DeviceJoinApproverCommit) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{448}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{450}
 }
 
 func (x *DeviceJoinApproverCommit) GetApproverCommit() []byte {
@@ -27604,7 +27740,7 @@ type DeviceJoinRequesterNonce struct {
 
 func (x *DeviceJoinRequesterNonce) Reset() {
 	*x = DeviceJoinRequesterNonce{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[449]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[451]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27616,7 +27752,7 @@ func (x *DeviceJoinRequesterNonce) String() string {
 func (*DeviceJoinRequesterNonce) ProtoMessage() {}
 
 func (x *DeviceJoinRequesterNonce) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[449]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[451]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27629,7 +27765,7 @@ func (x *DeviceJoinRequesterNonce) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceJoinRequesterNonce.ProtoReflect.Descriptor instead.
 func (*DeviceJoinRequesterNonce) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{449}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{451}
 }
 
 func (x *DeviceJoinRequesterNonce) GetRequesterNonce() []byte {
@@ -27648,7 +27784,7 @@ type DeviceJoinApproverNonce struct {
 
 func (x *DeviceJoinApproverNonce) Reset() {
 	*x = DeviceJoinApproverNonce{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[450]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[452]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27660,7 +27796,7 @@ func (x *DeviceJoinApproverNonce) String() string {
 func (*DeviceJoinApproverNonce) ProtoMessage() {}
 
 func (x *DeviceJoinApproverNonce) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[450]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[452]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27673,7 +27809,7 @@ func (x *DeviceJoinApproverNonce) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceJoinApproverNonce.ProtoReflect.Descriptor instead.
 func (*DeviceJoinApproverNonce) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{450}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{452}
 }
 
 func (x *DeviceJoinApproverNonce) GetApproverNonce() []byte {
@@ -27692,7 +27828,7 @@ type ListDeviceRosterRequest struct {
 
 func (x *ListDeviceRosterRequest) Reset() {
 	*x = ListDeviceRosterRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[451]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[453]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27704,7 +27840,7 @@ func (x *ListDeviceRosterRequest) String() string {
 func (*ListDeviceRosterRequest) ProtoMessage() {}
 
 func (x *ListDeviceRosterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[451]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[453]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27717,7 +27853,7 @@ func (x *ListDeviceRosterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeviceRosterRequest.ProtoReflect.Descriptor instead.
 func (*ListDeviceRosterRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{451}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{453}
 }
 
 func (x *ListDeviceRosterRequest) GetSinceSeq() uint64 {
@@ -27737,7 +27873,7 @@ type ListDeviceRosterResponse struct {
 
 func (x *ListDeviceRosterResponse) Reset() {
 	*x = ListDeviceRosterResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[452]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[454]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27749,7 +27885,7 @@ func (x *ListDeviceRosterResponse) String() string {
 func (*ListDeviceRosterResponse) ProtoMessage() {}
 
 func (x *ListDeviceRosterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[452]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[454]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27762,7 +27898,7 @@ func (x *ListDeviceRosterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeviceRosterResponse.ProtoReflect.Descriptor instead.
 func (*ListDeviceRosterResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{452}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{454}
 }
 
 func (x *ListDeviceRosterResponse) GetEntries() []*DeviceRosterEntry {
@@ -27788,7 +27924,7 @@ type ListDaemonDeviceRosterRequest struct {
 
 func (x *ListDaemonDeviceRosterRequest) Reset() {
 	*x = ListDaemonDeviceRosterRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[453]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[455]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27800,7 +27936,7 @@ func (x *ListDaemonDeviceRosterRequest) String() string {
 func (*ListDaemonDeviceRosterRequest) ProtoMessage() {}
 
 func (x *ListDaemonDeviceRosterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[453]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[455]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27813,7 +27949,7 @@ func (x *ListDaemonDeviceRosterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDaemonDeviceRosterRequest.ProtoReflect.Descriptor instead.
 func (*ListDaemonDeviceRosterRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{453}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{455}
 }
 
 func (x *ListDaemonDeviceRosterRequest) GetSinceSeq() uint64 {
@@ -27833,7 +27969,7 @@ type ListDaemonDeviceRosterResponse struct {
 
 func (x *ListDaemonDeviceRosterResponse) Reset() {
 	*x = ListDaemonDeviceRosterResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[454]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[456]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27845,7 +27981,7 @@ func (x *ListDaemonDeviceRosterResponse) String() string {
 func (*ListDaemonDeviceRosterResponse) ProtoMessage() {}
 
 func (x *ListDaemonDeviceRosterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[454]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[456]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27858,7 +27994,7 @@ func (x *ListDaemonDeviceRosterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDaemonDeviceRosterResponse.ProtoReflect.Descriptor instead.
 func (*ListDaemonDeviceRosterResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{454}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{456}
 }
 
 func (x *ListDaemonDeviceRosterResponse) GetEntries() []*DeviceRosterEntry {
@@ -27886,7 +28022,7 @@ type AppendDeviceRosterEntryRequest struct {
 
 func (x *AppendDeviceRosterEntryRequest) Reset() {
 	*x = AppendDeviceRosterEntryRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[455]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[457]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27898,7 +28034,7 @@ func (x *AppendDeviceRosterEntryRequest) String() string {
 func (*AppendDeviceRosterEntryRequest) ProtoMessage() {}
 
 func (x *AppendDeviceRosterEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[455]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[457]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27911,7 +28047,7 @@ func (x *AppendDeviceRosterEntryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendDeviceRosterEntryRequest.ProtoReflect.Descriptor instead.
 func (*AppendDeviceRosterEntryRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{455}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{457}
 }
 
 func (x *AppendDeviceRosterEntryRequest) GetExpectedPrevHash() []byte {
@@ -27945,7 +28081,7 @@ type AppendDeviceRosterEntryResponse struct {
 
 func (x *AppendDeviceRosterEntryResponse) Reset() {
 	*x = AppendDeviceRosterEntryResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[456]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[458]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -27957,7 +28093,7 @@ func (x *AppendDeviceRosterEntryResponse) String() string {
 func (*AppendDeviceRosterEntryResponse) ProtoMessage() {}
 
 func (x *AppendDeviceRosterEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[456]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[458]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -27970,7 +28106,7 @@ func (x *AppendDeviceRosterEntryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendDeviceRosterEntryResponse.ProtoReflect.Descriptor instead.
 func (*AppendDeviceRosterEntryResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{456}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{458}
 }
 
 func (x *AppendDeviceRosterEntryResponse) GetEntry() *DeviceRosterEntry {
@@ -27998,7 +28134,7 @@ type AppendDaemonDeviceRosterEntryRequest struct {
 
 func (x *AppendDaemonDeviceRosterEntryRequest) Reset() {
 	*x = AppendDaemonDeviceRosterEntryRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[457]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[459]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28010,7 +28146,7 @@ func (x *AppendDaemonDeviceRosterEntryRequest) String() string {
 func (*AppendDaemonDeviceRosterEntryRequest) ProtoMessage() {}
 
 func (x *AppendDaemonDeviceRosterEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[457]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[459]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28023,7 +28159,7 @@ func (x *AppendDaemonDeviceRosterEntryRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use AppendDaemonDeviceRosterEntryRequest.ProtoReflect.Descriptor instead.
 func (*AppendDaemonDeviceRosterEntryRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{457}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{459}
 }
 
 func (x *AppendDaemonDeviceRosterEntryRequest) GetExpectedPrevHash() []byte {
@@ -28057,7 +28193,7 @@ type AppendDaemonDeviceRosterEntryResponse struct {
 
 func (x *AppendDaemonDeviceRosterEntryResponse) Reset() {
 	*x = AppendDaemonDeviceRosterEntryResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[458]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[460]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28069,7 +28205,7 @@ func (x *AppendDaemonDeviceRosterEntryResponse) String() string {
 func (*AppendDaemonDeviceRosterEntryResponse) ProtoMessage() {}
 
 func (x *AppendDaemonDeviceRosterEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[458]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[460]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28082,7 +28218,7 @@ func (x *AppendDaemonDeviceRosterEntryResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use AppendDaemonDeviceRosterEntryResponse.ProtoReflect.Descriptor instead.
 func (*AppendDaemonDeviceRosterEntryResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{458}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{460}
 }
 
 func (x *AppendDaemonDeviceRosterEntryResponse) GetEntry() *DeviceRosterEntry {
@@ -28108,7 +28244,7 @@ type CreateDeviceJoinRequestRequest struct {
 
 func (x *CreateDeviceJoinRequestRequest) Reset() {
 	*x = CreateDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[459]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[461]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28120,7 +28256,7 @@ func (x *CreateDeviceJoinRequestRequest) String() string {
 func (*CreateDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *CreateDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[459]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[461]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28133,7 +28269,7 @@ func (x *CreateDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*CreateDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{459}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{461}
 }
 
 func (x *CreateDeviceJoinRequestRequest) GetRequesterPayload() []byte {
@@ -28152,7 +28288,7 @@ type CreateDeviceJoinRequestResponse struct {
 
 func (x *CreateDeviceJoinRequestResponse) Reset() {
 	*x = CreateDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[460]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[462]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28164,7 +28300,7 @@ func (x *CreateDeviceJoinRequestResponse) String() string {
 func (*CreateDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *CreateDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[460]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[462]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28177,7 +28313,7 @@ func (x *CreateDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*CreateDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{460}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{462}
 }
 
 func (x *CreateDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -28196,7 +28332,7 @@ type CreateDaemonDeviceJoinRequestRequest struct {
 
 func (x *CreateDaemonDeviceJoinRequestRequest) Reset() {
 	*x = CreateDaemonDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[461]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[463]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28208,7 +28344,7 @@ func (x *CreateDaemonDeviceJoinRequestRequest) String() string {
 func (*CreateDaemonDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *CreateDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[461]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[463]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28221,7 +28357,7 @@ func (x *CreateDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CreateDaemonDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*CreateDaemonDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{461}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{463}
 }
 
 func (x *CreateDaemonDeviceJoinRequestRequest) GetRequesterPayload() []byte {
@@ -28240,7 +28376,7 @@ type CreateDaemonDeviceJoinRequestResponse struct {
 
 func (x *CreateDaemonDeviceJoinRequestResponse) Reset() {
 	*x = CreateDaemonDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[462]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[464]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28252,7 +28388,7 @@ func (x *CreateDaemonDeviceJoinRequestResponse) String() string {
 func (*CreateDaemonDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *CreateDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[462]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[464]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28265,7 +28401,7 @@ func (x *CreateDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CreateDaemonDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*CreateDaemonDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{462}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{464}
 }
 
 func (x *CreateDaemonDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -28283,7 +28419,7 @@ type ListDeviceJoinRequestsRequest struct {
 
 func (x *ListDeviceJoinRequestsRequest) Reset() {
 	*x = ListDeviceJoinRequestsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[463]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[465]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28295,7 +28431,7 @@ func (x *ListDeviceJoinRequestsRequest) String() string {
 func (*ListDeviceJoinRequestsRequest) ProtoMessage() {}
 
 func (x *ListDeviceJoinRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[463]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[465]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28308,7 +28444,7 @@ func (x *ListDeviceJoinRequestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeviceJoinRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListDeviceJoinRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{463}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{465}
 }
 
 type ListDeviceJoinRequestsResponse struct {
@@ -28320,7 +28456,7 @@ type ListDeviceJoinRequestsResponse struct {
 
 func (x *ListDeviceJoinRequestsResponse) Reset() {
 	*x = ListDeviceJoinRequestsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[464]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[466]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28332,7 +28468,7 @@ func (x *ListDeviceJoinRequestsResponse) String() string {
 func (*ListDeviceJoinRequestsResponse) ProtoMessage() {}
 
 func (x *ListDeviceJoinRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[464]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[466]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28345,7 +28481,7 @@ func (x *ListDeviceJoinRequestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeviceJoinRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListDeviceJoinRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{464}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{466}
 }
 
 func (x *ListDeviceJoinRequestsResponse) GetJoinRequests() []*DeviceJoinRequest {
@@ -28363,7 +28499,7 @@ type ListDaemonDeviceJoinRequestsRequest struct {
 
 func (x *ListDaemonDeviceJoinRequestsRequest) Reset() {
 	*x = ListDaemonDeviceJoinRequestsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[465]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[467]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28375,7 +28511,7 @@ func (x *ListDaemonDeviceJoinRequestsRequest) String() string {
 func (*ListDaemonDeviceJoinRequestsRequest) ProtoMessage() {}
 
 func (x *ListDaemonDeviceJoinRequestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[465]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[467]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28388,7 +28524,7 @@ func (x *ListDaemonDeviceJoinRequestsRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListDaemonDeviceJoinRequestsRequest.ProtoReflect.Descriptor instead.
 func (*ListDaemonDeviceJoinRequestsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{465}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{467}
 }
 
 type ListDaemonDeviceJoinRequestsResponse struct {
@@ -28400,7 +28536,7 @@ type ListDaemonDeviceJoinRequestsResponse struct {
 
 func (x *ListDaemonDeviceJoinRequestsResponse) Reset() {
 	*x = ListDaemonDeviceJoinRequestsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[466]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[468]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28412,7 +28548,7 @@ func (x *ListDaemonDeviceJoinRequestsResponse) String() string {
 func (*ListDaemonDeviceJoinRequestsResponse) ProtoMessage() {}
 
 func (x *ListDaemonDeviceJoinRequestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[466]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[468]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28425,7 +28561,7 @@ func (x *ListDaemonDeviceJoinRequestsResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListDaemonDeviceJoinRequestsResponse.ProtoReflect.Descriptor instead.
 func (*ListDaemonDeviceJoinRequestsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{466}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{468}
 }
 
 func (x *ListDaemonDeviceJoinRequestsResponse) GetJoinRequests() []*DeviceJoinRequest {
@@ -28444,7 +28580,7 @@ type GetDeviceJoinRequestRequest struct {
 
 func (x *GetDeviceJoinRequestRequest) Reset() {
 	*x = GetDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[467]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[469]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28456,7 +28592,7 @@ func (x *GetDeviceJoinRequestRequest) String() string {
 func (*GetDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *GetDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[467]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[469]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28469,7 +28605,7 @@ func (x *GetDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*GetDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{467}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{469}
 }
 
 func (x *GetDeviceJoinRequestRequest) GetId() string {
@@ -28488,7 +28624,7 @@ type GetDeviceJoinRequestResponse struct {
 
 func (x *GetDeviceJoinRequestResponse) Reset() {
 	*x = GetDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[468]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[470]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28500,7 +28636,7 @@ func (x *GetDeviceJoinRequestResponse) String() string {
 func (*GetDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *GetDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[468]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[470]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28513,7 +28649,7 @@ func (x *GetDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*GetDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{468}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{470}
 }
 
 func (x *GetDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -28532,7 +28668,7 @@ type GetDaemonDeviceJoinRequestRequest struct {
 
 func (x *GetDaemonDeviceJoinRequestRequest) Reset() {
 	*x = GetDaemonDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[469]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[471]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28544,7 +28680,7 @@ func (x *GetDaemonDeviceJoinRequestRequest) String() string {
 func (*GetDaemonDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *GetDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[469]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[471]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28557,7 +28693,7 @@ func (x *GetDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetDaemonDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*GetDaemonDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{469}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{471}
 }
 
 func (x *GetDaemonDeviceJoinRequestRequest) GetId() string {
@@ -28576,7 +28712,7 @@ type GetDaemonDeviceJoinRequestResponse struct {
 
 func (x *GetDaemonDeviceJoinRequestResponse) Reset() {
 	*x = GetDaemonDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[470]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[472]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28588,7 +28724,7 @@ func (x *GetDaemonDeviceJoinRequestResponse) String() string {
 func (*GetDaemonDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *GetDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[470]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[472]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28601,7 +28737,7 @@ func (x *GetDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetDaemonDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*GetDaemonDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{470}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{472}
 }
 
 func (x *GetDaemonDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -28626,7 +28762,7 @@ type RespondDeviceJoinRequestRequest struct {
 
 func (x *RespondDeviceJoinRequestRequest) Reset() {
 	*x = RespondDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[471]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[473]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28638,7 +28774,7 @@ func (x *RespondDeviceJoinRequestRequest) String() string {
 func (*RespondDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *RespondDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[471]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[473]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28651,7 +28787,7 @@ func (x *RespondDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RespondDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*RespondDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{471}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{473}
 }
 
 func (x *RespondDeviceJoinRequestRequest) GetId() string {
@@ -28726,7 +28862,7 @@ type RespondDeviceJoinRequestResponse struct {
 
 func (x *RespondDeviceJoinRequestResponse) Reset() {
 	*x = RespondDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[472]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[474]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28738,7 +28874,7 @@ func (x *RespondDeviceJoinRequestResponse) String() string {
 func (*RespondDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *RespondDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[472]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[474]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28751,7 +28887,7 @@ func (x *RespondDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RespondDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*RespondDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{472}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{474}
 }
 
 func (x *RespondDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -28776,7 +28912,7 @@ type RespondDaemonDeviceJoinRequestRequest struct {
 
 func (x *RespondDaemonDeviceJoinRequestRequest) Reset() {
 	*x = RespondDaemonDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[473]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[475]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28788,7 +28924,7 @@ func (x *RespondDaemonDeviceJoinRequestRequest) String() string {
 func (*RespondDaemonDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *RespondDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[473]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[475]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28801,7 +28937,7 @@ func (x *RespondDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use RespondDaemonDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*RespondDaemonDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{473}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{475}
 }
 
 func (x *RespondDaemonDeviceJoinRequestRequest) GetId() string {
@@ -28879,7 +29015,7 @@ type RespondDaemonDeviceJoinRequestResponse struct {
 
 func (x *RespondDaemonDeviceJoinRequestResponse) Reset() {
 	*x = RespondDaemonDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[474]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[476]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28891,7 +29027,7 @@ func (x *RespondDaemonDeviceJoinRequestResponse) String() string {
 func (*RespondDaemonDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *RespondDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[474]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[476]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28904,7 +29040,7 @@ func (x *RespondDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use RespondDaemonDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*RespondDaemonDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{474}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{476}
 }
 
 func (x *RespondDaemonDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -28923,7 +29059,7 @@ type CompleteDeviceJoinRequestRequest struct {
 
 func (x *CompleteDeviceJoinRequestRequest) Reset() {
 	*x = CompleteDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[475]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[477]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28935,7 +29071,7 @@ func (x *CompleteDeviceJoinRequestRequest) String() string {
 func (*CompleteDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *CompleteDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[475]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[477]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28948,7 +29084,7 @@ func (x *CompleteDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*CompleteDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{475}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{477}
 }
 
 func (x *CompleteDeviceJoinRequestRequest) GetId() string {
@@ -28967,7 +29103,7 @@ type CompleteDeviceJoinRequestResponse struct {
 
 func (x *CompleteDeviceJoinRequestResponse) Reset() {
 	*x = CompleteDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[476]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[478]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -28979,7 +29115,7 @@ func (x *CompleteDeviceJoinRequestResponse) String() string {
 func (*CompleteDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *CompleteDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[476]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[478]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -28992,7 +29128,7 @@ func (x *CompleteDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CompleteDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*CompleteDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{476}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{478}
 }
 
 func (x *CompleteDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -29011,7 +29147,7 @@ type CompleteDaemonDeviceJoinRequestRequest struct {
 
 func (x *CompleteDaemonDeviceJoinRequestRequest) Reset() {
 	*x = CompleteDaemonDeviceJoinRequestRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[477]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[479]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29023,7 +29159,7 @@ func (x *CompleteDaemonDeviceJoinRequestRequest) String() string {
 func (*CompleteDaemonDeviceJoinRequestRequest) ProtoMessage() {}
 
 func (x *CompleteDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[477]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[479]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29036,7 +29172,7 @@ func (x *CompleteDaemonDeviceJoinRequestRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CompleteDaemonDeviceJoinRequestRequest.ProtoReflect.Descriptor instead.
 func (*CompleteDaemonDeviceJoinRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{477}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{479}
 }
 
 func (x *CompleteDaemonDeviceJoinRequestRequest) GetId() string {
@@ -29055,7 +29191,7 @@ type CompleteDaemonDeviceJoinRequestResponse struct {
 
 func (x *CompleteDaemonDeviceJoinRequestResponse) Reset() {
 	*x = CompleteDaemonDeviceJoinRequestResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[478]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[480]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29067,7 +29203,7 @@ func (x *CompleteDaemonDeviceJoinRequestResponse) String() string {
 func (*CompleteDaemonDeviceJoinRequestResponse) ProtoMessage() {}
 
 func (x *CompleteDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[478]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[480]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29080,7 +29216,7 @@ func (x *CompleteDaemonDeviceJoinRequestResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use CompleteDaemonDeviceJoinRequestResponse.ProtoReflect.Descriptor instead.
 func (*CompleteDaemonDeviceJoinRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{478}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{480}
 }
 
 func (x *CompleteDaemonDeviceJoinRequestResponse) GetJoinRequest() *DeviceJoinRequest {
@@ -29106,7 +29242,7 @@ type ContentKeyWrap struct {
 
 func (x *ContentKeyWrap) Reset() {
 	*x = ContentKeyWrap{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[479]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[481]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29118,7 +29254,7 @@ func (x *ContentKeyWrap) String() string {
 func (*ContentKeyWrap) ProtoMessage() {}
 
 func (x *ContentKeyWrap) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[479]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[481]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29131,7 +29267,7 @@ func (x *ContentKeyWrap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContentKeyWrap.ProtoReflect.Descriptor instead.
 func (*ContentKeyWrap) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{479}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{481}
 }
 
 func (x *ContentKeyWrap) GetKeyRef() *ContentKeyRef {
@@ -29185,7 +29321,7 @@ type PublishContentKeyWrapsRequest struct {
 
 func (x *PublishContentKeyWrapsRequest) Reset() {
 	*x = PublishContentKeyWrapsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[480]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[482]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29197,7 +29333,7 @@ func (x *PublishContentKeyWrapsRequest) String() string {
 func (*PublishContentKeyWrapsRequest) ProtoMessage() {}
 
 func (x *PublishContentKeyWrapsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[480]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[482]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29210,7 +29346,7 @@ func (x *PublishContentKeyWrapsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishContentKeyWrapsRequest.ProtoReflect.Descriptor instead.
 func (*PublishContentKeyWrapsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{480}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{482}
 }
 
 func (x *PublishContentKeyWrapsRequest) GetWraps() []*ContentKeyWrap {
@@ -29230,7 +29366,7 @@ type PublishContentKeyWrapsResponse struct {
 
 func (x *PublishContentKeyWrapsResponse) Reset() {
 	*x = PublishContentKeyWrapsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[481]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[483]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29242,7 +29378,7 @@ func (x *PublishContentKeyWrapsResponse) String() string {
 func (*PublishContentKeyWrapsResponse) ProtoMessage() {}
 
 func (x *PublishContentKeyWrapsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[481]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[483]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29255,7 +29391,7 @@ func (x *PublishContentKeyWrapsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishContentKeyWrapsResponse.ProtoReflect.Descriptor instead.
 func (*PublishContentKeyWrapsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{481}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{483}
 }
 
 func (x *PublishContentKeyWrapsResponse) GetWraps() []*ContentKeyWrap {
@@ -29281,7 +29417,7 @@ type ListContentKeyWrapsRequest struct {
 
 func (x *ListContentKeyWrapsRequest) Reset() {
 	*x = ListContentKeyWrapsRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[482]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[484]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29293,7 +29429,7 @@ func (x *ListContentKeyWrapsRequest) String() string {
 func (*ListContentKeyWrapsRequest) ProtoMessage() {}
 
 func (x *ListContentKeyWrapsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[482]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[484]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29306,7 +29442,7 @@ func (x *ListContentKeyWrapsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContentKeyWrapsRequest.ProtoReflect.Descriptor instead.
 func (*ListContentKeyWrapsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{482}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{484}
 }
 
 func (x *ListContentKeyWrapsRequest) GetRecipientDeviceId() string {
@@ -29355,7 +29491,7 @@ type ListContentKeyWrapsResponse struct {
 
 func (x *ListContentKeyWrapsResponse) Reset() {
 	*x = ListContentKeyWrapsResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[483]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[485]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29367,7 +29503,7 @@ func (x *ListContentKeyWrapsResponse) String() string {
 func (*ListContentKeyWrapsResponse) ProtoMessage() {}
 
 func (x *ListContentKeyWrapsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[483]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[485]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29380,7 +29516,7 @@ func (x *ListContentKeyWrapsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListContentKeyWrapsResponse.ProtoReflect.Descriptor instead.
 func (*ListContentKeyWrapsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{483}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{485}
 }
 
 func (x *ListContentKeyWrapsResponse) GetWraps() []*ContentKeyWrap {
@@ -29406,7 +29542,7 @@ type GetContentKeyRotationStateRequest struct {
 
 func (x *GetContentKeyRotationStateRequest) Reset() {
 	*x = GetContentKeyRotationStateRequest{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[484]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[486]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29418,7 +29554,7 @@ func (x *GetContentKeyRotationStateRequest) String() string {
 func (*GetContentKeyRotationStateRequest) ProtoMessage() {}
 
 func (x *GetContentKeyRotationStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[484]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[486]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29431,7 +29567,7 @@ func (x *GetContentKeyRotationStateRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetContentKeyRotationStateRequest.ProtoReflect.Descriptor instead.
 func (*GetContentKeyRotationStateRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{484}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{486}
 }
 
 func (x *GetContentKeyRotationStateRequest) GetOrganizationId() string {
@@ -29452,7 +29588,7 @@ type GetContentKeyRotationStateResponse struct {
 
 func (x *GetContentKeyRotationStateResponse) Reset() {
 	*x = GetContentKeyRotationStateResponse{}
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[485]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[487]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -29464,7 +29600,7 @@ func (x *GetContentKeyRotationStateResponse) String() string {
 func (*GetContentKeyRotationStateResponse) ProtoMessage() {}
 
 func (x *GetContentKeyRotationStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[485]
+	mi := &file_bossanova_v1_orchestrator_proto_msgTypes[487]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -29477,7 +29613,7 @@ func (x *GetContentKeyRotationStateResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetContentKeyRotationStateResponse.ProtoReflect.Descriptor instead.
 func (*GetContentKeyRotationStateResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{485}
+	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{487}
 }
 
 func (x *GetContentKeyRotationStateResponse) GetLatestKeyVersion() uint32 {
@@ -30330,7 +30466,17 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x19MintProofViewLinkResponse\x12\x19\n" +
 	"\bview_url\x18\x01 \x01(\tR\aviewUrl\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\x80\x01\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xa3\x01\n" +
+	"\x16GetProofPageKeyRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
+	"\bhead_sha\x18\x02 \x01(\tR\aheadSha\x12O\n" +
+	"\x10viewer_signature\x18\x03 \x01(\v2$.bossanova.v1.ViewerCommandSignatureR\x0fviewerSignature\"\x81\x01\n" +
+	"\x17GetProofPageKeyResponse\x12\x10\n" +
+	"\x03box\x18\x01 \x01(\fR\x03box\x12\x1c\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\x12\x19\n" +
+	"\bhead_sha\x18\x03 \x01(\tR\aheadSha\x12\x1b\n" +
+	"\tdaemon_id\x18\x04 \x01(\tR\bdaemonId\"\x80\x01\n" +
 	"\x1eMintPublicProofViewLinkRequest\x12&\n" +
 	"\x0frepo_origin_url\x18\x01 \x01(\tR\rrepoOriginUrl\x12\x1b\n" +
 	"\tpr_number\x18\x02 \x01(\x05R\bprNumber\x12\x19\n" +
@@ -31676,7 +31822,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\"DEVICE_JOIN_REQUEST_STATE_REVEALED\x10\x03\x12'\n" +
 	"#DEVICE_JOIN_REQUEST_STATE_COMPLETED\x10\x04\x12%\n" +
 	"!DEVICE_JOIN_REQUEST_STATE_EXPIRED\x10\x05\x12&\n" +
-	"\"DEVICE_JOIN_REQUEST_STATE_CANCELED\x10\x062\xd5\xe9\x01\n" +
+	"\"DEVICE_JOIN_REQUEST_STATE_CANCELED\x10\x062\xd0\xea\x01\n" +
 	"\x13OrchestratorService\x12v\n" +
 	"\x0eRegisterDaemon\x12#.bossanova.v1.RegisterDaemonRequest\x1a$.bossanova.v1.RegisterDaemonResponse\"\x19\xc8\xf3\x18\x02\xd0\xf3\x18\x02\xda\xf3\x18\rdaemons:write\x12\x82\x01\n" +
 	"\x15PublishDaemonSnapshot\x12*.bossanova.v1.PublishDaemonSnapshotRequest\x1a+.bossanova.v1.PublishDaemonSnapshotResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12k\n" +
@@ -31825,7 +31971,8 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x10StartProofUpload\x12%.bossanova.v1.StartProofUploadRequest\x1a&.bossanova.v1.StartProofUploadResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x05\xda\xf3\x18\x04none\x12m\n" +
 	"\x0ePutProofObject\x12#.bossanova.v1.PutProofObjectRequest\x1a$.bossanova.v1.PutProofObjectResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12s\n" +
 	"\x10AbortProofUpload\x12%.bossanova.v1.AbortProofUploadRequest\x1a&.bossanova.v1.AbortProofUploadResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x05\xda\xf3\x18\x04none\x12\x7f\n" +
-	"\x11MintProofViewLink\x12&.bossanova.v1.MintProofViewLinkRequest\x1a'.bossanova.v1.MintProofViewLinkResponse\"\x19\xc8\xf3\x18\x05\xd0\xf3\x18\x01\xda\xf3\x18\rsessions:read\x12\x88\x01\n" +
+	"\x11MintProofViewLink\x12&.bossanova.v1.MintProofViewLinkRequest\x1a'.bossanova.v1.MintProofViewLinkResponse\"\x19\xc8\xf3\x18\x05\xd0\xf3\x18\x01\xda\xf3\x18\rsessions:read\x12y\n" +
+	"\x0fGetProofPageKey\x12$.bossanova.v1.GetProofPageKeyRequest\x1a%.bossanova.v1.GetProofPageKeyResponse\"\x19\xc8\xf3\x18\x05\xd0\xf3\x18\x01\xda\xf3\x18\rsessions:read\x12\x88\x01\n" +
 	"\x17MintPublicProofViewLink\x12,.bossanova.v1.MintPublicProofViewLinkRequest\x1a-.bossanova.v1.MintPublicProofViewLinkResponse\"\x10\xc8\xf3\x18\x01\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12u\n" +
 	"\x10ProxyStreamChats\x12%.bossanova.v1.ProxyStreamChatsRequest\x1a .bossanova.v1.ProxyChatListEvent\"\x16\xc8\xf3\x18\x05\xd0\xf3\x18\x02\xda\xf3\x18\n" +
 	"chats:read0\x01\x12}\n" +
@@ -31926,7 +32073,7 @@ func file_bossanova_v1_orchestrator_proto_rawDescGZIP() []byte {
 }
 
 var file_bossanova_v1_orchestrator_proto_enumTypes = make([]protoimpl.EnumInfo, 17)
-var file_bossanova_v1_orchestrator_proto_msgTypes = make([]protoimpl.MessageInfo, 488)
+var file_bossanova_v1_orchestrator_proto_msgTypes = make([]protoimpl.MessageInfo, 490)
 var file_bossanova_v1_orchestrator_proto_goTypes = []any{
 	(SessionListOrdering)(0),                               // 0: bossanova.v1.SessionListOrdering
 	(OrganizationNoteOrigin)(0),                            // 1: bossanova.v1.OrganizationNoteOrigin
@@ -32105,1203 +32252,1209 @@ var file_bossanova_v1_orchestrator_proto_goTypes = []any{
 	(*AbortProofUploadResponse)(nil),                       // 174: bossanova.v1.AbortProofUploadResponse
 	(*MintProofViewLinkRequest)(nil),                       // 175: bossanova.v1.MintProofViewLinkRequest
 	(*MintProofViewLinkResponse)(nil),                      // 176: bossanova.v1.MintProofViewLinkResponse
-	(*MintPublicProofViewLinkRequest)(nil),                 // 177: bossanova.v1.MintPublicProofViewLinkRequest
-	(*MintPublicProofViewLinkResponse)(nil),                // 178: bossanova.v1.MintPublicProofViewLinkResponse
-	(*ProofUploadLimitExceeded)(nil),                       // 179: bossanova.v1.ProofUploadLimitExceeded
-	(*ProofHostingNotConfigured)(nil),                      // 180: bossanova.v1.ProofHostingNotConfigured
-	(*SyncDaemonNotesResponse)(nil),                        // 181: bossanova.v1.SyncDaemonNotesResponse
-	(*NoteSyncResult)(nil),                                 // 182: bossanova.v1.NoteSyncResult
-	(*ProxyRunCronJobNowRequest)(nil),                      // 183: bossanova.v1.ProxyRunCronJobNowRequest
-	(*ProxyRunCronJobNowResponse)(nil),                     // 184: bossanova.v1.ProxyRunCronJobNowResponse
-	(*ProxyStreamChatsRequest)(nil),                        // 185: bossanova.v1.ProxyStreamChatsRequest
-	(*ProxyChatListEvent)(nil),                             // 186: bossanova.v1.ProxyChatListEvent
-	(*ProxyChatListSnapshot)(nil),                          // 187: bossanova.v1.ProxyChatListSnapshot
-	(*DaemonOffline)(nil),                                  // 188: bossanova.v1.DaemonOffline
-	(*IssueAttachTokenRequest)(nil),                        // 189: bossanova.v1.IssueAttachTokenRequest
-	(*IssueAttachTokenResponse)(nil),                       // 190: bossanova.v1.IssueAttachTokenResponse
-	(*WebhookConfig)(nil),                                  // 191: bossanova.v1.WebhookConfig
-	(*CreateWebhookConfigRequest)(nil),                     // 192: bossanova.v1.CreateWebhookConfigRequest
-	(*CreateWebhookConfigResponse)(nil),                    // 193: bossanova.v1.CreateWebhookConfigResponse
-	(*ListWebhookConfigsRequest)(nil),                      // 194: bossanova.v1.ListWebhookConfigsRequest
-	(*ListWebhookConfigsResponse)(nil),                     // 195: bossanova.v1.ListWebhookConfigsResponse
-	(*DeleteWebhookConfigRequest)(nil),                     // 196: bossanova.v1.DeleteWebhookConfigRequest
-	(*DeleteWebhookConfigResponse)(nil),                    // 197: bossanova.v1.DeleteWebhookConfigResponse
-	(*GetGitHubAppInstallURLRequest)(nil),                  // 198: bossanova.v1.GetGitHubAppInstallURLRequest
-	(*GetGitHubAppInstallURLResponse)(nil),                 // 199: bossanova.v1.GetGitHubAppInstallURLResponse
-	(*CompleteGitHubAppSetupRequest)(nil),                  // 200: bossanova.v1.CompleteGitHubAppSetupRequest
-	(*CompleteGitHubAppSetupResponse)(nil),                 // 201: bossanova.v1.CompleteGitHubAppSetupResponse
-	(*GitHubAppSetupDenied)(nil),                           // 202: bossanova.v1.GitHubAppSetupDenied
-	(*ListGitHubAppReposRequest)(nil),                      // 203: bossanova.v1.ListGitHubAppReposRequest
-	(*GitHubAppUnverifiedInstallation)(nil),                // 204: bossanova.v1.GitHubAppUnverifiedInstallation
-	(*ListGitHubAppReposResponse)(nil),                     // 205: bossanova.v1.ListGitHubAppReposResponse
-	(*DisconnectGitHubAppRepoRequest)(nil),                 // 206: bossanova.v1.DisconnectGitHubAppRepoRequest
-	(*DisconnectGitHubAppRepoResponse)(nil),                // 207: bossanova.v1.DisconnectGitHubAppRepoResponse
-	(*GitHubAppRepoStatus)(nil),                            // 208: bossanova.v1.GitHubAppRepoStatus
-	(*CloudAccessStatus)(nil),                              // 209: bossanova.v1.CloudAccessStatus
-	(*GetCloudAccessStatusRequest)(nil),                    // 210: bossanova.v1.GetCloudAccessStatusRequest
-	(*GetCloudAccessStatusResponse)(nil),                   // 211: bossanova.v1.GetCloudAccessStatusResponse
-	(*CreateCheckoutSessionRequest)(nil),                   // 212: bossanova.v1.CreateCheckoutSessionRequest
-	(*CreateCheckoutSessionResponse)(nil),                  // 213: bossanova.v1.CreateCheckoutSessionResponse
-	(*CreateBillingPortalSessionRequest)(nil),              // 214: bossanova.v1.CreateBillingPortalSessionRequest
-	(*CreateBillingPortalSessionResponse)(nil),             // 215: bossanova.v1.CreateBillingPortalSessionResponse
-	(*RefreshCloudEntitlementsRequest)(nil),                // 216: bossanova.v1.RefreshCloudEntitlementsRequest
-	(*RefreshCloudEntitlementsResponse)(nil),               // 217: bossanova.v1.RefreshCloudEntitlementsResponse
-	(*NewsletterConsent)(nil),                              // 218: bossanova.v1.NewsletterConsent
-	(*GetNewsletterStatusRequest)(nil),                     // 219: bossanova.v1.GetNewsletterStatusRequest
-	(*GetNewsletterStatusResponse)(nil),                    // 220: bossanova.v1.GetNewsletterStatusResponse
-	(*SubscribeToNewsletterRequest)(nil),                   // 221: bossanova.v1.SubscribeToNewsletterRequest
-	(*SubscribeToNewsletterResponse)(nil),                  // 222: bossanova.v1.SubscribeToNewsletterResponse
-	(*UnsubscribeFromNewsletterRequest)(nil),               // 223: bossanova.v1.UnsubscribeFromNewsletterRequest
-	(*UnsubscribeFromNewsletterResponse)(nil),              // 224: bossanova.v1.UnsubscribeFromNewsletterResponse
-	(*Organization)(nil),                                   // 225: bossanova.v1.Organization
-	(*OrganizationMember)(nil),                             // 226: bossanova.v1.OrganizationMember
-	(*ListOrganizationsRequest)(nil),                       // 227: bossanova.v1.ListOrganizationsRequest
-	(*ListOrganizationsResponse)(nil),                      // 228: bossanova.v1.ListOrganizationsResponse
-	(*GetOrganizationRequest)(nil),                         // 229: bossanova.v1.GetOrganizationRequest
-	(*GetOrganizationResponse)(nil),                        // 230: bossanova.v1.GetOrganizationResponse
-	(*CreateOrganizationRequest)(nil),                      // 231: bossanova.v1.CreateOrganizationRequest
-	(*CreateOrganizationResponse)(nil),                     // 232: bossanova.v1.CreateOrganizationResponse
-	(*RenameOrganizationRequest)(nil),                      // 233: bossanova.v1.RenameOrganizationRequest
-	(*RenameOrganizationResponse)(nil),                     // 234: bossanova.v1.RenameOrganizationResponse
-	(*OrganizationProofHosting)(nil),                       // 235: bossanova.v1.OrganizationProofHosting
-	(*GetOrganizationProofHostingRequest)(nil),             // 236: bossanova.v1.GetOrganizationProofHostingRequest
-	(*GetOrganizationProofHostingResponse)(nil),            // 237: bossanova.v1.GetOrganizationProofHostingResponse
-	(*SetOrganizationProofHostingRequest)(nil),             // 238: bossanova.v1.SetOrganizationProofHostingRequest
-	(*SetOrganizationProofHostingResponse)(nil),            // 239: bossanova.v1.SetOrganizationProofHostingResponse
-	(*SetMemberSessionSharingRequest)(nil),                 // 240: bossanova.v1.SetMemberSessionSharingRequest
-	(*SetMemberSessionSharingResponse)(nil),                // 241: bossanova.v1.SetMemberSessionSharingResponse
-	(*GetOrganizationBillingRequest)(nil),                  // 242: bossanova.v1.GetOrganizationBillingRequest
-	(*GetOrganizationBillingResponse)(nil),                 // 243: bossanova.v1.GetOrganizationBillingResponse
-	(*OrganizationBilling)(nil),                            // 244: bossanova.v1.OrganizationBilling
-	(*ListOrganizationMembersRequest)(nil),                 // 245: bossanova.v1.ListOrganizationMembersRequest
-	(*ListOrganizationMembersResponse)(nil),                // 246: bossanova.v1.ListOrganizationMembersResponse
-	(*InviteOrganizationMemberRequest)(nil),                // 247: bossanova.v1.InviteOrganizationMemberRequest
-	(*InviteOrganizationMemberResponse)(nil),               // 248: bossanova.v1.InviteOrganizationMemberResponse
-	(*RemoveOrganizationMemberRequest)(nil),                // 249: bossanova.v1.RemoveOrganizationMemberRequest
-	(*RemoveOrganizationMemberResponse)(nil),               // 250: bossanova.v1.RemoveOrganizationMemberResponse
-	(*SetOrganizationMemberRoleRequest)(nil),               // 251: bossanova.v1.SetOrganizationMemberRoleRequest
-	(*SetOrganizationMemberRoleResponse)(nil),              // 252: bossanova.v1.SetOrganizationMemberRoleResponse
-	(*DeleteOrganizationRequest)(nil),                      // 253: bossanova.v1.DeleteOrganizationRequest
-	(*DeleteOrganizationResponse)(nil),                     // 254: bossanova.v1.DeleteOrganizationResponse
-	(*LeaveOrganizationRequest)(nil),                       // 255: bossanova.v1.LeaveOrganizationRequest
-	(*LeaveOrganizationResponse)(nil),                      // 256: bossanova.v1.LeaveOrganizationResponse
-	(*PrepareOrganizationSwitchRequest)(nil),               // 257: bossanova.v1.PrepareOrganizationSwitchRequest
-	(*PrepareOrganizationSwitchResponse)(nil),              // 258: bossanova.v1.PrepareOrganizationSwitchResponse
-	(*SwitchActiveOrganizationRequest)(nil),                // 259: bossanova.v1.SwitchActiveOrganizationRequest
-	(*SwitchActiveOrganizationResponse)(nil),               // 260: bossanova.v1.SwitchActiveOrganizationResponse
-	(*RepoOrganizationMapping)(nil),                        // 261: bossanova.v1.RepoOrganizationMapping
-	(*SetRepoOrganizationRequest)(nil),                     // 262: bossanova.v1.SetRepoOrganizationRequest
-	(*SetRepoOrganizationResponse)(nil),                    // 263: bossanova.v1.SetRepoOrganizationResponse
-	(*GetRepoOrganizationRequest)(nil),                     // 264: bossanova.v1.GetRepoOrganizationRequest
-	(*GetRepoOrganizationResponse)(nil),                    // 265: bossanova.v1.GetRepoOrganizationResponse
-	(*ClearRepoOrganizationRequest)(nil),                   // 266: bossanova.v1.ClearRepoOrganizationRequest
-	(*ClearRepoOrganizationResponse)(nil),                  // 267: bossanova.v1.ClearRepoOrganizationResponse
-	(*ListRepoOrganizationsRequest)(nil),                   // 268: bossanova.v1.ListRepoOrganizationsRequest
-	(*ListRepoOrganizationsResponse)(nil),                  // 269: bossanova.v1.ListRepoOrganizationsResponse
-	(*SessionWebhook)(nil),                                 // 270: bossanova.v1.SessionWebhook
-	(*SessionWebhookEventType)(nil),                        // 271: bossanova.v1.SessionWebhookEventType
-	(*ListSessionWebhookEventTypesRequest)(nil),            // 272: bossanova.v1.ListSessionWebhookEventTypesRequest
-	(*ListSessionWebhookEventTypesResponse)(nil),           // 273: bossanova.v1.ListSessionWebhookEventTypesResponse
-	(*SessionWebhookFormat)(nil),                           // 274: bossanova.v1.SessionWebhookFormat
-	(*ListSessionWebhookFormatsRequest)(nil),               // 275: bossanova.v1.ListSessionWebhookFormatsRequest
-	(*ListSessionWebhookFormatsResponse)(nil),              // 276: bossanova.v1.ListSessionWebhookFormatsResponse
-	(*ListSessionWebhooksRequest)(nil),                     // 277: bossanova.v1.ListSessionWebhooksRequest
-	(*ListSessionWebhooksResponse)(nil),                    // 278: bossanova.v1.ListSessionWebhooksResponse
-	(*CreateSessionWebhookRequest)(nil),                    // 279: bossanova.v1.CreateSessionWebhookRequest
-	(*CreateSessionWebhookResponse)(nil),                   // 280: bossanova.v1.CreateSessionWebhookResponse
-	(*UpdateSessionWebhookRequest)(nil),                    // 281: bossanova.v1.UpdateSessionWebhookRequest
-	(*UpdateSessionWebhookResponse)(nil),                   // 282: bossanova.v1.UpdateSessionWebhookResponse
-	(*RotateSessionWebhookSecretRequest)(nil),              // 283: bossanova.v1.RotateSessionWebhookSecretRequest
-	(*RotateSessionWebhookSecretResponse)(nil),             // 284: bossanova.v1.RotateSessionWebhookSecretResponse
-	(*DeleteSessionWebhookRequest)(nil),                    // 285: bossanova.v1.DeleteSessionWebhookRequest
-	(*DeleteSessionWebhookResponse)(nil),                   // 286: bossanova.v1.DeleteSessionWebhookResponse
-	(*SessionWebhookDelivery)(nil),                         // 287: bossanova.v1.SessionWebhookDelivery
-	(*SessionWebhookDeliveryAttempt)(nil),                  // 288: bossanova.v1.SessionWebhookDeliveryAttempt
-	(*SessionWebhookRequestHeader)(nil),                    // 289: bossanova.v1.SessionWebhookRequestHeader
-	(*SendSessionWebhookTestEventRequest)(nil),             // 290: bossanova.v1.SendSessionWebhookTestEventRequest
-	(*SendSessionWebhookTestEventResponse)(nil),            // 291: bossanova.v1.SendSessionWebhookTestEventResponse
-	(*ListSessionWebhookDeliveriesRequest)(nil),            // 292: bossanova.v1.ListSessionWebhookDeliveriesRequest
-	(*ListSessionWebhookDeliveriesResponse)(nil),           // 293: bossanova.v1.ListSessionWebhookDeliveriesResponse
-	(*GetSessionWebhookDeliveryRequest)(nil),               // 294: bossanova.v1.GetSessionWebhookDeliveryRequest
-	(*GetSessionWebhookDeliveryResponse)(nil),              // 295: bossanova.v1.GetSessionWebhookDeliveryResponse
-	(*GetTriggerCatalogRequest)(nil),                       // 296: bossanova.v1.GetTriggerCatalogRequest
-	(*GetTriggerCatalogResponse)(nil),                      // 297: bossanova.v1.GetTriggerCatalogResponse
-	(*ListTriggersRequest)(nil),                            // 298: bossanova.v1.ListTriggersRequest
-	(*ListTriggersResponse)(nil),                           // 299: bossanova.v1.ListTriggersResponse
-	(*GetTriggerRequest)(nil),                              // 300: bossanova.v1.GetTriggerRequest
-	(*GetTriggerResponse)(nil),                             // 301: bossanova.v1.GetTriggerResponse
-	(*CreateTriggerRequest)(nil),                           // 302: bossanova.v1.CreateTriggerRequest
-	(*CreateTriggerResponse)(nil),                          // 303: bossanova.v1.CreateTriggerResponse
-	(*UpdateTriggerRequest)(nil),                           // 304: bossanova.v1.UpdateTriggerRequest
-	(*UpdateTriggerResponse)(nil),                          // 305: bossanova.v1.UpdateTriggerResponse
-	(*DeleteTriggerRequest)(nil),                           // 306: bossanova.v1.DeleteTriggerRequest
-	(*DeleteTriggerResponse)(nil),                          // 307: bossanova.v1.DeleteTriggerResponse
-	(*RotateTriggerSecretRequest)(nil),                     // 308: bossanova.v1.RotateTriggerSecretRequest
-	(*RotateTriggerSecretResponse)(nil),                    // 309: bossanova.v1.RotateTriggerSecretResponse
-	(*TestTriggerRequest)(nil),                             // 310: bossanova.v1.TestTriggerRequest
-	(*TestTriggerResponse)(nil),                            // 311: bossanova.v1.TestTriggerResponse
-	(*ListTriggerInvocationsRequest)(nil),                  // 312: bossanova.v1.ListTriggerInvocationsRequest
-	(*ListTriggerInvocationsResponse)(nil),                 // 313: bossanova.v1.ListTriggerInvocationsResponse
-	(*ReportBugRequest)(nil),                               // 314: bossanova.v1.ReportBugRequest
-	(*ReportBugResponse)(nil),                              // 315: bossanova.v1.ReportBugResponse
-	(*ReportContext)(nil),                                  // 316: bossanova.v1.ReportContext
-	(*ProxyListChatsRequest)(nil),                          // 317: bossanova.v1.ProxyListChatsRequest
-	(*ProxyListChatsResponse)(nil),                         // 318: bossanova.v1.ProxyListChatsResponse
-	(*ProxyListTrashedChatsRequest)(nil),                   // 319: bossanova.v1.ProxyListTrashedChatsRequest
-	(*ProxyListTrashedChatsResponse)(nil),                  // 320: bossanova.v1.ProxyListTrashedChatsResponse
-	(*ProxyRestoreChatRequest)(nil),                        // 321: bossanova.v1.ProxyRestoreChatRequest
-	(*ProxyRestoreChatResponse)(nil),                       // 322: bossanova.v1.ProxyRestoreChatResponse
-	(*ProxyGetChatStatusesRequest)(nil),                    // 323: bossanova.v1.ProxyGetChatStatusesRequest
-	(*ProxyGetChatStatusesResponse)(nil),                   // 324: bossanova.v1.ProxyGetChatStatusesResponse
-	(*ProxyGetSessionStatusesRequest)(nil),                 // 325: bossanova.v1.ProxyGetSessionStatusesRequest
-	(*ProxyGetSessionStatusesResponse)(nil),                // 326: bossanova.v1.ProxyGetSessionStatusesResponse
-	(*ProxyListCheckSnapshotsRequest)(nil),                 // 327: bossanova.v1.ProxyListCheckSnapshotsRequest
-	(*ProxyListCheckSnapshotsResponse)(nil),                // 328: bossanova.v1.ProxyListCheckSnapshotsResponse
-	(*ProxyGetSessionTimelineRequest)(nil),                 // 329: bossanova.v1.ProxyGetSessionTimelineRequest
-	(*ProxyGetSessionTimelineResponse)(nil),                // 330: bossanova.v1.ProxyGetSessionTimelineResponse
-	(*ProxyListAgentsAggregatedRequest)(nil),               // 331: bossanova.v1.ProxyListAgentsAggregatedRequest
-	(*ProxyListAgentsAggregatedResponse)(nil),              // 332: bossanova.v1.ProxyListAgentsAggregatedResponse
-	(*ProxyListPluginsRequest)(nil),                        // 333: bossanova.v1.ProxyListPluginsRequest
-	(*ProxyListPluginsResponse)(nil),                       // 334: bossanova.v1.ProxyListPluginsResponse
-	(*ProxyGetCronJobRequest)(nil),                         // 335: bossanova.v1.ProxyGetCronJobRequest
-	(*ProxyGetCronJobResponse)(nil),                        // 336: bossanova.v1.ProxyGetCronJobResponse
-	(*ProxyRepairDoctorRequest)(nil),                       // 337: bossanova.v1.ProxyRepairDoctorRequest
-	(*ProxyRepairDoctorResponse)(nil),                      // 338: bossanova.v1.ProxyRepairDoctorResponse
-	(*ProxyCloseSessionRequest)(nil),                       // 339: bossanova.v1.ProxyCloseSessionRequest
-	(*ProxyCloseSessionResponse)(nil),                      // 340: bossanova.v1.ProxyCloseSessionResponse
-	(*ProxyResurrectSessionRequest)(nil),                   // 341: bossanova.v1.ProxyResurrectSessionRequest
-	(*ProxyResurrectSessionResponse)(nil),                  // 342: bossanova.v1.ProxyResurrectSessionResponse
-	(*ProxyRemoveSessionRequest)(nil),                      // 343: bossanova.v1.ProxyRemoveSessionRequest
-	(*ProxyRemoveSessionResponse)(nil),                     // 344: bossanova.v1.ProxyRemoveSessionResponse
-	(*ProxyEmptyTrashRequest)(nil),                         // 345: bossanova.v1.ProxyEmptyTrashRequest
-	(*ProxyEmptyTrashResponse)(nil),                        // 346: bossanova.v1.ProxyEmptyTrashResponse
-	(*OrganizationTrashDeletion)(nil),                      // 347: bossanova.v1.OrganizationTrashDeletion
-	(*SessionSummary)(nil),                                 // 348: bossanova.v1.SessionSummary
-	(*AgentTurn)(nil),                                      // 349: bossanova.v1.AgentTurn
-	(*ProxyDismissSessionAlertRequest)(nil),                // 350: bossanova.v1.ProxyDismissSessionAlertRequest
-	(*ProxyDismissSessionAlertResponse)(nil),               // 351: bossanova.v1.ProxyDismissSessionAlertResponse
-	(*ProxyResumeSessionRunRequest)(nil),                   // 352: bossanova.v1.ProxyResumeSessionRunRequest
-	(*ProxyResumeSessionRunResponse)(nil),                  // 353: bossanova.v1.ProxyResumeSessionRunResponse
-	(*ProxyOperatorMergeSessionRequest)(nil),               // 354: bossanova.v1.ProxyOperatorMergeSessionRequest
-	(*ProxyOperatorMergeSessionResponse)(nil),              // 355: bossanova.v1.ProxyOperatorMergeSessionResponse
-	(*SyncedAgentAccount)(nil),                             // 356: bossanova.v1.SyncedAgentAccount
-	(*SyncedAgentAccountMember)(nil),                       // 357: bossanova.v1.SyncedAgentAccountMember
-	(*SyncedAgentAccountSuggestion)(nil),                   // 358: bossanova.v1.SyncedAgentAccountSuggestion
-	(*ListSyncedAgentAccountsRequest)(nil),                 // 359: bossanova.v1.ListSyncedAgentAccountsRequest
-	(*ListSyncedAgentAccountsResponse)(nil),                // 360: bossanova.v1.ListSyncedAgentAccountsResponse
-	(*LinkSyncedAgentAccountsRequest)(nil),                 // 361: bossanova.v1.LinkSyncedAgentAccountsRequest
-	(*LinkSyncedAgentAccountsResponse)(nil),                // 362: bossanova.v1.LinkSyncedAgentAccountsResponse
-	(*SeparateSyncedAgentAccountsRequest)(nil),             // 363: bossanova.v1.SeparateSyncedAgentAccountsRequest
-	(*SeparateSyncedAgentAccountsResponse)(nil),            // 364: bossanova.v1.SeparateSyncedAgentAccountsResponse
-	(*ListPermissionsRequest)(nil),                         // 365: bossanova.v1.ListPermissionsRequest
-	(*Permission)(nil),                                     // 366: bossanova.v1.Permission
-	(*ListPermissionsResponse)(nil),                        // 367: bossanova.v1.ListPermissionsResponse
-	(*APIToken)(nil),                                       // 368: bossanova.v1.APIToken
-	(*CreateAPITokenRequest)(nil),                          // 369: bossanova.v1.CreateAPITokenRequest
-	(*CreateAPITokenResponse)(nil),                         // 370: bossanova.v1.CreateAPITokenResponse
-	(*ListAPITokensRequest)(nil),                           // 371: bossanova.v1.ListAPITokensRequest
-	(*ListAPITokensResponse)(nil),                          // 372: bossanova.v1.ListAPITokensResponse
-	(*RevokeAPITokenRequest)(nil),                          // 373: bossanova.v1.RevokeAPITokenRequest
-	(*RevokeAPITokenResponse)(nil),                         // 374: bossanova.v1.RevokeAPITokenResponse
-	(*UpdateSyncedAgentAccountRequest)(nil),                // 375: bossanova.v1.UpdateSyncedAgentAccountRequest
-	(*UpdateSyncedAgentAccountResponse)(nil),               // 376: bossanova.v1.UpdateSyncedAgentAccountResponse
-	(*RequestAgentCredentialDeviceEnrollmentRequest)(nil),  // 377: bossanova.v1.RequestAgentCredentialDeviceEnrollmentRequest
-	(*RequestAgentCredentialDeviceEnrollmentResponse)(nil), // 378: bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse
-	(*AgentCredentialDeviceKeyRevoked)(nil),                // 379: bossanova.v1.AgentCredentialDeviceKeyRevoked
-	(*AgentCredentialKeySeal)(nil),                         // 380: bossanova.v1.AgentCredentialKeySeal
-	(*AgentCredentialBlob)(nil),                            // 381: bossanova.v1.AgentCredentialBlob
-	(*GetAgentCredentialKeySealRequest)(nil),               // 382: bossanova.v1.GetAgentCredentialKeySealRequest
-	(*GetAgentCredentialKeySealResponse)(nil),              // 383: bossanova.v1.GetAgentCredentialKeySealResponse
-	(*PutAgentCredentialKeySealsRequest)(nil),              // 384: bossanova.v1.PutAgentCredentialKeySealsRequest
-	(*PutAgentCredentialKeySealsResponse)(nil),             // 385: bossanova.v1.PutAgentCredentialKeySealsResponse
-	(*GetAgentCredentialBlobRequest)(nil),                  // 386: bossanova.v1.GetAgentCredentialBlobRequest
-	(*GetAgentCredentialBlobResponse)(nil),                 // 387: bossanova.v1.GetAgentCredentialBlobResponse
-	(*PutAgentCredentialBlobRequest)(nil),                  // 388: bossanova.v1.PutAgentCredentialBlobRequest
-	(*PutAgentCredentialBlobResponse)(nil),                 // 389: bossanova.v1.PutAgentCredentialBlobResponse
-	(*RollAgentCredentialKeyRequest)(nil),                  // 390: bossanova.v1.RollAgentCredentialKeyRequest
-	(*RollAgentCredentialKeyResponse)(nil),                 // 391: bossanova.v1.RollAgentCredentialKeyResponse
-	(*AcquireAgentCredentialRefreshLeaseRequest)(nil),      // 392: bossanova.v1.AcquireAgentCredentialRefreshLeaseRequest
-	(*AcquireAgentCredentialRefreshLeaseResponse)(nil),     // 393: bossanova.v1.AcquireAgentCredentialRefreshLeaseResponse
-	(*ReleaseAgentCredentialRefreshLeaseRequest)(nil),      // 394: bossanova.v1.ReleaseAgentCredentialRefreshLeaseRequest
-	(*ReleaseAgentCredentialRefreshLeaseResponse)(nil),     // 395: bossanova.v1.ReleaseAgentCredentialRefreshLeaseResponse
-	(*ListCredentialAgentAccountsRequest)(nil),             // 396: bossanova.v1.ListCredentialAgentAccountsRequest
-	(*ListCredentialAgentAccountsResponse)(nil),            // 397: bossanova.v1.ListCredentialAgentAccountsResponse
-	(*CredentialAgentAccount)(nil),                         // 398: bossanova.v1.CredentialAgentAccount
-	(*ProxySendBackToRepairRequest)(nil),                   // 399: bossanova.v1.ProxySendBackToRepairRequest
-	(*ProxySendBackToRepairResponse)(nil),                  // 400: bossanova.v1.ProxySendBackToRepairResponse
-	(*RegisterViewerDeviceRequest)(nil),                    // 401: bossanova.v1.RegisterViewerDeviceRequest
-	(*RegisterViewerDeviceResponse)(nil),                   // 402: bossanova.v1.RegisterViewerDeviceResponse
-	(*ListViewerDevicesRequest)(nil),                       // 403: bossanova.v1.ListViewerDevicesRequest
-	(*ListViewerDevicesResponse)(nil),                      // 404: bossanova.v1.ListViewerDevicesResponse
-	(*DeleteViewerDeviceRequest)(nil),                      // 405: bossanova.v1.DeleteViewerDeviceRequest
-	(*DeleteViewerDeviceResponse)(nil),                     // 406: bossanova.v1.DeleteViewerDeviceResponse
-	(*ListViewerDeviceRequestsRequest)(nil),                // 407: bossanova.v1.ListViewerDeviceRequestsRequest
-	(*ListViewerDeviceRequestsResponse)(nil),               // 408: bossanova.v1.ListViewerDeviceRequestsResponse
-	(*SessionsDisplay)(nil),                                // 409: bossanova.v1.SessionsDisplay
-	(*UserPreferences)(nil),                                // 410: bossanova.v1.UserPreferences
-	(*PinnedSessionActions)(nil),                           // 411: bossanova.v1.PinnedSessionActions
-	(*GetUserPreferencesRequest)(nil),                      // 412: bossanova.v1.GetUserPreferencesRequest
-	(*GetUserPreferencesResponse)(nil),                     // 413: bossanova.v1.GetUserPreferencesResponse
-	(*UpdateUserPreferencesRequest)(nil),                   // 414: bossanova.v1.UpdateUserPreferencesRequest
-	(*UpdateUserPreferencesResponse)(nil),                  // 415: bossanova.v1.UpdateUserPreferencesResponse
-	(*UserProfile)(nil),                                    // 416: bossanova.v1.UserProfile
-	(*UpdateUserProfileRequest)(nil),                       // 417: bossanova.v1.UpdateUserProfileRequest
-	(*UpdateUserProfileResponse)(nil),                      // 418: bossanova.v1.UpdateUserProfileResponse
-	(*UserGitHubIdentity)(nil),                             // 419: bossanova.v1.UserGitHubIdentity
-	(*GetUserGitHubIdentityRequest)(nil),                   // 420: bossanova.v1.GetUserGitHubIdentityRequest
-	(*GetUserGitHubIdentityResponse)(nil),                  // 421: bossanova.v1.GetUserGitHubIdentityResponse
-	(*ViewFilterClause)(nil),                               // 422: bossanova.v1.ViewFilterClause
-	(*ViewFilter)(nil),                                     // 423: bossanova.v1.ViewFilter
-	(*ViewDisplay)(nil),                                    // 424: bossanova.v1.ViewDisplay
-	(*SavedView)(nil),                                      // 425: bossanova.v1.SavedView
-	(*ListSavedViewsRequest)(nil),                          // 426: bossanova.v1.ListSavedViewsRequest
-	(*ListSavedViewsResponse)(nil),                         // 427: bossanova.v1.ListSavedViewsResponse
-	(*CreateSavedViewRequest)(nil),                         // 428: bossanova.v1.CreateSavedViewRequest
-	(*CreateSavedViewResponse)(nil),                        // 429: bossanova.v1.CreateSavedViewResponse
-	(*UpdateSavedViewRequest)(nil),                         // 430: bossanova.v1.UpdateSavedViewRequest
-	(*UpdateSavedViewResponse)(nil),                        // 431: bossanova.v1.UpdateSavedViewResponse
-	(*DeleteSavedViewRequest)(nil),                         // 432: bossanova.v1.DeleteSavedViewRequest
-	(*DeleteSavedViewResponse)(nil),                        // 433: bossanova.v1.DeleteSavedViewResponse
-	(*ReorderSavedViewsRequest)(nil),                       // 434: bossanova.v1.ReorderSavedViewsRequest
-	(*ReorderSavedViewsResponse)(nil),                      // 435: bossanova.v1.ReorderSavedViewsResponse
-	(*Favorite)(nil),                                       // 436: bossanova.v1.Favorite
-	(*ListFavoritesRequest)(nil),                           // 437: bossanova.v1.ListFavoritesRequest
-	(*ListFavoritesResponse)(nil),                          // 438: bossanova.v1.ListFavoritesResponse
-	(*SetFavoriteRequest)(nil),                             // 439: bossanova.v1.SetFavoriteRequest
-	(*SetFavoriteResponse)(nil),                            // 440: bossanova.v1.SetFavoriteResponse
-	(*RemoveFavoriteRequest)(nil),                          // 441: bossanova.v1.RemoveFavoriteRequest
-	(*RemoveFavoriteResponse)(nil),                         // 442: bossanova.v1.RemoveFavoriteResponse
-	(*SnoozeSessionRequest)(nil),                           // 443: bossanova.v1.SnoozeSessionRequest
-	(*SnoozeSessionResponse)(nil),                          // 444: bossanova.v1.SnoozeSessionResponse
-	(*UnsnoozeSessionRequest)(nil),                         // 445: bossanova.v1.UnsnoozeSessionRequest
-	(*UnsnoozeSessionResponse)(nil),                        // 446: bossanova.v1.UnsnoozeSessionResponse
-	(*ProxyStartSessionServeRequest)(nil),                  // 447: bossanova.v1.ProxyStartSessionServeRequest
-	(*ProxyStartSessionServeResponse)(nil),                 // 448: bossanova.v1.ProxyStartSessionServeResponse
-	(*ProxyStopSessionServeRequest)(nil),                   // 449: bossanova.v1.ProxyStopSessionServeRequest
-	(*ProxyStopSessionServeResponse)(nil),                  // 450: bossanova.v1.ProxyStopSessionServeResponse
-	(*ProxyListSessionLabelsRequest)(nil),                  // 451: bossanova.v1.ProxyListSessionLabelsRequest
-	(*ProxyListSessionLabelsResponse)(nil),                 // 452: bossanova.v1.ProxyListSessionLabelsResponse
-	(*ProxyCreateSessionLabelRequest)(nil),                 // 453: bossanova.v1.ProxyCreateSessionLabelRequest
-	(*ProxyCreateSessionLabelResponse)(nil),                // 454: bossanova.v1.ProxyCreateSessionLabelResponse
-	(*ProxyUpdateSessionLabelRequest)(nil),                 // 455: bossanova.v1.ProxyUpdateSessionLabelRequest
-	(*ProxyUpdateSessionLabelResponse)(nil),                // 456: bossanova.v1.ProxyUpdateSessionLabelResponse
-	(*ProxyDeleteSessionLabelRequest)(nil),                 // 457: bossanova.v1.ProxyDeleteSessionLabelRequest
-	(*ProxyDeleteSessionLabelResponse)(nil),                // 458: bossanova.v1.ProxyDeleteSessionLabelResponse
-	(*ProxySetSessionLabelsRequest)(nil),                   // 459: bossanova.v1.ProxySetSessionLabelsRequest
-	(*ProxySetSessionLabelsResponse)(nil),                  // 460: bossanova.v1.ProxySetSessionLabelsResponse
-	(*DeviceRosterEntry)(nil),                              // 461: bossanova.v1.DeviceRosterEntry
-	(*DeviceRosterHead)(nil),                               // 462: bossanova.v1.DeviceRosterHead
-	(*DeviceRosterHeadConflict)(nil),                       // 463: bossanova.v1.DeviceRosterHeadConflict
-	(*DeviceJoinRequest)(nil),                              // 464: bossanova.v1.DeviceJoinRequest
-	(*DeviceJoinApproverCommit)(nil),                       // 465: bossanova.v1.DeviceJoinApproverCommit
-	(*DeviceJoinRequesterNonce)(nil),                       // 466: bossanova.v1.DeviceJoinRequesterNonce
-	(*DeviceJoinApproverNonce)(nil),                        // 467: bossanova.v1.DeviceJoinApproverNonce
-	(*ListDeviceRosterRequest)(nil),                        // 468: bossanova.v1.ListDeviceRosterRequest
-	(*ListDeviceRosterResponse)(nil),                       // 469: bossanova.v1.ListDeviceRosterResponse
-	(*ListDaemonDeviceRosterRequest)(nil),                  // 470: bossanova.v1.ListDaemonDeviceRosterRequest
-	(*ListDaemonDeviceRosterResponse)(nil),                 // 471: bossanova.v1.ListDaemonDeviceRosterResponse
-	(*AppendDeviceRosterEntryRequest)(nil),                 // 472: bossanova.v1.AppendDeviceRosterEntryRequest
-	(*AppendDeviceRosterEntryResponse)(nil),                // 473: bossanova.v1.AppendDeviceRosterEntryResponse
-	(*AppendDaemonDeviceRosterEntryRequest)(nil),           // 474: bossanova.v1.AppendDaemonDeviceRosterEntryRequest
-	(*AppendDaemonDeviceRosterEntryResponse)(nil),          // 475: bossanova.v1.AppendDaemonDeviceRosterEntryResponse
-	(*CreateDeviceJoinRequestRequest)(nil),                 // 476: bossanova.v1.CreateDeviceJoinRequestRequest
-	(*CreateDeviceJoinRequestResponse)(nil),                // 477: bossanova.v1.CreateDeviceJoinRequestResponse
-	(*CreateDaemonDeviceJoinRequestRequest)(nil),           // 478: bossanova.v1.CreateDaemonDeviceJoinRequestRequest
-	(*CreateDaemonDeviceJoinRequestResponse)(nil),          // 479: bossanova.v1.CreateDaemonDeviceJoinRequestResponse
-	(*ListDeviceJoinRequestsRequest)(nil),                  // 480: bossanova.v1.ListDeviceJoinRequestsRequest
-	(*ListDeviceJoinRequestsResponse)(nil),                 // 481: bossanova.v1.ListDeviceJoinRequestsResponse
-	(*ListDaemonDeviceJoinRequestsRequest)(nil),            // 482: bossanova.v1.ListDaemonDeviceJoinRequestsRequest
-	(*ListDaemonDeviceJoinRequestsResponse)(nil),           // 483: bossanova.v1.ListDaemonDeviceJoinRequestsResponse
-	(*GetDeviceJoinRequestRequest)(nil),                    // 484: bossanova.v1.GetDeviceJoinRequestRequest
-	(*GetDeviceJoinRequestResponse)(nil),                   // 485: bossanova.v1.GetDeviceJoinRequestResponse
-	(*GetDaemonDeviceJoinRequestRequest)(nil),              // 486: bossanova.v1.GetDaemonDeviceJoinRequestRequest
-	(*GetDaemonDeviceJoinRequestResponse)(nil),             // 487: bossanova.v1.GetDaemonDeviceJoinRequestResponse
-	(*RespondDeviceJoinRequestRequest)(nil),                // 488: bossanova.v1.RespondDeviceJoinRequestRequest
-	(*RespondDeviceJoinRequestResponse)(nil),               // 489: bossanova.v1.RespondDeviceJoinRequestResponse
-	(*RespondDaemonDeviceJoinRequestRequest)(nil),          // 490: bossanova.v1.RespondDaemonDeviceJoinRequestRequest
-	(*RespondDaemonDeviceJoinRequestResponse)(nil),         // 491: bossanova.v1.RespondDaemonDeviceJoinRequestResponse
-	(*CompleteDeviceJoinRequestRequest)(nil),               // 492: bossanova.v1.CompleteDeviceJoinRequestRequest
-	(*CompleteDeviceJoinRequestResponse)(nil),              // 493: bossanova.v1.CompleteDeviceJoinRequestResponse
-	(*CompleteDaemonDeviceJoinRequestRequest)(nil),         // 494: bossanova.v1.CompleteDaemonDeviceJoinRequestRequest
-	(*CompleteDaemonDeviceJoinRequestResponse)(nil),        // 495: bossanova.v1.CompleteDaemonDeviceJoinRequestResponse
-	(*ContentKeyWrap)(nil),                                 // 496: bossanova.v1.ContentKeyWrap
-	(*PublishContentKeyWrapsRequest)(nil),                  // 497: bossanova.v1.PublishContentKeyWrapsRequest
-	(*PublishContentKeyWrapsResponse)(nil),                 // 498: bossanova.v1.PublishContentKeyWrapsResponse
-	(*ListContentKeyWrapsRequest)(nil),                     // 499: bossanova.v1.ListContentKeyWrapsRequest
-	(*ListContentKeyWrapsResponse)(nil),                    // 500: bossanova.v1.ListContentKeyWrapsResponse
-	(*GetContentKeyRotationStateRequest)(nil),              // 501: bossanova.v1.GetContentKeyRotationStateRequest
-	(*GetContentKeyRotationStateResponse)(nil),             // 502: bossanova.v1.GetContentKeyRotationStateResponse
-	nil,                                          // 503: bossanova.v1.IssueGitHubInstallationTokenResponse.PermissionsEntry
-	nil,                                          // 504: bossanova.v1.ReportContext.DaemonStatusesEntry
-	(*DaemonSnapshot)(nil),                       // 505: bossanova.v1.DaemonSnapshot
-	(*timestamppb.Timestamp)(nil),                // 506: google.protobuf.Timestamp
-	(CloudControl)(0),                            // 507: bossanova.v1.CloudControl
-	(*RepoCloudControlMode)(nil),                 // 508: bossanova.v1.RepoCloudControlMode
-	(*Session)(nil),                              // 509: bossanova.v1.Session
-	(SessionState)(0),                            // 510: bossanova.v1.SessionState
-	(ReviewQueueSort)(0),                         // 511: bossanova.v1.ReviewQueueSort
-	(*ReviewQueueRow)(nil),                       // 512: bossanova.v1.ReviewQueueRow
-	(*ReviewQueueLevelCount)(nil),                // 513: bossanova.v1.ReviewQueueLevelCount
-	(*OutputLine)(nil),                           // 514: bossanova.v1.OutputLine
-	(*StateChange)(nil),                          // 515: bossanova.v1.StateChange
-	(*SessionEnded)(nil),                         // 516: bossanova.v1.SessionEnded
-	(*TrackerIssue)(nil),                         // 517: bossanova.v1.TrackerIssue
-	(WakeChatResult_Outcome)(0),                  // 518: bossanova.v1.WakeChatResult.Outcome
-	(*AgentChat)(nil),                            // 519: bossanova.v1.AgentChat
-	(*QuestionChoices)(nil),                      // 520: bossanova.v1.QuestionChoices
-	(*ChatMessage)(nil),                          // 521: bossanova.v1.ChatMessage
-	(SendChatMessageResponse_DeliveryState)(0),   // 522: bossanova.v1.SendChatMessageResponse.DeliveryState
-	(*AgentInfo)(nil),                            // 523: bossanova.v1.AgentInfo
-	(*AgentModel)(nil),                           // 524: bossanova.v1.AgentModel
-	(*DaemonSettings)(nil),                       // 525: bossanova.v1.DaemonSettings
-	(*DaemonSettingsUpdate)(nil),                 // 526: bossanova.v1.DaemonSettingsUpdate
-	(*AgentAccount)(nil),                         // 527: bossanova.v1.AgentAccount
-	(*PRListQuery)(nil),                          // 528: bossanova.v1.PRListQuery
-	(*PRSummary)(nil),                            // 529: bossanova.v1.PRSummary
-	(*RepoSettings)(nil),                         // 530: bossanova.v1.RepoSettings
-	(MergeStrategy)(0),                           // 531: bossanova.v1.MergeStrategy
-	(*SecretUpdate)(nil),                         // 532: bossanova.v1.SecretUpdate
-	(MoveDirection)(0),                           // 533: bossanova.v1.MoveDirection
-	(*ChatStatusReport)(nil),                     // 534: bossanova.v1.ChatStatusReport
-	(*CronJob)(nil),                              // 535: bossanova.v1.CronJob
-	(CronJobConcurrencyPolicy)(0),                // 536: bossanova.v1.CronJobConcurrencyPolicy
-	(*GitHubCallback)(nil),                       // 537: bossanova.v1.GitHubCallback
-	(*Note)(nil),                                 // 538: bossanova.v1.Note
-	(*NoteTagSet)(nil),                           // 539: bossanova.v1.NoteTagSet
-	(*ChatDelta)(nil),                            // 540: bossanova.v1.ChatDelta
-	(*ChatStatusDelta)(nil),                      // 541: bossanova.v1.ChatStatusDelta
-	(*SessionDelta)(nil),                         // 542: bossanova.v1.SessionDelta
-	(*AgentChatMetadata)(nil),                    // 543: bossanova.v1.AgentChatMetadata
-	(*ChatStatusEntry)(nil),                      // 544: bossanova.v1.ChatStatusEntry
-	(*TriggerCatalog)(nil),                       // 545: bossanova.v1.TriggerCatalog
-	(*Trigger)(nil),                              // 546: bossanova.v1.Trigger
-	(*HTTPTriggerConfig)(nil),                    // 547: bossanova.v1.HTTPTriggerConfig
-	(*GitHubTriggerConfig)(nil),                  // 548: bossanova.v1.GitHubTriggerConfig
-	(*TriggerLaunchSettings)(nil),                // 549: bossanova.v1.TriggerLaunchSettings
-	(*TriggerPlacement)(nil),                     // 550: bossanova.v1.TriggerPlacement
-	(TriggerConcurrencyPolicy)(0),                // 551: bossanova.v1.TriggerConcurrencyPolicy
-	(*TriggerFilter)(nil),                        // 552: bossanova.v1.TriggerFilter
-	(*TriggerGate)(nil),                          // 553: bossanova.v1.TriggerGate
-	(*TriggerInvocation)(nil),                    // 554: bossanova.v1.TriggerInvocation
-	(*SessionStatusEntry)(nil),                   // 555: bossanova.v1.SessionStatusEntry
-	(*CheckSnapshot)(nil),                        // 556: bossanova.v1.CheckSnapshot
-	(*TimelineStep)(nil),                         // 557: bossanova.v1.TimelineStep
-	(*InstalledPlugin)(nil),                      // 558: bossanova.v1.InstalledPlugin
-	(*RepairDoctorCheck)(nil),                    // 559: bossanova.v1.RepairDoctorCheck
-	(*RepairLogSnapshot)(nil),                    // 560: bossanova.v1.RepairLogSnapshot
-	(*VerifyApproveResult)(nil),                  // 561: bossanova.v1.VerifyApproveResult
-	(*SealedBody)(nil),                           // 562: bossanova.v1.SealedBody
-	(*AgentCredentialDevice)(nil),                // 563: bossanova.v1.AgentCredentialDevice
-	(*ViewerDevice)(nil),                         // 564: bossanova.v1.ViewerDevice
-	(*SessionSnooze)(nil),                        // 565: bossanova.v1.SessionSnooze
-	(*SessionServe)(nil),                         // 566: bossanova.v1.SessionServe
-	(*SessionLabel)(nil),                         // 567: bossanova.v1.SessionLabel
-	(*ContentKeyRef)(nil),                        // 568: bossanova.v1.ContentKeyRef
-	(ContentKeyScope)(0),                         // 569: bossanova.v1.ContentKeyScope
-	(*DaemonEvent)(nil),                          // 570: bossanova.v1.DaemonEvent
-	(*ListAgentCredentialDevicesRequest)(nil),    // 571: bossanova.v1.ListAgentCredentialDevicesRequest
-	(*ApproveAgentCredentialDeviceRequest)(nil),  // 572: bossanova.v1.ApproveAgentCredentialDeviceRequest
-	(*RevokeAgentCredentialDeviceRequest)(nil),   // 573: bossanova.v1.RevokeAgentCredentialDeviceRequest
-	(*AcquireTrackerIssueLeaseRequest)(nil),      // 574: bossanova.v1.AcquireTrackerIssueLeaseRequest
-	(*ReleaseTrackerIssueLeaseRequest)(nil),      // 575: bossanova.v1.ReleaseTrackerIssueLeaseRequest
-	(*TerminalServerMessage)(nil),                // 576: bossanova.v1.TerminalServerMessage
-	(*OrchestratorCommand)(nil),                  // 577: bossanova.v1.OrchestratorCommand
-	(*ListAgentCredentialDevicesResponse)(nil),   // 578: bossanova.v1.ListAgentCredentialDevicesResponse
-	(*ApproveAgentCredentialDeviceResponse)(nil), // 579: bossanova.v1.ApproveAgentCredentialDeviceResponse
-	(*RevokeAgentCredentialDeviceResponse)(nil),  // 580: bossanova.v1.RevokeAgentCredentialDeviceResponse
-	(*AcquireTrackerIssueLeaseResponse)(nil),     // 581: bossanova.v1.AcquireTrackerIssueLeaseResponse
-	(*ReleaseTrackerIssueLeaseResponse)(nil),     // 582: bossanova.v1.ReleaseTrackerIssueLeaseResponse
-	(*TerminalClientMessage)(nil),                // 583: bossanova.v1.TerminalClientMessage
+	(*GetProofPageKeyRequest)(nil),                         // 177: bossanova.v1.GetProofPageKeyRequest
+	(*GetProofPageKeyResponse)(nil),                        // 178: bossanova.v1.GetProofPageKeyResponse
+	(*MintPublicProofViewLinkRequest)(nil),                 // 179: bossanova.v1.MintPublicProofViewLinkRequest
+	(*MintPublicProofViewLinkResponse)(nil),                // 180: bossanova.v1.MintPublicProofViewLinkResponse
+	(*ProofUploadLimitExceeded)(nil),                       // 181: bossanova.v1.ProofUploadLimitExceeded
+	(*ProofHostingNotConfigured)(nil),                      // 182: bossanova.v1.ProofHostingNotConfigured
+	(*SyncDaemonNotesResponse)(nil),                        // 183: bossanova.v1.SyncDaemonNotesResponse
+	(*NoteSyncResult)(nil),                                 // 184: bossanova.v1.NoteSyncResult
+	(*ProxyRunCronJobNowRequest)(nil),                      // 185: bossanova.v1.ProxyRunCronJobNowRequest
+	(*ProxyRunCronJobNowResponse)(nil),                     // 186: bossanova.v1.ProxyRunCronJobNowResponse
+	(*ProxyStreamChatsRequest)(nil),                        // 187: bossanova.v1.ProxyStreamChatsRequest
+	(*ProxyChatListEvent)(nil),                             // 188: bossanova.v1.ProxyChatListEvent
+	(*ProxyChatListSnapshot)(nil),                          // 189: bossanova.v1.ProxyChatListSnapshot
+	(*DaemonOffline)(nil),                                  // 190: bossanova.v1.DaemonOffline
+	(*IssueAttachTokenRequest)(nil),                        // 191: bossanova.v1.IssueAttachTokenRequest
+	(*IssueAttachTokenResponse)(nil),                       // 192: bossanova.v1.IssueAttachTokenResponse
+	(*WebhookConfig)(nil),                                  // 193: bossanova.v1.WebhookConfig
+	(*CreateWebhookConfigRequest)(nil),                     // 194: bossanova.v1.CreateWebhookConfigRequest
+	(*CreateWebhookConfigResponse)(nil),                    // 195: bossanova.v1.CreateWebhookConfigResponse
+	(*ListWebhookConfigsRequest)(nil),                      // 196: bossanova.v1.ListWebhookConfigsRequest
+	(*ListWebhookConfigsResponse)(nil),                     // 197: bossanova.v1.ListWebhookConfigsResponse
+	(*DeleteWebhookConfigRequest)(nil),                     // 198: bossanova.v1.DeleteWebhookConfigRequest
+	(*DeleteWebhookConfigResponse)(nil),                    // 199: bossanova.v1.DeleteWebhookConfigResponse
+	(*GetGitHubAppInstallURLRequest)(nil),                  // 200: bossanova.v1.GetGitHubAppInstallURLRequest
+	(*GetGitHubAppInstallURLResponse)(nil),                 // 201: bossanova.v1.GetGitHubAppInstallURLResponse
+	(*CompleteGitHubAppSetupRequest)(nil),                  // 202: bossanova.v1.CompleteGitHubAppSetupRequest
+	(*CompleteGitHubAppSetupResponse)(nil),                 // 203: bossanova.v1.CompleteGitHubAppSetupResponse
+	(*GitHubAppSetupDenied)(nil),                           // 204: bossanova.v1.GitHubAppSetupDenied
+	(*ListGitHubAppReposRequest)(nil),                      // 205: bossanova.v1.ListGitHubAppReposRequest
+	(*GitHubAppUnverifiedInstallation)(nil),                // 206: bossanova.v1.GitHubAppUnverifiedInstallation
+	(*ListGitHubAppReposResponse)(nil),                     // 207: bossanova.v1.ListGitHubAppReposResponse
+	(*DisconnectGitHubAppRepoRequest)(nil),                 // 208: bossanova.v1.DisconnectGitHubAppRepoRequest
+	(*DisconnectGitHubAppRepoResponse)(nil),                // 209: bossanova.v1.DisconnectGitHubAppRepoResponse
+	(*GitHubAppRepoStatus)(nil),                            // 210: bossanova.v1.GitHubAppRepoStatus
+	(*CloudAccessStatus)(nil),                              // 211: bossanova.v1.CloudAccessStatus
+	(*GetCloudAccessStatusRequest)(nil),                    // 212: bossanova.v1.GetCloudAccessStatusRequest
+	(*GetCloudAccessStatusResponse)(nil),                   // 213: bossanova.v1.GetCloudAccessStatusResponse
+	(*CreateCheckoutSessionRequest)(nil),                   // 214: bossanova.v1.CreateCheckoutSessionRequest
+	(*CreateCheckoutSessionResponse)(nil),                  // 215: bossanova.v1.CreateCheckoutSessionResponse
+	(*CreateBillingPortalSessionRequest)(nil),              // 216: bossanova.v1.CreateBillingPortalSessionRequest
+	(*CreateBillingPortalSessionResponse)(nil),             // 217: bossanova.v1.CreateBillingPortalSessionResponse
+	(*RefreshCloudEntitlementsRequest)(nil),                // 218: bossanova.v1.RefreshCloudEntitlementsRequest
+	(*RefreshCloudEntitlementsResponse)(nil),               // 219: bossanova.v1.RefreshCloudEntitlementsResponse
+	(*NewsletterConsent)(nil),                              // 220: bossanova.v1.NewsletterConsent
+	(*GetNewsletterStatusRequest)(nil),                     // 221: bossanova.v1.GetNewsletterStatusRequest
+	(*GetNewsletterStatusResponse)(nil),                    // 222: bossanova.v1.GetNewsletterStatusResponse
+	(*SubscribeToNewsletterRequest)(nil),                   // 223: bossanova.v1.SubscribeToNewsletterRequest
+	(*SubscribeToNewsletterResponse)(nil),                  // 224: bossanova.v1.SubscribeToNewsletterResponse
+	(*UnsubscribeFromNewsletterRequest)(nil),               // 225: bossanova.v1.UnsubscribeFromNewsletterRequest
+	(*UnsubscribeFromNewsletterResponse)(nil),              // 226: bossanova.v1.UnsubscribeFromNewsletterResponse
+	(*Organization)(nil),                                   // 227: bossanova.v1.Organization
+	(*OrganizationMember)(nil),                             // 228: bossanova.v1.OrganizationMember
+	(*ListOrganizationsRequest)(nil),                       // 229: bossanova.v1.ListOrganizationsRequest
+	(*ListOrganizationsResponse)(nil),                      // 230: bossanova.v1.ListOrganizationsResponse
+	(*GetOrganizationRequest)(nil),                         // 231: bossanova.v1.GetOrganizationRequest
+	(*GetOrganizationResponse)(nil),                        // 232: bossanova.v1.GetOrganizationResponse
+	(*CreateOrganizationRequest)(nil),                      // 233: bossanova.v1.CreateOrganizationRequest
+	(*CreateOrganizationResponse)(nil),                     // 234: bossanova.v1.CreateOrganizationResponse
+	(*RenameOrganizationRequest)(nil),                      // 235: bossanova.v1.RenameOrganizationRequest
+	(*RenameOrganizationResponse)(nil),                     // 236: bossanova.v1.RenameOrganizationResponse
+	(*OrganizationProofHosting)(nil),                       // 237: bossanova.v1.OrganizationProofHosting
+	(*GetOrganizationProofHostingRequest)(nil),             // 238: bossanova.v1.GetOrganizationProofHostingRequest
+	(*GetOrganizationProofHostingResponse)(nil),            // 239: bossanova.v1.GetOrganizationProofHostingResponse
+	(*SetOrganizationProofHostingRequest)(nil),             // 240: bossanova.v1.SetOrganizationProofHostingRequest
+	(*SetOrganizationProofHostingResponse)(nil),            // 241: bossanova.v1.SetOrganizationProofHostingResponse
+	(*SetMemberSessionSharingRequest)(nil),                 // 242: bossanova.v1.SetMemberSessionSharingRequest
+	(*SetMemberSessionSharingResponse)(nil),                // 243: bossanova.v1.SetMemberSessionSharingResponse
+	(*GetOrganizationBillingRequest)(nil),                  // 244: bossanova.v1.GetOrganizationBillingRequest
+	(*GetOrganizationBillingResponse)(nil),                 // 245: bossanova.v1.GetOrganizationBillingResponse
+	(*OrganizationBilling)(nil),                            // 246: bossanova.v1.OrganizationBilling
+	(*ListOrganizationMembersRequest)(nil),                 // 247: bossanova.v1.ListOrganizationMembersRequest
+	(*ListOrganizationMembersResponse)(nil),                // 248: bossanova.v1.ListOrganizationMembersResponse
+	(*InviteOrganizationMemberRequest)(nil),                // 249: bossanova.v1.InviteOrganizationMemberRequest
+	(*InviteOrganizationMemberResponse)(nil),               // 250: bossanova.v1.InviteOrganizationMemberResponse
+	(*RemoveOrganizationMemberRequest)(nil),                // 251: bossanova.v1.RemoveOrganizationMemberRequest
+	(*RemoveOrganizationMemberResponse)(nil),               // 252: bossanova.v1.RemoveOrganizationMemberResponse
+	(*SetOrganizationMemberRoleRequest)(nil),               // 253: bossanova.v1.SetOrganizationMemberRoleRequest
+	(*SetOrganizationMemberRoleResponse)(nil),              // 254: bossanova.v1.SetOrganizationMemberRoleResponse
+	(*DeleteOrganizationRequest)(nil),                      // 255: bossanova.v1.DeleteOrganizationRequest
+	(*DeleteOrganizationResponse)(nil),                     // 256: bossanova.v1.DeleteOrganizationResponse
+	(*LeaveOrganizationRequest)(nil),                       // 257: bossanova.v1.LeaveOrganizationRequest
+	(*LeaveOrganizationResponse)(nil),                      // 258: bossanova.v1.LeaveOrganizationResponse
+	(*PrepareOrganizationSwitchRequest)(nil),               // 259: bossanova.v1.PrepareOrganizationSwitchRequest
+	(*PrepareOrganizationSwitchResponse)(nil),              // 260: bossanova.v1.PrepareOrganizationSwitchResponse
+	(*SwitchActiveOrganizationRequest)(nil),                // 261: bossanova.v1.SwitchActiveOrganizationRequest
+	(*SwitchActiveOrganizationResponse)(nil),               // 262: bossanova.v1.SwitchActiveOrganizationResponse
+	(*RepoOrganizationMapping)(nil),                        // 263: bossanova.v1.RepoOrganizationMapping
+	(*SetRepoOrganizationRequest)(nil),                     // 264: bossanova.v1.SetRepoOrganizationRequest
+	(*SetRepoOrganizationResponse)(nil),                    // 265: bossanova.v1.SetRepoOrganizationResponse
+	(*GetRepoOrganizationRequest)(nil),                     // 266: bossanova.v1.GetRepoOrganizationRequest
+	(*GetRepoOrganizationResponse)(nil),                    // 267: bossanova.v1.GetRepoOrganizationResponse
+	(*ClearRepoOrganizationRequest)(nil),                   // 268: bossanova.v1.ClearRepoOrganizationRequest
+	(*ClearRepoOrganizationResponse)(nil),                  // 269: bossanova.v1.ClearRepoOrganizationResponse
+	(*ListRepoOrganizationsRequest)(nil),                   // 270: bossanova.v1.ListRepoOrganizationsRequest
+	(*ListRepoOrganizationsResponse)(nil),                  // 271: bossanova.v1.ListRepoOrganizationsResponse
+	(*SessionWebhook)(nil),                                 // 272: bossanova.v1.SessionWebhook
+	(*SessionWebhookEventType)(nil),                        // 273: bossanova.v1.SessionWebhookEventType
+	(*ListSessionWebhookEventTypesRequest)(nil),            // 274: bossanova.v1.ListSessionWebhookEventTypesRequest
+	(*ListSessionWebhookEventTypesResponse)(nil),           // 275: bossanova.v1.ListSessionWebhookEventTypesResponse
+	(*SessionWebhookFormat)(nil),                           // 276: bossanova.v1.SessionWebhookFormat
+	(*ListSessionWebhookFormatsRequest)(nil),               // 277: bossanova.v1.ListSessionWebhookFormatsRequest
+	(*ListSessionWebhookFormatsResponse)(nil),              // 278: bossanova.v1.ListSessionWebhookFormatsResponse
+	(*ListSessionWebhooksRequest)(nil),                     // 279: bossanova.v1.ListSessionWebhooksRequest
+	(*ListSessionWebhooksResponse)(nil),                    // 280: bossanova.v1.ListSessionWebhooksResponse
+	(*CreateSessionWebhookRequest)(nil),                    // 281: bossanova.v1.CreateSessionWebhookRequest
+	(*CreateSessionWebhookResponse)(nil),                   // 282: bossanova.v1.CreateSessionWebhookResponse
+	(*UpdateSessionWebhookRequest)(nil),                    // 283: bossanova.v1.UpdateSessionWebhookRequest
+	(*UpdateSessionWebhookResponse)(nil),                   // 284: bossanova.v1.UpdateSessionWebhookResponse
+	(*RotateSessionWebhookSecretRequest)(nil),              // 285: bossanova.v1.RotateSessionWebhookSecretRequest
+	(*RotateSessionWebhookSecretResponse)(nil),             // 286: bossanova.v1.RotateSessionWebhookSecretResponse
+	(*DeleteSessionWebhookRequest)(nil),                    // 287: bossanova.v1.DeleteSessionWebhookRequest
+	(*DeleteSessionWebhookResponse)(nil),                   // 288: bossanova.v1.DeleteSessionWebhookResponse
+	(*SessionWebhookDelivery)(nil),                         // 289: bossanova.v1.SessionWebhookDelivery
+	(*SessionWebhookDeliveryAttempt)(nil),                  // 290: bossanova.v1.SessionWebhookDeliveryAttempt
+	(*SessionWebhookRequestHeader)(nil),                    // 291: bossanova.v1.SessionWebhookRequestHeader
+	(*SendSessionWebhookTestEventRequest)(nil),             // 292: bossanova.v1.SendSessionWebhookTestEventRequest
+	(*SendSessionWebhookTestEventResponse)(nil),            // 293: bossanova.v1.SendSessionWebhookTestEventResponse
+	(*ListSessionWebhookDeliveriesRequest)(nil),            // 294: bossanova.v1.ListSessionWebhookDeliveriesRequest
+	(*ListSessionWebhookDeliveriesResponse)(nil),           // 295: bossanova.v1.ListSessionWebhookDeliveriesResponse
+	(*GetSessionWebhookDeliveryRequest)(nil),               // 296: bossanova.v1.GetSessionWebhookDeliveryRequest
+	(*GetSessionWebhookDeliveryResponse)(nil),              // 297: bossanova.v1.GetSessionWebhookDeliveryResponse
+	(*GetTriggerCatalogRequest)(nil),                       // 298: bossanova.v1.GetTriggerCatalogRequest
+	(*GetTriggerCatalogResponse)(nil),                      // 299: bossanova.v1.GetTriggerCatalogResponse
+	(*ListTriggersRequest)(nil),                            // 300: bossanova.v1.ListTriggersRequest
+	(*ListTriggersResponse)(nil),                           // 301: bossanova.v1.ListTriggersResponse
+	(*GetTriggerRequest)(nil),                              // 302: bossanova.v1.GetTriggerRequest
+	(*GetTriggerResponse)(nil),                             // 303: bossanova.v1.GetTriggerResponse
+	(*CreateTriggerRequest)(nil),                           // 304: bossanova.v1.CreateTriggerRequest
+	(*CreateTriggerResponse)(nil),                          // 305: bossanova.v1.CreateTriggerResponse
+	(*UpdateTriggerRequest)(nil),                           // 306: bossanova.v1.UpdateTriggerRequest
+	(*UpdateTriggerResponse)(nil),                          // 307: bossanova.v1.UpdateTriggerResponse
+	(*DeleteTriggerRequest)(nil),                           // 308: bossanova.v1.DeleteTriggerRequest
+	(*DeleteTriggerResponse)(nil),                          // 309: bossanova.v1.DeleteTriggerResponse
+	(*RotateTriggerSecretRequest)(nil),                     // 310: bossanova.v1.RotateTriggerSecretRequest
+	(*RotateTriggerSecretResponse)(nil),                    // 311: bossanova.v1.RotateTriggerSecretResponse
+	(*TestTriggerRequest)(nil),                             // 312: bossanova.v1.TestTriggerRequest
+	(*TestTriggerResponse)(nil),                            // 313: bossanova.v1.TestTriggerResponse
+	(*ListTriggerInvocationsRequest)(nil),                  // 314: bossanova.v1.ListTriggerInvocationsRequest
+	(*ListTriggerInvocationsResponse)(nil),                 // 315: bossanova.v1.ListTriggerInvocationsResponse
+	(*ReportBugRequest)(nil),                               // 316: bossanova.v1.ReportBugRequest
+	(*ReportBugResponse)(nil),                              // 317: bossanova.v1.ReportBugResponse
+	(*ReportContext)(nil),                                  // 318: bossanova.v1.ReportContext
+	(*ProxyListChatsRequest)(nil),                          // 319: bossanova.v1.ProxyListChatsRequest
+	(*ProxyListChatsResponse)(nil),                         // 320: bossanova.v1.ProxyListChatsResponse
+	(*ProxyListTrashedChatsRequest)(nil),                   // 321: bossanova.v1.ProxyListTrashedChatsRequest
+	(*ProxyListTrashedChatsResponse)(nil),                  // 322: bossanova.v1.ProxyListTrashedChatsResponse
+	(*ProxyRestoreChatRequest)(nil),                        // 323: bossanova.v1.ProxyRestoreChatRequest
+	(*ProxyRestoreChatResponse)(nil),                       // 324: bossanova.v1.ProxyRestoreChatResponse
+	(*ProxyGetChatStatusesRequest)(nil),                    // 325: bossanova.v1.ProxyGetChatStatusesRequest
+	(*ProxyGetChatStatusesResponse)(nil),                   // 326: bossanova.v1.ProxyGetChatStatusesResponse
+	(*ProxyGetSessionStatusesRequest)(nil),                 // 327: bossanova.v1.ProxyGetSessionStatusesRequest
+	(*ProxyGetSessionStatusesResponse)(nil),                // 328: bossanova.v1.ProxyGetSessionStatusesResponse
+	(*ProxyListCheckSnapshotsRequest)(nil),                 // 329: bossanova.v1.ProxyListCheckSnapshotsRequest
+	(*ProxyListCheckSnapshotsResponse)(nil),                // 330: bossanova.v1.ProxyListCheckSnapshotsResponse
+	(*ProxyGetSessionTimelineRequest)(nil),                 // 331: bossanova.v1.ProxyGetSessionTimelineRequest
+	(*ProxyGetSessionTimelineResponse)(nil),                // 332: bossanova.v1.ProxyGetSessionTimelineResponse
+	(*ProxyListAgentsAggregatedRequest)(nil),               // 333: bossanova.v1.ProxyListAgentsAggregatedRequest
+	(*ProxyListAgentsAggregatedResponse)(nil),              // 334: bossanova.v1.ProxyListAgentsAggregatedResponse
+	(*ProxyListPluginsRequest)(nil),                        // 335: bossanova.v1.ProxyListPluginsRequest
+	(*ProxyListPluginsResponse)(nil),                       // 336: bossanova.v1.ProxyListPluginsResponse
+	(*ProxyGetCronJobRequest)(nil),                         // 337: bossanova.v1.ProxyGetCronJobRequest
+	(*ProxyGetCronJobResponse)(nil),                        // 338: bossanova.v1.ProxyGetCronJobResponse
+	(*ProxyRepairDoctorRequest)(nil),                       // 339: bossanova.v1.ProxyRepairDoctorRequest
+	(*ProxyRepairDoctorResponse)(nil),                      // 340: bossanova.v1.ProxyRepairDoctorResponse
+	(*ProxyCloseSessionRequest)(nil),                       // 341: bossanova.v1.ProxyCloseSessionRequest
+	(*ProxyCloseSessionResponse)(nil),                      // 342: bossanova.v1.ProxyCloseSessionResponse
+	(*ProxyResurrectSessionRequest)(nil),                   // 343: bossanova.v1.ProxyResurrectSessionRequest
+	(*ProxyResurrectSessionResponse)(nil),                  // 344: bossanova.v1.ProxyResurrectSessionResponse
+	(*ProxyRemoveSessionRequest)(nil),                      // 345: bossanova.v1.ProxyRemoveSessionRequest
+	(*ProxyRemoveSessionResponse)(nil),                     // 346: bossanova.v1.ProxyRemoveSessionResponse
+	(*ProxyEmptyTrashRequest)(nil),                         // 347: bossanova.v1.ProxyEmptyTrashRequest
+	(*ProxyEmptyTrashResponse)(nil),                        // 348: bossanova.v1.ProxyEmptyTrashResponse
+	(*OrganizationTrashDeletion)(nil),                      // 349: bossanova.v1.OrganizationTrashDeletion
+	(*SessionSummary)(nil),                                 // 350: bossanova.v1.SessionSummary
+	(*AgentTurn)(nil),                                      // 351: bossanova.v1.AgentTurn
+	(*ProxyDismissSessionAlertRequest)(nil),                // 352: bossanova.v1.ProxyDismissSessionAlertRequest
+	(*ProxyDismissSessionAlertResponse)(nil),               // 353: bossanova.v1.ProxyDismissSessionAlertResponse
+	(*ProxyResumeSessionRunRequest)(nil),                   // 354: bossanova.v1.ProxyResumeSessionRunRequest
+	(*ProxyResumeSessionRunResponse)(nil),                  // 355: bossanova.v1.ProxyResumeSessionRunResponse
+	(*ProxyOperatorMergeSessionRequest)(nil),               // 356: bossanova.v1.ProxyOperatorMergeSessionRequest
+	(*ProxyOperatorMergeSessionResponse)(nil),              // 357: bossanova.v1.ProxyOperatorMergeSessionResponse
+	(*SyncedAgentAccount)(nil),                             // 358: bossanova.v1.SyncedAgentAccount
+	(*SyncedAgentAccountMember)(nil),                       // 359: bossanova.v1.SyncedAgentAccountMember
+	(*SyncedAgentAccountSuggestion)(nil),                   // 360: bossanova.v1.SyncedAgentAccountSuggestion
+	(*ListSyncedAgentAccountsRequest)(nil),                 // 361: bossanova.v1.ListSyncedAgentAccountsRequest
+	(*ListSyncedAgentAccountsResponse)(nil),                // 362: bossanova.v1.ListSyncedAgentAccountsResponse
+	(*LinkSyncedAgentAccountsRequest)(nil),                 // 363: bossanova.v1.LinkSyncedAgentAccountsRequest
+	(*LinkSyncedAgentAccountsResponse)(nil),                // 364: bossanova.v1.LinkSyncedAgentAccountsResponse
+	(*SeparateSyncedAgentAccountsRequest)(nil),             // 365: bossanova.v1.SeparateSyncedAgentAccountsRequest
+	(*SeparateSyncedAgentAccountsResponse)(nil),            // 366: bossanova.v1.SeparateSyncedAgentAccountsResponse
+	(*ListPermissionsRequest)(nil),                         // 367: bossanova.v1.ListPermissionsRequest
+	(*Permission)(nil),                                     // 368: bossanova.v1.Permission
+	(*ListPermissionsResponse)(nil),                        // 369: bossanova.v1.ListPermissionsResponse
+	(*APIToken)(nil),                                       // 370: bossanova.v1.APIToken
+	(*CreateAPITokenRequest)(nil),                          // 371: bossanova.v1.CreateAPITokenRequest
+	(*CreateAPITokenResponse)(nil),                         // 372: bossanova.v1.CreateAPITokenResponse
+	(*ListAPITokensRequest)(nil),                           // 373: bossanova.v1.ListAPITokensRequest
+	(*ListAPITokensResponse)(nil),                          // 374: bossanova.v1.ListAPITokensResponse
+	(*RevokeAPITokenRequest)(nil),                          // 375: bossanova.v1.RevokeAPITokenRequest
+	(*RevokeAPITokenResponse)(nil),                         // 376: bossanova.v1.RevokeAPITokenResponse
+	(*UpdateSyncedAgentAccountRequest)(nil),                // 377: bossanova.v1.UpdateSyncedAgentAccountRequest
+	(*UpdateSyncedAgentAccountResponse)(nil),               // 378: bossanova.v1.UpdateSyncedAgentAccountResponse
+	(*RequestAgentCredentialDeviceEnrollmentRequest)(nil),  // 379: bossanova.v1.RequestAgentCredentialDeviceEnrollmentRequest
+	(*RequestAgentCredentialDeviceEnrollmentResponse)(nil), // 380: bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse
+	(*AgentCredentialDeviceKeyRevoked)(nil),                // 381: bossanova.v1.AgentCredentialDeviceKeyRevoked
+	(*AgentCredentialKeySeal)(nil),                         // 382: bossanova.v1.AgentCredentialKeySeal
+	(*AgentCredentialBlob)(nil),                            // 383: bossanova.v1.AgentCredentialBlob
+	(*GetAgentCredentialKeySealRequest)(nil),               // 384: bossanova.v1.GetAgentCredentialKeySealRequest
+	(*GetAgentCredentialKeySealResponse)(nil),              // 385: bossanova.v1.GetAgentCredentialKeySealResponse
+	(*PutAgentCredentialKeySealsRequest)(nil),              // 386: bossanova.v1.PutAgentCredentialKeySealsRequest
+	(*PutAgentCredentialKeySealsResponse)(nil),             // 387: bossanova.v1.PutAgentCredentialKeySealsResponse
+	(*GetAgentCredentialBlobRequest)(nil),                  // 388: bossanova.v1.GetAgentCredentialBlobRequest
+	(*GetAgentCredentialBlobResponse)(nil),                 // 389: bossanova.v1.GetAgentCredentialBlobResponse
+	(*PutAgentCredentialBlobRequest)(nil),                  // 390: bossanova.v1.PutAgentCredentialBlobRequest
+	(*PutAgentCredentialBlobResponse)(nil),                 // 391: bossanova.v1.PutAgentCredentialBlobResponse
+	(*RollAgentCredentialKeyRequest)(nil),                  // 392: bossanova.v1.RollAgentCredentialKeyRequest
+	(*RollAgentCredentialKeyResponse)(nil),                 // 393: bossanova.v1.RollAgentCredentialKeyResponse
+	(*AcquireAgentCredentialRefreshLeaseRequest)(nil),      // 394: bossanova.v1.AcquireAgentCredentialRefreshLeaseRequest
+	(*AcquireAgentCredentialRefreshLeaseResponse)(nil),     // 395: bossanova.v1.AcquireAgentCredentialRefreshLeaseResponse
+	(*ReleaseAgentCredentialRefreshLeaseRequest)(nil),      // 396: bossanova.v1.ReleaseAgentCredentialRefreshLeaseRequest
+	(*ReleaseAgentCredentialRefreshLeaseResponse)(nil),     // 397: bossanova.v1.ReleaseAgentCredentialRefreshLeaseResponse
+	(*ListCredentialAgentAccountsRequest)(nil),             // 398: bossanova.v1.ListCredentialAgentAccountsRequest
+	(*ListCredentialAgentAccountsResponse)(nil),            // 399: bossanova.v1.ListCredentialAgentAccountsResponse
+	(*CredentialAgentAccount)(nil),                         // 400: bossanova.v1.CredentialAgentAccount
+	(*ProxySendBackToRepairRequest)(nil),                   // 401: bossanova.v1.ProxySendBackToRepairRequest
+	(*ProxySendBackToRepairResponse)(nil),                  // 402: bossanova.v1.ProxySendBackToRepairResponse
+	(*RegisterViewerDeviceRequest)(nil),                    // 403: bossanova.v1.RegisterViewerDeviceRequest
+	(*RegisterViewerDeviceResponse)(nil),                   // 404: bossanova.v1.RegisterViewerDeviceResponse
+	(*ListViewerDevicesRequest)(nil),                       // 405: bossanova.v1.ListViewerDevicesRequest
+	(*ListViewerDevicesResponse)(nil),                      // 406: bossanova.v1.ListViewerDevicesResponse
+	(*DeleteViewerDeviceRequest)(nil),                      // 407: bossanova.v1.DeleteViewerDeviceRequest
+	(*DeleteViewerDeviceResponse)(nil),                     // 408: bossanova.v1.DeleteViewerDeviceResponse
+	(*ListViewerDeviceRequestsRequest)(nil),                // 409: bossanova.v1.ListViewerDeviceRequestsRequest
+	(*ListViewerDeviceRequestsResponse)(nil),               // 410: bossanova.v1.ListViewerDeviceRequestsResponse
+	(*SessionsDisplay)(nil),                                // 411: bossanova.v1.SessionsDisplay
+	(*UserPreferences)(nil),                                // 412: bossanova.v1.UserPreferences
+	(*PinnedSessionActions)(nil),                           // 413: bossanova.v1.PinnedSessionActions
+	(*GetUserPreferencesRequest)(nil),                      // 414: bossanova.v1.GetUserPreferencesRequest
+	(*GetUserPreferencesResponse)(nil),                     // 415: bossanova.v1.GetUserPreferencesResponse
+	(*UpdateUserPreferencesRequest)(nil),                   // 416: bossanova.v1.UpdateUserPreferencesRequest
+	(*UpdateUserPreferencesResponse)(nil),                  // 417: bossanova.v1.UpdateUserPreferencesResponse
+	(*UserProfile)(nil),                                    // 418: bossanova.v1.UserProfile
+	(*UpdateUserProfileRequest)(nil),                       // 419: bossanova.v1.UpdateUserProfileRequest
+	(*UpdateUserProfileResponse)(nil),                      // 420: bossanova.v1.UpdateUserProfileResponse
+	(*UserGitHubIdentity)(nil),                             // 421: bossanova.v1.UserGitHubIdentity
+	(*GetUserGitHubIdentityRequest)(nil),                   // 422: bossanova.v1.GetUserGitHubIdentityRequest
+	(*GetUserGitHubIdentityResponse)(nil),                  // 423: bossanova.v1.GetUserGitHubIdentityResponse
+	(*ViewFilterClause)(nil),                               // 424: bossanova.v1.ViewFilterClause
+	(*ViewFilter)(nil),                                     // 425: bossanova.v1.ViewFilter
+	(*ViewDisplay)(nil),                                    // 426: bossanova.v1.ViewDisplay
+	(*SavedView)(nil),                                      // 427: bossanova.v1.SavedView
+	(*ListSavedViewsRequest)(nil),                          // 428: bossanova.v1.ListSavedViewsRequest
+	(*ListSavedViewsResponse)(nil),                         // 429: bossanova.v1.ListSavedViewsResponse
+	(*CreateSavedViewRequest)(nil),                         // 430: bossanova.v1.CreateSavedViewRequest
+	(*CreateSavedViewResponse)(nil),                        // 431: bossanova.v1.CreateSavedViewResponse
+	(*UpdateSavedViewRequest)(nil),                         // 432: bossanova.v1.UpdateSavedViewRequest
+	(*UpdateSavedViewResponse)(nil),                        // 433: bossanova.v1.UpdateSavedViewResponse
+	(*DeleteSavedViewRequest)(nil),                         // 434: bossanova.v1.DeleteSavedViewRequest
+	(*DeleteSavedViewResponse)(nil),                        // 435: bossanova.v1.DeleteSavedViewResponse
+	(*ReorderSavedViewsRequest)(nil),                       // 436: bossanova.v1.ReorderSavedViewsRequest
+	(*ReorderSavedViewsResponse)(nil),                      // 437: bossanova.v1.ReorderSavedViewsResponse
+	(*Favorite)(nil),                                       // 438: bossanova.v1.Favorite
+	(*ListFavoritesRequest)(nil),                           // 439: bossanova.v1.ListFavoritesRequest
+	(*ListFavoritesResponse)(nil),                          // 440: bossanova.v1.ListFavoritesResponse
+	(*SetFavoriteRequest)(nil),                             // 441: bossanova.v1.SetFavoriteRequest
+	(*SetFavoriteResponse)(nil),                            // 442: bossanova.v1.SetFavoriteResponse
+	(*RemoveFavoriteRequest)(nil),                          // 443: bossanova.v1.RemoveFavoriteRequest
+	(*RemoveFavoriteResponse)(nil),                         // 444: bossanova.v1.RemoveFavoriteResponse
+	(*SnoozeSessionRequest)(nil),                           // 445: bossanova.v1.SnoozeSessionRequest
+	(*SnoozeSessionResponse)(nil),                          // 446: bossanova.v1.SnoozeSessionResponse
+	(*UnsnoozeSessionRequest)(nil),                         // 447: bossanova.v1.UnsnoozeSessionRequest
+	(*UnsnoozeSessionResponse)(nil),                        // 448: bossanova.v1.UnsnoozeSessionResponse
+	(*ProxyStartSessionServeRequest)(nil),                  // 449: bossanova.v1.ProxyStartSessionServeRequest
+	(*ProxyStartSessionServeResponse)(nil),                 // 450: bossanova.v1.ProxyStartSessionServeResponse
+	(*ProxyStopSessionServeRequest)(nil),                   // 451: bossanova.v1.ProxyStopSessionServeRequest
+	(*ProxyStopSessionServeResponse)(nil),                  // 452: bossanova.v1.ProxyStopSessionServeResponse
+	(*ProxyListSessionLabelsRequest)(nil),                  // 453: bossanova.v1.ProxyListSessionLabelsRequest
+	(*ProxyListSessionLabelsResponse)(nil),                 // 454: bossanova.v1.ProxyListSessionLabelsResponse
+	(*ProxyCreateSessionLabelRequest)(nil),                 // 455: bossanova.v1.ProxyCreateSessionLabelRequest
+	(*ProxyCreateSessionLabelResponse)(nil),                // 456: bossanova.v1.ProxyCreateSessionLabelResponse
+	(*ProxyUpdateSessionLabelRequest)(nil),                 // 457: bossanova.v1.ProxyUpdateSessionLabelRequest
+	(*ProxyUpdateSessionLabelResponse)(nil),                // 458: bossanova.v1.ProxyUpdateSessionLabelResponse
+	(*ProxyDeleteSessionLabelRequest)(nil),                 // 459: bossanova.v1.ProxyDeleteSessionLabelRequest
+	(*ProxyDeleteSessionLabelResponse)(nil),                // 460: bossanova.v1.ProxyDeleteSessionLabelResponse
+	(*ProxySetSessionLabelsRequest)(nil),                   // 461: bossanova.v1.ProxySetSessionLabelsRequest
+	(*ProxySetSessionLabelsResponse)(nil),                  // 462: bossanova.v1.ProxySetSessionLabelsResponse
+	(*DeviceRosterEntry)(nil),                              // 463: bossanova.v1.DeviceRosterEntry
+	(*DeviceRosterHead)(nil),                               // 464: bossanova.v1.DeviceRosterHead
+	(*DeviceRosterHeadConflict)(nil),                       // 465: bossanova.v1.DeviceRosterHeadConflict
+	(*DeviceJoinRequest)(nil),                              // 466: bossanova.v1.DeviceJoinRequest
+	(*DeviceJoinApproverCommit)(nil),                       // 467: bossanova.v1.DeviceJoinApproverCommit
+	(*DeviceJoinRequesterNonce)(nil),                       // 468: bossanova.v1.DeviceJoinRequesterNonce
+	(*DeviceJoinApproverNonce)(nil),                        // 469: bossanova.v1.DeviceJoinApproverNonce
+	(*ListDeviceRosterRequest)(nil),                        // 470: bossanova.v1.ListDeviceRosterRequest
+	(*ListDeviceRosterResponse)(nil),                       // 471: bossanova.v1.ListDeviceRosterResponse
+	(*ListDaemonDeviceRosterRequest)(nil),                  // 472: bossanova.v1.ListDaemonDeviceRosterRequest
+	(*ListDaemonDeviceRosterResponse)(nil),                 // 473: bossanova.v1.ListDaemonDeviceRosterResponse
+	(*AppendDeviceRosterEntryRequest)(nil),                 // 474: bossanova.v1.AppendDeviceRosterEntryRequest
+	(*AppendDeviceRosterEntryResponse)(nil),                // 475: bossanova.v1.AppendDeviceRosterEntryResponse
+	(*AppendDaemonDeviceRosterEntryRequest)(nil),           // 476: bossanova.v1.AppendDaemonDeviceRosterEntryRequest
+	(*AppendDaemonDeviceRosterEntryResponse)(nil),          // 477: bossanova.v1.AppendDaemonDeviceRosterEntryResponse
+	(*CreateDeviceJoinRequestRequest)(nil),                 // 478: bossanova.v1.CreateDeviceJoinRequestRequest
+	(*CreateDeviceJoinRequestResponse)(nil),                // 479: bossanova.v1.CreateDeviceJoinRequestResponse
+	(*CreateDaemonDeviceJoinRequestRequest)(nil),           // 480: bossanova.v1.CreateDaemonDeviceJoinRequestRequest
+	(*CreateDaemonDeviceJoinRequestResponse)(nil),          // 481: bossanova.v1.CreateDaemonDeviceJoinRequestResponse
+	(*ListDeviceJoinRequestsRequest)(nil),                  // 482: bossanova.v1.ListDeviceJoinRequestsRequest
+	(*ListDeviceJoinRequestsResponse)(nil),                 // 483: bossanova.v1.ListDeviceJoinRequestsResponse
+	(*ListDaemonDeviceJoinRequestsRequest)(nil),            // 484: bossanova.v1.ListDaemonDeviceJoinRequestsRequest
+	(*ListDaemonDeviceJoinRequestsResponse)(nil),           // 485: bossanova.v1.ListDaemonDeviceJoinRequestsResponse
+	(*GetDeviceJoinRequestRequest)(nil),                    // 486: bossanova.v1.GetDeviceJoinRequestRequest
+	(*GetDeviceJoinRequestResponse)(nil),                   // 487: bossanova.v1.GetDeviceJoinRequestResponse
+	(*GetDaemonDeviceJoinRequestRequest)(nil),              // 488: bossanova.v1.GetDaemonDeviceJoinRequestRequest
+	(*GetDaemonDeviceJoinRequestResponse)(nil),             // 489: bossanova.v1.GetDaemonDeviceJoinRequestResponse
+	(*RespondDeviceJoinRequestRequest)(nil),                // 490: bossanova.v1.RespondDeviceJoinRequestRequest
+	(*RespondDeviceJoinRequestResponse)(nil),               // 491: bossanova.v1.RespondDeviceJoinRequestResponse
+	(*RespondDaemonDeviceJoinRequestRequest)(nil),          // 492: bossanova.v1.RespondDaemonDeviceJoinRequestRequest
+	(*RespondDaemonDeviceJoinRequestResponse)(nil),         // 493: bossanova.v1.RespondDaemonDeviceJoinRequestResponse
+	(*CompleteDeviceJoinRequestRequest)(nil),               // 494: bossanova.v1.CompleteDeviceJoinRequestRequest
+	(*CompleteDeviceJoinRequestResponse)(nil),              // 495: bossanova.v1.CompleteDeviceJoinRequestResponse
+	(*CompleteDaemonDeviceJoinRequestRequest)(nil),         // 496: bossanova.v1.CompleteDaemonDeviceJoinRequestRequest
+	(*CompleteDaemonDeviceJoinRequestResponse)(nil),        // 497: bossanova.v1.CompleteDaemonDeviceJoinRequestResponse
+	(*ContentKeyWrap)(nil),                                 // 498: bossanova.v1.ContentKeyWrap
+	(*PublishContentKeyWrapsRequest)(nil),                  // 499: bossanova.v1.PublishContentKeyWrapsRequest
+	(*PublishContentKeyWrapsResponse)(nil),                 // 500: bossanova.v1.PublishContentKeyWrapsResponse
+	(*ListContentKeyWrapsRequest)(nil),                     // 501: bossanova.v1.ListContentKeyWrapsRequest
+	(*ListContentKeyWrapsResponse)(nil),                    // 502: bossanova.v1.ListContentKeyWrapsResponse
+	(*GetContentKeyRotationStateRequest)(nil),              // 503: bossanova.v1.GetContentKeyRotationStateRequest
+	(*GetContentKeyRotationStateResponse)(nil),             // 504: bossanova.v1.GetContentKeyRotationStateResponse
+	nil,                                          // 505: bossanova.v1.IssueGitHubInstallationTokenResponse.PermissionsEntry
+	nil,                                          // 506: bossanova.v1.ReportContext.DaemonStatusesEntry
+	(*DaemonSnapshot)(nil),                       // 507: bossanova.v1.DaemonSnapshot
+	(*timestamppb.Timestamp)(nil),                // 508: google.protobuf.Timestamp
+	(CloudControl)(0),                            // 509: bossanova.v1.CloudControl
+	(*RepoCloudControlMode)(nil),                 // 510: bossanova.v1.RepoCloudControlMode
+	(*Session)(nil),                              // 511: bossanova.v1.Session
+	(SessionState)(0),                            // 512: bossanova.v1.SessionState
+	(ReviewQueueSort)(0),                         // 513: bossanova.v1.ReviewQueueSort
+	(*ReviewQueueRow)(nil),                       // 514: bossanova.v1.ReviewQueueRow
+	(*ReviewQueueLevelCount)(nil),                // 515: bossanova.v1.ReviewQueueLevelCount
+	(*OutputLine)(nil),                           // 516: bossanova.v1.OutputLine
+	(*StateChange)(nil),                          // 517: bossanova.v1.StateChange
+	(*SessionEnded)(nil),                         // 518: bossanova.v1.SessionEnded
+	(*TrackerIssue)(nil),                         // 519: bossanova.v1.TrackerIssue
+	(WakeChatResult_Outcome)(0),                  // 520: bossanova.v1.WakeChatResult.Outcome
+	(*AgentChat)(nil),                            // 521: bossanova.v1.AgentChat
+	(*QuestionChoices)(nil),                      // 522: bossanova.v1.QuestionChoices
+	(*ChatMessage)(nil),                          // 523: bossanova.v1.ChatMessage
+	(SendChatMessageResponse_DeliveryState)(0),   // 524: bossanova.v1.SendChatMessageResponse.DeliveryState
+	(*AgentInfo)(nil),                            // 525: bossanova.v1.AgentInfo
+	(*AgentModel)(nil),                           // 526: bossanova.v1.AgentModel
+	(*DaemonSettings)(nil),                       // 527: bossanova.v1.DaemonSettings
+	(*DaemonSettingsUpdate)(nil),                 // 528: bossanova.v1.DaemonSettingsUpdate
+	(*AgentAccount)(nil),                         // 529: bossanova.v1.AgentAccount
+	(*PRListQuery)(nil),                          // 530: bossanova.v1.PRListQuery
+	(*PRSummary)(nil),                            // 531: bossanova.v1.PRSummary
+	(*RepoSettings)(nil),                         // 532: bossanova.v1.RepoSettings
+	(MergeStrategy)(0),                           // 533: bossanova.v1.MergeStrategy
+	(*SecretUpdate)(nil),                         // 534: bossanova.v1.SecretUpdate
+	(MoveDirection)(0),                           // 535: bossanova.v1.MoveDirection
+	(*ChatStatusReport)(nil),                     // 536: bossanova.v1.ChatStatusReport
+	(*CronJob)(nil),                              // 537: bossanova.v1.CronJob
+	(CronJobConcurrencyPolicy)(0),                // 538: bossanova.v1.CronJobConcurrencyPolicy
+	(*GitHubCallback)(nil),                       // 539: bossanova.v1.GitHubCallback
+	(*Note)(nil),                                 // 540: bossanova.v1.Note
+	(*NoteTagSet)(nil),                           // 541: bossanova.v1.NoteTagSet
+	(*ViewerCommandSignature)(nil),               // 542: bossanova.v1.ViewerCommandSignature
+	(*ChatDelta)(nil),                            // 543: bossanova.v1.ChatDelta
+	(*ChatStatusDelta)(nil),                      // 544: bossanova.v1.ChatStatusDelta
+	(*SessionDelta)(nil),                         // 545: bossanova.v1.SessionDelta
+	(*AgentChatMetadata)(nil),                    // 546: bossanova.v1.AgentChatMetadata
+	(*ChatStatusEntry)(nil),                      // 547: bossanova.v1.ChatStatusEntry
+	(*TriggerCatalog)(nil),                       // 548: bossanova.v1.TriggerCatalog
+	(*Trigger)(nil),                              // 549: bossanova.v1.Trigger
+	(*HTTPTriggerConfig)(nil),                    // 550: bossanova.v1.HTTPTriggerConfig
+	(*GitHubTriggerConfig)(nil),                  // 551: bossanova.v1.GitHubTriggerConfig
+	(*TriggerLaunchSettings)(nil),                // 552: bossanova.v1.TriggerLaunchSettings
+	(*TriggerPlacement)(nil),                     // 553: bossanova.v1.TriggerPlacement
+	(TriggerConcurrencyPolicy)(0),                // 554: bossanova.v1.TriggerConcurrencyPolicy
+	(*TriggerFilter)(nil),                        // 555: bossanova.v1.TriggerFilter
+	(*TriggerGate)(nil),                          // 556: bossanova.v1.TriggerGate
+	(*TriggerInvocation)(nil),                    // 557: bossanova.v1.TriggerInvocation
+	(*SessionStatusEntry)(nil),                   // 558: bossanova.v1.SessionStatusEntry
+	(*CheckSnapshot)(nil),                        // 559: bossanova.v1.CheckSnapshot
+	(*TimelineStep)(nil),                         // 560: bossanova.v1.TimelineStep
+	(*InstalledPlugin)(nil),                      // 561: bossanova.v1.InstalledPlugin
+	(*RepairDoctorCheck)(nil),                    // 562: bossanova.v1.RepairDoctorCheck
+	(*RepairLogSnapshot)(nil),                    // 563: bossanova.v1.RepairLogSnapshot
+	(*VerifyApproveResult)(nil),                  // 564: bossanova.v1.VerifyApproveResult
+	(*SealedBody)(nil),                           // 565: bossanova.v1.SealedBody
+	(*AgentCredentialDevice)(nil),                // 566: bossanova.v1.AgentCredentialDevice
+	(*ViewerDevice)(nil),                         // 567: bossanova.v1.ViewerDevice
+	(*SessionSnooze)(nil),                        // 568: bossanova.v1.SessionSnooze
+	(*SessionServe)(nil),                         // 569: bossanova.v1.SessionServe
+	(*SessionLabel)(nil),                         // 570: bossanova.v1.SessionLabel
+	(*ContentKeyRef)(nil),                        // 571: bossanova.v1.ContentKeyRef
+	(ContentKeyScope)(0),                         // 572: bossanova.v1.ContentKeyScope
+	(*DaemonEvent)(nil),                          // 573: bossanova.v1.DaemonEvent
+	(*ListAgentCredentialDevicesRequest)(nil),    // 574: bossanova.v1.ListAgentCredentialDevicesRequest
+	(*ApproveAgentCredentialDeviceRequest)(nil),  // 575: bossanova.v1.ApproveAgentCredentialDeviceRequest
+	(*RevokeAgentCredentialDeviceRequest)(nil),   // 576: bossanova.v1.RevokeAgentCredentialDeviceRequest
+	(*AcquireTrackerIssueLeaseRequest)(nil),      // 577: bossanova.v1.AcquireTrackerIssueLeaseRequest
+	(*ReleaseTrackerIssueLeaseRequest)(nil),      // 578: bossanova.v1.ReleaseTrackerIssueLeaseRequest
+	(*TerminalServerMessage)(nil),                // 579: bossanova.v1.TerminalServerMessage
+	(*OrchestratorCommand)(nil),                  // 580: bossanova.v1.OrchestratorCommand
+	(*ListAgentCredentialDevicesResponse)(nil),   // 581: bossanova.v1.ListAgentCredentialDevicesResponse
+	(*ApproveAgentCredentialDeviceResponse)(nil), // 582: bossanova.v1.ApproveAgentCredentialDeviceResponse
+	(*RevokeAgentCredentialDeviceResponse)(nil),  // 583: bossanova.v1.RevokeAgentCredentialDeviceResponse
+	(*AcquireTrackerIssueLeaseResponse)(nil),     // 584: bossanova.v1.AcquireTrackerIssueLeaseResponse
+	(*ReleaseTrackerIssueLeaseResponse)(nil),     // 585: bossanova.v1.ReleaseTrackerIssueLeaseResponse
+	(*TerminalClientMessage)(nil),                // 586: bossanova.v1.TerminalClientMessage
 }
 var file_bossanova_v1_orchestrator_proto_depIdxs = []int32{
-	505, // 0: bossanova.v1.PublishDaemonSnapshotRequest.snapshot:type_name -> bossanova.v1.DaemonSnapshot
-	506, // 1: bossanova.v1.DaemonInfo.connected_at:type_name -> google.protobuf.Timestamp
-	507, // 2: bossanova.v1.DaemonInfo.cloud_control:type_name -> bossanova.v1.CloudControl
-	508, // 3: bossanova.v1.DaemonInfo.repo_cloud_controls:type_name -> bossanova.v1.RepoCloudControlMode
+	507, // 0: bossanova.v1.PublishDaemonSnapshotRequest.snapshot:type_name -> bossanova.v1.DaemonSnapshot
+	508, // 1: bossanova.v1.DaemonInfo.connected_at:type_name -> google.protobuf.Timestamp
+	509, // 2: bossanova.v1.DaemonInfo.cloud_control:type_name -> bossanova.v1.CloudControl
+	510, // 3: bossanova.v1.DaemonInfo.repo_cloud_controls:type_name -> bossanova.v1.RepoCloudControlMode
 	25,  // 4: bossanova.v1.ListDaemonsResponse.daemons:type_name -> bossanova.v1.DaemonInfo
 	28,  // 5: bossanova.v1.ListDaemonsResponse.failed_organizations:type_name -> bossanova.v1.OrganizationDaemonReadFailure
 	26,  // 6: bossanova.v1.ListDaemonsResponse.session_daemons:type_name -> bossanova.v1.DaemonRef
-	509, // 7: bossanova.v1.TransferSessionResponse.session:type_name -> bossanova.v1.Session
-	510, // 8: bossanova.v1.ProxyListSessionsRequest.states:type_name -> bossanova.v1.SessionState
+	511, // 7: bossanova.v1.TransferSessionResponse.session:type_name -> bossanova.v1.Session
+	512, // 8: bossanova.v1.ProxyListSessionsRequest.states:type_name -> bossanova.v1.SessionState
 	0,   // 9: bossanova.v1.ProxyListSessionsRequest.ordering:type_name -> bossanova.v1.SessionListOrdering
-	509, // 10: bossanova.v1.ProxyListSessionsResponse.sessions:type_name -> bossanova.v1.Session
+	511, // 10: bossanova.v1.ProxyListSessionsResponse.sessions:type_name -> bossanova.v1.Session
 	35,  // 11: bossanova.v1.ProxyListSessionsResponse.failed_organizations:type_name -> bossanova.v1.OrganizationSessionReadFailure
-	510, // 12: bossanova.v1.ProxyListSessionsAcrossOrganizationsRequest.states:type_name -> bossanova.v1.SessionState
-	509, // 13: bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse.sessions:type_name -> bossanova.v1.Session
-	225, // 14: bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse.organizations:type_name -> bossanova.v1.Organization
+	512, // 12: bossanova.v1.ProxyListSessionsAcrossOrganizationsRequest.states:type_name -> bossanova.v1.SessionState
+	511, // 13: bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse.sessions:type_name -> bossanova.v1.Session
+	227, // 14: bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse.organizations:type_name -> bossanova.v1.Organization
 	35,  // 15: bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse.failed_organizations:type_name -> bossanova.v1.OrganizationSessionReadFailure
-	511, // 16: bossanova.v1.ProxyListReviewQueueRequest.sort:type_name -> bossanova.v1.ReviewQueueSort
-	512, // 17: bossanova.v1.ProxyListReviewQueueResponse.rows:type_name -> bossanova.v1.ReviewQueueRow
-	513, // 18: bossanova.v1.ProxyListReviewQueueResponse.level_counts:type_name -> bossanova.v1.ReviewQueueLevelCount
+	513, // 16: bossanova.v1.ProxyListReviewQueueRequest.sort:type_name -> bossanova.v1.ReviewQueueSort
+	514, // 17: bossanova.v1.ProxyListReviewQueueResponse.rows:type_name -> bossanova.v1.ReviewQueueRow
+	515, // 18: bossanova.v1.ProxyListReviewQueueResponse.level_counts:type_name -> bossanova.v1.ReviewQueueLevelCount
 	35,  // 19: bossanova.v1.ProxyListReviewQueueResponse.failed_organizations:type_name -> bossanova.v1.OrganizationSessionReadFailure
-	509, // 20: bossanova.v1.ProxyGetSessionResponse.session:type_name -> bossanova.v1.Session
-	514, // 21: bossanova.v1.ProxyAttachSessionResponse.output_line:type_name -> bossanova.v1.OutputLine
-	515, // 22: bossanova.v1.ProxyAttachSessionResponse.state_change:type_name -> bossanova.v1.StateChange
-	516, // 23: bossanova.v1.ProxyAttachSessionResponse.session_ended:type_name -> bossanova.v1.SessionEnded
-	517, // 24: bossanova.v1.ProxyCreateSessionRequest.tracker_issue:type_name -> bossanova.v1.TrackerIssue
-	509, // 25: bossanova.v1.ProxyCreateSessionResponse.created:type_name -> bossanova.v1.Session
-	509, // 26: bossanova.v1.ProxyStopSessionResponse.session:type_name -> bossanova.v1.Session
-	509, // 27: bossanova.v1.ProxyPauseSessionResponse.session:type_name -> bossanova.v1.Session
-	509, // 28: bossanova.v1.ProxyResumeSessionResponse.session:type_name -> bossanova.v1.Session
-	518, // 29: bossanova.v1.ProxyWakeChatResponse.outcome:type_name -> bossanova.v1.WakeChatResult.Outcome
-	509, // 30: bossanova.v1.ProxyMergeSessionResponse.session:type_name -> bossanova.v1.Session
-	509, // 31: bossanova.v1.ProxyArchiveSessionResponse.session:type_name -> bossanova.v1.Session
-	519, // 32: bossanova.v1.ProxyRecordChatResponse.chat:type_name -> bossanova.v1.AgentChat
-	520, // 33: bossanova.v1.ProxyAnswerChatQuestionRequest.choices:type_name -> bossanova.v1.QuestionChoices
-	521, // 34: bossanova.v1.ProxyGetChatTranscriptResponse.messages:type_name -> bossanova.v1.ChatMessage
-	522, // 35: bossanova.v1.ProxySendChatMessageResponse.delivery_state:type_name -> bossanova.v1.SendChatMessageResponse.DeliveryState
+	511, // 20: bossanova.v1.ProxyGetSessionResponse.session:type_name -> bossanova.v1.Session
+	516, // 21: bossanova.v1.ProxyAttachSessionResponse.output_line:type_name -> bossanova.v1.OutputLine
+	517, // 22: bossanova.v1.ProxyAttachSessionResponse.state_change:type_name -> bossanova.v1.StateChange
+	518, // 23: bossanova.v1.ProxyAttachSessionResponse.session_ended:type_name -> bossanova.v1.SessionEnded
+	519, // 24: bossanova.v1.ProxyCreateSessionRequest.tracker_issue:type_name -> bossanova.v1.TrackerIssue
+	511, // 25: bossanova.v1.ProxyCreateSessionResponse.created:type_name -> bossanova.v1.Session
+	511, // 26: bossanova.v1.ProxyStopSessionResponse.session:type_name -> bossanova.v1.Session
+	511, // 27: bossanova.v1.ProxyPauseSessionResponse.session:type_name -> bossanova.v1.Session
+	511, // 28: bossanova.v1.ProxyResumeSessionResponse.session:type_name -> bossanova.v1.Session
+	520, // 29: bossanova.v1.ProxyWakeChatResponse.outcome:type_name -> bossanova.v1.WakeChatResult.Outcome
+	511, // 30: bossanova.v1.ProxyMergeSessionResponse.session:type_name -> bossanova.v1.Session
+	511, // 31: bossanova.v1.ProxyArchiveSessionResponse.session:type_name -> bossanova.v1.Session
+	521, // 32: bossanova.v1.ProxyRecordChatResponse.chat:type_name -> bossanova.v1.AgentChat
+	522, // 33: bossanova.v1.ProxyAnswerChatQuestionRequest.choices:type_name -> bossanova.v1.QuestionChoices
+	523, // 34: bossanova.v1.ProxyGetChatTranscriptResponse.messages:type_name -> bossanova.v1.ChatMessage
+	524, // 35: bossanova.v1.ProxySendChatMessageResponse.delivery_state:type_name -> bossanova.v1.SendChatMessageResponse.DeliveryState
 	71,  // 36: bossanova.v1.AggregatedRepo.daemons:type_name -> bossanova.v1.DaemonRepoRef
 	70,  // 37: bossanova.v1.ProxyListReposAggregatedResponse.repos:type_name -> bossanova.v1.AggregatedRepo
 	74,  // 38: bossanova.v1.ProxyListReposAggregatedResponse.failed_organizations:type_name -> bossanova.v1.OrganizationRepoReadFailure
-	523, // 39: bossanova.v1.ProxyListAgentsResponse.agents:type_name -> bossanova.v1.AgentInfo
-	524, // 40: bossanova.v1.ProxyListAgentModelsResponse.models:type_name -> bossanova.v1.AgentModel
-	525, // 41: bossanova.v1.ProxyGetDaemonSettingsResponse.settings:type_name -> bossanova.v1.DaemonSettings
-	526, // 42: bossanova.v1.ProxyUpdateDaemonSettingsRequest.update:type_name -> bossanova.v1.DaemonSettingsUpdate
-	525, // 43: bossanova.v1.ProxyUpdateDaemonSettingsResponse.settings:type_name -> bossanova.v1.DaemonSettings
-	527, // 44: bossanova.v1.ProxyListAgentAccountsResponse.accounts:type_name -> bossanova.v1.AgentAccount
-	527, // 45: bossanova.v1.ProxyManageListAgentAccountsResponse.accounts:type_name -> bossanova.v1.AgentAccount
-	527, // 46: bossanova.v1.ProxyAddAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	527, // 47: bossanova.v1.ProxyRefreshAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	527, // 48: bossanova.v1.ProxyUpdateAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	527, // 49: bossanova.v1.ProxyTestAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	528, // 50: bossanova.v1.ProxyListRepoPRsRequest.query:type_name -> bossanova.v1.PRListQuery
-	529, // 51: bossanova.v1.ProxyListRepoPRsResponse.pull_requests:type_name -> bossanova.v1.PRSummary
-	517, // 52: bossanova.v1.ProxyListTrackerIssuesResponse.issues:type_name -> bossanova.v1.TrackerIssue
-	530, // 53: bossanova.v1.ProxyGetRepoResponse.settings:type_name -> bossanova.v1.RepoSettings
-	531, // 54: bossanova.v1.ProxyUpdateRepoRequest.merge_strategy:type_name -> bossanova.v1.MergeStrategy
-	532, // 55: bossanova.v1.ProxyUpdateRepoRequest.linear_key:type_name -> bossanova.v1.SecretUpdate
-	532, // 56: bossanova.v1.ProxyUpdateRepoRequest.sentry_key:type_name -> bossanova.v1.SecretUpdate
-	506, // 57: bossanova.v1.ProxyUpdateRepoRequest.expected_updated_at:type_name -> google.protobuf.Timestamp
-	530, // 58: bossanova.v1.ProxyUpdateRepoResponse.settings:type_name -> bossanova.v1.RepoSettings
-	509, // 59: bossanova.v1.ProxyRetrySessionResponse.session:type_name -> bossanova.v1.Session
-	509, // 60: bossanova.v1.ProxyUpdateSessionResponse.session:type_name -> bossanova.v1.Session
-	533, // 61: bossanova.v1.ProxyMoveSessionRequest.direction:type_name -> bossanova.v1.MoveDirection
-	509, // 62: bossanova.v1.ProxyMoveSessionResponse.session:type_name -> bossanova.v1.Session
-	509, // 63: bossanova.v1.ProxyLinkSessionPRResponse.session:type_name -> bossanova.v1.Session
-	534, // 64: bossanova.v1.ProxyReportChatStatusRequest.reports:type_name -> bossanova.v1.ChatStatusReport
-	535, // 65: bossanova.v1.CronJobWithDaemon.job:type_name -> bossanova.v1.CronJob
+	525, // 39: bossanova.v1.ProxyListAgentsResponse.agents:type_name -> bossanova.v1.AgentInfo
+	526, // 40: bossanova.v1.ProxyListAgentModelsResponse.models:type_name -> bossanova.v1.AgentModel
+	527, // 41: bossanova.v1.ProxyGetDaemonSettingsResponse.settings:type_name -> bossanova.v1.DaemonSettings
+	528, // 42: bossanova.v1.ProxyUpdateDaemonSettingsRequest.update:type_name -> bossanova.v1.DaemonSettingsUpdate
+	527, // 43: bossanova.v1.ProxyUpdateDaemonSettingsResponse.settings:type_name -> bossanova.v1.DaemonSettings
+	529, // 44: bossanova.v1.ProxyListAgentAccountsResponse.accounts:type_name -> bossanova.v1.AgentAccount
+	529, // 45: bossanova.v1.ProxyManageListAgentAccountsResponse.accounts:type_name -> bossanova.v1.AgentAccount
+	529, // 46: bossanova.v1.ProxyAddAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	529, // 47: bossanova.v1.ProxyRefreshAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	529, // 48: bossanova.v1.ProxyUpdateAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	529, // 49: bossanova.v1.ProxyTestAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	530, // 50: bossanova.v1.ProxyListRepoPRsRequest.query:type_name -> bossanova.v1.PRListQuery
+	531, // 51: bossanova.v1.ProxyListRepoPRsResponse.pull_requests:type_name -> bossanova.v1.PRSummary
+	519, // 52: bossanova.v1.ProxyListTrackerIssuesResponse.issues:type_name -> bossanova.v1.TrackerIssue
+	532, // 53: bossanova.v1.ProxyGetRepoResponse.settings:type_name -> bossanova.v1.RepoSettings
+	533, // 54: bossanova.v1.ProxyUpdateRepoRequest.merge_strategy:type_name -> bossanova.v1.MergeStrategy
+	534, // 55: bossanova.v1.ProxyUpdateRepoRequest.linear_key:type_name -> bossanova.v1.SecretUpdate
+	534, // 56: bossanova.v1.ProxyUpdateRepoRequest.sentry_key:type_name -> bossanova.v1.SecretUpdate
+	508, // 57: bossanova.v1.ProxyUpdateRepoRequest.expected_updated_at:type_name -> google.protobuf.Timestamp
+	532, // 58: bossanova.v1.ProxyUpdateRepoResponse.settings:type_name -> bossanova.v1.RepoSettings
+	511, // 59: bossanova.v1.ProxyRetrySessionResponse.session:type_name -> bossanova.v1.Session
+	511, // 60: bossanova.v1.ProxyUpdateSessionResponse.session:type_name -> bossanova.v1.Session
+	535, // 61: bossanova.v1.ProxyMoveSessionRequest.direction:type_name -> bossanova.v1.MoveDirection
+	511, // 62: bossanova.v1.ProxyMoveSessionResponse.session:type_name -> bossanova.v1.Session
+	511, // 63: bossanova.v1.ProxyLinkSessionPRResponse.session:type_name -> bossanova.v1.Session
+	536, // 64: bossanova.v1.ProxyReportChatStatusRequest.reports:type_name -> bossanova.v1.ChatStatusReport
+	537, // 65: bossanova.v1.CronJobWithDaemon.job:type_name -> bossanova.v1.CronJob
 	120, // 66: bossanova.v1.ProxyListCronJobsResponse.jobs:type_name -> bossanova.v1.CronJobWithDaemon
 	123, // 67: bossanova.v1.ProxyListCronJobsResponse.failed_organizations:type_name -> bossanova.v1.OrganizationCronJobReadFailure
-	536, // 68: bossanova.v1.ProxyCreateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	535, // 69: bossanova.v1.ProxyCreateCronJobResponse.job:type_name -> bossanova.v1.CronJob
-	536, // 70: bossanova.v1.ProxyUpdateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	535, // 71: bossanova.v1.ProxyUpdateCronJobResponse.job:type_name -> bossanova.v1.CronJob
-	506, // 72: bossanova.v1.ProxyCreateGitHubCallbackRequest.expires_at:type_name -> google.protobuf.Timestamp
-	537, // 73: bossanova.v1.ProxyCreateGitHubCallbackResponse.github_callback:type_name -> bossanova.v1.GitHubCallback
-	537, // 74: bossanova.v1.ProxyListGitHubCallbacksResponse.github_callbacks:type_name -> bossanova.v1.GitHubCallback
+	538, // 68: bossanova.v1.ProxyCreateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	537, // 69: bossanova.v1.ProxyCreateCronJobResponse.job:type_name -> bossanova.v1.CronJob
+	538, // 70: bossanova.v1.ProxyUpdateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	537, // 71: bossanova.v1.ProxyUpdateCronJobResponse.job:type_name -> bossanova.v1.CronJob
+	508, // 72: bossanova.v1.ProxyCreateGitHubCallbackRequest.expires_at:type_name -> google.protobuf.Timestamp
+	539, // 73: bossanova.v1.ProxyCreateGitHubCallbackResponse.github_callback:type_name -> bossanova.v1.GitHubCallback
+	539, // 74: bossanova.v1.ProxyListGitHubCallbacksResponse.github_callbacks:type_name -> bossanova.v1.GitHubCallback
 	75,  // 75: bossanova.v1.ProxyListGitHubCallbacksResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	538, // 76: bossanova.v1.ProxyCreateNoteResponse.note:type_name -> bossanova.v1.Note
-	538, // 77: bossanova.v1.ProxyGetNoteResponse.note:type_name -> bossanova.v1.Note
-	538, // 78: bossanova.v1.ProxyListNotesResponse.notes:type_name -> bossanova.v1.Note
+	540, // 76: bossanova.v1.ProxyCreateNoteResponse.note:type_name -> bossanova.v1.Note
+	540, // 77: bossanova.v1.ProxyGetNoteResponse.note:type_name -> bossanova.v1.Note
+	540, // 78: bossanova.v1.ProxyListNotesResponse.notes:type_name -> bossanova.v1.Note
 	75,  // 79: bossanova.v1.ProxyListNotesResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	539, // 80: bossanova.v1.ProxyUpdateNoteRequest.tags:type_name -> bossanova.v1.NoteTagSet
-	538, // 81: bossanova.v1.ProxyUpdateNoteResponse.note:type_name -> bossanova.v1.Note
+	541, // 80: bossanova.v1.ProxyUpdateNoteRequest.tags:type_name -> bossanova.v1.NoteTagSet
+	540, // 81: bossanova.v1.ProxyUpdateNoteResponse.note:type_name -> bossanova.v1.Note
 	1,   // 82: bossanova.v1.OrganizationNote.origin:type_name -> bossanova.v1.OrganizationNoteOrigin
-	506, // 83: bossanova.v1.OrganizationNote.source_created_at:type_name -> google.protobuf.Timestamp
-	506, // 84: bossanova.v1.OrganizationNote.source_updated_at:type_name -> google.protobuf.Timestamp
-	506, // 85: bossanova.v1.OrganizationNote.created_at:type_name -> google.protobuf.Timestamp
-	506, // 86: bossanova.v1.OrganizationNote.updated_at:type_name -> google.protobuf.Timestamp
-	506, // 87: bossanova.v1.OrganizationNote.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 88: bossanova.v1.OrganizationNoteQuota.window_started_at:type_name -> google.protobuf.Timestamp
-	506, // 89: bossanova.v1.OrganizationNoteQuota.window_resets_at:type_name -> google.protobuf.Timestamp
+	508, // 83: bossanova.v1.OrganizationNote.source_created_at:type_name -> google.protobuf.Timestamp
+	508, // 84: bossanova.v1.OrganizationNote.source_updated_at:type_name -> google.protobuf.Timestamp
+	508, // 85: bossanova.v1.OrganizationNote.created_at:type_name -> google.protobuf.Timestamp
+	508, // 86: bossanova.v1.OrganizationNote.updated_at:type_name -> google.protobuf.Timestamp
+	508, // 87: bossanova.v1.OrganizationNote.expires_at:type_name -> google.protobuf.Timestamp
+	508, // 88: bossanova.v1.OrganizationNoteQuota.window_started_at:type_name -> google.protobuf.Timestamp
+	508, // 89: bossanova.v1.OrganizationNoteQuota.window_resets_at:type_name -> google.protobuf.Timestamp
 	147, // 90: bossanova.v1.OrganizationNoteQuotaExceeded.quota:type_name -> bossanova.v1.OrganizationNoteQuota
 	146, // 91: bossanova.v1.CreateOrganizationNoteResponse.note:type_name -> bossanova.v1.OrganizationNote
 	146, // 92: bossanova.v1.GetOrganizationNoteResponse.note:type_name -> bossanova.v1.OrganizationNote
 	146, // 93: bossanova.v1.ListOrganizationNotesResponse.notes:type_name -> bossanova.v1.OrganizationNote
-	539, // 94: bossanova.v1.UpdateOrganizationNoteRequest.tags:type_name -> bossanova.v1.NoteTagSet
+	541, // 94: bossanova.v1.UpdateOrganizationNoteRequest.tags:type_name -> bossanova.v1.NoteTagSet
 	146, // 95: bossanova.v1.UpdateOrganizationNoteResponse.note:type_name -> bossanova.v1.OrganizationNote
 	147, // 96: bossanova.v1.GetOrganizationNoteQuotaResponse.quota:type_name -> bossanova.v1.OrganizationNoteQuota
 	162, // 97: bossanova.v1.SyncDaemonNotesRequest.items:type_name -> bossanova.v1.NoteSyncItem
-	506, // 98: bossanova.v1.NoteSyncItem.source_created_at:type_name -> google.protobuf.Timestamp
-	506, // 99: bossanova.v1.NoteSyncItem.source_updated_at:type_name -> google.protobuf.Timestamp
-	506, // 100: bossanova.v1.IssueGitHubInstallationTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	503, // 101: bossanova.v1.IssueGitHubInstallationTokenResponse.permissions:type_name -> bossanova.v1.IssueGitHubInstallationTokenResponse.PermissionsEntry
+	508, // 98: bossanova.v1.NoteSyncItem.source_created_at:type_name -> google.protobuf.Timestamp
+	508, // 99: bossanova.v1.NoteSyncItem.source_updated_at:type_name -> google.protobuf.Timestamp
+	508, // 100: bossanova.v1.IssueGitHubInstallationTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	505, // 101: bossanova.v1.IssueGitHubInstallationTokenResponse.permissions:type_name -> bossanova.v1.IssueGitHubInstallationTokenResponse.PermissionsEntry
 	167, // 102: bossanova.v1.StartProofUploadRequest.manifest:type_name -> bossanova.v1.ProofManifestEntry
 	169, // 103: bossanova.v1.StartProofUploadResponse.limits:type_name -> bossanova.v1.ProofUploadLimits
-	506, // 104: bossanova.v1.MintProofViewLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 105: bossanova.v1.MintPublicProofViewLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
-	3,   // 106: bossanova.v1.ProofUploadLimitExceeded.limit:type_name -> bossanova.v1.ProofUploadLimit
-	182, // 107: bossanova.v1.SyncDaemonNotesResponse.results:type_name -> bossanova.v1.NoteSyncResult
-	2,   // 108: bossanova.v1.NoteSyncResult.outcome:type_name -> bossanova.v1.NoteSyncOutcome
-	506, // 109: bossanova.v1.NoteSyncResult.retry_at:type_name -> google.protobuf.Timestamp
-	509, // 110: bossanova.v1.ProxyRunCronJobNowResponse.session:type_name -> bossanova.v1.Session
-	187, // 111: bossanova.v1.ProxyChatListEvent.snapshot:type_name -> bossanova.v1.ProxyChatListSnapshot
-	540, // 112: bossanova.v1.ProxyChatListEvent.chat_delta:type_name -> bossanova.v1.ChatDelta
-	541, // 113: bossanova.v1.ProxyChatListEvent.status_delta:type_name -> bossanova.v1.ChatStatusDelta
-	542, // 114: bossanova.v1.ProxyChatListEvent.session_delta:type_name -> bossanova.v1.SessionDelta
-	188, // 115: bossanova.v1.ProxyChatListEvent.daemon_offline:type_name -> bossanova.v1.DaemonOffline
-	543, // 116: bossanova.v1.ProxyChatListSnapshot.chats:type_name -> bossanova.v1.AgentChatMetadata
-	544, // 117: bossanova.v1.ProxyChatListSnapshot.statuses:type_name -> bossanova.v1.ChatStatusEntry
-	4,   // 118: bossanova.v1.IssueAttachTokenRequest.scope:type_name -> bossanova.v1.AttachScope
-	506, // 119: bossanova.v1.IssueAttachTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 120: bossanova.v1.WebhookConfig.created_at:type_name -> google.protobuf.Timestamp
-	191, // 121: bossanova.v1.CreateWebhookConfigResponse.config:type_name -> bossanova.v1.WebhookConfig
-	191, // 122: bossanova.v1.ListWebhookConfigsResponse.configs:type_name -> bossanova.v1.WebhookConfig
-	208, // 123: bossanova.v1.CompleteGitHubAppSetupResponse.repos:type_name -> bossanova.v1.GitHubAppRepoStatus
-	5,   // 124: bossanova.v1.GitHubAppSetupDenied.reason:type_name -> bossanova.v1.GitHubAppSetupDeniedReason
-	208, // 125: bossanova.v1.ListGitHubAppReposResponse.repos:type_name -> bossanova.v1.GitHubAppRepoStatus
-	204, // 126: bossanova.v1.ListGitHubAppReposResponse.unverified_installations:type_name -> bossanova.v1.GitHubAppUnverifiedInstallation
-	506, // 127: bossanova.v1.GitHubAppRepoStatus.last_delivery_at:type_name -> google.protobuf.Timestamp
-	6,   // 128: bossanova.v1.CloudAccessStatus.state:type_name -> bossanova.v1.CloudAccessState
-	7,   // 129: bossanova.v1.CloudAccessStatus.trial_eligibility:type_name -> bossanova.v1.CloudTrialEligibility
-	209, // 130: bossanova.v1.GetCloudAccessStatusResponse.status:type_name -> bossanova.v1.CloudAccessStatus
-	209, // 131: bossanova.v1.CreateCheckoutSessionResponse.status:type_name -> bossanova.v1.CloudAccessStatus
-	209, // 132: bossanova.v1.RefreshCloudEntitlementsResponse.status:type_name -> bossanova.v1.CloudAccessStatus
-	506, // 133: bossanova.v1.NewsletterConsent.consented_at:type_name -> google.protobuf.Timestamp
-	218, // 134: bossanova.v1.GetNewsletterStatusResponse.consent:type_name -> bossanova.v1.NewsletterConsent
-	218, // 135: bossanova.v1.SubscribeToNewsletterResponse.consent:type_name -> bossanova.v1.NewsletterConsent
-	8,   // 136: bossanova.v1.Organization.caller_role:type_name -> bossanova.v1.MemberRole
-	506, // 137: bossanova.v1.Organization.created_at:type_name -> google.protobuf.Timestamp
-	8,   // 138: bossanova.v1.OrganizationMember.role:type_name -> bossanova.v1.MemberRole
-	506, // 139: bossanova.v1.OrganizationMember.joined_at:type_name -> google.protobuf.Timestamp
-	506, // 140: bossanova.v1.OrganizationMember.last_seen_at:type_name -> google.protobuf.Timestamp
-	225, // 141: bossanova.v1.ListOrganizationsResponse.organizations:type_name -> bossanova.v1.Organization
-	225, // 142: bossanova.v1.GetOrganizationResponse.organization:type_name -> bossanova.v1.Organization
-	225, // 143: bossanova.v1.CreateOrganizationResponse.organization:type_name -> bossanova.v1.Organization
-	225, // 144: bossanova.v1.RenameOrganizationResponse.organization:type_name -> bossanova.v1.Organization
-	506, // 145: bossanova.v1.OrganizationProofHosting.enabled_at:type_name -> google.protobuf.Timestamp
-	506, // 146: bossanova.v1.OrganizationProofHosting.disabled_at:type_name -> google.protobuf.Timestamp
-	506, // 147: bossanova.v1.OrganizationProofHosting.link_sharing_enabled_at:type_name -> google.protobuf.Timestamp
-	235, // 148: bossanova.v1.GetOrganizationProofHostingResponse.proof_hosting:type_name -> bossanova.v1.OrganizationProofHosting
-	235, // 149: bossanova.v1.SetOrganizationProofHostingResponse.proof_hosting:type_name -> bossanova.v1.OrganizationProofHosting
-	225, // 150: bossanova.v1.SetMemberSessionSharingResponse.organization:type_name -> bossanova.v1.Organization
-	244, // 151: bossanova.v1.GetOrganizationBillingResponse.billing:type_name -> bossanova.v1.OrganizationBilling
-	506, // 152: bossanova.v1.OrganizationBilling.renews_at:type_name -> google.protobuf.Timestamp
-	506, // 153: bossanova.v1.OrganizationBilling.ends_at:type_name -> google.protobuf.Timestamp
-	506, // 154: bossanova.v1.OrganizationBilling.trial_ends_at:type_name -> google.protobuf.Timestamp
-	226, // 155: bossanova.v1.ListOrganizationMembersResponse.members:type_name -> bossanova.v1.OrganizationMember
-	8,   // 156: bossanova.v1.InviteOrganizationMemberRequest.role:type_name -> bossanova.v1.MemberRole
-	226, // 157: bossanova.v1.InviteOrganizationMemberResponse.member:type_name -> bossanova.v1.OrganizationMember
-	8,   // 158: bossanova.v1.SetOrganizationMemberRoleRequest.role:type_name -> bossanova.v1.MemberRole
-	226, // 159: bossanova.v1.SetOrganizationMemberRoleResponse.member:type_name -> bossanova.v1.OrganizationMember
-	9,   // 160: bossanova.v1.PrepareOrganizationSwitchResponse.status:type_name -> bossanova.v1.OrganizationSwitchStatus
-	225, // 161: bossanova.v1.SwitchActiveOrganizationResponse.organization:type_name -> bossanova.v1.Organization
-	506, // 162: bossanova.v1.RepoOrganizationMapping.created_at:type_name -> google.protobuf.Timestamp
-	506, // 163: bossanova.v1.RepoOrganizationMapping.updated_at:type_name -> google.protobuf.Timestamp
-	261, // 164: bossanova.v1.SetRepoOrganizationResponse.mapping:type_name -> bossanova.v1.RepoOrganizationMapping
-	261, // 165: bossanova.v1.GetRepoOrganizationResponse.mapping:type_name -> bossanova.v1.RepoOrganizationMapping
-	261, // 166: bossanova.v1.ListRepoOrganizationsResponse.mappings:type_name -> bossanova.v1.RepoOrganizationMapping
-	506, // 167: bossanova.v1.SessionWebhook.created_at:type_name -> google.protobuf.Timestamp
-	506, // 168: bossanova.v1.SessionWebhook.updated_at:type_name -> google.protobuf.Timestamp
-	506, // 169: bossanova.v1.SessionWebhook.secret_rotated_at:type_name -> google.protobuf.Timestamp
-	271, // 170: bossanova.v1.ListSessionWebhookEventTypesResponse.event_types:type_name -> bossanova.v1.SessionWebhookEventType
-	274, // 171: bossanova.v1.ListSessionWebhookFormatsResponse.formats:type_name -> bossanova.v1.SessionWebhookFormat
-	270, // 172: bossanova.v1.ListSessionWebhooksResponse.webhooks:type_name -> bossanova.v1.SessionWebhook
-	270, // 173: bossanova.v1.CreateSessionWebhookResponse.webhook:type_name -> bossanova.v1.SessionWebhook
-	270, // 174: bossanova.v1.UpdateSessionWebhookResponse.webhook:type_name -> bossanova.v1.SessionWebhook
-	270, // 175: bossanova.v1.RotateSessionWebhookSecretResponse.webhook:type_name -> bossanova.v1.SessionWebhook
-	506, // 176: bossanova.v1.SessionWebhookDelivery.next_attempt_at:type_name -> google.protobuf.Timestamp
-	506, // 177: bossanova.v1.SessionWebhookDelivery.created_at:type_name -> google.protobuf.Timestamp
-	506, // 178: bossanova.v1.SessionWebhookDelivery.completed_at:type_name -> google.protobuf.Timestamp
-	506, // 179: bossanova.v1.SessionWebhookDeliveryAttempt.started_at:type_name -> google.protobuf.Timestamp
-	287, // 180: bossanova.v1.SendSessionWebhookTestEventResponse.delivery:type_name -> bossanova.v1.SessionWebhookDelivery
-	288, // 181: bossanova.v1.SendSessionWebhookTestEventResponse.attempt:type_name -> bossanova.v1.SessionWebhookDeliveryAttempt
-	287, // 182: bossanova.v1.ListSessionWebhookDeliveriesResponse.deliveries:type_name -> bossanova.v1.SessionWebhookDelivery
-	287, // 183: bossanova.v1.GetSessionWebhookDeliveryResponse.delivery:type_name -> bossanova.v1.SessionWebhookDelivery
-	288, // 184: bossanova.v1.GetSessionWebhookDeliveryResponse.attempts:type_name -> bossanova.v1.SessionWebhookDeliveryAttempt
-	289, // 185: bossanova.v1.GetSessionWebhookDeliveryResponse.request_headers:type_name -> bossanova.v1.SessionWebhookRequestHeader
-	545, // 186: bossanova.v1.GetTriggerCatalogResponse.catalog:type_name -> bossanova.v1.TriggerCatalog
-	546, // 187: bossanova.v1.ListTriggersResponse.triggers:type_name -> bossanova.v1.Trigger
-	546, // 188: bossanova.v1.GetTriggerResponse.trigger:type_name -> bossanova.v1.Trigger
-	547, // 189: bossanova.v1.CreateTriggerRequest.http:type_name -> bossanova.v1.HTTPTriggerConfig
-	548, // 190: bossanova.v1.CreateTriggerRequest.github:type_name -> bossanova.v1.GitHubTriggerConfig
-	549, // 191: bossanova.v1.CreateTriggerRequest.launch:type_name -> bossanova.v1.TriggerLaunchSettings
-	550, // 192: bossanova.v1.CreateTriggerRequest.placement:type_name -> bossanova.v1.TriggerPlacement
-	551, // 193: bossanova.v1.CreateTriggerRequest.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
-	552, // 194: bossanova.v1.CreateTriggerRequest.filters:type_name -> bossanova.v1.TriggerFilter
-	553, // 195: bossanova.v1.CreateTriggerRequest.gate:type_name -> bossanova.v1.TriggerGate
-	546, // 196: bossanova.v1.CreateTriggerResponse.trigger:type_name -> bossanova.v1.Trigger
-	547, // 197: bossanova.v1.UpdateTriggerRequest.http:type_name -> bossanova.v1.HTTPTriggerConfig
-	548, // 198: bossanova.v1.UpdateTriggerRequest.github:type_name -> bossanova.v1.GitHubTriggerConfig
-	549, // 199: bossanova.v1.UpdateTriggerRequest.launch:type_name -> bossanova.v1.TriggerLaunchSettings
-	550, // 200: bossanova.v1.UpdateTriggerRequest.placement:type_name -> bossanova.v1.TriggerPlacement
-	551, // 201: bossanova.v1.UpdateTriggerRequest.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
-	552, // 202: bossanova.v1.UpdateTriggerRequest.filters:type_name -> bossanova.v1.TriggerFilter
-	553, // 203: bossanova.v1.UpdateTriggerRequest.gate:type_name -> bossanova.v1.TriggerGate
-	546, // 204: bossanova.v1.UpdateTriggerResponse.trigger:type_name -> bossanova.v1.Trigger
-	546, // 205: bossanova.v1.RotateTriggerSecretResponse.trigger:type_name -> bossanova.v1.Trigger
-	554, // 206: bossanova.v1.TestTriggerResponse.invocation:type_name -> bossanova.v1.TriggerInvocation
-	506, // 207: bossanova.v1.ListTriggerInvocationsRequest.before_received_at:type_name -> google.protobuf.Timestamp
-	554, // 208: bossanova.v1.ListTriggerInvocationsResponse.invocations:type_name -> bossanova.v1.TriggerInvocation
-	316, // 209: bossanova.v1.ReportBugRequest.context:type_name -> bossanova.v1.ReportContext
-	509, // 210: bossanova.v1.ReportContext.current_session:type_name -> bossanova.v1.Session
-	348, // 211: bossanova.v1.ReportContext.sessions:type_name -> bossanova.v1.SessionSummary
-	504, // 212: bossanova.v1.ReportContext.daemon_statuses:type_name -> bossanova.v1.ReportContext.DaemonStatusesEntry
-	349, // 213: bossanova.v1.ReportContext.recent_turns:type_name -> bossanova.v1.AgentTurn
-	519, // 214: bossanova.v1.ProxyListChatsResponse.chats:type_name -> bossanova.v1.AgentChat
-	519, // 215: bossanova.v1.ProxyListTrashedChatsResponse.chats:type_name -> bossanova.v1.AgentChat
-	519, // 216: bossanova.v1.ProxyRestoreChatResponse.chat:type_name -> bossanova.v1.AgentChat
-	544, // 217: bossanova.v1.ProxyGetChatStatusesResponse.statuses:type_name -> bossanova.v1.ChatStatusEntry
-	555, // 218: bossanova.v1.ProxyGetSessionStatusesResponse.statuses:type_name -> bossanova.v1.SessionStatusEntry
-	556, // 219: bossanova.v1.ProxyListCheckSnapshotsResponse.snapshots:type_name -> bossanova.v1.CheckSnapshot
-	557, // 220: bossanova.v1.ProxyGetSessionTimelineResponse.steps:type_name -> bossanova.v1.TimelineStep
-	523, // 221: bossanova.v1.ProxyListAgentsAggregatedResponse.agents:type_name -> bossanova.v1.AgentInfo
-	75,  // 222: bossanova.v1.ProxyListAgentsAggregatedResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	558, // 223: bossanova.v1.ProxyListPluginsResponse.plugins:type_name -> bossanova.v1.InstalledPlugin
-	75,  // 224: bossanova.v1.ProxyListPluginsResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	535, // 225: bossanova.v1.ProxyGetCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
-	75,  // 226: bossanova.v1.ProxyGetCronJobResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	559, // 227: bossanova.v1.ProxyRepairDoctorResponse.checks:type_name -> bossanova.v1.RepairDoctorCheck
-	560, // 228: bossanova.v1.ProxyRepairDoctorResponse.recent_logs:type_name -> bossanova.v1.RepairLogSnapshot
-	75,  // 229: bossanova.v1.ProxyRepairDoctorResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	509, // 230: bossanova.v1.ProxyCloseSessionResponse.session:type_name -> bossanova.v1.Session
-	509, // 231: bossanova.v1.ProxyResurrectSessionResponse.session:type_name -> bossanova.v1.Session
-	506, // 232: bossanova.v1.ProxyEmptyTrashRequest.older_than:type_name -> google.protobuf.Timestamp
-	75,  // 233: bossanova.v1.ProxyEmptyTrashResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
-	347, // 234: bossanova.v1.ProxyEmptyTrashResponse.deletions:type_name -> bossanova.v1.OrganizationTrashDeletion
-	510, // 235: bossanova.v1.SessionSummary.state:type_name -> bossanova.v1.SessionState
-	506, // 236: bossanova.v1.SessionSummary.updated_at:type_name -> google.protobuf.Timestamp
-	506, // 237: bossanova.v1.AgentTurn.timestamp:type_name -> google.protobuf.Timestamp
-	509, // 238: bossanova.v1.ProxyDismissSessionAlertResponse.session:type_name -> bossanova.v1.Session
-	509, // 239: bossanova.v1.ProxyResumeSessionRunResponse.session:type_name -> bossanova.v1.Session
-	509, // 240: bossanova.v1.ProxyOperatorMergeSessionResponse.session:type_name -> bossanova.v1.Session
-	561, // 241: bossanova.v1.ProxyOperatorMergeSessionResponse.approval:type_name -> bossanova.v1.VerifyApproveResult
-	357, // 242: bossanova.v1.SyncedAgentAccount.members:type_name -> bossanova.v1.SyncedAgentAccountMember
-	506, // 243: bossanova.v1.SyncedAgentAccount.quarantined_at:type_name -> google.protobuf.Timestamp
-	562, // 244: bossanova.v1.SyncedAgentAccount.sealed_body:type_name -> bossanova.v1.SealedBody
-	506, // 245: bossanova.v1.SyncedAgentAccountMember.reported_at:type_name -> google.protobuf.Timestamp
-	356, // 246: bossanova.v1.ListSyncedAgentAccountsResponse.accounts:type_name -> bossanova.v1.SyncedAgentAccount
-	358, // 247: bossanova.v1.ListSyncedAgentAccountsResponse.suggestions:type_name -> bossanova.v1.SyncedAgentAccountSuggestion
-	366, // 248: bossanova.v1.ListPermissionsResponse.permissions:type_name -> bossanova.v1.Permission
-	506, // 249: bossanova.v1.APIToken.created_at:type_name -> google.protobuf.Timestamp
-	506, // 250: bossanova.v1.APIToken.last_used_at:type_name -> google.protobuf.Timestamp
-	506, // 251: bossanova.v1.APIToken.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 252: bossanova.v1.APIToken.revoked_at:type_name -> google.protobuf.Timestamp
-	506, // 253: bossanova.v1.CreateAPITokenRequest.expires_at:type_name -> google.protobuf.Timestamp
-	368, // 254: bossanova.v1.CreateAPITokenResponse.token:type_name -> bossanova.v1.APIToken
-	368, // 255: bossanova.v1.ListAPITokensResponse.tokens:type_name -> bossanova.v1.APIToken
-	356, // 256: bossanova.v1.UpdateSyncedAgentAccountResponse.account:type_name -> bossanova.v1.SyncedAgentAccount
-	563, // 257: bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse.device:type_name -> bossanova.v1.AgentCredentialDevice
-	380, // 258: bossanova.v1.PutAgentCredentialKeySealsRequest.seals:type_name -> bossanova.v1.AgentCredentialKeySeal
-	381, // 259: bossanova.v1.GetAgentCredentialBlobResponse.blob:type_name -> bossanova.v1.AgentCredentialBlob
-	381, // 260: bossanova.v1.PutAgentCredentialBlobRequest.blob:type_name -> bossanova.v1.AgentCredentialBlob
-	380, // 261: bossanova.v1.RollAgentCredentialKeyRequest.seals:type_name -> bossanova.v1.AgentCredentialKeySeal
-	381, // 262: bossanova.v1.RollAgentCredentialKeyRequest.blobs:type_name -> bossanova.v1.AgentCredentialBlob
-	506, // 263: bossanova.v1.AcquireAgentCredentialRefreshLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
-	398, // 264: bossanova.v1.ListCredentialAgentAccountsResponse.accounts:type_name -> bossanova.v1.CredentialAgentAccount
-	564, // 265: bossanova.v1.RegisterViewerDeviceResponse.viewer_device:type_name -> bossanova.v1.ViewerDevice
-	564, // 266: bossanova.v1.ListViewerDevicesResponse.viewer_devices:type_name -> bossanova.v1.ViewerDevice
-	564, // 267: bossanova.v1.ListViewerDeviceRequestsResponse.viewer_devices:type_name -> bossanova.v1.ViewerDevice
-	14,  // 268: bossanova.v1.SessionsDisplay.grouping:type_name -> bossanova.v1.ViewGrouping
-	15,  // 269: bossanova.v1.SessionsDisplay.ordering:type_name -> bossanova.v1.ViewOrdering
-	10,  // 270: bossanova.v1.UserPreferences.theme:type_name -> bossanova.v1.UserTheme
-	11,  // 271: bossanova.v1.UserPreferences.session_open_target:type_name -> bossanova.v1.SessionOpenTarget
-	12,  // 272: bossanova.v1.UserPreferences.sessions_layout:type_name -> bossanova.v1.SessionsLayout
-	506, // 273: bossanova.v1.UserPreferences.updated_at:type_name -> google.protobuf.Timestamp
-	409, // 274: bossanova.v1.UserPreferences.sessions_display:type_name -> bossanova.v1.SessionsDisplay
-	424, // 275: bossanova.v1.UserPreferences.default_sessions_display:type_name -> bossanova.v1.ViewDisplay
-	562, // 276: bossanova.v1.UserPreferences.sealed_body:type_name -> bossanova.v1.SealedBody
-	410, // 277: bossanova.v1.GetUserPreferencesResponse.preferences:type_name -> bossanova.v1.UserPreferences
-	10,  // 278: bossanova.v1.UpdateUserPreferencesRequest.theme:type_name -> bossanova.v1.UserTheme
-	11,  // 279: bossanova.v1.UpdateUserPreferencesRequest.session_open_target:type_name -> bossanova.v1.SessionOpenTarget
-	12,  // 280: bossanova.v1.UpdateUserPreferencesRequest.sessions_layout:type_name -> bossanova.v1.SessionsLayout
-	411, // 281: bossanova.v1.UpdateUserPreferencesRequest.pinned_actions:type_name -> bossanova.v1.PinnedSessionActions
-	409, // 282: bossanova.v1.UpdateUserPreferencesRequest.sessions_display:type_name -> bossanova.v1.SessionsDisplay
-	424, // 283: bossanova.v1.UpdateUserPreferencesRequest.default_sessions_display:type_name -> bossanova.v1.ViewDisplay
-	410, // 284: bossanova.v1.UpdateUserPreferencesResponse.preferences:type_name -> bossanova.v1.UserPreferences
-	416, // 285: bossanova.v1.UpdateUserProfileResponse.profile:type_name -> bossanova.v1.UserProfile
-	13,  // 286: bossanova.v1.UserGitHubIdentity.source:type_name -> bossanova.v1.GitHubIdentitySource
-	506, // 287: bossanova.v1.UserGitHubIdentity.last_verified_at:type_name -> google.protobuf.Timestamp
-	419, // 288: bossanova.v1.GetUserGitHubIdentityResponse.identity:type_name -> bossanova.v1.UserGitHubIdentity
-	422, // 289: bossanova.v1.ViewFilter.clauses:type_name -> bossanova.v1.ViewFilterClause
-	12,  // 290: bossanova.v1.ViewDisplay.layout:type_name -> bossanova.v1.SessionsLayout
-	14,  // 291: bossanova.v1.ViewDisplay.grouping:type_name -> bossanova.v1.ViewGrouping
-	15,  // 292: bossanova.v1.ViewDisplay.ordering:type_name -> bossanova.v1.ViewOrdering
-	423, // 293: bossanova.v1.SavedView.filter:type_name -> bossanova.v1.ViewFilter
-	424, // 294: bossanova.v1.SavedView.display:type_name -> bossanova.v1.ViewDisplay
-	506, // 295: bossanova.v1.SavedView.created_at:type_name -> google.protobuf.Timestamp
-	506, // 296: bossanova.v1.SavedView.updated_at:type_name -> google.protobuf.Timestamp
-	562, // 297: bossanova.v1.SavedView.sealed_body:type_name -> bossanova.v1.SealedBody
-	425, // 298: bossanova.v1.ListSavedViewsResponse.views:type_name -> bossanova.v1.SavedView
-	423, // 299: bossanova.v1.CreateSavedViewRequest.filter:type_name -> bossanova.v1.ViewFilter
-	424, // 300: bossanova.v1.CreateSavedViewRequest.display:type_name -> bossanova.v1.ViewDisplay
-	425, // 301: bossanova.v1.CreateSavedViewResponse.view:type_name -> bossanova.v1.SavedView
-	423, // 302: bossanova.v1.UpdateSavedViewRequest.filter:type_name -> bossanova.v1.ViewFilter
-	424, // 303: bossanova.v1.UpdateSavedViewRequest.display:type_name -> bossanova.v1.ViewDisplay
-	425, // 304: bossanova.v1.UpdateSavedViewResponse.view:type_name -> bossanova.v1.SavedView
-	425, // 305: bossanova.v1.ReorderSavedViewsResponse.views:type_name -> bossanova.v1.SavedView
-	506, // 306: bossanova.v1.Favorite.created_at:type_name -> google.protobuf.Timestamp
-	436, // 307: bossanova.v1.ListFavoritesResponse.favorites:type_name -> bossanova.v1.Favorite
-	436, // 308: bossanova.v1.SetFavoriteResponse.favorite:type_name -> bossanova.v1.Favorite
-	506, // 309: bossanova.v1.SnoozeSessionRequest.expires_at:type_name -> google.protobuf.Timestamp
-	565, // 310: bossanova.v1.SnoozeSessionResponse.snooze:type_name -> bossanova.v1.SessionSnooze
-	566, // 311: bossanova.v1.ProxyStartSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
-	566, // 312: bossanova.v1.ProxyStopSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
-	567, // 313: bossanova.v1.ProxyListSessionLabelsResponse.labels:type_name -> bossanova.v1.SessionLabel
-	567, // 314: bossanova.v1.ProxyCreateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
-	567, // 315: bossanova.v1.ProxyUpdateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
-	509, // 316: bossanova.v1.ProxySetSessionLabelsResponse.session:type_name -> bossanova.v1.Session
-	506, // 317: bossanova.v1.DeviceRosterEntry.created_at:type_name -> google.protobuf.Timestamp
-	462, // 318: bossanova.v1.DeviceRosterHeadConflict.current_head:type_name -> bossanova.v1.DeviceRosterHead
-	16,  // 319: bossanova.v1.DeviceJoinRequest.state:type_name -> bossanova.v1.DeviceJoinRequestState
-	506, // 320: bossanova.v1.DeviceJoinRequest.created_at:type_name -> google.protobuf.Timestamp
-	506, // 321: bossanova.v1.DeviceJoinRequest.expires_at:type_name -> google.protobuf.Timestamp
-	506, // 322: bossanova.v1.DeviceJoinRequest.completed_at:type_name -> google.protobuf.Timestamp
-	461, // 323: bossanova.v1.ListDeviceRosterResponse.entries:type_name -> bossanova.v1.DeviceRosterEntry
-	462, // 324: bossanova.v1.ListDeviceRosterResponse.head:type_name -> bossanova.v1.DeviceRosterHead
-	461, // 325: bossanova.v1.ListDaemonDeviceRosterResponse.entries:type_name -> bossanova.v1.DeviceRosterEntry
-	462, // 326: bossanova.v1.ListDaemonDeviceRosterResponse.head:type_name -> bossanova.v1.DeviceRosterHead
-	461, // 327: bossanova.v1.AppendDeviceRosterEntryResponse.entry:type_name -> bossanova.v1.DeviceRosterEntry
-	462, // 328: bossanova.v1.AppendDeviceRosterEntryResponse.head:type_name -> bossanova.v1.DeviceRosterHead
-	461, // 329: bossanova.v1.AppendDaemonDeviceRosterEntryResponse.entry:type_name -> bossanova.v1.DeviceRosterEntry
-	462, // 330: bossanova.v1.AppendDaemonDeviceRosterEntryResponse.head:type_name -> bossanova.v1.DeviceRosterHead
-	464, // 331: bossanova.v1.CreateDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 332: bossanova.v1.CreateDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 333: bossanova.v1.ListDeviceJoinRequestsResponse.join_requests:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 334: bossanova.v1.ListDaemonDeviceJoinRequestsResponse.join_requests:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 335: bossanova.v1.GetDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 336: bossanova.v1.GetDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	465, // 337: bossanova.v1.RespondDeviceJoinRequestRequest.approver_commit:type_name -> bossanova.v1.DeviceJoinApproverCommit
-	466, // 338: bossanova.v1.RespondDeviceJoinRequestRequest.requester_nonce:type_name -> bossanova.v1.DeviceJoinRequesterNonce
-	467, // 339: bossanova.v1.RespondDeviceJoinRequestRequest.approver_nonce:type_name -> bossanova.v1.DeviceJoinApproverNonce
-	464, // 340: bossanova.v1.RespondDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	465, // 341: bossanova.v1.RespondDaemonDeviceJoinRequestRequest.approver_commit:type_name -> bossanova.v1.DeviceJoinApproverCommit
-	466, // 342: bossanova.v1.RespondDaemonDeviceJoinRequestRequest.requester_nonce:type_name -> bossanova.v1.DeviceJoinRequesterNonce
-	467, // 343: bossanova.v1.RespondDaemonDeviceJoinRequestRequest.approver_nonce:type_name -> bossanova.v1.DeviceJoinApproverNonce
-	464, // 344: bossanova.v1.RespondDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 345: bossanova.v1.CompleteDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	464, // 346: bossanova.v1.CompleteDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
-	568, // 347: bossanova.v1.ContentKeyWrap.key_ref:type_name -> bossanova.v1.ContentKeyRef
-	506, // 348: bossanova.v1.ContentKeyWrap.created_at:type_name -> google.protobuf.Timestamp
-	496, // 349: bossanova.v1.PublishContentKeyWrapsRequest.wraps:type_name -> bossanova.v1.ContentKeyWrap
-	496, // 350: bossanova.v1.PublishContentKeyWrapsResponse.wraps:type_name -> bossanova.v1.ContentKeyWrap
-	569, // 351: bossanova.v1.ListContentKeyWrapsRequest.scope_kind:type_name -> bossanova.v1.ContentKeyScope
-	496, // 352: bossanova.v1.ListContentKeyWrapsResponse.wraps:type_name -> bossanova.v1.ContentKeyWrap
-	17,  // 353: bossanova.v1.OrchestratorService.RegisterDaemon:input_type -> bossanova.v1.RegisterDaemonRequest
-	19,  // 354: bossanova.v1.OrchestratorService.PublishDaemonSnapshot:input_type -> bossanova.v1.PublishDaemonSnapshotRequest
-	570, // 355: bossanova.v1.OrchestratorService.DaemonStream:input_type -> bossanova.v1.DaemonEvent
-	21,  // 356: bossanova.v1.OrchestratorService.ListDaemons:input_type -> bossanova.v1.ListDaemonsRequest
-	22,  // 357: bossanova.v1.OrchestratorService.RemoveDaemon:input_type -> bossanova.v1.RemoveDaemonRequest
-	29,  // 358: bossanova.v1.OrchestratorService.TransferSession:input_type -> bossanova.v1.TransferSessionRequest
-	31,  // 359: bossanova.v1.OrchestratorService.ProxyListSessions:input_type -> bossanova.v1.ProxyListSessionsRequest
-	33,  // 360: bossanova.v1.OrchestratorService.ProxyListSessionsAcrossOrganizations:input_type -> bossanova.v1.ProxyListSessionsAcrossOrganizationsRequest
-	38,  // 361: bossanova.v1.OrchestratorService.ProxyGetSession:input_type -> bossanova.v1.ProxyGetSessionRequest
-	36,  // 362: bossanova.v1.OrchestratorService.ProxyListReviewQueue:input_type -> bossanova.v1.ProxyListReviewQueueRequest
-	40,  // 363: bossanova.v1.OrchestratorService.ProxyAttachSession:input_type -> bossanova.v1.ProxyAttachSessionRequest
-	42,  // 364: bossanova.v1.OrchestratorService.ProxyCreateSession:input_type -> bossanova.v1.ProxyCreateSessionRequest
-	44,  // 365: bossanova.v1.OrchestratorService.ProxyStopSession:input_type -> bossanova.v1.ProxyStopSessionRequest
-	46,  // 366: bossanova.v1.OrchestratorService.ProxyPauseSession:input_type -> bossanova.v1.ProxyPauseSessionRequest
-	48,  // 367: bossanova.v1.OrchestratorService.ProxyResumeSession:input_type -> bossanova.v1.ProxyResumeSessionRequest
-	50,  // 368: bossanova.v1.OrchestratorService.ProxyWakeChat:input_type -> bossanova.v1.ProxyWakeChatRequest
-	52,  // 369: bossanova.v1.OrchestratorService.ProxyMergeSession:input_type -> bossanova.v1.ProxyMergeSessionRequest
-	54,  // 370: bossanova.v1.OrchestratorService.ProxyArchiveSession:input_type -> bossanova.v1.ProxyArchiveSessionRequest
-	56,  // 371: bossanova.v1.OrchestratorService.ProxyRecordChat:input_type -> bossanova.v1.ProxyRecordChatRequest
-	58,  // 372: bossanova.v1.OrchestratorService.ProxyDeleteChat:input_type -> bossanova.v1.ProxyDeleteChatRequest
-	64,  // 373: bossanova.v1.OrchestratorService.ProxySwitchSessionAgentAccount:input_type -> bossanova.v1.ProxySwitchSessionAgentAccountRequest
-	84,  // 374: bossanova.v1.OrchestratorService.ProxyListAgentAccounts:input_type -> bossanova.v1.ProxyListAgentAccountsRequest
-	66,  // 375: bossanova.v1.OrchestratorService.ProxyGetChatTranscript:input_type -> bossanova.v1.ProxyGetChatTranscriptRequest
-	68,  // 376: bossanova.v1.OrchestratorService.ProxySendChatMessage:input_type -> bossanova.v1.ProxySendChatMessageRequest
-	60,  // 377: bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion:input_type -> bossanova.v1.ProxyAnswerChatQuestionRequest
-	62,  // 378: bossanova.v1.OrchestratorService.ProxyStopChat:input_type -> bossanova.v1.ProxyStopChatRequest
-	72,  // 379: bossanova.v1.OrchestratorService.ProxyListReposAggregated:input_type -> bossanova.v1.ProxyListReposAggregatedRequest
-	76,  // 380: bossanova.v1.OrchestratorService.ProxyListAgents:input_type -> bossanova.v1.ProxyListAgentsRequest
-	78,  // 381: bossanova.v1.OrchestratorService.ProxyListAgentModels:input_type -> bossanova.v1.ProxyListAgentModelsRequest
-	80,  // 382: bossanova.v1.OrchestratorService.ProxyGetDaemonSettings:input_type -> bossanova.v1.ProxyGetDaemonSettingsRequest
-	82,  // 383: bossanova.v1.OrchestratorService.ProxyUpdateDaemonSettings:input_type -> bossanova.v1.ProxyUpdateDaemonSettingsRequest
-	98,  // 384: bossanova.v1.OrchestratorService.ProxyListRepoPRs:input_type -> bossanova.v1.ProxyListRepoPRsRequest
-	100, // 385: bossanova.v1.OrchestratorService.ProxyListTrackerIssues:input_type -> bossanova.v1.ProxyListTrackerIssuesRequest
-	102, // 386: bossanova.v1.OrchestratorService.ProxyGetRepo:input_type -> bossanova.v1.ProxyGetRepoRequest
-	104, // 387: bossanova.v1.OrchestratorService.ProxyUpdateRepo:input_type -> bossanova.v1.ProxyUpdateRepoRequest
-	106, // 388: bossanova.v1.OrchestratorService.ProxyRemoveRepo:input_type -> bossanova.v1.ProxyRemoveRepoRequest
-	121, // 389: bossanova.v1.OrchestratorService.ProxyListCronJobs:input_type -> bossanova.v1.ProxyListCronJobsRequest
-	124, // 390: bossanova.v1.OrchestratorService.ProxyCreateCronJob:input_type -> bossanova.v1.ProxyCreateCronJobRequest
-	126, // 391: bossanova.v1.OrchestratorService.ProxyUpdateCronJob:input_type -> bossanova.v1.ProxyUpdateCronJobRequest
-	128, // 392: bossanova.v1.OrchestratorService.ProxyDeleteCronJob:input_type -> bossanova.v1.ProxyDeleteCronJobRequest
-	183, // 393: bossanova.v1.OrchestratorService.ProxyRunCronJobNow:input_type -> bossanova.v1.ProxyRunCronJobNowRequest
-	86,  // 394: bossanova.v1.OrchestratorService.ProxyManageListAgentAccounts:input_type -> bossanova.v1.ProxyManageListAgentAccountsRequest
-	88,  // 395: bossanova.v1.OrchestratorService.ProxyAddAgentAccount:input_type -> bossanova.v1.ProxyAddAgentAccountRequest
-	90,  // 396: bossanova.v1.OrchestratorService.ProxyRefreshAgentAccount:input_type -> bossanova.v1.ProxyRefreshAgentAccountRequest
-	92,  // 397: bossanova.v1.OrchestratorService.ProxyUpdateAgentAccount:input_type -> bossanova.v1.ProxyUpdateAgentAccountRequest
-	94,  // 398: bossanova.v1.OrchestratorService.ProxyRemoveAgentAccount:input_type -> bossanova.v1.ProxyRemoveAgentAccountRequest
-	96,  // 399: bossanova.v1.OrchestratorService.ProxyTestAgentAccount:input_type -> bossanova.v1.ProxyTestAgentAccountRequest
-	359, // 400: bossanova.v1.OrchestratorService.ListSyncedAgentAccounts:input_type -> bossanova.v1.ListSyncedAgentAccountsRequest
-	375, // 401: bossanova.v1.OrchestratorService.UpdateSyncedAgentAccount:input_type -> bossanova.v1.UpdateSyncedAgentAccountRequest
-	361, // 402: bossanova.v1.OrchestratorService.LinkSyncedAgentAccounts:input_type -> bossanova.v1.LinkSyncedAgentAccountsRequest
-	363, // 403: bossanova.v1.OrchestratorService.SeparateSyncedAgentAccounts:input_type -> bossanova.v1.SeparateSyncedAgentAccountsRequest
-	317, // 404: bossanova.v1.OrchestratorService.ProxyListChats:input_type -> bossanova.v1.ProxyListChatsRequest
-	319, // 405: bossanova.v1.OrchestratorService.ProxyListTrashedChats:input_type -> bossanova.v1.ProxyListTrashedChatsRequest
-	321, // 406: bossanova.v1.OrchestratorService.ProxyRestoreChat:input_type -> bossanova.v1.ProxyRestoreChatRequest
-	323, // 407: bossanova.v1.OrchestratorService.ProxyGetChatStatuses:input_type -> bossanova.v1.ProxyGetChatStatusesRequest
-	325, // 408: bossanova.v1.OrchestratorService.ProxyGetSessionStatuses:input_type -> bossanova.v1.ProxyGetSessionStatusesRequest
-	327, // 409: bossanova.v1.OrchestratorService.ProxyListCheckSnapshots:input_type -> bossanova.v1.ProxyListCheckSnapshotsRequest
-	329, // 410: bossanova.v1.OrchestratorService.ProxyGetSessionTimeline:input_type -> bossanova.v1.ProxyGetSessionTimelineRequest
-	331, // 411: bossanova.v1.OrchestratorService.ProxyListAgentsAggregated:input_type -> bossanova.v1.ProxyListAgentsAggregatedRequest
-	333, // 412: bossanova.v1.OrchestratorService.ProxyListPlugins:input_type -> bossanova.v1.ProxyListPluginsRequest
-	335, // 413: bossanova.v1.OrchestratorService.ProxyGetCronJob:input_type -> bossanova.v1.ProxyGetCronJobRequest
-	337, // 414: bossanova.v1.OrchestratorService.ProxyRepairDoctor:input_type -> bossanova.v1.ProxyRepairDoctorRequest
-	339, // 415: bossanova.v1.OrchestratorService.ProxyCloseSession:input_type -> bossanova.v1.ProxyCloseSessionRequest
-	341, // 416: bossanova.v1.OrchestratorService.ProxyResurrectSession:input_type -> bossanova.v1.ProxyResurrectSessionRequest
-	343, // 417: bossanova.v1.OrchestratorService.ProxyRemoveSession:input_type -> bossanova.v1.ProxyRemoveSessionRequest
-	345, // 418: bossanova.v1.OrchestratorService.ProxyEmptyTrash:input_type -> bossanova.v1.ProxyEmptyTrashRequest
-	108, // 419: bossanova.v1.OrchestratorService.ProxyRetrySession:input_type -> bossanova.v1.ProxyRetrySessionRequest
-	110, // 420: bossanova.v1.OrchestratorService.ProxyUpdateSession:input_type -> bossanova.v1.ProxyUpdateSessionRequest
-	451, // 421: bossanova.v1.OrchestratorService.ProxyListSessionLabels:input_type -> bossanova.v1.ProxyListSessionLabelsRequest
-	453, // 422: bossanova.v1.OrchestratorService.ProxyCreateSessionLabel:input_type -> bossanova.v1.ProxyCreateSessionLabelRequest
-	455, // 423: bossanova.v1.OrchestratorService.ProxyUpdateSessionLabel:input_type -> bossanova.v1.ProxyUpdateSessionLabelRequest
-	457, // 424: bossanova.v1.OrchestratorService.ProxyDeleteSessionLabel:input_type -> bossanova.v1.ProxyDeleteSessionLabelRequest
-	459, // 425: bossanova.v1.OrchestratorService.ProxySetSessionLabels:input_type -> bossanova.v1.ProxySetSessionLabelsRequest
-	112, // 426: bossanova.v1.OrchestratorService.ProxyMoveSession:input_type -> bossanova.v1.ProxyMoveSessionRequest
-	114, // 427: bossanova.v1.OrchestratorService.ProxyLinkSessionPR:input_type -> bossanova.v1.ProxyLinkSessionPRRequest
-	350, // 428: bossanova.v1.OrchestratorService.ProxyDismissSessionAlert:input_type -> bossanova.v1.ProxyDismissSessionAlertRequest
-	352, // 429: bossanova.v1.OrchestratorService.ProxyResumeSessionRun:input_type -> bossanova.v1.ProxyResumeSessionRunRequest
-	354, // 430: bossanova.v1.OrchestratorService.ProxyOperatorMergeSession:input_type -> bossanova.v1.ProxyOperatorMergeSessionRequest
-	399, // 431: bossanova.v1.OrchestratorService.ProxySendBackToRepair:input_type -> bossanova.v1.ProxySendBackToRepairRequest
-	447, // 432: bossanova.v1.OrchestratorService.ProxyStartSessionServe:input_type -> bossanova.v1.ProxyStartSessionServeRequest
-	449, // 433: bossanova.v1.OrchestratorService.ProxyStopSessionServe:input_type -> bossanova.v1.ProxyStopSessionServeRequest
-	116, // 434: bossanova.v1.OrchestratorService.ProxyUpdateChatTitle:input_type -> bossanova.v1.ProxyUpdateChatTitleRequest
-	118, // 435: bossanova.v1.OrchestratorService.ProxyReportChatStatus:input_type -> bossanova.v1.ProxyReportChatStatusRequest
-	130, // 436: bossanova.v1.OrchestratorService.ProxyCreateGitHubCallback:input_type -> bossanova.v1.ProxyCreateGitHubCallbackRequest
-	132, // 437: bossanova.v1.OrchestratorService.ProxyListGitHubCallbacks:input_type -> bossanova.v1.ProxyListGitHubCallbacksRequest
-	134, // 438: bossanova.v1.OrchestratorService.ProxyDeleteGitHubCallback:input_type -> bossanova.v1.ProxyDeleteGitHubCallbackRequest
-	136, // 439: bossanova.v1.OrchestratorService.ProxyCreateNote:input_type -> bossanova.v1.ProxyCreateNoteRequest
-	138, // 440: bossanova.v1.OrchestratorService.ProxyGetNote:input_type -> bossanova.v1.ProxyGetNoteRequest
-	140, // 441: bossanova.v1.OrchestratorService.ProxyListNotes:input_type -> bossanova.v1.ProxyListNotesRequest
-	142, // 442: bossanova.v1.OrchestratorService.ProxyUpdateNote:input_type -> bossanova.v1.ProxyUpdateNoteRequest
-	144, // 443: bossanova.v1.OrchestratorService.ProxyDeleteNote:input_type -> bossanova.v1.ProxyDeleteNoteRequest
-	149, // 444: bossanova.v1.OrchestratorService.CreateOrganizationNote:input_type -> bossanova.v1.CreateOrganizationNoteRequest
-	151, // 445: bossanova.v1.OrchestratorService.GetOrganizationNote:input_type -> bossanova.v1.GetOrganizationNoteRequest
-	153, // 446: bossanova.v1.OrchestratorService.ListOrganizationNotes:input_type -> bossanova.v1.ListOrganizationNotesRequest
-	155, // 447: bossanova.v1.OrchestratorService.UpdateOrganizationNote:input_type -> bossanova.v1.UpdateOrganizationNoteRequest
-	157, // 448: bossanova.v1.OrchestratorService.DeleteOrganizationNote:input_type -> bossanova.v1.DeleteOrganizationNoteRequest
-	159, // 449: bossanova.v1.OrchestratorService.GetOrganizationNoteQuota:input_type -> bossanova.v1.GetOrganizationNoteQuotaRequest
-	401, // 450: bossanova.v1.OrchestratorService.RegisterViewerDevice:input_type -> bossanova.v1.RegisterViewerDeviceRequest
-	403, // 451: bossanova.v1.OrchestratorService.ListViewerDevices:input_type -> bossanova.v1.ListViewerDevicesRequest
-	405, // 452: bossanova.v1.OrchestratorService.DeleteViewerDevice:input_type -> bossanova.v1.DeleteViewerDeviceRequest
-	407, // 453: bossanova.v1.OrchestratorService.ListViewerDeviceRequests:input_type -> bossanova.v1.ListViewerDeviceRequestsRequest
-	468, // 454: bossanova.v1.OrchestratorService.ListDeviceRoster:input_type -> bossanova.v1.ListDeviceRosterRequest
-	472, // 455: bossanova.v1.OrchestratorService.AppendDeviceRosterEntry:input_type -> bossanova.v1.AppendDeviceRosterEntryRequest
-	476, // 456: bossanova.v1.OrchestratorService.CreateDeviceJoinRequest:input_type -> bossanova.v1.CreateDeviceJoinRequestRequest
-	480, // 457: bossanova.v1.OrchestratorService.ListDeviceJoinRequests:input_type -> bossanova.v1.ListDeviceJoinRequestsRequest
-	484, // 458: bossanova.v1.OrchestratorService.GetDeviceJoinRequest:input_type -> bossanova.v1.GetDeviceJoinRequestRequest
-	488, // 459: bossanova.v1.OrchestratorService.RespondDeviceJoinRequest:input_type -> bossanova.v1.RespondDeviceJoinRequestRequest
-	492, // 460: bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest:input_type -> bossanova.v1.CompleteDeviceJoinRequestRequest
-	470, // 461: bossanova.v1.OrchestratorService.ListDaemonDeviceRoster:input_type -> bossanova.v1.ListDaemonDeviceRosterRequest
-	474, // 462: bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry:input_type -> bossanova.v1.AppendDaemonDeviceRosterEntryRequest
-	478, // 463: bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest:input_type -> bossanova.v1.CreateDaemonDeviceJoinRequestRequest
-	482, // 464: bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests:input_type -> bossanova.v1.ListDaemonDeviceJoinRequestsRequest
-	486, // 465: bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest:input_type -> bossanova.v1.GetDaemonDeviceJoinRequestRequest
-	490, // 466: bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest:input_type -> bossanova.v1.RespondDaemonDeviceJoinRequestRequest
-	494, // 467: bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest:input_type -> bossanova.v1.CompleteDaemonDeviceJoinRequestRequest
-	377, // 468: bossanova.v1.OrchestratorService.RequestAgentCredentialDeviceEnrollment:input_type -> bossanova.v1.RequestAgentCredentialDeviceEnrollmentRequest
-	571, // 469: bossanova.v1.OrchestratorService.ListAgentCredentialDevices:input_type -> bossanova.v1.ListAgentCredentialDevicesRequest
-	572, // 470: bossanova.v1.OrchestratorService.ApproveAgentCredentialDevice:input_type -> bossanova.v1.ApproveAgentCredentialDeviceRequest
-	573, // 471: bossanova.v1.OrchestratorService.RevokeAgentCredentialDevice:input_type -> bossanova.v1.RevokeAgentCredentialDeviceRequest
-	382, // 472: bossanova.v1.OrchestratorService.GetAgentCredentialKeySeal:input_type -> bossanova.v1.GetAgentCredentialKeySealRequest
-	384, // 473: bossanova.v1.OrchestratorService.PutAgentCredentialKeySeals:input_type -> bossanova.v1.PutAgentCredentialKeySealsRequest
-	386, // 474: bossanova.v1.OrchestratorService.GetAgentCredentialBlob:input_type -> bossanova.v1.GetAgentCredentialBlobRequest
-	388, // 475: bossanova.v1.OrchestratorService.PutAgentCredentialBlob:input_type -> bossanova.v1.PutAgentCredentialBlobRequest
-	390, // 476: bossanova.v1.OrchestratorService.RollAgentCredentialKey:input_type -> bossanova.v1.RollAgentCredentialKeyRequest
-	574, // 477: bossanova.v1.OrchestratorService.AcquireTrackerIssueLease:input_type -> bossanova.v1.AcquireTrackerIssueLeaseRequest
-	575, // 478: bossanova.v1.OrchestratorService.ReleaseTrackerIssueLease:input_type -> bossanova.v1.ReleaseTrackerIssueLeaseRequest
-	392, // 479: bossanova.v1.OrchestratorService.AcquireAgentCredentialRefreshLease:input_type -> bossanova.v1.AcquireAgentCredentialRefreshLeaseRequest
-	394, // 480: bossanova.v1.OrchestratorService.ReleaseAgentCredentialRefreshLease:input_type -> bossanova.v1.ReleaseAgentCredentialRefreshLeaseRequest
-	396, // 481: bossanova.v1.OrchestratorService.ListCredentialAgentAccounts:input_type -> bossanova.v1.ListCredentialAgentAccountsRequest
-	161, // 482: bossanova.v1.OrchestratorService.SyncDaemonNotes:input_type -> bossanova.v1.SyncDaemonNotesRequest
-	163, // 483: bossanova.v1.OrchestratorService.IssueGitHubInstallationToken:input_type -> bossanova.v1.IssueGitHubInstallationTokenRequest
-	165, // 484: bossanova.v1.OrchestratorService.UpsertProofCheckRun:input_type -> bossanova.v1.UpsertProofCheckRunRequest
-	168, // 485: bossanova.v1.OrchestratorService.StartProofUpload:input_type -> bossanova.v1.StartProofUploadRequest
-	171, // 486: bossanova.v1.OrchestratorService.PutProofObject:input_type -> bossanova.v1.PutProofObjectRequest
-	173, // 487: bossanova.v1.OrchestratorService.AbortProofUpload:input_type -> bossanova.v1.AbortProofUploadRequest
-	175, // 488: bossanova.v1.OrchestratorService.MintProofViewLink:input_type -> bossanova.v1.MintProofViewLinkRequest
-	177, // 489: bossanova.v1.OrchestratorService.MintPublicProofViewLink:input_type -> bossanova.v1.MintPublicProofViewLinkRequest
-	185, // 490: bossanova.v1.OrchestratorService.ProxyStreamChats:input_type -> bossanova.v1.ProxyStreamChatsRequest
-	189, // 491: bossanova.v1.OrchestratorService.IssueAttachToken:input_type -> bossanova.v1.IssueAttachTokenRequest
-	576, // 492: bossanova.v1.OrchestratorService.TerminalStream:input_type -> bossanova.v1.TerminalServerMessage
-	192, // 493: bossanova.v1.OrchestratorService.CreateWebhookConfig:input_type -> bossanova.v1.CreateWebhookConfigRequest
-	194, // 494: bossanova.v1.OrchestratorService.ListWebhookConfigs:input_type -> bossanova.v1.ListWebhookConfigsRequest
-	196, // 495: bossanova.v1.OrchestratorService.DeleteWebhookConfig:input_type -> bossanova.v1.DeleteWebhookConfigRequest
-	198, // 496: bossanova.v1.OrchestratorService.GetGitHubAppInstallURL:input_type -> bossanova.v1.GetGitHubAppInstallURLRequest
-	200, // 497: bossanova.v1.OrchestratorService.CompleteGitHubAppSetup:input_type -> bossanova.v1.CompleteGitHubAppSetupRequest
-	203, // 498: bossanova.v1.OrchestratorService.ListGitHubAppRepos:input_type -> bossanova.v1.ListGitHubAppReposRequest
-	206, // 499: bossanova.v1.OrchestratorService.DisconnectGitHubAppRepo:input_type -> bossanova.v1.DisconnectGitHubAppRepoRequest
-	210, // 500: bossanova.v1.OrchestratorService.GetCloudAccessStatus:input_type -> bossanova.v1.GetCloudAccessStatusRequest
-	212, // 501: bossanova.v1.OrchestratorService.CreateCheckoutSession:input_type -> bossanova.v1.CreateCheckoutSessionRequest
-	214, // 502: bossanova.v1.OrchestratorService.CreateBillingPortalSession:input_type -> bossanova.v1.CreateBillingPortalSessionRequest
-	216, // 503: bossanova.v1.OrchestratorService.RefreshCloudEntitlements:input_type -> bossanova.v1.RefreshCloudEntitlementsRequest
-	219, // 504: bossanova.v1.OrchestratorService.GetNewsletterStatus:input_type -> bossanova.v1.GetNewsletterStatusRequest
-	221, // 505: bossanova.v1.OrchestratorService.SubscribeToNewsletter:input_type -> bossanova.v1.SubscribeToNewsletterRequest
-	223, // 506: bossanova.v1.OrchestratorService.UnsubscribeFromNewsletter:input_type -> bossanova.v1.UnsubscribeFromNewsletterRequest
-	227, // 507: bossanova.v1.OrchestratorService.ListOrganizations:input_type -> bossanova.v1.ListOrganizationsRequest
-	229, // 508: bossanova.v1.OrchestratorService.GetOrganization:input_type -> bossanova.v1.GetOrganizationRequest
-	231, // 509: bossanova.v1.OrchestratorService.CreateOrganization:input_type -> bossanova.v1.CreateOrganizationRequest
-	233, // 510: bossanova.v1.OrchestratorService.RenameOrganization:input_type -> bossanova.v1.RenameOrganizationRequest
-	236, // 511: bossanova.v1.OrchestratorService.GetOrganizationProofHosting:input_type -> bossanova.v1.GetOrganizationProofHostingRequest
-	238, // 512: bossanova.v1.OrchestratorService.SetOrganizationProofHosting:input_type -> bossanova.v1.SetOrganizationProofHostingRequest
-	240, // 513: bossanova.v1.OrchestratorService.SetMemberSessionSharing:input_type -> bossanova.v1.SetMemberSessionSharingRequest
-	242, // 514: bossanova.v1.OrchestratorService.GetOrganizationBilling:input_type -> bossanova.v1.GetOrganizationBillingRequest
-	245, // 515: bossanova.v1.OrchestratorService.ListOrganizationMembers:input_type -> bossanova.v1.ListOrganizationMembersRequest
-	247, // 516: bossanova.v1.OrchestratorService.InviteOrganizationMember:input_type -> bossanova.v1.InviteOrganizationMemberRequest
-	249, // 517: bossanova.v1.OrchestratorService.RemoveOrganizationMember:input_type -> bossanova.v1.RemoveOrganizationMemberRequest
-	251, // 518: bossanova.v1.OrchestratorService.SetOrganizationMemberRole:input_type -> bossanova.v1.SetOrganizationMemberRoleRequest
-	253, // 519: bossanova.v1.OrchestratorService.DeleteOrganization:input_type -> bossanova.v1.DeleteOrganizationRequest
-	255, // 520: bossanova.v1.OrchestratorService.LeaveOrganization:input_type -> bossanova.v1.LeaveOrganizationRequest
-	257, // 521: bossanova.v1.OrchestratorService.PrepareOrganizationSwitch:input_type -> bossanova.v1.PrepareOrganizationSwitchRequest
-	259, // 522: bossanova.v1.OrchestratorService.SwitchActiveOrganization:input_type -> bossanova.v1.SwitchActiveOrganizationRequest
-	262, // 523: bossanova.v1.OrchestratorService.SetRepoOrganization:input_type -> bossanova.v1.SetRepoOrganizationRequest
-	264, // 524: bossanova.v1.OrchestratorService.GetRepoOrganization:input_type -> bossanova.v1.GetRepoOrganizationRequest
-	266, // 525: bossanova.v1.OrchestratorService.ClearRepoOrganization:input_type -> bossanova.v1.ClearRepoOrganizationRequest
-	268, // 526: bossanova.v1.OrchestratorService.ListRepoOrganizations:input_type -> bossanova.v1.ListRepoOrganizationsRequest
-	272, // 527: bossanova.v1.OrchestratorService.ListSessionWebhookEventTypes:input_type -> bossanova.v1.ListSessionWebhookEventTypesRequest
-	275, // 528: bossanova.v1.OrchestratorService.ListSessionWebhookFormats:input_type -> bossanova.v1.ListSessionWebhookFormatsRequest
-	277, // 529: bossanova.v1.OrchestratorService.ListSessionWebhooks:input_type -> bossanova.v1.ListSessionWebhooksRequest
-	279, // 530: bossanova.v1.OrchestratorService.CreateSessionWebhook:input_type -> bossanova.v1.CreateSessionWebhookRequest
-	281, // 531: bossanova.v1.OrchestratorService.UpdateSessionWebhook:input_type -> bossanova.v1.UpdateSessionWebhookRequest
-	283, // 532: bossanova.v1.OrchestratorService.RotateSessionWebhookSecret:input_type -> bossanova.v1.RotateSessionWebhookSecretRequest
-	285, // 533: bossanova.v1.OrchestratorService.DeleteSessionWebhook:input_type -> bossanova.v1.DeleteSessionWebhookRequest
-	290, // 534: bossanova.v1.OrchestratorService.SendSessionWebhookTestEvent:input_type -> bossanova.v1.SendSessionWebhookTestEventRequest
-	292, // 535: bossanova.v1.OrchestratorService.ListSessionWebhookDeliveries:input_type -> bossanova.v1.ListSessionWebhookDeliveriesRequest
-	294, // 536: bossanova.v1.OrchestratorService.GetSessionWebhookDelivery:input_type -> bossanova.v1.GetSessionWebhookDeliveryRequest
-	296, // 537: bossanova.v1.OrchestratorService.GetTriggerCatalog:input_type -> bossanova.v1.GetTriggerCatalogRequest
-	298, // 538: bossanova.v1.OrchestratorService.ListTriggers:input_type -> bossanova.v1.ListTriggersRequest
-	300, // 539: bossanova.v1.OrchestratorService.GetTrigger:input_type -> bossanova.v1.GetTriggerRequest
-	302, // 540: bossanova.v1.OrchestratorService.CreateTrigger:input_type -> bossanova.v1.CreateTriggerRequest
-	304, // 541: bossanova.v1.OrchestratorService.UpdateTrigger:input_type -> bossanova.v1.UpdateTriggerRequest
-	306, // 542: bossanova.v1.OrchestratorService.DeleteTrigger:input_type -> bossanova.v1.DeleteTriggerRequest
-	308, // 543: bossanova.v1.OrchestratorService.RotateTriggerSecret:input_type -> bossanova.v1.RotateTriggerSecretRequest
-	310, // 544: bossanova.v1.OrchestratorService.TestTrigger:input_type -> bossanova.v1.TestTriggerRequest
-	312, // 545: bossanova.v1.OrchestratorService.ListTriggerInvocations:input_type -> bossanova.v1.ListTriggerInvocationsRequest
-	314, // 546: bossanova.v1.OrchestratorService.ReportBug:input_type -> bossanova.v1.ReportBugRequest
-	369, // 547: bossanova.v1.OrchestratorService.CreateAPIToken:input_type -> bossanova.v1.CreateAPITokenRequest
-	371, // 548: bossanova.v1.OrchestratorService.ListAPITokens:input_type -> bossanova.v1.ListAPITokensRequest
-	373, // 549: bossanova.v1.OrchestratorService.RevokeAPIToken:input_type -> bossanova.v1.RevokeAPITokenRequest
-	365, // 550: bossanova.v1.OrchestratorService.ListPermissions:input_type -> bossanova.v1.ListPermissionsRequest
-	412, // 551: bossanova.v1.OrchestratorService.GetUserPreferences:input_type -> bossanova.v1.GetUserPreferencesRequest
-	414, // 552: bossanova.v1.OrchestratorService.UpdateUserPreferences:input_type -> bossanova.v1.UpdateUserPreferencesRequest
-	417, // 553: bossanova.v1.OrchestratorService.UpdateUserProfile:input_type -> bossanova.v1.UpdateUserProfileRequest
-	420, // 554: bossanova.v1.OrchestratorService.GetUserGitHubIdentity:input_type -> bossanova.v1.GetUserGitHubIdentityRequest
-	426, // 555: bossanova.v1.OrchestratorService.ListSavedViews:input_type -> bossanova.v1.ListSavedViewsRequest
-	428, // 556: bossanova.v1.OrchestratorService.CreateSavedView:input_type -> bossanova.v1.CreateSavedViewRequest
-	430, // 557: bossanova.v1.OrchestratorService.UpdateSavedView:input_type -> bossanova.v1.UpdateSavedViewRequest
-	432, // 558: bossanova.v1.OrchestratorService.DeleteSavedView:input_type -> bossanova.v1.DeleteSavedViewRequest
-	434, // 559: bossanova.v1.OrchestratorService.ReorderSavedViews:input_type -> bossanova.v1.ReorderSavedViewsRequest
-	437, // 560: bossanova.v1.OrchestratorService.ListFavorites:input_type -> bossanova.v1.ListFavoritesRequest
-	439, // 561: bossanova.v1.OrchestratorService.SetFavorite:input_type -> bossanova.v1.SetFavoriteRequest
-	441, // 562: bossanova.v1.OrchestratorService.RemoveFavorite:input_type -> bossanova.v1.RemoveFavoriteRequest
-	443, // 563: bossanova.v1.OrchestratorService.SnoozeSession:input_type -> bossanova.v1.SnoozeSessionRequest
-	445, // 564: bossanova.v1.OrchestratorService.UnsnoozeSession:input_type -> bossanova.v1.UnsnoozeSessionRequest
-	497, // 565: bossanova.v1.OrchestratorService.PublishContentKeyWraps:input_type -> bossanova.v1.PublishContentKeyWrapsRequest
-	499, // 566: bossanova.v1.OrchestratorService.ListContentKeyWraps:input_type -> bossanova.v1.ListContentKeyWrapsRequest
-	501, // 567: bossanova.v1.OrchestratorService.GetContentKeyRotationState:input_type -> bossanova.v1.GetContentKeyRotationStateRequest
-	18,  // 568: bossanova.v1.OrchestratorService.RegisterDaemon:output_type -> bossanova.v1.RegisterDaemonResponse
-	20,  // 569: bossanova.v1.OrchestratorService.PublishDaemonSnapshot:output_type -> bossanova.v1.PublishDaemonSnapshotResponse
-	577, // 570: bossanova.v1.OrchestratorService.DaemonStream:output_type -> bossanova.v1.OrchestratorCommand
-	27,  // 571: bossanova.v1.OrchestratorService.ListDaemons:output_type -> bossanova.v1.ListDaemonsResponse
-	23,  // 572: bossanova.v1.OrchestratorService.RemoveDaemon:output_type -> bossanova.v1.RemoveDaemonResponse
-	30,  // 573: bossanova.v1.OrchestratorService.TransferSession:output_type -> bossanova.v1.TransferSessionResponse
-	32,  // 574: bossanova.v1.OrchestratorService.ProxyListSessions:output_type -> bossanova.v1.ProxyListSessionsResponse
-	34,  // 575: bossanova.v1.OrchestratorService.ProxyListSessionsAcrossOrganizations:output_type -> bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse
-	39,  // 576: bossanova.v1.OrchestratorService.ProxyGetSession:output_type -> bossanova.v1.ProxyGetSessionResponse
-	37,  // 577: bossanova.v1.OrchestratorService.ProxyListReviewQueue:output_type -> bossanova.v1.ProxyListReviewQueueResponse
-	41,  // 578: bossanova.v1.OrchestratorService.ProxyAttachSession:output_type -> bossanova.v1.ProxyAttachSessionResponse
-	43,  // 579: bossanova.v1.OrchestratorService.ProxyCreateSession:output_type -> bossanova.v1.ProxyCreateSessionResponse
-	45,  // 580: bossanova.v1.OrchestratorService.ProxyStopSession:output_type -> bossanova.v1.ProxyStopSessionResponse
-	47,  // 581: bossanova.v1.OrchestratorService.ProxyPauseSession:output_type -> bossanova.v1.ProxyPauseSessionResponse
-	49,  // 582: bossanova.v1.OrchestratorService.ProxyResumeSession:output_type -> bossanova.v1.ProxyResumeSessionResponse
-	51,  // 583: bossanova.v1.OrchestratorService.ProxyWakeChat:output_type -> bossanova.v1.ProxyWakeChatResponse
-	53,  // 584: bossanova.v1.OrchestratorService.ProxyMergeSession:output_type -> bossanova.v1.ProxyMergeSessionResponse
-	55,  // 585: bossanova.v1.OrchestratorService.ProxyArchiveSession:output_type -> bossanova.v1.ProxyArchiveSessionResponse
-	57,  // 586: bossanova.v1.OrchestratorService.ProxyRecordChat:output_type -> bossanova.v1.ProxyRecordChatResponse
-	59,  // 587: bossanova.v1.OrchestratorService.ProxyDeleteChat:output_type -> bossanova.v1.ProxyDeleteChatResponse
-	65,  // 588: bossanova.v1.OrchestratorService.ProxySwitchSessionAgentAccount:output_type -> bossanova.v1.ProxySwitchSessionAgentAccountResponse
-	85,  // 589: bossanova.v1.OrchestratorService.ProxyListAgentAccounts:output_type -> bossanova.v1.ProxyListAgentAccountsResponse
-	67,  // 590: bossanova.v1.OrchestratorService.ProxyGetChatTranscript:output_type -> bossanova.v1.ProxyGetChatTranscriptResponse
-	69,  // 591: bossanova.v1.OrchestratorService.ProxySendChatMessage:output_type -> bossanova.v1.ProxySendChatMessageResponse
-	61,  // 592: bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion:output_type -> bossanova.v1.ProxyAnswerChatQuestionResponse
-	63,  // 593: bossanova.v1.OrchestratorService.ProxyStopChat:output_type -> bossanova.v1.ProxyStopChatResponse
-	73,  // 594: bossanova.v1.OrchestratorService.ProxyListReposAggregated:output_type -> bossanova.v1.ProxyListReposAggregatedResponse
-	77,  // 595: bossanova.v1.OrchestratorService.ProxyListAgents:output_type -> bossanova.v1.ProxyListAgentsResponse
-	79,  // 596: bossanova.v1.OrchestratorService.ProxyListAgentModels:output_type -> bossanova.v1.ProxyListAgentModelsResponse
-	81,  // 597: bossanova.v1.OrchestratorService.ProxyGetDaemonSettings:output_type -> bossanova.v1.ProxyGetDaemonSettingsResponse
-	83,  // 598: bossanova.v1.OrchestratorService.ProxyUpdateDaemonSettings:output_type -> bossanova.v1.ProxyUpdateDaemonSettingsResponse
-	99,  // 599: bossanova.v1.OrchestratorService.ProxyListRepoPRs:output_type -> bossanova.v1.ProxyListRepoPRsResponse
-	101, // 600: bossanova.v1.OrchestratorService.ProxyListTrackerIssues:output_type -> bossanova.v1.ProxyListTrackerIssuesResponse
-	103, // 601: bossanova.v1.OrchestratorService.ProxyGetRepo:output_type -> bossanova.v1.ProxyGetRepoResponse
-	105, // 602: bossanova.v1.OrchestratorService.ProxyUpdateRepo:output_type -> bossanova.v1.ProxyUpdateRepoResponse
-	107, // 603: bossanova.v1.OrchestratorService.ProxyRemoveRepo:output_type -> bossanova.v1.ProxyRemoveRepoResponse
-	122, // 604: bossanova.v1.OrchestratorService.ProxyListCronJobs:output_type -> bossanova.v1.ProxyListCronJobsResponse
-	125, // 605: bossanova.v1.OrchestratorService.ProxyCreateCronJob:output_type -> bossanova.v1.ProxyCreateCronJobResponse
-	127, // 606: bossanova.v1.OrchestratorService.ProxyUpdateCronJob:output_type -> bossanova.v1.ProxyUpdateCronJobResponse
-	129, // 607: bossanova.v1.OrchestratorService.ProxyDeleteCronJob:output_type -> bossanova.v1.ProxyDeleteCronJobResponse
-	184, // 608: bossanova.v1.OrchestratorService.ProxyRunCronJobNow:output_type -> bossanova.v1.ProxyRunCronJobNowResponse
-	87,  // 609: bossanova.v1.OrchestratorService.ProxyManageListAgentAccounts:output_type -> bossanova.v1.ProxyManageListAgentAccountsResponse
-	89,  // 610: bossanova.v1.OrchestratorService.ProxyAddAgentAccount:output_type -> bossanova.v1.ProxyAddAgentAccountResponse
-	91,  // 611: bossanova.v1.OrchestratorService.ProxyRefreshAgentAccount:output_type -> bossanova.v1.ProxyRefreshAgentAccountResponse
-	93,  // 612: bossanova.v1.OrchestratorService.ProxyUpdateAgentAccount:output_type -> bossanova.v1.ProxyUpdateAgentAccountResponse
-	95,  // 613: bossanova.v1.OrchestratorService.ProxyRemoveAgentAccount:output_type -> bossanova.v1.ProxyRemoveAgentAccountResponse
-	97,  // 614: bossanova.v1.OrchestratorService.ProxyTestAgentAccount:output_type -> bossanova.v1.ProxyTestAgentAccountResponse
-	360, // 615: bossanova.v1.OrchestratorService.ListSyncedAgentAccounts:output_type -> bossanova.v1.ListSyncedAgentAccountsResponse
-	376, // 616: bossanova.v1.OrchestratorService.UpdateSyncedAgentAccount:output_type -> bossanova.v1.UpdateSyncedAgentAccountResponse
-	362, // 617: bossanova.v1.OrchestratorService.LinkSyncedAgentAccounts:output_type -> bossanova.v1.LinkSyncedAgentAccountsResponse
-	364, // 618: bossanova.v1.OrchestratorService.SeparateSyncedAgentAccounts:output_type -> bossanova.v1.SeparateSyncedAgentAccountsResponse
-	318, // 619: bossanova.v1.OrchestratorService.ProxyListChats:output_type -> bossanova.v1.ProxyListChatsResponse
-	320, // 620: bossanova.v1.OrchestratorService.ProxyListTrashedChats:output_type -> bossanova.v1.ProxyListTrashedChatsResponse
-	322, // 621: bossanova.v1.OrchestratorService.ProxyRestoreChat:output_type -> bossanova.v1.ProxyRestoreChatResponse
-	324, // 622: bossanova.v1.OrchestratorService.ProxyGetChatStatuses:output_type -> bossanova.v1.ProxyGetChatStatusesResponse
-	326, // 623: bossanova.v1.OrchestratorService.ProxyGetSessionStatuses:output_type -> bossanova.v1.ProxyGetSessionStatusesResponse
-	328, // 624: bossanova.v1.OrchestratorService.ProxyListCheckSnapshots:output_type -> bossanova.v1.ProxyListCheckSnapshotsResponse
-	330, // 625: bossanova.v1.OrchestratorService.ProxyGetSessionTimeline:output_type -> bossanova.v1.ProxyGetSessionTimelineResponse
-	332, // 626: bossanova.v1.OrchestratorService.ProxyListAgentsAggregated:output_type -> bossanova.v1.ProxyListAgentsAggregatedResponse
-	334, // 627: bossanova.v1.OrchestratorService.ProxyListPlugins:output_type -> bossanova.v1.ProxyListPluginsResponse
-	336, // 628: bossanova.v1.OrchestratorService.ProxyGetCronJob:output_type -> bossanova.v1.ProxyGetCronJobResponse
-	338, // 629: bossanova.v1.OrchestratorService.ProxyRepairDoctor:output_type -> bossanova.v1.ProxyRepairDoctorResponse
-	340, // 630: bossanova.v1.OrchestratorService.ProxyCloseSession:output_type -> bossanova.v1.ProxyCloseSessionResponse
-	342, // 631: bossanova.v1.OrchestratorService.ProxyResurrectSession:output_type -> bossanova.v1.ProxyResurrectSessionResponse
-	344, // 632: bossanova.v1.OrchestratorService.ProxyRemoveSession:output_type -> bossanova.v1.ProxyRemoveSessionResponse
-	346, // 633: bossanova.v1.OrchestratorService.ProxyEmptyTrash:output_type -> bossanova.v1.ProxyEmptyTrashResponse
-	109, // 634: bossanova.v1.OrchestratorService.ProxyRetrySession:output_type -> bossanova.v1.ProxyRetrySessionResponse
-	111, // 635: bossanova.v1.OrchestratorService.ProxyUpdateSession:output_type -> bossanova.v1.ProxyUpdateSessionResponse
-	452, // 636: bossanova.v1.OrchestratorService.ProxyListSessionLabels:output_type -> bossanova.v1.ProxyListSessionLabelsResponse
-	454, // 637: bossanova.v1.OrchestratorService.ProxyCreateSessionLabel:output_type -> bossanova.v1.ProxyCreateSessionLabelResponse
-	456, // 638: bossanova.v1.OrchestratorService.ProxyUpdateSessionLabel:output_type -> bossanova.v1.ProxyUpdateSessionLabelResponse
-	458, // 639: bossanova.v1.OrchestratorService.ProxyDeleteSessionLabel:output_type -> bossanova.v1.ProxyDeleteSessionLabelResponse
-	460, // 640: bossanova.v1.OrchestratorService.ProxySetSessionLabels:output_type -> bossanova.v1.ProxySetSessionLabelsResponse
-	113, // 641: bossanova.v1.OrchestratorService.ProxyMoveSession:output_type -> bossanova.v1.ProxyMoveSessionResponse
-	115, // 642: bossanova.v1.OrchestratorService.ProxyLinkSessionPR:output_type -> bossanova.v1.ProxyLinkSessionPRResponse
-	351, // 643: bossanova.v1.OrchestratorService.ProxyDismissSessionAlert:output_type -> bossanova.v1.ProxyDismissSessionAlertResponse
-	353, // 644: bossanova.v1.OrchestratorService.ProxyResumeSessionRun:output_type -> bossanova.v1.ProxyResumeSessionRunResponse
-	355, // 645: bossanova.v1.OrchestratorService.ProxyOperatorMergeSession:output_type -> bossanova.v1.ProxyOperatorMergeSessionResponse
-	400, // 646: bossanova.v1.OrchestratorService.ProxySendBackToRepair:output_type -> bossanova.v1.ProxySendBackToRepairResponse
-	448, // 647: bossanova.v1.OrchestratorService.ProxyStartSessionServe:output_type -> bossanova.v1.ProxyStartSessionServeResponse
-	450, // 648: bossanova.v1.OrchestratorService.ProxyStopSessionServe:output_type -> bossanova.v1.ProxyStopSessionServeResponse
-	117, // 649: bossanova.v1.OrchestratorService.ProxyUpdateChatTitle:output_type -> bossanova.v1.ProxyUpdateChatTitleResponse
-	119, // 650: bossanova.v1.OrchestratorService.ProxyReportChatStatus:output_type -> bossanova.v1.ProxyReportChatStatusResponse
-	131, // 651: bossanova.v1.OrchestratorService.ProxyCreateGitHubCallback:output_type -> bossanova.v1.ProxyCreateGitHubCallbackResponse
-	133, // 652: bossanova.v1.OrchestratorService.ProxyListGitHubCallbacks:output_type -> bossanova.v1.ProxyListGitHubCallbacksResponse
-	135, // 653: bossanova.v1.OrchestratorService.ProxyDeleteGitHubCallback:output_type -> bossanova.v1.ProxyDeleteGitHubCallbackResponse
-	137, // 654: bossanova.v1.OrchestratorService.ProxyCreateNote:output_type -> bossanova.v1.ProxyCreateNoteResponse
-	139, // 655: bossanova.v1.OrchestratorService.ProxyGetNote:output_type -> bossanova.v1.ProxyGetNoteResponse
-	141, // 656: bossanova.v1.OrchestratorService.ProxyListNotes:output_type -> bossanova.v1.ProxyListNotesResponse
-	143, // 657: bossanova.v1.OrchestratorService.ProxyUpdateNote:output_type -> bossanova.v1.ProxyUpdateNoteResponse
-	145, // 658: bossanova.v1.OrchestratorService.ProxyDeleteNote:output_type -> bossanova.v1.ProxyDeleteNoteResponse
-	150, // 659: bossanova.v1.OrchestratorService.CreateOrganizationNote:output_type -> bossanova.v1.CreateOrganizationNoteResponse
-	152, // 660: bossanova.v1.OrchestratorService.GetOrganizationNote:output_type -> bossanova.v1.GetOrganizationNoteResponse
-	154, // 661: bossanova.v1.OrchestratorService.ListOrganizationNotes:output_type -> bossanova.v1.ListOrganizationNotesResponse
-	156, // 662: bossanova.v1.OrchestratorService.UpdateOrganizationNote:output_type -> bossanova.v1.UpdateOrganizationNoteResponse
-	158, // 663: bossanova.v1.OrchestratorService.DeleteOrganizationNote:output_type -> bossanova.v1.DeleteOrganizationNoteResponse
-	160, // 664: bossanova.v1.OrchestratorService.GetOrganizationNoteQuota:output_type -> bossanova.v1.GetOrganizationNoteQuotaResponse
-	402, // 665: bossanova.v1.OrchestratorService.RegisterViewerDevice:output_type -> bossanova.v1.RegisterViewerDeviceResponse
-	404, // 666: bossanova.v1.OrchestratorService.ListViewerDevices:output_type -> bossanova.v1.ListViewerDevicesResponse
-	406, // 667: bossanova.v1.OrchestratorService.DeleteViewerDevice:output_type -> bossanova.v1.DeleteViewerDeviceResponse
-	408, // 668: bossanova.v1.OrchestratorService.ListViewerDeviceRequests:output_type -> bossanova.v1.ListViewerDeviceRequestsResponse
-	469, // 669: bossanova.v1.OrchestratorService.ListDeviceRoster:output_type -> bossanova.v1.ListDeviceRosterResponse
-	473, // 670: bossanova.v1.OrchestratorService.AppendDeviceRosterEntry:output_type -> bossanova.v1.AppendDeviceRosterEntryResponse
-	477, // 671: bossanova.v1.OrchestratorService.CreateDeviceJoinRequest:output_type -> bossanova.v1.CreateDeviceJoinRequestResponse
-	481, // 672: bossanova.v1.OrchestratorService.ListDeviceJoinRequests:output_type -> bossanova.v1.ListDeviceJoinRequestsResponse
-	485, // 673: bossanova.v1.OrchestratorService.GetDeviceJoinRequest:output_type -> bossanova.v1.GetDeviceJoinRequestResponse
-	489, // 674: bossanova.v1.OrchestratorService.RespondDeviceJoinRequest:output_type -> bossanova.v1.RespondDeviceJoinRequestResponse
-	493, // 675: bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest:output_type -> bossanova.v1.CompleteDeviceJoinRequestResponse
-	471, // 676: bossanova.v1.OrchestratorService.ListDaemonDeviceRoster:output_type -> bossanova.v1.ListDaemonDeviceRosterResponse
-	475, // 677: bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry:output_type -> bossanova.v1.AppendDaemonDeviceRosterEntryResponse
-	479, // 678: bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest:output_type -> bossanova.v1.CreateDaemonDeviceJoinRequestResponse
-	483, // 679: bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests:output_type -> bossanova.v1.ListDaemonDeviceJoinRequestsResponse
-	487, // 680: bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest:output_type -> bossanova.v1.GetDaemonDeviceJoinRequestResponse
-	491, // 681: bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest:output_type -> bossanova.v1.RespondDaemonDeviceJoinRequestResponse
-	495, // 682: bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest:output_type -> bossanova.v1.CompleteDaemonDeviceJoinRequestResponse
-	378, // 683: bossanova.v1.OrchestratorService.RequestAgentCredentialDeviceEnrollment:output_type -> bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse
-	578, // 684: bossanova.v1.OrchestratorService.ListAgentCredentialDevices:output_type -> bossanova.v1.ListAgentCredentialDevicesResponse
-	579, // 685: bossanova.v1.OrchestratorService.ApproveAgentCredentialDevice:output_type -> bossanova.v1.ApproveAgentCredentialDeviceResponse
-	580, // 686: bossanova.v1.OrchestratorService.RevokeAgentCredentialDevice:output_type -> bossanova.v1.RevokeAgentCredentialDeviceResponse
-	383, // 687: bossanova.v1.OrchestratorService.GetAgentCredentialKeySeal:output_type -> bossanova.v1.GetAgentCredentialKeySealResponse
-	385, // 688: bossanova.v1.OrchestratorService.PutAgentCredentialKeySeals:output_type -> bossanova.v1.PutAgentCredentialKeySealsResponse
-	387, // 689: bossanova.v1.OrchestratorService.GetAgentCredentialBlob:output_type -> bossanova.v1.GetAgentCredentialBlobResponse
-	389, // 690: bossanova.v1.OrchestratorService.PutAgentCredentialBlob:output_type -> bossanova.v1.PutAgentCredentialBlobResponse
-	391, // 691: bossanova.v1.OrchestratorService.RollAgentCredentialKey:output_type -> bossanova.v1.RollAgentCredentialKeyResponse
-	581, // 692: bossanova.v1.OrchestratorService.AcquireTrackerIssueLease:output_type -> bossanova.v1.AcquireTrackerIssueLeaseResponse
-	582, // 693: bossanova.v1.OrchestratorService.ReleaseTrackerIssueLease:output_type -> bossanova.v1.ReleaseTrackerIssueLeaseResponse
-	393, // 694: bossanova.v1.OrchestratorService.AcquireAgentCredentialRefreshLease:output_type -> bossanova.v1.AcquireAgentCredentialRefreshLeaseResponse
-	395, // 695: bossanova.v1.OrchestratorService.ReleaseAgentCredentialRefreshLease:output_type -> bossanova.v1.ReleaseAgentCredentialRefreshLeaseResponse
-	397, // 696: bossanova.v1.OrchestratorService.ListCredentialAgentAccounts:output_type -> bossanova.v1.ListCredentialAgentAccountsResponse
-	181, // 697: bossanova.v1.OrchestratorService.SyncDaemonNotes:output_type -> bossanova.v1.SyncDaemonNotesResponse
-	164, // 698: bossanova.v1.OrchestratorService.IssueGitHubInstallationToken:output_type -> bossanova.v1.IssueGitHubInstallationTokenResponse
-	166, // 699: bossanova.v1.OrchestratorService.UpsertProofCheckRun:output_type -> bossanova.v1.UpsertProofCheckRunResponse
-	170, // 700: bossanova.v1.OrchestratorService.StartProofUpload:output_type -> bossanova.v1.StartProofUploadResponse
-	172, // 701: bossanova.v1.OrchestratorService.PutProofObject:output_type -> bossanova.v1.PutProofObjectResponse
-	174, // 702: bossanova.v1.OrchestratorService.AbortProofUpload:output_type -> bossanova.v1.AbortProofUploadResponse
-	176, // 703: bossanova.v1.OrchestratorService.MintProofViewLink:output_type -> bossanova.v1.MintProofViewLinkResponse
-	178, // 704: bossanova.v1.OrchestratorService.MintPublicProofViewLink:output_type -> bossanova.v1.MintPublicProofViewLinkResponse
-	186, // 705: bossanova.v1.OrchestratorService.ProxyStreamChats:output_type -> bossanova.v1.ProxyChatListEvent
-	190, // 706: bossanova.v1.OrchestratorService.IssueAttachToken:output_type -> bossanova.v1.IssueAttachTokenResponse
-	583, // 707: bossanova.v1.OrchestratorService.TerminalStream:output_type -> bossanova.v1.TerminalClientMessage
-	193, // 708: bossanova.v1.OrchestratorService.CreateWebhookConfig:output_type -> bossanova.v1.CreateWebhookConfigResponse
-	195, // 709: bossanova.v1.OrchestratorService.ListWebhookConfigs:output_type -> bossanova.v1.ListWebhookConfigsResponse
-	197, // 710: bossanova.v1.OrchestratorService.DeleteWebhookConfig:output_type -> bossanova.v1.DeleteWebhookConfigResponse
-	199, // 711: bossanova.v1.OrchestratorService.GetGitHubAppInstallURL:output_type -> bossanova.v1.GetGitHubAppInstallURLResponse
-	201, // 712: bossanova.v1.OrchestratorService.CompleteGitHubAppSetup:output_type -> bossanova.v1.CompleteGitHubAppSetupResponse
-	205, // 713: bossanova.v1.OrchestratorService.ListGitHubAppRepos:output_type -> bossanova.v1.ListGitHubAppReposResponse
-	207, // 714: bossanova.v1.OrchestratorService.DisconnectGitHubAppRepo:output_type -> bossanova.v1.DisconnectGitHubAppRepoResponse
-	211, // 715: bossanova.v1.OrchestratorService.GetCloudAccessStatus:output_type -> bossanova.v1.GetCloudAccessStatusResponse
-	213, // 716: bossanova.v1.OrchestratorService.CreateCheckoutSession:output_type -> bossanova.v1.CreateCheckoutSessionResponse
-	215, // 717: bossanova.v1.OrchestratorService.CreateBillingPortalSession:output_type -> bossanova.v1.CreateBillingPortalSessionResponse
-	217, // 718: bossanova.v1.OrchestratorService.RefreshCloudEntitlements:output_type -> bossanova.v1.RefreshCloudEntitlementsResponse
-	220, // 719: bossanova.v1.OrchestratorService.GetNewsletterStatus:output_type -> bossanova.v1.GetNewsletterStatusResponse
-	222, // 720: bossanova.v1.OrchestratorService.SubscribeToNewsletter:output_type -> bossanova.v1.SubscribeToNewsletterResponse
-	224, // 721: bossanova.v1.OrchestratorService.UnsubscribeFromNewsletter:output_type -> bossanova.v1.UnsubscribeFromNewsletterResponse
-	228, // 722: bossanova.v1.OrchestratorService.ListOrganizations:output_type -> bossanova.v1.ListOrganizationsResponse
-	230, // 723: bossanova.v1.OrchestratorService.GetOrganization:output_type -> bossanova.v1.GetOrganizationResponse
-	232, // 724: bossanova.v1.OrchestratorService.CreateOrganization:output_type -> bossanova.v1.CreateOrganizationResponse
-	234, // 725: bossanova.v1.OrchestratorService.RenameOrganization:output_type -> bossanova.v1.RenameOrganizationResponse
-	237, // 726: bossanova.v1.OrchestratorService.GetOrganizationProofHosting:output_type -> bossanova.v1.GetOrganizationProofHostingResponse
-	239, // 727: bossanova.v1.OrchestratorService.SetOrganizationProofHosting:output_type -> bossanova.v1.SetOrganizationProofHostingResponse
-	241, // 728: bossanova.v1.OrchestratorService.SetMemberSessionSharing:output_type -> bossanova.v1.SetMemberSessionSharingResponse
-	243, // 729: bossanova.v1.OrchestratorService.GetOrganizationBilling:output_type -> bossanova.v1.GetOrganizationBillingResponse
-	246, // 730: bossanova.v1.OrchestratorService.ListOrganizationMembers:output_type -> bossanova.v1.ListOrganizationMembersResponse
-	248, // 731: bossanova.v1.OrchestratorService.InviteOrganizationMember:output_type -> bossanova.v1.InviteOrganizationMemberResponse
-	250, // 732: bossanova.v1.OrchestratorService.RemoveOrganizationMember:output_type -> bossanova.v1.RemoveOrganizationMemberResponse
-	252, // 733: bossanova.v1.OrchestratorService.SetOrganizationMemberRole:output_type -> bossanova.v1.SetOrganizationMemberRoleResponse
-	254, // 734: bossanova.v1.OrchestratorService.DeleteOrganization:output_type -> bossanova.v1.DeleteOrganizationResponse
-	256, // 735: bossanova.v1.OrchestratorService.LeaveOrganization:output_type -> bossanova.v1.LeaveOrganizationResponse
-	258, // 736: bossanova.v1.OrchestratorService.PrepareOrganizationSwitch:output_type -> bossanova.v1.PrepareOrganizationSwitchResponse
-	260, // 737: bossanova.v1.OrchestratorService.SwitchActiveOrganization:output_type -> bossanova.v1.SwitchActiveOrganizationResponse
-	263, // 738: bossanova.v1.OrchestratorService.SetRepoOrganization:output_type -> bossanova.v1.SetRepoOrganizationResponse
-	265, // 739: bossanova.v1.OrchestratorService.GetRepoOrganization:output_type -> bossanova.v1.GetRepoOrganizationResponse
-	267, // 740: bossanova.v1.OrchestratorService.ClearRepoOrganization:output_type -> bossanova.v1.ClearRepoOrganizationResponse
-	269, // 741: bossanova.v1.OrchestratorService.ListRepoOrganizations:output_type -> bossanova.v1.ListRepoOrganizationsResponse
-	273, // 742: bossanova.v1.OrchestratorService.ListSessionWebhookEventTypes:output_type -> bossanova.v1.ListSessionWebhookEventTypesResponse
-	276, // 743: bossanova.v1.OrchestratorService.ListSessionWebhookFormats:output_type -> bossanova.v1.ListSessionWebhookFormatsResponse
-	278, // 744: bossanova.v1.OrchestratorService.ListSessionWebhooks:output_type -> bossanova.v1.ListSessionWebhooksResponse
-	280, // 745: bossanova.v1.OrchestratorService.CreateSessionWebhook:output_type -> bossanova.v1.CreateSessionWebhookResponse
-	282, // 746: bossanova.v1.OrchestratorService.UpdateSessionWebhook:output_type -> bossanova.v1.UpdateSessionWebhookResponse
-	284, // 747: bossanova.v1.OrchestratorService.RotateSessionWebhookSecret:output_type -> bossanova.v1.RotateSessionWebhookSecretResponse
-	286, // 748: bossanova.v1.OrchestratorService.DeleteSessionWebhook:output_type -> bossanova.v1.DeleteSessionWebhookResponse
-	291, // 749: bossanova.v1.OrchestratorService.SendSessionWebhookTestEvent:output_type -> bossanova.v1.SendSessionWebhookTestEventResponse
-	293, // 750: bossanova.v1.OrchestratorService.ListSessionWebhookDeliveries:output_type -> bossanova.v1.ListSessionWebhookDeliveriesResponse
-	295, // 751: bossanova.v1.OrchestratorService.GetSessionWebhookDelivery:output_type -> bossanova.v1.GetSessionWebhookDeliveryResponse
-	297, // 752: bossanova.v1.OrchestratorService.GetTriggerCatalog:output_type -> bossanova.v1.GetTriggerCatalogResponse
-	299, // 753: bossanova.v1.OrchestratorService.ListTriggers:output_type -> bossanova.v1.ListTriggersResponse
-	301, // 754: bossanova.v1.OrchestratorService.GetTrigger:output_type -> bossanova.v1.GetTriggerResponse
-	303, // 755: bossanova.v1.OrchestratorService.CreateTrigger:output_type -> bossanova.v1.CreateTriggerResponse
-	305, // 756: bossanova.v1.OrchestratorService.UpdateTrigger:output_type -> bossanova.v1.UpdateTriggerResponse
-	307, // 757: bossanova.v1.OrchestratorService.DeleteTrigger:output_type -> bossanova.v1.DeleteTriggerResponse
-	309, // 758: bossanova.v1.OrchestratorService.RotateTriggerSecret:output_type -> bossanova.v1.RotateTriggerSecretResponse
-	311, // 759: bossanova.v1.OrchestratorService.TestTrigger:output_type -> bossanova.v1.TestTriggerResponse
-	313, // 760: bossanova.v1.OrchestratorService.ListTriggerInvocations:output_type -> bossanova.v1.ListTriggerInvocationsResponse
-	315, // 761: bossanova.v1.OrchestratorService.ReportBug:output_type -> bossanova.v1.ReportBugResponse
-	370, // 762: bossanova.v1.OrchestratorService.CreateAPIToken:output_type -> bossanova.v1.CreateAPITokenResponse
-	372, // 763: bossanova.v1.OrchestratorService.ListAPITokens:output_type -> bossanova.v1.ListAPITokensResponse
-	374, // 764: bossanova.v1.OrchestratorService.RevokeAPIToken:output_type -> bossanova.v1.RevokeAPITokenResponse
-	367, // 765: bossanova.v1.OrchestratorService.ListPermissions:output_type -> bossanova.v1.ListPermissionsResponse
-	413, // 766: bossanova.v1.OrchestratorService.GetUserPreferences:output_type -> bossanova.v1.GetUserPreferencesResponse
-	415, // 767: bossanova.v1.OrchestratorService.UpdateUserPreferences:output_type -> bossanova.v1.UpdateUserPreferencesResponse
-	418, // 768: bossanova.v1.OrchestratorService.UpdateUserProfile:output_type -> bossanova.v1.UpdateUserProfileResponse
-	421, // 769: bossanova.v1.OrchestratorService.GetUserGitHubIdentity:output_type -> bossanova.v1.GetUserGitHubIdentityResponse
-	427, // 770: bossanova.v1.OrchestratorService.ListSavedViews:output_type -> bossanova.v1.ListSavedViewsResponse
-	429, // 771: bossanova.v1.OrchestratorService.CreateSavedView:output_type -> bossanova.v1.CreateSavedViewResponse
-	431, // 772: bossanova.v1.OrchestratorService.UpdateSavedView:output_type -> bossanova.v1.UpdateSavedViewResponse
-	433, // 773: bossanova.v1.OrchestratorService.DeleteSavedView:output_type -> bossanova.v1.DeleteSavedViewResponse
-	435, // 774: bossanova.v1.OrchestratorService.ReorderSavedViews:output_type -> bossanova.v1.ReorderSavedViewsResponse
-	438, // 775: bossanova.v1.OrchestratorService.ListFavorites:output_type -> bossanova.v1.ListFavoritesResponse
-	440, // 776: bossanova.v1.OrchestratorService.SetFavorite:output_type -> bossanova.v1.SetFavoriteResponse
-	442, // 777: bossanova.v1.OrchestratorService.RemoveFavorite:output_type -> bossanova.v1.RemoveFavoriteResponse
-	444, // 778: bossanova.v1.OrchestratorService.SnoozeSession:output_type -> bossanova.v1.SnoozeSessionResponse
-	446, // 779: bossanova.v1.OrchestratorService.UnsnoozeSession:output_type -> bossanova.v1.UnsnoozeSessionResponse
-	498, // 780: bossanova.v1.OrchestratorService.PublishContentKeyWraps:output_type -> bossanova.v1.PublishContentKeyWrapsResponse
-	500, // 781: bossanova.v1.OrchestratorService.ListContentKeyWraps:output_type -> bossanova.v1.ListContentKeyWrapsResponse
-	502, // 782: bossanova.v1.OrchestratorService.GetContentKeyRotationState:output_type -> bossanova.v1.GetContentKeyRotationStateResponse
-	568, // [568:783] is the sub-list for method output_type
-	353, // [353:568] is the sub-list for method input_type
-	353, // [353:353] is the sub-list for extension type_name
-	353, // [353:353] is the sub-list for extension extendee
-	0,   // [0:353] is the sub-list for field type_name
+	508, // 104: bossanova.v1.MintProofViewLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	542, // 105: bossanova.v1.GetProofPageKeyRequest.viewer_signature:type_name -> bossanova.v1.ViewerCommandSignature
+	508, // 106: bossanova.v1.MintPublicProofViewLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	3,   // 107: bossanova.v1.ProofUploadLimitExceeded.limit:type_name -> bossanova.v1.ProofUploadLimit
+	184, // 108: bossanova.v1.SyncDaemonNotesResponse.results:type_name -> bossanova.v1.NoteSyncResult
+	2,   // 109: bossanova.v1.NoteSyncResult.outcome:type_name -> bossanova.v1.NoteSyncOutcome
+	508, // 110: bossanova.v1.NoteSyncResult.retry_at:type_name -> google.protobuf.Timestamp
+	511, // 111: bossanova.v1.ProxyRunCronJobNowResponse.session:type_name -> bossanova.v1.Session
+	189, // 112: bossanova.v1.ProxyChatListEvent.snapshot:type_name -> bossanova.v1.ProxyChatListSnapshot
+	543, // 113: bossanova.v1.ProxyChatListEvent.chat_delta:type_name -> bossanova.v1.ChatDelta
+	544, // 114: bossanova.v1.ProxyChatListEvent.status_delta:type_name -> bossanova.v1.ChatStatusDelta
+	545, // 115: bossanova.v1.ProxyChatListEvent.session_delta:type_name -> bossanova.v1.SessionDelta
+	190, // 116: bossanova.v1.ProxyChatListEvent.daemon_offline:type_name -> bossanova.v1.DaemonOffline
+	546, // 117: bossanova.v1.ProxyChatListSnapshot.chats:type_name -> bossanova.v1.AgentChatMetadata
+	547, // 118: bossanova.v1.ProxyChatListSnapshot.statuses:type_name -> bossanova.v1.ChatStatusEntry
+	4,   // 119: bossanova.v1.IssueAttachTokenRequest.scope:type_name -> bossanova.v1.AttachScope
+	508, // 120: bossanova.v1.IssueAttachTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	508, // 121: bossanova.v1.WebhookConfig.created_at:type_name -> google.protobuf.Timestamp
+	193, // 122: bossanova.v1.CreateWebhookConfigResponse.config:type_name -> bossanova.v1.WebhookConfig
+	193, // 123: bossanova.v1.ListWebhookConfigsResponse.configs:type_name -> bossanova.v1.WebhookConfig
+	210, // 124: bossanova.v1.CompleteGitHubAppSetupResponse.repos:type_name -> bossanova.v1.GitHubAppRepoStatus
+	5,   // 125: bossanova.v1.GitHubAppSetupDenied.reason:type_name -> bossanova.v1.GitHubAppSetupDeniedReason
+	210, // 126: bossanova.v1.ListGitHubAppReposResponse.repos:type_name -> bossanova.v1.GitHubAppRepoStatus
+	206, // 127: bossanova.v1.ListGitHubAppReposResponse.unverified_installations:type_name -> bossanova.v1.GitHubAppUnverifiedInstallation
+	508, // 128: bossanova.v1.GitHubAppRepoStatus.last_delivery_at:type_name -> google.protobuf.Timestamp
+	6,   // 129: bossanova.v1.CloudAccessStatus.state:type_name -> bossanova.v1.CloudAccessState
+	7,   // 130: bossanova.v1.CloudAccessStatus.trial_eligibility:type_name -> bossanova.v1.CloudTrialEligibility
+	211, // 131: bossanova.v1.GetCloudAccessStatusResponse.status:type_name -> bossanova.v1.CloudAccessStatus
+	211, // 132: bossanova.v1.CreateCheckoutSessionResponse.status:type_name -> bossanova.v1.CloudAccessStatus
+	211, // 133: bossanova.v1.RefreshCloudEntitlementsResponse.status:type_name -> bossanova.v1.CloudAccessStatus
+	508, // 134: bossanova.v1.NewsletterConsent.consented_at:type_name -> google.protobuf.Timestamp
+	220, // 135: bossanova.v1.GetNewsletterStatusResponse.consent:type_name -> bossanova.v1.NewsletterConsent
+	220, // 136: bossanova.v1.SubscribeToNewsletterResponse.consent:type_name -> bossanova.v1.NewsletterConsent
+	8,   // 137: bossanova.v1.Organization.caller_role:type_name -> bossanova.v1.MemberRole
+	508, // 138: bossanova.v1.Organization.created_at:type_name -> google.protobuf.Timestamp
+	8,   // 139: bossanova.v1.OrganizationMember.role:type_name -> bossanova.v1.MemberRole
+	508, // 140: bossanova.v1.OrganizationMember.joined_at:type_name -> google.protobuf.Timestamp
+	508, // 141: bossanova.v1.OrganizationMember.last_seen_at:type_name -> google.protobuf.Timestamp
+	227, // 142: bossanova.v1.ListOrganizationsResponse.organizations:type_name -> bossanova.v1.Organization
+	227, // 143: bossanova.v1.GetOrganizationResponse.organization:type_name -> bossanova.v1.Organization
+	227, // 144: bossanova.v1.CreateOrganizationResponse.organization:type_name -> bossanova.v1.Organization
+	227, // 145: bossanova.v1.RenameOrganizationResponse.organization:type_name -> bossanova.v1.Organization
+	508, // 146: bossanova.v1.OrganizationProofHosting.enabled_at:type_name -> google.protobuf.Timestamp
+	508, // 147: bossanova.v1.OrganizationProofHosting.disabled_at:type_name -> google.protobuf.Timestamp
+	508, // 148: bossanova.v1.OrganizationProofHosting.link_sharing_enabled_at:type_name -> google.protobuf.Timestamp
+	237, // 149: bossanova.v1.GetOrganizationProofHostingResponse.proof_hosting:type_name -> bossanova.v1.OrganizationProofHosting
+	237, // 150: bossanova.v1.SetOrganizationProofHostingResponse.proof_hosting:type_name -> bossanova.v1.OrganizationProofHosting
+	227, // 151: bossanova.v1.SetMemberSessionSharingResponse.organization:type_name -> bossanova.v1.Organization
+	246, // 152: bossanova.v1.GetOrganizationBillingResponse.billing:type_name -> bossanova.v1.OrganizationBilling
+	508, // 153: bossanova.v1.OrganizationBilling.renews_at:type_name -> google.protobuf.Timestamp
+	508, // 154: bossanova.v1.OrganizationBilling.ends_at:type_name -> google.protobuf.Timestamp
+	508, // 155: bossanova.v1.OrganizationBilling.trial_ends_at:type_name -> google.protobuf.Timestamp
+	228, // 156: bossanova.v1.ListOrganizationMembersResponse.members:type_name -> bossanova.v1.OrganizationMember
+	8,   // 157: bossanova.v1.InviteOrganizationMemberRequest.role:type_name -> bossanova.v1.MemberRole
+	228, // 158: bossanova.v1.InviteOrganizationMemberResponse.member:type_name -> bossanova.v1.OrganizationMember
+	8,   // 159: bossanova.v1.SetOrganizationMemberRoleRequest.role:type_name -> bossanova.v1.MemberRole
+	228, // 160: bossanova.v1.SetOrganizationMemberRoleResponse.member:type_name -> bossanova.v1.OrganizationMember
+	9,   // 161: bossanova.v1.PrepareOrganizationSwitchResponse.status:type_name -> bossanova.v1.OrganizationSwitchStatus
+	227, // 162: bossanova.v1.SwitchActiveOrganizationResponse.organization:type_name -> bossanova.v1.Organization
+	508, // 163: bossanova.v1.RepoOrganizationMapping.created_at:type_name -> google.protobuf.Timestamp
+	508, // 164: bossanova.v1.RepoOrganizationMapping.updated_at:type_name -> google.protobuf.Timestamp
+	263, // 165: bossanova.v1.SetRepoOrganizationResponse.mapping:type_name -> bossanova.v1.RepoOrganizationMapping
+	263, // 166: bossanova.v1.GetRepoOrganizationResponse.mapping:type_name -> bossanova.v1.RepoOrganizationMapping
+	263, // 167: bossanova.v1.ListRepoOrganizationsResponse.mappings:type_name -> bossanova.v1.RepoOrganizationMapping
+	508, // 168: bossanova.v1.SessionWebhook.created_at:type_name -> google.protobuf.Timestamp
+	508, // 169: bossanova.v1.SessionWebhook.updated_at:type_name -> google.protobuf.Timestamp
+	508, // 170: bossanova.v1.SessionWebhook.secret_rotated_at:type_name -> google.protobuf.Timestamp
+	273, // 171: bossanova.v1.ListSessionWebhookEventTypesResponse.event_types:type_name -> bossanova.v1.SessionWebhookEventType
+	276, // 172: bossanova.v1.ListSessionWebhookFormatsResponse.formats:type_name -> bossanova.v1.SessionWebhookFormat
+	272, // 173: bossanova.v1.ListSessionWebhooksResponse.webhooks:type_name -> bossanova.v1.SessionWebhook
+	272, // 174: bossanova.v1.CreateSessionWebhookResponse.webhook:type_name -> bossanova.v1.SessionWebhook
+	272, // 175: bossanova.v1.UpdateSessionWebhookResponse.webhook:type_name -> bossanova.v1.SessionWebhook
+	272, // 176: bossanova.v1.RotateSessionWebhookSecretResponse.webhook:type_name -> bossanova.v1.SessionWebhook
+	508, // 177: bossanova.v1.SessionWebhookDelivery.next_attempt_at:type_name -> google.protobuf.Timestamp
+	508, // 178: bossanova.v1.SessionWebhookDelivery.created_at:type_name -> google.protobuf.Timestamp
+	508, // 179: bossanova.v1.SessionWebhookDelivery.completed_at:type_name -> google.protobuf.Timestamp
+	508, // 180: bossanova.v1.SessionWebhookDeliveryAttempt.started_at:type_name -> google.protobuf.Timestamp
+	289, // 181: bossanova.v1.SendSessionWebhookTestEventResponse.delivery:type_name -> bossanova.v1.SessionWebhookDelivery
+	290, // 182: bossanova.v1.SendSessionWebhookTestEventResponse.attempt:type_name -> bossanova.v1.SessionWebhookDeliveryAttempt
+	289, // 183: bossanova.v1.ListSessionWebhookDeliveriesResponse.deliveries:type_name -> bossanova.v1.SessionWebhookDelivery
+	289, // 184: bossanova.v1.GetSessionWebhookDeliveryResponse.delivery:type_name -> bossanova.v1.SessionWebhookDelivery
+	290, // 185: bossanova.v1.GetSessionWebhookDeliveryResponse.attempts:type_name -> bossanova.v1.SessionWebhookDeliveryAttempt
+	291, // 186: bossanova.v1.GetSessionWebhookDeliveryResponse.request_headers:type_name -> bossanova.v1.SessionWebhookRequestHeader
+	548, // 187: bossanova.v1.GetTriggerCatalogResponse.catalog:type_name -> bossanova.v1.TriggerCatalog
+	549, // 188: bossanova.v1.ListTriggersResponse.triggers:type_name -> bossanova.v1.Trigger
+	549, // 189: bossanova.v1.GetTriggerResponse.trigger:type_name -> bossanova.v1.Trigger
+	550, // 190: bossanova.v1.CreateTriggerRequest.http:type_name -> bossanova.v1.HTTPTriggerConfig
+	551, // 191: bossanova.v1.CreateTriggerRequest.github:type_name -> bossanova.v1.GitHubTriggerConfig
+	552, // 192: bossanova.v1.CreateTriggerRequest.launch:type_name -> bossanova.v1.TriggerLaunchSettings
+	553, // 193: bossanova.v1.CreateTriggerRequest.placement:type_name -> bossanova.v1.TriggerPlacement
+	554, // 194: bossanova.v1.CreateTriggerRequest.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
+	555, // 195: bossanova.v1.CreateTriggerRequest.filters:type_name -> bossanova.v1.TriggerFilter
+	556, // 196: bossanova.v1.CreateTriggerRequest.gate:type_name -> bossanova.v1.TriggerGate
+	549, // 197: bossanova.v1.CreateTriggerResponse.trigger:type_name -> bossanova.v1.Trigger
+	550, // 198: bossanova.v1.UpdateTriggerRequest.http:type_name -> bossanova.v1.HTTPTriggerConfig
+	551, // 199: bossanova.v1.UpdateTriggerRequest.github:type_name -> bossanova.v1.GitHubTriggerConfig
+	552, // 200: bossanova.v1.UpdateTriggerRequest.launch:type_name -> bossanova.v1.TriggerLaunchSettings
+	553, // 201: bossanova.v1.UpdateTriggerRequest.placement:type_name -> bossanova.v1.TriggerPlacement
+	554, // 202: bossanova.v1.UpdateTriggerRequest.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
+	555, // 203: bossanova.v1.UpdateTriggerRequest.filters:type_name -> bossanova.v1.TriggerFilter
+	556, // 204: bossanova.v1.UpdateTriggerRequest.gate:type_name -> bossanova.v1.TriggerGate
+	549, // 205: bossanova.v1.UpdateTriggerResponse.trigger:type_name -> bossanova.v1.Trigger
+	549, // 206: bossanova.v1.RotateTriggerSecretResponse.trigger:type_name -> bossanova.v1.Trigger
+	557, // 207: bossanova.v1.TestTriggerResponse.invocation:type_name -> bossanova.v1.TriggerInvocation
+	508, // 208: bossanova.v1.ListTriggerInvocationsRequest.before_received_at:type_name -> google.protobuf.Timestamp
+	557, // 209: bossanova.v1.ListTriggerInvocationsResponse.invocations:type_name -> bossanova.v1.TriggerInvocation
+	318, // 210: bossanova.v1.ReportBugRequest.context:type_name -> bossanova.v1.ReportContext
+	511, // 211: bossanova.v1.ReportContext.current_session:type_name -> bossanova.v1.Session
+	350, // 212: bossanova.v1.ReportContext.sessions:type_name -> bossanova.v1.SessionSummary
+	506, // 213: bossanova.v1.ReportContext.daemon_statuses:type_name -> bossanova.v1.ReportContext.DaemonStatusesEntry
+	351, // 214: bossanova.v1.ReportContext.recent_turns:type_name -> bossanova.v1.AgentTurn
+	521, // 215: bossanova.v1.ProxyListChatsResponse.chats:type_name -> bossanova.v1.AgentChat
+	521, // 216: bossanova.v1.ProxyListTrashedChatsResponse.chats:type_name -> bossanova.v1.AgentChat
+	521, // 217: bossanova.v1.ProxyRestoreChatResponse.chat:type_name -> bossanova.v1.AgentChat
+	547, // 218: bossanova.v1.ProxyGetChatStatusesResponse.statuses:type_name -> bossanova.v1.ChatStatusEntry
+	558, // 219: bossanova.v1.ProxyGetSessionStatusesResponse.statuses:type_name -> bossanova.v1.SessionStatusEntry
+	559, // 220: bossanova.v1.ProxyListCheckSnapshotsResponse.snapshots:type_name -> bossanova.v1.CheckSnapshot
+	560, // 221: bossanova.v1.ProxyGetSessionTimelineResponse.steps:type_name -> bossanova.v1.TimelineStep
+	525, // 222: bossanova.v1.ProxyListAgentsAggregatedResponse.agents:type_name -> bossanova.v1.AgentInfo
+	75,  // 223: bossanova.v1.ProxyListAgentsAggregatedResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
+	561, // 224: bossanova.v1.ProxyListPluginsResponse.plugins:type_name -> bossanova.v1.InstalledPlugin
+	75,  // 225: bossanova.v1.ProxyListPluginsResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
+	537, // 226: bossanova.v1.ProxyGetCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
+	75,  // 227: bossanova.v1.ProxyGetCronJobResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
+	562, // 228: bossanova.v1.ProxyRepairDoctorResponse.checks:type_name -> bossanova.v1.RepairDoctorCheck
+	563, // 229: bossanova.v1.ProxyRepairDoctorResponse.recent_logs:type_name -> bossanova.v1.RepairLogSnapshot
+	75,  // 230: bossanova.v1.ProxyRepairDoctorResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
+	511, // 231: bossanova.v1.ProxyCloseSessionResponse.session:type_name -> bossanova.v1.Session
+	511, // 232: bossanova.v1.ProxyResurrectSessionResponse.session:type_name -> bossanova.v1.Session
+	508, // 233: bossanova.v1.ProxyEmptyTrashRequest.older_than:type_name -> google.protobuf.Timestamp
+	75,  // 234: bossanova.v1.ProxyEmptyTrashResponse.failed_organizations:type_name -> bossanova.v1.OrganizationFleetReadFailure
+	349, // 235: bossanova.v1.ProxyEmptyTrashResponse.deletions:type_name -> bossanova.v1.OrganizationTrashDeletion
+	512, // 236: bossanova.v1.SessionSummary.state:type_name -> bossanova.v1.SessionState
+	508, // 237: bossanova.v1.SessionSummary.updated_at:type_name -> google.protobuf.Timestamp
+	508, // 238: bossanova.v1.AgentTurn.timestamp:type_name -> google.protobuf.Timestamp
+	511, // 239: bossanova.v1.ProxyDismissSessionAlertResponse.session:type_name -> bossanova.v1.Session
+	511, // 240: bossanova.v1.ProxyResumeSessionRunResponse.session:type_name -> bossanova.v1.Session
+	511, // 241: bossanova.v1.ProxyOperatorMergeSessionResponse.session:type_name -> bossanova.v1.Session
+	564, // 242: bossanova.v1.ProxyOperatorMergeSessionResponse.approval:type_name -> bossanova.v1.VerifyApproveResult
+	359, // 243: bossanova.v1.SyncedAgentAccount.members:type_name -> bossanova.v1.SyncedAgentAccountMember
+	508, // 244: bossanova.v1.SyncedAgentAccount.quarantined_at:type_name -> google.protobuf.Timestamp
+	565, // 245: bossanova.v1.SyncedAgentAccount.sealed_body:type_name -> bossanova.v1.SealedBody
+	508, // 246: bossanova.v1.SyncedAgentAccountMember.reported_at:type_name -> google.protobuf.Timestamp
+	358, // 247: bossanova.v1.ListSyncedAgentAccountsResponse.accounts:type_name -> bossanova.v1.SyncedAgentAccount
+	360, // 248: bossanova.v1.ListSyncedAgentAccountsResponse.suggestions:type_name -> bossanova.v1.SyncedAgentAccountSuggestion
+	368, // 249: bossanova.v1.ListPermissionsResponse.permissions:type_name -> bossanova.v1.Permission
+	508, // 250: bossanova.v1.APIToken.created_at:type_name -> google.protobuf.Timestamp
+	508, // 251: bossanova.v1.APIToken.last_used_at:type_name -> google.protobuf.Timestamp
+	508, // 252: bossanova.v1.APIToken.expires_at:type_name -> google.protobuf.Timestamp
+	508, // 253: bossanova.v1.APIToken.revoked_at:type_name -> google.protobuf.Timestamp
+	508, // 254: bossanova.v1.CreateAPITokenRequest.expires_at:type_name -> google.protobuf.Timestamp
+	370, // 255: bossanova.v1.CreateAPITokenResponse.token:type_name -> bossanova.v1.APIToken
+	370, // 256: bossanova.v1.ListAPITokensResponse.tokens:type_name -> bossanova.v1.APIToken
+	358, // 257: bossanova.v1.UpdateSyncedAgentAccountResponse.account:type_name -> bossanova.v1.SyncedAgentAccount
+	566, // 258: bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse.device:type_name -> bossanova.v1.AgentCredentialDevice
+	382, // 259: bossanova.v1.PutAgentCredentialKeySealsRequest.seals:type_name -> bossanova.v1.AgentCredentialKeySeal
+	383, // 260: bossanova.v1.GetAgentCredentialBlobResponse.blob:type_name -> bossanova.v1.AgentCredentialBlob
+	383, // 261: bossanova.v1.PutAgentCredentialBlobRequest.blob:type_name -> bossanova.v1.AgentCredentialBlob
+	382, // 262: bossanova.v1.RollAgentCredentialKeyRequest.seals:type_name -> bossanova.v1.AgentCredentialKeySeal
+	383, // 263: bossanova.v1.RollAgentCredentialKeyRequest.blobs:type_name -> bossanova.v1.AgentCredentialBlob
+	508, // 264: bossanova.v1.AcquireAgentCredentialRefreshLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
+	400, // 265: bossanova.v1.ListCredentialAgentAccountsResponse.accounts:type_name -> bossanova.v1.CredentialAgentAccount
+	567, // 266: bossanova.v1.RegisterViewerDeviceResponse.viewer_device:type_name -> bossanova.v1.ViewerDevice
+	567, // 267: bossanova.v1.ListViewerDevicesResponse.viewer_devices:type_name -> bossanova.v1.ViewerDevice
+	567, // 268: bossanova.v1.ListViewerDeviceRequestsResponse.viewer_devices:type_name -> bossanova.v1.ViewerDevice
+	14,  // 269: bossanova.v1.SessionsDisplay.grouping:type_name -> bossanova.v1.ViewGrouping
+	15,  // 270: bossanova.v1.SessionsDisplay.ordering:type_name -> bossanova.v1.ViewOrdering
+	10,  // 271: bossanova.v1.UserPreferences.theme:type_name -> bossanova.v1.UserTheme
+	11,  // 272: bossanova.v1.UserPreferences.session_open_target:type_name -> bossanova.v1.SessionOpenTarget
+	12,  // 273: bossanova.v1.UserPreferences.sessions_layout:type_name -> bossanova.v1.SessionsLayout
+	508, // 274: bossanova.v1.UserPreferences.updated_at:type_name -> google.protobuf.Timestamp
+	411, // 275: bossanova.v1.UserPreferences.sessions_display:type_name -> bossanova.v1.SessionsDisplay
+	426, // 276: bossanova.v1.UserPreferences.default_sessions_display:type_name -> bossanova.v1.ViewDisplay
+	565, // 277: bossanova.v1.UserPreferences.sealed_body:type_name -> bossanova.v1.SealedBody
+	412, // 278: bossanova.v1.GetUserPreferencesResponse.preferences:type_name -> bossanova.v1.UserPreferences
+	10,  // 279: bossanova.v1.UpdateUserPreferencesRequest.theme:type_name -> bossanova.v1.UserTheme
+	11,  // 280: bossanova.v1.UpdateUserPreferencesRequest.session_open_target:type_name -> bossanova.v1.SessionOpenTarget
+	12,  // 281: bossanova.v1.UpdateUserPreferencesRequest.sessions_layout:type_name -> bossanova.v1.SessionsLayout
+	413, // 282: bossanova.v1.UpdateUserPreferencesRequest.pinned_actions:type_name -> bossanova.v1.PinnedSessionActions
+	411, // 283: bossanova.v1.UpdateUserPreferencesRequest.sessions_display:type_name -> bossanova.v1.SessionsDisplay
+	426, // 284: bossanova.v1.UpdateUserPreferencesRequest.default_sessions_display:type_name -> bossanova.v1.ViewDisplay
+	412, // 285: bossanova.v1.UpdateUserPreferencesResponse.preferences:type_name -> bossanova.v1.UserPreferences
+	418, // 286: bossanova.v1.UpdateUserProfileResponse.profile:type_name -> bossanova.v1.UserProfile
+	13,  // 287: bossanova.v1.UserGitHubIdentity.source:type_name -> bossanova.v1.GitHubIdentitySource
+	508, // 288: bossanova.v1.UserGitHubIdentity.last_verified_at:type_name -> google.protobuf.Timestamp
+	421, // 289: bossanova.v1.GetUserGitHubIdentityResponse.identity:type_name -> bossanova.v1.UserGitHubIdentity
+	424, // 290: bossanova.v1.ViewFilter.clauses:type_name -> bossanova.v1.ViewFilterClause
+	12,  // 291: bossanova.v1.ViewDisplay.layout:type_name -> bossanova.v1.SessionsLayout
+	14,  // 292: bossanova.v1.ViewDisplay.grouping:type_name -> bossanova.v1.ViewGrouping
+	15,  // 293: bossanova.v1.ViewDisplay.ordering:type_name -> bossanova.v1.ViewOrdering
+	425, // 294: bossanova.v1.SavedView.filter:type_name -> bossanova.v1.ViewFilter
+	426, // 295: bossanova.v1.SavedView.display:type_name -> bossanova.v1.ViewDisplay
+	508, // 296: bossanova.v1.SavedView.created_at:type_name -> google.protobuf.Timestamp
+	508, // 297: bossanova.v1.SavedView.updated_at:type_name -> google.protobuf.Timestamp
+	565, // 298: bossanova.v1.SavedView.sealed_body:type_name -> bossanova.v1.SealedBody
+	427, // 299: bossanova.v1.ListSavedViewsResponse.views:type_name -> bossanova.v1.SavedView
+	425, // 300: bossanova.v1.CreateSavedViewRequest.filter:type_name -> bossanova.v1.ViewFilter
+	426, // 301: bossanova.v1.CreateSavedViewRequest.display:type_name -> bossanova.v1.ViewDisplay
+	427, // 302: bossanova.v1.CreateSavedViewResponse.view:type_name -> bossanova.v1.SavedView
+	425, // 303: bossanova.v1.UpdateSavedViewRequest.filter:type_name -> bossanova.v1.ViewFilter
+	426, // 304: bossanova.v1.UpdateSavedViewRequest.display:type_name -> bossanova.v1.ViewDisplay
+	427, // 305: bossanova.v1.UpdateSavedViewResponse.view:type_name -> bossanova.v1.SavedView
+	427, // 306: bossanova.v1.ReorderSavedViewsResponse.views:type_name -> bossanova.v1.SavedView
+	508, // 307: bossanova.v1.Favorite.created_at:type_name -> google.protobuf.Timestamp
+	438, // 308: bossanova.v1.ListFavoritesResponse.favorites:type_name -> bossanova.v1.Favorite
+	438, // 309: bossanova.v1.SetFavoriteResponse.favorite:type_name -> bossanova.v1.Favorite
+	508, // 310: bossanova.v1.SnoozeSessionRequest.expires_at:type_name -> google.protobuf.Timestamp
+	568, // 311: bossanova.v1.SnoozeSessionResponse.snooze:type_name -> bossanova.v1.SessionSnooze
+	569, // 312: bossanova.v1.ProxyStartSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
+	569, // 313: bossanova.v1.ProxyStopSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
+	570, // 314: bossanova.v1.ProxyListSessionLabelsResponse.labels:type_name -> bossanova.v1.SessionLabel
+	570, // 315: bossanova.v1.ProxyCreateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
+	570, // 316: bossanova.v1.ProxyUpdateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
+	511, // 317: bossanova.v1.ProxySetSessionLabelsResponse.session:type_name -> bossanova.v1.Session
+	508, // 318: bossanova.v1.DeviceRosterEntry.created_at:type_name -> google.protobuf.Timestamp
+	464, // 319: bossanova.v1.DeviceRosterHeadConflict.current_head:type_name -> bossanova.v1.DeviceRosterHead
+	16,  // 320: bossanova.v1.DeviceJoinRequest.state:type_name -> bossanova.v1.DeviceJoinRequestState
+	508, // 321: bossanova.v1.DeviceJoinRequest.created_at:type_name -> google.protobuf.Timestamp
+	508, // 322: bossanova.v1.DeviceJoinRequest.expires_at:type_name -> google.protobuf.Timestamp
+	508, // 323: bossanova.v1.DeviceJoinRequest.completed_at:type_name -> google.protobuf.Timestamp
+	463, // 324: bossanova.v1.ListDeviceRosterResponse.entries:type_name -> bossanova.v1.DeviceRosterEntry
+	464, // 325: bossanova.v1.ListDeviceRosterResponse.head:type_name -> bossanova.v1.DeviceRosterHead
+	463, // 326: bossanova.v1.ListDaemonDeviceRosterResponse.entries:type_name -> bossanova.v1.DeviceRosterEntry
+	464, // 327: bossanova.v1.ListDaemonDeviceRosterResponse.head:type_name -> bossanova.v1.DeviceRosterHead
+	463, // 328: bossanova.v1.AppendDeviceRosterEntryResponse.entry:type_name -> bossanova.v1.DeviceRosterEntry
+	464, // 329: bossanova.v1.AppendDeviceRosterEntryResponse.head:type_name -> bossanova.v1.DeviceRosterHead
+	463, // 330: bossanova.v1.AppendDaemonDeviceRosterEntryResponse.entry:type_name -> bossanova.v1.DeviceRosterEntry
+	464, // 331: bossanova.v1.AppendDaemonDeviceRosterEntryResponse.head:type_name -> bossanova.v1.DeviceRosterHead
+	466, // 332: bossanova.v1.CreateDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 333: bossanova.v1.CreateDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 334: bossanova.v1.ListDeviceJoinRequestsResponse.join_requests:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 335: bossanova.v1.ListDaemonDeviceJoinRequestsResponse.join_requests:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 336: bossanova.v1.GetDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 337: bossanova.v1.GetDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	467, // 338: bossanova.v1.RespondDeviceJoinRequestRequest.approver_commit:type_name -> bossanova.v1.DeviceJoinApproverCommit
+	468, // 339: bossanova.v1.RespondDeviceJoinRequestRequest.requester_nonce:type_name -> bossanova.v1.DeviceJoinRequesterNonce
+	469, // 340: bossanova.v1.RespondDeviceJoinRequestRequest.approver_nonce:type_name -> bossanova.v1.DeviceJoinApproverNonce
+	466, // 341: bossanova.v1.RespondDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	467, // 342: bossanova.v1.RespondDaemonDeviceJoinRequestRequest.approver_commit:type_name -> bossanova.v1.DeviceJoinApproverCommit
+	468, // 343: bossanova.v1.RespondDaemonDeviceJoinRequestRequest.requester_nonce:type_name -> bossanova.v1.DeviceJoinRequesterNonce
+	469, // 344: bossanova.v1.RespondDaemonDeviceJoinRequestRequest.approver_nonce:type_name -> bossanova.v1.DeviceJoinApproverNonce
+	466, // 345: bossanova.v1.RespondDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 346: bossanova.v1.CompleteDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	466, // 347: bossanova.v1.CompleteDaemonDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.DeviceJoinRequest
+	571, // 348: bossanova.v1.ContentKeyWrap.key_ref:type_name -> bossanova.v1.ContentKeyRef
+	508, // 349: bossanova.v1.ContentKeyWrap.created_at:type_name -> google.protobuf.Timestamp
+	498, // 350: bossanova.v1.PublishContentKeyWrapsRequest.wraps:type_name -> bossanova.v1.ContentKeyWrap
+	498, // 351: bossanova.v1.PublishContentKeyWrapsResponse.wraps:type_name -> bossanova.v1.ContentKeyWrap
+	572, // 352: bossanova.v1.ListContentKeyWrapsRequest.scope_kind:type_name -> bossanova.v1.ContentKeyScope
+	498, // 353: bossanova.v1.ListContentKeyWrapsResponse.wraps:type_name -> bossanova.v1.ContentKeyWrap
+	17,  // 354: bossanova.v1.OrchestratorService.RegisterDaemon:input_type -> bossanova.v1.RegisterDaemonRequest
+	19,  // 355: bossanova.v1.OrchestratorService.PublishDaemonSnapshot:input_type -> bossanova.v1.PublishDaemonSnapshotRequest
+	573, // 356: bossanova.v1.OrchestratorService.DaemonStream:input_type -> bossanova.v1.DaemonEvent
+	21,  // 357: bossanova.v1.OrchestratorService.ListDaemons:input_type -> bossanova.v1.ListDaemonsRequest
+	22,  // 358: bossanova.v1.OrchestratorService.RemoveDaemon:input_type -> bossanova.v1.RemoveDaemonRequest
+	29,  // 359: bossanova.v1.OrchestratorService.TransferSession:input_type -> bossanova.v1.TransferSessionRequest
+	31,  // 360: bossanova.v1.OrchestratorService.ProxyListSessions:input_type -> bossanova.v1.ProxyListSessionsRequest
+	33,  // 361: bossanova.v1.OrchestratorService.ProxyListSessionsAcrossOrganizations:input_type -> bossanova.v1.ProxyListSessionsAcrossOrganizationsRequest
+	38,  // 362: bossanova.v1.OrchestratorService.ProxyGetSession:input_type -> bossanova.v1.ProxyGetSessionRequest
+	36,  // 363: bossanova.v1.OrchestratorService.ProxyListReviewQueue:input_type -> bossanova.v1.ProxyListReviewQueueRequest
+	40,  // 364: bossanova.v1.OrchestratorService.ProxyAttachSession:input_type -> bossanova.v1.ProxyAttachSessionRequest
+	42,  // 365: bossanova.v1.OrchestratorService.ProxyCreateSession:input_type -> bossanova.v1.ProxyCreateSessionRequest
+	44,  // 366: bossanova.v1.OrchestratorService.ProxyStopSession:input_type -> bossanova.v1.ProxyStopSessionRequest
+	46,  // 367: bossanova.v1.OrchestratorService.ProxyPauseSession:input_type -> bossanova.v1.ProxyPauseSessionRequest
+	48,  // 368: bossanova.v1.OrchestratorService.ProxyResumeSession:input_type -> bossanova.v1.ProxyResumeSessionRequest
+	50,  // 369: bossanova.v1.OrchestratorService.ProxyWakeChat:input_type -> bossanova.v1.ProxyWakeChatRequest
+	52,  // 370: bossanova.v1.OrchestratorService.ProxyMergeSession:input_type -> bossanova.v1.ProxyMergeSessionRequest
+	54,  // 371: bossanova.v1.OrchestratorService.ProxyArchiveSession:input_type -> bossanova.v1.ProxyArchiveSessionRequest
+	56,  // 372: bossanova.v1.OrchestratorService.ProxyRecordChat:input_type -> bossanova.v1.ProxyRecordChatRequest
+	58,  // 373: bossanova.v1.OrchestratorService.ProxyDeleteChat:input_type -> bossanova.v1.ProxyDeleteChatRequest
+	64,  // 374: bossanova.v1.OrchestratorService.ProxySwitchSessionAgentAccount:input_type -> bossanova.v1.ProxySwitchSessionAgentAccountRequest
+	84,  // 375: bossanova.v1.OrchestratorService.ProxyListAgentAccounts:input_type -> bossanova.v1.ProxyListAgentAccountsRequest
+	66,  // 376: bossanova.v1.OrchestratorService.ProxyGetChatTranscript:input_type -> bossanova.v1.ProxyGetChatTranscriptRequest
+	68,  // 377: bossanova.v1.OrchestratorService.ProxySendChatMessage:input_type -> bossanova.v1.ProxySendChatMessageRequest
+	60,  // 378: bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion:input_type -> bossanova.v1.ProxyAnswerChatQuestionRequest
+	62,  // 379: bossanova.v1.OrchestratorService.ProxyStopChat:input_type -> bossanova.v1.ProxyStopChatRequest
+	72,  // 380: bossanova.v1.OrchestratorService.ProxyListReposAggregated:input_type -> bossanova.v1.ProxyListReposAggregatedRequest
+	76,  // 381: bossanova.v1.OrchestratorService.ProxyListAgents:input_type -> bossanova.v1.ProxyListAgentsRequest
+	78,  // 382: bossanova.v1.OrchestratorService.ProxyListAgentModels:input_type -> bossanova.v1.ProxyListAgentModelsRequest
+	80,  // 383: bossanova.v1.OrchestratorService.ProxyGetDaemonSettings:input_type -> bossanova.v1.ProxyGetDaemonSettingsRequest
+	82,  // 384: bossanova.v1.OrchestratorService.ProxyUpdateDaemonSettings:input_type -> bossanova.v1.ProxyUpdateDaemonSettingsRequest
+	98,  // 385: bossanova.v1.OrchestratorService.ProxyListRepoPRs:input_type -> bossanova.v1.ProxyListRepoPRsRequest
+	100, // 386: bossanova.v1.OrchestratorService.ProxyListTrackerIssues:input_type -> bossanova.v1.ProxyListTrackerIssuesRequest
+	102, // 387: bossanova.v1.OrchestratorService.ProxyGetRepo:input_type -> bossanova.v1.ProxyGetRepoRequest
+	104, // 388: bossanova.v1.OrchestratorService.ProxyUpdateRepo:input_type -> bossanova.v1.ProxyUpdateRepoRequest
+	106, // 389: bossanova.v1.OrchestratorService.ProxyRemoveRepo:input_type -> bossanova.v1.ProxyRemoveRepoRequest
+	121, // 390: bossanova.v1.OrchestratorService.ProxyListCronJobs:input_type -> bossanova.v1.ProxyListCronJobsRequest
+	124, // 391: bossanova.v1.OrchestratorService.ProxyCreateCronJob:input_type -> bossanova.v1.ProxyCreateCronJobRequest
+	126, // 392: bossanova.v1.OrchestratorService.ProxyUpdateCronJob:input_type -> bossanova.v1.ProxyUpdateCronJobRequest
+	128, // 393: bossanova.v1.OrchestratorService.ProxyDeleteCronJob:input_type -> bossanova.v1.ProxyDeleteCronJobRequest
+	185, // 394: bossanova.v1.OrchestratorService.ProxyRunCronJobNow:input_type -> bossanova.v1.ProxyRunCronJobNowRequest
+	86,  // 395: bossanova.v1.OrchestratorService.ProxyManageListAgentAccounts:input_type -> bossanova.v1.ProxyManageListAgentAccountsRequest
+	88,  // 396: bossanova.v1.OrchestratorService.ProxyAddAgentAccount:input_type -> bossanova.v1.ProxyAddAgentAccountRequest
+	90,  // 397: bossanova.v1.OrchestratorService.ProxyRefreshAgentAccount:input_type -> bossanova.v1.ProxyRefreshAgentAccountRequest
+	92,  // 398: bossanova.v1.OrchestratorService.ProxyUpdateAgentAccount:input_type -> bossanova.v1.ProxyUpdateAgentAccountRequest
+	94,  // 399: bossanova.v1.OrchestratorService.ProxyRemoveAgentAccount:input_type -> bossanova.v1.ProxyRemoveAgentAccountRequest
+	96,  // 400: bossanova.v1.OrchestratorService.ProxyTestAgentAccount:input_type -> bossanova.v1.ProxyTestAgentAccountRequest
+	361, // 401: bossanova.v1.OrchestratorService.ListSyncedAgentAccounts:input_type -> bossanova.v1.ListSyncedAgentAccountsRequest
+	377, // 402: bossanova.v1.OrchestratorService.UpdateSyncedAgentAccount:input_type -> bossanova.v1.UpdateSyncedAgentAccountRequest
+	363, // 403: bossanova.v1.OrchestratorService.LinkSyncedAgentAccounts:input_type -> bossanova.v1.LinkSyncedAgentAccountsRequest
+	365, // 404: bossanova.v1.OrchestratorService.SeparateSyncedAgentAccounts:input_type -> bossanova.v1.SeparateSyncedAgentAccountsRequest
+	319, // 405: bossanova.v1.OrchestratorService.ProxyListChats:input_type -> bossanova.v1.ProxyListChatsRequest
+	321, // 406: bossanova.v1.OrchestratorService.ProxyListTrashedChats:input_type -> bossanova.v1.ProxyListTrashedChatsRequest
+	323, // 407: bossanova.v1.OrchestratorService.ProxyRestoreChat:input_type -> bossanova.v1.ProxyRestoreChatRequest
+	325, // 408: bossanova.v1.OrchestratorService.ProxyGetChatStatuses:input_type -> bossanova.v1.ProxyGetChatStatusesRequest
+	327, // 409: bossanova.v1.OrchestratorService.ProxyGetSessionStatuses:input_type -> bossanova.v1.ProxyGetSessionStatusesRequest
+	329, // 410: bossanova.v1.OrchestratorService.ProxyListCheckSnapshots:input_type -> bossanova.v1.ProxyListCheckSnapshotsRequest
+	331, // 411: bossanova.v1.OrchestratorService.ProxyGetSessionTimeline:input_type -> bossanova.v1.ProxyGetSessionTimelineRequest
+	333, // 412: bossanova.v1.OrchestratorService.ProxyListAgentsAggregated:input_type -> bossanova.v1.ProxyListAgentsAggregatedRequest
+	335, // 413: bossanova.v1.OrchestratorService.ProxyListPlugins:input_type -> bossanova.v1.ProxyListPluginsRequest
+	337, // 414: bossanova.v1.OrchestratorService.ProxyGetCronJob:input_type -> bossanova.v1.ProxyGetCronJobRequest
+	339, // 415: bossanova.v1.OrchestratorService.ProxyRepairDoctor:input_type -> bossanova.v1.ProxyRepairDoctorRequest
+	341, // 416: bossanova.v1.OrchestratorService.ProxyCloseSession:input_type -> bossanova.v1.ProxyCloseSessionRequest
+	343, // 417: bossanova.v1.OrchestratorService.ProxyResurrectSession:input_type -> bossanova.v1.ProxyResurrectSessionRequest
+	345, // 418: bossanova.v1.OrchestratorService.ProxyRemoveSession:input_type -> bossanova.v1.ProxyRemoveSessionRequest
+	347, // 419: bossanova.v1.OrchestratorService.ProxyEmptyTrash:input_type -> bossanova.v1.ProxyEmptyTrashRequest
+	108, // 420: bossanova.v1.OrchestratorService.ProxyRetrySession:input_type -> bossanova.v1.ProxyRetrySessionRequest
+	110, // 421: bossanova.v1.OrchestratorService.ProxyUpdateSession:input_type -> bossanova.v1.ProxyUpdateSessionRequest
+	453, // 422: bossanova.v1.OrchestratorService.ProxyListSessionLabels:input_type -> bossanova.v1.ProxyListSessionLabelsRequest
+	455, // 423: bossanova.v1.OrchestratorService.ProxyCreateSessionLabel:input_type -> bossanova.v1.ProxyCreateSessionLabelRequest
+	457, // 424: bossanova.v1.OrchestratorService.ProxyUpdateSessionLabel:input_type -> bossanova.v1.ProxyUpdateSessionLabelRequest
+	459, // 425: bossanova.v1.OrchestratorService.ProxyDeleteSessionLabel:input_type -> bossanova.v1.ProxyDeleteSessionLabelRequest
+	461, // 426: bossanova.v1.OrchestratorService.ProxySetSessionLabels:input_type -> bossanova.v1.ProxySetSessionLabelsRequest
+	112, // 427: bossanova.v1.OrchestratorService.ProxyMoveSession:input_type -> bossanova.v1.ProxyMoveSessionRequest
+	114, // 428: bossanova.v1.OrchestratorService.ProxyLinkSessionPR:input_type -> bossanova.v1.ProxyLinkSessionPRRequest
+	352, // 429: bossanova.v1.OrchestratorService.ProxyDismissSessionAlert:input_type -> bossanova.v1.ProxyDismissSessionAlertRequest
+	354, // 430: bossanova.v1.OrchestratorService.ProxyResumeSessionRun:input_type -> bossanova.v1.ProxyResumeSessionRunRequest
+	356, // 431: bossanova.v1.OrchestratorService.ProxyOperatorMergeSession:input_type -> bossanova.v1.ProxyOperatorMergeSessionRequest
+	401, // 432: bossanova.v1.OrchestratorService.ProxySendBackToRepair:input_type -> bossanova.v1.ProxySendBackToRepairRequest
+	449, // 433: bossanova.v1.OrchestratorService.ProxyStartSessionServe:input_type -> bossanova.v1.ProxyStartSessionServeRequest
+	451, // 434: bossanova.v1.OrchestratorService.ProxyStopSessionServe:input_type -> bossanova.v1.ProxyStopSessionServeRequest
+	116, // 435: bossanova.v1.OrchestratorService.ProxyUpdateChatTitle:input_type -> bossanova.v1.ProxyUpdateChatTitleRequest
+	118, // 436: bossanova.v1.OrchestratorService.ProxyReportChatStatus:input_type -> bossanova.v1.ProxyReportChatStatusRequest
+	130, // 437: bossanova.v1.OrchestratorService.ProxyCreateGitHubCallback:input_type -> bossanova.v1.ProxyCreateGitHubCallbackRequest
+	132, // 438: bossanova.v1.OrchestratorService.ProxyListGitHubCallbacks:input_type -> bossanova.v1.ProxyListGitHubCallbacksRequest
+	134, // 439: bossanova.v1.OrchestratorService.ProxyDeleteGitHubCallback:input_type -> bossanova.v1.ProxyDeleteGitHubCallbackRequest
+	136, // 440: bossanova.v1.OrchestratorService.ProxyCreateNote:input_type -> bossanova.v1.ProxyCreateNoteRequest
+	138, // 441: bossanova.v1.OrchestratorService.ProxyGetNote:input_type -> bossanova.v1.ProxyGetNoteRequest
+	140, // 442: bossanova.v1.OrchestratorService.ProxyListNotes:input_type -> bossanova.v1.ProxyListNotesRequest
+	142, // 443: bossanova.v1.OrchestratorService.ProxyUpdateNote:input_type -> bossanova.v1.ProxyUpdateNoteRequest
+	144, // 444: bossanova.v1.OrchestratorService.ProxyDeleteNote:input_type -> bossanova.v1.ProxyDeleteNoteRequest
+	149, // 445: bossanova.v1.OrchestratorService.CreateOrganizationNote:input_type -> bossanova.v1.CreateOrganizationNoteRequest
+	151, // 446: bossanova.v1.OrchestratorService.GetOrganizationNote:input_type -> bossanova.v1.GetOrganizationNoteRequest
+	153, // 447: bossanova.v1.OrchestratorService.ListOrganizationNotes:input_type -> bossanova.v1.ListOrganizationNotesRequest
+	155, // 448: bossanova.v1.OrchestratorService.UpdateOrganizationNote:input_type -> bossanova.v1.UpdateOrganizationNoteRequest
+	157, // 449: bossanova.v1.OrchestratorService.DeleteOrganizationNote:input_type -> bossanova.v1.DeleteOrganizationNoteRequest
+	159, // 450: bossanova.v1.OrchestratorService.GetOrganizationNoteQuota:input_type -> bossanova.v1.GetOrganizationNoteQuotaRequest
+	403, // 451: bossanova.v1.OrchestratorService.RegisterViewerDevice:input_type -> bossanova.v1.RegisterViewerDeviceRequest
+	405, // 452: bossanova.v1.OrchestratorService.ListViewerDevices:input_type -> bossanova.v1.ListViewerDevicesRequest
+	407, // 453: bossanova.v1.OrchestratorService.DeleteViewerDevice:input_type -> bossanova.v1.DeleteViewerDeviceRequest
+	409, // 454: bossanova.v1.OrchestratorService.ListViewerDeviceRequests:input_type -> bossanova.v1.ListViewerDeviceRequestsRequest
+	470, // 455: bossanova.v1.OrchestratorService.ListDeviceRoster:input_type -> bossanova.v1.ListDeviceRosterRequest
+	474, // 456: bossanova.v1.OrchestratorService.AppendDeviceRosterEntry:input_type -> bossanova.v1.AppendDeviceRosterEntryRequest
+	478, // 457: bossanova.v1.OrchestratorService.CreateDeviceJoinRequest:input_type -> bossanova.v1.CreateDeviceJoinRequestRequest
+	482, // 458: bossanova.v1.OrchestratorService.ListDeviceJoinRequests:input_type -> bossanova.v1.ListDeviceJoinRequestsRequest
+	486, // 459: bossanova.v1.OrchestratorService.GetDeviceJoinRequest:input_type -> bossanova.v1.GetDeviceJoinRequestRequest
+	490, // 460: bossanova.v1.OrchestratorService.RespondDeviceJoinRequest:input_type -> bossanova.v1.RespondDeviceJoinRequestRequest
+	494, // 461: bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest:input_type -> bossanova.v1.CompleteDeviceJoinRequestRequest
+	472, // 462: bossanova.v1.OrchestratorService.ListDaemonDeviceRoster:input_type -> bossanova.v1.ListDaemonDeviceRosterRequest
+	476, // 463: bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry:input_type -> bossanova.v1.AppendDaemonDeviceRosterEntryRequest
+	480, // 464: bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest:input_type -> bossanova.v1.CreateDaemonDeviceJoinRequestRequest
+	484, // 465: bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests:input_type -> bossanova.v1.ListDaemonDeviceJoinRequestsRequest
+	488, // 466: bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest:input_type -> bossanova.v1.GetDaemonDeviceJoinRequestRequest
+	492, // 467: bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest:input_type -> bossanova.v1.RespondDaemonDeviceJoinRequestRequest
+	496, // 468: bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest:input_type -> bossanova.v1.CompleteDaemonDeviceJoinRequestRequest
+	379, // 469: bossanova.v1.OrchestratorService.RequestAgentCredentialDeviceEnrollment:input_type -> bossanova.v1.RequestAgentCredentialDeviceEnrollmentRequest
+	574, // 470: bossanova.v1.OrchestratorService.ListAgentCredentialDevices:input_type -> bossanova.v1.ListAgentCredentialDevicesRequest
+	575, // 471: bossanova.v1.OrchestratorService.ApproveAgentCredentialDevice:input_type -> bossanova.v1.ApproveAgentCredentialDeviceRequest
+	576, // 472: bossanova.v1.OrchestratorService.RevokeAgentCredentialDevice:input_type -> bossanova.v1.RevokeAgentCredentialDeviceRequest
+	384, // 473: bossanova.v1.OrchestratorService.GetAgentCredentialKeySeal:input_type -> bossanova.v1.GetAgentCredentialKeySealRequest
+	386, // 474: bossanova.v1.OrchestratorService.PutAgentCredentialKeySeals:input_type -> bossanova.v1.PutAgentCredentialKeySealsRequest
+	388, // 475: bossanova.v1.OrchestratorService.GetAgentCredentialBlob:input_type -> bossanova.v1.GetAgentCredentialBlobRequest
+	390, // 476: bossanova.v1.OrchestratorService.PutAgentCredentialBlob:input_type -> bossanova.v1.PutAgentCredentialBlobRequest
+	392, // 477: bossanova.v1.OrchestratorService.RollAgentCredentialKey:input_type -> bossanova.v1.RollAgentCredentialKeyRequest
+	577, // 478: bossanova.v1.OrchestratorService.AcquireTrackerIssueLease:input_type -> bossanova.v1.AcquireTrackerIssueLeaseRequest
+	578, // 479: bossanova.v1.OrchestratorService.ReleaseTrackerIssueLease:input_type -> bossanova.v1.ReleaseTrackerIssueLeaseRequest
+	394, // 480: bossanova.v1.OrchestratorService.AcquireAgentCredentialRefreshLease:input_type -> bossanova.v1.AcquireAgentCredentialRefreshLeaseRequest
+	396, // 481: bossanova.v1.OrchestratorService.ReleaseAgentCredentialRefreshLease:input_type -> bossanova.v1.ReleaseAgentCredentialRefreshLeaseRequest
+	398, // 482: bossanova.v1.OrchestratorService.ListCredentialAgentAccounts:input_type -> bossanova.v1.ListCredentialAgentAccountsRequest
+	161, // 483: bossanova.v1.OrchestratorService.SyncDaemonNotes:input_type -> bossanova.v1.SyncDaemonNotesRequest
+	163, // 484: bossanova.v1.OrchestratorService.IssueGitHubInstallationToken:input_type -> bossanova.v1.IssueGitHubInstallationTokenRequest
+	165, // 485: bossanova.v1.OrchestratorService.UpsertProofCheckRun:input_type -> bossanova.v1.UpsertProofCheckRunRequest
+	168, // 486: bossanova.v1.OrchestratorService.StartProofUpload:input_type -> bossanova.v1.StartProofUploadRequest
+	171, // 487: bossanova.v1.OrchestratorService.PutProofObject:input_type -> bossanova.v1.PutProofObjectRequest
+	173, // 488: bossanova.v1.OrchestratorService.AbortProofUpload:input_type -> bossanova.v1.AbortProofUploadRequest
+	175, // 489: bossanova.v1.OrchestratorService.MintProofViewLink:input_type -> bossanova.v1.MintProofViewLinkRequest
+	177, // 490: bossanova.v1.OrchestratorService.GetProofPageKey:input_type -> bossanova.v1.GetProofPageKeyRequest
+	179, // 491: bossanova.v1.OrchestratorService.MintPublicProofViewLink:input_type -> bossanova.v1.MintPublicProofViewLinkRequest
+	187, // 492: bossanova.v1.OrchestratorService.ProxyStreamChats:input_type -> bossanova.v1.ProxyStreamChatsRequest
+	191, // 493: bossanova.v1.OrchestratorService.IssueAttachToken:input_type -> bossanova.v1.IssueAttachTokenRequest
+	579, // 494: bossanova.v1.OrchestratorService.TerminalStream:input_type -> bossanova.v1.TerminalServerMessage
+	194, // 495: bossanova.v1.OrchestratorService.CreateWebhookConfig:input_type -> bossanova.v1.CreateWebhookConfigRequest
+	196, // 496: bossanova.v1.OrchestratorService.ListWebhookConfigs:input_type -> bossanova.v1.ListWebhookConfigsRequest
+	198, // 497: bossanova.v1.OrchestratorService.DeleteWebhookConfig:input_type -> bossanova.v1.DeleteWebhookConfigRequest
+	200, // 498: bossanova.v1.OrchestratorService.GetGitHubAppInstallURL:input_type -> bossanova.v1.GetGitHubAppInstallURLRequest
+	202, // 499: bossanova.v1.OrchestratorService.CompleteGitHubAppSetup:input_type -> bossanova.v1.CompleteGitHubAppSetupRequest
+	205, // 500: bossanova.v1.OrchestratorService.ListGitHubAppRepos:input_type -> bossanova.v1.ListGitHubAppReposRequest
+	208, // 501: bossanova.v1.OrchestratorService.DisconnectGitHubAppRepo:input_type -> bossanova.v1.DisconnectGitHubAppRepoRequest
+	212, // 502: bossanova.v1.OrchestratorService.GetCloudAccessStatus:input_type -> bossanova.v1.GetCloudAccessStatusRequest
+	214, // 503: bossanova.v1.OrchestratorService.CreateCheckoutSession:input_type -> bossanova.v1.CreateCheckoutSessionRequest
+	216, // 504: bossanova.v1.OrchestratorService.CreateBillingPortalSession:input_type -> bossanova.v1.CreateBillingPortalSessionRequest
+	218, // 505: bossanova.v1.OrchestratorService.RefreshCloudEntitlements:input_type -> bossanova.v1.RefreshCloudEntitlementsRequest
+	221, // 506: bossanova.v1.OrchestratorService.GetNewsletterStatus:input_type -> bossanova.v1.GetNewsletterStatusRequest
+	223, // 507: bossanova.v1.OrchestratorService.SubscribeToNewsletter:input_type -> bossanova.v1.SubscribeToNewsletterRequest
+	225, // 508: bossanova.v1.OrchestratorService.UnsubscribeFromNewsletter:input_type -> bossanova.v1.UnsubscribeFromNewsletterRequest
+	229, // 509: bossanova.v1.OrchestratorService.ListOrganizations:input_type -> bossanova.v1.ListOrganizationsRequest
+	231, // 510: bossanova.v1.OrchestratorService.GetOrganization:input_type -> bossanova.v1.GetOrganizationRequest
+	233, // 511: bossanova.v1.OrchestratorService.CreateOrganization:input_type -> bossanova.v1.CreateOrganizationRequest
+	235, // 512: bossanova.v1.OrchestratorService.RenameOrganization:input_type -> bossanova.v1.RenameOrganizationRequest
+	238, // 513: bossanova.v1.OrchestratorService.GetOrganizationProofHosting:input_type -> bossanova.v1.GetOrganizationProofHostingRequest
+	240, // 514: bossanova.v1.OrchestratorService.SetOrganizationProofHosting:input_type -> bossanova.v1.SetOrganizationProofHostingRequest
+	242, // 515: bossanova.v1.OrchestratorService.SetMemberSessionSharing:input_type -> bossanova.v1.SetMemberSessionSharingRequest
+	244, // 516: bossanova.v1.OrchestratorService.GetOrganizationBilling:input_type -> bossanova.v1.GetOrganizationBillingRequest
+	247, // 517: bossanova.v1.OrchestratorService.ListOrganizationMembers:input_type -> bossanova.v1.ListOrganizationMembersRequest
+	249, // 518: bossanova.v1.OrchestratorService.InviteOrganizationMember:input_type -> bossanova.v1.InviteOrganizationMemberRequest
+	251, // 519: bossanova.v1.OrchestratorService.RemoveOrganizationMember:input_type -> bossanova.v1.RemoveOrganizationMemberRequest
+	253, // 520: bossanova.v1.OrchestratorService.SetOrganizationMemberRole:input_type -> bossanova.v1.SetOrganizationMemberRoleRequest
+	255, // 521: bossanova.v1.OrchestratorService.DeleteOrganization:input_type -> bossanova.v1.DeleteOrganizationRequest
+	257, // 522: bossanova.v1.OrchestratorService.LeaveOrganization:input_type -> bossanova.v1.LeaveOrganizationRequest
+	259, // 523: bossanova.v1.OrchestratorService.PrepareOrganizationSwitch:input_type -> bossanova.v1.PrepareOrganizationSwitchRequest
+	261, // 524: bossanova.v1.OrchestratorService.SwitchActiveOrganization:input_type -> bossanova.v1.SwitchActiveOrganizationRequest
+	264, // 525: bossanova.v1.OrchestratorService.SetRepoOrganization:input_type -> bossanova.v1.SetRepoOrganizationRequest
+	266, // 526: bossanova.v1.OrchestratorService.GetRepoOrganization:input_type -> bossanova.v1.GetRepoOrganizationRequest
+	268, // 527: bossanova.v1.OrchestratorService.ClearRepoOrganization:input_type -> bossanova.v1.ClearRepoOrganizationRequest
+	270, // 528: bossanova.v1.OrchestratorService.ListRepoOrganizations:input_type -> bossanova.v1.ListRepoOrganizationsRequest
+	274, // 529: bossanova.v1.OrchestratorService.ListSessionWebhookEventTypes:input_type -> bossanova.v1.ListSessionWebhookEventTypesRequest
+	277, // 530: bossanova.v1.OrchestratorService.ListSessionWebhookFormats:input_type -> bossanova.v1.ListSessionWebhookFormatsRequest
+	279, // 531: bossanova.v1.OrchestratorService.ListSessionWebhooks:input_type -> bossanova.v1.ListSessionWebhooksRequest
+	281, // 532: bossanova.v1.OrchestratorService.CreateSessionWebhook:input_type -> bossanova.v1.CreateSessionWebhookRequest
+	283, // 533: bossanova.v1.OrchestratorService.UpdateSessionWebhook:input_type -> bossanova.v1.UpdateSessionWebhookRequest
+	285, // 534: bossanova.v1.OrchestratorService.RotateSessionWebhookSecret:input_type -> bossanova.v1.RotateSessionWebhookSecretRequest
+	287, // 535: bossanova.v1.OrchestratorService.DeleteSessionWebhook:input_type -> bossanova.v1.DeleteSessionWebhookRequest
+	292, // 536: bossanova.v1.OrchestratorService.SendSessionWebhookTestEvent:input_type -> bossanova.v1.SendSessionWebhookTestEventRequest
+	294, // 537: bossanova.v1.OrchestratorService.ListSessionWebhookDeliveries:input_type -> bossanova.v1.ListSessionWebhookDeliveriesRequest
+	296, // 538: bossanova.v1.OrchestratorService.GetSessionWebhookDelivery:input_type -> bossanova.v1.GetSessionWebhookDeliveryRequest
+	298, // 539: bossanova.v1.OrchestratorService.GetTriggerCatalog:input_type -> bossanova.v1.GetTriggerCatalogRequest
+	300, // 540: bossanova.v1.OrchestratorService.ListTriggers:input_type -> bossanova.v1.ListTriggersRequest
+	302, // 541: bossanova.v1.OrchestratorService.GetTrigger:input_type -> bossanova.v1.GetTriggerRequest
+	304, // 542: bossanova.v1.OrchestratorService.CreateTrigger:input_type -> bossanova.v1.CreateTriggerRequest
+	306, // 543: bossanova.v1.OrchestratorService.UpdateTrigger:input_type -> bossanova.v1.UpdateTriggerRequest
+	308, // 544: bossanova.v1.OrchestratorService.DeleteTrigger:input_type -> bossanova.v1.DeleteTriggerRequest
+	310, // 545: bossanova.v1.OrchestratorService.RotateTriggerSecret:input_type -> bossanova.v1.RotateTriggerSecretRequest
+	312, // 546: bossanova.v1.OrchestratorService.TestTrigger:input_type -> bossanova.v1.TestTriggerRequest
+	314, // 547: bossanova.v1.OrchestratorService.ListTriggerInvocations:input_type -> bossanova.v1.ListTriggerInvocationsRequest
+	316, // 548: bossanova.v1.OrchestratorService.ReportBug:input_type -> bossanova.v1.ReportBugRequest
+	371, // 549: bossanova.v1.OrchestratorService.CreateAPIToken:input_type -> bossanova.v1.CreateAPITokenRequest
+	373, // 550: bossanova.v1.OrchestratorService.ListAPITokens:input_type -> bossanova.v1.ListAPITokensRequest
+	375, // 551: bossanova.v1.OrchestratorService.RevokeAPIToken:input_type -> bossanova.v1.RevokeAPITokenRequest
+	367, // 552: bossanova.v1.OrchestratorService.ListPermissions:input_type -> bossanova.v1.ListPermissionsRequest
+	414, // 553: bossanova.v1.OrchestratorService.GetUserPreferences:input_type -> bossanova.v1.GetUserPreferencesRequest
+	416, // 554: bossanova.v1.OrchestratorService.UpdateUserPreferences:input_type -> bossanova.v1.UpdateUserPreferencesRequest
+	419, // 555: bossanova.v1.OrchestratorService.UpdateUserProfile:input_type -> bossanova.v1.UpdateUserProfileRequest
+	422, // 556: bossanova.v1.OrchestratorService.GetUserGitHubIdentity:input_type -> bossanova.v1.GetUserGitHubIdentityRequest
+	428, // 557: bossanova.v1.OrchestratorService.ListSavedViews:input_type -> bossanova.v1.ListSavedViewsRequest
+	430, // 558: bossanova.v1.OrchestratorService.CreateSavedView:input_type -> bossanova.v1.CreateSavedViewRequest
+	432, // 559: bossanova.v1.OrchestratorService.UpdateSavedView:input_type -> bossanova.v1.UpdateSavedViewRequest
+	434, // 560: bossanova.v1.OrchestratorService.DeleteSavedView:input_type -> bossanova.v1.DeleteSavedViewRequest
+	436, // 561: bossanova.v1.OrchestratorService.ReorderSavedViews:input_type -> bossanova.v1.ReorderSavedViewsRequest
+	439, // 562: bossanova.v1.OrchestratorService.ListFavorites:input_type -> bossanova.v1.ListFavoritesRequest
+	441, // 563: bossanova.v1.OrchestratorService.SetFavorite:input_type -> bossanova.v1.SetFavoriteRequest
+	443, // 564: bossanova.v1.OrchestratorService.RemoveFavorite:input_type -> bossanova.v1.RemoveFavoriteRequest
+	445, // 565: bossanova.v1.OrchestratorService.SnoozeSession:input_type -> bossanova.v1.SnoozeSessionRequest
+	447, // 566: bossanova.v1.OrchestratorService.UnsnoozeSession:input_type -> bossanova.v1.UnsnoozeSessionRequest
+	499, // 567: bossanova.v1.OrchestratorService.PublishContentKeyWraps:input_type -> bossanova.v1.PublishContentKeyWrapsRequest
+	501, // 568: bossanova.v1.OrchestratorService.ListContentKeyWraps:input_type -> bossanova.v1.ListContentKeyWrapsRequest
+	503, // 569: bossanova.v1.OrchestratorService.GetContentKeyRotationState:input_type -> bossanova.v1.GetContentKeyRotationStateRequest
+	18,  // 570: bossanova.v1.OrchestratorService.RegisterDaemon:output_type -> bossanova.v1.RegisterDaemonResponse
+	20,  // 571: bossanova.v1.OrchestratorService.PublishDaemonSnapshot:output_type -> bossanova.v1.PublishDaemonSnapshotResponse
+	580, // 572: bossanova.v1.OrchestratorService.DaemonStream:output_type -> bossanova.v1.OrchestratorCommand
+	27,  // 573: bossanova.v1.OrchestratorService.ListDaemons:output_type -> bossanova.v1.ListDaemonsResponse
+	23,  // 574: bossanova.v1.OrchestratorService.RemoveDaemon:output_type -> bossanova.v1.RemoveDaemonResponse
+	30,  // 575: bossanova.v1.OrchestratorService.TransferSession:output_type -> bossanova.v1.TransferSessionResponse
+	32,  // 576: bossanova.v1.OrchestratorService.ProxyListSessions:output_type -> bossanova.v1.ProxyListSessionsResponse
+	34,  // 577: bossanova.v1.OrchestratorService.ProxyListSessionsAcrossOrganizations:output_type -> bossanova.v1.ProxyListSessionsAcrossOrganizationsResponse
+	39,  // 578: bossanova.v1.OrchestratorService.ProxyGetSession:output_type -> bossanova.v1.ProxyGetSessionResponse
+	37,  // 579: bossanova.v1.OrchestratorService.ProxyListReviewQueue:output_type -> bossanova.v1.ProxyListReviewQueueResponse
+	41,  // 580: bossanova.v1.OrchestratorService.ProxyAttachSession:output_type -> bossanova.v1.ProxyAttachSessionResponse
+	43,  // 581: bossanova.v1.OrchestratorService.ProxyCreateSession:output_type -> bossanova.v1.ProxyCreateSessionResponse
+	45,  // 582: bossanova.v1.OrchestratorService.ProxyStopSession:output_type -> bossanova.v1.ProxyStopSessionResponse
+	47,  // 583: bossanova.v1.OrchestratorService.ProxyPauseSession:output_type -> bossanova.v1.ProxyPauseSessionResponse
+	49,  // 584: bossanova.v1.OrchestratorService.ProxyResumeSession:output_type -> bossanova.v1.ProxyResumeSessionResponse
+	51,  // 585: bossanova.v1.OrchestratorService.ProxyWakeChat:output_type -> bossanova.v1.ProxyWakeChatResponse
+	53,  // 586: bossanova.v1.OrchestratorService.ProxyMergeSession:output_type -> bossanova.v1.ProxyMergeSessionResponse
+	55,  // 587: bossanova.v1.OrchestratorService.ProxyArchiveSession:output_type -> bossanova.v1.ProxyArchiveSessionResponse
+	57,  // 588: bossanova.v1.OrchestratorService.ProxyRecordChat:output_type -> bossanova.v1.ProxyRecordChatResponse
+	59,  // 589: bossanova.v1.OrchestratorService.ProxyDeleteChat:output_type -> bossanova.v1.ProxyDeleteChatResponse
+	65,  // 590: bossanova.v1.OrchestratorService.ProxySwitchSessionAgentAccount:output_type -> bossanova.v1.ProxySwitchSessionAgentAccountResponse
+	85,  // 591: bossanova.v1.OrchestratorService.ProxyListAgentAccounts:output_type -> bossanova.v1.ProxyListAgentAccountsResponse
+	67,  // 592: bossanova.v1.OrchestratorService.ProxyGetChatTranscript:output_type -> bossanova.v1.ProxyGetChatTranscriptResponse
+	69,  // 593: bossanova.v1.OrchestratorService.ProxySendChatMessage:output_type -> bossanova.v1.ProxySendChatMessageResponse
+	61,  // 594: bossanova.v1.OrchestratorService.ProxyAnswerChatQuestion:output_type -> bossanova.v1.ProxyAnswerChatQuestionResponse
+	63,  // 595: bossanova.v1.OrchestratorService.ProxyStopChat:output_type -> bossanova.v1.ProxyStopChatResponse
+	73,  // 596: bossanova.v1.OrchestratorService.ProxyListReposAggregated:output_type -> bossanova.v1.ProxyListReposAggregatedResponse
+	77,  // 597: bossanova.v1.OrchestratorService.ProxyListAgents:output_type -> bossanova.v1.ProxyListAgentsResponse
+	79,  // 598: bossanova.v1.OrchestratorService.ProxyListAgentModels:output_type -> bossanova.v1.ProxyListAgentModelsResponse
+	81,  // 599: bossanova.v1.OrchestratorService.ProxyGetDaemonSettings:output_type -> bossanova.v1.ProxyGetDaemonSettingsResponse
+	83,  // 600: bossanova.v1.OrchestratorService.ProxyUpdateDaemonSettings:output_type -> bossanova.v1.ProxyUpdateDaemonSettingsResponse
+	99,  // 601: bossanova.v1.OrchestratorService.ProxyListRepoPRs:output_type -> bossanova.v1.ProxyListRepoPRsResponse
+	101, // 602: bossanova.v1.OrchestratorService.ProxyListTrackerIssues:output_type -> bossanova.v1.ProxyListTrackerIssuesResponse
+	103, // 603: bossanova.v1.OrchestratorService.ProxyGetRepo:output_type -> bossanova.v1.ProxyGetRepoResponse
+	105, // 604: bossanova.v1.OrchestratorService.ProxyUpdateRepo:output_type -> bossanova.v1.ProxyUpdateRepoResponse
+	107, // 605: bossanova.v1.OrchestratorService.ProxyRemoveRepo:output_type -> bossanova.v1.ProxyRemoveRepoResponse
+	122, // 606: bossanova.v1.OrchestratorService.ProxyListCronJobs:output_type -> bossanova.v1.ProxyListCronJobsResponse
+	125, // 607: bossanova.v1.OrchestratorService.ProxyCreateCronJob:output_type -> bossanova.v1.ProxyCreateCronJobResponse
+	127, // 608: bossanova.v1.OrchestratorService.ProxyUpdateCronJob:output_type -> bossanova.v1.ProxyUpdateCronJobResponse
+	129, // 609: bossanova.v1.OrchestratorService.ProxyDeleteCronJob:output_type -> bossanova.v1.ProxyDeleteCronJobResponse
+	186, // 610: bossanova.v1.OrchestratorService.ProxyRunCronJobNow:output_type -> bossanova.v1.ProxyRunCronJobNowResponse
+	87,  // 611: bossanova.v1.OrchestratorService.ProxyManageListAgentAccounts:output_type -> bossanova.v1.ProxyManageListAgentAccountsResponse
+	89,  // 612: bossanova.v1.OrchestratorService.ProxyAddAgentAccount:output_type -> bossanova.v1.ProxyAddAgentAccountResponse
+	91,  // 613: bossanova.v1.OrchestratorService.ProxyRefreshAgentAccount:output_type -> bossanova.v1.ProxyRefreshAgentAccountResponse
+	93,  // 614: bossanova.v1.OrchestratorService.ProxyUpdateAgentAccount:output_type -> bossanova.v1.ProxyUpdateAgentAccountResponse
+	95,  // 615: bossanova.v1.OrchestratorService.ProxyRemoveAgentAccount:output_type -> bossanova.v1.ProxyRemoveAgentAccountResponse
+	97,  // 616: bossanova.v1.OrchestratorService.ProxyTestAgentAccount:output_type -> bossanova.v1.ProxyTestAgentAccountResponse
+	362, // 617: bossanova.v1.OrchestratorService.ListSyncedAgentAccounts:output_type -> bossanova.v1.ListSyncedAgentAccountsResponse
+	378, // 618: bossanova.v1.OrchestratorService.UpdateSyncedAgentAccount:output_type -> bossanova.v1.UpdateSyncedAgentAccountResponse
+	364, // 619: bossanova.v1.OrchestratorService.LinkSyncedAgentAccounts:output_type -> bossanova.v1.LinkSyncedAgentAccountsResponse
+	366, // 620: bossanova.v1.OrchestratorService.SeparateSyncedAgentAccounts:output_type -> bossanova.v1.SeparateSyncedAgentAccountsResponse
+	320, // 621: bossanova.v1.OrchestratorService.ProxyListChats:output_type -> bossanova.v1.ProxyListChatsResponse
+	322, // 622: bossanova.v1.OrchestratorService.ProxyListTrashedChats:output_type -> bossanova.v1.ProxyListTrashedChatsResponse
+	324, // 623: bossanova.v1.OrchestratorService.ProxyRestoreChat:output_type -> bossanova.v1.ProxyRestoreChatResponse
+	326, // 624: bossanova.v1.OrchestratorService.ProxyGetChatStatuses:output_type -> bossanova.v1.ProxyGetChatStatusesResponse
+	328, // 625: bossanova.v1.OrchestratorService.ProxyGetSessionStatuses:output_type -> bossanova.v1.ProxyGetSessionStatusesResponse
+	330, // 626: bossanova.v1.OrchestratorService.ProxyListCheckSnapshots:output_type -> bossanova.v1.ProxyListCheckSnapshotsResponse
+	332, // 627: bossanova.v1.OrchestratorService.ProxyGetSessionTimeline:output_type -> bossanova.v1.ProxyGetSessionTimelineResponse
+	334, // 628: bossanova.v1.OrchestratorService.ProxyListAgentsAggregated:output_type -> bossanova.v1.ProxyListAgentsAggregatedResponse
+	336, // 629: bossanova.v1.OrchestratorService.ProxyListPlugins:output_type -> bossanova.v1.ProxyListPluginsResponse
+	338, // 630: bossanova.v1.OrchestratorService.ProxyGetCronJob:output_type -> bossanova.v1.ProxyGetCronJobResponse
+	340, // 631: bossanova.v1.OrchestratorService.ProxyRepairDoctor:output_type -> bossanova.v1.ProxyRepairDoctorResponse
+	342, // 632: bossanova.v1.OrchestratorService.ProxyCloseSession:output_type -> bossanova.v1.ProxyCloseSessionResponse
+	344, // 633: bossanova.v1.OrchestratorService.ProxyResurrectSession:output_type -> bossanova.v1.ProxyResurrectSessionResponse
+	346, // 634: bossanova.v1.OrchestratorService.ProxyRemoveSession:output_type -> bossanova.v1.ProxyRemoveSessionResponse
+	348, // 635: bossanova.v1.OrchestratorService.ProxyEmptyTrash:output_type -> bossanova.v1.ProxyEmptyTrashResponse
+	109, // 636: bossanova.v1.OrchestratorService.ProxyRetrySession:output_type -> bossanova.v1.ProxyRetrySessionResponse
+	111, // 637: bossanova.v1.OrchestratorService.ProxyUpdateSession:output_type -> bossanova.v1.ProxyUpdateSessionResponse
+	454, // 638: bossanova.v1.OrchestratorService.ProxyListSessionLabels:output_type -> bossanova.v1.ProxyListSessionLabelsResponse
+	456, // 639: bossanova.v1.OrchestratorService.ProxyCreateSessionLabel:output_type -> bossanova.v1.ProxyCreateSessionLabelResponse
+	458, // 640: bossanova.v1.OrchestratorService.ProxyUpdateSessionLabel:output_type -> bossanova.v1.ProxyUpdateSessionLabelResponse
+	460, // 641: bossanova.v1.OrchestratorService.ProxyDeleteSessionLabel:output_type -> bossanova.v1.ProxyDeleteSessionLabelResponse
+	462, // 642: bossanova.v1.OrchestratorService.ProxySetSessionLabels:output_type -> bossanova.v1.ProxySetSessionLabelsResponse
+	113, // 643: bossanova.v1.OrchestratorService.ProxyMoveSession:output_type -> bossanova.v1.ProxyMoveSessionResponse
+	115, // 644: bossanova.v1.OrchestratorService.ProxyLinkSessionPR:output_type -> bossanova.v1.ProxyLinkSessionPRResponse
+	353, // 645: bossanova.v1.OrchestratorService.ProxyDismissSessionAlert:output_type -> bossanova.v1.ProxyDismissSessionAlertResponse
+	355, // 646: bossanova.v1.OrchestratorService.ProxyResumeSessionRun:output_type -> bossanova.v1.ProxyResumeSessionRunResponse
+	357, // 647: bossanova.v1.OrchestratorService.ProxyOperatorMergeSession:output_type -> bossanova.v1.ProxyOperatorMergeSessionResponse
+	402, // 648: bossanova.v1.OrchestratorService.ProxySendBackToRepair:output_type -> bossanova.v1.ProxySendBackToRepairResponse
+	450, // 649: bossanova.v1.OrchestratorService.ProxyStartSessionServe:output_type -> bossanova.v1.ProxyStartSessionServeResponse
+	452, // 650: bossanova.v1.OrchestratorService.ProxyStopSessionServe:output_type -> bossanova.v1.ProxyStopSessionServeResponse
+	117, // 651: bossanova.v1.OrchestratorService.ProxyUpdateChatTitle:output_type -> bossanova.v1.ProxyUpdateChatTitleResponse
+	119, // 652: bossanova.v1.OrchestratorService.ProxyReportChatStatus:output_type -> bossanova.v1.ProxyReportChatStatusResponse
+	131, // 653: bossanova.v1.OrchestratorService.ProxyCreateGitHubCallback:output_type -> bossanova.v1.ProxyCreateGitHubCallbackResponse
+	133, // 654: bossanova.v1.OrchestratorService.ProxyListGitHubCallbacks:output_type -> bossanova.v1.ProxyListGitHubCallbacksResponse
+	135, // 655: bossanova.v1.OrchestratorService.ProxyDeleteGitHubCallback:output_type -> bossanova.v1.ProxyDeleteGitHubCallbackResponse
+	137, // 656: bossanova.v1.OrchestratorService.ProxyCreateNote:output_type -> bossanova.v1.ProxyCreateNoteResponse
+	139, // 657: bossanova.v1.OrchestratorService.ProxyGetNote:output_type -> bossanova.v1.ProxyGetNoteResponse
+	141, // 658: bossanova.v1.OrchestratorService.ProxyListNotes:output_type -> bossanova.v1.ProxyListNotesResponse
+	143, // 659: bossanova.v1.OrchestratorService.ProxyUpdateNote:output_type -> bossanova.v1.ProxyUpdateNoteResponse
+	145, // 660: bossanova.v1.OrchestratorService.ProxyDeleteNote:output_type -> bossanova.v1.ProxyDeleteNoteResponse
+	150, // 661: bossanova.v1.OrchestratorService.CreateOrganizationNote:output_type -> bossanova.v1.CreateOrganizationNoteResponse
+	152, // 662: bossanova.v1.OrchestratorService.GetOrganizationNote:output_type -> bossanova.v1.GetOrganizationNoteResponse
+	154, // 663: bossanova.v1.OrchestratorService.ListOrganizationNotes:output_type -> bossanova.v1.ListOrganizationNotesResponse
+	156, // 664: bossanova.v1.OrchestratorService.UpdateOrganizationNote:output_type -> bossanova.v1.UpdateOrganizationNoteResponse
+	158, // 665: bossanova.v1.OrchestratorService.DeleteOrganizationNote:output_type -> bossanova.v1.DeleteOrganizationNoteResponse
+	160, // 666: bossanova.v1.OrchestratorService.GetOrganizationNoteQuota:output_type -> bossanova.v1.GetOrganizationNoteQuotaResponse
+	404, // 667: bossanova.v1.OrchestratorService.RegisterViewerDevice:output_type -> bossanova.v1.RegisterViewerDeviceResponse
+	406, // 668: bossanova.v1.OrchestratorService.ListViewerDevices:output_type -> bossanova.v1.ListViewerDevicesResponse
+	408, // 669: bossanova.v1.OrchestratorService.DeleteViewerDevice:output_type -> bossanova.v1.DeleteViewerDeviceResponse
+	410, // 670: bossanova.v1.OrchestratorService.ListViewerDeviceRequests:output_type -> bossanova.v1.ListViewerDeviceRequestsResponse
+	471, // 671: bossanova.v1.OrchestratorService.ListDeviceRoster:output_type -> bossanova.v1.ListDeviceRosterResponse
+	475, // 672: bossanova.v1.OrchestratorService.AppendDeviceRosterEntry:output_type -> bossanova.v1.AppendDeviceRosterEntryResponse
+	479, // 673: bossanova.v1.OrchestratorService.CreateDeviceJoinRequest:output_type -> bossanova.v1.CreateDeviceJoinRequestResponse
+	483, // 674: bossanova.v1.OrchestratorService.ListDeviceJoinRequests:output_type -> bossanova.v1.ListDeviceJoinRequestsResponse
+	487, // 675: bossanova.v1.OrchestratorService.GetDeviceJoinRequest:output_type -> bossanova.v1.GetDeviceJoinRequestResponse
+	491, // 676: bossanova.v1.OrchestratorService.RespondDeviceJoinRequest:output_type -> bossanova.v1.RespondDeviceJoinRequestResponse
+	495, // 677: bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest:output_type -> bossanova.v1.CompleteDeviceJoinRequestResponse
+	473, // 678: bossanova.v1.OrchestratorService.ListDaemonDeviceRoster:output_type -> bossanova.v1.ListDaemonDeviceRosterResponse
+	477, // 679: bossanova.v1.OrchestratorService.AppendDaemonDeviceRosterEntry:output_type -> bossanova.v1.AppendDaemonDeviceRosterEntryResponse
+	481, // 680: bossanova.v1.OrchestratorService.CreateDaemonDeviceJoinRequest:output_type -> bossanova.v1.CreateDaemonDeviceJoinRequestResponse
+	485, // 681: bossanova.v1.OrchestratorService.ListDaemonDeviceJoinRequests:output_type -> bossanova.v1.ListDaemonDeviceJoinRequestsResponse
+	489, // 682: bossanova.v1.OrchestratorService.GetDaemonDeviceJoinRequest:output_type -> bossanova.v1.GetDaemonDeviceJoinRequestResponse
+	493, // 683: bossanova.v1.OrchestratorService.RespondDaemonDeviceJoinRequest:output_type -> bossanova.v1.RespondDaemonDeviceJoinRequestResponse
+	497, // 684: bossanova.v1.OrchestratorService.CompleteDaemonDeviceJoinRequest:output_type -> bossanova.v1.CompleteDaemonDeviceJoinRequestResponse
+	380, // 685: bossanova.v1.OrchestratorService.RequestAgentCredentialDeviceEnrollment:output_type -> bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse
+	581, // 686: bossanova.v1.OrchestratorService.ListAgentCredentialDevices:output_type -> bossanova.v1.ListAgentCredentialDevicesResponse
+	582, // 687: bossanova.v1.OrchestratorService.ApproveAgentCredentialDevice:output_type -> bossanova.v1.ApproveAgentCredentialDeviceResponse
+	583, // 688: bossanova.v1.OrchestratorService.RevokeAgentCredentialDevice:output_type -> bossanova.v1.RevokeAgentCredentialDeviceResponse
+	385, // 689: bossanova.v1.OrchestratorService.GetAgentCredentialKeySeal:output_type -> bossanova.v1.GetAgentCredentialKeySealResponse
+	387, // 690: bossanova.v1.OrchestratorService.PutAgentCredentialKeySeals:output_type -> bossanova.v1.PutAgentCredentialKeySealsResponse
+	389, // 691: bossanova.v1.OrchestratorService.GetAgentCredentialBlob:output_type -> bossanova.v1.GetAgentCredentialBlobResponse
+	391, // 692: bossanova.v1.OrchestratorService.PutAgentCredentialBlob:output_type -> bossanova.v1.PutAgentCredentialBlobResponse
+	393, // 693: bossanova.v1.OrchestratorService.RollAgentCredentialKey:output_type -> bossanova.v1.RollAgentCredentialKeyResponse
+	584, // 694: bossanova.v1.OrchestratorService.AcquireTrackerIssueLease:output_type -> bossanova.v1.AcquireTrackerIssueLeaseResponse
+	585, // 695: bossanova.v1.OrchestratorService.ReleaseTrackerIssueLease:output_type -> bossanova.v1.ReleaseTrackerIssueLeaseResponse
+	395, // 696: bossanova.v1.OrchestratorService.AcquireAgentCredentialRefreshLease:output_type -> bossanova.v1.AcquireAgentCredentialRefreshLeaseResponse
+	397, // 697: bossanova.v1.OrchestratorService.ReleaseAgentCredentialRefreshLease:output_type -> bossanova.v1.ReleaseAgentCredentialRefreshLeaseResponse
+	399, // 698: bossanova.v1.OrchestratorService.ListCredentialAgentAccounts:output_type -> bossanova.v1.ListCredentialAgentAccountsResponse
+	183, // 699: bossanova.v1.OrchestratorService.SyncDaemonNotes:output_type -> bossanova.v1.SyncDaemonNotesResponse
+	164, // 700: bossanova.v1.OrchestratorService.IssueGitHubInstallationToken:output_type -> bossanova.v1.IssueGitHubInstallationTokenResponse
+	166, // 701: bossanova.v1.OrchestratorService.UpsertProofCheckRun:output_type -> bossanova.v1.UpsertProofCheckRunResponse
+	170, // 702: bossanova.v1.OrchestratorService.StartProofUpload:output_type -> bossanova.v1.StartProofUploadResponse
+	172, // 703: bossanova.v1.OrchestratorService.PutProofObject:output_type -> bossanova.v1.PutProofObjectResponse
+	174, // 704: bossanova.v1.OrchestratorService.AbortProofUpload:output_type -> bossanova.v1.AbortProofUploadResponse
+	176, // 705: bossanova.v1.OrchestratorService.MintProofViewLink:output_type -> bossanova.v1.MintProofViewLinkResponse
+	178, // 706: bossanova.v1.OrchestratorService.GetProofPageKey:output_type -> bossanova.v1.GetProofPageKeyResponse
+	180, // 707: bossanova.v1.OrchestratorService.MintPublicProofViewLink:output_type -> bossanova.v1.MintPublicProofViewLinkResponse
+	188, // 708: bossanova.v1.OrchestratorService.ProxyStreamChats:output_type -> bossanova.v1.ProxyChatListEvent
+	192, // 709: bossanova.v1.OrchestratorService.IssueAttachToken:output_type -> bossanova.v1.IssueAttachTokenResponse
+	586, // 710: bossanova.v1.OrchestratorService.TerminalStream:output_type -> bossanova.v1.TerminalClientMessage
+	195, // 711: bossanova.v1.OrchestratorService.CreateWebhookConfig:output_type -> bossanova.v1.CreateWebhookConfigResponse
+	197, // 712: bossanova.v1.OrchestratorService.ListWebhookConfigs:output_type -> bossanova.v1.ListWebhookConfigsResponse
+	199, // 713: bossanova.v1.OrchestratorService.DeleteWebhookConfig:output_type -> bossanova.v1.DeleteWebhookConfigResponse
+	201, // 714: bossanova.v1.OrchestratorService.GetGitHubAppInstallURL:output_type -> bossanova.v1.GetGitHubAppInstallURLResponse
+	203, // 715: bossanova.v1.OrchestratorService.CompleteGitHubAppSetup:output_type -> bossanova.v1.CompleteGitHubAppSetupResponse
+	207, // 716: bossanova.v1.OrchestratorService.ListGitHubAppRepos:output_type -> bossanova.v1.ListGitHubAppReposResponse
+	209, // 717: bossanova.v1.OrchestratorService.DisconnectGitHubAppRepo:output_type -> bossanova.v1.DisconnectGitHubAppRepoResponse
+	213, // 718: bossanova.v1.OrchestratorService.GetCloudAccessStatus:output_type -> bossanova.v1.GetCloudAccessStatusResponse
+	215, // 719: bossanova.v1.OrchestratorService.CreateCheckoutSession:output_type -> bossanova.v1.CreateCheckoutSessionResponse
+	217, // 720: bossanova.v1.OrchestratorService.CreateBillingPortalSession:output_type -> bossanova.v1.CreateBillingPortalSessionResponse
+	219, // 721: bossanova.v1.OrchestratorService.RefreshCloudEntitlements:output_type -> bossanova.v1.RefreshCloudEntitlementsResponse
+	222, // 722: bossanova.v1.OrchestratorService.GetNewsletterStatus:output_type -> bossanova.v1.GetNewsletterStatusResponse
+	224, // 723: bossanova.v1.OrchestratorService.SubscribeToNewsletter:output_type -> bossanova.v1.SubscribeToNewsletterResponse
+	226, // 724: bossanova.v1.OrchestratorService.UnsubscribeFromNewsletter:output_type -> bossanova.v1.UnsubscribeFromNewsletterResponse
+	230, // 725: bossanova.v1.OrchestratorService.ListOrganizations:output_type -> bossanova.v1.ListOrganizationsResponse
+	232, // 726: bossanova.v1.OrchestratorService.GetOrganization:output_type -> bossanova.v1.GetOrganizationResponse
+	234, // 727: bossanova.v1.OrchestratorService.CreateOrganization:output_type -> bossanova.v1.CreateOrganizationResponse
+	236, // 728: bossanova.v1.OrchestratorService.RenameOrganization:output_type -> bossanova.v1.RenameOrganizationResponse
+	239, // 729: bossanova.v1.OrchestratorService.GetOrganizationProofHosting:output_type -> bossanova.v1.GetOrganizationProofHostingResponse
+	241, // 730: bossanova.v1.OrchestratorService.SetOrganizationProofHosting:output_type -> bossanova.v1.SetOrganizationProofHostingResponse
+	243, // 731: bossanova.v1.OrchestratorService.SetMemberSessionSharing:output_type -> bossanova.v1.SetMemberSessionSharingResponse
+	245, // 732: bossanova.v1.OrchestratorService.GetOrganizationBilling:output_type -> bossanova.v1.GetOrganizationBillingResponse
+	248, // 733: bossanova.v1.OrchestratorService.ListOrganizationMembers:output_type -> bossanova.v1.ListOrganizationMembersResponse
+	250, // 734: bossanova.v1.OrchestratorService.InviteOrganizationMember:output_type -> bossanova.v1.InviteOrganizationMemberResponse
+	252, // 735: bossanova.v1.OrchestratorService.RemoveOrganizationMember:output_type -> bossanova.v1.RemoveOrganizationMemberResponse
+	254, // 736: bossanova.v1.OrchestratorService.SetOrganizationMemberRole:output_type -> bossanova.v1.SetOrganizationMemberRoleResponse
+	256, // 737: bossanova.v1.OrchestratorService.DeleteOrganization:output_type -> bossanova.v1.DeleteOrganizationResponse
+	258, // 738: bossanova.v1.OrchestratorService.LeaveOrganization:output_type -> bossanova.v1.LeaveOrganizationResponse
+	260, // 739: bossanova.v1.OrchestratorService.PrepareOrganizationSwitch:output_type -> bossanova.v1.PrepareOrganizationSwitchResponse
+	262, // 740: bossanova.v1.OrchestratorService.SwitchActiveOrganization:output_type -> bossanova.v1.SwitchActiveOrganizationResponse
+	265, // 741: bossanova.v1.OrchestratorService.SetRepoOrganization:output_type -> bossanova.v1.SetRepoOrganizationResponse
+	267, // 742: bossanova.v1.OrchestratorService.GetRepoOrganization:output_type -> bossanova.v1.GetRepoOrganizationResponse
+	269, // 743: bossanova.v1.OrchestratorService.ClearRepoOrganization:output_type -> bossanova.v1.ClearRepoOrganizationResponse
+	271, // 744: bossanova.v1.OrchestratorService.ListRepoOrganizations:output_type -> bossanova.v1.ListRepoOrganizationsResponse
+	275, // 745: bossanova.v1.OrchestratorService.ListSessionWebhookEventTypes:output_type -> bossanova.v1.ListSessionWebhookEventTypesResponse
+	278, // 746: bossanova.v1.OrchestratorService.ListSessionWebhookFormats:output_type -> bossanova.v1.ListSessionWebhookFormatsResponse
+	280, // 747: bossanova.v1.OrchestratorService.ListSessionWebhooks:output_type -> bossanova.v1.ListSessionWebhooksResponse
+	282, // 748: bossanova.v1.OrchestratorService.CreateSessionWebhook:output_type -> bossanova.v1.CreateSessionWebhookResponse
+	284, // 749: bossanova.v1.OrchestratorService.UpdateSessionWebhook:output_type -> bossanova.v1.UpdateSessionWebhookResponse
+	286, // 750: bossanova.v1.OrchestratorService.RotateSessionWebhookSecret:output_type -> bossanova.v1.RotateSessionWebhookSecretResponse
+	288, // 751: bossanova.v1.OrchestratorService.DeleteSessionWebhook:output_type -> bossanova.v1.DeleteSessionWebhookResponse
+	293, // 752: bossanova.v1.OrchestratorService.SendSessionWebhookTestEvent:output_type -> bossanova.v1.SendSessionWebhookTestEventResponse
+	295, // 753: bossanova.v1.OrchestratorService.ListSessionWebhookDeliveries:output_type -> bossanova.v1.ListSessionWebhookDeliveriesResponse
+	297, // 754: bossanova.v1.OrchestratorService.GetSessionWebhookDelivery:output_type -> bossanova.v1.GetSessionWebhookDeliveryResponse
+	299, // 755: bossanova.v1.OrchestratorService.GetTriggerCatalog:output_type -> bossanova.v1.GetTriggerCatalogResponse
+	301, // 756: bossanova.v1.OrchestratorService.ListTriggers:output_type -> bossanova.v1.ListTriggersResponse
+	303, // 757: bossanova.v1.OrchestratorService.GetTrigger:output_type -> bossanova.v1.GetTriggerResponse
+	305, // 758: bossanova.v1.OrchestratorService.CreateTrigger:output_type -> bossanova.v1.CreateTriggerResponse
+	307, // 759: bossanova.v1.OrchestratorService.UpdateTrigger:output_type -> bossanova.v1.UpdateTriggerResponse
+	309, // 760: bossanova.v1.OrchestratorService.DeleteTrigger:output_type -> bossanova.v1.DeleteTriggerResponse
+	311, // 761: bossanova.v1.OrchestratorService.RotateTriggerSecret:output_type -> bossanova.v1.RotateTriggerSecretResponse
+	313, // 762: bossanova.v1.OrchestratorService.TestTrigger:output_type -> bossanova.v1.TestTriggerResponse
+	315, // 763: bossanova.v1.OrchestratorService.ListTriggerInvocations:output_type -> bossanova.v1.ListTriggerInvocationsResponse
+	317, // 764: bossanova.v1.OrchestratorService.ReportBug:output_type -> bossanova.v1.ReportBugResponse
+	372, // 765: bossanova.v1.OrchestratorService.CreateAPIToken:output_type -> bossanova.v1.CreateAPITokenResponse
+	374, // 766: bossanova.v1.OrchestratorService.ListAPITokens:output_type -> bossanova.v1.ListAPITokensResponse
+	376, // 767: bossanova.v1.OrchestratorService.RevokeAPIToken:output_type -> bossanova.v1.RevokeAPITokenResponse
+	369, // 768: bossanova.v1.OrchestratorService.ListPermissions:output_type -> bossanova.v1.ListPermissionsResponse
+	415, // 769: bossanova.v1.OrchestratorService.GetUserPreferences:output_type -> bossanova.v1.GetUserPreferencesResponse
+	417, // 770: bossanova.v1.OrchestratorService.UpdateUserPreferences:output_type -> bossanova.v1.UpdateUserPreferencesResponse
+	420, // 771: bossanova.v1.OrchestratorService.UpdateUserProfile:output_type -> bossanova.v1.UpdateUserProfileResponse
+	423, // 772: bossanova.v1.OrchestratorService.GetUserGitHubIdentity:output_type -> bossanova.v1.GetUserGitHubIdentityResponse
+	429, // 773: bossanova.v1.OrchestratorService.ListSavedViews:output_type -> bossanova.v1.ListSavedViewsResponse
+	431, // 774: bossanova.v1.OrchestratorService.CreateSavedView:output_type -> bossanova.v1.CreateSavedViewResponse
+	433, // 775: bossanova.v1.OrchestratorService.UpdateSavedView:output_type -> bossanova.v1.UpdateSavedViewResponse
+	435, // 776: bossanova.v1.OrchestratorService.DeleteSavedView:output_type -> bossanova.v1.DeleteSavedViewResponse
+	437, // 777: bossanova.v1.OrchestratorService.ReorderSavedViews:output_type -> bossanova.v1.ReorderSavedViewsResponse
+	440, // 778: bossanova.v1.OrchestratorService.ListFavorites:output_type -> bossanova.v1.ListFavoritesResponse
+	442, // 779: bossanova.v1.OrchestratorService.SetFavorite:output_type -> bossanova.v1.SetFavoriteResponse
+	444, // 780: bossanova.v1.OrchestratorService.RemoveFavorite:output_type -> bossanova.v1.RemoveFavoriteResponse
+	446, // 781: bossanova.v1.OrchestratorService.SnoozeSession:output_type -> bossanova.v1.SnoozeSessionResponse
+	448, // 782: bossanova.v1.OrchestratorService.UnsnoozeSession:output_type -> bossanova.v1.UnsnoozeSessionResponse
+	500, // 783: bossanova.v1.OrchestratorService.PublishContentKeyWraps:output_type -> bossanova.v1.PublishContentKeyWrapsResponse
+	502, // 784: bossanova.v1.OrchestratorService.ListContentKeyWraps:output_type -> bossanova.v1.ListContentKeyWrapsResponse
+	504, // 785: bossanova.v1.OrchestratorService.GetContentKeyRotationState:output_type -> bossanova.v1.GetContentKeyRotationStateResponse
+	570, // [570:786] is the sub-list for method output_type
+	354, // [354:570] is the sub-list for method input_type
+	354, // [354:354] is the sub-list for extension type_name
+	354, // [354:354] is the sub-list for extension extendee
+	0,   // [0:354] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_orchestrator_proto_init() }
@@ -33355,49 +33508,49 @@ func file_bossanova_v1_orchestrator_proto_init() {
 	file_bossanova_v1_orchestrator_proto_msgTypes[132].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[136].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[138].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[169].OneofWrappers = []any{
+	file_bossanova_v1_orchestrator_proto_msgTypes[171].OneofWrappers = []any{
 		(*ProxyChatListEvent_Snapshot)(nil),
 		(*ProxyChatListEvent_ChatDelta)(nil),
 		(*ProxyChatListEvent_StatusDelta)(nil),
 		(*ProxyChatListEvent_SessionDelta)(nil),
 		(*ProxyChatListEvent_DaemonOffline)(nil),
 	}
-	file_bossanova_v1_orchestrator_proto_msgTypes[197].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[221].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[262].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[199].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[223].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[264].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[266].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[270].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[271].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[268].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[272].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[273].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[275].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[281].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[285].OneofWrappers = []any{
+	file_bossanova_v1_orchestrator_proto_msgTypes[277].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[283].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[287].OneofWrappers = []any{
 		(*CreateTriggerRequest_Http)(nil),
 		(*CreateTriggerRequest_Github)(nil),
 	}
-	file_bossanova_v1_orchestrator_proto_msgTypes[287].OneofWrappers = []any{
+	file_bossanova_v1_orchestrator_proto_msgTypes[289].OneofWrappers = []any{
 		(*UpdateTriggerRequest_Http)(nil),
 		(*UpdateTriggerRequest_Github)(nil),
 	}
-	file_bossanova_v1_orchestrator_proto_msgTypes[295].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[314].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[297].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[316].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[318].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[320].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[328].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[331].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[358].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[397].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[413].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[422].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[438].OneofWrappers = []any{}
-	file_bossanova_v1_orchestrator_proto_msgTypes[471].OneofWrappers = []any{
+	file_bossanova_v1_orchestrator_proto_msgTypes[322].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[330].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[333].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[360].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[399].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[415].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[424].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[440].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[473].OneofWrappers = []any{
 		(*RespondDeviceJoinRequestRequest_ApproverCommit)(nil),
 		(*RespondDeviceJoinRequestRequest_RequesterNonce)(nil),
 		(*RespondDeviceJoinRequestRequest_ApproverNonce)(nil),
 	}
-	file_bossanova_v1_orchestrator_proto_msgTypes[473].OneofWrappers = []any{
+	file_bossanova_v1_orchestrator_proto_msgTypes[475].OneofWrappers = []any{
 		(*RespondDaemonDeviceJoinRequestRequest_ApproverCommit)(nil),
 		(*RespondDaemonDeviceJoinRequestRequest_RequesterNonce)(nil),
 		(*RespondDaemonDeviceJoinRequestRequest_ApproverNonce)(nil),
@@ -33408,7 +33561,7 @@ func file_bossanova_v1_orchestrator_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bossanova_v1_orchestrator_proto_rawDesc), len(file_bossanova_v1_orchestrator_proto_rawDesc)),
 			NumEnums:      17,
-			NumMessages:   488,
+			NumMessages:   490,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

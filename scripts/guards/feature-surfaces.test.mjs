@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { HOSTED_TOOL_SOURCE_FILES, TOOL_SOURCE_FILES } from '../skills/mcp-tool-registry.mjs'
 import { formatBaseline } from './baseline.mjs'
 import { LEGACY_CEILING } from './feature-map.mjs'
-import { BASELINE, REFERENCES_DIR } from './feature-surfaces.mjs'
+import { BASELINE, NATIVE_SCREENS, REFERENCES_DIR } from './feature-surfaces.mjs'
 
 const cli = fileURLToPath(new URL('./feature-surfaces.mjs', import.meta.url))
 const ALL_MCP_SOURCES = [...TOOL_SOURCE_FILES, ...HOSTED_TOOL_SOURCE_FILES]
@@ -85,6 +85,7 @@ function fixture(t) {
   put(`${REFERENCES_DIR}/notes.md`, DEFAULT_NOTES_REF)
   put(`${REFERENCES_DIR}/viewer.md`, DEFAULT_VIEWER_REF)
   put(`${REFERENCES_DIR}/callback.md`, DEFAULT_CALLBACK_REF)
+  put(NATIVE_SCREENS, '["notes-window"]\n')
 
   for (const rel of ALL_MCP_SOURCES) put(rel, 'package bossmcp\n')
   put(
@@ -114,7 +115,7 @@ test('feature naming a valid CLI command passes and renaming the reference headi
   const f = fixture(t)
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp]\ncli:\n  - boss notes add\n  - boss callback remove\nmcp: [list_notes]\n',
+    'surfaces: [cli, mcp]\ncli:\n  - boss notes add\n  - boss callback remove\nmcp: [list_notes]\n',
     'notes',
   )
   const ok = f.run()
@@ -125,7 +126,7 @@ test('feature naming a valid CLI command passes and renaming the reference headi
 
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp]\ncli:\n  - boss notes fenced-fake\nmcp: [list_notes]\n',
+    'surfaces: [cli, mcp]\ncli:\n  - boss notes fenced-fake\nmcp: [list_notes]\n',
     'notes',
   )
   const fenced = f.run()
@@ -135,7 +136,7 @@ test('feature naming a valid CLI command passes and renaming the reference headi
 
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp]\ncli:\n  - boss notes add\nmcp: [list_notes]\n',
+    'surfaces: [cli, mcp]\ncli:\n  - boss notes add\nmcp: [list_notes]\n',
     'notes',
   )
   f.put(
@@ -152,7 +153,7 @@ test('feature naming a valid MCP tool passes and removing the tool from the regi
   const f = fixture(t)
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp]\ncli:\n  - boss notes add\nmcp: [list_notes, create_trigger]\n',
+    'surfaces: [cli, mcp]\ncli:\n  - boss notes add\nmcp: [list_notes, create_trigger]\n',
     'notes',
   )
   f.pass(f.run())
@@ -169,7 +170,7 @@ test('whole-surface exemption passes, missing reviewed fails as fatal loader war
   f.putFeature(
     'notes.md',
     [
-      'surfaces: [web, cli]',
+      'surfaces: [cli]',
       'cli:',
       '  - boss notes add',
       'exemptions:',
@@ -183,7 +184,7 @@ test('whole-surface exemption passes, missing reviewed fails as fatal loader war
   f.putFeature(
     'notes.md',
     [
-      'surfaces: [web, cli]',
+      'surfaces: [cli]',
       'cli:',
       '  - boss notes add',
       'exemptions:',
@@ -200,7 +201,7 @@ test('whole-surface exemption passes, missing reviewed fails as fatal loader war
   f.putFeature(
     'notes.md',
     [
-      'surfaces: [web, cli, mcp]',
+      'surfaces: [cli, mcp]',
       'cli:',
       '  - boss notes add',
       'mcp: [list_notes]',
@@ -218,7 +219,7 @@ test('whole-surface exemption passes, missing reviewed fails as fatal loader war
   f.putFeature(
     'notes.md',
     [
-      'surfaces: [web, cli]',
+      'surfaces: [cli]',
       'cli:',
       '  - boss notes add',
       'mcp: [list_notes]',
@@ -238,7 +239,7 @@ test('named surface list without that surface declared fails', (t) => {
   const f = fixture(t)
   f.putFeature(
     'notes.md',
-    'surfaces: [web, mcp]\ncli:\n  - boss notes add\nmcp: [list_notes]\n',
+    'surfaces: [mcp]\ncli:\n  - boss notes add\nmcp: [list_notes]\n',
     'notes',
   )
   const result = f.run()
@@ -252,7 +253,7 @@ test('withheld entries validate surface and require command in the feature cli l
   f.putFeature(
     'viewer.md',
     [
-      'surfaces: [web, cli, mcp]',
+      'surfaces: [cli, mcp]',
       'cli:',
       '  - boss viewer approve',
       '  - boss viewer list',
@@ -272,7 +273,7 @@ test('withheld entries validate surface and require command in the feature cli l
   f.putFeature(
     'viewer.md',
     [
-      'surfaces: [web, cli, mcp]',
+      'surfaces: [cli, mcp]',
       'cli:',
       '  - boss viewer list',
       'mcp: [list_notes]',
@@ -294,7 +295,7 @@ test('withheld entries validate surface and require command in the feature cli l
   f.putFeature(
     'viewer.md',
     [
-      'surfaces: [web, cli, mcp]',
+      'surfaces: [cli, mcp]',
       'cli:',
       '  - boss viewer approve',
       'mcp: [list_notes]',
@@ -314,11 +315,17 @@ test('withheld entries validate surface and require command in the feature cli l
   assert.ok(badSurface.stderr.includes('withheld.viewer-approve'), badSurface.stderr)
 })
 
-test('macos and ios name lists are rejected while bare surfaces and exemptions pass', (t) => {
+test('web feature without a native screen or exemption fails with needs macos', (t) => {
   const f = fixture(t)
+  const reach = 'cli:\n  - boss notes add\nmcp: [list_notes]\n'
+  f.putFeature('notes.md', `surfaces: [web, cli, mcp]\n${reach}`, 'notes')
+  const missing = f.run()
+  assert.equal(missing.status, 1)
+  assert.ok(missing.stderr.includes('notes needs macos'), missing.stderr)
+
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp, macos, ios]\ncli:\n  - boss notes add\nmcp: [list_notes]\n',
+    `surfaces: [web, cli, mcp, macos]\n${reach}macos: [notes-window]\n`,
     'notes',
   )
   f.pass(f.run())
@@ -331,26 +338,42 @@ test('macos and ios name lists are rejected while bare surfaces and exemptions p
       '  - boss notes add',
       'mcp: [list_notes]',
       'exemptions:',
-      "  macos: { exempt: 'Not applicable on macOS.', reviewed: BOS-2682 }",
+      "  macos: { exempt: 'Not applicable on macOS.', reviewed: BOS-2672 }",
       '',
     ].join('\n'),
     'notes',
   )
   f.pass(f.run())
 
+  f.putFeature('notes.md', `surfaces: [cli, mcp]\n${reach}`, 'notes')
+  f.pass(f.run())
+})
+
+test('macos names resolve against the native screen manifest; ios name lists are rejected', (t) => {
+  const f = fixture(t)
+  const reach = 'cli:\n  - boss notes add\nmcp: [list_notes]\n'
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp, macos]\ncli:\n  - boss notes add\nmcp: [list_notes]\nmacos: [NotesWindow]\n',
+    `surfaces: [web, cli, mcp, macos]\n${reach}macos: [NotesWindow]\n`,
     'notes',
   )
-  const macosNamed = f.run()
-  assert.equal(macosNamed.status, 1)
-  assert.ok(macosNamed.stderr.includes('docs/features/notes.md'), macosNamed.stderr)
-  assert.ok(macosNamed.stderr.includes('macos'), macosNamed.stderr)
+  const unknown = f.run()
+  assert.equal(unknown.status, 1)
+  assert.ok(unknown.stderr.includes('docs/features/notes.md'), unknown.stderr)
+  assert.ok(unknown.stderr.includes('"NotesWindow"'), unknown.stderr)
 
+  f.put(NATIVE_SCREENS, '["notes-window", "NotesWindow"]\n')
+  f.pass(f.run())
+
+  f.put(NATIVE_SCREENS, 'not json')
+  const broken = f.run()
+  assert.equal(broken.status, 1)
+  assert.ok(broken.stderr.includes(NATIVE_SCREENS), broken.stderr)
+
+  f.put(NATIVE_SCREENS, '["notes-window"]\n')
   f.putFeature(
     'notes.md',
-    'surfaces: [web, cli, mcp, ios]\ncli:\n  - boss notes add\nmcp: [list_notes]\nios: [NotesScreen]\n',
+    `surfaces: [web, cli, mcp, macos, ios]\n${reach}macos: [notes-window]\nios: [NotesScreen]\n`,
     'notes',
   )
   const iosNamed = f.run()
@@ -365,7 +388,14 @@ test('baseline rejects stale entries and new offenders, and --update writes sort
   f.putFeature('alpha.md', 'surfaces: [web]\n', 'alpha')
 
   f.pass(f.run('--update'))
-  const expected = ['alpha needs cli', 'alpha needs mcp', 'zebra needs cli', 'zebra needs mcp']
+  const expected = [
+    'alpha needs cli',
+    'alpha needs macos',
+    'alpha needs mcp',
+    'zebra needs cli',
+    'zebra needs macos',
+    'zebra needs mcp',
+  ]
   assert.equal(fs.readFileSync(path.join(f.root, BASELINE), 'utf8'), formatBaseline(expected))
   f.pass(f.run())
   f.pass(f.run('--check'))

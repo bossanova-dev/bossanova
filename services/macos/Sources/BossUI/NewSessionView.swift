@@ -1,0 +1,568 @@
+import BossClient
+import BossCore
+import Dependencies
+import Sharing
+import SwiftUI
+
+/// The new-session window, as the web's composer lays it out: the name and the first message to
+/// the agent, then the session's settings as pills, then Create more and Create session.
+struct NewSessionView: View {
+  let model: AppModel
+  @SharedReader(.repositories) var repositories
+  @SharedReader(.machines) var machines
+  @SharedReader(.sessions) var list
+  @Dependency(\.backend) var router
+  @Environment(\.dismiss) var dismiss
+  /// In its own window the title bar names it and closes it, so the dialog's heading goes.
+  var isInWindow = false
+
+  /// A new session starts as a quick chat, as on the web and in the TUI.
+  @State var kind: NewSession.Kind = .quickChat
+  @State var repoID: String?
+  @State var machineID: String?
+  @State var baseBranch = ""
+  @State var title = ""
+  @State var message = ""
+  @State var pullRequests: [PullRequestOption] = []
+  @State var pullRequest: Int?
+  @State var issueQuery = ""
+  @State var issues: [IssueOption] = []
+  @State var issue: IssueOption?
+  @State var agent = AgentChoice()
+  @State var agents: [String] = []
+  @State var models: [AgentModel] = []
+  @State var output: [String] = []
+  @State var isCreating = false
+  @State var error: String?
+  @State var createMore = false
+  @State var isBranchShown = false
+
+  var repo: Repository? {
+    repositories.first { $0.id == repoID }
+      ?? NewSessionDefaults.repository(repositories, sessions: list.sessions, filteredTo: model.quick.repository)
+  }
+  var onlineMachines: [Machine] {
+    machines.filter { m in m.isOnline && (repo?.machineRepoIDs[m.id] != nil || repo?.machineRepoIDs.isEmpty == true) }
+  }
+  /// The picked machine while it still has the repository, else the first that does.
+  var machine: String? {
+    machineID.flatMap { id in onlineMachines.first { $0.id == id }?.id }
+      ?? NewSessionDefaults.machine(onlineMachines.map(\.id), repository: repo, sessions: list.sessions)
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if isInWindow {
+        CloseOnEscape { dismiss() }
+      } else {
+        HStack {
+          Text("New session").font(Typography.crumb).foregroundStyle(Palette.body)
+          Spacer()
+          Button { dismiss() } label: { Label("Close", web: .x) }
+            .roundItem()
+            .keyboardShortcut(.cancelAction)
+            .help("Close")
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .padding(.top, 12)
+      }
+      TextField("Session name", text: $title, prompt: Text("Session name").foregroundStyle(Palette.tertiary))
+        .textFieldStyle(.plain)
+        .font(Typography.composeTitle)
+        .foregroundStyle(Palette.title)
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+      TextField(
+        "First message to the agent", text: $message,
+        prompt: Text("First message to the agent (optional)").foregroundStyle(Palette.tertiary), axis: .vertical)
+        .textFieldStyle(.plain)
+        .font(.system(size: Scale.fsRegular))
+        .foregroundStyle(Palette.body)
+        .lineLimit(3...10)
+        .frame(minHeight: 72, alignment: .topLeading)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+      if !output.isEmpty {
+        ScrollView {
+          Text(output.joined(separator: "\n")).font(Typography.mono).foregroundStyle(Palette.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxHeight: 120)
+        .padding(.horizontal, 20)
+      }
+      if let error {
+        Text(error).foregroundStyle(Color.bossDanger).padding(.horizontal, 20).padding(.top, 6)
+      }
+      FlowLayout(spacing: 8) { pills }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+      HStack(spacing: 12) {
+        Spacer()
+        Toggle("Create more", isOn: $createMore)
+          .toggleStyle(.switch)
+          .controlSize(.small)
+          .foregroundStyle(Palette.secondary)
+          .help("Keep this window open for another session")
+        Button(isCreating ? "Creating…" : "Create session", action: create)
+          .keyboardShortcut(.defaultAction)
+          .primaryButton()
+          .disabled(isCreating || repo == nil || machine == nil || missingPick)
+      }
+      .padding(16)
+    }
+    .frame(width: 640)
+    .background(Palette.content)
+    .task(id: "\(kind.rawValue)|\(repo?.id ?? "")|\(machine ?? "")|\(issueQuery)") { await loadOptions() }
+    .task(id: machine) {
+      guard let machine else { return }
+      agents = (try? await router.current.agents(machineID: machine)) ?? []
+      if !agent.agent.isEmpty && !agents.contains(agent.agent) { agent = AgentChoice() }
+    }
+    // With no agent picked, the models are those of the agent the session starts on.
+    .task(id: "\(machine ?? "")|\(agentName)") {
+      guard let machine, !agentName.isEmpty else {
+        models = []
+        return
+      }
+      models = (try? await router.current.agentModels(machineID: machine, agent: agentName)) ?? []
+    }
+    .onChange(of: repo?.id) {
+      // A PR or issue belongs to the repository it was picked from.
+      pullRequest = nil
+      pullRequests = []
+      issue = nil
+      issues = []
+    }
+  }
+
+  /// The session's settings as the web's pills: type, repository, machine, then the branch, pull
+  /// request or issue the type needs, then the agent, its model and its effort.
+  @ViewBuilder var pills: some View {
+    PillMenu(
+      title: kind.label, icon: kind.icon, placeholder: "Session type…", selected: kind.rawValue,
+      groups: { q in
+        PickGroups.menu(NewSession.Kind.allCases.map { PickRow(value: $0.rawValue, label: $0.label, icon: $0.icon.rawValue) }, query: q)
+      },
+      pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
+    PillMenu(
+      title: repo?.displayName ?? "Repository", icon: .repo, placeholder: "Repository…", selected: repo?.id,
+      groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
+      pick: { repoID = $0 })
+    PillMenu(
+      title: onlineMachines.first { $0.id == machine }?.hostname ?? "No daemon online", icon: .device, placeholder: "Daemon…",
+      selected: machine,
+      groups: { q in PickGroups.menu(onlineMachines.map { PickRow(value: $0.id, label: $0.hostname) }, query: q) },
+      pick: { machineID = $0 })
+    switch kind {
+    case .existingPullRequest:
+      PillMenu(
+        title: pullRequest.map { "#\($0)" } ?? "Choose a pull request", icon: .pr, placeholder: "Pull request…", isWide: true,
+        selected: pullRequest.map(String.init),
+        groups: { q in
+          let rows = pullRequests.map { pr in
+            PickRow(
+              value: String(pr.number), label: "#\(pr.number) \(pr.title)", detail: pr.sessionID == nil ? "" : "Has a session",
+              isEnabled: pr.sessionID == nil)
+          }
+          return PickGroups.menu(rows, query: q)
+        },
+        pick: { pullRequest = Int($0) })
+    case .issue:
+      // The issues are looked up as the words change, so the menu shows them unfiltered.
+      PillMenu(
+        title: issue.map { "\($0.id) \($0.title)" } ?? "Choose an issue", icon: .ticket, placeholder: "Find an issue…", isWide: true,
+        selected: issue?.id,
+        groups: { _ in
+          issues.isEmpty ? [] : [PickGroup(label: nil, rows: issues.map { PickRow(value: $0.id, label: $0.id, detail: $0.title) })]
+        },
+        pick: { id in issue = issues.first { $0.id == id } }, query: $issueQuery)
+    default:
+      Button { isBranchShown.toggle() } label: { Pill(title: baseBranch.isEmpty ? (repo?.defaultBranch ?? "main") : baseBranch, icon: .branch) }
+        .buttonStyle(.plain)
+        .help("Base branch")
+        .tokenPopover(isPresented: $isBranchShown, arrowEdge: .bottom) {
+          TextField("Base branch", text: $baseBranch, prompt: Text(repo?.defaultBranch ?? "main"))
+            .textFieldStyle(.roundedBorder)
+            .onSubmit { isBranchShown = false }
+            .padding(12)
+            .frame(width: 240)
+        }
+    }
+    AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: defaultAgent)
+  }
+
+  var missingPick: Bool {
+    (kind == .existingPullRequest && pullRequest == nil) || (kind == .issue && issue == nil)
+  }
+
+  /// The open PRs or matching issues for the chosen repository and machine.
+  func loadOptions() async {
+    guard let repo, let machine else { return }
+    do {
+      switch kind {
+      case .existingPullRequest: pullRequests = try await router.current.pullRequests(repo, machineID: machine)
+      case .issue:
+        try await Task.sleep(for: .milliseconds(250))
+        issues = try await router.current.issues(repo, machineID: machine, query: issueQuery)
+      default: break
+      }
+    } catch is CancellationError {
+    } catch {
+      self.error = error.localizedDescription
+    }
+  }
+
+  /// The agent the pill shows and the session runs until one is picked.
+  var defaultAgent: String { NewSessionDefaults.agent(agents, repository: repo, sessions: list.sessions) ?? "" }
+  var agentName: String { agent.agent.isEmpty ? defaultAgent : agent.agent }
+
+  func create() {
+    guard let repo, let machine else { return }
+    var request = NewSession(
+      kind: kind, repository: repo, machineID: machine,
+      baseBranch: baseBranch.isEmpty ? repo.defaultBranch : baseBranch, title: title, firstMessage: message,
+      pullRequest: kind == .existingPullRequest ? pullRequest : nil, issue: kind == .issue ? issue : nil)
+    // The agent the pills show is the one the session starts on, never the daemon's guess.
+    request.agent = agent.resolved(in: [defaultAgent])
+    isCreating = true
+    error = nil
+    let backend = router.current
+    Task {
+      do {
+        var created: Session?
+        for try await event in backend.startSession(request) {
+          switch event {
+          case .output(let line): output.append(line)
+          case .created(let s):
+            if !createMore {
+              model.sidebarSelection = .view(.all)
+              model.selectedSessionID = s.id
+            }
+            created = s
+          }
+        }
+        // The stream's end, not its first `created`, means the session is ready for its chat.
+        if let created {
+          do {
+            let chatID = try await backend.startFirstChat(
+              sessionID: created.id, firstMessage: request.firstMessage, agent: request.agent)
+            if !createMore {
+              model.open(sessionID: created.id, tab: .chats, chatID: chatID)
+            }
+          } catch {
+            model.banner = AppModel.Banner(text: "The session started, but its first chat did not: \(error.localizedDescription)", isError: true)
+          }
+        }
+        if createMore {
+          title = ""
+          message = ""
+          output = []
+        } else {
+          dismiss()
+        }
+      } catch {
+        self.error = error.localizedDescription
+      }
+      isCreating = false
+    }
+  }
+}
+
+/// ⌘K: navigation and the open session's actions, filtered as you type.
+/// ⌘K, as the web's command menu (app/frame/CommandMenu.tsx): the open session's repository and
+/// PR, a search field, then Navigation, the open session's actions and the view's, under their
+/// headings. The arrow keys move through them and Return runs one.
+struct CommandPalette: View {
+  let model: AppModel
+  @SharedReader(.sessions) var list
+  @Environment(\.dismiss) var dismiss
+  @Environment(\.openSettings) var openSettings
+  @State var query = ""
+  @State var highlight = 0
+
+  struct Command: Identifiable {
+    let id: String
+    let title: String
+    let icon: WebIconName
+    let run: @MainActor () -> Void
+  }
+
+  var session: Session? { list.sessions.first { $0.id == model.selectedSessionID } }
+
+  /// The web's groups (app/frame/commands.ts), narrowed to those whose words hold the query.
+  var groups: [(String, [Command])] {
+    let navigation = [
+      Command(id: "new", title: "New session", icon: .plus) { model.isNewSessionShown = true },
+      Command(id: "sessions", title: "Go to Sessions", icon: .sessions) { model.show(.view(.all)) },
+      Command(id: "needs", title: "Sessions that need you", icon: .bolt) { model.show(.view(.needs)) },
+      Command(id: "settings", title: "Open settings", icon: .gear) { openSettings() },
+      Command(id: "scheduler", title: "Open Scheduler", icon: .clock) {
+        model.opensSchedulerInSettings = true
+        openSettings()
+      },
+    ]
+    let sessionCommands = session.map { s in
+      SessionAction.allCases.filter { model.applies($0, to: s) }.map { action in
+        Command(id: "session-\(action.id)", title: action.label(for: s), icon: action.webIcon(for: s)) { model.perform(action, on: s) }
+      }
+    } ?? []
+    var view: [Command] = []
+    if model.selectedSessionID == nil {
+      view += [
+        Command(id: "find", title: "Find in view", icon: .search) { model.find() },
+        Command(id: "filter", title: "Add a filter", icon: .filter) { model.isFilterMenuShown = true },
+      ]
+    }
+    view.append(Command(id: "newview", title: "Save as a new view", icon: .layers) {
+      model.selectedSessionID = nil
+      model.isNamingView = true
+    })
+    let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+    return [("Navigation", navigation), ("Session", sessionCommands), ("View", view)]
+      .map { ($0.0, needle.isEmpty ? $0.1 : $0.1.filter { $0.title.lowercased().contains(needle) }) }
+      .filter { !$0.1.isEmpty }
+  }
+
+  var body: some View {
+    let shown = groups
+    let flat = shown.flatMap(\.1)
+    VStack(alignment: .leading, spacing: 0) {
+      if let s = session {
+        Text(s.prNumber.map { "\(s.repoDisplayName) #\($0)" } ?? s.repoDisplayName)
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.body)
+          .padding(.horizontal, Scale.sp8)
+          .frame(height: Scale.hCtlXs)
+          .background(RoundedRectangle(cornerRadius: Scale.rSm).fill(Token.bg3))
+          .padding(.top, Scale.sp12)
+          .padding(.horizontal, Scale.sp14)
+      }
+      TextField("Type a command or search", text: $query, prompt: Text("Type a command or search…").foregroundStyle(Palette.secondary))
+        .textFieldStyle(.plain)
+        .font(.system(size: Scale.fsSmall))
+        .foregroundStyle(Token.text)
+        .padding(.horizontal, Scale.sp12)
+        .frame(height: 40)
+        .padding(.horizontal, Scale.sp6)
+        .padding(.top, Scale.sp6)
+        .onChange(of: query) { highlight = 0 }
+        .onKeyPress(.downArrow) { step(1, count: flat.count) }
+        .onKeyPress(.upArrow) { step(-1, count: flat.count) }
+        .onSubmit { if flat.indices.contains(highlight) { perform(flat[highlight]) } }
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(shown, id: \.0) { label, commands in
+            Text(label)
+              .font(.system(size: Scale.fsMini, weight: .medium))
+              .foregroundStyle(Palette.secondary)
+              .padding(.vertical, Scale.sp8)
+              .padding(.horizontal, Scale.sp12)
+            ForEach(commands) { c in
+              let at = flat.firstIndex { $0.id == c.id } ?? -1
+              Button { perform(c) } label: {
+                HStack(spacing: Scale.sp8) {
+                  Image(web: c.icon, size: Scale.iconLg).foregroundStyle(at == highlight ? Token.text : Palette.secondary)
+                  Text(c.title).foregroundStyle(at == highlight ? Token.text : Palette.body).lineLimit(1)
+                  Spacer(minLength: 0)
+                }
+                .font(.system(size: Scale.fsSmall))
+                .padding(.horizontal, Scale.sp12)
+                .frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(at == highlight ? Palette.menuHover : .clear))
+                .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .onHover { if $0 { highlight = at } }
+            }
+          }
+        }
+        .padding(.vertical, Scale.sp6)
+        .padding(.leading, Scale.sp6)
+        .padding(.trailing, Scale.sp5)
+      }
+      .frame(maxHeight: 404)
+    }
+    .frame(width: 720)
+    .background(Palette.menu)
+  }
+
+  func step(_ by: Int, count: Int) -> KeyPress.Result {
+    guard count > 0 else { return .ignored }
+    highlight = (highlight + by + count) % count
+    return .handled
+  }
+
+  func perform(_ c: Command) {
+    dismiss()
+    c.run()
+  }
+}
+
+/// `?`: every shortcut, grouped as on the web. Shortcuts live here, not inline.
+struct ShortcutsView: View {
+  @Environment(\.dismiss) var dismiss
+
+  /// The web's list (shared/lib/shortcuts.ts), plus the Mac's own menu shortcuts.
+  let groups: [(String, [(String, String)])] = [
+    ("General", [
+      ("⌘K", "Command menu"), ("Esc", "Close, or go back"), ("?", "Keyboard shortcuts"), ("⌘,", "Settings"),
+    ]),
+    ("Sessions", [
+      ("N or C", "New session"), ("F", "Add a filter"), ("⌘F", "Find in this view"), ("↑ ↓ or J K", "Move selection"),
+      ("↩ or →", "Open selected"), ("⌘1–3", "All sessions, Needs you, Working"),
+    ]),
+    ("Session", [
+      ("1 2 3", "Review page, Chats, Terminal"), ("S", "Send back"), ("M", "Merge"), ("G", "Open pull request"),
+      ("I", "Open ticket"), ("A", "Archive session"), ("N", "New chat"), ("C", "New session"), ("E", "Rename session"),
+      ("Esc or ←", "Back to sessions"), ("⌥⌘I", "Show or hide details"),
+    ]),
+    ("Chat", [("↩", "Send message"), ("⌥↩", "New line")]),
+  ]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Text("Keyboard shortcuts").font(.title2.bold())
+      ForEach(groups, id: \.0) { g in
+        VStack(alignment: .leading, spacing: 6) {
+          Text(g.0).font(Typography.groupTitle).foregroundStyle(Palette.secondary)
+          ForEach(g.1, id: \.1) { k in
+            HStack {
+              Text(k.1)
+              Spacer()
+              Text(k.0).font(Typography.mono).foregroundStyle(Palette.secondary)
+            }
+            .frame(height: Metrics.sidebarRowHeight)
+          }
+        }
+      }
+      HStack {
+        Spacer()
+        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(24)
+    .frame(width: 440)
+  }
+}
+
+/// The agent, its model and its effort as pills, for a new session or a new chat. The agent pill
+/// shows only where the machine offers more than one.
+struct AgentPills: View {
+  @Binding var choice: AgentChoice
+  let agents: [String]
+  let models: [AgentModel]
+  /// The agent a choice with none picked runs.
+  var fallbackAgent = ""
+  /// A narrow row drops effort first, then the model, as the web's replies pane does.
+  var showsModel = true
+  var showsEffort = true
+
+  var agentName: String { choice.agent.isEmpty ? (fallbackAgent.isEmpty ? (agents.first ?? "") : fallbackAgent) : choice.agent }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      if agents.count > 1 {
+        PillMenu(
+          title: AgentChoice.agentLabel(agentName), icon: .sparkle, placeholder: "Agent…", selected: agentName,
+          groups: { q in
+            PickGroups.menu(
+              agents.map { PickRow(value: $0, label: AgentChoice.agentLabel($0), icon: WebIconName.sparkle.rawValue) }.sortedByName(\.label),
+              query: q)
+          },
+          pick: { choice = AgentChoice(agent: $0) })
+      }
+      if showsModel, !models.isEmpty {
+        PillMenu(
+          title: AgentChoice.modelLabel(models, choice.model), icon: .layers, placeholder: "Search or type a model id…", isWide: true,
+          selected: choice.model,
+          groups: { q in PickGroups.models(agent: agentName, models, query: q) },
+          pick: { choice = choice.with(model: $0, from: models) })
+        let e = AgentChoice.efforts(models, model: choice.model)
+        if showsEffort, !e.efforts.isEmpty {
+          PillMenu(
+            title: AgentChoice.effortLabel(choice.effort), icon: .bolt, placeholder: "Reasoning effort…", selected: choice.effort,
+            groups: { q in PickGroups.efforts(e.efforts, defaultEffort: e.defaultEffort, query: q) },
+            pick: { choice.effort = $0 })
+        }
+      }
+    }
+  }
+}
+
+/// One of the web's new-session pills: an icon and the current choice on the chip's fill.
+struct Pill: View {
+  let title: String
+  let icon: WebIconName
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(web: icon, size: 14).foregroundStyle(Palette.secondary)
+      Text(title).foregroundStyle(Palette.body).lineLimit(1)
+    }
+    .font(Typography.tab)
+    .padding(.horizontal, 10)
+    .frame(height: 28)
+    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.chipFill))
+    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.chipBorder, lineWidth: 1))
+    .contentShape(RoundedRectangle(cornerRadius: 12))
+    .fixedSize()
+  }
+}
+
+/// Lays its children out in rows, wrapping to the next row when one is full, as the web's pills
+/// wrap.
+struct FlowLayout: Layout {
+  var spacing: CGFloat = 8
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+    let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+    return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    var y = bounds.minY
+    for row in arrange(width: bounds.width, subviews: subviews) {
+      var x = bounds.minX
+      for i in row.indices {
+        let size = subviews[i].sizeThatFits(.unspecified)
+        subviews[i].place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+        x += size.width + spacing
+      }
+      y += row.height + spacing
+    }
+  }
+
+  struct Row {
+    var indices: [Int] = []
+    var width: CGFloat = 0
+    var height: CGFloat = 0
+  }
+
+  func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+    var rows: [Row] = [Row()]
+    for (i, view) in subviews.enumerated() {
+      let size = view.sizeThatFits(.unspecified)
+      if !rows[rows.count - 1].indices.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
+        rows.append(Row())
+      }
+      let gap = rows[rows.count - 1].indices.isEmpty ? 0 : spacing
+      rows[rows.count - 1].indices.append(i)
+      rows[rows.count - 1].width += gap + size.width
+      rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+    }
+    return rows
+  }
+}
+
+extension NewSession.Kind {
+  /// The web's icon for the session type.
+  var icon: WebIconName {
+    switch self {
+    case .issue: .ticket
+    case .quickChat: .chat
+    case .newPullRequest, .existingPullRequest: .pr
+    }
+  }
+}

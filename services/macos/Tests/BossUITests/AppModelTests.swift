@@ -1,0 +1,476 @@
+import AppKit
+import BossClient
+import Foundation
+import BossCore
+import Dependencies
+import Testing
+
+@testable import BossUI
+
+@MainActor
+@Suite struct AppModelTests {
+  let sessions = FakeBackend.World.preview.sessions
+
+  @Test func quickPicksCombineAndToggleOff() {
+    let m = AppModel()
+    m.toggleQuick(.repository, "github.com/acme/web", sessions: sessions)
+    m.toggleQuick(.machine, "d-studio", sessions: sessions)
+    #expect(m.quick == QuickSelection(machine: "d-studio", repository: "github.com/acme/web"))
+    #expect(m.visible(sessions, repositories: []).allSatisfy { $0.daemonID == "d-studio" && $0.repoOriginURL.hasSuffix("/web") })
+    m.toggleQuick(.machine, "d-studio", sessions: sessions)
+    #expect(m.quick == QuickSelection(repository: "github.com/acme/web"))
+  }
+
+  @Test func aPickThatEmptiesTheListDropsNarrowerPicks() {
+    let m = AppModel()
+    // The laptop runs only an api session, so picking it with web drops the repository.
+    m.toggleQuick(.repository, "github.com/acme/web", sessions: sessions)
+    m.toggleQuick(.machine, "d-laptop", sessions: sessions)
+    #expect(m.quick == QuickSelection(machine: "d-laptop"))
+  }
+
+  @Test func favoritesOpenTheirTarget() {
+    let m = AppModel()
+    m.sidebarSelection = .favorite("builtin:needs")
+    #expect(m.view == .needs && m.quick.isEmpty)
+    #expect(m.currentTarget == "builtin:needs")
+    let q = QuickSelection(organization: "org-acme")
+    m.sidebarSelection = .favorite(q.target!)
+    #expect(m.view == .all && m.quick == q)
+    #expect(m.sidebarSelection == .favorite(q.target!))
+    m.sidebarSelection = .view(.all)
+    #expect(m.currentTarget == nil)
+  }
+
+  @Test func titleNamesThePicks() {
+    let m = AppModel()
+    m.quick = QuickSelection(organization: "org-acme", machine: "d-studio")
+    let w = FakeBackend.World.preview
+    #expect(m.title(repositories: w.repositories, machines: w.machines, organizations: w.organizations) == "Acme · studio")
+  }
+}
+
+@MainActor
+@Suite struct SessionActionTests {
+  func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<100 {
+      if condition() { return true }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return condition()
+  }
+
+  @Test func sendBackWaitsThenSends() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      m.sendBackHold = .milliseconds(50)
+      let s = try #require(fake.world.sessions.first { $0.id == "s-review" })
+      m.sendBack(s, note: "Split the migration")
+      #expect(fake.calls.isEmpty)
+      #expect(await eventually { fake.calls == ["sendBack s-review Split the migration"] })
+    }
+  }
+
+  @Test func undoStopsASendBack() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      m.sendBackHold = .milliseconds(100)
+      let s = try #require(fake.world.sessions.first { $0.id == "s-review" })
+      m.sendBack(s, note: "n")
+      m.banner?.undo?()
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(fake.calls.isEmpty)
+    }
+  }
+
+  @Test func mergingAReviewRowApprovesAndWaivesItsParkCodes() async throws {
+    var world = FakeBackend.World.preview
+    let i = try #require(world.sessions.firstIndex { $0.id == "s-review" })
+    world.sessions[i].verifyParkKind = .review
+    world.sessions[i].verifyParkCodes = ["migration", "large-diff"]
+    let fake = FakeBackend(world)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = world.sessions[i]
+      m.merge(MergeRequest(s))
+      #expect(await eventually { m.banner != nil })
+      #expect(fake.calls == ["merge s-review \(s.prHeadSHA) approve migration large-diff"])
+      #expect(m.banner?.text == "Merged PR #4795" && m.banner?.isError == false)
+    }
+  }
+
+  @Test func aMergeRowMergesWithoutApproving() throws {
+    let s = try #require(FakeBackend.World.preview.sessions.first { $0.id == "s-merge" })
+    let r = MergeRequest(s)
+    #expect(!r.shouldApprove && r.waives.isEmpty && r.pr == 4801)
+  }
+
+  @Test func anUnconfirmedSendSaysSoAndKeepsTheWordsOut() async throws {
+    var world = FakeBackend.World.preview
+    world.sendOutcome = .unconfirmed
+    let fake = FakeBackend(world)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(world.sessions.first { $0.id == "s-merge" })
+      // It may have gone in, so the composer must not offer it again.
+      #expect(await m.send("ship it", session: s, chatID: "c-m1"))
+      #expect(m.banner?.text == SendOutcome.unconfirmedText && m.banner?.isError == false)
+    }
+  }
+
+  @Test func aFailedSendGivesTheWordsBack() async throws {
+    try await withDependencies { $0.backend = BackendRouter(UnconfiguredBackend()) } operation: {
+      let m = AppModel()
+      let s = try #require(FakeBackend.World.preview.sessions.first)
+      #expect(await !m.send("ship it", session: s, chatID: "c"))
+      #expect(m.banner?.isError == true)
+    }
+  }
+
+  @Test func severalChoicesAnswerTogether() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { $0.id == "s-merge" })
+      let q = ChatQuestion(id: "q1", text: "Which?", options: ["a", "b", "c"], isMultiSelect: true, hasFreeText: true)
+      m.answer(q, .choices([0, 2], text: "and d"), session: s, chatID: "c-m1")
+      #expect(await eventually { fake.calls == ["answer c-m1 q1 0,2 and d"] })
+    }
+  }
+
+  @Test func signedInPreferencesFollowTheAccount() async throws {
+    var world = FakeBackend.World.preview
+    world.accountPreferences = AccountPreferences(
+      opensOnReviewPage: false, layout: .board, showIdle: false, pinnedActions: ["terminal", "history"], isSaved: true)
+    let fake = FakeBackend(world)
+    let defaults = try #require(UserDefaults(suiteName: "prefs-\(UUID())"))
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel(preferences: defaults)
+      m.startFollowingBackend()
+      #expect(await eventually { m.pinnedActions == ["terminal", "history"] })
+      #expect(m.layout == .board && !m.showIdle && !m.opensOnReviewPage)
+      // Adopting them does not write them back.
+      #expect(fake.calls.isEmpty)
+      m.setPin(.proof, true)
+      m.layout = .list
+      #expect(await eventually { fake.world.accountPreferences?.layout == .list })
+      #expect(fake.world.accountPreferences?.pinnedActions == ["proof", "terminal", "history"])
+      #expect(defaults.stringArray(forKey: "pinnedActions") == ["proof", "terminal", "history"])
+    }
+  }
+
+  @Test func signingOutClosesTheOtherBackendsSession() async throws {
+    let router = BackendRouter(FakeBackend.preview())
+    let defaults = try #require(UserDefaults(suiteName: "leave-\(UUID())"))
+    try await withDependencies { $0.backend = router } operation: {
+      let m = AppModel(preferences: defaults)
+      m.startFollowingBackend()
+      try await Task.sleep(for: .milliseconds(50))
+      m.selectedSessionID = "s-merge"
+      m.selectedChatID = "c-m1"
+      m.quick = QuickSelection(organization: "org-acme")
+      m.filter.toggle(.organization, "org-acme")
+      router.set(FakeBackend(FakeBackend.World()))
+      #expect(await eventually { m.selectedSessionID == nil })
+      // A cloud organization or machine facet would hide every local session.
+      #expect(m.selectedChatID == nil && m.quick.isEmpty && m.filter.isEmpty)
+    }
+  }
+
+  @Test func anAccountThatNeverSavedPreferencesKeepsThisMacsChoices() async throws {
+    var world = FakeBackend.World.preview
+    world.accountPreferences = AccountPreferences(layout: .board, pinnedActions: ["proof", "chat"], isSaved: false)
+    let fake = FakeBackend(world)
+    let defaults = try #require(UserDefaults(suiteName: "prefs-\(UUID())"))
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel(preferences: defaults)
+      m.startFollowingBackend()
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(m.layout == .board && m.pinnedActions == SessionAction.defaultPins)
+    }
+  }
+
+  @Test func signedOutPinsStayOnThisMac() async throws {
+    let fake = FakeBackend.preview()
+    let defaults = try #require(UserDefaults(suiteName: "pins-\(UUID())"))
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel(preferences: defaults)
+      m.setPin(.archive, true)
+      try await Task.sleep(for: .milliseconds(50))
+      #expect(m.banner == nil)
+      #expect(AppModel(preferences: defaults).pinnedActions == SessionAction.defaultPins + ["archive"])
+    }
+  }
+
+  @Test func pinnedActionsApplyOnlyWhereTheyCan() throws {
+    let m = AppModel()
+    let all: [Session] = FakeBackend.World.preview.sessions
+    let working = try #require(all.first { (s: Session) in s.need == nil && s.prNumber == nil })
+    let merge = try #require(all.first { (s: Session) in s.id == "s-merge" })
+    #expect(!m.applies(.merge, to: working) && !m.applies(.sendback, to: working))
+    #expect(m.applies(.merge, to: merge) && m.applies(.sendback, to: merge))
+    #expect(m.applies(.github, to: merge) == (merge.prLink != nil))
+  }
+
+  @Test func renamingKeepsTheStoredSignInInStep() async throws {
+    let fake = FakeBackend.preview()
+    let store = MemoryTokenStore(
+      CloudTokens(accessToken: "a", refreshToken: "r", email: "d@acme.dev", environment: .production, name: "Old Name"))
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let account = AccountModel(auth: CloudAuth(store: store), local: { fake })
+      _ = account.initialBackend()
+      #expect(account.name == "Old Name")
+      try await account.rename("  New Name ")
+      #expect(account.name == "New Name")
+      #expect(store.load()?.name == "New Name")
+      #expect(fake.calls == ["renameUser New Name"])
+    }
+  }
+
+  @Test func signingOutWhileSavedViewsMoveKeepsThisMacsBackend() async throws {
+    let fake = FakeBackend.preview()
+    let router = BackendRouter(fake)
+    let (started, didStart) = AsyncStream<Void>.makeStream()
+    let (release, doRelease) = AsyncStream<Void>.makeStream()
+    try await withDependencies { $0.backend = router } operation: {
+      let account = AccountModel(
+        auth: CloudAuth(store: MemoryTokenStore()), local: { fake },
+        moveViews: { _ in
+          didStart.yield()
+          for await _ in release { break }
+        })
+      let flow = Task { await account.adopt(CloudTokens(accessToken: "a", refreshToken: "r", email: "d@acme.dev", environment: .production)) }
+      account.flow = flow
+      for await _ in started { break }
+      #expect(account.isSignedIn)
+      account.signOut()
+      doRelease.yield()
+      await flow.value
+      #expect(account.state == .signedOut)
+      let current = try #require(router.current as? FakeBackend)
+      #expect(current === fake)
+    }
+  }
+
+  @Test func layoutAndPropertiesAreKeptBetweenLaunches() throws {
+    let defaults = try #require(UserDefaults(suiteName: "display-\(UUID())"))
+    let m = AppModel(preferences: defaults)
+    #expect(m.layout == .board && m.properties == RowProperty.defaults)
+    m.layout = .list
+    m.properties = [.repository, .confidence]
+    let next = AppModel(preferences: defaults)
+    #expect(next.layout == .list && next.properties == [.repository, .confidence])
+  }
+
+  @Test func notificationsCanStayWithinTheOrganizationInView() throws {
+    let m = AppModel(preferences: try #require(UserDefaults(suiteName: "notify-\(UUID())")))
+    let acme = Session(id: "a", title: "a", organizationID: "org-acme")
+    let other = Session(id: "b", title: "b", organizationID: "org-other")
+    m.quick = QuickSelection(organization: "org-acme")
+    #expect(m.notifies(about: acme) && m.notifies(about: other))
+    m.notifyAllOrganizations = false
+    #expect(m.notifies(about: acme) && !m.notifies(about: other))
+    // With no organization picked there is nothing to narrow to.
+    m.quick = QuickSelection()
+    #expect(m.notifies(about: other))
+    m.notifyWhenNeeded = false
+    #expect(!m.notifies(about: acme))
+  }
+
+  @Test func aNewChatStartsOnTheChosenAgentAndModel() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { $0.id == "s-merge" })
+      m.newChat(s, message: "Look at the flaky test", agent: AgentChoice(agent: "codex", model: "gpt-5.5-codex"))
+      #expect(await eventually { m.selectedChatID != nil })
+      #expect(fake.calls == ["newChat s-merge chat codex gpt-5.5-codex"])
+    }
+  }
+
+  @Test func verifyAgainOpensAVerifyChat() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { $0.id == "s-merge" })
+      m.verifyAgain(s)
+      #expect(await eventually { m.selectedChatID != nil })
+      #expect(fake.calls == ["newChat s-merge verify"])
+      #expect(fake.world.transcripts[m.selectedChatID!]?.messages.first?.text == "/boss-verify 4801")
+    }
+  }
+}
+
+@MainActor
+@Suite struct PreferencesTests {
+  @Test func preferencesPersistAndDriveTheOpeningTab() throws {
+    let defaults = try #require(UserDefaults(suiteName: "prefs-\(UUID().uuidString)"))
+    let m = AppModel(preferences: defaults)
+    m.ordering = .smallest
+    m.showIdle = false
+    let again = AppModel(preferences: defaults)
+    #expect(again.ordering == .smallest && !again.showIdle)
+
+    let w = FakeBackend.World.preview
+    let merge = try #require(w.sessions.first { $0.id == "s-merge" })
+    let working = try #require(w.sessions.first { $0.id == "s-working" })
+    #expect(again.openingTab(for: merge) == .proof)
+    #expect(again.openingTab(for: working) == .chats)
+    again.opensOnReviewPage = false
+    #expect(again.openingTab(for: merge) == .chats)
+  }
+}
+
+@MainActor
+@Suite struct ReviewPageActionTests {
+  /// The web's proofApplies: the Review page view is offered only where a page, or a PR waiting
+  /// on a review or merge, gives it something to show.
+  @Test func theReviewPageIsOfferedOnlyWhereItApplies() throws {
+    let w = FakeBackend.World.preview
+    let m = AppModel(preferences: UserDefaults(suiteName: "review-action-\(UUID().uuidString)")!)
+    let merge = try #require(w.sessions.first { $0.id == "s-merge" })
+    let working = try #require(w.sessions.first { $0.id == "s-working" })
+    #expect(m.applies(.proof, to: merge))
+    #expect(!m.applies(.proof, to: working))
+  }
+}
+
+@MainActor
+@Suite struct SessionOpeningTests {
+  let world = FakeBackend.World.preview
+
+  /// What the selection observer does once the selected session's row is known.
+  func settle(_ m: AppModel) {
+    m.sessionSelected(world.sessions.first { $0.id == m.selectedSessionID })
+  }
+
+  @Test func aTabChosenFromARowsMenuIsTheTabItOpensOn() {
+    let m = AppModel(preferences: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+    m.open(sessionID: "s-merge", tab: .terminal)
+    settle(m)
+    #expect(m.detailTab == .terminal, "s-merge would otherwise open on its review page")
+  }
+
+  @Test func aSessionPickedWithNoTabOpensWhereItOpensByDefault() {
+    let m = AppModel(preferences: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+    m.detailTab = .terminal
+    m.selectedSessionID = "s-merge"
+    settle(m)
+    #expect(m.detailTab == .proof)
+  }
+
+  @Test func aNamedChatSurvivesTheQuestionsDefault() throws {
+    let m = AppModel(preferences: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+    let asking = try #require(world.sessions.first { $0.need == .answer && !$0.attention.targetChatID.isEmpty })
+    m.open(sessionID: asking.id, tab: .chats, chatID: "c-verify")
+    settle(m)
+    #expect(m.selectedChatID == "c-verify" && m.detailTab == .chats)
+  }
+
+  @Test func aNamedOpeningAppliesOnlyToTheSessionItNamed() {
+    let m = AppModel(preferences: UserDefaults(suiteName: "opening-\(UUID().uuidString)")!)
+    m.open(sessionID: "s-working", tab: .terminal)
+    m.selectedSessionID = "s-merge"
+    settle(m)
+    #expect(m.detailTab == .proof)
+  }
+}
+
+@MainActor
+@Suite struct KeyboardTests {
+  let sessions = SessionGrouping.groups(FakeBackend.World.preview.sessions).flatMap(\.sessions)
+
+  func model() -> AppModel { AppModel(preferences: UserDefaults(suiteName: "keys-\(UUID())")!) }
+
+  /// As the web's board: the keys move a highlight and never open a session; Enter or → opens it.
+  @Test func listKeysMoveTheHighlightWithoutOpening() {
+    let m = model()
+    #expect(m.handleListKey("j", ordered: sessions))
+    #expect(m.highlightedSessionID == sessions[0].id)
+    m.moveSelection(1, in: sessions)
+    #expect(m.highlightedSessionID == sessions[1].id)
+    #expect(m.handleListKey("k", ordered: sessions))
+    #expect(m.highlightedSessionID == sessions[0].id)
+    #expect(m.selectedSessionID == nil, "moving opens nothing")
+    #expect(m.openHighlighted(in: sessions))
+    #expect(m.selectedSessionID == sessions[0].id)
+  }
+
+  @Test func listKeysOpenNewSessionFiltersAndShortcuts() {
+    let m = model()
+    #expect(m.handleListKey("f", ordered: sessions))
+    #expect(m.isFilterMenuShown)
+    #expect(m.handleListKey("c", ordered: sessions))
+    #expect(m.isNewSessionShown)
+    #expect(!m.handleListKey("m", ordered: sessions), "the list has no session actions, as on the web")
+  }
+
+  @Test func sessionKeysActOnTheOpenSession() throws {
+    let m = model()
+    #expect(m.handleSessionKey("3", session: sessions[0]))
+    #expect(m.detailTab == .terminal)
+    #expect(m.handleSessionKey("n", session: sessions[0]))
+    #expect(m.newChatSessionID == sessions[0].id, "n is a new chat in the open session")
+    let working = try #require(sessions.first { $0.group == .working })
+    #expect(!m.handleSessionKey("m", session: working), "a working session has nothing to merge")
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+    #expect(m.handleSessionKey("m", session: merge))
+    #expect(m.confirm?.title == "Merge PR #4801?")
+    #expect(!m.handleSessionKey("x", session: merge))
+  }
+}
+
+@MainActor
+@Suite struct SavedViewModelTests {
+  @Test func openingAViewAppliesItsFilterAndNamesTheList() {
+    let m = AppModel(preferences: UserDefaults(suiteName: "sv-\(UUID())")!)
+    var f = FacetFilter()
+    f.toggle(.status, "working")
+    let v = SavedView(id: "v1", name: "In flight", filter: f)
+    m.quick = QuickSelection(machine: "d-studio")
+    m.open(v)
+    #expect(m.quick.isEmpty && m.filter == f)
+    #expect(m.sidebarSelection == .saved("v1"))
+    #expect(m.currentTarget == "view:v1")
+    #expect(m.title(repositories: [], machines: [], organizations: []) == "In flight")
+    #expect(m.visible(FakeBackend.World.preview.sessions, repositories: []).allSatisfy { $0.group == .working })
+    m.sidebarSelection = .view(.all)
+    #expect(m.savedViewID == nil && m.filter.isEmpty)
+  }
+}
+
+@Suite struct NewSessionTests {
+  @Test func aSessionFromAnIssueTakesItsTitle() async throws {
+    let fake = FakeBackend.preview()
+    let repo = try #require(fake.world.repositories.first)
+    let issue = try #require(try await fake.issues(repo, machineID: "d-studio", query: "merge policy").first)
+    var created: Session?
+    for try await e in fake.startSession(NewSession(kind: .issue, repository: repo, machineID: "d-studio", baseBranch: "main", issue: issue)) {
+      if case .created(let s) = e { created = s }
+    }
+    #expect(created?.title == "Show the merge policy in the inspector")
+  }
+
+  @MainActor @Test func aLinkedPRWithASessionOpensItThereElseSaysItCannot() {
+    let m = AppModel()
+    let s = Session(id: "s12", title: "", repoOriginURL: "https://github.com/acme/web", prNumber: 12)
+    let parent = PullRequestRef(URL(string: "https://github.com/acme/web/pull/12"))!
+    #expect(m.openPullRequest(parent, in: [s]))
+    #expect(m.selectedSessionID == "s12")
+    let unknown = PullRequestRef(URL(string: "https://github.com/acme/web/pull/99"))!
+    #expect(!m.openPullRequest(unknown, in: [s]))
+    #expect(m.selectedSessionID == "s12", "nothing opened, so the open session stays")
+  }
+}
+
+@MainActor
+@Suite struct TypingTests {
+  /// Typing "1" into a chat's message box is the character, never the review page shortcut.
+  @Test func aKeyTypedIntoATextFieldIsNeverAShortcut() {
+    #expect(AppModel.isTextEntry(NSTextView()))
+    #expect(!AppModel.isTextEntry(NSView()))
+    #expect(!AppModel.isTextEntry(nil))
+  }
+}

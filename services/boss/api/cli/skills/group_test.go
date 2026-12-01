@@ -30,6 +30,10 @@ func TestMain(m *testing.M) {
 	if err := os.Setenv("BOSS_SETTINGS_PATH", filepath.Join(dir, "settings.json")); err != nil {
 		panic(err)
 	}
+	// An operator shell that trusts checkout skills would turn every unattended self-heal into a hold.
+	if err := os.Unsetenv(trustCheckoutSkillSourcesEnv); err != nil {
+		panic(err)
+	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

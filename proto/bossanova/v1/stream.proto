@@ -281,6 +281,10 @@ message OrchestratorCommand {
     // bosso → daemon: a new device join request was created for the owning
     // user. Carries only the request id; the daemon fetches and verifies it.
     DeviceJoinRequestedCommand device_join_requested = 102;
+    // bosso → daemon: seal the session's hosted proof page key at one head to
+    // the approved viewer device that signed this command (viewer_signature
+    // is required). Replies CommandResult{get_proof_page_key}.
+    GetProofPageKeyCommand get_proof_page_key = 104;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -695,6 +699,8 @@ message CommandResult {
     ListTrashedChatsResponse list_trashed_chats = 65;
     // Reply to restore_chat: the restored chat (reuses daemon.proto type).
     RestoreChatResponse restore_chat = 66;
+    // Reply to get_proof_page_key: the page key sealed to the signing viewer.
+    GetProofPageKeyResult get_proof_page_key = 67;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1913,6 +1919,25 @@ message SendBackToRepairCommand {
 
 // GetSessionTimelineCommand reads the session's dated timeline on its owning daemon.
 message GetSessionTimelineCommand { string session_id = 1; }
+
+// GetProofPageKeyCommand asks the session's daemon for the key of the hosted
+// proof page it published for the session's pull request at head_sha.
+message GetProofPageKeyCommand {
+  string session_id = 1;
+  string head_sha = 2;
+}
+
+// GetProofPageKeyResult carries a hosted proof page key only as an HPKE box
+// sealed to the viewer device that signed the command, signed by the daemon
+// identity; the orchestrator relaying it cannot open it.
+message GetProofPageKeyResult {
+  // HPKE enc (32 bytes) followed by the ciphertext.
+  bytes box = 1;
+  // Ed25519 over the proof page key statement, by the daemon identity.
+  bytes signature = 2;
+  string head_sha = 3;
+  string daemon_id = 4;
+}
 
 // GetDaemonSettingsCommand asks the daemon for its web-editable settings.
 message GetDaemonSettingsCommand {}

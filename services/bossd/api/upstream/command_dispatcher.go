@@ -196,6 +196,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchGetSessionStatuses(ctx, cmdID, cmd.GetGetSessionStatuses(), outbound)
 	case *pb.OrchestratorCommand_GetSessionTimeline:
 		return c.dispatchGetSessionTimeline(ctx, cmdID, cmd.GetGetSessionTimeline(), outbound)
+	case *pb.OrchestratorCommand_GetProofPageKey:
+		return c.dispatchGetProofPageKey(ctx, cmd, outbound)
 	case *pb.OrchestratorCommand_ListCheckSnapshots:
 		return c.dispatchListCheckSnapshots(ctx, cmdID, cmd.GetListCheckSnapshots(), outbound)
 	case *pb.OrchestratorCommand_ListPlugins:

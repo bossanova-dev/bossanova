@@ -1,12 +1,13 @@
 export default {
   id: 'feature-surfaces',
-  rule: 'Every feature reaches the CLI and MCP through named commands and tools, or a reasoned exemption.',
+  rule: 'Features name CLI and MCP entry points, and web ones native screens, or a reasoned exemption.',
   command: 'node scripts/guards/feature-surfaces.mjs',
   wiring: { make: 'lint-scripts', ci: { workflow: 'test-scripts.yml', job: 'scripts' } },
   scans: [
     'docs/features/*.md',
     'lib/bossalib/contract/plugin/skillpayload/skills/boss/references/**',
     'lib/bossalib/kit/bossmcp/**',
+    'services/macos/native-screens.json',
   ],
   baseline: 'scripts/guards/feature-surfaces-baseline.json',
   proof: {

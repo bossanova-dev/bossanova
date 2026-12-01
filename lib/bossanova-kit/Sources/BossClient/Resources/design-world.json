@@ -1,0 +1,2958 @@
+{
+ "now": "2026-11-19T05:00:00.000Z",
+ "sessions": {
+  "sessions": [
+   {
+    "id": "fc-plans",
+    "repoId": "fresh-claim",
+    "title": "FC Plans",
+    "branchName": "fc-plans-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "createdAt": "2026-11-19T04:00:00Z",
+    "updatedAt": "2026-11-19T04:00:00Z",
+    "repoDisplayName": "fresh-claim",
+    "attentionStatus": {
+     "needsAttention": true,
+     "reason": "ATTENTION_REASON_AWAITING_HUMAN_INPUT",
+     "summary": "Claude asked: prompt only, or prompt and code?"
+    },
+    "hasActiveChat": true,
+    "displayLabel": "? question",
+    "displayIntent": "DISPLAY_INTENT_WARNING",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-19T04:00:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_QUESTION",
+     "sentence": "Claude asked: prompt only, or prompt and code?",
+     "actions": [
+      "ATTENTION_ACTION_ANSWER",
+      "ATTENTION_ACTION_OPEN_CHAT"
+     ],
+     "since": "2026-11-19T04:00:00Z",
+     "targetChatId": "fc-plans-c1",
+     "statusPhrase": "? question"
+    },
+    "daemonId": "delta",
+    "chatCount": 3,
+    "workingChatCount": 1
+   },
+   {
+    "id": "s12680",
+    "repoId": "fresh-claim",
+    "title": "Net settled refunds out of daily revenue",
+    "branchName": "fre-2556-net-refunds",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 12680,
+    "prUrl": "https://github.com/freshclaim/fresh-claim/pull/12680",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-19T01:00:00Z",
+    "updatedAt": "2026-11-19T01:00:00Z",
+    "repoDisplayName": "fresh-claim",
+    "displayStatus": "DISPLAY_STATUS_NEEDS_HUMAN",
+    "trackerId": "FRE-2556",
+    "trackerUrl": "https://linear.app/issue/FRE-2556",
+    "prDisplayHeadSha": "8c41d2a000000000000000000000000000000000",
+    "displayLabel": "? review",
+    "displayIntent": "DISPLAY_INTENT_WARNING",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-19T01:00:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "Verify parked it: moderate confidence",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-19T01:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "proofUrl": "https://proofs.bossanova.test/dbt/index.html",
+     "statusPhrase": "? review"
+    },
+    "prAddedLineCount": 205,
+    "prDeletedLineCount": 29,
+    "prChangedFileCount": 7,
+    "prProofUrl": "https://proofs.bossanova.test/dbt/index.html",
+    "prProofHeadSha": "8c41d2a000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "Verify parked it: moderate confidence",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-19T01:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "proofUrl": "https://proofs.bossanova.test/dbt/index.html",
+     "statusPhrase": "? review"
+    },
+    "daemonId": "delta",
+    "chatCount": 2,
+    "workingChatCount": 0,
+    "prAuthorLogin": "mika",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "s12698",
+    "repoId": "fresh-claim",
+    "title": "Address app store review rejection",
+    "branchName": "app-review-camera-copy",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 12698,
+    "prUrl": "https://github.com/freshclaim/fresh-claim/pull/12698",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-19T03:00:00Z",
+    "updatedAt": "2026-11-19T03:00:00Z",
+    "repoDisplayName": "fresh-claim",
+    "displayStatus": "DISPLAY_STATUS_CONFLICT",
+    "attentionStatus": {
+     "needsAttention": true,
+     "reason": "ATTENTION_REASON_MERGE_CONFLICT_UNRESOLVABLE",
+     "summary": "Rebase conflict in ios/Info.plist; repair gave up"
+    },
+    "prDisplayHeadSha": "5b7e0f1000000000000000000000000000000000",
+    "displayLabel": "× conflict",
+    "displayIntent": "DISPLAY_INTENT_DANGER",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-19T03:00:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_FIX",
+     "sentence": "Rebase conflict in ios/Info.plist; repair gave up",
+     "actions": [
+      "ATTENTION_ACTION_OPEN_CHAT",
+      "ATTENTION_ACTION_DISMISS"
+     ],
+     "since": "2026-11-19T03:00:00Z",
+     "targetChatId": "s12698-c1",
+     "statusPhrase": "× conflict"
+    },
+    "prAddedLineCount": 140,
+    "prDeletedLineCount": 38,
+    "prChangedFileCount": 5,
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "daemonId": "macbook",
+    "chatCount": 1,
+    "workingChatCount": 0,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "s12644",
+    "repoId": "fresh-claim",
+    "title": "Give invoices a due date and mark the late ones overdue",
+    "branchName": "fre-2541-invoice-due-date",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 12644,
+    "prUrl": "https://github.com/freshclaim/fresh-claim/pull/12644",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-18T16:00:00Z",
+    "updatedAt": "2026-11-18T16:00:00Z",
+    "repoDisplayName": "fresh-claim",
+    "displayStatus": "DISPLAY_STATUS_PASSING",
+    "trackerId": "FRE-2541",
+    "trackerUrl": "https://linear.app/issue/FRE-2541",
+    "prDisplayHeadSha": "a3f9c40000000000000000000000000000000000",
+    "displayLabel": "✓ merge",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-18T16:00:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_MERGE",
+     "sentence": "Verified with high confidence; ready to merge",
+     "actions": [
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-18T16:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_HIGH",
+     "proofUrl": "https://proofs.bossanova.test/api/index.html",
+     "statusPhrase": "✓ merge"
+    },
+    "prAddedLineCount": 292,
+    "prDeletedLineCount": 24,
+    "prChangedFileCount": 8,
+    "prProofUrl": "https://proofs.bossanova.test/api/index.html",
+    "prProofHeadSha": "a3f9c40000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_MERGE",
+     "sentence": "Verified with high confidence; ready to merge",
+     "actions": [
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-18T16:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_HIGH",
+     "proofUrl": "https://proofs.bossanova.test/api/index.html",
+     "statusPhrase": "✓ merge"
+    },
+    "daemonId": "delta",
+    "chatCount": 2,
+    "workingChatCount": 0,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "dev"
+   },
+   {
+    "id": "s12657",
+    "repoId": "fresh-claim",
+    "title": "Send texts from a dedicated sender number",
+    "branchName": "fre-2429-sender-number",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 12657,
+    "prUrl": "https://github.com/freshclaim/fresh-claim/pull/12657",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-18T18:00:00Z",
+    "updatedAt": "2026-11-18T18:00:00Z",
+    "repoDisplayName": "fresh-claim",
+    "displayStatus": "DISPLAY_STATUS_PASSING",
+    "trackerId": "FRE-2429",
+    "trackerUrl": "https://linear.app/issue/FRE-2429",
+    "prDisplayHeadSha": "e12b9d7000000000000000000000000000000000",
+    "displayLabel": "✓ merge",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-18T18:00:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_MERGE",
+     "sentence": "Verified with high confidence; ready to merge",
+     "actions": [
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-18T18:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_HIGH",
+     "proofUrl": "https://proofs.bossanova.test/sections/index.html",
+     "statusPhrase": "✓ merge"
+    },
+    "prAddedLineCount": 25,
+    "prDeletedLineCount": 3,
+    "prChangedFileCount": 4,
+    "prProofUrl": "https://proofs.bossanova.test/sections/index.html",
+    "prProofHeadSha": "e12b9d7000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_MERGE",
+     "sentence": "Verified with high confidence; ready to merge",
+     "actions": [
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-18T18:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_HIGH",
+     "proofUrl": "https://proofs.bossanova.test/sections/index.html",
+     "statusPhrase": "✓ merge"
+    },
+    "daemonId": "delta",
+    "chatCount": 1,
+    "workingChatCount": 0,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "s43",
+    "repoId": "hummingbee",
+    "title": "Expire sessions after a day and drop legacy tokens",
+    "branchName": "hum-173-session-expiry",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 43,
+    "prUrl": "https://github.com/hummingbee/hummingbee/pull/43",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-19T02:00:00Z",
+    "updatedAt": "2026-11-19T02:00:00Z",
+    "repoDisplayName": "hummingbee",
+    "displayStatus": "DISPLAY_STATUS_PASSING",
+    "trackerId": "HUM-173",
+    "trackerUrl": "https://linear.app/issue/HUM-173",
+    "prDisplayHeadSha": "4d0a6be000000000000000000000000000000000",
+    "displayLabel": "✓ review",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "agentName": "codex",
+    "lastChatActivityAt": "2026-11-19T02:00:00Z",
+    "repoOriginUrl": "https://github.com/hummingbee/hummingbee",
+    "organizationId": "org-kamikai",
+    "attention": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "Verify parked it: touches auth, needs a person",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-19T02:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "proofUrl": "https://proofs.bossanova.test/review/index.html",
+     "statusPhrase": "✓ review"
+    },
+    "prAddedLineCount": 686,
+    "prDeletedLineCount": 4,
+    "prChangedFileCount": 7,
+    "prProofUrl": "https://proofs.bossanova.test/review/index.html",
+    "prProofHeadSha": "4d0a6be000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "Verify parked it: touches auth, needs a person",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-19T02:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "proofUrl": "https://proofs.bossanova.test/review/index.html",
+     "statusPhrase": "✓ review"
+    },
+    "daemonId": "cloud",
+    "chatCount": 1,
+    "workingChatCount": 0,
+    "prAuthorLogin": "sora",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "s2418",
+    "repoId": "wondercanvas",
+    "title": "Add a dead-letter queue and longer job timeouts",
+    "branchName": "won-2811-dlq",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 2418,
+    "prUrl": "https://github.com/wondercanvas/wondercanvas/pull/2418",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-18T06:00:00Z",
+    "updatedAt": "2026-11-18T06:00:00Z",
+    "repoDisplayName": "wondercanvas",
+    "displayStatus": "DISPLAY_STATUS_PASSING",
+    "trackerId": "WON-2811",
+    "trackerUrl": "https://linear.app/issue/WON-2811",
+    "prDisplayHeadSha": "9e5c31a000000000000000000000000000000000",
+    "displayLabel": "✓ review",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-18T06:00:00Z",
+    "repoOriginUrl": "https://github.com/wondercanvas/wondercanvas",
+    "organizationId": "org-kamikai",
+    "attention": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "Verify parked it: infrastructure change",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-18T06:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "proofUrl": "https://proofs.bossanova.test/infra/index.html",
+     "statusPhrase": "✓ review"
+    },
+    "prAddedLineCount": 909,
+    "prDeletedLineCount": 192,
+    "prChangedFileCount": 11,
+    "prProofUrl": "https://proofs.bossanova.test/infra/index.html",
+    "prProofHeadSha": "9e5c31a000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "Verify parked it: infrastructure change",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_PROOF",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-18T06:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "proofUrl": "https://proofs.bossanova.test/infra/index.html",
+     "statusPhrase": "✓ review"
+    },
+    "daemonId": "cloud",
+    "chatCount": 1,
+    "workingChatCount": 0,
+    "prAuthorLogin": "mika",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "s7346",
+    "repoId": "madverts-core",
+    "title": "Launch Madverts for Claude and ChatGPT pages",
+    "branchName": "cron-mv-build-1794821580",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 7346,
+    "prUrl": "https://github.com/madverts/madverts-core/pull/7346",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-17T05:00:00Z",
+    "updatedAt": "2026-11-17T05:00:00Z",
+    "repoDisplayName": "madverts-core",
+    "displayStatus": "DISPLAY_STATUS_NEEDS_HUMAN",
+    "trackerId": "MAD-2209",
+    "trackerUrl": "https://linear.app/issue/MAD-2209",
+    "prDisplayHeadSha": "00e37ee000000000000000000000000000000000",
+    "displayLabel": "? review",
+    "displayIntent": "DISPLAY_INTENT_WARNING",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-17T05:00:00Z",
+    "repoOriginUrl": "https://github.com/madverts/madverts-core",
+    "organizationId": "org-madverts",
+    "attention": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "No proof page: publishing failed",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-17T05:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "loweredBy": [
+      "Verify parked it: the change touches the website UI and a CI workflow, which need a person.",
+      "Confidence is moderate. CI is green at 00e37ee.",
+      "The proof page failed to publish (hook-failed:exit:1), and no UI recording exists."
+     ],
+     "statusPhrase": "? review"
+    },
+    "prAddedLineCount": 502,
+    "prDeletedLineCount": 2,
+    "prChangedFileCount": 12,
+    "prProofHeadSha": "00e37ee000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "No proof page: publishing failed",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-17T05:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_MODERATE",
+     "loweredBy": [
+      "Verify parked it: the change touches the website UI and a CI workflow, which need a person.",
+      "Confidence is moderate. CI is green at 00e37ee.",
+      "The proof page failed to publish (hook-failed:exit:1), and no UI recording exists."
+     ],
+     "statusPhrase": "? review"
+    },
+    "prProofSummary": "**Moderate confidence.** The change adds two landing pages and a CI job that builds them. CI is green at `00e37ee`.\n\n- Needs a person: the website UI and a CI workflow changed.\n- No UI recording exists for this head.\n- Publishing the page failed: `hook-failed:exit:1`.",
+    "daemonId": "delta",
+    "chatCount": 2,
+    "workingChatCount": 0,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "s7348",
+    "repoId": "madverts-core",
+    "title": "Comparison pages for Arcads, Creatify and Zeely",
+    "branchName": "mad-2210-comparisons",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 7348,
+    "prUrl": "https://github.com/madverts/madverts-core/pull/7348",
+    "lastCheckState": "CHECKS_OVERALL_PASSED",
+    "createdAt": "2026-11-17T05:00:00Z",
+    "updatedAt": "2026-11-17T05:00:00Z",
+    "repoDisplayName": "madverts-core",
+    "displayStatus": "DISPLAY_STATUS_NEEDS_HUMAN",
+    "trackerId": "MAD-2210",
+    "trackerUrl": "https://linear.app/issue/MAD-2210",
+    "prDisplayHeadSha": "00e37ee000000000000000000000000000000000",
+    "displayLabel": "? review",
+    "displayIntent": "DISPLAY_INTENT_WARNING",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-17T05:00:00Z",
+    "repoOriginUrl": "https://github.com/madverts/madverts-core",
+    "organizationId": "org-madverts",
+    "attention": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "No proof page yet; behaviour unproven",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-17T05:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_LOW",
+     "loweredBy": [
+      "Verify parked it: the change touches UI and has behaviour no test proves yet.",
+      "Confidence is moderate. CI is green.",
+      "No proof page was made for this head."
+     ],
+     "statusPhrase": "? review"
+    },
+    "prAddedLineCount": 1175,
+    "prDeletedLineCount": 9,
+    "prChangedFileCount": 22,
+    "prProofHeadSha": "00e37ee000000000000000000000000000000000",
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "verifyPark": {
+     "kind": "ATTENTION_KIND_REVIEW",
+     "sentence": "No proof page yet; behaviour unproven",
+     "actions": [
+      "ATTENTION_ACTION_GITHUB",
+      "ATTENTION_ACTION_MERGE",
+      "ATTENTION_ACTION_TRACKER"
+     ],
+     "since": "2026-11-17T05:00:00Z",
+     "confidenceLevel": "CONFIDENCE_LEVEL_LOW",
+     "loweredBy": [
+      "Verify parked it: the change touches UI and has behaviour no test proves yet.",
+      "Confidence is moderate. CI is green.",
+      "No proof page was made for this head."
+     ],
+     "statusPhrase": "? review"
+    },
+    "prProofSummary": "**Moderate confidence.** Verify judged this head but wrote no page.\n\n- Needs a person: the change touches UI, and some behaviour has no test.",
+    "daemonId": "delta",
+    "chatCount": 1,
+    "workingChatCount": 0,
+    "prAuthorLogin": "sora",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "conductor",
+    "repoId": "bossanova",
+    "title": "Conductor",
+    "branchName": "conductor-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "createdAt": "2026-11-05T05:00:00Z",
+    "updatedAt": "2026-11-19T05:00:00Z",
+    "repoDisplayName": "bossanova",
+    "hasActiveChat": true,
+    "displayLabel": "working",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "displaySpinner": true,
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-19T05:00:00Z",
+    "repoOriginUrl": "https://github.com/recurser/bossanova",
+    "organizationId": "org-bossanova",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-19T05:00:00Z",
+     "progressLabel": "working",
+     "statusPhrase": "working"
+    },
+    "daemonId": "macbook",
+    "chatCount": 3,
+    "workingChatCount": 2
+   },
+   {
+    "id": "hb120",
+    "repoId": "hummingbee",
+    "title": "hb-build",
+    "branchName": "hb120-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "createdAt": "2026-11-19T04:44:00Z",
+    "updatedAt": "2026-11-19T04:44:00Z",
+    "repoDisplayName": "hummingbee",
+    "hasActiveChat": true,
+    "trackerId": "HUM-120",
+    "trackerUrl": "https://linear.app/issue/HUM-120",
+    "displayLabel": "building",
+    "displayIntent": "DISPLAY_INTENT_MUTED",
+    "displaySpinner": true,
+    "agentName": "codex",
+    "lastChatActivityAt": "2026-11-19T04:44:00Z",
+    "repoOriginUrl": "https://github.com/hummingbee/hummingbee",
+    "organizationId": "org-kamikai",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-19T04:44:00Z",
+     "progressLabel": "building",
+     "statusPhrase": "building"
+    },
+    "daemonId": "cloud",
+    "chatCount": 1,
+    "workingChatCount": 1
+   },
+   {
+    "id": "s12702",
+    "repoId": "fresh-claim",
+    "title": "Sticker prompt: UNI means uninsured",
+    "branchName": "sticker-uni-uninsured",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "prNumber": 12702,
+    "prUrl": "https://github.com/freshclaim/fresh-claim/pull/12702",
+    "lastCheckState": "CHECKS_OVERALL_PENDING",
+    "createdAt": "2026-11-19T04:38:00Z",
+    "updatedAt": "2026-11-19T04:38:00Z",
+    "repoDisplayName": "fresh-claim",
+    "displayStatus": "DISPLAY_STATUS_CHECKING",
+    "hasActiveChat": true,
+    "prDisplayHeadSha": "61c0b9e000000000000000000000000000000000",
+    "displayLabel": "working",
+    "displayIntent": "DISPLAY_INTENT_SUCCESS",
+    "displaySpinner": true,
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-19T04:38:00Z",
+    "repoOriginUrl": "https://github.com/freshclaim/fresh-claim",
+    "organizationId": "org-freshclaim",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-19T04:38:00Z",
+     "progressLabel": "working",
+     "statusPhrase": "working"
+    },
+    "prAddedLineCount": 48,
+    "prDeletedLineCount": 6,
+    "prChangedFileCount": 3,
+    "prBaseBranch": "main",
+    "repoDefaultBranch": "main",
+    "daemonId": "delta",
+    "chatCount": 1,
+    "workingChatCount": 1,
+    "prAuthorLogin": "recurser",
+    "prTargetBranch": "main"
+   },
+   {
+    "id": "wc",
+    "repoId": "wondercanvas",
+    "title": "WC Plans",
+    "branchName": "wc-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "createdAt": "2026-11-05T05:00:00Z",
+    "updatedAt": "2026-11-05T05:00:00Z",
+    "repoDisplayName": "wondercanvas",
+    "displayLabel": "idle",
+    "displayIntent": "DISPLAY_INTENT_MUTED",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-05T05:00:00Z",
+    "repoOriginUrl": "https://github.com/wondercanvas/wondercanvas",
+    "organizationId": "org-kamikai",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-05T05:00:00Z",
+     "progressLabel": "idle",
+     "statusPhrase": "idle"
+    },
+    "daemonId": "macbook",
+    "chatCount": 1,
+    "workingChatCount": 0
+   },
+   {
+    "id": "pec",
+    "repoId": "bossanova",
+    "title": "Proof epic coordinator",
+    "branchName": "pec-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "createdAt": "2026-11-17T05:00:00Z",
+    "updatedAt": "2026-11-17T05:00:00Z",
+    "repoDisplayName": "bossanova",
+    "displayLabel": "idle",
+    "displayIntent": "DISPLAY_INTENT_MUTED",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-17T05:00:00Z",
+    "repoOriginUrl": "https://github.com/recurser/bossanova",
+    "organizationId": "org-bossanova",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-17T05:00:00Z",
+     "progressLabel": "idle",
+     "statusPhrase": "idle"
+    },
+    "daemonId": "macbook",
+    "chatCount": 1,
+    "workingChatCount": 0
+   },
+   {
+    "id": "dash",
+    "repoId": "bossanova",
+    "title": "Dashboard deploy in the staging release",
+    "branchName": "dash-work",
+    "baseBranch": "main",
+    "state": "SESSION_STATE_IMPLEMENTING_PLAN",
+    "createdAt": "2026-11-14T05:00:00Z",
+    "updatedAt": "2026-11-14T05:00:00Z",
+    "repoDisplayName": "bossanova",
+    "displayLabel": "idle",
+    "displayIntent": "DISPLAY_INTENT_MUTED",
+    "agentName": "claude",
+    "lastChatActivityAt": "2026-11-14T05:00:00Z",
+    "repoOriginUrl": "https://github.com/recurser/bossanova",
+    "organizationId": "org-bossanova",
+    "attention": {
+     "kind": "ATTENTION_KIND_IN_PROGRESS",
+     "since": "2026-11-14T05:00:00Z",
+     "progressLabel": "idle",
+     "statusPhrase": "idle"
+    },
+    "daemonId": "delta",
+    "chatCount": 1,
+    "workingChatCount": 0
+   }
+  ]
+ },
+ "daemons": {
+  "daemons": [
+   {
+    "daemonId": "delta",
+    "hostname": "delta",
+    "online": true,
+    "organizationId": "org-bossanova"
+   },
+   {
+    "daemonId": "macbook",
+    "hostname": "macbook",
+    "online": true,
+    "organizationId": "org-bossanova"
+   },
+   {
+    "daemonId": "cloud",
+    "hostname": "cloud",
+    "online": true,
+    "organizationId": "org-bossanova"
+   }
+  ]
+ },
+ "repos": {
+  "repos": [
+   {
+    "originUrl": "https://github.com/freshclaim/fresh-claim",
+    "displayName": "fresh-claim",
+    "defaultBaseBranch": "main",
+    "daemons": [
+     {
+      "daemonId": "delta",
+      "repoId": "fresh-claim",
+      "hasLinearKey": true,
+      "daemonHostname": "delta"
+     },
+     {
+      "daemonId": "macbook",
+      "repoId": "fresh-claim",
+      "hasLinearKey": true,
+      "daemonHostname": "macbook"
+     }
+    ],
+    "organizationId": "org-freshclaim"
+   },
+   {
+    "originUrl": "https://github.com/madverts/madverts-core",
+    "displayName": "madverts-core",
+    "defaultBaseBranch": "main",
+    "daemons": [
+     {
+      "daemonId": "delta",
+      "repoId": "madverts-core",
+      "daemonHostname": "delta"
+     }
+    ],
+    "organizationId": "org-madverts"
+   },
+   {
+    "originUrl": "https://github.com/hummingbee/hummingbee",
+    "displayName": "hummingbee",
+    "defaultBaseBranch": "main",
+    "daemons": [
+     {
+      "daemonId": "cloud",
+      "repoId": "hummingbee",
+      "daemonHostname": "cloud"
+     }
+    ],
+    "organizationId": "org-kamikai"
+   },
+   {
+    "originUrl": "https://github.com/wondercanvas/wondercanvas",
+    "displayName": "wondercanvas",
+    "defaultBaseBranch": "main",
+    "daemons": [
+     {
+      "daemonId": "cloud",
+      "repoId": "wondercanvas",
+      "daemonHostname": "cloud"
+     },
+     {
+      "daemonId": "macbook",
+      "repoId": "wondercanvas",
+      "daemonHostname": "macbook"
+     }
+    ],
+    "organizationId": "org-kamikai"
+   },
+   {
+    "originUrl": "https://github.com/recurser/bossanova",
+    "displayName": "bossanova",
+    "defaultBaseBranch": "main",
+    "daemons": [
+     {
+      "daemonId": "macbook",
+      "repoId": "bossanova",
+      "daemonHostname": "macbook"
+     },
+     {
+      "daemonId": "delta",
+      "repoId": "bossanova",
+      "daemonHostname": "delta"
+     }
+    ],
+    "organizationId": "org-bossanova"
+   }
+  ]
+ },
+ "organizations": {
+  "organizations": [
+   {
+    "id": "org-bossanova",
+    "workosOrgId": "workos-bossanova",
+    "name": "Bossanova",
+    "callerRole": "MEMBER_ROLE_OWNER",
+    "memberCount": 3
+   },
+   {
+    "id": "org-freshclaim",
+    "workosOrgId": "workos-freshclaim",
+    "name": "FreshClaim",
+    "callerRole": "MEMBER_ROLE_OWNER",
+    "memberCount": 2
+   },
+   {
+    "id": "org-kamikai",
+    "workosOrgId": "workos-kamikai",
+    "name": "Kamikai",
+    "callerRole": "MEMBER_ROLE_USER",
+    "memberCount": 1
+   },
+   {
+    "id": "org-madverts",
+    "workosOrgId": "workos-madverts",
+    "name": "Madverts",
+    "callerRole": "MEMBER_ROLE_OWNER",
+    "memberCount": 1
+   }
+  ]
+ },
+ "favorites": {},
+ "savedViews": {},
+ "chats": {
+  "fc-plans": {
+   "snapshot": {
+    "sessionId": "fc-plans",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "fc-plans-c1",
+      "agentSessionId": "fc-plans-c1",
+      "title": "AI field guesses",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Should I do just the prompt, or…",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     },
+     {
+      "id": "fc-plans-c2",
+      "agentSessionId": "fc-plans-c2",
+      "title": "Sticker prompt rollout",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Running go test ./services/refresh/...",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     },
+     {
+      "id": "fc-plans-c3",
+      "agentSessionId": "fc-plans-c3",
+      "title": "Plans",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Draft is in plans.md",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "fc-plans-c1",
+      "status": "CHAT_STATUS_QUESTION",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "fc-plans-c2",
+      "status": "CHAT_STATUS_WORKING",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "fc-plans-c3",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s12680": {
+   "snapshot": {
+    "sessionId": "s12680",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "s12680-c1",
+      "agentSessionId": "s12680-c1",
+      "title": "build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #12680",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     },
+     {
+      "id": "s12680-c2",
+      "agentSessionId": "s12680-c2",
+      "title": "verify",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Parked for review",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_VERIFY"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s12680-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "s12680-c2",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s12698": {
+   "snapshot": {
+    "sessionId": "s12698",
+    "daemonId": "macbook",
+    "chats": [
+     {
+      "id": "s12698-c1",
+      "agentSessionId": "s12698-c1",
+      "title": "we need to address this app review",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Tell me which wording to keep…",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s12698-c1",
+      "status": "CHAT_STATUS_QUESTION",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s12644": {
+   "snapshot": {
+    "sessionId": "s12644",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "s12644-c1",
+      "agentSessionId": "s12644-c1",
+      "title": "build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #12644",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     },
+     {
+      "id": "s12644-c2",
+      "agentSessionId": "s12644-c2",
+      "title": "verify",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Verified: high",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_VERIFY"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s12644-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "s12644-c2",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s12657": {
+   "snapshot": {
+    "sessionId": "s12657",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "s12657-c1",
+      "agentSessionId": "s12657-c1",
+      "title": "build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #12657",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s12657-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s43": {
+   "snapshot": {
+    "sessionId": "s43",
+    "daemonId": "cloud",
+    "chats": [
+     {
+      "id": "s43-c1",
+      "agentSessionId": "s43-c1",
+      "title": "hb-build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #43",
+      "agentName": "codex",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s43-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s2418": {
+   "snapshot": {
+    "sessionId": "s2418",
+    "daemonId": "cloud",
+    "chats": [
+     {
+      "id": "s2418-c1",
+      "agentSessionId": "s2418-c1",
+      "title": "build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #2418",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s2418-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s7346": {
+   "snapshot": {
+    "sessionId": "s7346",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "s7346-c1",
+      "agentSessionId": "s7346-c1",
+      "title": "verify",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Proof publish failed",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_VERIFY"
+     },
+     {
+      "id": "s7346-c2",
+      "agentSessionId": "s7346-c2",
+      "title": "cron-mv-build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #7346",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s7346-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "s7346-c2",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s7348": {
+   "snapshot": {
+    "sessionId": "s7348",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "s7348-c1",
+      "agentSessionId": "s7348-c1",
+      "title": "cron-mv-build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Opened #7348",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s7348-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "conductor": {
+   "snapshot": {
+    "sessionId": "conductor",
+    "daemonId": "macbook",
+    "chats": [
+     {
+      "id": "conductor-c1",
+      "agentSessionId": "conductor-c1",
+      "title": "the review UI is impossible to use on mobile",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Running pnpm exec vitest run",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     },
+     {
+      "id": "conductor-c2",
+      "agentSessionId": "conductor-c2",
+      "title": "building into non-default branches",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Rebasing onto release",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     },
+     {
+      "id": "conductor-c3",
+      "agentSessionId": "conductor-c3",
+      "title": "conductor",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Delta load is about 12",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "conductor-c1",
+      "status": "CHAT_STATUS_WORKING",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "conductor-c2",
+      "status": "CHAT_STATUS_WORKING",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     },
+     {
+      "agentSessionId": "conductor-c3",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "hb120": {
+   "snapshot": {
+    "sessionId": "hb120",
+    "daemonId": "cloud",
+    "chats": [
+     {
+      "id": "hb120-c1",
+      "agentSessionId": "hb120-c1",
+      "title": "hb-build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Running make test",
+      "agentName": "codex",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "hb120-c1",
+      "status": "CHAT_STATUS_WORKING",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "s12702": {
+   "snapshot": {
+    "sessionId": "s12702",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "s12702-c1",
+      "agentSessionId": "s12702-c1",
+      "title": "build",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Editing analyze_sticker.go",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_BUILD"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "s12702-c1",
+      "status": "CHAT_STATUS_WORKING",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "wc": {
+   "snapshot": {
+    "sessionId": "wc",
+    "daemonId": "macbook",
+    "chats": [
+     {
+      "id": "wc-c1",
+      "agentSessionId": "wc-c1",
+      "title": "WC Plans",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "The draft is in pricing.md",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "wc-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "pec": {
+   "snapshot": {
+    "sessionId": "pec",
+    "daemonId": "macbook",
+    "chats": [
+     {
+      "id": "pec-c1",
+      "agentSessionId": "pec-c1",
+      "title": "coordinator",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "All six children merged",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "pec-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  },
+  "dash": {
+   "snapshot": {
+    "sessionId": "dash",
+    "daemonId": "delta",
+    "chats": [
+     {
+      "id": "dash-c1",
+      "agentSessionId": "dash-c1",
+      "title": "deploy",
+      "createdAt": "2026-11-19T05:00:00Z",
+      "updatedAt": "2026-11-19T05:00:00Z",
+      "lastMessagePreview": "Staging is green",
+      "agentName": "claude",
+      "role": "CHAT_ROLE_OPERATOR"
+     }
+    ],
+    "statuses": [
+     {
+      "agentSessionId": "dash-c1",
+      "status": "CHAT_STATUS_IDLE",
+      "lastOutputAt": "2026-11-19T05:00:00Z"
+     }
+    ]
+   }
+  }
+ },
+ "transcripts": {
+  "fc-plans/fc-plans-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "The sticker reader keeps taking the fund from the referrer box. Look at claim C-48213 in admin and tell me what the model saw.",
+     "timestamp": "2026-11-19T00:12:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read services/refresh/internal/service/analyze_sticker.go",
+     "timestamp": "2026-11-19T00:12:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "services/refresh/internal/service/analyze_sticker.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Read sticker_fund_number.go",
+     "timestamp": "2026-11-19T00:12:47.500Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "sticker_fund_number.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Searched \"UNI\" in prompt fixtures",
+     "timestamp": "2026-11-19T00:13:35.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Searched",
+      "object": "\"UNI\" in prompt fixtures"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran go test ./services/refresh/...",
+     "timestamp": "2026-11-19T00:14:22.500Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "go test ./services/refresh/..."
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Called admin get_claim C-48213",
+     "timestamp": "2026-11-19T00:15:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Called",
+      "object": "admin get_claim C-48213"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "The printed sticker says **UNI** in the fund box, and the referrer box holds `Ref Details 2291-44`. The model read UNI as a fund code it did not know, then fell back to the only number nearby: the referrer’s.\n\nThe prompt’s own example shows `UNI` as a fund code, which teaches exactly this mistake.",
+     "timestamp": "2026-11-19T00:15:10.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "Linked freshclaim/fresh-claim#12702",
+     "timestamp": "2026-11-19T00:17:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "Linked freshclaim/fresh-claim#12702"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Two ways to fix it:\n\n1. **Prompt only.** Treat UNI, UNINS and Uninsured as no fund, and keep the printed text.\n2. **Prompt and code.** Also reject any candidate labelled Ref, Ref Details or Referrer in `sticker_fund_number.go`, with a test.",
+     "timestamp": "2026-11-19T00:18:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Should I do just the prompt, or the prompt and the code?",
+     "timestamp": "2026-11-19T00:18:00.000Z",
+     "kind": "question",
+     "question": {
+      "text": "Should I do just the prompt, or the prompt and the code?",
+      "options": [
+       "Prompt only",
+       "Prompt and code",
+       "Explain the code change first"
+      ]
+     }
+    }
+   ],
+   "finalAssistantText": "Two ways to fix it:\n\n1. **Prompt only.** Treat UNI, UNINS and Uninsured as no fund, and keep the printed text.\n2. **Prompt and code.** Also reject any candidate labelled Ref, Ref Details or Referrer in `sticker_fund_number.go`, with a test.",
+   "exists": true
+  },
+  "fc-plans/fc-plans-c2": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Fix the three findings from the re-review, one commit each, then rerun the gates.",
+     "timestamp": "2026-11-19T04:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read useReviewList.ts",
+     "timestamp": "2026-11-19T04:41:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "useReviewList.ts"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited QuickMergeButton.tsx",
+     "timestamp": "2026-11-19T04:44:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "QuickMergeButton.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited MergeQueueProvider.tsx",
+     "timestamp": "2026-11-19T04:47:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "MergeQueueProvider.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran pnpm exec vitest run",
+     "timestamp": "2026-11-19T04:50:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "pnpm exec vitest run"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+     "timestamp": "2026-11-19T04:52:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+   "exists": true
+  },
+  "fc-plans/fc-plans-c3": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Draft the pricing page copy for the Studio and Pro plans.",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read pricing.md",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited pricing.md",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+   "exists": true
+  },
+  "s12680/s12680-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s12680/s12680-c2": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-verify 7346",
+     "timestamp": "2026-11-18T21:00:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "assistant",
+     "text": "Checked CI on 00e37ee",
+     "timestamp": "2026-11-18T21:00:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Checked",
+      "object": "CI on 00e37ee"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Read the build receipt",
+     "timestamp": "2026-11-18T21:02:00.666Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the build receipt"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran the verify gate",
+     "timestamp": "2026-11-18T21:04:01.333Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "the verify gate"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Built the proof page",
+     "timestamp": "2026-11-18T21:06:02.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Built",
+      "object": "the proof page",
+      "isError": true
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "CI is green and the build receipt is present. The gate returned **moderate confidence**: the change touches the website UI and a CI workflow, and both need a person. No UI recording exists for this PR.",
+     "timestamp": "2026-11-18T21:06:02.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on madverts/madverts-core#7346",
+     "timestamp": "2026-11-18T21:09:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on madverts/madverts-core#7346"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Publishing the proof page failed with `hook-failed:exit:1`, so there is no page to review here. The proof note is on the PR. **#7346 is parked for UI and infrastructure review** at `00e37ee`; nothing was merged.",
+     "timestamp": "2026-11-18T21:11:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "Publishing the proof page failed with `hook-failed:exit:1`, so there is no page to review here. The proof note is on the PR. **#7346 is parked for UI and infrastructure review** at `00e37ee`; nothing was merged.",
+   "exists": true
+  },
+  "s12698/s12698-c1": {
+   "messages": [
+    {
+     "role": "system",
+     "text": "checks failed on freshclaim/fresh-claim#12698",
+     "timestamp": "2026-11-19T02:30:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks failed on freshclaim/fresh-claim#12698"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran git rebase origin/main",
+     "timestamp": "2026-11-19T02:30:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "git rebase origin/main",
+      "isError": true
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Tried 3 repairs on ios/Info.plist",
+     "timestamp": "2026-11-19T02:39:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Tried",
+      "object": "3 repairs on ios/Info.plist",
+      "isError": true
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "I could not rebase **#12698**: `ios/Info.plist` conflicts with the camera-permission string that landed on main. Both sides reword the same line, so picking one changes what App Review sees.\n\nTell me which wording to keep, or resolve it yourself and I will rerun the gates.",
+     "timestamp": "2026-11-19T02:39:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "I could not rebase **#12698**: `ios/Info.plist` conflicts with the camera-permission string that landed on main. Both sides reword the same line, so picking one changes what App Review sees.\n\nTell me which wording to keep, or resolve it yourself and I will rerun the gates.",
+   "exists": true
+  },
+  "s12644/s12644-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s12644/s12644-c2": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s12657/s12657-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s43/s43-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s2418/s2418-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s7346/s7346-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-verify 7346",
+     "timestamp": "2026-11-18T21:00:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "assistant",
+     "text": "Checked CI on 00e37ee",
+     "timestamp": "2026-11-18T21:00:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Checked",
+      "object": "CI on 00e37ee"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Read the build receipt",
+     "timestamp": "2026-11-18T21:02:00.666Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the build receipt"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran the verify gate",
+     "timestamp": "2026-11-18T21:04:01.333Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "the verify gate"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Built the proof page",
+     "timestamp": "2026-11-18T21:06:02.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Built",
+      "object": "the proof page",
+      "isError": true
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "CI is green and the build receipt is present. The gate returned **moderate confidence**: the change touches the website UI and a CI workflow, and both need a person. No UI recording exists for this PR.",
+     "timestamp": "2026-11-18T21:06:02.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on madverts/madverts-core#7346",
+     "timestamp": "2026-11-18T21:09:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on madverts/madverts-core#7346"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Publishing the proof page failed with `hook-failed:exit:1`, so there is no page to review here. The proof note is on the PR. **#7346 is parked for UI and infrastructure review** at `00e37ee`; nothing was merged.",
+     "timestamp": "2026-11-18T21:11:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "Publishing the proof page failed with `hook-failed:exit:1`, so there is no page to review here. The proof note is on the PR. **#7346 is parked for UI and infrastructure review** at `00e37ee`; nothing was merged.",
+   "exists": true
+  },
+  "s7346/s7346-c2": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "s7348/s7348-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "/boss-build",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "command"
+    },
+    {
+     "role": "user",
+     "text": "Implement the ticket. Keep the change to the API and the admin list; open a PR when the gates pass.",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read the ticket and 9 files",
+     "timestamp": "2026-11-18T13:40:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "the ticket and 9 files"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoices.go",
+     "timestamp": "2026-11-18T13:46:50.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoices.go"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited invoice_list.tsx",
+     "timestamp": "2026-11-18T13:53:40.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "invoice_list.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Added 0042_due_date.sql",
+     "timestamp": "2026-11-18T14:00:30.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Added",
+      "object": "0042_due_date.sql"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make test",
+     "timestamp": "2026-11-18T14:07:20.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make test"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran make lint",
+     "timestamp": "2026-11-18T14:14:10.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "make lint"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Opened PR #12644",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Opened",
+      "object": "PR #12644"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+     "timestamp": "2026-11-18T14:21:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "system",
+     "text": "checks passed on freshclaim/fresh-claim#12644",
+     "timestamp": "2026-11-18T14:48:00.000Z",
+     "kind": "event",
+     "event": {
+      "source": "github",
+      "text": "checks passed on freshclaim/fresh-claim#12644"
+     }
+    }
+   ],
+   "finalAssistantText": "PR **#12644** is open. Invoices get a due date (30 days by default), and a nightly job marks unpaid ones overdue. The admin list shows an Overdue badge and filters on it.\n\nEvery gate passes. The migration adds one nullable column, so it needs no backfill.",
+   "exists": true
+  },
+  "conductor/conductor-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Fix the three findings from the re-review, one commit each, then rerun the gates.",
+     "timestamp": "2026-11-19T04:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read useReviewList.ts",
+     "timestamp": "2026-11-19T04:41:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "useReviewList.ts"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited QuickMergeButton.tsx",
+     "timestamp": "2026-11-19T04:44:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "QuickMergeButton.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited MergeQueueProvider.tsx",
+     "timestamp": "2026-11-19T04:47:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "MergeQueueProvider.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran pnpm exec vitest run",
+     "timestamp": "2026-11-19T04:50:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "pnpm exec vitest run"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+     "timestamp": "2026-11-19T04:52:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+   "exists": true
+  },
+  "conductor/conductor-c2": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Fix the three findings from the re-review, one commit each, then rerun the gates.",
+     "timestamp": "2026-11-19T04:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read useReviewList.ts",
+     "timestamp": "2026-11-19T04:41:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "useReviewList.ts"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited QuickMergeButton.tsx",
+     "timestamp": "2026-11-19T04:44:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "QuickMergeButton.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited MergeQueueProvider.tsx",
+     "timestamp": "2026-11-19T04:47:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "MergeQueueProvider.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran pnpm exec vitest run",
+     "timestamp": "2026-11-19T04:50:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "pnpm exec vitest run"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+     "timestamp": "2026-11-19T04:52:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+   "exists": true
+  },
+  "conductor/conductor-c3": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Draft the pricing page copy for the Studio and Pro plans.",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read pricing.md",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited pricing.md",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+   "exists": true
+  },
+  "hb120/hb120-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Fix the three findings from the re-review, one commit each, then rerun the gates.",
+     "timestamp": "2026-11-19T04:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read useReviewList.ts",
+     "timestamp": "2026-11-19T04:41:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "useReviewList.ts"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited QuickMergeButton.tsx",
+     "timestamp": "2026-11-19T04:44:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "QuickMergeButton.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited MergeQueueProvider.tsx",
+     "timestamp": "2026-11-19T04:47:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "MergeQueueProvider.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran pnpm exec vitest run",
+     "timestamp": "2026-11-19T04:50:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "pnpm exec vitest run"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+     "timestamp": "2026-11-19T04:52:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+   "exists": true
+  },
+  "s12702/s12702-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Fix the three findings from the re-review, one commit each, then rerun the gates.",
+     "timestamp": "2026-11-19T04:40:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read useReviewList.ts",
+     "timestamp": "2026-11-19T04:41:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "useReviewList.ts"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited QuickMergeButton.tsx",
+     "timestamp": "2026-11-19T04:44:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "QuickMergeButton.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited MergeQueueProvider.tsx",
+     "timestamp": "2026-11-19T04:47:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "MergeQueueProvider.tsx"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Ran pnpm exec vitest run",
+     "timestamp": "2026-11-19T04:50:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Ran",
+      "object": "pnpm exec vitest run"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+     "timestamp": "2026-11-19T04:52:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "D1 is fixed: Merge N now tells the list about every PR it merges, so none comes back. Running the full unit suite before D2.",
+   "exists": true
+  },
+  "wc/wc-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Draft the pricing page copy for the Studio and Pro plans.",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read pricing.md",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited pricing.md",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+   "exists": true
+  },
+  "pec/pec-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Draft the pricing page copy for the Studio and Pro plans.",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read pricing.md",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited pricing.md",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+   "exists": true
+  },
+  "dash/dash-c1": {
+   "messages": [
+    {
+     "role": "user",
+     "text": "Draft the pricing page copy for the Studio and Pro plans.",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "text"
+    },
+    {
+     "role": "assistant",
+     "text": "Read pricing.md",
+     "timestamp": "2026-11-16T01:02:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Read",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "Edited pricing.md",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "step",
+     "step": {
+      "verb": "Edited",
+      "object": "pricing.md"
+     }
+    },
+    {
+     "role": "assistant",
+     "text": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+     "timestamp": "2026-11-16T01:06:00.000Z",
+     "kind": "text"
+    }
+   ],
+   "finalAssistantText": "The draft is in `pricing.md`. Studio leads with 4K export; Pro leads with seats and shared storage.",
+   "exists": true
+  }
+ }
+}

@@ -133,3 +133,20 @@ func TestLoaderAndShimAreGenericAndIndependentCopies(t *testing.T) {
 		t.Fatal("empty shim")
 	}
 }
+
+func TestPageURLKeyReadsOnlyAWholeKeyFragment(t *testing.T) {
+	key := bytes.Repeat([]byte{0xfb, 0xff}, KeySize/2)
+	got, err := PageURLKey("https://review.example/review/acme/web/7?head=abc#k=" + FragmentKey(key))
+	if err != nil || !bytes.Equal(got, key) {
+		t.Fatalf("PageURLKey = %x, %v; want the fragment's key", got, err)
+	}
+	for _, url := range []string{
+		"https://review.example/review/acme/web/7",
+		"https://review.example/review/acme/web/7#k=" + FragmentKey(key[:31]),
+		"https://review.example/review/acme/web/7#k=not*base64",
+	} {
+		if _, err := PageURLKey(url); err == nil {
+			t.Errorf("PageURLKey(%q) accepted", url)
+		}
+	}
+}

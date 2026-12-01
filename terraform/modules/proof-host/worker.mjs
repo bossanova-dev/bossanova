@@ -318,15 +318,20 @@ export function gatePage(signinUrl) {
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
 <title>Sign in</title>
 <style>
-body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2328; background: #fff; }
+/* The app's tokens (lib/ui-tokens/app.css): --bg, --text, --text-3 and --link, and the
+   standard primary button (.ui-btn.is-primary), a 28px --accent pill in --on-accent. */
+body { margin: 0; font: 13px/1.5 system-ui, sans-serif; color: #1b1b1b; background: #f9f9fa; }
 main { max-width: 28rem; margin: 15vh auto 0; padding: 0 16px; text-align: center; }
-h1 { font-size: 1.15rem; font-weight: 600; margin: 0 0 1.25rem; }
-a.signin { display: inline-block; padding: 0.5rem 1.25rem; border-radius: 6px; background: #1f6feb; color: #fff; text-decoration: none; font-weight: 600; }
-p { margin: 0 0 1rem; color: #59636e; font-size: 0.875rem; }
-code { overflow-wrap: anywhere; user-select: all; }
+h1 { font-size: 15px; font-weight: 600; margin: 0 0 16px; }
+a.signin { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: 9999px; background: #4b9df8; color: #fff; font-size: 12px; font-weight: 500; text-decoration: none; box-shadow: 0 1px 1px rgb(0 0 0 / 0.04); }
+a.signin:hover { background: #74b5fa; }
+p { margin: 0 0 12px; color: #5b5c5e; }
+p a:not(.signin) { color: #007cd5; }
 @media (prefers-color-scheme: dark) {
-  body { color: #e6edf3; background: #0d1117; }
-  p { color: #9198a1; }
+  body { color: #fff; background: #151b23; }
+  a.signin { color: #0a1220; box-shadow: 0 0.5px 1px 1px rgb(0 0 0 / 0.3); }
+  p { color: #979ba2; }
+  p a:not(.signin) { color: #98c0ff; }
 }
 </style>
 <script src="${GATE_SCRIPT_PATH}" defer></script>
@@ -336,7 +341,7 @@ code { overflow-wrap: anywhere; user-select: all; }
 <h1>Sign in to review this PR</h1>
 <p><a class="signin" href="${href}" target="_blank" rel="noopener noreferrer">Sign in</a></p>
 <p>Sign-in opens in a new tab. The review summary shows here when you come back.</p>
-<p>If no tab opens, open <code>${href}</code> yourself.</p>
+<p>If no tab opens, open <a href="${href}" target="_blank" rel="noopener noreferrer">the review page</a> yourself.</p>
 </main>
 </body>
 </html>

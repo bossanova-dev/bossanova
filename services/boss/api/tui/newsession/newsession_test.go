@@ -516,16 +516,15 @@ func TestNewSession_TypeTableResetsCursorWhenRepositoryChangesOptions(t *testing
 	m := NewModel(sc, context.Background())
 	m = sendMsg(t, m, ReposMsg{Repos: sc.repos})
 
-	// Select the first repository and move the type cursor to Quick Chat.
+	// Select the first repository: the type cursor starts on Quick Chat. Move it off.
 	m = sendSpecialKey(t, m, tea.KeyEnter)
-	m = sendKey(t, m, 'j')
-	m = sendKey(t, m, 'j')
 	if got := m.typeTable.Cursor(); got != 2 {
 		t.Fatalf("type cursor = %d, want Quick Chat index 2", got)
 	}
+	m = sendKey(t, m, 'k')
 	m = sendMsg(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
-	if got := m.typeTable.Cursor(); got != 2 {
-		t.Fatalf("type cursor after resize = %d, want Quick Chat index 2", got)
+	if got := m.typeTable.Cursor(); got != 1 {
+		t.Fatalf("type cursor after resize = %d, want the moved-to index 1", got)
 	}
 
 	// Return to the repo picker, then select the repository that adds Linear
@@ -534,8 +533,9 @@ func TestNewSession_TypeTableResetsCursorWhenRepositoryChangesOptions(t *testing
 	m = sendKey(t, m, 'j')
 	m = sendSpecialKey(t, m, tea.KeyEnter)
 
-	if got := m.typeTable.Cursor(); got != 0 {
-		t.Fatalf("type cursor after repository option change = %d, want 0", got)
+	// Linear and Sentry sit before Quick Chat, so its row is now index 4.
+	if got := m.typeTable.Cursor(); got != 4 {
+		t.Fatalf("type cursor after repository option change = %d, want Quick Chat index 4", got)
 	}
 }
 
@@ -2950,9 +2950,9 @@ func TestNewSession_TypeSelectPhase_KeysRouteToKeyTypeSelect(t *testing.T) {
 
 		m = sendSpecialKey(t, m, tea.KeyEnter)
 
-		// Row 0 is "Create a new PR", which builds the form.
-		if m.selectedType != sessionTypeNewPR {
-			t.Errorf("selectedType = %d, want sessionTypeNewPR (%d)", m.selectedType, sessionTypeNewPR)
+		// The cursor starts on Quick Chat, which builds the form.
+		if m.selectedType != sessionTypeQuickChat {
+			t.Errorf("selectedType = %d, want sessionTypeQuickChat (%d)", m.selectedType, sessionTypeQuickChat)
 		}
 		if m.phase != newSessionPhaseForm {
 			t.Errorf("phase = %d, want newSessionPhaseForm (%d)", m.phase, newSessionPhaseForm)

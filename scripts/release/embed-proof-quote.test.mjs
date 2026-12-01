@@ -17,6 +17,8 @@ import {
 } from '../../infra/modules/cf-user-uploads/worker.mjs'
 import { proofQuote } from '../../skills-toolbox/verify/verify-proof-quote.mjs'
 
+import { renderSwift, SWIFT_TARGET } from './embed-proof-quote.mjs'
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const GENERATOR = path.join(HERE, 'embed-proof-quote.mjs')
 
@@ -116,4 +118,10 @@ test('generator fails closed when region markers are absent', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   }
+})
+
+test('the Mac app carries the current proofQuote source', async () => {
+  const swift = await readFile(path.join(HERE, '../..', SWIFT_TARGET), 'utf8')
+  assert.equal(swift, renderSwift())
+  assert.ok(swift.includes(proofQuote.toString()))
 })

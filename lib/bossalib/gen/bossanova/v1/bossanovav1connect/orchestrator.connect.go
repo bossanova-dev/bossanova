@@ -442,6 +442,9 @@ const (
 	// OrchestratorServiceMintProofViewLinkProcedure is the fully-qualified name of the
 	// OrchestratorService's MintProofViewLink RPC.
 	OrchestratorServiceMintProofViewLinkProcedure = "/bossanova.v1.OrchestratorService/MintProofViewLink"
+	// OrchestratorServiceGetProofPageKeyProcedure is the fully-qualified name of the
+	// OrchestratorService's GetProofPageKey RPC.
+	OrchestratorServiceGetProofPageKeyProcedure = "/bossanova.v1.OrchestratorService/GetProofPageKey"
 	// OrchestratorServiceMintPublicProofViewLinkProcedure is the fully-qualified name of the
 	// OrchestratorService's MintPublicProofViewLink RPC.
 	OrchestratorServiceMintPublicProofViewLinkProcedure = "/bossanova.v1.OrchestratorService/MintPublicProofViewLink"
@@ -1103,6 +1106,18 @@ type OrchestratorServiceClient interface {
 	// This additive RPC needs no dated API bump; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	MintProofViewLink(context.Context, *connect.Request[v1.MintProofViewLinkRequest]) (*connect.Response[v1.MintProofViewLinkResponse], error)
+	// GetProofPageKey relays a signed request from a browser for the key of a
+	// session's hosted proof page at one head to the session's daemon. The
+	// daemon answers only a viewer device it approved locally, and only with the
+	// key sealed to that device and signed by its identity, so the orchestrator
+	// never holds the plaintext key. A missing signature, or one naming a viewer
+	// device that is not the caller's, is PermissionDenied; a signature the
+	// daemon refuses (not approved there, expired, replayed) is
+	// FailedPrecondition; no page for that head is NotFound; a daemon too old to
+	// answer is Unimplemented.
+	// This additive RPC needs no dated API bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	GetProofPageKey(context.Context, *connect.Request[v1.GetProofPageKeyRequest]) (*connect.Response[v1.GetProofPageKeyResponse], error)
 	// MintPublicProofViewLink returns a short-lived signed link to the newest
 	// completed hosted proof page of one pull request when the uploading
 	// organization has link sharing enabled. Rate-limited per client address.
@@ -2249,6 +2264,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("MintProofViewLink")),
 			connect.WithClientOptions(opts...),
 		),
+		getProofPageKey: connect.NewClient[v1.GetProofPageKeyRequest, v1.GetProofPageKeyResponse](
+			httpClient,
+			baseURL+OrchestratorServiceGetProofPageKeyProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("GetProofPageKey")),
+			connect.WithClientOptions(opts...),
+		),
 		mintPublicProofViewLink: connect.NewClient[v1.MintPublicProofViewLinkRequest, v1.MintPublicProofViewLinkResponse](
 			httpClient,
 			baseURL+OrchestratorServiceMintPublicProofViewLinkProcedure,
@@ -2864,6 +2885,7 @@ type orchestratorServiceClient struct {
 	putProofObject                         *connect.Client[v1.PutProofObjectRequest, v1.PutProofObjectResponse]
 	abortProofUpload                       *connect.Client[v1.AbortProofUploadRequest, v1.AbortProofUploadResponse]
 	mintProofViewLink                      *connect.Client[v1.MintProofViewLinkRequest, v1.MintProofViewLinkResponse]
+	getProofPageKey                        *connect.Client[v1.GetProofPageKeyRequest, v1.GetProofPageKeyResponse]
 	mintPublicProofViewLink                *connect.Client[v1.MintPublicProofViewLinkRequest, v1.MintPublicProofViewLinkResponse]
 	proxyStreamChats                       *connect.Client[v1.ProxyStreamChatsRequest, v1.ProxyChatListEvent]
 	issueAttachToken                       *connect.Client[v1.IssueAttachTokenRequest, v1.IssueAttachTokenResponse]
@@ -3634,6 +3656,11 @@ func (c *orchestratorServiceClient) AbortProofUpload(ctx context.Context, req *c
 // MintProofViewLink calls bossanova.v1.OrchestratorService.MintProofViewLink.
 func (c *orchestratorServiceClient) MintProofViewLink(ctx context.Context, req *connect.Request[v1.MintProofViewLinkRequest]) (*connect.Response[v1.MintProofViewLinkResponse], error) {
 	return c.mintProofViewLink.CallUnary(ctx, req)
+}
+
+// GetProofPageKey calls bossanova.v1.OrchestratorService.GetProofPageKey.
+func (c *orchestratorServiceClient) GetProofPageKey(ctx context.Context, req *connect.Request[v1.GetProofPageKeyRequest]) (*connect.Response[v1.GetProofPageKeyResponse], error) {
+	return c.getProofPageKey.CallUnary(ctx, req)
 }
 
 // MintPublicProofViewLink calls bossanova.v1.OrchestratorService.MintPublicProofViewLink.
@@ -4455,6 +4482,18 @@ type OrchestratorServiceHandler interface {
 	// This additive RPC needs no dated API bump; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	MintProofViewLink(context.Context, *connect.Request[v1.MintProofViewLinkRequest]) (*connect.Response[v1.MintProofViewLinkResponse], error)
+	// GetProofPageKey relays a signed request from a browser for the key of a
+	// session's hosted proof page at one head to the session's daemon. The
+	// daemon answers only a viewer device it approved locally, and only with the
+	// key sealed to that device and signed by its identity, so the orchestrator
+	// never holds the plaintext key. A missing signature, or one naming a viewer
+	// device that is not the caller's, is PermissionDenied; a signature the
+	// daemon refuses (not approved there, expired, replayed) is
+	// FailedPrecondition; no page for that head is NotFound; a daemon too old to
+	// answer is Unimplemented.
+	// This additive RPC needs no dated API bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	GetProofPageKey(context.Context, *connect.Request[v1.GetProofPageKeyRequest]) (*connect.Response[v1.GetProofPageKeyResponse], error)
 	// MintPublicProofViewLink returns a short-lived signed link to the newest
 	// completed hosted proof page of one pull request when the uploading
 	// organization has link sharing enabled. Rate-limited per client address.
@@ -5597,6 +5636,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("MintProofViewLink")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceGetProofPageKeyHandler := connect.NewUnaryHandler(
+		OrchestratorServiceGetProofPageKeyProcedure,
+		svc.GetProofPageKey,
+		connect.WithSchema(orchestratorServiceMethods.ByName("GetProofPageKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceMintPublicProofViewLinkHandler := connect.NewUnaryHandler(
 		OrchestratorServiceMintPublicProofViewLinkProcedure,
 		svc.MintPublicProofViewLink,
@@ -6345,6 +6390,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceAbortProofUploadHandler.ServeHTTP(w, r)
 		case OrchestratorServiceMintProofViewLinkProcedure:
 			orchestratorServiceMintProofViewLinkHandler.ServeHTTP(w, r)
+		case OrchestratorServiceGetProofPageKeyProcedure:
+			orchestratorServiceGetProofPageKeyHandler.ServeHTTP(w, r)
 		case OrchestratorServiceMintPublicProofViewLinkProcedure:
 			orchestratorServiceMintPublicProofViewLinkHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyStreamChatsProcedure:
@@ -7054,6 +7101,10 @@ func (UnimplementedOrchestratorServiceHandler) AbortProofUpload(context.Context,
 
 func (UnimplementedOrchestratorServiceHandler) MintProofViewLink(context.Context, *connect.Request[v1.MintProofViewLinkRequest]) (*connect.Response[v1.MintProofViewLinkResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.MintProofViewLink is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) GetProofPageKey(context.Context, *connect.Request[v1.GetProofPageKeyRequest]) (*connect.Response[v1.GetProofPageKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.GetProofPageKey is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) MintPublicProofViewLink(context.Context, *connect.Request[v1.MintPublicProofViewLinkRequest]) (*connect.Response[v1.MintPublicProofViewLinkResponse], error) {

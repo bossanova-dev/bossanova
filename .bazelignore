@@ -52,3 +52,13 @@ services/warehouse/dbt_packages
 # Standalone developer tools are outside the product Go workspace.
 tools/sqlc
 tools/protoc-gen-connect-openapi
+
+# SwiftPM and Xcode build trees of the native app and its tools. SwiftPM checks out
+# dependencies here, some of which (swift-syntax) carry their own BUILD.bazel files that
+# bazel and gazelle would otherwise load. The Swift packages build with SwiftPM, not bazel.
+lib/bossanova-kit/.build
+services/macos/.build
+services/macos/build
+tools/design-probe/.build
+tools/swift-protoc-plugins/.build
+tools/xcodegen-tool/.build

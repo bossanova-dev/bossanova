@@ -1571,6 +1571,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.GetOrganizationProofHostingResponse'
+  /bossanova.v1.OrchestratorService/GetProofPageKey:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: GetProofPageKey
+      description: |-
+        GetProofPageKey relays a signed request from a browser for the key of a
+         session's hosted proof page at one head to the session's daemon. The
+         daemon answers only a viewer device it approved locally, and only with the
+         key sealed to that device and signed by its identity, so the orchestrator
+         never holds the plaintext key. A missing signature, or one naming a viewer
+         device that is not the caller's, is PermissionDenied; a signature the
+         daemon refuses (not approved there, expired, replayed) is
+         FailedPrecondition; no page for that head is NotFound; a daemon too old to
+         answer is Unimplemented.
+         This additive RPC needs no dated API bump; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.GetProofPageKey
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.GetProofPageKeyRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.GetProofPageKeyResponse'
   /bossanova.v1.OrchestratorService/GetRepoOrganization:
     post:
       tags:
@@ -9079,6 +9126,52 @@ components:
          keys were sent either way; is_answered is false when the menu was still
          showing at the end of the daemon's wait, so the answer is unconfirmed and
          sending it again could answer the next question.
+    bossanova.v1.AnswerChatRequest:
+      type: object
+      allOf:
+        - properties:
+            agentSessionId:
+              type: string
+              title: agent_session_id
+            questionId:
+              type: string
+              title: question_id
+        - oneOf:
+            - type: object
+              properties:
+                choices:
+                  title: choices
+                  $ref: '#/components/schemas/bossanova.v1.QuestionChoices'
+              title: choices
+              required:
+                - choices
+            - type: object
+              properties:
+                optionIndex:
+                  type: integer
+                  title: option_index
+              title: option_index
+              required:
+                - optionIndex
+            - type: object
+              properties:
+                text:
+                  type: string
+                  title: text
+              title: text
+              required:
+                - text
+      title: AnswerChatRequest
+      additionalProperties: false
+    bossanova.v1.AnswerChatResponse:
+      type: object
+      properties:
+        isAnswered:
+          type: boolean
+          title: is_answered
+          description: False when the agent's menu still showed the question after the answer.
+      title: AnswerChatResponse
+      additionalProperties: false
     bossanova.v1.AppendDaemonDeviceRosterEntryRequest:
       type: object
       properties:
@@ -10990,6 +11083,15 @@ components:
               title: get_note
               required:
                 - getNote
+            - type: object
+              properties:
+                getProofPageKey:
+                  title: get_proof_page_key
+                  description: 'Reply to get_proof_page_key: the page key sealed to the signing viewer.'
+                  $ref: '#/components/schemas/bossanova.v1.GetProofPageKeyResult'
+              title: get_proof_page_key
+              required:
+                - getProofPageKey
             - type: object
               properties:
                 getRepo:
@@ -15636,6 +15738,89 @@ components:
           $ref: '#/components/schemas/bossanova.v1.PRStatus'
       title: GetPRStatusResponse
       additionalProperties: false
+    bossanova.v1.GetProofPageKeyCommand:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        headSha:
+          type: string
+          title: head_sha
+      title: GetProofPageKeyCommand
+      additionalProperties: false
+      description: |-
+        GetProofPageKeyCommand asks the session's daemon for the key of the hosted
+         proof page it published for the session's pull request at head_sha.
+    bossanova.v1.GetProofPageKeyRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        headSha:
+          type: string
+          title: head_sha
+        viewerSignature:
+          title: viewer_signature
+          description: |-
+            The viewer device's signature over a GetProofPageKeyCommand carrying
+             session_id and head_sha, relayed to the daemon unchanged.
+          $ref: '#/components/schemas/bossanova.v1.ViewerCommandSignature'
+      title: GetProofPageKeyRequest
+      additionalProperties: false
+      description: |-
+        GetProofPageKeyRequest names the session and the head of the hosted proof
+         page whose key the signing viewer device asks for.
+    bossanova.v1.GetProofPageKeyResponse:
+      type: object
+      properties:
+        box:
+          type: string
+          title: box
+          format: byte
+          description: HPKE enc (32 bytes) followed by the ciphertext.
+        signature:
+          type: string
+          title: signature
+          format: byte
+          description: Ed25519 over the proof page key statement, by the daemon identity.
+        headSha:
+          type: string
+          title: head_sha
+        daemonId:
+          type: string
+          title: daemon_id
+      title: GetProofPageKeyResponse
+      additionalProperties: false
+      description: |-
+        GetProofPageKeyResponse carries the page key only as a box sealed to the
+         signing viewer device; see GetProofPageKeyResult.
+    bossanova.v1.GetProofPageKeyResult:
+      type: object
+      properties:
+        box:
+          type: string
+          title: box
+          format: byte
+          description: HPKE enc (32 bytes) followed by the ciphertext.
+        signature:
+          type: string
+          title: signature
+          format: byte
+          description: Ed25519 over the proof page key statement, by the daemon identity.
+        headSha:
+          type: string
+          title: head_sha
+        daemonId:
+          type: string
+          title: daemon_id
+      title: GetProofPageKeyResult
+      additionalProperties: false
+      description: |-
+        GetProofPageKeyResult carries a hosted proof page key only as an HPKE box
+         sealed to the viewer device that signed the command, signed by the daemon
+         identity; the orchestrator relaying it cannot open it.
     bossanova.v1.GetProofPageLinkRequest:
       type: object
       properties:
@@ -19716,6 +19901,18 @@ components:
               title: get_note
               required:
                 - getNote
+            - type: object
+              properties:
+                getProofPageKey:
+                  title: get_proof_page_key
+                  description: |-
+                    bosso → daemon: seal the session's hosted proof page key at one head to
+                     the approved viewer device that signed this command (viewer_signature
+                     is required). Replies CommandResult{get_proof_page_key}.
+                  $ref: '#/components/schemas/bossanova.v1.GetProofPageKeyCommand'
+              title: get_proof_page_key
+              required:
+                - getProofPageKey
             - type: object
               properties:
                 getRepo:
@@ -29959,6 +30156,21 @@ components:
     bossanova.v1.StopAgentRunResponse:
       type: object
       title: StopAgentRunResponse
+      additionalProperties: false
+    bossanova.v1.StopChatAgentRequest:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          title: session_id
+        agentSessionId:
+          type: string
+          title: agent_session_id
+      title: StopChatAgentRequest
+      additionalProperties: false
+    bossanova.v1.StopChatAgentResponse:
+      type: object
+      title: StopChatAgentResponse
       additionalProperties: false
     bossanova.v1.StopChatCommand:
       type: object

@@ -1,0 +1,153 @@
+[
+  {
+    "screen": "list",
+    "web": "/sessions"
+  },
+  {
+    "screen": "board",
+    "web": "/sessions"
+  },
+  {
+    "screen": "needs-you",
+    "web": "/sessions?view=needs"
+  },
+  {
+    "screen": "question",
+    "web": "/sessions/fc-plans"
+  },
+  {
+    "screen": "merge",
+    "web": "/sessions/s12644"
+  },
+  {
+    "screen": "working",
+    "web": "/sessions/s12702?view=working"
+  },
+  {
+    "screen": "repository",
+    "web": "/sessions?repo=github.com%2Ffreshclaim%2Ffresh-claim"
+  },
+  {
+    "screen": "filtered",
+    "web": "/sessions?agent=claude&status=needs"
+  },
+  {
+    "screen": "search",
+    "web": "/sessions?find=terminal"
+  },
+  {
+    "screen": "new-view",
+    "web": "/sessions",
+    "clicks": ["[aria-label=\"Save as a new view\"]"]
+  },
+  {
+    "screen": "narrow-window",
+    "web": "/sessions/s12644",
+    "viewport": {
+      "width": 820,
+      "height": 720
+    }
+  },
+  {
+    "screen": "one-pane-list",
+    "web": "/sessions",
+    "viewport": {
+      "width": 420,
+      "height": 760
+    }
+  },
+  {
+    "screen": "one-pane-session",
+    "web": "/sessions/fc-plans",
+    "viewport": {
+      "width": 420,
+      "height": 760
+    }
+  },
+  {
+    "screen": "new-session",
+    "web": "/sessions/new",
+    "scope": "[role=\"dialog\"]"
+  },
+  {
+    "screen": "new-chat",
+    "web": "/sessions/fc-plans/chats/new",
+    "scope": "[role=\"dialog\"]"
+  },
+  {
+    "screen": "review-replies",
+    "web": "/sessions/s12680",
+    "scope": ".proof-replies"
+  },
+  {
+    "screen": "shortcuts",
+    "web": "/sessions",
+    "keys": ["?"],
+    "scope": "[role=\"dialog\"]"
+  },
+  {
+    "screen": "profile",
+    "web": "/settings/profile",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "security",
+    "web": "/settings/security",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "new-token",
+    "web": "/settings/security/tokens/new",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "agent-accounts",
+    "web": "/settings/accounts",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "session-actions",
+    "web": "/settings/session-actions",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "scheduler",
+    "web": "/org-bossanova/settings/scheduler",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "org-general",
+    "web": "/org-bossanova/settings/general",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "members",
+    "web": "/org-bossanova/settings/members",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "notes",
+    "web": "/org-bossanova/settings/notes",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "review-pages",
+    "web": "/org-bossanova/settings/proof-pages",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "billing",
+    "web": "/org-bossanova/settings/billing",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "triggers",
+    "web": "/org-bossanova/settings/triggers",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "webhooks",
+    "web": "/org-bossanova/settings/webhooks",
+    "scope": ".set-body"
+  }
+]

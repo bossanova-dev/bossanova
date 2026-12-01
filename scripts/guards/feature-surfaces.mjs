@@ -19,8 +19,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MAP = 'docs/features'
 export const REFERENCES_DIR = 'lib/bossalib/contract/plugin/skillpayload/skills/boss/references'
 export const BASELINE = 'scripts/guards/feature-surfaces-baseline.json'
+/** The native app's screens, generated from its screen registry by `make macos-screens`. */
+export const NATIVE_SCREENS = 'services/macos/native-screens.json'
 
-const UNSUPPORTED_NAMED_SURFACES = new Set(['macos', 'ios'])
+const UNSUPPORTED_NAMED_SURFACES = new Set(['ios'])
 const FENCE = /^\s*(```|~~~)/
 const HEADING = /^###\s+`([^`]+)`\s*$/
 const CMD_TOKEN = /^[a-z][a-z0-9-]*$/
@@ -102,6 +104,37 @@ export function readCliCommands(repoRoot) {
 }
 
 /**
+ * Read the native screen ids that `macos:` names resolve against.
+ *
+ * @param {string} repoRoot
+ * @returns {{screens: Set<string>, errors: string[]}}
+ */
+export function readNativeScreens(repoRoot) {
+  const file = path.join(repoRoot, NATIVE_SCREENS)
+  if (!fs.existsSync(file)) {
+    return { screens: new Set(), errors: [`Missing ${NATIVE_SCREENS}; cannot check macos names.`] }
+  }
+  /** @type {unknown} */
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+  } catch (error) {
+    return { screens: new Set(), errors: [`${NATIVE_SCREENS} is not JSON: ${String(error)}`] }
+  }
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length === 0 ||
+    !parsed.every((id) => typeof id === 'string')
+  ) {
+    return {
+      screens: new Set(),
+      errors: [`${NATIVE_SCREENS} must be a non-empty array of screen ids.`],
+    }
+  }
+  return { screens: new Set(parsed), errors: [] }
+}
+
+/**
  * Evaluate feature surface reachability, resolution, exemptions, withheld records and baseline.
  *
  * @param {{root?: string, update?: boolean}} [options]
@@ -131,8 +164,9 @@ export function checkFeatureSurfaces({ root = ROOT, update = false } = {}) {
   /** @type {string[]} */
   const missingToolSources = []
   const tools = readRegisteredToolNames(root, missingToolSources, { includeHosted: true })
+  const { screens, errors: screenErrors } = readNativeScreens(root)
   /** @type {string[]} */
-  const tripwireErrors = [...cliErrors]
+  const tripwireErrors = [...cliErrors, ...screenErrors]
   for (const source of missingToolSources) {
     tripwireErrors.push(`Missing MCP tool source ${source}; cannot check feature surfaces.`)
   }
@@ -175,6 +209,21 @@ export function checkFeatureSurfaces({ root = ROOT, update = false } = {}) {
       if (!satisfied) offenders.push(`${feature.id} needs ${surface}`)
     }
 
+    // Parity: a feature the web app offers names its native screens, or says why it has none.
+    if (surfaces.includes('web')) {
+      const native =
+        (surfaces.includes('macos') && (names.macos?.length ?? 0) > 0) ||
+        Object.hasOwn(exemptions, 'macos')
+      if (!native) offenders.push(`${feature.id} needs macos`)
+    }
+    for (const screen of names.macos ?? []) {
+      if (!screens.has(screen)) {
+        hardFailures.push(
+          `${file}: macos screen ${JSON.stringify(screen)} is not in ${NATIVE_SCREENS}`,
+        )
+      }
+    }
+
     for (const surface of NAMED_SURFACES) {
       const surfaceNames = names[surface] ?? []
       if (surfaceNames.length === 0) continue
@@ -183,7 +232,7 @@ export function checkFeatureSurfaces({ root = ROOT, update = false } = {}) {
       }
       if (UNSUPPORTED_NAMED_SURFACES.has(surface)) {
         hardFailures.push(
-          `${file}: ${surface} name lists are rejected until BOS-2672 adds a native resolver`,
+          `${file}: ${surface} name lists are rejected until the iOS app has a native resolver`,
         )
       }
     }

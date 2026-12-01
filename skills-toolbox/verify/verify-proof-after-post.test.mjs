@@ -222,7 +222,7 @@ test('proofAfterPost reuses operator markers read by recordHeadProof without a s
 const FAKE_AUTHOR = `#!${process.execPath}
 const fs = require('node:fs')
 fs.writeFileSync(process.env.FAKE_LOG, process.cwd())
-const diffAt = process.argv.at(-1).match(/merge-base diff of the head: (\\S+)/)
+const diffAt = process.argv.at(-1).match(/diff of what this PR adds: (\\S+)/)
 if (process.env.FAKE_DIFF_LOG && diffAt && fs.existsSync(diffAt[1]))
   fs.writeFileSync(process.env.FAKE_DIFF_LOG, fs.readFileSync(diffAt[1]))
 if (process.env.FAKE_AUTHOR === 'prose') process.stdout.write('No spec this time.\\n')

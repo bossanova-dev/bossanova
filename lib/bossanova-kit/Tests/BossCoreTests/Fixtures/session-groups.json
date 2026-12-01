@@ -1,0 +1,128 @@
+{
+  "comment": "Shared by the web (services/web/src/features/sessions/lib/sessionBoard.parity.test.ts) and BossCore (SessionGroupsTests). Both must agree; change the rule on both sides together.",
+  "sessions": [
+    {
+      "id": "s1",
+      "kind": "question",
+      "active": false,
+      "pr": 101,
+      "added": 10,
+      "deleted": 5,
+      "confidence": "high",
+      "created": 1000,
+      "updated": 5000
+    },
+    {
+      "id": "s2",
+      "kind": "fix",
+      "active": false,
+      "pr": 102,
+      "added": 400,
+      "deleted": 100,
+      "confidence": "low",
+      "created": 2000,
+      "updated": 4000
+    },
+    {
+      "id": "s3",
+      "kind": "merge",
+      "active": true,
+      "pr": 103,
+      "added": 50,
+      "deleted": 0,
+      "confidence": "moderate",
+      "created": 3000,
+      "updated": 9000
+    },
+    {
+      "id": "s4",
+      "kind": "review",
+      "active": false,
+      "pr": 104,
+      "added": 900,
+      "deleted": 200,
+      "merged": "high",
+      "created": 4000,
+      "updated": 1000
+    },
+    {
+      "id": "s5",
+      "kind": "inProgress",
+      "active": true,
+      "created": 5000,
+      "updated": 8000
+    },
+    {
+      "id": "s6",
+      "kind": "unspecified",
+      "active": false,
+      "pr": 106,
+      "added": 0,
+      "deleted": 1,
+      "created": 6000,
+      "updated": 2000
+    },
+    {
+      "id": "s7",
+      "kind": "done",
+      "active": false,
+      "pr": 107,
+      "added": 2000,
+      "deleted": 0,
+      "confidence": "blocked",
+      "created": 7000,
+      "updated": 3000
+    },
+    {
+      "id": "s8",
+      "kind": "question",
+      "active": false,
+      "snoozed": true,
+      "pr": 108,
+      "added": 1,
+      "deleted": 1,
+      "confidence": "high",
+      "created": 8000,
+      "updated": 9999
+    },
+    {
+      "id": "s9",
+      "kind": "inProgress",
+      "active": true,
+      "pr": 109,
+      "added": 1000,
+      "deleted": 200,
+      "confidence": "moderate",
+      "created": 9000,
+      "updated": 7000
+    },
+    {
+      "id": "s10",
+      "kind": "unspecified",
+      "active": true,
+      "created": 500,
+      "updated": 6000
+    }
+  ],
+  "groups": {
+    "needs": ["s1", "s2", "s3", "s4"],
+    "working": ["s5", "s9", "s10"],
+    "idle": ["s6", "s7"]
+  },
+  "needsYouCount": 4,
+  "orderings": {
+    "smallest": ["s6", "s1", "s3", "s2", "s4", "s9", "s7", "s5", "s10"],
+    "confident": ["s1", "s4", "s3", "s9", "s2", "s5", "s10", "s7", "s6"],
+    "createdNewest": ["s9", "s7", "s6", "s5", "s4", "s3", "s2", "s1", "s10"],
+    "createdOldest": ["s10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s9"],
+    "updated": ["s3", "s5", "s9", "s10", "s1", "s2", "s7", "s6", "s4"],
+    "updatedOldest": ["s4", "s6", "s7", "s2", "s1", "s10", "s9", "s5", "s3"]
+  },
+  "needsGroups": {
+    "answer": ["s1"],
+    "unblock": ["s2"],
+    "merge": ["s3"],
+    "review": ["s4"],
+    "none": ["s5", "s6", "s7", "s9", "s10"]
+  }
+}

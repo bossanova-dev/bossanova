@@ -1,0 +1,98 @@
+import BossCore
+import Dependencies
+import DependenciesTestSupport
+import Foundation
+import Sharing
+import Testing
+
+@testable import BossClient
+
+@MainActor
+@Suite struct KeysTests {
+  func eventually(_ timeout: Duration = .seconds(3), _ condition: () -> Bool) async -> Bool {
+    let clock = ContinuousClock()
+    let end = clock.now.advanced(by: timeout)
+    while clock.now < end {
+      if condition() { return true }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return condition()
+  }
+
+  @Test func twoReadersShareOneSubscription() async throws {
+    let fake = FakeBackend(.preview)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      @SharedReader(.chats("s-question")) var a
+      @SharedReader(.chats("s-question")) var b
+      #expect(await eventually { a.chats.count == 2 && b.chats.count == 2 })
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(fake.chatSubscriptions == 1)
+      _ = (a, b)
+    }
+  }
+
+  /// Every menu and list of repositories and daemons reads in name order, whatever order the
+  /// backend answers in.
+  @Test func repositoriesAndMachinesReadInNameOrder() async throws {
+    var world = FakeBackend.World()
+    world.repositories = ["wondercanvas", "hummingbee-go", "Gigantic", "fresh-claim"].map {
+      Repository(id: $0, displayName: $0, originURL: "https://github.com/acme/\($0)")
+    }
+    world.machines = ["kamikai", "delta", "Alpha"].map { Machine(id: $0, hostname: $0, isOnline: true) }
+    try await withDependencies { $0.backend = BackendRouter(FakeBackend(world)) } operation: {
+      @SharedReader(.repositories) var repositories
+      @SharedReader(.machines) var machines
+      #expect(await eventually { repositories.map(\.id) == ["fresh-claim", "Gigantic", "hummingbee-go", "wondercanvas"] })
+      #expect(await eventually { machines.map(\.id) == ["Alpha", "delta", "kamikai"] })
+    }
+  }
+
+  @Test func streamedChangesReachReaders() async throws {
+    let fake = FakeBackend(.preview)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      @SharedReader(.chats("s-working")) var list
+      #expect(await eventually { list.chats.first?.status == .working })
+      try await fake.stopChat(sessionID: "s-working", chatID: "c-w1")
+      #expect(await eventually { list.chats.first?.status == .stopped })
+    }
+  }
+
+  @Test func swappingTheBackendSwapsTheData() async throws {
+    var other = FakeBackend.World()
+    other.sessions = [Session(id: "local-only", title: "From the local daemon")]
+    let router = BackendRouter(FakeBackend(.preview))
+    try await withDependencies { $0.backend = router } operation: {
+      @SharedReader(.sessions) var list
+      #expect(await eventually { list.sessions.count == FakeBackend.World.preview.sessions.count })
+      router.set(FakeBackend(other))
+      #expect(await eventually { list.sessions.map(\.id) == ["local-only"] })
+    }
+  }
+
+  @Test func aBackendThatCannotAnswerShowsNoneOfTheOldOnesData() async throws {
+    let down = FakeBackend(FakeBackend.World())
+    down.fail(with: BackendError(.offline, "bossd is not responding"))
+    let router = BackendRouter(FakeBackend(.preview))
+    try await withDependencies { $0.backend = router } operation: {
+      @SharedReader(.sessions) var list
+      @SharedReader(.session("s-merge")) var session
+      #expect(await eventually { !list.sessions.isEmpty && session != nil })
+      router.set(down)
+      #expect(await eventually { list.sessions.isEmpty && session == nil })
+      // Until the new backend answers the list reads as loading, never as an empty account.
+      #expect(list.isAwaitingAnswer)
+    }
+  }
+
+  @Test func aFailingReadReportsAndRecovers() async throws {
+    let fake = FakeBackend(.preview)
+    fake.fail(with: BackendError(.offline, "offline"))
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      @SharedReader(.sessions) var list
+      #expect(await eventually { $list.loadError != nil })
+      fake.fail(with: nil)
+      #expect(await eventually(.seconds(8)) { !list.sessions.isEmpty })
+      _ = list
+    }
+  }
+}

@@ -777,8 +777,10 @@ test('the gate links /_signin for this page in a new tab and loads only its own 
   const { call } = fixture()
   const body = await assertGate(await call(PAGE))
   const links = [...body.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag)
+  // The Sign in button, and the same sign-in as "the review page" for when no tab opens.
   assert.deepEqual(links, [
     `<a class="signin" href="${SIGNIN_URL}" target="_blank" rel="noopener noreferrer">`,
+    `<a href="${SIGNIN_URL}" target="_blank" rel="noopener noreferrer">`,
   ])
   assert.deepEqual(
     [...body.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag),

@@ -105,3 +105,23 @@ test('@sessions.AC277206 a page that is not framed, or already carries the helpe
   twice.select('one quote')
   assert.equal(twice.sent.filter((s) => s.message.type === 'proof:quote').length, 1)
 })
+
+test('@sessions.AC277206 an app that loads the page itself talks to the helper through its bridge', () => {
+  const page = fakePage({ framed: false })
+  const sent = []
+  let toHelper = null
+  const bridge = {
+    postMessage: (message) => sent.push(message),
+    listen: (receive) => (toHelper = receive),
+  }
+  vm.runInNewContext(`(${proofQuote})(doc, bridge)`, { doc: page.doc, bridge })
+  page.select('the lock is held')
+  assert.deepEqual(sent, [], 'nothing leaves before the app speaks')
+  page.fromApp({ type: 'proof:quote:hello', v: 1 }, {})
+  assert.deepEqual(sent, [], 'a window message is not the bridged app')
+  toHelper({ type: 'proof:quote:hello', v: 1 })
+  assert.deepEqual(plain(sent), [
+    { type: 'proof:quote', v: 1, id: 'q1', text: 'the lock is held', anchor: 'Riskiest path' },
+    { type: 'proof:quote:ready', v: 1 },
+  ])
+})

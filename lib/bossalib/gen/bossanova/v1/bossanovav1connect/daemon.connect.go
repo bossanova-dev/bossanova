@@ -242,6 +242,12 @@ const (
 	// DaemonServiceRestoreChatProcedure is the fully-qualified name of the DaemonService's RestoreChat
 	// RPC.
 	DaemonServiceRestoreChatProcedure = "/bossanova.v1.DaemonService/RestoreChat"
+	// DaemonServiceAnswerChatProcedure is the fully-qualified name of the DaemonService's AnswerChat
+	// RPC.
+	DaemonServiceAnswerChatProcedure = "/bossanova.v1.DaemonService/AnswerChat"
+	// DaemonServiceStopChatAgentProcedure is the fully-qualified name of the DaemonService's
+	// StopChatAgent RPC.
+	DaemonServiceStopChatAgentProcedure = "/bossanova.v1.DaemonService/StopChatAgent"
 	// DaemonServiceWakeChatProcedure is the fully-qualified name of the DaemonService's WakeChat RPC.
 	DaemonServiceWakeChatProcedure = "/bossanova.v1.DaemonService/WakeChat"
 	// DaemonServiceDescribeChatLaunchProcedure is the fully-qualified name of the DaemonService's
@@ -639,6 +645,12 @@ type DaemonServiceClient interface {
 	// RestoreChat takes a chat out of its session's trash. The chat comes back
 	// parked; the next open wakes it from its transcript.
 	RestoreChat(context.Context, *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error)
+	// AnswerChat answers the question a chat's agent waits on, for a client on
+	// this machine; bosso sends the same answer as AnswerChatQuestionCommand.
+	AnswerChat(context.Context, *connect.Request[v1.AnswerChatRequest]) (*connect.Response[v1.AnswerChatResponse], error)
+	// StopChatAgent stops one chat's agent for a client on this machine; bosso
+	// sends the same stop as StopChatCommand.
+	StopChatAgent(context.Context, *connect.Request[v1.StopChatAgentRequest]) (*connect.Response[v1.StopChatAgentResponse], error)
 	// WakeChat brings a previously-started chat back to life when its tmux
 	// session has died (host reboot, manual kill, OOM). Idempotent under
 	// concurrent calls via per-chat singleflight. Decides --resume vs
@@ -1343,6 +1355,18 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("RestoreChat")),
 			connect.WithClientOptions(opts...),
 		),
+		answerChat: connect.NewClient[v1.AnswerChatRequest, v1.AnswerChatResponse](
+			httpClient,
+			baseURL+DaemonServiceAnswerChatProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("AnswerChat")),
+			connect.WithClientOptions(opts...),
+		),
+		stopChatAgent: connect.NewClient[v1.StopChatAgentRequest, v1.StopChatAgentResponse](
+			httpClient,
+			baseURL+DaemonServiceStopChatAgentProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("StopChatAgent")),
+			connect.WithClientOptions(opts...),
+		),
 		wakeChat: connect.NewClient[v1.WakeChatRequest, v1.WakeChatResponse](
 			httpClient,
 			baseURL+DaemonServiceWakeChatProcedure,
@@ -1814,6 +1838,8 @@ type daemonServiceClient struct {
 	deleteChat                           *connect.Client[v1.DeleteChatRequest, v1.DeleteChatResponse]
 	listTrashedChats                     *connect.Client[v1.ListTrashedChatsRequest, v1.ListTrashedChatsResponse]
 	restoreChat                          *connect.Client[v1.RestoreChatRequest, v1.RestoreChatResponse]
+	answerChat                           *connect.Client[v1.AnswerChatRequest, v1.AnswerChatResponse]
+	stopChatAgent                        *connect.Client[v1.StopChatAgentRequest, v1.StopChatAgentResponse]
 	wakeChat                             *connect.Client[v1.WakeChatRequest, v1.WakeChatResponse]
 	describeChatLaunch                   *connect.Client[v1.DescribeChatLaunchRequest, v1.DescribeChatLaunchResponse]
 	describeChatMCP                      *connect.Client[v1.DescribeChatMCPRequest, v1.DescribeChatMCPResponse]
@@ -2230,6 +2256,16 @@ func (c *daemonServiceClient) ListTrashedChats(ctx context.Context, req *connect
 // RestoreChat calls bossanova.v1.DaemonService.RestoreChat.
 func (c *daemonServiceClient) RestoreChat(ctx context.Context, req *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error) {
 	return c.restoreChat.CallUnary(ctx, req)
+}
+
+// AnswerChat calls bossanova.v1.DaemonService.AnswerChat.
+func (c *daemonServiceClient) AnswerChat(ctx context.Context, req *connect.Request[v1.AnswerChatRequest]) (*connect.Response[v1.AnswerChatResponse], error) {
+	return c.answerChat.CallUnary(ctx, req)
+}
+
+// StopChatAgent calls bossanova.v1.DaemonService.StopChatAgent.
+func (c *daemonServiceClient) StopChatAgent(ctx context.Context, req *connect.Request[v1.StopChatAgentRequest]) (*connect.Response[v1.StopChatAgentResponse], error) {
+	return c.stopChatAgent.CallUnary(ctx, req)
 }
 
 // WakeChat calls bossanova.v1.DaemonService.WakeChat.
@@ -2763,6 +2799,12 @@ type DaemonServiceHandler interface {
 	// RestoreChat takes a chat out of its session's trash. The chat comes back
 	// parked; the next open wakes it from its transcript.
 	RestoreChat(context.Context, *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error)
+	// AnswerChat answers the question a chat's agent waits on, for a client on
+	// this machine; bosso sends the same answer as AnswerChatQuestionCommand.
+	AnswerChat(context.Context, *connect.Request[v1.AnswerChatRequest]) (*connect.Response[v1.AnswerChatResponse], error)
+	// StopChatAgent stops one chat's agent for a client on this machine; bosso
+	// sends the same stop as StopChatCommand.
+	StopChatAgent(context.Context, *connect.Request[v1.StopChatAgentRequest]) (*connect.Response[v1.StopChatAgentResponse], error)
 	// WakeChat brings a previously-started chat back to life when its tmux
 	// session has died (host reboot, manual kill, OOM). Idempotent under
 	// concurrent calls via per-chat singleflight. Decides --resume vs
@@ -3463,6 +3505,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("RestoreChat")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceAnswerChatHandler := connect.NewUnaryHandler(
+		DaemonServiceAnswerChatProcedure,
+		svc.AnswerChat,
+		connect.WithSchema(daemonServiceMethods.ByName("AnswerChat")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceStopChatAgentHandler := connect.NewUnaryHandler(
+		DaemonServiceStopChatAgentProcedure,
+		svc.StopChatAgent,
+		connect.WithSchema(daemonServiceMethods.ByName("StopChatAgent")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceWakeChatHandler := connect.NewUnaryHandler(
 		DaemonServiceWakeChatProcedure,
 		svc.WakeChat,
@@ -4001,6 +4055,10 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceListTrashedChatsHandler.ServeHTTP(w, r)
 		case DaemonServiceRestoreChatProcedure:
 			daemonServiceRestoreChatHandler.ServeHTTP(w, r)
+		case DaemonServiceAnswerChatProcedure:
+			daemonServiceAnswerChatHandler.ServeHTTP(w, r)
+		case DaemonServiceStopChatAgentProcedure:
+			daemonServiceStopChatAgentHandler.ServeHTTP(w, r)
 		case DaemonServiceWakeChatProcedure:
 			daemonServiceWakeChatHandler.ServeHTTP(w, r)
 		case DaemonServiceDescribeChatLaunchProcedure:
@@ -4420,6 +4478,14 @@ func (UnimplementedDaemonServiceHandler) ListTrashedChats(context.Context, *conn
 
 func (UnimplementedDaemonServiceHandler) RestoreChat(context.Context, *connect.Request[v1.RestoreChatRequest]) (*connect.Response[v1.RestoreChatResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RestoreChat is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) AnswerChat(context.Context, *connect.Request[v1.AnswerChatRequest]) (*connect.Response[v1.AnswerChatResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.AnswerChat is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) StopChatAgent(context.Context, *connect.Request[v1.StopChatAgentRequest]) (*connect.Response[v1.StopChatAgentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.StopChatAgent is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) WakeChat(context.Context, *connect.Request[v1.WakeChatRequest]) (*connect.Response[v1.WakeChatResponse], error) {

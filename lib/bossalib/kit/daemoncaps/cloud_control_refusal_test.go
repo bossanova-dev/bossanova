@@ -46,3 +46,14 @@ func TestCloudControlRefusesControlMatchesDaemonDecision(t *testing.T) {
 		t.Fatalf("full or unspecified refused: %v", refused)
 	}
 }
+
+// A proof page key leaves the daemon only sealed to an approved viewer device,
+// so every cloud-control mode, private included, lets the request through.
+func TestCloudControlAllowsProofPageKeyInEveryMode(t *testing.T) {
+	cmd := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_GetProofPageKey{GetProofPageKey: &pb.GetProofPageKeyCommand{SessionId: "s", HeadSha: "h"}}}
+	for _, mode := range []pb.CloudControl{pb.CloudControl_CLOUD_CONTROL_FULL, pb.CloudControl_CLOUD_CONTROL_READ_ONLY, pb.CloudControl_CLOUD_CONTROL_PRIVATE} {
+		if !CloudControlAllows(mode, cmd) || CloudControlRefusesControl(mode, cmd) {
+			t.Errorf("mode %s refused get_proof_page_key", mode)
+		}
+	}
+}

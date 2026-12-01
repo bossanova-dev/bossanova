@@ -1,0 +1,696 @@
+import BossCore
+import Foundation
+import Synchronization
+
+/// An in-memory backend for tests, previews and screenshot runs. Writes change its state, and
+/// live reads see the change, so a screen behaves as it would against a real daemon.
+public final class FakeBackend: BossBackend, Sendable {
+  public struct World: Sendable, Equatable {
+    public var sessions: [Session] = []
+    public var chats: [String: [Chat]] = [:]
+    public var trashedChats: [String: [Chat]] = [:]
+    public var transcripts: [String: Transcript] = [:]
+    public var machines: [Machine] = []
+    public var repositories: [Repository] = []
+    public var organizations: [Organization] = []
+    public var isDaemonOffline = false
+    public var favorites: [String] = []
+    public var labels: [SessionLabel] = []
+    public var timelines: [String: [TimelineStep]] = [:]
+    public var findings: [SetupFinding] = []
+    public var savedViews: [SavedView] = []
+    public var jobs: [ScheduledJob] = []
+    public var notes: [String: [OrganizationNote]] = [:]
+    public var members: [String: [OrganizationMember]] = [:]
+    public var repoSettings: [String: RepoSettings] = [:]
+    public var machineSettings: [String: MachineSettings] = [:]
+    /// What every send reports, to drive the composer's delivery notices.
+    public var sendOutcome: SendOutcome = .delivered
+    /// The account's preferences; nil plays a backend that cannot keep them, as bossd cannot.
+    public var accountPreferences: AccountPreferences?
+    public var githubLogin: String?
+    public var triggers: [OrgTrigger] = []
+    public var triggerRuns: [String: [TriggerRun]] = [:]
+    public var apiTokens: [APIToken] = []
+    public var proofHosting: [String: ProofHosting] = [:]
+    public var billing: [String: OrgBilling] = [:]
+    public var webhooks: [OrgWebhook] = []
+    public var webhookDeliveries: [String: [WebhookDelivery]] = [:]
+
+    public init() {}
+  }
+
+  private struct State {
+    var world: World
+    var chatListeners: [UUID: (String, AsyncThrowingStream<ChatList, Error>.Continuation)] = [:]
+    var chatSubscriptions = 0
+    var calls: [String] = []
+    var failure: BackendError?
+  }
+
+  private let state: Mutex<State>
+  public let capabilities: BackendCapabilities
+
+  public init(_ world: World = World(), capabilities: BackendCapabilities = .all) {
+    state = Mutex(State(world: world))
+    self.capabilities = capabilities
+  }
+
+  public var world: World { state.withLock { $0.world } }
+  /// How many chat streams were opened, to prove readers share subscriptions.
+  public var chatSubscriptions: Int { state.withLock { $0.chatSubscriptions } }
+  /// The writes made, in order, e.g. `rename s1 New title`.
+  public var calls: [String] { state.withLock { $0.calls } }
+
+  /// Makes every read fail with `error` until cleared.
+  public func fail(with error: BackendError?) { state.withLock { $0.failure = error } }
+
+  public func update(_ change: (inout World) -> Void) {
+    let notify = state.withLock { s -> [(AsyncThrowingStream<ChatList, Error>.Continuation, ChatList)] in
+      change(&s.world)
+      let w = s.world
+      return s.chatListeners.values.map { ($0.1, ChatList(chats: w.chats[$0.0] ?? [], isDaemonOffline: w.isDaemonOffline)) }
+    }
+    for (c, list) in notify { c.yield(list) }
+  }
+
+  private func read<T>(_ body: (World) throws -> T) throws -> T {
+    try state.withLock { s in
+      if let f = s.failure { throw f }
+      return try body(s.world)
+    }
+  }
+
+  private func record(_ call: String) { state.withLock { $0.calls.append(call) } }
+
+  public func sessions() async throws -> SessionList { try read { SessionList(sessions: $0.sessions) } }
+
+  public func session(id: String) async throws -> Session {
+    try read { w in
+      guard let s = w.sessions.first(where: { $0.id == id }) else { throw BackendError(.notFound, "Session not found") }
+      return s
+    }
+  }
+
+  public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> {
+    let (stream, continuation) = AsyncThrowingStream<ChatList, Error>.makeStream()
+    let id = UUID()
+    let first = state.withLock { s -> ChatList in
+      s.chatSubscriptions += 1
+      s.chatListeners[id] = (sessionID, continuation)
+      return ChatList(chats: s.world.chats[sessionID] ?? [], isDaemonOffline: s.world.isDaemonOffline)
+    }
+    continuation.yield(first)
+    continuation.onTermination = { [weak self] _ in self?.state.withLock { _ = $0.chatListeners.removeValue(forKey: id) } }
+    return stream
+  }
+
+  public func transcript(sessionID: String, chatID: String) async throws -> Transcript {
+    try read { $0.transcripts[chatID] ?? Transcript(messages: [], exists: false, reason: "No transcript yet") }
+  }
+
+  public func machines() async throws -> [Machine] { try read(\.machines) }
+  public func repositories() async throws -> [Repository] { try read(\.repositories) }
+  public func organizations() async throws -> [Organization] { try read(\.organizations) }
+
+  private func mutateSession(_ id: String, _ change: @escaping (inout Session) -> Void) {
+    update { w in
+      if let i = w.sessions.firstIndex(where: { $0.id == id }) { change(&w.sessions[i]) }
+    }
+  }
+
+  public func renameSession(id: String, title: String) async throws {
+    record("rename \(id) \(title)")
+    mutateSession(id) { $0.title = title }
+  }
+
+  public func archiveSession(id: String) async throws {
+    record("archive \(id)")
+    update { $0.sessions.removeAll { $0.id == id } }
+  }
+
+  public func merge(_ request: MergeRequest) async throws -> MergeOutcome {
+    let approval = request.shouldApprove ? " approve" + request.waives.map { " \($0)" }.joined() : ""
+    record("merge \(request.sessionID) \(request.expectedHeadSHA)\(approval)")
+    mutateSession(request.sessionID) {
+      $0.isMerging = true
+      $0.attention = Attention(kind: .done, sentence: "Merged")
+    }
+    return MergeOutcome(pr: request.pr, isMerged: true, trackerWrites: "none")
+  }
+
+  public func resumeSession(id: String) async throws { record("resume \(id)") }
+
+  public func snoozeSession(id: String) async throws {
+    record("snooze \(id)")
+    mutateSession(id) { $0.snoozedUntilChange = true }
+  }
+
+  public func unsnoozeSession(id: String) async throws {
+    record("unsnooze \(id)")
+    mutateSession(id) { $0.snoozedUntilChange = false }
+  }
+
+  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
+    record(uploadIDs.isEmpty ? "send \(chatID) \(text)" : "send \(chatID) \(text) files \(uploadIDs.joined(separator: ","))")
+    let outcome = world.sendOutcome
+    guard outcome == .delivered else { return outcome }
+    update { w in
+      var t = w.transcripts[chatID] ?? Transcript()
+      t.messages.append(ChatMessage(id: t.messages.count, role: .user, text: text))
+      t.exists = true
+      w.transcripts[chatID] = t
+    }
+    return outcome
+  }
+
+  public func trashedChats(sessionID: String) async throws -> [Chat] { world.trashedChats[sessionID] ?? [] }
+
+  public func restoreChat(sessionID: String, chatID: String) async throws {
+    record("restore \(chatID)")
+    update { w in
+      guard let at = w.trashedChats[sessionID]?.firstIndex(where: { $0.id == chatID }) else { return }
+      w.chats[sessionID, default: []].append(w.trashedChats[sessionID]!.remove(at: at))
+    }
+  }
+
+  /// A terminal that shows the chat's last words and echoes what is typed.
+  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? {
+    let preview = world.chats[sessionID]?.first { $0.id == chatID }?.preview ?? ""
+    return FakeTerminalChannel(greeting: "$ claude\r\n\(preview)\r\n> ")
+  }
+
+  /// Wakes a chat into a tmux session named after it.
+  public func wakeChat(sessionID: String, chatID: String) async throws -> String? {
+    record("wake \(chatID)")
+    let name = "boss-\(chatID)"
+    update { w in
+      if let i = w.chats[sessionID]?.firstIndex(where: { $0.id == chatID }) { w.chats[sessionID]?[i].tmuxSessionName = name }
+    }
+    return name
+  }
+
+  /// Takes every file at once and names it by its file name.
+  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? {
+    capabilities.contains(.chatUploads) ? FakeUploadChannel() : nil
+  }
+
+  public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws {
+    let words: String
+    switch answer {
+    case .option(let i): words = String(i)
+    case .text(let t): words = t
+    case .choices(let indexes, let t): words = indexes.map(String.init).joined(separator: ",") + (t.isEmpty ? "" : " \(t)")
+    }
+    record("answer \(chatID) \(questionID) \(words)")
+    update { w in
+      if let i = w.chats[sessionID]?.firstIndex(where: { $0.id == chatID }) { w.chats[sessionID]?[i].status = .working }
+    }
+  }
+
+  public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String {
+    let id = "chat-\(UUID().uuidString.prefix(8).lowercased())"
+    record("newChat \(sessionID) \(title)\(agent.agent.isEmpty ? "" : " \(agent.agent)")\(agent.model.isEmpty ? "" : " \(agent.model)")")
+    update { w in
+      w.chats[sessionID, default: []].append(Chat(id: id, sessionID: sessionID, title: title, status: .working, createdAt: Date()))
+      if !firstMessage.isEmpty { w.transcripts[id] = Transcript(messages: [ChatMessage(id: 0, role: .user, text: firstMessage)]) }
+    }
+    return id
+  }
+
+  public func recordChat(sessionID: String, chatID: String, title: String, agent: AgentChoice) async throws {
+    record("recordChat \(sessionID) \(chatID) \(title)")
+    update { w in
+      if w.chats[sessionID]?.contains(where: { $0.id == chatID }) != true {
+        w.chats[sessionID, default: []].append(Chat(id: chatID, sessionID: sessionID, title: title, status: .idle, createdAt: Date()))
+      }
+    }
+  }
+
+  public func stopChat(sessionID: String, chatID: String) async throws {
+    record("stop \(chatID)")
+    update { w in
+      if let i = w.chats[sessionID]?.firstIndex(where: { $0.id == chatID }) { w.chats[sessionID]?[i].status = .stopped }
+    }
+  }
+
+  public func renameChat(sessionID: String, chatID: String, title: String) async throws {
+    record("renameChat \(chatID) \(title)")
+    update { w in
+      if let i = w.chats[sessionID]?.firstIndex(where: { $0.id == chatID }) { w.chats[sessionID]?[i].title = title }
+    }
+  }
+
+  public func deleteChat(sessionID: String, chatID: String) async throws {
+    record("deleteChat \(chatID)")
+    // A deleted chat waits in its session's trash, as the daemon keeps it.
+    update { w in
+      guard let at = w.chats[sessionID]?.firstIndex(where: { $0.id == chatID }) else { return }
+      w.trashedChats[sessionID, default: []].append(w.chats[sessionID]!.remove(at: at))
+    }
+  }
+
+  public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> {
+    record("start \(request.repository.displayName) \(request.title)")
+    let session = Session(
+      id: "s-\(UUID().uuidString.prefix(8).lowercased())",
+      title: request.title.isEmpty ? (request.issue?.title ?? request.pullRequest.map { "PR #\($0)" } ?? "New session") : request.title,
+      repoDisplayName: request.repository.displayName, repoOriginURL: request.repository.originURL,
+      daemonID: request.machineID, branchName: "boss/new-session", baseBranch: request.baseBranch,
+      hasActiveChat: true, attention: Attention(kind: .inProgress, progressLabel: "starting"),
+      createdAt: Date(), updatedAt: Date())
+    update { $0.sessions.insert(session, at: 0) }
+    return AsyncThrowingStream { c in
+      c.yield(.output("Creating worktree…"))
+      c.yield(.created(session))
+      c.finish()
+    }
+  }
+
+  public func setServing(sessionID: String, on: Bool) async throws {
+    record("serve \(sessionID) \(on)")
+    mutateSession(sessionID) { $0.isServeRunning = on }
+  }
+
+  public func favorites() async throws -> [String] { try read(\.favorites) }
+
+  public func githubLogin() async throws -> String? { try read(\.githubLogin) }
+
+  public func triggers(organizationID: String) async throws -> [OrgTrigger] { try read(\.triggers) }
+
+  public func webhooks(organizationID: String) async throws -> [OrgWebhook] { try read(\.webhooks) }
+
+  public func apiTokens() async throws -> [APIToken] { try read(\.apiTokens) }
+
+  public func agents(machineID: String) async throws -> [String] { ["claude", "codex"] }
+
+  public func agentModels(machineID: String, agent: String) async throws -> [AgentModel] {
+    agent == "codex"
+      ? [AgentModel(id: "gpt-5.5-codex", displayName: "GPT-5.5 Codex", supportedEfforts: ["low", "medium", "high"], defaultEffort: "medium", isDefault: true)]
+      : [
+        AgentModel(id: "claude-opus-5-5", displayName: "Opus 5.5", supportedEfforts: ["low", "medium", "high", "max"], defaultEffort: "high", isDefault: true),
+        AgentModel(id: "claude-sonnet-5-5", displayName: "Sonnet 5.5", supportedEfforts: ["low", "medium", "high"], defaultEffort: "medium"),
+      ]
+  }
+
+  public func proofHosting(organizationID: String) async throws -> ProofHosting {
+    try read { $0.proofHosting[organizationID] ?? ProofHosting(isEnabled: true, isLinkSharingEnabled: false) }
+  }
+
+  public func setProofHosting(organizationID: String, _ hosting: ProofHosting) async throws -> ProofHosting {
+    record("hosting \(organizationID) \(hosting.isEnabled ? "on" : "off") \(hosting.isLinkSharingEnabled ? "anyone" : "members")")
+    update { $0.proofHosting[organizationID] = hosting }
+    return hosting
+  }
+
+  public func billing(organizationID: String) async throws -> OrgBilling { try read { $0.billing[organizationID] ?? OrgBilling() } }
+
+  public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL {
+    record("portal \(organizationID)")
+    return URL(string: "https://billing.stripe.com/p/session/preview")!
+  }
+
+  public func renameOrganization(id: String, name: String) async throws {
+    record("renameOrg \(id) \(name)")
+    update { w in
+      if let i = w.organizations.firstIndex(where: { $0.id == id }) { w.organizations[i].name = name }
+    }
+  }
+
+  public func setMemberSessionSharing(organizationID: String, _ on: Bool) async throws {
+    record("sharing \(organizationID) \(on ? "on" : "off")")
+    update { w in
+      if let i = w.organizations.firstIndex(where: { $0.id == organizationID }) { w.organizations[i].isMemberSessionSharingEnabled = on }
+    }
+  }
+
+  public func leaveOrganization(id: String) async throws {
+    record("leaveOrg \(id)")
+    update { $0.organizations.removeAll { $0.id == id } }
+  }
+
+  public func deleteOrganization(id: String) async throws {
+    record("deleteOrg \(id)")
+    update { $0.organizations.removeAll { $0.id == id } }
+  }
+
+  public func permissions() async throws -> (all: [PermissionSpec], effective: [String]) {
+    (
+      [
+        PermissionSpec(slug: "sessions:read", isReadOnly: true), PermissionSpec(slug: "sessions:write", isReadOnly: false),
+        PermissionSpec(slug: "repos:read", isReadOnly: true),
+      ],
+      ["sessions:read", "repos:read"]
+    )
+  }
+
+  public func createAPIToken(name: String, organizationID: String, permissions: [String], expiresAt: Date?) async throws -> String {
+    record("createToken \(name) \(organizationID) \(permissions.joined(separator: ","))")
+    update { $0.apiTokens.append(APIToken(id: "tok-\($0.apiTokens.count)", name: name, organizationID: organizationID, permissions: permissions, expiresAt: expiresAt)) }
+    return "bos_preview_\(name)"
+  }
+
+  public func revokeAPIToken(id: String) async throws {
+    record("revokeToken \(id)")
+    update { w in
+      if let i = w.apiTokens.firstIndex(where: { $0.id == id }) { w.apiTokens[i].revokedAt = Date() }
+    }
+  }
+
+  public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws {
+    record("webhook \(id) \(on ? "on" : "off")")
+    update { w in
+      if let i = w.webhooks.firstIndex(where: { $0.id == id }) { w.webhooks[i].isEnabled = on }
+    }
+  }
+
+  public func deleteWebhook(organizationID: String, id: String) async throws {
+    record("deleteWebhook \(id)")
+    update { $0.webhooks.removeAll { $0.id == id } }
+  }
+
+  public func rotateWebhookSecret(organizationID: String, id: String) async throws -> String {
+    record("rotateWebhook \(id)")
+    return "whsec_preview_\(id)"
+  }
+
+  public func sendWebhookTest(organizationID: String, id: String, eventType: String) async throws -> WebhookDelivery {
+    record("testWebhook \(id) \(eventType)")
+    let d = WebhookDelivery(id: "d-\(UUID().uuidString.prefix(6))", eventType: eventType, isTest: true, status: "pending")
+    update { $0.webhookDeliveries[id, default: []].insert(d, at: 0) }
+    return d
+  }
+
+  public func webhookDeliveries(organizationID: String, id: String) async throws -> [WebhookDelivery] {
+    try read { $0.webhookDeliveries[id] ?? [] }
+  }
+
+  public func triggerEventNames() async throws -> [String: String] {
+    ["pull_request.opened": "Pull request opened", "issues.labeled": "Issue labeled"]
+  }
+
+  public func setTriggerEnabled(id: String, _ on: Bool) async throws {
+    record("trigger \(id) \(on ? "on" : "off")")
+    update { w in
+      if let i = w.triggers.firstIndex(where: { $0.id == id }) { w.triggers[i].isEnabled = on }
+    }
+  }
+
+  public func deleteTrigger(id: String) async throws {
+    record("deleteTrigger \(id)")
+    update { $0.triggers.removeAll { $0.id == id } }
+  }
+
+  public func rotateTriggerSecret(id: String) async throws -> String {
+    record("rotate \(id)")
+    return "whsec_preview_\(id)"
+  }
+
+  public func triggerRuns(id: String) async throws -> [TriggerRun] { try read { $0.triggerRuns[id] ?? [] } }
+
+  public func renameUser(_ name: String) async throws -> String {
+    let trimmed = name.trimmingCharacters(in: .whitespaces)
+    guard (1...100).contains(trimmed.count) else { throw BackendError(.failed, "A name is 1 to 100 characters") }
+    record("renameUser \(trimmed)")
+    return trimmed
+  }
+
+  public func accountPreferences() async throws -> AccountPreferences {
+    guard let p = try read(\.accountPreferences) else { throw BackendError.unsupported("Synced preferences") }
+    return p
+  }
+
+  public func updateAccountPreferences(_ patch: PreferencesPatch) async throws {
+    guard world.accountPreferences != nil else { throw BackendError.unsupported("Synced preferences") }
+    record("prefs \(patch)")
+    // Applied to what is stored at the time, as the server applies each patch.
+    update { w in w.accountPreferences = w.accountPreferences.map(patch.applied) }
+  }
+
+  public func timeline(sessionID: String) async throws -> [TimelineStep] { try read { $0.timelines[sessionID] ?? [] } }
+  public func labels(machineID: String) async throws -> [SessionLabel] { try read(\.labels) }
+
+  public func setLabels(sessionID: String, labelIDs: [String]) async throws {
+    record("labels \(sessionID) \(labelIDs.joined(separator: ","))")
+    update { w in
+      let chosen = w.labels.filter { labelIDs.contains($0.id) }
+      if let i = w.sessions.firstIndex(where: { $0.id == sessionID }) { w.sessions[i].labels = chosen }
+    }
+  }
+
+  public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel {
+    let l = SessionLabel(id: "l-\(name)", name: name, color: color)
+    record("createLabel \(name)")
+    update { $0.labels.append(l) }
+    return l
+  }
+
+  public func setupFindings() async throws -> [SetupFinding] { try read(\.findings) }
+
+  public func savedViews() async throws -> [SavedView] { try read(\.savedViews) }
+
+  public func scheduledJobs() async throws -> [ScheduledJob] { try read(\.jobs) }
+
+  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] {
+    let now = FakeBackend.previewNow
+    return [
+      AgentAccountInfo(
+        id: "a1", provider: "claude", label: "work", status: "active", health: "ok", tier: "Max 20x", usage5h: 0.62,
+        usage7d: 0.41, reset5h: now.addingTimeInterval(5400), reset7d: now.addingTimeInterval(3 * 86400)),
+      AgentAccountInfo(
+        id: "a2", provider: "claude", label: "personal", status: "cooling", health: "limited", tier: "Max 5x", usage5h: 1,
+        usage7d: 0.88, reset5h: now.addingTimeInterval(1800), cooldownUntil: now.addingTimeInterval(1800)),
+      AgentAccountInfo(id: "a3", provider: "codex", label: "team", status: "active", health: "ok", tier: "Pro", usage5h: 0.08, usage7d: 0.2),
+    ]
+  }
+
+  public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] {
+    [
+      PullRequestOption(number: 4790, title: "Speed up the session list query", branch: "perf/session-list", author: "sam"),
+      PullRequestOption(number: 4801, title: "Add keyboard shortcuts sheet", branch: "boss/s-merge", author: "dave", sessionID: "s-merge"),
+    ]
+  }
+
+  public func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption] {
+    let all = [
+      IssueOption(id: "BOS-2811", title: "Retry webhook deliveries with backoff", url: "https://linear.app/acme/issue/BOS-2811"),
+      IssueOption(id: "BOS-2812", title: "Show the merge policy in the inspector", url: "https://linear.app/acme/issue/BOS-2812"),
+    ]
+    return query.isEmpty ? all : all.filter { ($0.id + " " + $0.title).localizedCaseInsensitiveContains(query) }
+  }
+
+  public func machineSettings(machineID: String) async throws -> MachineSettings {
+    try read {
+      $0.machineSettings[machineID] ?? MachineSettings(
+        name: $0.machines.first { $0.id == machineID }?.hostname, worktreeBaseDir: "~/.bossanova/worktrees",
+        pollIntervalSeconds: 60, defaultAgent: "claude", isNotificationsEnabled: true, isAccountRotationEnabled: true,
+        isProofPagesEnabled: true, isErrorTrackingEnabled: true, cloudControl: "Full")
+    }
+  }
+
+  public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws {
+    record("machineSettings \(machineID)")
+    update { $0.machineSettings[machineID] = settings }
+  }
+
+  public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
+    try read { $0.repoSettings[repo.id] ?? RepoSettings(displayName: repo.displayName, mergeStrategy: .squash, canAutoRepair: true, isTrusted: true) }
+  }
+
+  public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws {
+    record("repoSettings \(repo.id)")
+    update { $0.repoSettings[repo.id] = settings }
+  }
+
+  public func notes(organizationID: String) async throws -> [OrganizationNote] { try read { $0.notes[organizationID] ?? [] } }
+
+  public func addNote(organizationID: String, body: String) async throws {
+    record("note \(organizationID)")
+    update { $0.notes[organizationID, default: []].insert(OrganizationNote(id: UUID().uuidString, body: body, createdAt: Date()), at: 0) }
+  }
+
+  public func deleteNote(organizationID: String, id: String) async throws {
+    record("deleteNote \(id)")
+    update { $0.notes[organizationID]?.removeAll { $0.id == id } }
+  }
+
+  public func members(organizationID: String) async throws -> [OrganizationMember] { try read { $0.members[organizationID] ?? [] } }
+
+  public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws {
+    record("job \(job.id) \(enabled)")
+    update { w in if let i = w.jobs.firstIndex(where: { $0.id == job.id }) { w.jobs[i].isEnabled = enabled } }
+  }
+
+  public func runJobNow(_ job: ScheduledJob) async throws -> String? {
+    record("run \(job.id)")
+    update { w in if let i = w.jobs.firstIndex(where: { $0.id == job.id }) { w.jobs[i].lastRun = .running } }
+    return nil
+  }
+
+  public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob {
+    var stored = job
+    if stored.id.isEmpty { stored.id = "j-\(UUID().uuidString.prefix(6).lowercased())" }
+    record("saveJob \(job.id.isEmpty ? "new" : job.id) \(job.name) \(job.schedule)")
+    update { w in
+      if let i = w.jobs.firstIndex(where: { $0.id == stored.id }) { w.jobs[i] = stored } else { w.jobs.append(stored) }
+    }
+    return stored
+  }
+
+  public func deleteJob(_ job: ScheduledJob) async throws {
+    record("deleteJob \(job.id)")
+    update { $0.jobs.removeAll { $0.id == job.id } }
+  }
+
+  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView {
+    let v = SavedView(id: "v-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))", name: name, description: description, filter: filter)
+    record("createView \(name)")
+    update { $0.savedViews.append(v) }
+    return v
+  }
+
+  public func deleteSavedView(id: String) async throws {
+    record("deleteView \(id)")
+    update { $0.savedViews.removeAll { $0.id == id } }
+  }
+
+  public func proofViewURL(_ session: Session) async throws -> URL? {
+    session.attention.proofURL.isEmpty ? nil : URL(string: session.attention.proofURL)
+  }
+
+  public func checkRepository(path: String) async throws -> RepoCheck {
+    path.hasSuffix(".git") || path.contains("not-a-repo")
+      ? RepoCheck(isValid: false, error: "Not a git repository")
+      : RepoCheck(isValid: true, originURL: "https://github.com/acme/\((path as NSString).lastPathComponent)")
+  }
+
+  public func cloneRepository(_ repository: Repository, to path: String) async throws -> Repository {
+    record("clone \(repository.id) \(path)")
+    var r = repository
+    r.machineRepoIDs["d-studio"] = "r-\(repository.displayName)"
+    update { w in
+      if let i = w.repositories.firstIndex(where: { $0.id == r.id }) { w.repositories[i] = r } else { w.repositories.append(r) }
+    }
+    return r
+  }
+
+  public func registerRepository(path: String, name: String) async throws -> Repository {
+    record("register \(path)")
+    let r = Repository(
+      id: "github.com/acme/\(name)", displayName: name, originURL: "https://github.com/acme/\(name)",
+      machineRepoIDs: ["d-studio": "r-\(name)"])
+    update { $0.repositories.append(r) }
+    return r
+  }
+
+  public func sendBack(_ session: Session, note: String) async throws {
+    record("sendBack \(session.id) \(note)")
+    mutateSession(session.id) {
+      $0.attention = Attention(kind: .inProgress, progressLabel: "repairing")
+      $0.hasActiveChat = true
+    }
+  }
+
+  public func setFavorite(_ target: String) async throws {
+    record("favorite \(target)")
+    update { if !$0.favorites.contains(target) { $0.favorites.append(target) } }
+  }
+
+  public func removeFavorite(_ target: String) async throws {
+    record("unfavorite \(target)")
+    update { $0.favorites.removeAll { $0 == target } }
+  }
+}
+
+/// The backend before the app has chosen one. Every call fails with a clear message.
+public struct UnconfiguredBackend: BossBackend {
+  public init() {}
+  public var capabilities: BackendCapabilities { [] }
+  static let error = BackendError(.offline, "Not connected to bossd or Bossanova Cloud yet")
+  public func sessions() async throws -> SessionList { throw Self.error }
+  public func session(id: String) async throws -> Session { throw Self.error }
+  public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> { AsyncThrowingStream { $0.finish(throwing: Self.error) } }
+  public func transcript(sessionID: String, chatID: String) async throws -> Transcript { throw Self.error }
+  public func machines() async throws -> [Machine] { throw Self.error }
+  public func repositories() async throws -> [Repository] { throw Self.error }
+  public func organizations() async throws -> [Organization] { throw Self.error }
+  public func renameSession(id: String, title: String) async throws { throw Self.error }
+  public func archiveSession(id: String) async throws { throw Self.error }
+  public func merge(_ request: MergeRequest) async throws -> MergeOutcome { throw Self.error }
+  public func resumeSession(id: String) async throws { throw Self.error }
+  public func snoozeSession(id: String) async throws { throw Self.error }
+  public func unsnoozeSession(id: String) async throws { throw Self.error }
+  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome { throw Self.error }
+  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? { nil }
+  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? { nil }
+  public func trashedChats(sessionID: String) async throws -> [Chat] { throw Self.error }
+  public func restoreChat(sessionID: String, chatID: String) async throws { throw Self.error }
+  public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws { throw Self.error }
+  public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String { throw Self.error }
+  public func recordChat(sessionID: String, chatID: String, title: String, agent: AgentChoice) async throws { throw Self.error }
+  public func timeline(sessionID: String) async throws -> [TimelineStep] { throw Self.error }
+  public func labels(machineID: String) async throws -> [SessionLabel] { throw Self.error }
+  public func setLabels(sessionID: String, labelIDs: [String]) async throws { throw Self.error }
+  public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel { throw Self.error }
+  public func sendBack(_ session: Session, note: String) async throws { throw Self.error }
+  public func setupFindings() async throws -> [SetupFinding] { throw Self.error }
+  public func savedViews() async throws -> [SavedView] { throw Self.error }
+  public func scheduledJobs() async throws -> [ScheduledJob] { throw Self.error }
+  public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings { throw Self.error }
+  public func machineSettings(machineID: String) async throws -> MachineSettings { throw Self.error }
+  public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] { throw Self.error }
+  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] { throw Self.error }
+  public func agents(machineID: String) async throws -> [String] { throw Self.error }
+  public func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption] { throw Self.error }
+  public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws { throw Self.error }
+  public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws { throw Self.error }
+  public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws { throw Self.error }
+  public func runJobNow(_ job: ScheduledJob) async throws -> String? { throw Self.error }
+  public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob { throw Self.error }
+  public func deleteJob(_ job: ScheduledJob) async throws { throw Self.error }
+  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
+  public func deleteSavedView(id: String) async throws { throw Self.error }
+  public func proofViewURL(_ session: Session) async throws -> URL? { throw Self.error }
+  public func checkRepository(path: String) async throws -> RepoCheck { throw Self.error }
+  public func registerRepository(path: String, name: String) async throws -> Repository { throw Self.error }
+  public func cloneRepository(_ repository: Repository, to path: String) async throws -> Repository { throw Self.error }
+  public func stopChat(sessionID: String, chatID: String) async throws { throw Self.error }
+  public func renameChat(sessionID: String, chatID: String, title: String) async throws { throw Self.error }
+  public func deleteChat(sessionID: String, chatID: String) async throws { throw Self.error }
+  public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> { AsyncThrowingStream { $0.finish(throwing: Self.error) } }
+  public func setServing(sessionID: String, on: Bool) async throws { throw Self.error }
+  public func favorites() async throws -> [String] { throw Self.error }
+  public func setFavorite(_ target: String) async throws { throw Self.error }
+  public func removeFavorite(_ target: String) async throws { throw Self.error }
+}
+
+/// The fake backend's uploads: each file is acknowledged whole and named `upload-<file name>`.
+public struct FakeUploadChannel: ChatUploadChannel {
+  public func upload(_ file: URL, progress: @escaping @Sendable (Double) -> Void) async -> UploadResult {
+    progress(1)
+    return .uploaded(id: "upload-\(file.lastPathComponent)")
+  }
+
+  public func close() async {}
+}
+
+/// The fake backend's terminal: a greeting, then each typed byte echoed back.
+public final class FakeTerminalChannel: ChatTerminalChannel, @unchecked Sendable {
+  let greeting: String
+  let lock = NSLock()
+  var continuation: AsyncStream<TerminalEvent>.Continuation?
+
+  public init(greeting: String) { self.greeting = greeting }
+
+  public func events() async -> AsyncStream<TerminalEvent> {
+    let (stream, c) = AsyncStream.makeStream(of: TerminalEvent.self)
+    lock.withLock { continuation = c }
+    c.yield(.connected)
+    c.yield(.output(Data(greeting.utf8)))
+    return stream
+  }
+
+  public func send(_ bytes: Data) async { _ = lock.withLock { continuation?.yield(.output(bytes)) } }
+  public func resize(cols: Int, rows: Int) async {}
+  public func close() async { lock.withLock { continuation?.finish() } }
+}

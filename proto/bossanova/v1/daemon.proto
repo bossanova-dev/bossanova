@@ -218,6 +218,12 @@ service DaemonService {
   // RestoreChat takes a chat out of its session's trash. The chat comes back
   // parked; the next open wakes it from its transcript.
   rpc RestoreChat(RestoreChatRequest) returns (RestoreChatResponse);
+  // AnswerChat answers the question a chat's agent waits on, for a client on
+  // this machine; bosso sends the same answer as AnswerChatQuestionCommand.
+  rpc AnswerChat(AnswerChatRequest) returns (AnswerChatResponse);
+  // StopChatAgent stops one chat's agent for a client on this machine; bosso
+  // sends the same stop as StopChatCommand.
+  rpc StopChatAgent(StopChatAgentRequest) returns (StopChatAgentResponse);
   // WakeChat brings a previously-started chat back to life when its tmux
   // session has died (host reboot, manual kill, OOM). Idempotent under
   // concurrent calls via per-chat singleflight. Decides --resume vs
@@ -1503,6 +1509,28 @@ message RestoreChatRequest {
 message RestoreChatResponse {
   AgentChat chat = 1;
 }
+
+message AnswerChatRequest {
+  string agent_session_id = 1;
+  string question_id = 2;
+  oneof answer {
+    uint32 option_index = 3;
+    string text = 4;
+    QuestionChoices choices = 5;
+  }
+}
+
+message AnswerChatResponse {
+  // False when the agent's menu still showed the question after the answer.
+  bool is_answered = 1;
+}
+
+message StopChatAgentRequest {
+  string session_id = 1;
+  string agent_session_id = 2;
+}
+
+message StopChatAgentResponse {}
 
 message WakeChatRequest {
   // agent_session_id of the chat to wake. Chat must already exist

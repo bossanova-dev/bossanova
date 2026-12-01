@@ -17,6 +17,25 @@ public struct QuickSelection: Sendable, Hashable, Codable {
 
   public var isEmpty: Bool { organization == nil && machine == nil && repository == nil }
 
+  /// The picks a filter makes (the web's `quickSelectionOf`): each of organization, machine and
+  /// repository picked on its own, not negated. The sidebar lights these rows.
+  public init(filter: FacetFilter) {
+    func one(_ facet: SessionFacet) -> String? {
+      guard let values = filter.selection[facet], values.count == 1, !filter.negated.contains(facet) else { return nil }
+      return values.first
+    }
+    self.init(organization: one(.organization), machine: one(.machine), repository: one(.repository))
+  }
+
+  /// The filter that shows these picks, as picking a quick filter starts All sessions afresh.
+  public var filter: FacetFilter {
+    var f = FacetFilter()
+    for (facet, value) in [(SessionFacet.organization, organization), (.machine, machine), (.repository, repository)] {
+      if let value { f.toggle(facet, value) }
+    }
+    return f
+  }
+
   public func matches(_ s: Session) -> Bool {
     if let o = organization, s.organizationID != o { return false }
     if let m = machine, s.daemonID != m { return false }
@@ -81,6 +100,14 @@ public enum BuiltinView: String, Sendable, CaseIterable, Codable {
   }
 
   public var target: String { "builtin:\(rawValue)" }
+
+  /// The view's own filter, as the web defines its built-in views: Needs you and Working are
+  /// All sessions filtered to that status.
+  public var filter: FacetFilter {
+    var f = FacetFilter()
+    if self != .all { f.toggle(.status, rawValue) }
+    return f
+  }
 
   public func matches(_ s: Session) -> Bool {
     switch self {

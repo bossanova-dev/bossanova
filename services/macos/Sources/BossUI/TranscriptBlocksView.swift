@@ -23,13 +23,13 @@ struct TranscriptBlockView: View {
   }
 }
 
-/// `.chat-umsg`: the person's words on the bubble fill, at the right, at most three quarters wide.
+/// `.chat-umsg`: the person's words on the bubble fill, at the right, at most three quarters of
+/// the column wide.
 struct UserBubble: View {
   let text: String
 
   var body: some View {
-    HStack(spacing: 0) {
-      Spacer(minLength: Metrics.chatColumnWidth / 4)
+    TrailingFraction(fraction: 0.75) {
       Text(verbatim: text)
         .foregroundStyle(Palette.body)
         .lineSpacing(Metrics.chatLineSpacing)
@@ -39,6 +39,24 @@ struct UserBubble: View {
         .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
     }
     .padding(.bottom, Scale.sp24)
+  }
+}
+
+/// Takes the width it is offered and sets its one subview at the trailing edge, at most `fraction`
+/// of that width wide (CSS `max-width: 75%` in a right-aligned column).
+struct TrailingFraction: Layout {
+  let fraction: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    let size = child.sizeThatFits(ProposedViewSize(width: proposal.width.map { $0 * fraction }, height: nil))
+    return CGSize(width: proposal.width ?? size.width, height: size.height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let child = subviews.first else { return }
+    let size = child.sizeThatFits(ProposedViewSize(width: bounds.width * fraction, height: nil))
+    child.place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: ProposedViewSize(size))
   }
 }
 
@@ -92,6 +110,7 @@ struct WorkFold: View {
   let label: String
   let isLive: Bool
   @State var isOpen = false
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   static let icons: [String: WebIconName] = [
     "Read": .eye, "Edited": .pencil, "Wrote": .pencil, "Added": .pencil, "Deleted": .pencil, "Searched": .search,
@@ -102,7 +121,7 @@ struct WorkFold: View {
     VStack(alignment: .leading, spacing: 0) {
       Button { isOpen.toggle() } label: {
         HStack(spacing: Scale.sp3) {
-          if isLive { Image(web: .sparkle, size: Scale.iconSm).padding(Scale.sp3) }
+          if isLive { Image(web: .sparkle, size: Scale.iconSm).spinning(!reduceMotion).padding(Scale.sp3) }
           Text(label)
           Image(web: .caretR, size: Scale.iconSm).rotationEffect(.degrees(isOpen ? 90 : 0)).padding(Scale.sp3)
         }
@@ -169,7 +188,8 @@ struct EventRow: View {
   var body: some View {
     HStack(spacing: Scale.sp8) {
       Image(web: icon, size: Scale.iconMd)
-      words
+      // The words take the row before the rule does, as `.chat-act-ln` only fills what is left.
+      words.layoutPriority(1)
       Rectangle().fill(Token.border2).frame(height: 1).frame(minWidth: Scale.sp12)
       if let at { Text(TranscriptFolding.rowTime(at, now: now)).fixedSize() }
     }

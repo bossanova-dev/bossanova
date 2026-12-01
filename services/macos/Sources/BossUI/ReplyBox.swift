@@ -159,6 +159,8 @@ struct ReplyBox: View {
         .padding(.horizontal, Scale.sp6)
         .padding(.vertical, Scale.sp2)
         .frame(minHeight: 72, alignment: .topLeading)
+        // The box's name, as the web's `aria-label`; the placeholder is only its prompt.
+        .accessibilityLabel("Message")
         .focused(focus)
         .onSubmit { if !files.isUploading { send() } }
         .onKeyPress(.escape) {

@@ -86,7 +86,8 @@ export async function record(load) {
   const toJson = await schemas(load)
   const api = (await load('/e2e/fakes/api.ts')).createApi(async () => 'design-world')
 
-  const sessions = await api.proxyListSessions({})
+  // With the archived sessions, which the Mac's fake keeps apart for its Trash.
+  const sessions = await api.proxyListSessions({ includeArchived: true })
   const chats = {}
   const transcripts = {}
   for (const s of sessions.sessions) {

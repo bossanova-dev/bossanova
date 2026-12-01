@@ -6,10 +6,13 @@ import SwiftUI
 /// The board (services/web/src/features/sessions/components/SessionsBoard.css): 348pt columns,
 /// 300pt in a narrower window, each a band fading from `--col-head` down its body, headed by the
 /// group's glyph, name and count. The same groups, ordering, filters and selection as the list.
+/// While filtered, the columns the filters emptied fold into a Hidden columns rail at the right.
 struct SessionBoard: View {
-  let groups: [ListGroup]
+  let columns: BoardColumns
+  let isFiltered: Bool
+  @Binding var shownAgain: Set<String>
+  @Binding var isHiddenFolded: Bool
   @Bindable var model: AppModel
-  let icon: (ListGroup) -> WebIconName
 
   var body: some View {
     GeometryReader { g in
@@ -17,10 +20,14 @@ struct SessionBoard: View {
       let width: CGFloat = g.size.width + Metrics.sidebarWidth < 1180 ? 300 : 348
       ScrollView(.horizontal) {
         HStack(alignment: .top, spacing: 0) {
-          ForEach(groups) { group in column(group).frame(width: width) }
+          ForEach(columns.shown) { group in column(group).frame(width: width) }
+          if !columns.hidden.isEmpty {
+            Spacer(minLength: 0)
+            HiddenColumns(columns: columns.hidden, model: model, isFolded: $isHiddenFolded) { shownAgain.insert($0) }
+          }
         }
         .padding(.horizontal, Scale.sp4)
-        .frame(height: g.size.height, alignment: .top)
+        .frame(minWidth: g.size.width, minHeight: g.size.height, maxHeight: g.size.height, alignment: .topLeading)
       }
     }
     // Takes focus so the list's keys (arrows, j and k, and the single-key actions) work here too;
@@ -34,8 +41,14 @@ struct SessionBoard: View {
       HStack(spacing: Scale.sp8) {
         if let glyph = glyph(group) { StatusGlyph(kind: glyph) }
         Text(group.label).fontWeight(.medium).foregroundStyle(Palette.body).padding(.leading, Scale.sp2)
-        Text("\(group.sessions.count)").foregroundStyle(Palette.secondary)
+        Text(SessionGrouping.groupCount(group, filtered: isFiltered)).foregroundStyle(Palette.secondary)
         Spacer(minLength: 0)
+        if isFiltered, shownAgain.contains(group.id), group.sessions.isEmpty {
+          Button { shownAgain.remove(group.id) } label: { Label("Hide this column", web: .x, size: Scale.iconMd) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(AddFilterStyle())
+            .help("Hide this column")
+        }
       }
       .font(.system(size: Scale.fsSmall))
       .padding(.top, Scale.sp4)
@@ -77,6 +90,65 @@ struct SessionBoard: View {
   }
 
   func glyph(_ group: ListGroup) -> StatusGlyph.Kind? { group.glyph(model.grouping) }
+}
+
+/// The board's Hidden columns rail (SessionsBoard.css `.sessions-hidden-cols`): a folding heading,
+/// then a tile per column the filters emptied, with its glyph, name and `0 / total`. A tile shows
+/// its column again.
+struct HiddenColumns: View {
+  let columns: [ListGroup]
+  let model: AppModel
+  @Binding var isFolded: Bool
+  let show: (String) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button { isFolded.toggle() } label: {
+        HStack(spacing: Scale.sp4) {
+          Image(web: isFolded ? .caretR : .caret, size: Scale.sp18).foregroundStyle(Palette.secondary)
+          Text("Hidden columns")
+        }
+        .font(.system(size: Scale.fsMini, weight: .medium))
+        .foregroundStyle(Palette.body)
+        .padding(.leading, Scale.sp4)
+        .padding(.trailing, Scale.sp8)
+        .frame(height: Scale.hCtlSm)
+        .contentShape(Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
+      .padding(.leading, Scale.sp5)
+      .padding(.bottom, Scale.sp12 + Scale.sp1)
+      if !isFolded {
+        ForEach(columns) { group in tile(group) }
+      }
+    }
+    .padding(.top, Scale.sp12 + Scale.sp1)
+    .padding(.horizontal, Scale.sp6)
+    .frame(width: Scale.panelWMd, alignment: .leading)
+  }
+
+  func tile(_ group: ListGroup) -> some View {
+    Button { show(group.id) } label: {
+      HStack(spacing: Scale.sp14) {
+        if let glyph = group.glyph(model.grouping) { StatusGlyph(kind: glyph) }
+        Text(group.label).fontWeight(.medium).foregroundStyle(Token.text)
+        Spacer(minLength: 0)
+        Text("0 / \(group.total)").foregroundStyle(Palette.secondary)
+      }
+      .font(.system(size: Scale.fsSmall))
+      .padding(.horizontal, Scale.sp12)
+      .frame(height: Scale.sp20 * 2 + 1)
+      .background(
+        RoundedRectangle(cornerRadius: Scale.rControl).fill(Palette.card)
+          .shadow(color: Palette.cardShadow, radius: 1, y: 0.5)
+          .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.tileBorder, lineWidth: Scale.strokeHair)))
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .help("Show this column")
+    .padding(.bottom, Scale.sp10)
+  }
 }
 
 extension ListGroup {

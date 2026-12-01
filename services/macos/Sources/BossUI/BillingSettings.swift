@@ -17,52 +17,40 @@ struct BillingPage: View {
   @State var isOpening = false
 
   var body: some View {
-    Form {
-      if let error { Text(error).foregroundStyle(Color.bossDanger) }
+    SettingsPage("Billing", lede: error) {
       if let billing {
-        Section("Plan") {
+        SettingsSection("Plan") {
           if let plan = billing.summary(now: now) {
-            LabeledContent {
-              Button("Manage", action: openPortal).disabled(isOpening)
-            } label: {
-              Text(plan.title)
-              Text(plan.detail)
+            SettingsRow(plan.title, description: plan.detail) {
+              Button("Manage", action: openPortal).ghostButton().disabled(isOpening)
             }
           } else {
-            LabeledContent {
-              Button("Subscribe") { NSWorkspace.shared.open(webURL("\(organizationID)/subscribe")) }.primaryButton()
-            } label: {
-              Text("No subscription")
-              Text("Subscribe to use daemons, the scheduler, triggers, webhooks and hosted review pages.")
+            SettingsEmptyRow(note: "No subscription. Subscribe to use daemons, the scheduler, triggers, webhooks and hosted review pages.") {
+              Button("Subscribe") { NSWorkspace.shared.open(webURL("\(organizationID)/subscribe")) }.pillButton(.accent, small: true)
             }
           }
         }
-        Section("Cloud features") {
-          LabeledContent {
+        SettingsSection("Cloud features") {
+          SettingsRow("Cloud access", description: "Daemons, scheduler, triggers, webhooks and hosted review pages") {
             StatusDot(
               text: billing.isCloudAccessActive ? "Included" : "Not included",
               intent: billing.isCloudAccessActive ? .success : .muted)
-          } label: {
-            Text("Cloud access")
-            Text("Daemons, scheduler, triggers, webhooks and hosted review pages")
           }
         }
         if billing.hasSubscription {
-          Section("Billing details") {
-            LabeledContent {
-              Button("Open", action: openPortal).disabled(isOpening)
-            } label: {
-              Text("Invoices, payment method and address")
-              Text("Managed in Stripe")
+          SettingsSection("Billing details") {
+            SettingsRow("Invoices, payment method and address", description: "Managed in Stripe") {
+              Button(action: openPortal) {
+                Text("Open")
+                Image(web: .ext, size: Scale.iconMd)
+              }
+              .ghostButton()
+              .disabled(isOpening)
             }
           }
         }
-      } else if error == nil {
-        Text("Loading…").foregroundStyle(Palette.secondary)
       }
     }
-    .tokenForm()
-    .navigationTitle("Billing")
     .task {
       do {
         billing = try await router.current.billing(organizationID: organizationID)

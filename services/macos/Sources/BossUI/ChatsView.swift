@@ -252,6 +252,9 @@ struct ChatListRow: View {
   let chat: Chat
   let title: String
   var isSelected = false
+  /// A one-pane window's full-width row (`.session-phone-crow`) pads all round and stands taller.
+  var inset: CGFloat?
+  var minHeight: CGFloat?
   @State var isHovered = false
 
   var body: some View {
@@ -262,17 +265,7 @@ struct ChatListRow: View {
           .foregroundStyle(Token.text)
           .lineLimit(1)
         Spacer(minLength: Scale.sp8)
-        HStack(spacing: Scale.sp4) {
-          if chat.status == .working { ProgressView().controlSize(.mini) }
-          // A chat with no live status has stopped, as the web's pill says.
-          Text(chat.status == .unknown ? "Stopped" : chat.status.label)
-        }
-        .font(Typography.rowSecondary.weight(.medium))
-        .foregroundStyle(tone)
-        .padding(.horizontal, Scale.sp8)
-        .frame(height: 20)
-        .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(Palette.chipFill))
-        .fixedSize()
+        StatusPill(text: pill.text, intent: pill.intent, spinner: pill.spinner)
       }
       if !chat.preview.isEmpty {
         Text(chat.preview)
@@ -281,9 +274,9 @@ struct ChatListRow: View {
           .lineLimit(1)
       }
     }
-    .padding(.vertical, Scale.sp8)
-    .padding(.horizontal, Scale.sp10)
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(.vertical, inset ?? Scale.sp8)
+    .padding(.horizontal, inset ?? Scale.sp10)
+    .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
     .background(
       RoundedRectangle(cornerRadius: Scale.rControl).fill(isSelected ? Token.active : isHovered ? Token.hover : .clear))
     .contentShape(Rectangle())
@@ -292,13 +285,16 @@ struct ChatListRow: View {
     .accessibilityElement(children: .combine)
   }
 
-  /// The pill's text colour by what the status asks of the reader.
-  var tone: Color {
+  /// The pill (SessionChats.tsx `CHAT_PILL`): a question warns, work spins green, a chat waiting
+  /// on its reset spins blue. A chat with no live status has stopped, as the web's pill says.
+  var pill: (text: String, intent: DisplayIntent, spinner: Bool) {
     switch chat.status {
-    case .question: .bossWarning
-    case .working: .bossInfo
-    case .limited: .bossDanger
-    default: Palette.secondary
+    case .question: ("? question", .warning, false)
+    case .working: ("working", .success, true)
+    case .limited: ("limited", .warning, false)
+    case .waiting: ("waiting", .info, true)
+    case .idle: ("idle", .muted, false)
+    case .stopped, .unknown: ("stopped", .muted, false)
     }
   }
 }
@@ -329,6 +325,8 @@ struct TranscriptView: View {
     _files = State(initialValue: ReplyFiles(model: model, sessionID: session.id, chatID: chat.id))
   }
 
+  var isOnePane: Bool { model.windowLayout == .compact }
+
   var openQuestion: ChatQuestion? {
     chat.status == .question ? transcript.messages.last(where: { $0.question != nil })?.question : nil
   }
@@ -352,13 +350,22 @@ struct TranscriptView: View {
     VStack(spacing: 0) {
       ScrollViewReader { proxy in
         ScrollView {
-          // The blocks carry their own spacing, as the web's do.
+          // The blocks carry their own spacing, as the web's do. Lazy, so a long chat opens at once; a
+          // lazy stack measures the rows above its foot by estimate, so opening scrolls to "end" by id.
           LazyVStack(alignment: .leading, spacing: 0) {
             if transcript.messages.isEmpty {
               Text(transcript.exists ? "Catching up…" : "The agent hasn't said anything yet. Type a message below to start.")
                 .foregroundStyle(Palette.secondary)
                 .padding(.top, 40)
                 .frame(maxWidth: .infinity)
+            }
+            // `.chat-tx-stamp`: when the conversation began, over its first message.
+            if let stamp = TranscriptFolding.stamp(transcript.messages, now: now) {
+              Text(stamp)
+                .font(.system(size: Scale.fsMini, weight: .medium))
+                .foregroundStyle(Palette.tertiary)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, Scale.sp18)
             }
             let running = chat.status == .working
             let shown = TranscriptFolding.blocks(transcript.messages, role: chat.role, running: running)
@@ -368,14 +375,25 @@ struct TranscriptView: View {
             }
             Color.clear.frame(height: 1).id("end")
           }
-          // The chat list's size, so a conversation reads at the size of the chats beside it.
           .font(Typography.chat)
           // The web's reading column: long lines lose the eye on its way back to the next one.
           .frame(maxWidth: Metrics.chatColumnWidth, alignment: .leading)
           .frame(maxWidth: .infinity)
-          .padding(Metrics.listInset)
+          // A one-pane window takes the web's phone padding (ChatTranscript.css, under 560px).
+          .padding(.top, isOnePane ? Scale.sp18 : Scale.sp24)
+          .padding(.horizontal, isOnePane ? Scale.sp16 : Scale.sp32)
+          .padding(.bottom, isOnePane ? Scale.sp10 : Scale.sp16)
         }
+        // A chat opens at its newest turn and follows the turns that arrive, as the web's does.
+        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         .onChange(of: transcript.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
+        .task(id: chat.id) {
+          proxy.scrollTo("end", anchor: .bottom)
+          // Once more after the first layout, when the estimated rows above have their real heights.
+          await Task.yield()
+          proxy.scrollTo("end", anchor: .bottom)
+        }
       }
       // The reply column: what the chat is doing, a docked question, then the reply box.
       VStack(alignment: .leading, spacing: Scale.sp10) {
@@ -383,16 +401,21 @@ struct TranscriptView: View {
           ActivityLine(text: activity.text(agent: AgentChoice.agentLabel(chat.agentName)), isSpinning: activity != .asleep)
         }
         if let q = openQuestion {
-          QuestionDock(question: q, agent: AgentChoice.agentLabel(chat.agentName), canAnswer: model.capabilities.contains(.answerQuestions)) {
-            answer in model.answer(q, answer, session: session, chatID: chat.id)
-          }
+          QuestionDock(
+            question: q, agent: AgentChoice.agentLabel(chat.agentName), canAnswer: model.capabilities.contains(.answerQuestions),
+            openTerminal: { model.detailTab = .terminal }
+          ) { answer in model.answer(q, answer, session: session, chatID: chat.id) }
           .id(q.id)
         }
-        ReplyBox(text: Binding(get: { draft }, set: { draft = $0 }), files: files, isSending: isSending, focus: $isInputFocused, send: send)
+        ReplyBox(
+          text: Binding(get: { draft }, set: { draft = $0 }),
+          // A question waiting asks for an answer, as the web's box does.
+          placeholder: chat.status == .question ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : "Reply…",
+          files: files, isSending: isSending, focus: $isInputFocused, send: send)
       }
       .frame(maxWidth: Scale.panelWChat)
       .frame(maxWidth: .infinity)
-      .padding(.horizontal, Scale.sp32)
+      .padding(.horizontal, isOnePane ? Scale.sp12 : Scale.sp32)
       .padding(.bottom, Scale.sp12)
     }
     .onDisappear { files.close() }
@@ -464,32 +487,41 @@ struct QuestionDock: View {
   /// The agent's name, as the dock's first line gives it.
   var agent = "The agent"
   let canAnswer: Bool
+  /// Opens the chat's terminal, where a menu the app cannot answer is picked.
+  var openTerminal: (() -> Void)?
   let answer: (QuestionAnswer) -> Void
   @State var ticked: Set<Int>
   @State var words = ""
 
-  init(question: ChatQuestion, agent: String = "The agent", canAnswer: Bool, answer: @escaping (QuestionAnswer) -> Void) {
+  init(
+    question: ChatQuestion, agent: String = "The agent", canAnswer: Bool, openTerminal: (() -> Void)? = nil,
+    answer: @escaping (QuestionAnswer) -> Void
+  ) {
     self.question = question
     self.agent = agent
     self.canAnswer = canAnswer
+    self.openTerminal = openTerminal
     self.answer = answer
     _ticked = State(initialValue: Set(question.selectedOptionIndexes))
   }
 
   var pickable: Bool { canAnswer && question.isAnswerable }
 
-  /// dockLabel: who is waiting, and on what.
-  var label: String { question.isPermission ? "\(agent) needs your permission" : "\(agent) is waiting for your answer" }
+  /// dockLabel: the line over a permission, whose answers are Allow and Deny; a plain question
+  /// speaks for itself, so it has none.
+  var label: String? { question.isPermission ? "\(agent) needs your permission" : nil }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: Scale.sp6) {
-        StatusGlyph(kind: .answer)
-        Text(label)
+      if let label {
+        HStack(spacing: Scale.sp6) {
+          StatusGlyph(kind: .answer)
+          Text(label)
+        }
+        .font(.system(size: Scale.fsMini, weight: .medium))
+        .foregroundStyle(Token.link)
+        .padding(.bottom, Scale.sp6)
       }
-      .font(.system(size: Scale.fsMini, weight: .medium))
-      .foregroundStyle(Token.link)
-      .padding(.bottom, Scale.sp6)
       if !question.title.isEmpty {
         Text(question.title)
           .font(.system(size: Scale.fsRegular, weight: .semibold))
@@ -529,7 +561,7 @@ struct QuestionDock: View {
         if question.hasFreeText { freeText { answer(.text($0)) }.padding(.top, Scale.sp6) }
       }
       if canAnswer && !question.isAnswerable {
-        hint("\(agent) asked in its terminal menu, so pick the answer there.")
+        hint("\(agent) asked in its terminal menu, so pick the answer there.", opensTerminal: true)
       }
       if !canAnswer {
         hint("Sign in to answer from the app, or answer in the terminal.")
@@ -548,13 +580,21 @@ struct QuestionDock: View {
     Text(text).font(.system(size: Scale.fsMini)).foregroundStyle(Token.red).padding(.bottom, Scale.sp10)
   }
 
-  func hint(_ text: String) -> some View {
-    Text(text).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary).padding(.top, Scale.sp10)
+  /// `.chat-qbox-hint`, ending in "Open the terminal" where the answer is picked there.
+  func hint(_ text: String, opensTerminal: Bool = false) -> some View {
+    FlowLayout(spacing: Scale.sp4) {
+      Text(text).foregroundStyle(Palette.secondary)
+      if opensTerminal, let openTerminal {
+        Button("Open the terminal", action: openTerminal).buttonStyle(.plain).foregroundStyle(Token.link).linkCursor()
+      }
+    }
+    .font(.system(size: Scale.fsMini))
+    .padding(.top, Scale.sp10)
   }
 
   var optionButtons: some View {
     ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
-      Button(option) { answer(.option(i)) }.secondaryButton().disabled(!pickable)
+      Button(option) { answer(.option(i)) }.secondaryButton(.page, dims: false).disabled(!pickable)
     }
   }
 
@@ -707,44 +747,65 @@ struct MarkdownText: View {
   let text: String
 
   var body: some View {
-    VStack(alignment: .leading, spacing: Metrics.chatBlockGap) {
-      ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
-        switch block {
-        case .paragraph(let p):
-          inline(p)
-        case .heading(let level, let h):
-          inline(h).font(level <= 2 ? Typography.chatHeading : Typography.chat.weight(.semibold))
-        case .listItem(let marker, let item):
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(marker).foregroundStyle(Palette.secondary).monospacedDigit()
-            inline(item)
-          }
-        case .quote(let q):
-          inline(q)
-            .foregroundStyle(Palette.secondary)
-            .padding(.leading, 10)
-            .overlay(alignment: .leading) { Rectangle().fill(Palette.tertiary).frame(width: 3) }
-        case .code(_, let code):
-          ScrollView(.horizontal) {
-            Text(verbatim: code)
-              .font(Typography.chatMono)
-              .textSelection(.enabled)
-              .padding(10)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(Palette.title.opacity(0.05)))
-        }
+    let blocks = MarkdownBlock.parse(text)
+    VStack(alignment: .leading, spacing: 0) {
+      ForEach(Array(blocks.enumerated()), id: \.offset) { at, block in
+        self.block(block).padding(.top, at == 0 ? 0 : Self.gap(after: blocks[at - 1], before: block))
       }
     }
     // The web's prose: relaxed leading and `--text-2`, so a long reply parses line by line.
     .lineSpacing(Metrics.chatLineSpacing)
+    .tracking(-0.1)
     .foregroundStyle(Palette.body)
     .textSelection(.enabled)
   }
 
+  /// The web's margins between blocks: list items 4 apart, 12 after a list, else a paragraph's 16.
+  static func gap(after previous: MarkdownBlock, before next: MarkdownBlock) -> CGFloat {
+    switch (previous, next) {
+    case (.listItem, .listItem): Scale.sp4
+    case (.listItem, _), (.code, _), (.quote, _): Scale.sp12
+    default: Metrics.chatBlockGap
+    }
+  }
+
+  @ViewBuilder func block(_ block: MarkdownBlock) -> some View {
+    switch block {
+    case .paragraph(let p):
+      inline(p)
+    case .heading(let level, let h):
+      inline(h).font(level <= 2 ? Typography.chatHeading : Typography.chat.weight(.semibold))
+    case .listItem(let marker, let item):
+      // The web's list indent: the marker ends 6pt before the text, 24pt in.
+      HStack(alignment: .firstTextBaseline, spacing: Scale.sp6) {
+        Text(marker).monospacedDigit().frame(width: Scale.sp18, alignment: .trailing)
+        inline(item)
+      }
+    case .quote(let q):
+      inline(q)
+        .foregroundStyle(Palette.secondary)
+        .padding(.leading, 10)
+        .overlay(alignment: .leading) { Rectangle().fill(Palette.tertiary).frame(width: 3) }
+    case .code(_, let code):
+      ScrollView(.horizontal) {
+        Text(verbatim: code)
+          .font(Typography.chatMono)
+          .textSelection(.enabled)
+          .padding(10)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.codeBg))
+    }
+  }
+
+  /// Inline markdown, its code as the web's chip: monospaced a little smaller, on the code fill.
   func inline(_ s: String) -> Text {
-    let attributed = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+    var attributed = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
       ?? AttributedString(s)
+    for run in attributed.runs where run.inlinePresentationIntent?.contains(.code) == true {
+      attributed[run.range].font = .system(size: Scale.fsRegular * 0.9375, design: .monospaced)
+      attributed[run.range].backgroundColor = Token.codeBg
+    }
     return Text(attributed)
   }
 }

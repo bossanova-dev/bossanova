@@ -7,6 +7,8 @@ import Synchronization
 public final class FakeBackend: BossBackend, Sendable {
   public struct World: Sendable, Equatable {
     public var sessions: [Session] = []
+    /// Archived sessions, in the Trash until restored or deleted.
+    public var archivedSessions: [Session] = []
     public var chats: [String: [Chat]] = [:]
     public var trashedChats: [String: [Chat]] = [:]
     public var transcripts: [String: Transcript] = [:]
@@ -36,6 +38,9 @@ public final class FakeBackend: BossBackend, Sendable {
     public var billing: [String: OrgBilling] = [:]
     public var webhooks: [OrgWebhook] = []
     public var webhookDeliveries: [String: [WebhookDelivery]] = [:]
+    /// Where every review page loads in place of the session's own: the snapshots' blank page for a
+    /// fixture host they cannot reach, as the web's frame stays blank for it.
+    public var proofPageStandIn: URL?
 
     public init() {}
   }
@@ -126,7 +131,51 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func archiveSession(id: String) async throws {
     record("archive \(id)")
-    update { $0.sessions.removeAll { $0.id == id } }
+    update { w in
+      guard let i = w.sessions.firstIndex(where: { $0.id == id }) else { return }
+      var s = w.sessions.remove(at: i)
+      s.archivedAt = Date()
+      w.archivedSessions.append(s)
+    }
+  }
+
+  /// The Trash holds the archived sessions on the world's machines, as the cloud keeps it to the
+  /// caller's own.
+  public func trashedSessions() async throws -> TrashedSessions {
+    try read { w in TrashedSessions(sessions: SessionTrash.listed(w.archivedSessions, ownMachines: Set(w.machines.map(\.id)))) }
+  }
+
+  public func restoreSession(id: String) async throws -> RestoredSession {
+    record("restore session \(id)")
+    let restored = state.withLock { s -> Session? in
+      guard let i = s.world.archivedSessions.firstIndex(where: { $0.id == id }) else { return nil }
+      var session = s.world.archivedSessions.remove(at: i)
+      session.archivedAt = nil
+      s.world.sessions.append(session)
+      return session
+    }
+    guard let restored else { throw BackendError(.notFound, "Session not found") }
+    return RestoredSession(session: restored)
+  }
+
+  public func deleteSession(id: String) async throws {
+    record("delete session \(id)")
+    update { w in
+      w.archivedSessions.removeAll { $0.id == id }
+      w.chats[id] = nil
+      w.trashedChats[id] = nil
+    }
+  }
+
+  public func emptyTrash() async throws -> Int {
+    record("empty trash")
+    let own = Set(world.machines.map(\.id))
+    let gone = state.withLock { s -> Int in
+      let before = s.world.archivedSessions.count
+      s.world.archivedSessions.removeAll { own.contains($0.daemonID) }
+      return before - s.world.archivedSessions.count
+    }
+    return gone
   }
 
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome {
@@ -549,13 +598,22 @@ public final class FakeBackend: BossBackend, Sendable {
     return v
   }
 
+  public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView {
+    record("updateView \(id)")
+    guard var v = world.savedViews.first(where: { $0.id == id }) else { throw BackendError(.notFound, "View not found") }
+    v.filter = filter
+    update { w in w.savedViews = w.savedViews.map { $0.id == id ? v : $0 } }
+    return v
+  }
+
   public func deleteSavedView(id: String) async throws {
     record("deleteView \(id)")
     update { $0.savedViews.removeAll { $0.id == id } }
   }
 
   public func proofViewURL(_ session: Session) async throws -> URL? {
-    session.attention.proofURL.isEmpty ? nil : URL(string: session.attention.proofURL)
+    guard !session.attention.proofURL.isEmpty else { return nil }
+    return world.proofPageStandIn ?? URL(string: session.attention.proofURL)
   }
 
   public func checkRepository(path: String) async throws -> RepoCheck {
@@ -625,6 +683,10 @@ public struct UnconfiguredBackend: BossBackend {
   public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? { nil }
   public func trashedChats(sessionID: String) async throws -> [Chat] { throw Self.error }
   public func restoreChat(sessionID: String, chatID: String) async throws { throw Self.error }
+  public func trashedSessions() async throws -> TrashedSessions { throw Self.error }
+  public func restoreSession(id: String) async throws -> RestoredSession { throw Self.error }
+  public func deleteSession(id: String) async throws { throw Self.error }
+  public func emptyTrash() async throws -> Int { throw Self.error }
   public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws { throw Self.error }
   public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String { throw Self.error }
   public func recordChat(sessionID: String, chatID: String, title: String, agent: AgentChoice) async throws { throw Self.error }
@@ -649,6 +711,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob { throw Self.error }
   public func deleteJob(_ job: ScheduledJob) async throws { throw Self.error }
   public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
+  public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView { throw Self.error }
   public func deleteSavedView(id: String) async throws { throw Self.error }
   public func proofViewURL(_ session: Session) async throws -> URL? { throw Self.error }
   public func checkRepository(path: String) async throws -> RepoCheck { throw Self.error }

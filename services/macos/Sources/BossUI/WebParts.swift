@@ -237,15 +237,20 @@ struct FrameHeader<Content: View>: View {
 }
 
 /// The breadcrumb's link back to its parent (shared/ui/Crumb.css `.frame-crumb-root`), which
-/// fills on hover, then the `›` before the page's own name.
+/// fills on hover, then the `›` before the page's own name. A page with no header of its own
+/// leads with its icon in `--crumb-icon`.
 struct CrumbRoot: View {
   let title: String
+  var icon: WebIconName?
   let action: () -> Void
   @State var isHovered = false
 
   var body: some View {
     Button(action: action) {
-      Text(title)
+      HStack(spacing: Scale.sp6) {
+        if let icon { Image(web: icon, size: Scale.iconLg).foregroundStyle(Token.crumbIcon) }
+        Text(title)
+      }
         .foregroundStyle(isHovered ? Palette.title : Palette.body)
         .padding(.leading, Scale.sp4)
         .padding(.trailing, Scale.sp5)
@@ -338,6 +343,10 @@ struct HeaderButton: View {
 /// the pointer. The value's context menu and its accessibility action copy it too.
 struct IDValue: View {
   let value: String
+  /// What shows, when it shortens the value: a head commit's seven characters.
+  var display: String?
+  /// Where the value opens, when it is a link (IdValue's `href`).
+  var opens: URL?
   /// Takes the surrounding font rather than the ID font, as the breadcrumb's reference does.
   var usesSurroundingFont = false
   @State var isHovered = false
@@ -348,10 +357,10 @@ struct IDValue: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      if usesSurroundingFont {
-        Text(value).lineLimit(1).truncationMode(.tail)
+      if let opens {
+        Button { NSWorkspace.shared.open(opens) } label: { shown }.buttonStyle(.plain).linkCursor().help(opens.absoluteString)
       } else {
-        Text(value).font(.system(size: Scale.fsMicro, design: .monospaced)).lineLimit(1).truncationMode(.tail)
+        shown
       }
       if isButtonShown {
         Button(action: copy) {
@@ -371,6 +380,11 @@ struct IDValue: View {
     .onHover { isHovered = $0 }
     .contextMenu { Button("Copy") { copy() } }
     .accessibilityAction(named: "Copy \(value)", copy)
+  }
+
+  @ViewBuilder var shown: some View {
+    let text = Text(display ?? value).lineLimit(1).truncationMode(.tail)
+    if usesSurroundingFont { text } else { text.font(.system(size: Scale.fsMicro, design: .monospaced)) }
   }
 
   func copy() {

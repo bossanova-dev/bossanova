@@ -14,8 +14,8 @@ struct ProfilePage: View {
   @State var draft = ""
   @State var isSaving = false
   @State var github: Result<String?, Error>?
-  @State var error: String?
   @FocusState var isNameFocused: Bool
+  @Environment(\.openSettingsPage) var openPage
 
   var account: AccountModel? { model.account }
   var email: String {
@@ -23,60 +23,60 @@ struct ProfilePage: View {
     return ""
   }
 
+  var initial: String { String((account?.name.isEmpty == false ? account!.name : email).prefix(1)).uppercased() }
+
+  var githubText: String {
+    switch github {
+    case nil: "…"
+    case .success(let login?): login
+    case .success(nil): "Not linked"
+    case .failure: "Could not be read"
+    }
+  }
+
   var body: some View {
-    Form {
-      Section("General") {
-        LabeledContent("Avatar") {
-          Text(String((account?.name.isEmpty == false ? account!.name : email).prefix(1)).uppercased())
-            .font(.headline)
-            .foregroundStyle(Palette.onAccent)
-            .frame(width: 28, height: 28)
-            .background(Circle().fill(Color.bossAccent))
+    SettingsPage("Profile") {
+      SettingsSection("General") {
+        SettingsRow("Avatar", description: "From Gravatar for your email") {
+          Text(initial)
+            .font(.system(size: Scale.fsSmall, weight: .semibold))
+            .foregroundStyle(Palette.title)
+            .frame(width: Scale.hCtlLg, height: Scale.hCtlLg)
+            .background(Circle().fill(Token.btnHover))
+            .accessibilityHidden(true)
         }
-        LabeledContent {
+        SettingsRow("Name", description: "Synced from your sign-in provider") {
           TextField("Name", text: $draft)
             .labelsHidden()
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: 240)
+            .accessibilityLabel("Name")
             .focused($isNameFocused)
+            .settingsField(isFocused: isNameFocused)
             .disabled(isSaving)
             .onSubmit(save)
             .onChange(of: isNameFocused) { if !isNameFocused { save() } }
-        } label: {
-          Text("Name")
-          Text("Synced from your sign-in provider")
         }
-        if let error {
-          Text(error).foregroundStyle(Color.bossDanger)
+        SettingsRow("Email", description: "Used to sign in; change it with your sign-in provider") {
+          SettingsValue(text: email)
         }
-        LabeledContent {
-          Text(email).textSelection(.enabled)
-        } label: {
-          Text("Email")
-          Text("Used to sign in; change it with your sign-in provider")
-        }
-        LabeledContent {
-          switch github {
-          case nil: Text("…")
-          case .success(let login?): Text(login)
-          case .success(nil): Text("Not linked")
-          case .failure: Text("Could not be read")
-          }
-        } label: {
-          Text("GitHub")
-          Text("Links your sessions’ pull requests to you")
+        SettingsRow("GitHub", description: "Links your sessions’ pull requests to you") {
+          SettingsValue(text: githubText)
         }
       }
       if !organizations.isEmpty {
-        Section("Organizations") {
+        SettingsSection("Organizations") {
           ForEach(organizations) { org in
-            LabeledContent(org.name, value: org.isOwner ? "Owner" : "Member")
+            SettingsRow(org.name, description: org.isOwner ? "Owner" : "Member") {
+              Button { openPage(.org(org.id, "general")) } label: {
+                Text("Open")
+                Image(web: .right, size: Scale.iconMd)
+              }
+              .ghostButton()
+              .accessibilityLabel("Open \(org.name)")
+            }
           }
         }
       }
     }
-    .tokenForm()
-    .navigationTitle("Profile")
     .onAppear { draft = account?.name ?? "" }
     .task {
       do { github = .success(try await router.current.githubLogin()) } catch { github = .failure(error) }
@@ -91,10 +91,9 @@ struct ProfilePage: View {
     }
     guard (1...100).contains(name.count) else {
       draft = account.name
-      error = "A name is 1 to 100 characters."
+      model.banner = AppModel.Banner(text: "A name is 1 to 100 characters.", isError: true)
       return
     }
-    error = nil
     isSaving = true
     Task {
       do {
@@ -102,7 +101,7 @@ struct ProfilePage: View {
         draft = account.name
       } catch {
         draft = account.name
-        self.error = "Your name could not be saved. \(error.localizedDescription)"
+        model.banner = AppModel.Banner(text: "Your name could not be saved. \(error.localizedDescription)", isError: true)
       }
       isSaving = false
     }
@@ -114,68 +113,64 @@ struct SessionActionsPage: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    Form {
-      Section {
+    SettingsPage("Session actions") {
+      SettingsSection("Actions") {
         ForEach(SessionAction.allCases) { action in
-          Toggle(isOn: Binding(
-            get: { model.pinnedActions.contains(action.id) },
-            set: { model.setPin(action, $0) })
-          ) {
-            Label {
+          SettingsRow(description: action.effect) {
+            // The action's name reads as the row's description does, its icon before it.
+            HStack(spacing: Scale.sp8) {
+              Image(web: action.webIcon, size: Scale.iconLg)
               Text(action.label)
-            } icon: {
-              Image(web: action.webIcon).frame(width: 20)
             }
-            Text(action.effect)
+            .font(.system(size: Scale.fsMini))
+            .foregroundStyle(Palette.cardSecondary)
+            // The web sets the name 3pt down in the title's line, which its 16pt icon makes taller.
+            .padding(.top, Scale.sp3)
+            .frame(minHeight: 22, alignment: .bottom)
+          } control: {
+            SettingsToggle(
+              label: "Pin \(action.label)",
+              isOn: Binding(get: { model.pinnedActions.contains(action.id) }, set: { model.setPin(action, $0) }))
           }
         }
-      } header: {
-        Text("Actions")
-      } footer: {
-        Text(model.capabilities.contains(.accountSettings)
-          ? "Pinned actions show beside a session's More actions menu, on the sessions they apply to. Your pins follow your account to the web."
-          : "Pinned actions show beside a session's More actions menu, on the sessions they apply to.")
       }
     }
-    .tokenForm()
-    .navigationTitle("Session actions")
   }
 }
 
 struct PreferencesPage: View {
   @Bindable var model: AppModel
+  @Environment(\.openSettingsPage) var openPage
 
   var body: some View {
-    Form {
-      Section("Sessions") {
-        Picker("Open a session on", selection: $model.opensOnReviewPage) {
-          Text("Review page, if it has one").tag(true)
-          Text("Chats").tag(false)
+    SettingsPage("Preferences", lede: model.capabilities.contains(.accountSettings) ? "Signed in, these follow your account to the web." : nil) {
+      SettingsSection("Sessions") {
+        SettingsRow("Open a session on", description: "What a session shows first when it has a review page and chats") {
+          SettingsSelect(
+            label: "Open a session on", selection: $model.opensOnReviewPage,
+            options: [(true, "Review page, if it has one"), (false, "Chats")])
         }
-        Picker("Ordering", selection: $model.ordering) {
-          ForEach(SessionOrdering.allCases, id: \.self) { Text($0.label).tag($0) }
+        SettingsRow("Ordering", description: "Which sessions come first in the list") {
+          SettingsSelect(label: "Ordering", selection: $model.ordering, options: SessionOrdering.allCases.map { ($0, $0.label) })
         }
-        Toggle("Show idle sessions", isOn: $model.showIdle)
-        Picker("Board or list", selection: $model.layout) {
-          ForEach(SessionsLayout.allCases, id: \.self) { Text($0.label).tag($0) }
+        SettingsRow("Show idle sessions", description: "List sessions nothing is happening in") {
+          SettingsToggle(label: "Show idle sessions", isOn: $model.showIdle)
+        }
+        SettingsRow("Board or list", description: "How the Sessions page lays out by default") {
+          SettingsSelect(label: "Board or list", selection: $model.layout, options: SessionsLayout.allCases.map { ($0, $0.label) })
         }
       }
-      Section {
-        Picker("Interface theme", selection: $model.theme) {
-          ForEach(AppTheme.allCases, id: \.self) { Text($0.label).tag($0) }
+      SettingsSection("Interface and theme") {
+        SettingsRow("Interface theme", description: "Light, dark, or follow the system") {
+          SettingsSelect(label: "Interface theme", selection: $model.theme, options: AppTheme.allCases.map { ($0, $0.label) })
         }
-        LabeledContent("Accent", value: "Bossanova blue")
-        LabeledContent("App icon") { AppIconPicker() }
-      } header: {
-        Text("Interface and theme")
-      } footer: {
-        if model.capabilities.contains(.accountSettings) {
-          Text("Signed in, these follow your account to the web.")
+        SettingsRow("Accent") { SettingsValue(text: "Bossanova blue") }
+        SettingsRow("App icon", description: "The icon in the Dock") { AppIconPicker() }
+        SettingsRow("Pinned session actions", description: "The buttons in every session’s header") {
+          Button("Customize") { openPage(.sessionActions) }.ghostButton()
         }
       }
     }
-    .tokenForm()
-    .navigationTitle("Preferences")
   }
 }
 
@@ -187,39 +182,37 @@ struct NotificationsPage: View {
   @State var notifying: [String: Bool] = [:]
 
   var body: some View {
-    Form {
-      Section("This Mac") {
-        Toggle("Notify me when a session needs me", isOn: $model.notifyWhenNeeded)
-        if model.capabilities.contains(.organizations) {
-          Toggle(isOn: $model.notifyAllOrganizations) {
-            Text("Include sessions from all organizations")
-            Text("Otherwise only the organization the list is narrowed to")
-          }
-          .disabled(!model.notifyWhenNeeded)
+    SettingsPage("Notifications") {
+      SettingsSection("This Mac") {
+        SettingsRow("Notify me when a session needs me") {
+          SettingsToggle(label: "Notify me when a session needs me", isOn: $model.notifyWhenNeeded)
         }
-        Button("Open Notification Settings…") {
-          NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+        if model.capabilities.contains(.organizations) {
+          SettingsRow("Include sessions from all organizations", description: "Otherwise only the organization the list is narrowed to") {
+            SettingsToggle(label: "Include sessions from all organizations", isOn: $model.notifyAllOrganizations)
+              .disabled(!model.notifyWhenNeeded)
+          }
+        }
+        SettingsRow("System notifications", description: "Whether macOS shows Bossanova’s alerts, and how") {
+          Button("Open Notification Settings…") {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+          }
+          .ghostButton()
         }
       }
-      Section("Machines") {
-        if machines.isEmpty { Text("No machines yet.").foregroundStyle(Palette.secondary) }
+      SettingsSection("Machines") {
+        if machines.isEmpty { SettingsEmptyRow(note: "No machines yet.") }
         ForEach(machines) { m in
-          NavigationLink {
+          SettingsNavLink(
+            icon: .device, title: m.hostname,
+            description: notifying[m.id].map { "Desktop notifications \($0 ? "on" : "off")" } ?? (m.isOnline ? "Online" : "Offline")
+          ) {
             MachineSettingsPage(model: model, machine: m)
-          } label: {
-            LabeledContent {
-              Text(notifying[m.id].map { "Desktop notifications \($0 ? "on" : "off")" } ?? (m.isOnline ? "Online" : "Offline"))
-                .foregroundStyle(Palette.secondary)
-            } label: {
-              Label(m.hostname, web: .device)
-            }
           }
           .disabled(!m.isOnline)
         }
       }
     }
-    .tokenForm()
-    .navigationTitle("Notifications")
     .task(id: machines.map(\.id)) {
       let backend = router.current
       await withTaskGroup(of: (String, Bool?).self) { group in
@@ -240,27 +233,28 @@ struct FavoritesPage: View {
   @SharedReader(.organizations) var organizations
 
   var body: some View {
-    Form {
-      Section("Favorites") {
-        if favorites.isEmpty {
-          Text("No favorites. Star a view to add it.").foregroundStyle(Palette.secondary)
-        }
+    SettingsPage("Views & favorites") {
+      SettingsSection("Favorites") {
         ForEach(favorites.sortedByName(name), id: \.self) { target in
-          HStack {
-            Label(name(target), web: .star)
-            Spacer()
+          SettingsRow(description: "In the sidebar") {
+            HStack(spacing: Scale.sp6) {
+              Image(web: .star, size: Scale.iconMd).foregroundStyle(Palette.star)
+              Text(name(target))
+            }
+          } control: {
             Button("Remove") {
               Task {
                 try? await model.router.current.removeFavorite(target)
                 try? await $favorites.load()
               }
             }
+            .pillButton(small: true)
+            .accessibilityLabel("Remove \(name(target)) from favorites")
           }
         }
+        if favorites.isEmpty { SettingsEmptyRow(note: "No favorites. Star a view to add it.") }
       }
     }
-    .tokenForm()
-    .navigationTitle("Views & favorites")
   }
 
   func name(_ target: String) -> String {

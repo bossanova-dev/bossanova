@@ -65,6 +65,8 @@ public struct RootView: View {
           model.selectedSessionID = nil
           return .handled
         }
+    } else if model.isTrashShown {
+      SessionTrashView(model: model)
     } else {
       SessionListView(model: model)
     }
@@ -197,6 +199,7 @@ public struct BossCommands: Commands {
       Button("All Sessions") { model?.show(.view(.all)) }.keyboardShortcut("1")
       Button("Needs You") { model?.show(.view(.needs)) }.keyboardShortcut("2")
       Button("Working") { model?.show(.view(.working)) }.keyboardShortcut("3")
+      Button("Trash") { model?.show(.trash) }
       Divider()
       Button("Command Menu…") { model?.isCommandMenuShown = true }.keyboardShortcut("k")
     }

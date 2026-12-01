@@ -129,6 +129,29 @@ import Testing
     }
   }
 
+  @Test func showThemBringsEverySnoozedSessionBack() async throws {
+    var world = FakeBackend.World.preview
+    for i in world.sessions.indices.prefix(2) { world.sessions[i].snoozedUntilChange = true }
+    let fake = FakeBackend(world)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let snoozed = fake.world.sessions.filter(\.snoozedUntilChange)
+      await m.unsnooze(snoozed)
+      #expect(Set(fake.calls) == Set(snoozed.map { "unsnooze \($0.id)" }))
+      let stillSnoozed = fake.world.sessions.filter(\.snoozedUntilChange)
+      #expect(stillSnoozed.isEmpty)
+      #expect(m.banner == nil)
+    }
+  }
+
+  @Test func showThemSaysWhenASessionStaysSnoozed() async throws {
+    try await withDependencies { $0.backend = BackendRouter(UnconfiguredBackend()) } operation: {
+      let m = AppModel()
+      await m.unsnooze(Array(FakeBackend.World.preview.sessions.prefix(2)))
+      #expect(m.banner?.text == "Could not bring every snoozed session back" && m.banner?.isError == true)
+    }
+  }
+
   @Test func severalChoicesAnswerTogether() async throws {
     let fake = FakeBackend.preview()
     try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
@@ -171,7 +194,7 @@ import Testing
       m.selectedSessionID = "s-merge"
       m.selectedChatID = "c-m1"
       m.quick = QuickSelection(organization: "org-acme")
-      m.filter.toggle(.organization, "org-acme")
+      m.filter.toggle(.machine, "d-studio")
       router.set(FakeBackend(FakeBackend.World()))
       #expect(await eventually { m.selectedSessionID == nil })
       // A cloud organization or machine facet would hide every local session.
@@ -438,6 +461,65 @@ import Testing
     #expect(m.visible(FakeBackend.World.preview.sessions, repositories: []).allSatisfy { $0.group == .working })
     m.sidebarSelection = .view(.all)
     #expect(m.savedViewID == nil && m.filter.isEmpty)
+  }
+}
+
+@MainActor
+@Suite struct FilterBarModelTests {
+  let sessions = FakeBackend.World.preview.sessions
+
+  func model() -> AppModel { AppModel(preferences: UserDefaults(suiteName: "fb-\(UUID())")!) }
+
+  @Test func aBuiltInViewShowsItsStatusAsAnUneditedChip() {
+    let m = model()
+    m.view = .needs
+    #expect(m.filter.selection == [.status: ["needs"]])
+    #expect(m.isFilterBarShown && m.isFiltered && m.filterResetLabel == nil)
+    #expect(m.visible(sessions, repositories: []).allSatisfy { $0.group == .needs })
+  }
+
+  @Test func removingAViewsChipKeepsTheViewAndOffersClear() {
+    let m = model()
+    m.view = .needs
+    m.filter.clear(.status)
+    #expect(m.view == .needs && m.isFilterEdited && m.filterResetLabel == "Clear")
+    #expect(m.visible(sessions, repositories: []).count == SessionGrouping.listed(sessions).count)
+    m.resetFilter()
+    #expect(m.filter == BuiltinView.needs.filter && m.filterResetLabel == nil)
+  }
+
+  @Test func aQuickPickIsAChipOnAllSessions() {
+    let m = model()
+    m.toggleQuick(.repository, "github.com/acme/web", sessions: sessions)
+    #expect(m.filter.selection == [.repository: ["github.com/acme/web"]])
+    #expect(m.filterResetLabel == "Clear")
+    // Removing the chip unlights the sidebar row.
+    m.filter.clear(.repository)
+    #expect(m.quick.isEmpty)
+  }
+
+  @Test func aSavedViewHidesItsChipsUntilEditedOrTheFilterMenuOpens() {
+    let m = model()
+    var f = FacetFilter()
+    f.toggle(.status, "working")
+    m.open(SavedView(id: "v1", name: "In flight", filter: f))
+    #expect(!m.isFilterBarShown)
+    m.isFilterMenuShown = true
+    #expect(m.isFilterBarShown && m.filterResetLabel == nil)
+    m.filter.toggle(.agent, "claude")
+    #expect(m.filterResetLabel == "Reset")
+    m.resetFilter()
+    #expect(m.filter == f)
+  }
+
+  @Test func clearFiltersGoesBackToAllSessionsWithFindClosed() {
+    let m = model()
+    m.view = .working
+    m.filter.toggle(.agent, "claude")
+    m.search = "terminal"
+    m.isFindShown = true
+    m.clearFilters()
+    #expect(m.view == .all && m.filter.isEmpty && m.search.isEmpty && !m.isFindShown && !m.isFiltered)
   }
 }
 

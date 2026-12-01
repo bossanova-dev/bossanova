@@ -177,6 +177,41 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyArchiveSession(request: req, headers: [:]))
   }
 
+  /// The web's Trash read (useSessionTrash): every session with the archived ones, kept to the
+  /// caller's own machines, beside the organizations either read missed.
+  public func trashedSessions() async throws -> TrashedSessions {
+    var req = Bossanova_V1_ProxyListSessionsRequest()
+    req.includeArchived = true
+    async let listed = client.proxyListSessions(request: req, headers: [:])
+    async let daemons = client.listDaemons(request: .init(), headers: [:])
+    let (l, d) = try await (call(listed), call(daemons))
+    let unread =
+      l.failedOrganizations.map { OrganizationReadFailure(id: $0.organizationID, name: $0.organizationName, reason: $0.reason) }
+      + d.failedOrganizations.map { OrganizationReadFailure(id: $0.organizationID, name: $0.organizationName, reason: $0.reason) }
+    return TrashedSessions(
+      sessions: SessionTrash.listed(l.sessions.map { Session($0) }, ownMachines: Set(d.daemons.map(\.daemonID))),
+      unread: SessionTrash.onePerOrganization(unread))
+  }
+
+  /// bosso's restore answers once the session is back; it does not pass on a setup failure.
+  public func restoreSession(id: String) async throws -> RestoredSession {
+    var req = Bossanova_V1_ProxyResurrectSessionRequest()
+    req.id = id
+    return RestoredSession(session: Session(try call(await client.proxyResurrectSession(request: req, headers: [:])).session))
+  }
+
+  public func deleteSession(id: String) async throws {
+    var req = Bossanova_V1_ProxyRemoveSessionRequest()
+    req.id = id
+    _ = try call(await client.proxyRemoveSession(request: req, headers: [:]))
+  }
+
+  /// Empties the trash on every ready machine of every organization; a machine that is offline
+  /// keeps its archived sessions, so the caller reads the trash again rather than assume it empty.
+  public func emptyTrash() async throws -> Int {
+    Int(try call(await client.proxyEmptyTrash(request: .init(), headers: [:])).deletedCount)
+  }
+
   /// The operator merge the web uses for a session waiting on review or merge; `approve` approves
   /// the PR first when the session was waiting on a review.
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome {
@@ -503,6 +538,13 @@ public struct CloudBackend: BossBackend {
     req.description_p = description
     req.filter = Self.wire(filter)
     return Self.savedView(try call(await client.createSavedView(request: req, headers: [:])).view)
+  }
+
+  public func updateSavedViewFilter(id: String, filter: FacetFilter) async throws -> SavedView {
+    var req = Bossanova_V1_UpdateSavedViewRequest()
+    req.id = id
+    req.filter = Self.wire(filter)
+    return Self.savedView(try call(await client.updateSavedView(request: req, headers: [:])).view)
   }
 
   public func deleteSavedView(id: String) async throws {

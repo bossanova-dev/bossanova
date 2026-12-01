@@ -133,6 +133,8 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var snoozedUntilChange: Bool
   public var createdAt: Date?
   public var updatedAt: Date?
+  /// When the session went to the Trash; nil while it is live.
+  public var archivedAt: Date?
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",
@@ -147,7 +149,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     attention: Attention = Attention(), labels: [SessionLabel] = [],
     serviceLinks: [ServiceLink] = [], hasServeCommand: Bool = false, isServeRunning: Bool = false,
     archivePending: Bool = false, isMerging: Bool = false, snoozedUntilChange: Bool = false,
-    createdAt: Date? = nil, updatedAt: Date? = nil
+    createdAt: Date? = nil, updatedAt: Date? = nil, archivedAt: Date? = nil
   ) {
     self.id = id
     self.title = title
@@ -188,6 +190,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.snoozedUntilChange = snoozedUntilChange
     self.createdAt = createdAt
     self.updatedAt = updatedAt
+    self.archivedAt = archivedAt
   }
 }
 

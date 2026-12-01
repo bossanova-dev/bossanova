@@ -104,7 +104,8 @@ extension Session {
       archivePending: p.archivePending, isMerging: p.displayMerging,
       snoozedUntilChange: p.hasCallerSnooze,
       createdAt: p.hasCreatedAt ? p.createdAt.dateValue : nil,
-      updatedAt: p.hasUpdatedAt ? p.updatedAt.dateValue : nil)
+      updatedAt: p.hasUpdatedAt ? p.updatedAt.dateValue : nil,
+      archivedAt: p.hasArchivedAt ? p.archivedAt.dateValue : nil)
   }
 }
 

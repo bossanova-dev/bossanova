@@ -166,11 +166,28 @@ public enum ListGrouping: String, Sendable, CaseIterable, Codable {
   }
 }
 
-/// One group of the list, whatever the grouping.
+/// One group of the list, or one column of the board, whatever the grouping.
 public struct ListGroup: Sendable, Equatable, Identifiable {
   public var id: String
   public var label: String
+  /// The group's sessions on screen, in the display ordering.
   public var sessions: [Session]
+  /// The group's sessions without the filters and Find; the idle toggle still applies.
+  public var total: Int
+
+  public init(id: String, label: String, sessions: [Session], total: Int? = nil) {
+    self.id = id
+    self.label = label
+    self.sessions = sessions
+    self.total = total ?? sessions.count
+  }
+}
+
+/// The board's columns while filtered (the web's BoardColumns): those drawn, and those the
+/// filters emptied, which fold into Hidden columns.
+public struct BoardColumns: Sendable, Equatable {
+  public var shown: [ListGroup]
+  public var hidden: [ListGroup]
 }
 
 extension SessionGrouping {
@@ -180,30 +197,78 @@ extension SessionGrouping {
     _ sessions: [Session], grouping: ListGrouping, ordering: SessionOrdering = .quickest, showIdle: Bool = true,
     repositories: [Repository] = []
   ) -> [ListGroup] {
-    let listed = listed(sessions).filter { showIdle || $0.group != .idle }
-    let shapes: [(String, String)]
-    let key: (Session) -> String
+    let shown = unfiltered(sessions, showIdle: showIdle)
+    return boardGroups(
+      visible: shown, unfiltered: shown, grouping: grouping, ordering: ordering, layout: .list, repositories: repositories)
+  }
+
+  /// The sessions the page would show with no filter or Find: not snoozed, and past the idle
+  /// toggle.
+  public static func unfiltered(_ sessions: [Session], showIdle: Bool) -> [Session] {
+    listed(sessions).filter { showIdle || $0.group != .idle }
+  }
+
+  /// The groups to draw (the web's `boardGroups`): `visible` split by `grouping`, each in
+  /// `ordering`, counted against `unfiltered`. The list drops a group with nothing on screen; the
+  /// board keeps a column the filters emptied, so it can fold it into Hidden columns.
+  public static func boardGroups(
+    visible: [Session], unfiltered: [Session], grouping: ListGrouping, ordering: SessionOrdering,
+    layout: SessionsLayout, repositories: [Repository] = []
+  ) -> [ListGroup] {
+    let key = groupKey(grouping)
+    return shapes(grouping, repositories: repositories, sessions: unfiltered).compactMap { id, label in
+      let members = sorted(visible.filter { key($0) == id }, by: ordering)
+      let total = unfiltered.count { key($0) == id }
+      guard !members.isEmpty || (layout == .board && total > 0) else { return nil }
+      return ListGroup(id: id, label: label, sessions: members, total: total)
+    }
+  }
+
+  static func groupKey(_ grouping: ListGrouping) -> (Session) -> String {
+    switch grouping {
+    case .status: { $0.group.rawValue }
+    case .needs: { $0.need?.rawValue ?? "none" }
+    case .repository: { Repository.key(originURL: $0.repoOriginURL) }
+    }
+  }
+
+  /// Every group `grouping` can show, in board order. Repositories come in `repositories`' order,
+  /// then any other repository a session belongs to.
+  static func shapes(_ grouping: ListGrouping, repositories: [Repository], sessions: [Session]) -> [(String, String)] {
     switch grouping {
     case .status:
-      shapes = SessionGroup.allCases.map { ($0.rawValue, $0.label) }
-      key = { $0.group.rawValue }
+      return SessionGroup.allCases.map { ($0.rawValue, $0.label) }
     case .needs:
-      shapes = SessionNeed.allCases.map { ($0.rawValue, $0.label) } + [("none", "Nothing needed")]
-      key = { $0.need?.rawValue ?? "none" }
+      return SessionNeed.allCases.map { ($0.rawValue, $0.label) } + [("none", "Nothing needed")]
     case .repository:
       var seen = Set<String>()
       var list: [(String, String)] = []
       for r in repositories where seen.insert(r.id).inserted { list.append((r.id, r.displayName)) }
-      for s in listed {
+      for s in sessions {
         let k = Repository.key(originURL: s.repoOriginURL)
         if seen.insert(k).inserted { list.append((k, s.repoDisplayName.isEmpty ? k : s.repoDisplayName)) }
       }
-      shapes = list
-      key = { Repository.key(originURL: $0.repoOriginURL) }
+      return list
     }
-    return shapes.compactMap { id, label in
-      let members = sorted(listed.filter { key($0) == id }, by: ordering)
-      return members.isEmpty ? nil : ListGroup(id: id, label: label, sessions: members)
-    }
+  }
+
+  /// A column's or group's count: "3", or "3 / 5" while filtered and short of its total.
+  public static func groupCount(_ group: ListGroup, filtered: Bool) -> String {
+    let shown = group.sessions.count
+    return filtered && shown != group.total ? "\(shown) / \(group.total)" : "\(shown)"
+  }
+
+  /// While filtered, a column with nothing on screen moves to Hidden columns unless the operator
+  /// showed it again.
+  public static func boardColumns(_ groups: [ListGroup], filtered: Bool, shownAgain: Set<String>) -> BoardColumns {
+    guard filtered else { return BoardColumns(shown: groups, hidden: []) }
+    let kept = { (g: ListGroup) in !g.sessions.isEmpty || shownAgain.contains(g.id) }
+    return BoardColumns(shown: groups.filter(kept), hidden: groups.filter { !kept($0) })
+  }
+
+  /// How many sessions the view, its filter and Find leave off the page that Clear filters
+  /// brings back: neither snoozed ones nor idle ones Display options hides.
+  public static func hiddenCount(_ sessions: [Session], visible: [Session], showIdle: Bool) -> Int {
+    unfiltered(sessions, showIdle: showIdle).count - unfiltered(visible, showIdle: showIdle).count
   }
 }

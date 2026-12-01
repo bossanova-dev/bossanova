@@ -60,6 +60,18 @@ import Testing
     #expect(kinds(TranscriptFolding.blocks([m(0, .user, "Go"), asked], role: .person)) == ["user Go"])
   }
 
+  @Test func theStampSaysTodayYesterdayOrTheWeekday() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let now = ISO8601DateFormatter().date(from: "2026-11-19T14:00:00Z")!
+    let stamp = { (at: String) in TranscriptFolding.stamp([m(0, .user, "Go", at: at)], now: now, calendar: calendar) }
+    #expect(stamp("2026-11-19T09:12:00Z") == "Today at 09:12")
+    #expect(stamp("2026-11-18T22:40:00Z") == "Yesterday 22:40")
+    #expect(stamp("2026-11-16T10:02:00Z") == "Mon 10:02")
+    #expect(stamp("") == nil, "a conversation with no time has no stamp")
+    #expect(TranscriptFolding.stamp([], now: now, calendar: calendar) == nil)
+  }
+
   @Test func durationsReadAsTheWebsDo() {
     #expect(TranscriptFolding.duration(45) == "45s")
     #expect(TranscriptFolding.duration(190) == "3m 10s")

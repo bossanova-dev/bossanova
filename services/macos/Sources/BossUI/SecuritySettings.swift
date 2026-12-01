@@ -29,67 +29,39 @@ struct SecurityPage: View {
   ]
 
   var body: some View {
-    Form {
-      Section("Terminal viewers") {
-        LabeledContent {
-          Button("Open in Browser") { NSWorkspace.shared.open(webURL("settings/security")) }
-        } label: {
-          Text("Browsers approved for encrypted terminals")
-          Text("Approved and removed on the web, where each browser keeps its key")
+    SettingsPage("Security & access") {
+      // A browser pairs itself with its own key, so the Mac names the browsers' page rather than
+      // pairing one here.
+      SettingsSection("Viewer devices") {
+        SettingsRow("Browsers approved for encrypted terminals", description: "Approved and removed on the web, where each browser keeps its key") {
+          Button { NSWorkspace.shared.open(webURL("settings/security")) } label: {
+            Text("Open")
+            Image(web: .ext, size: Scale.iconMd)
+          }
+          .ghostButton()
         }
       }
-      Section {
+      SettingsSection("Credential devices") {
         ForEach(Self.credentialCommands, id: \.command) { row in
-          LabeledContent {
-            CopyButton(text: row.command)
-          } label: {
-            Text(row.title)
-            Text(row.command).font(Typography.mono).textSelection(.enabled)
-            Text(row.detail)
-          }
+          SettingsCommandRow(title: row.title, description: row.detail, command: row.command)
         }
-      } header: {
-        Text("Credential devices")
-      } footer: {
-        Text("An approved machine signs each change with its own key, so these run in a terminal, not here.")
       }
-      Section {
+      SettingsSection("API tokens") {
         if let created {
-          VStack(alignment: .leading, spacing: 6) {
-            Text("“\(created.name)” is ready. Copy it now: it is not shown again.").fontWeight(.medium)
-            HStack {
-              Text(created.plaintext).font(Typography.mono).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-              Spacer()
-              CopyButton(text: created.plaintext)
-              Button("Done") { self.created = nil }
-            }
+          SettingsSecretRow(title: "Your new token \(created.name)", value: created.plaintext) { self.created = nil }
+        }
+        ForEach(tokens?.filter { !$0.isRevoked } ?? []) { t in
+          SettingsRow(t.name, description: t.summary(now: now)) {
+            Button("Revoke", role: .destructive) { revoking = t }
+              .pillButton(.danger, small: true)
+              .accessibilityLabel("Revoke \(t.name)")
           }
         }
-        if let error { Text(error).foregroundStyle(Color.bossDanger) }
-        if let tokens {
-          let live = tokens.filter { !$0.isRevoked }
-          if live.isEmpty { Text("No API tokens.").foregroundStyle(Palette.secondary) }
-          ForEach(live) { t in
-            LabeledContent {
-              Button("Revoke", role: .destructive) { revoking = t }
-            } label: {
-              Text(t.name)
-              Text(t.summary(now: now))
-            }
-          }
-        } else if error == nil {
-          Text("Loading…").foregroundStyle(Palette.secondary)
-        }
-      } header: {
-        HStack {
-          Text("API tokens")
-          Spacer()
-          Button("New Token…") { isNewShown = true }.linkButton()
+        SettingsEmptyRow(note: emptyNote) {
+          Button { isNewShown = true } label: { ButtonLabel(title: "New token", icon: .plus) }.ghostButton()
         }
       }
     }
-    .tokenForm()
-    .navigationTitle("Security & access")
     .task { await reload() }
     .tokenSheet(isPresented: $isNewShown) {
       NewTokenView(model: model) { name, plaintext in
@@ -105,6 +77,13 @@ struct SecurityPage: View {
     } message: { _ in
       Text("Anything that uses it stops working at once.")
     }
+  }
+
+  /// The tokens group's note: loading, why they could not be read, or that there are none.
+  var emptyNote: String {
+    if let error { return error }
+    guard let tokens else { return "Loading…" }
+    return tokens.contains { !$0.isRevoked } ? "" : "No API tokens."
   }
 
   func webURL(_ path: String) -> URL {
@@ -139,20 +118,6 @@ struct SecurityPage: View {
   }
 }
 
-struct CopyButton: View {
-  let text: String
-  @State var copied = false
-
-  var body: some View {
-    Button(copied ? "Copied" : "Copy") {
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(text, forType: .string)
-      copied = true
-    }
-    .help("Copy \(text)")
-  }
-}
-
 /// The new-token form: a name, the organization it acts in, full or read-only access, and when it
 /// expires. The plaintext comes back once, to the Security page.
 struct NewTokenView: View {
@@ -168,6 +133,7 @@ struct NewTokenView: View {
   @State var expiry: TokenExpiry = .days90
   @State var isWorking = false
   @State var error: String?
+  @Environment(\.settingsPageTop) var top
 
   init(model: AppModel, name: String = "", created: @escaping (String, String) -> Void) {
     self.model = model
@@ -178,35 +144,44 @@ struct NewTokenView: View {
   var org: Organization? { organizations.first { $0.id == organizationID } ?? organizations.first }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("New API token").font(.headline).padding([.horizontal, .top], 20)
-      Form {
-        TextField("Name", text: $name, prompt: Text("So you can tell your tokens apart"))
-        Picker("Organization", selection: Binding(get: { org?.id ?? "" }, set: { organizationID = $0 })) {
-          ForEach(organizations) { Text($0.name).tag($0.id) }
+    VStack(alignment: .leading, spacing: Scale.sp16) {
+      SettingsSection("General") {
+        SettingsRow("Name", description: "So you can tell your tokens apart") {
+          TextField("Name", text: $name, prompt: Text("e.g. ci-deploy"))
+            .labelsHidden()
+            .accessibilityLabel("Name")
+            .settingsField()
+            .onSubmit { if canCreate { create() } }
         }
-        Picker("Access", selection: $access) {
-          ForEach(TokenAccess.allCases, id: \.self) { Text($0.label).tag($0) }
+        SettingsRow("Organization", description: "The only organization the token can reach") {
+          SettingsSelect(
+            label: "Organization", selection: Binding(get: { org?.id ?? "" }, set: { organizationID = $0 }),
+            options: organizations.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map { ($0.id, $0.name) })
         }
-        .pickerStyle(.radioGroup)
-        Picker("Expires", selection: $expiry) {
-          ForEach(TokenExpiry.allCases, id: \.self) { Text($0.label).tag($0) }
+        SettingsRow("Access") {
+          SettingsSelect(label: "Access", selection: $access, options: TokenAccess.allCases.map { ($0, $0.label) })
+        }
+        SettingsRow("Expires") {
+          SettingsSelect(label: "Expires", selection: $expiry, options: TokenExpiry.allCases.map { ($0, $0.label) })
         }
       }
-      .tokenForm()
-      if let error { Text(error).foregroundStyle(Color.bossDanger).padding(.horizontal, 20) }
-      HStack {
-        Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-        Button("Create Token", action: create)
+      SettingsFormButtons(error: error) {
+        Button("Cancel") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+        Button("Create token", action: create)
+          .pillButton(.accent)
           .keyboardShortcut(.defaultAction)
-          .primaryButton()
-          .disabled(isWorking || name.trimmingCharacters(in: .whitespaces).isEmpty || org == nil)
+          .disabled(!canCreate)
       }
-      .padding(20)
     }
-    .frame(width: 460)
+    // The settings page's column, so the sheet reads as the web's New API token page.
+    .padding(.horizontal, Scale.sp24)
+    .padding(.top, top)
+    .padding(.bottom, Scale.sp24)
+    .frame(width: SettingsMetrics.column + 2 * Scale.sp24)
+    .background(Palette.content)
   }
+
+  var canCreate: Bool { !isWorking && !name.trimmingCharacters(in: .whitespaces).isEmpty && org != nil }
 
   func create() {
     guard let org else { return }

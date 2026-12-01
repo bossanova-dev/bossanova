@@ -4,47 +4,41 @@ import BossCore
 import Dependencies
 import SwiftUI
 
-/// An organization's session webhooks, owners only, as the web's Webhooks page lists them.
-/// Turning one on or off, sending a test event, its recent deliveries, rotating its secret and
-/// deleting it are native; the form that sets its URL, events and format opens on the web.
+/// An organization's session webhooks, owners only, as the web's Webhooks page lists them:
+/// each with its endpoint and events, whether it is on, and a test send. Turning one on or off,
+/// its recent deliveries, rotating its secret and deleting it are native on its page; the form
+/// that sets its URL, events and format opens on the web.
 struct WebhooksPage: View {
   let model: AppModel
   let organizationID: String
   @Dependency(\.backend) var router
   @State var webhooks: [OrgWebhook]?
   @State var error: String?
+  @State var opened: OrgWebhook?
+  @State var sending: Set<String> = []
 
   var body: some View {
-    Form {
-      Section {
-        if let error {
-          Text(error).foregroundStyle(Color.bossDanger)
-        } else if let webhooks {
-          if webhooks.isEmpty {
-            Text("A webhook posts session events, such as a session needing you or merging, to an HTTPS endpoint, signed with its secret.")
-              .foregroundStyle(Palette.secondary)
+    SettingsPage("Webhooks") {
+      SettingsGroup {
+        ForEach(webhooks ?? []) { w in WebhookRow(webhook: w, isSending: sending.contains(w.id), open: { opened = w }, test: { sendTest(w) }) }
+        SettingsEmptyRow(note: emptyNote) {
+          Button { NSWorkspace.shared.open(orgWebURL(model, organizationID, "webhooks/new")) } label: {
+            ButtonLabel(title: "New webhook", icon: .plus)
           }
-          ForEach(webhooks) { w in
-            NavigationLink(value: w) { WebhookRow(webhook: w) }
-          }
-        } else {
-          Text("Loading webhooks…").foregroundStyle(Palette.secondary)
-        }
-      } header: {
-        HStack {
-          Text("Webhooks")
-          Spacer()
-          Button("New Webhook…") { NSWorkspace.shared.open(orgWebURL(model, organizationID, "webhooks/new")) }
-            .linkButton()
+          .ghostButton()
         }
       }
     }
-    .tokenForm()
-    .navigationTitle("Webhooks")
-    .navigationDestination(for: OrgWebhook.self) { w in
+    .navigationDestination(item: $opened) { w in
       WebhookDetailPage(model: model, organizationID: organizationID, webhook: w) { Task { await reload() } }
     }
     .task { await reload() }
+  }
+
+  var emptyNote: String {
+    if let error { return error }
+    guard let webhooks else { return "Loading webhooks…" }
+    return webhooks.isEmpty ? "No webhooks." : ""
   }
 
   func reload() async {
@@ -55,6 +49,21 @@ struct WebhooksPage: View {
       self.error = "The webhooks could not be loaded. \(error.localizedDescription)"
     }
   }
+
+  /// Sends the webhook's first event as a test, and says what the endpoint answered.
+  func sendTest(_ w: OrgWebhook) {
+    guard let type = w.sortedEventTypes.first else { return }
+    sending.insert(w.id)
+    Task {
+      do {
+        let d = try await router.current.sendWebhookTest(organizationID: organizationID, id: w.id, eventType: type)
+        model.banner = AppModel.Banner(text: "Test sent to \(w.title): \(d.responseText)", isError: d.statusIntent == .danger)
+      } catch {
+        model.banner = AppModel.Banner(text: error.localizedDescription, isError: true)
+      }
+      sending.remove(w.id)
+    }
+  }
 }
 
 /// A page of an organization's web settings.
@@ -63,21 +72,28 @@ struct WebhooksPage: View {
   return base.appendingPathComponent("\(organizationID)/settings/\(path)")
 }
 
+/// One webhook: its name, which opens its page, the endpoint and events under it, then whether it
+/// is on and Send test.
 struct WebhookRow: View {
   let webhook: OrgWebhook
+  let isSending: Bool
+  let open: () -> Void
+  let test: () -> Void
 
   var body: some View {
-    HStack(spacing: 10) {
-      Image(web: .link).foregroundStyle(Palette.secondary).frame(width: 18)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(webhook.title).lineLimit(1)
-        Text(webhook.sortedEventTypes.joined(separator: ", "))
-          .font(Typography.rowSecondary)
-          .foregroundStyle(Palette.secondary)
-          .lineLimit(1)
-      }
-      Spacer()
+    SettingsRow(
+      description: webhook.isRetireOnly
+        ? OrgWebhook.retireOnlyExplanation : "\(webhook.url) · \(webhook.sortedEventTypes.joined(separator: ", "))"
+    ) {
+      Button(webhook.title, action: open).buttonStyle(.plain).linkCursor().lineLimit(1)
+    } control: {
       StatusDot(text: webhook.isEnabled ? "Enabled" : "Disabled", intent: webhook.isEnabled ? .success : .muted)
+      if !webhook.isRetireOnly {
+        Button("Send test", action: test)
+          .ghostButton()
+          .disabled(isSending || !webhook.isEnabled || webhook.eventTypes.isEmpty)
+          .accessibilityLabel("Send a test to \(webhook.title)")
+      }
     }
   }
 }
@@ -105,72 +121,71 @@ struct WebhookDetailPage: View {
   }
 
   var body: some View {
-    Form {
-      Section {
-        Toggle("Enabled", isOn: Binding(get: { webhook.isEnabled }, set: { setEnabled($0) }))
-          // A retire-only webhook can be turned off, never back on.
-          .disabled(webhook.isRetireOnly && !webhook.isEnabled)
-        LabeledContent("Endpoint") { Text(webhook.endpointName).textSelection(.enabled).lineLimit(1).truncationMode(.middle) }
-        if !webhook.description.isEmpty { LabeledContent("Description", value: webhook.description) }
-        LabeledContent("Events", value: webhook.sortedEventTypes.joined(separator: ", "))
-        if !webhook.format.isEmpty { LabeledContent("Format", value: webhook.format) }
-        if !webhook.managedBy.isEmpty { LabeledContent("Managed by", value: webhook.managedBy) }
-        if webhook.isRetireOnly {
-          Text(OrgWebhook.retireOnlyExplanation).font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
+    SettingsPage(webhook.title, lede: error) {
+      SettingsSection("General") {
+        SettingsRow("Enabled", description: webhook.isRetireOnly ? OrgWebhook.retireOnlyExplanation : nil) {
+          SettingsToggle(label: "Enabled", isOn: Binding(get: { webhook.isEnabled }, set: { setEnabled($0) }))
+            // A retire-only webhook can be turned off, never back on.
+            .disabled(webhook.isRetireOnly && !webhook.isEnabled)
         }
-        if let error { Text(error).foregroundStyle(Color.bossDanger) }
+        SettingsRow("Endpoint") { SettingsValue(text: webhook.endpointName).truncationMode(.middle) }
+        if !webhook.description.isEmpty { SettingsRow("Description") { SettingsValue(text: webhook.description) } }
+        SettingsRow("Events") { SettingsValue(text: webhook.sortedEventTypes.joined(separator: ", ")) }
+        if !webhook.format.isEmpty { SettingsRow("Format") { SettingsValue(text: webhook.format) } }
+        if !webhook.managedBy.isEmpty { SettingsRow("Managed by") { SettingsValue(text: webhook.managedBy) } }
       }
       if !webhook.isRetireOnly {
-        Section("Signing secret") {
+        SettingsSection("Signing secret") {
           if let secret {
-            LabeledContent("New secret") {
-              HStack {
-                Text(secret).font(Typography.mono).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
-                Button("Copy") {
-                  NSPasteboard.general.clearContents()
-                  NSPasteboard.general.setString(secret, forType: .string)
-                }
-              }
-            }
-            Text("Copy it now: it is not shown again. Deliveries are signed with it from now on.")
-              .font(Typography.rowSecondary)
-              .foregroundStyle(Palette.secondary)
+            SettingsSecretRow(
+              title: "New secret", description: "Copy it now: it is not shown again. Deliveries are signed with it from now on.",
+              value: secret
+            ) { self.secret = nil }
           } else {
-            Button("Rotate Secret…") { confirm = .rotate }
+            SettingsRow("Rotate the secret", description: "The endpoint must accept the new secret before the next delivery") {
+              Button("Rotate…") { confirm = .rotate }.pillButton(small: true)
+            }
           }
         }
       }
-      Section {
+      SettingsSection("Recent deliveries") {
+        if !webhook.isRetireOnly && webhook.isEnabled && !webhook.eventTypes.isEmpty {
+          Menu {
+            ForEach(webhook.sortedEventTypes, id: \.self) { type in
+              Button(type) { sendTest(type) }
+            }
+          } label: {
+            SelectFace(text: "Send test event")
+          }
+          .menuStyle(.button)
+          .buttonStyle(.plain)
+          .menuIndicator(.hidden)
+          .fixedSize()
+        }
+      } content: {
         if let deliveries {
-          if deliveries.isEmpty { Text("Nothing has been sent yet.").foregroundStyle(Palette.secondary) }
+          if deliveries.isEmpty { SettingsEmptyRow(note: "Nothing has been sent yet.") }
           ForEach(deliveries) { d in WebhookDeliveryRow(delivery: d, now: now) }
         } else {
-          Text("Loading deliveries…").foregroundStyle(Palette.secondary)
+          SettingsEmptyRow(note: "Loading deliveries…")
         }
-      } header: {
-        HStack {
-          Text("Recent deliveries")
-          Spacer()
-          if !webhook.isRetireOnly && webhook.isEnabled && !webhook.eventTypes.isEmpty {
-            Menu("Send Test Event") {
-              ForEach(webhook.sortedEventTypes, id: \.self) { type in
-                Button(type) { sendTest(type) }
-              }
+      }
+      SettingsSection("Danger zone") {
+        if !webhook.isRetireOnly {
+          SettingsRow("Edit the webhook", description: "Its URL, events and format are edited on the web") {
+            Button { NSWorkspace.shared.open(orgWebURL(model, organizationID, "webhooks/\(webhook.id)")) } label: {
+              Text("Edit in Browser")
+              Image(web: .ext, size: Scale.iconMd)
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
+            .ghostButton()
           }
         }
-      }
-      Section {
-        if !webhook.isRetireOnly {
-          Button("Edit in Browser…") { NSWorkspace.shared.open(orgWebURL(model, organizationID, "webhooks/\(webhook.id)")) }
+        SettingsRow("Delete webhook", description: "Session events stop going to this endpoint") {
+          Button("Delete…", role: .destructive) { confirm = .delete }.pillButton(.danger, small: true)
         }
-        Button("Delete Webhook…", role: .destructive) { confirm = .delete }
       }
     }
-    .tokenForm()
-    .navigationTitle(webhook.title)
+    .settingsDrill(webhook.title)
     .task { await loadDeliveries() }
     .confirmationDialog(
       confirm == .delete ? "Delete “\(webhook.title)”?" : "Rotate the signing secret?",
@@ -244,27 +259,23 @@ struct WebhookDetailPage: View {
   }
 }
 
+/// One delivery: its outcome and event, the answer and attempts, and how long ago.
 struct WebhookDeliveryRow: View {
   let delivery: WebhookDelivery
   let now: Date
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline) {
-      VStack(alignment: .leading, spacing: 2) {
-        HStack(spacing: 4) {
-          StatusDot(text: delivery.statusLabel, intent: delivery.statusIntent)
-          Text("· \(delivery.eventType)\(delivery.isTest ? " (test)" : "")").font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
-        }
-        Text("\(delivery.responseText) · \(delivery.attempts) \(delivery.attempts == 1 ? "attempt" : "attempts")")
-          .font(Typography.rowSecondary)
-        if !delivery.lastError.isEmpty {
-          Text(delivery.lastError).font(Typography.rowSecondary).foregroundStyle(Color.bossDanger)
-        }
+    SettingsRow(
+      description: ["\(delivery.responseText) · \(delivery.attempts) \(delivery.attempts == 1 ? "attempt" : "attempts")", delivery.lastError]
+        .filter { !$0.isEmpty }.joined(separator: " · ")
+    ) {
+      HStack(spacing: Scale.sp6) {
+        StatusDot(text: delivery.statusLabel, intent: delivery.statusIntent)
+        Text("· \(delivery.eventType)\(delivery.isTest ? " (test)" : "")").font(.system(size: Scale.fsMini)).foregroundStyle(Palette.cardSecondary)
       }
-      Spacer()
+    } control: {
       if let at = delivery.createdAt {
-        Text(RelativeTime.since(at, now: now) + " ago").font(Typography.rowSecondary).foregroundStyle(Palette.secondary)
-          .help(at.formatted())
+        SettingsValue(text: RelativeTime.since(at, now: now) + " ago").help(at.formatted())
       }
     }
   }

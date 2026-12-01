@@ -49,7 +49,7 @@ public struct FirstRunPreview: View {
 public struct SettingsPagePreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { SchedulerPage(model: model).frame(width: 600, height: 420) }
+  public var body: some View { SettingsPreviewFrame { SchedulerPage(model: model) } }
 }
 
 public struct RepoSettingsPreview: View {
@@ -57,10 +57,9 @@ public struct RepoSettingsPreview: View {
   public init(model: AppModel) { self.model = model }
   public var body: some View {
     let w = FakeBackend.design.world
-    NavigationStack {
+    SettingsPreviewFrame {
       RepoSettingsPage(model: model, repo: w.repositories[1], machines: [w.machines[0]])
     }
-    .frame(width: 600, height: 760)
   }
 }
 
@@ -68,22 +67,21 @@ public struct MachineSettingsPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View {
-    NavigationStack { MachineSettingsPage(model: model, machine: FakeBackend.design.world.machines[0]) }
-      .frame(width: 600, height: 700)
+    SettingsPreviewFrame { MachineSettingsPage(model: model, machine: FakeBackend.design.world.machines[0]) }
   }
 }
 
 public struct AgentAccountsPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { AgentAccountsPage(model: model).frame(width: 620, height: 520) }
+  public var body: some View { SettingsPreviewFrame { AgentAccountsPage(model: model) } }
 }
 
 public struct TriggersPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View {
-    NavigationStack { TriggersPage(model: model, organizationID: "org-acme") }.frame(width: 600, height: 420)
+    SettingsPreviewFrame { TriggersPage(model: model, organizationID: "org-acme") }
   }
 }
 
@@ -95,10 +93,9 @@ public struct TriggerPreview: View {
     self.trigger = trigger
   }
   public var body: some View {
-    NavigationStack {
+    SettingsPreviewFrame {
       TriggerDetailPage(model: model, organizationID: "org-acme", trigger: trigger, eventNames: ["issues.labeled": "Issue labeled"]) {}
     }
-    .frame(width: 600, height: 640)
   }
 }
 
@@ -106,7 +103,7 @@ public struct WebhooksPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View {
-    NavigationStack { WebhooksPage(model: model, organizationID: "org-acme") }.frame(width: 600, height: 420)
+    SettingsPreviewFrame { WebhooksPage(model: model, organizationID: "org-acme") }
   }
 }
 
@@ -118,8 +115,7 @@ public struct WebhookPreview: View {
     self.webhook = webhook
   }
   public var body: some View {
-    NavigationStack { WebhookDetailPage(model: model, organizationID: "org-acme", webhook: webhook) {} }
-      .frame(width: 600, height: 700)
+    SettingsPreviewFrame { WebhookDetailPage(model: model, organizationID: "org-acme", webhook: webhook) {} }
   }
 }
 
@@ -130,25 +126,53 @@ public struct JobEditorPreview: View {
     let w = FakeBackend.design.world
     let repo = w.repositories[0]
     let machine = w.machines[0]
+    SettingsPreviewFrame {
     JobEditor(
       model: model,
       job: ScheduledJob(
         id: "", machineID: machine.id, machineName: machine.hostname, repoID: repo.machineRepoIDs[machine.id] ?? "",
         name: "nightly-plan", prompt: "/boss-plan the next ticket", schedule: "0 2 * * *")
     ) {}
+    }
   }
 }
 
 public struct SecurityPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { SecurityPage(model: model).frame(width: 640, height: 820) }
+  public var body: some View { SettingsPreviewFrame { SecurityPage(model: model) } }
 }
 
 public struct NewTokenPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { NewTokenView(model: model, name: "Release bot") { _, _ in } }
+  public var body: some View {
+    // The sheet's column where the web's New API token page draws it, at the top of the page.
+    SettingsPreviewFrame {
+      NewTokenView(model: model, name: "Release bot") { _, _ in }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Palette.content)
+    }
+  }
+}
+
+/// A settings page as the Settings window holds it: in a navigation stack, without the window's
+/// top bar, which the web's capture of the page leaves out too. A scroll view that reaches up
+/// under the window's title bar draws as a blank window offscreen, so the page stays below the
+/// title bar and gives up as much of its top margin as the title bar takes.
+struct SettingsPreviewFrame<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    GeometryReader { g in
+      NavigationStack {
+        VStack(spacing: 0) {
+          Color.clear.frame(height: 1)
+          content.environment(\.settingsPageTop, max(Scale.sp32 - g.safeAreaInsets.top - 1, 0))
+        }
+      }
+    }
+  }
 }
 
 /// One of the preview organization's settings pages.
@@ -162,20 +186,21 @@ public struct OrgPagePreview: View {
   }
   public var body: some View {
     let id = FakeBackend.design.world.organizations[0].id
-    Group {
+    SettingsPreviewFrame {
       switch page {
       case .general: OrgGeneralPage(model: model, organizationID: id) {}
       case .members: MembersPage(model: model, organizationID: id)
       case .notes: NotesPage(model: model, organizationID: id)
-      case .reviewPages: NavigationStack { ReviewPagesPage(model: model, organizationID: id) }
+      case .reviewPages: ReviewPagesPage(model: model, organizationID: id)
       case .billing: BillingPage(model: model, organizationID: id)
       }
     }
-    .frame(width: 600, height: 560)
   }
 }
 
 /// The replies pane with a draft: one quote replied to, one open, and a comment.
+/// The replies pane as a review page opens it, as the web's parity capture finds it: the helper
+/// answered and nothing is quoted yet.
 public struct RepliesPreview: View {
   let model: AppModel
   let session: Session
@@ -186,27 +211,21 @@ public struct RepliesPreview: View {
   }
   public var body: some View {
     RepliesPane(session: session, model: model, proofKey: "abc1234", replies: replies)
-      .frame(width: 300, height: 640)
-      .onAppear {
-        replies.helper = .ready
-        replies.draft.highlight(ProofQuote(id: "q1", text: "Retries back off from 1s to 5 minutes, five attempts in all.", anchor: "Behaviour"))
-        replies.draft.setReply("q1", "Cap the total at an hour, like the ticket says.")
-        replies.draft.highlight(ProofQuote(id: "q2", text: "TestRetryGivesUp is skipped on CI.", anchor: "Tests", flagged: false))
-        replies.comments = "Otherwise looks good."
-      }
+      .background(Palette.content)
+      .onAppear { replies.helper = .ready }
   }
 }
 
 public struct ProfilePreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { ProfilePage(model: model).frame(width: 600, height: 520) }
+  public var body: some View { SettingsPreviewFrame { ProfilePage(model: model) } }
 }
 
 public struct SessionActionsPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { SessionActionsPage(model: model).frame(width: 600, height: 700) }
+  public var body: some View { SettingsPreviewFrame { SessionActionsPage(model: model) } }
 }
 
 #Preview("Window") {

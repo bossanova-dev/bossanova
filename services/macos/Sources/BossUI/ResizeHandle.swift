@@ -27,11 +27,13 @@ struct ResizeHandle: View {
   /// Which side of the line the resized column sits on.
   let column: HorizontalEdge
   let label: String
+  /// False where the web draws no line between the columns, as beside its Details panel.
+  var showsLine = true
   @State var start: Double?
 
   var body: some View {
     Rectangle()
-      .fill(Palette.hairline)
+      .fill(showsLine ? Palette.hairline : .clear)
       .frame(width: 1)
       .overlay {
         Color.clear

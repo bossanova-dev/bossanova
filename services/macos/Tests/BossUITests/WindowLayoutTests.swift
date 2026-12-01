@@ -43,3 +43,35 @@ import Testing
     #expect(!m.isInspectorShown)
   }
 }
+
+@MainActor
+@Suite struct OnePanePlaceTests {
+  func model() -> AppModel {
+    let m = AppModel(preferences: UserDefaults(suiteName: "one-pane-\(UUID())")!)
+    m.selectedSessionID = "s"
+    return m
+  }
+
+  @Test func theButtonsMoveBetweenScreensAndAViewOrChatLeavesDetails() {
+    let m = model()
+    m.go(.details)
+    #expect(m.sessionPlace == .details)
+    m.go(.chat("build"))
+    #expect(m.sessionPlace == .chat("build") && m.detailTab == .chats)
+    m.go(.chatList)
+    #expect(m.sessionPlace == .chatList)
+    m.detailTab = .terminal
+    #expect(m.sessionPlace == .terminal(chatID: "build"))
+    m.go(.proof)
+    #expect(m.sessionPlace == .proof)
+  }
+
+  @Test func backFromTheTopGoesToTheSessionsAndAnotherSessionOpensAfresh() {
+    let m = model()
+    m.go(.details)
+    m.sessionSelected(nil)
+    #expect(m.sessionPlace == .chats)
+    m.go(nil)
+    #expect(m.selectedSessionID == nil)
+  }
+}

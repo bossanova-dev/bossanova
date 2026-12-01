@@ -24,6 +24,10 @@
     "web": "/sessions/s12702?view=working"
   },
   {
+    "screen": "trash",
+    "web": "/trash"
+  },
+  {
     "screen": "repository",
     "web": "/sessions?repo=github.com%2Ffreshclaim%2Ffresh-claim"
   },

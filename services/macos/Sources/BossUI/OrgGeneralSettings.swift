@@ -13,6 +13,10 @@ struct OrgGeneralPage: View {
   /// Called once the caller has left or deleted it, so Settings can move off its pages.
   let exited: () -> Void
   @SharedReader(.organizations) var organizations
+  @SharedReader(.machines) var machines
+  @SharedReader(.repositories) var repositories
+  @SharedReader(.scheduledJobs) var jobs
+  @Environment(\.openSettingsPage) var openPage
   @Dependency(\.backend) var router
   @State var draft = ""
   @State var error: String?
@@ -25,76 +29,95 @@ struct OrgGeneralPage: View {
   var org: Organization? { organizations.first { $0.id == organizationID } }
 
   var body: some View {
-    Form {
+    Group {
       if let org {
-        if !org.isOwner {
-          Text("You are a member of \(org.name). Only owners can change these settings.").foregroundStyle(Palette.secondary)
-        }
-        Section("General") {
-          LabeledContent {
-            if org.isOwner {
-              TextField("Name", text: $draft)
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 240)
-                .focused($isNameFocused)
-                .onSubmit { rename(org) }
-                .onChange(of: isNameFocused) { if !isNameFocused { rename(org) } }
-            } else {
-              Text(org.name)
-            }
-          } label: {
-            Text("Name")
-            Text("Shown in the sidebar and on invitations")
-          }
-          LabeledContent("Your role", value: org.isOwner ? "Owner" : "Member")
-          LabeledContent("Members", value: "\(org.memberCount)")
-        }
-        Section("Sessions") {
-          if org.isOwner {
-            Toggle(isOn: Binding(get: { org.isMemberSessionSharingEnabled }, set: { setSharing(org, $0) })) {
-              Text("Share sessions with members")
-              Text("Members can see and open each other’s sessions")
-            }
-          } else {
-            LabeledContent {
-              Text(org.isMemberSessionSharingEnabled ? "On" : "Off")
-            } label: {
-              Text("Share sessions with members")
-              Text("Members can see and open each other’s sessions")
-            }
-          }
-        }
-        if let error { Text(error).foregroundStyle(Color.bossDanger) }
-        // The server refuses both on a personal organization, so it shows neither.
-        if !org.isPersonal {
-          Section("Danger zone") {
-            LabeledContent {
-              Button("Leave…") { exit = .leave }
-            } label: {
-              Text("Leave organization")
-              Text("You lose access to its sessions")
-            }
-            if org.isOwner {
-              LabeledContent {
-                Button("Delete…", role: .destructive) { exit = .delete }
-              } label: {
-                Text("Delete organization")
-                Text("Deletes its settings, schedules and webhooks")
+        SettingsPage(org.name, lede: org.isOwner ? nil : "You are a member of \(org.name). Only owners can change these settings.") {
+          general(org)
+          SettingsSection("Sessions") {
+            SettingsRow("Share sessions with members", description: "Members can see and open each other’s sessions") {
+              if org.isOwner {
+                SettingsToggle(
+                  label: "Share sessions with members",
+                  isOn: Binding(get: { org.isMemberSessionSharingEnabled }, set: { setSharing(org, $0) }))
+              } else {
+                SettingsValue(text: org.isMemberSessionSharingEnabled ? "On" : "Off")
               }
             }
           }
+          inThisOrganization(org)
+          // The server refuses both on a personal organization, so it shows neither.
+          if !org.isPersonal { dangerZone(org) }
         }
       } else {
-        Text("This organization is no longer in your account.").foregroundStyle(Palette.secondary)
+        SettingsPage("General") {
+          SettingsGroup { SettingsEmptyRow(note: "This organization is no longer in your account.") }
+        }
       }
     }
-    .tokenForm()
-    .navigationTitle(org?.name ?? "General")
     .onAppear { draft = org?.name ?? "" }
     .onChange(of: org?.name) { if !isNameFocused { draft = org?.name ?? "" } }
+    .onChange(of: error) { if let error, exit == nil { model.banner = .init(text: error, isError: true) } }
     .tokenSheet(item: $exit) { action in
       if let org { exitSheet(action, org) }
+    }
+  }
+
+  func general(_ org: Organization) -> some View {
+    SettingsSection("General") {
+      SettingsRow("Name", description: "Shown in the sidebar and on invitations") {
+        if org.isOwner {
+          TextField("Name", text: $draft)
+            .labelsHidden()
+            .accessibilityLabel("Name")
+            .focused($isNameFocused)
+            .settingsField(isFocused: isNameFocused)
+            .onSubmit { rename(org) }
+            .onChange(of: isNameFocused) { if !isNameFocused { rename(org) } }
+        } else {
+          SettingsValue(text: org.name)
+        }
+      }
+      SettingsRow("Your role") { RolePill(text: org.isOwner ? "Owner" : "Member", isMuted: !org.isOwner) }
+    }
+  }
+
+  /// The organization's other pages, each with how many it holds.
+  func inThisOrganization(_ org: Organization) -> some View {
+    let machineIDs = Set(machines.filter { $0.organizationID == org.id }.map(\.id))
+    let repos = repositories.filter { $0.organizationID == org.id }.count
+    let schedules = jobs.filter { machineIDs.contains($0.machineID) }.count
+    return SettingsSection("In this organization") {
+      SettingsNavRow(
+        icon: .members, title: "Members", description: "Invite people and set roles",
+        value: Self.counted(org.memberCount, "member", "members")
+      ) { openPage(.org(org.id, "members")) }
+      SettingsNavRow(
+        icon: .repo, title: "Repositories", description: "Repository settings and GitHub links",
+        value: Self.counted(repos, "repository", "repositories")
+      ) { openPage(.org(org.id, "repositories")) }
+      SettingsNavRow(
+        icon: .device, title: "Daemons", description: "Machines that run this organization’s sessions",
+        value: Self.counted(machineIDs.count, "daemon", "daemons")
+      ) { openPage(.org(org.id, "daemons")) }
+      SettingsNavRow(
+        icon: .clock, title: "Scheduler", description: "Runs that start on a schedule",
+        value: Self.counted(schedules, "schedule", "schedules")
+      ) { openPage(.org(org.id, "scheduler")) }
+    }
+  }
+
+  static func counted(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
+  func dangerZone(_ org: Organization) -> some View {
+    SettingsSection("Danger zone") {
+      SettingsRow("Leave organization", description: "You lose access to its sessions") {
+        Button("Leave") { exit = .leave }.pillButton(small: true)
+      }
+      if org.isOwner {
+        SettingsRow("Delete organization", description: "Deletes its settings, schedules and webhooks") {
+          Button("Delete…", role: .destructive) { exit = .delete }.pillButton(.danger, small: true)
+        }
+      }
     }
   }
 
@@ -108,7 +131,7 @@ struct OrgGeneralPage: View {
       )
       .fixedSize(horizontal: false, vertical: true)
       if action == .delete {
-        TextField("Type \(org.name) to confirm", text: $typed).textFieldStyle(.roundedBorder)
+        TextField("Type \(org.name) to confirm", text: $typed).settingsField(width: nil)
       }
       if let error { Text(error).foregroundStyle(Color.bossDanger) }
       HStack {
@@ -117,8 +140,10 @@ struct OrgGeneralPage: View {
           exit = nil
           typed = ""
         }
+        .pillButton()
         .keyboardShortcut(.cancelAction)
         Button(action == .leave ? "Leave Organization" : "Delete Organization", role: .destructive) { run(action, org) }
+          .pillButton(.danger)
           .keyboardShortcut(.defaultAction)
           .disabled(action == .delete && typed != org.name)
       }

@@ -490,22 +490,25 @@ struct AgentPills: View {
   }
 }
 
-/// One of the web's new-session pills: an icon and the current choice on the chip's fill.
+/// One of the composers' chips (composer/ComposerChips.css `.compose-chip`): a 24pt pill on the
+/// chip fill under the menu button's ring and shadow, its icon in `--text-3` and its 12pt words
+/// in `--text-2`.
 struct Pill: View {
   let title: String
   let icon: WebIconName
 
   var body: some View {
-    HStack(spacing: 6) {
-      Image(web: icon, size: 14).foregroundStyle(Palette.secondary)
+    HStack(spacing: Scale.sp4) {
+      Image(web: icon, size: Scale.iconMd).foregroundStyle(Palette.secondary)
       Text(title).foregroundStyle(Palette.body).lineLimit(1)
     }
-    .font(Typography.tab)
-    .padding(.horizontal, 10)
-    .frame(height: 28)
-    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.chipFill))
-    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.chipBorder, lineWidth: 1))
-    .contentShape(RoundedRectangle(cornerRadius: 12))
+    .font(.system(size: Scale.fsMini))
+    .padding(.leading, Scale.sp6)
+    .padding(.trailing, Scale.sp8)
+    .frame(height: Scale.hCtlSm)
+    .background(Capsule().fill(Token.chipFill).shadow(color: Palette.cardShadow, radius: 1, y: 0.5))
+    .overlay(Capsule().strokeBorder(Token.ringMenu, lineWidth: Scale.strokeHair))
+    .contentShape(Capsule())
     .fixedSize()
   }
 }

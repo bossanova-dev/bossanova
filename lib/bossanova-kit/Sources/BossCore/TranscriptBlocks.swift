@@ -170,6 +170,13 @@ public enum TranscriptFolding {
     f.locale = Locale(identifier: "en_US_POSIX")
     return "\(f.string(from: at)) \(time)"
   }
+
+  /// "Today at 09:12", else the row time: the stamp above a conversation, at its first message.
+  public static func stamp(_ messages: [ChatMessage], now: Date, calendar: Calendar = .current) -> String? {
+    guard let at = messages.first.flatMap({ time($0.timestamp) }) else { return nil }
+    let row = rowTime(at, now: now, calendar: calendar)
+    return calendar.isDate(at, inSameDayAs: now) ? "Today at \(row)" : row
+  }
 }
 
 /// The line over the reply box (features/chat/lib/chatActivity.ts): a send on its way, the agent at

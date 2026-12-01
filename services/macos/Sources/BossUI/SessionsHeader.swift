@@ -26,9 +26,7 @@ struct SessionsHeader: View {
       // Naming a view opens its row under the tabs and the filter bar with it, as the web's
       // NewViewRow does.
       if model.isNamingView { NewViewRow(model: model) }
-      if !model.filter.isEmpty || model.isNamingView {
-        FilterBar(model: model, sessions: sessions, names: names, savedViews: savedViews)
-      }
+      if model.isFilterBarShown { FilterBar(model: model, sessions: sessions, names: names) }
     }
     .background { findShortcut }
   }
@@ -114,26 +112,44 @@ struct SessionsHeader: View {
     .frame(height: 43)
   }
 
+  /// Find in view (shared/ui/views/FindBox.css `.ui-find`): a 160pt field on the page ground
+  /// under a hairline, the glyph over its leading padding and Close find over its trailing once
+  /// there is text, which closes the box as the web's does.
   var findBox: some View {
-    HStack(spacing: 6) {
-      Image(web: .search, size: 14).foregroundStyle(Palette.secondary)
-      TextField("Find in view…", text: $model.search)
+    HStack(spacing: 0) {
+      Image(web: .search, size: Scale.sp16)
+        .foregroundStyle(Palette.secondary)
+        .frame(width: Scale.sp16 * 2 - Scale.sp6, alignment: .trailing)
+        .padding(.trailing, Scale.sp6)
+        .accessibilityHidden(true)
+      TextField("Find in view", text: $model.search, prompt: Text("Find in view…").foregroundStyle(Palette.secondary))
         .textFieldStyle(.plain)
+        .fontWeight(.medium)
+        .foregroundStyle(Token.text)
+        .accessibilityLabel("Find in view")
         .focused($isFindFocused)
         .onSubmit { isFindFocused = false }
         .onExitCommand { closeFind() }
       if !model.search.isEmpty {
-        Button { model.search = "" } label: { Image(web: .x, size: 12) }
-          .buttonStyle(.plain)
-          .foregroundStyle(Palette.secondary)
-          .help("Clear the search")
+        Button(action: closeFind) {
+          Image(web: .x, size: Scale.sp12).frame(width: Scale.hCtlXs, height: Scale.hCtlXs).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.secondary)
+        .help("Close find")
+        .accessibilityLabel("Close find")
+        .padding(.trailing, Scale.sp3)
       }
     }
-    .font(Typography.row)
-    .padding(.horizontal, 8)
-    .frame(width: 240, height: 26)
-    .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(Palette.chipFill))
-    .overlay(RoundedRectangle(cornerRadius: Metrics.corner).strokeBorder(Palette.chipBorder, lineWidth: 1))
+    .font(.system(size: Scale.fsSmall))
+    .frame(width: 160, height: Scale.hCtl)
+    .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bg))
+    .overlay(
+      RoundedRectangle(cornerRadius: Scale.rControl)
+        .strokeBorder(isFindFocused ? Token.focusRing : Token.findBorder, lineWidth: isFindFocused ? 1 : Scale.strokeHair)
+    )
+    // Linear sits the field 2pt above the header's middle.
+    .offset(y: -Scale.sp2)
     .onAppear { takeFind() }
     .onChange(of: model.findRequest) { takeFind() }
     // As on the web, a box left empty closes when it loses focus.
@@ -259,81 +275,6 @@ struct DisplayMenu: View {
       Label("Display options", web: .display)
     }
     .help("Layout, grouping, ordering and what rows show")
-  }
-}
-
-/// The active filters, one chip per facet: its name, the operator, which flips between is and is
-/// not where the facet allows it, the values, and a remove button. Then Add filter, and Clear or
-/// Save as a new view.
-struct FilterBar: View {
-  @Bindable var model: AppModel
-  let sessions: [Session]
-  let names: [String: String]
-  let savedViews: [SavedView]
-
-  var body: some View {
-    HStack(spacing: 6) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: 6) {
-          ForEach(SessionFacet.menuOrder.filter { model.filter.selection[$0] != nil }) { chip($0) }
-          FilterMenu(model: model, sessions: sessions, names: names, title: "Add filter", icon: .plus, opensOnKey: false)
-            .roundItem()
-        }
-      }
-      if let v = savedViews.first(where: { $0.id == model.savedViewID }) {
-        if model.filter != v.filter {
-          Button("Reset") { model.open(v) }.buttonStyle(.plain).foregroundStyle(Palette.secondary)
-        }
-      } else if !model.isNamingView {
-        // Naming a view, its row has the actions; the bar has none, as the web's.
-        Button("Clear") { model.filter.clear() }.buttonStyle(.plain).foregroundStyle(Palette.secondary)
-        Button("Save") { model.isNamingView = true }.buttonStyle(.plain).foregroundStyle(Color.bossAccent)
-      }
-    }
-    .font(Typography.rowSecondary)
-    // The web's `.ui-fbar`: a box on `--bg-4`, ringed in `--border-panel`, 8pt in from the pane.
-    .padding(Scale.sp10)
-    .background(
-      RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bg4)
-        .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.borderPanel, lineWidth: 0.5)))
-    .padding(.horizontal, Scale.sp8)
-    .padding(.bottom, Scale.sp8)
-  }
-
-  func chip(_ facet: SessionFacet) -> some View {
-    let labels = (model.filter.selection[facet] ?? []).map { facet.valueLabel($0, names: names) }.sorted()
-    let negated = model.filter.negated.contains(facet)
-    let op = SessionFacet.operatorText(valueCount: labels.count, negated: negated)
-    return HStack(spacing: 4) {
-      Text(facet.label).foregroundStyle(Palette.secondary)
-      if facet.isNegatable {
-        Button(op) { model.filter.flip(facet) }
-          .buttonStyle(.plain)
-          .foregroundStyle(Palette.tertiary)
-          .help(negated ? "Show sessions with these values" : "Hide sessions with these values")
-      } else {
-        Text(op).foregroundStyle(Palette.tertiary)
-      }
-      FacetValuesButton(model: model, facet: facet, sessions: sessions, names: names) {
-        Text(labels.count == 1 ? labels[0] : "\(labels.count) \(facet.plural)").foregroundStyle(Palette.title)
-      }
-      .fixedSize()
-      .help(labels.joined(separator: ", "))
-      Button {
-        model.filter.clear(facet)
-      } label: {
-        Image(web: .x, size: 10)
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(Palette.secondary)
-      .help("Remove the \(facet.label) filter")
-      .accessibilityLabel("Remove \(facet.label) filter")
-    }
-    .lineLimit(1)
-    .padding(.horizontal, 8)
-    .frame(height: 24)
-    .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(Palette.chipFill))
-    .overlay(RoundedRectangle(cornerRadius: Metrics.corner).strokeBorder(Palette.chipBorder, lineWidth: 1))
   }
 }
 

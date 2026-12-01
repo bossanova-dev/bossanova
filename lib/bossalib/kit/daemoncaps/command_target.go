@@ -115,6 +115,7 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"update_session_label":             {Machine: true},
 	"delete_session_label":             {Machine: true},
 	"set_session_labels":               {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
+	"get_proof_page_key":               {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 })
 
 func targetTable(names map[protoreflect.Name]CommandTargets) map[protoreflect.FieldNumber]CommandTargets {

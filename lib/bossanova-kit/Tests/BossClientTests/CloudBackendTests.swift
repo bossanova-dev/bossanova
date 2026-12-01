@@ -1,0 +1,184 @@
+import BossProto
+import Connect
+import Foundation
+import Testing
+
+@testable import BossClient
+
+@Suite struct CloudChatStreamTests {
+  func meta(_ id: String, _ title: String) -> Bossanova_V1_AgentChatMetadata {
+    var m = Bossanova_V1_AgentChatMetadata()
+    m.agentSessionID = id
+    m.sessionID = "s"
+    m.title = title
+    return m
+  }
+
+  @Test func foldsSnapshotDeltasAndOffline() {
+    var snap = Bossanova_V1_ProxyChatListSnapshot()
+    snap.chats = [meta("a", "build"), meta("b", "review")]
+    var st = Bossanova_V1_ChatStatusEntry()
+    st.agentSessionID = "a"
+    st.status = .working
+    snap.statuses = [st]
+    var e = Bossanova_V1_ProxyChatListEvent()
+    e.snapshot = snap
+    var list = CloudBackend.apply(e, to: .init())
+    #expect(list.chats.map(\.id) == ["a", "b"])
+    #expect(list.chats[0].status == .working)
+
+    var sd = Bossanova_V1_ChatStatusDelta()
+    sd.agentSessionID = "b"
+    sd.status = .question
+    e.statusDelta = sd
+    list = CloudBackend.apply(e, to: list)
+    #expect(list.chats[1].status == .question)
+    #expect(list.defaultChat?.id == "b")
+
+    var cd = Bossanova_V1_ChatDelta()
+    cd.kind = .updated
+    cd.chat = meta("a", "renamed")
+    e.chatDelta = cd
+    list = CloudBackend.apply(e, to: list)
+    #expect(list.chats[0].title == "renamed")
+    #expect(list.chats[0].status == .working)
+
+    cd.kind = .deleted
+    e.chatDelta = cd
+    list = CloudBackend.apply(e, to: list)
+    #expect(list.chats.map(\.id) == ["b"])
+
+    e.daemonOffline = Bossanova_V1_DaemonOffline()
+    list = CloudBackend.apply(e, to: list)
+    #expect(list.isDaemonOffline)
+  }
+
+  @Test func tokenExpiryReadsTheJWTClaim() {
+    let payload = Data(#"{"exp":1800000000}"#.utf8).base64EncodedString()
+      .replacingOccurrences(of: "=", with: "").replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+    let t = CloudTokens(accessToken: "h.\(payload).s", refreshToken: "r", email: "", environment: .production)
+    #expect(t.expiresAt == Date(timeIntervalSince1970: 1_800_000_000))
+    #expect(CloudTokens(accessToken: "opaque", refreshToken: "r", email: "", environment: .production).expiresAt == nil)
+  }
+
+  @Test func aSignInStoredBeforeNamesStillLoads() throws {
+    // An older build wrote the same fields with no name key at all.
+    let legacy = try JSONEncoder().encode(
+      CloudTokens(accessToken: "a", refreshToken: "r", email: "d@acme.dev", environment: .production))
+    let keys = try #require(try JSONSerialization.jsonObject(with: legacy) as? [String: Any]).keys
+    #expect(!keys.contains("name"))
+    let t = try JSONDecoder().decode(CloudTokens.self, from: legacy)
+    #expect(t.email == "d@acme.dev" && t.name == nil)
+  }
+
+  @Test func refreshFailureNeedsSignIn() async throws {
+    let auth = CloudAuth(store: MemoryTokenStore(nil))
+    await #expect(throws: BackendError.self) { try await auth.accessToken() }
+  }
+
+  @Test func aSignOutAfterTheTokensWereReadDiscardsTheRenewal() async throws {
+    // The tokens were read at sign-out count 0; the sign-out lands before the refresh runs.
+    let old = CloudTokens(accessToken: "old", refreshToken: "r", email: "d@acme.dev", environment: .production)
+    let store = MemoryTokenStore(old)
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [RenewingWorkOS.self]
+    let auth = CloudAuth(store: store, session: URLSession(configuration: config))
+    try auth.signOut()
+    await #expect(throws: BackendError.self) { try await auth.refresh(old, epoch: 0) }
+    #expect(store.load() == nil)
+  }
+}
+
+/// WorkOS answering every refresh with renewed tokens.
+final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let body = Data(#"{"access_token":"renewed","refresh_token":"r2"}"#.utf8)
+    let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: body)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
+}
+
+@Suite struct SnapshotTests {
+  @Test func roundTripsAndClears() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("s.json")
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    #expect(SessionSnapshot.load(from: url) == nil)
+    let list = FakeBackend.World.preview.sessions
+    SessionSnapshot.save(SessionList(sessions: list), to: url)
+    #expect(SessionSnapshot.load(from: url)?.sessions == list)
+    SessionSnapshot.clear(at: url)
+    #expect(SessionSnapshot.load(from: url) == nil)
+  }
+}
+
+@Suite struct SavedViewTests {
+  @Test func filtersRoundTripThroughTheWireNames() throws {
+    var f = FacetFilter()
+    f.toggle(.machine, "d1")
+    f.toggle(.targetBranch, "main")
+    f.toggle(.reviewPage, "no")
+    f.toggle(.agent, "codex")
+    f.setNegated(.agent, true)
+    let wire = CloudBackend.wire(f)
+    #expect(wire.clauses.map(\.facet) == ["proof_page", "daemon", "agent", "target_branch"].sorted { a, b in
+      SessionFacet.allCases.firstIndex { $0.wireName == a }! < SessionFacet.allCases.firstIndex { $0.wireName == b }!
+    })
+    var v = Bossanova_V1_SavedView()
+    v.id = "v1"
+    v.name = "Mine"
+    v.filter = wire
+    #expect(CloudBackend.savedView(v).filter == f)
+  }
+
+  @Test func localViewsPersist() throws {
+    let defaults = try #require(UserDefaults(suiteName: "views-\(UUID())"))
+    let store = LocalSavedViews(defaults: defaults)
+    var f = FacetFilter()
+    f.toggle(.status, "needs")
+    let v = store.add(name: "Urgent", description: "", filter: f)
+    #expect(store.list() == [v])
+    store.remove(id: v.id)
+    #expect(store.list().isEmpty)
+    #expect(SavedView.id(fromTarget: v.target) == v.id)
+  }
+}
+
+@Suite struct ConcurrencyTokenTests {
+  /// bossd stores updated_at to the millisecond and compares the echoed token as text, so every
+  /// millisecond stamp must come back exactly after its trip through a Date.
+  @Test func aMillisecondTokenSurvivesTheTripThroughDate() {
+    var rng = SystemRandomNumberGenerator()
+    for _ in 0..<20_000 {
+      var stored = Bossanova_V1_RepoSettings()
+      stored.updatedAt.seconds = Int64.random(in: 1_700_000_000...2_000_000_000, using: &rng)
+      stored.updatedAt.nanos = Int32.random(in: 0..<1000, using: &rng) * 1_000_000
+      var echoed = Bossanova_V1_UpdateRepoRequest()
+      echoed.expectedUpdatedAt = .init(millisecondsOf: stored.updatedAt.dateValue)
+      #expect(echoed.expectedUpdatedAt == stored.updatedAt, "\(stored.updatedAt) came back \(echoed.expectedUpdatedAt)")
+      if echoed.expectedUpdatedAt != stored.updatedAt { return }
+    }
+  }
+}
+
+@Suite struct CloudErrorTests {
+  @Test func aMissingPlanIsForbiddenNotSignedOut() {
+    #expect(CloudBackend.map(ConnectError(code: .permissionDenied, message: "choose a plan")).kind == .forbidden)
+    #expect(CloudBackend.map(ConnectError(code: .unauthenticated, message: "expired")).kind == .unauthenticated)
+  }
+}
+
+@Suite struct ProofViewMintTests {
+  /// The link opens the upload whose key the session's address carries, so it names that head.
+  @Test func theMintNamesTheSessionsProofHead() throws {
+    var s = Session(id: "s", title: "t", repoOriginURL: "https://github.com/acme/web", prNumber: 12)
+    s.prProofHeadSHA = "abc123"
+    let req = try #require(CloudBackend.mintRequest(s))
+    #expect(req.headSha == "abc123")
+    #expect(req.prNumber == 12)
+  }
+}

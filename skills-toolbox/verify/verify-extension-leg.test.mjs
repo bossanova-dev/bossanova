@@ -31,6 +31,8 @@ function fixture(t) {
   sh('config', 'user.email', 'leg@example.invalid')
   sh('config', 'user.name', 'leg')
   sh('config', 'commit.gpgsign', 'false')
+  // A host's global excludes (often `*.log`) would hide the untracked files these tests write.
+  sh('config', 'core.excludesFile', '/dev/null')
   fs.writeFileSync(path.join(repo, '.gitignore'), 'out/\n')
   fs.writeFileSync(path.join(repo, 'tracked.txt'), 'one\n')
   sh('add', '.')

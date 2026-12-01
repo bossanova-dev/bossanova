@@ -1,4 +1,4 @@
-.PHONY: build build-all build-docs build-drift-check build-mcp plugins plugins-all
+.PHONY: build build-all build-docs build-drift-check build-mcp plugins plugins-all macos-project macos-build macos-dev macos-tokens macos-design-world macos-parity macos-test macos-snapshots macos-ui-test macos-screens macos-icons bossanova-kit-ios
 
 ## build-drift-check: Fail if committed BUILD.bazel files drift from gazelle, or if
 ## scripts/bazel/binary-inventory.json / ledger.json no longer match the live graph.
@@ -139,3 +139,63 @@ plugins-all: $(GEN_STAMP)
 		done; \
 	done
 
+
+## macos-project: Generate services/macos's Xcode project from project.yml with the pinned XcodeGen
+macos-project:
+	swift build -c release --package-path tools/xcodegen-tool --product xcodegen
+	tools/xcodegen-tool/.build/release/xcodegen generate --spec services/macos/project.yml --project services/macos
+
+# An ad-hoc signature changes on every build, so the keychain forgets "Always Allow" for the app's
+# cloud sign-in each time. A developer certificate gives every build one identity to remember.
+MACOS_SIGN_IDENTITY = $(shell security find-identity -v -p codesigning 2>/dev/null | grep -m1 -o '"Apple Development: [^"]*"')
+MACOS_SIGN_FLAGS = $(if $(MACOS_SIGN_IDENTITY),CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=$(MACOS_SIGN_IDENTITY))
+
+## macos-build: Build Bossanova.app (Debug) into services/macos/build
+macos-build: macos-project
+	xcodebuild -project services/macos/Bossanova.xcodeproj -scheme Bossanova -configuration Debug -derivedDataPath services/macos/build -skipMacroValidation -skipPackagePluginValidation -quiet build $(MACOS_SIGN_FLAGS)
+
+## macos-dev: Rebuild and relaunch Bossanova.app whenever its or BossanovaKit's sources change
+macos-dev:
+	node --no-warnings scripts/dev/macos-dev.mjs
+
+## macos-tokens: Regenerate the Mac app's copy of the web's colour tokens from lib/ui-tokens/app.css
+macos-tokens:
+	node --no-warnings scripts/dev/macos-web-tokens.mjs
+
+## macos-design-world: Re-record the web's design fixture for the Mac's fake backend (lib/bossanova-kit/Sources/BossClient/Resources/design-world.json)
+macos-design-world:
+	node --no-warnings scripts/dev/macos-design-world.mjs
+
+## macos-parity: Capture every screen pair in services/macos/parity/screens.json on the web and the Mac, side by side in .verify-evidence/macos-parity/index.html
+macos-parity:
+	node --no-warnings scripts/dev/macos-parity.mjs
+
+## macos-test: Run the native app's Swift package tests (BossanovaKit and the Mac layer) and check the real window at every layout width
+macos-test:
+	node --no-warnings scripts/dev/macos-web-icons.mjs --check
+	node --no-warnings scripts/dev/macos-web-tokens.mjs --check
+	swift test --package-path lib/bossanova-kit
+	swift test --package-path services/macos
+	swift run --package-path services/macos bossanova-snapshots --check-widths
+
+## macos-icons: Regenerate the Mac app's copy of the web's icons from services/web/src/shared/ui/iconParts.ts
+macos-icons:
+	node --no-warnings scripts/dev/macos-web-icons.mjs
+
+## macos-snapshots: Render every app screen and state, light and dark, plain and with Increase Contrast, into $(MACOS_SNAPSHOTS)
+MACOS_SNAPSHOTS ?= $(CURDIR)/.verify-evidence/macos-snapshots
+macos-snapshots:
+	swift run --package-path services/macos bossanova-snapshots --out "$(MACOS_SNAPSHOTS)" --contrast
+
+## macos-ui-test: Drive the built app through XCUITest (needs UI automation enabled)
+macos-ui-test: macos-project
+	xcodebuild -project services/macos/Bossanova.xcodeproj -scheme Bossanova -derivedDataPath services/macos/build -skipMacroValidation -skipPackagePluginValidation test
+
+## macos-screens: Regenerate services/macos/native-screens.json, the native screens the parity guard resolves
+macos-screens:
+	swift run --package-path services/macos bossanova-snapshots --list > services/macos/native-screens.json
+
+## bossanova-kit-ios: Build the shared Swift package for iOS, which it must always support
+IOS_SDK = $(shell xcrun --sdk iphoneos --show-sdk-path 2>/dev/null)
+bossanova-kit-ios:
+	swift build --package-path lib/bossanova-kit --triple arm64-apple-ios26.0 --sdk "$(IOS_SDK)"

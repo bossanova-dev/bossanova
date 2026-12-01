@@ -30,6 +30,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceRevokeViewerDeviceProcedure:           domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceApproveAgentCredentialDeviceProcedure: domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceRevokeAgentCredentialDeviceProcedure:  domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceAnswerChatProcedure:                   domain.CapabilityChatAnswer,
 }
 
 // NewCallerInterceptor enforces caller capabilities on the local socket.
@@ -145,6 +146,11 @@ var refusalByCapability = map[domain.CallerCapability]refusalCopy{
 		action: "approving or revoking a trusted device",
 		owner:  "the operator's call",
 		remedy: "Run it from your own terminal",
+	},
+	domain.CapabilityChatAnswer: {
+		action: "answering a chat's question",
+		owner:  "the operator's call",
+		remedy: "Answer it in the Mac app, the web app or the chat's own terminal",
 	},
 }
 

@@ -1052,6 +1052,10 @@ func ctrlXWizardPicker(t *testing.T, c newsession.Client, index int) newsession.
 	m := newsession.NewModel(c, context.Background())
 	m, _ = ctrlXWizardCommand(t, m, m.Init())
 	m, _ = updateModel(m, tea.WindowSizeMsg{Width: 100, Height: 30})
+	// The type cursor starts on Quick Chat; index counts from the first row.
+	for range 8 {
+		m, _ = updateModel(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	}
 	for i := 0; i < index; i++ {
 		m, _ = updateModel(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	}

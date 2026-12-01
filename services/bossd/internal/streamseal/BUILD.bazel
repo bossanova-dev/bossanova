@@ -6,6 +6,7 @@ go_library(
         "command.go",
         "fingerprint.go",
         "frame.go",
+        "proof_page_key.go",
         "seal.go",
     ],
     importpath = "github.com/recurser/bossd/internal/streamseal",
@@ -23,6 +24,7 @@ go_test(
     srcs = [
         "command_test.go",
         "frame_test.go",
+        "proof_page_key_test.go",
         "seal_test.go",
         "validation_test.go",
         "vectors_test.go",

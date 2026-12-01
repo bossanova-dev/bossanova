@@ -34,6 +34,30 @@ func (q *Queries) GetLatestProofPageLink(ctx context.Context, arg GetLatestProof
 	return i, err
 }
 
+const getProofPageLink = `-- name: GetProofPageLink :one
+SELECT repo_id, pr_number, head_sha, page_url, published_at FROM proof_page_links
+WHERE repo_id = ? AND pr_number = ? AND head_sha = ?
+`
+
+type GetProofPageLinkParams struct {
+	RepoID   string
+	PrNumber int64
+	HeadSha  string
+}
+
+func (q *Queries) GetProofPageLink(ctx context.Context, arg GetProofPageLinkParams) (ProofPageLink, error) {
+	row := q.db.QueryRowContext(ctx, getProofPageLink, arg.RepoID, arg.PrNumber, arg.HeadSha)
+	var i ProofPageLink
+	err := row.Scan(
+		&i.RepoID,
+		&i.PrNumber,
+		&i.HeadSha,
+		&i.PageUrl,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
 const upsertProofPageLink = `-- name: UpsertProofPageLink :exec
 INSERT INTO proof_page_links (repo_id, pr_number, head_sha, page_url, published_at)
 VALUES (?, ?, ?, ?, ?)

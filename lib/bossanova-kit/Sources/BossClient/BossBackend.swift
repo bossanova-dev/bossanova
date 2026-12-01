@@ -1,0 +1,413 @@
+import BossCore
+import Foundation
+
+/// What a backend can do. Signed out, the local daemon has no organizations, saved views or
+/// account settings; screens hide what the current backend lacks instead of asking which one it is.
+public struct BackendCapabilities: OptionSet, Sendable, Hashable {
+  public let rawValue: Int
+  public init(rawValue: Int) { self.rawValue = rawValue }
+
+  public static let organizations = BackendCapabilities(rawValue: 1 << 0)
+  public static let multipleMachines = BackendCapabilities(rawValue: 1 << 1)
+  public static let snooze = BackendCapabilities(rawValue: 1 << 2)
+  public static let proofLinks = BackendCapabilities(rawValue: 1 << 3)
+  public static let accountSettings = BackendCapabilities(rawValue: 1 << 4)
+  public static let answerQuestions = BackendCapabilities(rawValue: 1 << 5)
+  public static let stopChats = BackendCapabilities(rawValue: 1 << 6)
+  /// Registering a folder on this Mac as a repository.
+  public static let localRepositories = BackendCapabilities(rawValue: 1 << 7)
+  /// Attaching a file on this Mac to a chat by its path, since the agent runs here.
+  public static let localFiles = BackendCapabilities(rawValue: 1 << 8)
+  /// Uploading a file to a chat wherever its agent runs, for a send to name.
+  public static let chatUploads = BackendCapabilities(rawValue: 1 << 9)
+
+  public static let all: BackendCapabilities = [
+    .organizations, .multipleMachines, .snooze, .proofLinks, .accountSettings, .answerQuestions, .stopChats, .chatUploads,
+  ]
+}
+
+/// A request to start a session.
+public struct NewSession: Sendable, Equatable {
+  public enum Kind: String, Sendable, CaseIterable {
+    case newPullRequest, existingPullRequest, issue, quickChat
+
+    public var label: String {
+      switch self {
+      case .newPullRequest: "New pull request"
+      case .existingPullRequest: "Existing pull request"
+      case .issue: "Tracker issue"
+      case .quickChat: "Quick chat"
+      }
+    }
+  }
+
+  public var kind: Kind
+  public var repository: Repository
+  public var machineID: String
+  public var baseBranch: String
+  public var title: String
+  public var firstMessage: String
+  public var pullRequest: Int?
+  public var issue: IssueOption?
+  /// The agent, model and effort; empty fields are the daemon's defaults.
+  public var agent = AgentChoice()
+
+  public init(
+    kind: Kind = .newPullRequest, repository: Repository, machineID: String, baseBranch: String,
+    title: String = "", firstMessage: String = "", pullRequest: Int? = nil, issue: IssueOption? = nil
+  ) {
+    self.pullRequest = pullRequest
+    self.issue = issue
+    self.kind = kind
+    self.repository = repository
+    self.machineID = machineID
+    self.baseBranch = baseBranch
+    self.title = title
+    self.firstMessage = firstMessage
+  }
+}
+
+/// Progress while a session starts: setup output lines, then the session or an error.
+public enum SessionStartEvent: Sendable, Equatable {
+  case output(String)
+  case created(Session)
+}
+
+/// The one interface every screen uses. `CloudBackend` talks to bosso when signed in; the Mac
+/// app's `LocalDaemonBackend` talks to bossd over its socket when signed out; `FakeBackend` serves
+/// tests and previews. Reads are polled or streamed by the shared keys; writes are plain calls.
+public protocol BossBackend: Sendable {
+  var capabilities: BackendCapabilities { get }
+
+  func sessions() async throws -> SessionList
+  func session(id: String) async throws -> Session
+  /// The session's chats, live: a new value whenever a chat or its status changes.
+  func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error>
+  func transcript(sessionID: String, chatID: String) async throws -> Transcript
+  func machines() async throws -> [Machine]
+  func repositories() async throws -> [Repository]
+  func organizations() async throws -> [Organization]
+
+  func renameSession(id: String, title: String) async throws
+  func archiveSession(id: String) async throws
+  /// The operator merge; a refused approval is an outcome, a failed merge an error.
+  func merge(_ request: MergeRequest) async throws -> MergeOutcome
+  func resumeSession(id: String) async throws
+  func snoozeSession(id: String) async throws
+  func unsnoozeSession(id: String) async throws
+  /// Sends a message, and the uploaded files it names, and says whether the agent is known to have
+  /// it.
+  func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome
+  /// Where the chat's reply box uploads files, when the backend has `.chatUploads`.
+  func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)?
+  /// The chat's terminal through the cloud, for a chat on another machine; nil where a terminal
+  /// opens only on its own machine.
+  func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)?
+  /// Brings back a chat on this machine whose terminal ended (stopped, or reaped while idle) and
+  /// names the tmux session it now runs in; nil where the backend cannot wake a chat here.
+  func wakeChat(sessionID: String, chatID: String) async throws -> String?
+  /// Answers the question; throws when the agent still shows it afterwards.
+  func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws
+  func stopChat(sessionID: String, chatID: String) async throws
+  /// Records a chat under the given id on the chosen agent, or keeps the one already recorded
+  /// under it.
+  func recordChat(sessionID: String, chatID: String, title: String, agent: AgentChoice) async throws
+  func renameChat(sessionID: String, chatID: String, title: String) async throws
+  func deleteChat(sessionID: String, chatID: String) async throws
+  /// The session's deleted chats, which wait until restored or the session is deleted.
+  func trashedChats(sessionID: String) async throws -> [Chat]
+  func restoreChat(sessionID: String, chatID: String) async throws
+  func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error>
+  func setServing(sessionID: String, on: Bool) async throws
+
+  func timeline(sessionID: String) async throws -> [TimelineStep]
+  /// The labels a session on `machineID` can carry.
+  func labels(machineID: String) async throws -> [SessionLabel]
+  func setLabels(sessionID: String, labelIDs: [String]) async throws
+  func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel
+  /// Sends a session waiting on review back to repair with the operator's note, guarded by the
+  /// head and proof the operator looked at.
+  func sendBack(_ session: Session, note: String) async throws
+  /// Starts a chat titled `title` whose first message is `firstMessage`.
+  /// Starts a chat on the given agent, model and effort (empty fields inherit the session's) and
+  /// sends it the first message. Returns its id.
+  func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String
+
+  /// A link that shows the session's review page to this viewer, or nil when it has none.
+  func proofViewURL(_ session: Session) async throws -> URL?
+
+  /// The machine's setup checks: agent CLIs installed and logged in, required tools present.
+  func setupFindings() async throws -> [SetupFinding]
+  func checkRepository(path: String) async throws -> RepoCheck
+  func registerRepository(path: String, name: String) async throws -> Repository
+  /// Clones a repository to a folder on this machine and registers it; a folder that already holds
+  /// a checkout of the same origin is registered as it is.
+  func cloneRepository(_ repository: Repository, to path: String) async throws -> Repository
+
+  func scheduledJobs() async throws -> [ScheduledJob]
+  func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws
+  /// Runs a job now; returns why it was skipped, if it was.
+  func runJobNow(_ job: ScheduledJob) async throws -> String?
+  /// Creates the job when its id is empty, else saves its name, prompt, schedule, time zone and
+  /// whether it is on. Returns it as stored.
+  func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob
+  func deleteJob(_ job: ScheduledJob) async throws
+
+  func agentAccounts(machineID: String) async throws -> [AgentAccountInfo]
+  /// The agent runners a machine has.
+  func agents(machineID: String) async throws -> [String]
+  /// The models an agent offers on a machine; empty where the backend cannot list them.
+  func agentModels(machineID: String, agent: String) async throws -> [AgentModel]
+
+  func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption]
+  func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption]
+
+  func machineSettings(machineID: String) async throws -> MachineSettings
+  func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws
+
+  func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings
+  func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws
+
+  func notes(organizationID: String) async throws -> [OrganizationNote]
+  func addNote(organizationID: String, body: String) async throws
+  func deleteNote(organizationID: String, id: String) async throws
+  func members(organizationID: String) async throws -> [OrganizationMember]
+  /// The preferences a signed-in person keeps with their account. Signed out they live on this Mac.
+  func accountPreferences() async throws -> AccountPreferences
+  /// The organization's triggers, by name.
+  func triggers(organizationID: String) async throws -> [OrgTrigger]
+  /// GitHub event ids to their display names, from the trigger catalog.
+  func triggerEventNames() async throws -> [String: String]
+  func setTriggerEnabled(id: String, _ on: Bool) async throws
+  func deleteTrigger(id: String) async throws
+  /// Replaces an HTTP trigger's signing secret and returns the new one, shown once.
+  func rotateTriggerSecret(id: String) async throws -> String
+  /// The trigger's latest runs, newest first.
+  func triggerRuns(id: String) async throws -> [TriggerRun]
+  /// The organization's session webhooks. Owners only.
+  func webhooks(organizationID: String) async throws -> [OrgWebhook]
+  func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws
+  func deleteWebhook(organizationID: String, id: String) async throws
+  /// Replaces the signing secret and returns the new one, shown once.
+  func rotateWebhookSecret(organizationID: String, id: String) async throws -> String
+  /// Sends one test event of `eventType` and returns its delivery.
+  func sendWebhookTest(organizationID: String, id: String, eventType: String) async throws -> WebhookDelivery
+  /// The latest deliveries, newest first.
+  func webhookDeliveries(organizationID: String, id: String) async throws -> [WebhookDelivery]
+  func renameOrganization(id: String, name: String) async throws
+  /// Owners only.
+  func billing(organizationID: String) async throws -> OrgBilling
+  /// A Stripe billing portal session, which returns to `returnURL`.
+  func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL
+  func proofHosting(organizationID: String) async throws -> ProofHosting
+  /// Owners only. Returns the hosting as stored.
+  func setProofHosting(organizationID: String, _ hosting: ProofHosting) async throws -> ProofHosting
+  func setMemberSessionSharing(organizationID: String, _ on: Bool) async throws
+  /// Refused for the last owner, or while members or a subscription remain; the error says which.
+  func leaveOrganization(id: String) async throws
+  func deleteOrganization(id: String) async throws
+  /// The person's API tokens in every organization.
+  func apiTokens() async throws -> [APIToken]
+  /// Every permission, and those the person holds in their current organization.
+  func permissions() async throws -> (all: [PermissionSpec], effective: [String])
+  /// Creates a token and returns its plaintext, shown once.
+  func createAPIToken(name: String, organizationID: String, permissions: [String], expiresAt: Date?) async throws -> String
+  func revokeAPIToken(id: String) async throws
+  /// The GitHub login linked to the person's account, or nil when none is.
+  func githubLogin() async throws -> String?
+  /// Renames the person; returns the name as stored.
+  func renameUser(_ name: String) async throws -> String
+  /// Saves the fields the patch sets.
+  func updateAccountPreferences(_ patch: PreferencesPatch) async throws
+
+  func savedViews() async throws -> [SavedView]
+  func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView
+  func deleteSavedView(id: String) async throws
+
+  /// Favorite targets in sidebar order: `builtin:needs`, `quick:org=…&repo=…`, `view:<id>`.
+  func favorites() async throws -> [String]
+  func setFavorite(_ target: String) async throws
+  func removeFavorite(_ target: String) async throws
+}
+
+/// Favorites kept on this Mac, for a backend with no account to sync them to.
+public struct LocalFavorites: @unchecked Sendable {
+  let defaults: UserDefaults
+  let key = "favorites"
+
+  public init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  public func list() -> [String] { defaults.stringArray(forKey: key) ?? [] }
+
+  public func add(_ target: String) {
+    var l = list()
+    if !l.contains(target) { l.append(target) }
+    defaults.set(l, forKey: key)
+  }
+
+  public func remove(_ target: String) {
+    defaults.set(list().filter { $0 != target }, forKey: key)
+  }
+}
+
+public struct BackendError: Error, Sendable, Equatable, LocalizedError {
+  public enum Kind: Sendable, Equatable {
+    /// forbidden: signed in, but not allowed, such as a feature the organization's plan lacks.
+    case unsupported, notFound, unauthenticated, forbidden, offline, failed
+  }
+
+  public var kind: Kind
+  public var message: String
+
+  public init(_ kind: Kind, _ message: String) {
+    self.kind = kind
+    self.message = message
+  }
+
+  public var errorDescription: String? { message }
+
+  public static func unsupported(_ what: String) -> BackendError {
+    BackendError(.unsupported, "\(what) is not available here")
+  }
+
+  public static let questionStillShown = BackendError(
+    .failed, "The answer was sent, but the agent still shows the question. Check its terminal.")
+}
+
+extension BossBackend {
+  public func wakeChat(sessionID: String, chatID: String) async throws -> String? { nil }
+
+  public func sendMessage(sessionID: String, chatID: String, text: String) async throws -> SendOutcome {
+    try await sendMessage(sessionID: sessionID, chatID: chatID, text: text, uploadIDs: [])
+  }
+}
+
+extension BossBackend {
+  public func newChat(sessionID: String, title: String, firstMessage: String) async throws -> String {
+    try await newChat(sessionID: sessionID, title: title, firstMessage: firstMessage, agent: AgentChoice())
+  }
+
+  public func newChat(sessionID: String, firstMessage: String) async throws -> String {
+    try await newChat(sessionID: sessionID, title: "chat", firstMessage: firstMessage)
+  }
+
+  /// Starts a just-created session's first chat with the composer's message, as the web does once
+  /// its create stream ends: bossd creates an interactive session idle, with no agent. The cloud
+  /// routes a new session only after its daemon next reports and answers NotFound until then, so a
+  /// NotFound is retried until `routeWait` runs out.
+  public func startFirstChat(
+    sessionID: String, firstMessage: String, agent: AgentChoice,
+    routeWait: Duration = .seconds(5), poll: Duration = .milliseconds(250)
+  ) async throws -> String {
+    let deadline = ContinuousClock.now + routeWait
+    while true {
+      do {
+        return try await newChat(sessionID: sessionID, title: "chat", firstMessage: firstMessage, agent: agent)
+      } catch let e as BackendError where e.kind == .notFound && ContinuousClock.now < deadline {
+        try await Task.sleep(for: poll)
+      }
+    }
+  }
+}
+
+/// Records a chat whose id the caller derived, so it may already exist: as a row, or as a stopped
+/// chat's saved conversation. Either is resumed; only a chat that never existed (NotFound) starts
+/// fresh, since a fresh start under a used id discards its conversation. A fresh start that loses
+/// a race to another client resumes the chat that client made.
+public func recordDerivedChat(_ record: (_ resume: Bool) async throws -> Void) async throws {
+  do {
+    try await record(true)
+    return
+  } catch let e as BackendError where e.kind == .notFound {}
+  do {
+    try await record(false)
+  } catch let fresh {
+    do { try await record(true) } catch _ { throw fresh }
+  }
+}
+
+/// Saved views kept on this Mac, for a backend with no account to sync them to.
+public struct LocalSavedViews: @unchecked Sendable {
+  let defaults: UserDefaults
+  let key = "savedViews"
+
+  public init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+  }
+
+  public func list() -> [SavedView] {
+    guard let data = defaults.data(forKey: key) else { return [] }
+    return (try? JSONDecoder().decode([SavedView].self, from: data)) ?? []
+  }
+
+  public func add(name: String, description: String, filter: FacetFilter) -> SavedView {
+    let v = SavedView(id: UUID().uuidString.lowercased(), name: name, description: description, filter: filter)
+    save(list() + [v])
+    return v
+  }
+
+  public func remove(id: String) { save(list().filter { $0.id != id }) }
+
+  /// Moves the views saved on this Mac while signed out into the account, so they show on the web
+  /// and other Macs. A view the account already has under the same name and filter is not saved
+  /// twice; each local copy goes once the account has it, so a failed save keeps it for next time.
+  public func moveAll(to account: any BossBackend) async {
+    let local = list()
+    guard !local.isEmpty, let existing = try? await account.savedViews() else { return }
+    for v in local {
+      var isSaved = existing.contains { $0.name == v.name && $0.filter == v.filter }
+      if !isSaved {
+        isSaved = (try? await account.createSavedView(name: v.name, description: v.description, filter: v.filter)) != nil
+      }
+      if isSaved { remove(id: v.id) }
+    }
+  }
+
+  func save(_ views: [SavedView]) {
+    if let data = try? JSONEncoder().encode(views) { defaults.set(data, forKey: key) }
+  }
+}
+
+extension BossBackend {
+  public func notes(organizationID: String) async throws -> [OrganizationNote] { throw BackendError.unsupported("Notes") }
+  public func addNote(organizationID: String, body: String) async throws { throw BackendError.unsupported("Notes") }
+  public func deleteNote(organizationID: String, id: String) async throws { throw BackendError.unsupported("Notes") }
+  public func members(organizationID: String) async throws -> [OrganizationMember] { throw BackendError.unsupported("Members") }
+  public func triggers(organizationID: String) async throws -> [OrgTrigger] { throw BackendError.unsupported("Triggers") }
+  public func triggerEventNames() async throws -> [String: String] { [:] }
+  public func setTriggerEnabled(id: String, _ on: Bool) async throws { throw BackendError.unsupported("Triggers") }
+  public func deleteTrigger(id: String) async throws { throw BackendError.unsupported("Triggers") }
+  public func rotateTriggerSecret(id: String) async throws -> String { throw BackendError.unsupported("Triggers") }
+  public func triggerRuns(id: String) async throws -> [TriggerRun] { throw BackendError.unsupported("Triggers") }
+  public func webhooks(organizationID: String) async throws -> [OrgWebhook] { throw BackendError.unsupported("Webhooks") }
+  public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws { throw BackendError.unsupported("Webhooks") }
+  public func deleteWebhook(organizationID: String, id: String) async throws { throw BackendError.unsupported("Webhooks") }
+  public func rotateWebhookSecret(organizationID: String, id: String) async throws -> String { throw BackendError.unsupported("Webhooks") }
+  public func sendWebhookTest(organizationID: String, id: String, eventType: String) async throws -> WebhookDelivery {
+    throw BackendError.unsupported("Webhooks")
+  }
+  public func webhookDeliveries(organizationID: String, id: String) async throws -> [WebhookDelivery] { throw BackendError.unsupported("Webhooks") }
+  public func renameOrganization(id: String, name: String) async throws { throw BackendError.unsupported("Organizations") }
+  public func billing(organizationID: String) async throws -> OrgBilling { throw BackendError.unsupported("Billing") }
+  public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL { throw BackendError.unsupported("Billing") }
+  public func proofHosting(organizationID: String) async throws -> ProofHosting { throw BackendError.unsupported("Review pages") }
+  public func setProofHosting(organizationID: String, _ hosting: ProofHosting) async throws -> ProofHosting {
+    throw BackendError.unsupported("Review pages")
+  }
+  public func setMemberSessionSharing(organizationID: String, _ on: Bool) async throws { throw BackendError.unsupported("Organizations") }
+  public func leaveOrganization(id: String) async throws { throw BackendError.unsupported("Organizations") }
+  public func deleteOrganization(id: String) async throws { throw BackendError.unsupported("Organizations") }
+  public func apiTokens() async throws -> [APIToken] { throw BackendError.unsupported("API tokens") }
+  public func permissions() async throws -> (all: [PermissionSpec], effective: [String]) { throw BackendError.unsupported("API tokens") }
+  public func createAPIToken(name: String, organizationID: String, permissions: [String], expiresAt: Date?) async throws -> String {
+    throw BackendError.unsupported("API tokens")
+  }
+  public func revokeAPIToken(id: String) async throws { throw BackendError.unsupported("API tokens") }
+  public func githubLogin() async throws -> String? { throw BackendError.unsupported("Profile") }
+  public func agentModels(machineID: String, agent: String) async throws -> [AgentModel] { [] }
+  public func renameUser(_ name: String) async throws -> String { throw BackendError.unsupported("Profile") }
+  public func accountPreferences() async throws -> AccountPreferences { throw BackendError.unsupported("Synced preferences") }
+  public func updateAccountPreferences(_ patch: PreferencesPatch) async throws { throw BackendError.unsupported("Synced preferences") }
+}

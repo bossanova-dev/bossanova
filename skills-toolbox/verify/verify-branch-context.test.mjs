@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { readBranchContext, reviewAppUrl } from './verify-branch-context.mjs'
+import { readBranchContext, readStack, reviewAppUrl } from './verify-branch-context.mjs'
 import { gitFixture } from './verify-git-fixture.mjs'
 
 const REPO = 'acme/widgets'
@@ -47,7 +47,8 @@ function forge(t) {
   }
   const context = (/** @type {number} */ pr, /** @type {string | null} */ appUrl = null) =>
     readBranchContext({ read, repo: REPO, pr, appUrl })
-  return { ...fx, commit, open, context }
+  const ownBase = (/** @type {number} */ pr) => readStack({ read, repo: REPO, pr })?.ownBase
+  return { ...fx, commit, open, context, ownBase }
 }
 
 const parent = (/** @type {Record<string, unknown>} */ fields) => ({
@@ -232,4 +233,53 @@ test('the review app comes from BOSS_REVIEW_APP_URL as an https origin, or there
     'https://u:p@review.example',
   ])
     assert.equal(reviewAppUrl({ BOSS_REVIEW_APP_URL: value }), null, String(value))
+})
+
+test('a stacked PR starts its own changes at the newest parent commit it carries', (t) => {
+  const f = forge(t)
+  f.commit('root')
+  f.git('checkout', '-q', '-b', 'parent')
+  for (const n of [1, 2]) f.commit(`p${n}`)
+  f.git('checkout', '-q', '-b', 'child')
+  f.commit('c1')
+  f.open(10, 'parent')
+  f.open(12, 'child')
+  assert.equal(
+    f.ownBase(12),
+    f.git('rev-parse', 'parent'),
+    'the parent head, which the child holds',
+  )
+  assert.equal(f.ownBase(10), null, 'a PR on nothing starts at its merge base')
+})
+
+test('a copy of a rebased parent starts the child at the newest copied commit', (t) => {
+  const f = forge(t)
+  f.commit('root')
+  f.git('checkout', '-q', '-b', 'parent')
+  for (const n of [1, 2]) f.commit(`p${n}`)
+  f.git('checkout', '-q', '-b', 'child')
+  f.commit('c1')
+  const copied = f.git('rev-parse', 'child~1')
+  f.git('checkout', '-q', 'main')
+  f.commit('m1')
+  f.git('checkout', '-q', 'parent')
+  f.git('rebase', '-q', 'main')
+  f.open(10, 'parent')
+  f.open(12, 'child')
+  assert.equal(f.ownBase(12), copied, 'the child carries the parent under its old SHAs')
+})
+
+test('a parent commit picked in after the child began leaves the whole PR on its page', (t) => {
+  const f = forge(t)
+  f.commit('root')
+  f.git('checkout', '-q', '-b', 'parent')
+  for (const n of [1, 2]) f.commit(`p${n}`)
+  f.git('checkout', '-q', 'main')
+  f.git('checkout', '-q', '-b', 'child')
+  f.commit('c1')
+  f.git('cherry-pick', 'parent')
+  f.commit('c2')
+  f.open(10, 'parent')
+  f.open(12, 'child')
+  assert.equal(f.ownBase(12), null, 'c1 sits under the picked commit, so no base leaves it out')
 })

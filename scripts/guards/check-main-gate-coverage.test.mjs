@@ -22,6 +22,7 @@ const intentionallyBranchIgnored = new Map([
     'test-hermes-plugin.yml',
     'pinned because the Hermes plugin suite is PR-scoped; the Go renderer that embeds it runs in bazel.yml',
   ],
+  ['test-macos.yml', 'pinned because the Swift package and Mac design-sync checks are PR-scoped'],
   [
     'test-marketing.yml',
     'pinned because marketing build inputs are PR-scoped and do not carry generated repo-wide hygiene pins',

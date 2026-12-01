@@ -365,3 +365,28 @@ func TestEveryDeviceProcedureIsGatedOrExempt(t *testing.T) {
 		t.Fatalf("only %d device procedures are gated with %s, want at least 4", gatedCount, domain.CapabilityDeviceTrust)
 	}
 }
+
+// AnswerChat can answer a tool-permission prompt, so only the operator may
+// call it on the local socket: one agent chat must not approve another's.
+func TestAnswerChatIsOperatorOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		p       domain.CallerPrincipal
+		allowed bool
+	}{
+		{"operator", domain.CallerPrincipal{Kind: domain.CallerOperator}, true},
+		{"coordinator chat", domain.CallerPrincipal{Kind: domain.CallerAgentChat, AgentSessionID: "chat-123", SessionID: "sess-123", Role: domain.AgentChatRoleCoordinator}, false},
+		{"daemon child", domain.CallerPrincipal{Kind: domain.CallerDaemonChild}, false},
+		{"unattested", domain.CallerPrincipal{Kind: domain.CallerUnattested}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := serveGated(t, newOperatorMergeHarness(t, headPin), tc.p, nil)
+			_, err := client.AnswerChat(context.Background(), connect.NewRequest(&pb.AnswerChatRequest{
+				AgentSessionId: "chat-other", QuestionId: "q1", Answer: &pb.AnswerChatRequest_OptionIndex{OptionIndex: 0},
+			}))
+			if refused := connect.CodeOf(err) == connect.CodePermissionDenied; refused == tc.allowed {
+				t.Fatalf("allowed=%v, got %v", tc.allowed, err)
+			}
+		})
+	}
+}

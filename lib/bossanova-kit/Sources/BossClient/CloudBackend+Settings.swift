@@ -1,0 +1,407 @@
+import BossCore
+import BossProto
+import Connect
+import Foundation
+import SwiftProtobuf
+
+// The settings and organization administration CloudBackend speaks: scheduled jobs, repository
+// and machine settings, notes and members, triggers, webhooks, review-page hosting, billing,
+// API tokens, the person's profile and preferences, and agents.
+extension CloudBackend {
+  public func triggers(organizationID: String) async throws -> [OrgTrigger] {
+    var req = Bossanova_V1_ListTriggersRequest()
+    req.organizationID = organizationID
+    return try call(await client.listTriggers(request: req, headers: [:])).triggers.map(OrgTrigger.init)
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  public func triggerEventNames() async throws -> [String: String] {
+    let catalog = try call(await client.getTriggerCatalog(request: .init(), headers: [:])).catalog
+    var names: [String: String] = [:]
+    for type in catalog.types {
+      for e in type.eventTypes where !e.displayName.isEmpty { names[e.id] = e.displayName }
+    }
+    return names
+  }
+
+  public func setTriggerEnabled(id: String, _ on: Bool) async throws {
+    var req = Bossanova_V1_UpdateTriggerRequest()
+    req.id = id
+    req.isEnabled = on
+    _ = try call(await client.updateTrigger(request: req, headers: [:]))
+  }
+
+  public func deleteTrigger(id: String) async throws {
+    var req = Bossanova_V1_DeleteTriggerRequest()
+    req.id = id
+    _ = try call(await client.deleteTrigger(request: req, headers: [:]))
+  }
+
+  public func rotateTriggerSecret(id: String) async throws -> String {
+    var req = Bossanova_V1_RotateTriggerSecretRequest()
+    req.id = id
+    return try call(await client.rotateTriggerSecret(request: req, headers: [:])).secret
+  }
+
+  public func triggerRuns(id: String) async throws -> [TriggerRun] {
+    var req = Bossanova_V1_ListTriggerInvocationsRequest()
+    req.triggerID = id
+    req.limit = 25
+    return try call(await client.listTriggerInvocations(request: req, headers: [:])).invocations.map(TriggerRun.init)
+  }
+
+  public func webhooks(organizationID: String) async throws -> [OrgWebhook] {
+    var req = Bossanova_V1_ListSessionWebhooksRequest()
+    req.organizationID = organizationID
+    return try call(await client.listSessionWebhooks(request: req, headers: [:])).webhooks.map(OrgWebhook.init)
+      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+  }
+
+  public func setWebhookEnabled(organizationID: String, id: String, _ on: Bool) async throws {
+    // Only is_enabled is sent, so a toggle never rewrites the URL or events from a stale row.
+    var req = Bossanova_V1_UpdateSessionWebhookRequest()
+    req.organizationID = organizationID
+    req.id = id
+    req.isEnabled = on
+    _ = try call(await client.updateSessionWebhook(request: req, headers: [:]))
+  }
+
+  public func deleteWebhook(organizationID: String, id: String) async throws {
+    var req = Bossanova_V1_DeleteSessionWebhookRequest()
+    req.organizationID = organizationID
+    req.id = id
+    _ = try call(await client.deleteSessionWebhook(request: req, headers: [:]))
+  }
+
+  public func rotateWebhookSecret(organizationID: String, id: String) async throws -> String {
+    var req = Bossanova_V1_RotateSessionWebhookSecretRequest()
+    req.organizationID = organizationID
+    req.id = id
+    return try call(await client.rotateSessionWebhookSecret(request: req, headers: [:])).secret
+  }
+
+  public func sendWebhookTest(organizationID: String, id: String, eventType: String) async throws -> WebhookDelivery {
+    var req = Bossanova_V1_SendSessionWebhookTestEventRequest()
+    req.organizationID = organizationID
+    req.webhookID = id
+    req.eventType = eventType
+    return WebhookDelivery(try call(await client.sendSessionWebhookTestEvent(request: req, headers: [:])).delivery)
+  }
+
+  public func webhookDeliveries(organizationID: String, id: String) async throws -> [WebhookDelivery] {
+    var req = Bossanova_V1_ListSessionWebhookDeliveriesRequest()
+    req.organizationID = organizationID
+    req.webhookID = id
+    req.pageSize = 25
+    return try call(await client.listSessionWebhookDeliveries(request: req, headers: [:])).deliveries.map(WebhookDelivery.init)
+  }
+
+  public func proofHosting(organizationID: String) async throws -> ProofHosting {
+    var req = Bossanova_V1_GetOrganizationProofHostingRequest()
+    req.organizationID = organizationID
+    let h = try call(await client.getOrganizationProofHosting(request: req, headers: [:])).proofHosting
+    return ProofHosting(isEnabled: h.isEnabled, isLinkSharingEnabled: h.isLinkSharingEnabled)
+  }
+
+  public func setProofHosting(organizationID: String, _ hosting: ProofHosting) async throws -> ProofHosting {
+    var req = Bossanova_V1_SetOrganizationProofHostingRequest()
+    req.organizationID = organizationID
+    req.isEnabled = hosting.isEnabled
+    req.isLinkSharingEnabled = hosting.isLinkSharingEnabled
+    let h = try call(await client.setOrganizationProofHosting(request: req, headers: [:])).proofHosting
+    return ProofHosting(isEnabled: h.isEnabled, isLinkSharingEnabled: h.isLinkSharingEnabled)
+  }
+
+  public func billing(organizationID: String) async throws -> OrgBilling {
+    var req = Bossanova_V1_GetOrganizationBillingRequest()
+    req.organizationID = organizationID
+    let b = try call(await client.getOrganizationBilling(request: req, headers: [:])).billing
+    return OrgBilling(
+      planName: b.planName, seatCount: Int(b.seatCount), status: b.subscriptionStatus,
+      renewsAt: b.hasRenewsAt ? b.renewsAt.dateValue : nil, endsAt: b.hasEndsAt ? b.endsAt.dateValue : nil,
+      trialEndsAt: b.hasTrialEndsAt ? b.trialEndsAt.dateValue : nil, isCloudAccessActive: b.isCloudAccessActive)
+  }
+
+  public func billingPortalURL(organizationID: String, returnURL: URL) async throws -> URL {
+    var req = Bossanova_V1_CreateBillingPortalSessionRequest()
+    req.organizationID = organizationID
+    req.returnURL = returnURL.absoluteString
+    let raw = try call(await client.createBillingPortalSession(request: req, headers: [:])).url
+    guard let url = httpsURL(raw) else { throw BackendError(.failed, "The billing portal answered with no usable link") }
+    return url
+  }
+
+  public func renameOrganization(id: String, name: String) async throws {
+    var req = Bossanova_V1_RenameOrganizationRequest()
+    req.organizationID = id
+    req.name = name
+    _ = try call(await client.renameOrganization(request: req, headers: [:]))
+  }
+
+  public func setMemberSessionSharing(organizationID: String, _ on: Bool) async throws {
+    var req = Bossanova_V1_SetMemberSessionSharingRequest()
+    req.organizationID = organizationID
+    req.isEnabled = on
+    _ = try call(await client.setMemberSessionSharing(request: req, headers: [:]))
+  }
+
+  public func leaveOrganization(id: String) async throws {
+    var req = Bossanova_V1_LeaveOrganizationRequest()
+    req.organizationID = id
+    _ = try call(await client.leaveOrganization(request: req, headers: [:]))
+  }
+
+  public func deleteOrganization(id: String) async throws {
+    var req = Bossanova_V1_DeleteOrganizationRequest()
+    req.organizationID = id
+    _ = try call(await client.deleteOrganization(request: req, headers: [:]))
+  }
+
+  public func apiTokens() async throws -> [APIToken] {
+    try call(await client.listApitokens(request: .init(), headers: [:])).tokens.map {
+      APIToken(
+        id: $0.id, name: $0.name, organizationID: $0.organizationID, organizationName: $0.organizationName,
+        permissions: $0.permissions, expiresAt: $0.hasExpiresAt ? $0.expiresAt.dateValue : nil,
+        revokedAt: $0.hasRevokedAt ? $0.revokedAt.dateValue : nil)
+    }
+  }
+
+  public func permissions() async throws -> (all: [PermissionSpec], effective: [String]) {
+    let r = try call(await client.listPermissions(request: .init(), headers: [:]))
+    return (r.permissions.map { PermissionSpec(slug: $0.slug, isReadOnly: $0.isReadOnly) }, r.effectivePermissions)
+  }
+
+  public func createAPIToken(name: String, organizationID: String, permissions: [String], expiresAt: Date?) async throws -> String {
+    var req = Bossanova_V1_CreateAPITokenRequest()
+    req.name = name
+    req.organizationID = organizationID
+    req.permissions = permissions
+    if let expiresAt { req.expiresAt = .init(date: expiresAt) }
+    return try call(await client.createApitoken(request: req, headers: [:])).plaintext
+  }
+
+  public func revokeAPIToken(id: String) async throws {
+    var req = Bossanova_V1_RevokeAPITokenRequest()
+    req.id = id
+    _ = try call(await client.revokeApitoken(request: req, headers: [:]))
+  }
+
+  /// The machine's agents, the one it runs when none is chosen first. Only the machine's owner
+  /// reads its settings; anyone else gets the daemon's order, as on the web.
+  public func agents(machineID: String) async throws -> [String] {
+    var req = Bossanova_V1_ProxyListAgentsRequest()
+    req.daemonID = machineID
+    let names = try call(await client.proxyListAgents(request: req, headers: [:])).agents.map(\.name)
+    var settings = Bossanova_V1_ProxyGetDaemonSettingsRequest()
+    settings.daemonID = machineID
+    let preferred = (try? call(await client.proxyGetDaemonSettings(request: settings, headers: [:])).settings.defaultAgent) ?? ""
+    return AgentChoice.defaultFirst(names, defaultAgent: preferred)
+  }
+
+  public func agentModels(machineID: String, agent: String) async throws -> [AgentModel] {
+    var req = Bossanova_V1_ProxyListAgentModelsRequest()
+    req.daemonID = machineID
+    req.agentName = agent
+    return try call(await client.proxyListAgentModels(request: req, headers: [:])).models.map {
+      AgentModel(
+        id: $0.id, displayName: $0.displayName, detail: $0.description_p, supportedEfforts: $0.supportedEfforts,
+        defaultEffort: $0.defaultEffort, isDefault: $0.isDefault)
+    }
+  }
+
+  public func githubLogin() async throws -> String? {
+    let r = try call(await client.getUserGitHubIdentity(request: .init(), headers: [:]))
+    return r.hasIdentity && !r.identity.githubLogin.isEmpty ? r.identity.githubLogin : nil
+  }
+
+  public func renameUser(_ name: String) async throws -> String {
+    var req = Bossanova_V1_UpdateUserProfileRequest()
+    req.name = name
+    let r = try call(await client.updateUserProfile(request: req, headers: [:]))
+    return r.hasProfile ? r.profile.name : name
+  }
+
+  public func accountPreferences() async throws -> AccountPreferences {
+    let p = try call(await client.getUserPreferences(request: .init(), headers: [:])).preferences
+    return AccountPreferences(
+      theme: p.theme == .light ? .light : p.theme == .dark ? .dark : .system,
+      opensOnReviewPage: p.sessionOpenTarget != .chat, layout: p.sessionsLayout == .list ? .list : .board,
+      showIdle: p.isIdleShown, pinnedActions: p.pinnedActions, isNotifyAllOrgs: p.isNotifyAllOrgs,
+      isSaved: p.hasUpdatedAt)
+  }
+
+  public func updateAccountPreferences(_ patch: PreferencesPatch) async throws {
+    var req = Bossanova_V1_UpdateUserPreferencesRequest()
+    if let t = patch.theme {
+      switch t {
+      case .system: req.theme = .system
+      case .light: req.theme = .light
+      case .dark: req.theme = .dark
+      }
+    }
+    if let o = patch.opensOnReviewPage { req.sessionOpenTarget = o ? .proof : .chat }
+    if let l = patch.layout { req.sessionsLayout = l == .list ? .list : .board }
+    if let i = patch.showIdle { req.isIdleShown = i }
+    if let ids = patch.pinnedActions { req.pinnedActions.actions = ids }
+    if let all = patch.isNotifyAllOrgs { req.isNotifyAllOrgs = all }
+    _ = try call(await client.updateUserPreferences(request: req, headers: [:]))
+  }
+
+  public func scheduledJobs() async throws -> [ScheduledJob] {
+    try call(await client.proxyListCronJobs(request: .init(), headers: [:])).jobs.map {
+      ScheduledJob($0.job, machineID: $0.daemonID, machineName: $0.daemonHostname)
+    }
+  }
+
+  public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws {
+    var req = Bossanova_V1_ProxyUpdateCronJobRequest()
+    req.daemonID = job.machineID
+    req.id = job.id
+    req.isEnabled = enabled
+    _ = try call(await client.proxyUpdateCronJob(request: req, headers: [:]))
+  }
+
+  public func runJobNow(_ job: ScheduledJob) async throws -> String? {
+    var req = Bossanova_V1_ProxyRunCronJobNowRequest()
+    req.daemonID = job.machineID
+    req.id = job.id
+    let r = try call(await client.proxyRunCronJobNow(request: req, headers: [:]))
+    return r.skippedReason.isEmpty ? nil : r.skippedReason
+  }
+
+  public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob {
+    let stored: Bossanova_V1_CronJob
+    if job.id.isEmpty {
+      var req = Bossanova_V1_ProxyCreateCronJobRequest()
+      req.daemonID = job.machineID
+      req.repoID = job.repoID
+      req.name = job.name
+      req.prompt = job.prompt
+      req.schedule = job.schedule
+      req.timezone = job.timezone
+      req.isEnabled = job.isEnabled
+      stored = try call(await client.proxyCreateCronJob(request: req, headers: [:])).job
+    } else {
+      var req = Bossanova_V1_ProxyUpdateCronJobRequest()
+      req.daemonID = job.machineID
+      req.id = job.id
+      req.name = job.name
+      req.prompt = job.prompt
+      req.schedule = job.schedule
+      req.timezone = job.timezone
+      req.isEnabled = job.isEnabled
+      stored = try call(await client.proxyUpdateCronJob(request: req, headers: [:])).job
+    }
+    return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
+  }
+
+  public func deleteJob(_ job: ScheduledJob) async throws {
+    var req = Bossanova_V1_ProxyDeleteCronJobRequest()
+    req.daemonID = job.machineID
+    req.id = job.id
+    _ = try call(await client.proxyDeleteCronJob(request: req, headers: [:]))
+  }
+
+  public func notes(organizationID: String) async throws -> [OrganizationNote] {
+    var req = Bossanova_V1_ListOrganizationNotesRequest()
+    req.organizationID = organizationID
+    req.pageSize = 200
+    return try call(await client.listOrganizationNotes(request: req, headers: [:])).notes.map {
+      OrganizationNote(id: $0.id, body: $0.body, createdAt: $0.hasCreatedAt ? $0.createdAt.dateValue : nil)
+    }
+  }
+
+  public func addNote(organizationID: String, body: String) async throws {
+    var req = Bossanova_V1_CreateOrganizationNoteRequest()
+    req.organizationID = organizationID
+    req.body = body
+    req.idempotencyKey = UUID().uuidString.lowercased()
+    _ = try call(await client.createOrganizationNote(request: req, headers: [:]))
+  }
+
+  public func deleteNote(organizationID: String, id: String) async throws {
+    var req = Bossanova_V1_DeleteOrganizationNoteRequest()
+    req.organizationID = organizationID
+    req.id = id
+    _ = try call(await client.deleteOrganizationNote(request: req, headers: [:]))
+  }
+
+  public func members(organizationID: String) async throws -> [OrganizationMember] {
+    var req = Bossanova_V1_ListOrganizationMembersRequest()
+    req.organizationID = organizationID
+    return try call(await client.listOrganizationMembers(request: req, headers: [:])).members.map {
+      OrganizationMember(
+        id: $0.userID.isEmpty ? $0.invitationID : $0.userID, name: $0.displayName, email: $0.email,
+        isOwner: $0.role == .owner, isInvitePending: $0.isInvitePending,
+        joinedAt: $0.hasJoinedAt ? $0.joinedAt.dateValue : nil, lastSeenAt: $0.hasLastSeenAt ? $0.lastSeenAt.dateValue : nil)
+    }
+  }
+
+  public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
+    var req = Bossanova_V1_ProxyGetRepoRequest()
+    req.daemonID = machineID
+    req.repoID = repo.machineRepoIDs[machineID] ?? ""
+    return RepoSettings(try call(await client.proxyGetRepo(request: req, headers: [:])).settings)
+  }
+
+  public func updateRepoSettings(_ repo: Repository, machineID: String, _ s: RepoSettings) async throws {
+    var req = Bossanova_V1_ProxyUpdateRepoRequest()
+    req.daemonID = machineID
+    req.repoID = repo.machineRepoIDs[machineID] ?? ""
+    req.displayName = s.displayName
+    req.mergeStrategy = s.mergeStrategy == .rebase ? .rebase : s.mergeStrategy == .squash ? .squash : .merge
+    req.canAutoMerge = s.canAutoMerge
+    req.canAutoMergeDependabot = s.canAutoMergeDependabot
+    req.canAutoRepair = s.canAutoRepair
+    req.shouldKeepBranchesCurrent = s.shouldKeepBranchesCurrent
+    req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
+    req.canAutoDeleteBranches = s.canAutoDeleteBranches
+    req.canAutoRotate = s.canAutoRotate
+    req.setupScript = s.setupScript
+    req.serveScript = s.serveScript
+    if let u = s.updatedAt { req.expectedUpdatedAt = Google_Protobuf_Timestamp(millisecondsOf: u) }
+    _ = try call(await client.proxyUpdateRepo(request: req, headers: [:]))
+  }
+
+  public func machineSettings(machineID: String) async throws -> MachineSettings {
+    var req = Bossanova_V1_ProxyGetDaemonSettingsRequest()
+    req.daemonID = machineID
+    let d = try call(await client.proxyGetDaemonSettings(request: req, headers: [:])).settings
+    let control: String
+    switch d.cloudControl {
+    case .full: control = "Full control"
+    case .readOnly: control = "View only"
+    case .private: control = "Private"
+    default: control = "Machine default"
+    }
+    return MachineSettings(
+      name: d.daemonName, worktreeBaseDir: d.worktreeBaseDir, pollIntervalSeconds: Int(d.pollIntervalSeconds),
+      defaultAgent: d.defaultAgent, isNotificationsEnabled: d.isNotificationsEnabled,
+      isAccountRotationEnabled: d.isAccountRotationEnabled, isProofPagesEnabled: d.isProofPagesEnabled,
+      isErrorTrackingEnabled: d.isErrorTrackingEnabled, isEventTracingEnabled: d.isEventTracingEnabled,
+      cloudControl: control, hasOwnProofBucket: d.hasOwnProofBucket_p)
+  }
+
+  public func updateMachineSettings(machineID: String, _ s: MachineSettings) async throws {
+    var u = Bossanova_V1_DaemonSettingsUpdate()
+    if let n = s.name { u.daemonName = n }
+    u.worktreeBaseDir = s.worktreeBaseDir
+    u.pollIntervalSeconds = Int32(s.pollIntervalSeconds)
+    u.defaultAgent = s.defaultAgent
+    if let v = s.isNotificationsEnabled { u.isNotificationsEnabled = v }
+    if let v = s.isAccountRotationEnabled { u.isAccountRotationEnabled = v }
+    if let v = s.isProofPagesEnabled { u.isProofPagesEnabled = v }
+    u.isErrorTrackingEnabled = s.isErrorTrackingEnabled
+    u.isEventTracingEnabled = s.isEventTracingEnabled
+    var req = Bossanova_V1_ProxyUpdateDaemonSettingsRequest()
+    req.daemonID = machineID
+    req.update = u
+    _ = try call(await client.proxyUpdateDaemonSettings(request: req, headers: [:]))
+  }
+
+  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] {
+    var req = Bossanova_V1_ProxyManageListAgentAccountsRequest()
+    req.daemonID = machineID
+    return try call(await client.proxyManageListAgentAccounts(request: req, headers: [:])).accounts.map(AgentAccountInfo.init)
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "app": { "bundleId": "com.culturedcode.ThingsMac" },
+  "window": { "x": 80, "y": 60, "width": 960, "height": 800 },
+  "accent": "blue",
+  "appearances": ["light", "dark"],
+  "sdef": "Contents/Resources/Things.sdef",
+  "fixture": {
+    "create": [
+      {
+        "url": "things:///add-project?title=Design%20probe&to-dos=Review%20the%20release%20checklist%0ABook%20the%20team%20offsite%0AWrite%20up%20the%20design%20notes%0ACall%20back%20about%20the%20invoice%0APlan%20next%20week%E2%80%99s%20sessions%0ATidy%20up%20old%20branches&reveal=false"
+      },
+      { "wait": 1.5 }
+    ],
+    "remove": [{ "script": "tell application \"Things3\" to delete project \"Design probe\"" }]
+  },
+  "kinds": [
+    { "kind": "sidebar", "role": "AXScrollArea", "maxX": 300, "minHeight": 300 },
+    { "kind": "list", "role": "AXScrollArea", "minX": 185, "minHeight": 300 },
+    { "kind": "sidebarGap", "role": "AXRow", "maxX": 300, "maxHeight": 19 },
+    { "kind": "sidebarRow", "role": "AXRow", "maxX": 300, "minHeight": 20 },
+    { "kind": "listSpacer", "role": "AXRow", "minX": 185, "maxHeight": 24 },
+    { "kind": "listHeader", "role": "AXRow", "minX": 185, "minHeight": 40 },
+    { "kind": "listRow", "role": "AXRow", "minX": 185, "minHeight": 25, "maxHeight": 39 },
+    {
+      "kind": "toolbarButton",
+      "role": "AXButton",
+      "minHeight": 24,
+      "maxHeight": 32,
+      "minWidth": 28
+    }
+  ],
+  "views": [
+    { "id": "inbox", "enter": [{ "key": "cmd+1" }] },
+    { "id": "today", "enter": [{ "key": "cmd+2" }] },
+    { "id": "upcoming", "enter": [{ "key": "cmd+3" }] },
+    { "id": "anytime", "enter": [{ "key": "cmd+4" }] },
+    { "id": "logbook", "enter": [{ "key": "cmd+6" }] },
+    { "id": "probe", "enter": [{ "url": "things:///show?query=Design%20probe" }, { "wait": 0.5 }] }
+  ],
+  "textRoles": [
+    { "role": "sidebarItem", "kind": "sidebarRow", "view": "today" },
+    { "role": "listTitle", "kind": "listHeader", "view": "probe", "samples": 1 },
+    { "role": "rowTitle", "kind": "listRow", "view": "probe" }
+  ],
+  "colors": [
+    { "role": "background", "view": "probe", "kind": "list", "sample": "fill", "inset": 8 },
+    { "role": "sidebar", "view": "probe", "kind": "sidebar", "sample": "fill", "inset": 4 },
+    { "role": "primaryText", "view": "probe", "kind": "listRow", "sample": "ink" },
+    { "role": "sidebarText", "view": "probe", "kind": "sidebarRow", "sample": "ink" },
+    { "role": "titleText", "view": "probe", "kind": "listHeader", "sample": "ink" },
+    {
+      "role": "sidebarSelected",
+      "view": "today",
+      "kind": "sidebarRow",
+      "index": 1,
+      "sample": "fill",
+      "inset": 2
+    },
+    { "role": "separator", "view": "probe", "kind": "list", "sample": "rule" },
+    {
+      "role": "selectedRow",
+      "view": "probe",
+      "kind": "listRow",
+      "sample": "fill",
+      "inset": 2,
+      "before": [{ "click": { "kind": "listRow", "index": 0, "at": [0.6, 0.5] } }]
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "settings",
+      "view": "today",
+      "open": [{ "key": "cmd+," }],
+      "close": [{ "key": "cmd+w" }]
+    },
+    {
+      "id": "quickFind",
+      "view": "today",
+      "open": [{ "key": "cmd+f" }],
+      "close": [{ "key": "escape" }]
+    },
+    {
+      "id": "contextMenu",
+      "view": "probe",
+      "open": [{ "rightClick": { "kind": "listRow", "index": 0, "at": [0.6, 0.5] } }],
+      "close": [{ "key": "escape" }]
+    },
+    {
+      "id": "whenPicker",
+      "view": "probe",
+      "open": [
+        { "click": { "kind": "listRow", "index": 0, "at": [0.6, 0.5] } },
+        { "key": "cmd+s" }
+      ],
+      "close": [{ "key": "escape" }, { "key": "escape" }]
+    },
+    {
+      "id": "tagsPicker",
+      "view": "probe",
+      "open": [
+        { "click": { "kind": "listRow", "index": 0, "at": [0.6, 0.5] } },
+        { "key": "cmd+shift+t" }
+      ],
+      "close": [{ "key": "escape" }, { "key": "escape" }]
+    },
+    {
+      "id": "moveSheet",
+      "view": "probe",
+      "open": [
+        { "click": { "kind": "listRow", "index": 0, "at": [0.6, 0.5] } },
+        { "key": "cmd+shift+m" }
+      ],
+      "close": [{ "key": "escape" }, { "key": "escape" }]
+    }
+  ],
+  "interactions": [
+    {
+      "id": "switchView",
+      "view": "today",
+      "action": [{ "key": "cmd+4" }],
+      "undo": [{ "key": "cmd+2" }]
+    },
+    {
+      "id": "selectRow",
+      "view": "probe",
+      "action": [{ "click": { "kind": "listRow", "index": 1, "at": [0.6, 0.5] } }],
+      "undo": [{ "key": "escape" }]
+    },
+    {
+      "id": "quickFind",
+      "view": "today",
+      "action": [{ "key": "cmd+f" }],
+      "undo": [{ "key": "escape" }, { "wait": 0.4 }]
+    },
+    {
+      "id": "expandRow",
+      "view": "probe",
+      "action": [{ "doubleClick": { "kind": "listRow", "index": 1, "at": [0.6, 0.5] } }],
+      "undo": [{ "key": "escape" }, { "wait": 0.6 }]
+    },
+    {
+      "id": "reorderRow",
+      "view": "probe",
+      "progress": "translationY",
+      "action": [
+        {
+          "drag": {
+            "from": { "kind": "listRow", "index": 0, "at": [0.6, 0.5] },
+            "to": { "kind": "listRow", "index": 2, "at": [0.6, 0.9] }
+          }
+        }
+      ],
+      "undo": [{ "key": "cmd+z" }, { "wait": 0.6 }],
+      "trials": 3
+    }
+  ]
+}

@@ -16,6 +16,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"strings"
 )
 
 const (
@@ -99,6 +100,19 @@ func pageAEAD(key []byte) (cipher.AEAD, error) {
 // unpadded base64url.
 func FragmentKey(key []byte) string {
 	return base64.RawURLEncoding.EncodeToString(key)
+}
+
+// PageURLKey returns the page key a page link carries in its #k= fragment.
+func PageURLKey(pageURL string) ([]byte, error) {
+	_, fragment, ok := strings.Cut(pageURL, "#k=")
+	if !ok {
+		return nil, errKey
+	}
+	key, err := base64.RawURLEncoding.DecodeString(fragment)
+	if err != nil || len(key) != KeySize {
+		return nil, errKey
+	}
+	return key, nil
 }
 
 // SealedSize is the stored size of a plaintext of n bytes.

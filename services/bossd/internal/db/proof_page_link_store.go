@@ -46,8 +46,22 @@ func (s *ProofPageLinkStore) GetNewest(ctx context.Context, repoID string, prNum
 	if err != nil {
 		return domain.ProofPageLink{}, notFound(err)
 	}
+	return proofPageLinkFromRow(row), nil
+}
+
+// GetByHead returns the link this daemon published for one head of a
+// repository's pull request, or domain.ErrNotFound when it published none.
+func (s *ProofPageLinkStore) GetByHead(ctx context.Context, repoID string, prNumber int, headSHA string) (domain.ProofPageLink, error) {
+	row, err := sqlcgen.New(s.db).GetProofPageLink(ctx, sqlcgen.GetProofPageLinkParams{RepoID: repoID, PrNumber: int64(prNumber), HeadSha: headSHA})
+	if err != nil {
+		return domain.ProofPageLink{}, notFound(err)
+	}
+	return proofPageLinkFromRow(row), nil
+}
+
+func proofPageLinkFromRow(row sqlcgen.ProofPageLink) domain.ProofPageLink {
 	return domain.ProofPageLink{
 		RepoID: row.RepoID, PRNumber: int(row.PrNumber), HeadSHA: row.HeadSha,
 		PageURL: row.PageUrl, PublishedAt: sqlutil.ParseTime(row.PublishedAt),
-	}, nil
+	}
 }

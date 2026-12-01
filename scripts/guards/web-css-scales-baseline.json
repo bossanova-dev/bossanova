@@ -1,12 +1,11 @@
 {
   "services/web/src/app/frame/AppFrame.css": {
-    "size": 2
+    "size": 1
   },
   "services/web/src/app/frame/CommandMenu.css": {
     "size": 4
   },
   "services/web/src/app/frame/Sidebar.css": {
-    "size": 1,
     "space": 1
   },
   "services/web/src/app/index.css": {

@@ -980,6 +980,22 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "sessions:read";
   }
+  // GetProofPageKey relays a signed request from a browser for the key of a
+  // session's hosted proof page at one head to the session's daemon. The
+  // daemon answers only a viewer device it approved locally, and only with the
+  // key sealed to that device and signed by its identity, so the orchestrator
+  // never holds the plaintext key. A missing signature, or one naming a viewer
+  // device that is not the caller's, is PermissionDenied; a signature the
+  // daemon refuses (not approved there, expired, replayed) is
+  // FailedPrecondition; no page for that head is NotFound; a daemon too old to
+  // answer is Unimplemented.
+  // This additive RPC needs no dated API bump; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  rpc GetProofPageKey(GetProofPageKeyRequest) returns (GetProofPageKeyResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "sessions:read";
+  }
   // MintPublicProofViewLink returns a short-lived signed link to the newest
   // completed hosted proof page of one pull request when the uploading
   // organization has link sharing enabled. Rate-limited per client address.
@@ -3100,6 +3116,27 @@ message MintProofViewLinkResponse {
   // https://<org label>.<uploads domain>/v1.<exp>.<sig>/<token>/
   string view_url = 1;
   google.protobuf.Timestamp expires_at = 2;
+}
+
+// GetProofPageKeyRequest names the session and the head of the hosted proof
+// page whose key the signing viewer device asks for.
+message GetProofPageKeyRequest {
+  string session_id = 1;
+  string head_sha = 2;
+  // The viewer device's signature over a GetProofPageKeyCommand carrying
+  // session_id and head_sha, relayed to the daemon unchanged.
+  ViewerCommandSignature viewer_signature = 3;
+}
+
+// GetProofPageKeyResponse carries the page key only as a box sealed to the
+// signing viewer device; see GetProofPageKeyResult.
+message GetProofPageKeyResponse {
+  // HPKE enc (32 bytes) followed by the ciphertext.
+  bytes box = 1;
+  // Ed25519 over the proof page key statement, by the daemon identity.
+  bytes signature = 2;
+  string head_sha = 3;
+  string daemon_id = 4;
 }
 
 // MintPublicProofViewLinkRequest names one pull request's hosted proof page

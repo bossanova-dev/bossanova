@@ -1,4 +1,4 @@
-// Package streamseal authenticates attach keys and encrypts terminal frames.
+// Package streamseal authenticates sealed keys and encrypts terminal frames.
 package streamseal
 
 import (
@@ -51,42 +51,59 @@ func NewAttachKey() ([]byte, error) {
 
 // SealAttachKey seals to the viewer and authenticates the box with the daemon identity.
 func SealAttachKey(viewerPub, key []byte, ac AttachContext, identity ed25519.PrivateKey) (SealedAttachKey, error) {
-	if len(key) != 32 || len(identity) != ed25519.PrivateKeySize || !ac.valid() {
-		return SealedAttachKey{}, errors.New("terminal seal: invalid key context")
-	}
-	pub, err := ecdh.X25519().NewPublicKey(viewerPub)
-	if err != nil {
-		return SealedAttachKey{}, err
-	}
-	hp, err := hpke.NewDHKEMPublicKey(pub)
-	if err != nil {
-		return SealedAttachKey{}, err
-	}
-	box, err := hpke.Seal(hp, hpke.HKDFSHA256(), hpke.AES256GCM(), ac.info(), key)
-	if err != nil {
-		return SealedAttachKey{}, err
-	}
-	return SealedAttachKey{box, ed25519.Sign(identity, ac.statement(viewerPub, box))}, nil
+	box, signature, err := sealKey(viewerPub, key, ac, identity)
+	return SealedAttachKey{box, signature}, err
 }
 
 // OpenAttachKey verifies the pinned daemon signature before opening the viewer's box.
 func OpenAttachKey(viewerPriv *ecdh.PrivateKey, daemonIdentity ed25519.PublicKey, ac AttachContext, sealed SealedAttachKey) ([]byte, error) {
-	if viewerPriv == nil || viewerPriv.Curve() != ecdh.X25519() || len(daemonIdentity) != ed25519.PublicKeySize || !ac.valid() {
-		return nil, errors.New("terminal seal: invalid viewer context")
+	return openKey(viewerPriv, daemonIdentity, ac, sealed.Box, sealed.Signature)
+}
+
+// keyContext is the domain-separated binding of one sealed key: the HPKE info
+// and the statement the daemon signs over the viewer key and the box.
+type keyContext interface {
+	info() []byte
+	statement(viewerPub, box []byte) []byte
+	valid() bool
+}
+
+func sealKey(viewerPub, key []byte, kc keyContext, identity ed25519.PrivateKey) (box, signature []byte, err error) {
+	if len(key) != 32 || len(identity) != ed25519.PrivateKeySize || !kc.valid() {
+		return nil, nil, errors.New("streamseal: invalid key context")
 	}
-	if !ed25519.Verify(daemonIdentity, ac.statement(viewerPriv.PublicKey().Bytes(), sealed.Box), sealed.Signature) {
-		return nil, errors.New("terminal seal: invalid daemon signature")
+	pub, err := ecdh.X25519().NewPublicKey(viewerPub)
+	if err != nil {
+		return nil, nil, err
+	}
+	hp, err := hpke.NewDHKEMPublicKey(pub)
+	if err != nil {
+		return nil, nil, err
+	}
+	box, err = hpke.Seal(hp, hpke.HKDFSHA256(), hpke.AES256GCM(), kc.info(), key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return box, ed25519.Sign(identity, kc.statement(viewerPub, box)), nil
+}
+
+func openKey(viewerPriv *ecdh.PrivateKey, daemonIdentity ed25519.PublicKey, kc keyContext, box, signature []byte) ([]byte, error) {
+	if viewerPriv == nil || viewerPriv.Curve() != ecdh.X25519() || len(daemonIdentity) != ed25519.PublicKeySize || !kc.valid() {
+		return nil, errors.New("streamseal: invalid viewer context")
+	}
+	if !ed25519.Verify(daemonIdentity, kc.statement(viewerPriv.PublicKey().Bytes(), box), signature) {
+		return nil, errors.New("streamseal: invalid daemon signature")
 	}
 	hp, err := hpke.NewDHKEMPrivateKey(viewerPriv)
 	if err != nil {
 		return nil, err
 	}
-	key, err := hpke.Open(hp, hpke.HKDFSHA256(), hpke.AES256GCM(), ac.info(), sealed.Box)
+	key, err := hpke.Open(hp, hpke.HKDFSHA256(), hpke.AES256GCM(), kc.info(), box)
 	if err != nil {
 		return nil, err
 	}
 	if len(key) != 32 {
-		return nil, errors.New("terminal seal: invalid opened key")
+		return nil, errors.New("streamseal: invalid opened key")
 	}
 	return key, nil
 }

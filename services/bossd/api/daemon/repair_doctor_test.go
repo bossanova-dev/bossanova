@@ -341,6 +341,10 @@ func TestReadFirstNonEmptyLine(t *testing.T) {
 	})
 }
 
+// stubProbeTimeout bounds the stub `claude` scripts. The production 5s deadline can kill a
+// shell script before it runs when the machine is heavily loaded.
+const stubProbeTimeout = 30 * time.Second
+
 func TestClaudeVersionCheck(t *testing.T) {
 	t.Run("missing claude on PATH fails via LookPath", func(t *testing.T) {
 		// An empty PATH makes exec.LookPath("claude") fail, exercising the
@@ -348,7 +352,7 @@ func TestClaudeVersionCheck(t *testing.T) {
 		// the binary was never resolved (vs. resolved-but-broken).
 		t.Setenv("PATH", t.TempDir())
 
-		check := claudeVersionCheck(context.Background())
+		check := claudeVersionCheck(context.Background(), claudeVersionTimeout)
 
 		if check.GetOk() {
 			t.Fatalf("missing claude should fail, detail=%q", check.GetDetail())
@@ -366,7 +370,7 @@ func TestClaudeVersionCheck(t *testing.T) {
 		}
 		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-		check := claudeVersionCheck(context.Background())
+		check := claudeVersionCheck(context.Background(), stubProbeTimeout)
 
 		if check.GetOk() {
 			t.Fatalf("a non-zero `claude --version` must fail the check, detail=%q", check.GetDetail())
@@ -384,7 +388,7 @@ func TestClaudeVersionCheck(t *testing.T) {
 		}
 		t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-		check := claudeVersionCheck(context.Background())
+		check := claudeVersionCheck(context.Background(), stubProbeTimeout)
 
 		if !check.GetOk() {
 			t.Fatalf("a healthy `claude --version` must pass, detail=%q", check.GetDetail())

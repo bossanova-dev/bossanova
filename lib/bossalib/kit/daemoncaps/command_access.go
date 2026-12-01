@@ -126,6 +126,8 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	"update_session_label":             AccessControl,
 	"delete_session_label":             AccessControl,
 	"set_session_labels":               AccessControl,
+	// Only a box sealed to the signing viewer device leaves the daemon.
+	"get_proof_page_key": AccessObserve,
 })
 
 var terminalAccess = accessTable(terminalOneof, map[protoreflect.Name]CommandAccess{

@@ -1,4 +1,4 @@
-.PHONY: feature-coverage gen-skill generate glossary-update sweep-schedule-update merging-doc-update feature-index-update projectconfig-schema projectconfig-schema-check setup-check-ids setup-check-ids-check readme-gifs rules-table-update skill-config-validator skill-config-validator-check proof-tokens proof-tokens-check review-page-style review-page-style-check test-manifest-update
+.PHONY: feature-coverage gen-skill generate generate-swift glossary-update sweep-schedule-update merging-doc-update feature-index-update projectconfig-schema projectconfig-schema-check setup-check-ids setup-check-ids-check readme-gifs rules-table-update skill-config-validator skill-config-validator-check proof-tokens proof-tokens-check review-page-style review-page-style-check test-manifest-update
 
 ## gen-skill: Regenerate the /boss skill command reference from the CLI.
 ## The reference region of lib/bossalib/contract/plugin/skillpayload/skills/boss/SKILL.md is
@@ -9,6 +9,13 @@ gen-skill:
 ## generate: Run buf generate to produce Go code from proto definitions
 generate: buf-check-version
 	$(MAKE) --no-print-directory $(GEN_STAMP)
+
+## generate-swift: Regenerate the native app's Swift bindings (lib/bossanova-kit/Sources/BossProto/gen)
+## with the pinned buf and the protoc plugins pinned in tools/swift-protoc-plugins.
+generate-swift: buf-check-version
+	swift build -c release --package-path tools/swift-protoc-plugins --product protoc-gen-swift
+	swift build -c release --package-path tools/swift-protoc-plugins --product protoc-gen-connect-swift
+	"$(BUF)" generate --template buf.gen.swift.yaml
 
 # Make web deps and buf conditional — public repo has committed gen code and no web/
 GEN_DEPS := $(PROTO_SOURCES) $(OPENAPI_SOURCES)

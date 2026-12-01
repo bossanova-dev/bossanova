@@ -1,0 +1,567 @@
+import BossClient
+import BossCore
+import BossProto
+import Connect
+import Foundation
+
+/// The signed-out backend: this Mac's bossd over its unix socket, as the TUI reaches it.
+///
+/// bossd's socket API has no organizations or snooze; those are left out of `capabilities`, and
+/// screens hide them.
+public struct LocalDaemonBackend: BossBackend {
+  public static let machineID = "local"
+
+  let endpoint: DaemonEndpoint
+  let client: Bossanova_V1_DaemonServiceClient
+
+  public init(endpoint: DaemonEndpoint = .resolve()) {
+    self.endpoint = endpoint
+    client = endpoint.client()
+  }
+
+  public var capabilities: BackendCapabilities { [.answerQuestions, .stopChats, .localRepositories, .localFiles] }
+
+  /// Unwraps a unary response, mapping Connect errors to the app's error kinds.
+  func call<T>(_ response: ResponseMessage<T>) throws -> T {
+    switch response.result {
+    case .success(let m): return m
+    case .failure(let e): throw Self.map(e)
+    }
+  }
+
+  static func map(_ e: ConnectError) -> BackendError {
+    let message = e.message ?? e.localizedDescription
+    switch e.code {
+    case .notFound: return BackendError(.notFound, message)
+    case .unauthenticated, .permissionDenied: return BackendError(.unauthenticated, message)
+    case .unimplemented:
+      return BackendError(.unsupported, "This version of bossd can't do that yet. Update Bossanova to use it.")
+    case .unavailable, .deadlineExceeded:
+      return BackendError(.offline, "bossd is not responding. Is the daemon running?")
+    default: return BackendError(.failed, message)
+    }
+  }
+
+  public func sessions() async throws -> SessionList {
+    let r = try call(await client.listSessions(request: .init(), headers: [:]))
+    return SessionList(sessions: r.sessions.map(Self.local))
+  }
+
+  public func session(id: String) async throws -> Session {
+    var req = Bossanova_V1_GetSessionRequest()
+    req.id = id
+    return Self.local(try call(await client.getSession(request: req, headers: [:])).session)
+  }
+
+  /// bossd leaves daemon_id empty on its own reads; every session here runs on this Mac, which
+  /// `machines()` names `local`, so machine picks and labels match them.
+  static func local(_ p: Bossanova_V1_Session) -> Session {
+    var s = Session(p)
+    if s.daemonID.isEmpty { s.daemonID = machineID }
+    return s
+  }
+
+  /// bossd has no chat-list stream on its socket, so this polls the chats and their statuses
+  /// every two seconds and yields when either changes.
+  public func chats(sessionID: String) -> AsyncThrowingStream<ChatList, Error> {
+    let client = self.client
+    return Poll.every(.seconds(2)) {
+      var lr = Bossanova_V1_ListChatsRequest()
+      lr.sessionID = sessionID
+      var sr = Bossanova_V1_GetChatStatusesRequest()
+      sr.sessionID = sessionID
+      async let list = client.listChats(request: lr, headers: [:])
+      async let statuses = client.getChatStatuses(request: sr, headers: [:])
+      let chats = try LocalDaemonBackend.unwrap(await list).chats.map(Chat.init)
+      let byID = Dictionary(
+        try LocalDaemonBackend.unwrap(await statuses).statuses.map { ($0.agentSessionID, $0) },
+        uniquingKeysWith: { a, _ in a })
+      return ChatList(
+        chats: chats.map { c in
+          var c = c
+          if let s = byID[c.id] { c.apply(s) }
+          return c
+        })
+    }
+  }
+
+  static func unwrap<T>(_ r: ResponseMessage<T>) throws -> T {
+    switch r.result {
+    case .success(let m): return m
+    case .failure(let e): throw map(e)
+    }
+  }
+
+  public func transcript(sessionID: String, chatID: String) async throws -> Transcript {
+    var req = Bossanova_V1_GetChatTranscriptRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    req.shouldIncludeActivity = true
+    return Transcript(try call(await client.getChatTranscript(request: req, headers: [:])))
+  }
+
+  public func machines() async throws -> [Machine] {
+    let online = (try? await sessions()) != nil
+    let host = ProcessInfo.processInfo.hostName.components(separatedBy: ".").first ?? "This Mac"
+    return [Machine(id: Self.machineID, hostname: host, isOnline: online)]
+  }
+
+  public func repositories() async throws -> [Repository] {
+    try call(await client.listRepos(request: .init(), headers: [:])).repos.map {
+      Repository($0, machineID: Self.machineID)
+    }
+  }
+
+  public func organizations() async throws -> [Organization] { [] }
+
+  public func renameSession(id: String, title: String) async throws {
+    var req = Bossanova_V1_UpdateSessionRequest()
+    req.id = id
+    req.title = title
+    _ = try call(await client.updateSession(request: req, headers: [:]))
+  }
+
+  public func archiveSession(id: String) async throws {
+    var req = Bossanova_V1_ArchiveSessionRequest()
+    req.id = id
+    _ = try call(await client.archiveSession(request: req, headers: [:]))
+  }
+
+  /// The operator merge the TUI and `boss merge --approve` use: it approves a review park first,
+  /// refuses a FIX, and runs the tracker's mark-merged bookkeeping.
+  public func merge(_ request: MergeRequest) async throws -> MergeOutcome {
+    var req = Bossanova_V1_OperatorMergeSessionRequest()
+    req.id = request.sessionID
+    req.expectedHeadSha = request.expectedHeadSHA
+    req.shouldApprove = request.shouldApprove
+    req.waives = request.waives
+    return MergeOutcome(pr: request.pr, try call(await client.operatorMergeSession(request: req, headers: [:])))
+  }
+
+  public func resumeSession(id: String) async throws {
+    var req = Bossanova_V1_ResumeSessionRunRequest()
+    req.sessionID = id
+    _ = try call(await client.resumeSessionRun(request: req, headers: [:]))
+  }
+
+  public func snoozeSession(id: String) async throws { throw BackendError.unsupported("Snooze") }
+  public func unsnoozeSession(id: String) async throws { throw BackendError.unsupported("Snooze") }
+
+  /// Files reach a local agent as paths in the message (`.localFiles`), so no upload is named.
+  public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome {
+    var req = Bossanova_V1_SendChatMessageRequest()
+    req.agentSessionID = chatID
+    req.message = text
+    req.wakeIfAsleep = true
+    req.submit = true
+    return SendOutcome(try call(await client.sendChatMessage(request: req, headers: [:])))
+  }
+
+  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? { nil }
+
+  public func trashedChats(sessionID: String) async throws -> [Chat] {
+    var req = Bossanova_V1_ListTrashedChatsRequest()
+    req.sessionID = sessionID
+    return try call(await client.listTrashedChats(request: req, headers: [:])).chats.map { Chat($0) }
+  }
+
+  public func restoreChat(sessionID: String, chatID: String) async throws {
+    var req = Bossanova_V1_RestoreChatRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    _ = try call(await client.restoreChat(request: req, headers: [:]))
+  }
+  /// A local chat's terminal is its tmux session, which the app attaches to directly.
+  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? { nil }
+
+  /// Restarts the chat's agent in a new tmux session, resuming its transcript, as the web wakes a
+  /// chat before attaching to it.
+  public func wakeChat(sessionID: String, chatID: String) async throws -> String? {
+    var req = Bossanova_V1_WakeChatRequest()
+    req.agentSessionID = chatID
+    let name = try call(await client.wakeChat(request: req, headers: [:])).tmuxSessionName
+    return name.isEmpty ? nil : name
+  }
+
+  public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws {
+    var req = Bossanova_V1_AnswerChatRequest()
+    req.agentSessionID = chatID
+    req.questionID = questionID
+    answer.apply(to: &req)
+    if try !call(await client.answerChat(request: req, headers: [:])).isAnswered {
+      throw BackendError.questionStillShown
+    }
+  }
+
+  public func newChat(sessionID: String, title: String, firstMessage: String, agent: AgentChoice) async throws -> String {
+    let id = try await record(sessionID: sessionID, chatID: UUID().uuidString.lowercased(), title: title, agent: agent)
+    if !firstMessage.isEmpty { _ = try await sendMessage(sessionID: sessionID, chatID: id, text: firstMessage) }
+    return id
+  }
+
+  public func recordChat(sessionID: String, chatID: String, title: String, agent: AgentChoice) async throws {
+    try await recordDerivedChat { resume in
+      _ = try await record(sessionID: sessionID, chatID: chatID, title: title, agent: agent, resume: resume)
+    }
+  }
+
+  func record(
+    sessionID: String, chatID: String, title: String, agent: AgentChoice = AgentChoice(), resume: Bool = false
+  ) async throws -> String {
+    var req = Bossanova_V1_RecordChatRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    req.title = title
+    req.resume = resume
+    if !agent.agent.isEmpty { req.agentName = agent.agent }
+    if !agent.model.isEmpty { req.model = agent.model }
+    if !agent.effort.isEmpty { req.effort = agent.effort }
+    let chat = try call(await client.recordChat(request: req, headers: [:])).chat
+    return chat.agentSessionID.isEmpty ? chatID : chat.agentSessionID
+  }
+
+  public func stopChat(sessionID: String, chatID: String) async throws {
+    var req = Bossanova_V1_StopChatAgentRequest()
+    req.sessionID = sessionID
+    req.agentSessionID = chatID
+    _ = try call(await client.stopChatAgent(request: req, headers: [:]))
+  }
+
+  public func renameChat(sessionID: String, chatID: String, title: String) async throws {
+    var req = Bossanova_V1_UpdateChatTitleRequest()
+    req.agentSessionID = chatID
+    req.title = title
+    _ = try call(await client.updateChatTitle(request: req, headers: [:]))
+  }
+
+  public func deleteChat(sessionID: String, chatID: String) async throws {
+    var req = Bossanova_V1_DeleteChatRequest()
+    req.agentSessionID = chatID
+    req.sessionID = sessionID
+    req.reason = .userRequested
+    _ = try call(await client.deleteChat(request: req, headers: [:]))
+  }
+
+  public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> {
+    let client = self.client
+    return AsyncThrowingStream { continuation in
+      let task = Task {
+        var req = Bossanova_V1_CreateSessionRequest()
+        req.repoID = request.repository.machineRepoIDs[Self.machineID] ?? request.repository.machineRepoIDs.values.first ?? ""
+        req.title = request.title
+        req.plan = request.firstMessage
+        req.baseBranch = request.baseBranch
+        req.isQuickChat = request.kind == .quickChat
+        if !request.agent.agent.isEmpty { req.agentName = request.agent.agent }
+        if !request.agent.model.isEmpty { req.model = request.agent.model }
+        if !request.agent.effort.isEmpty { req.effort = request.agent.effort }
+        if let pr = request.pullRequest { req.prNumber = Int32(pr) }
+        if let issue = request.issue {
+          req.trackerIssue = issue.proto
+          req.trackerID = issue.id
+          req.trackerURL = issue.url
+        }
+        let stream = client.createSession(headers: [:])
+        do {
+          try stream.send(req)
+        } catch {
+          continuation.finish(throwing: error)
+          return
+        }
+        for await result in stream.results() {
+          switch result {
+          case .headers: break
+          case .message(let m):
+            switch m.event {
+            case .setupOutput(let o): continuation.yield(.output(o.text))
+            case .sessionCreated(let c): continuation.yield(.created(Session(c.session)))
+            case .none: break
+            }
+          case .complete(let code, let error, _):
+            if code != .ok {
+              continuation.finish(
+                throwing: (error as? ConnectError).map(Self.map) ?? BackendError(.failed, "Could not start the session"))
+              return
+            }
+          }
+        }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  public func setServing(sessionID: String, on: Bool) async throws {
+    if on {
+      var req = Bossanova_V1_StartSessionServeRequest()
+      req.sessionID = sessionID
+      _ = try call(await client.startSessionServe(request: req, headers: [:]))
+    } else {
+      var req = Bossanova_V1_StopSessionServeRequest()
+      req.sessionID = sessionID
+      _ = try call(await client.stopSessionServe(request: req, headers: [:]))
+    }
+  }
+
+  public func favorites() async throws -> [String] { LocalFavorites().list() }
+  public func setFavorite(_ target: String) async throws { LocalFavorites().add(target) }
+  public func removeFavorite(_ target: String) async throws { LocalFavorites().remove(target) }
+
+  public func timeline(sessionID: String) async throws -> [TimelineStep] {
+    var req = Bossanova_V1_GetSessionTimelineRequest()
+    req.sessionID = sessionID
+    return try call(await client.getSessionTimeline(request: req, headers: [:])).steps.enumerated()
+      .map { TimelineStep(index: $0.offset, $0.element) }
+  }
+
+  public func labels(machineID: String) async throws -> [SessionLabel] {
+    try call(await client.listSessionLabels(request: .init(), headers: [:])).labels
+      .map { SessionLabel(id: $0.id, name: $0.name, color: $0.color) }
+  }
+
+  public func setLabels(sessionID: String, labelIDs: [String]) async throws {
+    var req = Bossanova_V1_SetSessionLabelsRequest()
+    req.sessionID = sessionID
+    req.labelIds = labelIDs
+    _ = try call(await client.setSessionLabels(request: req, headers: [:]))
+  }
+
+  public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel {
+    var req = Bossanova_V1_CreateSessionLabelRequest()
+    req.name = name
+    req.color = color
+    let l = try call(await client.createSessionLabel(request: req, headers: [:])).label
+    return SessionLabel(id: l.id, name: l.name, color: l.color)
+  }
+
+  public func sendBack(_ session: Session, note: String) async throws {
+    var req = Bossanova_V1_SendBackToRepairRequest()
+    req.id = session.id
+    req.expectedHeadSha = session.prHeadSHA
+    req.expectedProofDigest = session.prProofDigest
+    req.note = note
+    let r = try call(await client.sendBackToRepair(request: req, headers: [:]))
+    if !r.isSentBack { throw BackendError(.failed, r.reason.isEmpty ? "The session was not sent back" : r.reason) }
+  }
+
+  public func setupFindings() async throws -> [SetupFinding] {
+    try call(await client.listSetupChecks(request: .init(), headers: [:])).checks
+      .filter { $0.area == .machine }
+      .map { c in
+        let status: SetupFinding.Status
+        switch c.status {
+        case .ok: status = .ok
+        case .missing: status = .missing
+        case .outdated: status = .outdated
+        case .recommended: status = .recommended
+        case .declined: status = .declined
+        case .blocked: status = .blocked
+        default: status = .unknown
+        }
+        return SetupFinding(
+          id: c.id, title: c.title, status: status, evidence: c.evidence, recommendation: c.recommendation,
+          fixCommand: c.fix.kind == .command && !c.fix.command.isEmpty ? c.fix.command : nil)
+      }
+  }
+
+  public func checkRepository(path: String) async throws -> RepoCheck {
+    var req = Bossanova_V1_ValidateRepoPathRequest()
+    req.localPath = path
+    let r = try call(await client.validateRepoPath(request: req, headers: [:]))
+    return RepoCheck(
+      isValid: r.isValid, error: r.errorMessage, originURL: r.originURL,
+      defaultBranch: r.defaultBranch.isEmpty ? "main" : r.defaultBranch)
+  }
+
+  public func registerRepository(path: String, name: String) async throws -> Repository {
+    let check = try await checkRepository(path: path)
+    guard check.isValid else { throw BackendError(.failed, check.error.isEmpty ? "Not a git repository" : check.error) }
+    var req = Bossanova_V1_RegisterRepoRequest()
+    req.localPath = path
+    req.displayName = name
+    req.defaultBaseBranch = check.defaultBranch
+    req.shouldDetectSetupScript = true
+    return Repository(try call(await client.registerRepo(request: req, headers: [:])).repo, machineID: Self.machineID)
+  }
+
+  public func cloneRepository(_ repository: Repository, to path: String) async throws -> Repository {
+    var req = Bossanova_V1_CloneAndRegisterRepoRequest()
+    req.cloneURL = repository.cloneURL
+    req.localPath = path
+    req.displayName = repository.displayName
+    req.defaultBaseBranch = repository.defaultBranch
+    req.shouldDetectSetupScript = true
+    return Repository(try call(await client.cloneAndRegisterRepo(request: req, headers: [:])).repo, machineID: Self.machineID)
+  }
+
+  /// A page this daemon published itself comes first; a hosted page is minted through the
+  /// daemon's own sign-in; otherwise the server's link.
+  public func proofViewURL(_ session: Session) async throws -> URL? {
+    guard let pr = session.prNumber else { return nil }
+    var local = Bossanova_V1_GetProofPageLinkRequest()
+    local.repoID = session.repoID
+    local.prNumber = Int32(pr)
+    if case .success(let r) = await client.getProofPageLink(request: local, headers: [:]).result, let u = URL(string: r.pageURL) {
+      // A hosted upload is recorded as the web app's review route, which would load the web app
+      // around the page; it opens through a view link minted for that page's head, with its key.
+      guard let mint = Self.mintRequest(page: r.pageURL, head: r.headSha, session) else { return u }
+      return await minted(mint, key: r.pageURL)
+    }
+    let href = ProofLink.href(session) ?? ""
+    if let mint = Self.mintRequest(page: href, head: session.prProofHeadSHA, session) ?? Self.mintRequest(session),
+      let url = await minted(mint, key: href)
+    {
+      return url
+    }
+    return session.attention.proofURL.isEmpty ? nil : URL(string: session.attention.proofURL)
+  }
+
+  /// A view link from the daemon's sign-in, carrying the page key from `key`'s address.
+  func minted(_ req: Bossanova_V1_MintHostedProofViewLinkRequest, key: String) async -> URL? {
+    guard case .success(let r) = await client.mintHostedProofViewLink(request: req, headers: [:]).result,
+      let url = URL(string: r.viewURL)
+    else { return nil }
+    return ProofLink.with(fragment: ProofLink.keyFragment(key), url)
+  }
+
+  /// The mint for a recorded page that is the session's own hosted review route, for that page's
+  /// head; nil for any other page, which opens as it is.
+  static func mintRequest(page: String, head: String, _ s: Session) -> Bossanova_V1_MintHostedProofViewLinkRequest? {
+    guard ProofLink.isHostedReview(page, of: s) else { return nil }
+    return mintRequest(s, head: head)
+  }
+
+  /// The mint for the session's newest hosted page, at its proof's head.
+  static func mintRequest(_ s: Session, head: String? = nil) -> Bossanova_V1_MintHostedProofViewLinkRequest? {
+    guard let pr = s.prNumber else { return nil }
+    var req = Bossanova_V1_MintHostedProofViewLinkRequest()
+    req.repoOriginURL = s.repoOriginURL
+    req.prNumber = Int32(pr)
+    req.headSha = head ?? s.prProofHeadSHA
+    return req
+  }
+
+  public func savedViews() async throws -> [SavedView] { LocalSavedViews().list() }
+  public func createSavedView(name: String, description: String, filter: FacetFilter) async throws -> SavedView {
+    LocalSavedViews().add(name: name, description: description, filter: filter)
+  }
+  public func deleteSavedView(id: String) async throws { LocalSavedViews().remove(id: id) }
+
+  public func scheduledJobs() async throws -> [ScheduledJob] {
+    let host = ProcessInfo.processInfo.hostName.components(separatedBy: ".").first ?? "This Mac"
+    return try call(await client.listCronJobs(request: .init(), headers: [:])).cronJobs.map {
+      ScheduledJob($0, machineID: Self.machineID, machineName: host)
+    }
+  }
+
+  public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws {
+    var req = Bossanova_V1_UpdateCronJobRequest()
+    req.id = job.id
+    req.isEnabled = enabled
+    _ = try call(await client.updateCronJob(request: req, headers: [:]))
+  }
+
+  public func runJobNow(_ job: ScheduledJob) async throws -> String? {
+    var req = Bossanova_V1_RunCronJobNowRequest()
+    req.id = job.id
+    let r = try call(await client.runCronJobNow(request: req, headers: [:]))
+    return r.skippedReason.isEmpty ? nil : r.skippedReason
+  }
+
+  /// The daemon's agents, the one it runs when none is chosen first.
+  public func agents(machineID: String) async throws -> [String] {
+    let names = try call(await client.listAgents(request: .init(), headers: [:])).agents.map(\.name)
+    let preferred = (try? call(await client.getSettings(request: .init(), headers: [:])).settings.defaultAgent) ?? ""
+    return AgentChoice.defaultFirst(names, defaultAgent: preferred)
+  }
+
+  public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob {
+    let stored: Bossanova_V1_CronJob
+    if job.id.isEmpty {
+      var req = Bossanova_V1_CreateCronJobRequest()
+      req.repoID = job.repoID
+      req.name = job.name
+      req.prompt = job.prompt
+      req.schedule = job.schedule
+      req.timezone = job.timezone
+      req.isEnabled = job.isEnabled
+      stored = try call(await client.createCronJob(request: req, headers: [:])).cronJob
+    } else {
+      var req = Bossanova_V1_UpdateCronJobRequest()
+      req.id = job.id
+      req.name = job.name
+      req.prompt = job.prompt
+      req.schedule = job.schedule
+      req.timezone = job.timezone
+      req.isEnabled = job.isEnabled
+      stored = try call(await client.updateCronJob(request: req, headers: [:])).cronJob
+    }
+    return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
+  }
+
+  public func deleteJob(_ job: ScheduledJob) async throws {
+    var req = Bossanova_V1_DeleteCronJobRequest()
+    req.id = job.id
+    _ = try call(await client.deleteCronJob(request: req, headers: [:]))
+  }
+
+  public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
+    var req = Bossanova_V1_GetRepoSettingsRequest()
+    req.id = repo.machineRepoIDs[Self.machineID] ?? repo.machineRepoIDs.values.first ?? ""
+    return RepoSettings(try call(await client.getRepoSettings(request: req, headers: [:])).settings)
+  }
+
+  public func updateRepoSettings(_ repo: Repository, machineID: String, _ s: RepoSettings) async throws {
+    var req = Bossanova_V1_UpdateRepoRequest()
+    req.id = repo.machineRepoIDs[Self.machineID] ?? repo.machineRepoIDs.values.first ?? ""
+    req.displayName = s.displayName
+    req.mergeStrategy = s.mergeStrategy.rawValue
+    req.canAutoMerge = s.canAutoMerge
+    req.canAutoMergeDependabot = s.canAutoMergeDependabot
+    req.canAutoRepair = s.canAutoRepair
+    req.shouldKeepBranchesCurrent = s.shouldKeepBranchesCurrent
+    req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
+    req.canAutoDeleteBranches = s.canAutoDeleteBranches
+    req.canAutoRotate = s.canAutoRotate
+    req.setupScript = s.setupScript
+    req.serveScript = s.serveScript
+    if let u = s.updatedAt { req.expectedUpdatedAt = .init(millisecondsOf: u) }
+    _ = try call(await client.updateRepo(request: req, headers: [:]))
+  }
+
+  /// This Mac's daemon settings; its name, notifications, rotation and review pages are set
+  /// with `boss settings` and stay out of this view.
+  public func machineSettings(machineID: String) async throws -> MachineSettings {
+    let g = try call(await client.getSettings(request: .init(), headers: [:])).settings
+    return MachineSettings(
+      worktreeBaseDir: g.worktreeBaseDir, pollIntervalSeconds: Int(g.pollIntervalSeconds), defaultAgent: g.defaultAgent,
+      isErrorTrackingEnabled: g.errorTrackingEnabled, isEventTracingEnabled: g.eventTracingEnabled)
+  }
+
+  public func updateMachineSettings(machineID: String, _ s: MachineSettings) async throws {
+    var req = Bossanova_V1_UpdateSettingsRequest()
+    req.worktreeBaseDir = s.worktreeBaseDir
+    req.pollIntervalSeconds = Int32(s.pollIntervalSeconds)
+    req.defaultAgent = s.defaultAgent
+    req.errorTrackingEnabled = s.isErrorTrackingEnabled
+    req.eventTracingEnabled = s.isEventTracingEnabled
+    _ = try call(await client.updateSettings(request: req, headers: [:]))
+  }
+
+  public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] {
+    var req = Bossanova_V1_ListRepoPRsRequest()
+    req.repoID = repo.machineRepoIDs[Self.machineID] ?? repo.machineRepoIDs.values.first ?? ""
+    return try call(await client.listRepoPrs(request: req, headers: [:])).pullRequests.map(PullRequestOption.init)
+  }
+
+  public func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption] {
+    var req = Bossanova_V1_ListTrackerIssuesRequest()
+    req.repoID = repo.machineRepoIDs[Self.machineID] ?? repo.machineRepoIDs.values.first ?? ""
+    req.query = query
+    return try call(await client.listTrackerIssues(request: req, headers: [:])).issues.map(IssueOption.init)
+  }
+
+  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] {
+    try call(await client.listAgentAccounts(request: .init(), headers: [:])).accounts.map(AgentAccountInfo.init)
+  }
+}

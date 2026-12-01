@@ -1,0 +1,190 @@
+import AppKit
+import BossCore
+import SwiftUI
+
+/// One block of a conversation as the web draws it (features/chat/components/TranscriptBlocks.tsx):
+/// the person's message in a bubble, the agent's reply with copy and quote, its work folded into
+/// "Worked for 41m", and quiet event rows.
+struct TranscriptBlockView: View {
+  let block: TranscriptBlock
+  /// The fold still running, which reads "Working for".
+  let isLive: Bool
+  let now: Date
+  let quote: (String) -> Void
+
+  var body: some View {
+    switch block {
+    case .user(_, let text): UserBubble(text: text)
+    case .prose(_, let text): AgentReply(text: text, quote: quote)
+    case .work(_, let rows, let startedAt, let endedAt):
+      WorkFold(rows: rows, label: TranscriptFolding.workLabel(startedAt: startedAt, endedAt: endedAt, live: isLive, now: now), isLive: isLive)
+    case .event(_, let source, let actor, let text, let url, let at): EventRow(source: source, actor: actor, text: text, url: url, at: at, now: now)
+    }
+  }
+}
+
+/// `.chat-umsg`: the person's words on the bubble fill, at the right, at most three quarters wide.
+struct UserBubble: View {
+  let text: String
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Spacer(minLength: Metrics.chatColumnWidth / 4)
+      Text(verbatim: text)
+        .foregroundStyle(Palette.body)
+        .lineSpacing(Metrics.chatLineSpacing)
+        .textSelection(.enabled)
+        .padding(.vertical, Scale.sp8)
+        .padding(.horizontal, Scale.sp12)
+        .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
+    }
+    .padding(.bottom, Scale.sp24)
+  }
+}
+
+/// `.chat-amsg`: the agent's reply, then Copy and Quote in reply under it.
+struct AgentReply: View {
+  let text: String
+  let quote: (String) -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Scale.sp12) {
+      MarkdownText(text: text)
+      HStack(spacing: Scale.sp2) {
+        ReplyAction(icon: .copy, label: "Copy") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(text, forType: .string)
+        }
+        ReplyAction(icon: .sendback, label: "Quote in reply") { quote(text) }
+      }
+      .padding(.leading, 3.5)
+    }
+    .padding(.horizontal, Scale.sp10)
+    .padding(.bottom, 22)
+  }
+}
+
+struct ReplyAction: View {
+  let icon: WebIconName
+  let label: String
+  let action: () -> Void
+  @State var isHovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Image(web: icon, size: Scale.iconMd)
+        .foregroundStyle(isHovered ? Token.text : Token.chatText4)
+        .frame(width: Scale.hCtlSm, height: Scale.hCtlSm)
+        .background(Capsule().fill(isHovered ? Token.actHover : .clear))
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .onHover { isHovered = $0 }
+    .help(label)
+    .accessibilityLabel(label)
+  }
+}
+
+/// `.chat-worked`: "Worked for 41m ▸", the turn's calls folded until opened, then each call with
+/// the web's icon for its verb behind a rule.
+struct WorkFold: View {
+  let rows: [WorkRow]
+  let label: String
+  let isLive: Bool
+  @State var isOpen = false
+
+  static let icons: [String: WebIconName] = [
+    "Read": .eye, "Edited": .pencil, "Wrote": .pencil, "Added": .pencil, "Deleted": .pencil, "Searched": .search,
+    "Listed": .search, "Ran": .terminal, "Fetched": .ext, "Called": .ext,
+  ]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Button { isOpen.toggle() } label: {
+        HStack(spacing: Scale.sp3) {
+          if isLive { Image(web: .sparkle, size: Scale.iconSm).padding(Scale.sp3) }
+          Text(label)
+          Image(web: .caretR, size: Scale.iconSm).rotationEffect(.degrees(isOpen ? 90 : 0)).padding(Scale.sp3)
+        }
+        .font(.system(size: Scale.fsRegular))
+        .foregroundStyle(Token.chatText3)
+        .padding(.vertical, Scale.sp2)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+      .padding(.bottom, isOpen ? Scale.sp12 : Scale.sp16)
+      if isOpen {
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(Array(rows.enumerated()), id: \.offset) { _, row in step(row) }
+        }
+        .padding(.leading, Scale.sp12)
+        .overlay(alignment: .leading) { Rectangle().fill(Token.border2).frame(width: 1) }
+        .padding(.leading, Scale.sp10)
+        .padding(.bottom, Scale.sp16)
+      }
+    }
+  }
+
+  @ViewBuilder func step(_ row: WorkRow) -> some View {
+    switch row {
+    case .note(let text):
+      Text(verbatim: text).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary).padding(.vertical, Scale.sp4)
+    case .step(let verb, let object, let result, let isError):
+      HStack(spacing: Scale.sp8) {
+        Image(web: Self.icons[verb] ?? .sparkle, size: Scale.iconLg)
+        HStack(spacing: Scale.sp4) {
+          Text(verbatim: verb)
+          if !object.isEmpty { Text(verbatim: object).font(.system(size: Scale.fsMini, design: .monospaced)) }
+        }
+        .lineLimit(1)
+        .truncationMode(.tail)
+        Spacer(minLength: Scale.sp8)
+        let shown = result.isEmpty && isError ? "failed" : result
+        if !shown.isEmpty {
+          Text(verbatim: shown)
+            .font(.system(size: Scale.fsMicro, design: .monospaced))
+            .foregroundStyle(isError ? Token.red : Palette.secondary)
+            .lineLimit(1)
+        }
+      }
+      .font(.system(size: Scale.fsMini))
+      .foregroundStyle(Palette.secondary)
+      .frame(minHeight: Scale.hCtlSm)
+    }
+  }
+}
+
+/// `.chat-act`: who did what, as a link when it names a page, a rule, and when.
+struct EventRow: View {
+  let source: String
+  let actor: String
+  let text: String
+  let url: String
+  let at: Date?
+  let now: Date
+
+  var icon: WebIconName { ["github": .pr, "automation": .clock, "bossanova": .bolt][source] ?? .sparkle }
+
+  var body: some View {
+    HStack(spacing: Scale.sp8) {
+      Image(web: icon, size: Scale.iconMd)
+      words
+      Rectangle().fill(Token.border2).frame(height: 1).frame(minWidth: Scale.sp12)
+      if let at { Text(TranscriptFolding.rowTime(at, now: now)).fixedSize() }
+    }
+    .font(.system(size: Scale.fsMini))
+    .foregroundStyle(Palette.secondary)
+    .padding(.leading, Scale.sp10)
+    .padding(.bottom, Scale.sp18)
+  }
+
+  @ViewBuilder var words: some View {
+    let line = Text(verbatim: actor).fontWeight(.medium).foregroundStyle(Palette.body) + Text(verbatim: " \(text)")
+    if let link = URL(string: url), ["http", "https"].contains(link.scheme?.lowercased() ?? "") {
+      Button { NSWorkspace.shared.open(link) } label: { line.multilineTextAlignment(.leading) }.buttonStyle(.plain)
+    } else {
+      line
+    }
+  }
+}

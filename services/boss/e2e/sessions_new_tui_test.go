@@ -13,9 +13,8 @@ import (
 )
 
 // navigateToQuickChatForm presses 'n' on home (single repo skips repo select),
-// navigates to the "Quick Chat" type-select row (third option after NewPR and
-// ExistingPR), and presses Enter to advance into the form phase. Returns once
-// the form is visible.
+// accepts the type select's starting row, Quick Chat, and presses Enter to advance
+// into the form phase. Returns once the form is visible.
 func navigateToQuickChatForm(t *testing.T, h *tuitest.Harness) {
 	t.Helper()
 	if err := h.Driver.WaitForText(waitTimeout, "no active sessions"); err != nil {
@@ -27,13 +26,7 @@ func navigateToQuickChatForm(t *testing.T, h *tuitest.Harness) {
 	if err := h.Driver.WaitForText(waitTimeout, "Quick Chat"); err != nil {
 		t.Fatalf("expected type select; screen:\n%s", h.Driver.Screen())
 	}
-	// Quick Chat is the third row (index 2): NewPR, ExistingPR, IsQuickChat.
-	if err := h.Driver.SendKey('j'); err != nil {
-		t.Fatal(err)
-	}
-	if err := h.Driver.SendKey('j'); err != nil {
-		t.Fatal(err)
-	}
+	// A new session starts on Quick Chat, the third row: NewPR, ExistingPR, Quick Chat.
 	if err := h.Driver.SendEnter(); err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +81,9 @@ func manyPRs() []*pb.PRSummary {
 	}
 }
 
-// navigateToPRSelect presses 'n' on home, selects the single repo, then picks
-// "Work on an existing PR" (the second row). Returns once the PR table is visible.
+// navigateToPRSelect presses 'n' on home, selects the single repo, then moves up
+// from the starting Quick Chat row to "Work on an existing PR" (the second row).
+// Returns once the PR table is visible.
 func navigateToPRSelect(t *testing.T, h *tuitest.Harness) {
 	t.Helper()
 	if err := h.Driver.WaitForText(waitTimeout, "no active sessions"); err != nil {
@@ -101,8 +95,8 @@ func navigateToPRSelect(t *testing.T, h *tuitest.Harness) {
 	if err := h.Driver.WaitForText(waitTimeout, "Create a new PR"); err != nil {
 		t.Fatalf("expected type select; screen:\n%s", h.Driver.Screen())
 	}
-	// Second row is "Work on an existing PR".
-	if err := h.Driver.SendKey('j'); err != nil {
+	// The cursor starts on Quick Chat; the row above it is "Work on an existing PR".
+	if err := h.Driver.SendKey('k'); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.Driver.SendEnter(); err != nil {

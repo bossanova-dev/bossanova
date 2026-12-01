@@ -1,0 +1,21 @@
+# Swift bindings for the native Mac app's shared package (lib/bossanova-kit).
+# The plugins are built from tools/swift-protoc-plugins at the versions pinned
+# there, which match the runtime libraries the package links. Run through
+# `make generate-swift`, which builds the plugins and runs the pinned buf.
+version: v2
+clean: true
+plugins:
+  - local: tools/swift-protoc-plugins/.build/release/protoc-gen-swift
+    out: lib/bossanova-kit/Sources/BossProto/gen
+    opt:
+      - Visibility=Public
+      - FileNaming=PathToUnderscores
+  - local: tools/swift-protoc-plugins/.build/release/protoc-gen-connect-swift
+    out: lib/bossanova-kit/Sources/BossProto/gen
+    opt:
+      - Visibility=Public
+      - FileNaming=PathToUnderscores
+      - GenerateAsyncMethods=true
+      - GenerateCallbackMethods=false
+inputs:
+  - directory: proto

@@ -1,0 +1,51 @@
+import Foundation
+
+/// `Jun 10`, or `Jun 10, 2025` outside the current year: how settings pages write dates.
+public func monthDay(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+  var style = Date.FormatStyle(locale: Locale(identifier: "en_US"), calendar: calendar, timeZone: calendar.timeZone)
+    .month(.abbreviated).day()
+  if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
+  return date.formatted(style)
+}
+
+/// An organization's subscription, as the Billing page reads it.
+public struct OrgBilling: Sendable, Equatable {
+  public var planName: String
+  public var seatCount: Int
+  /// Stripe's status: empty with no subscription, else trialing, active, past_due, unpaid, canceled.
+  public var status: String
+  public var renewsAt: Date?
+  public var endsAt: Date?
+  public var trialEndsAt: Date?
+  /// Daemons, the scheduler, triggers, webhooks and hosted review pages.
+  public var isCloudAccessActive: Bool
+
+  public init(
+    planName: String = "", seatCount: Int = 0, status: String = "", renewsAt: Date? = nil, endsAt: Date? = nil,
+    trialEndsAt: Date? = nil, isCloudAccessActive: Bool = false
+  ) {
+    self.planName = planName
+    self.seatCount = seatCount
+    self.status = status
+    self.renewsAt = renewsAt
+    self.endsAt = endsAt
+    self.trialEndsAt = trialEndsAt
+    self.isCloudAccessActive = isCloudAccessActive
+  }
+
+  public var hasSubscription: Bool { !status.isEmpty }
+
+  /// The plan row's title and detail, as the web's planSummary words them; nil with no
+  /// subscription, where the page offers to subscribe instead.
+  public func summary(now: Date, calendar: Calendar = .current) -> (title: String, detail: String)? {
+    guard hasSubscription else { return nil }
+    let title = "\(planName.isEmpty ? "Bossanova Cloud" : planName) plan"
+    let seats = "\(seatCount) \(seatCount == 1 ? "seat" : "seats")"
+    func when(_ d: Date?) -> String? { d.map { monthDay($0, now: now, calendar: calendar) } }
+    if status == "canceled" { return (title, when(endsAt).map { "Canceled · ended \($0)" } ?? "Canceled") }
+    if status == "past_due" || status == "unpaid" { return (title, "\(seats) · payment overdue") }
+    if status == "trialing", let t = when(trialEndsAt) { return (title, "\(seats) · trial ends \(t)") }
+    if let e = when(endsAt) { return (title, "\(seats) · ends \(e)") }
+    return (title, when(renewsAt).map { "\(seats) · renews \($0)" } ?? seats)
+  }
+}

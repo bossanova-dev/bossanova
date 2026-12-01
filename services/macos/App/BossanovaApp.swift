@@ -1,0 +1,112 @@
+import AppKit
+import BossClient
+import BossDaemon
+import BossUI
+import Dependencies
+import SwiftUI
+
+@main
+struct BossanovaApp: App {
+  @State private var model: AppModel
+  @State private var notifier: NeedsYouNotifier
+  @State private var supervisor = DaemonSupervisor()
+  /// The preview world never touches this Mac: no saved snapshot, Spotlight index, dock badge,
+  /// notifications or daemon, so a later real launch shows only real sessions.
+  private let isFake: Bool
+
+  /// `make macos-dev` relaunches the app behind whatever the person is using: as an accessory it
+  /// does not take the front at launch, and it becomes a regular app once its window is up.
+  static let launchesInBackground = ProcessInfo.processInfo.environment["BOSS_LAUNCH_IN_BACKGROUND"] == "1"
+
+  init() {
+    if Self.launchesInBackground { MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.accessory) } }
+    MainActor.assumeIsolated { Palette.paintWindowGrounds() }
+    let account = MainActor.assumeIsolated { AccountModel(local: { LocalDaemonBackend() }) }
+    // UI tests and demos run against the fixed preview world with a pinned clock.
+    let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
+    isFake = fake
+    let backend = fake ? FakeBackend.preview() : MainActor.assumeIsolated { account.initialBackend() }
+    if !fake, let snapshot = SessionSnapshot.load() { SessionList.launchValue = snapshot }
+    prepareDependencies {
+      $0.backend = BackendRouter(backend)
+      if fake { $0.date = .constant(FakeBackend.previewNow) }
+    }
+    let model = AppModel(account: account)
+    _model = State(initialValue: model)
+    _notifier = State(initialValue: NeedsYouNotifier(model: model))
+  }
+
+  var body: some Scene {
+    // One window: every window would show the same selection, so a second one only doubled the
+    // terminals attached to a chat, and the menu bar's openWindow brings this one forward rather
+    // than opening another.
+    Window("Bossanova", id: "main") {
+      RootView(model: model)
+        .task {
+          if Self.launchesInBackground { NSApp.setActivationPolicy(.regular) }
+          AppIcon.apply(.current)
+          if !isFake {
+            notifier.start()
+            supervisor.start()
+          }
+          if !isFake, supervisor.boss != nil {
+            model.runBoss = { [supervisor] args in try await supervisor.runBoss(args) }
+          }
+          model.startFollowingBackend()
+        }
+        .onChange(of: IntentRouter.shared.pending, initial: true) { _, request in
+          switch request {
+          case .needsYou: model.sidebarSelection = .view(.needs)
+          case .newSession: model.isNewSessionShown = true
+          case nil: break
+          }
+          IntentRouter.shared.pending = nil
+        }
+        .onChange(of: supervisor.state, initial: true) { _, state in
+          model.daemon = AppModel.DaemonInfo(state, managed: supervisor.managesDaemon)
+        }
+    }
+    .defaultSize(width: 1440, height: 900)
+    // Things' window: no title bar; the panes run to the top edge under the window's buttons.
+    .windowStyle(.hiddenTitleBar)
+    .commands { BossCommands() }
+
+    Settings {
+      SettingsView(model: model)
+    }
+
+    // The dialogs open as windows of their own, sized to what they hold, centred, and never
+    // reopened by a relaunch.
+    Window("New Session", id: NewSessionWindow.id) {
+      NewSessionWindow(model: model)
+    }
+    .windowResizability(.contentSize)
+    .defaultPosition(.center)
+    .restorationBehavior(.disabled)
+
+    WindowGroup("New Chat", id: NewChatWindow.id, for: String.self) { $sessionID in
+      if let sessionID { NewChatWindow(model: model, sessionID: sessionID) }
+    }
+    .windowResizability(.contentSize)
+    .defaultPosition(.center)
+    .restorationBehavior(.disabled)
+
+    MenuBarExtra {
+      MenuBarContent(model: model)
+    } label: {
+      MenuBarLabel()
+    }
+    .menuBarExtraStyle(.window)
+  }
+}
+
+extension AppModel.DaemonInfo {
+  init?(_ state: DaemonSupervisor.State, managed: Bool) {
+    switch state {
+    case .unknown: return nil
+    case .running: self.init(isRunning: true, detail: "Running", isManagedByApp: managed)
+    case .starting: self.init(isRunning: false, detail: "Starting bossd…", isManagedByApp: managed)
+    case .stopped(let why): self.init(isRunning: false, detail: why, isManagedByApp: managed)
+    }
+  }
+}

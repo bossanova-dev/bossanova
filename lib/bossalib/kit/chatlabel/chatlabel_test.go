@@ -6,7 +6,8 @@ import (
 )
 
 func TestLabels(t *testing.T) {
-	// Twin table: services/web/src/features/chat/lib/chatLabel.test.ts.
+	// Twin tables: services/web/src/features/chat/lib/chatLabel.test.ts and
+	// lib/bossanova-kit/Tests/BossCoreTests/ChatLabelsTests.swift.
 	for _, tc := range []struct {
 		name   string
 		role   Role

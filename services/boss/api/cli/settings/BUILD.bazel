@@ -33,7 +33,6 @@ go_library(
 go_test(
     name = "settings_test",
     srcs = [
-        "auth_proof_notice_test.go",
         "auth_status_test.go",
         "auth_test.go",
         "cloud_gate_test.go",

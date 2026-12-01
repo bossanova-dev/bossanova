@@ -1,0 +1,22 @@
+[
+  {
+    "reason": "HIG: the window's close, minimise and zoom buttons sit at the top of the sidebar, where the web puts its workspace menu, so the sidebar starts below them.",
+    "region": { "x": 0, "y": 0, "w": 244, "h": 900 },
+    "dy": 28
+  },
+  {
+    "reason": "HIG: a column's resize handle is a named accessibility element on the Mac, so VoiceOver can adjust it; the web's handle carries no name.",
+    "name": "Resize the replies pane",
+    "side": "mac"
+  },
+  {
+    "reason": "HIG: a column's resize handle is a named accessibility element on the Mac, so VoiceOver can adjust it; the web's handle carries no name.",
+    "name": "Resize the chat list",
+    "side": "mac"
+  },
+  {
+    "reason": "HIG: a column's resize handle is a named accessibility element on the Mac, so VoiceOver can adjust it; the web's handle carries no name.",
+    "name": "Resize the details panel",
+    "side": "mac"
+  }
+]

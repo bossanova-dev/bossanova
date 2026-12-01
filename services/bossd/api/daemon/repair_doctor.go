@@ -121,7 +121,7 @@ func (s *Server) RepairDoctor(ctx context.Context, _ *connect.Request[bossanovav
 	resp.Checks = append(resp.Checks, agentLogsDirCheck(logsDir))
 
 	// Check 5: claude on bossd's PATH?
-	resp.Checks = append(resp.Checks, claudeVersionCheck(ctx))
+	resp.Checks = append(resp.Checks, claudeVersionCheck(ctx, claudeVersionTimeout))
 
 	// Check 6: repair-eligible sessions?
 	resp.Checks = append(resp.Checks, s.repairEligibleSessionsCheck(ctx))
@@ -619,7 +619,7 @@ func agentLogsDirCheck(dir string) *bossanovav1.RepairDoctorCheck {
 // binary the runner will exec actually exists, runs, and produces output.
 // This is the test that would have caught the user's diagnose-first bug
 // (an empty PATH for bossd) in two seconds rather than days.
-func claudeVersionCheck(ctx context.Context) *bossanovav1.RepairDoctorCheck {
+func claudeVersionCheck(ctx context.Context, timeout time.Duration) *bossanovav1.RepairDoctorCheck {
 	resolved, err := exec.LookPath("claude")
 	if err != nil {
 		return &bossanovav1.RepairDoctorCheck{
@@ -628,7 +628,7 @@ func claudeVersionCheck(ctx context.Context) *bossanovav1.RepairDoctorCheck {
 			Detail: fmt.Sprintf("exec.LookPath(\"claude\"): %v — repair runs spawn `claude` directly, so the daemon's PATH must resolve it", err),
 		}
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, claudeVersionTimeout)
+	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out, err := exec.CommandContext(probeCtx, "claude", "--version").CombinedOutput()
 	if err != nil {

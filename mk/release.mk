@@ -1,4 +1,4 @@
-.PHONY: db-production db-staging deploy-production deploy-staging release split stage-release
+.PHONY: db-production db-staging deploy-production deploy-staging macos-release release split stage-release
 
 DB_PROJECT_ID ?= madverts-production
 DB_INSTANCE ?= madverts-production
@@ -70,6 +70,10 @@ deploy-staging:
 ## deploy-production: Pull CI-built bosso and mcp-gateway images from GAR and deploy to production (optional TAG=<tag>)
 deploy-production:
 	scripts/release/vultr/deploy-vultr.sh production $(TAG)
+
+## macos-release: Build, sign, notarize and upload Bossanova.app to the latest production release (run on a Mac after it finishes)
+macos-release:
+	scripts/release/macos-release.sh
 
 ## release: Trigger the production release workflow (creates a PR from main → production)
 release:

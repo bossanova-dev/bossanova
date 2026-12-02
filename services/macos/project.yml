@@ -39,7 +39,8 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           set -euo pipefail
-          BIN="${SRCROOT}/../../bin"
+          # make macos-release passes its own universal release builds; a dev build uses bin/.
+          BIN="${BOSS_HELPERS_DIR:-${SRCROOT}/../../bin}"
           DEST="${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/Helpers"
           if [ ! -x "$BIN/bossd" ] || [ ! -x "$BIN/boss" ]; then
             echo "note: bin/boss and bin/bossd are missing; run make build plugins to bundle the daemon"

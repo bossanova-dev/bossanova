@@ -114,4 +114,13 @@ import Testing
     #expect(ProofLink.keyFragment("https://x.dev/r#k=short") == "")
     #expect(ProofLink.with(fragment: key, URL(string: "https://p.dev/v?t=1#old")!).absoluteString == "https://p.dev/v?t=1" + key)
   }
+
+  @Test func onlyTheSessionsOwnReviewAddressWithoutAWellFormedKeyIsMissingIt() {
+    let review = "https://app.bossanova.dev/review/acme/web/42"
+    #expect(ProofLink.isMissingKey(session(review)))
+    #expect(ProofLink.isMissingKey(session(review + "#k=short")))
+    #expect(!ProofLink.isMissingKey(session(review + "#k=" + String(repeating: "A", count: 43))))
+    #expect(!ProofLink.isMissingKey(session("https://proofs.acme.dev/web/42/index.html")))
+    #expect(!ProofLink.isMissingKey(session("")))
+  }
 }

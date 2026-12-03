@@ -128,11 +128,11 @@ proof-tokens:
 proof-tokens-check:
 	node scripts/skills/proof-tokens/build.mjs --check
 
-## review-page-style: Regenerate the web app's shadow-root copy of the hosted review page stylesheet
+## review-page-style: Regenerate the web and Mac apps' copies of the hosted review page stylesheet
 review-page-style:
 	node scripts/skills/review-page-style/build.mjs
 
-## review-page-style-check: Fail if the web app's review page stylesheet is stale against PROOF_STYLE.
+## review-page-style-check: Fail if the apps' review page stylesheet copies are stale against PROOF_STYLE.
 review-page-style-check:
 	node scripts/skills/review-page-style/build.mjs --check
 

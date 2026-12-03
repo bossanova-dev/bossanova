@@ -126,17 +126,17 @@ public struct SidebarView: View {
 }
 
 /// The menu under the Bossanova name, as the web's workspace menu: Settings, Keyboard shortcuts
-/// and Log out.
+/// and Log out, in the app's menu panel.
 struct WorkspaceMenu: View {
   let model: AppModel
   @Environment(\.openSettings) var openSettings
 
   var body: some View {
-    Menu {
+    DropdownMenu(minWidth: 200) {
       Button("Settings…") { openSettings() }
       Button("Keyboard Shortcuts") { model.isShortcutsShown = true }
       if model.account?.isSignedIn == true {
-        Divider()
+        MenuSeparator()
         Button("Log Out") { model.account?.signOut() }
       }
     } label: {
@@ -151,9 +151,7 @@ struct WorkspaceMenu: View {
       .frame(height: Scale.hCtl)
       .contentShape(Rectangle())
     }
-    .menuStyle(.button)
     .buttonStyle(.plain)
-    .menuIndicator(.hidden)
     .fixedSize()
     .accessibilityLabel("Bossanova")
   }

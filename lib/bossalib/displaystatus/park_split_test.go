@@ -2,6 +2,7 @@ package displaystatus
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -57,5 +58,17 @@ func TestPreVerifyParkSplitOutput(t *testing.T) {
 		if got := PreVerifyParkSplitOutput(s); got != want {
 			t.Errorf("PreVerifyParkSplitOutput(%v %q) = %+v, want it unchanged", s.GetDisplayStatus(), s.GetDisplayLabel(), got)
 		}
+	}
+}
+
+func TestVerifyParkDecision(t *testing.T) {
+	codes := []string{"partial-decision", "human-review:ui"}
+	got := VerifyParkOutput(codes)
+	if got.Label != NeedsSignOffLabel || got.Intent != pb.DisplayIntent_DISPLAY_INTENT_WARNING {
+		t.Errorf("output = %+v", got)
+	}
+	hint, signOff := VerifyParkHint(VerifyParkSummary("partial-decision,human-review:ui"))
+	if !signOff || !strings.Contains(hint, "unmet criterion") {
+		t.Errorf("hint = %q, signOff %v", hint, signOff)
 	}
 }

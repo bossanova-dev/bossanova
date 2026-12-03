@@ -63,6 +63,13 @@ func newDaemonClient(cmd *cobra.Command) (*daemonrpc.LocalClient, error) {
 	return daemonrpc.NewLocal(socketPath), nil
 }
 
+func newDevicesClient(cmd *cobra.Command) (*daemonrpc.LocalClient, error) {
+	if remote := remoteURL(cmd); remote != "" {
+		return nil, fmt.Errorf("boss devices uses the local daemon's signing key; drop --remote %s", remote)
+	}
+	return newDaemonClient(cmd)
+}
+
 // requireLocalDaemonTarget refuses the `boss daemon` subtree against --host.
 // Those subcommands manage *this* machine's bossd — its LaunchAgent or systemd
 // unit, its process, its socket, its token — by running local subprocesses, so

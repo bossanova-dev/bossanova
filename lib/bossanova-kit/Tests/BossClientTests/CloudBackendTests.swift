@@ -1,7 +1,9 @@
+import BossCore
 import BossProto
 import Connect
 import Foundation
 import Testing
+import SwiftProtobuf
 
 @testable import BossClient
 
@@ -180,5 +182,72 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
     let req = try #require(CloudBackend.mintRequest(s))
     #expect(req.headSha == "abc123")
     #expect(req.prNumber == 12)
+  }
+}
+
+@Suite struct CloudBackendTests {
+  @Test func routesPauseAndResumeToTheirDistinctCloudRPCs() async throws {
+    let server = Process()
+    server.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    server.arguments = ["python3", "-u", "-c", #"""
+      import base64, http.server, json
+      requests = []
+      class Handler(http.server.BaseHTTPRequestHandler):
+          def do_POST(self):
+              body = self.rfile.read(int(self.headers['Content-Length']))
+              requests.append([self.path, base64.b64encode(body).decode()])
+              self.send_response(200)
+              self.send_header('Content-Type', 'application/proto')
+              self.send_header('Content-Length', '0')
+              self.end_headers()
+          def log_message(self, *args):
+              pass
+      server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+      server.timeout = 30
+      print(server.server_port, flush=True)
+      for _ in range(3):
+          server.handle_request()
+      print(json.dumps(requests), flush=True)
+      server.server_close()
+      """#]
+    let output = Pipe()
+    server.standardOutput = output
+    try server.run()
+    defer { if server.isRunning { server.terminate() }; server.waitUntilExit() }
+    var portBytes = Data()
+    while let byte = try output.fileHandleForReading.read(upToCount: 1), !byte.isEmpty {
+      if byte == Data([10]) { break }
+      portBytes.append(byte)
+    }
+    let port = try #require(String(data: portBytes, encoding: .utf8))
+    var env = CloudEnvironment.production
+    env.orchestratorURL = URL(string: "http://127.0.0.1:\(port)")!
+    let payload = Data(#"{"exp":4102444800}"#.utf8).base64EncodedString()
+    let tokens = CloudTokens(accessToken: "h.\(payload).s", refreshToken: "r", email: "", environment: env)
+    let backend = CloudBackend(environment: env, auth: CloudAuth(store: MemoryTokenStore(tokens)))
+    try await backend.pauseSession(id: "s-pause")
+    try await backend.resumeSession(id: "s-resume")
+    try await backend.resumeSessionRun(id: "s-run")
+    let recorded = try JSONDecoder().decode([[String]].self, from: output.fileHandleForReading.readDataToEndOfFile())
+    let requests = try recorded.map { row in (row[0], try #require(Data(base64Encoded: row[1]))) }
+    #expect(requests.map(\.0) == [
+      "/bossanova.v1.OrchestratorService/ProxyPauseSession",
+      "/bossanova.v1.OrchestratorService/ProxyResumeSession",
+      "/bossanova.v1.OrchestratorService/ProxyResumeSessionRun",
+    ])
+    #expect(try Bossanova_V1_ProxyPauseSessionRequest(serializedBytes: requests[0].1).id == "s-pause")
+    #expect(try Bossanova_V1_ProxyResumeSessionRequest(serializedBytes: requests[1].1).id == "s-resume")
+    #expect(try Bossanova_V1_ProxyResumeSessionRunRequest(serializedBytes: requests[2].1).id == "s-run")
+  }
+
+  @Test func mapsRepairPauseAndItsAttentionKey() {
+    var proto = Bossanova_V1_Session()
+    proto.id = "s"
+    proto.isAutomationEnabled = false
+    proto.attention.alertKey = "repair-paused"
+    #expect(Session(proto).isRepairPaused)
+    #expect(Session(proto).attention.alertKey == "repair-paused")
+    proto.isAutomationEnabled = true
+    #expect(!Session(proto).isRepairPaused)
   }
 }

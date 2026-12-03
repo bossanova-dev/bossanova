@@ -9822,6 +9822,7 @@ components:
         - AUTHZ_LEVEL_USER_OR_DAEMON
         - AUTHZ_LEVEL_ORG_MEMBER
         - AUTHZ_LEVEL_ORG_OWNER
+        - AUTHZ_LEVEL_DEVICE_ENROLLMENT
       description: |-
         AuthzLevel is the coarse identity an RPC requires before its handler runs.
          bosso's authorization interceptor reads it from each OrchestratorService
@@ -9830,6 +9831,22 @@ components:
          level only states the floor every call must clear.
 
          A daemon-token identity satisfies only DAEMON and USER_OR_DAEMON.
+    bossanova.v1.BeginDeviceJoinApprovalRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: BeginDeviceJoinApprovalRequest
+      additionalProperties: false
+    bossanova.v1.BeginDeviceJoinApprovalResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          title: code
+      title: BeginDeviceJoinApprovalResponse
+      additionalProperties: false
     bossanova.v1.BlockerTally:
       type: object
       properties:
@@ -11801,6 +11818,21 @@ components:
           type: boolean
           title: is_supported
       title: ConfigureFinalizeHookResponse
+      additionalProperties: false
+    bossanova.v1.ConfirmDeviceJoinApprovalRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        scannedPayload:
+          type: string
+          title: scanned_payload
+      title: ConfirmDeviceJoinApprovalRequest
+      additionalProperties: false
+    bossanova.v1.ConfirmDeviceJoinApprovalResponse:
+      type: object
+      title: ConfirmDeviceJoinApprovalResponse
       additionalProperties: false
     bossanova.v1.ConflictDetectedEvent:
       type: object
@@ -15677,6 +15709,22 @@ components:
       description: |-
         GetHostedProofLimitsResponse leaves limits unset when bosso has returned none
          for the repository in the last hour.
+    bossanova.v1.GetLocalDeviceJoinRequestRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: GetLocalDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.GetLocalDeviceJoinRequestResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.LocalDeviceJoinRequest'
+      title: GetLocalDeviceJoinRequestResponse
+      additionalProperties: false
     bossanova.v1.GetNewsletterStatusRequest:
       type: object
       title: GetNewsletterStatusRequest
@@ -18062,6 +18110,20 @@ components:
           description: relative to work_dir
       title: ListIgnoredDirtyFilesResponse
       additionalProperties: false
+    bossanova.v1.ListLocalDeviceJoinRequestsRequest:
+      type: object
+      title: ListLocalDeviceJoinRequestsRequest
+      additionalProperties: false
+    bossanova.v1.ListLocalDeviceJoinRequestsResponse:
+      type: object
+      properties:
+        joinRequests:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.LocalDeviceJoinRequest'
+          title: join_requests
+      title: ListLocalDeviceJoinRequestsResponse
+      additionalProperties: false
     bossanova.v1.ListLocalViewerDevicesRequest:
       type: object
       title: ListLocalViewerDevicesRequest
@@ -18528,6 +18590,39 @@ components:
           title: level_counts
           description: One entry per ConfidenceLevel, in enum order, zeros included.
       title: ListReviewQueueResponse
+      additionalProperties: false
+    bossanova.v1.ListRosterDevicesRequest:
+      type: object
+      title: ListRosterDevicesRequest
+      additionalProperties: false
+    bossanova.v1.ListRosterDevicesResponse:
+      type: object
+      properties:
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RosterDevice'
+          title: devices
+        ownDeviceId:
+          type: string
+          title: own_device_id
+        membershipStatus:
+          type: string
+          title: membership_status
+        headSeq:
+          type:
+            - integer
+            - string
+          title: head_seq
+          format: int64
+        headHash:
+          type: string
+          title: head_hash
+          format: byte
+        hasRecoveryKey:
+          type: boolean
+          title: has_recovery_key
+      title: ListRosterDevicesResponse
       additionalProperties: false
     bossanova.v1.ListSavedViewsRequest:
       type: object
@@ -19019,6 +19114,26 @@ components:
             $ref: '#/components/schemas/bossanova.v1.WebhookConfig'
           title: configs
       title: ListWebhookConfigsResponse
+      additionalProperties: false
+    bossanova.v1.LocalDeviceJoinRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        requesterPayload:
+          type: string
+          title: requester_payload
+        state:
+          type: string
+          title: state
+        expiresAt:
+          title: expires_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        code:
+          type: string
+          title: code
+      title: LocalDeviceJoinRequest
       additionalProperties: false
     bossanova.v1.LocalViewerDevice:
       type: object
@@ -26838,6 +26953,22 @@ components:
           $ref: '#/components/schemas/bossanova.v1.AgentCredentialDevice'
       title: RequestAgentCredentialDeviceEnrollmentResponse
       additionalProperties: false
+    bossanova.v1.RequestDeviceJoinRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          title: label
+      title: RequestDeviceJoinRequest
+      additionalProperties: false
+    bossanova.v1.RequestDeviceJoinResponse:
+      type: object
+      properties:
+        joinRequest:
+          title: join_request
+          $ref: '#/components/schemas/bossanova.v1.LocalDeviceJoinRequest'
+      title: RequestDeviceJoinResponse
+      additionalProperties: false
     bossanova.v1.ResolveContextRequest:
       type: object
       properties:
@@ -27306,6 +27437,18 @@ components:
       type: object
       title: RevokeAgentCredentialDeviceResponse
       additionalProperties: false
+    bossanova.v1.RevokeRosterDeviceRequest:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          title: device_id
+      title: RevokeRosterDeviceRequest
+      additionalProperties: false
+    bossanova.v1.RevokeRosterDeviceResponse:
+      type: object
+      title: RevokeRosterDeviceResponse
+      additionalProperties: false
     bossanova.v1.RevokeViewerDeviceRequest:
       type: object
       properties:
@@ -27348,6 +27491,32 @@ components:
     bossanova.v1.RollAgentCredentialKeyResponse:
       type: object
       title: RollAgentCredentialKeyResponse
+      additionalProperties: false
+    bossanova.v1.RosterDevice:
+      type: object
+      properties:
+        deviceId:
+          type: string
+          title: device_id
+        kind:
+          type: string
+          title: kind
+        label:
+          type: string
+          title: label
+        fingerprint:
+          type: string
+          title: fingerprint
+        isActive:
+          type: boolean
+          title: is_active
+        addedAt:
+          title: added_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        revokedAt:
+          title: revoked_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+      title: RosterDevice
       additionalProperties: false
     bossanova.v1.RotateSessionWebhookSecretRequest:
       type: object

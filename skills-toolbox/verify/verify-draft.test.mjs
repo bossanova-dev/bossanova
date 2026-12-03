@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   main,
+  runCli,
   draftMarker,
   hasDraftMarker,
   withDraftMarker,
@@ -90,7 +91,10 @@ test('ready accepts only a writer marker and newest unparked send-back for the s
         },
       ],
     })
-    assert.deepEqual(await main(args, w), { outcome: 'readied' })
+    assert.deepEqual(await runCli(args, w), {
+      exitCode: 0,
+      line: JSON.stringify({ outcome: 'readied' }) + '\n',
+    })
     assert.deepEqual(w.calls.at(-1), ['pr', 'ready', '7', '--repo', 'o/r'])
   }
 })
@@ -136,7 +140,10 @@ test('ready preserves human drafts, stale or untrusted markers, parks and non-dr
     [{ permission: { permission: 'read' } }, 'not-verify-drafted', 'no-marker'],
   ]) {
     const w = world(overrides)
-    assert.deepEqual(await main(args, w), { outcome, ...(reason ? { reason } : {}) })
+    assert.deepEqual(await runCli(args, w), {
+      exitCode: outcome === 'not-draft' ? 0 : 3,
+      line: JSON.stringify({ outcome, ...(reason ? { reason } : {}) }) + '\n',
+    })
     assert.equal(
       w.calls.some((c) => c[1] === 'ready'),
       false,
@@ -275,7 +282,10 @@ test('ready keeps a chained draft a person re-drafted or an untrusted hop links'
     const w = chainWorld(overrides)
     if (overrides.permissionByLogin)
       w.values.comments = [[w.values.comments[0][0], outcomes(sendBack, repaired, 'outsider')]]
-    assert.deepEqual(await main(chainArgs, w), expected)
+    assert.deepEqual(await runCli(chainArgs, w), {
+      exitCode: expected.outcome === 'unreadable' ? 1 : 3,
+      line: JSON.stringify(expected) + '\n',
+    })
     assert.equal(
       w.calls.some((c) => c[1] === 'ready'),
       false,
@@ -293,18 +303,27 @@ test('ready fails closed for every unreadable input and a failed mutation', asyn
     { permission: null },
   ]) {
     const w = world(overrides)
-    assert.deepEqual(await main(args, w), { outcome: 'unreadable' })
+    assert.deepEqual(await runCli(args, w), {
+      exitCode: 1,
+      line: JSON.stringify({ outcome: 'unreadable' }) + '\n',
+    })
     assert.equal(
       w.calls.some((c) => c[1] === 'ready'),
       false,
     )
   }
-  assert.deepEqual(await main(args, world({ ready: false })), { outcome: 'failed' })
+  assert.deepEqual(await runCli(args, world({ ready: false })), {
+    exitCode: 1,
+    line: JSON.stringify({ outcome: 'failed' }) + '\n',
+  })
 })
 
 test('ready dry-run reads all evidence and plans without a write', async () => {
   const w = world()
-  assert.deepEqual(await main([...args, '--dry-run'], w), { outcome: 'planned' })
+  assert.deepEqual(await runCli([...args, '--dry-run'], w), {
+    exitCode: 0,
+    line: JSON.stringify({ outcome: 'planned' }) + '\n',
+  })
   assert.equal(
     w.calls.some((c) => c[1] === 'ready'),
     false,

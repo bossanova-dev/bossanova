@@ -721,7 +721,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "account:read";
   }
   rpc ListDeviceRoster(ListDeviceRosterRequest) returns (ListDeviceRosterResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:read";
   }
@@ -731,7 +731,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "account:write";
   }
   rpc CreateDeviceJoinRequest(CreateDeviceJoinRequestRequest) returns (CreateDeviceJoinRequestResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
   }
@@ -741,12 +741,12 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "account:read";
   }
   rpc GetDeviceJoinRequest(GetDeviceJoinRequestRequest) returns (GetDeviceJoinRequestResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:read";
   }
   rpc RespondDeviceJoinRequest(RespondDeviceJoinRequestRequest) returns (RespondDeviceJoinRequestResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
   }

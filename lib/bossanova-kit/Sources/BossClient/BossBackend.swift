@@ -94,7 +94,9 @@ public protocol BossBackend: Sendable {
   func archiveSession(id: String) async throws
   /// The operator merge; a refused approval is an outcome, a failed merge an error.
   func merge(_ request: MergeRequest) async throws -> MergeOutcome
+  func pauseSession(id: String) async throws
   func resumeSession(id: String) async throws
+  func resumeSessionRun(id: String) async throws
   func snoozeSession(id: String) async throws
   func unsnoozeSession(id: String) async throws
   /// Sends a message, and the uploaded files it names, and says whether the agent is known to have

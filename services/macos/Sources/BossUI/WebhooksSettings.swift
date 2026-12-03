@@ -150,16 +150,14 @@ struct WebhookDetailPage: View {
       }
       SettingsSection("Recent deliveries") {
         if !webhook.isRetireOnly && webhook.isEnabled && !webhook.eventTypes.isEmpty {
-          Menu {
+          DropdownMenu(edge: .trailing) {
             ForEach(webhook.sortedEventTypes, id: \.self) { type in
               Button(type) { sendTest(type) }
             }
           } label: {
             SelectFace(text: "Send test event")
           }
-          .menuStyle(.button)
           .buttonStyle(.plain)
-          .menuIndicator(.hidden)
           .fixedSize()
         }
       } content: {

@@ -136,16 +136,17 @@ struct JobEditor: View {
             .accessibilityLabel("Schedule")
             .font(.system(size: Scale.fsSmall, design: .monospaced))
             .settingsField(width: 160)
-          Menu {
+          DropdownMenu {
             ForEach(ScheduledJob.presets, id: \.schedule) { p in
-              Button("\(p.label)  \(p.schedule)") { job.schedule = p.schedule }
+              MenuCheckRow(isOn: job.schedule == p.schedule, action: { job.schedule = p.schedule }) {
+                Text(p.label)
+                Text(p.schedule).font(.system(size: Scale.fsSmall, design: .monospaced)).foregroundStyle(Palette.secondary)
+              }
             }
           } label: {
             SelectFace(text: "Presets")
           }
-          .menuStyle(.button)
           .buttonStyle(.plain)
-          .menuIndicator(.hidden)
           .fixedSize()
         }
       }

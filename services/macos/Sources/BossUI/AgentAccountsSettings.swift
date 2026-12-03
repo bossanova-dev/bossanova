@@ -111,7 +111,7 @@ struct AgentAccountsPage: View {
             Button("Edit") { sheet = .edit(editable, d.synced) }
           }
           Button("Test") { if d.isSynced { sheet = .test(d) } else { test(d.row) } }
-          Divider()
+          MenuSeparator()
           Button("Remove…", role: .destructive) { sheet = .remove(d) }
         }
         .disabled(isBusy || (d.isSynced && d.members.isEmpty))

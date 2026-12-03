@@ -44,7 +44,9 @@ cron gate covers the PR after that.
 The router disarms duplicate callbacks after delivering a claimed head, preserving newer-head repair
 hand-offs. A run that loses the claim waits for the holder and reports its verdict.
 
-After a confirmed repair push and its receipt decision, `arm-reverify` arms a state-matched
+After a confirmed repair push and its receipt decision, run `arm-reverify` only when
+`verify-draft.mjs ready` exits 0: the PR is ready for review or verify's own draft was readied.
+A person's draft gets no verify chat. `arm-reverify` arms a state-matched
 callback into `verify N`, then supersedes active `checks_passed_ready` callbacks for this PR in
 this session's verify chats; a failed add preserves the old watches. A second repair push reuses
 the live chat of an earlier pending `reverify-<pr>-<sha12>` group, so it creates no extra idle chat.

@@ -76,9 +76,7 @@ struct SecurityPage: View {
     return tokens.contains { !$0.isRevoked } ? "" : "No API tokens."
   }
 
-  func webURL(_ path: String) -> URL {
-    (model.account?.environment?.webURL ?? CloudEnvironment.production.webURL).appendingPathComponent(path)
-  }
+  func webURL(_ path: String) -> URL { model.webURL(path) }
 
   func reload() async {
     do {

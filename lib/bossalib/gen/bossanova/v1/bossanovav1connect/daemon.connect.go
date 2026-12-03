@@ -353,6 +353,27 @@ const (
 	// DaemonServiceReleaseTrackerIssueLeaseProcedure is the fully-qualified name of the DaemonService's
 	// ReleaseTrackerIssueLease RPC.
 	DaemonServiceReleaseTrackerIssueLeaseProcedure = "/bossanova.v1.DaemonService/ReleaseTrackerIssueLease"
+	// DaemonServiceListRosterDevicesProcedure is the fully-qualified name of the DaemonService's
+	// ListRosterDevices RPC.
+	DaemonServiceListRosterDevicesProcedure = "/bossanova.v1.DaemonService/ListRosterDevices"
+	// DaemonServiceListDeviceJoinRequestsProcedure is the fully-qualified name of the DaemonService's
+	// ListDeviceJoinRequests RPC.
+	DaemonServiceListDeviceJoinRequestsProcedure = "/bossanova.v1.DaemonService/ListDeviceJoinRequests"
+	// DaemonServiceRequestDeviceJoinProcedure is the fully-qualified name of the DaemonService's
+	// RequestDeviceJoin RPC.
+	DaemonServiceRequestDeviceJoinProcedure = "/bossanova.v1.DaemonService/RequestDeviceJoin"
+	// DaemonServiceGetDeviceJoinRequestProcedure is the fully-qualified name of the DaemonService's
+	// GetDeviceJoinRequest RPC.
+	DaemonServiceGetDeviceJoinRequestProcedure = "/bossanova.v1.DaemonService/GetDeviceJoinRequest"
+	// DaemonServiceBeginDeviceJoinApprovalProcedure is the fully-qualified name of the DaemonService's
+	// BeginDeviceJoinApproval RPC.
+	DaemonServiceBeginDeviceJoinApprovalProcedure = "/bossanova.v1.DaemonService/BeginDeviceJoinApproval"
+	// DaemonServiceConfirmDeviceJoinApprovalProcedure is the fully-qualified name of the
+	// DaemonService's ConfirmDeviceJoinApproval RPC.
+	DaemonServiceConfirmDeviceJoinApprovalProcedure = "/bossanova.v1.DaemonService/ConfirmDeviceJoinApproval"
+	// DaemonServiceRevokeRosterDeviceProcedure is the fully-qualified name of the DaemonService's
+	// RevokeRosterDevice RPC.
+	DaemonServiceRevokeRosterDeviceProcedure = "/bossanova.v1.DaemonService/RevokeRosterDevice"
 	// DaemonServiceGetViewerDeviceStatusProcedure is the fully-qualified name of the DaemonService's
 	// GetViewerDeviceStatus RPC.
 	DaemonServiceGetViewerDeviceStatusProcedure = "/bossanova.v1.DaemonService/GetViewerDeviceStatus"
@@ -805,6 +826,19 @@ type DaemonServiceClient interface {
 	// its organization lease as well. Upstream errors never trigger a local acquire.
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ReleaseTrackerIssueLease(context.Context, *connect.Request[v1.ReleaseTrackerIssueLeaseRequest]) (*connect.Response[v1.ReleaseTrackerIssueLeaseResponse], error)
+	// Roster device management is additive and local-socket only; the versioned
+	// OrchestratorService is unchanged.
+	ListRosterDevices(context.Context, *connect.Request[v1.ListRosterDevicesRequest]) (*connect.Response[v1.ListRosterDevicesResponse], error)
+	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	ListDeviceJoinRequests(context.Context, *connect.Request[v1.ListLocalDeviceJoinRequestsRequest]) (*connect.Response[v1.ListLocalDeviceJoinRequestsResponse], error)
+	RequestDeviceJoin(context.Context, *connect.Request[v1.RequestDeviceJoinRequest]) (*connect.Response[v1.RequestDeviceJoinResponse], error)
+	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error)
+	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
+	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
+	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
 	// Viewer approvals are local-socket only and never part of OrchestratorCommand.
 	GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error)
 	// Local list differs from the hosted registry list and contains no raw keys.
@@ -1588,6 +1622,48 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ReleaseTrackerIssueLease")),
 			connect.WithClientOptions(opts...),
 		),
+		listRosterDevices: connect.NewClient[v1.ListRosterDevicesRequest, v1.ListRosterDevicesResponse](
+			httpClient,
+			baseURL+DaemonServiceListRosterDevicesProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListRosterDevices")),
+			connect.WithClientOptions(opts...),
+		),
+		listDeviceJoinRequests: connect.NewClient[v1.ListLocalDeviceJoinRequestsRequest, v1.ListLocalDeviceJoinRequestsResponse](
+			httpClient,
+			baseURL+DaemonServiceListDeviceJoinRequestsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ListDeviceJoinRequests")),
+			connect.WithClientOptions(opts...),
+		),
+		requestDeviceJoin: connect.NewClient[v1.RequestDeviceJoinRequest, v1.RequestDeviceJoinResponse](
+			httpClient,
+			baseURL+DaemonServiceRequestDeviceJoinProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("RequestDeviceJoin")),
+			connect.WithClientOptions(opts...),
+		),
+		getDeviceJoinRequest: connect.NewClient[v1.GetLocalDeviceJoinRequestRequest, v1.GetLocalDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+DaemonServiceGetDeviceJoinRequestProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		beginDeviceJoinApproval: connect.NewClient[v1.BeginDeviceJoinApprovalRequest, v1.BeginDeviceJoinApprovalResponse](
+			httpClient,
+			baseURL+DaemonServiceBeginDeviceJoinApprovalProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("BeginDeviceJoinApproval")),
+			connect.WithClientOptions(opts...),
+		),
+		confirmDeviceJoinApproval: connect.NewClient[v1.ConfirmDeviceJoinApprovalRequest, v1.ConfirmDeviceJoinApprovalResponse](
+			httpClient,
+			baseURL+DaemonServiceConfirmDeviceJoinApprovalProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ConfirmDeviceJoinApproval")),
+			connect.WithClientOptions(opts...),
+		),
+		revokeRosterDevice: connect.NewClient[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse](
+			httpClient,
+			baseURL+DaemonServiceRevokeRosterDeviceProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("RevokeRosterDevice")),
+			connect.WithClientOptions(opts...),
+		),
 		getViewerDeviceStatus: connect.NewClient[v1.GetViewerDeviceStatusRequest, v1.GetViewerDeviceStatusResponse](
 			httpClient,
 			baseURL+DaemonServiceGetViewerDeviceStatusProcedure,
@@ -1887,6 +1963,13 @@ type daemonServiceClient struct {
 	deleteBroadcastSubscription          *connect.Client[v1.DeleteBroadcastSubscriptionRequest, v1.DeleteBroadcastSubscriptionResponse]
 	acquireTrackerIssueLease             *connect.Client[v1.AcquireTrackerIssueLeaseRequest, v1.AcquireTrackerIssueLeaseResponse]
 	releaseTrackerIssueLease             *connect.Client[v1.ReleaseTrackerIssueLeaseRequest, v1.ReleaseTrackerIssueLeaseResponse]
+	listRosterDevices                    *connect.Client[v1.ListRosterDevicesRequest, v1.ListRosterDevicesResponse]
+	listDeviceJoinRequests               *connect.Client[v1.ListLocalDeviceJoinRequestsRequest, v1.ListLocalDeviceJoinRequestsResponse]
+	requestDeviceJoin                    *connect.Client[v1.RequestDeviceJoinRequest, v1.RequestDeviceJoinResponse]
+	getDeviceJoinRequest                 *connect.Client[v1.GetLocalDeviceJoinRequestRequest, v1.GetLocalDeviceJoinRequestResponse]
+	beginDeviceJoinApproval              *connect.Client[v1.BeginDeviceJoinApprovalRequest, v1.BeginDeviceJoinApprovalResponse]
+	confirmDeviceJoinApproval            *connect.Client[v1.ConfirmDeviceJoinApprovalRequest, v1.ConfirmDeviceJoinApprovalResponse]
+	revokeRosterDevice                   *connect.Client[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse]
 	getViewerDeviceStatus                *connect.Client[v1.GetViewerDeviceStatusRequest, v1.GetViewerDeviceStatusResponse]
 	listViewerDevices                    *connect.Client[v1.ListLocalViewerDevicesRequest, v1.ListLocalViewerDevicesResponse]
 	approveViewerDevice                  *connect.Client[v1.ApproveViewerDeviceRequest, v1.ApproveViewerDeviceResponse]
@@ -2460,6 +2543,41 @@ func (c *daemonServiceClient) ReleaseTrackerIssueLease(ctx context.Context, req 
 	return c.releaseTrackerIssueLease.CallUnary(ctx, req)
 }
 
+// ListRosterDevices calls bossanova.v1.DaemonService.ListRosterDevices.
+func (c *daemonServiceClient) ListRosterDevices(ctx context.Context, req *connect.Request[v1.ListRosterDevicesRequest]) (*connect.Response[v1.ListRosterDevicesResponse], error) {
+	return c.listRosterDevices.CallUnary(ctx, req)
+}
+
+// ListDeviceJoinRequests calls bossanova.v1.DaemonService.ListDeviceJoinRequests.
+func (c *daemonServiceClient) ListDeviceJoinRequests(ctx context.Context, req *connect.Request[v1.ListLocalDeviceJoinRequestsRequest]) (*connect.Response[v1.ListLocalDeviceJoinRequestsResponse], error) {
+	return c.listDeviceJoinRequests.CallUnary(ctx, req)
+}
+
+// RequestDeviceJoin calls bossanova.v1.DaemonService.RequestDeviceJoin.
+func (c *daemonServiceClient) RequestDeviceJoin(ctx context.Context, req *connect.Request[v1.RequestDeviceJoinRequest]) (*connect.Response[v1.RequestDeviceJoinResponse], error) {
+	return c.requestDeviceJoin.CallUnary(ctx, req)
+}
+
+// GetDeviceJoinRequest calls bossanova.v1.DaemonService.GetDeviceJoinRequest.
+func (c *daemonServiceClient) GetDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error) {
+	return c.getDeviceJoinRequest.CallUnary(ctx, req)
+}
+
+// BeginDeviceJoinApproval calls bossanova.v1.DaemonService.BeginDeviceJoinApproval.
+func (c *daemonServiceClient) BeginDeviceJoinApproval(ctx context.Context, req *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error) {
+	return c.beginDeviceJoinApproval.CallUnary(ctx, req)
+}
+
+// ConfirmDeviceJoinApproval calls bossanova.v1.DaemonService.ConfirmDeviceJoinApproval.
+func (c *daemonServiceClient) ConfirmDeviceJoinApproval(ctx context.Context, req *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error) {
+	return c.confirmDeviceJoinApproval.CallUnary(ctx, req)
+}
+
+// RevokeRosterDevice calls bossanova.v1.DaemonService.RevokeRosterDevice.
+func (c *daemonServiceClient) RevokeRosterDevice(ctx context.Context, req *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error) {
+	return c.revokeRosterDevice.CallUnary(ctx, req)
+}
+
 // GetViewerDeviceStatus calls bossanova.v1.DaemonService.GetViewerDeviceStatus.
 func (c *daemonServiceClient) GetViewerDeviceStatus(ctx context.Context, req *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error) {
 	return c.getViewerDeviceStatus.CallUnary(ctx, req)
@@ -2973,6 +3091,19 @@ type DaemonServiceHandler interface {
 	// its organization lease as well. Upstream errors never trigger a local acquire.
 	// buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
 	ReleaseTrackerIssueLease(context.Context, *connect.Request[v1.ReleaseTrackerIssueLeaseRequest]) (*connect.Response[v1.ReleaseTrackerIssueLeaseResponse], error)
+	// Roster device management is additive and local-socket only; the versioned
+	// OrchestratorService is unchanged.
+	ListRosterDevices(context.Context, *connect.Request[v1.ListRosterDevicesRequest]) (*connect.Response[v1.ListRosterDevicesResponse], error)
+	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	ListDeviceJoinRequests(context.Context, *connect.Request[v1.ListLocalDeviceJoinRequestsRequest]) (*connect.Response[v1.ListLocalDeviceJoinRequestsResponse], error)
+	RequestDeviceJoin(context.Context, *connect.Request[v1.RequestDeviceJoinRequest]) (*connect.Response[v1.RequestDeviceJoinResponse], error)
+	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error)
+	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
+	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
+	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
 	// Viewer approvals are local-socket only and never part of OrchestratorCommand.
 	GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error)
 	// Local list differs from the hosted registry list and contains no raw keys.
@@ -3752,6 +3883,48 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("ReleaseTrackerIssueLease")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceListRosterDevicesHandler := connect.NewUnaryHandler(
+		DaemonServiceListRosterDevicesProcedure,
+		svc.ListRosterDevices,
+		connect.WithSchema(daemonServiceMethods.ByName("ListRosterDevices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceListDeviceJoinRequestsHandler := connect.NewUnaryHandler(
+		DaemonServiceListDeviceJoinRequestsProcedure,
+		svc.ListDeviceJoinRequests,
+		connect.WithSchema(daemonServiceMethods.ByName("ListDeviceJoinRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceRequestDeviceJoinHandler := connect.NewUnaryHandler(
+		DaemonServiceRequestDeviceJoinProcedure,
+		svc.RequestDeviceJoin,
+		connect.WithSchema(daemonServiceMethods.ByName("RequestDeviceJoin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceGetDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		DaemonServiceGetDeviceJoinRequestProcedure,
+		svc.GetDeviceJoinRequest,
+		connect.WithSchema(daemonServiceMethods.ByName("GetDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceBeginDeviceJoinApprovalHandler := connect.NewUnaryHandler(
+		DaemonServiceBeginDeviceJoinApprovalProcedure,
+		svc.BeginDeviceJoinApproval,
+		connect.WithSchema(daemonServiceMethods.ByName("BeginDeviceJoinApproval")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceConfirmDeviceJoinApprovalHandler := connect.NewUnaryHandler(
+		DaemonServiceConfirmDeviceJoinApprovalProcedure,
+		svc.ConfirmDeviceJoinApproval,
+		connect.WithSchema(daemonServiceMethods.ByName("ConfirmDeviceJoinApproval")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceRevokeRosterDeviceHandler := connect.NewUnaryHandler(
+		DaemonServiceRevokeRosterDeviceProcedure,
+		svc.RevokeRosterDevice,
+		connect.WithSchema(daemonServiceMethods.ByName("RevokeRosterDevice")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceGetViewerDeviceStatusHandler := connect.NewUnaryHandler(
 		DaemonServiceGetViewerDeviceStatusProcedure,
 		svc.GetViewerDeviceStatus,
@@ -4156,6 +4329,20 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceAcquireTrackerIssueLeaseHandler.ServeHTTP(w, r)
 		case DaemonServiceReleaseTrackerIssueLeaseProcedure:
 			daemonServiceReleaseTrackerIssueLeaseHandler.ServeHTTP(w, r)
+		case DaemonServiceListRosterDevicesProcedure:
+			daemonServiceListRosterDevicesHandler.ServeHTTP(w, r)
+		case DaemonServiceListDeviceJoinRequestsProcedure:
+			daemonServiceListDeviceJoinRequestsHandler.ServeHTTP(w, r)
+		case DaemonServiceRequestDeviceJoinProcedure:
+			daemonServiceRequestDeviceJoinHandler.ServeHTTP(w, r)
+		case DaemonServiceGetDeviceJoinRequestProcedure:
+			daemonServiceGetDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case DaemonServiceBeginDeviceJoinApprovalProcedure:
+			daemonServiceBeginDeviceJoinApprovalHandler.ServeHTTP(w, r)
+		case DaemonServiceConfirmDeviceJoinApprovalProcedure:
+			daemonServiceConfirmDeviceJoinApprovalHandler.ServeHTTP(w, r)
+		case DaemonServiceRevokeRosterDeviceProcedure:
+			daemonServiceRevokeRosterDeviceHandler.ServeHTTP(w, r)
 		case DaemonServiceGetViewerDeviceStatusProcedure:
 			daemonServiceGetViewerDeviceStatusHandler.ServeHTTP(w, r)
 		case DaemonServiceListViewerDevicesProcedure:
@@ -4657,6 +4844,34 @@ func (UnimplementedDaemonServiceHandler) AcquireTrackerIssueLease(context.Contex
 
 func (UnimplementedDaemonServiceHandler) ReleaseTrackerIssueLease(context.Context, *connect.Request[v1.ReleaseTrackerIssueLeaseRequest]) (*connect.Response[v1.ReleaseTrackerIssueLeaseResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ReleaseTrackerIssueLease is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListRosterDevices(context.Context, *connect.Request[v1.ListRosterDevicesRequest]) (*connect.Response[v1.ListRosterDevicesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListRosterDevices is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ListDeviceJoinRequests(context.Context, *connect.Request[v1.ListLocalDeviceJoinRequestsRequest]) (*connect.Response[v1.ListLocalDeviceJoinRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListDeviceJoinRequests is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) RequestDeviceJoin(context.Context, *connect.Request[v1.RequestDeviceJoinRequest]) (*connect.Response[v1.RequestDeviceJoinResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RequestDeviceJoin is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetDeviceJoinRequest is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.BeginDeviceJoinApproval is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ConfirmDeviceJoinApproval is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RevokeRosterDevice is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error) {

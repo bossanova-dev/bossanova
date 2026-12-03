@@ -274,7 +274,7 @@
       "skills-toolbox/skill-config.mjs": 3815,
       "skills-toolbox/skill-extensions.mjs": 1031,
       "skills-toolbox/tracker/cli.mjs": 1066,
-      "skills-toolbox/verify/verify-gate.mjs": 4677,
+      "skills-toolbox/verify/verify-gate.mjs": 4680,
       "skills-toolbox/verify/verify-route.mjs": 1192
     }
   },

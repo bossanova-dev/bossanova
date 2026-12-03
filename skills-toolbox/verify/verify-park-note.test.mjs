@@ -688,3 +688,25 @@ test('an extension that dirtied the worktree parks extension-failed and the note
     '`recorder` changed the worktree (tracked or unignored files, or ignored files it did not declare): go.sum',
   ])
 })
+
+test('decision partial note explains the unmet criterion and both choices', () => {
+  const body =
+    '## Partial\ndo not merge — partial: 1/2 acceptance criteria\n- needs a decision: reproduce the mismatch — reason: supply exact staging steps'
+  const note = parkNote({
+    codes: ['partial-decision', 'human-review:ui'],
+    headSha: HEAD,
+    facts: { body },
+  })
+  for (const text of [
+    'reproduce the mismatch',
+    'supply exact staging steps',
+    'Accept and merge',
+    'send back / reopen',
+    'confidence grade covers the shipped code',
+  ])
+    assert.ok(note.body.includes(text), text)
+  assert.ok(
+    parkVerdict(['partial-decision', 'human-review:ui']).reason.includes('waits on your decision'),
+  )
+  assert.equal(parkVerdict(['partial-decision', 'partial-build']).wait, 'blocked')
+})

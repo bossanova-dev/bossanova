@@ -110,7 +110,7 @@ struct InspectorView: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(session.labels.isEmpty ? "Add label" : "Change labels")
-      .tokenPopover(isPresented: $isLabelPickerShown, arrowEdge: .bottom) { LabelPickerView(session: session, model: model) }
+      .menuPanel(isPresented: $isLabelPickerShown) { LabelPickerView(session: session, model: model) }
     }
   }
 }

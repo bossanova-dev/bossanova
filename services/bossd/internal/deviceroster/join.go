@@ -1,0 +1,310 @@
+package deviceroster
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/contract/cloud/sqlutil"
+)
+
+var ErrJoin = errors.New("device join verification failed")
+
+type JoinRequest struct {
+	ID, Payload, DaemonID, State                              string
+	Commit, ApproverSigningPub, RequesterNonce, ApproverNonce []byte
+	ExpiresAt                                                 time.Time
+	Code                                                      string
+}
+type JoinStep struct {
+	Kind              string
+	Value, SigningPub []byte
+}
+type JoinRemote interface {
+	Create(context.Context, string) (JoinRequest, error)
+	List(context.Context) ([]JoinRequest, error)
+	Get(context.Context, string) (JoinRequest, error)
+	Respond(context.Context, string, JoinStep) (JoinRequest, error)
+	Complete(context.Context, string) (JoinRequest, error)
+}
+type joinExchange struct {
+	commit, approverPub, requesterNonce []byte
+	payload                             string
+	nonce                               []byte
+	code                                string
+	scope                               Scope
+	expires                             time.Time
+}
+type joinState struct {
+	mu                  sync.Mutex
+	requester, approver map[string]joinExchange
+}
+
+func (s *Service) joinRemote() error {
+	if s.cfg.JoinRemote == nil {
+		return errors.New("device join unavailable; connect to Bossanova Cloud")
+	}
+	return nil
+}
+func (s *Service) currentScope() Scope {
+	if s.cfg.ResolveScope != nil {
+		return s.cfg.ResolveScope()
+	}
+	return Scope{UserID: s.cfg.UserScope, AccountScope: s.cfg.UserScope}
+}
+
+func (s *Service) RequestJoin(ctx context.Context, label string) (JoinRequest, error) {
+	remote := s.cfg.JoinRemote
+	err := s.joinRemote()
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	if err = s.Sync(ctx); err != nil {
+		return JoinRequest{}, err
+	}
+	if s.Status().State == Member {
+		return JoinRequest{}, errors.New("this daemon is already a roster member")
+	}
+	id, err := sqlutil.NewID()
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	payload, err := core.EncodeJoinPayload(core.JoinPayload{RequestID: id, DeviceKind: core.DeviceKindDaemon, SigningPub: ed25519.PublicKey(s.cfg.IdentityKey[ed25519.SeedSize:]), Label: label})
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	scope := s.currentScope()
+	req, err := remote.Create(ctx, payload)
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	if req.ID != id || req.Payload != payload || scope != s.currentScope() {
+		return JoinRequest{}, ErrJoin
+	}
+	s.joins.mu.Lock()
+	defer s.joins.mu.Unlock()
+	s.pruneJoins()
+	s.joins.requester[id] = joinExchange{payload: payload, scope: scope, expires: req.ExpiresAt}
+	return req, nil
+}
+
+func (s *Service) ListJoins(ctx context.Context) ([]JoinRequest, error) {
+	remote := s.cfg.JoinRemote
+	err := s.joinRemote()
+	if err != nil {
+		return nil, err
+	}
+	return remote.List(ctx)
+}
+
+func liveJoin(req JoinRequest) error {
+	if req.ID == "" || req.ExpiresAt.IsZero() || !time.Now().Before(req.ExpiresAt) || req.State == "expired" || req.State == "canceled" {
+		return fmt.Errorf("%w: request expired or canceled", ErrJoin)
+	}
+	return nil
+}
+func (s *Service) pruneJoins() {
+	for _, m := range []map[string]joinExchange{s.joins.requester, s.joins.approver} {
+		for id, v := range m {
+			if !time.Now().Before(v.expires) || v.scope != s.currentScope() {
+				delete(m, id)
+			}
+		}
+	}
+}
+func (s *Service) ownJoin(id string, approver bool) (joinExchange, bool) {
+	s.joins.mu.Lock()
+	defer s.joins.mu.Unlock()
+	m := s.joins.requester
+	if approver {
+		m = s.joins.approver
+	}
+	v, ok := m[id]
+	if ok && (!time.Now().Before(v.expires) || v.scope != s.currentScope()) {
+		delete(m, id)
+		return joinExchange{}, false
+	}
+	return v, ok
+}
+func (s *Service) saveJoin(id string, v joinExchange, approver bool) {
+	s.joins.mu.Lock()
+	defer s.joins.mu.Unlock()
+	if v.scope != s.currentScope() {
+		return
+	}
+	m := s.joins.requester
+	if approver {
+		m = s.joins.approver
+	}
+	m[id] = v
+}
+
+func (s *Service) JoinStatus(ctx context.Context, id string) (JoinRequest, error) {
+	remote := s.cfg.JoinRemote
+	err := s.joinRemote()
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	req, err := remote.Get(ctx, id)
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	if req.ID != id {
+		return JoinRequest{}, ErrJoin
+	}
+	own, ok := s.ownJoin(id, false)
+	if !ok {
+		return JoinRequest{}, fmt.Errorf("%w: request is not owned by this daemon", ErrJoin)
+	}
+	if own.payload != req.Payload {
+		return JoinRequest{}, fmt.Errorf("%w: requester payload changed", ErrJoin)
+	}
+	req.Code = own.code
+	return req, nil
+}
+
+func (s *Service) BeginJoin(ctx context.Context, id string) (string, error) {
+	remote := s.cfg.JoinRemote
+	err := s.joinRemote()
+	if err != nil {
+		return "", err
+	}
+	if err = s.Sync(ctx); err != nil {
+		return "", err
+	}
+	if s.Status().State != Member {
+		return "", ErrNotMember
+	}
+	req, err := remote.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if err = liveJoin(req); err != nil {
+		return "", err
+	}
+	payload, err := core.DecodeJoinPayload(req.Payload)
+	if err != nil || payload.RequestID != id {
+		return "", ErrJoin
+	}
+	own, ok := s.ownJoin(id, true)
+	if !ok {
+		nonce := make([]byte, core.NonceSize)
+		if _, err = rand.Read(nonce); err != nil {
+			return "", err
+		}
+		own = joinExchange{payload: req.Payload, nonce: nonce, scope: s.currentScope(), expires: req.ExpiresAt}
+		commit, _ := core.Commit(nonce)
+		req, err = remote.Respond(ctx, id, JoinStep{Kind: "commit", Value: commit[:], SigningPub: s.cfg.IdentityKey[ed25519.SeedSize:]})
+		if err != nil {
+			return "", err
+		}
+		s.saveJoin(id, own, true)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		if err = checkApproverRequest(req, own, s.cfg.IdentityKey[ed25519.SeedSize:]); err != nil {
+			return "", err
+		}
+		if len(req.RequesterNonce) == core.NonceSize {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-ticker.C:
+		}
+		req, err = remote.Get(ctx, id)
+		if err != nil {
+			return "", err
+		}
+	}
+	own.requesterNonce = bytes.Clone(req.RequesterNonce)
+	if len(req.ApproverNonce) == 0 {
+		req, err = remote.Respond(ctx, id, JoinStep{Kind: "approver", Value: own.nonce})
+	}
+	if err != nil {
+		return "", err
+	}
+	if err = checkApproverRequest(req, own, s.cfg.IdentityKey[ed25519.SeedSize:]); err != nil {
+		return "", err
+	}
+	if !bytes.Equal(req.RequesterNonce, own.requesterNonce) || !bytes.Equal(req.ApproverNonce, own.nonce) {
+		return "", ErrJoin
+	}
+	own.code, err = core.SAS(id, req.ApproverSigningPub, payload.SigningPub, payload.SealingPub, own.nonce, req.RequesterNonce)
+	if err != nil {
+		return "", err
+	}
+	s.saveJoin(id, own, true)
+	return own.code, nil
+}
+func checkApproverRequest(req JoinRequest, own joinExchange, pub []byte) error {
+	if err := liveJoin(req); err != nil {
+		return err
+	}
+	if req.Payload != own.payload || !bytes.Equal(req.ApproverSigningPub, pub) || !core.VerifyCommit(req.Commit, own.nonce) {
+		return ErrJoin
+	}
+	return nil
+}
+
+func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
+	remote := s.cfg.JoinRemote
+	err := s.joinRemote()
+	if err != nil {
+		return err
+	}
+	scope := s.currentScope()
+	req, err := remote.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err = liveJoin(req); err != nil {
+		return err
+	}
+	if req.ID != id {
+		return ErrJoin
+	}
+	p, err := core.DecodeJoinPayload(req.Payload)
+	if err != nil || p.RequestID != id {
+		return ErrJoin
+	}
+	if scanned != "" {
+		if scanned != req.Payload {
+			return fmt.Errorf("%w: scanned payload differs from request", ErrJoin)
+		}
+	} else {
+		own, ok := s.ownJoin(id, true)
+		if !ok || own.code == "" {
+			return fmt.Errorf("%w: compare codes before confirming", ErrJoin)
+		}
+		if err = checkApproverRequest(req, own, s.cfg.IdentityKey[ed25519.SeedSize:]); err != nil {
+			return err
+		}
+		if !bytes.Equal(req.RequesterNonce, own.requesterNonce) || !bytes.Equal(req.ApproverNonce, own.nonce) {
+			return ErrJoin
+		}
+		code, e := core.SAS(id, req.ApproverSigningPub, p.SigningPub, p.SealingPub, req.ApproverNonce, req.RequesterNonce)
+		if e != nil || code != own.code {
+			return ErrJoin
+		}
+	}
+	deviceID, err := core.DeviceID(p.SigningPub)
+	if err != nil {
+		return err
+	}
+	if err = s.sign(ctx, addEntry(core.Device{ID: deviceID, Kind: p.DeviceKind, SigningPub: p.SigningPub, SealingPub: p.SealingPub, Label: p.Label, CloudID: req.DaemonID}), scope); err != nil {
+		return err
+	}
+	_, err = remote.Complete(ctx, id)
+	return err
+}

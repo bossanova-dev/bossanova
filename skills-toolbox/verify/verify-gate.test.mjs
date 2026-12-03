@@ -648,6 +648,7 @@ test('VERIFY_DESCRIPTIONS is frozen and carries the BOS-1382 prefixes', () => {
     'repair-exhausted',
     'always-human-path',
     'partial-build',
+    'partial-decision',
     'extension-failed',
     'cannot-assess',
     'no-session',

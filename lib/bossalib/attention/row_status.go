@@ -53,6 +53,7 @@ const (
 // reviewAreaNouns are the short nouns a sign-off park code names its review
 // area with when the park serves no asks.
 var reviewAreaNouns = map[string]string{
+	"partial-decision":          "unmet criterion",
 	"human-review:ui":           "UI",
 	"human-review:security":     "security",
 	"human-review:database":     "database",
@@ -98,7 +99,11 @@ func reviewStatus(att *pb.SessionAttention) (phrase, detail string) {
 		phrase = MergePhrase
 	} else {
 		phrase = ReviewPhrase
-		if areas := reviewAreas(att); len(areas) > 0 {
+		areas := reviewAreas(att)
+		if code, _ := DecidingParkCode(att.GetParkCodes()); code == ParkCodePartialDecision {
+			areas = append([]string{"unmet criterion"}, slices.DeleteFunc(areas, func(area string) bool { return area == "unmet criterion" })...)
+		}
+		if len(areas) > 0 {
 			parts = append(parts, strings.Join(areas, ", "))
 		}
 	}

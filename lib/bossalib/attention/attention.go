@@ -358,7 +358,7 @@ func repairTakes(in Input, codes []string) (alertTaken, parkTaken bool) {
 // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 func parkCodesFor(in Input) []string {
 	codes := in.ParkCodes
-	if in.IsPartial && !in.Verified && prGreenAndMergeable(in) {
+	if in.IsPartial && !in.Verified && prGreenAndMergeable(in) && !slices.Contains(normalizeParkCodes(codes), ParkCodePartialDecision) {
 		codes = append(slices.Clone(codes), ParkCodePartial)
 	}
 	// No dated apiversion bump for admission holds, and why: Session.attention

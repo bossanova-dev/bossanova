@@ -56,10 +56,17 @@ func (w *daemonWiring) wireDaemon() {
 	w.factorySkills = factoryskills.New(log.Logger)
 	skillConfigRunner := &skillconfig.Runner{}
 
+	var rosterDevices server.RosterDevices
+	if w.deviceRoster != nil {
+		rosterDevices = w.deviceRoster
+	}
+
 	daemonConfig := server.Config{
-		Callers:                       w.callerAuthority(),
-		CredentialDevices:             w.credentialDevices,
-		ViewerApprovals:               w.viewerApprovals,
+		Callers:           w.callerAuthority(),
+		CredentialDevices: w.credentialDevices,
+		ViewerApprovals:   w.viewerApprovals,
+		RosterDevices:     rosterDevices,
+
 		TrackerIssueLeaseUpstream:     w.trackerIssueLeaseUpstream,
 		TrackerIssueLeaseSessionToken: w.trackerIssueLeaseSessionToken,
 		ProofCheckRuns:                w.proofCheckRuns,

@@ -423,6 +423,20 @@ service DaemonService {
   // buf:lint:ignore RPC_REQUEST_RESPONSE_UNIQUE
   rpc ReleaseTrackerIssueLease(ReleaseTrackerIssueLeaseRequest) returns (ReleaseTrackerIssueLeaseResponse);
 
+  // Roster device management is additive and local-socket only; the versioned
+  // OrchestratorService is unchanged.
+  rpc ListRosterDevices(ListRosterDevicesRequest) returns (ListRosterDevicesResponse);
+  // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc ListDeviceJoinRequests(ListLocalDeviceJoinRequestsRequest) returns (ListLocalDeviceJoinRequestsResponse);
+  rpc RequestDeviceJoin(RequestDeviceJoinRequest) returns (RequestDeviceJoinResponse);
+  // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc GetDeviceJoinRequest(GetLocalDeviceJoinRequestRequest) returns (GetLocalDeviceJoinRequestResponse);
+  rpc BeginDeviceJoinApproval(BeginDeviceJoinApprovalRequest) returns (BeginDeviceJoinApprovalResponse);
+  rpc ConfirmDeviceJoinApproval(ConfirmDeviceJoinApprovalRequest) returns (ConfirmDeviceJoinApprovalResponse);
+  rpc RevokeRosterDevice(RevokeRosterDeviceRequest) returns (RevokeRosterDeviceResponse);
+
   // Viewer approvals are local-socket only and never part of OrchestratorCommand.
   rpc GetViewerDeviceStatus(GetViewerDeviceStatusRequest) returns (GetViewerDeviceStatusResponse);
   // Local list differs from the hosted registry list and contains no raw keys.
@@ -3639,3 +3653,44 @@ enum SetupCheckApplyOutcome {
   SETUP_CHECK_APPLY_OUTCOME_REFUSED_NEEDS_HUMAN = 6;
   SETUP_CHECK_APPLY_OUTCOME_REFUSED_BLOCKED = 7;
 }
+
+message RosterDevice {
+  string device_id = 1;
+  string kind = 2;
+  string label = 3;
+  string fingerprint = 4;
+  bool is_active = 5;
+  google.protobuf.Timestamp added_at = 6;
+  google.protobuf.Timestamp revoked_at = 7;
+}
+message ListRosterDevicesRequest {}
+message ListRosterDevicesResponse {
+  repeated RosterDevice devices = 1;
+  string own_device_id = 2;
+  string membership_status = 3;
+  uint64 head_seq = 4;
+  bytes head_hash = 5;
+  bool has_recovery_key = 6;
+}
+message LocalDeviceJoinRequest {
+  string id = 1;
+  string requester_payload = 2;
+  string state = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  string code = 5;
+}
+message ListLocalDeviceJoinRequestsRequest {}
+message ListLocalDeviceJoinRequestsResponse { repeated LocalDeviceJoinRequest join_requests = 1; }
+message RequestDeviceJoinRequest { string label = 1; }
+message RequestDeviceJoinResponse { LocalDeviceJoinRequest join_request = 1; }
+message GetLocalDeviceJoinRequestRequest { string id = 1; }
+message GetLocalDeviceJoinRequestResponse { LocalDeviceJoinRequest join_request = 1; }
+message BeginDeviceJoinApprovalRequest { string id = 1; }
+message BeginDeviceJoinApprovalResponse { string code = 1; }
+message ConfirmDeviceJoinApprovalRequest {
+  string id = 1;
+  string scanned_payload = 2;
+}
+message ConfirmDeviceJoinApprovalResponse {}
+message RevokeRosterDeviceRequest { string device_id = 1; }
+message RevokeRosterDeviceResponse {}

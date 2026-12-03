@@ -132,19 +132,23 @@ struct ChatsView: View {
             model.renamingChatID = nil
           }
         } else {
-        Menu {
-          Picker("Chat", selection: Binding(get: { selected?.id }, set: { model.selectedChatID = $0 })) {
-            ForEach(list.newestFirst) { chat in Text(labels[chat.id] ?? chat.title).tag(Optional(chat.id)) }
+        DropdownMenu(minWidth: 240) {
+          ForEach(list.newestFirst) { chat in
+            MenuCheckRow(labels[chat.id] ?? chat.title, isOn: chat.id == selected?.id) { model.selectedChatID = chat.id }
           }
-          .pickerStyle(.inline)
           if let chat = selected {
-            Divider()
+            MenuSeparator()
             chatMenu(chat)
           }
         } label: {
-          if let chat = selected { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) } else { Text("No chats yet") }
+          HStack(spacing: Scale.sp6) {
+            if let chat = selected { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) } else { Text("No chats yet") }
+            Image(web: .down, size: Scale.icon2xs).foregroundStyle(Palette.secondary)
+          }
+          .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Chat")
         .fixedSize(horizontal: false, vertical: true)
         }
         Spacer()

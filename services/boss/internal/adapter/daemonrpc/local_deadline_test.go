@@ -514,6 +514,7 @@ func TestNewLocalClient_HTTPClientTimeoutIsZero(t *testing.T) {
 // first and here second.
 func TestSlowProcedures_KeysAreGeneratedProcedureConstants(t *testing.T) {
 	allowed := map[string]bool{
+		bossanovav1connect.DaemonServiceBeginDeviceJoinApprovalProcedure:   true,
 		bossanovav1connect.DaemonServiceCloneAndRegisterRepoProcedure:      true,
 		bossanovav1connect.DaemonServiceMergeSessionProcedure:              true,
 		bossanovav1connect.DaemonServiceApproveSessionPRProcedure:          true,

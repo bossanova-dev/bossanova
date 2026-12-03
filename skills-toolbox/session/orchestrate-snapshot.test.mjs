@@ -1017,3 +1017,9 @@ test('a finished plan cron run that lost its job’s last-run pointer is still b
     ['p1', 'finalizing'],
   ])
 })
+
+test('a partial decision waits for the operator without a finish-build chat', () => {
+  for (const reason of ['partial-decision', 'partial-decision,human-review:ui']) {
+    assert.equal(classify({}, [stoppedChat], prState(parked(reason))).action, 'awaiting-operator')
+  }
+})

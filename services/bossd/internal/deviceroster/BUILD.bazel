@@ -5,6 +5,9 @@ go_test(
     srcs = [
         "approvals_test.go",
         "conformance_test.go",
+        "join_deadline_test.go",
+        "join_scope_test.go",
+        "join_test.go",
         "service_test.go",
     ],
     data = ["//lib/bossalib/contract/cloud/deviceroster:testdata/vectors.json"],  # keep
@@ -21,6 +24,9 @@ go_library(
     name = "deviceroster",
     srcs = [
         "approvals.go",
+        "join.go",
+        "join_requester.go",
+        "roster_details.go",
         "service.go",
         "sign.go",
         "sync.go",
@@ -29,6 +35,7 @@ go_library(
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
         "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/kit/safego",
         "//services/bossd/internal/domain",
         "@com_github_rs_zerolog//:zerolog",

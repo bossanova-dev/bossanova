@@ -29,6 +29,8 @@ enum AuthzLevel {
   AUTHZ_LEVEL_ORG_MEMBER = 5;
   // A user who owns the organization their token claims.
   AUTHZ_LEVEL_ORG_OWNER = 6;
+  // A user whose device may still be waiting for roster approval.
+  AUTHZ_LEVEL_DEVICE_ENROLLMENT = 7;
 }
 
 // Entitlement declares the paid-cloud policy required by an RPC.

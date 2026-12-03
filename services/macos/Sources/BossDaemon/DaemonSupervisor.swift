@@ -10,7 +10,8 @@ import Observation
 /// (`boss daemon install`, which stages it into the app data directory under the
 /// `com.bossanova.bossd` LaunchAgent) and starts it, so a Mac with no Homebrew install runs
 /// Bossanova from the app alone. A daemon that is already running, from Homebrew or the CLI, is
-/// left alone: taking it over is a separate, explicit step (BOS-2834).
+/// left alone: taking it over is a separate, explicit step (BOS-2834). `BOSS_NO_AUTO_DAEMON_INSTALL`
+/// set to anything stops it starting one, as it stops the CLI's first launch registering one.
 @MainActor
 @Observable
 public final class DaemonSupervisor {
@@ -21,21 +22,29 @@ public final class DaemonSupervisor {
     case stopped(String)
   }
 
+  /// Set to any value, stops this app starting bossd, as it stops `boss` registering it.
+  public static let optOutEnv = "BOSS_NO_AUTO_DAEMON_INSTALL"
+
   public private(set) var state: State = .unknown
   /// The bundled helpers, or nil in a development build without them.
   public let helpers: URL?
   @ObservationIgnored let endpoint: DaemonEndpoint
+  @ObservationIgnored let isOptedOut: Bool
   @ObservationIgnored var watch: Task<Void, Never>?
   @ObservationIgnored var lastStart: Date?
 
-  public init(endpoint: DaemonEndpoint = .resolve(), bundle: Bundle = .main) {
+  public init(
+    endpoint: DaemonEndpoint = .resolve(), bundle: Bundle = .main,
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) {
     self.endpoint = endpoint
+    isOptedOut = !(environment[Self.optOutEnv] ?? "").isEmpty
     let dir = bundle.bundleURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
     helpers = FileManager.default.isExecutableFile(atPath: dir.appendingPathComponent("boss").path) ? dir : nil
   }
 
-  /// Whether this app can start bossd itself.
-  public var managesDaemon: Bool { helpers != nil }
+  /// Whether this app starts bossd itself: it carries one, and the operator has not opted out.
+  public var managesDaemon: Bool { helpers != nil && !isOptedOut }
 
   /// Checks the daemon every few seconds and starts the bundled one when none answers.
   public func start() {
@@ -54,7 +63,8 @@ public final class DaemonSupervisor {
       return
     }
     guard managesDaemon else {
-      state = .stopped("bossd is not running. Start it with `boss daemon start`.")
+      let why = isOptedOut ? " \(Self.optOutEnv) is set, so this app leaves it to you." : ""
+      state = .stopped("bossd is not running.\(why) Start it with `boss daemon start`.")
       return
     }
     // A daemon that just started binds its socket late; give it a moment before retrying.

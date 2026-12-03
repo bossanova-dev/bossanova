@@ -42,6 +42,36 @@ import Testing
     #expect(sup.startCommands() == [["daemon", "start"]])
   }
 
+  /// An app bundle whose bundled `boss` records each call in `calls` beside it.
+  func bundleWithBoss(in root: URL) throws -> (Bundle, URL) {
+    let helpers = root.appendingPathComponent("App.app/Contents/Helpers")
+    try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
+    let calls = root.appendingPathComponent("calls")
+    let boss = helpers.appendingPathComponent("boss")
+    try Data("#!/bin/sh\necho \"$@\" >> '\(calls.path)'\n".utf8).write(to: boss)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: boss.path)
+    return (try #require(Bundle(url: root.appendingPathComponent("App.app"))), calls)
+  }
+
+  @Test func theOptOutKeepsTheAppFromStartingTheDaemon() async throws {
+    let root = try tempDir()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let (bundle, calls) = try bundleWithBoss(in: root)
+    let endpoint = DaemonEndpoint(socketPath: root.appendingPathComponent("none.sock").path)
+    #expect(DaemonSupervisor(endpoint: endpoint, bundle: bundle, environment: [:]).managesDaemon)
+
+    let sup = DaemonSupervisor(endpoint: endpoint, bundle: bundle, environment: ["BOSS_NO_AUTO_DAEMON_INSTALL": "1"])
+    await sup.tick()
+
+    #expect(!FileManager.default.fileExists(atPath: calls.path), "the bundled boss never ran")
+    guard case .stopped(let why) = sup.state else {
+      Issue.record("state is \(sup.state)")
+      return
+    }
+    #expect(why.contains("BOSS_NO_AUTO_DAEMON_INSTALL"))
+    #expect(why.contains("boss daemon start"))
+  }
+
   @Test func withoutBundledHelpersItReportsHowToStartTheDaemon() async throws {
     let root = try tempDir()
     defer { try? FileManager.default.removeItem(at: root) }

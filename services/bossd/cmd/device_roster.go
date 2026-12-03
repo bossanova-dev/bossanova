@@ -19,9 +19,10 @@ func (w *daemonWiring) wireDeviceRoster(cfg *upstream.Config, client bossanovav1
 	if owner == nil || w.deviceRosterStore == nil {
 		return nil
 	}
+	remote := &upstream.DeviceRosterRemote{Client: client, Token: token}
 	service, err := deviceroster.New(deviceroster.Config{ResolveScope: owner, DaemonID: cfg.DaemonID, IdentityKey: identity, StoreForScope: func(accountScope string) deviceroster.Store {
 		return w.deviceRosterStore(cfg.OrchestratorURL + "\x00" + accountScope)
-	}, Remote: &upstream.DeviceRosterRemote{Client: client, Token: token}, Logger: log.Logger.With().Str("component", "device-roster").Logger()})
+	}, Remote: remote, JoinRemote: &upstream.DeviceJoinRemote{Roster: remote}, Logger: log.Logger.With().Str("component", "device-roster").Logger()})
 	if err != nil {
 		log.Error().Err(err).Msg("device roster unavailable")
 		return nil

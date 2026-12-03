@@ -435,6 +435,20 @@
   },
   {
     "codes": [
+      "partial-decision"
+    ],
+    "label": "",
+    "evidenceUrl": "",
+    "videoSeconds": 0,
+    "openItems": 0,
+    "state": "Not verified",
+    "wait": "waiting for you",
+    "reason": "an acceptance criterion was not met and waits on your decision",
+    "evidence": "",
+    "sentence": "Not verified · waiting for you · an acceptance criterion was not met and waits on your decision"
+  },
+  {
+    "codes": [
       "repair-exhausted"
     ],
     "label": "",
@@ -628,6 +642,20 @@
     "reason": "only part of the ticket was finished, so the PR is held",
     "evidence": "",
     "sentence": "Not verified · blocked · only part of the ticket was finished, so the PR is held"
+  },
+  {
+    "codes": [
+      "partial-decision,human-review:ui"
+    ],
+    "label": "",
+    "evidenceUrl": "",
+    "videoSeconds": 0,
+    "openItems": 0,
+    "state": "Not verified",
+    "wait": "waiting for you",
+    "reason": "an acceptance criterion was not met and waits on your decision",
+    "evidence": "",
+    "sentence": "Not verified · waiting for you · an acceptance criterion was not met and waits on your decision"
   },
   {
     "codes": [

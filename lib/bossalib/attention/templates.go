@@ -26,6 +26,7 @@ var humanReasonsOrder = []string{
 	"repair-exhausted",
 	"always-human-path",
 	ParkCodePartial,
+	ParkCodePartialDecision,
 	ParkCodeLedgerOpen,
 	"extension-failed",
 	"cannot-assess",
@@ -256,6 +257,9 @@ const VerifiedNotMergedSentence = "Verified but not merged"
 // first line of its ## Partial section.
 const ParkCodePartial = "partial-build"
 
+// ParkCodePartialDecision is a PARTIAL build whose unmet criteria all wait on a person's decision.
+const ParkCodePartialDecision = "partial-decision"
+
 // ParkCodeLedgerOpen is the retired verify park code for a PR whose own
 // checklist was open or unreadable. Verify no longer raises it and an approval
 // cannot waive it, but parks recorded before it was retired still name it and
@@ -415,6 +419,15 @@ var knownParkCodes = map[string]parkCodeInfo{
 		category:            "partial build",
 		plain:               "only part of the ticket was finished, so the PR is held",
 	},
+	// No dated apiversion bump: older TUI and web clients render an unknown code
+	// as a blocked park, truthfully holding the PR. There is no older answer to restore.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	ParkCodePartialDecision: {
+		hasDecidingPriority: true,
+		category:            "unmet criterion",
+		signOff:             true,
+		plain:               "an acceptance criterion was not met and waits on your decision",
+	},
 	ParkCodeLedgerOpen: {
 		hasDecidingPriority: true,
 		category:            "open checklist items",
@@ -556,6 +569,8 @@ func decidingParkCode(codes []string) (string, bool) {
 	}
 	if len(failures) > 0 {
 		operator = failures
+	} else if slices.Contains(operator, ParkCodePartialDecision) {
+		return ParkCodePartialDecision, true
 	}
 	for _, code := range operator {
 		if knownParkCodes[code].hasDecidingPriority && strings.HasPrefix(code, humanReviewPrefix) {

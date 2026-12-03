@@ -130,7 +130,9 @@ func shot(_ screen: NativeScreen) -> Shot {
   case .newSession:
     return Shot(screen: screen, size: CGSize(width: 640, height: 340)) { _, m in AnyView(NewSessionPreviewHost(model: m)) }
   case .sessionMore:
-    return Shot(screen: screen, size: CGSize(width: 300, height: 640)) { _, m in AnyView(SessionMorePreview(model: m)) }
+    return Shot(screen: screen, size: CGSize(width: 340, height: 720)) { _, m in AnyView(SessionMorePreview(model: m)) }
+  case .dropdownMenus:
+    return Shot(screen: screen, size: CGSize(width: 1100, height: 880)) { _, m in AnyView(DropdownMenusPreview(model: m)) }
   case .newChat:
     return Shot(screen: screen, size: CGSize(width: 640, height: 330)) { _, _ in AnyView(NewChatPreviewHost()) }
   case .settings:

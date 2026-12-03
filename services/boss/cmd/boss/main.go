@@ -13,6 +13,7 @@ import (
 
 	"github.com/recurser/boss/api/cli/account"
 	"github.com/recurser/boss/api/cli/cron"
+	"github.com/recurser/boss/api/cli/devices"
 	climcp "github.com/recurser/boss/api/cli/mcp"
 	"github.com/recurser/boss/api/cli/other"
 	"github.com/recurser/boss/api/cli/plugins"
@@ -291,6 +292,10 @@ func rootCmdWithGroups(g *skills.Group, daemonGroup daemonCommands) *cobra.Comma
 	addGrouped("webhook", webhook.New(func(cmd *cobra.Command) (webhook.Client, error) {
 		return settingscli.NewCloudRemote(cmd, webhook.ErrNotLoggedIn)
 	}))
+	addGrouped("viewer", devices.New(func(cmd *cobra.Command) (devices.Client, error) {
+		return newDevicesClient(cmd)
+	}))
+
 	addGrouped("viewer", viewer.New(func(cmd *cobra.Command) (viewer.Client, error) {
 		if remote := remoteURL(cmd); remote != "" {
 			return nil, fmt.Errorf("boss viewer manages approvals only on the local daemon; drop --remote %s", remote)

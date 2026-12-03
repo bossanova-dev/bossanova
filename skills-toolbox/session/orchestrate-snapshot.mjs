@@ -88,7 +88,7 @@ export function draftHold(timeline = []) {
 // worktree-unsynced, no-receipt, ...) that an agent can clear by giving verify a fresh head.
 function isOperatorPark(code) {
   return (
-    ['always-human-path', 'human-merge', 'approval-required'].includes(code) ||
+    ['always-human-path', 'human-merge', 'approval-required', 'partial-decision'].includes(code) ||
     code.startsWith('human-review:')
   )
 }

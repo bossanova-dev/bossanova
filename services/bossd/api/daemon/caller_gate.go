@@ -22,6 +22,9 @@ type CallerAuthority interface {
 // In-process upstream commands bypass this socket gate: bosso authorizes those
 // commands before dispatching them through CommandHandlerAdapter.
 var callerCapabilities = map[string]domain.CallerCapability{
+	bossanovav1connect.DaemonServiceBeginDeviceJoinApprovalProcedure:      domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceConfirmDeviceJoinApprovalProcedure:    domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceRevokeRosterDeviceProcedure:           domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceAcceptSessionPRBlockerProcedure:       domain.CapabilityVerifyAccept,
 	bossanovav1connect.DaemonServiceFollowUpSessionPRNotesProcedure:       domain.CapabilityVerifyFollowUp,
 	bossanovav1connect.DaemonServiceApproveSessionPRProcedure:             domain.CapabilityVerifyApprove,

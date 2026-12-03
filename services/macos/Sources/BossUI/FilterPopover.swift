@@ -22,7 +22,7 @@ struct FilterMenu: View {
   var body: some View {
     Button { isShown.wrappedValue.toggle() } label: { Label(title, web: icon, size: iconSize) }
       .help("Add a filter")
-      .tokenPopover(isPresented: isShown, arrowEdge: .bottom) {
+      .menuPanel(isPresented: isShown) {
         FilterPanel(model: model, sessions: sessions, names: names)
       }
   }
@@ -40,7 +40,7 @@ struct FacetValuesButton<Label: View>: View {
 
   var body: some View {
     Button { isOpen.toggle() } label: { label }
-      .tokenPopover(isPresented: $isOpen, arrowEdge: .bottom) {
+      .menuPanel(isPresented: $isOpen) {
         FilterPanel(model: model, sessions: sessions, names: names, only: facet)
       }
   }
@@ -197,6 +197,8 @@ struct FilterSearchField: View {
   let placeholder: String
   let label: String
   @Binding var text: String
+  /// The hairline under it, which a field alone in its panel goes without.
+  var hasRule = true
 
   var body: some View {
     TextField(label, text: $text, prompt: Text(placeholder).foregroundStyle(Palette.secondary))
@@ -206,34 +208,23 @@ struct FilterSearchField: View {
       .padding(.leading, Scale.sp14)
       .padding(.trailing, Scale.sp12)
       .frame(height: Scale.sp18 * 2)
-      .overlay(alignment: .bottom) { Rectangle().fill(Token.menuSep).frame(height: 1) }
+      .overlay(alignment: .bottom) { if hasRule { Rectangle().fill(Token.menuSep).frame(height: 1) } }
   }
 }
 
-/// A menu row (`.ui-menu-item`): 32pt, 6pt in from the panel, on `--menu-hover` while highlighted
-/// or under the pointer.
+/// A row of a panel that keeps its own highlight, moved by its search field's arrow keys: the
+/// menu's row, lit while highlighted or under the pointer.
 struct FilterRow<Content: View>: View {
   let isHighlighted: Bool
   let action: () -> Void
   @ViewBuilder let content: Content
-  @State var isHovered = false
 
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: Scale.sp8) { content }
-        .font(.system(size: Scale.fsSmall))
+    MenuItemFrame(isHighlighted: isHighlighted, action: action) { isLit, run in
+      MenuItemLabel(run: run) { content }
         .foregroundStyle(Palette.body)
-        .lineLimit(1)
-        .padding(.horizontal, Scale.sp8)
-        .frame(height: Scale.hCtlLg)
-        .background(
-          RoundedRectangle(cornerRadius: Scale.rControl).fill(isHighlighted || isHovered ? Palette.menuHover : Color.clear))
-        .contentShape(Rectangle())
+        .environment(\.filterRowIsLit, isLit)
     }
-    .buttonStyle(.plain)
-    .padding(.horizontal, Scale.sp6)
-    .onHover { isHovered = $0 }
-    .environment(\.filterRowIsLit, isHighlighted || isHovered)
   }
 }
 

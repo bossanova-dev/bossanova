@@ -95,6 +95,14 @@ type CronJob struct {
 	LastRunAgentName string
 	LastRunAt        *time.Time
 	LastRunOutcome   *CronJobOutcome
+	// ConsecutiveFailedFireCount counts the fires since the last successful
+	// spawn that never reached a session. A failed fire creates no session, so
+	// this is the only durable trace of a cron that keeps failing to start.
+	ConsecutiveFailedFireCount int
+	// LastFireError summarises the most recent failed fire ("" = none). It is
+	// kept after a later success, for diagnosis.
+	LastFireError    string
+	LastFireFailedAt *time.Time
 	NextRunAt        *time.Time
 	CreatedAt        time.Time
 	UpdatedAt        time.Time

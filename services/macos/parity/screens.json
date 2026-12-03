@@ -69,6 +69,14 @@
     }
   },
   {
+    "screen": "one-pane-review",
+    "web": "/sessions/s12644",
+    "viewport": {
+      "width": 420,
+      "height": 760
+    }
+  },
+  {
     "screen": "new-session",
     "web": "/sessions/new",
     "scope": "[role=\"dialog\"]"
@@ -107,6 +115,16 @@
   {
     "screen": "agent-accounts",
     "web": "/settings/accounts",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "new-agent-account",
+    "web": "/settings/accounts/new",
+    "scope": ".set-body"
+  },
+  {
+    "screen": "agent-account",
+    "web": "/settings/accounts/delta/acct-claude-work",
     "scope": ".set-body"
   },
   {

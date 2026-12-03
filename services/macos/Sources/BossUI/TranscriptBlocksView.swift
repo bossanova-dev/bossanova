@@ -24,21 +24,57 @@ struct TranscriptBlockView: View {
 }
 
 /// `.chat-umsg`: the person's words on the bubble fill, at the right, at most three quarters of
-/// the column wide.
+/// the column wide. A reply to a review page shows as its quotes and replies, never its tags.
 struct UserBubble: View {
   let text: String
 
   var body: some View {
     TrailingFraction(fraction: 0.75) {
-      Text(verbatim: text)
-        .foregroundStyle(Palette.body)
-        .lineSpacing(Metrics.chatLineSpacing)
-        .textSelection(.enabled)
-        .padding(.vertical, Scale.sp8)
-        .padding(.horizontal, Scale.sp12)
-        .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
+      Group {
+        if let quoted = QuotedReply.parse(text) {
+          QuotedBody(reply: quoted)
+        } else {
+          Text(verbatim: text).lineSpacing(Metrics.chatLineSpacing)
+        }
+      }
+      .foregroundStyle(Palette.body)
+      .textSelection(.enabled)
+      .padding(.vertical, Scale.sp8)
+      .padding(.horizontal, Scale.sp12)
+      .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.bubble))
     }
     .padding(.bottom, Scale.sp24)
+  }
+}
+
+/// `.chat-quoted`: each quote quiet above its reply, then the other comments. A quote keeps two
+/// lines behind Linear's 4pt rounded bar. The quotes came from an untrusted page, so they are
+/// only ever text.
+struct QuotedBody: View {
+  let reply: QuotedReply
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Scale.sp10) {
+      ForEach(Array(reply.items.enumerated()), id: \.offset) { _, item in
+        VStack(alignment: .leading, spacing: Scale.sp4) {
+          Text(verbatim: item.quote)
+            .font(.system(size: Scale.fsSmall))
+            .foregroundStyle(Palette.secondary)
+            .lineSpacing(Metrics.quoteLineSpacing)
+            .lineLimit(2)
+            // Left to the bubble's layout, the quote measures one line.
+            .fixedSize(horizontal: false, vertical: true)
+            // The web's line box: half the added leading above the first line and below the last.
+            .padding(.vertical, Metrics.quoteLineSpacing / 2)
+            .padding(.leading, Scale.sp16)
+            .overlay(alignment: .leading) {
+              RoundedRectangle(cornerRadius: Scale.r2xs).fill(Token.quoteBar).frame(width: Scale.sp4).padding(.vertical, Scale.sp2)
+            }
+          if !item.reply.isEmpty { Text(verbatim: item.reply).lineSpacing(Metrics.chatLineSpacing) }
+        }
+      }
+      if !reply.comments.isEmpty { Text(verbatim: reply.comments).lineSpacing(Metrics.chatLineSpacing) }
+    }
   }
 }
 

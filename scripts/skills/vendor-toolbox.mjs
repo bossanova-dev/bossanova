@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseArgs } from 'node:util'
 import { withSkillSourceRewriteLock } from './skill-source-rewrite-lock.mjs'
 
 export { withSkillSourceRewriteLock } from './skill-source-rewrite-lock.mjs'
@@ -456,9 +457,44 @@ export function vendorToolbox({ sourceRoot, skillsRoot, publishedRoot, check }) 
 
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 
-if (isMainModule(import.meta.url)) {
-  const check = process.argv.includes('--check')
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../..')
+const USAGE = 'usage: vendor-toolbox.mjs [--check | --repairs-payload]\n'
+
+/**
+ * Runs the vendor-toolbox CLI and returns its exit code.
+ *
+ * --repairs-payload declares the run a whole-payload repair: it rewrites every
+ * vendored toolbox from its canonical source, so on success it may clear the
+ * dirty marker an interrupted skill rewrite left (the abandoned-lock recovery
+ * `boss skills check --gate` refuses). A plain run cannot, because it might be
+ * one of several writers of a payload that is still incomplete.
+ */
+export function vendorToolboxMain(
+  argv,
+  {
+    repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../..'),
+    vendor = vendorToolbox,
+    stdout = process.stdout,
+    stderr = process.stderr,
+  } = {},
+) {
+  let values
+  try {
+    ;({ values } = parseArgs({
+      args: argv,
+      options: { check: { type: 'boolean' }, 'repairs-payload': { type: 'boolean' } },
+      strict: true,
+      allowPositionals: false,
+    }))
+  } catch (err) {
+    stderr.write(`${err.message}\n${USAGE}`)
+    return 2
+  }
+  const check = values.check === true
+  const repairsPayload = values['repairs-payload'] === true
+  if (check && repairsPayload) {
+    stderr.write(`--check never writes, so it cannot repair the payload\n${USAGE}`)
+    return 2
+  }
   const skillsRoot = join(repoRoot, '.claude', 'skills')
   const publishedRoot = join(
     repoRoot,
@@ -469,23 +505,28 @@ if (isMainModule(import.meta.url)) {
     'skillpayload',
     'skills',
   )
-  const vendor = () =>
-    vendorToolbox({
+  const run = () =>
+    vendor({
       sourceRoot: join(repoRoot, 'skills-toolbox'),
       skillsRoot,
       publishedRoot,
       check,
     })
-  const res = check ? vendor() : withSkillSourceRewriteLock(repoRoot, vendor)
+  const res = check ? run() : withSkillSourceRewriteLock(repoRoot, run, { repairsPayload })
   if (res.skipped) {
-    process.stdout.write(
+    stdout.write(
       `Skipped vendored toolbox check: ${skillsRoot} and ${publishedRoot} are absent (skills stripped)\n`,
     )
   } else if (check && res.changed) {
-    process.stderr.write('Vendored skill toolboxes are stale. Run `make vendor-toolbox`.\n')
-    process.stderr.write(res.differences.join('\n') + '\n')
-    process.exit(1)
+    stderr.write('Vendored skill toolboxes are stale. Run `make vendor-toolbox`.\n')
+    stderr.write(res.differences.join('\n') + '\n')
+    return 1
   } else {
-    process.stdout.write(`${check ? 'Verified' : 'Vendored'} skill toolboxes\n`)
+    stdout.write(`${check ? 'Verified' : 'Vendored'} skill toolboxes\n`)
   }
+  return 0
+}
+
+if (isMainModule(import.meta.url)) {
+  process.exitCode = vendorToolboxMain(process.argv.slice(2))
 }

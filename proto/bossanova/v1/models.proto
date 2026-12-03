@@ -1449,6 +1449,14 @@ message CronJob {
   // Config-ownership marker: "boss-project:<project>" for a job a project
   // config created or adopted; empty for a hand-made job.
   string managed_by = 22;
+  // Fires since the last successful spawn that failed before any session
+  // existed (agent start failed, repo unreadable, agent logged out); 0 when the
+  // last fire spawned. Such a fire leaves no session, so this is its only trace.
+  int32 consecutive_failed_fire_count = 23;
+  // One-line, redacted summary of the most recent failed fire; empty = none.
+  // Kept after a later success for diagnosis.
+  string last_fire_error = 24;
+  google.protobuf.Timestamp last_fire_failed_at = 25;
 }
 
 // GitHubCallback is a durable one-shot registration that delivers a chat

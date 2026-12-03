@@ -131,6 +131,35 @@ final class ReplyFiles {
   }
 }
 
+/// What a chat's reply area sends and shows besides its own words
+/// (features/chat/hooks/useComposedReply.ts `ReplyCompose`): the review page's replies pane gives
+/// one, and the Chats tab none.
+struct ReplyCompose {
+  /// At the end of the conversation, scrolling with it. Given the chat's send, for a Return there.
+  var trailing: (_ send: @escaping () -> Void) -> AnyView = { _ in AnyView(EmptyView()) }
+  /// Short notices just above the reply box, which stay in sight.
+  var above = AnyView(EmptyView())
+  var placeholder: String
+  /// One send's message for the typed words, empty when there is nothing to send, and how to give
+  /// back what it took when the send does not reach the agent.
+  var take: (_ typed: String) -> (message: String, giveBack: () -> Void)
+  /// The full-width Send under the box, in place of its round one: what it says for the typed words
+  /// and the files ready to go, nil when there is nothing to send.
+  var sendLabel: (_ typed: String, _ files: Int) -> String?
+  /// Controls at the start of the box's bar.
+  var bar: AnyView?
+  /// The chat has no row yet: what the conversation shows meanwhile, and the step the first send
+  /// takes to record it, false when it could not.
+  var start: Start?
+  /// The columns' padding, where the chat fills a narrow pane.
+  var inset: CGFloat = Scale.sp12
+
+  struct Start {
+    var empty: AnyView
+    var record: () async -> Bool
+  }
+}
+
 /// The reply box (features/chat/components/ReplyBox.tsx): borderless on the reply fill with a soft
 /// shadow, the text over the picked files over a bar with the paperclip and the round send. Return
 /// sends and Option-Return starts a new line, as in Messages; Escape leaves the box. Send waits
@@ -141,9 +170,18 @@ struct ReplyBox: View {
   let files: ReplyFiles
   var isSending = false
   var focus: FocusState<Bool>.Binding
+  /// Controls at the start of the bar, as the agent to start a chat on.
+  var bar: AnyView?
+  /// False where a Send outside the box sends, so the box has no round one.
+  var showsSend = true
+  /// False while the chat has no row for files to go to.
+  var allowsFiles = true
+  var minHeight: CGFloat = 128
   let send: () -> Void
   @State var isPicking = false
   @State var isDropping = false
+
+  var canAttach: Bool { allowsFiles && files.canAttach }
 
   var isIdle: Bool {
     isSending || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !files.items.contains { if case .ready = $0.phase { true } else { false } })
@@ -173,23 +211,28 @@ struct ReplyBox: View {
         }
         .padding(.horizontal, Scale.sp4)
       }
-      HStack(spacing: Scale.sp6) {
-        if files.canAttach {
-          RoundButton(icon: .attach, label: "Attach files", style: .quiet) { isPicking = true }
-            .fileImporter(isPresented: $isPicking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-              if case .success(let urls) = result { files.add(urls) }
+      if bar != nil || canAttach || showsSend {
+        HStack(spacing: Scale.sp6) {
+          if let bar { bar }
+          if canAttach {
+            RoundButton(icon: .attach, label: "Attach files", style: .quiet) { isPicking = true }
+              .fileImporter(isPresented: $isPicking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { files.add(urls) }
+              }
+          }
+          Spacer()
+          if showsSend {
+            RoundButton(icon: .up, label: "Send", style: focus.wrappedValue ? .lit : .resting) {
+              if isIdle { focus.wrappedValue = true } else { send() }
             }
+            .disabled(files.isUploading)
+            .help(files.isUploading ? "Waiting for files to finish uploading" : "Send")
+          }
         }
-        Spacer()
-        RoundButton(icon: .up, label: "Send", style: focus.wrappedValue ? .lit : .resting) {
-          if isIdle { focus.wrappedValue = true } else { send() }
-        }
-        .disabled(files.isUploading)
-        .help(files.isUploading ? "Waiting for files to finish uploading" : "Send")
       }
     }
     .padding(Scale.sp12)
-    .frame(minHeight: 128, alignment: .top)
+    .frame(minHeight: minHeight, alignment: .top)
     // A press on the box's padding or bar reaches the text, as Linear's editor does.
     .background { Color.clear.contentShape(Rectangle()).onTapGesture { focus.wrappedValue = true } }
     .replyCard()
@@ -200,10 +243,10 @@ struct ReplyBox: View {
       }
     }
     .dropDestination(for: URL.self) { urls, _ in
-      guard files.canAttach else { return false }
+      guard canAttach else { return false }
       files.add(urls)
       return true
-    } isTargeted: { isDropping = $0 && files.canAttach }
+    } isTargeted: { isDropping = $0 && canAttach }
   }
 }
 

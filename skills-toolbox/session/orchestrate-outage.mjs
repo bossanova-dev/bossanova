@@ -93,6 +93,14 @@ export function parseRefs({ sessions = [], runs = [] }) {
 }
 
 /**
+ * Whether `match` selects `cron`. Name and prompt are tested apart: joined into one string, an
+ * end-anchored match such as `-(build|plan)$` saw only the prompt's end, so a build cron whose
+ * prompt carries arguments (`/boss-build headless`) stayed enabled through a pause.
+ */
+export const cronSelected = (match, cron) =>
+  match.test(String(cron.name ?? '')) || match.test(String(cron.prompt ?? ''))
+
+/**
  * Pauses the factory for an outage, or extends the pause already recorded: disables every enabled
  * cron on `hosts` whose name or prompt matches `cronMatch`, tells the live chats of each newly held
  * session to hold, and records the crons, sessions, failed runs and probe URLs. The record is saved
@@ -130,7 +138,7 @@ export function pause({
     for (const cron of Array.isArray(listed) ? listed : (listed?.crons ?? [])) {
       const ours = record.crons.some((c) => c.id === cron.id && sameHost(c.host, host))
       // A cron we disabled that came back on (a config reconcile, say) is disabled again.
-      if (!cron.enabled || !(ours || match.test(`${cron.name}\n${cron.prompt ?? ''}`))) continue
+      if (!cron.enabled || !(ours || cronSelected(match, cron))) continue
       runBoss([...onHost(host), 'cron', 'disable', cron.id])
       if (!ours) record.crons.push({ host, id: cron.id, name: cron.name })
       disabled.push(`${host || 'local'}/${cron.name}`)

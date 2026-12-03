@@ -142,6 +142,6 @@ extension LiveDaemonTests {
   @Test func agentAccountsReadFromTheDaemon() async throws {
     let accounts = try await LocalDaemonBackend().agentAccounts(machineID: LocalDaemonBackend.machineID)
     #expect(accounts.allSatisfy { !$0.provider.isEmpty })
-    #expect(accounts.allSatisfy { ($0.usage5h ?? 0) >= 0 })
+    #expect(accounts.allSatisfy { ($0.usage?.util5h ?? 0) >= 0 })
   }
 }

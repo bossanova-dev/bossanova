@@ -69,6 +69,12 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: CGSize(width: 350, height: 856), isBorderless: true) { fake, m in
       AnyView(RepliesPreview(model: m, session: fake.world.sessions.first { $0.id == "s12680" }!))
     }
+  case .reviewChat:
+    // The same pane once its chat exists, mid-conversation with the agent at work.
+    return Shot(screen: screen, size: CGSize(width: 350, height: 856), isBorderless: true) { fake, m in
+      fake.update { $0.addProofChat(sessionID: "s12680", now: FakeBackend.designNow) }
+      return AnyView(RepliesPreview(model: m, session: fake.world.sessions.first { $0.id == "s12680" }!))
+    }
   case .board:
     return window { _, m in
       m.layout = .board
@@ -117,6 +123,10 @@ func shot(_ screen: NativeScreen) -> Shot {
     var s = window { fake, m in open("fc-plans", fake, m) }
     s.size = CGSize(width: 420, height: 760)
     return s
+  case .onePaneReview:
+    var s = window { fake, m in open("s12644", fake, m) }
+    s.size = CGSize(width: 420, height: 760)
+    return s
   case .newSession:
     return Shot(screen: screen, size: CGSize(width: 640, height: 340)) { _, m in AnyView(NewSessionPreviewHost(model: m)) }
   case .sessionMore:
@@ -137,6 +147,17 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(MachineSettingsPreview(model: m)) }
   case .agentAccounts:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(AgentAccountsPreview(model: m)) }
+  case .syncedAccounts:
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
+      fake.update(syncWorkAccount)
+      return AnyView(AgentAccountsPreview(model: m))
+    }
+  case .newAgentAccount:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(NewAgentAccountPreview(model: m)) }
+  case .agentAccount:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in
+      AnyView(AgentAccountPreview(model: m, machineID: "delta", accountID: "acct-claude-work"))
+    }
   case .sessionActions:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in
       m.pinnedActions = ["proof", "terminal", "github", "history"]
@@ -179,6 +200,13 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(SecurityPreview(model: m)) }
   case .newToken:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(NewTokenPreview(model: m)) }
+  case .viewerDevices:
+    return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
+      fake.update(askForApproval)
+      return AnyView(SecurityPreview(model: m))
+    }
+  case .approveViewer:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(ApproveViewerPreview(model: m)) }
   case .shortcuts:
     return Shot(screen: screen, size: CGSize(width: 420, height: 560)) { _, _ in AnyView(ShortcutsPreview()) }
   case .firstRunAccount:
@@ -192,6 +220,13 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: CGSize(width: Metrics.menuBarPanelWidth, height: 656), isBorderless: true) { _, m in
       m.selectedSessionID = "s12644"
       return AnyView(MenuBarContent(model: m))
+    }
+  case .menuBarKeys:
+    // The keys' highlight on a row below the open session's, while the app starts bossd.
+    return Shot(screen: screen, size: CGSize(width: Metrics.menuBarPanelWidth, height: 656), isBorderless: true) { _, m in
+      m.selectedSessionID = "s12644"
+      m.daemon = AppModel.DaemonInfo(phase: .starting, isManagedByApp: true)
+      return AnyView(MenuBarKeysPreview(model: m, highlighted: "fc-plans"))
     }
   }
 }
@@ -293,6 +328,7 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
     fake.update { $0.proofPageStandIn = URL(string: "about:blank") }
     // Throwaway preferences, so the machine's saved settings never change the pixels.
     let model = AppModel(preferences: UserDefaults(suiteName: "snapshots-\(UUID().uuidString)")!)
+    model.thisMachine = fake
     // The narrow shots open with the inspector shown, so they show the width folding it away; the
     // working session shows it as the web's page opens with its Details panel.
     model.isInspectorShown = [.merge, .question, .working, .narrowWindow, .onePaneSession].contains(shot.screen)
@@ -458,3 +494,37 @@ app.setActivationPolicy(.prohibited)
 let delegate = MainActor.assumeIsolated { Snapshotter(out: URL(fileURLWithPath: outPath), only: only, contrast: contrast, checksWidths: checksWidths) }
 app.delegate = delegate
 app.run()
+
+/// The design world's work account synced to the macbook too, and its codex account seen again on
+/// the cloud machine, which the registry suggests linking. The web's fixture syncs nothing, so this
+/// shot has no web pair.
+func syncWorkAccount(_ w: inout FakeBackend.World) {
+  let work = w.agentAccounts["delta"]?.first { $0.id == "acct-claude-work" }
+  if var copy = work {
+    copy.id = "acct-claude-work-mb"
+    w.agentAccounts["macbook", default: []].append(copy)
+  }
+  var codex = AgentAccountInfo(id: "acct-codex-cloud", provider: "codex", label: "personal", tier: "pro", priority: 1)
+  codex.usage = w.agentAccounts["delta"]?.first { $0.id == "acct-codex-personal" }?.usage
+  w.agentAccounts["cloud", default: []].append(codex)
+  w.syncedAccounts = SyncedAccounts(
+    accounts: [
+      SyncedAgentAccount(
+        id: "sa-work", provider: "claude", label: "work@anthropic.com",
+        members: [.init(machineID: "delta", localAccountID: "acct-claude-work"), .init(machineID: "macbook", localAccountID: "acct-claude-work-mb")]),
+      SyncedAgentAccount(
+        id: "sa-codex", provider: "codex", label: "personal", priority: 1, members: [.init(machineID: "delta", localAccountID: "acct-codex-personal")]),
+      SyncedAgentAccount(
+        id: "sa-codex-cloud", provider: "codex", label: "personal", priority: 2,
+        members: [.init(machineID: "cloud", localAccountID: "acct-codex-cloud")]),
+    ],
+    suggestions: [.init(firstID: "sa-codex", secondID: "sa-codex-cloud")])
+}
+
+/// The preview's browsers on the design world: one waiting for this Mac's approval and one it
+/// approved. The web's fixture registers none, so this shot has no web pair.
+func askForApproval(_ w: inout FakeBackend.World) {
+  let preview = FakeBackend.World.preview
+  w.viewerDevices = preview.viewerDevices
+  w.localViewerDevices = preview.localViewerDevices
+}

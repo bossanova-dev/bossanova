@@ -437,9 +437,15 @@ func (m *ListModel) rebuildTable() {
 		// spinner.View() already emits a trailing space — see
 		// renderArchivingStatus in status.go, where it's appended directly
 		// to "archiving".
+		//   - failing (N): the last N fires failed before any session existed.
+		//     Ranked above Running: an allow_concurrent job can show an old run
+		//     as live while every new fire fails, which is how the 2026-12
+		//     codex outage stayed hidden for two days.
 		switch {
 		case m.deleting[job.Id]:
 			statuses[i] = ui.RenderRowPendingStatus(m.spinner, "deleting")
+		case job.GetConsecutiveFailedFireCount() > 0:
+			statuses[i] = cronStatusLabel(job.IsEnabled, ui.StyleStatusDanger, fmt.Sprintf("failing (%d)", job.GetConsecutiveFailedFireCount()))
 		case m.running[job.Id] || job.LastRunStatus == pb.CronJobStatus_CRON_JOB_STATUS_RUNNING:
 			statuses[i] = m.spinner.View() + "Running"
 		case job.LastRunStatus == pb.CronJobStatus_CRON_JOB_STATUS_GATING:

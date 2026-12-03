@@ -7,12 +7,11 @@ import SwiftUI
 
 /// Scheduled jobs, as the web's Scheduler lists them: a search and a repository filter over the
 /// running and paused jobs. A job's menu pauses or resumes it and runs it now; pressing it opens
-/// its editor. On an organization's page it lists only the jobs on that organization's daemons.
+/// its editor. On an organization's page it lists only the jobs that run its repositories.
 struct SchedulerPage: View {
   let model: AppModel
   var organizationID: String?
   @SharedReader(.scheduledJobs) var allJobs
-  @SharedReader(.machines) var machines
   @SharedReader(.repositories) var repositories
   @Dependency(\.date.now) var now
   @State var editing: Editing?
@@ -35,15 +34,16 @@ struct SchedulerPage: View {
     SettingsColumn(title: "Repository"), SettingsColumn(title: "Daemon"), SettingsColumn(title: "", width: 150),
   ]
 
-  var jobs: [ScheduledJob] { Self.jobs(allJobs, in: organizationID, machines: machines) }
+  var jobs: [ScheduledJob] { Self.jobs(allJobs, in: organizationID, repositories: repositories) }
 
   var shown: [ScheduledJob] { Self.shown(jobs, query: query, repository: repository, repoName: repoName) }
 
-  /// The jobs an organization's page lists: those on its daemons; every job outside one.
-  static func jobs(_ all: [ScheduledJob], in organizationID: String?, machines: [Machine]) -> [ScheduledJob] {
+  /// The jobs an organization's page lists, as the web's: those that run one of its repositories
+  /// on a daemon that checks it out; every job outside one.
+  static func jobs(_ all: [ScheduledJob], in organizationID: String?, repositories: [Repository]) -> [ScheduledJob] {
     guard let organizationID else { return all }
-    let ids = Set(machines.filter { $0.organizationID == organizationID }.map(\.id))
-    return all.filter { ids.contains($0.machineID) }
+    let owned = repositories.filter { $0.organizationID == organizationID }
+    return all.filter { job in owned.contains { $0.machineRepoIDs[job.machineID] == job.repoID } }
   }
 
   /// The jobs whose name, skill or repository holds the search, in the chosen repository, by name.
@@ -75,7 +75,7 @@ struct SchedulerPage: View {
           bands: [SettingsBand(label: "Running", rows: shown.filter(\.isEnabled)), SettingsBand(label: "Paused", rows: shown.filter { !$0.isEnabled })],
           open: { editing = .job($0) }
         ) { job in
-          SettingsNameCell(avatar: .icon(.clock), title: job.name, sub: when(job))
+          SettingsNameCell(avatar: .icon(.clock), title: job.name, sub: ScheduleDescription.describe(job.schedule, timezone: job.timezone))
           SettingsCell(text: job.skill, isMono: true)
           SettingsCell(text: job.schedule, isMono: true)
           SettingsCell(text: repoName(job))
@@ -104,12 +104,6 @@ struct SchedulerPage: View {
         Button(job.isProjectFile ? "View…" : "Edit…") { editing = .job(job) }
       }
     }
-  }
-
-  /// The schedule in words where it is a preset, else its expression, with its time zone.
-  func when(_ job: ScheduledJob) -> String {
-    let words = ScheduledJob.presets.first { $0.schedule == job.schedule }?.label.lowercased() ?? job.schedule
-    return job.timezone.isEmpty ? words : "\(words) (\(job.timezone))"
   }
 
   func repoName(_ job: ScheduledJob) -> String {

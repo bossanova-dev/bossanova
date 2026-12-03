@@ -18,5 +18,10 @@ const NoteMaxTags = 32
 // could not be moved. Home shows each one until the operator dismisses it.
 const NoteTagTicketNotMoved = "ticket-not-moved"
 
+// NoteTagCronFailing marks the note bossd leaves when a cron's fires keep
+// failing before a session starts. Home shows each one until the operator
+// dismisses it.
+const NoteTagCronFailing = "cron-failing"
+
 // NoteTagSeen marks a note the operator dismissed from Home.
 const NoteTagSeen = "seen"

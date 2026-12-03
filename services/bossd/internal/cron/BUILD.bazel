@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "cron",
     srcs = [
+        "fire_failure.go",
         "login_gate.go",
         "quota_floor.go",
         "scheduler.go",
@@ -10,6 +11,7 @@ go_library(
     importpath = "github.com/recurser/bossd/internal/cron",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/kit/cronutil",
         "//lib/bossalib/kit/gatecmd",
         "//lib/bossalib/kit/telemetry",
@@ -32,6 +34,7 @@ go_library(
 go_test(
     name = "cron_test",
     srcs = [
+        "fire_failure_test.go",
         "gate_options_test.go",
         "login_gate_test.go",
         "quota_floor_test.go",

@@ -85,7 +85,7 @@ struct OrgGeneralPage: View {
   func inThisOrganization(_ org: Organization) -> some View {
     let machineIDs = Set(machines.filter { $0.organizationID == org.id }.map(\.id))
     let repos = repositories.filter { $0.organizationID == org.id }.count
-    let schedules = jobs.filter { machineIDs.contains($0.machineID) }.count
+    let schedules = SchedulerPage.jobs(jobs, in: org.id, repositories: repositories).count
     return SettingsSection("In this organization") {
       SettingsNavRow(
         icon: .members, title: "Members", description: "Invite people and set roles",

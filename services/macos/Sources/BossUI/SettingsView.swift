@@ -208,7 +208,7 @@ public struct SettingsView: View {
     case .newOrganization: WebSettingsPage(path: "settings/new-organization", model: model)
     case .org(let id, "general"): OrgGeneralPage(model: model, organizationID: id) { open(.preferences) }
     case .org(let id, "notes"): NotesPage(model: model, organizationID: id)
-    case .org(let id, "members"): MembersPage(model: model, organizationID: id)
+    case .org(let id, "members"): MembersPage(model: model, organizationID: id) { open(.preferences) }
     case .org(let id, "repositories"): RepositoriesPage(model: model, organizationID: id)
     case .org(let id, "daemons"): MachinesPage(model: model, organizationID: id)
     case .org(let id, "scheduler"): SchedulerPage(model: model, organizationID: id)

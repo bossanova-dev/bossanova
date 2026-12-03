@@ -100,6 +100,34 @@ test('pause turns off only the enabled build and plan crons and holds the live c
   assert.equal(factory.daemons[''].crons.find((c) => c.id === 'c-verify').enabled, true)
 })
 
+test('an end-anchored --cron-match selects by name even when the prompt has arguments', (t) => {
+  // The 2026-11-30 pause left bs-build and fc-build enabled: their prompts carry arguments, and
+  // the match ran against name and prompt joined, so `$` only ever saw the prompt's end.
+  const dir = tempDir('outage-', t)
+  const factory = fakeFactory()
+  factory.daemons.remote.crons = [
+    {
+      id: 'bs-b',
+      name: 'bs-build',
+      prompt: '/boss-build headless --max-open-prs 8',
+      enabled: true,
+    },
+    { id: 'bs-p', name: 'bs-plan', prompt: '/boss-plan', enabled: true },
+    { id: 'fc-b', name: 'fc-build', prompt: '/boss-build headless', enabled: true },
+    { id: 'bs-v', name: 'bs-verify', prompt: '/boss-verify --then build', enabled: true },
+  ]
+  const result = pause({
+    dir,
+    reason: 'codex auth outage',
+    hosts: ['remote'],
+    cronMatch: '-(build|plan)$',
+    runBoss: factory.runBoss,
+  })
+  assert.deepEqual(result.disabled.sort(), ['remote/bs-build', 'remote/bs-plan', 'remote/fc-build'])
+  const enabled = factory.daemons.remote.crons.filter((c) => c.enabled).map((c) => c.name)
+  assert.deepEqual(enabled, ['bs-verify'])
+})
+
 test('pausing again adds nothing twice and re-disables a recorded cron that came back on', (t) => {
   const dir = tempDir('outage-', t)
   const factory = fakeFactory()

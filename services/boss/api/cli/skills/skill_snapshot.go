@@ -87,6 +87,11 @@ const skillSourceRewriteGeneration = "boss-skill-snapshot.generation"
 // payload; the next completed rewrite atomically replaces this marker.
 const skillSourceRewriteGenerationDirtyPrefix = "dirty:"
 
+// skillPayloadRepairCommand is the whole-payload repair that clears the dirty
+// marker, run from the checkout root. It rewrites every vendored toolbox under
+// the rewrite lock and declares the result coherent only if it succeeds.
+const skillPayloadRepairCommand = "node scripts/skills/vendor-toolbox.mjs --repairs-payload"
+
 // skillSourceRewriteLockMaxAge bounds how long a hard-stopped writer can leave
 // snapshots blocked. Writers are short-lived; an older sentinel is abandoned.
 const skillSourceRewriteLockMaxAge = 5 * time.Minute
@@ -308,7 +313,7 @@ func checkoutSkillSourceRewriteGeneration(repoRoot string) (string, error) {
 	}
 	generation = []byte(strings.TrimSpace(string(generation)))
 	if strings.HasPrefix(string(generation), skillSourceRewriteGenerationDirtyPrefix) {
-		return "", errors.New("checkout skill rewrite is incomplete after abandoned lock recovery")
+		return "", fmt.Errorf("checkout skill rewrite is incomplete after abandoned lock recovery; repair the whole payload from %s with `%s`", repoRoot, skillPayloadRepairCommand)
 	}
 	return string(generation), nil
 }

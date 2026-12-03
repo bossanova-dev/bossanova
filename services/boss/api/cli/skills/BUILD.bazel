@@ -88,6 +88,7 @@ go_test(
         "skill_drift_history_test.go",
         "skill_gate_origin_test.go",
         "skill_payload_guard_test.go",
+        "skill_payload_repair_test.go",
         "skill_set_aside_test.go",
         "skill_startup_test.go",
         "skill_sync_heal_test.go",

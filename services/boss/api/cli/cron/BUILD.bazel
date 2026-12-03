@@ -21,7 +21,10 @@ go_library(
 
 go_test(
     name = "cron_test",
-    srcs = ["cron_test.go"],
+    srcs = [
+        "cron_failed_fires_test.go",
+        "cron_test.go",
+    ],
     embed = [":cron"],
     deps = [
         "//lib/bossalib/gen/bossanova/v1:bossanova",

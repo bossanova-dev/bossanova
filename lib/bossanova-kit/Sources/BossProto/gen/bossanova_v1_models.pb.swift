@@ -4888,6 +4888,30 @@ public nonisolated struct Bossanova_V1_CronJob: @unchecked Sendable {
     set {_uniqueStorage()._managedBy = newValue}
   }
 
+  /// Fires since the last successful spawn that failed before any session
+  /// existed (agent start failed, repo unreadable, agent logged out); 0 when the
+  /// last fire spawned. Such a fire leaves no session, so this is its only trace.
+  public var consecutiveFailedFireCount: Int32 {
+    get {_storage._consecutiveFailedFireCount}
+    set {_uniqueStorage()._consecutiveFailedFireCount = newValue}
+  }
+
+  /// One-line, redacted summary of the most recent failed fire; empty = none.
+  /// Kept after a later success for diagnosis.
+  public var lastFireError: String {
+    get {_storage._lastFireError}
+    set {_uniqueStorage()._lastFireError = newValue}
+  }
+
+  public var lastFireFailedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._lastFireFailedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._lastFireFailedAt = newValue}
+  }
+  /// Returns true if `lastFireFailedAt` has been explicitly set.
+  public var hasLastFireFailedAt: Bool {_storage._lastFireFailedAt != nil}
+  /// Clears the value of `lastFireFailedAt`. Subsequent reads from it will return its default value.
+  public mutating func clearLastFireFailedAt() {_uniqueStorage()._lastFireFailedAt = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -10278,7 +10302,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CronJob"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}last_run_session_id\0\u{3}last_run_at\0\u{3}last_run_outcome\0\u{3}next_run_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}last_run_status\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}last_run_agent_name\0\u{3}concurrency_policy\0\u{3}managed_by\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}last_run_session_id\0\u{3}last_run_at\0\u{3}last_run_outcome\0\u{3}next_run_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}last_run_status\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}last_run_agent_name\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}consecutive_failed_fire_count\0\u{3}last_fire_error\0\u{3}last_fire_failed_at\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -10303,6 +10327,9 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
     var _lastRunAgentName: String = String()
     var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy = .unspecified
     var _managedBy: String = String()
+    var _consecutiveFailedFireCount: Int32 = 0
+    var _lastFireError: String = String()
+    var _lastFireFailedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10335,6 +10362,9 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
       _lastRunAgentName = source._lastRunAgentName
       _concurrencyPolicy = source._concurrencyPolicy
       _managedBy = source._managedBy
+      _consecutiveFailedFireCount = source._consecutiveFailedFireCount
+      _lastFireError = source._lastFireError
+      _lastFireFailedAt = source._lastFireFailedAt
     }
   }
 
@@ -10375,6 +10405,9 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
         case 20: try { try decoder.decodeSingularStringField(value: &_storage._lastRunAgentName) }()
         case 21: try { try decoder.decodeSingularEnumField(value: &_storage._concurrencyPolicy) }()
         case 22: try { try decoder.decodeSingularStringField(value: &_storage._managedBy) }()
+        case 23: try { try decoder.decodeSingularInt32Field(value: &_storage._consecutiveFailedFireCount) }()
+        case 24: try { try decoder.decodeSingularStringField(value: &_storage._lastFireError) }()
+        case 25: try { try decoder.decodeSingularMessageField(value: &_storage._lastFireFailedAt) }()
         default: break
         }
       }
@@ -10453,6 +10486,15 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
       if !_storage._managedBy.isEmpty {
         try visitor.visitSingularStringField(value: _storage._managedBy, fieldNumber: 22)
       }
+      if _storage._consecutiveFailedFireCount != 0 {
+        try visitor.visitSingularInt32Field(value: _storage._consecutiveFailedFireCount, fieldNumber: 23)
+      }
+      if !_storage._lastFireError.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._lastFireError, fieldNumber: 24)
+      }
+      try { if let v = _storage._lastFireFailedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10484,6 +10526,9 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._lastRunAgentName != rhs_storage._lastRunAgentName {return false}
         if _storage._concurrencyPolicy != rhs_storage._concurrencyPolicy {return false}
         if _storage._managedBy != rhs_storage._managedBy {return false}
+        if _storage._consecutiveFailedFireCount != rhs_storage._consecutiveFailedFireCount {return false}
+        if _storage._lastFireError != rhs_storage._lastFireError {return false}
+        if _storage._lastFireFailedAt != rhs_storage._lastFireFailedAt {return false}
         return true
       }
       if !storagesAreEqual {return false}

@@ -486,6 +486,12 @@ func cronJobToProto(ctx context.Context, c *domain.CronJob, sessions sessionGett
 		CreatedAt:             timestamppb.New(c.CreatedAt),
 		UpdatedAt:             timestamppb.New(c.UpdatedAt),
 		LastRunStatus:         status,
+		// Additive fields (older clients ignore them), so no API version bump.
+		ConsecutiveFailedFireCount: clampInt32(c.ConsecutiveFailedFireCount),
+		LastFireError:              c.LastFireError,
+	}
+	if c.LastFireFailedAt != nil {
+		p.LastFireFailedAt = timestamppb.New(*c.LastFireFailedAt)
 	}
 	if c.Timezone != nil {
 		p.Timezone = *c.Timezone

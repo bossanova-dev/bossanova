@@ -14,7 +14,8 @@ export const DEFAULT_DUMP_DEADLINE_MS = 4 * 60 * 1000
 // last in-flight call being stopped) before it kills the round trip.
 const DUMP_GRACE_MS = 30 * 1000
 
-// argv: boss, deadline in ms. Prints { sessions, residuals, errors, partial }; `residuals` are the
+// argv: boss, deadline in ms. Prints { sessions, residuals, crons, errors, partial }; `crons` is
+// every cron job's fire health from the same `cron ls` read (null when it failed); `residuals` are the
 // host's repair-residual notes across every repo (`--repo ""`, since the notes list defaults to
 // the current repo). A session that is a cron job's run carries that job as `cron`: its latest
 // run, or a session titled with the job's name in the job's repo (a fire titles its session so; a
@@ -76,9 +77,17 @@ async function one(s) {
 }
 ;(async () => {
   const errors = []
+  // Every cron's fire health, so a cron whose fires fail before any session exists is still seen.
+  // null when the list could not be read: unknown, not healthy.
+  let cronJobs = null
   const crons = await settle(run(['cron', 'ls', '--json']))
   if (crons.status === 'fulfilled') {
     const jobs = Array.isArray(crons.value) ? crons.value : (crons.value.jobs ?? [])
+    cronJobs = jobs.map((job) => ({ id: job.id, name: job.name, enabled: job.enabled === true,
+      agent_name: job.agent_name ?? '', last_run_outcome: job.last_run_outcome ?? '',
+      consecutive_failed_fire_count: Number(job.consecutive_failed_fire_count) || 0,
+      last_fire_error: String(job.last_fire_error ?? '').slice(0, 2000),
+      last_fire_failed_at: job.last_fire_failed_at ?? '' }))
     for (const job of jobs) {
       if (job.last_run_session_id) cronBySession.set(job.last_run_session_id, { id: job.id, name: job.name })
       if (job.repo_id && job.name) cronByTitle.set(titleKey(job.repo_id, job.name), { id: job.id, name: job.name })
@@ -100,7 +109,7 @@ async function one(s) {
       created_at: n.created_at, body: String(n.body ?? '').slice(0, 4000) }))
   } else errors.push('residual notes: ' + String(notes.reason.message).slice(0, 160))
   clearInterval(heartbeat)
-  process.stdout.write(JSON.stringify({ sessions: out, residuals, errors, partial }))
+  process.stdout.write(JSON.stringify({ sessions: out, residuals, crons: cronJobs, errors, partial }))
 })().catch((e) => { process.stderr.write(String(e.message)); stop() })
 `
 

@@ -30,8 +30,8 @@ struct MachinesPage: View {
     } content: {
       if organizationID == nil, let d = model.daemon {
         SettingsSection("This Mac’s bossd") {
-          SettingsRow("Status", description: d.isRunning ? nil : d.detail) {
-            StatusDot(text: d.isRunning ? "Running" : "Not running", intent: d.isRunning ? .success : .warning)
+          SettingsRow("Status", description: d.phase.whyStopped) {
+            StatusDot(text: d.phase.status, intent: d.phase == .running ? .success : .warning)
           }
           SettingsRow("Kept running by") { SettingsValue(text: d.isManagedByApp ? "This app" : "The boss CLI (Homebrew)") }
         }
@@ -341,127 +341,5 @@ struct MachineSettingsSections: View {
 
   func optional(_ title: String, _ on: Bool, set: @escaping (Bool) -> Void) -> some View {
     SettingsRow(title) { SettingsToggle(label: title, isOn: Binding(get: { on }, set: set)) }
-  }
-}
-
-/// The agent accounts on each online machine, as the web's Agent accounts page: one row per
-/// account naming its plan and machine, with its status; each opens its usage of the 5-hour and
-/// 7-day limits.
-struct AgentAccountsPage: View {
-  let model: AppModel
-  @SharedReader(.machines) var machines
-  @State var accounts: [String: [AgentAccountInfo]] = [:]
-  @State var errors: [String: String] = [:]
-  @Dependency(\.date.now) var now
-
-  var online: [Machine] { machines.filter(\.isOnline) }
-
-  var body: some View {
-    SettingsPage("Agent accounts", lede: errors.isEmpty ? nil : online.compactMap { m in errors[m.id].map { "\(m.hostname): \($0)" } }.joined(separator: "\n")) {
-      SettingsSection("Local to one daemon") {
-        ForEach(online) { m in
-          ForEach(accounts[m.id] ?? []) { a in
-            SettingsNavLink(icon: .sparkle, title: Self.title(a), description: "Only on \(m.hostname)", status: status(a)) {
-              AgentAccountPage(account: a, machine: m, now: now)
-            }
-          }
-        }
-        SettingsEmptyRow(note: emptyNote) {
-          Button { Task { await reload() } } label: { ButtonLabel(title: "Refresh usage", icon: .history) }.ghostButton()
-        }
-      }
-    }
-    .task(id: machines.map(\.id)) { await reload() }
-  }
-
-  /// `name · plan`, as the web titles an account; one with no plan names its provider.
-  static func title(_ a: AgentAccountInfo) -> String {
-    "\(a.label) · \(a.tier.isEmpty ? a.provider.capitalized : a.tier)"
-  }
-
-  var emptyNote: String {
-    if accounts.isEmpty && errors.isEmpty { return online.isEmpty ? "No daemon is online to read accounts from." : "Loading accounts" }
-    return online.allSatisfy { accounts[$0.id]?.isEmpty ?? true } ? "No agent accounts. Add one with `boss account add`." : ""
-  }
-
-  func status(_ a: AgentAccountInfo) -> SettingsNavRowLabel.Status {
-    let (text, intent): (String, DisplayIntent) =
-      if let until = a.cooldownUntil, until > now {
-        ("Rate limited · resets in \(RelativeTime.since(now, now: until))", .warning)
-      } else if !a.health.isEmpty, a.health != "ok" {
-        (a.health.capitalized, .danger)
-      } else {
-        ("Active", .success)
-      }
-    return SettingsNavRowLabel.Status(text: text, intent: intent)
-  }
-
-  func reload() async {
-    for m in machines where m.isOnline {
-      do {
-        accounts[m.id] = try await model.router.current.agentAccounts(machineID: m.id)
-        errors[m.id] = nil
-      } catch {
-        errors[m.id] = error.localizedDescription
-      }
-    }
-  }
-}
-
-/// One agent account: its plan and machine, then how much of each limit it has used.
-struct AgentAccountPage: View {
-  let account: AgentAccountInfo
-  let machine: Machine
-  let now: Date
-
-  var body: some View {
-    SettingsPage(account.label) {
-      SettingsSection("Account") {
-        SettingsRow("Provider") { SettingsValue(text: account.provider.capitalized) }
-        if !account.tier.isEmpty { SettingsRow("Plan") { SettingsValue(text: account.tier) } }
-        SettingsRow("Daemon") { SettingsValue(text: machine.hostname) }
-        if !account.health.isEmpty { SettingsRow("Health") { SettingsValue(text: account.health.capitalized) } }
-        if let until = account.cooldownUntil, until > now {
-          SettingsRow("Cooling down", description: "It takes no new sessions until then") {
-            SettingsValue(text: "for \(RelativeTime.since(now, now: until))")
-          }
-        }
-      }
-      SettingsSection("Usage") {
-        if let u = account.usage5h { UsageRow(label: "5 hours", value: u, reset: account.reset5h, now: now) }
-        if let u = account.usage7d { UsageRow(label: "7 days", value: u, reset: account.reset7d, now: now) }
-        if account.usage5h == nil && account.usage7d == nil { SettingsEmptyRow(note: "No usage reported yet.") }
-      }
-    }
-    .settingsDrill(account.label)
-  }
-}
-
-/// A limit's row: its window, a bar of how much is used, and when it resets.
-struct UsageRow: View {
-  let label: String
-  let value: Double
-  let reset: Date?
-  let now: Date
-
-  var percent: Int { Int((value * 100).rounded()) }
-
-  var body: some View {
-    SettingsRow(label, description: reset.flatMap { $0 > now ? "Resets in \(RelativeTime.since(now, now: $0))" : nil }) {
-      HStack(spacing: Scale.sp8) {
-        GeometryReader { g in
-          ZStack(alignment: .leading) {
-            Capsule().fill(Token.btnHover)
-            Capsule()
-              .fill(value >= 0.9 ? Color.bossDanger : value >= 0.7 ? Color.bossWarning : Color.bossAccent)
-              .frame(width: g.size.width * min(max(value, 0), 1))
-          }
-        }
-        .frame(width: 160, height: 6)
-        .accessibilityElement()
-        .accessibilityLabel("\(label): \(percent) percent used")
-        Text("\(percent)%").font(.system(size: Scale.fsMini)).monospacedDigit().foregroundStyle(Palette.cardSecondary).frame(width: 38, alignment: .trailing)
-      }
-    }
   }
 }

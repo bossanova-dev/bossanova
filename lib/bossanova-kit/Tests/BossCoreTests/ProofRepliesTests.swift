@@ -75,6 +75,8 @@ import Testing
     #expect(ProofReply.sendLabel(replied: 0, comment: true) == "Send comment")
     #expect(ProofReply.sendLabel(replied: 1, comment: false) == "Send 1 reply")
     #expect(ProofReply.sendLabel(replied: 3, comment: true) == "Send 3 replies and a comment")
+    #expect(ProofReply.sendLabel(replied: 0, comment: false, files: 2) == "Send 2 files")
+    #expect(ProofReply.sendLabel(replied: 1, comment: true, files: 1) == "Send 1 reply, a comment and 1 file")
   }
 
   /// Twin of services/web/src/features/sessions/lib/proofReplies.test.ts (quotePreview).

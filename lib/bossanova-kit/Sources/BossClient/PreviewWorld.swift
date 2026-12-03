@@ -137,6 +137,17 @@ extension FakeBackend.World {
         permissions: ["sessions:read", "sessions:write"], expiresAt: now.addingTimeInterval(40 * 86_400)),
       APIToken(id: "tok-dash", name: "Status dashboard", organizationID: org.id, organizationName: org.name, permissions: ["sessions:read"]),
     ]
+    w.viewerStatus = ViewerDeviceStatus(daemonFingerprint: "K7QM-2XPA-9DRT-W4NB", isAvailable: true)
+    w.viewerDevices = [
+      ViewerDevice(id: "viewer-safari", label: "Safari on iPhone", createdAt: ago(25)),
+      ViewerDevice(id: "viewer-chrome", label: "Chrome on macOS", createdAt: now.addingTimeInterval(-12 * 86_400)),
+    ]
+    w.localViewerDevices = [
+      LocalViewerDevice(id: "viewer-safari", label: "Safari on iPhone", fingerprint: "R3TV-8LQE-C5YH-2MZK"),
+      LocalViewerDevice(
+        id: "viewer-chrome", label: "Chrome on macOS", fingerprint: "H6WD-PN4F-X2JS-7QBA", isApproved: true,
+        approvedAt: now.addingTimeInterval(-12 * 86_400)),
+    ]
     w.webhooks = [
       OrgWebhook(
         id: "wh-slack", url: "https://hooks.slack.com/services/T0/B0/x", description: "Team channel",
@@ -170,6 +181,27 @@ extension FakeBackend.World {
         OrganizationMember(id: "i1", name: "", email: "lee@acme.dev", isInvitePending: true),
       ]
     ]
+    let used = AccountUsage(
+      util5h: 0.62, util7d: 0.41, reset5h: now.addingTimeInterval(5400), reset7d: now.addingTimeInterval(3 * 86400), fetchedAt: ago(4))
+    let spent = AccountUsage(util5h: 1, util7d: 0.88, reset5h: now.addingTimeInterval(1800), fetchedAt: ago(4))
+    w.agentAccounts = [
+      studio.id: [
+        AgentAccountInfo(id: "a1", provider: "claude", label: "work", tier: "Max 20x", checkOutcome: "healthy", usage: used),
+        AgentAccountInfo(id: "a2", provider: "claude", label: "personal", tier: "Max 5x", priority: 1, usage: spent),
+        AgentAccountInfo(id: "a3", provider: "codex", label: "team", tier: "Pro", priority: 2),
+      ]
+    ]
+    // The work account syncs to both machines; the laptop is offline, so only the studio's copy shows.
+    w.syncedAccounts = SyncedAccounts(
+      accounts: [
+        SyncedAgentAccount(
+          id: "sa-work", provider: "claude", label: "work",
+          members: [.init(machineID: studio.id, localAccountID: "a1"), .init(machineID: laptop.id, localAccountID: "a9")]),
+        SyncedAgentAccount(id: "sa-team", provider: "codex", label: "team", members: [.init(machineID: studio.id, localAccountID: "a3")]),
+        SyncedAgentAccount(
+          id: "sa-team-laptop", provider: "codex", label: "team", priority: 4, members: [.init(machineID: laptop.id, localAccountID: "a8")]),
+      ],
+      suggestions: [.init(firstID: "sa-team", secondID: "sa-team-laptop")])
     w.labels = [bug, ui, SessionLabel(id: "l-infra", name: "infra", color: "#b48cff")]
     w.timelines = [
       "s-merge": [

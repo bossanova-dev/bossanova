@@ -662,6 +662,17 @@ func (s *Server) recordAndRespond(ctx context.Context, id string, liveSmokeRan b
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("get account: %w", err))
 		}
 		account = got
+		// The mirror of the restore above. A live run whose verdict is
+		// auth_invalid means the provider refused this credential, so the row
+		// reads failed everywhere instead of "ok" with a veto mark beside it.
+		// Only a passing test or a reauth restores it.
+		if liveSmokeRan && got.IsAuthInvalid() && got.Health != domain.AgentAccountHealthFailed {
+			failed, err := s.failAccountHealth(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			account = failed
+		}
 	}
 	respDetail := detail
 	if respDetail == "" {

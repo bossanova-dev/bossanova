@@ -36,7 +36,6 @@
   "scheduled-jobs needs mcp",
   "settings needs cli",
   "settings needs mcp",
-  "terminal-encryption needs macos",
   "terminal-encryption needs mcp",
   "triggers-and-webhooks needs cli",
   "triggers-and-webhooks needs mcp",

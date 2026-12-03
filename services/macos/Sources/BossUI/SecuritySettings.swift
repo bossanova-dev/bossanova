@@ -5,9 +5,9 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// Security & access, as the web lays it out: the browsers approved for encrypted terminals
-/// (managed on the web), the commands that approve and revoke credential devices, and the
-/// person's API tokens.
+/// Security & access, as the web lays it out: the browsers this Mac approves for encrypted
+/// terminals, the commands that approve and revoke credential devices, and the person's API
+/// tokens.
 struct SecurityPage: View {
   let model: AppModel
   @SharedReader(.organizations) var organizations
@@ -30,17 +30,7 @@ struct SecurityPage: View {
 
   var body: some View {
     SettingsPage("Security & access") {
-      // A browser pairs itself with its own key, so the Mac names the browsers' page rather than
-      // pairing one here.
-      SettingsSection("Viewer devices") {
-        SettingsRow("Browsers approved for encrypted terminals", description: "Approved and removed on the web, where each browser keeps its key") {
-          Button { NSWorkspace.shared.open(webURL("settings/security")) } label: {
-            Text("Open")
-            Image(web: .ext, size: Scale.iconMd)
-          }
-          .ghostButton()
-        }
-      }
+      ViewerDevicesSection(model: model, pairURL: webURL("settings/security"))
       SettingsSection("Credential devices") {
         ForEach(Self.credentialCommands, id: \.command) { row in
           SettingsCommandRow(title: row.title, description: row.detail, command: row.command)

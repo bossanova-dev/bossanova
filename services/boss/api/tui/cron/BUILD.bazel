@@ -27,6 +27,7 @@ go_test(
     name = "cron_test",
     srcs = [
         "client_test.go",
+        "cron_failed_fires_test.go",
         "cron_form_test.go",
         "cron_list_test.go",
         "cron_list_update_test.go",

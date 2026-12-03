@@ -605,8 +605,4 @@ public struct LocalDaemonBackend: BossBackend {
     req.query = query
     return try call(await client.listTrackerIssues(request: req, headers: [:])).issues.map(IssueOption.init)
   }
-
-  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] {
-    try call(await client.listAgentAccounts(request: .init(), headers: [:])).accounts.map(AgentAccountInfo.init)
-  }
 }

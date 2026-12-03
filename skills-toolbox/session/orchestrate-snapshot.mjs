@@ -148,6 +148,54 @@ export function sharedReds(rows) {
   return [...groups.values()].filter((group) => group.prs.length >= 2)
 }
 
+// A failed fire creates no session, so no session row can show it, and nothing retries it before
+// the next scheduled fire. One failed fire is therefore already worth the operator's eye; bossd's
+// own alert waits for a streak, so the snapshot reports from the first.
+export const CRON_FAILED_FIRES_TO_REPORT = 1
+const CRON_ERROR_EDGE = 120
+
+/** A fire error as one line: its head (what failed) and its tail (the agent's last words). */
+export function cronErrorSummary(error) {
+  const line = String(error ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (line.length <= 2 * CRON_ERROR_EDGE + 3) return line
+  // gate-region-ok: a display cap on one summary line, not a section window.
+  return `${line.slice(0, CRON_ERROR_EDGE)} \u2026 ${line.slice(-CRON_ERROR_EDGE)}`
+}
+
+/**
+ * The enabled crons on one daemon whose recent fires failed before creating a session, as rows for
+ * the operator. `crons` is the dump's cron list (null when it could not be read: nothing is known,
+ * and the dump has already reported the read as an error). A daemon too old to count failed fires
+ * reports no count, so it reports nothing.
+ */
+export function failingCrons(crons, { host = '', label = host || 'local' } = {}) {
+  const boss = host ? `boss --host ${host}` : 'boss'
+  return (crons ?? [])
+    .filter(
+      (cron) =>
+        cron.enabled === true &&
+        (Number(cron.consecutive_failed_fire_count) || 0) >= CRON_FAILED_FIRES_TO_REPORT,
+    )
+    .map((cron) => {
+      const failures = Number(cron.consecutive_failed_fire_count)
+      const error = cronErrorSummary(cron.last_fire_error)
+      const at = cron.last_fire_failed_at ? `, last at ${cron.last_fire_failed_at}` : ''
+      return {
+        host: label,
+        cron: cron.id,
+        name: cron.name,
+        agent: cron.agent_name ?? '',
+        failures,
+        lastError: error,
+        lastFailedAt: cron.last_fire_failed_at ?? '',
+        why: `cron ${cron.name} failed ${failures} fire(s) in a row before creating a session${at}: ${error || 'no error recorded'}`,
+        next: `${boss} cron show ${cron.id} --json  # an agent auth error: ${boss} account ls`,
+      }
+    })
+}
+
 const PR_REFERENCE = /(?:\bPR\s*#|\/pull\/)(\d+)\b/gi
 
 /** The residual notes that name this session: recorded by it, or citing its PR in its repo. */
@@ -673,6 +721,8 @@ export function collect({
   ]
   const rows = []
   const errors = []
+  // Enabled crons whose fires fail before any session exists: invisible to every session row.
+  const cronFailures = []
   // Hosts whose daemon could not be read this round: nothing about their sessions is known.
   const unread = []
   // What `remedy` needs to rebuild a row's `next` after an extension changes its action.
@@ -691,6 +741,7 @@ export function collect({
     if (read.partial) unread.push(target.label)
     const { sessions: entries, residuals = [] } = read
     for (const error of read.errors ?? []) errors.push(`${target.label}: ${error}`)
+    cronFailures.push(...failingCrons(read.crons, target))
     for (const entry of entries) {
       const { session, chats } = entry
       const pr = entry.pr
@@ -789,6 +840,7 @@ export function collect({
     rows,
     errors,
     unread,
+    cronFailures,
     sharedReds: shared,
     // The orchestrator reads each rules extension's SKILL.md and applies it every round.
     rules: extensions.rules.map(({ name, skillPath }) => ({ name, skillPath })),

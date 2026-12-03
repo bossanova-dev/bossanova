@@ -65,10 +65,8 @@ final class ProofReplies {
   var draft = ReplyDraft()
   var helper = Helper.waiting
   var notice: String?
-  var comments = ""
-  var isSending = false
-  /// The chat the last send went to.
-  var sentTo: String?
+  /// The chat a first Send recorded, until the chat list names it.
+  var recordedChatID: String?
   @ObservationIgnored var lastQuote = Date.distantPast
   @ObservationIgnored var post: (([String: Any]) -> Void)?
 
@@ -241,9 +239,31 @@ struct ReviewWithReplies: View {
   }
 }
 
-/// The replies pane (features/sessions/components/ProofReplies.tsx): notices, the quoted
-/// passages and their replies, then Other comments in the web's reply box, with the agent that
-/// will answer until its chat exists, and one full-width Send.
+/// The review page's chat as the replies pane shows it: its row once the chat list names it, else
+/// a chat to start on the chosen agent. Recorded here bridges the first Send recording the chat and
+/// the list naming it; once listed, the list decides, so a chat deleted later is recorded again.
+struct ProofChat: Equatable {
+  let chat: Chat
+  let isListed: Bool
+  let isRecorded: Bool
+
+  init(id: String, sessionID: String, listed: [Chat], isRecordedHere: Bool, agentName: String) {
+    if let row = listed.first(where: { $0.id == id }) {
+      chat = row
+      isListed = true
+      isRecorded = true
+    } else {
+      chat = Chat(id: id, sessionID: sessionID, title: "", agentName: agentName, status: .stopped)
+      isListed = false
+      isRecorded = isRecordedHere
+    }
+  }
+}
+
+/// The replies pane (features/sessions/components/ProofReplies.tsx): the review page's one chat,
+/// drawn as the Chats tab draws a chat, with the quoted passages and their replies at the end of
+/// the conversation, notices over Other comments, and one full-width Send under it. Until the chat
+/// has a row the pane offers the agent to start it on, and the first Send records it.
 struct RepliesPane: View {
   let session: Session
   let model: AppModel
@@ -264,144 +284,123 @@ struct RepliesPane: View {
   }
 
   var chatID: String { ProofReply.chatID(sessionID: session.id, proofKey: proofKey) }
-  /// Until the review page's chat exists the pane offers the agent to start it on.
-  var isRecorded: Bool { replies.sentTo != nil || chats.chats.contains { $0.id == chatID } }
   var machineID: String { session.daemonID.isEmpty ? "local" : session.daemonID }
 
-  var label: String? {
-    ProofReply.sendLabel(
-      replied: replies.draft.replied.count, comment: !replies.comments.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-  }
-
-  var isEmpty: Bool {
-    replies.notice == nil && replies.draft.quotes.isEmpty && replies.helper != .missing && replies.sentTo == nil
+  var proofChat: ProofChat {
+    ProofChat(
+      id: chatID, sessionID: session.id, listed: chats.chats, isRecordedHere: replies.recordedChatID == chatID,
+      agentName: agent.agent.isEmpty ? session.agentName : agent.agent)
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: Scale.sp10) {
-          if let notice = replies.notice {
-            HStack(alignment: .top, spacing: Scale.sp8) {
-              Text(notice).frame(maxWidth: .infinity, alignment: .leading)
-              Button { replies.notice = nil } label: { Image(web: .x, size: Scale.iconSm) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Dismiss")
-            }
-            .font(.system(size: Scale.fsMini))
-            .foregroundStyle(Palette.secondary)
-            .padding(.horizontal, Scale.sp8)
-            .padding(.vertical, Scale.sp6)
-            .background(RoundedRectangle(cornerRadius: Scale.rGroup).fill(Palette.card))
-          }
-          if replies.helper == .missing && replies.draft.quotes.isEmpty {
-            Text("This review page was published before replies to it were possible. Copy text from it and paste it into Other comments.")
-              .font(.system(size: Scale.fsMini))
-              .foregroundStyle(Palette.secondary)
-          }
-          ForEach(Array(replies.draft.quotes.enumerated()), id: \.element.id) { i, q in
-            QuoteCard(
-              number: i + 1, quote: q, isActive: replies.draft.active == q.id, replies: replies, focused: $focused,
-              send: send)
-          }
-          if let sent = replies.sentTo {
-            HStack {
-              Label("Sent to the review page’s chat", web: .check).foregroundStyle(Color.bossSuccess)
-              Spacer()
-              Button("Open Chat") {
-                model.selectedChatID = sent
-                model.detailTab = .chats
-              }
-              .linkButton()
-            }
-            .font(Typography.rowSecondary)
-          }
-          if isEmpty {
-            Text("Highlight text in the report to reply to it")
-              .font(.system(size: Scale.fsSmall))
-              .foregroundStyle(Palette.secondary)
-              .multilineTextAlignment(.center)
-              .frame(maxWidth: .infinity)
-              .padding(.horizontal, Scale.sp8)
-          }
-        }
-        .padding(Scale.sp12)
+    let shown = proofChat
+    TranscriptView(session: session, chat: shown.chat, model: model, compose: compose(isRecorded: shown.isRecorded))
+      .id(chatID)
+      .background(Palette.content)
+      .onChange(of: replies.draft.active) {
+        if let a = replies.draft.active { focused = a }
       }
-      VStack(spacing: Scale.sp8) {
-        replyBox
-        Button(replies.isSending ? "Sending…" : label ?? "Nothing to send", action: send)
-          .primaryButton(.large, isFullWidth: true)
-          .disabled(label == nil || replies.isSending)
+      .onChange(of: shown.isListed) {
+        if shown.isListed { replies.recordedChatID = nil }
       }
-      .padding([.horizontal, .bottom], Scale.sp12)
+      .task {
+        agents = (try? await model.router.current.agents(machineID: machineID)) ?? []
+        if agent.agent.isEmpty, agents.contains(session.agentName) { agent.agent = session.agentName }
+      }
+      .task(id: agent.agent) {
+        let name = agent.agent.isEmpty ? (session.agentName.isEmpty ? "claude" : session.agentName) : agent.agent
+        models = (try? await model.router.current.agentModels(machineID: machineID, agent: name)) ?? []
+      }
+  }
+
+  /// The web's compose override for the proof's chat (ProofReplies.tsx `useProofCompose`).
+  func compose(isRecorded: Bool) -> ReplyCompose {
+    ReplyCompose(
+      trailing: { send in AnyView(quotes(send: send)) },
+      above: AnyView(notices),
+      placeholder: "Other comments…",
+      take: take,
+      sendLabel: { typed, files in
+        ProofReply.sendLabel(
+          replied: replies.draft.replied.count, comment: !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, files: files)
+      },
+      bar: isRecorded ? nil : AnyView(pills),
+      start: isRecorded ? nil : ReplyCompose.Start(empty: AnyView(emptyLine), record: record))
+  }
+
+  @ViewBuilder var notices: some View {
+    if let notice = replies.notice {
+      HStack(alignment: .top, spacing: Scale.sp8) {
+        Text(notice).frame(maxWidth: .infinity, alignment: .leading)
+        Button { replies.notice = nil } label: { Image(web: .x, size: Scale.iconSm) }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Dismiss")
+      }
+      .font(.system(size: Scale.fsMini))
+      .foregroundStyle(Palette.secondary)
+      .padding(.horizontal, Scale.sp8)
+      .padding(.vertical, Scale.sp6)
+      .background(RoundedRectangle(cornerRadius: Scale.rGroup).fill(Palette.card))
     }
-    .background(Palette.content)
-    .onChange(of: replies.draft.active) {
-      if let a = replies.draft.active { focused = a }
-    }
-    .task {
-      agents = (try? await model.router.current.agents(machineID: machineID)) ?? []
-      if agent.agent.isEmpty, agents.contains(session.agentName) { agent.agent = session.agentName }
-    }
-    .task(id: agent.agent) {
-      let name = agent.agent.isEmpty ? (session.agentName.isEmpty ? "claude" : session.agentName) : agent.agent
-      models = (try? await model.router.current.agentModels(machineID: machineID, agent: name)) ?? []
+    if replies.helper == .missing && replies.draft.quotes.isEmpty {
+      Text("This review page was published before replies to it were possible. Copy text from it and paste it into Other comments.")
+        .font(.system(size: Scale.fsMini))
+        .foregroundStyle(Palette.secondary)
     }
   }
 
-  /// Other comments in the web's reply box (features/chat/components/ReplyBox.css `.chat-reply`).
-  var replyBox: some View {
-    VStack(alignment: .leading, spacing: Scale.sp8) {
-      TextField(
-        "Other comments", text: $replies.comments,
-        prompt: Text("Other comments…").foregroundStyle(Palette.tertiary), axis: .vertical
-      )
-      .onSubmit(send)
-      .textFieldStyle(.plain)
-      // The web's box is the chat's reply box, named Message; Other comments is its prompt.
-      .accessibilityLabel("Message")
-      .font(.system(size: Scale.fsRegular))
-      .foregroundStyle(Palette.title)
-      .lineLimit(2...8)
-      // The chat reply box's inset, as the web reuses that box here.
-      .padding(.horizontal, Scale.sp6)
-      .padding(.vertical, Scale.sp2)
-      .frame(minHeight: Scale.hComposeDesc - Scale.sp12, alignment: .topLeading)
-      if !isRecorded {
-        ViewThatFits(in: .horizontal) {
-          AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: session.agentName)
-          AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: session.agentName, showsEffort: false)
-          AgentPills(
-            choice: $agent, agents: agents, models: models, fallbackAgent: session.agentName, showsModel: false, showsEffort: false)
-        }
-      }
+  /// What the conversation shows until the chat exists: how to start a reply, unless the draft
+  /// has quotes or the page cannot take highlights.
+  @ViewBuilder var emptyLine: some View {
+    if replies.draft.quotes.isEmpty && replies.helper != .missing {
+      Text("Highlight text in the report to reply to it")
+        .font(.system(size: Scale.fsSmall))
+        .foregroundStyle(Palette.secondary)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Scale.sp8)
     }
-    .padding(Scale.sp12)
-    .replyCard()
   }
 
-  func send() {
-    guard !replies.isSending else { return }
+  @ViewBuilder func quotes(send: @escaping () -> Void) -> some View {
+    if !replies.draft.quotes.isEmpty {
+      VStack(alignment: .leading, spacing: Scale.sp10) {
+        ForEach(Array(replies.draft.quotes.enumerated()), id: \.element.id) { i, q in
+          QuoteCard(number: i + 1, quote: q, isActive: replies.draft.active == q.id, replies: replies, focused: $focused, send: send)
+        }
+      }
+      .padding(.top, Scale.sp10)
+    }
+  }
+
+  /// The agent, model and effort to start the chat on, in Other comments' bar; effort gives way
+  /// first, then the model, as the pane narrows.
+  var pills: some View {
+    ViewThatFits(in: .horizontal) {
+      AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: session.agentName)
+      AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: session.agentName, showsEffort: false)
+      AgentPills(
+        choice: $agent, agents: agents, models: models, fallbackAgent: session.agentName, showsModel: false, showsEffort: false)
+    }
+  }
+
+  /// One send's message: the replied quotes and the typed comments. The quotes it carries leave the
+  /// draft as sent, and come back when the send does not reach the agent.
+  func take(_ typed: String) -> (message: String, giveBack: () -> Void) {
     let carried = replies.draft.replied
     let message = ProofReply.compose(
-      quotes: replies.draft.quotes, comments: replies.comments, prNumber: session.prNumber ?? 0,
-      headSHA: session.prProofHeadSHA, nonce: ProofReply.nonce())
-    guard !message.isEmpty else { return }
-    let comments = replies.comments
+      quotes: replies.draft.quotes, comments: typed, prNumber: session.prNumber ?? 0, headSHA: session.prProofHeadSHA,
+      nonce: ProofReply.nonce())
+    guard !message.isEmpty else { return (message, {}) }
     replies.draft.markSent(carried)
-    replies.comments = ""
-    replies.isSending = true
-    Task {
-      let chat = ProofReply.chatID(sessionID: session.id, proofKey: proofKey)
-      if await model.sendProofReplies(session, chatID: chat, message: message, agent: agent) {
-        replies.sentTo = chat
-      } else {
-        // Nothing reached the agent: the replies and comments go back to the draft.
-        replies.draft.markReturned(carried)
-        if replies.comments.isEmpty { replies.comments = comments }
-      }
-      replies.isSending = false
-    }
+    return (message, { [replies] in replies.draft.markReturned(carried) })
+  }
+
+  /// The first Send's step: records the chat on the chosen agent, resuming one that existed.
+  func record() async -> Bool {
+    guard await model.recordProofChat(session, chatID: chatID, agent: agent) else { return false }
+    replies.recordedChatID = chatID
+    return true
   }
 }
 

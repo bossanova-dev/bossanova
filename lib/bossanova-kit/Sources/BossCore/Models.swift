@@ -484,20 +484,31 @@ public struct OrganizationMember: Sendable, Equatable, Codable, Identifiable {
   public var email: String
   public var isOwner: Bool
   public var isInvitePending: Bool
+  /// Accepted but not yet signed in: still in the Invited band, with nothing left to revoke.
+  public var isInviteAccepted: Bool
   public var joinedAt: Date?
   public var lastSeenAt: Date?
+  /// What a role change or a removal names the member by; an invitation by its own id.
+  public var userID: String
+  public var workosMembershipID: String
+  public var invitationID: String
 
   public init(
     id: String, name: String, email: String, isOwner: Bool = false, isInvitePending: Bool = false,
-    joinedAt: Date? = nil, lastSeenAt: Date? = nil
+    isInviteAccepted: Bool = false, joinedAt: Date? = nil, lastSeenAt: Date? = nil, userID: String = "",
+    workosMembershipID: String = "", invitationID: String = ""
   ) {
     self.id = id
     self.name = name
     self.email = email
     self.isOwner = isOwner
     self.isInvitePending = isInvitePending
+    self.isInviteAccepted = isInviteAccepted
     self.joinedAt = joinedAt
     self.lastSeenAt = lastSeenAt
+    self.userID = userID
+    self.workosMembershipID = workosMembershipID
+    self.invitationID = invitationID
   }
 }
 
@@ -647,38 +658,3 @@ public struct IssueOption: Sendable, Equatable, Hashable, Identifiable, Codable 
   }
 }
 
-/// An agent subscription a machine rotates through, with its usage.
-public struct AgentAccountInfo: Sendable, Equatable, Codable, Identifiable {
-  public var id: String
-  public var provider: String
-  public var label: String
-  public var status: String
-  public var health: String
-  public var tier: String
-  /// Share of the 5-hour and 7-day limits used, 0…1.
-  public var usage5h: Double?
-  public var usage7d: Double?
-  public var reset5h: Date?
-  public var reset7d: Date?
-  public var cooldownUntil: Date?
-  public var lastUsedAt: Date?
-
-  public init(
-    id: String, provider: String, label: String, status: String = "", health: String = "", tier: String = "",
-    usage5h: Double? = nil, usage7d: Double? = nil, reset5h: Date? = nil, reset7d: Date? = nil,
-    cooldownUntil: Date? = nil, lastUsedAt: Date? = nil
-  ) {
-    self.id = id
-    self.provider = provider
-    self.label = label
-    self.status = status
-    self.health = health
-    self.tier = tier
-    self.usage5h = usage5h
-    self.usage7d = usage7d
-    self.reset5h = reset5h
-    self.reset7d = reset7d
-    self.cooldownUntil = cooldownUntil
-    self.lastUsedAt = lastUsedAt
-  }
-}

@@ -25,13 +25,16 @@ struct BossanovaApp: App {
     // UI tests and demos run against the fixed preview world with a pinned clock.
     let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
     isFake = fake
-    let backend = fake ? FakeBackend.preview() : MainActor.assumeIsolated { account.initialBackend() }
+    let preview = fake ? FakeBackend.preview() : nil
+    let backend = preview ?? MainActor.assumeIsolated { account.initialBackend() }
     if !fake, let snapshot = SessionSnapshot.load() { SessionList.launchValue = snapshot }
     prepareDependencies {
       $0.backend = BackendRouter(backend)
       if fake { $0.date = .constant(FakeBackend.previewNow) }
     }
     let model = AppModel(account: account)
+    // Browsers are approved by this Mac's bossd alone, whichever backend the window reads.
+    model.thisMachine = preview ?? LocalDaemonBackend()
     _model = State(initialValue: model)
     _notifier = State(initialValue: NeedsYouNotifier(model: model))
   }
@@ -104,9 +107,9 @@ extension AppModel.DaemonInfo {
   init?(_ state: DaemonSupervisor.State, managed: Bool) {
     switch state {
     case .unknown: return nil
-    case .running: self.init(isRunning: true, detail: "Running", isManagedByApp: managed)
-    case .starting: self.init(isRunning: false, detail: "Starting bossd…", isManagedByApp: managed)
-    case .stopped(let why): self.init(isRunning: false, detail: why, isManagedByApp: managed)
+    case .running: self.init(phase: .running, isManagedByApp: managed)
+    case .starting: self.init(phase: .starting, isManagedByApp: managed)
+    case .stopped(let why): self.init(phase: .stopped(why), isManagedByApp: managed)
     }
   }
 }

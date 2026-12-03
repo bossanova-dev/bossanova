@@ -256,10 +256,11 @@ public enum ProofReply {
   }
 
   /// What the Send button says it will send, or nil when there is nothing to send yet.
-  public static func sendLabel(replied: Int, comment: Bool) -> String? {
+  public static func sendLabel(replied: Int, comment: Bool, files: Int = 0) -> String? {
     var parts: [String] = []
     if replied > 0 { parts.append("\(replied) \(replied == 1 ? "reply" : "replies")") }
     if comment { parts.append("a comment") }
+    if files > 0 { parts.append("\(files) \(files == 1 ? "file" : "files")") }
     guard !parts.isEmpty else { return nil }
     if parts.count == 1 && comment { return "Send comment" }
     let last = parts.removeLast()

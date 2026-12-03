@@ -100,13 +100,15 @@ struct OnePaneHeader: View {
 }
 
 /// The row of round buttons (`.session-phone-row`): Review page where it applies, Chats with how
-/// many, Details as ⓘ and Serve where the session has a command; Merge on the right where it
-/// applies.
+/// many, Details as ⓘ, Serve where the session has a command, and the review page in the browser
+/// where it has one; Merge on the right where it applies.
 struct OnePaneButtons: View {
   let session: Session
   @Bindable var model: AppModel
   let screen: OnePaneScreen
   let chatCount: Int
+  /// The review page's link is being minted, on the way to the browser.
+  @State var isOpeningReviewPage = false
 
   var body: some View {
     let tab = screen.tab
@@ -124,6 +126,17 @@ struct OnePaneButtons: View {
         OnePaneButton(icon: SessionAction.serve.webIcon(for: session), label: SessionAction.serve.label(for: session)) {
           model.perform(.serve, on: session)
         }
+      }
+      // The web's OpenProofLink: where the session names a review page.
+      if model.applies(.proof, to: session), ProofLink.href(session) != nil {
+        OnePaneButton(icon: .ext, label: "Open the review page in your browser") {
+          isOpeningReviewPage = true
+          Task {
+            await model.openReviewPage(session)
+            isOpeningReviewPage = false
+          }
+        }
+        .disabled(isOpeningReviewPage)
       }
       Spacer(minLength: 0)
       if model.applies(.merge, to: session) {

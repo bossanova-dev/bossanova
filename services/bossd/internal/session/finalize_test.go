@@ -4108,6 +4108,9 @@ func (s *stubCronJobStore) UpdateLastRun(context.Context, string, db.UpdateCronJ
 	return nil
 }
 func (s *stubCronJobStore) Delete(context.Context, string) error { return nil }
+func (s *stubCronJobStore) RecordFireFailure(context.Context, string, time.Time, string) (int, error) {
+	return 0, nil
+}
 
 // TestStripBossdManagedFiles_UsesPluginContributions verifies that the
 // parameterised helper correctly filters both hardcoded and plugin-supplied

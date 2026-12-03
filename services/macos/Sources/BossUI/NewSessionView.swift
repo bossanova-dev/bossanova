@@ -181,12 +181,8 @@ struct NewSessionView: View {
       Button { isBranchShown.toggle() } label: { Pill(title: baseBranch.isEmpty ? (repo?.defaultBranch ?? "main") : baseBranch, icon: .branch) }
         .buttonStyle(.plain)
         .help("Base branch")
-        .tokenPopover(isPresented: $isBranchShown, arrowEdge: .bottom) {
-          TextField("Base branch", text: $baseBranch, prompt: Text(repo?.defaultBranch ?? "main"))
-            .textFieldStyle(.roundedBorder)
-            .onSubmit { isBranchShown = false }
-            .padding(12)
-            .frame(width: 240)
+        .menuPanel(isPresented: $isBranchShown) {
+          BranchField(branch: $baseBranch, placeholder: repo?.defaultBranch ?? "main") { isBranchShown = false }
         }
     }
     AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: defaultAgent)
@@ -418,7 +414,7 @@ struct ShortcutsView: View {
       (["←", "→"], "Board: move between columns"), (["↩", "→"], "Open selected"), (["⌘1", "⌘2", "⌘3"], "All sessions, Needs you, Working"),
     ]),
     ("Session",
-      SessionAction.allCases.map { ([$0.key], $0.label) } + [
+      SessionAction.allCases.filter { !$0.key.isEmpty }.map { ([$0.key], $0.label) } + [
         ([AppModel.verifyAgainKey], "Verify again"), (["n"], "New chat"), (["c"], "New session"), (["Esc", "←"], "Back to sessions"), (["⌥⌘I"], "Show or hide details"),
       ]),
     ("Chat", [(["↩"], "Send message"), (["⌥↩"], "New line")]),
@@ -579,5 +575,22 @@ extension NewSession.Kind {
     case .quickChat: .chat
     case .newPullRequest, .existingPullRequest: .pr
     }
+  }
+}
+
+/// The base branch pill's panel: the branch to start from, typed into the menu's field, which
+/// Return closes.
+struct BranchField: View {
+  @Binding var branch: String
+  let placeholder: String
+  let done: () -> Void
+  @FocusState var isFocused: Bool
+
+  var body: some View {
+    FilterSearchField(placeholder: placeholder, label: "Base branch", text: $branch, hasRule: false)
+      .focused($isFocused)
+      .onSubmit(done)
+      .frame(width: 240)
+      .onAppear { isFocused = true }
   }
 }

@@ -23,7 +23,7 @@ struct PillMenu: View {
   var body: some View {
     Button { isShown.toggle() } label: { Pill(title: title, icon: icon) }
       .buttonStyle(.plain)
-      .tokenPopover(isPresented: $isShown, arrowEdge: .bottom) {
+      .menuPanel(isPresented: $isShown) {
         PickPanel(
           placeholder: placeholder, isWide: isWide, selected: selected, groups: groups, query: query ?? $ownQuery
         ) { value in

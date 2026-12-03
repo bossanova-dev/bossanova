@@ -67,7 +67,7 @@ extension Attention {
       progressLabel: a.progressLabel, targetChatID: a.targetChatID, proofURL: a.proofURL,
       isUnverified: a.isUnverified, shouldShowDisplayLabel: a.shouldShowDisplayLabel,
       confidence: Confidence(a.confidenceLevel), loweredBy: a.loweredBy, asks: a.asks,
-      statusPhrase: a.statusPhrase, statusDetail: a.statusDetail)
+      statusPhrase: a.statusPhrase, statusDetail: a.statusDetail, alertKey: a.alertKey)
   }
 }
 
@@ -79,6 +79,7 @@ extension Session {
     prProofHeadSHA = p.prProofHeadSha
     accountID = p.accountID
     isOrchestrator = p.isOrchestrator
+    isRepairPaused = !p.isAutomationEnabled
     let park = p.hasVerifyPark ? p.verifyPark : p.attention
     verifyParkKind = AttentionKind(park.kind)
     verifyParkCodes = park.parkCodes

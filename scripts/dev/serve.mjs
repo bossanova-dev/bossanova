@@ -167,6 +167,8 @@ export function buildServiceEnv({
       .filter(Boolean)
 
     env.BOSSO_ADDR = `127.0.0.1:${localPorts.bosso}`
+    env.BOSSO_PUBLIC_ORIGIN = `http://127.0.0.1:${localPorts.bosso}`
+    env.BOSSO_DEVICE_AUTH = 'verify'
     env.BOSSO_DB_DRIVER = 'postgres'
     env.BOSSO_DATABASE_URL = databaseUrl
     env.BOSSO_MIGRATIONS_DATABASE_URL = migrationsDatabaseUrl || databaseUrl

@@ -205,7 +205,17 @@ public final class FakeBackend: BossBackend, Sendable {
     return MergeOutcome(pr: request.pr, isMerged: true, trackerWrites: "none")
   }
 
-  public func resumeSession(id: String) async throws { record("resume \(id)") }
+  public func pauseSession(id: String) async throws {
+    record("pause repair \(id)")
+    mutateSession(id) { $0.isRepairPaused = true }
+  }
+
+  public func resumeSession(id: String) async throws {
+    record("resume repair \(id)")
+    mutateSession(id) { $0.isRepairPaused = false }
+  }
+
+  public func resumeSessionRun(id: String) async throws { record("resume \(id)") }
 
   public func snoozeSession(id: String) async throws {
     record("snooze \(id)")
@@ -641,6 +651,7 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func proofViewURL(_ session: Session) async throws -> URL? {
     guard !session.attention.proofURL.isEmpty else { return nil }
+    if ProofLink.isMissingKey(session) { throw ProofKeyMissing() }
     return world.proofPageStandIn ?? URL(string: session.attention.proofURL)
   }
 
@@ -704,7 +715,9 @@ public struct UnconfiguredBackend: BossBackend {
   public func setOrchestrator(id: String, on: Bool) async throws { throw Self.error }
   public func archiveSession(id: String) async throws { throw Self.error }
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome { throw Self.error }
+  public func pauseSession(id: String) async throws { throw Self.error }
   public func resumeSession(id: String) async throws { throw Self.error }
+  public func resumeSessionRun(id: String) async throws { throw Self.error }
   public func snoozeSession(id: String) async throws { throw Self.error }
   public func unsnoozeSession(id: String) async throws { throw Self.error }
   public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome { throw Self.error }

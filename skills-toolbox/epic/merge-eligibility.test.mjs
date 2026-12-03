@@ -7,6 +7,8 @@ import {
   classifyMergeResult,
   headReasons,
   isPartial,
+  partialItems,
+  isPartialDecision,
   judgeCiOnHead,
   mergeArgv,
   mergeStateReasons,
@@ -412,4 +414,46 @@ test('judgeCiOnHead forwards read failures and structural absence', () => {
     structurallyAbsentContexts: ['review'],
   })
   assert.equal(structural.green, true)
+})
+
+const decisionBody = (items, count = '1/2') =>
+  `## Partial\ndo not merge — partial: ${count} acceptance criteria\n${items}\n`
+
+test('partialItems requires every unmet criterion to be a well-formed decision', () => {
+  const item = '- needs a decision: reproduce the bug — reason: provide exact reproduction steps'
+  const valid = decisionBody(item)
+  assert.deepEqual(partialItems(valid), {
+    kind: 'decision',
+    satisfied: 1,
+    total: 2,
+    items: [
+      {
+        decision: true,
+        criterion: 'reproduce the bug',
+        reason: 'provide exact reproduction steps',
+      },
+    ],
+  })
+  assert.equal(isPartialDecision({ body: valid }), true)
+  for (const invalid of [
+    decisionBody(''),
+    decisionBody(item, '1/3'),
+    decisionBody(item, '2/2'),
+    decisionBody(item, '3/2'),
+    decisionBody(item + '\n- malformed'),
+    decisionBody(item + '\n- unfinished: test it — reason: timeout', '1/3'),
+    decisionBody('- needs a decision: missing reason'),
+    decisionBody('- needs a decision:  — reason: choose'),
+    valid + '\n## Partial\n' + item,
+  ]) {
+    assert.notEqual(partialItems(invalid).kind, 'decision', invalid)
+    assert.equal(isPartialDecision({ body: invalid }), false, invalid)
+  }
+  assert.equal(partialItems('no marker').kind, null)
+  assert.equal(isPartialDecision({ title: '(partial 1/2)' }), false)
+  for (const dash of ['—', '–', '-']) {
+    assert.equal(partialItems(valid.replaceAll('—', dash)).kind, 'decision')
+  }
+  assert.equal(partialItems(decisionBody('```\n' + item + '\n```')).kind, 'unfinished')
+  assert.equal(partialItems(decisionBody(item + '\n```\n- malformed\n```')).kind, 'decision')
 })

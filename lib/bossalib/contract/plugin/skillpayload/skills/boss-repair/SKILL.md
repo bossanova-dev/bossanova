@@ -279,7 +279,9 @@ judgement.
    with this pass's `START_SHA`. It readies only a PR verify drafted; a person's draft stays a
    draft. The helper retries transient failures with the same ownership head and retains a
    worktree-local checkpoint for a later repair pass; every retry revalidates GitHub evidence.
-   Print its line; `unreadable` or `failed` is a `ready-failed` residual. Keep that checkpoint
+   Print its line. Exit 3 (`not-verify-drafted`) leaves a person's draft or a PR that is no longer
+   open alone: arm nothing and record no residual. Exit 0 means the PR is reviewable and arms
+   re-verification. Only `unreadable` or `failed` is a `ready-failed` residual. Keep that checkpoint
    and retry the ready command before re-verification; never arm re-verification while ready
    remains unreadable or failed. Neither changes the pass's outcome:
 

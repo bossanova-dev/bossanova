@@ -73,6 +73,7 @@ func DefaultSocketPathForSettings(settings config.Settings) (string, error) {
 type Server struct {
 	freshChatPanes             freshChatPanes
 	viewerApprovals            *ViewerApprovals
+	rosterDevices              RosterDevices
 	credentialDevices          *CredentialDeviceService
 	trackerIssueLeases         trackerIssueLeases
 	providerSessionIDDiscovery providerSessionIDDiscoveryJoin
@@ -388,6 +389,7 @@ type Config struct {
 	Callers CallerAuthority
 
 	ViewerApprovals   *ViewerApprovals
+	RosterDevices     RosterDevices
 	CredentialDevices *CredentialDeviceService
 	// TrackerIssueLeaseUpstream and its rotating daemon token are nil in local-only mode.
 	TrackerIssueLeaseUpstream     TrackerIssueLeaseUpstream
@@ -708,6 +710,7 @@ func New(cfg Config) *Server {
 		credentialPublisher:     cfg.CredentialPublisher,
 		credentialDevices:       cfg.CredentialDevices,
 		viewerApprovals:         cfg.ViewerApprovals,
+		rosterDevices:           cfg.RosterDevices,
 		trackerIssueLeases:      trackerIssueLeases{entries: make(map[trackerIssueLeaseKey]trackerIssueLeaseEntry), now: cfg.TrackerIssueLeaseNow, upstream: cfg.TrackerIssueLeaseUpstream, sessionToken: cfg.TrackerIssueLeaseSessionToken},
 		accountSmoke:            cfg.AccountSmokeRunner,
 		usageProbe:              cfg.UsageProbe,

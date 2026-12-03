@@ -32,6 +32,7 @@ public struct Attention: Sendable, Equatable, Codable {
   public var asks: [String]
   /// The row's status as the server words it, at most 22 cells; render verbatim.
   public var statusPhrase: String
+  public var alertKey: String = ""
   public var statusDetail: String
 
   public init(
@@ -39,7 +40,7 @@ public struct Attention: Sendable, Equatable, Codable {
     progressLabel: String = "", targetChatID: String = "", proofURL: String = "",
     isUnverified: Bool = false, shouldShowDisplayLabel: Bool = false,
     confidence: Confidence = .unspecified, loweredBy: [String] = [], asks: [String] = [],
-    statusPhrase: String = "", statusDetail: String = ""
+    statusPhrase: String = "", statusDetail: String = "", alertKey: String = ""
   ) {
     self.kind = kind
     self.sentence = sentence
@@ -54,6 +55,25 @@ public struct Attention: Sendable, Equatable, Codable {
     self.asks = asks
     self.statusPhrase = statusPhrase
     self.statusDetail = statusDetail
+    self.alertKey = alertKey
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    self.kind = try values.decode(AttentionKind.self, forKey: .kind)
+    self.sentence = try values.decode(String.self, forKey: .sentence)
+    self.since = try values.decodeIfPresent(Date.self, forKey: .since)
+    self.progressLabel = try values.decode(String.self, forKey: .progressLabel)
+    self.targetChatID = try values.decode(String.self, forKey: .targetChatID)
+    self.proofURL = try values.decode(String.self, forKey: .proofURL)
+    self.isUnverified = try values.decode(Bool.self, forKey: .isUnverified)
+    self.shouldShowDisplayLabel = try values.decode(Bool.self, forKey: .shouldShowDisplayLabel)
+    self.confidence = try values.decode(Confidence.self, forKey: .confidence)
+    self.loweredBy = try values.decode([String].self, forKey: .loweredBy)
+    self.asks = try values.decode([String].self, forKey: .asks)
+    self.statusPhrase = try values.decode(String.self, forKey: .statusPhrase)
+    self.alertKey = try values.decodeIfPresent(String.self, forKey: .alertKey) ?? ""
+    self.statusDetail = try values.decode(String.self, forKey: .statusDetail)
   }
 }
 
@@ -139,6 +159,7 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var accountID: String = ""
   /// Designated the operator's orchestrator: it leads every list in its own Orchestrator group.
   public var isOrchestrator: Bool = false
+  public var isRepairPaused: Bool = false
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",
@@ -195,6 +216,58 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.createdAt = createdAt
     self.updatedAt = updatedAt
     self.archivedAt = archivedAt
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    self.id = try values.decode(String.self, forKey: .id)
+    self.title = try values.decode(String.self, forKey: .title)
+    self.repoID = try values.decode(String.self, forKey: .repoID)
+    self.repoDisplayName = try values.decode(String.self, forKey: .repoDisplayName)
+    self.repoOriginURL = try values.decode(String.self, forKey: .repoOriginURL)
+    self.organizationID = try values.decode(String.self, forKey: .organizationID)
+    self.daemonID = try values.decode(String.self, forKey: .daemonID)
+    self.branchName = try values.decode(String.self, forKey: .branchName)
+    self.baseBranch = try values.decode(String.self, forKey: .baseBranch)
+    self.prNumber = try values.decodeIfPresent(Int.self, forKey: .prNumber)
+    self.prURL = try values.decodeIfPresent(String.self, forKey: .prURL)
+    self.prAuthorLogin = try values.decode(String.self, forKey: .prAuthorLogin)
+    self.prTargetBranch = try values.decode(String.self, forKey: .prTargetBranch)
+    self.prHeadSHA = try values.decode(String.self, forKey: .prHeadSHA)
+    self.prProofDigest = try values.decode(String.self, forKey: .prProofDigest)
+    self.prProofURL = try values.decode(String.self, forKey: .prProofURL)
+    self.prProofHeadSHA = try values.decode(String.self, forKey: .prProofHeadSHA)
+    self.verifyParkKind = try values.decode(AttentionKind.self, forKey: .verifyParkKind)
+    self.verifyParkCodes = try values.decode([String].self, forKey: .verifyParkCodes)
+    self.prAddedLines = try values.decode(Int.self, forKey: .prAddedLines)
+    self.prDeletedLines = try values.decode(Int.self, forKey: .prDeletedLines)
+    self.prChangedFiles = try values.decode(Int.self, forKey: .prChangedFiles)
+    self.checks = try values.decode(ChecksState.self, forKey: .checks)
+    self.mergedConfidence = try values.decode(Confidence.self, forKey: .mergedConfidence)
+    self.trackerID = try values.decodeIfPresent(String.self, forKey: .trackerID)
+    self.trackerURL = try values.decodeIfPresent(String.self, forKey: .trackerURL)
+    self.agentName = try values.decode(String.self, forKey: .agentName)
+    self.model = try values.decode(String.self, forKey: .model)
+    self.hasActiveChat = try values.decode(Bool.self, forKey: .hasActiveChat)
+    self.chatCount = try values.decodeIfPresent(Int.self, forKey: .chatCount)
+    self.workingChatCount = try values.decodeIfPresent(Int.self, forKey: .workingChatCount)
+    self.displayLabel = try values.decode(String.self, forKey: .displayLabel)
+    self.displayIntent = try values.decode(DisplayIntent.self, forKey: .displayIntent)
+    self.displaySpinner = try values.decode(Bool.self, forKey: .displaySpinner)
+    self.attention = try values.decode(Attention.self, forKey: .attention)
+    self.labels = try values.decode([SessionLabel].self, forKey: .labels)
+    self.serviceLinks = try values.decode([ServiceLink].self, forKey: .serviceLinks)
+    self.hasServeCommand = try values.decode(Bool.self, forKey: .hasServeCommand)
+    self.isServeRunning = try values.decode(Bool.self, forKey: .isServeRunning)
+    self.archivePending = try values.decode(Bool.self, forKey: .archivePending)
+    self.isMerging = try values.decode(Bool.self, forKey: .isMerging)
+    self.snoozedUntilChange = try values.decode(Bool.self, forKey: .snoozedUntilChange)
+    self.createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt)
+    self.updatedAt = try values.decodeIfPresent(Date.self, forKey: .updatedAt)
+    self.archivedAt = try values.decodeIfPresent(Date.self, forKey: .archivedAt)
+    self.accountID = try values.decode(String.self, forKey: .accountID)
+    self.isOrchestrator = try values.decode(Bool.self, forKey: .isOrchestrator)
+    self.isRepairPaused = try values.decodeIfPresent(Bool.self, forKey: .isRepairPaused) ?? false
   }
 }
 

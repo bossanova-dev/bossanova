@@ -16,10 +16,14 @@ struct ProofPane: View {
   @State var loaded = false
   @State var error: String?
   @State var attempt = 0
+  /// The page is the session's hosted review page, whose key this app has no way to get.
+  @State var isKeyless = false
 
   var body: some View {
     Group {
-      if let url {
+      if isKeyless {
+        KeylessReviewPage(session: session, model: model)
+      } else if let url {
         ReviewWithReplies(session: session, model: model, url: url) { attempt += 1 }.id(url)
       } else if !loaded {
         ProgressView("Loading the review page").controlSize(.small)
@@ -44,11 +48,13 @@ struct ProofPane: View {
       do {
         url = try await model.router.current.proofViewURL(session)
         error = nil
+        isKeyless = false
       } catch is CancellationError {
         return
       } catch {
         url = nil
-        self.error = error.localizedDescription
+        isKeyless = error is ProofKeyMissing
+        self.error = isKeyless ? nil : error.localizedDescription
       }
       loaded = true
     }

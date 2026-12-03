@@ -539,7 +539,7 @@ extension View {
 }
 
 /// The settings select (shared/ui/Select's `.ui-select`): the choice on `--field` with a chevron,
-/// opening a menu of the choices with a tick on the current one.
+/// opening the app's menu of the choices under it, a tick on the current one.
 struct SettingsSelect<Value: Hashable>: View {
   let label: String
   @Binding var selection: Value
@@ -550,18 +550,17 @@ struct SettingsSelect<Value: Hashable>: View {
   var current: String { options.first { $0.value == selection }?.label ?? "" }
 
   var body: some View {
-    Menu {
+    DropdownMenu {
       ForEach(options.indices, id: \.self) { i in
-        Toggle(options[i].label, isOn: Binding(get: { options[i].value == selection }, set: { if $0 { selection = options[i].value } }))
+        MenuCheckRow(options[i].label, isOn: options[i].value == selection) { selection = options[i].value }
       }
     } label: {
       SelectFace(text: current, isTool: isTool)
     }
-    .menuStyle(.button)
     .buttonStyle(.plain)
-    .menuIndicator(.hidden)
     .fixedSize()
     .help(label)
+    .accessibilityLabel(label)
   }
 }
 
@@ -753,23 +752,21 @@ struct CopyButton: View {
   }
 }
 
-/// The ⋯ button that opens a row's menu (shared/ui/RoundButton).
+/// The ⋯ button that opens a row's menu (shared/ui/RoundButton), under it at its trailing edge.
 struct RowMenuButton<Items: View>: View {
   let label: String
   @ViewBuilder let items: Items
   @State var isHovered = false
 
   var body: some View {
-    Menu { items } label: {
+    DropdownMenu(edge: .trailing) { items } label: {
       Image(web: .more, size: Scale.iconLg)
         .foregroundStyle(isHovered ? Palette.body : Palette.secondary)
         .frame(width: Scale.hCtl, height: Scale.hCtl)
         .background(Circle().fill(isHovered ? Token.btnHover : Color.clear))
         .contentShape(Circle())
     }
-    .menuStyle(.button)
     .buttonStyle(.plain)
-    .menuIndicator(.hidden)
     .fixedSize()
     .onHover { isHovered = $0 }
     .accessibilityLabel(label)

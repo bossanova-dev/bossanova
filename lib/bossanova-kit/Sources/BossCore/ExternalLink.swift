@@ -73,4 +73,20 @@ public enum ProofLink {
     let base = s.firstIndex(of: "#").map { String(s[..<$0]) } ?? s
     return URL(string: base + fragment) ?? url
   }
+
+  /// Whether the session's page is its own hosted review address without the `#k=` key that
+  /// opens it, so the page cannot open from that address.
+  public static func isMissingKey(_ s: Session) -> Bool {
+    guard let href = href(s) else { return false }
+    return isHostedReview(href, of: s) && keyFragment(href).isEmpty
+  }
+}
+
+/// A hosted review page this app has no key for. The key stays on the machine that runs the
+/// session, which sends it only to browsers approved there.
+public struct ProofKeyMissing: LocalizedError, Equatable {
+  public init() {}
+  public var errorDescription: String? {
+    "This review page can’t open in this app. Its key stays on the machine that runs this session."
+  }
 }

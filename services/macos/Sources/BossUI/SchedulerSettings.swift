@@ -100,7 +100,7 @@ struct SchedulerPage: View {
       RowMenuButton(label: "Actions for \(job.name)") {
         Button(job.isEnabled ? "Pause" : "Resume") { setEnabled(job, !job.isEnabled) }
         Button("Run Now") { runNow(job) }
-        Divider()
+        MenuSeparator()
         Button(job.isProjectFile ? "View…" : "Edit…") { editing = .job(job) }
       }
     }

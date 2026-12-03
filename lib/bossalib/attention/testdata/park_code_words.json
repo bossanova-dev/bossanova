@@ -140,6 +140,13 @@
       "signOff": false,
       "restates": false
     },
+    "partial-decision": {
+      "decidingPriority": true,
+      "plain": "an acceptance criterion was not met and waits on your decision",
+      "category": "unmet criterion",
+      "signOff": true,
+      "restates": false
+    },
     "repair-exhausted": {
       "decidingPriority": false,
       "plain": "automatic repair gave up on this PR",
@@ -202,6 +209,7 @@
     "repair-exhausted",
     "always-human-path",
     "partial-build",
+    "partial-decision",
     "ledger-open",
     "extension-failed",
     "cannot-assess",

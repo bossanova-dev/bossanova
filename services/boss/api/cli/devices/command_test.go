@@ -1,0 +1,130 @@
+package devices
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+type deviceCommandStub struct {
+	listCalls, pendingCalls, requestCalls, beginCalls int
+	list                                              *pb.ListRosterDevicesResponse
+	pending                                           *pb.ListLocalDeviceJoinRequestsResponse
+	join                                              *pb.LocalDeviceJoinRequest
+	confirm                                           *pb.ConfirmDeviceJoinApprovalRequest
+	revoke                                            *pb.RevokeRosterDeviceRequest
+}
+
+func (s *deviceCommandStub) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
+	s.listCalls++
+	if s.list == nil {
+		s.list = &pb.ListRosterDevicesResponse{MembershipStatus: "not-member"}
+	}
+	if s.listCalls > 1 {
+		s.list.MembershipStatus = "member"
+	}
+	return s.list, nil
+}
+func (s *deviceCommandStub) ListDeviceJoinRequests(context.Context) (*pb.ListLocalDeviceJoinRequestsResponse, error) {
+	s.pendingCalls++
+	return s.pending, nil
+}
+func (s *deviceCommandStub) RequestDeviceJoin(context.Context, *pb.RequestDeviceJoinRequest) (*pb.RequestDeviceJoinResponse, error) {
+	s.requestCalls++
+	return &pb.RequestDeviceJoinResponse{JoinRequest: s.join}, nil
+}
+func (s *deviceCommandStub) GetDeviceJoinRequest(context.Context, *pb.GetLocalDeviceJoinRequestRequest) (*pb.GetLocalDeviceJoinRequestResponse, error) {
+	return &pb.GetLocalDeviceJoinRequestResponse{JoinRequest: s.join}, nil
+}
+func (s *deviceCommandStub) BeginDeviceJoinApproval(context.Context, *pb.BeginDeviceJoinApprovalRequest) (*pb.BeginDeviceJoinApprovalResponse, error) {
+	s.beginCalls++
+	return &pb.BeginDeviceJoinApprovalResponse{Code: "012345"}, nil
+}
+func (s *deviceCommandStub) ConfirmDeviceJoinApproval(_ context.Context, r *pb.ConfirmDeviceJoinApprovalRequest) error {
+	s.confirm = r
+	return nil
+}
+func (s *deviceCommandStub) RevokeRosterDevice(_ context.Context, r *pb.RevokeRosterDeviceRequest) error {
+	s.revoke = r
+	return nil
+}
+func executeDevices(s *deviceCommandStub, input string, args ...string) (string, error) {
+	c := New(func(*cobra.Command) (Client, error) { return s, nil })
+	var out bytes.Buffer
+	c.SetOut(&out)
+	c.SetErr(&out)
+	c.SetIn(strings.NewReader(input))
+	c.SetArgs(args)
+	e := c.Execute()
+	return out.String(), e
+}
+func TestDeviceCommands_DeviceRoster_AC284904(t *testing.T) {
+	s := &deviceCommandStub{list: &pb.ListRosterDevicesResponse{OwnDeviceId: "self", MembershipStatus: "member", Devices: []*pb.RosterDevice{{DeviceId: "self", Fingerprint: "ABCD-EFGH-IJKL-MNOP", Label: "laptop", IsActive: true}}}, pending: &pb.ListLocalDeviceJoinRequestsResponse{JoinRequests: []*pb.LocalDeviceJoinRequest{{Id: "pending"}}}}
+	out, e := executeDevices(s, "", "list")
+	if e != nil || !strings.Contains(out, "ABCD-EFGH-IJKL-MNOP") || s.listCalls != 1 {
+		t.Fatalf("list: %q %v", out, e)
+	}
+	out, e = executeDevices(s, "", "list", "--json")
+	var v map[string]any
+	if e != nil || json.Unmarshal([]byte(out), &v) != nil || v["own_device_id"] != "self" {
+		t.Fatalf("json: %q %v", out, e)
+	}
+	out, e = executeDevices(s, "", "pending")
+	if e != nil || !strings.Contains(out, "pending") || s.pendingCalls != 1 {
+		t.Fatalf("pending: %q %v", out, e)
+	}
+}
+func TestDeviceApproveComparison_DeviceRoster_AC284904(t *testing.T) {
+	for _, tc := range []struct {
+		input           string
+		args            []string
+		approved, begin bool
+	}{
+		{"", []string{"approve", "request", "--yes"}, false, false},
+		{"n\n", []string{"approve", "request"}, false, true},
+		{"y\n", []string{"approve", "request"}, true, true},
+		{"", []string{"approve", "request", "--scan", "https://app.bossanova.dev/devices/approve#payload"}, true, false},
+	} {
+		s := &deviceCommandStub{}
+		out, e := executeDevices(s, tc.input, tc.args...)
+		if (s.confirm != nil) != tc.approved || (s.beginCalls > 0) != tc.begin {
+			t.Fatalf("%v: out=%q err=%v calls=%+v", tc.args, out, e, s)
+		}
+		if tc.begin && !strings.Contains(out, "012345") {
+			t.Fatal(out)
+		}
+		if s.confirm != nil && len(tc.args) > 2 && s.confirm.ScannedPayload != "payload" {
+			t.Fatal(s.confirm)
+		}
+	}
+}
+func TestDeviceRevokeConfirmation_DeviceRoster_AC284904(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		args  []string
+		want  bool
+	}{{"", []string{"revoke", "device"}, false}, {"y\n", []string{"revoke", "device"}, true}, {"", []string{"revoke", "device", "--yes"}, true}} {
+		s := &deviceCommandStub{}
+		_, _ = executeDevices(s, tc.input, tc.args...)
+		if (s.revoke != nil) != tc.want {
+			t.Fatalf("%v revoked=%v", tc.args, s.revoke)
+		}
+	}
+}
+func TestDeviceRequestQRAndCode_DeviceRoster_AC284904(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &deviceCommandStub{join: &pb.LocalDeviceJoinRequest{Id: "request", RequesterPayload: "payload", Code: "012345", State: "revealed", ExpiresAt: timestamppb.New(time.Now().Add(time.Minute))}}
+		out, e := executeDevices(s, "", "request")
+		if e != nil || !strings.Contains(out, "/devices/approve#payload") || !strings.ContainsAny(out, "▀▄█") || !strings.Contains(out, "012345") || s.requestCalls != 1 {
+			t.Fatalf("request out=%q err=%v", out, e)
+		}
+	})
+}

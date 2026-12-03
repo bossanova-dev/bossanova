@@ -2,6 +2,7 @@ package attention_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,6 +96,41 @@ func TestCompute_PartialMarkerCombinesParkCodesWithoutMutation(t *testing.T) {
 		}
 		if !slices.Equal(storage, before) {
 			t.Errorf("caller park codes mutated: %v, want %v", storage, before)
+		}
+	}
+}
+
+func TestCompute_Sessions_AC291001_DecisionPartial(t *testing.T) {
+	for _, codes := range [][]string{{"partial-decision"}, {"partial-decision", "human-review:ui"}, {"partial-decision,human-review:ui"}} {
+		in := unverifiedPR()
+		in.IsPartial = true
+		in.ParkCodes = codes
+		in.ParkAsks = []string{"UI"}
+		got := attention.Compute(in)
+		if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_REVIEW || !slices.Contains(got.GetActions(), pb.AttentionAction_ATTENTION_ACTION_MERGE) {
+			t.Fatalf("decision partial = %v, want REVIEW with MERGE", got)
+		}
+		if !strings.Contains(got.GetSentence(), "waits on your decision") {
+			t.Errorf("sentence = %q", got.GetSentence())
+		}
+		phrase, detail := attention.RowStatus(in, got)
+		if phrase != attention.ReviewPhrase || !strings.HasPrefix(detail, "unmet criterion") {
+			t.Errorf("row = %q / %q", phrase, detail)
+		}
+	}
+	if !attention.IsReportedParkCode("partial-decision") {
+		t.Error("decision code cannot be waived")
+	}
+}
+
+func TestCompute_Sessions_AC291003_UnfinishedPartial(t *testing.T) {
+	in := unverifiedPR()
+	in.IsPartial = true
+	for _, codes := range [][]string{nil, {"partial-build"}, {"partial-decision", "partial-build"}} {
+		in.ParkCodes = codes
+		got := attention.Compute(in)
+		if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || slices.Contains(got.GetActions(), pb.AttentionAction_ATTENTION_ACTION_MERGE) {
+			t.Errorf("unfinished = %v", got)
 		}
 	}
 }

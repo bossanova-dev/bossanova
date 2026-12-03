@@ -60,9 +60,7 @@ struct BillingPage: View {
     }
   }
 
-  func webURL(_ path: String) -> URL {
-    (model.account?.environment?.webURL ?? CloudEnvironment.production.webURL).appendingPathComponent(path)
-  }
+  func webURL(_ path: String) -> URL { model.webURL(path) }
 
   func openPortal() {
     isOpening = true

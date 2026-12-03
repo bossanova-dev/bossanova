@@ -105,11 +105,15 @@ public struct SessionDetails: Sendable, Equatable {
   /// sentence, else its first ask, else what its running chat last said it was doing.
   static func why(_ s: Session, activity: String) -> [String] {
     let reasons = s.attention.loweredBy.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    if !reasons.isEmpty { return reasons }
+    var why = reasons
     let line = [s.attention.sentence, s.attention.asks.first ?? "", activity]
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .first { !$0.isEmpty }
-    return line.map { [$0] } ?? []
+    if why.isEmpty { why = line.map { [$0] } ?? [] }
+    if s.isRepairPaused && s.attention.alertKey != "repair-paused" {
+      why.append("Automatic repair is paused for this session.")
+    }
+    return why
   }
 
   static func confidenceWord(_ c: Confidence) -> String? {

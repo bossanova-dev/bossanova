@@ -48,6 +48,7 @@ type Config struct {
 	DaemonID      string
 	IdentityKey   ed25519.PrivateKey
 	Remote        Remote
+	JoinRemote    JoinRemote
 	Store         Store
 	Logger        zerolog.Logger
 }
@@ -61,6 +62,7 @@ type Status struct {
 
 type Service struct {
 	cfg         Config
+	joins       joinState
 	id          string
 	syncMu      sync.Mutex
 	loaded      bool
@@ -84,7 +86,7 @@ func New(cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{cfg: cfg, id: id, status: Status{State: Unverified}, subscribers: make(map[string]map[chan struct{}]struct{}), pending: make(map[string]struct{}), refresh: make(chan struct{}, 1)}, nil
+	return &Service{joins: joinState{requester: make(map[string]joinExchange), approver: make(map[string]joinExchange)}, cfg: cfg, id: id, status: Status{State: Unverified}, subscribers: make(map[string]map[chan struct{}]struct{}), pending: make(map[string]struct{}), refresh: make(chan struct{}, 1)}, nil
 }
 
 func (s *Service) Status() Status { s.mu.RLock(); defer s.mu.RUnlock(); return s.status }
@@ -134,15 +136,26 @@ func (s *Service) PendingJoinRequests() []string {
 func (s *Service) Run(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()
-	for {
+	joinTicker := time.NewTicker(time.Second)
+	defer joinTicker.Stop()
+	syncRoster := func() {
 		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
 		_ = s.Sync(callCtx)
-		cancel()
+	}
+	syncRoster()
+	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			syncRoster()
 		case <-s.refresh:
+			syncRoster()
+		case <-joinTicker.C:
+			callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			s.pollJoins(callCtx)
+			cancel()
 		}
 	}
 }

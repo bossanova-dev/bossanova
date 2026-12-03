@@ -11,6 +11,34 @@ import Testing
 @Suite struct AppModelTests {
   let sessions = FakeBackend.World.preview.sessions
 
+  @Test func repairPauseTogglesAndSurfacesBackendErrors() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first)
+      #expect(m.applies(.pauserepair, to: s))
+      var archived = s
+      archived.archivedAt = .now
+      #expect(!m.applies(.pauserepair, to: archived))
+      m.perform(.pauserepair, on: s)
+      #expect(await SessionActionTests().eventually {
+        fake.world.sessions.first?.isRepairPaused == true
+          && m.banner?.text == "Automatic repair paused" && m.banner?.isError == false
+      })
+      m.perform(.pauserepair, on: try #require(fake.world.sessions.first))
+      #expect(await SessionActionTests().eventually {
+        fake.world.sessions.first?.isRepairPaused == false
+          && m.banner?.text == "Automatic repair resumed" && m.banner?.isError == false
+      })
+      #expect(m.confirm == nil)
+    }
+    await withDependencies { $0.backend = BackendRouter(UnconfiguredBackend()) } operation: {
+      let m = AppModel()
+      m.perform(.pauserepair, on: Session(id: "s", title: "s"))
+      #expect(await SessionActionTests().eventually { m.banner?.isError == true })
+    }
+  }
+
   @Test func quickPicksCombineAndToggleOff() {
     let m = AppModel()
     m.toggleQuick(.repository, "github.com/acme/web", sessions: sessions)
@@ -147,6 +175,22 @@ import Testing
       await m.openReviewPage(none)
       #expect(opened == [minted], "a session with no review page opens nothing")
       #expect(m.banner?.isError == true)
+    }
+  }
+
+  @Test func aReviewPageWithoutItsKeyOpensInTheWebAppsReviewView() async throws {
+    let fake = FakeBackend.preview()
+    let i = try #require(fake.world.sessions.firstIndex { $0.id == "s-merge" })
+    let s = fake.world.sessions[i]
+    let repo = KeylessPage.repoPath(s)
+    fake.update { $0.sessions[i].prProofURL = "https://app.bossanova.dev/review/\(repo)/\(s.prNumber ?? 0)" }
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      var opened: [URL] = []
+      m.openExternal = { opened.append($0) }
+      await m.openReviewPage(fake.world.sessions[i])
+      #expect(opened.map(\.absoluteString) == ["https://app.bossanova.dev/sessions/s-merge/proof"])
+      #expect(m.banner == nil)
     }
   }
 
@@ -532,7 +576,7 @@ import Testing
         history: m.historySession?.id, chatTrash: m.chatTrashSession?.id, calls: fake.calls)
     }
     let probe = withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: { model() }
-    for action in SessionAction.allCases {
+    for action in SessionAction.allCases where !action.key.isEmpty {
       let s = try #require(sessions.first { probe.applies(action, to: $0) }, "a session \(action) applies to")
       // Starting on another view, so switching to any view shows.
       let start: DetailTab = action == .terminal ? .chats : .terminal

@@ -1,0 +1,186 @@
+package devices
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"text/tabwriter"
+	"unicode"
+
+	"github.com/recurser/boss/api/cli/cliutil"
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+type Client interface {
+	ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error)
+	ListDeviceJoinRequests(context.Context) (*pb.ListLocalDeviceJoinRequestsResponse, error)
+	RequestDeviceJoin(context.Context, *pb.RequestDeviceJoinRequest) (*pb.RequestDeviceJoinResponse, error)
+	GetDeviceJoinRequest(context.Context, *pb.GetLocalDeviceJoinRequestRequest) (*pb.GetLocalDeviceJoinRequestResponse, error)
+	BeginDeviceJoinApproval(context.Context, *pb.BeginDeviceJoinApprovalRequest) (*pb.BeginDeviceJoinApprovalResponse, error)
+	ConfirmDeviceJoinApproval(context.Context, *pb.ConfirmDeviceJoinApprovalRequest) error
+	RevokeRosterDevice(context.Context, *pb.RevokeRosterDeviceRequest) error
+}
+type group struct{ newClient cliutil.ClientFactory[Client] }
+
+func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
+	g := &group{newClient: factory}
+	root := &cobra.Command{Use: "devices", Short: "Manage trusted devices on your verified device roster"}
+	list := &cobra.Command{Use: "list", Short: "List roster devices and fingerprints", Args: cobra.NoArgs, RunE: g.list}
+	list.Flags().Bool(cliutil.JSONFlagName, false, "Emit JSON instead of a table")
+	pending := &cobra.Command{Use: "pending", Short: "List pending device join requests", Args: cobra.NoArgs, RunE: g.pending}
+	pending.Flags().Bool(cliutil.JSONFlagName, false, "Emit JSON instead of a table")
+	request := &cobra.Command{Use: "request", Short: "Request approval for this daemon with a QR and comparison code", Args: cobra.NoArgs, RunE: g.request}
+	request.Flags().String("label", "", "Device label (defaults to this machine's hostname)")
+	approve := &cobra.Command{Use: "approve <request>", Short: "Approve a device by scanning its QR or comparing both screens", Args: cobra.ExactArgs(1), RunE: g.approve}
+	approve.Flags().String("scan", "", "Scanned approval URL or join payload")
+	approve.Flags().Bool("yes", false, "Cannot replace comparing both screens on the code path")
+	revoke := &cobra.Command{Use: "revoke <device>", Short: "Revoke a trusted roster device", Args: cobra.ExactArgs(1), RunE: g.revoke}
+	revoke.Flags().Bool("yes", false, "Confirm revocation without prompting")
+	root.AddCommand(list, pending, request, approve, revoke)
+	return root
+}
+func (g *group) list(cmd *cobra.Command, _ []string) error {
+	c, e := g.newClient(cmd)
+	if e != nil {
+		return e
+	}
+	v, e := c.ListRosterDevices(cmd.Context())
+	if e != nil {
+		return e
+	}
+	asJSON, _ := cmd.Flags().GetBool(cliutil.JSONFlagName)
+	if asJSON {
+		return printJSON(cmd, v)
+	}
+	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nRecovery key set: %t\n", tableText(v.OwnDeviceId), tableText(v.MembershipStatus), v.HasRecoveryKey); e != nil {
+		return e
+	}
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+	if _, e = fmt.Fprintln(w, "DEVICE ID\tKIND\tLABEL\tFINGERPRINT\tACTIVE\tADDED AT\tREVOKED AT"); e != nil {
+		return e
+	}
+	for _, d := range v.Devices {
+		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\t%s\t%s\n", tableText(d.DeviceId), tableText(d.Kind), tableText(d.Label), tableText(d.Fingerprint), d.IsActive, timestamp(d.AddedAt), timestamp(d.RevokedAt)); e != nil {
+			return e
+		}
+	}
+	return w.Flush()
+}
+func (g *group) pending(cmd *cobra.Command, _ []string) error {
+	c, e := g.newClient(cmd)
+	if e != nil {
+		return e
+	}
+	v, e := c.ListDeviceJoinRequests(cmd.Context())
+	if e != nil {
+		return e
+	}
+	asJSON, _ := cmd.Flags().GetBool(cliutil.JSONFlagName)
+	if asJSON {
+		return printJSON(cmd, v)
+	}
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+	if _, e = fmt.Fprintln(w, "REQUEST ID\tSTATE\tEXPIRES AT"); e != nil {
+		return e
+	}
+	for _, j := range v.GetJoinRequests() {
+		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\n", tableText(j.Id), tableText(j.State), timestamp(j.ExpiresAt)); e != nil {
+			return e
+		}
+	}
+	return w.Flush()
+}
+func (g *group) approve(cmd *cobra.Command, args []string) error {
+	scanned, e := scanPayload(cmd)
+	if e != nil {
+		return e
+	}
+	yes, _ := cmd.Flags().GetBool("yes")
+	if scanned == "" && yes {
+		return errors.New("--yes cannot replace comparing the code on both screens; use --scan or confirm interactively")
+	}
+	c, e := g.newClient(cmd)
+	if e != nil {
+		return e
+	}
+	if scanned == "" {
+		res, e := c.BeginDeviceJoinApproval(cmd.Context(), &pb.BeginDeviceJoinApprovalRequest{Id: args[0]})
+		if e != nil {
+			return e
+		}
+		if !validCode(res.Code) {
+			return errors.New("daemon returned an invalid comparison code")
+		}
+		if _, e = fmt.Fprintf(cmd.OutOrStdout(), "Comparison code: %s\n", res.Code); e != nil {
+			return e
+		}
+		if e = confirm(cmd, "Do both screens show this code? [y/N] "); e != nil {
+			return e
+		}
+	}
+	if e = c.ConfirmDeviceJoinApproval(cmd.Context(), &pb.ConfirmDeviceJoinApprovalRequest{Id: args[0], ScannedPayload: scanned}); e != nil {
+		return e
+	}
+	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Approved device request %s\n", tableText(args[0]))
+	return e
+}
+func (g *group) revoke(cmd *cobra.Command, args []string) error {
+	yes, _ := cmd.Flags().GetBool("yes")
+	if !yes {
+		if e := confirm(cmd, "Revoke this trusted device? [y/N] "); e != nil {
+			return e
+		}
+	}
+	c, e := g.newClient(cmd)
+	if e != nil {
+		return e
+	}
+	if e = c.RevokeRosterDevice(cmd.Context(), &pb.RevokeRosterDeviceRequest{DeviceId: args[0]}); e != nil {
+		return e
+	}
+	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Revoked device %s\n", tableText(args[0]))
+	return e
+}
+func confirm(cmd *cobra.Command, prompt string) error {
+	if _, e := fmt.Fprint(cmd.OutOrStdout(), prompt); e != nil {
+		return e
+	}
+	line, e := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if e != nil || !strings.EqualFold(strings.TrimSpace(line), "y") {
+		return errors.New("confirmation declined")
+	}
+	return nil
+}
+func tableText(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return ' '
+		}
+		return r
+	}, value)
+}
+func validCode(v string) bool {
+	if len(v) != 6 {
+		return false
+	}
+	for _, r := range v {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func printJSON(cmd *cobra.Command, message proto.Message) error {
+	data, err := (protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: true}).Marshal(message)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(cmd.OutOrStdout(), string(data))
+	return err
+}

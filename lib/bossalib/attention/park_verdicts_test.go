@@ -45,6 +45,7 @@ func TestParkVerdictsGolden(t *testing.T) {
 		parkVerdictRow{Codes: []string{"ledger-open"}, OpenItems: 1},
 		parkVerdictRow{Codes: []string{"ledger-open"}, OpenItems: 2},
 		parkVerdictRow{Codes: []string{"partial-build,human-review:ui"}},
+		parkVerdictRow{Codes: []string{"partial-decision,human-review:ui"}},
 		parkVerdictRow{Codes: []string{"repair-exhausted", "ledger-open", "human-review:ui"}, OpenItems: 2},
 	)
 	for i := range rows {

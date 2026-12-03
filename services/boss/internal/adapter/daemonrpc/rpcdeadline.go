@@ -143,6 +143,7 @@ const operatorMergeRPCDeadline = config.OperatorMergeCeiling + time.Minute
 // reassignment of slowRPCDeadline (the e2e override, or a test) would leave
 // stale copies behind and silently not apply. deadlineFor reads the var live.
 var slowProcedures = map[string]struct{}{
+	bossanovav1connect.DaemonServiceBeginDeviceJoinApprovalProcedure:   {},
 	bossanovav1connect.DaemonServiceCloneAndRegisterRepoProcedure:      {},
 	bossanovav1connect.DaemonServiceMergeSessionProcedure:              {},
 	bossanovav1connect.DaemonServiceApproveSessionPRProcedure:          {},

@@ -247,30 +247,8 @@ struct DisplayMenu: View {
   @Bindable var model: AppModel
 
   var body: some View {
-    Menu {
-      Picker("Layout", selection: $model.layout) {
-        ForEach(SessionsLayout.allCases, id: \.self) { Text($0.label).tag($0) }
-      }
-      .pickerStyle(.inline)
-      Divider()
-      Picker(model.layout == .board ? "Columns" : "Grouping", selection: $model.grouping) {
-        ForEach(ListGrouping.allCases, id: \.self) { Text($0.label).tag($0) }
-      }
-      .pickerStyle(.inline)
-      Divider()
-      Picker("Ordering", selection: $model.ordering) {
-        ForEach(SessionOrdering.allCases, id: \.self) { Text($0.label).tag($0) }
-      }
-      .pickerStyle(.inline)
-      Divider()
-      Toggle("Show idle sessions", isOn: $model.showIdle)
-      Menu("Properties") {
-        ForEach(RowProperty.allCases) { p in
-          Toggle(p.label, isOn: Binding(
-            get: { model.properties.contains(p) },
-            set: { model.properties = RowProperty.toggle(model.properties, p, on: $0) }))
-        }
-      }
+    DropdownMenu(edge: .trailing, minWidth: 220) {
+      DisplayMenuItems(model: model)
     } label: {
       Label("Display options", web: .display)
     }
@@ -278,7 +256,35 @@ struct DisplayMenu: View {
   }
 }
 
-/// Shows the sidebar where it is folded away, or in a popover in a one-pane window. The window
+/// The display menu's rows: the layout, grouping and ordering, each ticked on the current one,
+/// then whether idle sessions show, and the row properties in a submenu.
+struct DisplayMenuItems: View {
+  @Bindable var model: AppModel
+
+  var body: some View {
+    MenuSectionTitle("Layout")
+    ForEach(SessionsLayout.allCases, id: \.self) { l in MenuCheckRow(l.label, isOn: model.layout == l) { model.layout = l } }
+    MenuSeparator()
+    MenuSectionTitle(model.layout == .board ? "Columns" : "Grouping")
+    ForEach(ListGrouping.allCases, id: \.self) { g in MenuCheckRow(g.label, isOn: model.grouping == g) { model.grouping = g } }
+    MenuSeparator()
+    MenuSectionTitle("Ordering")
+    ForEach(SessionOrdering.allCases, id: \.self) { o in MenuCheckRow(o.label, isOn: model.ordering == o) { model.ordering = o } }
+    MenuSeparator()
+    Toggle("Show idle sessions", isOn: $model.showIdle)
+    SubmenuRow(key: "properties", title: "Properties") {
+      MenuList {
+        ForEach(RowProperty.allCases) { p in
+          Toggle(p.label, isOn: Binding(
+            get: { model.properties.contains(p) },
+            set: { model.properties = RowProperty.toggle(model.properties, p, on: $0) }))
+        }
+      }
+    }
+  }
+}
+
+/// Shows the sidebar where it is folded away, or in a menu panel in a one-pane window. The window
 /// has no toolbar, so the button sits at the start of the pane's breadcrumb, after the window's
 /// buttons.
 struct SidebarToggle: View {
@@ -293,7 +299,7 @@ struct SidebarToggle: View {
       }
       .roundItem()
       .help("Show the sidebar")
-      .tokenPopover(isPresented: $model.isSidebarPopoverShown, arrowEdge: .bottom) {
+      .menuPanel(isPresented: $model.isSidebarPopoverShown) {
         SidebarView(model: model).frame(width: Metrics.sidebarWidth, height: 520)
       }
       .padding(.leading, Metrics.trafficLightsWidth)

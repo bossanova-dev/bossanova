@@ -12,10 +12,7 @@ import (
 )
 
 func (s *Service) load(ctx context.Context) error {
-	scope := Scope{UserID: s.cfg.UserScope, AccountScope: s.cfg.UserScope}
-	if s.cfg.ResolveScope != nil {
-		scope = s.cfg.ResolveScope()
-	}
+	scope := s.currentScope()
 	if scope.UserID == "" || scope.AccountScope == "" {
 		return errors.New("registered roster owner identity unavailable")
 	}

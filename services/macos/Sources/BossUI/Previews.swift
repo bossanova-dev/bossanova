@@ -17,12 +17,107 @@ public struct NewChatPreviewHost: View {
   }
 }
 
+/// ⋯ open: the button lit, and its menu hung under it with their right edges in line, as the
+/// menu panel places it.
 public struct SessionMorePreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View {
-    SessionMoreMenu(session: FakeBackend.design.world.sessions[2], model: model) {}
-      .background(Palette.menu)
+    VStack(alignment: .trailing, spacing: MenuPanelPlacement.gap) {
+      Button {} label: { Label("More actions", web: .more) }
+        .roundItem()
+        .background(RoundedRectangle(cornerRadius: Metrics.corner).fill(Palette.selection))
+      MenuPanelShot { SessionMoreMenu(session: FakeBackend.design.world.sessions[2], model: model) {} }
+    }
+    .padding(Scale.sp16)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+    .background(Palette.content)
+  }
+}
+
+/// A menu panel's content on its surface, for screenshots, which cannot see the panel's own
+/// window. The shadow stands in for the one the window server draws round the panel.
+struct MenuPanelShot<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    content
+      .menuSurface()
+      .fixedSize()
+      .shadow(color: Palette.cardShadow, radius: 10, y: 4)
+  }
+}
+
+/// Every dropdown the app opens, each on the menu panel's surface: the display options with
+/// their Properties submenu beside them, the workspace menu, a settings select, a settings row's
+/// ⋯, the one-pane chat picker, the label picker and a composer pill's picker.
+public struct DropdownMenusPreview: View {
+  @Bindable var model: AppModel
+  public init(model: AppModel) { self.model = model }
+
+  public var body: some View {
+    let world = FakeBackend.design.world
+    let session = world.sessions[2]
+    HStack(alignment: .top, spacing: Scale.sp24) {
+      HStack(alignment: .top, spacing: -MenuPanelPlacement.overlap) {
+        MenuPanelShot { MenuList(minWidth: 220) { DisplayMenuItems(model: model) } }
+        MenuPanelShot {
+          MenuList {
+            ForEach(RowProperty.allCases) { p in Toggle(p.label, isOn: .constant(model.properties.contains(p))) }
+          }
+        }
+        .padding(.top, 520)
+      }
+      VStack(alignment: .leading, spacing: Scale.sp24) {
+        MenuPanelShot {
+          MenuList(minWidth: 200) {
+            Button("Settings…") {}
+            Button("Keyboard Shortcuts") {}
+            MenuSeparator()
+            Button("Log Out") {}
+          }
+        }
+        MenuPanelShot {
+          MenuList {
+            ForEach(AppTheme.allCases, id: \.self) { t in MenuCheckRow(t.label, isOn: t == .system) {} }
+          }
+        }
+        MenuPanelShot {
+          MenuList {
+            MenuSectionTitle("Role")
+            MenuCheckRow("Owner", isOn: false) {}
+            MenuCheckRow("Member", isOn: true) {}
+            MenuSeparator()
+            Button("Copy Email") {}
+            MenuSeparator()
+            Button("Remove from Acme…", role: .destructive) {}
+          }
+        }
+      }
+      VStack(alignment: .leading, spacing: Scale.sp24) {
+        MenuPanelShot {
+          MenuList(minWidth: 240) {
+            MenuCheckRow("Plan the release", isOn: true) {}
+            MenuCheckRow("Fix the flaky test", isOn: false) {}
+            MenuSeparator()
+            Button("Rename chat…") {}
+            Button("Stop agent…") {}
+            Button("Delete chat…", role: .destructive) {}
+          }
+        }
+        MenuPanelShot { LabelPickerView(session: session, model: model) }
+        MenuPanelShot {
+          PickPanel(
+            placeholder: "Find a repository…", isWide: false, selected: world.repositories.first?.id,
+            groups: { q in PickGroups.menu(world.repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
+            query: .constant("")
+          ) { _ in }
+        }
+      }
+    }
+    .padding(Scale.sp24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    .background(Palette.content)
   }
 }
 
@@ -307,7 +402,7 @@ public struct FilterMenuPreview: View {
   public init(model: AppModel) { self.model = model }
   public var body: some View {
     let sessions = FakeBackend.design.world.sessions
-    FilterPanel(model: model, sessions: sessions, names: [:], initiallyOpen: .needs)
+    MenuPanelShot { FilterPanel(model: model, sessions: sessions, names: [:], initiallyOpen: .needs) }
       .padding(20)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .background(Palette.content)

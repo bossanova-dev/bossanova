@@ -358,6 +358,7 @@ public final class AppModel {
     switch action {
     case .proof: s.reviewPageApplies
     case .chat, .terminal, .details, .resume, .rename, .labels, .orchestrator, .history, .chattrash, .archive: true
+    case .pauserepair: s.archivedAt == nil
     case .serve: s.hasServeCommand
     case .sendback, .merge: (s.need == .merge || s.need == .review) && s.prNumber != nil
     case .github, .copy: s.prLink != nil
@@ -376,6 +377,12 @@ public final class AppModel {
     case .sendback: sendBackSession = s
     case .merge: askMerge(s)
     case .resume: askResume(s)
+    case .pauserepair:
+      if s.isRepairPaused {
+        run("Automatic repair resumed") { try await $0.resumeSession(id: s.id) }
+      } else {
+        run("Automatic repair paused") { try await $0.pauseSession(id: s.id) }
+      }
     case .github: if let url = s.prLink { openExternal(url) }
     case .linear: if let url = s.trackerLink { openExternal(url) }
     case .copy: if let url = s.prLink { copy(url.absoluteString) }
@@ -392,7 +399,8 @@ public final class AppModel {
   }
 
   /// Opens `s`'s review page in the browser, through the view link minted for this viewer that the
-  /// review page itself shows, as the web's round link opens it in a new tab.
+  /// review page itself shows, as the web's round link opens it in a new tab. A page this app has
+  /// no key for opens in the web app's review view, which asks the session's machine for the key.
   public func openReviewPage(_ s: Session) async {
     do {
       guard let url = try await router.current.proofViewURL(s) else {
@@ -400,10 +408,20 @@ public final class AppModel {
         return
       }
       openExternal(url)
+    } catch is ProofKeyMissing {
+      openExternal(webReviewURL(s))
     } catch {
       banner = Banner(text: error.localizedDescription, isError: true)
     }
   }
+
+  /// `path` on the web app this app's account signs in to.
+  public func webURL(_ path: String) -> URL {
+    (account?.environment?.webURL ?? CloudEnvironment.production.webURL).appendingPathComponent(path)
+  }
+
+  /// `s`'s review view in the web app.
+  public func webReviewURL(_ s: Session) -> URL { webURL("sessions/\(s.id)/proof") }
 
   /// How the app opens a link outside itself: in the default browser.
   @ObservationIgnored var openExternal: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
@@ -732,7 +750,7 @@ public final class AppModel {
     confirm = Confirmation(
       title: "Resume the run on “\(s.title)”?", message: "This restarts the run for this session.",
       actionTitle: "Resume", isDestructive: false
-    ) { [weak self] in self?.run("Resumed") { try await $0.resumeSession(id: s.id) } }
+    ) { [weak self] in self?.run("Resumed") { try await $0.resumeSessionRun(id: s.id) } }
   }
 
   public func snooze(_ s: Session) {

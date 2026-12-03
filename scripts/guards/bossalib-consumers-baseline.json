@@ -1,4 +1,5 @@
 [
-  "lib/bossalib/contract/cloud/orgroster \u2014 BOS-2860 uses the shared contract in bosso production while bossd retains the BOS-2856 cross-module verifier vectors; moving it into bosso/internal would break that parity test and the planned BOS-2865 daemon verifier.",
-  "lib/bossalib/gitremote \u2014 Anchors boss's cross-process transient-push classifier parity test; Go internal visibility would prevent that import after moving into bossd."
+  "lib/bossalib/contract/cloud/devicesig — Anchors bossd's cross-process signature-vector parity test against bosso's request verifier; moving the wire contract into bosso/internal would prevent bossd from importing it.",
+  "lib/bossalib/contract/cloud/orgroster — BOS-2860 uses the shared contract in bosso production while bossd retains the BOS-2856 cross-module verifier vectors; moving it into bosso/internal would break that parity test and the planned BOS-2865 daemon verifier.",
+  "lib/bossalib/gitremote — Anchors boss's cross-process transient-push classifier parity test; Go internal visibility would prevent that import after moving into bossd."
 ]

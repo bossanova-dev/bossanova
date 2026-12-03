@@ -154,11 +154,20 @@ BLOCKED.
 
   ```
   do not merge — partial: <satisfied>/<total> acceptance criteria
+  - needs a decision: <criterion text without its check clause> — reason: <the decision a person must make>
+  - unfinished: <criterion text without its check clause> — reason: <certification reason>
   ```
 
-- Ticket comment: the count, the checklist, the reasons, the marker and the PR URL.
+  Write exactly one bullet per unmet in-scope criterion. `needs a decision` means no further agent
+  work on this ticket as written can meet it: its premise is false (for example the bug does not
+  reproduce at base), or it needs a product call, credential or physical access only a person holds.
+  Its reason names that person's decision. Work an agent could finish with more time, a retry or a
+  fix is `unfinished`, including `timeout`, `budget-spent`, `exit <n>` and `no-check`. When unsure,
+  write `unfinished`.
+
+- Ticket comment: the count, the checklist, the reasons (including those bullets), the marker and the PR URL.
 - PR readied (non-draft), and the ticket **stays in `.inProgress`**.
-  verify parks a PARTIAL PR as `partial-build`, and boss-epic holds it by the ticket state and the marker.
+  verify parks an all-decision PARTIAL as `partial-decision`, otherwise `partial-build`, and boss-epic holds it by the ticket state and the marker.
 
 ## BLOCKED
 

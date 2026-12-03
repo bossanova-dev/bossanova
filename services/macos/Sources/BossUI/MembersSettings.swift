@@ -120,17 +120,17 @@ struct MembersPage: View {
   @ViewBuilder func menuItems(_ m: OrganizationMember) -> some View {
     let menu = menu(for: m)
     if !menu.roles.isEmpty {
-      Section("Role") {
-        ForEach(menu.roles, id: \.isOwner) { r in
-          Toggle(r.title, isOn: Binding(get: { r.isCurrent }, set: { _ in if !r.isCurrent { setRole(m, isOwner: r.isOwner) } }))
-            .disabled(r.refusal != nil)
-            .help(r.refusal ?? "")
-        }
+      MenuSectionTitle("Role")
+      ForEach(menu.roles, id: \.isOwner) { r in
+        MenuCheckRow(r.title, isOn: r.isCurrent) { if !r.isCurrent { setRole(m, isOwner: r.isOwner) } }
+          .disabled(r.refusal != nil)
+          .help(r.refusal ?? "")
       }
+      MenuSeparator()
     }
     Button("Copy Email") { copyEmail(m) }
     if let exit = menu.exit {
-      Divider()
+      MenuSeparator()
       Button(exit.title(organization: orgName), role: exit == .leave ? nil : .destructive) {
         switch exit {
         case .leave: dialog = .leave

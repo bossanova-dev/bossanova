@@ -496,7 +496,7 @@ hardcoded default.
 | `BOSS_SETTINGS_PATH`            | absolute path to the settings file; selects a profile before `boss` chooses the daemon socket or reads other settings                                                                                                                                                                                                                                                                               |
 | `BOSS_SOCKET`                   | explicit socket override for tests and one-off debugging; for normal profiles prefer `BOSS_SETTINGS_PATH` plus `socket_path`                                                                                                                                                                                                                                                                        |
 | `BOSS_DAEMON_SKIP_LAUNCHCTL`    | any non-empty value skips `launchctl` calls in `boss daemon install`/`uninstall`/`status`                                                                                                                                                                                                                                                                                                           |
-| `BOSS_NO_AUTO_DAEMON_INSTALL`   | any non-empty value stops the first local `boss` launch on macOS from registering the `bossd` LaunchAgent                                                                                                                                                                                                                                                                                           |
+| `BOSS_NO_AUTO_DAEMON_INSTALL`   | any non-empty value stops the first local `boss` launch on macOS from registering the `bossd` LaunchAgent, and stops the Mac app from starting its bundled `bossd`                                                                                                                                                                                                                                  |
 | `BOSS_REPORT_URL`               | overrides the bug-report submission URL; reports to any origin other than Bossanova Cloud production or staging are sent anonymously (no `Authorization` header)                                                                                                                                                                                                                                    |
 | `BOSS_AUTH_E2E_EMAIL`           | **e2e tests only:** pre-seeds an authenticated identity so login flows can be exercised in CI; built only under the `e2e` build tag                                                                                                                                                                                                                                                                 |
 | `BOSS_AUTH_E2E_NEEDS_RELOGIN`   | **e2e tests only:** flags the seeded identity as retained-but-needing-`boss login`; unset, empty, or an explicit falsey value (`0`/`false`/`no`/`off`) means no flag, `refresh_token_rejected` selects that reason and any other non-empty value selects `refresh_outcome_unknown`. Without `BOSS_AUTH_E2E_EMAIL` it seeds the identity `relogin@example.com`; built only under the `e2e` build tag |
@@ -522,6 +522,8 @@ When running a local `bosso` against real WorkOS with `make serve --auth workos`
 | `BOSSO_MIGRATIONS_DATABASE_URL` | Direct Postgres connection string for Goose migrations; **required**. Production bypasses PgBouncer because migrations require session-level DDL.                                                                                                                                |
 | `BOSSO_MULTI_INSTANCE`          | `true` runs bosso as more than one replica                                                                                                                                                                                                                                       |
 | `BOSSO_ADDR`                    | Listen address (default `:8080`)                                                                                                                                                                                                                                                 |
+| `BOSSO_PUBLIC_ORIGIN`           | Public scheme, host and port that clients sign, such as `https://orchestrator.example.com`. Required when device authentication is enabled; bosso refuses to start if it is unset or invalid.                                                                                    |
+| `BOSSO_DEVICE_AUTH`             | Device-signature policy: `verify` (default) checks signatures from known roster devices; `require` also confines WorkOS logins without an approved device signature to device enrollment; `off` ignores device headers. Other values prevent startup.                            |
 | `BOSSO_INSTANCE_ID`             | Distinct stable identity per bosso process; must be set on each process for multi-instance runs                                                                                                                                                                                  |
 
 #### Local development database
@@ -533,7 +535,9 @@ The repository ships a `docker-compose.yml` at its root with a single
 # 1. Start Postgres (postgres:16, published on host port 5433).
 docker compose up -d bosso-postgres
 
-# 2. Point bosso at it. Both variables are required for the postgres driver.
+# 2. Configure a matching local listener and signing origin, then the database.
+export BOSSO_ADDR=127.0.0.1:8181
+export BOSSO_PUBLIC_ORIGIN=http://127.0.0.1:8181
 export BOSSO_DB_DRIVER=postgres
 export BOSSO_DATABASE_URL=postgres://bosso:bosso@localhost:5433/bosso_dev?sslmode=disable
 export BOSSO_MIGRATIONS_DATABASE_URL=postgres://bosso:bosso@localhost:5433/bosso_dev?sslmode=disable
@@ -544,9 +548,9 @@ make bin/bosso
 ```
 
 `make -C services/bosso dev` runs the same server straight from source. It
-inherits the two variables from step 2, so export them in that shell too;
-without them bosso exits immediately with the `BOSSO_DB_DRIVER is required`
-error.
+inherits the variables from step 2, so export all of them in that shell too.
+The default `verify` device-auth policy requires a valid `BOSSO_PUBLIC_ORIGIN`;
+keep it aligned with the URL clients use to reach this server.
 
 Whichever way you start it, also `export BOSS_ENV=development`. `BOSS_ENV`
 defaults to `production` and `BOSSO_SENTRY_DSN` defaults to the hard-coded

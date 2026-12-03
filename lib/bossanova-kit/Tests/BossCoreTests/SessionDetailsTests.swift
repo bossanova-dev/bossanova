@@ -89,6 +89,35 @@ import Testing
     #expect(SessionDetails(session(), running: 0).why.isEmpty)
   }
 
+  @Test func repairPauseAddsAReasonUnlessTheAttentionAlreadyExplainsIt() {
+    var s = session { $0.isRepairPaused = true }
+    #expect(SessionDetails(s, running: 0).why == ["Automatic repair is paused for this session."])
+    s.attention = Attention(sentence: "Checks failed", loweredBy: ["Needs a decision"])
+    #expect(SessionDetails(s, running: 0).why == ["Needs a decision", "Automatic repair is paused for this session."])
+    s.attention.alertKey = "repair-paused"
+    s.attention.loweredBy = []
+    s.attention.sentence = "Automatic repair is paused for this session."
+    #expect(SessionDetails(s, running: 0).why == ["Automatic repair is paused for this session."])
+    s.isRepairPaused = false
+    s.attention = Attention()
+    #expect(SessionDetails(s, running: 0).why.isEmpty)
+  }
+
+  @Test func olderCachedSessionsDecodeWithRepairEnabled() throws {
+    let session = session()
+    var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(session)) as? [String: Any])
+    json.removeValue(forKey: "isRepairPaused")
+    var attention = try #require(json["attention"] as? [String: Any])
+    attention.removeValue(forKey: "alertKey")
+    json["attention"] = attention
+    let decoded = try JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: json))
+    #expect(decoded == session)
+    var paused = session
+    paused.isRepairPaused = true
+    paused.attention.alertKey = "repair-paused"
+    #expect(try JSONDecoder().decode(Session.self, from: JSONEncoder().encode(paused)) == paused)
+  }
+
   @Test func showsThePRAuthorAndTheBranchItTargetsBesideThePR() {
     var opened = pr
     opened.prAuthorLogin = "zoe"

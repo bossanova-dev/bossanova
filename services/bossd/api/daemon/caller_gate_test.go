@@ -335,6 +335,10 @@ func TestEveryDeviceProcedureIsGatedOrExempt(t *testing.T) {
 		t.Fatal("DaemonService descriptor yielded 0 methods")
 	}
 	ungatedDeviceProcedures := map[string]string{
+		bossanovav1connect.DaemonServiceListRosterDevicesProcedure:                    "read-only verified roster",
+		bossanovav1connect.DaemonServiceListDeviceJoinRequestsProcedure:               "read-only pending requests",
+		bossanovav1connect.DaemonServiceGetDeviceJoinRequestProcedure:                 "read-only requester exchange status",
+		bossanovav1connect.DaemonServiceRequestDeviceJoinProcedure:                    "requests approval only; cannot grant device trust",
 		bossanovav1connect.DaemonServiceListViewerDevicesProcedure:                    "read-only; fingerprints are out-of-band display values, not secrets",
 		bossanovav1connect.DaemonServiceGetViewerDeviceStatusProcedure:                "read-only daemon status",
 		bossanovav1connect.DaemonServiceListAgentCredentialDevicesProcedure:           "read-only; fingerprints are out-of-band display values, not secrets",

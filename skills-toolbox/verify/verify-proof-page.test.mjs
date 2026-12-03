@@ -11,6 +11,7 @@ import { LEVELS as PAGE_LEVELS } from './verify-proof-page-model.mjs'
 import {
   validatePageInput,
   proofView,
+  proofPageModel,
   renderProofHtml,
   renderProofComment,
   LEVEL_GUIDANCE,
@@ -741,4 +742,24 @@ test('review links render once with escaped destinations and leave absent output
       .replace(/\[Review this head\]\([^\n]+\)\n\n/, '')
     assert.equal(stripped, absent)
   }
+})
+
+test('decision partial proof page lists criterion, reason and both choices', () => {
+  const input = fixture()
+  input.pullRequest = {
+    title: 'Decision partial',
+    body: '## Partial\ndo not merge — partial: 1/2 acceptance criteria\n- needs a decision: reproduce the mismatch — reason: supply exact staging steps',
+  }
+  input.verdict = { codes: ['partial-decision'] }
+  const decision = proofPageModel(input).decisions.find((d) => d.text === 'reproduce the mismatch')
+  assert.ok(decision)
+  assert.equal(decision.why, 'supply exact staging steps')
+  assert.match(decision.suggestion, /Accept and merge.*send back \/ reopen/)
+  const html = renderProofHtml(input)
+  assert.match(html, /reproduce the mismatch/)
+  input.verdict = { codes: ['partial-build'] }
+  assert.equal(
+    proofPageModel(input).decisions.some((d) => d.text === 'reproduce the mismatch'),
+    false,
+  )
 })

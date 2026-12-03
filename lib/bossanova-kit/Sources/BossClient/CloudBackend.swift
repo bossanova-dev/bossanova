@@ -230,7 +230,19 @@ public struct CloudBackend: BossBackend {
     return MergeOutcome(pr: request.pr, try call(await client.proxyOperatorMergeSession(request: req, headers: [:])))
   }
 
+  public func pauseSession(id: String) async throws {
+    var req = Bossanova_V1_ProxyPauseSessionRequest()
+    req.id = id
+    _ = try call(await client.proxyPauseSession(request: req, headers: [:]))
+  }
+
   public func resumeSession(id: String) async throws {
+    var req = Bossanova_V1_ProxyResumeSessionRequest()
+    req.id = id
+    _ = try call(await client.proxyResumeSession(request: req, headers: [:]))
+  }
+
+  public func resumeSessionRun(id: String) async throws {
     var req = Bossanova_V1_ProxyResumeSessionRunRequest()
     req.id = id
     _ = try call(await client.proxyResumeSessionRun(request: req, headers: [:]))
@@ -477,10 +489,12 @@ public struct CloudBackend: BossBackend {
 
   /// The review page as the web frames it: a page the session names in its own bucket opens as it
   /// is; the session's own hosted review address opens through a view link minted for this
-  /// viewer, carrying the page key from the session's address.
+  /// viewer, carrying the page key from the session's address. An address without that key
+  /// throws ProofKeyMissing, since the page would open only to say its key is missing.
   public func proofViewURL(_ session: Session) async throws -> URL? {
     guard let href = ProofLink.href(session) else { return nil }
     guard ProofLink.isHostedReview(href, of: session), let req = Self.mintRequest(session) else { return httpsURL(href) }
+    if ProofLink.isMissingKey(session) { throw ProofKeyMissing() }
     do {
       let r = try call(await client.mintProofViewLink(request: req, headers: [:]))
       return httpsURL(r.viewURL).map { ProofLink.with(fragment: ProofLink.keyFragment(href), $0) }

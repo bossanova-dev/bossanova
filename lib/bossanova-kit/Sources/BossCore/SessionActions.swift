@@ -4,7 +4,7 @@ import Foundation
 /// shows only on sessions it applies to; the rest stay in the menu. The ids and their order are the
 /// web's (`features/personal/lib/sessionActions.ts`), since signed-in pins are shared with it.
 public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable {
-  case proof, chat, terminal, serve, details, sendback, merge, resume, github, linear, copy, rename, labels,
+  case proof, chat, terminal, serve, details, sendback, merge, resume, pauserepair, github, linear, copy, rename, labels,
     orchestrator, history, chattrash, snooze, archive
 
   public enum Kind: Sendable { case view, toggle, act }
@@ -21,6 +21,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .sendback: "Send back"
     case .merge: "Merge"
     case .resume: "Resume the run"
+    case .pauserepair: "Pause automatic repair"
     case .github: "Open pull request"
     case .linear: "Open ticket"
     case .copy: "Copy link"
@@ -46,6 +47,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .sendback: "sendback"
     case .merge: "merge"
     case .resume: "bolt"
+    case .pauserepair: "stop"
     case .github: "pr"
     case .linear: "ticket"
     case .copy: "link"
@@ -79,6 +81,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .sendback: "s"
     case .merge: "m"
     case .resume: "r"
+    case .pauserepair: ""
     case .github: "g"
     case .linear: "i"
     case .copy: "y"
@@ -94,7 +97,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
 
   /// The action a bare key runs on the open session.
   public init?(key: String) {
-    guard let action = Self.allCases.first(where: { $0.key == key }) else { return nil }
+    guard !key.isEmpty, let action = Self.allCases.first(where: { $0.key == key }) else { return nil }
     self = action
   }
 
@@ -154,6 +157,7 @@ extension SessionAction {
   /// orchestrator action says which way it toggles.
   public func label(for s: Session) -> String {
     switch self {
+    case .pauserepair: s.isRepairPaused ? "Resume automatic repair" : label
     case .orchestrator: s.isOrchestrator ? "Remove orchestrator" : label
     case .github: LinkProvider.of(s.prLink, in: LinkProvider.forges).map { "Open on \($0.name)" } ?? label
     case .linear: LinkProvider.of(s.trackerLink, in: LinkProvider.trackers).map { "Open in \($0.name)" } ?? label
@@ -164,6 +168,7 @@ extension SessionAction {
   /// The action's icon for this session: a link action draws its provider's mark.
   public func icon(for s: Session) -> String {
     switch self {
+    case .pauserepair: s.isRepairPaused ? "play" : icon
     case .github: LinkProvider.of(s.prLink, in: LinkProvider.forges)?.icon ?? icon
     case .linear: LinkProvider.of(s.trackerLink, in: LinkProvider.trackers)?.icon ?? icon
     default: icon

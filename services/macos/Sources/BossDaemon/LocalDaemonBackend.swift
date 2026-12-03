@@ -186,7 +186,19 @@ public struct LocalDaemonBackend: BossBackend {
     return MergeOutcome(pr: request.pr, try call(await client.operatorMergeSession(request: req, headers: [:])))
   }
 
+  public func pauseSession(id: String) async throws {
+    var req = Bossanova_V1_PauseSessionRequest()
+    req.id = id
+    _ = try call(await client.pauseSession(request: req, headers: [:]))
+  }
+
   public func resumeSession(id: String) async throws {
+    var req = Bossanova_V1_ResumeSessionRequest()
+    req.id = id
+    _ = try call(await client.resumeSession(request: req, headers: [:]))
+  }
+
+  public func resumeSessionRun(id: String) async throws {
     var req = Bossanova_V1_ResumeSessionRunRequest()
     req.sessionID = id
     _ = try call(await client.resumeSessionRun(request: req, headers: [:]))

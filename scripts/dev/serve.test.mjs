@@ -134,6 +134,8 @@ test('buildServiceEnv wires web to bosso and configures CORS + dev auth', () => 
     },
   })
   assert.equal(bossoEnv.BOSSO_ADDR, '127.0.0.1:8080')
+  assert.equal(bossoEnv.BOSSO_PUBLIC_ORIGIN, 'http://127.0.0.1:8080')
+  assert.equal(bossoEnv.BOSSO_DEVICE_AUTH, 'verify')
   assert.equal(bossoEnv.BOSS_ENV, 'development')
   assert.equal(bossoEnv.BOSS_E2E_TEST_AUTH, '1')
   assert.equal(bossoEnv.BOSSO_WORKOS_API_KEY, '')

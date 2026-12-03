@@ -36,6 +36,7 @@ go_library(
         "daemon_id.go",
         "daemon_key.go",
         "daemon_settings_dispatch.go",
+        "device_joins.go",
         "device_key.go",
         "device_roster.go",
         "event_forwarding.go",

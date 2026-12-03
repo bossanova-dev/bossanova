@@ -215,7 +215,7 @@ public enum Palette {
   /// `--bg` for AppKit: the ground of every window the app opens.
   public static var windowGround: NSColor { NSColor(Token.bg) }
 
-  /// Paints every window with `--bg` as it comes up: the main window, sheets, popovers, Settings
+  /// Paints every window with `--bg` as it comes up: the main window, sheets, Settings
   /// and the menu bar's panel. A view that draws no ground of its own then shows the web's, not
   /// the system's window grey.
   @MainActor public static func paintWindowGrounds() {
@@ -262,13 +262,6 @@ extension View {
     item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Content
   ) -> some View {
     sheet(item: item) { content($0).presentationBackground(Palette.content) }
-  }
-
-  /// A popover on the web's `--menu`, never the system's popover material.
-  public func tokenPopover<Content: View>(
-    isPresented: Binding<Bool>, arrowEdge: Edge = .top, @ViewBuilder content: @escaping () -> Content
-  ) -> some View {
-    popover(isPresented: isPresented, arrowEdge: arrowEdge) { content().presentationBackground(Palette.menu) }
   }
 
   /// A grouped form drawn in the web's tokens: the pane's `--bg` behind it rather than the

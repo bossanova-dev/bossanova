@@ -9,20 +9,27 @@ import (
 )
 
 func (s *Service) SignAdd(ctx context.Context, subject core.Device) error {
-	return s.sign(ctx, core.Entry{Kind: core.KindAdd, DeviceID: subject.ID, DeviceKind: subject.Kind, Label: subject.Label, SigningPub: subject.SigningPub, SealingPub: subject.SealingPub, CloudID: subject.CloudID})
+	return s.sign(ctx, addEntry(subject), s.currentScope())
+}
+
+func addEntry(subject core.Device) core.Entry {
+	return core.Entry{Kind: core.KindAdd, DeviceID: subject.ID, DeviceKind: subject.Kind, Label: subject.Label, SigningPub: subject.SigningPub, SealingPub: subject.SealingPub, CloudID: subject.CloudID}
 }
 
 func (s *Service) SignRevoke(ctx context.Context, id string) error {
-	return s.sign(ctx, core.Entry{Kind: core.KindRevoke, DeviceID: id})
+	return s.sign(ctx, core.Entry{Kind: core.KindRevoke, DeviceID: id}, s.currentScope())
 }
 
-func (s *Service) sign(ctx context.Context, entry core.Entry) error {
+func (s *Service) sign(ctx context.Context, entry core.Entry, expectedScope Scope) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 	if err := s.syncLocked(ctx); err != nil {
 		return err
 	}
 	for attempt := 0; attempt < 2; attempt++ {
+		if s.scope != expectedScope || s.currentScope() != expectedScope {
+			return core.ErrWrongUserScope
+		}
 		s.mu.RLock()
 		roster := s.roster
 		s.mu.RUnlock()

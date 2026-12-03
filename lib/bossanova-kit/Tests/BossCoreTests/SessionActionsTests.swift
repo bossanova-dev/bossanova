@@ -15,8 +15,23 @@ import Testing
 
   @Test func eachKeyRunsTheOneActionThatShowsIt() {
     #expect(Set(SessionAction.allCases.map(\.key)).count == SessionAction.allCases.count, "no two actions share a key")
-    for action in SessionAction.allCases { #expect(SessionAction(key: action.key) == action) }
+    for action in SessionAction.allCases where !action.key.isEmpty { #expect(SessionAction(key: action.key) == action) }
     #expect(SessionAction(key: "n") == nil, "a key no action shows runs none")
+  }
+
+  @Test func repairPauseFollowsResumeAndRelabelsWithoutAKeyboardShortcut() throws {
+    let actions = SessionAction.allCases
+    let resume = try #require(actions.firstIndex(of: .resume))
+    #expect(actions[resume + 1] == .pauserepair)
+    var s = Session(id: "s", title: "s")
+    #expect(SessionAction.pauserepair.label(for: s) == "Pause automatic repair")
+    #expect(SessionAction.pauserepair.icon(for: s) == "stop")
+    #expect(SessionAction.pauserepair.kind == .act)
+    s.isRepairPaused = true
+    #expect(SessionAction.pauserepair.label(for: s) == "Resume automatic repair")
+    #expect(SessionAction.pauserepair.icon(for: s) == "play")
+    #expect(SessionAction.pinned(["pauserepair", "resume"]) == [.resume, .pauserepair])
+    #expect(SessionAction(key: "") == nil)
   }
 
   @Test func theOrchestratorActionSaysWhichWayItToggles() {

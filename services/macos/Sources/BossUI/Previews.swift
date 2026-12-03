@@ -26,6 +26,17 @@ public struct SessionMorePreview: View {
   }
 }
 
+/// The menu bar's panel with the keys' highlight on `highlighted`.
+public struct MenuBarKeysPreview: View {
+  let model: AppModel
+  let highlighted: String
+  public init(model: AppModel, highlighted: String) {
+    self.model = model
+    self.highlighted = highlighted
+  }
+  public var body: some View { MenuBarContent(model: model, panel: MenuBarPanel(model: model, highlightedID: highlighted)) }
+}
+
 public struct ShortcutsPreview: View {
   public init() {}
   public var body: some View { ShortcutsView() }
@@ -49,7 +60,10 @@ public struct FirstRunPreview: View {
 public struct SettingsPagePreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
-  public var body: some View { SettingsPreviewFrame { SchedulerPage(model: model) } }
+  /// The first organization's Scheduler, the page the web's parity capture shows.
+  public var body: some View {
+    SettingsPreviewFrame { SchedulerPage(model: model, organizationID: FakeBackend.design.world.organizations[0].id) }
+  }
 }
 
 public struct RepoSettingsPreview: View {
@@ -75,6 +89,44 @@ public struct AgentAccountsPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View { SettingsPreviewFrame { AgentAccountsPage(model: model) } }
+}
+
+/// The Add account sheet in the settings page's column, where the web's New account page draws it.
+public struct NewAgentAccountPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+  public var body: some View {
+    SettingsPreviewFrame {
+      AddAgentAccountView(model: model, machines: FakeBackend.design.world.machines.filter(\.isOnline)) {}
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Palette.content)
+    }
+  }
+}
+
+/// An account's edit sheet in the settings page's column, as the web's account page.
+public struct AgentAccountPreview: View {
+  let model: AppModel
+  let machineID: String
+  let accountID: String
+  public init(model: AppModel, machineID: String, accountID: String) {
+    self.model = model
+    self.machineID = machineID
+    self.accountID = accountID
+  }
+  public var body: some View {
+    let w = FakeBackend.design.world
+    let machine = w.machines.first { $0.id == machineID }
+    let account = w.agentAccounts[machineID]?.first { $0.id == accountID } ?? AgentAccountInfo(id: accountID, provider: "", label: accountID)
+    SettingsPreviewFrame {
+      EditAgentAccountView(
+        model: model, row: AccountRow(account: account, machineID: machineID, machineName: machine?.hostname ?? machineID), synced: nil,
+        machines: w.machines
+      ) {}
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .background(Palette.content)
+    }
+  }
 }
 
 public struct TriggersPreview: View {
@@ -156,6 +208,23 @@ public struct NewTokenPreview: View {
   }
 }
 
+/// The approval sheet in the settings page's column, after a fingerprint one character off the
+/// browser's was typed and refused.
+public struct ApproveViewerPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+  public var body: some View {
+    let device = FakeBackend.World.preview.localViewerDevices.first { !$0.isApproved }!
+    SettingsPreviewFrame {
+      ApproveViewerView(
+        device: device, machine: model.thisMachine, typed: "R3TV-8LQE-C5YH-2MZX", error: ViewerDeviceActions.mismatch.message
+      ) {}
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .background(Palette.content)
+    }
+  }
+}
+
 /// A settings page as the Settings window holds it: in a navigation stack, without the window's
 /// top bar, which the web's capture of the page leaves out too. A scroll view that reaches up
 /// under the window's title bar draws as a blank window offscreen, so the page stays below the
@@ -210,7 +279,7 @@ public struct RepliesPreview: View {
     self.session = session
   }
   public var body: some View {
-    RepliesPane(session: session, model: model, proofKey: "abc1234", replies: replies)
+    RepliesPane(session: session, model: model, proofKey: session.prProofHeadSHA, replies: replies)
       .background(Palette.content)
       .onAppear { replies.helper = .ready }
   }

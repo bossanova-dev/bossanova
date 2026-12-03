@@ -129,6 +129,8 @@ struct JobEditor: View {
     SettingsSection("When") {
       SettingsRow("Schedule", description: "Minute, hour, day of month, month, day of week, as cron reads them") {
         HStack(spacing: Scale.sp6) {
+          // The schedule in words beside its expression, as the web's form reads it back.
+          SettingsValue(text: ScheduleDescription.describe(job.schedule)).fixedSize()
           TextField("Schedule", text: $job.schedule, prompt: Text("0 9 * * 1-5"))
             .labelsHidden()
             .accessibilityLabel("Schedule")

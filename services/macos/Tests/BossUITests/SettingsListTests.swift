@@ -4,14 +4,10 @@ import Testing
 
 @testable import BossUI
 
-/// What the settings lists show: an organization's Scheduler lists only its daemons' jobs, a
+/// What the settings lists show: an organization's Scheduler lists only its repositories' jobs, a
 /// search and a repository narrow them, and dates read as the web writes them.
 @MainActor
 @Suite struct SettingsListTests {
-  let machines = [
-    Machine(id: "m1", hostname: "delta", isOnline: true, organizationID: "acme"),
-    Machine(id: "m2", hostname: "cloud", isOnline: true, organizationID: "other"),
-  ]
   let jobs = [
     ScheduledJob(id: "j1", machineID: "m1", repoID: "r1", name: "nightly", prompt: "/boss-plan next", schedule: "0 2 * * *"),
     ScheduledJob(id: "j2", machineID: "m2", repoID: "r2", name: "Audit", prompt: "check", schedule: "0 9 * * 1"),
@@ -20,9 +16,16 @@ import Testing
 
   func repo(_ job: ScheduledJob) -> String { ["r1": "web", "r2": "api", "r3": "infra"][job.repoID] ?? "" }
 
-  @Test func anOrganizationsSchedulerListsOnlyItsDaemonsJobs() {
-    #expect(SchedulerPage.jobs(jobs, in: "acme", machines: machines).map(\.id) == ["j1", "j3"])
-    #expect(SchedulerPage.jobs(jobs, in: nil, machines: machines).map(\.id) == ["j1", "j2", "j3"])
+  /// A daemon checks out repositories of several organizations; a job belongs to the
+  /// organization of the repository it runs there.
+  @Test func anOrganizationsSchedulerListsOnlyTheJobsRunningItsRepositories() {
+    let repositories = [
+      Repository(id: "web", displayName: "web", originURL: "", organizationID: "acme", machineRepoIDs: ["m1": "r1"]),
+      Repository(id: "api", displayName: "api", originURL: "", organizationID: "acme", machineRepoIDs: ["m2": "r2"]),
+      Repository(id: "infra", displayName: "infra", originURL: "", organizationID: "other", machineRepoIDs: ["m1": "r3"]),
+    ]
+    #expect(SchedulerPage.jobs(jobs, in: "acme", repositories: repositories).map(\.id) == ["j1", "j2"])
+    #expect(SchedulerPage.jobs(jobs, in: nil, repositories: repositories).map(\.id) == ["j1", "j2", "j3"])
   }
 
   @Test func theSearchMatchesNameSkillOrRepositoryAndTheFilterOneRepository() {

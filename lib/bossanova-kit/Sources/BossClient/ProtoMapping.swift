@@ -77,6 +77,7 @@ extension Session {
     prProofDigest = p.prProofDigest
     prProofURL = p.prProofURL
     prProofHeadSHA = p.prProofHeadSha
+    accountID = p.accountID
     let park = p.hasVerifyPark ? p.verifyPark : p.attention
     verifyParkKind = AttentionKind(park.kind)
     verifyParkCodes = park.parkCodes
@@ -226,6 +227,28 @@ extension TimelineStep {
   }
 }
 
+extension OrganizationMember {
+  public init(_ m: Bossanova_V1_OrganizationMember) {
+    self.init(
+      id: m.userID.isEmpty ? m.invitationID : m.userID, name: m.displayName, email: m.email, isOwner: m.role == .owner,
+      isInvitePending: m.isInvitePending, isInviteAccepted: m.isInviteAccepted, joinedAt: m.hasJoinedAt ? m.joinedAt.dateValue : nil,
+      lastSeenAt: m.hasLastSeenAt ? m.lastSeenAt.dateValue : nil, userID: m.userID, workosMembershipID: m.workosMembershipID,
+      invitationID: m.invitationID)
+  }
+}
+
+extension NoteQuota {
+  public init(_ q: Bossanova_V1_OrganizationNoteQuota) {
+    self.init(hourlyLimit: Int(q.hourlyLimit), usedCount: Int(q.usedCount), resetsAt: q.hasWindowResetsAt ? q.windowResetsAt.dateValue : nil)
+  }
+}
+
+extension OrganizationNote {
+  public init(_ n: Bossanova_V1_OrganizationNote) {
+    self.init(id: n.id, body: n.body, createdAt: n.hasCreatedAt ? n.createdAt.dateValue : nil)
+  }
+}
+
 extension ScheduledJob {
   public init(_ j: Bossanova_V1_CronJob, machineID: String, machineName: String) {
     let last: LastRun
@@ -304,14 +327,39 @@ extension IssueOption {
 
 extension AgentAccountInfo {
   public init(_ a: Bossanova_V1_AgentAccount) {
-    let u = a.usage
-    let hasUsage = a.hasUsage && u.hasFetchedAt
     self.init(
-      id: a.id, provider: a.provider, label: a.label, status: a.status, health: a.health,
-      tier: a.tier.isEmpty ? u.planTier : a.tier, usage5h: hasUsage ? u.util5H : nil, usage7d: hasUsage ? u.util7D : nil,
-      reset5h: u.hasReset5H ? u.reset5H.dateValue : nil, reset7d: u.hasReset7D ? u.reset7D.dateValue : nil,
+      id: a.id, provider: a.provider, label: a.label, status: a.status, health: a.health, tier: a.tier,
+      priority: Int(a.priority), allowedModels: a.allowedModels,
       cooldownUntil: a.hasCooldownUntil ? a.cooldownUntil.dateValue : nil,
-      lastUsedAt: a.hasLastUsedAt ? a.lastUsedAt.dateValue : nil)
+      lastUsedAt: a.hasLastUsedAt ? a.lastUsedAt.dateValue : nil, lastTestError: a.lastTestError,
+      checkOutcome: a.hasAuthCheck ? a.authCheck.outcome : "", checkFailureClass: a.hasAuthCheck ? a.authCheck.failureClass : "",
+      usage: a.hasUsage ? AccountUsage(a.usage) : nil)
+  }
+}
+
+extension AccountUsage {
+  public init(_ u: Bossanova_V1_UsageSnapshot) {
+    self.init(
+      util5h: u.util5H, util7d: u.util7D, reset5h: u.hasReset5H ? u.reset5H.dateValue : nil,
+      reset7d: u.hasReset7D ? u.reset7D.dateValue : nil, status: u.status, fetchedAt: u.hasFetchedAt ? u.fetchedAt.dateValue : nil,
+      modelWindows: u.modelWindows.map { ModelWindow(name: $0.modelName, util: $0.util, resetsAt: $0.hasResetsAt ? $0.resetsAt.dateValue : nil) })
+  }
+}
+
+extension SyncedAgentAccount {
+  public init(_ a: Bossanova_V1_SyncedAgentAccount) {
+    self.init(
+      id: a.id, provider: a.provider, label: a.label, desiredStatus: a.desiredStatus, priority: Int(a.priority), syncScope: a.syncScope,
+      version: a.version, isQuarantined: a.isQuarantined,
+      members: a.members.map { Member(machineID: $0.daemonID, localAccountID: $0.localAgentAccountID, isSelected: $0.isSelected) })
+  }
+}
+
+extension SyncedAccounts {
+  public init(_ r: Bossanova_V1_ListSyncedAgentAccountsResponse) {
+    self.init(
+      accounts: r.accounts.map(SyncedAgentAccount.init),
+      suggestions: r.suggestions.map { Suggestion(firstID: $0.firstID, secondID: $0.secondID) })
   }
 }
 

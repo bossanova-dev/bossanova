@@ -45,6 +45,8 @@ public enum Metrics {
   /// the system's 15pt line is about 18pt, and 1.6 × 15 is 24. The guidelines ask for loose
   /// leading in long passages and wide columns.
   public static let chatLineSpacing: CGFloat = 6
+  /// Added to a quote's 13pt line, about 16pt, to reach the web's 23px (`--lh-lg`).
+  public static let quoteLineSpacing: CGFloat = 7
   /// Between a conversation's paragraphs, the web's 16px paragraph gap.
   public static let chatBlockGap: CGFloat = Scale.sp16
   /// The window's close, minimise and zoom buttons, which a row in the title bar starts after.

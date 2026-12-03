@@ -60,6 +60,16 @@ type DeliveryUnconfirmedError struct {
 
 func (e *DeliveryUnconfirmedError) Error() string { return e.Reason }
 
+// AccountID names the agent account the failed launch ran on, or "" when it
+// ran on the agent CLI's ambient login. A caller that finds an auth failure in
+// Reason uses it to fail that account's health.
+func (e *DeliveryUnconfirmedError) AgentAccountID() string {
+	if e.Diagnosis.account == "ambient" {
+		return ""
+	}
+	return e.Diagnosis.account
+}
+
 func (e *DeliveryUnconfirmedError) relaunchable() bool {
 	return (e.Outcome == DeliveryRolloutUnresolved || e.Outcome == DeliveryReceiptMissing) &&
 		e.transcript && e.paneStopped && e.Diagnosis.composer == tmux.LaunchComposerEmpty && e.Diagnosis.working == "no"

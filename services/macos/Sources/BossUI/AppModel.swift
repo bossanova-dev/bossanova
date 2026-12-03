@@ -241,19 +241,21 @@ public final class AppModel {
   public var daemon: DaemonInfo?
 
   public struct DaemonInfo: Equatable, Sendable {
-    public var isRunning: Bool
-    public var detail: String
+    public var phase: DaemonPhase
     public var isManagedByApp: Bool
 
-    public init(isRunning: Bool, detail: String, isManagedByApp: Bool) {
-      self.isRunning = isRunning
-      self.detail = detail
+    public init(phase: DaemonPhase, isManagedByApp: Bool) {
+      self.phase = phase
       self.isManagedByApp = isManagedByApp
     }
   }
 
   /// Sign-in state; nil where the app has no account flow, such as screenshot runs.
   public var account: AccountModel?
+  /// This Mac's own bossd, the only place that approves browsers for it: signed in or out, never
+  /// the cloud, which only relays their requests. The app sets bossd's socket; screenshot runs set
+  /// their fake.
+  @ObservationIgnored public var thisMachine: any ViewerApprovals = UnconfiguredBackend()
 
   /// Runs a `boss` command on this Mac and throws its output when it fails.
   public typealias BossRunner = @MainActor ([String]) async throws -> Void
@@ -390,6 +392,23 @@ public final class AppModel {
     case .archive: askArchive(s)
     }
   }
+
+  /// Opens `s`'s review page in the browser, through the view link minted for this viewer that the
+  /// review page itself shows, as the web's round link opens it in a new tab.
+  public func openReviewPage(_ s: Session) async {
+    do {
+      guard let url = try await router.current.proofViewURL(s) else {
+        banner = Banner(text: "There is no review page for this head yet.", isError: true)
+        return
+      }
+      openExternal(url)
+    } catch {
+      banner = Banner(text: error.localizedDescription, isError: true)
+    }
+  }
+
+  /// How the app opens a link outside itself: in the default browser.
+  @ObservationIgnored var openExternal: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
 
   /// The review page's replies pane is beside the view, so Details opens over it (the web's
   /// useDetailsPanel) rather than beside it.
@@ -795,18 +814,14 @@ public final class AppModel {
     }
   }
 
-  /// Sends review-page replies to the proof's own chat, recording it first: recording is
-  /// idempotent by id, so a chat already started is kept. Returns false when nothing reached the
-  /// agent and the draft should get its replies back.
-  /// Sends replies to the review page's chat, recording it on `agent` the first time.
-  public func sendProofReplies(_ s: Session, chatID: String, message: String, agent: AgentChoice = AgentChoice()) async -> Bool {
-    let backend = router.current
+  /// Records the review page's chat on `agent`, before its first message: recording is idempotent
+  /// by id, so a chat another device started is kept. False when it could not, which the banner
+  /// says.
+  public func recordProofChat(_ s: Session, chatID: String, agent: AgentChoice = AgentChoice()) async -> Bool {
     do {
-      try await backend.recordChat(
+      try await router.current.recordChat(
         sessionID: s.id, chatID: chatID, title: ProofReply.chatTitle(headSHA: s.prProofHeadSHA, prNumber: s.prNumber),
         agent: agent)
-      let outcome = try await backend.sendMessage(sessionID: s.id, chatID: chatID, text: message)
-      if let notice = outcome.notice { banner = Banner(text: notice, isError: false) }
       return true
     } catch {
       banner = Banner(text: error.localizedDescription, isError: true)
@@ -919,13 +934,15 @@ public final class AppModel {
 
   /// Moves the selection through `ordered` by `offset` rows.
   public func moveSelection(_ offset: Int, in ordered: [Session]) {
-    guard !ordered.isEmpty else { return }
-    let from = highlightedSessionID ?? selectedSessionID
-    // As the web's stepSelection: nothing highlighted yet starts at the first session.
-    guard let i = ordered.firstIndex(where: { $0.id == from }) else {
-      highlightedSessionID = ordered[0].id
-      return
-    }
-    highlightedSessionID = ordered[min(max(i + offset, 0), ordered.count - 1)].id
+    guard let id = Self.step(from: highlightedSessionID ?? selectedSessionID, by: offset, in: ordered) else { return }
+    highlightedSessionID = id
+  }
+
+  /// The row `offset` rows from `from` in `ordered`, held at either end; nil when there are none.
+  /// As the web's stepSelection, a `from` that is not a row starts at the first.
+  nonisolated static func step(from: String?, by offset: Int, in ordered: [Session]) -> String? {
+    guard !ordered.isEmpty else { return nil }
+    guard let i = ordered.firstIndex(where: { $0.id == from }) else { return ordered[0].id }
+    return ordered[min(max(i + offset, 0), ordered.count - 1)].id
   }
 }

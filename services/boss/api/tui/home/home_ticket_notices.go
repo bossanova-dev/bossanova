@@ -1,6 +1,7 @@
-// Home's ticket notice: a merged PR whose tracker ticket bossd could not move.
-// bossd records each one as a repo note tagged ticket-not-moved, which the web
-// lists under Notes but nothing else in the TUI shows. Home shows every such
+// Home's ticket notice: a merged PR whose tracker ticket bossd could not move,
+// or a cron whose fires keep failing before a session starts. bossd records
+// each one as a repo note tagged ticket-not-moved or cron-failing, which the
+// web lists under Notes but nothing else in the TUI shows. Home shows every such
 // note until the operator dismisses it, which tags the note seen, so the
 // dismissal holds across restarts and on every TUI driving the same daemon.
 
@@ -43,13 +44,24 @@ type ticketNoticesDismissedMsg struct {
 	Err            error
 }
 
+// noticeTags are the note tags Home shows until dismissed.
+var noticeTags = []string{models.NoteTagTicketNotMoved, models.NoteTagCronFailing}
+
 func fetchTicketNotices(c Client, ctx context.Context, generation uint64) tea.Cmd {
 	if c == nil {
 		return nil
 	}
 	return func() tea.Msg {
-		notes, err := c.ListNotes(ctx, &pb.ListNotesRequest{Tags: []string{models.NoteTagTicketNotMoved}})
-		return ticketNoticesMsg{HomeGeneration: generation, notes: notes, Err: err}
+		// One read per tag: a tag filter matches notes carrying ALL its tags.
+		var notes []*pb.Note
+		for _, tag := range noticeTags {
+			got, err := c.ListNotes(ctx, &pb.ListNotesRequest{Tags: []string{tag}})
+			if err != nil {
+				return ticketNoticesMsg{HomeGeneration: generation, Err: err}
+			}
+			notes = append(notes, got...)
+		}
+		return ticketNoticesMsg{HomeGeneration: generation, notes: notes}
 	}
 }
 
@@ -154,7 +166,7 @@ func ticketNoticeText(notes []*pb.Note) string {
 		return firstLine(notes[0]) + " [c]lear"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "The tickets of %d merged PRs were not updated. [c]lear all", len(notes))
+	fmt.Fprintf(&b, "%s [c]lear all", noticeHeadline(notes))
 	for i, n := range notes {
 		if i == ticketNoticeShown {
 			fmt.Fprintf(&b, "\nand %d more", len(notes)-ticketNoticeShown)
@@ -171,4 +183,25 @@ func (h Model) ticketNoticeLine() string {
 		return ""
 	}
 	return h.statusLine(ui.ColorWarning, ticketNoticeText(h.ticketNotices))
+}
+
+// noticeHeadline sums up several notices in one sentence.
+func noticeHeadline(notes []*pb.Note) string {
+	tickets, crons := 0, 0
+	for _, n := range notes {
+		switch {
+		case slices.Contains(n.GetTags(), models.NoteTagCronFailing):
+			crons++
+		case slices.Contains(n.GetTags(), models.NoteTagTicketNotMoved):
+			tickets++
+		}
+	}
+	switch {
+	case tickets == len(notes):
+		return fmt.Sprintf("The tickets of %d merged PRs were not updated.", tickets)
+	case crons == len(notes):
+		return fmt.Sprintf("%d crons keep failing before a session starts.", crons)
+	default:
+		return fmt.Sprintf("%d notices need attention.", len(notes))
+	}
 }

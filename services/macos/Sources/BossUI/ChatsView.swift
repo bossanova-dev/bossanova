@@ -300,11 +300,13 @@ struct ChatListRow: View {
 }
 
 /// The conversation: messages, tool steps folded to one line each, any open question as
-/// buttons, and the reply box.
+/// buttons, and the reply box. With `compose` it is the review page's chat beside the page, as
+/// the web's ChatTranscript with its compose override.
 struct TranscriptView: View {
   let session: Session
   let chat: Chat
   let model: AppModel
+  var compose: ReplyCompose?
   @SharedReader var transcript: Transcript
   /// The app's clock, so a fixed design time reaches "Working for" in previews and snapshots.
   @Dependency(\.date.now) var now
@@ -317,15 +319,30 @@ struct TranscriptView: View {
   @State var isSending = false
   @FocusState var isInputFocused: Bool
 
-  init(session: Session, chat: Chat, model: AppModel) {
+  init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil) {
     self.session = session
     self.chat = chat
     self.model = model
-    _transcript = SharedReader(.transcript(session.id, chat.id))
+    self.compose = compose
+    // A chat with no row yet has no transcript to read.
+    _transcript =
+      compose?.start == nil
+      ? SharedReader(.transcript(session.id, chat.id)) : SharedReader(value: Transcript(messages: [], exists: false))
     _files = State(initialValue: ReplyFiles(model: model, sessionID: session.id, chatID: chat.id))
   }
 
   var isOnePane: Bool { model.windowLayout == .compact }
+
+  /// The columns' padding: a pane's own, else the web's, narrower in a one-pane window.
+  var inset: (top: CGFloat, side: CGFloat, bottom: CGFloat, reply: CGFloat) {
+    if let pad = compose?.inset { return (pad, pad, pad, pad) }
+    return isOnePane ? (Scale.sp18, Scale.sp16, Scale.sp10, Scale.sp12) : (Scale.sp24, Scale.sp32, Scale.sp16, Scale.sp32)
+  }
+
+  var placeholder: String {
+    // A question waiting asks for an answer, as the web's box does.
+    chat.status == .question ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : compose?.placeholder ?? "Reply…"
+  }
 
   var openQuestion: ChatQuestion? {
     chat.status == .question ? transcript.messages.last(where: { $0.question != nil })?.question : nil
@@ -335,9 +352,11 @@ struct TranscriptView: View {
     transcriptBody
       // Agent text is untrusted: its links open only when they are http, https or mailto.
       .environment(\.openURL, OpenURLAction { url in isSafeProseLink(url) ? .systemAction : .discarded })
-      // Opening a chat puts the cursor in its message box, so the reader can type at once.
-      .onChange(of: model.replyFocusRequest) { isInputFocused = true }
+      // Opening a chat puts the cursor in its message box, so the reader can type at once. Beside
+      // a review page the page keeps the keyboard, for highlighting.
+      .onChange(of: model.replyFocusRequest) { if compose == nil { isInputFocused = true } }
       .task(id: chat.id) {
+        if compose != nil { return }
         if model.keepsKeyboardOnChatList {
           model.keepsKeyboardOnChatList = false
         } else {
@@ -353,7 +372,9 @@ struct TranscriptView: View {
           // The blocks carry their own spacing, as the web's do. Lazy, so a long chat opens at once; a
           // lazy stack measures the rows above its foot by estimate, so opening scrolls to "end" by id.
           LazyVStack(alignment: .leading, spacing: 0) {
-            if transcript.messages.isEmpty {
+            if let start = compose?.start {
+              start.empty
+            } else if transcript.messages.isEmpty {
               Text(transcript.exists ? "Catching up…" : "The agent hasn't said anything yet. Type a message below to start.")
                 .foregroundStyle(Palette.secondary)
                 .padding(.top, 40)
@@ -373,6 +394,7 @@ struct TranscriptView: View {
             ForEach(shown) { block in
               TranscriptBlockView(block: block, isLive: block.id == liveWork, now: now) { quoteInReply($0) }.id(block.id)
             }
+            if let compose { compose.trailing(send) }
             Color.clear.frame(height: 1).id("end")
           }
           .font(Typography.chat)
@@ -380,9 +402,9 @@ struct TranscriptView: View {
           .frame(maxWidth: Metrics.chatColumnWidth, alignment: .leading)
           .frame(maxWidth: .infinity)
           // A one-pane window takes the web's phone padding (ChatTranscript.css, under 560px).
-          .padding(.top, isOnePane ? Scale.sp18 : Scale.sp24)
-          .padding(.horizontal, isOnePane ? Scale.sp16 : Scale.sp32)
-          .padding(.bottom, isOnePane ? Scale.sp10 : Scale.sp16)
+          .padding(.top, inset.top)
+          .padding(.horizontal, inset.side)
+          .padding(.bottom, inset.bottom)
         }
         // A chat opens at its newest turn and follows the turns that arrive, as the web's does.
         .defaultScrollAnchor(.top, for: .alignment)
@@ -397,7 +419,7 @@ struct TranscriptView: View {
       }
       // The reply column: what the chat is doing, a docked question, then the reply box.
       VStack(alignment: .leading, spacing: Scale.sp10) {
-        if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: transcript.exists) {
+        if let activity = ChatActivity.of(status: chat.status, isSending: isSending, isRecorded: isRecorded) {
           ActivityLine(text: activity.text(agent: AgentChoice.agentLabel(chat.agentName)), isSpinning: activity != .asleep)
         }
         if let q = openQuestion {
@@ -407,18 +429,44 @@ struct TranscriptView: View {
           ) { answer in model.answer(q, answer, session: session, chatID: chat.id) }
           .id(q.id)
         }
-        ReplyBox(
-          text: Binding(get: { draft }, set: { draft = $0 }),
-          // A question waiting asks for an answer, as the web's box does.
-          placeholder: chat.status == .question ? "Answer \(AgentChoice.agentLabel(chat.agentName))…" : "Reply…",
-          files: files, isSending: isSending, focus: $isInputFocused, send: send)
+        compose?.above
+        VStack(spacing: Scale.sp8) {
+          ReplyBox(
+            text: Binding(get: { draft }, set: { draft = $0 }), placeholder: placeholder, files: files, isSending: isSending,
+            focus: $isInputFocused, bar: compose?.bar, showsSend: compose == nil, allowsFiles: compose?.start == nil,
+            minHeight: compose == nil ? 128 : Scale.hComposeDesc, send: send)
+          if let compose { composeSend(compose) }
+        }
       }
       .frame(maxWidth: Scale.panelWChat)
       .frame(maxWidth: .infinity)
-      .padding(.horizontal, isOnePane ? Scale.sp12 : Scale.sp32)
+      .padding(.horizontal, inset.reply)
       .padding(.bottom, Scale.sp12)
     }
     .onDisappear { files.close() }
+  }
+
+  /// Recorded as the activity line counts it: the review page's chat once it has a row, a chat in
+  /// the list once its transcript does.
+  var isRecorded: Bool { compose.map { $0.start == nil } ?? transcript.exists }
+
+  var readyFiles: Int { files.items.filter { if case .ready = $0.phase { true } else { false } }.count }
+
+  /// The full-width Send under the box (ProofReplies.tsx `ProofSend`): what it will send, or
+  /// that there is nothing yet.
+  func composeSend(_ compose: ReplyCompose) -> some View {
+    let label = compose.sendLabel(draft, readyFiles)
+    let uploading = files.items.filter {
+      switch $0.phase {
+      case .queued, .uploading: true
+      default: false
+      }
+    }.count
+    let text =
+      isSending ? "Sending…" : uploading > 0 ? "Uploading \(uploading == 1 ? "1 file" : "\(uploading) files")…" : label ?? "Nothing to send"
+    return Button(text, action: send)
+      .primaryButton(.large, isFullWidth: true)
+      .disabled(label == nil || isSending || uploading > 0)
   }
 
   /// Quote in reply, as the web's: the reply's lines as a quote at the end of the draft, then the
@@ -431,22 +479,28 @@ struct TranscriptView: View {
   }
 
   /// Sends the words with the finished files: paths typed ahead of the words for an agent on this
-  /// Mac, upload ids for one elsewhere.
+  /// Mac, upload ids for one elsewhere. With `compose`, the message is what it composes from the
+  /// words, and a chat with no row yet is recorded first.
   func send() {
     let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !files.isUploading, !isSending else { return }
     let taken = files.take()
     let ready = taken.compactMap { if case .ready(let v) = $0.phase { v } else { nil } }
-    guard !text.isEmpty || !ready.isEmpty else { return }
+    let composed = compose?.take(text) ?? (message: text, giveBack: {})
+    guard !composed.message.isEmpty || !ready.isEmpty else { return }
     draft = ""
     isSending = true
-    let message = files.sendsPaths ? LocalAttachments.message(paths: ready, text: text) : text
+    let message = files.sendsPaths ? LocalAttachments.message(paths: ready, text: composed.message) : composed.message
     let uploads = files.sendsPaths ? [] : ready
+    let record = compose?.start?.record
     Task {
       // A failed send gives the words and files back, unless new words were typed meanwhile.
-      if await !model.send(message, session: session, chatID: chat.id, uploadIDs: uploads) {
+      var isSent = await record?() ?? true
+      if isSent { isSent = await model.send(message, session: session, chatID: chat.id, uploadIDs: uploads) }
+      if !isSent {
         if draft.isEmpty { draft = text }
         files.putBack(taken)
+        composed.giveBack()
       }
       isSending = false
     }

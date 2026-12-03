@@ -28,6 +28,9 @@ func TestDetectAuthFailureIgnoresOtherErrors(t *testing.T) {
 		[]byte("connection timed out"),
 		[]byte("rate limited: 429 Too Many Requests"),
 		[]byte("network unreachable"),
+		// A refresh that never reached the auth server is not a rejection.
+		[]byte("ERROR codex_login::auth::manager: Failed to refresh token: error sending request for url (https://auth.openai.com/oauth/token)"),
+		[]byte("Failed to refresh token status=503 Service Unavailable"),
 	} {
 		if detectAuthFailure(c) {
 			t.Errorf("false positive on %q", c)
@@ -48,5 +51,24 @@ func TestErrAuthRequiredIsTyped(t *testing.T) {
 	var e error = ErrAuthRequired
 	if got := e.Error(); got == "" {
 		t.Error("ErrAuthRequired.Error() is empty")
+	}
+}
+
+// TestDetectAuthFailureMatchesRefreshRejection covers each permanent refresh
+// refusal shape on its own, so dropping one marker fails here.
+func TestDetectAuthFailureMatchesRefreshRejection(t *testing.T) {
+	for _, line := range []string{
+		"ERROR codex_login::auth::manager: Failed to refresh token status=400 Bad Request",
+		"ERROR codex_login::auth::manager: Failed to refresh token status=401 Unauthorized",
+		`{"type":"turn.failed","error":{"message":"workspace routing discovery unauthorized (401)"}}`,
+		`{"error":"invalid_grant","error_description":"Invalid refresh token"}`,
+		`{"error":{"code":"refresh_token_reused"}}`,
+		`{"error":{"code":"refresh_token_expired"}}`,
+		`{"error":{"code":"refresh_token_invalidated"}}`,
+		"Your access token could not be refreshed because your refresh token was already used.",
+	} {
+		if !detectAuthFailure([]byte(line)) {
+			t.Errorf("missed refresh rejection %q", line)
+		}
 	}
 }

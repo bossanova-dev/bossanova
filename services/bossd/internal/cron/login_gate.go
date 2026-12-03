@@ -111,12 +111,13 @@ func (s *Scheduler) checkAgentLogin(ctx context.Context, job *domain.CronJob, sc
 	if agent == "" {
 		agent = job.AgentName
 	}
-	if markErr := s.markFireFailed(ctx, job, nil); markErr != nil {
+	fireErr := fmt.Errorf("agent %s is not logged in: %s", agent, res.Remedy)
+	if markErr := s.markFireFailed(ctx, job, nil, fireErr, logger); markErr != nil {
 		logger.Warn().Err(markErr).Msg("fire: also failed to mark outcome=fire_failed")
 	}
 	logger.Warn().
 		Str("agent", agent).
 		Str("remedy", res.Remedy).
 		Msg("fire: agent CLI is not logged in; blocking fire")
-	return fmt.Errorf("agent %s is not logged in: %s", agent, res.Remedy)
+	return fireErr
 }

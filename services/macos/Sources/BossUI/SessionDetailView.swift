@@ -333,65 +333,83 @@ struct MenuRow: View {
   }
 }
 
-/// Every action that applies to a session, shared by the row's context menu and the header's
-/// More actions menu.
+/// Every action that applies to a session, as a row's context menu in the list, the board and the
+/// menu bar panel.
 struct SessionMenu: View {
   let session: Session
   let model: AppModel
+  /// Brings forward the window the menu's choices show in. The window's own rows are in it; the
+  /// menu bar panel's pass the way to it.
+  var present: @MainActor () -> Void = {}
+
+  /// One menu item: what it says, and what choosing it does.
+  struct Item: Identifiable {
+    let title: String
+    var icon: WebIconName?
+    var role: ButtonRole?
+    var isDisabled = false
+    let run: @MainActor () -> Void
+    var id: String { title }
+  }
+
+  /// The items in their sections, as the menu draws them: the views, the session's actions, its
+  /// links, then Archive.
+  var sections: [[Item]] {
+    let s = session
+    let m = model
+    // A choice that opens a view, sheet or dialog shows it in the main window.
+    func shown(
+      _ title: String, icon: WebIconName? = nil, role: ButtonRole? = nil, disabled: Bool = false,
+      _ act: @escaping @MainActor () -> Void
+    ) -> Item {
+      Item(title: title, icon: icon, role: role, isDisabled: disabled) {
+        act()
+        present()
+      }
+    }
+    let views = DetailTab.allCases.map { tab in shown(tab.title, icon: tab.icon) { m.open(sessionID: s.id, tab: tab) } }
+    var actions: [Item] = []
+    if s.need == .merge || s.need == .review {
+      actions.append(shown("Merge…", disabled: s.prNumber == nil) { m.askMerge(s) })
+      actions.append(shown("Send back…") { m.sendBackSession = s })
+    }
+    if s.prNumber != nil { actions.append(Item(title: "Verify again") { m.verifyAgain(s) }) }
+    actions.append(shown("Resume the run…") { m.askResume(s) })
+    if m.capabilities.contains(.snooze) { actions.append(Item(title: "Not now, until it changes") { m.snooze(s) }) }
+    if s.hasServeCommand {
+      actions.append(Item(title: s.isServeRunning ? "Stop serving" : "Start serving") { m.setServing(s, !s.isServeRunning) })
+    }
+    actions += [
+      shown("Labels…") { m.labelSession = s },
+      shown("History") { m.historySession = s },
+      shown("Rename session") {
+        m.selectedSessionID = s.id
+        m.renamingSessionID = s.id
+      },
+    ]
+    var links: [Item] = []
+    if let url = s.prLink { links.append(Item(title: SessionAction.github.label(for: s)) { NSWorkspace.shared.open(url) }) }
+    if let url = s.trackerLink { links.append(Item(title: SessionAction.linear.label(for: s)) { NSWorkspace.shared.open(url) }) }
+    if let link = s.prLink?.absoluteString {
+      links.append(Item(title: "Copy link") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link, forType: .string)
+      })
+    }
+    let archive = shown("Archive session…", role: .destructive, disabled: s.archivePending) { m.askArchive(s) }
+    return [views, actions, links, [archive]]
+  }
 
   var body: some View {
-    Section {
-      ForEach(DetailTab.allCases) { tab in
-        Button {
-          model.open(sessionID: session.id, tab: tab)
-        } label: {
-          Label(tab.title, web: tab.icon)
+    ForEach(Array(sections.enumerated()), id: \.offset) { _, items in
+      Section {
+        ForEach(items) { item in
+          Button(role: item.role, action: item.run) {
+            if let icon = item.icon { Label(item.title, web: icon) } else { Text(item.title) }
+          }
+          .disabled(item.isDisabled)
         }
       }
-    }
-    Section {
-      if session.need == .merge || session.need == .review {
-        Button("Merge…") { model.askMerge(session) }.disabled(session.prNumber == nil)
-      }
-      if session.need == .review || session.need == .merge {
-        Button("Send back…") { model.sendBackSession = session }
-      }
-      if session.prNumber != nil {
-        Button("Verify again") { model.verifyAgain(session) }
-      }
-      Button("Resume the run…") { model.askResume(session) }
-      if model.capabilities.contains(.snooze) {
-        Button("Not now, until it changes") { model.snooze(session) }
-      }
-      if session.hasServeCommand {
-        Button(session.isServeRunning ? "Stop serving" : "Start serving") {
-          model.setServing(session, !session.isServeRunning)
-        }
-      }
-      Button("Labels…") { model.labelSession = session }
-      Button("History") { model.historySession = session }
-      Button("Rename session") {
-        model.selectedSessionID = session.id
-        model.renamingSessionID = session.id
-      }
-    }
-    Section {
-      if let url = session.prLink {
-        Button(SessionAction.github.label(for: session)) { NSWorkspace.shared.open(url) }
-      }
-      if let url = session.trackerLink {
-        Button(SessionAction.linear.label(for: session)) { NSWorkspace.shared.open(url) }
-      }
-      if let link = session.prLink?.absoluteString {
-        Button("Copy link") {
-          NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(link, forType: .string)
-        }
-      }
-    }
-    Section {
-      Button("Archive session…", role: .destructive) { model.askArchive(session) }
-        .disabled(session.archivePending)
     }
   }
 }

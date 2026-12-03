@@ -186,6 +186,18 @@ extension CloudBackend {
     _ = try call(await client.revokeApitoken(request: req, headers: [:]))
   }
 
+  public func viewerDevices() async throws -> [ViewerDevice] {
+    try call(await client.listViewerDevices(request: .init(), headers: [:])).viewerDevices.map {
+      ViewerDevice(id: $0.id, label: $0.label, createdAt: $0.hasCreatedAt ? $0.createdAt.dateValue : nil)
+    }
+  }
+
+  public func deleteViewerDevice(id: String) async throws {
+    var req = Bossanova_V1_DeleteViewerDeviceRequest()
+    req.id = id
+    _ = try call(await client.deleteViewerDevice(request: req, headers: [:]))
+  }
+
   /// The machine's agents, the one it runs when none is chosen first. Only the machine's owner
   /// reads its settings; anyone else gets the daemon's order, as on the web.
   public func agents(machineID: String) async throws -> [String] {
@@ -306,9 +318,7 @@ extension CloudBackend {
     var req = Bossanova_V1_ListOrganizationNotesRequest()
     req.organizationID = organizationID
     req.pageSize = 200
-    return try call(await client.listOrganizationNotes(request: req, headers: [:])).notes.map {
-      OrganizationNote(id: $0.id, body: $0.body, createdAt: $0.hasCreatedAt ? $0.createdAt.dateValue : nil)
-    }
+    return try call(await client.listOrganizationNotes(request: req, headers: [:])).notes.map(OrganizationNote.init)
   }
 
   public func addNote(organizationID: String, body: String) async throws {
@@ -316,7 +326,23 @@ extension CloudBackend {
     req.organizationID = organizationID
     req.body = body
     req.idempotencyKey = UUID().uuidString.lowercased()
-    _ = try call(await client.createOrganizationNote(request: req, headers: [:]))
+    let response = await client.createOrganizationNote(request: req, headers: [:])
+    if case .failure(let e) = response.result, let quota = Self.spentQuota(e) { throw NoteQuotaExceeded(quota: quota) }
+    _ = try call(response)
+  }
+
+  /// The quota a ResourceExhausted write carries in its OrganizationNoteQuotaExceeded detail; nil
+  /// for any other error, or an exhausted one without the detail.
+  static func spentQuota(_ e: ConnectError) -> NoteQuota? {
+    guard e.code == .resourceExhausted else { return nil }
+    let details: [Bossanova_V1_OrganizationNoteQuotaExceeded] = e.unpackedDetails()
+    return details.first.flatMap { $0.hasQuota ? NoteQuota($0.quota) : nil }
+  }
+
+  public func noteQuota(organizationID: String) async throws -> NoteQuota {
+    var req = Bossanova_V1_GetOrganizationNoteQuotaRequest()
+    req.organizationID = organizationID
+    return NoteQuota(try call(await client.getOrganizationNoteQuota(request: req, headers: [:])).quota)
   }
 
   public func deleteNote(organizationID: String, id: String) async throws {
@@ -329,12 +355,29 @@ extension CloudBackend {
   public func members(organizationID: String) async throws -> [OrganizationMember] {
     var req = Bossanova_V1_ListOrganizationMembersRequest()
     req.organizationID = organizationID
-    return try call(await client.listOrganizationMembers(request: req, headers: [:])).members.map {
-      OrganizationMember(
-        id: $0.userID.isEmpty ? $0.invitationID : $0.userID, name: $0.displayName, email: $0.email,
-        isOwner: $0.role == .owner, isInvitePending: $0.isInvitePending,
-        joinedAt: $0.hasJoinedAt ? $0.joinedAt.dateValue : nil, lastSeenAt: $0.hasLastSeenAt ? $0.lastSeenAt.dateValue : nil)
+    return try call(await client.listOrganizationMembers(request: req, headers: [:])).members.map(OrganizationMember.init)
+  }
+
+  public func setMemberRole(organizationID: String, _ member: OrganizationMember, isOwner: Bool) async throws {
+    var req = Bossanova_V1_SetOrganizationMemberRoleRequest()
+    req.organizationID = organizationID
+    req.userID = member.userID
+    req.workosMembershipID = member.workosMembershipID
+    req.role = isOwner ? .owner : .user
+    _ = try call(await client.setOrganizationMemberRole(request: req, headers: [:]))
+  }
+
+  /// A pending invitation goes by its id; a member by its user and membership ids.
+  public func removeMember(organizationID: String, _ member: OrganizationMember) async throws {
+    var req = Bossanova_V1_RemoveOrganizationMemberRequest()
+    req.organizationID = organizationID
+    if member.isInvitePending {
+      req.invitationID = member.invitationID
+    } else {
+      req.userID = member.userID
+      req.workosMembershipID = member.workosMembershipID
     }
+    _ = try call(await client.removeOrganizationMember(request: req, headers: [:]))
   }
 
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
@@ -397,11 +440,5 @@ extension CloudBackend {
     req.daemonID = machineID
     req.update = u
     _ = try call(await client.proxyUpdateDaemonSettings(request: req, headers: [:]))
-  }
-
-  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] {
-    var req = Bossanova_V1_ProxyManageListAgentAccountsRequest()
-    req.daemonID = machineID
-    return try call(await client.proxyManageListAgentAccounts(request: req, headers: [:])).accounts.map(AgentAccountInfo.init)
   }
 }

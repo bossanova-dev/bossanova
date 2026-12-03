@@ -78,6 +78,18 @@ var (
 	reAuthInvalidatedOAuth = regexp.MustCompile(`(?i)invalidated.{0,20}oauth token`)
 	reAuthSignInAgain      = regexp.MustCompile(`(?i)please (?:try )?sign(?:ing)? in again`)
 
+	// Refresh-token rejections: the provider refused the stored refresh token,
+	// so no access token can be minted until the operator signs in again.
+	// Codex logs a 400/401 refresh status and fails workspace routing with
+	// "unauthorized (401)"; OAuth servers say invalid_grant or one of the
+	// refresh_token_* codes. A refresh that failed in transit carries no 4xx
+	// status and is left to the transient patterns.
+	reAuthRefreshRejected = regexp.MustCompile(`(?i)failed to refresh token status=40[01]\b`)
+	reAuthUnauthorized401 = regexp.MustCompile(`(?i)\bunauthorized \(401\)`)
+	reAuthInvalidGrant    = regexp.MustCompile(`\binvalid_grant\b`)
+	reAuthRefreshTokenErr = regexp.MustCompile(`\brefresh_token_(?:reused|expired|invalidated)\b`)
+	reAuthRefreshReused   = regexp.MustCompile(`(?i)refresh token was already used`)
+
 	// Suspension patterns identify an org/billing block (e.g. a credit-card
 	// limit disabling Claude subscription access), as distinct from a usage cap
 	// or a benign scope refusal. They intentionally match the machine code and
@@ -137,6 +149,11 @@ var authPatterns = []*regexp.Regexp{
 	reAuthInvalidatedToken,
 	reAuthInvalidatedOAuth,
 	reAuthSignInAgain,
+	reAuthRefreshRejected,
+	reAuthUnauthorized401,
+	reAuthInvalidGrant,
+	reAuthRefreshTokenErr,
+	reAuthRefreshReused,
 }
 
 // suspensionPatterns are a subset of the auth bucket: they classify as

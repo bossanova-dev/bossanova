@@ -143,27 +143,30 @@ type BroadcastSubscription struct {
 }
 
 type CronJob struct {
-	ID                    string
-	RepoID                string
-	Name                  string
-	Prompt                string
-	Schedule              string
-	Timezone              *string
-	IsEnabled             bool
-	LastRunSessionID      *string
-	LastRunAt             *string
-	LastRunOutcome        *string
-	NextRunAt             *string
-	CreatedAt             string
-	UpdatedAt             string
-	AgentName             string
-	Model                 string
-	GateCommand           *string
-	ShouldRunSetupCommand bool
-	IsZeroOutput          bool
-	LastRunAgentName      *string
-	ConcurrencyPolicy     string
-	ManagedBy             string
+	ID                         string
+	RepoID                     string
+	Name                       string
+	Prompt                     string
+	Schedule                   string
+	Timezone                   *string
+	IsEnabled                  bool
+	LastRunSessionID           *string
+	LastRunAt                  *string
+	LastRunOutcome             *string
+	NextRunAt                  *string
+	CreatedAt                  string
+	UpdatedAt                  string
+	AgentName                  string
+	Model                      string
+	GateCommand                *string
+	ShouldRunSetupCommand      bool
+	IsZeroOutput               bool
+	LastRunAgentName           *string
+	ConcurrencyPolicy          string
+	ManagedBy                  string
+	ConsecutiveFailedFireCount int64
+	LastFireError              string
+	LastFireFailedAt           *string
 }
 
 type FixAttempt struct {

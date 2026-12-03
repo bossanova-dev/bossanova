@@ -93,9 +93,13 @@ func (w *daemonWiring) wireTaskWorkers() {
 			w.accountResolver,
 			nil,
 		),
-		GHUsage:   w.ghUsageShim,
-		Logger:    log.Logger,
-		Telemetry: w.telemetryClient,
+		GHUsage: w.ghUsageShim,
+		// A cron that keeps failing before a session exists leaves a note, and
+		// a start the provider refused fails the account it ran on.
+		Notes:            w.notes,
+		AgentAccountAuth: cronAgentAccountAuthFailures{accounts: w.accounts},
+		Logger:           log.Logger,
+		Telemetry:        w.telemetryClient,
 	})
 	// NOTE: cronScheduler.Start is intentionally deferred until after the hook
 	// server is bound and lifecycle.SetHookPort has run (below). A tick that

@@ -5,7 +5,7 @@ import SwiftProtobuf
 
 extension FakeBackend {
   /// The web's design world (services/web/e2e/fixtures/designFixture.ts): the sessions, machines,
-  /// repositories, organizations, chats and transcripts the web's screenshots show. The web's own
+  /// repositories, organizations, agent accounts, chats and transcripts the web's screenshots show. The web's own
   /// fake API recorded it (scripts/dev/macos-design-world.mjs); this decodes each response with
   /// the cloud backend's mapping, so the Mac draws the same sessions, derived the same way.
   public static let design = DesignWorld.load()
@@ -51,6 +51,28 @@ public struct DesignWorld: Sendable {
     if let r = message(Bossanova_V1_ListSavedViewsResponse.self, raw["savedViews"]) {
       w.savedViews = r.views.sorted { $0.position < $1.position }.map(CloudBackend.savedView)
     }
+    // The organization pages draw the first organization's members, notes and note quota.
+    if let id = w.organizations.first?.id {
+      if let r = message(Bossanova_V1_ListOrganizationMembersResponse.self, raw["members"]) {
+        w.members[id] = r.members.map(OrganizationMember.init)
+      }
+      if let r = message(Bossanova_V1_ListOrganizationNotesResponse.self, raw["notes"]) { w.notes[id] = r.notes.map(OrganizationNote.init) }
+      if let r = message(Bossanova_V1_GetOrganizationNoteQuotaResponse.self, raw["noteQuota"]), r.hasQuota {
+        w.noteQuotas[id] = NoteQuota(r.quota)
+      }
+    }
+    if let r = message(Bossanova_V1_ListSyncedAgentAccountsResponse.self, raw["syncedAccounts"]) { w.syncedAccounts = SyncedAccounts(r) }
+    for (machineID, value) in raw["agentAccounts"] as? [String: Any] ?? [:] {
+      if let r = message(Bossanova_V1_ProxyManageListAgentAccountsResponse.self, value) {
+        w.agentAccounts[machineID] = r.accounts.map(AgentAccountInfo.init)
+      }
+    }
+    if let r = message(Bossanova_V1_ListViewerDevicesResponse.self, raw["viewerDevices"]) {
+      w.viewerDevices = r.viewerDevices.map { ViewerDevice(id: $0.id, label: $0.label, createdAt: $0.hasCreatedAt ? $0.createdAt.dateValue : nil) }
+    }
+    if let r = message(Bossanova_V1_ProxyListCronJobsResponse.self, raw["cronJobs"]) {
+      w.jobs = r.jobs.map { ScheduledJob($0.job, machineID: $0.daemonID, machineName: $0.daemonHostname) }
+    }
     for (sessionID, value) in raw["chats"] as? [String: Any] ?? [:] {
       if let e = message(Bossanova_V1_ProxyChatListEvent.self, value) {
         w.chats[sessionID] = CloudBackend.apply(e, to: ChatList()).chats
@@ -67,6 +89,10 @@ public struct DesignWorld: Sendable {
     }
     // The web's fixture records no triggers or webhooks, so their screens borrow the preview's.
     let preview = FakeBackend.World.preview
+    // Nor has it this Mac's daemon: it can approve, by the preview's fingerprint, and lists only
+    // the browsers the account registered, which have all yet to ask.
+    w.viewerStatus = preview.viewerStatus
+    w.localViewerDevices = (w.viewerDevices ?? []).map { LocalViewerDevice(id: $0.id, label: $0.label, fingerprint: "") }
     w.triggers = preview.triggers
     w.triggerRuns = preview.triggerRuns
     w.webhooks = preview.webhooks
@@ -87,5 +113,42 @@ public struct DesignWorld: Sendable {
     var options = JSONDecodingOptions()
     options.ignoreUnknownFields = true
     return try? M(jsonUTF8Data: data, options: options)
+  }
+}
+
+extension FakeBackend.World {
+  /// Records the review page's chat for a session with a review page, mid-conversation: a reply to
+  /// a quote, the agent's answer, a comment, and the agent at work on it. The web's fixture records
+  /// no such chat, so only the replies pane's own shot adds it.
+  public mutating func addProofChat(sessionID: String, now: Date) {
+    guard let session = sessions.first(where: { $0.id == sessionID }) else { return }
+    let id = ProofReply.chatID(sessionID: sessionID, proofKey: session.prProofHeadSHA)
+    let f = ISO8601DateFormatter()
+    func at(_ minutes: Double) -> String { f.string(from: now.addingTimeInterval(-minutes * 60)) }
+    let quote = ProofQuote(
+      id: "q1", text: "Refunds settled after midnight UTC count against the next day's revenue.", anchor: "Riskiest path",
+      reply: "Should this follow the merchant's time zone instead?")
+    let asked = ProofReply.compose(
+      quotes: [quote], comments: "", prNumber: session.prNumber ?? 0, headSHA: session.prProofHeadSHA, nonce: "5f1c9a2e")
+    let lines: [ChatMessage] = [
+      ChatMessage(id: 0, role: .user, text: asked, timestamp: at(9), kind: "text"),
+      ChatMessage(id: 1, role: .tool, text: "Read revenue.sql", timestamp: at(8.9), stepVerb: "Read", stepObject: "revenue.sql", kind: "step"),
+      ChatMessage(
+        id: 2, role: .tool, text: "Read merchants.sql", timestamp: at(8.6), stepVerb: "Read", stepObject: "merchants.sql", kind: "step"),
+      ChatMessage(
+        id: 3, role: .assistant,
+        text: "Yes. Daily revenue is reported in each merchant's own day, so a refund should land on the merchant's local date. I'll bucket by `merchants.time_zone` and add a test across midnight.",
+        timestamp: at(8.45), kind: "text"),
+      ChatMessage(id: 4, role: .user, text: "Go ahead, and keep UTC for merchants without a time zone.", timestamp: at(0.5), kind: "text"),
+      ChatMessage(
+        id: 5, role: .tool, text: "Edited daily_revenue.sql", timestamp: at(0.25), stepVerb: "Edited", stepObject: "daily_revenue.sql",
+        kind: "step"),
+    ]
+    chats[sessionID, default: []].append(
+      Chat(
+        id: id, sessionID: sessionID, title: ProofReply.chatTitle(headSHA: session.prProofHeadSHA, prNumber: session.prNumber),
+        agentName: session.agentName, preview: "Edited daily_revenue.sql", status: .working, createdAt: now.addingTimeInterval(-540),
+        updatedAt: now))
+    transcripts[id] = Transcript(messages: lines)
   }
 }

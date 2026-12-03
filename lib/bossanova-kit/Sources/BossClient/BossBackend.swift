@@ -161,7 +161,26 @@ public protocol BossBackend: Sendable {
   func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob
   func deleteJob(_ job: ScheduledJob) async throws
 
-  func agentAccounts(machineID: String) async throws -> [AgentAccountInfo]
+  /// Every rotation account on a machine; `refresh` has it probe each one's usage first.
+  func agentAccounts(machineID: String, refresh: Bool) async throws -> [AgentAccountInfo]
+  /// The account registry the caller's daemons share, and the links it suggests.
+  func syncedAgentAccounts() async throws -> SyncedAccounts
+  /// Registers an account on a machine. The credential goes once to its keyring and is never
+  /// returned.
+  func addAgentAccount(machineID: String, provider: String, label: String, priority: Int, credential: Data) async throws
+  func updateAgentAccount(machineID: String, id: String, _ edit: AgentAccountEdit) async throws
+  /// Deletes the account and its credential from the machine's keyring.
+  func removeAgentAccount(machineID: String, id: String) async throws
+  /// Checks the stored credential live with its provider.
+  func testAgentAccount(machineID: String, id: String) async throws -> AccountTestResult
+  /// Saves a synced account's shared settings against the version it was read at. When another
+  /// change got there first nothing is saved, and the account as it now stands comes back to
+  /// review.
+  func updateSyncedAgentAccount(_ account: SyncedAgentAccount, _ edit: SyncedAccountEdit) async throws -> SyncedAgentAccount?
+  /// Makes two registry accounts one, keeping `keepID`'s settings.
+  func linkSyncedAgentAccounts(keepID: String, mergeID: String) async throws
+  /// Records that two accounts are not the same, so the registry stops suggesting the link.
+  func separateSyncedAgentAccounts(firstID: String, secondID: String) async throws
   /// The agent runners a machine has.
   func agents(machineID: String) async throws -> [String]
   /// The models an agent offers on a machine; empty where the backend cannot list them.
@@ -180,6 +199,12 @@ public protocol BossBackend: Sendable {
   func addNote(organizationID: String, body: String) async throws
   func deleteNote(organizationID: String, id: String) async throws
   func members(organizationID: String) async throws -> [OrganizationMember]
+  /// The organization's note writes this hour, and its hourly limit.
+  func noteQuota(organizationID: String) async throws -> NoteQuota
+  /// Refused for the caller's own role, or for the last owner; the error says which.
+  func setMemberRole(organizationID: String, _ member: OrganizationMember, isOwner: Bool) async throws
+  /// Removes a member, or revokes an invitation.
+  func removeMember(organizationID: String, _ member: OrganizationMember) async throws
   /// The preferences a signed-in person keeps with their account. Signed out they live on this Mac.
   func accountPreferences() async throws -> AccountPreferences
   /// The organization's triggers, by name.
@@ -221,6 +246,11 @@ public protocol BossBackend: Sendable {
   /// Creates a token and returns its plaintext, shown once.
   func createAPIToken(name: String, organizationID: String, permissions: [String], expiresAt: Date?) async throws -> String
   func revokeAPIToken(id: String) async throws
+  /// The browsers the person registered for encrypted terminals. Registering is not approval:
+  /// each machine approves a browser itself, through `ViewerApprovals`.
+  func viewerDevices() async throws -> [ViewerDevice]
+  /// Deletes a browser's registration; machines that approved it keep trusting it until revoked.
+  func deleteViewerDevice(id: String) async throws
   /// The GitHub login linked to the person's account, or nil when none is.
   func githubLogin() async throws -> String?
   /// Renames the person; returns the name as stored.
@@ -394,6 +424,30 @@ extension BossBackend {
   public func addNote(organizationID: String, body: String) async throws { throw BackendError.unsupported("Notes") }
   public func deleteNote(organizationID: String, id: String) async throws { throw BackendError.unsupported("Notes") }
   public func members(organizationID: String) async throws -> [OrganizationMember] { throw BackendError.unsupported("Members") }
+  public func noteQuota(organizationID: String) async throws -> NoteQuota { throw BackendError.unsupported("Notes") }
+  public func setMemberRole(organizationID: String, _ member: OrganizationMember, isOwner: Bool) async throws {
+    throw BackendError.unsupported("Members")
+  }
+  public func removeMember(organizationID: String, _ member: OrganizationMember) async throws { throw BackendError.unsupported("Members") }
+  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] { try await agentAccounts(machineID: machineID, refresh: false) }
+  public func syncedAgentAccounts() async throws -> SyncedAccounts { throw BackendError.unsupported("Synced accounts") }
+  public func addAgentAccount(machineID: String, provider: String, label: String, priority: Int, credential: Data) async throws {
+    throw BackendError.unsupported("Adding accounts")
+  }
+  public func updateAgentAccount(machineID: String, id: String, _ edit: AgentAccountEdit) async throws {
+    throw BackendError.unsupported("Editing accounts")
+  }
+  public func removeAgentAccount(machineID: String, id: String) async throws { throw BackendError.unsupported("Removing accounts") }
+  public func testAgentAccount(machineID: String, id: String) async throws -> AccountTestResult {
+    throw BackendError.unsupported("Testing accounts")
+  }
+  public func updateSyncedAgentAccount(_ account: SyncedAgentAccount, _ edit: SyncedAccountEdit) async throws -> SyncedAgentAccount? {
+    throw BackendError.unsupported("Synced accounts")
+  }
+  public func linkSyncedAgentAccounts(keepID: String, mergeID: String) async throws { throw BackendError.unsupported("Synced accounts") }
+  public func separateSyncedAgentAccounts(firstID: String, secondID: String) async throws {
+    throw BackendError.unsupported("Synced accounts")
+  }
   public func triggers(organizationID: String) async throws -> [OrgTrigger] { throw BackendError.unsupported("Triggers") }
   public func triggerEventNames() async throws -> [String: String] { [:] }
   public func setTriggerEnabled(id: String, _ on: Bool) async throws { throw BackendError.unsupported("Triggers") }
@@ -424,6 +478,8 @@ extension BossBackend {
     throw BackendError.unsupported("API tokens")
   }
   public func revokeAPIToken(id: String) async throws { throw BackendError.unsupported("API tokens") }
+  public func viewerDevices() async throws -> [ViewerDevice] { throw BackendError.unsupported("Viewer devices") }
+  public func deleteViewerDevice(id: String) async throws { throw BackendError.unsupported("Viewer devices") }
   public func githubLogin() async throws -> String? { throw BackendError.unsupported("Profile") }
   public func agentModels(machineID: String, agent: String) async throws -> [AgentModel] { [] }
   public func renameUser(_ name: String) async throws -> String { throw BackendError.unsupported("Profile") }

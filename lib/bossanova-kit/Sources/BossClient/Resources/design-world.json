@@ -968,8 +968,228 @@
    }
   ]
  },
+ "members": {
+  "members": [
+   {
+    "userId": "user-dave",
+    "email": "dave@recurser.com",
+    "displayName": "Dave Perrett",
+    "role": "MEMBER_ROLE_OWNER"
+   },
+   {
+    "userId": "user-emi",
+    "email": "emi@recurser.com",
+    "displayName": "Emi Perrett",
+    "role": "MEMBER_ROLE_USER"
+   },
+   {
+    "email": "sam@example.com",
+    "role": "MEMBER_ROLE_USER",
+    "isInvitePending": true,
+    "invitationId": "invite-sam"
+   }
+  ]
+ },
+ "notes": {},
+ "noteQuota": {
+  "quota": {
+   "organizationId": "org-bossanova",
+   "hourlyLimit": 1000,
+   "windowStartedAt": "2026-11-19T05:00:00Z",
+   "windowResetsAt": "2026-11-19T06:00:00Z"
+  }
+ },
+ "cronJobs": {
+  "jobs": [
+   {
+    "job": {
+     "id": "cron-build",
+     "repoId": "fresh-claim",
+     "name": "Build the next planned ticket",
+     "prompt": "/boss-build",
+     "schedule": "*/30 * * * *",
+     "timezone": "Asia/Tokyo",
+     "isEnabled": true,
+     "lastRunStatus": "CRON_JOB_STATUS_IDLE",
+     "agentName": "claude",
+     "model": "opus",
+     "shouldRunSetupCommand": true,
+     "concurrencyPolicy": "CRON_JOB_CONCURRENCY_POLICY_SKIP"
+    },
+    "daemonId": "delta",
+    "daemonHostname": "delta",
+    "organizationId": "org-freshclaim"
+   },
+   {
+    "job": {
+     "id": "cron-plan",
+     "repoId": "bossanova",
+     "name": "Plan the backlog",
+     "prompt": "/boss-plan",
+     "schedule": "0 */2 * * *",
+     "timezone": "Asia/Tokyo",
+     "isEnabled": true,
+     "lastRunStatus": "CRON_JOB_STATUS_IDLE",
+     "agentName": "claude",
+     "model": "opus",
+     "shouldRunSetupCommand": true,
+     "concurrencyPolicy": "CRON_JOB_CONCURRENCY_POLICY_SKIP"
+    },
+    "daemonId": "delta",
+    "daemonHostname": "delta",
+    "organizationId": "org-bossanova"
+   },
+   {
+    "job": {
+     "id": "cron-verify",
+     "repoId": "fresh-claim",
+     "name": "Verify open PRs",
+     "prompt": "/boss-verify",
+     "schedule": "*/15 * * * *",
+     "timezone": "Asia/Tokyo",
+     "isEnabled": true,
+     "lastRunStatus": "CRON_JOB_STATUS_IDLE",
+     "agentName": "claude",
+     "model": "opus",
+     "shouldRunSetupCommand": true,
+     "concurrencyPolicy": "CRON_JOB_CONCURRENCY_POLICY_SKIP"
+    },
+    "daemonId": "delta",
+    "daemonHostname": "delta",
+    "organizationId": "org-freshclaim"
+   },
+   {
+    "job": {
+     "id": "cron-mvbuild",
+     "repoId": "madverts-core",
+     "name": "Madverts build",
+     "prompt": "/boss-build",
+     "schedule": "*/30 * * * *",
+     "timezone": "Asia/Tokyo",
+     "isEnabled": true,
+     "lastRunStatus": "CRON_JOB_STATUS_IDLE",
+     "agentName": "claude",
+     "model": "opus",
+     "shouldRunSetupCommand": true,
+     "concurrencyPolicy": "CRON_JOB_CONCURRENCY_POLICY_SKIP"
+    },
+    "daemonId": "delta",
+    "daemonHostname": "delta",
+    "organizationId": "org-madverts"
+   },
+   {
+    "job": {
+     "id": "cron-weekly",
+     "repoId": "wondercanvas",
+     "name": "Weekly review",
+     "prompt": "/ls-weekly-review",
+     "schedule": "0 9 * * 1",
+     "timezone": "Asia/Tokyo",
+     "lastRunStatus": "CRON_JOB_STATUS_IDLE",
+     "agentName": "claude",
+     "model": "opus",
+     "shouldRunSetupCommand": true,
+     "concurrencyPolicy": "CRON_JOB_CONCURRENCY_POLICY_SKIP"
+    },
+    "daemonId": "macbook",
+    "daemonHostname": "macbook",
+    "organizationId": "org-kamikai"
+   }
+  ]
+ },
  "favorites": {},
  "savedViews": {},
+ "syncedAccounts": {},
+ "viewerDevices": {},
+ "agentAccounts": {
+  "delta": {
+   "accounts": [
+    {
+     "id": "acct-claude-work",
+     "provider": "claude",
+     "label": "work@anthropic.com",
+     "status": "active",
+     "lastUsedAt": "2023-11-14T22:15:00Z",
+     "health": "ok",
+     "tier": "max",
+     "usage": {
+      "util5h": 0.42,
+      "util7d": 0.18,
+      "reset5h": "2026-11-19T09:30:00Z",
+      "reset7d": "2026-11-22T17:00:00Z",
+      "status": "RATE_LIMIT_PLAN_STATUS_ACTIVE",
+      "fetchedAt": "2026-11-19T04:56:00Z"
+     },
+     "authCheck": {
+      "outcome": "healthy",
+      "checkedAt": "2026-11-19T02:30:00Z"
+     }
+    },
+    {
+     "id": "acct-codex-personal",
+     "provider": "codex",
+     "label": "personal",
+     "status": "active",
+     "priority": 1,
+     "lastUsedAt": "2023-11-14T21:45:00Z",
+     "health": "ok",
+     "tier": "pro",
+     "usage": {
+      "util5h": 0.1,
+      "util7d": 0.05,
+      "reset5h": "2026-11-19T07:30:00Z",
+      "reset7d": "2026-11-25T17:00:00Z",
+      "status": "RATE_LIMIT_PLAN_STATUS_ACTIVE",
+      "fetchedAt": "2026-11-19T04:56:00Z"
+     },
+     "authCheck": {
+      "outcome": "auth_invalid",
+      "failureClass": "auth_invalidated",
+      "checkedAt": "2026-11-19T03:30:00Z"
+     }
+    },
+    {
+     "id": "acct-claude-undeterminable",
+     "provider": "claude",
+     "label": "ops@anthropic.com",
+     "status": "active",
+     "priority": 2,
+     "lastUsedAt": "2023-11-14T19:26:40Z",
+     "health": "ok",
+     "usage": {
+      "reset5h": "2026-11-19T09:30:00Z",
+      "status": "RATE_LIMIT_PLAN_STATUS_UNSUPPORTED",
+      "fetchedAt": "2026-11-19T04:56:00Z"
+     },
+     "authCheck": {
+      "outcome": "unavailable",
+      "failureClass": "runner_unavailable",
+      "checkedAt": "2026-11-19T04:30:00Z"
+     }
+    },
+    {
+     "id": "acct-claude-saturated",
+     "provider": "claude",
+     "label": "saturated@anthropic.com",
+     "status": "active",
+     "priority": 3,
+     "lastUsedAt": "2023-11-14T21:56:40Z",
+     "health": "ok",
+     "tier": "max",
+     "usage": {
+      "util5h": 1,
+      "util7d": 1,
+      "reset5h": "2026-11-19T05:54:00Z",
+      "reset7d": "2026-11-20T04:00:00Z",
+      "status": "RATE_LIMIT_PLAN_STATUS_ACTIVE",
+      "fetchedAt": "2026-11-19T04:56:00Z"
+     }
+    }
+   ]
+  },
+  "macbook": {},
+  "cloud": {}
+ },
  "chats": {
   "fc-plans": {
    "snapshot": {

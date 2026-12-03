@@ -39,6 +39,16 @@ func TestClassify(t *testing.T) {
 		{"auth please sign in again", "Please sign in again to continue", KindAuthInvalidated, false},
 		{"auth please try signing in again", "Please try signing in again", KindAuthInvalidated, false},
 
+		// Refresh-token rejections (the 2026-12 codex outage): the agent cannot
+		// mint an access token until the operator signs in again.
+		{"auth refresh 400", "ERROR codex_login::auth::manager: Failed to refresh token status=400 Bad Request", KindAuthInvalidated, false},
+		{"auth codex tui bootstrap 401", "Error: account/read failed during TUI bootstrap: account/read failed: workspace routing discovery unauthorized (401) (code -32603)", KindAuthInvalidated, false},
+		{"auth invalid_grant", `{"error":"invalid_grant","error_description":"Invalid refresh token"}`, KindAuthInvalidated, false},
+		{"auth refresh_token_reused", `{"error":{"code":"refresh_token_reused"}}`, KindAuthInvalidated, false},
+		{"auth refresh token already used", "your refresh token was already used", KindAuthInvalidated, false},
+		{"refresh network failure is transient", "Failed to refresh token: error sending request, connection timed out", KindTransientProvider, false},
+		{"refresh 503 is transient", "Failed to refresh token status=503 Service Unavailable", KindTransientProvider, false},
+
 		// SUSPENSION branches (org/billing block) fold into auth so the account
 		// is failed permanently, not merely cooled.
 		{"suspension oauth_org_not_allowed", `{"error":"oauth_org_not_allowed"}`, KindAuthInvalidated, false},

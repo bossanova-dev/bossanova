@@ -491,6 +491,10 @@ type CronJobStore interface {
 	// UpdateLastRun for terminal outcomes.
 	MarkFireStarted(ctx context.Context, id string, sessionID string, agentName string, firedAt time.Time, nextRunAt *time.Time) error
 	UpdateLastRun(ctx context.Context, id string, params UpdateCronJobLastRunParams) error
+	// RecordFireFailure counts a fire that never reached a session and keeps
+	// its error summary. It returns the new consecutive failure count, which
+	// MarkFireStarted resets to zero on the next successful spawn.
+	RecordFireFailure(ctx context.Context, id string, failedAt time.Time, errSummary string) (int, error)
 	Delete(ctx context.Context, id string) error
 }
 

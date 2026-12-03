@@ -17,7 +17,6 @@
   "scripts/release/generate-changelog.mjs",
   "scripts/skills/skill-source-rewrite-lock.mjs",
   "scripts/skills/sync-codex-skills.mjs",
-  "scripts/skills/vendor-toolbox.mjs",
   "scripts/sweeps/bs-sweep-debt-survey.mjs",
   "scripts/sweeps/prune-cron-branches.mjs",
   "scripts/sweeps/sweep-gate-outcomes-gate.mjs",

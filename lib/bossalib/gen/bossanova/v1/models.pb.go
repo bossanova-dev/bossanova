@@ -6862,9 +6862,17 @@ type CronJob struct {
 	ConcurrencyPolicy CronJobConcurrencyPolicy `protobuf:"varint,21,opt,name=concurrency_policy,json=concurrencyPolicy,proto3,enum=bossanova.v1.CronJobConcurrencyPolicy" json:"concurrency_policy,omitempty"`
 	// Config-ownership marker: "boss-project:<project>" for a job a project
 	// config created or adopted; empty for a hand-made job.
-	ManagedBy     string `protobuf:"bytes,22,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ManagedBy string `protobuf:"bytes,22,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
+	// Fires since the last successful spawn that failed before any session
+	// existed (agent start failed, repo unreadable, agent logged out); 0 when the
+	// last fire spawned. Such a fire leaves no session, so this is its only trace.
+	ConsecutiveFailedFireCount int32 `protobuf:"varint,23,opt,name=consecutive_failed_fire_count,json=consecutiveFailedFireCount,proto3" json:"consecutive_failed_fire_count,omitempty"`
+	// One-line, redacted summary of the most recent failed fire; empty = none.
+	// Kept after a later success for diagnosis.
+	LastFireError    string                 `protobuf:"bytes,24,opt,name=last_fire_error,json=lastFireError,proto3" json:"last_fire_error,omitempty"`
+	LastFireFailedAt *timestamppb.Timestamp `protobuf:"bytes,25,opt,name=last_fire_failed_at,json=lastFireFailedAt,proto3" json:"last_fire_failed_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CronJob) Reset() {
@@ -7049,6 +7057,27 @@ func (x *CronJob) GetManagedBy() string {
 		return x.ManagedBy
 	}
 	return ""
+}
+
+func (x *CronJob) GetConsecutiveFailedFireCount() int32 {
+	if x != nil {
+		return x.ConsecutiveFailedFireCount
+	}
+	return 0
+}
+
+func (x *CronJob) GetLastFireError() string {
+	if x != nil {
+		return x.LastFireError
+	}
+	return ""
+}
+
+func (x *CronJob) GetLastFireFailedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastFireFailedAt
+	}
+	return nil
 }
 
 // GitHubCallback is a durable one-shot registration that delivers a chat
@@ -11431,7 +11460,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\freclaimed_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vreclaimedAt\x12%\n" +
 	"\x0ereclaim_reason\x18\x0e \x01(\tR\rreclaimReason\x129\n" +
 	"\n" +
-	"trashed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\ttrashedAt\"\x9d\a\n" +
+	"trashed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\ttrashedAt\"\xd3\b\n" +
 	"\aCronJob\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\arepo_id\x18\x02 \x01(\tR\x06repoId\x12\x12\n" +
@@ -11460,7 +11489,10 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x13last_run_agent_name\x18\x14 \x01(\tR\x10lastRunAgentName\x12U\n" +
 	"\x12concurrency_policy\x18\x15 \x01(\x0e2&.bossanova.v1.CronJobConcurrencyPolicyR\x11concurrencyPolicy\x12\x1d\n" +
 	"\n" +
-	"managed_by\x18\x16 \x01(\tR\tmanagedBy\"\xb3\a\n" +
+	"managed_by\x18\x16 \x01(\tR\tmanagedBy\x12A\n" +
+	"\x1dconsecutive_failed_fire_count\x18\x17 \x01(\x05R\x1aconsecutiveFailedFireCount\x12&\n" +
+	"\x0flast_fire_error\x18\x18 \x01(\tR\rlastFireError\x12I\n" +
+	"\x13last_fire_failed_at\x18\x19 \x01(\v2\x1a.google.protobuf.TimestampR\x10lastFireFailedAt\"\xb3\a\n" +
 	"\x0eGitHubCallback\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bgroup_id\x18\x02 \x01(\tR\agroupId\x12$\n" +
@@ -12334,74 +12366,75 @@ var file_bossanova_v1_models_proto_depIdxs = []int32{
 	118, // 91: bossanova.v1.CronJob.updated_at:type_name -> google.protobuf.Timestamp
 	27,  // 92: bossanova.v1.CronJob.last_run_status:type_name -> bossanova.v1.CronJobStatus
 	28,  // 93: bossanova.v1.CronJob.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	118, // 94: bossanova.v1.GitHubCallback.lease_deadline_at:type_name -> google.protobuf.Timestamp
-	118, // 95: bossanova.v1.GitHubCallback.next_attempt_at:type_name -> google.protobuf.Timestamp
-	118, // 96: bossanova.v1.GitHubCallback.triggered_at:type_name -> google.protobuf.Timestamp
-	118, // 97: bossanova.v1.GitHubCallback.delivered_at:type_name -> google.protobuf.Timestamp
-	118, // 98: bossanova.v1.GitHubCallback.expires_at:type_name -> google.protobuf.Timestamp
-	118, // 99: bossanova.v1.GitHubCallback.created_at:type_name -> google.protobuf.Timestamp
-	118, // 100: bossanova.v1.GitHubCallback.updated_at:type_name -> google.protobuf.Timestamp
-	118, // 101: bossanova.v1.AgentAccount.cooldown_until:type_name -> google.protobuf.Timestamp
-	118, // 102: bossanova.v1.AgentAccount.last_used_at:type_name -> google.protobuf.Timestamp
-	118, // 103: bossanova.v1.AgentAccount.last_test_ok_at:type_name -> google.protobuf.Timestamp
-	118, // 104: bossanova.v1.AgentAccount.created_at:type_name -> google.protobuf.Timestamp
-	118, // 105: bossanova.v1.AgentAccount.updated_at:type_name -> google.protobuf.Timestamp
-	80,  // 106: bossanova.v1.AgentAccount.usage:type_name -> bossanova.v1.UsageSnapshot
-	78,  // 107: bossanova.v1.AgentAccount.auth_check:type_name -> bossanova.v1.AuthCheck
-	77,  // 108: bossanova.v1.AgentAccount.identity:type_name -> bossanova.v1.AgentAccountIdentity
-	118, // 109: bossanova.v1.AuthCheck.checked_at:type_name -> google.protobuf.Timestamp
-	118, // 110: bossanova.v1.AuthCheck.next_retry_at:type_name -> google.protobuf.Timestamp
-	118, // 111: bossanova.v1.UsageModelWindow.resets_at:type_name -> google.protobuf.Timestamp
-	118, // 112: bossanova.v1.UsageSnapshot.reset_5h:type_name -> google.protobuf.Timestamp
-	118, // 113: bossanova.v1.UsageSnapshot.reset_7d:type_name -> google.protobuf.Timestamp
-	118, // 114: bossanova.v1.UsageSnapshot.fetched_at:type_name -> google.protobuf.Timestamp
-	79,  // 115: bossanova.v1.UsageSnapshot.model_windows:type_name -> bossanova.v1.UsageModelWindow
-	82,  // 116: bossanova.v1.ChatMessage.step:type_name -> bossanova.v1.ChatStep
-	83,  // 117: bossanova.v1.ChatMessage.event:type_name -> bossanova.v1.ChatEvent
-	84,  // 118: bossanova.v1.ChatMessage.question:type_name -> bossanova.v1.ChatQuestion
-	85,  // 119: bossanova.v1.ChatQuestion.tabs:type_name -> bossanova.v1.ChatQuestionTab
-	89,  // 120: bossanova.v1.Trigger.http:type_name -> bossanova.v1.HTTPTriggerConfig
-	90,  // 121: bossanova.v1.Trigger.github:type_name -> bossanova.v1.GitHubTriggerConfig
-	91,  // 122: bossanova.v1.Trigger.launch:type_name -> bossanova.v1.TriggerLaunchSettings
-	92,  // 123: bossanova.v1.Trigger.placement:type_name -> bossanova.v1.TriggerPlacement
-	30,  // 124: bossanova.v1.Trigger.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
-	93,  // 125: bossanova.v1.Trigger.filters:type_name -> bossanova.v1.TriggerFilter
-	95,  // 126: bossanova.v1.Trigger.last_invocation:type_name -> bossanova.v1.TriggerInvocationSummary
-	118, // 127: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
-	118, // 128: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
-	88,  // 129: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
-	29,  // 130: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
-	31,  // 131: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
-	32,  // 132: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	118, // 133: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
-	118, // 134: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
-	118, // 135: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
-	32,  // 136: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	118, // 137: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
-	97,  // 138: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
-	98,  // 139: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
-	99,  // 140: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
-	31,  // 141: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
-	118, // 142: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
-	118, // 143: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
-	118, // 144: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
-	118, // 145: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
-	100, // 146: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
-	33,  // 147: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	118, // 148: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
-	34,  // 149: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
-	33,  // 150: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	118, // 151: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
-	118, // 152: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
-	118, // 153: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
-	35,  // 154: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
-	115, // 155: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
-	117, // 156: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
-	157, // [157:157] is the sub-list for method output_type
-	157, // [157:157] is the sub-list for method input_type
-	157, // [157:157] is the sub-list for extension type_name
-	157, // [157:157] is the sub-list for extension extendee
-	0,   // [0:157] is the sub-list for field type_name
+	118, // 94: bossanova.v1.CronJob.last_fire_failed_at:type_name -> google.protobuf.Timestamp
+	118, // 95: bossanova.v1.GitHubCallback.lease_deadline_at:type_name -> google.protobuf.Timestamp
+	118, // 96: bossanova.v1.GitHubCallback.next_attempt_at:type_name -> google.protobuf.Timestamp
+	118, // 97: bossanova.v1.GitHubCallback.triggered_at:type_name -> google.protobuf.Timestamp
+	118, // 98: bossanova.v1.GitHubCallback.delivered_at:type_name -> google.protobuf.Timestamp
+	118, // 99: bossanova.v1.GitHubCallback.expires_at:type_name -> google.protobuf.Timestamp
+	118, // 100: bossanova.v1.GitHubCallback.created_at:type_name -> google.protobuf.Timestamp
+	118, // 101: bossanova.v1.GitHubCallback.updated_at:type_name -> google.protobuf.Timestamp
+	118, // 102: bossanova.v1.AgentAccount.cooldown_until:type_name -> google.protobuf.Timestamp
+	118, // 103: bossanova.v1.AgentAccount.last_used_at:type_name -> google.protobuf.Timestamp
+	118, // 104: bossanova.v1.AgentAccount.last_test_ok_at:type_name -> google.protobuf.Timestamp
+	118, // 105: bossanova.v1.AgentAccount.created_at:type_name -> google.protobuf.Timestamp
+	118, // 106: bossanova.v1.AgentAccount.updated_at:type_name -> google.protobuf.Timestamp
+	80,  // 107: bossanova.v1.AgentAccount.usage:type_name -> bossanova.v1.UsageSnapshot
+	78,  // 108: bossanova.v1.AgentAccount.auth_check:type_name -> bossanova.v1.AuthCheck
+	77,  // 109: bossanova.v1.AgentAccount.identity:type_name -> bossanova.v1.AgentAccountIdentity
+	118, // 110: bossanova.v1.AuthCheck.checked_at:type_name -> google.protobuf.Timestamp
+	118, // 111: bossanova.v1.AuthCheck.next_retry_at:type_name -> google.protobuf.Timestamp
+	118, // 112: bossanova.v1.UsageModelWindow.resets_at:type_name -> google.protobuf.Timestamp
+	118, // 113: bossanova.v1.UsageSnapshot.reset_5h:type_name -> google.protobuf.Timestamp
+	118, // 114: bossanova.v1.UsageSnapshot.reset_7d:type_name -> google.protobuf.Timestamp
+	118, // 115: bossanova.v1.UsageSnapshot.fetched_at:type_name -> google.protobuf.Timestamp
+	79,  // 116: bossanova.v1.UsageSnapshot.model_windows:type_name -> bossanova.v1.UsageModelWindow
+	82,  // 117: bossanova.v1.ChatMessage.step:type_name -> bossanova.v1.ChatStep
+	83,  // 118: bossanova.v1.ChatMessage.event:type_name -> bossanova.v1.ChatEvent
+	84,  // 119: bossanova.v1.ChatMessage.question:type_name -> bossanova.v1.ChatQuestion
+	85,  // 120: bossanova.v1.ChatQuestion.tabs:type_name -> bossanova.v1.ChatQuestionTab
+	89,  // 121: bossanova.v1.Trigger.http:type_name -> bossanova.v1.HTTPTriggerConfig
+	90,  // 122: bossanova.v1.Trigger.github:type_name -> bossanova.v1.GitHubTriggerConfig
+	91,  // 123: bossanova.v1.Trigger.launch:type_name -> bossanova.v1.TriggerLaunchSettings
+	92,  // 124: bossanova.v1.Trigger.placement:type_name -> bossanova.v1.TriggerPlacement
+	30,  // 125: bossanova.v1.Trigger.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
+	93,  // 126: bossanova.v1.Trigger.filters:type_name -> bossanova.v1.TriggerFilter
+	95,  // 127: bossanova.v1.Trigger.last_invocation:type_name -> bossanova.v1.TriggerInvocationSummary
+	118, // 128: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
+	118, // 129: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
+	88,  // 130: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
+	29,  // 131: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
+	31,  // 132: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
+	32,  // 133: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	118, // 134: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
+	118, // 135: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
+	118, // 136: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
+	32,  // 137: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	118, // 138: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
+	97,  // 139: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
+	98,  // 140: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
+	99,  // 141: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
+	31,  // 142: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
+	118, // 143: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
+	118, // 144: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
+	118, // 145: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
+	118, // 146: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
+	100, // 147: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
+	33,  // 148: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	118, // 149: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
+	34,  // 150: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
+	33,  // 151: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	118, // 152: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
+	118, // 153: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
+	118, // 154: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
+	35,  // 155: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
+	115, // 156: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
+	117, // 157: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
+	158, // [158:158] is the sub-list for method output_type
+	158, // [158:158] is the sub-list for method input_type
+	158, // [158:158] is the sub-list for extension type_name
+	158, // [158:158] is the sub-list for extension extendee
+	0,   // [0:158] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_models_proto_init() }

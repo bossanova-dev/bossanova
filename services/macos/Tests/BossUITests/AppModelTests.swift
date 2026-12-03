@@ -101,6 +101,24 @@ import Testing
     }
   }
 
+  @Test func theReviewPageOpensInTheBrowserThroughItsMintedLink() async throws {
+    let fake = FakeBackend.preview()
+    let minted = try #require(URL(string: "https://bossanova.dev/view/s-merge#k=key"))
+    fake.update { $0.proofPageStandIn = minted }
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      var opened: [URL] = []
+      m.openExternal = { opened.append($0) }
+      let s = try #require(fake.world.sessions.first { $0.id == "s-merge" })
+      await m.openReviewPage(s)
+      #expect(opened == [minted])
+      let none = try #require(fake.world.sessions.first { $0.attention.proofURL.isEmpty })
+      await m.openReviewPage(none)
+      #expect(opened == [minted], "a session with no review page opens nothing")
+      #expect(m.banner?.isError == true)
+    }
+  }
+
   @Test func aMergeRowMergesWithoutApproving() throws {
     let s = try #require(FakeBackend.World.preview.sessions.first { $0.id == "s-merge" })
     let r = MergeRequest(s)

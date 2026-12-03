@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
 // Writes the Mac app's copy of the web's design world: the sessions, machines, repositories,
-// organizations, views, chats and transcripts the web's design fixture
-// (services/web/e2e/fixtures/designFixture.ts) shows. It runs the web's own fake API
-// (services/web/e2e/fakes/api.ts) on that fixture, with the clock frozen at DESIGN_NOW as the
-// e2e tests freeze it, and records each response as protobuf JSON. The Mac's fake backend decodes
-// them with the same mapping its cloud backend uses, so both apps draw the same sessions, derived
-// the same way. `--check` exits 1 when the recorded world no longer matches.
+// organizations, members, notes, schedules, agent accounts, viewer devices, views, chats and
+// transcripts the web's design fixture (services/web/e2e/fixtures/designFixture.ts) shows. It runs
+// the web's own fake API (services/web/e2e/fakes/api.ts) on that fixture, with the clock frozen at
+// DESIGN_NOW as the e2e tests freeze it, and records each response as protobuf JSON. The Mac's fake
+// backend decodes them with the same mapping its cloud backend uses, so both apps draw the same
+// sessions, derived the same way. `--check` exits 1 when the recorded world no longer matches.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -106,14 +106,33 @@ export async function record(load) {
       transcripts[`${s.id}/${chat.agentSessionId}`] = toJson(t)
     }
   }
+  // The organization settings pages draw the first organization's members, notes and quota.
+  const organizations = await api.listOrganizations({})
+  const organizationId = organizations.organizations[0]?.id ?? ''
+  // The Agent accounts page reads every online daemon's accounts and the shared registry.
+  const daemons = await api.listDaemons({})
+  const agentAccounts = {}
+  for (const d of daemons.daemons.filter((d) => d.online)) {
+    agentAccounts[d.daemonId] = toJson(
+      await api.proxyManageListAgentAccounts({ daemonId: d.daemonId }),
+    )
+  }
   return {
     now: new Date(DESIGN_NOW).toISOString(),
     sessions: toJson(sessions),
-    daemons: toJson(await api.listDaemons({})),
+    daemons: toJson(daemons),
     repos: toJson(await api.proxyListReposAggregated({})),
-    organizations: toJson(await api.listOrganizations({})),
+    organizations: toJson(organizations),
+    members: toJson(await api.listOrganizationMembers({ organizationId })),
+    notes: toJson(await api.listOrganizationNotes({ organizationId, pageSize: 200 })),
+    noteQuota: toJson(await api.getOrganizationNoteQuota({ organizationId })),
+    cronJobs: toJson(await api.proxyListCronJobs({})),
     favorites: toJson(await api.listFavorites({})),
     savedViews: toJson(await api.listSavedViews({})),
+    syncedAccounts: toJson(await api.listSyncedAgentAccounts({})),
+    // The browsers the person registered for encrypted terminals, which the Mac approves.
+    viewerDevices: toJson(await api.listViewerDevices({})),
+    agentAccounts,
     chats,
     transcripts,
   }

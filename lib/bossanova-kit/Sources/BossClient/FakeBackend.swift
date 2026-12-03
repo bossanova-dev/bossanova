@@ -24,8 +24,14 @@ public final class FakeBackend: BossBackend, Sendable {
     public var jobs: [ScheduledJob] = []
     public var notes: [String: [OrganizationNote]] = [:]
     public var members: [String: [OrganizationMember]] = [:]
+    /// Each organization's note-write quota; one without an entry has no limit.
+    public var noteQuotas: [String: NoteQuota] = [:]
     public var repoSettings: [String: RepoSettings] = [:]
     public var machineSettings: [String: MachineSettings] = [:]
+    /// Each machine's rotation accounts, by machine id.
+    public var agentAccounts: [String: [AgentAccountInfo]] = [:]
+    /// The account registry; nil plays a backend that has none, as bossd has not.
+    public var syncedAccounts: SyncedAccounts?
     /// What every send reports, to drive the composer's delivery notices.
     public var sendOutcome: SendOutcome = .delivered
     /// The account's preferences; nil plays a backend that cannot keep them, as bossd cannot.
@@ -34,6 +40,12 @@ public final class FakeBackend: BossBackend, Sendable {
     public var triggers: [OrgTrigger] = []
     public var triggerRuns: [String: [TriggerRun]] = [:]
     public var apiTokens: [APIToken] = []
+    /// The browsers registered with the account; nil plays a backend with no account, as bossd.
+    public var viewerDevices: [ViewerDevice]?
+    /// This machine's daemon: whether it can approve browsers, and the requests and approvals it
+    /// lists.
+    public var viewerStatus = ViewerDeviceStatus()
+    public var localViewerDevices: [LocalViewerDevice] = []
     public var proofHosting: [String: ProofHosting] = [:]
     public var billing: [String: OrgBilling] = [:]
     public var webhooks: [OrgWebhook] = []
@@ -79,14 +91,14 @@ public final class FakeBackend: BossBackend, Sendable {
     for (c, list) in notify { c.yield(list) }
   }
 
-  private func read<T>(_ body: (World) throws -> T) throws -> T {
+  func read<T>(_ body: (World) throws -> T) throws -> T {
     try state.withLock { s in
       if let f = s.failure { throw f }
       return try body(s.world)
     }
   }
 
-  private func record(_ call: String) { state.withLock { $0.calls.append(call) } }
+  func record(_ call: String) { state.withLock { $0.calls.append(call) } }
 
   public func sessions() async throws -> SessionList { try read { SessionList(sessions: $0.sessions) } }
 
@@ -500,19 +512,6 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func scheduledJobs() async throws -> [ScheduledJob] { try read(\.jobs) }
 
-  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] {
-    let now = FakeBackend.previewNow
-    return [
-      AgentAccountInfo(
-        id: "a1", provider: "claude", label: "work", status: "active", health: "ok", tier: "Max 20x", usage5h: 0.62,
-        usage7d: 0.41, reset5h: now.addingTimeInterval(5400), reset7d: now.addingTimeInterval(3 * 86400)),
-      AgentAccountInfo(
-        id: "a2", provider: "claude", label: "personal", status: "cooling", health: "limited", tier: "Max 5x", usage5h: 1,
-        usage7d: 0.88, reset5h: now.addingTimeInterval(1800), cooldownUntil: now.addingTimeInterval(1800)),
-      AgentAccountInfo(id: "a3", provider: "codex", label: "team", status: "active", health: "ok", tier: "Pro", usage5h: 0.08, usage7d: 0.2),
-    ]
-  }
-
   public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] {
     [
       PullRequestOption(number: 4790, title: "Speed up the session list query", branch: "perf/session-list", author: "sam"),
@@ -553,9 +552,21 @@ public final class FakeBackend: BossBackend, Sendable {
 
   public func notes(organizationID: String) async throws -> [OrganizationNote] { try read { $0.notes[organizationID] ?? [] } }
 
+  /// Spends one of the hour's writes, or refuses the note as the server does once they are spent.
   public func addNote(organizationID: String, body: String) async throws {
     record("note \(organizationID)")
-    update { $0.notes[organizationID, default: []].insert(OrganizationNote(id: UUID().uuidString, body: body, createdAt: Date()), at: 0) }
+    if let quota = world.noteQuotas[organizationID], quota.isSpent { throw NoteQuotaExceeded(quota: quota) }
+    update {
+      $0.noteQuotas[organizationID]?.usedCount += 1
+      $0.notes[organizationID, default: []].insert(OrganizationNote(id: UUID().uuidString, body: body, createdAt: Date()), at: 0)
+    }
+  }
+
+  public func noteQuota(organizationID: String) async throws -> NoteQuota {
+    try read { w in
+      guard let quota = w.noteQuotas[organizationID] else { throw BackendError.unsupported("The note quota") }
+      return quota
+    }
   }
 
   public func deleteNote(organizationID: String, id: String) async throws {
@@ -564,6 +575,18 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func members(organizationID: String) async throws -> [OrganizationMember] { try read { $0.members[organizationID] ?? [] } }
+
+  public func setMemberRole(organizationID: String, _ member: OrganizationMember, isOwner: Bool) async throws {
+    record("role \(member.id) \(isOwner ? "owner" : "member")")
+    update { w in
+      if let i = w.members[organizationID]?.firstIndex(where: { $0.id == member.id }) { w.members[organizationID]?[i].isOwner = isOwner }
+    }
+  }
+
+  public func removeMember(organizationID: String, _ member: OrganizationMember) async throws {
+    record("\(member.isInvitePending ? "revoke" : "remove") \(member.id)")
+    update { $0.members[organizationID]?.removeAll { $0.id == member.id } }
+  }
 
   public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws {
     record("job \(job.id) \(enabled)")
@@ -701,7 +724,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings { throw Self.error }
   public func machineSettings(machineID: String) async throws -> MachineSettings { throw Self.error }
   public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] { throw Self.error }
-  public func agentAccounts(machineID: String) async throws -> [AgentAccountInfo] { throw Self.error }
+  public func agentAccounts(machineID: String, refresh: Bool) async throws -> [AgentAccountInfo] { throw Self.error }
   public func agents(machineID: String) async throws -> [String] { throw Self.error }
   public func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption] { throw Self.error }
   public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws { throw Self.error }

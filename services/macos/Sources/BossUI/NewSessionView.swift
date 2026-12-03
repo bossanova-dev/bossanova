@@ -498,6 +498,8 @@ struct Pill: View {
   let icon: WebIconName
 
   var body: some View {
+    // One under half the height: a radius of exactly half leaves slivers at the ends.
+    let shape = RoundedRectangle(cornerRadius: Scale.hCtlSm / 2 - 1)
     HStack(spacing: Scale.sp4) {
       Image(web: icon, size: Scale.iconMd).foregroundStyle(Palette.secondary)
       Text(title).foregroundStyle(Palette.body).lineLimit(1)
@@ -506,9 +508,9 @@ struct Pill: View {
     .padding(.leading, Scale.sp6)
     .padding(.trailing, Scale.sp8)
     .frame(height: Scale.hCtlSm)
-    .background(Capsule().fill(Token.chipFill).shadow(color: Palette.cardShadow, radius: 1, y: 0.5))
-    .overlay(Capsule().strokeBorder(Token.ringMenu, lineWidth: Scale.strokeHair))
-    .contentShape(Capsule())
+    .background(shape.fill(Token.chipFill).shadow(color: Palette.cardShadow, radius: 1, y: 0.5))
+    .overlay(shape.strokeBorder(Token.ringMenu, lineWidth: Scale.strokeHair))
+    .contentShape(shape)
     .fixedSize()
   }
 }

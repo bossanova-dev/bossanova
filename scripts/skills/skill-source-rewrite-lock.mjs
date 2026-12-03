@@ -21,6 +21,10 @@ export const SKILL_SOURCE_REWRITE_LOCK = 'boss-skill-snapshot.lock'
 export const SKILL_SOURCE_REWRITE_GENERATION = 'boss-skill-snapshot.generation'
 export const SKILL_SOURCE_REWRITE_GENERATION_DIRTY_PREFIX = 'dirty:'
 export const SKILL_SOURCE_REWRITE_LOCK_MAX_AGE_MS = 5 * 60 * 1000
+// The lock CLI exports its lock token to the command it runs. A writer below it
+// that takes the same lock runs under the held one instead of waiting forever
+// on its own parent. Shell callers only test that it is non-empty.
+export const SKILL_SOURCE_REWRITE_LOCK_HELD_ENV = 'BOSS_SKILL_SOURCE_REWRITE_LOCK_HELD'
 
 const LOCK_RETRY_WAIT_MS = 25
 const RECLAIM_OWNER_FILE = 'owner.json'
@@ -377,6 +381,20 @@ function acquireLock(
   }
 }
 
+// inheritedLock returns the lock this process runs under when an ancestor holds
+// repoRoot's lock and exported its token; the token must still be the one on
+// disk, so a stale or foreign value never bypasses the lock.
+function inheritedLock(repoRoot) {
+  const token = process.env[SKILL_SOURCE_REWRITE_LOCK_HELD_ENV]
+  if (!token) return null
+  const path = lockPath(repoRoot)
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')).token === token ? { path, token } : null
+  } catch {
+    return null
+  }
+}
+
 function releaseLock({ path, token }) {
   try {
     if (JSON.parse(readFileSync(path, 'utf8')).token === token) rmSync(path, { force: true })
@@ -386,9 +404,10 @@ function releaseLock({ path, token }) {
 }
 
 export function withSkillSourceRewriteLock(repoRoot, action, options = {}) {
-  const lock = acquireLock(repoRoot, options)
+  const inherited = inheritedLock(repoRoot)
+  const lock = inherited ?? acquireLock(repoRoot, options)
   try {
-    const result = action()
+    const result = action(lock)
     recordRewriteGeneration(repoRoot, lock.token, options.repairsPayload === true)
     return result
   } catch (err) {
@@ -401,7 +420,8 @@ export function withSkillSourceRewriteLock(repoRoot, action, options = {}) {
     }
     throw err
   } finally {
-    releaseLock(lock)
+    // The holder up the process tree releases an inherited lock.
+    if (!inherited) releaseLock(lock)
   }
 }
 
@@ -427,13 +447,13 @@ if (isMainModule(import.meta.url)) {
   try {
     result = withSkillSourceRewriteLock(
       repoRoot,
-      () => {
+      (lock) => {
         const commandResult = spawnSync(
           process.argv[separator + 1],
           process.argv.slice(separator + 2),
           {
             cwd: repoRoot,
-            env: { ...process.env, BOSS_SKILL_SOURCE_REWRITE_LOCK_HELD: '1' },
+            env: { ...process.env, [SKILL_SOURCE_REWRITE_LOCK_HELD_ENV]: lock.token },
             stdio: 'inherit',
           },
         )

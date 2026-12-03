@@ -3,6 +3,7 @@ package cron
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/recurser/boss/api/cli/cliutil"
@@ -40,30 +41,38 @@ type cronJobJSON struct {
 	LastRunAt             string `json:"last_run_at"`
 	LastRunOutcome        string `json:"last_run_outcome"`
 	NextRunAt             string `json:"next_run_at"`
+	// Fires since the last successful spawn that failed before any session
+	// existed; 0 when healthy. Older daemons never set it.
+	ConsecutiveFailedFireCount int32  `json:"consecutive_failed_fire_count"`
+	LastFireError              string `json:"last_fire_error"`
+	LastFireFailedAt           string `json:"last_fire_failed_at"`
 }
 
 // cronJobToJSON maps a proto CronJob to the stable JSON schema.
 func cronJobToJSON(j *pb.CronJob) cronJobJSON {
 	return cronJobJSON{
-		ID:                    j.GetId(),
-		RepoID:                j.GetRepoId(),
-		Name:                  j.GetName(),
-		Prompt:                j.GetPrompt(),
-		Schedule:              j.GetSchedule(),
-		Timezone:              j.GetTimezone(),
-		IsEnabled:             j.GetIsEnabled(),
-		AgentName:             j.GetAgentName(),
-		Model:                 j.GetModel(),
-		GateCommand:           j.GetGateCommand(),
-		ShouldRunSetupCommand: j.GetShouldRunSetupCommand(),
-		IsZeroOutput:          j.GetIsZeroOutput(),
-		ConcurrencyPolicy:     string(models.CronJobConcurrencyPolicyFromProto(j.GetConcurrencyPolicy())),
-		ManagedBy:             j.GetManagedBy(),
-		LastRunSessionID:      j.GetLastRunSessionId(),
-		LastRunAgentName:      j.GetLastRunAgentName(),
-		LastRunAt:             cliutil.Rfc3339OrEmpty(j.GetLastRunAt()),
-		LastRunOutcome:        j.GetLastRunOutcome(),
-		NextRunAt:             cliutil.Rfc3339OrEmpty(j.GetNextRunAt()),
+		ID:                         j.GetId(),
+		RepoID:                     j.GetRepoId(),
+		Name:                       j.GetName(),
+		Prompt:                     j.GetPrompt(),
+		Schedule:                   j.GetSchedule(),
+		Timezone:                   j.GetTimezone(),
+		IsEnabled:                  j.GetIsEnabled(),
+		AgentName:                  j.GetAgentName(),
+		Model:                      j.GetModel(),
+		GateCommand:                j.GetGateCommand(),
+		ShouldRunSetupCommand:      j.GetShouldRunSetupCommand(),
+		IsZeroOutput:               j.GetIsZeroOutput(),
+		ConcurrencyPolicy:          string(models.CronJobConcurrencyPolicyFromProto(j.GetConcurrencyPolicy())),
+		ManagedBy:                  j.GetManagedBy(),
+		LastRunSessionID:           j.GetLastRunSessionId(),
+		LastRunAgentName:           j.GetLastRunAgentName(),
+		LastRunAt:                  cliutil.Rfc3339OrEmpty(j.GetLastRunAt()),
+		LastRunOutcome:             j.GetLastRunOutcome(),
+		NextRunAt:                  cliutil.Rfc3339OrEmpty(j.GetNextRunAt()),
+		ConsecutiveFailedFireCount: j.GetConsecutiveFailedFireCount(),
+		LastFireError:              j.GetLastFireError(),
+		LastFireFailedAt:           cliutil.Rfc3339OrEmpty(j.GetLastFireFailedAt()),
 	}
 }
 
@@ -110,6 +119,7 @@ func (g *group) runCronLS(cmd *cobra.Command) error {
 	agents := make([]string, len(jobs))
 	runAgents := make([]string, len(jobs))
 	enabled := make([]string, len(jobs))
+	fails := make([]string, len(jobs))
 	for i, j := range jobs {
 		ids[i] = j.GetId()
 		names[i] = j.GetName()
@@ -119,6 +129,7 @@ func (g *group) runCronLS(cmd *cobra.Command) error {
 		agents[i] = cliutil.OrDash(j.GetAgentName())
 		runAgents[i] = lastRunAgentLabel(j)
 		enabled[i] = cliutil.BoolLabel(j.GetIsEnabled())
+		fails[i] = failedFiresLabel(j)
 	}
 
 	cols := []table.Column{
@@ -130,11 +141,12 @@ func (g *group) runCronLS(cmd *cobra.Command) error {
 		{Title: "AGENT", Width: display.MaxColWidth("AGENT", agents, 12)},
 		{Title: "RUN AGENT", Width: display.MaxColWidth("RUN AGENT", runAgents, 20)},
 		{Title: "ENABLED", Width: display.MaxColWidth("ENABLED", enabled, 8)},
+		{Title: "FAILED FIRES", Width: display.MaxColWidth("FAILED FIRES", fails, 12)},
 	}
 
 	rows := make([]table.Row, len(jobs))
 	for i := range jobs {
-		rows[i] = table.Row{ids[i], names[i], repos[i], schedules[i], tzs[i], agents[i], runAgents[i], enabled[i]}
+		rows[i] = table.Row{ids[i], names[i], repos[i], schedules[i], tzs[i], agents[i], runAgents[i], enabled[i], fails[i]}
 	}
 
 	t := table.New(
@@ -146,6 +158,7 @@ func (g *group) runCronLS(cmd *cobra.Command) error {
 		table.WithFocused(false),
 	)
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), t.View())
+	writeFailingCrons(cmd.OutOrStdout(), jobs)
 	return nil
 }
 
@@ -193,6 +206,11 @@ func (g *group) runCronShow(cmd *cobra.Command, id string) error {
 	fmt.Fprintf(&b, "Last run at:         %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(job.GetLastRunAt())))
 	fmt.Fprintf(&b, "Last run outcome:    %s\n", cliutil.OrDash(job.GetLastRunOutcome()))
 	fmt.Fprintf(&b, "Next run at:         %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(job.GetNextRunAt())))
+	fmt.Fprintf(&b, "Failed fires:        %s\n", failedFiresLabel(job))
+	if job.GetLastFireError() != "" {
+		fmt.Fprintf(&b, "Last fire failed at: %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(job.GetLastFireFailedAt())))
+		fmt.Fprintf(&b, "Last fire error:     %s\n", job.GetLastFireError())
+	}
 	_, _ = fmt.Fprint(cmd.OutOrStdout(), b.String())
 	return nil
 }
@@ -424,4 +442,27 @@ func lastRunAgentLabel(job *pb.CronJob) string {
 		return fmt.Sprintf("%s (mismatch: job %s)", runAgent, jobAgent)
 	}
 	return runAgent
+}
+
+// failedFiresLabel renders a job's consecutive failed fires: the count, or an
+// em dash when the last fire reached a session.
+func failedFiresLabel(job *pb.CronJob) string {
+	if n := job.GetConsecutiveFailedFireCount(); n > 0 {
+		return fmt.Sprintf("%d", n)
+	}
+	return "—"
+}
+
+// writeFailingCrons names each enabled job whose fires keep failing before a
+// session starts, with the last error. Such a fire leaves no session, so this
+// is the only line in `boss cron ls` that says the job is not running.
+func writeFailingCrons(w io.Writer, jobs []*pb.CronJob) {
+	for _, j := range jobs {
+		n := j.GetConsecutiveFailedFireCount()
+		if !j.GetIsEnabled() || n == 0 {
+			continue
+		}
+		_, _ = fmt.Fprintf(w, "! %s: %d fires in a row failed before a session started; last error: %s\n",
+			j.GetName(), n, cliutil.OrDash(display.TruncateDisplay(j.GetLastFireError(), 200)))
+	}
 }

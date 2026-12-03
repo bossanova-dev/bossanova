@@ -132,9 +132,15 @@ type Config struct {
 	AgentLogin AgentLoginChecker
 	// GHUsage meters gate gh calls into the usage ledger. Nil leaves gates
 	// unmetered.
-	GHUsage       *ghusage.Shim
-	MaxConcurrent int
-	Logger        zerolog.Logger
+	GHUsage *ghusage.Shim
+	// Notes receives the operator note for a cron whose fires keep failing
+	// (FailedFiresToAlert). Nil only logs.
+	Notes NoteCreator
+	// AgentAccountAuth fails an agent account whose credential a failed start
+	// names as refused. Nil leaves account health alone.
+	AgentAccountAuth AgentAccountAuthFailures
+	MaxConcurrent    int
+	Logger           zerolog.Logger
 
 	// NowFunc, if non-nil, overrides time.Now for fire timestamps and
 	// next-run computations. Tests inject a fixed clock here.
@@ -160,6 +166,8 @@ type Scheduler struct {
 	loginGate     *loginGate
 	webhookHealth WebhookHealth
 	ghUsage       *ghusage.Shim
+	notes         NoteCreator
+	refusals      AgentAccountAuthFailures
 	logger        zerolog.Logger
 
 	cron *cron.Cron
@@ -220,6 +228,8 @@ func New(cfg Config) *Scheduler {
 		gateProofEnv: cfg.GateProofEnv,
 		quota:        cfg.Quota,
 		ghUsage:      cfg.GHUsage,
+		notes:        cfg.Notes,
+		refusals:     cfg.AgentAccountAuth,
 		logger:       logger,
 		cron: cron.New(
 			cron.WithLocation(time.UTC),
@@ -558,10 +568,11 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 	repo, err := s.repos.Get(ctx, job.RepoID)
 	if err != nil {
 		logger.Error().Err(err).Msg("fire: failed to load repo for base branch")
-		if markErr := s.markFireFailed(ctx, job, nil); markErr != nil {
+		fireErr := fmt.Errorf("load repo for cron job %s: %w", job.ID, err)
+		if markErr := s.markFireFailed(ctx, job, nil, fireErr, logger); markErr != nil {
 			logger.Warn().Err(markErr).Msg("fire: also failed to mark outcome=fire_failed")
 		}
-		return nil, "", fmt.Errorf("load repo for cron job %s: %w", job.ID, err)
+		return nil, "", fireErr
 	}
 
 	if scheduled && s.skipForQuota(ctx, job, repo, logger) {
@@ -660,10 +671,11 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 	sess, err := s.creator.CreateSession(ctx, opts)
 	if err != nil {
 		logger.Error().Err(err).Msg("fire: session create failed")
-		if markErr := s.markFireFailed(ctx, job, sessionIDFromCreateError(err)); markErr != nil {
+		fireErr := fmt.Errorf("create session for cron job %s: %w", job.ID, err)
+		if markErr := s.markFireFailed(ctx, job, sessionIDFromCreateError(err), fireErr, logger); markErr != nil {
 			logger.Warn().Err(markErr).Msg("fire: also failed to mark outcome=fire_failed")
 		}
-		return nil, "", fmt.Errorf("create session for cron job %s: %w", job.ID, err)
+		return nil, "", fireErr
 	}
 
 	if previous != nil {
@@ -812,11 +824,13 @@ func (s *Scheduler) previousRunActive(ctx context.Context, job *domain.CronJob) 
 	return sess
 }
 
-// markFireFailed records fire_failed and advances next_run_at like a gated skip.
+// markFireFailed records fire_failed and advances next_run_at like a gated skip,
+// then counts the failure toward the operator alert (recordFireFailure).
 // A failed spawn neither disables nor deregisters the job.
-func (s *Scheduler) markFireFailed(ctx context.Context, job *domain.CronJob, sessionID *string) error {
+func (s *Scheduler) markFireFailed(ctx context.Context, job *domain.CronJob, sessionID *string, cause error, logger zerolog.Logger) error {
 	firedAt := s.nowFunc()
 	next := s.nextRunArg(job.ID, firedAt)
+	s.recordFireFailure(ctx, job, firedAt, cause, logger)
 	return s.store.UpdateLastRun(ctx, job.ID, db.UpdateCronJobLastRunParams{
 		SessionID: sessionID,
 		RanAt:     firedAt,

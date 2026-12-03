@@ -1,6 +1,6 @@
-// The orchestrate snapshot as the attended chat reads it: the rows that need action first, then
-// the PRs waiting on the operator, the done PRs, shared reds, extension items, an open outage
-// record, errors and the extension ledger.
+// The orchestrate snapshot as the attended chat reads it: crons whose fires fail before any session
+// exists, the rows that need action, then the PRs waiting on the operator, the done PRs, shared
+// reds, extension items, an open outage record, errors and the extension ledger.
 
 const ACTION_ORDER = [
   'question-chat',
@@ -32,6 +32,7 @@ const ACTION_ORDER = [
 export function printTable({
   rows,
   errors,
+  cronFailures = [],
   sharedReds: shared = [],
   rules = [],
   operatorItems = [],
@@ -45,6 +46,12 @@ export function printTable({
   for (const row of sorted) counts[row.action] = (counts[row.action] ?? 0) + 1
   const short = (row) =>
     row.pr ? `${String(row.repo).split('/').pop()}#${row.pr}` : String(row.repo)
+  // No session exists for these, so no row below shows them; a whole agent can be down behind one.
+  for (const cron of cronFailures)
+    process.stdout.write(
+      `${'failing-cron'.padEnd(13)} ${cron.host.padEnd(7)} ${cron.cron} ${cron.name}\n` +
+        `    why: ${cron.why}\n    next: ${cron.next}\n`,
+    )
   for (const row of sorted) {
     if (row.action === 'done' || row.action === 'awaiting-operator') continue
     process.stdout.write(
@@ -81,6 +88,7 @@ export function printTable({
       process.stdout.write(`    ${item.title} (${item.extension})\n      ${item.detail}\n`)
   }
   for (const rule of rules) process.stdout.write(`\nrules: ${rule.name} ${rule.skillPath}\n`)
+  if (cronFailures.length) counts['failing-cron'] = cronFailures.length
   process.stdout.write(
     `\nsummary: ${Object.entries(counts)
       .map(([k, v]) => `${k}=${v}`)

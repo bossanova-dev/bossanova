@@ -13059,6 +13059,23 @@ components:
           description: |-
             Config-ownership marker: "boss-project:<project>" for a job a project
              config created or adopted; empty for a hand-made job.
+        consecutiveFailedFireCount:
+          type: integer
+          title: consecutive_failed_fire_count
+          format: int32
+          description: |-
+            Fires since the last successful spawn that failed before any session
+             existed (agent start failed, repo unreadable, agent logged out); 0 when the
+             last fire spawned. Such a fire leaves no session, so this is its only trace.
+        lastFireError:
+          type: string
+          title: last_fire_error
+          description: |-
+            One-line, redacted summary of the most recent failed fire; empty = none.
+             Kept after a later success for diagnosis.
+        lastFireFailedAt:
+          title: last_fire_failed_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: CronJob
       additionalProperties: false
       description: |-

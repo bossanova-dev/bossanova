@@ -1,3 +1,4 @@
+import BossCore
 import Foundation
 import Testing
 
@@ -31,5 +32,34 @@ import Testing
     #expect(FakeBackend.designNow == DesignWorld.date(recorded))
     #expect(FakeBackend.designNow != FakeBackend.previewNow)
   }
-}
 
+  /// The design world draws the web fixture's invited member, quota and custom schedules.
+  @Test func theOrganizationPagesDrawTheFixturesMembersQuotaAndSchedules() throws {
+    let w = FakeBackend.design.world
+    let org = try #require(w.organizations.first?.id)
+    #expect(w.members[org]?.contains { $0.isRevocable } == true)
+    #expect(w.noteQuotas[org]?.hourlyLimit ?? 0 > 0)
+    #expect(w.jobs.contains { ScheduleDescription.describe($0.schedule) == "every 2 hours" })
+  }
+
+  /// The Agent accounts page draws the fixture's four accounts on its first daemon, each in the
+  /// web's words, and the fixture's registry, which syncs none of them.
+  @Test func theAccountsPageDrawsTheFixturesAccountsAndRegistry() throws {
+    let w = FakeBackend.design.world
+    let delta = try #require(w.machines.first { $0.isOnline })
+    let rows = (w.agentAccounts[delta.id] ?? []).map { AccountRow(account: $0, machineID: delta.id, machineName: delta.hostname) }
+    let display = AccountDisplayRow.merge(rows, registry: try #require(w.syncedAccounts))
+    #expect(display.map(\.title) == ["work@anthropic.com · max", "personal · pro", "ops@anthropic.com · Claude", "saturated@anthropic.com · max"])
+    #expect(display.map { $0.status(now: FakeBackend.designNow).text.prefix(7) } == ["Active", "Failed", "Unverif", "Rate li"])
+    #expect(AccountGroups(display).synced.isEmpty)
+  }
+
+  /// The fixture registers no browser, as the web's page shows only its own unpaired one; this
+  /// Mac's daemon can approve, with none waiting.
+  @Test func theSecurityPageShowsThisMacReadyWithNoBrowserWaiting() async throws {
+    let fake = FakeBackend.designed()
+    #expect(fake.world.viewerDevices == [])
+    #expect(try await fake.viewerDeviceStatus().isAvailable)
+    #expect(try await ViewerDeviceActions.list(on: fake, account: fake).isEmpty)
+  }
+}

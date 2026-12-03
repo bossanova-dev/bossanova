@@ -33,7 +33,7 @@ UPDATE cron_jobs SET
 WHERE id = sqlc.arg(id) RETURNING *;
 
 -- name: MarkCronJobFireStarted :execrows
-UPDATE cron_jobs SET last_run_session_id = ?, last_run_agent_name = ?, last_run_at = ?, last_run_outcome = NULL, updated_at = ?, next_run_at = ? WHERE id = ?;
+UPDATE cron_jobs SET last_run_session_id = ?, last_run_agent_name = ?, last_run_at = ?, last_run_outcome = NULL, consecutive_failed_fire_count = 0, updated_at = ?, next_run_at = ? WHERE id = ?;
 
 -- name: UpdateCronJobLastRun :execrows
 UPDATE cron_jobs SET last_run_at = sqlc.arg(last_run_at), last_run_outcome = sqlc.arg(last_run_outcome), updated_at = sqlc.arg(updated_at),
@@ -41,6 +41,11 @@ UPDATE cron_jobs SET last_run_at = sqlc.arg(last_run_at), last_run_outcome = sql
  next_run_at = CASE WHEN CAST(sqlc.arg(set_next_run_at) AS BOOLEAN) THEN sqlc.narg(next_run_at) ELSE next_run_at END
 WHERE id = sqlc.arg(id)
  AND (CAST(sqlc.narg(expected_session_id) AS TEXT) IS NULL OR last_run_session_id = sqlc.narg(expected_session_id) OR (CAST(sqlc.arg(allow_cleared_expected_session_id) AS BOOLEAN) AND last_run_session_id IS NULL));
+
+-- name: RecordCronJobFireFailure :one
+UPDATE cron_jobs SET consecutive_failed_fire_count = consecutive_failed_fire_count + 1,
+ last_fire_error = sqlc.arg(last_fire_error), last_fire_failed_at = sqlc.arg(last_fire_failed_at), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id) RETURNING consecutive_failed_fire_count;
 
 -- name: DeleteCronJob :execrows
 DELETE FROM cron_jobs WHERE id = ?;

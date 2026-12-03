@@ -146,7 +146,7 @@ func (f *fakeStore) MarkFireStarted(ctx context.Context, id string, sessionID st
 	if j, ok := f.jobs[id]; ok {
 		sid := sessionID
 		j.LastRunSessionID = &sid
-		j.LastRunAgentName = agentName
+		j.LastRunAgentName, j.ConsecutiveFailedFireCount = agentName, 0
 		if nextRunAt != nil {
 			na := *nextRunAt
 			j.NextRunAt = &na

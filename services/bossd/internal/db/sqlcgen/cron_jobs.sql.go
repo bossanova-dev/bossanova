@@ -11,7 +11,7 @@ import (
 
 const createCronJob = `-- name: CreateCronJob :one
 INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at
 `
 
 type CreateCronJobParams struct {
@@ -75,6 +75,9 @@ func (q *Queries) CreateCronJob(ctx context.Context, arg CreateCronJobParams) (C
 		&i.LastRunAgentName,
 		&i.ConcurrencyPolicy,
 		&i.ManagedBy,
+		&i.ConsecutiveFailedFireCount,
+		&i.LastFireError,
+		&i.LastFireFailedAt,
 	)
 	return i, err
 }
@@ -92,7 +95,7 @@ func (q *Queries) DeleteCronJob(ctx context.Context, id string) (int64, error) {
 }
 
 const getCronJob = `-- name: GetCronJob :one
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by FROM cron_jobs WHERE id = ?
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at FROM cron_jobs WHERE id = ?
 `
 
 func (q *Queries) GetCronJob(ctx context.Context, id string) (CronJob, error) {
@@ -120,12 +123,15 @@ func (q *Queries) GetCronJob(ctx context.Context, id string) (CronJob, error) {
 		&i.LastRunAgentName,
 		&i.ConcurrencyPolicy,
 		&i.ManagedBy,
+		&i.ConsecutiveFailedFireCount,
+		&i.LastFireError,
+		&i.LastFireFailedAt,
 	)
 	return i, err
 }
 
 const listCronJobs = `-- name: ListCronJobs :many
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by FROM cron_jobs ORDER BY name COLLATE NOCASE ASC, created_at DESC
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at FROM cron_jobs ORDER BY name COLLATE NOCASE ASC, created_at DESC
 `
 
 func (q *Queries) ListCronJobs(ctx context.Context) ([]CronJob, error) {
@@ -159,6 +165,9 @@ func (q *Queries) ListCronJobs(ctx context.Context) ([]CronJob, error) {
 			&i.LastRunAgentName,
 			&i.ConcurrencyPolicy,
 			&i.ManagedBy,
+			&i.ConsecutiveFailedFireCount,
+			&i.LastFireError,
+			&i.LastFireFailedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -174,7 +183,7 @@ func (q *Queries) ListCronJobs(ctx context.Context) ([]CronJob, error) {
 }
 
 const listCronJobsByEnabled = `-- name: ListCronJobsByEnabled :many
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by FROM cron_jobs WHERE is_enabled = 1 ORDER BY created_at ASC
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at FROM cron_jobs WHERE is_enabled = 1 ORDER BY created_at ASC
 `
 
 func (q *Queries) ListCronJobsByEnabled(ctx context.Context) ([]CronJob, error) {
@@ -208,6 +217,9 @@ func (q *Queries) ListCronJobsByEnabled(ctx context.Context) ([]CronJob, error) 
 			&i.LastRunAgentName,
 			&i.ConcurrencyPolicy,
 			&i.ManagedBy,
+			&i.ConsecutiveFailedFireCount,
+			&i.LastFireError,
+			&i.LastFireFailedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -223,7 +235,7 @@ func (q *Queries) ListCronJobsByEnabled(ctx context.Context) ([]CronJob, error) 
 }
 
 const listCronJobsByRepo = `-- name: ListCronJobsByRepo :many
-SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by FROM cron_jobs WHERE repo_id = ? ORDER BY name COLLATE NOCASE ASC, created_at DESC
+SELECT id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at FROM cron_jobs WHERE repo_id = ? ORDER BY name COLLATE NOCASE ASC, created_at DESC
 `
 
 func (q *Queries) ListCronJobsByRepo(ctx context.Context, repoID string) ([]CronJob, error) {
@@ -257,6 +269,9 @@ func (q *Queries) ListCronJobsByRepo(ctx context.Context, repoID string) ([]Cron
 			&i.LastRunAgentName,
 			&i.ConcurrencyPolicy,
 			&i.ManagedBy,
+			&i.ConsecutiveFailedFireCount,
+			&i.LastFireError,
+			&i.LastFireFailedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -272,7 +287,7 @@ func (q *Queries) ListCronJobsByRepo(ctx context.Context, repoID string) ([]Cron
 }
 
 const markCronJobFireStarted = `-- name: MarkCronJobFireStarted :execrows
-UPDATE cron_jobs SET last_run_session_id = ?, last_run_agent_name = ?, last_run_at = ?, last_run_outcome = NULL, updated_at = ?, next_run_at = ? WHERE id = ?
+UPDATE cron_jobs SET last_run_session_id = ?, last_run_agent_name = ?, last_run_at = ?, last_run_outcome = NULL, consecutive_failed_fire_count = 0, updated_at = ?, next_run_at = ? WHERE id = ?
 `
 
 type MarkCronJobFireStartedParams struct {
@@ -299,6 +314,31 @@ func (q *Queries) MarkCronJobFireStarted(ctx context.Context, arg MarkCronJobFir
 	return result.RowsAffected()
 }
 
+const recordCronJobFireFailure = `-- name: RecordCronJobFireFailure :one
+UPDATE cron_jobs SET consecutive_failed_fire_count = consecutive_failed_fire_count + 1,
+ last_fire_error = ?1, last_fire_failed_at = ?2, updated_at = ?3
+WHERE id = ?4 RETURNING consecutive_failed_fire_count
+`
+
+type RecordCronJobFireFailureParams struct {
+	LastFireError    string
+	LastFireFailedAt *string
+	UpdatedAt        string
+	ID               string
+}
+
+func (q *Queries) RecordCronJobFireFailure(ctx context.Context, arg RecordCronJobFireFailureParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, recordCronJobFireFailure,
+		arg.LastFireError,
+		arg.LastFireFailedAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	var consecutive_failed_fire_count int64
+	err := row.Scan(&consecutive_failed_fire_count)
+	return consecutive_failed_fire_count, err
+}
+
 const updateCronJob = `-- name: UpdateCronJob :one
 UPDATE cron_jobs SET
  name = COALESCE(?1, name),
@@ -315,7 +355,7 @@ UPDATE cron_jobs SET
  concurrency_policy = COALESCE(?14, concurrency_policy),
  managed_by = COALESCE(?15, managed_by),
  updated_at = ?16
-WHERE id = ?17 RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by
+WHERE id = ?17 RETURNING id, repo_id, name, prompt, schedule, timezone, is_enabled, last_run_session_id, last_run_at, last_run_outcome, next_run_at, created_at, updated_at, agent_name, model, gate_command, should_run_setup_command, is_zero_output, last_run_agent_name, concurrency_policy, managed_by, consecutive_failed_fire_count, last_fire_error, last_fire_failed_at
 `
 
 type UpdateCronJobParams struct {
@@ -381,6 +421,9 @@ func (q *Queries) UpdateCronJob(ctx context.Context, arg UpdateCronJobParams) (C
 		&i.LastRunAgentName,
 		&i.ConcurrencyPolicy,
 		&i.ManagedBy,
+		&i.ConsecutiveFailedFireCount,
+		&i.LastFireError,
+		&i.LastFireFailedAt,
 	)
 	return i, err
 }

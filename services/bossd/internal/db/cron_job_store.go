@@ -149,6 +149,16 @@ func (s *SQLiteCronJobStore) UpdateLastRun(ctx context.Context, id string, param
 	return nil
 }
 
+func (s *SQLiteCronJobStore) RecordFireFailure(ctx context.Context, id string, failedAt time.Time, errSummary string) (int, error) {
+	count, err := sqlcgen.New(s.db).RecordCronJobFireFailure(ctx, sqlcgen.RecordCronJobFireFailureParams{
+		ID: id, LastFireError: errSummary, LastFireFailedAt: timeText(&failedAt), UpdatedAt: sqlutil.TimeNow(),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("record cron job fire failure: %w", notFound(err))
+	}
+	return int(count), nil
+}
+
 func (s *SQLiteCronJobStore) Delete(ctx context.Context, id string) error {
 	n, err := sqlcgen.New(s.db).DeleteCronJob(ctx, id)
 	if err != nil {
@@ -168,6 +178,8 @@ func cronJobFromRow(row sqlcgen.CronJob) *domain.CronJob {
 		ConcurrencyPolicy: models.ParseCronJobConcurrencyPolicy(row.ConcurrencyPolicy), ManagedBy: row.ManagedBy,
 		LastRunSessionID: row.LastRunSessionID, LastRunAgentName: textValue(row.LastRunAgentName), LastRunAt: optionalTextTime(row.LastRunAt),
 		NextRunAt: optionalTextTime(row.NextRunAt), CreatedAt: textTime(row.CreatedAt), UpdatedAt: textTime(row.UpdatedAt),
+		ConsecutiveFailedFireCount: int(row.ConsecutiveFailedFireCount), LastFireError: row.LastFireError,
+		LastFireFailedAt: optionalTextTime(row.LastFireFailedAt),
 	}
 	if row.LastRunOutcome != nil {
 		value := domain.CronJobOutcome(*row.LastRunOutcome)

@@ -135,6 +135,8 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var updatedAt: Date?
   /// When the session went to the Trash; nil while it is live.
   public var archivedAt: Date?
+  /// The rotation account the session is bound to on its machine; empty when none is.
+  public var accountID: String = ""
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",

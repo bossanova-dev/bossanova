@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -96,6 +97,42 @@ func TestExitStatusPropagatesAuthInvalidated(t *testing.T) {
 	}
 	if exit.GetExitError() == "" {
 		t.Error("ExitError empty, want the auth-required message")
+	}
+}
+
+// refreshRejectedTail is the log tail codex wrote on host delta when its
+// refresh token was rejected (2026-12-02): the refresh endpoint answered 400,
+// workspace routing discovery answered 401, and the turn failed. Nothing in it
+// matches the older "401 Unauthorized" marker, so the run exited "exit status
+// 1" and the host filed a dead credential as transient for two days.
+const refreshRejectedTail = `2026-12-02T01:09:39.916760Z ERROR codex_login::auth::manager: Failed to refresh token status=400 Bad Request
+{"type":"error","message":"workspace routing discovery unauthorized (401)"}
+2026-12-02T01:09:39.931122Z ERROR codex_login::auth::manager: Failed to refresh token status=400 Bad Request
+{"type":"turn.failed","error":{"message":"workspace routing discovery unauthorized (401)"}}`
+
+// TestExitStatusRefreshRejectedIsAuthInvalidated pins the delta outage: a
+// rejected refresh token must surface as the auth-required sentinel, which the
+// host classifies auth_invalid, rather than a bare "exit status 1".
+func TestExitStatusRefreshRejectedIsAuthInvalidated(t *testing.T) {
+	dir := t.TempDir()
+	tailPath := filepath.Join(dir, "tail.txt")
+	if err := os.WriteFile(tailPath, []byte(refreshRejectedTail+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRunner(zerolog.Nop(), WithCommandFactory(fakeCodexShell(t, "cat '"+tailPath+"'; exit 1")))
+	srv := &Server{logger: zerolog.Nop(), runner: r}
+
+	start, err := srv.StartAgentRun(context.Background(), &bossanovav1.StartAgentRunRequest{WorkDir: dir, SessionId: "sid-refresh", LogPath: filepath.Join(dir, "agent.log")})
+	if err != nil {
+		t.Fatalf("StartAgentRun: %v", err)
+	}
+	exit := waitExit(t, srv, start.SessionId)
+
+	if exit.GetFailureClass() != "auth_invalidated" {
+		t.Errorf("FailureClass = %q, want auth_invalidated", exit.GetFailureClass())
+	}
+	if exit.GetExitError() != ErrAuthRequired.Error() {
+		t.Errorf("ExitError = %q, want %q", exit.GetExitError(), ErrAuthRequired.Error())
 	}
 }
 

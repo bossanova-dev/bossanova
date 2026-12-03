@@ -23,6 +23,22 @@ type PRRefresher interface {
 	RefreshPR(ctx context.Context, repoOriginURL string, prNumber int) error
 }
 
+// CommentRefresher is a PRRefresher with a refresh for a PR conversation
+// comment, whose evidence it reads at once rather than when its read throttle
+// allows (session.DisplayPoller).
+type CommentRefresher interface {
+	RefreshPRComments(ctx context.Context, repoOriginURL string, prNumber int) error
+}
+
+// refreshPR refreshes the PR a webhook named, as a comment refresh for an
+// issue_comment delivery when the refresher has one.
+func (d *WebhookDispatcher) refreshPR(ctx context.Context, ev *pb.WebhookEvent, prNumber int) error {
+	if comments, ok := d.refresher.(CommentRefresher); ok && ev.GetEventType() == "issue_comment" {
+		return comments.RefreshPRComments(ctx, ev.GetRepoOriginUrl(), prNumber)
+	}
+	return d.refresher.RefreshPR(ctx, ev.GetRepoOriginUrl(), prNumber)
+}
+
 // SessionEventEmitter emits webhook-derived events to matching sessions.
 type SessionEventEmitter interface {
 	EmitForPR(ctx context.Context, repoOriginURL string, prNumber int, events []vcs.Event) error
@@ -320,7 +336,7 @@ func (d *WebhookDispatcher) Dispatch(ctx context.Context, ev *pb.WebhookEvent) e
 		d.verifyEvents.Notify(ctx, ev, prNumber)
 	}
 
-	if err := d.refresher.RefreshPR(ctx, ev.RepoOriginUrl, prNumber); err != nil {
+	if err := d.refreshPR(ctx, ev, prNumber); err != nil {
 		return fmt.Errorf("refresh PR %s#%d from webhook: %w", ev.RepoOriginUrl, prNumber, err)
 	}
 

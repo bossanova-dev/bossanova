@@ -175,8 +175,11 @@ type Session struct {
 	// one direction that matters: ZeroOutput sets this flag, so finalize reads
 	// exactly one session-level truth.
 	IsQuickChat bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// IsOrchestrator marks a session the operator designated an orchestrator;
+	// clients list it first in its own status column. Not exclusive.
+	IsOrchestrator bool
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 
 	// ListRank is the session's optional manual position in the user-facing
 	// session list (BOS-1230). Nil — the default for every existing row and

@@ -568,8 +568,8 @@ func (a *CommandHandlerAdapter) UpdateSession(ctx context.Context, req *pb.Updat
 	resp, err := a.Commands.UpdateSession(ctx, connect.NewRequest(&pb.UpdateSessionRequest{
 		Id:         req.GetSessionId(),
 		Title:      req.Title,
-		TrackerUrl: req.TrackerUrl,
-		TrackerId:  req.TrackerId,
+		TrackerUrl: req.TrackerUrl, TrackerId: req.TrackerId,
+		IsOrchestrator: req.IsOrchestrator,
 	}))
 	if err != nil {
 		return nil, fmt.Errorf("update session: %w", err)

@@ -10,12 +10,12 @@ import CommandTabs from '@site/src/components/CommandTabs';
 
 Bossanova ships a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that lets AI coding agents (Claude Code, Claude Desktop, and any MCP-capable host) drive Bossanova directly: list and create sessions, manage repositories, inspect CI, and schedule cron jobs. The tool reference below describes the supported operations.
 
-The server exposes **92 tools** in three tiers:
+The server exposes **93 tools** in three tiers:
 
 | Tier        | Count | Behaviour                          |
 | ----------- | ----- | ---------------------------------- |
 | Read-only   | 36    | Always available                   |
-| Mutating    | 40    | Non-destructive writes             |
+| Mutating    | 41    | Non-destructive writes             |
 | Destructive | 16    | Require `confirm: true` to execute |
 
 ## Install
@@ -330,11 +330,13 @@ the machine that published the page, so only the local server answers it. A page
 another machine published is `not_found`; `boss proof open` then falls back to
 the PR's proof note.
 
-### Mutating (40)
+### Mutating (41)
 
-`register_repo`, `clone_and_register_repo`, `update_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
+`register_repo`, `clone_and_register_repo`, `update_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
 
 `decline_setup_check` records or clears a remembered setup-check decline (matching `boss init decline`). Machine-area checks are stored in `settings.json`; all other checks are stored in the registered repository's `.boss-project.json`. Pass `check_id` and `reason` to decline, or `undo: true` to clear, supplying `repo_id` or `workspace_path` to target a specific repository. It is idempotent, non-destructive, and local-only (not listed by the hosted MCP gateway).
+
+`apply_setup_check` applies a deterministic host-local fix for `check_id`, or returns the action needed from a user or agent. It takes at most one of `repo_id` and `workspace_path`, evaluates before writing, and returns the check after the call. Registration creates an untrusted repo; trust and login fixes require a person. It is idempotent, non-destructive, and unavailable through the hosted gateway.
 
 `mark_setup_checks_reviewed` records that the user has seen every registered setup check (matching `boss init check --mark-reviewed`). It always updates the machine review record in `settings.json`, and also updates the repository review record when `repo_id` or `workspace_path` resolves to a registered repository. Passing both `repo_id` and `workspace_path` is refused. It is idempotent, non-destructive, and local-only (not listed by the hosted MCP gateway).
 
@@ -653,20 +655,20 @@ a bearer access token. Missing or invalid credentials return `401` with a
 `/.well-known/oauth-protected-resource/mcp` for the
 `https://mcp.bossanova.dev/mcp` resource.
 
-The gateway advertises the permitted tools from a 66-tool subset of the local catalog (26 read-only,
+The gateway advertises the permitted tools from a 67-tool subset of the local catalog (27 read-only,
 27 mutating, 13 destructive): every session/repo/chat lifecycle tool, including the
 destructive ones (which still require `confirm: true`), the cron-job mutators, and
 the GitHub-callback, note, organization-note, proof-hosting and project-config tools. Organization-note and proof-hosting tools call the cloud API directly. `switch_account` is proxiable too: it acts on a
-session's live chat, so it routes like any other session operation.
+session's live chat, so it routes like any other session operation. `get_repo_setup` resolves a registered repo id to its owning daemon and returns the same setup fields as the local tool; it requires `repos:read`.
 
-The other 26 tools stay local-only, because they have no session/daemon-routed
+The other 25 tools stay local-only, because they have no session/daemon-routed
 backing RPC: repo bootstrap (`resolve_context`, `validate_repo_path`,
 `register_repo`, `clone_and_register_repo`), the six account tools
 (`list_accounts`, `add_account`, `refresh_account`, `update_account`,
 `remove_account`, `test_account`), whose credentials never leave your daemon;
 the six broadcast tools; the daemon settings tools (`get_settings`,
-`update_settings`); `list_setup_checks`, `decline_setup_check`, `mark_setup_checks_reviewed`;
-`get_repo_factory`, `get_repo_setup`; `start_repair_workflow`; `refresh_session_pr`; and `open_proof_page`, whose page key never leaves the publishing daemon.
+`update_settings`); `list_setup_checks`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`;
+`get_repo_factory`; `start_repair_workflow`; `refresh_session_pr`; and `open_proof_page`, whose page key never leaves the publishing daemon.
 
 ### Personal API tokens
 

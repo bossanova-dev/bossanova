@@ -65,6 +65,9 @@ type UpdateSessionParams struct {
 	// IsQuickChat marks a visible no-worktree/branch/PR planning chat (BOS-322).
 	// nil = don't touch; mirrors IsTmuxUnattended (set via Update after create).
 	IsQuickChat *bool
+	// IsOrchestrator designates the session an operator-chosen orchestrator.
+	// nil = don't touch; any number of sessions may carry it.
+	IsOrchestrator *bool
 
 	// Composite display fields, updated by the DisplayStatusComputer (Step 2).
 	// Pointer-typed so a nil value means "don't touch" and a zero value means

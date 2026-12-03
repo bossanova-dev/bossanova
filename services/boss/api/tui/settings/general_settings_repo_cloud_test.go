@@ -57,6 +57,12 @@ func Test_Settings_AC237902_RepoAndGroupEditing(t *testing.T) {
 		t.Fatalf("group edit touched wrong repos: %+v", m.settings.CloudControlRepos)
 	}
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, grant := range m.settings.CloudControlRepos {
+		if grant.Mode != "signed" {
+			t.Fatalf("intermediate grant=%+v", grant)
+		}
+	}
 	before := append([]config.CloudControlRepoGrant(nil), m.settings.CloudControlRepos...)
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.confirmCloudControl || !reflect.DeepEqual(before, m.settings.CloudControlRepos) {
@@ -119,6 +125,12 @@ func Test_Settings_AC237902_UnverifiedGroupRollback(t *testing.T) {
 	m = selectCloudRow(t, m, "github.com/acme")
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, grant := range m.settings.CloudControlRepos {
+		if grant.Mode != "signed" {
+			t.Fatalf("intermediate grant=%+v", grant)
+		}
+	}
 	before := append([]config.CloudControlRepoGrant(nil), m.settings.CloudControlRepos...)
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -136,6 +148,12 @@ func Test_Settings_AC237902_SingleRepoConfirmationAndStaleGrant(t *testing.T) {
 	m = selectCloudRow(t, m, "oss")
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	for _, grant := range m.settings.CloudControlRepos {
+		if grant.Mode != "signed" {
+			t.Fatalf("intermediate grant=%+v", grant)
+		}
+	}
 	before := append([]config.CloudControlRepoGrant(nil), m.settings.CloudControlRepos...)
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !m.confirmCloudControl || !reflect.DeepEqual(before, m.settings.CloudControlRepos) {
@@ -201,7 +219,7 @@ func Test_Settings_AC243003_RenamedAndSymlinkedGrantCycling(t *testing.T) {
 				t.Fatalf("narrowing = %v, confirm=%v", selected.err, selected.confirmCloudControl)
 			}
 			for _, index := range selected.repoCloudTargets(selected.rows[selected.cursor]) {
-				if got := selected.repoCloudChoice(index); got != "read-only" {
+				if got := selected.repoCloudChoice(index); got != "signed" {
 					t.Fatalf("cycled choice = %q", got)
 				}
 			}

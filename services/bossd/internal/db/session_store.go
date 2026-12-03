@@ -565,6 +565,7 @@ func (s *SQLiteSessionStore) Update(ctx context.Context, id string, params Updat
 	arg.IsTmuxUnattended = params.IsTmuxUnattended
 	arg.IsDetached = params.Detach
 	arg.IsQuickChat = params.IsQuickChat
+	arg.IsOrchestrator = params.IsOrchestrator
 	arg.DisplayLabel = params.DisplayLabel
 	arg.DisplayIntent = sessionInt64(params.DisplayIntent)
 	arg.HasDisplaySpinner = params.DisplaySpinner
@@ -843,6 +844,7 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		PolicyRef:                   row.PolicyRef,
 		IsTmuxUnattended:            row.IsTmuxUnattended,
 		IsQuickChat:                 row.IsQuickChat,
+		IsOrchestrator:              row.IsOrchestrator,
 		Detach:                      row.IsDetached,
 		DisplayIntent:               clampInt32(int(row.DisplayIntent)),
 		DisplaySpinner:              row.HasDisplaySpinner,

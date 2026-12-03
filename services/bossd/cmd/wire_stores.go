@@ -29,6 +29,7 @@ import (
 	"github.com/recurser/bossd/internal/broadcast"
 	"github.com/recurser/bossd/internal/callback"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/deviceroster"
 	daemontelemetry "github.com/recurser/bossd/internal/domain/telemetry"
 	"github.com/recurser/bossd/internal/rotation"
 	"github.com/recurser/bossd/internal/status"
@@ -197,6 +198,7 @@ func (w *daemonWiring) wireStores() error {
 	// These constructors only wrap the connection; allocate every store here
 	// so later wiring stages consume stores without carrying a SQL handle.
 	w.viewerApprovalStore = db.NewViewerDeviceApprovalStore(database)
+	w.deviceRosterStore = func(scope string) deviceroster.Store { return db.NewDeviceRosterStore(database, scope) }
 	w.viewerApprovals = server.NewViewerApprovals(w.viewerApprovalStore, nil, nil, nil)
 	w.viewerCommandNonces = db.NewViewerCommandNonceStore(database)
 	w.checkSnapshots = db.NewCheckSnapshotStore(database)

@@ -31,6 +31,7 @@ import (
 	"github.com/recurser/bossd/internal/chatupload"
 	cronpkg "github.com/recurser/bossd/internal/cron"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/domain/questionsignal"
 	daemontelemetry "github.com/recurser/bossd/internal/domain/telemetry"
 	"github.com/recurser/bossd/internal/evidence"
@@ -134,6 +135,8 @@ type daemonWiring struct {
 	notes                          *db.SQLiteNoteStore
 	orchestrator                   *taskorchestrator.Orchestrator
 	viewerApprovals                *server.ViewerApprovals
+	deviceRoster                   *deviceroster.Service
+	deviceRosterStore              func(string) deviceroster.Store
 	viewerApprovalStore            *db.ViewerDeviceApprovalStore
 	viewerCommandNonces            *db.ViewerCommandNonceStore
 	proofPageLinks                 *db.ProofPageLinkStore

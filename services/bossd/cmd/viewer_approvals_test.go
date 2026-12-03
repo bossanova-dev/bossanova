@@ -121,4 +121,7 @@ func TestViewerApprovalWiringWithSigningKey(t *testing.T) {
 	if err != nil || approval.Label != "signed-browser" || !bytes.Equal(approval.PublicKey, pub) || !bytes.Equal(approval.SigningPublicKey, signingPub) {
 		t.Fatalf("stored approval: %#v %v", approval, err)
 	}
+	if _, err := wiring.commandSigningKeys().Get(ctx, "viewer-v2"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("local pin admitted as a roster command signer: %v", err)
+	}
 }

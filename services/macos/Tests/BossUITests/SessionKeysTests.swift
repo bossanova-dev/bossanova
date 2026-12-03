@@ -1,0 +1,52 @@
+import AppKit
+import BossClient
+import BossCore
+import SwiftUI
+import Testing
+
+@testable import BossUI
+
+extension KeyboardFocusTests {
+  /// The web's single keys on an open session work when no view holds the keyboard, as after
+  /// leaving a field, rather than the window beeping at them, and never while a field holds it.
+  @MainActor
+  @Suite struct SessionKeysTests {
+    func open(_ sessionID: String, _ body: (SessionPageHost) async throws -> Void) async throws {
+      try await SessionPageHost.open(sessionID, { _, m in RootView(model: m, showsFirstRun: false) }, body)
+    }
+
+    /// Presses ? and reports whether the shortcuts opened.
+    func question(in page: SessionPageHost) async throws -> Bool {
+      ChatListKeysTests.key(44, "?", modifiers: .shift, in: page.window)
+      for _ in 0..<40 where !page.model.isShortcutsShown { try await Task.sleep(for: .milliseconds(25)) }
+      return page.model.isShortcutsShown
+    }
+
+    @Test func keysTypedInTheReplyBoxStayInIt() async throws {
+      try await open("s-question") { page in
+        let ran = try await question(in: page)
+        #expect(!ran, "? is typed, not run")
+        #expect(SessionPageHost.editor(in: page.window)?.string == "?")
+      }
+    }
+
+    @Test func anActionKeyWorksWithNothingHoldingTheKeyboard() async throws {
+      try await open("s-question") { page in
+        page.window.makeFirstResponder(nil)
+        let opened = try await question(in: page)
+
+        #expect(opened, "? opens the shortcuts")
+      }
+    }
+
+    @Test func escapeWithNothingHoldingTheKeyboardGoesBackToTheList() async throws {
+      try await open("s-question") { page in
+        page.window.makeFirstResponder(nil)
+        ChatListKeysTests.key(53, "\u{1b}", in: page.window)
+        for _ in 0..<40 where page.model.selectedSessionID != nil { try await Task.sleep(for: .milliseconds(25)) }
+
+        #expect(page.model.selectedSessionID == nil)
+      }
+    }
+  }
+}

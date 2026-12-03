@@ -293,10 +293,10 @@ extension DisplayIntent {
 }
 
 extension SessionGroup {
-  /// The web's icons for the three groups: Needs you is its bolt, Working its spinner.
+  /// The web's icons for the groups: Orchestrator and Needs you are its bolt, Working its spinner.
   public var icon: WebIconName {
     switch self {
-    case .needs: .bolt
+    case .orchestrator, .needs: .bolt
     case .working: .spin
     case .idle: .clock
     }

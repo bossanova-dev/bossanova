@@ -136,6 +136,9 @@ const (
 	// OrchestratorServiceProxyGetRepoProcedure is the fully-qualified name of the OrchestratorService's
 	// ProxyGetRepo RPC.
 	OrchestratorServiceProxyGetRepoProcedure = "/bossanova.v1.OrchestratorService/ProxyGetRepo"
+	// OrchestratorServiceProxyGetRepoSetupProcedure is the fully-qualified name of the
+	// OrchestratorService's ProxyGetRepoSetup RPC.
+	OrchestratorServiceProxyGetRepoSetupProcedure = "/bossanova.v1.OrchestratorService/ProxyGetRepoSetup"
 	// OrchestratorServiceProxyUpdateRepoProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyUpdateRepo RPC.
 	OrchestratorServiceProxyUpdateRepoProcedure = "/bossanova.v1.OrchestratorService/ProxyUpdateRepo"
@@ -337,6 +340,15 @@ const (
 	// OrchestratorServiceListViewerDeviceRequestsProcedure is the fully-qualified name of the
 	// OrchestratorService's ListViewerDeviceRequests RPC.
 	OrchestratorServiceListViewerDeviceRequestsProcedure = "/bossanova.v1.OrchestratorService/ListViewerDeviceRequests"
+	// OrchestratorServiceAppendOrganizationRosterEntryProcedure is the fully-qualified name of the
+	// OrchestratorService's AppendOrganizationRosterEntry RPC.
+	OrchestratorServiceAppendOrganizationRosterEntryProcedure = "/bossanova.v1.OrchestratorService/AppendOrganizationRosterEntry"
+	// OrchestratorServiceListOrganizationRosterEntriesProcedure is the fully-qualified name of the
+	// OrchestratorService's ListOrganizationRosterEntries RPC.
+	OrchestratorServiceListOrganizationRosterEntriesProcedure = "/bossanova.v1.OrchestratorService/ListOrganizationRosterEntries"
+	// OrchestratorServiceListOrganizationMemberRostersProcedure is the fully-qualified name of the
+	// OrchestratorService's ListOrganizationMemberRosters RPC.
+	OrchestratorServiceListOrganizationMemberRostersProcedure = "/bossanova.v1.OrchestratorService/ListOrganizationMemberRosters"
 	// OrchestratorServiceListDeviceRosterProcedure is the fully-qualified name of the
 	// OrchestratorService's ListDeviceRoster RPC.
 	OrchestratorServiceListDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ListDeviceRoster"
@@ -790,6 +802,7 @@ type OrchestratorServiceClient interface {
 	// daemon_id and address the repo by repo_id. Reads/updates are secret-masked
 	// (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
 	ProxyGetRepo(context.Context, *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error)
+	ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error)
 	ProxyUpdateRepo(context.Context, *connect.Request[v1.ProxyUpdateRepoRequest]) (*connect.Response[v1.ProxyUpdateRepoResponse], error)
 	ProxyRemoveRepo(context.Context, *connect.Request[v1.ProxyRemoveRepoRequest]) (*connect.Response[v1.ProxyRemoveRepoResponse], error)
 	// Cron-job proxies for web cron-job management. ProxyListCronJobs aggregates
@@ -966,6 +979,9 @@ type OrchestratorServiceClient interface {
 	// bosso stores signed entries and relays join-request commit/reveal steps
 	// without holding device keys or authoring entries. Additive RPCs; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	AppendOrganizationRosterEntry(context.Context, *connect.Request[v1.AppendOrganizationRosterEntryRequest]) (*connect.Response[v1.AppendOrganizationRosterEntryResponse], error)
+	ListOrganizationRosterEntries(context.Context, *connect.Request[v1.ListOrganizationRosterEntriesRequest]) (*connect.Response[v1.ListOrganizationRosterEntriesResponse], error)
+	ListOrganizationMemberRosters(context.Context, *connect.Request[v1.ListOrganizationMemberRostersRequest]) (*connect.Response[v1.ListOrganizationMemberRostersResponse], error)
 	ListDeviceRoster(context.Context, *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error)
 	AppendDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDeviceRosterEntryResponse], error)
 	CreateDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDeviceJoinRequestResponse], error)
@@ -1652,6 +1668,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepo")),
 			connect.WithClientOptions(opts...),
 		),
+		proxyGetRepoSetup: connect.NewClient[v1.ProxyGetRepoSetupRequest, v1.ProxyGetRepoSetupResponse](
+			httpClient,
+			baseURL+OrchestratorServiceProxyGetRepoSetupProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepoSetup")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyUpdateRepo: connect.NewClient[v1.ProxyUpdateRepoRequest, v1.ProxyUpdateRepoResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyUpdateRepoProcedure,
@@ -2052,6 +2074,24 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceListViewerDeviceRequestsProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ListViewerDeviceRequests")),
+			connect.WithClientOptions(opts...),
+		),
+		appendOrganizationRosterEntry: connect.NewClient[v1.AppendOrganizationRosterEntryRequest, v1.AppendOrganizationRosterEntryResponse](
+			httpClient,
+			baseURL+OrchestratorServiceAppendOrganizationRosterEntryProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("AppendOrganizationRosterEntry")),
+			connect.WithClientOptions(opts...),
+		),
+		listOrganizationRosterEntries: connect.NewClient[v1.ListOrganizationRosterEntriesRequest, v1.ListOrganizationRosterEntriesResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListOrganizationRosterEntriesProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListOrganizationRosterEntries")),
+			connect.WithClientOptions(opts...),
+		),
+		listOrganizationMemberRosters: connect.NewClient[v1.ListOrganizationMemberRostersRequest, v1.ListOrganizationMemberRostersResponse](
+			httpClient,
+			baseURL+OrchestratorServiceListOrganizationMemberRostersProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ListOrganizationMemberRosters")),
 			connect.WithClientOptions(opts...),
 		),
 		listDeviceRoster: connect.NewClient[v1.ListDeviceRosterRequest, v1.ListDeviceRosterResponse](
@@ -2783,6 +2823,7 @@ type orchestratorServiceClient struct {
 	proxyListRepoPRs                       *connect.Client[v1.ProxyListRepoPRsRequest, v1.ProxyListRepoPRsResponse]
 	proxyListTrackerIssues                 *connect.Client[v1.ProxyListTrackerIssuesRequest, v1.ProxyListTrackerIssuesResponse]
 	proxyGetRepo                           *connect.Client[v1.ProxyGetRepoRequest, v1.ProxyGetRepoResponse]
+	proxyGetRepoSetup                      *connect.Client[v1.ProxyGetRepoSetupRequest, v1.ProxyGetRepoSetupResponse]
 	proxyUpdateRepo                        *connect.Client[v1.ProxyUpdateRepoRequest, v1.ProxyUpdateRepoResponse]
 	proxyRemoveRepo                        *connect.Client[v1.ProxyRemoveRepoRequest, v1.ProxyRemoveRepoResponse]
 	proxyListCronJobs                      *connect.Client[v1.ProxyListCronJobsRequest, v1.ProxyListCronJobsResponse]
@@ -2850,6 +2891,9 @@ type orchestratorServiceClient struct {
 	listViewerDevices                      *connect.Client[v1.ListViewerDevicesRequest, v1.ListViewerDevicesResponse]
 	deleteViewerDevice                     *connect.Client[v1.DeleteViewerDeviceRequest, v1.DeleteViewerDeviceResponse]
 	listViewerDeviceRequests               *connect.Client[v1.ListViewerDeviceRequestsRequest, v1.ListViewerDeviceRequestsResponse]
+	appendOrganizationRosterEntry          *connect.Client[v1.AppendOrganizationRosterEntryRequest, v1.AppendOrganizationRosterEntryResponse]
+	listOrganizationRosterEntries          *connect.Client[v1.ListOrganizationRosterEntriesRequest, v1.ListOrganizationRosterEntriesResponse]
+	listOrganizationMemberRosters          *connect.Client[v1.ListOrganizationMemberRostersRequest, v1.ListOrganizationMemberRostersResponse]
 	listDeviceRoster                       *connect.Client[v1.ListDeviceRosterRequest, v1.ListDeviceRosterResponse]
 	appendDeviceRosterEntry                *connect.Client[v1.AppendDeviceRosterEntryRequest, v1.AppendDeviceRosterEntryResponse]
 	createDeviceJoinRequest                *connect.Client[v1.CreateDeviceJoinRequestRequest, v1.CreateDeviceJoinRequestResponse]
@@ -3139,6 +3183,11 @@ func (c *orchestratorServiceClient) ProxyListTrackerIssues(ctx context.Context, 
 // ProxyGetRepo calls bossanova.v1.OrchestratorService.ProxyGetRepo.
 func (c *orchestratorServiceClient) ProxyGetRepo(ctx context.Context, req *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error) {
 	return c.proxyGetRepo.CallUnary(ctx, req)
+}
+
+// ProxyGetRepoSetup calls bossanova.v1.OrchestratorService.ProxyGetRepoSetup.
+func (c *orchestratorServiceClient) ProxyGetRepoSetup(ctx context.Context, req *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error) {
+	return c.proxyGetRepoSetup.CallUnary(ctx, req)
 }
 
 // ProxyUpdateRepo calls bossanova.v1.OrchestratorService.ProxyUpdateRepo.
@@ -3474,6 +3523,24 @@ func (c *orchestratorServiceClient) DeleteViewerDevice(ctx context.Context, req 
 // ListViewerDeviceRequests calls bossanova.v1.OrchestratorService.ListViewerDeviceRequests.
 func (c *orchestratorServiceClient) ListViewerDeviceRequests(ctx context.Context, req *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error) {
 	return c.listViewerDeviceRequests.CallUnary(ctx, req)
+}
+
+// AppendOrganizationRosterEntry calls
+// bossanova.v1.OrchestratorService.AppendOrganizationRosterEntry.
+func (c *orchestratorServiceClient) AppendOrganizationRosterEntry(ctx context.Context, req *connect.Request[v1.AppendOrganizationRosterEntryRequest]) (*connect.Response[v1.AppendOrganizationRosterEntryResponse], error) {
+	return c.appendOrganizationRosterEntry.CallUnary(ctx, req)
+}
+
+// ListOrganizationRosterEntries calls
+// bossanova.v1.OrchestratorService.ListOrganizationRosterEntries.
+func (c *orchestratorServiceClient) ListOrganizationRosterEntries(ctx context.Context, req *connect.Request[v1.ListOrganizationRosterEntriesRequest]) (*connect.Response[v1.ListOrganizationRosterEntriesResponse], error) {
+	return c.listOrganizationRosterEntries.CallUnary(ctx, req)
+}
+
+// ListOrganizationMemberRosters calls
+// bossanova.v1.OrchestratorService.ListOrganizationMemberRosters.
+func (c *orchestratorServiceClient) ListOrganizationMemberRosters(ctx context.Context, req *connect.Request[v1.ListOrganizationMemberRostersRequest]) (*connect.Response[v1.ListOrganizationMemberRostersResponse], error) {
+	return c.listOrganizationMemberRosters.CallUnary(ctx, req)
 }
 
 // ListDeviceRoster calls bossanova.v1.OrchestratorService.ListDeviceRoster.
@@ -4166,6 +4233,7 @@ type OrchestratorServiceHandler interface {
 	// daemon_id and address the repo by repo_id. Reads/updates are secret-masked
 	// (RepoSettings); writes carry tri-state SecretUpdate + expected_updated_at.
 	ProxyGetRepo(context.Context, *connect.Request[v1.ProxyGetRepoRequest]) (*connect.Response[v1.ProxyGetRepoResponse], error)
+	ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error)
 	ProxyUpdateRepo(context.Context, *connect.Request[v1.ProxyUpdateRepoRequest]) (*connect.Response[v1.ProxyUpdateRepoResponse], error)
 	ProxyRemoveRepo(context.Context, *connect.Request[v1.ProxyRemoveRepoRequest]) (*connect.Response[v1.ProxyRemoveRepoResponse], error)
 	// Cron-job proxies for web cron-job management. ProxyListCronJobs aggregates
@@ -4342,6 +4410,9 @@ type OrchestratorServiceHandler interface {
 	// bosso stores signed entries and relays join-request commit/reveal steps
 	// without holding device keys or authoring entries. Additive RPCs; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	AppendOrganizationRosterEntry(context.Context, *connect.Request[v1.AppendOrganizationRosterEntryRequest]) (*connect.Response[v1.AppendOrganizationRosterEntryResponse], error)
+	ListOrganizationRosterEntries(context.Context, *connect.Request[v1.ListOrganizationRosterEntriesRequest]) (*connect.Response[v1.ListOrganizationRosterEntriesResponse], error)
+	ListOrganizationMemberRosters(context.Context, *connect.Request[v1.ListOrganizationMemberRostersRequest]) (*connect.Response[v1.ListOrganizationMemberRostersResponse], error)
 	ListDeviceRoster(context.Context, *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error)
 	AppendDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDeviceRosterEntryResponse], error)
 	CreateDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDeviceJoinRequestResponse], error)
@@ -5024,6 +5095,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepo")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceProxyGetRepoSetupHandler := connect.NewUnaryHandler(
+		OrchestratorServiceProxyGetRepoSetupProcedure,
+		svc.ProxyGetRepoSetup,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ProxyGetRepoSetup")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyUpdateRepoHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyUpdateRepoProcedure,
 		svc.ProxyUpdateRepo,
@@ -5424,6 +5501,24 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceListViewerDeviceRequestsProcedure,
 		svc.ListViewerDeviceRequests,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ListViewerDeviceRequests")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceAppendOrganizationRosterEntryHandler := connect.NewUnaryHandler(
+		OrchestratorServiceAppendOrganizationRosterEntryProcedure,
+		svc.AppendOrganizationRosterEntry,
+		connect.WithSchema(orchestratorServiceMethods.ByName("AppendOrganizationRosterEntry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceListOrganizationRosterEntriesHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListOrganizationRosterEntriesProcedure,
+		svc.ListOrganizationRosterEntries,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListOrganizationRosterEntries")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceListOrganizationMemberRostersHandler := connect.NewUnaryHandler(
+		OrchestratorServiceListOrganizationMemberRostersProcedure,
+		svc.ListOrganizationMemberRosters,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ListOrganizationMemberRosters")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceListDeviceRosterHandler := connect.NewUnaryHandler(
@@ -6186,6 +6281,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceProxyListTrackerIssuesHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyGetRepoProcedure:
 			orchestratorServiceProxyGetRepoHandler.ServeHTTP(w, r)
+		case OrchestratorServiceProxyGetRepoSetupProcedure:
+			orchestratorServiceProxyGetRepoSetupHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyUpdateRepoProcedure:
 			orchestratorServiceProxyUpdateRepoHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyRemoveRepoProcedure:
@@ -6320,6 +6417,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceDeleteViewerDeviceHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListViewerDeviceRequestsProcedure:
 			orchestratorServiceListViewerDeviceRequestsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceAppendOrganizationRosterEntryProcedure:
+			orchestratorServiceAppendOrganizationRosterEntryHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListOrganizationRosterEntriesProcedure:
+			orchestratorServiceListOrganizationRosterEntriesHandler.ServeHTTP(w, r)
+		case OrchestratorServiceListOrganizationMemberRostersProcedure:
+			orchestratorServiceListOrganizationMemberRostersHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListDeviceRosterProcedure:
 			orchestratorServiceListDeviceRosterHandler.ServeHTTP(w, r)
 		case OrchestratorServiceAppendDeviceRosterEntryProcedure:
@@ -6695,6 +6798,10 @@ func (UnimplementedOrchestratorServiceHandler) ProxyGetRepo(context.Context, *co
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetRepo is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) ProxyGetRepoSetup(context.Context, *connect.Request[v1.ProxyGetRepoSetupRequest]) (*connect.Response[v1.ProxyGetRepoSetupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyGetRepoSetup is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ProxyUpdateRepo(context.Context, *connect.Request[v1.ProxyUpdateRepoRequest]) (*connect.Response[v1.ProxyUpdateRepoResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyUpdateRepo is not implemented"))
 }
@@ -6961,6 +7068,18 @@ func (UnimplementedOrchestratorServiceHandler) DeleteViewerDevice(context.Contex
 
 func (UnimplementedOrchestratorServiceHandler) ListViewerDeviceRequests(context.Context, *connect.Request[v1.ListViewerDeviceRequestsRequest]) (*connect.Response[v1.ListViewerDeviceRequestsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListViewerDeviceRequests is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) AppendOrganizationRosterEntry(context.Context, *connect.Request[v1.AppendOrganizationRosterEntryRequest]) (*connect.Response[v1.AppendOrganizationRosterEntryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.AppendOrganizationRosterEntry is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ListOrganizationRosterEntries(context.Context, *connect.Request[v1.ListOrganizationRosterEntriesRequest]) (*connect.Response[v1.ListOrganizationRosterEntriesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListOrganizationRosterEntries is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ListOrganizationMemberRosters(context.Context, *connect.Request[v1.ListOrganizationMemberRostersRequest]) (*connect.Response[v1.ListOrganizationMemberRostersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListOrganizationMemberRosters is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) ListDeviceRoster(context.Context, *connect.Request[v1.ListDeviceRosterRequest]) (*connect.Response[v1.ListDeviceRosterResponse], error) {

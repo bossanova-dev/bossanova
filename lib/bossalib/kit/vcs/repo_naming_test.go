@@ -1,4 +1,4 @@
-package display
+package vcs
 
 import (
 	"testing"

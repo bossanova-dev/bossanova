@@ -8,8 +8,8 @@ import (
 	"github.com/recurser/bossalib/kit/config"
 )
 
-func Test_Settings_AC210501_AC218601_CloudControlFlag(t *testing.T) {
-	for _, mode := range []string{"private", "full", "read-only", "secret", ""} {
+func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
+	for _, mode := range []string{"private", "full", "read-only", "signed", "secret", ""} {
 		t.Run(mode, func(t *testing.T) {
 			seedDaemonNameSettings(t)
 			seed, err := config.Load()
@@ -34,7 +34,7 @@ func Test_Settings_AC210501_AC218601_CloudControlFlag(t *testing.T) {
 			if stored.DaemonName != "keep-me" {
 				t.Fatal("unrelated setting changed")
 			}
-			if mode != "private" && mode != "full" && mode != "read-only" {
+			if mode != "private" && mode != "full" && mode != "read-only" && mode != "signed" {
 				if executeErr == nil || !strings.Contains(executeErr.Error(), "private") || !strings.Contains(executeErr.Error(), "read-only") || !strings.Contains(executeErr.Error(), "full") || !strings.Contains(out+stderr.String(), "Usage:") {
 					t.Fatalf("want usage with modes, got %v / %s", executeErr, stderr.String())
 				}

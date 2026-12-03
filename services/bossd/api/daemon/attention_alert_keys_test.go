@@ -49,7 +49,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 			name: "blocked",
 			emit: func(t *testing.T) *pb.SessionAttention {
 				reason := "manual intervention required"
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason, UpdatedAt: now}
 				p := SessionToProto(row)
 				(&Server{}).hydrateAttention(t.Context(), p, attentionDeps{row: row})
 				return p.GetAttention()
@@ -60,7 +60,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 			name: "bootstrap-stranded blocked",
 			emit: func(t *testing.T) *pb.SessionAttention {
 				reason := sessionreason.BootstrapStranded()
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason, UpdatedAt: now}
 				p := SessionToProto(row)
 				(&Server{}).hydrateAttention(t.Context(), p, attentionDeps{row: row})
 				return p.GetAttention()
@@ -70,7 +70,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 		{
 			name: "orphaned",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.Orphaned, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Orphaned, UpdatedAt: now}
 				p := SessionToProto(row)
 				(&Server{}).hydrateAttention(t.Context(), p, attentionDeps{row: row})
 				return p.GetAttention()
@@ -80,7 +80,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 		{
 			name: "repair exhausted",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{
+				row := &models.Session{IsAutomationEnabled: true,
 					ID:                     "s",
 					RepoID:                 "r",
 					State:                  machine.FixingChecks,
@@ -95,9 +95,17 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 			want: "repair-exhausted",
 		},
 		{
+			name: "repair paused",
+			emit: func(t *testing.T) *pb.SessionAttention {
+				row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &prNum, UpdatedAt: now}
+				return hydrateViaList(t, row, vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true}, true, true)
+			},
+			want: "repair-paused",
+		},
+		{
 			name: "auth wedge",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.ImplementingPlan, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ImplementingPlan, UpdatedAt: now}
 				p := SessionToProto(row)
 				p.RotationEvents = []*pb.RotationEvent{{
 					Trigger:   pb.RotationTrigger_ROTATION_TRIGGER_AUTH_INVALIDATED,
@@ -112,7 +120,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 		{
 			name: "merge conflict/auto-repair disabled",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &prNum, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &prNum, UpdatedAt: now}
 				info := vcs.DisplayInfo{Status: vcs.DisplayStatusConflict, Mergeable: &no, HeadSHA: timelineHead}
 				return hydrateViaList(t, row, info, false, true)
 			},
@@ -121,7 +129,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 		{
 			name: "merge conflict/repair workflow unloaded",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &prNum, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &prNum, UpdatedAt: now}
 				info := vcs.DisplayInfo{Status: vcs.DisplayStatusConflict, Mergeable: &no, HeadSHA: timelineHead}
 				return hydrateViaList(t, row, info, true, false)
 			},
@@ -130,7 +138,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 		{
 			name: "merge conflict/non-repairable state",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.ImplementingPlan, PRNumber: &prNum, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ImplementingPlan, PRNumber: &prNum, UpdatedAt: now}
 				info := vcs.DisplayInfo{Status: vcs.DisplayStatusConflict, Mergeable: &no, HeadSHA: timelineHead}
 				return hydrateViaList(t, row, info, true, true)
 			},
@@ -139,7 +147,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 		{
 			name: "merge conflict/finished repair on head",
 			emit: func(t *testing.T) *pb.SessionAttention {
-				row := &models.Session{
+				row := &models.Session{IsAutomationEnabled: true,
 					ID:                      "s",
 					RepoID:                  "r",
 					State:                   machine.ReadyForReview,
@@ -157,7 +165,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 			name: "resume failure/auth_expired",
 			emit: func(t *testing.T) *pb.SessionAttention {
 				chatID := "run-auth"
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, AgentSessionID: &chatID, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, AgentSessionID: &chatID, UpdatedAt: now}
 				ledger := &attentionResumeStore{rows: []*domain.ResumeAttempt{
 					{AttemptedAt: at(10), FailureClass: "auth_expired"},
 					{AttemptedAt: at(12), FailureClass: "auth_expired"},
@@ -172,7 +180,7 @@ func TestAlertKeysFromEveryEmissionPath(t *testing.T) {
 			name: "resume failure/crash",
 			emit: func(t *testing.T) *pb.SessionAttention {
 				chatID := "run-crash"
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, AgentSessionID: &chatID, UpdatedAt: now}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, AgentSessionID: &chatID, UpdatedAt: now}
 				ledger := &attentionResumeStore{rows: []*domain.ResumeAttempt{
 					{AttemptedAt: at(10), FailureClass: "crash"},
 					{AttemptedAt: at(12), FailureClass: "crash"},

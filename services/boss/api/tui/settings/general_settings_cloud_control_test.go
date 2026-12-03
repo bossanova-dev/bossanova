@@ -52,9 +52,9 @@ func assertCloudControlSaved(t *testing.T, m GeneralSettingsModel, want string) 
 func Test_Settings_AC210502_CloudControlConfirm(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{{Code: 'y', Text: "y"}, {Code: 'Y', Text: "Y"}, {Code: tea.KeyEnter}} {
 		t.Run(key.String(), func(t *testing.T) {
-			m := cloudControlModel(t, "read-only")
+			m := cloudControlModel(t, "signed")
 			m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-			assertCloudControlSaved(t, m, "read-only")
+			assertCloudControlSaved(t, m, "signed")
 			if !strings.Contains(m.View().Content, "Anyone who can act as you in Boss Cloud can then drive agents on this machine.") {
 				t.Fatal("enable confirmation warning missing")
 			}
@@ -70,7 +70,7 @@ func Test_Settings_AC210502_CloudControlConfirm(t *testing.T) {
 func TestGeneralSettings_CloudControlCancel(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{{Code: 'n', Text: "n"}, {Code: 'N', Text: "N"}, {Code: tea.KeyEscape}} {
 		t.Run(key.String(), func(t *testing.T) {
-			m := cloudControlModel(t, "read-only")
+			m := cloudControlModel(t, "signed")
 			settingsPath, err := config.Path()
 			if err != nil {
 				t.Fatal(err)
@@ -88,8 +88,8 @@ func TestGeneralSettings_CloudControlCancel(t *testing.T) {
 			if !bytes.Equal(before, after) {
 				t.Fatal("cancel changed the settings file")
 			}
-			assertCloudControlSaved(t, m, "read-only")
-			if m.Cancelled() || !strings.Contains(m.View().Content, "read-only") {
+			assertCloudControlSaved(t, m, "signed")
+			if m.Cancelled() || !strings.Contains(m.View().Content, "signed") {
 				t.Fatal("cancel did not return to read-only settings row")
 			}
 		})
@@ -126,7 +126,7 @@ func TestGeneralSettings_CloudControlResolvedValue(t *testing.T) {
 }
 
 func TestGeneralSettings_CloudControlSaveRollback(t *testing.T) {
-	for _, raw := range []string{"private", "read-only", "full"} {
+	for _, raw := range []string{"private", "read-only", "signed", "full"} {
 		t.Run(raw, func(t *testing.T) {
 			m := cloudControlModel(t, raw)
 			badPath := filepath.Join(t.TempDir(), "settings-dir")
@@ -135,7 +135,7 @@ func TestGeneralSettings_CloudControlSaveRollback(t *testing.T) {
 			}
 			t.Setenv("BOSS_SETTINGS_PATH", badPath)
 			m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-			if raw == "read-only" || raw == "full" {
+			if raw == "signed" || raw == "full" {
 				m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 			if m.err == nil || m.settings.CloudControl != raw {
@@ -171,15 +171,20 @@ func Test_Settings_AC218602_CloudControlNarrow(t *testing.T) {
 	}
 }
 
-func TestGeneralSettings_CloudControlEnumOrder(t *testing.T) {
+func TestSignedCloudControlEnumOrder_Settings_AC263301(t *testing.T) {
 	m := cloudControlModel(t, "private")
-	if !reflect.DeepEqual(m.rows[m.cursor].Allowed, []string{"default", "private", "read-only", "full"}) {
+	if !reflect.DeepEqual(m.rows[m.cursor].Allowed, []string{"default", "private", "read-only", "signed", "full"}) {
 		t.Fatalf("cloud control choices = %v", m.rows[m.cursor].Allowed)
 	}
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	assertCloudControlSaved(t, m, "read-only")
 	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	assertCloudControlSaved(t, m, "read-only")
+	assertCloudControlSaved(t, m, "signed")
+	if m.confirmCloudControl {
+		t.Fatal("signed requested full confirmation")
+	}
+	m = cloudControlKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	assertCloudControlSaved(t, m, "signed")
 	if !m.confirmCloudControl {
 		t.Fatal("full did not request confirmation")
 	}

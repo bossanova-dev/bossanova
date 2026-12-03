@@ -285,6 +285,9 @@ message OrchestratorCommand {
     // the approved viewer device that signed this command (viewer_signature
     // is required). Replies CommandResult{get_proof_page_key}.
     GetProofPageKeyCommand get_proof_page_key = 104;
+    // bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.
+    GetRepoSetupCommand get_repo_setup = 105;
+    OrganizationRosterHeadCommand organization_roster_head = 106;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -701,6 +704,8 @@ message CommandResult {
     RestoreChatResponse restore_chat = 66;
     // Reply to get_proof_page_key: the page key sealed to the signing viewer.
     GetProofPageKeyResult get_proof_page_key = 67;
+    // Reply to get_repo_setup (reuses daemon.proto type).
+    GetRepoSetupResponse get_repo_setup = 68;
   }
   // Populated when ok == false. Lets bosso map structured failures
   // (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
@@ -1220,6 +1225,8 @@ message ListAgentAccountsCommand {
 // existing GetRepoSettings daemon handler and therefore never carries secrets.
 message GetRepoCommand { string repo_id = 1; }
 
+message GetRepoSetupCommand { string repo_id = 1; }
+
 // UpdateRepoCommand mirrors the browser-safe proxy update surface. SecretUpdate
 // values are forwarded unchanged to the daemon's existing UpdateRepo handler.
 message UpdateRepoCommand {
@@ -1347,6 +1354,7 @@ message UpdateSessionCommand {
   optional string title = 2;
   optional string tracker_url = 3;
   optional string tracker_id = 4;
+  optional bool is_orchestrator = 5;
 }
 
 // LinkSessionPRCommand asks the daemon to attach an existing PR to a session.
@@ -2054,4 +2062,10 @@ message DeviceRosterChangedCommand {
 // fetches and verifies the request payload itself.
 message DeviceJoinRequestedCommand {
   string join_request_id = 1;
+}
+
+message OrganizationRosterHeadCommand {
+  string organization_id = 1;
+  uint64 seq = 2;
+  bytes entry_hash = 3;
 }

@@ -619,3 +619,22 @@ func verifySessionShowJSONCarriesEpicRoutingSignals(t *testing.T) {
 		}
 	})
 }
+
+func TestSessionDetailJSONPausedAttention_Sessions_AC291102(t *testing.T) {
+	sess := &pb.Session{Id: "paused", Attention: &pb.SessionAttention{AlertKey: "repair-paused", Sentence: "Automatic repair is paused for this session"}}
+	raw, err := json.Marshal(newSessionDetailJSON(sess))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Attention struct {
+			AlertKey string `json:"alert_key"`
+		} `json:"attention"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Attention.AlertKey != "repair-paused" {
+		t.Fatalf("detail json = %s", raw)
+	}
+}

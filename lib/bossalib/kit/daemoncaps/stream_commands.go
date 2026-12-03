@@ -17,13 +17,19 @@ const legacyCommandCeiling = 65
 var commandOneof = (&pb.OrchestratorCommand{}).ProtoReflect().Descriptor().Oneofs().ByName("cmd")
 
 // StreamCommands lists every OrchestratorCommand.cmd field number this build
-// knows. A daemon advertises it as DaemonSnapshot.supported_command_fields; its
+// implements. A daemon advertises it as DaemonSnapshot.supported_command_fields; its
 // dispatcher has a case for each, which its tests hold it to.
 func StreamCommands() []int32 {
 	fields := commandOneof.Fields()
-	out := make([]int32, fields.Len())
-	for i := range out {
-		out[i] = int32(fields.Get(i).Number())
+	out := make([]int32, 0, fields.Len())
+	for i := 0; i < fields.Len(); i++ {
+		field := fields.Get(i)
+		// BOS-2865 supplies the daemon fetch/verifier; do not advertise the
+		// notification until this build can consume it.
+		if field.Name() == "organization_roster_head" {
+			continue
+		}
+		out = append(out, int32(field.Number()))
 	}
 	return out
 }

@@ -32,9 +32,9 @@ func (g *Group) SettingsCmd() *cobra.Command {
 	cmd.Flags().String("default-agent", "", "Set the default agent plugin (e.g. claude, codex, antigravity)")
 	cmd.Flags().Int("poll-interval", 0, "Set poll interval in seconds (0 = default)")
 	cmd.Flags().String("daemon-name", "", "Set the daemon display name (blank resets to the machine hostname; restart the daemon to apply)")
-	cmd.Flags().String("cloud-control", "", "Cloud control: default, private, read-only or full (takes effect immediately; no restart needed)")
-	cmd.Flags().StringArray("cloud-control-repo", nil, "Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|full> (repeatable)")
-	cmd.Flags().StringArray("cloud-control-owner", nil, "Set each registered repo under <host/owner>=<default|private|read-only|full> (repeatable)")
+	cmd.Flags().String("cloud-control", "", "Cloud control: default, private, read-only, signed or full (takes effect immediately; no restart needed)")
+	cmd.Flags().StringArray("cloud-control-repo", nil, "Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|signed|full> (repeatable)")
+	cmd.Flags().StringArray("cloud-control-owner", nil, "Set each registered repo under <host/owner>=<default|private|read-only|signed|full> (repeatable)")
 	cmd.Flags().Bool("restrict-public-repos", false, "Suggest public repos and restrict them to read-only after confirmation")
 	cmd.Flags().String("owner", "", "Limit public-repo restriction to <host/owner>")
 	cmd.Flags().Bool("yes", false, "Confirm public-repo restriction without prompting")
@@ -54,7 +54,7 @@ func settingsCloudControlLine(raw string) string {
 	switch strings.TrimSpace(raw) {
 	case "":
 		return string(mode) + " (default)"
-	case string(config.CloudControlPrivate), string(config.CloudControlFull), string(config.CloudControlReadOnly):
+	case string(config.CloudControlPrivate), string(config.CloudControlFull), string(config.CloudControlReadOnly), string(config.CloudControlSigned):
 		return string(mode)
 	default:
 		return fmt.Sprintf("%s (unrecognised value %q)", mode, raw)
@@ -63,8 +63,8 @@ func settingsCloudControlLine(raw string) string {
 func applyCloudControlFlag(cmd *cobra.Command, s *config.Settings) error {
 	if cmd.Flags().Changed("cloud-control") {
 		v, _ := cmd.Flags().GetString("cloud-control")
-		if v != "default" && v != string(config.CloudControlPrivate) && v != string(config.CloudControlFull) && v != string(config.CloudControlReadOnly) {
-			return fmt.Errorf("cloud-control must be default, private, read-only or full")
+		if v != "default" && v != string(config.CloudControlPrivate) && v != string(config.CloudControlFull) && v != string(config.CloudControlReadOnly) && v != string(config.CloudControlSigned) {
+			return fmt.Errorf("cloud-control must be default, private, read-only, signed or full")
 		}
 		if v == "default" {
 			v = ""
@@ -84,7 +84,7 @@ func printCloudControlWarning(cmd *cobra.Command, s config.Settings) {
 		fmt.Println(config.FullCloudControlWarning)
 	case config.CloudControlPrivate:
 		fmt.Println("The web app will show sessions on this machine but not their transcripts, terminals, notes, cron prompts or callback prompts.")
-	case config.CloudControlReadOnly:
+	case config.CloudControlReadOnly, config.CloudControlSigned:
 	}
 }
 

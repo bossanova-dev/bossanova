@@ -7,6 +7,7 @@ go_library(
         "cron_agents.go",
         "group.go",
         "init.go",
+        "init_apply.go",
         "init_check.go",
         "init_cron.go",
         "init_cron_antigravity.go",
@@ -70,6 +71,7 @@ go_test(
     name = "skills_test",
     srcs = [
         "group_test.go",
+        "init_apply_test.go",
         "init_check_test.go",
         "init_cron_antigravity_test.go",
         "init_cron_test.go",

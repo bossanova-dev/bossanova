@@ -105,3 +105,13 @@ func (b *Backend) UpdateSettings(ctx context.Context, req *pb.UpdateSettingsRequ
 	}
 	return resp.Msg.GetSettings(), nil
 }
+
+func (b *Backend) ApplySetupCheck(ctx context.Context, checkID, repoID, workspacePath string) (*pb.ApplySetupCheckResponse, error) {
+	resp, err := b.rpc.ApplySetupCheck(ctx, connect.NewRequest(&pb.ApplySetupCheckRequest{CheckId: checkID, RepoId: repoID, WorkspacePath: workspacePath}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+var _ bossmcp.SetupApplyBackend = (*Backend)(nil)

@@ -13,23 +13,23 @@ const (
 	CloudControlReadOnly CloudControlMode = "read-only"
 	// CloudControlPrivate allows metadata observation only.
 	CloudControlPrivate CloudControlMode = "private"
+	// CloudControlSigned requires approved viewer signatures for cloud changes.
+	CloudControlSigned CloudControlMode = "signed"
 	// CloudControlFull also allows commands that change local state.
 	CloudControlFull CloudControlMode = "full"
 )
 
 // ResolveCloudControl maps the local setting to a mode. An absent or blank value
 // is full, the default for every install. Any other value that is not exactly
-// "private", "read-only" or "full" after trimming whitespace fails closed to
+// "private", "read-only", "signed" or "full" after trimming whitespace fails closed to
 // read-only, so a typo never widens authority; unknown raw values survive
 // settings round trips.
 func ResolveCloudControl(raw string) CloudControlMode {
-	switch CloudControlMode(strings.TrimSpace(raw)) {
-	case "", CloudControlFull:
+	switch mode := CloudControlMode(strings.TrimSpace(raw)); mode {
+	case "":
 		return CloudControlFull
-	case CloudControlPrivate:
-		return CloudControlPrivate
-	case CloudControlReadOnly:
-		return CloudControlReadOnly
+	case CloudControlFull, CloudControlPrivate, CloudControlReadOnly, CloudControlSigned:
+		return mode
 	}
 	return CloudControlReadOnly
 }
@@ -125,7 +125,7 @@ func sameCheckout(a, b string) bool {
 
 func grantCloudControl(raw string) CloudControlMode {
 	switch CloudControlMode(raw) {
-	case CloudControlFull, CloudControlPrivate, CloudControlReadOnly:
+	case CloudControlFull, CloudControlPrivate, CloudControlReadOnly, CloudControlSigned:
 		return CloudControlMode(raw)
 	}
 	return CloudControlReadOnly
@@ -137,6 +137,9 @@ func restrictCloudControl(a, b CloudControlMode) CloudControlMode {
 	}
 	if a == CloudControlReadOnly || b == CloudControlReadOnly {
 		return CloudControlReadOnly
+	}
+	if a == CloudControlSigned || b == CloudControlSigned {
+		return CloudControlSigned
 	}
 	return CloudControlFull
 }

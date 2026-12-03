@@ -36,6 +36,8 @@ var ErrAttachClosed = errors.New("tmux attach closed")
 type AttachConfig struct {
 	// ReadOnly prevents input and excludes this viewer from pane sizing.
 	ReadOnly bool
+	// IgnoreSize excludes a writable sealed viewer from pane sizing.
+	IgnoreSize bool
 	// AttachID is the bosso-generated UUID. Currently used only for logging.
 	AttachID string
 
@@ -151,15 +153,16 @@ func NewTerminalAttach(ctx context.Context, cfg AttachConfig) (*TerminalAttach, 
 	if cmdFactory == nil {
 		cmdFactory = exec.CommandContext
 	}
+	ignoreSize := cfg.ReadOnly || cfg.IgnoreSize
 	cols := cfg.Cols
-	if cfg.ReadOnly {
+	if ignoreSize {
 		cols = 0
 	}
 	if cols == 0 {
 		cols = 80
 	}
 	rows := cfg.Rows
-	if cfg.ReadOnly {
+	if ignoreSize {
 		rows = 0
 	}
 	if rows == 0 {
@@ -167,7 +170,7 @@ func NewTerminalAttach(ctx context.Context, cfg AttachConfig) (*TerminalAttach, 
 	}
 
 	// Configure session-level multi-client options BEFORE spawning the PTY.
-	if !cfg.ReadOnly {
+	if !ignoreSize {
 		if err := cfg.TmuxClient.SetAttachOptions(ctx, cfg.SessionName); err != nil {
 			return nil, fmt.Errorf("set tmux attach options: %w", err)
 		}
@@ -188,6 +191,8 @@ func NewTerminalAttach(ctx context.Context, cfg AttachConfig) (*TerminalAttach, 
 	args := []string{"-u", "attach", "-t", cfg.SessionName}
 	if cfg.ReadOnly {
 		args = append(args, "-f", "read-only,ignore-size")
+	} else if cfg.IgnoreSize {
+		args = append(args, "-f", "ignore-size")
 	}
 	cmd := cmdFactory(cmdCtx, "tmux", args...)
 	// tmux needs a usable TERM to initialise its terminal driver. CI runners

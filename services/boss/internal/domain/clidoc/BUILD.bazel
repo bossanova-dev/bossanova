@@ -7,6 +7,7 @@ go_library(
         "registry.go",
         "registry_chat.go",
         "registry_pr.go",
+        "registry_session.go",
         "registry_show.go",
         "session_base_branch.go",
     ],

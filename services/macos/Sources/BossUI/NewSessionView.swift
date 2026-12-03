@@ -399,43 +399,53 @@ struct CommandPalette: View {
   }
 }
 
-/// `?`: every shortcut, grouped as on the web. Shortcuts live here, not inline.
+/// `?`: every shortcut, grouped as on the web, each key in a chip. Shortcuts live here, and beside
+/// ⋯'s rows, not inline.
 struct ShortcutsView: View {
   @Environment(\.dismiss) var dismiss
 
-  /// The web's list (shared/lib/shortcuts.ts), plus the Mac's own menu shortcuts.
-  let groups: [(String, [(String, String)])] = [
+  /// One shortcut: the keys any of which run it, and what it does.
+  typealias Row = (keys: [String], label: String)
+
+  /// The web's list (shared/lib/shortcuts.ts), plus the Mac's own menu shortcuts. The open
+  /// session's keys are its actions' own, as the key handler reads them.
+  static let groups: [(String, [Row])] = [
     ("General", [
-      ("⌘K", "Command menu"), ("Esc", "Close, or go back"), ("?", "Keyboard shortcuts"), ("⌘,", "Settings"),
+      (["⌘K"], "Command menu"), (["Esc"], "Close, or go back"), (["?"], "Keyboard shortcuts"), (["⌘,"], "Settings"),
     ]),
     ("Sessions", [
-      ("N or C", "New session"), ("F", "Add a filter"), ("⌘F", "Find in this view"), ("↑ ↓ or J K", "Move selection"),
-      ("↩ or →", "Open selected"), ("⌘1–3", "All sessions, Needs you, Working"),
+      (["n", "c"], "New session"), (["f"], "Add a filter"), (["⌘F"], "Find in this view"), (["↑", "↓", "j", "k"], "Move selection"),
+      (["←", "→"], "Board: move between columns"), (["↩", "→"], "Open selected"), (["⌘1", "⌘2", "⌘3"], "All sessions, Needs you, Working"),
     ]),
-    ("Session", [
-      ("1 2 3", "Review page, Chats, Terminal"), ("S", "Send back"), ("M", "Merge"), ("G", "Open pull request"),
-      ("I", "Open ticket"), ("A", "Archive session"), ("N", "New chat"), ("C", "New session"), ("E", "Rename session"),
-      ("Esc or ←", "Back to sessions"), ("⌥⌘I", "Show or hide details"),
-    ]),
-    ("Chat", [("↩", "Send message"), ("⌥↩", "New line")]),
+    ("Session",
+      SessionAction.allCases.map { ([$0.key], $0.label) } + [
+        ([AppModel.verifyAgainKey], "Verify again"), (["n"], "New chat"), (["c"], "New session"), (["Esc", "←"], "Back to sessions"), (["⌥⌘I"], "Show or hide details"),
+      ]),
+    ("Chat", [(["↩"], "Send message"), (["⌥↩"], "New line")]),
   ]
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text("Keyboard shortcuts").font(.title2.bold())
-      ForEach(groups, id: \.0) { g in
-        VStack(alignment: .leading, spacing: 6) {
-          Text(g.0).font(Typography.groupTitle).foregroundStyle(Palette.secondary)
-          ForEach(g.1, id: \.1) { k in
-            HStack {
-              Text(k.1)
-              Spacer()
-              Text(k.0).font(Typography.mono).foregroundStyle(Palette.secondary)
+      // Taller than a small window, so the list scrolls between the title and Done.
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          ForEach(Self.groups, id: \.0) { g in
+            VStack(alignment: .leading, spacing: 6) {
+              Text(g.0).font(Typography.groupTitle).foregroundStyle(Palette.secondary)
+              ForEach(g.1, id: \.label) { row in
+                HStack(spacing: Scale.sp4) {
+                  Text(row.label)
+                  Spacer()
+                  ForEach(row.keys, id: \.self) { KeyChip(key: $0) }
+                }
+                .frame(height: Metrics.sidebarRowHeight)
+              }
             }
-            .frame(height: Metrics.sidebarRowHeight)
           }
         }
       }
+      .frame(maxHeight: 520)
       HStack {
         Spacer()
         Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)

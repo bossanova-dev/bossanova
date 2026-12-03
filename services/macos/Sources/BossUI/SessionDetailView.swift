@@ -69,8 +69,9 @@ public struct SessionDetailView: View {
 }
 
 /// The open session's top bar, as the web's SessionHeader lays it out: the breadcrumb back to the
-/// list, the repository and pull request, and the title, which a double-click renames; then the
-/// pinned actions, the current view and the details panel showing as on, Merge, and More.
+/// list, the repository and pull request, which leads to the list of the repository's sessions,
+/// and the title, which a double-click or its pencil renames; then the pinned actions, the
+/// current view and the details panel showing as on, Merge, and More.
 struct SessionHeader: View {
   let session: Session
   @Bindable var model: AppModel
@@ -81,8 +82,13 @@ struct SessionHeader: View {
       CrumbRoot(title: "Sessions") { model.selectedSessionID = nil }
         .help("Back to the sessions")
       CrumbSeparator()
-      // The web runs the reference into the title with no separator between them.
-      IDValue(value: session.reference, usesSurroundingFont: true).fixedSize()
+      IDValue(
+        value: session.reference, usesSurroundingFont: true,
+        action: session.repoOriginURL.isEmpty ? nil : { model.showRepository(of: session) },
+        actionHelp: "Show this repository's sessions"
+      )
+      .fixedSize()
+      CrumbSeparator()
       title
       Spacer(minLength: Scale.sp12)
       tools
@@ -97,11 +103,7 @@ struct SessionHeader: View {
       }
       .font(Typography.crumb)
     } else {
-      Text(session.displayTitle)
-        .lineLimit(1)
-        .truncationMode(.tail)
-        .onTapGesture(count: 2) { model.renamingSessionID = session.id }
-        .help(session.displayTitle)
+      TitleCrumb(title: session.displayTitle) { model.perform(.rename, on: session) }
     }
   }
 
@@ -147,8 +149,45 @@ struct SessionHeader: View {
     case .chat: model.detailTab == .chats
     case .terminal: model.detailTab == .terminal
     case .details: model.isDetailsShown
+    case .orchestrator: session.isOrchestrator
     default: false
     }
+  }
+}
+
+/// The open session's title in the breadcrumb, which a double-click renames, then a pencil that
+/// renames it too. As IDValue's copy button, the pencil shows under the pointer, and while it has
+/// the keyboard.
+struct TitleCrumb: View {
+  let title: String
+  let rename: () -> Void
+  @State var isHovered = false
+  @FocusState var isPencilFocused: Bool
+
+  var isPencilShown: Bool { isHovered || isPencilFocused }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Text(title)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .onTapGesture(count: 2, perform: rename)
+        .help(title)
+      Button(action: rename) {
+        Image(web: .pencil, size: Scale.iconSm)
+          .frame(width: Scale.iconLg, height: Scale.iconLg)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(Palette.secondary)
+      .padding(.leading, Scale.sp4)
+      .focused($isPencilFocused)
+      .opacity(isPencilShown ? 1 : 0)
+      .help("Rename session")
+      .accessibilityLabel("Rename session")
+    }
+    .animation(.snappy(duration: 0.15), value: isPencilShown)
+    .onHover { isHovered = $0 }
   }
 }
 
@@ -186,6 +225,8 @@ struct SessionMoreMenu: View {
   let model: AppModel
   let close: () -> Void
   @SharedReader var chats: ChatList
+  @State var isLabelsShown = false
+  @State var labelsHover: Task<Void, Never>?
 
   init(session: Session, model: AppModel, close: @escaping () -> Void) {
     self.session = session
@@ -227,7 +268,9 @@ struct SessionMoreMenu: View {
       separator
       ForEach(actions.filter { $0.kind == .act && $0 != .archive }) { row($0) }
       if session.prNumber != nil {
-        MenuRow(icon: .check, title: "Verify again") { run { model.verifyAgain(session) } }
+        MenuRow(icon: .check, title: "Verify again", key: AppModel.verifyAgainKey, reservesPin: true, hovered: hovering) {
+          run { model.verifyAgain(session) }
+        }
       }
       if let chat = shownChat { chatSection(chat) }
       if actions.contains(.archive) {
@@ -253,16 +296,16 @@ struct SessionMoreMenu: View {
       .padding(.horizontal, Scale.sp14)
       .padding(.top, Scale.sp6)
       .padding(.bottom, Scale.sp2)
-    MenuRow(icon: .pencil, title: "Rename chat") {
+    MenuRow(icon: .pencil, title: "Rename chat", hovered: { _ in hovering(false) }) {
       run {
         model.selectedChatID = chat.id
         model.renamingChatID = chat.id
       }
     }
     if model.capabilities.contains(.stopChats), chat.status == .working {
-      MenuRow(icon: .stop, title: "Stop agent…") { run { model.askStopChat(session, chat) } }
+      MenuRow(icon: .stop, title: "Stop agent…", hovered: { _ in hovering(false) }) { run { model.askStopChat(session, chat) } }
     }
-    MenuRow(icon: .trash, title: "Delete chat…") { run { model.askDeleteChat(session, chat) } }
+    MenuRow(icon: .trash, title: "Delete chat…", hovered: { _ in hovering(false) }) { run { model.askDeleteChat(session, chat) } }
   }
 
   func run(_ body: @escaping () -> Void) {
@@ -272,16 +315,43 @@ struct SessionMoreMenu: View {
 
   func row(_ action: SessionAction) -> some View {
     let pinned = model.pinnedActions.contains(action.id)
-    return HStack(spacing: 0) {
-      MenuRow(icon: action.webIcon(for: session), title: action.label(for: session), isDanger: action == .archive) {
-        run { perform(action) }
+    let menuRow = MenuRow(
+      icon: action.webIcon(for: session), title: action.label(for: session), key: action.key, isDanger: action == .archive,
+      pin: PinToggle(isPinned: pinned, label: action.label(for: session)) { model.setPin(action, !pinned) },
+      hovered: { hovering($0 && action == .labels) }
+    ) {
+      if action == .labels { isLabelsShown = true } else { run { perform(action) } }
+    }
+    return Group {
+      if action == .labels {
+        // Labels… flies out beside the menu, which stays open, as a submenu does.
+        menuRow.tokenPopover(isPresented: $isLabelsShown, arrowEdge: .trailing) {
+          LabelPickerView(session: session, model: model).onHover { if $0 { labelsHover?.cancel() } }
+        }
+      } else {
+        menuRow
       }
-      PinToggle(isPinned: pinned, label: action.label(for: session)) { model.setPin(action, !pinned) }
+    }
+  }
+
+  /// A pointer on Labels… opens its flyout at once, and on another row closes it after a moment,
+  /// so a pointer crossing rows on its way to the flyout does not shut it, as the web's submenus.
+  func hovering(_ onLabels: Bool) {
+    labelsHover?.cancel()
+    guard onLabels != isLabelsShown else { return }
+    if onLabels {
+      isLabelsShown = true
+      return
+    }
+    labelsHover = Task {
+      try? await Task.sleep(for: .milliseconds(150))
+      if !Task.isCancelled { isLabelsShown = false }
     }
   }
 }
 
-/// A menu row's pin (`.session-more-pin`): faint until pinned, then filled in the link colour.
+/// A menu row's pin (`.session-more-pin`): faint until pinned, then filled in the link colour. It
+/// sits inside its row's highlight, so it brightens rather than drawing a highlight of its own.
 struct PinToggle: View {
   let isPinned: Bool
   let label: String
@@ -291,13 +361,11 @@ struct PinToggle: View {
   var body: some View {
     Button(action: toggle) {
       Image(web: .pin, size: Scale.iconMd, filled: isPinned)
-        .foregroundStyle(isPinned ? Token.link : Palette.tertiary)
+        .foregroundStyle(isPinned ? Token.link : isHovered ? Token.text : Palette.tertiary)
         .frame(width: Scale.hCtlLg, height: Scale.hCtlLg)
-        .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(isHovered ? Palette.menuHover : .clear))
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .padding(.trailing, Scale.sp6)
     .onHover { isHovered = $0 }
     .help(isPinned ? "Unpin from the header" : "Pin to the header")
     .accessibilityLabel("\(isPinned ? "Unpin" : "Pin") \(label)")
@@ -305,31 +373,50 @@ struct PinToggle: View {
   }
 }
 
-/// A menu row (`.ui-menu-item`): 32 points, 6 in from the menu, its icon and label lit on hover.
+/// A menu row (`.ui-menu-item`): 32 points, 6 in from the menu, its icon and label lit on hover,
+/// and at its end the key that runs it, where one does, then its pin. The highlight runs under
+/// the whole row, pin included.
 struct MenuRow: View {
   let icon: WebIconName
   let title: String
+  var key: String?
   var isDanger = false
+  var pin: PinToggle?
+  /// Leaves the pin's room empty on a row that cannot be pinned, so its key lines up.
+  var reservesPin = false
+  var hovered: ((Bool) -> Void)?
   let action: () -> Void
   @State var isHovered = false
 
   var body: some View {
-    Button(action: action) {
-      HStack(spacing: Scale.sp8) {
-        Image(web: icon, size: Scale.iconLg).foregroundStyle(isDanger ? Token.red : Palette.secondary)
-        Text(title).foregroundStyle(isDanger ? Token.red : isHovered ? Token.text : Palette.body)
-        Spacer(minLength: 0)
+    HStack(spacing: 0) {
+      Button(action: action) {
+        HStack(spacing: Scale.sp8) {
+          Image(web: icon, size: Scale.iconLg).foregroundStyle(isDanger ? Token.red : Palette.secondary)
+          Text(title).foregroundStyle(isDanger ? Token.red : isHovered ? Token.text : Palette.body)
+          Spacer(minLength: 0)
+          if let key { KeyChip(key: key) }
+        }
+        .padding(.leading, Scale.sp8)
+        .padding(.trailing, pin == nil && !reservesPin ? Scale.sp8 : Scale.sp4)
+        .frame(height: Scale.hCtlLg)
+        .contentShape(Rectangle())
       }
-      .font(.system(size: Scale.fsSmall))
-      .lineLimit(1)
-      .padding(.horizontal, Scale.sp8)
-      .frame(height: Scale.hCtlLg)
-      .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(isHovered ? Palette.menuHover : .clear))
-      .contentShape(Rectangle())
+      .buttonStyle(.plain)
+      if let pin {
+        pin
+      } else if reservesPin {
+        Color.clear.frame(width: Scale.hCtlLg, height: Scale.hCtlLg)
+      }
     }
-    .buttonStyle(.plain)
+    .font(.system(size: Scale.fsSmall))
+    .lineLimit(1)
+    .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(isHovered ? Palette.menuHover : .clear))
     .padding(.horizontal, Scale.sp6)
-    .onHover { isHovered = $0 }
+    .onHover { isOn in
+      isHovered = isOn
+      hovered?(isOn)
+    }
   }
 }
 
@@ -381,6 +468,7 @@ struct SessionMenu: View {
     }
     actions += [
       shown("Labels…") { m.labelSession = s },
+      Item(title: SessionAction.orchestrator.label(for: s)) { m.setOrchestrator(s, !s.isOrchestrator) },
       shown("History") { m.historySession = s },
       shown("Rename session") {
         m.selectedSessionID = s.id

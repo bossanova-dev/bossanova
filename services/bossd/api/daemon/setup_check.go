@@ -20,28 +20,21 @@ import (
 
 // SetupProbes holds host-local read-only probes for ListSetupChecks.
 type SetupProbes struct {
-	LookPath func(string) (string, error)
-	GHAuth   func(context.Context) *pb.RepairDoctorCheck
-	Skills   func(context.Context) setupcheck.SkillsFact
+	ReadAtRef func(context.Context, string, string, string) ([]byte, bool, error)
+	ReadFile  func(string) ([]byte, error)
+	LookPath  func(string) (string, error)
+	GHAuth    func(context.Context) *pb.RepairDoctorCheck
+	Skills    func(context.Context) setupcheck.SkillsFact
 }
 
 // ListSetupChecks evaluates every registered setup check for this machine and,
 // when provided, one repository. It is read-only and gathers each source
 // independently so an unreadable source reports BLOCKED rather than OK.
 func (s *Server) ListSetupChecks(ctx context.Context, req *connect.Request[pb.ListSetupChecksRequest]) (*connect.Response[pb.ListSetupChecksResponse], error) {
-	facts := setupcheck.Facts{
-		GOOS: runtime.GOOS,
-	}
-	resolvedRepoID, repoLocalPath, err := s.gatherSetupCheckRepo(ctx, req.Msg, &facts)
+	facts, resolvedRepoID, repoLocalPath, err := s.gatherSetupCheckFacts(ctx, req.Msg)
 	if err != nil {
 		return nil, err
 	}
-
-	s.gatherSetupCheckRunners(&facts)
-	facts.GHAuth = s.probeSetupGHAuth(ctx)
-	facts.Node = s.probeSetupBinary("node")
-	facts.Tmux = s.probeSetupBinary("tmux")
-	facts.Skills = s.probeSetupSkills(ctx)
 
 	machineDecisions := readMachineSetupDecisions()
 	results := setupcheck.Evaluate(facts)
@@ -83,6 +76,20 @@ func (s *Server) ListSetupChecks(ctx context.Context, req *connect.Request[pb.Li
 	}), nil
 }
 
+func (s *Server) gatherSetupCheckFacts(ctx context.Context, req *pb.ListSetupChecksRequest) (setupcheck.Facts, string, string, error) {
+	facts := setupcheck.Facts{GOOS: runtime.GOOS}
+	repoID, repoPath, err := s.gatherSetupCheckRepo(ctx, req, &facts)
+	if err != nil {
+		return facts, "", "", err
+	}
+	s.gatherSetupCheckRunners(&facts)
+	facts.GHAuth = s.probeSetupGHAuth(ctx)
+	facts.Node = s.probeSetupBinary("node")
+	facts.Tmux = s.probeSetupBinary("tmux")
+	facts.Skills = s.probeSetupSkills(ctx)
+	return facts, repoID, repoPath, nil
+}
+
 func (s *Server) gatherSetupCheckRepo(ctx context.Context, req *pb.ListSetupChecksRequest, facts *setupcheck.Facts) (repoID, repoLocalPath string, err error) {
 	if req.GetRepoId() != "" && req.GetWorkspacePath() != "" {
 		return "", "", connect.NewError(connect.CodeInvalidArgument, errors.New("set at most one of repo_id or workspace_path"))
@@ -101,9 +108,7 @@ func (s *Server) gatherSetupCheckRepo(ctx context.Context, req *pb.ListSetupChec
 			facts.RepoUnreadable = getErr.Error()
 			return "", "", nil
 		}
-		facts.RepoRegistered = true
-		facts.RepoID = repo.ID
-		facts.RepoLocalPath = repo.LocalPath
+		s.setupCheckRepoFacts(ctx, repo, facts)
 		return repo.ID, repo.LocalPath, nil
 	}
 
@@ -122,6 +127,11 @@ func (s *Server) gatherSetupCheckRepo(ctx context.Context, req *pb.ListSetupChec
 		return "", "", nil
 	}
 	repo, _, ownerErr := s.workspaceOwner(ctx, absPath)
+	if ownerErr == nil && repo == nil {
+		if main, mainErr := setupCheckMainCheckout(ctx, absPath); mainErr == nil {
+			repo, _, ownerErr = s.workspaceOwner(ctx, main)
+		}
+	}
 	if ownerErr != nil {
 		facts.RepoUnreadable = ownerErr.Error()
 		return "", "", nil
@@ -130,9 +140,7 @@ func (s *Server) gatherSetupCheckRepo(ctx context.Context, req *pb.ListSetupChec
 		facts.RepoRegistered = false
 		return "", "", nil
 	}
-	facts.RepoRegistered = true
-	facts.RepoID = repo.ID
-	facts.RepoLocalPath = repo.LocalPath
+	s.setupCheckRepoFacts(ctx, repo, facts)
 	return repo.ID, repo.LocalPath, nil
 }
 

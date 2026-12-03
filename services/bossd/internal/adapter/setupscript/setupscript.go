@@ -385,19 +385,17 @@ func writeLegacyScript(worktreePath, content string) (string, error) {
 }
 
 func writeLegacyScriptNamed(worktreePath, content, name string) (string, error) {
-	dir := filepath.Join(worktreePath, ".boss")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	dir, err := OpenManagedDir(worktreePath, true)
+	if err != nil {
 		return "", fmt.Errorf("%w: create .boss dir: %w", ErrInvalidSpec, err)
 	}
-	path := filepath.Join(dir, name)
+	defer func() { _ = dir.Close() }()
+	path := filepath.Join(worktreePath, ".boss", name)
 	body := content
 	if !strings.HasPrefix(body, "#!") {
 		body = "#!/bin/sh\nset -e\n" + body
 	}
-	// Write owner-only (0o600, no exec bit): the script is invoked via `sh
-	// <path>` (see buildArgv), so it never needs to be executable. Keeping it
-	// non-executable satisfies gosec G306 without a follow-up chmod.
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+	if err := WriteManagedFile(dir, name, []byte(body)); err != nil {
 		return "", fmt.Errorf("%w: write legacy script: %w", ErrInvalidSpec, err)
 	}
 	return path, nil

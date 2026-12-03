@@ -102,12 +102,20 @@ func (w *daemonWiring) wireUpstream() {
 		// upstream.BuildUpstreamHTTPClient, which also documents why no
 		// client-level Timeout is set on these long-lived streams.
 		httpClient := upstream.BuildUpstreamHTTPClient(cfg.OrchestratorURL)
+		rosterOwner := &rosterRegistrationOwner{onRegistration: func(changed bool) {
+			if w.deviceRoster != nil {
+				if changed {
+					w.deviceRoster.Invalidate()
+				}
+				w.deviceRoster.RequestSync()
+			}
+		}}
 		client := bossanovav1connect.NewOrchestratorServiceClient(
 			httpClient,
 			cfg.OrchestratorURL,
 			// Stamp the API version this daemon was built against so bosso
 			// keeps us on compatible behavior after the API advances.
-			connect.WithInterceptors(apiversion.ClientInterceptor(apiversion.DefaultRegistry().Current())),
+			connect.WithInterceptors(apiversion.ClientInterceptor(apiversion.DefaultRegistry().Current()), connect.UnaryInterceptorFunc(rosterOwner.intercept)),
 		)
 
 		// Gather repo IDs for registration.
@@ -443,12 +451,21 @@ func (w *daemonWiring) wireUpstream() {
 		targets := upstreamTargets{repos: w.repos, sessions: w.sessions, chats: w.agentChats, cronJobs: w.cronJobs, notes: w.notes, callbacks: w.githubCallbacks, identities: repoidentity.New(w.ghProvider, log.Logger)}
 		cloudControl := upstream.NewCloudControlPolicy(log.Logger)
 		cloudControl.RepoIdentities = targets
-		terminalSealing := upstream.TerminalSealingConfig{DaemonID: cfg.DaemonID, IdentityKey: identityKey, Approvals: w.viewerApprovals}
+		terminalApprovals := upstream.ViewerApprovalReader(w.viewerApprovals)
+		if rosterApprovals := w.wireDeviceRoster(cfg, client, sessionTokenHolder.Get, identityKey, rosterOwner.Get); rosterApprovals != nil {
+			terminalApprovals = rosterApprovals
+		}
+		terminalSealing := upstream.TerminalSealingConfig{DaemonID: cfg.DaemonID, IdentityKey: identityKey, Approvals: terminalApprovals}
+		var rosterNotifications upstream.DeviceRosterNotifications
+		if w.deviceRoster != nil {
+			rosterNotifications = w.deviceRoster
+		}
 		redialer, _ := httpClient.Transport.(interface{ Redial() })
 		w.streamClient = upstream.NewStreamClient(upstream.StreamClientConfig{
+			DeviceRoster:             rosterNotifications,
 			Redialer:                 redialer,
 			CloudControl:             cloudControl,
-			ViewerCommands:           upstream.NewViewerCommandVerifier(w.viewerApprovals, w.viewerCommandNonces, cfg.DaemonID, nil),
+			ViewerCommands:           upstream.NewViewerCommandVerifier(w.commandSigningKeys(), w.viewerCommandNonces, cfg.DaemonID, nil),
 			ProofPageKeys:            upstream.ProofPageKeyConfig{IdentityKey: identityKey, Sessions: w.sessions, Links: w.proofPageLinks},
 			TargetObjects:            targets,
 			TerminalSealingSupported: terminalSealing.IsAvailable(),
@@ -611,7 +628,7 @@ func (w *daemonWiring) wireUpstream() {
 			AuthState:     authState,
 			TmuxClient:    w.tmuxClient,
 			AttachFactory: func(ctx context.Context, cfg upstream.AttachConfig) (upstream.TerminalAttach, error) {
-				return tmux.NewTerminalAttach(ctx, tmux.AttachConfig{ReadOnly: cfg.ReadOnly, AttachID: cfg.AttachID, SessionName: cfg.SessionName, Cols: cfg.Cols, Rows: cfg.Rows, Logger: cfg.Logger, TmuxClient: w.tmuxClient})
+				return tmux.NewTerminalAttach(ctx, tmux.AttachConfig{ReadOnly: cfg.ReadOnly, IgnoreSize: cfg.IgnoreSize, AttachID: cfg.AttachID, SessionName: cfg.SessionName, Cols: cfg.Cols, Rows: cfg.Rows, Logger: cfg.Logger, TmuxClient: w.tmuxClient})
 			},
 			Chats: upstream.NewChatStoreLookup(w.agentChats),
 			// BOS-661: the streamed chat-upload receiver. Nil when the

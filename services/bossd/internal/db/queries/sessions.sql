@@ -71,6 +71,7 @@ UPDATE sessions SET
  is_tmux_unattended = COALESCE(CAST(sqlc.narg(is_tmux_unattended) AS BOOLEAN), is_tmux_unattended),
  is_detached = COALESCE(CAST(sqlc.narg(is_detached) AS BOOLEAN), is_detached),
  is_quick_chat = COALESCE(CAST(sqlc.narg(is_quick_chat) AS BOOLEAN), is_quick_chat),
+ is_orchestrator = COALESCE(CAST(sqlc.narg(is_orchestrator) AS BOOLEAN), is_orchestrator),
  display_label = COALESCE(sqlc.narg(display_label), display_label),
  display_intent = COALESCE(sqlc.narg(display_intent), display_intent),
  has_display_spinner = COALESCE(CAST(sqlc.narg(has_display_spinner) AS BOOLEAN), has_display_spinner),

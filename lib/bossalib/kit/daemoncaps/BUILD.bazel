@@ -25,6 +25,7 @@ go_test(
         "cloud_control_refusal_test.go",
         "command_access_test.go",
         "command_target_test.go",
+        "repo_setup_test.go",
         "stream_commands_test.go",
     ],
     embed = [":daemoncaps"],

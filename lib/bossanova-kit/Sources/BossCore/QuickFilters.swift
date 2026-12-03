@@ -101,18 +101,23 @@ public enum BuiltinView: String, Sendable, CaseIterable, Codable {
 
   public var target: String { "builtin:\(rawValue)" }
 
-  /// The view's own filter, as the web defines its built-in views: Needs you and Working are
-  /// All sessions filtered to that status.
+  /// The view's own filter, as the web defines its built-in views: Needs you is every session
+  /// that needs anything, an orchestrator's question included, so it lists what the Needs you
+  /// count counts; Working is All sessions filtered to that status.
   public var filter: FacetFilter {
     var f = FacetFilter()
-    if self != .all { f.toggle(.status, rawValue) }
+    switch self {
+    case .all: break
+    case .needs: for need in SessionNeed.allCases { f.toggle(.needs, need.rawValue) }
+    case .working: f.toggle(.status, rawValue)
+    }
     return f
   }
 
   public func matches(_ s: Session) -> Bool {
     switch self {
     case .all: true
-    case .needs: s.group == .needs
+    case .needs: s.need != nil
     case .working: s.group == .working
     }
   }

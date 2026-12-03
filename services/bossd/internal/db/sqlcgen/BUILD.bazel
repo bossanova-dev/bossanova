@@ -11,6 +11,7 @@ go_library(
         "check_snapshots.sql.go",
         "cron_jobs.sql.go",
         "db.go",
+        "device_roster.sql.go",
         "fix_attempts.sql.go",
         "github_callbacks.sql.go",
         "model_usage.sql.go",

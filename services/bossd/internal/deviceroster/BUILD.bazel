@@ -1,8 +1,36 @@
-load("@rules_go//go:def.bzl", "go_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_test(
     name = "deviceroster_test",
-    srcs = ["conformance_test.go"],
+    srcs = [
+        "approvals_test.go",
+        "conformance_test.go",
+        "service_test.go",
+    ],
     data = ["//lib/bossalib/contract/cloud/deviceroster:testdata/vectors.json"],  # keep
-    deps = ["//lib/bossalib/contract/cloud/deviceroster"],
+    embed = [":deviceroster"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/kit/safego",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_library(
+    name = "deviceroster",
+    srcs = [
+        "approvals.go",
+        "service.go",
+        "sign.go",
+        "sync.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/deviceroster",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/kit/safego",
+        "//services/bossd/internal/domain",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
 )

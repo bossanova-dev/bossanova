@@ -29,7 +29,7 @@ func TestSessionAttention_MatchesGetSessionVerifyPark(t *testing.T) {
 	for _, code := range []string{"human-review:security", "ledger-open"} {
 		t.Run(code, func(t *testing.T) {
 			n := 1
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
 			tracker := status.NewDisplayTracker()
 			tracker.Set(row.ID, vcs.DisplayInfo{Status: vcs.DisplayStatusNeedsHuman, VerifyReason: code, HeadSHA: timelineHead})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tracker, nil)
@@ -83,7 +83,7 @@ func TestAttentionProofDigest_CurrentHeadAcrossReadSurfaces(t *testing.T) {
 		} {
 			t.Run(state.name+"/"+proof.name, func(t *testing.T) {
 				n := 1
-				row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n}
 				if state.kind == pb.AttentionKind_ATTENTION_KIND_FIX {
 					row.State = machine.Blocked
 				}
@@ -159,7 +159,7 @@ func TestAttentionProofURL_ServedWhileAChatWorks_Sessions_AC255701(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			n := 12
 			chatID := "chat"
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
 			tracker := status.NewDisplayTracker()
 			tracker.Set(row.ID, vcs.DisplayInfo{Status: vcs.DisplayStatusNeedsHuman, VerifyReason: "human-review:security", HeadSHA: timelineHead})
 			chats := map[string][]*domain.AgentChat{row.ID: {{SessionID: row.ID, AgentSessionID: chatID}}}
@@ -215,7 +215,7 @@ func TestAttentionListParkCases(t *testing.T) {
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			n := 1
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
 			tracker := status.NewDisplayTracker()
 			tracker.Set(row.ID, vcs.DisplayInfo{Status: vcs.DisplayStatusNeedsHuman, VerifyReason: tc.code, VerifyLabel: tc.label, HeadSHA: timelineHead})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tracker, nil)
@@ -259,7 +259,7 @@ func (e openItemsEvidence) ParkAsks(_, head string) []string {
 
 func TestAttentionHydratesFullParkAsks(t *testing.T) {
 	n := 1
-	row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, UpdatedAt: time.Now()}
 	tracker := status.NewDisplayTracker()
 	tracker.Set(row.ID, vcs.DisplayInfo{Status: vcs.DisplayStatusNeedsHuman, VerifyReason: "human-review:ui", VerifyLabel: "low: UI, Shared record, Clearing stored refer…", HeadSHA: timelineHead})
 	s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tracker, nil)
@@ -335,7 +335,7 @@ func TestAttentionFactoryMerge(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			n := 1
 			mergeable := true
-			row := &models.Session{ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview}
 			tr := status.NewDisplayTracker()
 			tr.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusPassing, HeadSHA: timelineHead, Mergeable: &mergeable})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tr, nil)
@@ -408,7 +408,7 @@ func TestAttentionVerifiedMerge(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			n := 1
 			mergeable := true
-			row := &models.Session{ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview}
 			tr := status.NewDisplayTracker()
 			tr.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusPassing, HeadSHA: timelineHead, Mergeable: &mergeable})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tr, nil)
@@ -432,7 +432,7 @@ func TestAttentionVerifiedMerge(t *testing.T) {
 }
 
 func TestAttentionQuestionCache(t *testing.T) {
-	row := &models.Session{ID: "s", RepoID: "r"}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r"}
 	chat := &domain.AgentChat{ID: "c", SessionID: "s", AgentSessionID: "a", AgentName: "claude"}
 	tracker := status.NewTracker()
 	tracker.Update("a", pb.ChatStatus_CHAT_STATUS_QUESTION, at(10))
@@ -464,7 +464,7 @@ func TestAttentionQuestionCache(t *testing.T) {
 
 func TestAttentionResumeDismissalAndRecovery(t *testing.T) {
 	chatID := "run-a"
-	row := &models.Session{ID: "s", RepoID: "r", AgentSessionID: &chatID, State: machine.Blocked}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", AgentSessionID: &chatID, State: machine.Blocked}
 	ledger := &attentionResumeStore{rows: []*domain.ResumeAttempt{{AttemptedAt: at(10), FailureClass: "auth_expired"}, {AttemptedAt: at(12), FailureClass: "auth_expired"}}}
 	s := &Server{resumeAttempts: ledger}
 	p := SessionToProto(row)
@@ -489,7 +489,7 @@ func TestAttentionResumeDismissalAndRecovery(t *testing.T) {
 func TestAttention2986NoStaleAlert(t *testing.T) {
 	n := 2986
 	reason := "old repair failed"
-	row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, BlockedReason: &reason, LastRepairAttemptCount: 5, LastRepairHeadSHA: "old", LastRepairStartedAt: timePtr(at(10))}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, BlockedReason: &reason, LastRepairAttemptCount: 5, LastRepairHeadSHA: "old", LastRepairStartedAt: timePtr(at(10))}
 	tracker := status.NewDisplayTracker()
 	tracker.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusNeedsHuman, HeadSHA: timelineHead, VerifyReason: "human-review:security"})
 	s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tracker, nil)
@@ -527,7 +527,7 @@ func TestAttentionBlockedRunHeldWhileAnotherChatWorks(t *testing.T) {
 	n := 4047
 	reason := "Run blocked: verify parked"
 	runChat, repairChat := "run", "repair"
-	row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, AgentSessionID: &runChat}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, AgentSessionID: &runChat}
 	tracker := status.NewDisplayTracker()
 	tracker.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HeadSHA: timelineHead, HasFailures: true})
 	s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tracker, nil)
@@ -564,7 +564,7 @@ func TestAttentionResumeActionsMatchResumableStates(t *testing.T) {
 	for _, kind := range []string{"blocked", "repair-exhausted", "auth-wedge", "archived", "no-prompt"} {
 		t.Run(kind, func(t *testing.T) {
 			id := "run"
-			row := &models.Session{ID: "s", State: machine.Blocked, AgentSessionID: &id, Plan: "/boss-build TEST-1", WorktreePath: "/tmp/work"}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", State: machine.Blocked, AgentSessionID: &id, Plan: "/boss-build TEST-1", WorktreePath: "/tmp/work"}
 			p := SessionToProto(row)
 			switch kind {
 			case "repair-exhausted":
@@ -600,7 +600,7 @@ func TestAttentionResumeLedgerKeepsOriginalBudgetKey(t *testing.T) {
 	latest := "third"
 	cron := "cron-job"
 	reason := "automatic resume ledger: attempt budget exhausted"
-	row := &models.Session{ID: "s", State: machine.Blocked, AgentSessionID: &latest, CronJobID: &cron, Plan: "prompt", WorktreePath: "/tmp/work", BlockedReason: &reason}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", State: machine.Blocked, AgentSessionID: &latest, CronJobID: &cron, Plan: "prompt", WorktreePath: "/tmp/work", BlockedReason: &reason}
 	ledger := &attentionResumeStore{rows: []*domain.ResumeAttempt{{AttemptedAt: at(10), FailureClass: "auth_expired"}, {AttemptedAt: at(12), FailureClass: "auth_expired"}}}
 	s := &Server{resumeAttempts: ledger}
 	p := SessionToProto(row)
@@ -618,7 +618,7 @@ func TestAttentionResumeLedgerKeepsOriginalBudgetKey(t *testing.T) {
 func TestAttentionResumeGaveUpNeverSaysFactory(t *testing.T) {
 	run, cron := "run", "cron-job"
 	reason := "automatic resume ledger: attempt budget exhausted"
-	row := &models.Session{ID: "s", State: machine.Blocked, AgentSessionID: &run, CronJobID: &cron, Plan: "prompt", WorktreePath: "/tmp/work", BlockedReason: &reason}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", State: machine.Blocked, AgentSessionID: &run, CronJobID: &cron, Plan: "prompt", WorktreePath: "/tmp/work", BlockedReason: &reason}
 	ledger := &attentionResumeStore{rows: []*domain.ResumeAttempt{{AttemptedAt: at(10), FailureClass: "disk_full"}, {AttemptedAt: at(12), FailureClass: "disk_full"}}}
 	p := SessionToProto(row)
 	p.LastAgentActivityAt = timestamppb.New(at(13))
@@ -638,7 +638,7 @@ func TestAttentionResumeGaveUpNeverSaysFactory(t *testing.T) {
 
 func TestAttentionResumeDoesNotExhaustLiveReplacement(t *testing.T) {
 	id := "third"
-	row := &models.Session{ID: "s", State: machine.ImplementingPlan, AgentSessionID: &id, Plan: "prompt", WorktreePath: "/tmp/work"}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", State: machine.ImplementingPlan, AgentSessionID: &id, Plan: "prompt", WorktreePath: "/tmp/work"}
 	ledger := &attentionResumeStore{rows: []*domain.ResumeAttempt{{AttemptedAt: at(10), FailureClass: "crash"}, {AttemptedAt: at(12), FailureClass: "crash"}, {AttemptedAt: at(20), FailureClass: "unknown"}}}
 	s := &Server{resumeAttempts: ledger}
 	p := SessionToProto(row)
@@ -662,7 +662,7 @@ func TestAttentionRunBlockedSaysRunBlockedOnce(t *testing.T) {
 		for _, state := range []machine.State{machine.Blocked, machine.Orphaned} {
 			t.Run(state.String()+"/"+stored, func(t *testing.T) {
 				reason := stored
-				row := &models.Session{ID: "s", RepoID: "r", State: state, BlockedReason: &reason}
+				row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: state, BlockedReason: &reason}
 				p := SessionToProto(row)
 				(&Server{}).hydrateAttention(context.Background(), p, attentionDeps{row: row})
 				if got := p.GetAttention().GetSentence(); got != want {
@@ -700,7 +700,7 @@ func TestAttentionDeadBootstrapOffersOnlyDismiss(t *testing.T) {
 	cronJob := "cron-mv-sweep-build"
 	for name, cron := range map[string]*string{"cron": &cronJob, "interactive": nil} {
 		t.Run(name, func(t *testing.T) {
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, CronJobID: cron, Plan: "/boss-build --assignee me",
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, CronJobID: cron, Plan: "/boss-build --assignee me",
 				WorktreePath: "/Users/dave/.bossanova/worktrees/madverts-core/cron-mv-sweep-build-1792103581", BlockedReason: &reason}
 			p := SessionToProto(row)
 			(&Server{}).hydrateAttention(context.Background(), p, attentionDeps{row: row})
@@ -751,7 +751,7 @@ func TestAttentionFixTargetsALiveChat(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reason := "automatic repair left the PR conflicted on ba57887117c4 through 5 base branch moves; resolve the conflict by hand"
-			row := &models.Session{ID: "88b396dee7326f4f", RepoID: "r", State: machine.Blocked, BlockedReason: &reason}
+			row := &models.Session{IsAutomationEnabled: true, ID: "88b396dee7326f4f", RepoID: "r", State: machine.Blocked, BlockedReason: &reason}
 			if tc.runChat != "" {
 				row.AgentSessionID = &tc.runChat
 			}
@@ -785,7 +785,7 @@ func TestAttentionProgressLabelMatchesChatState(t *testing.T) {
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			chatID := "chat-" + tc.want
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.ImplementingPlan, AgentSessionID: &chatID, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ImplementingPlan, AgentSessionID: &chatID, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 			chats := map[string][]*domain.AgentChat{"s": {{ID: "c", SessionID: "s", AgentSessionID: chatID}}}
 			tracker := status.NewTracker()
 			tracker.Update(chatID, tc.chat, time.Now())
@@ -821,7 +821,7 @@ func TestListSessionsStartingSessionReadsInitializing(t *testing.T) {
 		{"start finished with no chat", machine.ImplementingPlan, false, "stopped", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			row := &models.Session{ID: "ac6868d616344c8c", RepoID: "r", State: tc.state, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "ac6868d616344c8c", RepoID: "r", State: tc.state, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 			display := status.NewDisplayTracker()
 			if tc.starting {
 				display.SetSettingUp(row.ID, true)
@@ -861,7 +861,7 @@ func TestAttentionConflictNoRepairWillTake(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n, chatID := 6672, "chat-1"
-			row := &models.Session{ID: "s", RepoID: "r", State: tc.state, PRNumber: &n, AgentSessionID: &chatID, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: tc.state, PRNumber: &n, AgentSessionID: &chatID, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 			chats := map[string][]*domain.AgentChat{"s": {{ID: "c", SessionID: "s", AgentSessionID: chatID}}}
 			display := status.NewDisplayTracker()
 			conflicted := false
@@ -924,7 +924,7 @@ func TestAttentionBlockedRunClearsWhenPRGreen_Sessions_AC216404(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n := 1
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, LastAttemptHeadSHA: tc.attempt}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, LastAttemptHeadSHA: tc.attempt}
 			tracker := status.NewDisplayTracker()
 			tracker.Set(row.ID, vcs.DisplayInfo{Status: tc.status, HeadSHA: head, Mergeable: tc.mergeable, HasFailures: tc.failures, HasChangesRequested: tc.changes})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tracker, nil)
@@ -994,7 +994,7 @@ func TestAttentionBlockedRunReadsInProgressWhileItsAgentWorks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n, at := 1, blockedAt
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, StateEnteredAt: &at, LastRepairAttemptCount: 5}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, StateEnteredAt: &at, LastRepairAttemptCount: 5}
 			tracker := status.NewDisplayTracker()
 			tracker.Set(row.ID, vcs.DisplayInfo{Status: tc.status, HeadSHA: timelineHead})
 			tracker.SetBlockedRunWorking(row.ID, tc.mark)
@@ -1049,7 +1049,7 @@ func TestAttentionBlockedRunParkedOnItsCallbackReadsWaiting(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n, at, chatID := 1, blockedAt, "agent-run"
-			row := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, StateEnteredAt: &at, AgentSessionID: &chatID}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, PRNumber: &n, BlockedReason: &reason, StateEnteredAt: &at, AgentSessionID: &chatID}
 			chats := map[string][]*domain.AgentChat{"s": {{ID: "c", SessionID: "s", AgentSessionID: chatID}}}
 			chatStatus := status.NewTracker()
 			chatStatus.Update(chatID, pb.ChatStatus_CHAT_STATUS_WAITING, time.Now())
@@ -1079,7 +1079,7 @@ func TestAttentionBlockedRunParkedOnItsCallbackReadsWaiting(t *testing.T) {
 func TestHydrateBaseAttentionDropsAnEndedBlock(t *testing.T) {
 	reason := "run blocked: inherited flows failure"
 	blockedAt := time.Date(2026, 10, 17, 14, 3, 52, 0, time.UTC)
-	sess := &models.Session{ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason, StateEnteredAt: &blockedAt}
+	sess := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.Blocked, BlockedReason: &reason, StateEnteredAt: &blockedAt}
 	mergeable := true
 	for _, tc := range []struct {
 		name     string
@@ -1130,7 +1130,7 @@ func TestListSessions_Sessions_AC163_ConflictWithdrawsPark(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			n := 1
-			row := &models.Session{ID: "s", RepoID: "r", State: tc.state, PRNumber: &n, IsVerifyOnly: tc.verifyOnly}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: tc.state, PRNumber: &n, IsVerifyOnly: tc.verifyOnly}
 			if tc.failedHead != "" {
 				row.LastRepairAttemptCount = 1
 				row.LastRepairHeadSHA = tc.failedHead

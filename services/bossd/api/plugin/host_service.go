@@ -906,6 +906,7 @@ func (s *HostServiceServer) ListSessions(ctx context.Context, req *bossanovav1.H
 				RepoDisplayName:             repo.DisplayName,
 				RepoOriginUrl:               repo.OriginURL,
 				RepoCanAutoRepair:           repo.CanAutoRepair,
+				IsAutomationEnabled:         sess.IsAutomationEnabled,
 				IsVerifyOnly:                sess.IsVerifyOnly,
 				Title:                       sess.Title,
 				BranchName:                  sess.BranchName,

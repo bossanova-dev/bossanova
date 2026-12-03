@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"testing"
 
+	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/rs/zerolog"
 
@@ -32,8 +33,18 @@ func (v *terminalViewerApprovals) Subscribe(string) (<-chan struct{}, func()) {
 }
 
 func TestTerminalSealedRoundTrip_TerminalEncryption_AC219301_AC219302_AC219303(t *testing.T) {
+	testTerminalSealedRoundTrip(t, config.CloudControlFull)
+}
+
+func TestSignedTerminalSealed_Sessions_AC263302(t *testing.T) {
+	testTerminalSealedRoundTrip(t, config.CloudControlMode("signed"))
+}
+
+func testTerminalSealedRoundTrip(t *testing.T, mode config.CloudControlMode) {
+	t.Helper()
 	ctx := context.Background()
 	h := newTestHarness(t)
+	h.client.cloudControl = fixedCloudControl(mode)
 	viewer, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +67,16 @@ func TestTerminalSealedRoundTrip_TerminalEncryption_AC219301_AC219302_AC219303(t
 		t.Fatal(err)
 	}
 	a := h.factory.get("sealed")
+	if mode == "signed" {
+		cfg := h.factory.lastConfig()
+		if cfg.ReadOnly || !cfg.IgnoreSize || cfg.Cols != 0 || cfg.Rows != 0 {
+			t.Fatalf("signed attach config=%+v", cfg)
+		}
+		h.client.handleClientMessage(ctx, &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_Resize{Resize: &pb.TerminalResizeCommand{AttachId: "sealed", Cols: 200, Rows: 100}}}, out, nil)
+		if len(a.resizes) != 0 {
+			t.Fatal("signed terminal resized")
+		}
+	}
 	a.output <- &pb.TerminalDataChunk{AttachId: "sealed", Data: []byte("secret PTY marker"), Seq: 9, Lost: true}
 	msg := <-out
 	chunk := msg.GetData()

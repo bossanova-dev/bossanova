@@ -790,6 +790,7 @@ type StreamClient struct {
 	cloudControl     CloudControlPolicy
 	viewerCommands   *ViewerCommandVerifier
 	proofPageKeys    ProofPageKeyConfig
+	deviceRoster     DeviceRosterNotifications
 	resultRepos      sync.Map
 	sessionAttachMu  sync.Mutex
 	sessionAttaches  map[string]*sessionAttachState
@@ -1052,6 +1053,7 @@ type StreamClientConfig struct {
 	CloudControl            CloudControlPolicy
 	ViewerCommands          *ViewerCommandVerifier
 	ProofPageKeys           ProofPageKeyConfig
+	DeviceRoster            DeviceRosterNotifications
 	// Opener is the live ConnectRPC client. If nil, the client will be
 	// built from Client + AuthToken at construction time.
 	Opener    streamOpener
@@ -1178,6 +1180,7 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 		cloudControl:             cfg.CloudControl,
 		viewerCommands:           cfg.ViewerCommands,
 		proofPageKeys:            cfg.ProofPageKeys,
+		deviceRoster:             cfg.DeviceRoster,
 		terminalSealingSupported: cfg.TerminalSealingSupported,
 		chatAttachmentSupported:  cfg.ChatAttachmentSupported,
 

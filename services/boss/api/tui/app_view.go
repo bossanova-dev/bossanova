@@ -165,6 +165,7 @@ func (a *App) reserveHeight(n int) {
 	a.chatTrash.SetHeight(shrink(a.chatTrash.Height()))
 	a.reviewQueue.SetHeight(shrink(a.reviewQueue.Height()))
 	a.attach.SetHeight(shrink(a.attach.Height()))
+	a.bugReport.SetHeight(shrink(a.bugReport.Height()))
 	a.cronList.SetHeight(shrink(a.cronList.Height()))
 	a.cronForm.SetHeight(shrink(a.cronForm.Height()))
 	a.accountsList.SetHeight(shrink(a.accountsList.Height()))

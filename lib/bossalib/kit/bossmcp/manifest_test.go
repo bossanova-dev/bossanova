@@ -358,9 +358,11 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// bytes), same method. Adds the read-only local-only get_repo_setup tool
 	// so agents inspect a repository's effective setup projection (matching
 	// `boss init --show --json`) without shelling out.
+	// RAISED 2026-12-02 (BOS-2726): 93 tools / 73,013 bytes (+1 tool, +506 bytes),
+	// adding the planned local-only idempotent apply_setup_check tool.
 	const (
-		maxToolCount   = 92
-		maxSchemaBytes = 72507
+		maxToolCount   = 93
+		maxSchemaBytes = 73013
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

@@ -11,6 +11,7 @@ import { checkDocsMcpProps, discoverDocFiles, extractMcpProps } from './check-do
 import { checkDocsToolCounts } from './check-docs-tool-counts.mjs'
 import {
   HOSTED_TOOL_SOURCE_FILES,
+  TOOL_SOURCE_FILES,
   parseToolNames,
   readRegisteredToolNames,
 } from '../skills/mcp-tool-registry.mjs'
@@ -55,6 +56,7 @@ function writeToolSources(repoRoot, names, hostedNames = []) {
   fs.writeFileSync(path.join(bossmcp, 'tools_session_labels.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_prs.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_setup_decisions.go'), '')
+  fs.writeFileSync(path.join(bossmcp, 'tools_setup_check_apply.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_proof.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_factory.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_setup.go'), '')
@@ -159,17 +161,7 @@ test('parseToolNames reads the name argument of a register…Tool helper call', 
 // the authoritative name list, so pinning the parsed set against it makes that
 // drift fail here, loudly, instead of in the docs gate.
 test('parseToolNames over the real bossmcp sources equals the contract test tool list', () => {
-  const sources = [
-    'lib/bossalib/kit/bossmcp/tools.go',
-    'lib/bossalib/kit/bossmcp/tools_mutating.go',
-    'lib/bossalib/kit/bossmcp/tools_destructive.go',
-    'lib/bossalib/kit/bossmcp/tools_session_labels.go',
-    'lib/bossalib/kit/bossmcp/tools_repo_prs.go',
-    'lib/bossalib/kit/bossmcp/tools_setup_decisions.go',
-    'lib/bossalib/kit/bossmcp/tools_proof.go',
-    'lib/bossalib/kit/bossmcp/tools_repo_factory.go',
-    'lib/bossalib/kit/bossmcp/tools_repo_setup.go',
-  ]
+  const sources = TOOL_SOURCE_FILES
 
   const parsed = new Set()
   for (const source of sources) {
@@ -186,7 +178,7 @@ test('parseToolNames over the real bossmcp sources equals the contract test tool
   assert.ok(block, 'expectedTools declaration not found in contract_test.go')
   const expected = [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
 
-  assert.equal(expected.length, 92, 'contract_test.go should list 92 tools')
+  assert.equal(expected.length, 93, 'contract_test.go should list 93 tools')
   assert.deepEqual([...parsed].sort(), [...expected].sort())
 })
 
@@ -218,7 +210,7 @@ test('the hosted parse over the real bossmcp sources equals manifest.go hostedTo
   // default read stays the local catalog alone.
   const withHosted = readRegisteredToolNames(REPO_ROOT, [], { includeHosted: true })
   const local = readRegisteredToolNames(REPO_ROOT, [])
-  assert.equal(local.size, 92, 'the default read should stay the 92-tool local catalog')
+  assert.equal(local.size, 93, 'the default read should stay the 93-tool local catalog')
   assert.equal(withHosted.size, local.size + expected.length)
   for (const name of expected) assert.ok(!local.has(name), `${name} leaked into the default set`)
 })
@@ -241,11 +233,11 @@ test('checkDocsMcpProps accepts a hosted tool while checkDocsToolCounts counts o
   assert.match(counts.out.join('\n'), /against 2 registered tools/)
 })
 
-test('the real repository tool-count claims still count only the 92-tool local catalog', () => {
+test('the real repository tool-count claims still count only the 93-tool local catalog', () => {
   const { result, out, err } = captureConsole(() => checkDocsToolCounts(REPO_ROOT))
 
   assert.equal(result, true, err.join('\n'))
-  assert.match(out.join('\n'), /against 92 registered tools/)
+  assert.match(out.join('\n'), /against 93 registered tools/)
 })
 
 test('checkDocsMcpProps fails loudly when a hosted tool source file is missing', () => {

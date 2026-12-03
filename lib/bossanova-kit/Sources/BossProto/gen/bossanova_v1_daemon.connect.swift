@@ -67,6 +67,10 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `listSetupChecks`(request: Bossanova_V1_ListSetupChecksRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListSetupChecksResponse>
 
+    /// ApplySetupCheck applies one deterministic setup fix and is safe to repeat.
+    @available(iOS 13, *)
+    func `applySetupCheck`(request: Bossanova_V1_ApplySetupCheckRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ApplySetupCheckResponse>
+
     /// SetSetupCheckDecision declines a setup check, or clears a decline. The
     /// daemon stores a MACHINE-area decision in settings and every other area's
     /// decision in the repository's .boss-project.json.
@@ -823,6 +827,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `applySetupCheck`(request: Bossanova_V1_ApplySetupCheckRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ApplySetupCheckResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ApplySetupCheck", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `setSetupCheckDecision`(request: Bossanova_V1_SetSetupCheckDecisionRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SetSetupCheckDecisionResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/SetSetupCheckDecision", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1474,6 +1483,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let getFactoryHealth = Connect.MethodSpec(name: "GetFactoryHealth", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getRepoFactory = Connect.MethodSpec(name: "GetRepoFactory", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listSetupChecks = Connect.MethodSpec(name: "ListSetupChecks", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let applySetupCheck = Connect.MethodSpec(name: "ApplySetupCheck", service: "bossanova.v1.DaemonService", type: .unary)
             public static let setSetupCheckDecision = Connect.MethodSpec(name: "SetSetupCheckDecision", service: "bossanova.v1.DaemonService", type: .unary)
             public static let markSetupChecksReviewed = Connect.MethodSpec(name: "MarkSetupChecksReviewed", service: "bossanova.v1.DaemonService", type: .unary)
             public static let validateRepoPath = Connect.MethodSpec(name: "ValidateRepoPath", service: "bossanova.v1.DaemonService", type: .unary)

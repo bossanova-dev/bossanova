@@ -1,4 +1,5 @@
 import BossClient
+import Carbon.HIToolbox
 import CoreSpotlight
 import BossCore
 import Sharing
@@ -53,23 +54,30 @@ public struct RootView: View {
     if let id = model.selectedSessionID {
       detail(id)
         .toolbar(removing: .title)
-        // The web's single keys on an open session.
-        .onKeyPress(characters: .alphanumerics.union(CharacterSet(charactersIn: "?")), phases: .down) { press in
-          guard press.modifiers.isEmpty || press.modifiers == .shift, let open = list.sessions.first(where: { $0.id == id })
-          else { return .ignored }
-          return model.handleSessionKey(press.characters, session: open) ? .handled : .ignored
-        }
-        // Esc and ← go back to the list, as on the web, unless the keys are a text field's.
-        .onKeyPress(keys: [.escape, .leftArrow]) { press in
-          guard press.modifiers.isEmpty, !AppModel.isTextEntry(NSApp.keyWindow?.firstResponder) else { return .ignored }
-          model.selectedSessionID = nil
-          return .handled
-        }
+        .background(
+          UnclaimedKeys { sessionKey($0, id: id) } cancel: {
+            // A field's own Esc stays the field's, as on the web.
+            if !AppModel.isTextEntry(NSApp.keyWindow?.firstResponder) { model.selectedSessionID = nil }
+          })
     } else if model.isTrashShown {
       SessionTrashView(model: model)
     } else {
       SessionListView(model: model)
     }
+  }
+
+  /// The web's single keys on an open session, wherever the keyboard sits in the page: each
+  /// action's key, and ← back to the list, as Esc is. A held key acts once, as on the web.
+  func sessionKey(_ event: NSEvent, id: String) -> Bool {
+    let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+    if modifiers.isEmpty, event.keyCode == kVK_LeftArrow {
+      model.selectedSessionID = nil
+      return true
+    }
+    guard !event.isARepeat, modifiers.isEmpty || modifiers == .shift, let key = event.characters,
+      let open = list.sessions.first(where: { $0.id == id })
+    else { return false }
+    return model.handleSessionKey(key, session: open)
   }
 
   public var body: some View {

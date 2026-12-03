@@ -10,6 +10,7 @@ export const TOOL_SOURCE_FILES = [
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_session_labels.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_prs.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_setup_decisions.go'),
+  path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_setup_check_apply.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_proof.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_factory.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_setup.go'),

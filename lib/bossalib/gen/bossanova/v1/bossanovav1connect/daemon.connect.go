@@ -64,6 +64,9 @@ const (
 	// DaemonServiceListSetupChecksProcedure is the fully-qualified name of the DaemonService's
 	// ListSetupChecks RPC.
 	DaemonServiceListSetupChecksProcedure = "/bossanova.v1.DaemonService/ListSetupChecks"
+	// DaemonServiceApplySetupCheckProcedure is the fully-qualified name of the DaemonService's
+	// ApplySetupCheck RPC.
+	DaemonServiceApplySetupCheckProcedure = "/bossanova.v1.DaemonService/ApplySetupCheck"
 	// DaemonServiceSetSetupCheckDecisionProcedure is the fully-qualified name of the DaemonService's
 	// SetSetupCheckDecision RPC.
 	DaemonServiceSetSetupCheckDecisionProcedure = "/bossanova.v1.DaemonService/SetSetupCheckDecision"
@@ -482,6 +485,8 @@ type DaemonServiceClient interface {
 	// ListSetupChecks evaluates every registered setup check for this machine and,
 	// when given, one repository. Read-only: it never writes state.
 	ListSetupChecks(context.Context, *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error)
+	// ApplySetupCheck applies one deterministic setup fix and is safe to repeat.
+	ApplySetupCheck(context.Context, *connect.Request[v1.ApplySetupCheckRequest]) (*connect.Response[v1.ApplySetupCheckResponse], error)
 	// SetSetupCheckDecision declines a setup check, or clears a decline. The
 	// daemon stores a MACHINE-area decision in settings and every other area's
 	// decision in the repository's .boss-project.json.
@@ -993,6 +998,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceListSetupChecksProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("ListSetupChecks")),
+			connect.WithClientOptions(opts...),
+		),
+		applySetupCheck: connect.NewClient[v1.ApplySetupCheckRequest, v1.ApplySetupCheckResponse](
+			httpClient,
+			baseURL+DaemonServiceApplySetupCheckProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ApplySetupCheck")),
 			connect.WithClientOptions(opts...),
 		),
 		setSetupCheckDecision: connect.NewClient[v1.SetSetupCheckDecisionRequest, v1.SetSetupCheckDecisionResponse](
@@ -1778,6 +1789,7 @@ type daemonServiceClient struct {
 	getFactoryHealth                     *connect.Client[v1.GetFactoryHealthRequest, v1.GetFactoryHealthResponse]
 	getRepoFactory                       *connect.Client[v1.GetRepoFactoryRequest, v1.GetRepoFactoryResponse]
 	listSetupChecks                      *connect.Client[v1.ListSetupChecksRequest, v1.ListSetupChecksResponse]
+	applySetupCheck                      *connect.Client[v1.ApplySetupCheckRequest, v1.ApplySetupCheckResponse]
 	setSetupCheckDecision                *connect.Client[v1.SetSetupCheckDecisionRequest, v1.SetSetupCheckDecisionResponse]
 	markSetupChecksReviewed              *connect.Client[v1.MarkSetupChecksReviewedRequest, v1.MarkSetupChecksReviewedResponse]
 	validateRepoPath                     *connect.Client[v1.ValidateRepoPathRequest, v1.ValidateRepoPathResponse]
@@ -1956,6 +1968,11 @@ func (c *daemonServiceClient) GetRepoFactory(ctx context.Context, req *connect.R
 // ListSetupChecks calls bossanova.v1.DaemonService.ListSetupChecks.
 func (c *daemonServiceClient) ListSetupChecks(ctx context.Context, req *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error) {
 	return c.listSetupChecks.CallUnary(ctx, req)
+}
+
+// ApplySetupCheck calls bossanova.v1.DaemonService.ApplySetupCheck.
+func (c *daemonServiceClient) ApplySetupCheck(ctx context.Context, req *connect.Request[v1.ApplySetupCheckRequest]) (*connect.Response[v1.ApplySetupCheckResponse], error) {
+	return c.applySetupCheck.CallUnary(ctx, req)
 }
 
 // SetSetupCheckDecision calls bossanova.v1.DaemonService.SetSetupCheckDecision.
@@ -2636,6 +2653,8 @@ type DaemonServiceHandler interface {
 	// ListSetupChecks evaluates every registered setup check for this machine and,
 	// when given, one repository. Read-only: it never writes state.
 	ListSetupChecks(context.Context, *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error)
+	// ApplySetupCheck applies one deterministic setup fix and is safe to repeat.
+	ApplySetupCheck(context.Context, *connect.Request[v1.ApplySetupCheckRequest]) (*connect.Response[v1.ApplySetupCheckResponse], error)
 	// SetSetupCheckDecision declines a setup check, or clears a decline. The
 	// daemon stores a MACHINE-area decision in settings and every other area's
 	// decision in the repository's .boss-project.json.
@@ -3143,6 +3162,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceListSetupChecksProcedure,
 		svc.ListSetupChecks,
 		connect.WithSchema(daemonServiceMethods.ByName("ListSetupChecks")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceApplySetupCheckHandler := connect.NewUnaryHandler(
+		DaemonServiceApplySetupCheckProcedure,
+		svc.ApplySetupCheck,
+		connect.WithSchema(daemonServiceMethods.ByName("ApplySetupCheck")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceSetSetupCheckDecisionHandler := connect.NewUnaryHandler(
@@ -3935,6 +3960,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceGetRepoFactoryHandler.ServeHTTP(w, r)
 		case DaemonServiceListSetupChecksProcedure:
 			daemonServiceListSetupChecksHandler.ServeHTTP(w, r)
+		case DaemonServiceApplySetupCheckProcedure:
+			daemonServiceApplySetupCheckHandler.ServeHTTP(w, r)
 		case DaemonServiceSetSetupCheckDecisionProcedure:
 			daemonServiceSetSetupCheckDecisionHandler.ServeHTTP(w, r)
 		case DaemonServiceMarkSetupChecksReviewedProcedure:
@@ -4238,6 +4265,10 @@ func (UnimplementedDaemonServiceHandler) GetRepoFactory(context.Context, *connec
 
 func (UnimplementedDaemonServiceHandler) ListSetupChecks(context.Context, *connect.Request[v1.ListSetupChecksRequest]) (*connect.Response[v1.ListSetupChecksResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ListSetupChecks is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) ApplySetupCheck(context.Context, *connect.Request[v1.ApplySetupCheckRequest]) (*connect.Response[v1.ApplySetupCheckResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ApplySetupCheck is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) SetSetupCheckDecision(context.Context, *connect.Request[v1.SetSetupCheckDecisionRequest]) (*connect.Response[v1.SetSetupCheckDecisionResponse], error) {

@@ -169,6 +169,22 @@ type CronJob struct {
 	LastFireFailedAt           *string
 }
 
+type DeviceRosterEntry struct {
+	UserScope string
+	Seq       int64
+	Entry     []byte
+	Signature []byte
+	EntryHash []byte
+	CreatedAt string
+}
+
+type DeviceRosterHead struct {
+	UserScope  string
+	Seq        int64
+	EntryHash  []byte
+	VerifiedAt string
+}
+
 type FixAttempt struct {
 	ID        string
 	SessionID string
@@ -385,6 +401,7 @@ type Session struct {
 	PrTargetBranch                  string
 	PolicyRef                       string
 	ResurrectedAt                   *string
+	IsOrchestrator                  bool
 }
 
 type SessionCheckSnapshot struct {

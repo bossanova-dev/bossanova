@@ -790,6 +790,12 @@ message Session {
   // older clients ignore; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 112 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Whether the operator designated this session an orchestrator: clients
+  // list it first, in its own Orchestrator status ahead of Needs you.
+  // Plaintext header so the orchestrator can sort and filter on it.
+  // No dated API bump: additive output field older clients ignore. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_orchestrator = 113 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -2172,6 +2178,8 @@ enum CloudControl {
   CLOUD_CONTROL_FULL = 2;
   // Metadata observe commands only; content-bearing observe commands and terminal attach are refused.
   CLOUD_CONTROL_PRIVATE = 3;
+  // Control requires an approved viewer signature; plaintext terminals remain read-only.
+  CLOUD_CONTROL_SIGNED = 4;
 }
 
 // AgentModel is one model an agent offers, as the agent itself reports it.

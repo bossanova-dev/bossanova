@@ -1,0 +1,122 @@
+package deviceroster
+
+import (
+	"context"
+	"crypto/ed25519"
+	"errors"
+	"sync"
+
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/kit/safego"
+	"github.com/recurser/bossd/internal/domain"
+	"github.com/rs/zerolog"
+)
+
+func (s *Service) device(id string) (core.Device, bool) {
+	if s.roster == nil {
+		return core.Device{}, false
+	}
+	if device, ok := s.roster.Active(id); ok {
+		return device, true
+	}
+	if device, ok := s.roster.ByCloudID(id); ok {
+		return device, true
+	}
+	for _, device := range s.roster.Devices() {
+		if device.ID == id || (id != "" && device.CloudID == id) {
+			return device, true
+		}
+	}
+	return core.Device{}, false
+}
+
+func (s *Service) Get(_ context.Context, id string) (*domain.ViewerDeviceApproval, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.roster != nil && s.cfg.ResolveScope != nil && s.cfg.ResolveScope() != s.rosterScope {
+		return nil, core.ErrWrongUserScope
+	}
+	device, known := s.device(id)
+	if known && !device.Active {
+		return nil, ErrRevoked
+	}
+	if !known || len(device.SealingPub) != core.SealingKeySize {
+		return nil, domain.ErrNotFound
+	}
+	return &domain.ViewerDeviceApproval{ViewerDeviceID: id, PublicKey: device.SealingPub, SigningPublicKey: device.SigningPub, Label: device.Label}, nil
+}
+
+func (s *Service) SigningKey(_ context.Context, id string) (ed25519.PublicKey, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.roster != nil && s.cfg.ResolveScope != nil && s.cfg.ResolveScope() != s.rosterScope {
+		return nil, core.ErrWrongUserScope
+	}
+	device, known := s.device(id)
+	if !known || !device.Active || len(device.SigningPub) != ed25519.PublicKeySize {
+		return nil, domain.ErrNotFound
+	}
+	return device.SigningPub, nil
+}
+
+func (s *Service) Subscribe(id string) (<-chan struct{}, func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ch := make(chan struct{})
+	if device, known := s.device(id); known && !device.Active {
+		close(ch)
+		return ch, func() {}
+	}
+	if s.subscribers[id] == nil {
+		s.subscribers[id] = make(map[chan struct{}]struct{})
+	}
+	s.subscribers[id][ch] = struct{}{}
+	return ch, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.subscribers[id], ch)
+		if len(s.subscribers[id]) == 0 {
+			delete(s.subscribers, id)
+		}
+	}
+}
+
+type ApprovalReader interface {
+	Get(context.Context, string) (*domain.ViewerDeviceApproval, error)
+	Subscribe(string) (<-chan struct{}, func())
+}
+
+type CombinedApprovals struct {
+	roster ApprovalReader
+	local  ApprovalReader
+}
+
+func CombineApprovals(roster, local ApprovalReader) *CombinedApprovals {
+	return &CombinedApprovals{roster: roster, local: local}
+}
+
+func (c *CombinedApprovals) Get(ctx context.Context, id string) (*domain.ViewerDeviceApproval, error) {
+	approval, err := c.roster.Get(ctx, id)
+	if !errors.Is(err, domain.ErrNotFound) {
+		return approval, err
+	}
+	return c.local.Get(ctx, id)
+}
+
+func (c *CombinedApprovals) Subscribe(id string) (<-chan struct{}, func()) {
+	a, unsubscribeA := c.roster.Subscribe(id)
+	b, unsubscribeB := c.local.Subscribe(id)
+	revoked := make(chan struct{})
+	stop := make(chan struct{})
+	var once sync.Once
+	done := safego.Go(zerolog.Nop(), func() {
+		select {
+		case <-a:
+			close(revoked)
+		case <-b:
+			close(revoked)
+		case <-stop:
+		}
+	})
+	return revoked, func() { once.Do(func() { close(stop); <-done; unsubscribeA(); unsubscribeB() }) }
+}

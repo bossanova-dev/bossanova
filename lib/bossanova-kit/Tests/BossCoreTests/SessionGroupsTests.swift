@@ -11,6 +11,7 @@ import Testing
       var kind: String
       var active: Bool
       var snoozed: Bool?
+      var orchestrator: Bool?
       var pr: Int?
       var added: Int?
       var deleted: Int?
@@ -22,6 +23,7 @@ import Testing
     var sessions: [Row]
     var groups: [String: [String]]
     var needsYouCount: Int
+    var needsYouView: [String]
     var orderings: [String: [String]]
     var needsGroups: [String: [String]]
   }
@@ -30,7 +32,7 @@ import Testing
     let url = try #require(Bundle.module.url(forResource: "session-groups", withExtension: "json", subdirectory: "Fixtures"))
     let f = try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
     let sessions = try f.sessions.map { r in
-      Session(
+      var s = Session(
         id: r.id, title: r.id, prNumber: r.pr, prAddedLines: r.added ?? 0, prDeletedLines: r.deleted ?? 0,
         mergedConfidence: Confidence(rawValue: r.merged ?? "unspecified") ?? .unspecified,
         hasActiveChat: r.active,
@@ -39,6 +41,8 @@ import Testing
           confidence: Confidence(rawValue: r.confidence ?? "unspecified") ?? .unspecified),
         snoozedUntilChange: r.snoozed ?? false,
         createdAt: Date(timeIntervalSince1970: r.created), updatedAt: Date(timeIntervalSince1970: r.updated))
+      s.isOrchestrator = r.orchestrator ?? false
+      return s
     }
     return (f, sessions)
   }
@@ -46,9 +50,18 @@ import Testing
   @Test func groupsMatchTheWeb() throws {
     let (f, sessions) = try load()
     let groups = SessionGrouping.groups(sessions)
-    #expect(groups.map(\.group.rawValue) == ["needs", "working", "idle"])
+    #expect(groups.map(\.group.rawValue) == ["orchestrator", "needs", "working", "idle"])
     for g in groups { #expect(g.sessions.map(\.id) == f.groups[g.group.rawValue]) }
     #expect(SessionGrouping.needsYouCount(sessions) == f.needsYouCount)
+  }
+
+  @Test func needsYouViewListsWhatTheNeedsYouCountCounts() throws {
+    let (f, sessions) = try load()
+    let listed = SessionGrouping.listed(sessions)
+    let viaFilter = listed.filter(BuiltinView.needs.filter.matches)
+    #expect(viaFilter.map(\.id).sorted() == f.needsYouView.sorted())
+    #expect(listed.filter(BuiltinView.needs.matches).map(\.id).sorted() == f.needsYouView.sorted())
+    #expect(viaFilter.count == SessionGrouping.needsYouCount(sessions))
   }
 
   @Test func orderingsMatchTheWeb() throws {
@@ -75,7 +88,7 @@ import Testing
 
   @Test func hidingIdleDropsTheGroup() throws {
     let (_, sessions) = try load()
-    #expect(SessionGrouping.groups(sessions, showIdle: false).map(\.group) == [.needs, .working])
+    #expect(SessionGrouping.groups(sessions, showIdle: false).map(\.group) == [.orchestrator, .needs, .working])
   }
 }
 

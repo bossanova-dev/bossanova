@@ -315,6 +315,7 @@ type TerminalRefresher interface {
 }
 
 type AttachConfig struct {
+	IgnoreSize  bool
 	ReadOnly    bool
 	AttachID    string
 	SessionName string
@@ -1144,9 +1145,10 @@ func (c *TerminalStreamClient) handleAttach(ctx context.Context, cmd *pb.Termina
 	if row.TmuxSessionName != nil {
 		sessionName = *row.TmuxSessionName
 	}
-	readOnly := mode != config.CloudControlFull
+	readOnly := !terminalInputAllowed(mode, seal != nil)
+	ignoreSize := readOnly || mode == config.CloudControlSigned
 	wakeNotice := ""
-	if sessionName == "" && readOnly {
+	if sessionName == "" && mode != config.CloudControlFull {
 		c.sendExited(ctx, outbound, attachID, "cloud control is read-only; cannot wake chat")
 		return
 	}
@@ -1169,12 +1171,13 @@ func (c *TerminalStreamClient) handleAttach(ctx context.Context, cmd *pb.Termina
 	}
 
 	cols, rows := cmd.GetCols(), cmd.GetRows()
-	if readOnly {
+	if ignoreSize {
 		cols, rows = 0, 0
 	}
 	attachCtx, cancel := context.WithCancel(ctx)
 	attach, err := c.attachFactory(attachCtx, AttachConfig{
 		ReadOnly:    readOnly,
+		IgnoreSize:  ignoreSize,
 		AttachID:    attachID,
 		SessionName: sessionName,
 		Cols:        cols,

@@ -184,6 +184,9 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     func `proxyGetRepo`(request: Bossanova_V1_ProxyGetRepoRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetRepoResponse>
 
     @available(iOS 13, *)
+    func `proxyGetRepoSetup`(request: Bossanova_V1_ProxyGetRepoSetupRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyGetRepoSetupResponse>
+
+    @available(iOS 13, *)
     func `proxyUpdateRepo`(request: Bossanova_V1_ProxyUpdateRepoRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ProxyUpdateRepoResponse>
 
     @available(iOS 13, *)
@@ -493,6 +496,15 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     /// bosso stores signed entries and relays join-request commit/reveal steps
     /// without holding device keys or authoring entries. Additive RPCs; see
     /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    @available(iOS 13, *)
+    func `appendOrganizationRosterEntry`(request: Bossanova_V1_AppendOrganizationRosterEntryRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_AppendOrganizationRosterEntryResponse>
+
+    @available(iOS 13, *)
+    func `listOrganizationRosterEntries`(request: Bossanova_V1_ListOrganizationRosterEntriesRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListOrganizationRosterEntriesResponse>
+
+    @available(iOS 13, *)
+    func `listOrganizationMemberRosters`(request: Bossanova_V1_ListOrganizationMemberRostersRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListOrganizationMemberRostersResponse>
+
     @available(iOS 13, *)
     func `listDeviceRoster`(request: Bossanova_V1_ListDeviceRosterRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListDeviceRosterResponse>
 
@@ -1370,6 +1382,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `proxyGetRepoSetup`(request: Bossanova_V1_ProxyGetRepoSetupRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyGetRepoSetupResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyGetRepoSetup", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyUpdateRepo`(request: Bossanova_V1_ProxyUpdateRepoRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyUpdateRepoResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyUpdateRepo", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1702,6 +1719,21 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `listViewerDeviceRequests`(request: Bossanova_V1_ListViewerDeviceRequestsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListViewerDeviceRequestsResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ListViewerDeviceRequests", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `appendOrganizationRosterEntry`(request: Bossanova_V1_AppendOrganizationRosterEntryRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_AppendOrganizationRosterEntryResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/AppendOrganizationRosterEntry", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `listOrganizationRosterEntries`(request: Bossanova_V1_ListOrganizationRosterEntriesRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListOrganizationRosterEntriesResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ListOrganizationRosterEntries", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `listOrganizationMemberRosters`(request: Bossanova_V1_ListOrganizationMemberRostersRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListOrganizationMemberRostersResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ListOrganizationMemberRosters", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -2315,6 +2347,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let proxyListRepoPrs = Connect.MethodSpec(name: "ProxyListRepoPRs", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListTrackerIssues = Connect.MethodSpec(name: "ProxyListTrackerIssues", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyGetRepo = Connect.MethodSpec(name: "ProxyGetRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let proxyGetRepoSetup = Connect.MethodSpec(name: "ProxyGetRepoSetup", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyUpdateRepo = Connect.MethodSpec(name: "ProxyUpdateRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyRemoveRepo = Connect.MethodSpec(name: "ProxyRemoveRepo", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListCronJobs = Connect.MethodSpec(name: "ProxyListCronJobs", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2382,6 +2415,9 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let listViewerDevices = Connect.MethodSpec(name: "ListViewerDevices", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let deleteViewerDevice = Connect.MethodSpec(name: "DeleteViewerDevice", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listViewerDeviceRequests = Connect.MethodSpec(name: "ListViewerDeviceRequests", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let appendOrganizationRosterEntry = Connect.MethodSpec(name: "AppendOrganizationRosterEntry", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let listOrganizationRosterEntries = Connect.MethodSpec(name: "ListOrganizationRosterEntries", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let listOrganizationMemberRosters = Connect.MethodSpec(name: "ListOrganizationMemberRosters", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listDeviceRoster = Connect.MethodSpec(name: "ListDeviceRoster", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let appendDeviceRosterEntry = Connect.MethodSpec(name: "AppendDeviceRosterEntry", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let createDeviceJoinRequest = Connect.MethodSpec(name: "CreateDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)

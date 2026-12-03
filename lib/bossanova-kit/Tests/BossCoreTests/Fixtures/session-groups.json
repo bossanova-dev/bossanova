@@ -1,5 +1,5 @@
 {
-  "comment": "Shared by the web (services/web/src/features/sessions/lib/sessionBoard.parity.test.ts) and BossCore (SessionGroupsTests). Both must agree; change the rule on both sides together.",
+  "comment": "Shared by the web (services/web/src/features/sessions/lib/sessionBoard.parity.test.ts) and BossCore (SessionGroupsTests). Both must agree; change the rule on both sides together. An orchestrator session sits in its own first status group and leads every ordering, while still counting toward Needs you when it asks something.",
   "sessions": [
     {
       "id": "s1",
@@ -102,27 +102,48 @@
       "active": true,
       "created": 500,
       "updated": 6000
+    },
+    {
+      "id": "s11",
+      "kind": "question",
+      "active": false,
+      "orchestrator": true,
+      "created": 11000,
+      "updated": 3000
+    },
+    {
+      "id": "s12",
+      "kind": "unspecified",
+      "active": false,
+      "orchestrator": true,
+      "pr": 112,
+      "added": 5,
+      "deleted": 5,
+      "created": 100,
+      "updated": 100
     }
   ],
   "groups": {
+    "orchestrator": ["s11", "s12"],
     "needs": ["s1", "s2", "s3", "s4"],
     "working": ["s5", "s9", "s10"],
     "idle": ["s6", "s7"]
   },
-  "needsYouCount": 4,
+  "needsYouCount": 5,
+  "needsYouView": ["s1", "s2", "s3", "s4", "s11"],
   "orderings": {
-    "smallest": ["s6", "s1", "s3", "s2", "s4", "s9", "s7", "s5", "s10"],
-    "confident": ["s1", "s4", "s3", "s9", "s2", "s5", "s10", "s7", "s6"],
-    "createdNewest": ["s9", "s7", "s6", "s5", "s4", "s3", "s2", "s1", "s10"],
-    "createdOldest": ["s10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s9"],
-    "updated": ["s3", "s5", "s9", "s10", "s1", "s2", "s7", "s6", "s4"],
-    "updatedOldest": ["s4", "s6", "s7", "s2", "s1", "s10", "s9", "s5", "s3"]
+    "smallest": ["s12", "s11", "s6", "s1", "s3", "s2", "s4", "s9", "s7", "s5", "s10"],
+    "confident": ["s11", "s12", "s1", "s4", "s3", "s9", "s2", "s5", "s10", "s7", "s6"],
+    "createdNewest": ["s11", "s12", "s9", "s7", "s6", "s5", "s4", "s3", "s2", "s1", "s10"],
+    "createdOldest": ["s12", "s11", "s10", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s9"],
+    "updated": ["s11", "s12", "s3", "s5", "s9", "s10", "s1", "s2", "s7", "s6", "s4"],
+    "updatedOldest": ["s12", "s11", "s4", "s6", "s7", "s2", "s1", "s10", "s9", "s5", "s3"]
   },
   "needsGroups": {
-    "answer": ["s1"],
+    "answer": ["s11", "s1"],
     "unblock": ["s2"],
     "merge": ["s3"],
     "review": ["s4"],
-    "none": ["s5", "s6", "s7", "s9", "s10"]
+    "none": ["s12", "s5", "s6", "s7", "s9", "s10"]
   }
 }

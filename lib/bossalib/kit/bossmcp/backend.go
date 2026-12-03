@@ -349,3 +349,8 @@ type RepoFactoryBackend interface {
 type RepoSetupBackend interface {
 	GetRepoSetup(ctx context.Context, repoID string) (*pb.GetRepoSetupResponse, error)
 }
+
+// SetupApplyBackend applies host-local setup fixes.
+type SetupApplyBackend interface {
+	ApplySetupCheck(ctx context.Context, checkID, repoID, workspacePath string) (*pb.ApplySetupCheckResponse, error)
+}

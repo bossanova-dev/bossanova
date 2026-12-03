@@ -1084,14 +1084,14 @@ func TestCommandHandlerAdapter_UpdateSession(t *testing.T) {
 		}
 	})
 
-	t.Run("forwards optional title/tracker pointers unchanged", func(t *testing.T) {
+	t.Run("forwards optional title/tracker/orchestrator pointers unchanged", func(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{}
 		adapter := &CommandHandlerAdapter{Commands: fake}
 		title := "New"
 		trackerID := "BOS-9"
 		if _, err := adapter.UpdateSession(context.Background(), &pb.UpdateSessionCommand{
-			SessionId: "s1", Title: &title, TrackerId: &trackerID,
+			SessionId: "s1", Title: &title, TrackerId: &trackerID, IsOrchestrator: new(false),
 		}); err != nil {
 			t.Fatalf("UpdateSession returned error: %v", err)
 		}
@@ -1100,6 +1100,9 @@ func TestCommandHandlerAdapter_UpdateSession(t *testing.T) {
 		}
 		if fake.lastUpdateReq.TrackerUrl != nil {
 			t.Fatalf("tracker_url should stay nil, got %v", fake.lastUpdateReq.TrackerUrl)
+		}
+		if got := fake.lastUpdateReq.IsOrchestrator; got == nil || *got {
+			t.Fatalf("is_orchestrator = %v, want an explicit false that removes the designation", got)
 		}
 	})
 }

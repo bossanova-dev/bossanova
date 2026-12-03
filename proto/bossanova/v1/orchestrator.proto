@@ -256,6 +256,11 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
     option (bossanova.v1.permission) = "repos:read";
   }
+  rpc ProxyGetRepoSetup(ProxyGetRepoSetupRequest) returns (ProxyGetRepoSetupResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
+    option (bossanova.v1.permission) = "repos:read";
+  }
   rpc ProxyUpdateRepo(ProxyUpdateRepoRequest) returns (ProxyUpdateRepoResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
@@ -700,6 +705,21 @@ service OrchestratorService {
   // bosso stores signed entries and relays join-request commit/reveal steps
   // without holding device keys or authoring entries. Additive RPCs; see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  rpc AppendOrganizationRosterEntry(AppendOrganizationRosterEntryRequest) returns (AppendOrganizationRosterEntryResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_ORG_MEMBER;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:write";
+  }
+  rpc ListOrganizationRosterEntries(ListOrganizationRosterEntriesRequest) returns (ListOrganizationRosterEntriesResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER_OR_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
+  }
+  rpc ListOrganizationMemberRosters(ListOrganizationMemberRostersRequest) returns (ListOrganizationMemberRostersResponse) {
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER_OR_DAEMON;
+    option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
+    option (bossanova.v1.permission) = "account:read";
+  }
   rpc ListDeviceRoster(ListDeviceRosterRequest) returns (ListDeviceRosterResponse) {
     option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
@@ -1678,6 +1698,11 @@ message RegisterDaemonResponse {
   string daemon_id = 1;
   // Token for subsequent authenticated requests.
   string session_token = 2;
+  // Owning bosso users.id, the user_scope of this daemon's device roster.
+  // Additive output only: older clients ignore it and token/registration semantics
+  // stay unchanged, so no transform or version gate is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string user_id = 3;
 }
 
 message PublishDaemonSnapshotRequest {
@@ -2418,6 +2443,8 @@ message ProxyListTrackerIssuesResponse { repeated TrackerIssue issues = 1; }
 
 message ProxyGetRepoRequest { string daemon_id = 1; string repo_id = 2; }
 message ProxyGetRepoResponse { RepoSettings settings = 1; }
+message ProxyGetRepoSetupRequest { string daemon_id = 1; string repo_id = 2; }
+message ProxyGetRepoSetupResponse { repeated RepoSetupField fields = 1; }
 
 // ProxyUpdateRepoRequest mirrors the field-mask shape of daemon UpdateRepoRequest,
 // but uses the MergeStrategy enum and replaces the two plaintext secret string
@@ -2463,6 +2490,11 @@ message ProxyUpdateSessionRequest {
   optional string title = 2;
   optional string tracker_url = 3;
   optional string tracker_id = 4;
+  // Designates the session an orchestrator (true) or removes the
+  // designation (false); unset leaves it unchanged. No dated API bump: an
+  // additive optional request field; a caller that omits it sees the old
+  // behavior. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional bool is_orchestrator = 5;
 }
 message ProxyUpdateSessionResponse { Session session = 1; }
 
@@ -5278,4 +5310,42 @@ message GetContentKeyRotationStateResponse {
   uint32 latest_key_version = 1;
   bool is_rotation_due = 2;
   int64 latest_revocation_sequence = 3;
+}
+
+message OrganizationRosterHead {
+  string organization_id = 1;
+  uint64 seq = 2;
+  bytes entry_hash = 3;
+}
+message OrganizationRosterEntry {
+  bytes entry = 1;
+  bytes signature = 2;
+}
+message AppendOrganizationRosterEntryRequest {
+  string organization_id = 1;
+  bytes expected_prev_hash = 2;
+  bytes entry = 3;
+  bytes signature = 4;
+}
+message AppendOrganizationRosterEntryResponse {
+  OrganizationRosterHead head = 1;
+}
+message ListOrganizationRosterEntriesRequest {
+  string organization_id = 1;
+  uint64 since_seq = 2;
+}
+message ListOrganizationRosterEntriesResponse {
+  repeated OrganizationRosterEntry entries = 1;
+  OrganizationRosterHead head = 2;
+}
+message ListOrganizationMemberRostersRequest {
+  string organization_id = 1;
+}
+message OrganizationMemberRoster {
+  string user_id = 1;
+  repeated DeviceRosterEntry entries = 2;
+  DeviceRosterHead head = 3;
+}
+message ListOrganizationMemberRostersResponse {
+  repeated OrganizationMemberRoster rosters = 1;
 }

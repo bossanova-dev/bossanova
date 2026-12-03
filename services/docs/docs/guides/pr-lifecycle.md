@@ -25,6 +25,11 @@ where you sit inside it.
    has **Automatic repair** enabled (the default), the repair session
    addresses requested changes, replies on each review thread and resolves it.
    The same setting covers failing checks, conflicts and review feedback.
+   To hold automatic repair for one session, run `boss session pause <session-id>`;
+   other sessions in the repository keep repairing. Resume with
+   `boss session resume <session-id>`. Manual repair still runs, and pausing
+   leaves an already running repair to finish. The hold persists until Resume,
+   Retry or a run resume.
 6. **Merge.** Dependabot PRs auto-merge once checks pass when
    `auto-merge-dependabot` is enabled (the default for new repos). The
    one exception is a repository with an enabled verify-stage cron job

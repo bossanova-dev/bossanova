@@ -11,7 +11,34 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
+import {
+  DEFAULTS_MARKER,
+  FORBIDDEN_STAGES,
+  REQUIRED_STAGES,
+  checkDoctorFailure,
+  checkSeededStageCrons,
+  checkUntrustedRepoDefaults,
+  compareFactoryView,
+  expectedGitHubRepository,
+  findDisabledStageReason,
+  findPromptLikeEnding,
+  formatDefaultsShownDocs,
+  parseRepoList,
+  stripAnsi,
+  verifyTrackerProbe,
+} from './fresh-install-defaults.mjs'
+import { McpCallError, callMcpTool } from './fresh-install-mcp.mjs'
 import { pluginSumLines } from './gen-plugin-sums.mjs'
+
+export {
+  DEFAULTS_MARKER,
+  FORBIDDEN_STAGES,
+  REQUIRED_STAGES,
+  expectedGitHubRepository,
+  findDisabledStageReason,
+  findPromptLikeEnding,
+  parseRepoList,
+}
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -28,9 +55,6 @@ export const FORBIDDEN_ENV_PREFIXES = Object.freeze([
   'OPENAI_',
 ])
 export const FORBIDDEN_ENV_EXACT = new Set(['BOSS_SOCKET'])
-export const REQUIRED_STAGES = Object.freeze(['plan', 'build', 'verify'])
-export const FORBIDDEN_STAGES = Object.freeze(['retro'])
-export const DEFAULTS_MARKER = 'boss-defaults'
 
 export const COMMAND_TIMEOUT_MS = 60_000
 export const BUILD_TIMEOUT_MS = 300_000
@@ -56,9 +80,6 @@ const FORBIDDEN_REPO_FILES = Object.freeze([
   '.codex',
 ])
 const SYSTEM_PATH_DIRS = Object.freeze(['/usr/bin', '/bin', '/usr/sbin', '/sbin'])
-const MISSING_PLIST_LINE = /FAIL LaunchAgent plist .*: no such file or directory/i
-const DOCTOR_UNHEALTHY_LINE =
-  /(?:\b(?:FAIL|ERROR)\b|[✗×])|^\s*(?:service PATH:\s*stale\b|staged bossd:.*—\s*stale\b|running executable:.*—\s*(?:not running|stale)\b|protected root\b.+:\s*(?:denied|blocked|error)\b|credential sharing:\s*(?:revoked|unenrolled|enrollment_expired|enrollment_pending|bootstrap_unpinned)\b)/i
 
 /** @typedef {{ status: number | null, stdout: string, stderr: string, timedOut: boolean, error?: Error | null }} CommandResult */
 /** @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: Record<string, string>, timeout?: number }) => CommandResult} CommandRunner */
@@ -141,14 +162,26 @@ function combineOutput(res) {
 }
 
 function requireExitZero(step, label, res) {
-  if (res.status !== 0) fail(step, `${label} exited ${res.status}`, combineOutput(res))
+  if (res.status !== 0) {
+    const stderr = res.stderr.trim()
+    const detail = stderr
+      ? `${label} exited ${res.status}: ${stderr}`
+      : `${label} exited ${res.status}`
+    fail(step, detail, combineOutput(res))
+  }
 }
 
-function parseJsonOutput(step, label, text) {
+function parseJsonOutput(step, label, text, stderr = '') {
   try {
     return JSON.parse(text)
   } catch (err) {
-    fail(step, `invalid JSON from ${label}: ${/** @type {Error} */ (err).message}`, text)
+    const stderrTrim = stderr.trim()
+    const suffix = stderrTrim ? ` (stderr: ${stderrTrim})` : ''
+    fail(
+      step,
+      `invalid JSON from ${label}: ${/** @type {Error} */ (err).message}${suffix}`,
+      [text, stderr].filter(Boolean).join('\n').trim(),
+    )
   }
 }
 
@@ -291,81 +324,6 @@ export function defaultDaemonSocketPath(homeDir, env, platform = process.platfor
     return path.join(homeDir, 'Library', 'Application Support', 'bossanova', 'bossd.sock')
   }
   return path.join(env.XDG_CONFIG_HOME || path.join(homeDir, '.config'), 'bossanova', 'bossd.sock')
-}
-
-function stripAnsi(text) {
-  // eslint-disable-next-line no-control-regex
-  return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
-}
-
-/** @param {string} output @returns {Array<{ id: string, name: string, localPath: string, branch: string, trusted: string, setup: string }>} */
-export function parseRepoList(output) {
-  const clean = stripAnsi(output).trim()
-  if (!clean || clean === 'No repositories registered.') return []
-  /** @type {Array<{ id: string, name: string, localPath: string, branch: string, trusted: string, setup: string }>} */
-  const rows = []
-  for (const rawLine of clean.split(/\r?\n/)) {
-    const line = rawLine.trim()
-    if (!line || /^[-─═\s]+$/.test(line) || /^ID\s+NAME\s+PATH\b/.test(line)) continue
-    const cols = line.split(/\s{2,}/)
-    const parts = cols.length >= 3 ? cols : line.split(/\s+/)
-    if (parts.length < 3) continue
-    rows.push({
-      id: parts[0],
-      name: parts[1],
-      localPath: parts[2],
-      branch: parts[3] ?? '',
-      trusted: parts[4] ?? '',
-      setup: parts[5] ?? '',
-    })
-  }
-  return rows
-}
-
-/** @param {string} originUrl @returns {string | null} */
-export function expectedGitHubRepository(originUrl) {
-  const trimmed = originUrl.trim()
-  const https = /^https?:\/\/github\.com\/([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/i.exec(trimmed)
-  if (https) return https[1]
-  const ssh = /^git@github\.com:([^/\s]+\/[^/\s]+?)(?:\.git)?$/i.exec(trimmed)
-  return ssh ? ssh[1] : null
-}
-
-/** @param {string} text @returns {string | null} */
-export function findPromptLikeEnding(text) {
-  if (!text || text.endsWith('\n')) return null
-  const last = text.split('\n').at(-1) ?? ''
-  if (!last.trim()) return null
-  return /(?:\?|:\s*|\[[yY]\/[nN]\]|\[[nN]\/[yY]\])\s*$/.test(last) ? last : null
-}
-
-/** @param {string} logText @param {{ stage: string, jobName: string }} target @returns {string | null} */
-export function findDisabledStageReason(logText, { stage, jobName }) {
-  if (!logText) return null
-  for (const raw of logText.split(/\r?\n/).reverse()) {
-    const line = raw.trim()
-    if (!line) continue
-    if (line.startsWith('{')) {
-      try {
-        const entry = JSON.parse(line)
-        if (entry.stage === stage || entry.job === jobName) {
-          if (typeof entry.preflight === 'string' && entry.preflight.trim())
-            return entry.preflight.trim()
-          if (typeof entry.error === 'string' && entry.error.trim()) return entry.error.trim()
-        }
-      } catch {
-        // fall through to text match
-      }
-    }
-    if (
-      (line.includes(jobName) || line.includes(`stage=${stage}`)) &&
-      line.includes('preflight=')
-    ) {
-      const m = /preflight=(?:"([^"]+)"|(\S+))/.exec(line)
-      if (m) return (m[1] ?? m[2]).trim()
-    }
-  }
-  return null
 }
 
 function canonicalPath(p) {
@@ -539,58 +497,9 @@ function initSampleGitRepo(repoDir, sampleOrigin, execChecked) {
   }
 }
 
-function verifyRepoDefaults(repo, stdout) {
-  const autoMerge = typeof repo.canAutoMerge === 'boolean' ? repo.canAutoMerge : repo.can_auto_merge
-  const autoRepair =
-    typeof repo.canAutoRepair === 'boolean' ? repo.canAutoRepair : repo.can_auto_repair
-  const isTrusted = typeof repo.isTrusted === 'boolean' ? repo.isTrusted : repo.is_trusted
-  if (autoMerge !== false)
-    fail('repo-defaults', `expected auto-merge false, got ${autoMerge}`, stdout)
-  if (autoRepair !== true)
-    fail('repo-defaults', `expected auto-repair true, got ${autoRepair}`, stdout)
-  if (isTrusted !== false)
-    fail('repo-defaults', `expected isTrusted false, got ${isTrusted}`, stdout)
-}
-
-function verifyStageCrons(jobs, stdout, daemonLogText) {
-  if (!Array.isArray(jobs)) fail('stage-crons', 'boss cron ls did not return array', stdout)
-  const matchStage = (stage) =>
-    jobs.find((j) => {
-      const prompt = typeof j.prompt === 'string' ? j.prompt.trim() : ''
-      return (
-        j.name === `factory-${stage}` || prompt === `/boss-${stage}` || prompt === `$boss-${stage}`
-      )
-    })
-  for (const forbidden of FORBIDDEN_STAGES) {
-    const hit = matchStage(forbidden)
-    if (hit) fail('stage-crons', `unexpected ${forbidden} stage cron seeded (${hit.name})`, stdout)
-  }
-  for (const stage of REQUIRED_STAGES) {
-    const jobName = `factory-${stage}`
-    const job = matchStage(stage)
-    if (!job)
-      fail('stage-crons', `missing required default stage cron: ${stage} (${jobName})`, stdout)
-    if (job.managed_by !== DEFAULTS_MARKER) {
-      fail(
-        'stage-crons',
-        `${stage} (${job.name}) managed_by=${job.managed_by}, want ${DEFAULTS_MARKER}`,
-        stdout,
-      )
-    }
-    if (job.enabled !== true) {
-      const reason =
-        job.disabled_reason ||
-        job.reason ||
-        findDisabledStageReason(daemonLogText, { stage, jobName }) ||
-        'no preflight reason recorded in bossd.log'
-      fail('stage-crons', `stage cron ${stage} (${job.name}) disabled: ${reason}`, stdout)
-    }
-  }
-}
-
 /**
  * Run the full fresh-install scenario as an ordered list of named steps.
- * @param {{ prefix: string, workDir?: string, sampleOrigin?: string, version?: string, keep?: boolean, formulaPath?: string, platform?: string, runCmd?: CommandRunner, resolveHostTool?: (name: string) => string | null, socketExists?: (socketPath: string) => boolean, sleepMs?: (ms: number) => Promise<void>, daemonSocketBudgetMs?: number, registerBudgetMs?: number, pollIntervalMs?: number, keyDelayMs?: number, paneSettlePolls?: number, log?: (line: string) => void, onTeardown?: (info: { workDir: string, failed: boolean, kept: boolean }) => void }} options
+ * @param {{ prefix: string, workDir?: string, sampleOrigin?: string, version?: string, keep?: boolean, formulaPath?: string, platform?: string, runCmd?: CommandRunner, callMcp?: typeof callMcpTool, resolveHostTool?: (name: string) => string | null, socketExists?: (socketPath: string) => boolean, sleepMs?: (ms: number) => Promise<void>, daemonSocketBudgetMs?: number, registerBudgetMs?: number, pollIntervalMs?: number, keyDelayMs?: number, paneSettlePolls?: number, log?: (line: string) => void, onTeardown?: (info: { workDir: string, failed: boolean, kept: boolean }) => void }} options
  */
 export async function runScenario(options) {
   const {
@@ -602,6 +511,7 @@ export async function runScenario(options) {
     formulaPath = DEFAULT_FORMULA_PATH,
     platform = process.platform,
     runCmd = defaultRunCommand,
+    callMcp = callMcpTool,
     resolveHostTool = defaultResolveHostTool,
     socketExists = (p) => fs.existsSync(p),
     sleepMs = defaultSleepMs,
@@ -630,6 +540,10 @@ export async function runScenario(options) {
   /** @type {Record<string, string>} */
   let env = {}
   let sampleRepoId = ''
+  let trustedOrigin = ''
+  let trustedRepoId = ''
+  /** @type {{ name: string, repository: string }} */
+  let trustedTracker = { name: '', repository: '' }
   let failed = false
 
   const execChecked = (step, cmd, args, opts = {}) => {
@@ -652,7 +566,7 @@ export async function runScenario(options) {
   const execJson = (step, cmd, args, label, opts = {}) => {
     const res = execChecked(step, cmd, args, opts)
     requireExitZero(step, label, res)
-    return { data: parseJsonOutput(step, label, res.stdout), stdout: res.stdout }
+    return { data: parseJsonOutput(step, label, res.stdout, res.stderr), stdout: res.stdout }
   }
 
   const runStep = async (name, fn) => {
@@ -738,7 +652,7 @@ export async function runScenario(options) {
 
     await runStep('sample-repo', () => {
       initSampleGitRepo(sampleDir, sampleOrigin, execChecked)
-      const trustedOrigin = sampleOrigin.replace(/(\.git)?\/?$/, '-trusted$1')
+      trustedOrigin = sampleOrigin.replace(/(\.git)?\/?$/, '-trusted$1')
       initSampleGitRepo(trustedDir, trustedOrigin, execChecked)
     })
 
@@ -760,14 +674,8 @@ export async function runScenario(options) {
       const doctor = execChecked('daemon', bossBin, ['daemon', 'doctor'])
       if (doctor.status !== 0) {
         const out = combineOutput(doctor)
-        const lines = out.split(/\r?\n/)
-        const failLines = lines.filter((l) => DOCTOR_UNHEALTHY_LINE.test(l))
-        const other = failLines.find((l) => !MISSING_PLIST_LINE.test(l))
-        const ok = platform === 'darwin' && !other && failLines.length > 0
-        if (!ok || !/daemon socket:.*reachable/i.test(out)) {
-          const bad = other ?? failLines[0] ?? lines[0] ?? `exit ${doctor.status}`
-          fail('daemon', `boss daemon doctor failed: ${bad.trim()}`, out)
-        }
+        const doctorErr = checkDoctorFailure({ status: doctor.status, output: out, platform })
+        if (doctorErr) fail('daemon', doctorErr, out)
       }
     })
 
@@ -791,7 +699,8 @@ export async function runScenario(options) {
         ['repo', 'show', sampleRepoId, '--json'],
         'boss repo show',
       )
-      verifyRepoDefaults(repo, stdout)
+      const defaultsErr = checkUntrustedRepoDefaults(repo)
+      if (defaultsErr) fail('repo-defaults', defaultsErr, stdout)
       const untrusted = execJson(
         'repo-defaults',
         bossBin,
@@ -812,15 +721,17 @@ export async function runScenario(options) {
         (r) => canonicalPath(r.localPath) === canonicalPath(trustedDir),
       )
       if (!trustedRepo) fail('stage-crons', `trusted repo ${trustedDir} not listed`, lsRes.stdout)
+      trustedRepoId = trustedRepo.id
       const { data: jobs, stdout } = execJson(
         'stage-crons',
         bossBin,
-        ['cron', 'ls', '--repo', trustedRepo.id, '--json'],
+        ['cron', 'ls', '--repo', trustedRepoId, '--json'],
         'boss cron ls',
       )
       const logPath = path.join(env.XDG_STATE_HOME, 'bossanova', 'logs', 'bossd.log')
       const logText = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : ''
-      verifyStageCrons(jobs, stdout, logText)
+      const cronsErr = checkSeededStageCrons(jobs, logText)
+      if (cronsErr) fail('stage-crons', cronsErr, stdout)
     })
 
     await runStep('tracker', () => {
@@ -831,15 +742,19 @@ export async function runScenario(options) {
           'no boss skill toolbox installed under ~/.claude/skills (BOS-2678)',
         )
       }
-      const expectedRepo = expectedGitHubRepository(sampleOrigin)
-      if (!expectedRepo) fail('tracker', `sample origin is not a GitHub URL: ${sampleOrigin}`)
+      if (!expectedGitHubRepository(sampleOrigin)) {
+        fail('tracker', `sample origin is not a GitHub URL: ${sampleOrigin}`)
+      }
       const evalCode = [
         `const mod = await import(${JSON.stringify(pathToFileURL(skillConfigPath).href)});`,
-        `const cwd = ${JSON.stringify(sampleDir)};`,
         `const home = ${JSON.stringify(homeDir)};`,
-        'const config = mod.loadSkillConfig({ cwd, env: process.env, home });',
-        'const detection = typeof mod.detectTracker === "function" ? mod.detectTracker({ cwd, env: process.env, home }) : null;',
-        'process.stdout.write(JSON.stringify({ config, detection }) + "\\n");',
+        'const probe = (cwd) => ({',
+        '  config: mod.loadSkillConfig({ cwd, env: process.env, home }),',
+        '  detection: typeof mod.detectTracker === "function" ? mod.detectTracker({ cwd, env: process.env, home }) : null,',
+        '});',
+        `const sample = probe(${JSON.stringify(sampleDir)});`,
+        `const trusted = probe(${JSON.stringify(trustedDir)});`,
+        'process.stdout.write(JSON.stringify({ ...sample, trusted }) + "\\n");',
       ].join('\n')
       const { data: parsed, stdout } = execJson(
         'tracker',
@@ -848,16 +763,88 @@ export async function runScenario(options) {
         'skill-config probe',
         { cwd: sampleDir },
       )
-      const tracker = parsed?.config?.adapters?.tracker
-      const reason = parsed?.detection?.reason
-      if (tracker !== 'github') {
-        const suffix = reason ? ` (reason: ${reason})` : ''
-        fail('tracker', `expected tracker "github", got "${tracker}"${suffix}`, stdout)
+      const checked = verifyTrackerProbe(parsed, {
+        sampleOrigin,
+        trustedOrigin,
+        sameRepo: trustedRepoId === sampleRepoId,
+      })
+      if (checked.error) fail('tracker', checked.error, stdout)
+      trustedTracker = checked.trustedTracker
+    })
+
+    await runStep('defaults-shown', async () => {
+      const readBossJson = (args, label) => execJson('defaults-shown', bossBin, args, label)
+      const cliFactory = readBossJson(
+        ['repo', 'factory', trustedRepoId, '--json'],
+        'boss repo factory',
+      )
+      const crons = readBossJson(['cron', 'ls', '--repo', trustedRepoId, '--json'], 'boss cron ls')
+      const repo = readBossJson(['repo', 'show', trustedRepoId, '--json'], 'boss repo show')
+
+      let mcpRecorded = false
+      /** @param {import('./fresh-install-mcp.mjs').McpCallOutcome} outcome */
+      const recordMcpOutcome = (outcome) => {
+        if (mcpRecorded) return
+        mcpRecorded = true
+        nonTuiCommands.push({
+          step: 'defaults-shown',
+          label: 'boss-mcp tools/call get_repo_factory',
+          timedOut: Boolean(outcome.timedOut),
+          stdout: outcome.stdout ?? '',
+          stderr: outcome.stderr ?? '',
+          output: outcome.output ?? '',
+        })
       }
-      const actualRepo = parsed?.config?.trackerConfig?.github?.repository
-      if (actualRepo !== expectedRepo) {
-        fail('tracker', `expected github.repository "${expectedRepo}", got "${actualRepo}"`, stdout)
+
+      /** @type {unknown} */
+      let mcpData
+      try {
+        mcpData = await callMcp({
+          binary: path.join(absPrefix, 'bin', 'boss-mcp'),
+          env,
+          tool: 'get_repo_factory',
+          args: { repo_id: trustedRepoId },
+          deadlineMs: COMMAND_TIMEOUT_MS,
+          onOutcome: recordMcpOutcome,
+        })
+      } catch (err) {
+        const mcpErr = err instanceof McpCallError ? err : null
+        const msg = err instanceof Error ? err.message : String(err)
+        const detail = msg.startsWith('mcp:') ? msg : `mcp: ${msg}`
+        recordMcpOutcome({
+          timedOut: Boolean(mcpErr?.timedOut),
+          status: mcpErr?.status ?? null,
+          stdout: mcpErr?.stdout ?? '',
+          stderr: mcpErr?.stderr ?? '',
+          output: mcpErr?.output ?? detail,
+        })
+        fail('defaults-shown', detail, mcpErr?.output ?? '')
       }
+      recordMcpOutcome({ timedOut: false, status: 0, stdout: '', stderr: '', output: '' })
+
+      const capturedDocs = formatDefaultsShownDocs({
+        repoId: trustedRepoId,
+        cliStdout: cliFactory.stdout,
+        mcpData,
+        cronsStdout: crons.stdout,
+        repoStdout: repo.stdout,
+      })
+      log(`defaults-shown: captured documents:\n${capturedDocs}`)
+
+      /** @type {string[]} */
+      let mismatches
+      try {
+        mismatches = compareFactoryView({
+          cli: cliFactory.data,
+          mcp: mcpData,
+          crons: crons.data,
+          repo: repo.data,
+          tracker: trustedTracker,
+        })
+      } catch (err) {
+        fail('defaults-shown', err instanceof Error ? err.message : String(err), capturedDocs)
+      }
+      if (mismatches.length > 0) fail('defaults-shown', mismatches.join('; '), capturedDocs)
     })
 
     await runStep('no-input', () => {

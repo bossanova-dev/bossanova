@@ -51,11 +51,11 @@ func (p *LocalCloudControlPolicy) settings() (config.Settings, error) {
 		return settings, err
 	}
 	raw := strings.TrimSpace(settings.CloudControl)
-	if raw != "" && raw != "full" && raw != "read-only" && raw != "private" {
+	if raw != "" && raw != "full" && raw != "read-only" && raw != "private" && raw != "signed" {
 		p.unknownOnce.Do(func() { p.logger.Warn().Msg("unknown cloud control setting; using read-only") })
 	}
 	for _, grant := range settings.CloudControlRepos {
-		if grant.Mode != "full" && grant.Mode != "read-only" && grant.Mode != "private" {
+		if grant.Mode != "full" && grant.Mode != "read-only" && grant.Mode != "private" && grant.Mode != "signed" {
 			p.grantOnce.Do(func() { p.logger.Warn().Msg("unparseable cloud control repo grant; using restrictive fallback") })
 		}
 	}
@@ -110,17 +110,13 @@ func cloudControlMode(policy CloudControlPolicy) config.CloudControlMode {
 }
 
 func cloudControlProto(policy CloudControlPolicy) pb.CloudControl {
-	switch cloudControlMode(policy) {
-	case config.CloudControlFull:
-		return pb.CloudControl_CLOUD_CONTROL_FULL
-	case config.CloudControlPrivate:
-		return pb.CloudControl_CLOUD_CONTROL_PRIVATE
-	default:
-		return pb.CloudControl_CLOUD_CONTROL_READ_ONLY
-	}
+	return targetModeProto(cloudControlMode(policy))
 }
 
 func (c *StreamClient) cloudControlCommandRefusal(mode pb.CloudControl, cmd *pb.OrchestratorCommand) string {
+	if mode == pb.CloudControl_CLOUD_CONTROL_SIGNED {
+		return daemoncaps.CloudControlSignedText(c.hostname)
+	}
 	access, classified := daemoncaps.OrchestratorCommandAccess(cmd)
 	if mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE && classified && access == daemoncaps.AccessObserve && daemoncaps.OrchestratorCommandCarriesContent(cmd) {
 		return daemoncaps.CloudControlPrivateText(c.hostname)

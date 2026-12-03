@@ -58,7 +58,7 @@ import Testing
   }
 
   @Test func hasNoPRTicketSizeOrChecksRowsWithoutAPROrTicket() {
-    #expect(rows(session { $0.branchName = "work" }).map(\.key) == [.status, .repository, .branch, .agent])
+    #expect(rows(session { $0.branchName = "work" }).map(\.key) == [.status, .repository, .branch, .agent, .model])
   }
 
   @Test func readsConfidenceChecksSizeAndTheRunningChats() {
@@ -73,6 +73,11 @@ import Testing
     let pinned = session { $0.model = "opus[1m]" }
     #expect(rows(pinned).map(\.key) == [.status, .repository, .agent, .model])
     #expect(value(pinned, .agent) == .text("Claude"))
+    #expect(value(pinned, .model) == .text("opus[1m]"))
+  }
+
+  @Test func namesTheAgentsOwnModelDefaultWhenTheSessionRecordsNone() {
+    #expect(value(session(), .model) == .text("Default"))
   }
 
   @Test func saysWhyTheSessionIsHereFromVerifysReasonsElseItsSentenceElseTheRunningChat() {

@@ -19,14 +19,15 @@ public enum SessionNeed: String, Sendable, CaseIterable, Codable {
   }
 }
 
-/// The list's three groups, in display order.
+/// The list's groups, in display order.
 public enum SessionGroup: String, Sendable, CaseIterable, Codable, Identifiable {
-  case needs, working, idle
+  case orchestrator, needs, working, idle
 
   public var id: String { rawValue }
 
   public var label: String {
     switch self {
+    case .orchestrator: "Orchestrator"
     case .needs: "Needs you"
     case .working: "Working"
     case .idle: "Idle"
@@ -61,8 +62,10 @@ extension Session {
     }
   }
 
-  /// Needs you when something is asked of the operator; Working while a chat runs; else Idle.
+  /// Orchestrator when designated one, whatever it needs; Needs you when something is asked of
+  /// the operator; Working while a chat runs; else Idle.
   public var group: SessionGroup {
+    if isOrchestrator { return .orchestrator }
     if need != nil { return .needs }
     return hasActiveChat ? .working : .idle
   }
@@ -92,8 +95,10 @@ public enum SessionGrouping {
 
   static func time(_ d: Date?) -> Double { d?.timeIntervalSince1970 ?? 0 }
 
-  /// Negative when `a` sorts first, positive when `b` does, zero for a tie.
+  /// Negative when `a` sorts first, positive when `b` does, zero for a tie. Orchestrators lead
+  /// every ordering.
   static func compare(_ a: Session, _ b: Session, _ o: SessionOrdering) -> Double {
+    if a.isOrchestrator != b.isOrchestrator { return a.isOrchestrator ? -1 : 1 }
     let byUpdated = time(b.updatedAt) - time(a.updatedAt)
     let byCreated = time(b.createdAt) - time(a.createdAt)
     switch o {
@@ -136,9 +141,10 @@ public enum SessionGrouping {
     }
   }
 
-  /// The sidebar badge: sessions that need the operator and are not snoozed.
+  /// The sidebar badge: sessions that need the operator and are not snoozed, an orchestrator's
+  /// question included.
   public static func needsYouCount(_ sessions: [Session]) -> Int {
-    listed(sessions).filter { $0.group == .needs }.count
+    listed(sessions).count { $0.need != nil }
   }
 }
 

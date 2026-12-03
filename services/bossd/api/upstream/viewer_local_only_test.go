@@ -42,3 +42,16 @@ func TestViewerApprovalsAreLocalOnly(t *testing.T) {
 		t.Fatalf("unknown command accepted: %v", result)
 	}
 }
+
+func TestDeviceRosterIsVerifiedBeforeUse_DeviceRoster_AC284705(t *testing.T) {
+	for _, message := range []protoreflect.MessageDescriptor{(&pb.DeviceRosterChangedCommand{}).ProtoReflect().Descriptor(), (&pb.DeviceJoinRequestedCommand{}).ProtoReflect().Descriptor()} {
+		fields := message.Fields()
+		for i := 0; i < fields.Len(); i++ {
+			field := fields.Get(i)
+			if field.Message() != nil || field.IsList() || (field.Kind() == protoreflect.BytesKind && field.Name() != "head_hash") || strings.Contains(string(field.Name()), "key") || strings.Contains(string(field.Name()), "entry") || strings.Contains(string(field.Name()), "approval") {
+				t.Fatalf("roster notification carries trust material: %s", field.FullName())
+			}
+		}
+	}
+	TestRosterRemoteRejectsMetadataAndForgedChain_DeviceRoster_AC284703(t)
+}

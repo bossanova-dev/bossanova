@@ -5,6 +5,7 @@ import (
 	"net/rpc"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,9 @@ func TestServePluginServesTheGivenPluginUnderTheNegotiatedProtocol(t *testing.T)
 	if len(got.VersionedPlugins) != 1 {
 		t.Fatalf("offered protocols = %v, want only protocol %d", got.VersionedPlugins, ProtocolVersion)
 	}
+	if _, ok := got.VersionedPlugins[ProtocolVersionV5]; ok {
+		t.Fatal("v5 must not negotiate: the host omits the session automation flag")
+	}
 	set, ok := got.VersionedPlugins[ProtocolVersion]
 	if !ok {
 		t.Fatalf("VersionedPlugins has no entry for protocol %d, only %v", ProtocolVersion, got.VersionedPlugins)
@@ -116,32 +120,43 @@ func TestServePluginPassesTheCallersLogger(t *testing.T) {
 	}
 }
 
-// TestServePluginRejectsV3Handshake uses a real subprocess handshake so an old
-// plugin cannot negotiate successfully and fail later at its first RPC.
-func TestServePluginRejectsV3Handshake(t *testing.T) {
-	if os.Getenv("BOSS_TEST_V3_PLUGIN") == "1" {
+func TestServePluginRejectsOlderHandshake(t *testing.T) {
+	if version, err := strconv.Atoi(os.Getenv("BOSS_TEST_PLUGIN_PROTOCOL")); err == nil {
 		handshake := NewHandshakeForPlugin()
-		handshake.ProtocolVersion = 3
+		handshake.ProtocolVersion = uint(version)
 		goplugin.Serve(&goplugin.ServeConfig{
 			HandshakeConfig:  handshake,
-			VersionedPlugins: map[int]goplugin.PluginSet{3: {PluginTypeWorkflow: &fakePlugin{}}},
+			VersionedPlugins: map[int]goplugin.PluginSet{version: {PluginTypeWorkflow: &fakePlugin{}}},
 		})
 		return
 	}
 	t.Setenv(MagicCookieKey, "test-protocol-mismatch")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServePluginRejectsV3Handshake$")
-	cmd.Env = append(os.Environ(), "BOSS_TEST_V3_PLUGIN=1")
-	cmd.WaitDelay = time.Second
-	client := goplugin.NewClient(&goplugin.ClientConfig{
-		HandshakeConfig:  NewHandshakeForPlugin(),
-		VersionedPlugins: map[int]goplugin.PluginSet{ProtocolVersion: {PluginTypeWorkflow: &fakePlugin{}}},
-		Cmd:              cmd,
-	})
-	defer client.Kill()
-	_, err := client.Client()
-	if err == nil || !strings.Contains(err.Error(), "incompatible API version") {
-		t.Fatalf("handshake error = %v, want incompatible API version", err)
+	for _, tc := range []struct {
+		name         string
+		host, plugin int
+	}{
+		{"retired-runner-rpc", ProtocolVersion, ProtocolVersionV3},
+		{"old-plugin", ProtocolVersion, ProtocolVersionV5},
+		{"old-host", ProtocolVersionV5, ProtocolVersion},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServePluginRejectsOlderHandshake$")
+			cmd.Env = append(os.Environ(), "BOSS_TEST_PLUGIN_PROTOCOL="+strconv.Itoa(tc.plugin))
+			cmd.WaitDelay = time.Second
+			handshake := NewHandshakeForPlugin()
+			handshake.ProtocolVersion = uint(tc.host)
+			client := goplugin.NewClient(&goplugin.ClientConfig{
+				HandshakeConfig:  handshake,
+				VersionedPlugins: map[int]goplugin.PluginSet{tc.host: {PluginTypeWorkflow: &fakePlugin{}}},
+				Cmd:              cmd,
+			})
+			defer client.Kill()
+			_, err := client.Client()
+			if err == nil || !strings.Contains(err.Error(), "incompatible API version") {
+				t.Fatalf("handshake error = %v, want incompatible API version", err)
+			}
+		})
 	}
 }

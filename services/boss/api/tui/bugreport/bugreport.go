@@ -1,20 +1,15 @@
-// Bug-report modal. ctrl+g from anywhere in the TUI opens this view; ctrl+b is
-// retained as a deprecated alias for one release. The new chord appears in the
-// Home action bar. Session, git, and environment context are collected
-// automatically on submit — the user only writes a free-form description.
+// Package bugreport provides the TUI comment and optional context review.
 package bugreport
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
-
-	"github.com/recurser/boss/internal/adapter/cloudrpc"
 
 	"github.com/recurser/boss/internal/domain/rpc"
 
 	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
@@ -22,8 +17,6 @@ import (
 	"github.com/recurser/boss/internal/auth"
 	"github.com/recurser/boss/internal/report"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
-	"github.com/recurser/bossalib/kit/safego"
-	"github.com/rs/zerolog/log"
 )
 
 // bugReportPhase tracks the current state of the bug-report modal.
@@ -31,6 +24,8 @@ type bugReportPhase int
 
 const (
 	bugReportPhaseEditing bugReportPhase = iota
+	bugReportPhaseCollecting
+	bugReportPhaseReview
 	bugReportPhaseSubmitting
 	bugReportPhaseSuccess
 	bugReportPhaseError
@@ -46,8 +41,7 @@ const bugReportSuccessDuration = 3 * time.Second
 // no user escape hatch without this.
 const bugReportSubmitTimeout = 30 * time.Second
 
-// SubmitMsg carries the result of the async submit pipeline
-// (CollectContext + ReportBug) so the Update loop can transition phases.
+// SubmitMsg carries the result of sending the reviewed report.
 type SubmitMsg struct {
 	ReportID string
 	Err      error
@@ -90,9 +84,14 @@ type Model struct {
 	reportID string
 	err      error
 
-	cancel bool
-	done   bool
-	width  int
+	cancel        bool
+	done          bool
+	width         int
+	height        int
+	sections      []report.Section
+	sectionCursor int
+	preview       viewport.Model
+	generation    *reportGeneration
 }
 
 // NewModel builds a Model bound to the daemon client and auth
@@ -114,6 +113,8 @@ func NewModel(
 		Placeholder("Describe the issue.").
 		Value(&fd.comment)
 	form := ui.NewBossForm(comment)
+	preview := viewport.New()
+	preview.SoftWrap = true
 
 	return Model{
 		client:         c,
@@ -128,6 +129,10 @@ func NewModel(
 		formFields:     ui.NewFormFields(comment),
 		fd:             fd,
 		spinner:        ui.NewStatusSpinner(),
+		height:         defaultReviewHeight,
+		width:          defaultReviewWidth,
+		preview:        preview,
+		generation:     &reportGeneration{},
 	}
 }
 
@@ -165,13 +170,23 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
+		m.width, m.height = msg.Width, msg.Height
+		m.resizePreview()
 		return m, nil
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
+
+	case collectedMsg:
+		if msg.generation != m.generation || m.phase != bugReportPhaseCollecting || m.cancel {
+			return m, nil
+		}
+		m.sections = msg.sections
+		m.phase = bugReportPhaseReview
+		m.refreshPreview()
+		return m, nil
 
 	case SubmitMsg:
 		if msg.Err != nil {
@@ -201,6 +216,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m, nil
+		case bugReportPhaseCollecting:
+			if msg.String() == "esc" {
+				m.cancel = true
+			}
+			return m, nil
+		case bugReportPhaseReview:
+			return m.updateReview(msg)
 		case bugReportPhaseSubmitting:
 			// Ignore keys while submitting; let the RPC finish.
 			return m, nil
@@ -234,8 +256,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.form.State == huh.StateCompleted {
-		m.phase = bugReportPhaseSubmitting
-		return m, tea.Batch(m.submit(), m.spinner.Tick)
+		m.phase = bugReportPhaseCollecting
+		return m, tea.Batch(m.collect(), m.spinner.Tick)
 	}
 
 	return m, cmd
@@ -273,65 +295,14 @@ func (m *Model) resizeCommentFor(pending string) {
 // however many rows the textarea is showing.
 const bugReportFormChrome = 1
 
-// submit spawns a safego-protected goroutine that collects context and
-// invokes ReportBug. A panic inside either call is recovered and surfaced as
-// an error toast rather than killing the TUI. The outer context is wrapped
-// with bugReportSubmitTimeout so an unreachable bosso produces an error
-// toast after 30s instead of a permanently-stuck spinner.
-func (m Model) submit() tea.Cmd {
-	parent := m.ctx
-	comment := m.fd.comment
-	bossClient := m.client
-	authMgr := m.authMgr
-	session := m.session
-	daemonStatuses := m.daemonStatuses
-
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(parent, bugReportSubmitTimeout)
-		defer cancel()
-		result := SubmitMsg{Err: errors.New("bug report submit panicked")}
-		<-safego.Go(log.Logger, func() {
-			result = runBugReportSubmit(ctx, bossClient, authMgr, session, daemonStatuses, comment)
-		})
-		return result
-	}
-}
-
-// runBugReportSubmit is the synchronous submit pipeline, kept separate so the
-// panic-recovery wrapper in submit() has a single call to wrap.
-func runBugReportSubmit(
-	ctx context.Context,
-	bossClient Client,
-	authMgr *auth.Manager,
-	session *pb.Session,
-	daemonStatuses map[string]string,
-	comment string,
-) SubmitMsg {
-	reportClient, err := cloudrpc.NewReportClient(ctx, authMgr)
-	if err != nil {
-		return SubmitMsg{Err: err}
-	}
-
-	reportCtx, err := report.CollectContext(ctx, bossClient, session, daemonStatuses)
-	if err != nil {
-		return SubmitMsg{Err: fmt.Errorf("collect context: %w", err)}
-	}
-
-	resp, err := cloudrpc.ReportBug(ctx, reportClient, &pb.ReportBugRequest{
-		Comment: comment,
-		Context: reportCtx,
-	})
-	if err != nil {
-		return SubmitMsg{Err: err}
-	}
-
-	return SubmitMsg{ReportID: resp.GetReportId()}
-}
-
 func (m Model) View() tea.View {
 	padding := lipgloss.NewStyle().Padding(0, 2)
 
 	switch m.phase { //nolint:exhaustive // editing handled below so the form can render
+	case bugReportPhaseReview:
+		return tea.NewView(m.reviewView())
+	case bugReportPhaseCollecting:
+		return tea.NewView(padding.Foreground(ui.ColorInfo).Render(m.spinner.View() + " Collecting optional context…"))
 	case bugReportPhaseSubmitting:
 		return tea.NewView(
 			padding.Foreground(ui.ColorInfo).Render(m.spinner.View() + " Submitting report…"),
@@ -365,7 +336,7 @@ func (m Model) View() tea.View {
 
 	content := m.formPrefix() +
 		lipgloss.NewStyle().PaddingLeft(2).Render(m.form.View()) + "\n" +
-		ui.FormActionBarWidth(m.width, []string{"[enter] submit"}, []string{"[esc] cancel"})
+		ui.FormActionBarWidth(m.width, []string{"[enter] review"}, []string{"[esc] cancel"})
 	v := tea.NewView(content)
 	// Mouse reporting is scoped to form screens (BOS-512): every other phase and
 	// every other view keeps the zero value MouseModeNone, so click-drag text
@@ -379,8 +350,11 @@ type Client interface {
 	ListSessions(ctx context.Context, req *pb.ListSessionsRequest, opts rpc.SessionReadOptions) ([]*pb.Session, error)
 }
 
-func (m *Model) SetWidth(width int)   { m.width = width }
-func (m Model) TextEntryActive() bool { return m.textEntryActive() }
+func (m *Model) SetWidth(width int)        { m.width = width; m.resizePreview() }
+func (m *Model) SetSize(width, height int) { m.width, m.height = width, height; m.resizePreview() }
+func (m Model) Height() int                { return m.height }
+func (m *Model) SetHeight(height int)      { m.height = height; m.resizePreview() }
+func (m Model) TextEntryActive() bool      { return m.textEntryActive() }
 
 func (m Model) Form() *huh.Form { return m.form }
 

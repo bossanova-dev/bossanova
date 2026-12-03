@@ -13,6 +13,9 @@ const (
 const (
 	RepoSetupKeyTracker                = "tracker"
 	RepoSetupKeyTrackerTeam            = "tracker_team"
+	RepoSetupKeyTrackerMCPServer       = "tracker_mcp_server"
+	RepoSetupKeyTrackerReadiness       = "tracker_readiness"
+	RepoSetupKeyMergePolicy            = "merge_policy"
 	RepoSetupKeyCommandBuild           = "command_build"
 	RepoSetupKeyCommandTest            = "command_test"
 	RepoSetupKeyCommandLint            = "command_lint"

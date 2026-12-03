@@ -527,6 +527,7 @@ func TestSlowProcedures_KeysAreGeneratedProcedureConstants(t *testing.T) {
 		bossanovav1connect.DaemonServiceListAgentAccountsProcedure:         true,
 		bossanovav1connect.DaemonServiceRepairDoctorProcedure:              true,
 		bossanovav1connect.DaemonServiceListSetupChecksProcedure:           true,
+		bossanovav1connect.DaemonServiceApplySetupCheckProcedure:           true,
 		bossanovav1connect.DaemonServiceGetRepoSetupProcedure:              true,
 		bossanovav1connect.DaemonServiceTestAgentAccountProcedure:          true,
 		bossanovav1connect.DaemonServiceAddAgentAccountProcedure:           true,

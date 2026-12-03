@@ -65,7 +65,7 @@ var writeToolNames = []string{
 	"create_note", "update_note",
 	"create_organization_note", "update_organization_note",
 	"apply_project_config",
-	"decline_setup_check", "mark_setup_checks_reviewed",
+	"decline_setup_check", "mark_setup_checks_reviewed", "apply_setup_check",
 	"save_session_label", "set_session_labels",
 	"set_proof_hosting",
 	// destructive

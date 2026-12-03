@@ -87,3 +87,76 @@ func TestStatusKeepsTheFirstUnstagedEntryIntact(t *testing.T) {
 		t.Fatalf("Status = %q, want %q", status, want)
 	}
 }
+
+func TestWriteSetupResidueRefusesSymlinkedBossDir(t *testing.T) {
+	for _, destination := range []string{"directory", "record"} {
+		for _, remove := range []bool{false, true} {
+			t.Run(destination+map[bool]string{false: "/write", true: "/remove"}[remove], func(t *testing.T) {
+				wt, outside := t.TempDir(), t.TempDir()
+				sentinel := filepath.Join(outside, "setup-residue.json")
+				writeFile(t, outside, "setup-residue.json", "sentinel")
+				if destination == "directory" {
+					if err := os.Symlink(outside, filepath.Join(wt, ".boss")); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					if err := os.Mkdir(filepath.Join(wt, ".boss"), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(sentinel, filepath.Join(wt, setupResidueFile)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var paths []string
+				if !remove {
+					writeFile(t, wt, "lock.json", "changed")
+					paths = []string{"lock.json"}
+				}
+				if _, err := WriteSetupResidue(wt, paths); err == nil {
+					t.Error("WriteSetupResidue accepted a symlink")
+				}
+				body, err := os.ReadFile(sentinel)
+				if err != nil || string(body) != "sentinel" {
+					t.Fatalf("outside record = %q, %v", body, err)
+				}
+				if info, err := os.Lstat(filepath.Join(wt, setupResidueFile)); err != nil || !info.Mode().IsRegular() && info.Mode()&os.ModeSymlink == 0 {
+					t.Fatalf("record link was changed: %v, %v", info, err)
+				}
+			})
+		}
+	}
+}
+
+func TestSetupResidueIgnoresSymlinkedRecord(t *testing.T) {
+	for _, destination := range []string{"directory", "outside-record", "inside-record"} {
+		t.Run(destination, func(t *testing.T) {
+			wt, source := t.TempDir(), t.TempDir()
+			if destination == "inside-record" {
+				source = filepath.Join(wt, "target")
+				if err := os.Mkdir(source, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeFile(t, source, "lock.json", "changed")
+			if _, err := WriteSetupResidue(source, []string{"lock.json"}); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, wt, "lock.json", "changed")
+			link := filepath.Join(source, ".boss")
+			target := filepath.Join(wt, ".boss")
+			if destination != "directory" {
+				if err := os.Mkdir(target, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				link = filepath.Join(source, setupResidueFile)
+				target = filepath.Join(wt, setupResidueFile)
+			}
+			if err := os.Symlink(link, target); err != nil {
+				t.Fatal(err)
+			}
+			if got := SetupResidue(wt); len(got) != 0 {
+				t.Fatalf("SetupResidue read symlinked record: %v", got)
+			}
+		})
+	}
+}

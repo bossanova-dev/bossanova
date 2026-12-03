@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "chatcontrol",
+    srcs = ["chatcontrol.go"],
+    importpath = "github.com/recurser/bossalib/contract/daemon/chatcontrol",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "chatcontrol_test",
+    srcs = ["chatcontrol_test.go"],
+    embed = [":chatcontrol"],
+)

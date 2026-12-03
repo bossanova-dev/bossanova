@@ -246,6 +246,7 @@ func SessionToProto(s *models.Session) *pb.Session {
 		DisplayLabel:           protoString(s.DisplayLabel),
 		DisplayIntent:          pb.DisplayIntent(s.DisplayIntent),
 		DisplaySpinner:         s.DisplaySpinner,
+		IsOrchestrator:         s.IsOrchestrator,
 	}
 	if s.AgentSessionID != nil {
 		p.AgentSessionId = protoStringPtr(s.AgentSessionID)

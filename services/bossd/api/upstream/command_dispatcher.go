@@ -11,6 +11,7 @@ import (
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/daemoncaps"
 	"github.com/recurser/bossalib/kit/safego"
+	"github.com/recurser/bossd/internal/domain"
 )
 
 // listAccountsRefreshDeadline is deliberately daemon-local: bosso's command
@@ -116,6 +117,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchSessionLabelCommand(ctx, cmdID, cmd)
 	case *pb.OrchestratorCommand_ListAccounts:
 		return c.dispatchListAccounts(ctx, cmdID, cmd.GetListAccounts(), outbound)
+	case *pb.OrchestratorCommand_GetRepoSetup:
+		return c.dispatchGetRepoSetup(ctx, cmdID, cmd.GetGetRepoSetup(), outbound)
 	case *pb.OrchestratorCommand_GetRepo:
 		return c.dispatchGetRepo(ctx, cmdID, cmd.GetGetRepo(), outbound)
 	case *pb.OrchestratorCommand_UpdateRepo:
@@ -172,9 +175,15 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchCredentialSync(ctx, cmdID, cmd.GetAgentCredentialAvailable().GetSyncedAgentAccountId(), "", false, outbound)
 	case *pb.OrchestratorCommand_AgentCredentialDevicesChanged:
 		return c.dispatchCredentialSync(ctx, cmdID, "", cmd.GetAgentCredentialDevicesChanged().GetRevokedDaemonId(), true, outbound)
-	case *pb.OrchestratorCommand_DeviceRosterChanged, *pb.OrchestratorCommand_DeviceJoinRequested:
-		// Daemon-side roster sync lands in the bossd-roster part; acknowledge
-		// the notification cleanly so bosso's waiter resolves without error.
+	case *pb.OrchestratorCommand_DeviceRosterChanged:
+		if c.deviceRoster != nil {
+			c.deviceRoster.RequestSync()
+		}
+		return commandOK(cmdID, nil)
+	case *pb.OrchestratorCommand_DeviceJoinRequested:
+		if c.deviceRoster != nil {
+			c.deviceRoster.RecordJoinRequest(cmd.GetDeviceJoinRequested().GetJoinRequestId())
+		}
 		return commandOK(cmdID, nil)
 	case *pb.OrchestratorCommand_ApplyAgentAccountSync:
 		return c.dispatchApplyAgentAccountSync(ctx, cmdID, cmd.GetApplyAgentAccountSync(), outbound)
@@ -1009,7 +1018,7 @@ func (c *StreamClient) dispatchListAccounts(ctx context.Context, cmdID string, r
 	if c.commandHandler == nil {
 		return commandErr(cmdID, "command handler not wired")
 	}
-	shouldRefresh := req.GetShouldRefresh() && cloudControlMode(c.cloudControl) == config.CloudControlFull
+	shouldRefresh := req.GetShouldRefresh() && (cloudControlMode(c.cloudControl) == config.CloudControlFull || domain.HasVerifiedViewerCommand(ctx))
 	handlerCtx := ctx
 	cancel := func() {}
 	if shouldRefresh {
@@ -1028,22 +1037,6 @@ func (c *StreamClient) dispatchListAccounts(ctx context.Context, cmdID string, r
 				Payload:   &pb.CommandResult_ListAccounts{ListAccounts: out},
 			},
 		}}
-	})
-}
-
-func (c *StreamClient) dispatchGetRepo(ctx context.Context, cmdID string, req *pb.GetRepoCommand, outbound chan<- *pb.DaemonEvent) *pb.DaemonEvent {
-	if c.commandHandler == nil {
-		return commandErr(cmdID, "command handler not wired")
-	}
-	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
-		out, err := c.commandHandler.GetRepo(ctx, req.GetRepoId())
-		if err != nil {
-			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
-		}
-		return &pb.DaemonEvent{Event: &pb.DaemonEvent_Result{Result: &pb.CommandResult{
-			CommandId: cmdID, Ok: true,
-			Payload: &pb.CommandResult_GetRepo{GetRepo: out},
-		}}}
 	})
 }
 

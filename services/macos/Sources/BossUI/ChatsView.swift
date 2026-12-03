@@ -11,6 +11,8 @@ struct ChatsView: View {
   @SharedReader var list: ChatList
   @Environment(\.openWindow) var openWindow
   @AppStorage("chatListWidth") var chatListWidth = ColumnRange.chatList.initial
+  /// The chat list has the keyboard, where Escape in the reply box puts it so ↑ and ↓ move at once.
+  @FocusState var isChatListFocused: Bool
 
   init(session: Session, model: AppModel) {
     self.session = session
@@ -77,7 +79,7 @@ struct ChatsView: View {
               if model.renamingChatID == chat.id {
                 // Renamed in place, as the web's chat row is: Return saves, Escape or an empty
                 // name leaves it.
-                RenameField(initial: chat.title, placeholder: "Chat title") { title in
+                RenameField(initial: chat.title, placeholder: "Chat title", isBoxed: false) { title in
                   let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
                   if !name.isEmpty, name != chat.title { model.renameChat(session, chat, to: name) }
                   model.renamingChatID = nil
@@ -103,6 +105,7 @@ struct ChatsView: View {
         }
         // The web's chat keys: ↑ and ↓ move through the chats, Enter and → open one's reply box.
         .focusable()
+        .focused($isChatListFocused)
         .focusEffectDisabled()
         .onKeyPress(.upArrow) { moveChat(-1) }
         .onKeyPress(.downArrow) { moveChat(1) }
@@ -194,7 +197,7 @@ struct ChatsView: View {
     if model.detailTab == .terminal {
       TerminalPane(session: session, model: model)
     } else if let chat = selected {
-      TranscriptView(session: session, chat: chat, model: model).id(chat.id)
+      TranscriptView(session: session, chat: chat, model: model) { isChatListFocused = true }.id(chat.id)
     } else {
       EmptyState(title: "No chats yet", message: "Start a chat to talk to an agent in this session.")
     }
@@ -318,12 +321,15 @@ struct TranscriptView: View {
   @State var files: ReplyFiles
   @State var isSending = false
   @FocusState var isInputFocused: Bool
+  /// Where Escape in the reply box sends the keyboard: the chat list, where there is one.
+  let leave: (() -> Void)?
 
-  init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil) {
+  init(session: Session, chat: Chat, model: AppModel, compose: ReplyCompose? = nil, leave: (() -> Void)? = nil) {
     self.session = session
     self.chat = chat
     self.model = model
     self.compose = compose
+    self.leave = leave
     // A chat with no row yet has no transcript to read.
     _transcript =
       compose?.start == nil
@@ -434,7 +440,7 @@ struct TranscriptView: View {
           ReplyBox(
             text: Binding(get: { draft }, set: { draft = $0 }), placeholder: placeholder, files: files, isSending: isSending,
             focus: $isInputFocused, bar: compose?.bar, showsSend: compose == nil, allowsFiles: compose?.start == nil,
-            minHeight: compose == nil ? 128 : Scale.hComposeDesc, send: send)
+            minHeight: compose == nil ? 128 : Scale.hComposeDesc, leave: leave, send: send)
           if let compose { composeSend(compose) }
         }
       }

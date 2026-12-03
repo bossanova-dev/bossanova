@@ -162,8 +162,8 @@ struct ReplyCompose {
 
 /// The reply box (features/chat/components/ReplyBox.tsx): borderless on the reply fill with a soft
 /// shadow, the text over the picked files over a bar with the paperclip and the round send. Return
-/// sends and Option-Return starts a new line, as in Messages; Escape leaves the box. Send waits
-/// for files still uploading.
+/// sends and Option-Return starts a new line, as in Messages; Escape leaves the box for the chat
+/// list where there is one. Send waits for files still uploading.
 struct ReplyBox: View {
   @Binding var text: String
   var placeholder = "Reply…"
@@ -177,6 +177,8 @@ struct ReplyBox: View {
   /// False while the chat has no row for files to go to.
   var allowsFiles = true
   var minHeight: CGFloat = 128
+  /// Run after Escape gives up the keyboard, to hand it on.
+  var leave: (() -> Void)?
   let send: () -> Void
   @State var isPicking = false
   @State var isDropping = false
@@ -202,7 +204,8 @@ struct ReplyBox: View {
         .focused(focus)
         .onSubmit { if !files.isUploading { send() } }
         .onKeyPress(.escape) {
-          focus.wrappedValue = false
+          // Focus moves once: unfocusing the box as well as focusing the list leaves it on nothing.
+          if let leave { leave() } else { focus.wrappedValue = false }
           return .handled
         }
       if !files.items.isEmpty {

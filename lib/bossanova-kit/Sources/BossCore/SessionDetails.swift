@@ -89,7 +89,8 @@ public struct SessionDetails: Sendable, Equatable {
     if let word = confidenceWord(s.confidence) { rows.append(Row(key: .confidence, label: "Confidence", value: .text(word))) }
     if s.prNumber != nil, let checks = checksWord(s.checks) { rows.append(Row(key: .checks, label: "Checks", value: .text(checks))) }
     if !s.agentName.isEmpty { rows.append(Row(key: .agent, label: "Agent", value: .text(AgentChoice.agentLabel(s.agentName)))) }
-    if !s.model.isEmpty { rows.append(Row(key: .model, label: "Model", value: .text(s.model))) }
+    // bossd records no model for a session on the agent's default, which the agent never names.
+    rows.append(Row(key: .model, label: "Model", value: .text(s.model.isEmpty ? PickGroups.defaultLabel : s.model)))
     rows.append(Row(key: .status, label: "Status", value: .status))
     if running > 0 { rows.append(Row(key: .running, label: "Running", value: .text(running == 1 ? "1 chat" : "\(running) chats"))) }
     return rows

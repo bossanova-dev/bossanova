@@ -17,7 +17,7 @@ import (
 
 func fieldMap(t *testing.T, fields []domain.RepoSetupField) map[string]domain.RepoSetupField {
 	t.Helper()
-	if len(fields) != len(domain.SkillConfigSetupFieldKeys) {
+	if len(fields) != len(domain.SkillConfigSetupFieldKeys) && len(fields) != len(domain.SkillConfigSetupFieldKeys)+3 {
 		t.Fatalf("got %d fields, want %d: %+v", len(fields), len(domain.SkillConfigSetupFieldKeys), fields)
 	}
 	out := make(map[string]domain.RepoSetupField, len(fields))
@@ -26,6 +26,9 @@ func fieldMap(t *testing.T, fields []domain.RepoSetupField) map[string]domain.Re
 			t.Fatalf("fields[%d].Key = %q, want %q", i, fields[i].Key, wantKey)
 		}
 		out[wantKey] = fields[i]
+	}
+	for _, f := range fields[len(domain.SkillConfigSetupFieldKeys):] {
+		out[f.Key] = f
 	}
 	return out
 }
@@ -71,6 +74,7 @@ func runDirectLoadSkillConfig(t *testing.T, node, dir, home string) map[string]s
 		"const cfg = mod.loadSkillConfig({ cwd: " + jsString(dir) + ", home: " + jsString(home) + " })\n" +
 		"const tc = mod.trackerConfigFor(cfg)\n" +
 		"process.stdout.write(JSON.stringify({\n" +
+		"  tracker_readiness: mod.trackerReadiness(cfg),\n" +
 		"  tracker: mod.adapterFor(cfg, 'tracker') ?? '',\n" +
 		"  tracker_team: typeof tc?.team === 'string' ? tc.team : '',\n" +
 		"  command_build: mod.command(cfg, 'build') ?? '',\n" +
@@ -428,9 +432,9 @@ func TestResolveRepoSetupFailureModes(t *testing.T) {
 		},
 		{
 			name:   "unknown source value",
-			stdout: `{"tracker":{"value":"linear","source":"bogus"},"tracker_team":{"value":"","source":"default"},"command_build":{"value":"","source":"default"},"command_test":{"value":"","source":"default"},"command_lint":{"value":"","source":"default"},"proof_publisher":{"value":"proof","source":"default"}}`,
+			stdout: `{"tracker":{"value":"linear","source":"bogus"},"tracker_team":{"value":"","source":"default"},"command_build":{"value":"","source":"default"},"command_test":{"value":"","source":"default"},"command_lint":{"value":"","source":"default"},"proof_publisher":{"value":"proof","source":"default"},"tracker_readiness":{"value":"ready","source":"default"},"merge_policy":{"value":"default","source":"default"}}`,
 			code:   0,
-			want:   ErrShape.Error(),
+			want:   "unknown source",
 		},
 	}
 

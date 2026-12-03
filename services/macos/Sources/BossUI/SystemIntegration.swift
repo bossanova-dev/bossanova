@@ -44,7 +44,7 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
       SessionSnapshot.save(list)
       SpotlightIndex.update(SessionGrouping.listed(sessions))
     }
-    let now = SessionGrouping.listed(sessions).filter { $0.group == .needs }
+    let now = SessionGrouping.listed(sessions).filter { $0.need != nil }
     let ids = Set(now.map(\.id))
     NSApp.dockTile.badgeLabel = ids.isEmpty ? nil : "\(ids.count)"
     // A backend change clears the list before the new backend answers; an empty list is no

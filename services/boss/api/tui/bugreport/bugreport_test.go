@@ -120,7 +120,7 @@ func TestBugReportUpdateEditingCancelAndFormStates(t *testing.T) {
 		}
 	})
 
-	t.Run("completed form submits", func(t *testing.T) {
+	t.Run("completed form collects for review", func(t *testing.T) {
 		m := NewModel(nil, context.Background(), nil, ui.ViewHome, nil, nil)
 		m.form.State = huh.StateCompleted
 		updated, cmd := m.Update(struct{}{})
@@ -128,8 +128,8 @@ func TestBugReportUpdateEditingCancelAndFormStates(t *testing.T) {
 		if cmd == nil {
 			t.Fatal("completed form returned nil command, want submit batch")
 		}
-		if got.phase != bugReportPhaseSubmitting {
-			t.Fatalf("phase = %v, want submitting", got.phase)
+		if got.phase != bugReportPhaseCollecting {
+			t.Fatalf("phase = %v, want collecting", got.phase)
 		}
 	})
 }
@@ -187,7 +187,7 @@ func TestBugReportView_ActionBarNavigationHints(t *testing.T) {
 	for _, want := range []string{
 		"[tab] next field",
 		"[shift+tab] previous field",
-		"[enter] submit",
+		"[enter] review",
 		"[esc] cancel",
 	} {
 		if !strings.Contains(view, want) {

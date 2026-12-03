@@ -23,7 +23,7 @@ function withMirrorWorkflow(content, callback) {
   try {
     callback(dir)
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 }
 
@@ -43,13 +43,22 @@ function mirrorWorkflowWith(extraLines) {
 // The merge sequence the guard requires: wait for the mirror PR's checks, merge
 // synchronously, then verify that public main received the marker. Each option
 // below breaks exactly one leg of it.
-function mergeSequence({ wait = 'before', auto = false, marker = 'after' } = {}) {
+function mergeSequence({
+  wait = 'before',
+  auto = false,
+  marker = 'after',
+  matchHead = true,
+  selector = 'before',
+} = {}) {
+  const selectorLine =
+    'node scripts/release/select-mirror-pr.mjs --owner bossanova-dev --head-sha "$PUSHED_SHA"'
   const waitLine =
     'gh pr checks "$MIRROR_PR_NUMBER" --repo bossanova-dev/bossanova --json name,state'
   const mergeLines = [
     'gh pr merge "$MIRROR_PR_NUMBER" \\',
     '  --repo bossanova-dev/bossanova \\',
     ...(auto ? ['  --auto \\'] : []),
+    ...(matchHead ? ['  --match-head-commit "$PUSHED_SHA" \\'] : []),
     '  --rebase \\',
     '  --delete-branch',
   ]
@@ -57,13 +66,36 @@ function mergeSequence({ wait = 'before', auto = false, marker = 'after' } = {})
     'ACTUAL_MIRROR_SHA=$(git show public/main:.last-mirror-sha 2>/dev/null || true)'
 
   return [
+    ...(selector === 'before' ? [selectorLine] : []),
     ...(wait === 'before' ? [waitLine] : []),
     ...(marker === 'before' ? [markerLine] : []),
     ...mergeLines,
+    ...(selector === 'after' ? [selectorLine] : []),
     ...(wait === 'after' ? [waitLine] : []),
     ...(marker === 'after' ? [markerLine] : []),
   ]
 }
+
+test('rejects merging without a head commit match', () => {
+  assertMirrorWorkflowRejected(
+    ['.env.example', '--state open', ...mergeSequence({ matchHead: false })],
+    /--match-head-commit/,
+  )
+})
+
+test('rejects a mirror workflow with no owner and commit selector', () => {
+  assertMirrorWorkflowRejected(
+    ['.env.example', '--state open', ...mergeSequence({ selector: 'none' })],
+    /scripts\/release\/select-mirror-pr\.mjs/,
+  )
+})
+
+test('rejects selecting the mirror pull request after merging it', () => {
+  assertMirrorWorkflowRejected(
+    ['.env.example', '--state open', ...mergeSequence({ selector: 'after' })],
+    /selector.*before.*merge/,
+  )
+})
 
 function assertMirrorWorkflowRejected(lines, expected) {
   withMirrorWorkflow(mirrorWorkflowWith(lines), (dir) => {

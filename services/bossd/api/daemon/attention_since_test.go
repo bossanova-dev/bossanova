@@ -101,7 +101,7 @@ func TestAttentionVerifiedNotMerged(t *testing.T) {
 			n := 1
 			mergeable := true
 			entered := ago(7 * time.Hour)
-			row := &models.Session{ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview, StateEnteredAt: &entered, UpdatedAt: entered}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview, StateEnteredAt: &entered, UpdatedAt: entered}
 			tr := status.NewDisplayTracker()
 			tr.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusPassing, HeadSHA: timelineHead, Mergeable: &mergeable})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tr, nil)
@@ -163,7 +163,7 @@ func TestAttentionSentBackHeadIsNotVerifiedNotMerged(t *testing.T) {
 			n := 1
 			mergeable := true
 			entered := ago(7 * time.Hour)
-			row := &models.Session{ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview, StateEnteredAt: &entered, UpdatedAt: entered}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview, StateEnteredAt: &entered, UpdatedAt: entered}
 			tr := status.NewDisplayTracker()
 			tr.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusPassing, HeadSHA: timelineHead, Mergeable: &mergeable})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tr, nil)
@@ -202,7 +202,7 @@ func TestAttentionParkIsDatedFromThePark(t *testing.T) {
 		t.Run(code, func(t *testing.T) {
 			n := 1
 			entered := ago(7 * time.Hour)
-			row := &models.Session{ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview, StateEnteredAt: &entered, UpdatedAt: entered}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", PRNumber: &n, State: machine.ReadyForReview, StateEnteredAt: &entered, UpdatedAt: entered}
 			tr := status.NewDisplayTracker()
 			tr.Set("s", vcs.DisplayInfo{Status: vcs.DisplayStatusNeedsHuman, VerifyReason: code, HeadSHA: timelineHead})
 			s := newListSessionsDisplayStatusTestServer([]*models.Session{row}, nil, tr, nil)
@@ -280,7 +280,7 @@ func TestAttentionServesShouldShowDisplayLabel(t *testing.T) {
 		{"failing PR, nothing to fix", machine.ReadyForReview, vcs.DisplayStatusFailing, true, "", pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			row := &models.Session{ID: "s", RepoID: "r", State: tc.state, BlockedReason: &reason, UpdatedAt: time.Now()}
+			row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: tc.state, BlockedReason: &reason, UpdatedAt: time.Now()}
 			tr := status.NewDisplayTracker()
 			if tc.hasPR {
 				n := 1

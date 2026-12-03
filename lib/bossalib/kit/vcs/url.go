@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -359,4 +361,32 @@ func isDecimal(s string) bool {
 		}
 	}
 	return true
+}
+
+// RepoNameAndBranch derives registration defaults from validated git metadata.
+func RepoNameAndBranch(localPath, originURL string, isGitHub bool, defaultBranch string) (name, branch string) {
+	name, branch = filepath.Base(localPath), "main"
+	if defaultBranch != "" {
+		branch = defaultBranch
+	}
+	if isGitHub {
+		if nwo := GitHubNWO(originURL); nwo != "" {
+			name = "@" + nwo
+		}
+	} else if n := ParseRepoNameFromURL(originURL); n != "" {
+		name = n
+	}
+	return name, branch
+}
+
+// ParseRepoNameFromURL extracts the last repository component of a git URL.
+func ParseRepoNameFromURL(rawURL string) string {
+	s := strings.TrimSpace(rawURL)
+	if s == "" {
+		return ""
+	}
+	if idx := strings.Index(s, ":"); idx > 0 && !strings.Contains(s[:idx], "/") {
+		s = s[idx+1:]
+	}
+	return path.Base(strings.TrimSuffix(s, ".git"))
 }

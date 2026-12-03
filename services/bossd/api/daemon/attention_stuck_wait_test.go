@@ -35,7 +35,7 @@ func stuckWaitServer(t *testing.T, display vcs.DisplayInfo, actor, wakes string)
 	t.Helper()
 	n := 3795
 	url := "https://github.com/acme/app/pull/3795"
-	row := &models.Session{ID: "stuck-session", RepoID: "repo", State: machine.ReadyForReview, PRNumber: &n, PRURL: &url, UpdatedAt: time.Now()}
+	row := &models.Session{IsAutomationEnabled: true, ID: "stuck-session", RepoID: "repo", State: machine.ReadyForReview, PRNumber: &n, PRURL: &url, UpdatedAt: time.Now()}
 	chat := &domain.AgentChat{ID: "chat", SessionID: row.ID, AgentSessionID: "verify-chat", Title: "verify 2"}
 	tracker := status.NewDisplayTracker()
 	tracker.Set(row.ID, display)

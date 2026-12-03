@@ -1,6 +1,8 @@
 package server
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +27,7 @@ type repairOwnedFixture struct {
 func newRepairOwnedFixture(t *testing.T, info vcs.DisplayInfo, canAutoRepair bool, edit func(*models.Session)) *repairOwnedFixture {
 	t.Helper()
 	n := 7
-	row := &models.Session{ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	row := &models.Session{IsAutomationEnabled: true, ID: "s", RepoID: "r", State: machine.ReadyForReview, PRNumber: &n, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 	if edit != nil {
 		edit(row)
 	}
@@ -176,5 +178,78 @@ func TestAttentionRepairOwned_Sessions_AC233501_AC233502_ServesRepairingTally(t 
 	}
 	if got.GetStatusPhrase() != "repairing 1 P2" || got.GetStatusDetail() != "in services/a.go" {
 		t.Fatalf("status = %q / %q, want %q / %q", got.GetStatusPhrase(), got.GetStatusDetail(), "repairing 1 P2", "in services/a.go")
+	}
+}
+
+func TestAttentionRepairPaused_Sessions_AC291102(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		info   vcs.DisplayInfo
+		phrase string
+	}{
+		{"failing", vcs.DisplayInfo{Status: vcs.DisplayStatusFailing, HasFailures: true}, "⨯ failing"},
+		{"rejected", vcs.DisplayInfo{Status: vcs.DisplayStatusRejected, HasChangesRequested: true}, "⨯ findings"},
+		{"conflict", vcs.DisplayInfo{Status: vcs.DisplayStatusConflict}, "⨯ conflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRepairOwnedFixture(t, tc.info, true, func(r *models.Session) { r.IsAutomationEnabled = false })
+			got := f.attention(t)
+			if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" || !strings.Contains(got.GetSentence(), "Automatic repair is paused for this session") || got.GetStatusPhrase() != tc.phrase {
+				t.Fatalf("paused: %v, want FIX repair-paused %q", got, tc.phrase)
+			}
+			for _, source := range []string{"lease", "queued", "display"} {
+				t.Run(source, func(t *testing.T) {
+					switch source {
+					case "lease":
+						if err := f.srv.repairLease.Acquire(f.row.ID, "repairer"); err != nil {
+							t.Fatal(err)
+						}
+						defer f.srv.repairLease.Release(f.row.ID, "repairer")
+					case "queued":
+						f.srv.repairLease.MarkQueued(f.row.ID)
+						defer f.srv.repairLease.Release(f.row.ID, "repairer")
+					case "display":
+						f.tracker.SetRepairing(f.row.ID, true)
+						defer f.tracker.SetRepairing(f.row.ID, false)
+					}
+					if got := f.attention(t); got.GetKind() != pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS {
+						t.Fatalf("live repair: %v", got)
+					}
+				})
+			}
+			f.row.IsAutomationEnabled = true
+			if got := f.attention(t); got.GetAlertKey() == "repair-paused" {
+				t.Fatalf("resumed: %v", got)
+			}
+		})
+	}
+}
+
+func TestAttentionRepairPausedUnavailableRepair(t *testing.T) {
+	for _, unavailable := range []string{"repository", "workflow"} {
+		for _, info := range []vcs.DisplayInfo{
+			{Status: vcs.DisplayStatusFailing, HasFailures: true},
+			{Status: vcs.DisplayStatusRejected, HasChangesRequested: true},
+			{Status: vcs.DisplayStatusConflict},
+		} {
+			t.Run(unavailable+"/"+strconv.Itoa(int(info.Status)), func(t *testing.T) {
+				f := newRepairOwnedFixture(t, info, unavailable != "repository", func(r *models.Session) { r.IsAutomationEnabled = false })
+				f.srv.repairWorkflowLoaded = func() bool { return unavailable != "workflow" }
+				got := f.attention(t)
+				if got.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || got.GetAlertKey() != "repair-paused" {
+					t.Fatalf("attention = %v, want paused FIX", got)
+				}
+				if strings.Contains(got.GetSentence(), "resume automatic repair") {
+					t.Fatalf("sentence = %q suggests unavailable repair", got.GetSentence())
+				}
+				cause := "repository automatic repair is disabled"
+				if unavailable == "workflow" {
+					cause = "repair workflow is unavailable"
+				}
+				if !strings.Contains(got.GetSentence(), cause) {
+					t.Fatalf("sentence = %q, want cause %q", got.GetSentence(), cause)
+				}
+			})
+		}
 	}
 }

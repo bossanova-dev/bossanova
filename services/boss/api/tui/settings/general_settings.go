@@ -340,7 +340,7 @@ func (m *GeneralSettingsModel) rebuildRows() {
 		settingsRow{Kind: settingsRowKindNotifications, Label: "Enable desktop notifications for questions"},
 		settingsRow{Kind: settingsRowKindDisplayOpenPorts, Label: "Display open ports"},
 		settingsRow{Kind: settingsRowKindMCPToken, Label: "MCP HTTP token"},
-		settingsRow{Kind: settingsRowKindEnum, Key: "cloud_control", Label: "Cloud control", Allowed: []string{"default", "private", "read-only", "full"}},
+		settingsRow{Kind: settingsRowKindEnum, Key: "cloud_control", Label: "Cloud control", Allowed: []string{"default", "private", "read-only", "signed", "full"}},
 	)
 
 	m.appendRepoCloudRows()

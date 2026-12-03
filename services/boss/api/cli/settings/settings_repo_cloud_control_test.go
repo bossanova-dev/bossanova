@@ -315,3 +315,18 @@ func TestPublicRestrictionConfirmationAndEmpty(t *testing.T) {
 		t.Fatalf("empty: %s %v", out, err)
 	}
 }
+
+func TestSignedRepoCloudControl(t *testing.T) {
+	seedDaemonNameSettings(t)
+	repo := registeredControlRepo(t, "acme/signed", 42)
+	if _, err := executeRepoSettings(t, repoControlGroup(repo), "--cloud-control-repo", "acme/signed=signed"); err != nil {
+		t.Fatal(err)
+	}
+	s, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.CloudControlRepos) != 1 || s.CloudControlRepos[0].Mode != "signed" {
+		t.Fatalf("grants=%+v", s.CloudControlRepos)
+	}
+}

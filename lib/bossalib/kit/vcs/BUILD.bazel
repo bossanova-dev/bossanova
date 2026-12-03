@@ -43,6 +43,7 @@ go_test(
         "provider_context_test.go",
         "ratelimit_test.go",
         "read_check_set_test.go",
+        "repo_naming_test.go",
         "url_test.go",
     ],
     data = glob(["testdata/**"]),

@@ -38,6 +38,7 @@ func NewReportClient(ctx context.Context, mgr *auth.Manager) (bossanovav1connect
 	// Always stamp the API version this client was built against, even for
 	// anonymous ReportBug submissions, so the server negotiates compatibly.
 	opts := []connect.ClientOption{
+		connect.WithProtoJSON(),
 		connect.WithInterceptors(apiversion.ClientInterceptor(apiversion.DefaultRegistry().Current())),
 	}
 	if mgr != nil {

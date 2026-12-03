@@ -137,6 +137,8 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var archivedAt: Date?
   /// The rotation account the session is bound to on its machine; empty when none is.
   public var accountID: String = ""
+  /// Designated the operator's orchestrator: it leads every list in its own Orchestrator group.
+  public var isOrchestrator: Bool = false
 
   public init(
     id: String, title: String, repoID: String = "", repoDisplayName: String = "",

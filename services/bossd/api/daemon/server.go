@@ -26,6 +26,7 @@ import (
 	"github.com/recurser/bossd/internal/cron"
 	"github.com/recurser/bossd/internal/detach"
 	"github.com/recurser/bossd/internal/domain"
+	"github.com/recurser/bossd/internal/domain/keyedgate"
 	"github.com/recurser/bossd/internal/ghusage"
 	"github.com/recurser/bossd/internal/plugin"
 	"github.com/recurser/bossd/internal/repoidentity"
@@ -325,6 +326,7 @@ type Server struct {
 	operatorMergeBudget operatorMergeBudget
 	setupProbes         SetupProbes
 	setupDecisionMu     sync.Mutex
+	setupApplyGates     keyedgate.Registry
 
 	bossanovav1connect.UnimplementedDaemonServiceHandler
 }

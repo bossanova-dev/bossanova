@@ -62,6 +62,9 @@ type DisplayPoller struct {
 	// baseMoved maps session ID -> when a push to its PR's base branch was
 	// noted (NoteBaseMoved), guarded by lastPollMu. See baseMovePending.
 	baseMoved map[string]time.Time
+	// cycled is set once poll has run a cycle; only poll's goroutine reads or
+	// writes it. See observeRestoredEvidence.
+	cycled bool
 }
 
 // prObservation is one GitHub read of a session's PR, reduced to the changes
@@ -111,53 +114,6 @@ func NewDisplayPoller(
 // tests that don't want SQLite writes on every tick).
 func (p *DisplayPoller) SetSnapshotStore(s db.CheckSnapshotStore) {
 	p.snapshots = s
-}
-
-// EvidenceObserver receives each poll's view of a session's PR so the verify
-// evidence summary for the current head can be kept (*evidence.Reader).
-type EvidenceObserver interface {
-	Observe(ctx context.Context, obs evidence.Observation)
-	// Retain is called once per poll cycle with every session the cycle
-	// listed, so state for archived and deleted sessions can be dropped.
-	Retain(live map[string]struct{})
-}
-
-// SetEvidenceObserver wires the verify evidence reader. nil-safe: leaving it
-// unset reads no evidence.
-func (p *DisplayPoller) SetEvidenceObserver(o EvidenceObserver) {
-	p.evidence = o
-}
-
-// observeEvidence reports one poll to the evidence observer. The verify stage
-// holds the head only while the display status is NeedsHuman or Verifying, and
-// has finished with it once a completed boss/verify status is on it; the
-// observer uses both to decide when the head's evidence is worth re-reading.
-// checks is nil where the poll read none (a draft PR); an ended PR is
-// reported by settleEndedPR.
-func (p *DisplayPoller) observeEvidence(ctx context.Context, sessionID, repoPath string, prNumber int, prStatus *vcs.PRStatus, checks []vcs.CheckResult, info vcs.DisplayInfo) {
-	if p.evidence == nil || prStatus == nil {
-		return
-	}
-	p.evidence.Observe(ctx, evidence.Observation{
-		SessionID:         sessionID,
-		RepoPath:          repoPath,
-		PRNumber:          prNumber,
-		HeadSHA:           prStatus.HeadSHA,
-		IsPROpen:          prStatus.State == vcs.PRStateOpen,
-		IsVerifyActive:    info.Status == vcs.DisplayStatusNeedsHuman || info.Status == vcs.DisplayStatusVerifying,
-		IsVerifyConcluded: hasConcludedVerify(checks),
-	})
-}
-
-// hasConcludedVerify reports whether checks carry a completed boss/verify
-// status without a hold: the verify stage finished on the head (passed or failed).
-func hasConcludedVerify(checks []vcs.CheckResult) bool {
-	for _, c := range checks {
-		if c.Name == vcs.VerifyStatusContext && c.Status == vcs.CheckStatusCompleted && !vcs.IsVerifyHold(c) {
-			return true
-		}
-	}
-	return false
 }
 
 // ReceiptPushProbe is the git evidence receipt carrying needs: whether a
@@ -498,13 +454,16 @@ func (p *DisplayPoller) poll(ctx context.Context) {
 			if !p.shouldPollSession(repo.OriginURL, sess.ID, now) {
 				continue
 			}
-			p.pollSession(ctx, repo, sess, *sess.PRNumber)
+			if !p.pollSession(ctx, repo, sess, *sess.PRNumber) {
+				p.observeRestoredEvidence(ctx, repo.OriginURL, sess)
+			}
 		}
 		if p.stacks != nil {
 			p.stacks.Refresh(ctx, repo, sessions)
 		}
 	}
 	p.pruneLastPoll(activeSessions)
+	p.cycled = true
 	// A partial listing would drop the sessions it missed, blanking their
 	// evidence until a later cycle observes and re-reads them.
 	if p.evidence != nil && listedAll {

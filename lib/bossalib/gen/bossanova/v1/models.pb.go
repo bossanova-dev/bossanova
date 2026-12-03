@@ -2258,6 +2258,8 @@ const (
 	CloudControl_CLOUD_CONTROL_FULL        CloudControl = 2
 	// Metadata observe commands only; content-bearing observe commands and terminal attach are refused.
 	CloudControl_CLOUD_CONTROL_PRIVATE CloudControl = 3
+	// Control requires an approved viewer signature; plaintext terminals remain read-only.
+	CloudControl_CLOUD_CONTROL_SIGNED CloudControl = 4
 )
 
 // Enum value maps for CloudControl.
@@ -2267,12 +2269,14 @@ var (
 		1: "CLOUD_CONTROL_READ_ONLY",
 		2: "CLOUD_CONTROL_FULL",
 		3: "CLOUD_CONTROL_PRIVATE",
+		4: "CLOUD_CONTROL_SIGNED",
 	}
 	CloudControl_value = map[string]int32{
 		"CLOUD_CONTROL_UNSPECIFIED": 0,
 		"CLOUD_CONTROL_READ_ONLY":   1,
 		"CLOUD_CONTROL_FULL":        2,
 		"CLOUD_CONTROL_PRIVATE":     3,
+		"CLOUD_CONTROL_SIGNED":      4,
 	}
 )
 
@@ -3552,9 +3556,15 @@ type Session struct {
 	// Encrypted body fields for in-place envelope sealing. Additive output field
 	// older clients ignore; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,112,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SealedBody *SealedBody `protobuf:"bytes,112,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	// Whether the operator designated this session an orchestrator: clients
+	// list it first, in its own Orchestrator status ahead of Needs you.
+	// Plaintext header so the orchestrator can sort and filter on it.
+	// No dated API bump: additive output field older clients ignore. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	IsOrchestrator bool `protobuf:"varint,113,opt,name=is_orchestrator,json=isOrchestrator,proto3" json:"is_orchestrator,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -4369,6 +4379,13 @@ func (x *Session) GetSealedBody() *SealedBody {
 		return x.SealedBody
 	}
 	return nil
+}
+
+func (x *Session) GetIsOrchestrator() bool {
+	if x != nil {
+		return x.IsOrchestrator
+	}
+	return false
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -11069,7 +11086,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"4\n" +
 	"\fHTTPEndpoint\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"\xdb6\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"\x8a7\n" +
 	"\aSession\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
 	"\arepo_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x1a\n" +
@@ -11201,7 +11218,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"policy_ref\x18n \x01(\tB\x04\x90\xf4\x18\x02R\tpolicyRef\x12O\n" +
 	"\x10repair_queued_at\x18o \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x18R\x0erepairQueuedAt\x88\x01\x01\x12?\n" +
 	"\vsealed_body\x18p \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBodyB\x13\n" +
+	"sealedBody\x12-\n" +
+	"\x0fis_orchestrator\x18q \x01(\bB\x04\x90\xf4\x18\x01R\x0eisOrchestratorB\x13\n" +
 	"\x11_agent_session_idB\f\n" +
 	"\n" +
 	"_pr_numberB\t\n" +
@@ -12128,12 +12146,13 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x16TrackerIssueLeaseScope\x12)\n" +
 	"%TRACKER_ISSUE_LEASE_SCOPE_UNSPECIFIED\x10\x00\x12*\n" +
 	"&TRACKER_ISSUE_LEASE_SCOPE_ORGANIZATION\x10\x01\x12$\n" +
-	" TRACKER_ISSUE_LEASE_SCOPE_DAEMON\x10\x02*}\n" +
+	" TRACKER_ISSUE_LEASE_SCOPE_DAEMON\x10\x02*\x97\x01\n" +
 	"\fCloudControl\x12\x1d\n" +
 	"\x19CLOUD_CONTROL_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17CLOUD_CONTROL_READ_ONLY\x10\x01\x12\x16\n" +
 	"\x12CLOUD_CONTROL_FULL\x10\x02\x12\x19\n" +
-	"\x15CLOUD_CONTROL_PRIVATE\x10\x03B;Z9github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1b\x06proto3"
+	"\x15CLOUD_CONTROL_PRIVATE\x10\x03\x12\x18\n" +
+	"\x14CLOUD_CONTROL_SIGNED\x10\x04B;Z9github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1b\x06proto3"
 
 var (
 	file_bossanova_v1_models_proto_rawDescOnce sync.Once

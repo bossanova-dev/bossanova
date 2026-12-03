@@ -1118,6 +1118,23 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     set {_uniqueStorage()._cmd = .getProofPageKey(newValue)}
   }
 
+  /// bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.
+  public var getRepoSetup: Bossanova_V1_GetRepoSetupCommand {
+    get {
+      if case .getRepoSetup(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_GetRepoSetupCommand()
+    }
+    set {_uniqueStorage()._cmd = .getRepoSetup(newValue)}
+  }
+
+  public var organizationRosterHead: Bossanova_V1_OrganizationRosterHeadCommand {
+    get {
+      if case .organizationRosterHead(let v)? = _storage._cmd {return v}
+      return Bossanova_V1_OrganizationRosterHeadCommand()
+    }
+    set {_uniqueStorage()._cmd = .organizationRosterHead(newValue)}
+  }
+
   /// Signed authorization from a locally approved viewer device (BOS-2511).
   public var viewerSignature: Bossanova_V1_ViewerCommandSignature {
     get {_storage._viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
@@ -1338,6 +1355,9 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     /// the approved viewer device that signed this command (viewer_signature
     /// is required). Replies CommandResult{get_proof_page_key}.
     case getProofPageKey(Bossanova_V1_GetProofPageKeyCommand)
+    /// bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.
+    case getRepoSetup(Bossanova_V1_GetRepoSetupCommand)
+    case organizationRosterHead(Bossanova_V1_OrganizationRosterHeadCommand)
 
   }
 
@@ -2403,6 +2423,15 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     set {_uniqueStorage()._payload = .getProofPageKey(newValue)}
   }
 
+  /// Reply to get_repo_setup (reuses daemon.proto type).
+  public var getRepoSetup: Bossanova_V1_GetRepoSetupResponse {
+    get {
+      if case .getRepoSetup(let v)? = _storage._payload {return v}
+      return Bossanova_V1_GetRepoSetupResponse()
+    }
+    set {_uniqueStorage()._payload = .getRepoSetup(newValue)}
+  }
+
   /// Populated when ok == false. Lets bosso map structured failures
   /// (CodeNotFound, CodeFailedPrecondition, …) without string-prefix games.
   public var errorCode: Bossanova_V1_CommandResult.ErrorCode {
@@ -2539,6 +2568,8 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     case restoreChat(Bossanova_V1_RestoreChatResponse)
     /// Reply to get_proof_page_key: the page key sealed to the signing viewer.
     case getProofPageKey(Bossanova_V1_GetProofPageKeyResult)
+    /// Reply to get_repo_setup (reuses daemon.proto type).
+    case getRepoSetup(Bossanova_V1_GetRepoSetupResponse)
 
   }
 
@@ -3953,6 +3984,18 @@ public nonisolated struct Bossanova_V1_GetRepoCommand: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_GetRepoSetupCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var repoID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// UpdateRepoCommand mirrors the browser-safe proxy update surface. SecretUpdate
 /// values are forwarded unchanged to the daemon's existing UpdateRepo handler.
 public nonisolated struct Bossanova_V1_UpdateRepoCommand: @unchecked Sendable {
@@ -4421,6 +4464,15 @@ public nonisolated struct Bossanova_V1_UpdateSessionCommand: Sendable {
   /// Clears the value of `trackerID`. Subsequent reads from it will return its default value.
   public mutating func clearTrackerID() {self._trackerID = nil}
 
+  public var isOrchestrator: Bool {
+    get {_isOrchestrator ?? false}
+    set {_isOrchestrator = newValue}
+  }
+  /// Returns true if `isOrchestrator` has been explicitly set.
+  public var hasIsOrchestrator: Bool {self._isOrchestrator != nil}
+  /// Clears the value of `isOrchestrator`. Subsequent reads from it will return its default value.
+  public mutating func clearIsOrchestrator() {self._isOrchestrator = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4428,6 +4480,7 @@ public nonisolated struct Bossanova_V1_UpdateSessionCommand: Sendable {
   fileprivate var _title: String? = nil
   fileprivate var _trackerURL: String? = nil
   fileprivate var _trackerID: String? = nil
+  fileprivate var _isOrchestrator: Bool? = nil
 }
 
 /// LinkSessionPRCommand asks the daemon to attach an existing PR to a session.
@@ -6212,6 +6265,22 @@ public nonisolated struct Bossanova_V1_DeviceJoinRequestedCommand: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_OrganizationRosterHeadCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var organizationID: String = String()
+
+  public var seq: UInt64 = 0
+
+  public var entryHash: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "bossanova.v1"
@@ -6493,7 +6562,7 @@ nonisolated extension Bossanova_V1_DaemonEvent: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OrchestratorCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -7702,6 +7771,32 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
             _storage._cmd = .getProofPageKey(v)
           }
         }()
+        case 105: try {
+          var v: Bossanova_V1_GetRepoSetupCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .getRepoSetup(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .getRepoSetup(v)
+          }
+        }()
+        case 106: try {
+          var v: Bossanova_V1_OrganizationRosterHeadCommand?
+          var hadOneofValue = false
+          if let current = _storage._cmd {
+            hadOneofValue = true
+            if case .organizationRosterHead(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._cmd = .organizationRosterHead(v)
+          }
+        }()
         default: break
         }
       }
@@ -8079,9 +8174,21 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
       try { if let v = _storage._viewerSignature {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 103)
       } }()
-      try { if case .getProofPageKey(let v)? = _storage._cmd {
+      switch _storage._cmd {
+      case .getProofPageKey?: try {
+        guard case .getProofPageKey(let v)? = _storage._cmd else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 104)
-      } }()
+      }()
+      case .getRepoSetup?: try {
+        guard case .getRepoSetup(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 105)
+      }()
+      case .organizationRosterHead?: try {
+        guard case .organizationRosterHead(let v)? = _storage._cmd else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 106)
+      }()
+      default: break
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8804,7 +8911,7 @@ nonisolated extension Bossanova_V1_WebhookAck: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CommandResult"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -9528,6 +9635,19 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
             _storage._payload = .getProofPageKey(v)
           }
         }()
+        case 68: try {
+          var v: Bossanova_V1_GetRepoSetupResponse?
+          var hadOneofValue = false
+          if let current = _storage._payload {
+            hadOneofValue = true
+            if case .getRepoSetup(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._payload = .getRepoSetup(v)
+          }
+        }()
         default: break
         }
       }
@@ -9769,6 +9889,10 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       case .getProofPageKey?: try {
         guard case .getProofPageKey(let v)? = _storage._payload else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 67)
+      }()
+      case .getRepoSetup?: try {
+        guard case .getRepoSetup(let v)? = _storage._payload else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 68)
       }()
       default: break
       }
@@ -11619,6 +11743,36 @@ nonisolated extension Bossanova_V1_GetRepoCommand: SwiftProtobuf.Message, SwiftP
   }
 }
 
+nonisolated extension Bossanova_V1_GetRepoSetupCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".GetRepoSetupCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_GetRepoSetupCommand, rhs: Bossanova_V1_GetRepoSetupCommand) -> Bool {
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_UpdateRepoCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoCommand"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0")
@@ -12306,7 +12460,7 @@ nonisolated extension Bossanova_V1_RetrySessionCommand: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateSessionCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -12318,6 +12472,7 @@ nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, 
       case 2: try { try decoder.decodeSingularStringField(value: &self._title) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self._trackerURL) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self._trackerID) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self._isOrchestrator) }()
       default: break
       }
     }
@@ -12340,6 +12495,9 @@ nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, 
     try { if let v = self._trackerID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 4)
     } }()
+    try { if let v = self._isOrchestrator {
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -12348,6 +12506,7 @@ nonisolated extension Bossanova_V1_UpdateSessionCommand: SwiftProtobuf.Message, 
     if lhs._title != rhs._title {return false}
     if lhs._trackerURL != rhs._trackerURL {return false}
     if lhs._trackerID != rhs._trackerID {return false}
+    if lhs._isOrchestrator != rhs._isOrchestrator {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15309,6 +15468,46 @@ nonisolated extension Bossanova_V1_DeviceJoinRequestedCommand: SwiftProtobuf.Mes
 
   public static func ==(lhs: Bossanova_V1_DeviceJoinRequestedCommand, rhs: Bossanova_V1_DeviceJoinRequestedCommand) -> Bool {
     if lhs.joinRequestID != rhs.joinRequestID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_OrganizationRosterHeadCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".OrganizationRosterHeadCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}organization_id\0\u{1}seq\0\u{3}entry_hash\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.organizationID) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.entryHash) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.organizationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.organizationID, fieldNumber: 1)
+    }
+    if self.seq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 2)
+    }
+    if !self.entryHash.isEmpty {
+      try visitor.visitSingularBytesField(value: self.entryHash, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_OrganizationRosterHeadCommand, rhs: Bossanova_V1_OrganizationRosterHeadCommand) -> Bool {
+    if lhs.organizationID != rhs.organizationID {return false}
+    if lhs.seq != rhs.seq {return false}
+    if lhs.entryHash != rhs.entryHash {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

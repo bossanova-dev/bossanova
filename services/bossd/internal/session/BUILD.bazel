@@ -22,6 +22,7 @@ go_library(
         "delivery_receipt.go",
         "dependabot_busy.go",
         "dispatcher.go",
+        "display_evidence.go",
         "display_poller.go",
         "display_poller_stack.go",
         "display_restore.go",
@@ -84,6 +85,7 @@ go_library(
     deps = [
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/contract/daemon/alertstate",
+        "//lib/bossalib/contract/daemon/chatcontrol",
         "//lib/bossalib/contract/daemon/trackerref",
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/contract/plugin/skillinstall",
@@ -153,6 +155,7 @@ go_test(
         "detached_cleanup_test.go",
         "dispatcher_pr_readied_test.go",
         "dispatcher_test.go",
+        "display_evidence_test.go",
         "display_poller_cancelled_test.go",
         "display_poller_conflict_test.go",
         "display_poller_draft_test.go",

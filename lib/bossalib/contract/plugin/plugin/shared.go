@@ -50,10 +50,14 @@ const (
 	// returning Unimplemented for every session start.
 	ProtocolVersionV4 = 4
 
-	// ProtocolVersion 5 renames MaterializeAccount to MaterializeAgentAccount
+	// ProtocolVersionV5 renames MaterializeAccount to MaterializeAgentAccount
 	// (BOS-1784). A v4 counterpart must fail at the handshake rather than
 	// returning Unimplemented for managed-account credential materialization.
-	ProtocolVersion = 5
+	ProtocolVersionV5 = 5
+
+	// ProtocolVersion 6 requires HostService.ListSessions to carry the session
+	// automation flag. A v5 host omits it, making every session appear paused.
+	ProtocolVersion = 6
 	MagicCookieKey  = "BOSSANOVA_PLUGIN"
 )
 

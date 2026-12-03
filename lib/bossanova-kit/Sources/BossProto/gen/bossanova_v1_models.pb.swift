@@ -2086,6 +2086,9 @@ public nonisolated enum Bossanova_V1_CloudControl: SwiftProtobuf.Enum, Swift.Cas
 
   /// Metadata observe commands only; content-bearing observe commands and terminal attach are refused.
   case `private` // = 3
+
+  /// Control requires an approved viewer signature; plaintext terminals remain read-only.
+  case signed // = 4
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -2098,6 +2101,7 @@ public nonisolated enum Bossanova_V1_CloudControl: SwiftProtobuf.Enum, Swift.Cas
     case 1: self = .readOnly
     case 2: self = .full
     case 3: self = .private
+    case 4: self = .signed
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -2108,6 +2112,7 @@ public nonisolated enum Bossanova_V1_CloudControl: SwiftProtobuf.Enum, Swift.Cas
     case .readOnly: return 1
     case .full: return 2
     case .private: return 3
+    case .signed: return 4
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -2118,6 +2123,7 @@ public nonisolated enum Bossanova_V1_CloudControl: SwiftProtobuf.Enum, Swift.Cas
     .readOnly,
     .full,
     .private,
+    .signed,
   ]
 
 }
@@ -3573,6 +3579,16 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
   public var hasSealedBody: Bool {_storage._sealedBody != nil}
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
+
+  /// Whether the operator designated this session an orchestrator: clients
+  /// list it first, in its own Orchestrator status ahead of Needs you.
+  /// Plaintext header so the orchestrator can sort and filter on it.
+  /// No dated API bump: additive output field older clients ignore. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var isOrchestrator: Bool {
+    get {_storage._isOrchestrator}
+    set {_uniqueStorage()._isOrchestrator = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -7019,7 +7035,7 @@ nonisolated extension Bossanova_V1_TrackerIssueLeaseScope: SwiftProtobuf._ProtoN
 }
 
 nonisolated extension Bossanova_V1_CloudControl: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CLOUD_CONTROL_UNSPECIFIED\0\u{1}CLOUD_CONTROL_READ_ONLY\0\u{1}CLOUD_CONTROL_FULL\0\u{1}CLOUD_CONTROL_PRIVATE\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CLOUD_CONTROL_UNSPECIFIED\0\u{1}CLOUD_CONTROL_READ_ONLY\0\u{1}CLOUD_CONTROL_FULL\0\u{1}CLOUD_CONTROL_PRIVATE\0\u{1}CLOUD_CONTROL_SIGNED\0")
 }
 
 nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -7633,7 +7649,7 @@ nonisolated extension Bossanova_V1_HTTPEndpoint: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -7748,6 +7764,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
     var _policyRef: String = String()
     var _repairQueuedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _isOrchestrator: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -7870,6 +7887,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       _policyRef = source._policyRef
       _repairQueuedAt = source._repairQueuedAt
       _sealedBody = source._sealedBody
+      _isOrchestrator = source._isOrchestrator
     }
   }
 
@@ -8000,6 +8018,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         case 110: try { try decoder.decodeSingularStringField(value: &_storage._policyRef) }()
         case 111: try { try decoder.decodeSingularMessageField(value: &_storage._repairQueuedAt) }()
         case 112: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 113: try { try decoder.decodeSingularBoolField(value: &_storage._isOrchestrator) }()
         default: break
         }
       }
@@ -8348,6 +8367,9 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       try { if let v = _storage._sealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 112)
       } }()
+      if _storage._isOrchestrator != false {
+        try visitor.visitSingularBoolField(value: _storage._isOrchestrator, fieldNumber: 113)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8469,6 +8491,7 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._policyRef != rhs_storage._policyRef {return false}
         if _storage._repairQueuedAt != rhs_storage._repairQueuedAt {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._isOrchestrator != rhs_storage._isOrchestrator {return false}
         return true
       }
       if !storagesAreEqual {return false}

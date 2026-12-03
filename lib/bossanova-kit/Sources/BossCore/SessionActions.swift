@@ -5,7 +5,7 @@ import Foundation
 /// web's (`features/personal/lib/sessionActions.ts`), since signed-in pins are shared with it.
 public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable {
   case proof, chat, terminal, serve, details, sendback, merge, resume, github, linear, copy, rename, labels,
-    history, chattrash, snooze, archive
+    orchestrator, history, chattrash, snooze, archive
 
   public enum Kind: Sendable { case view, toggle, act }
 
@@ -26,6 +26,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .copy: "Copy link"
     case .rename: "Rename session"
     case .labels: "Labels…"
+    case .orchestrator: "Make orchestrator"
     case .history: "History"
     case .chattrash: "Chat trash"
     case .snooze: "Not now, until it changes"
@@ -50,6 +51,7 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .copy: "link"
     case .rename: "pencil"
     case .labels: "tag"
+    case .orchestrator: "bolt"
     case .history: "history"
     case .chattrash: "trash"
     case .snooze: "belloff"
@@ -63,6 +65,37 @@ public enum SessionAction: String, CaseIterable, Identifiable, Sendable, Codable
     case .details: .toggle
     default: .act
     }
+  }
+
+  /// The bare key that runs the action on the open session (the web's SESSION_TOOL_KEYS). The key
+  /// handler, ⋯'s key chips and the shortcuts sheet all read it.
+  public var key: String {
+    switch self {
+    case .proof: "1"
+    case .chat: "2"
+    case .terminal: "3"
+    case .serve: "p"
+    case .details: "d"
+    case .sendback: "s"
+    case .merge: "m"
+    case .resume: "r"
+    case .github: "g"
+    case .linear: "i"
+    case .copy: "y"
+    case .rename: "e"
+    case .labels: "l"
+    case .orchestrator: "o"
+    case .history: "h"
+    case .chattrash: "t"
+    case .snooze: "z"
+    case .archive: "a"
+    }
+  }
+
+  /// The action a bare key runs on the open session.
+  public init?(key: String) {
+    guard let action = Self.allCases.first(where: { $0.key == key }) else { return nil }
+    self = action
   }
 
   /// What the action does, as the Session actions settings describe it.
@@ -117,9 +150,11 @@ public struct LinkProvider: Sendable, Equatable {
 }
 
 extension SessionAction {
-  /// The action's words for this session: the link actions name where they lead.
+  /// The action's words for this session: the link actions name where they lead, and the
+  /// orchestrator action says which way it toggles.
   public func label(for s: Session) -> String {
     switch self {
+    case .orchestrator: s.isOrchestrator ? "Remove orchestrator" : label
     case .github: LinkProvider.of(s.prLink, in: LinkProvider.forges).map { "Open on \($0.name)" } ?? label
     case .linear: LinkProvider.of(s.trackerLink, in: LinkProvider.trackers).map { "Open in \($0.name)" } ?? label
     default: label

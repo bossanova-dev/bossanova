@@ -199,6 +199,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.AppendDeviceRosterEntryResponse'
+  /bossanova.v1.OrchestratorService/AppendOrganizationRosterEntry:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: AppendOrganizationRosterEntry
+      description: |-
+        Device roster and join-request relay RPCs (user-level and daemon-level).
+         bosso stores signed entries and relays join-request commit/reveal steps
+         without holding device keys or authoring entries. Additive RPCs; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.AppendOrganizationRosterEntry
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.AppendOrganizationRosterEntryRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.AppendOrganizationRosterEntryResponse'
   /bossanova.v1.OrchestratorService/ApproveAgentCredentialDevice:
     post:
       tags:
@@ -2354,11 +2394,6 @@ paths:
       tags:
         - bossanova.v1.OrchestratorService
       summary: ListDeviceRoster
-      description: |-
-        Device roster and join-request relay RPCs (user-level and daemon-level).
-         bosso stores signed entries and relays join-request commit/reveal steps
-         without holding device keys or authoring entries. Additive RPCs; see
-         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       operationId: bossanova.v1.OrchestratorService.ListDeviceRoster
       parameters:
         - name: Connect-Protocol-Version
@@ -2460,6 +2495,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ListGitHubAppReposResponse'
+  /bossanova.v1.OrchestratorService/ListOrganizationMemberRosters:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListOrganizationMemberRosters
+      operationId: bossanova.v1.OrchestratorService.ListOrganizationMemberRosters
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListOrganizationMemberRostersRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListOrganizationMemberRostersResponse'
   /bossanova.v1.OrchestratorService/ListOrganizationMembers:
     post:
       tags:
@@ -2530,6 +2600,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ListOrganizationNotesResponse'
+  /bossanova.v1.OrchestratorService/ListOrganizationRosterEntries:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ListOrganizationRosterEntries
+      operationId: bossanova.v1.OrchestratorService.ListOrganizationRosterEntries
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ListOrganizationRosterEntriesRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ListOrganizationRosterEntriesResponse'
   /bossanova.v1.OrchestratorService/ListOrganizations:
     post:
       tags:
@@ -4010,6 +4115,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.ProxyGetRepoResponse'
+  /bossanova.v1.OrchestratorService/ProxyGetRepoSetup:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ProxyGetRepoSetup
+      operationId: bossanova.v1.OrchestratorService.ProxyGetRepoSetup
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ProxyGetRepoSetupRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ProxyGetRepoSetupResponse'
   /bossanova.v1.OrchestratorService/ProxyGetSession:
     post:
       tags:
@@ -9228,6 +9368,34 @@ components:
           $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
       title: AppendDeviceRosterEntryResponse
       additionalProperties: false
+    bossanova.v1.AppendOrganizationRosterEntryRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+        expectedPrevHash:
+          type: string
+          title: expected_prev_hash
+          format: byte
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: AppendOrganizationRosterEntryRequest
+      additionalProperties: false
+    bossanova.v1.AppendOrganizationRosterEntryResponse:
+      type: object
+      properties:
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.OrganizationRosterHead'
+      title: AppendOrganizationRosterEntryResponse
+      additionalProperties: false
     bossanova.v1.AppendSystemPromptSupport:
       type: string
       title: AppendSystemPromptSupport
@@ -9289,6 +9457,45 @@ components:
       title: ApplyAgentAccountUsageCommand
       additionalProperties: false
       description: ApplyAgentAccountUsageCommand shares the poller role and the last reading.
+    bossanova.v1.ApplySetupCheckRequest:
+      type: object
+      properties:
+        checkId:
+          type: string
+          title: check_id
+        repoId:
+          type: string
+          title: repo_id
+        workspacePath:
+          type: string
+          title: workspace_path
+      title: ApplySetupCheckRequest
+      additionalProperties: false
+    bossanova.v1.ApplySetupCheckResponse:
+      type: object
+      properties:
+        outcome:
+          title: outcome
+          $ref: '#/components/schemas/bossanova.v1.SetupCheckApplyOutcome'
+        check:
+          title: check
+          $ref: '#/components/schemas/bossanova.v1.SetupCheck'
+        fix:
+          title: fix
+          $ref: '#/components/schemas/bossanova.v1.SetupCheckFix'
+        detail:
+          type: string
+          title: detail
+        filePaths:
+          type: array
+          items:
+            type: string
+          title: file_paths
+        repoId:
+          type: string
+          title: repo_id
+      title: ApplySetupCheckResponse
+      additionalProperties: false
     bossanova.v1.ApproveAgentCredentialDeviceRequest:
       type: object
       properties:
@@ -10898,6 +11105,7 @@ components:
         - CLOUD_CONTROL_READ_ONLY
         - CLOUD_CONTROL_FULL
         - CLOUD_CONTROL_PRIVATE
+        - CLOUD_CONTROL_SIGNED
       description: |-
         CloudControl is a daemon's cloud control mode: the machine-wide default on
          DaemonSnapshot and DaemonInfo, or a repository's effective mode on
@@ -11101,6 +11309,15 @@ components:
               title: get_repo
               required:
                 - getRepo
+            - type: object
+              properties:
+                getRepoSetup:
+                  title: get_repo_setup
+                  description: Reply to get_repo_setup (reuses daemon.proto type).
+                  $ref: '#/components/schemas/bossanova.v1.GetRepoSetupResponse'
+              title: get_repo_setup
+              required:
+                - getRepoSetup
             - type: object
               properties:
                 getSessionStatuses:
@@ -15941,6 +16158,14 @@ components:
           $ref: '#/components/schemas/bossanova.v1.RepoSettings'
       title: GetRepoSettingsResponse
       additionalProperties: false
+    bossanova.v1.GetRepoSetupCommand:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+      title: GetRepoSetupCommand
+      additionalProperties: false
     bossanova.v1.GetRepoSetupRequest:
       type: object
       properties:
@@ -17991,6 +18216,24 @@ components:
           title: prs
       title: ListOpenPRsResponse
       additionalProperties: false
+    bossanova.v1.ListOrganizationMemberRostersRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+      title: ListOrganizationMemberRostersRequest
+      additionalProperties: false
+    bossanova.v1.ListOrganizationMemberRostersResponse:
+      type: object
+      properties:
+        rosters:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.OrganizationMemberRoster'
+          title: rosters
+      title: ListOrganizationMemberRostersResponse
+      additionalProperties: false
     bossanova.v1.ListOrganizationMembersRequest:
       type: object
       properties:
@@ -18082,6 +18325,33 @@ components:
           title: next_page_token
           description: Pass as page_token to fetch the next page. Empty on the last page.
       title: ListOrganizationNotesResponse
+      additionalProperties: false
+    bossanova.v1.ListOrganizationRosterEntriesRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+        sinceSeq:
+          type:
+            - integer
+            - string
+          title: since_seq
+          format: int64
+      title: ListOrganizationRosterEntriesRequest
+      additionalProperties: false
+    bossanova.v1.ListOrganizationRosterEntriesResponse:
+      type: object
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.OrganizationRosterEntry'
+          title: entries
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.OrganizationRosterHead'
+      title: ListOrganizationRosterEntriesResponse
       additionalProperties: false
     bossanova.v1.ListOrganizationsRequest:
       type: object
@@ -19943,6 +20213,15 @@ components:
                 - getRepo
             - type: object
               properties:
+                getRepoSetup:
+                  title: get_repo_setup
+                  description: 'bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.'
+                  $ref: '#/components/schemas/bossanova.v1.GetRepoSetupCommand'
+              title: get_repo_setup
+              required:
+                - getRepoSetup
+            - type: object
+              properties:
                 getSessionStatuses:
                   title: get_session_statuses
                   description: 'bosso → daemon: aggregate status for the given sessions. Replies CommandResult{get_session_statuses}.'
@@ -20143,6 +20422,14 @@ components:
               title: operator_merge_session
               required:
                 - operatorMergeSession
+            - type: object
+              properties:
+                organizationRosterHead:
+                  title: organization_roster_head
+                  $ref: '#/components/schemas/bossanova.v1.OrganizationRosterHeadCommand'
+              title: organization_roster_head
+              required:
+                - organizationRosterHead
             - type: object
               properties:
                 pause:
@@ -20693,6 +20980,22 @@ components:
           $ref: '#/components/schemas/google.protobuf.Timestamp'
       title: OrganizationMember
       additionalProperties: false
+    bossanova.v1.OrganizationMemberRoster:
+      type: object
+      properties:
+        userId:
+          type: string
+          title: user_id
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.DeviceRosterEntry'
+          title: entries
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: OrganizationMemberRoster
+      additionalProperties: false
     bossanova.v1.OrganizationNote:
       type: object
       properties:
@@ -20918,6 +21221,55 @@ components:
          repository fan-out. Mirrors OrganizationSessionReadFailure rather than
          reusing it: the two reads fail for different reasons and a shared message
          would tie their vocabularies together.
+    bossanova.v1.OrganizationRosterEntry:
+      type: object
+      properties:
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: OrganizationRosterEntry
+      additionalProperties: false
+    bossanova.v1.OrganizationRosterHead:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+        seq:
+          type:
+            - integer
+            - string
+          title: seq
+          format: int64
+        entryHash:
+          type: string
+          title: entry_hash
+          format: byte
+      title: OrganizationRosterHead
+      additionalProperties: false
+    bossanova.v1.OrganizationRosterHeadCommand:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+        seq:
+          type:
+            - integer
+            - string
+          title: seq
+          format: int64
+        entryHash:
+          type: string
+          title: entry_hash
+          format: byte
+      title: OrganizationRosterHeadCommand
+      additionalProperties: false
     bossanova.v1.OrganizationSessionReadFailure:
       type: object
       properties:
@@ -22883,6 +23235,27 @@ components:
           $ref: '#/components/schemas/bossanova.v1.RepoSettings'
       title: ProxyGetRepoResponse
       additionalProperties: false
+    bossanova.v1.ProxyGetRepoSetupRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+        repoId:
+          type: string
+          title: repo_id
+      title: ProxyGetRepoSetupRequest
+      additionalProperties: false
+    bossanova.v1.ProxyGetRepoSetupResponse:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RepoSetupField'
+          title: fields
+      title: ProxyGetRepoSetupResponse
+      additionalProperties: false
     bossanova.v1.ProxyGetSessionRequest:
       type: object
       properties:
@@ -24787,6 +25160,16 @@ components:
             - string
             - "null"
           title: tracker_id
+        isOrchestrator:
+          type:
+            - boolean
+            - "null"
+          title: is_orchestrator
+          description: |-
+            Designates the session an orchestrator (true) or removes the
+             designation (false); unset leaves it unchanged. No dated API bump: an
+             additive optional request field; a caller that omits it sees the old
+             behavior. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyUpdateSessionRequest
       additionalProperties: false
     bossanova.v1.ProxyUpdateSessionResponse:
@@ -25528,6 +25911,14 @@ components:
           type: string
           title: session_token
           description: Token for subsequent authenticated requests.
+        userId:
+          type: string
+          title: user_id
+          description: |-
+            Owning bosso users.id, the user_scope of this daemon's device roster.
+             Additive output only: older clients ignore it and token/registration semantics
+             stay unchanged, so no transform or version gate is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: RegisterDaemonResponse
       additionalProperties: false
     bossanova.v1.RegisterRepoRequest:
@@ -28603,6 +28994,15 @@ components:
              older clients ignore; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        isOrchestrator:
+          type: boolean
+          title: is_orchestrator
+          description: |-
+            Whether the operator designated this session an orchestrator: clients
+             list it first, in its own Orchestrator status ahead of Needs you.
+             Plaintext header so the orchestrator can sort and filter on it.
+             No dated API bump: additive output field older clients ignore. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -29694,6 +30094,18 @@ components:
           title: is_new
       title: SetupCheck
       additionalProperties: false
+    bossanova.v1.SetupCheckApplyOutcome:
+      type: string
+      title: SetupCheckApplyOutcome
+      enum:
+        - SETUP_CHECK_APPLY_OUTCOME_UNSPECIFIED
+        - SETUP_CHECK_APPLY_OUTCOME_APPLIED
+        - SETUP_CHECK_APPLY_OUTCOME_ALREADY_OK
+        - SETUP_CHECK_APPLY_OUTCOME_WRITTEN_TO_CHECKOUT
+        - SETUP_CHECK_APPLY_OUTCOME_REFUSED_AGENT_TASK
+        - SETUP_CHECK_APPLY_OUTCOME_REFUSED_RUN_COMMAND
+        - SETUP_CHECK_APPLY_OUTCOME_REFUSED_NEEDS_HUMAN
+        - SETUP_CHECK_APPLY_OUTCOME_REFUSED_BLOCKED
     bossanova.v1.SetupCheckArea:
       type: string
       title: SetupCheckArea
@@ -32788,6 +33200,11 @@ components:
             - string
             - "null"
           title: tracker_id
+        isOrchestrator:
+          type:
+            - boolean
+            - "null"
+          title: is_orchestrator
       title: UpdateSessionCommand
       additionalProperties: false
       description: |-
@@ -32871,6 +33288,14 @@ components:
             - "null"
           title: tracker_id
           description: external tracker identifier (e.g. BOS-123)
+        isOrchestrator:
+          type:
+            - boolean
+            - "null"
+          title: is_orchestrator
+          description: |-
+            Designates the session an orchestrator (true) or removes the
+             designation (false); unset leaves it unchanged.
       title: UpdateSessionRequest
       additionalProperties: false
     bossanova.v1.UpdateSessionResponse:

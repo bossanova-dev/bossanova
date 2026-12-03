@@ -191,7 +191,7 @@ func (g *Group) initCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&trust.AllowBranch, "allow-branch", false, "Apply .boss-project.json from a checkout that is not on the repo's default branch")
 	cmd.Flags().BoolVar(&show, "show", false, "Print the repository's effective setup projection without writing anything")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit --show output as JSON")
-	cmd.AddCommand(g.initCheckCmd(), g.initDeclineCmd(), initPluginsCmd())
+	cmd.AddCommand(g.initApplyCmd(), g.initCheckCmd(), g.initDeclineCmd(), initPluginsCmd())
 	return cmd
 }
 

@@ -22,6 +22,8 @@ const (
 	BlockedAlertKey = "blocked"
 	// RepairExhaustedAlertKey is an automatic repair that exhausted its attempts.
 	RepairExhaustedAlertKey = "repair-exhausted"
+	// RepairPausedAlertKey is a session whose automatic repair is paused.
+	RepairPausedAlertKey = "repair-paused"
 	// AuthWedgeAlertKey is an agent authentication failure wedge.
 	AuthWedgeAlertKey = "auth-wedge"
 	// MergeConflictAlertKey is a PR merge conflict requiring operator action.
@@ -44,6 +46,7 @@ var alertKeyPrefixes = []string{
 	RepairRefusedAlertKey,
 	BlockedAlertKey,
 	RepairExhaustedAlertKey,
+	RepairPausedAlertKey,
 	AuthWedgeAlertKey,
 	MergeConflictAlertKey,
 	alertKeyPrefixBlocked,
@@ -92,6 +95,7 @@ func ValidAlertKey(key string) bool {
 		RepairRefusedAlertKey,
 		BlockedAlertKey,
 		RepairExhaustedAlertKey,
+		RepairPausedAlertKey,
 		AuthWedgeAlertKey,
 		MergeConflictAlertKey:
 		return true

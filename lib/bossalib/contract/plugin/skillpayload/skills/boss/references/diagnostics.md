@@ -195,6 +195,21 @@ Show which MCP servers this chat's agent actually resolved, with tools and sourc
 - `--json` — Emit a stable JSON schema instead of text
 - `--tools` — Include each server's resolved tool names
 
+### `boss session pause <session-id> [flags]`
+
+Pause automatic repair on a session
+
+Pause automatic repair on one session until it is resumed. Manual repair still runs. A repair already running keeps going; Retry or run resume also releases the hold. Other sessions in the repository keep repairing. Repeating the command is safe.
+
+**Flags:**
+
+- `--json` — Emit the session as JSON instead of text
+
+```bash
+boss session pause abc123
+boss session pause abc123 --json
+```
+
 ### `boss session phase [<name>] [flags]`
 
 Report the current working phase of a chat
@@ -222,6 +237,21 @@ Refresh one session's cached pull request status
 **Flags:**
 
 - `--pr` — Pull request number to refresh (default: 0)
+
+### `boss session resume <session-id> [flags]`
+
+Resume automatic repair on a session
+
+Resume automatic repair on a paused session. Repeating the command is safe. The repository automatic repair setting still applies.
+
+**Flags:**
+
+- `--json` — Emit the session as JSON instead of text
+
+```bash
+boss session resume abc123
+boss session resume abc123 --json
+```
 
 ### `boss session serve`
 

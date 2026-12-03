@@ -779,6 +779,64 @@ public nonisolated enum Bossanova_V1_SetupCheckDecisionScope: SwiftProtobuf.Enum
 
 }
 
+public nonisolated enum Bossanova_V1_SetupCheckApplyOutcome: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case applied // = 1
+  case alreadyOk // = 2
+  case writtenToCheckout // = 3
+  case refusedAgentTask // = 4
+  case refusedRunCommand // = 5
+  case refusedNeedsHuman // = 6
+  case refusedBlocked // = 7
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .applied
+    case 2: self = .alreadyOk
+    case 3: self = .writtenToCheckout
+    case 4: self = .refusedAgentTask
+    case 5: self = .refusedRunCommand
+    case 6: self = .refusedNeedsHuman
+    case 7: self = .refusedBlocked
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .applied: return 1
+    case .alreadyOk: return 2
+    case .writtenToCheckout: return 3
+    case .refusedAgentTask: return 4
+    case .refusedRunCommand: return 5
+    case .refusedNeedsHuman: return 6
+    case .refusedBlocked: return 7
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_SetupCheckApplyOutcome] = [
+    .unspecified,
+    .applied,
+    .alreadyOk,
+    .writtenToCheckout,
+    .refusedAgentTask,
+    .refusedRunCommand,
+    .refusedNeedsHuman,
+    .refusedBlocked,
+  ]
+
+}
+
 public nonisolated struct Bossanova_V1_DescribeCallerRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -2846,6 +2904,17 @@ public nonisolated struct Bossanova_V1_UpdateSessionRequest: Sendable {
   /// Clears the value of `trackerID`. Subsequent reads from it will return its default value.
   public mutating func clearTrackerID() {self._trackerID = nil}
 
+  /// Designates the session an orchestrator (true) or removes the
+  /// designation (false); unset leaves it unchanged.
+  public var isOrchestrator: Bool {
+    get {_isOrchestrator ?? false}
+    set {_isOrchestrator = newValue}
+  }
+  /// Returns true if `isOrchestrator` has been explicitly set.
+  public var hasIsOrchestrator: Bool {self._isOrchestrator != nil}
+  /// Clears the value of `isOrchestrator`. Subsequent reads from it will return its default value.
+  public mutating func clearIsOrchestrator() {self._isOrchestrator = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2853,6 +2922,7 @@ public nonisolated struct Bossanova_V1_UpdateSessionRequest: Sendable {
   fileprivate var _title: String? = nil
   fileprivate var _trackerURL: String? = nil
   fileprivate var _trackerID: String? = nil
+  fileprivate var _isOrchestrator: Bool? = nil
 }
 
 public nonisolated struct Bossanova_V1_UpdateSessionResponse: Sendable {
@@ -9497,6 +9567,72 @@ public nonisolated struct Bossanova_V1_SetSessionLabelsResponse: Sendable {
   fileprivate var _session: Bossanova_V1_Session? = nil
 }
 
+public nonisolated struct Bossanova_V1_ApplySetupCheckRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var checkID: String = String()
+
+  public var repoID: String = String()
+
+  public var workspacePath: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_ApplySetupCheckResponse: @unchecked Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var outcome: Bossanova_V1_SetupCheckApplyOutcome {
+    get {_storage._outcome}
+    set {_uniqueStorage()._outcome = newValue}
+  }
+
+  public var check: Bossanova_V1_SetupCheck {
+    get {_storage._check ?? Bossanova_V1_SetupCheck()}
+    set {_uniqueStorage()._check = newValue}
+  }
+  /// Returns true if `check` has been explicitly set.
+  public var hasCheck: Bool {_storage._check != nil}
+  /// Clears the value of `check`. Subsequent reads from it will return its default value.
+  public mutating func clearCheck() {_uniqueStorage()._check = nil}
+
+  public var fix: Bossanova_V1_SetupCheckFix {
+    get {_storage._fix ?? Bossanova_V1_SetupCheckFix()}
+    set {_uniqueStorage()._fix = newValue}
+  }
+  /// Returns true if `fix` has been explicitly set.
+  public var hasFix: Bool {_storage._fix != nil}
+  /// Clears the value of `fix`. Subsequent reads from it will return its default value.
+  public mutating func clearFix() {_uniqueStorage()._fix = nil}
+
+  public var detail: String {
+    get {_storage._detail}
+    set {_uniqueStorage()._detail = newValue}
+  }
+
+  public var filePaths: [String] {
+    get {_storage._filePaths}
+    set {_uniqueStorage()._filePaths = newValue}
+  }
+
+  public var repoID: String {
+    get {_storage._repoID}
+    set {_uniqueStorage()._repoID = newValue}
+  }
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "bossanova.v1"
@@ -9563,6 +9699,10 @@ nonisolated extension Bossanova_V1_SetupCheckDecisionAction: SwiftProtobuf._Prot
 
 nonisolated extension Bossanova_V1_SetupCheckDecisionScope: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SETUP_CHECK_DECISION_SCOPE_UNSPECIFIED\0\u{1}SETUP_CHECK_DECISION_SCOPE_REPO\0\u{1}SETUP_CHECK_DECISION_SCOPE_MACHINE\0")
+}
+
+nonisolated extension Bossanova_V1_SetupCheckApplyOutcome: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SETUP_CHECK_APPLY_OUTCOME_UNSPECIFIED\0\u{1}SETUP_CHECK_APPLY_OUTCOME_APPLIED\0\u{1}SETUP_CHECK_APPLY_OUTCOME_ALREADY_OK\0\u{1}SETUP_CHECK_APPLY_OUTCOME_WRITTEN_TO_CHECKOUT\0\u{1}SETUP_CHECK_APPLY_OUTCOME_REFUSED_AGENT_TASK\0\u{1}SETUP_CHECK_APPLY_OUTCOME_REFUSED_RUN_COMMAND\0\u{1}SETUP_CHECK_APPLY_OUTCOME_REFUSED_NEEDS_HUMAN\0\u{1}SETUP_CHECK_APPLY_OUTCOME_REFUSED_BLOCKED\0")
 }
 
 nonisolated extension Bossanova_V1_DescribeCallerRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -12947,7 +13087,7 @@ nonisolated extension Bossanova_V1_RemoveSessionResponse: SwiftProtobuf.Message,
 
 nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}title\0\u{3}tracker_url\0\u{3}tracker_id\0\u{3}is_orchestrator\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -12959,6 +13099,7 @@ nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, 
       case 2: try { try decoder.decodeSingularStringField(value: &self._title) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self._trackerURL) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self._trackerID) }()
+      case 5: try { try decoder.decodeSingularBoolField(value: &self._isOrchestrator) }()
       default: break
       }
     }
@@ -12981,6 +13122,9 @@ nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, 
     try { if let v = self._trackerID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 4)
     } }()
+    try { if let v = self._isOrchestrator {
+      try visitor.visitSingularBoolField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -12989,6 +13133,7 @@ nonisolated extension Bossanova_V1_UpdateSessionRequest: SwiftProtobuf.Message, 
     if lhs._title != rhs._title {return false}
     if lhs._trackerURL != rhs._trackerURL {return false}
     if lhs._trackerID != rhs._trackerID {return false}
+    if lhs._isOrchestrator != rhs._isOrchestrator {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -23296,6 +23441,151 @@ nonisolated extension Bossanova_V1_SetSessionLabelsResponse: SwiftProtobuf.Messa
 
   public static func ==(lhs: Bossanova_V1_SetSessionLabelsResponse, rhs: Bossanova_V1_SetSessionLabelsResponse) -> Bool {
     if lhs._session != rhs._session {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ApplySetupCheckRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplySetupCheckRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}check_id\0\u{3}repo_id\0\u{3}workspace_path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.checkID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.workspacePath) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.checkID.isEmpty {
+      try visitor.visitSingularStringField(value: self.checkID, fieldNumber: 1)
+    }
+    if !self.repoID.isEmpty {
+      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 2)
+    }
+    if !self.workspacePath.isEmpty {
+      try visitor.visitSingularStringField(value: self.workspacePath, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ApplySetupCheckRequest, rhs: Bossanova_V1_ApplySetupCheckRequest) -> Bool {
+    if lhs.checkID != rhs.checkID {return false}
+    if lhs.repoID != rhs.repoID {return false}
+    if lhs.workspacePath != rhs.workspacePath {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ApplySetupCheckResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApplySetupCheckResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}outcome\0\u{1}check\0\u{1}fix\0\u{1}detail\0\u{3}file_paths\0\u{3}repo_id\0")
+
+  fileprivate class _StorageClass {
+    var _outcome: Bossanova_V1_SetupCheckApplyOutcome = .unspecified
+    var _check: Bossanova_V1_SetupCheck? = nil
+    var _fix: Bossanova_V1_SetupCheckFix? = nil
+    var _detail: String = String()
+    var _filePaths: [String] = []
+    var _repoID: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _outcome = source._outcome
+      _check = source._check
+      _fix = source._fix
+      _detail = source._detail
+      _filePaths = source._filePaths
+      _repoID = source._repoID
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularEnumField(value: &_storage._outcome) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._check) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._fix) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._detail) }()
+        case 5: try { try decoder.decodeRepeatedStringField(value: &_storage._filePaths) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._repoID) }()
+        default: break
+        }
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if _storage._outcome != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._outcome, fieldNumber: 1)
+      }
+      try { if let v = _storage._check {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._fix {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      if !_storage._detail.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._detail, fieldNumber: 4)
+      }
+      if !_storage._filePaths.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._filePaths, fieldNumber: 5)
+      }
+      if !_storage._repoID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._repoID, fieldNumber: 6)
+      }
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_ApplySetupCheckResponse, rhs: Bossanova_V1_ApplySetupCheckResponse) -> Bool {
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._outcome != rhs_storage._outcome {return false}
+        if _storage._check != rhs_storage._check {return false}
+        if _storage._fix != rhs_storage._fix {return false}
+        if _storage._detail != rhs_storage._detail {return false}
+        if _storage._filePaths != rhs_storage._filePaths {return false}
+        if _storage._repoID != rhs_storage._repoID {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

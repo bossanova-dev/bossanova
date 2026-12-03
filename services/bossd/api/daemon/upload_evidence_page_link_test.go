@@ -39,6 +39,16 @@ func (m *memoryProofPageLinks) GetNewest(_ context.Context, repoID string, prNum
 	return link, nil
 }
 
+// GetByHead finds the PR's newest link only when it is for headSHA, which is
+// all a test that records one link per PR needs.
+func (m *memoryProofPageLinks) GetByHead(ctx context.Context, repoID string, prNumber int, headSHA string) (domain.ProofPageLink, error) {
+	link, err := m.GetNewest(ctx, repoID, prNumber)
+	if err != nil || link.HeadSHA != headSHA {
+		return domain.ProofPageLink{}, domain.ErrNotFound
+	}
+	return link, nil
+}
+
 func getProofPageLink(t *testing.T, s *Server, req *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error) {
 	t.Helper()
 	route, handler := bossanovav1connect.NewDaemonServiceHandler(s)

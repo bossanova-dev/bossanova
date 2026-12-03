@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"os/exec"
 
 	"github.com/recurser/bossd/internal/adapter/setupscript"
@@ -199,8 +200,10 @@ func (w *daemonWiring) wireDaemon() {
 		ProtectedRoots:     w.startupProtectedRoots,
 
 		SetupProbes: server.SetupProbes{
-			LookPath: exec.LookPath,
-			Skills:   factoryversions.ReadSetupSkills,
+			LookPath:  exec.LookPath,
+			ReadAtRef: gitpkg.ReadFileAtRef,
+			ReadFile:  os.ReadFile,
+			Skills:    factoryversions.ReadSetupSkills,
 		},
 	}
 	setGitHubCredentialReporter(&daemonConfig, w.githubCredentials)

@@ -121,6 +121,13 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.updateSession(request: req, headers: [:]))
   }
 
+  public func setOrchestrator(id: String, on: Bool) async throws {
+    var req = Bossanova_V1_UpdateSessionRequest()
+    req.id = id
+    req.isOrchestrator = on
+    _ = try call(await client.updateSession(request: req, headers: [:]))
+  }
+
   public func archiveSession(id: String) async throws {
     var req = Bossanova_V1_ArchiveSessionRequest()
     req.id = id

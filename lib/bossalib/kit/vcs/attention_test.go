@@ -151,12 +151,19 @@ func TestComputeAttentionStatus(t *testing.T) {
 		},
 		{
 			name: "fixing checks with auto-repair on does not need attention",
-			session: &models.Session{
+			session: &models.Session{IsAutomationEnabled: true,
 				State:     machine.FixingChecks,
 				UpdatedAt: now,
 			},
 			repo:          &models.Repo{CanAutoRepair: true},
 			wantAttention: false,
+		},
+		{
+			name:          "paused fixing checks needs attention",
+			session:       &models.Session{State: machine.FixingChecks, UpdatedAt: now},
+			repo:          &models.Repo{CanAutoRepair: true},
+			wantAttention: true, wantReason: AttentionReasonMergeConflictUnresolvable,
+			wantSummary: "automatic repair paused for this session, needs human",
 		},
 		{
 			name: "implementing plan does not need attention",

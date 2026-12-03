@@ -55,6 +55,17 @@ private func shape(_ g: [ListGroup]) -> [String: [String]] {
     #expect(shape(g) == ["needs": ["answer", "unblock", "merge", "review"], "working": ["working"], "idle": ["idle"]])
   }
 
+  @Test func anOrchestratorLeadsInItsOwnColumnOnlyWhileOneIsListed() {
+    var orchestrator = session("orchestrator", kind: .question)
+    orchestrator.isOrchestrator = true
+    let withIt = all + [orchestrator]
+    let g = groups(visible: withIt, unfiltered: withIt)
+    #expect(g.map(\.id) == ["orchestrator", "needs", "working", "idle"])
+    #expect(shape(g)["orchestrator"] == ["orchestrator"])
+    #expect(orchestrator.need == .answer)
+    #expect(groups(visible: all, unfiltered: withIt, layout: .list).map(\.id) == ["needs", "working", "idle"])
+  }
+
   @Test func splitsByRepositoryInTheRepositoriesOrderThenOthers() {
     let docs = session("docs", origin: Origin.docs)
     let g = groups(visible: all + [docs], unfiltered: all + [docs], grouping: .repository)
@@ -113,9 +124,9 @@ private func shape(_ g: [ListGroup]) -> [String: [String]] {
 }
 
 @Suite struct ViewFilterTests {
-  @Test func builtInViewsAreAllSessionsFilteredToAStatus() {
+  @Test func builtInViewsAreAllSessionsFilteredToAStatusOrANeed() {
     #expect(BuiltinView.all.filter.isEmpty)
-    #expect(BuiltinView.needs.filter.selection == [.status: ["needs"]])
+    #expect(BuiltinView.needs.filter.selection == [.needs: Set(SessionNeed.allCases.map(\.rawValue))])
     #expect(all.filter(BuiltinView.working.filter.matches).map(\.id) == ["working"])
   }
 

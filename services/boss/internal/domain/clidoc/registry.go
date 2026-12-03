@@ -1015,5 +1015,6 @@ func newRegistry() map[string]Prose {
 	}
 	maps.Copy(registry, chatProse())
 	maps.Copy(registry, prProse())
+	maps.Copy(registry, sessionProse())
 	return registry
 }

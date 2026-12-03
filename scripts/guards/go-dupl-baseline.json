@@ -27,7 +27,8 @@
     "services/bossd": {
       "api/upstream/account_commands.go|api/upstream/account_commands.go": 6,
       "api/upstream/account_commands.go|api/upstream/command_dispatcher.go": 50,
-      "api/upstream/command_dispatcher.go|api/upstream/command_dispatcher.go": 80,
+      "api/upstream/command_dispatcher.go|api/upstream/command_dispatcher.go": 74,
+      "api/upstream/command_dispatcher.go|api/upstream/repo_setup_command.go": 5,
       "internal/db/agent_run_store.go|internal/db/agent_run_store.go": 1,
       "internal/db/github_callback_store.go|internal/db/github_callback_store.go": 1,
       "internal/taskorchestrator/orchestrator.go|internal/taskorchestrator/orchestrator.go": 1
@@ -36,6 +37,7 @@
       "api/orchestrator/agentaccounts/proxy.go|api/orchestrator/repos/proxy.go": 1,
       "api/orchestrator/chats/proxy.go|api/orchestrator/chats/proxy.go": 3,
       "api/orchestrator/cron/proxy_cross_org_cron.go|api/orchestrator/repos/proxy_cross_org_repos.go": 1,
+      "api/orchestrator/repos/proxy.go|api/orchestrator/repos/proxy.go": 1,
       "api/orchestrator/sessions/proxy.go|api/orchestrator/sessions/proxy.go": 11,
       "internal/live/ownership.go|internal/live/ownership.go": 1,
       "internal/testharness/fake_daemon_stream.go|internal/testharness/fake_terminal_stream.go": 1,

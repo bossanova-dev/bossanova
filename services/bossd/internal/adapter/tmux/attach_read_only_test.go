@@ -10,6 +10,15 @@ import (
 )
 
 func TestTerminalAttach_ReadOnlyFlagsAndDimensions(t *testing.T) {
+	testTerminalAttachFlagsAndDimensions(t, true)
+}
+
+func TestTerminalAttach_IgnoreSize(t *testing.T) {
+	testTerminalAttachFlagsAndDimensions(t, false)
+}
+
+func testTerminalAttachFlagsAndDimensions(t *testing.T, readOnly bool) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), integrationTestTimeout)
 	defer cancel()
 	var gotArgs []string
@@ -23,14 +32,18 @@ func TestTerminalAttach_ReadOnlyFlagsAndDimensions(t *testing.T) {
 	// Any SetAttachOptions call would execute real tmux against a missing session
 	// and fail. A viewer must not change the session's persistent options.
 	att, err := NewTerminalAttach(ctx, AttachConfig{
-		AttachID: "viewer", SessionName: "viewed", ReadOnly: true, Cols: 220, Rows: 90,
+		AttachID: "viewer", SessionName: "viewed", ReadOnly: readOnly, IgnoreSize: true, Cols: 220, Rows: 90,
 		TmuxClient: NewClient(), CommandFactory: factory,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = att.Close() }()
-	if want := []string{"-u", "attach", "-t", "viewed", "-f", "read-only,ignore-size"}; !reflect.DeepEqual(gotArgs, want) {
+	flags := "ignore-size"
+	if readOnly {
+		flags = "read-only,ignore-size"
+	}
+	if want := []string{"-u", "attach", "-t", "viewed", "-f", flags}; !reflect.DeepEqual(gotArgs, want) {
 		t.Fatalf("args=%q want=%q", gotArgs, want)
 	}
 	var output strings.Builder

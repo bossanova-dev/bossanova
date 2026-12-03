@@ -190,7 +190,7 @@
       "services/bossd/internal/adapter/tmux/tmux_submit_verify.go": 2252,
       "services/bossd/internal/plugin/host.go": 1223,
       "services/bossd/internal/rotation/chat_rotator.go": 2518,
-      "services/bossd/internal/session/display_poller.go": 1063,
+      "services/bossd/internal/session/display_poller.go": 1022,
       "services/bossd/internal/session/finalize.go": 1329,
       "services/bossd/internal/session/lifecycle.go": 4680,
       "services/bossd/internal/session/tmux_chat.go": 2615,

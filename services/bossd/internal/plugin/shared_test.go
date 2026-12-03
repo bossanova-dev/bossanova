@@ -71,6 +71,9 @@ func TestNewVersionedPluginMapHasAllTypes(t *testing.T) {
 	if _, ok := m[sharedplugin.ProtocolVersionV4]; ok {
 		t.Fatal("v4 must not negotiate: it uses the retired MaterializeAccount RPC")
 	}
+	if _, ok := m[sharedplugin.ProtocolVersionV5]; ok {
+		t.Fatal("v5 must not negotiate: the host omits the session automation flag")
+	}
 	for _, typ := range []string{
 		sharedplugin.PluginTypeTaskSource,
 		sharedplugin.PluginTypeWorkflow,

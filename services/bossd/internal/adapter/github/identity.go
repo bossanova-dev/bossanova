@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/recurser/bossd/internal/ghusage"
 )
@@ -181,6 +182,33 @@ func (p *Provider) SetInstallationTokens(src InstallationTokenSource) {
 	p.tokens.Store(&tokenSourceBox{src: src})
 }
 
+// refusedRoutes holds, per repo and method, the installation token GitHub
+// last refused as not accessible. One entry per repo and method keeps it
+// bounded; a token minted afresh, perhaps with the permission it lacked, is
+// tried again.
+type refusedRoutes struct {
+	mu     sync.Mutex
+	tokens map[refusedRoute]string
+}
+
+type refusedRoute struct{ nwo, method string }
+
+func (r *refusedRoutes) has(nwo, method, token string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	refused, ok := r.tokens[refusedRoute{nwo, method}]
+	return ok && refused == token
+}
+
+func (r *refusedRoutes) record(nwo, method, token string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.tokens == nil {
+		r.tokens = make(map[refusedRoute]string)
+	}
+	r.tokens[refusedRoute{nwo, method}] = token
+}
+
 func hasReadPermissions(granted map[string]string, required []string) bool {
 	if len(required) == 0 {
 		return false
@@ -212,6 +240,9 @@ func (p *Provider) resolveIdentity(ctx context.Context) ghIdentity {
 	if info.route.kind == routeStatusWrite && tok.Permissions["statuses"] != "write" {
 		return userIdentity
 	}
+	if p.refused.has(info.nwo, info.method, tok.Value) {
+		return userIdentity
+	}
 	return ghIdentity{key: ghusage.InstallationIdentity(tok.InstallationID), token: tok.Value, nwo: info.nwo}
 }
 
@@ -229,16 +260,21 @@ func (p *Provider) gh(ctx context.Context, args ...string) (string, error) {
 
 // retryAsUser re-runs a call GitHub refused for installation id once on the
 // user login, through the user's breaker. A bad-credentials refusal also
-// invalidates the token. It never logs the token or GitHub's response.
+// invalidates the token. A not-accessible refusal sends the method's later
+// calls on that repo straight to the user until the token changes: retrying
+// each one would double their traffic, all of it on the user's quota. It
+// never logs the token or GitHub's response.
 func (p *Provider) retryAsUser(ctx context.Context, id ghIdentity, refusal error, args []string) (string, error) {
+	info, _ := ctx.Value(routeCtxKey{}).(routeInfo)
 	shape := "not_accessible_by_integration"
 	if isBadCredentials(refusal) {
 		shape = "bad_credentials"
 		if box := p.tokens.Load(); box != nil {
 			box.src.Invalidate(id.nwo, id.token)
 		}
+	} else {
+		p.refused.record(id.nwo, info.method, id.token)
 	}
-	info, _ := ctx.Value(routeCtxKey{}).(routeInfo)
 	p.logger.Warn().Str("method", info.method).Str("repo", id.nwo).Str("identity", id.key).Str("refusal", shape).
 		Msg("github installation token refused; retrying once on the user login")
 	return p.ghAs(withIdentity(ctx, userIdentity), userIdentity, args...)

@@ -95,7 +95,7 @@ public struct MenuBarContent: View {
       .frame(maxHeight: Metrics.menuBarListMaxHeight)
       .fixedSize(horizontal: false, vertical: true)
       .accessibilityRotor("Sessions that need you") {
-        ForEach(groups.filter { $0.id == SessionGroup.needs.rawValue }.flatMap(\.sessions)) { s in
+        ForEach(groups.flatMap(\.sessions).filter { $0.need != nil }) { s in
           AccessibilityRotorEntry(s.displayTitle, id: s.id)
         }
       }
@@ -197,8 +197,8 @@ final class MenuBarPanel {
   /// Acts on `key` over `rows`, the rows on show in order; returns whether it did anything.
   func handle(_ key: Key, rows: [Session]) -> Bool {
     switch key {
-    case .up, .character("k"): move(-1, in: rows)
-    case .down, .character("j"): move(1, in: rows)
+    case .up, .character("k"): move(.up, in: rows)
+    case .down, .character("j"): move(.down, in: rows)
     case .open:
       guard let s = rows.first(where: { $0.id == shownID }) else { return false }
       open(s)
@@ -214,8 +214,8 @@ final class MenuBarPanel {
     return true
   }
 
-  func move(_ offset: Int, in rows: [Session]) {
-    if let id = AppModel.step(from: shownID, by: offset, in: rows) { highlightedID = id }
+  func move(_ move: GridMove, in rows: [Session]) {
+    if let id = BoardNavigation.step([rows.map(\.id)], from: shownID, move) { highlightedID = id }
   }
 
   /// Opens `s` in the main window.

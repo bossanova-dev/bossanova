@@ -40,7 +40,8 @@ func NewPluginMap(hostService sharedplugin.HostServiceRegistrar) goplugin.Plugin
 // NewVersionedPluginMap wraps NewPluginMap in the go-plugin VersionedPlugins
 // shape. Only the current version may negotiate: v1 lacks managed-MCP fields,
 // v2 lacks repo-trust fields, v3 uses the retired runner start RPC, and v4 uses
-// MaterializeAccount instead of MaterializeAgentAccount (BOS-1784).
+// MaterializeAccount instead of MaterializeAgentAccount (BOS-1784). v5 omits
+// the session automation flag from HostService.ListSessions.
 // A mismatched release must fail handshake negotiation.
 //
 // A non-nil hostService is wrapped so every unary host call the plugin named

@@ -59,6 +59,7 @@ func TestWatchCloudControlResnapshotsOnLocalChange(t *testing.T) {
 			want pb.CloudControl
 		}{
 			{config.CloudControlFull, pb.CloudControl_CLOUD_CONTROL_FULL},
+			{config.CloudControlSigned, pb.CloudControl_CLOUD_CONTROL_SIGNED},
 			{config.CloudControlReadOnly, pb.CloudControl_CLOUD_CONTROL_READ_ONLY},
 		} {
 			policy.mode.Store(step.mode)

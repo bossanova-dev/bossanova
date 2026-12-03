@@ -57,3 +57,34 @@ func TestCloudControlAllowsProofPageKeyInEveryMode(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudControlSigned(t *testing.T) {
+	commands := []*pb.OrchestratorCommand{{},
+		{Cmd: &pb.OrchestratorCommand_ListRepos{ListRepos: &pb.ListReposCommand{}}},
+		{Cmd: &pb.OrchestratorCommand_CommandCancel{CommandCancel: &pb.CommandCancel{}}},
+		{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "s"}}},
+	}
+	for i, cmd := range commands {
+		for _, signed := range []bool{false, true} {
+			cmd.ViewerSignature = nil
+			if signed {
+				cmd.ViewerSignature = &pb.ViewerCommandSignature{}
+			}
+			want := i == 1 || i == 2 || signed
+			if got := CloudControlAllows(pb.CloudControl_CLOUD_CONTROL_SIGNED, cmd); got != want {
+				t.Errorf("arm %T signed=%v allowed=%v", cmd.GetCmd(), signed, got)
+			}
+			if got := CloudControlRefusesControl(pb.CloudControl_CLOUD_CONTROL_SIGNED, cmd); got == want {
+				t.Errorf("arm %T signed=%v refused=%v", cmd.GetCmd(), signed, got)
+			}
+		}
+	}
+	for _, msg := range []*pb.TerminalClientMessage{
+		{Msg: &pb.TerminalClientMessage_Input{Input: &pb.TerminalInputCommand{}}},
+		{Msg: &pb.TerminalClientMessage_Resize{Resize: &pb.TerminalResizeCommand{}}},
+	} {
+		if CloudControlAllowsTerminal(pb.CloudControl_CLOUD_CONTROL_SIGNED, msg) {
+			t.Fatalf("plaintext terminal control allowed: %T", msg.GetMsg())
+		}
+	}
+}

@@ -42,6 +42,22 @@ import Testing
     #expect(m.currentTarget == nil)
   }
 
+  /// The breadcrumb's reference: the list of the open session's repository's sessions alone.
+  @Test func theReferenceShowsItsRepositorysSessions() throws {
+    let m = AppModel(preferences: UserDefaults(suiteName: "ref-\(UUID())")!)
+    m.quick = QuickSelection(machine: "d-laptop")
+    let s = try #require(sessions.first { $0.repoOriginURL.hasSuffix("/web") })
+    m.selectedSessionID = s.id
+
+    m.showRepository(of: s)
+
+    #expect(m.selectedSessionID == nil)
+    #expect(m.quick == QuickSelection(repository: "github.com/acme/web"))
+    let shown = m.visible(sessions, repositories: [])
+    #expect(!shown.isEmpty && shown.allSatisfy { $0.repoOriginURL.hasSuffix("/web") })
+    #expect(shown.contains { $0.id == s.id })
+  }
+
   @Test func titleNamesThePicks() {
     let m = AppModel()
     m.quick = QuickSelection(organization: "org-acme", machine: "d-studio")
@@ -69,6 +85,21 @@ import Testing
       m.sendBack(s, note: "Split the migration")
       #expect(fake.calls.isEmpty)
       #expect(await eventually { fake.calls == ["sendBack s-review Split the migration"] })
+    }
+  }
+
+  @Test func theOrchestratorActionDesignatesThenRemoves() async throws {
+    let fake = FakeBackend.preview()
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      let m = AppModel()
+      let s = try #require(fake.world.sessions.first { $0.id == "s-review" })
+      #expect(m.applies(.orchestrator, to: s))
+      m.perform(.orchestrator, on: s)
+      #expect(await eventually { fake.world.sessions.first { $0.id == s.id }?.group == .orchestrator })
+      let designated = try #require(fake.world.sessions.first { $0.id == s.id })
+      m.perform(.orchestrator, on: designated)
+      #expect(await eventually { fake.calls == ["orchestrator s-review on", "orchestrator s-review off"] })
+      #expect(fake.world.sessions.first { $0.id == s.id }?.group == .needs)
     }
   }
 
@@ -425,14 +456,16 @@ import Testing
 
   func model() -> AppModel { AppModel(preferences: UserDefaults(suiteName: "keys-\(UUID())")!) }
 
+  var list: [[String]] { [sessions.map(\.id)] }
+
   /// As the web's board: the keys move a highlight and never open a session; Enter or → opens it.
   @Test func listKeysMoveTheHighlightWithoutOpening() {
     let m = model()
-    #expect(m.handleListKey("j", ordered: sessions))
+    #expect(m.handleListKey("j", columns: list))
     #expect(m.highlightedSessionID == sessions[0].id)
-    m.moveSelection(1, in: sessions)
+    m.moveSelection(.down, in: list)
     #expect(m.highlightedSessionID == sessions[1].id)
-    #expect(m.handleListKey("k", ordered: sessions))
+    #expect(m.handleListKey("k", columns: list))
     #expect(m.highlightedSessionID == sessions[0].id)
     #expect(m.selectedSessionID == nil, "moving opens nothing")
     #expect(m.openHighlighted(in: sessions))
@@ -441,11 +474,86 @@ import Testing
 
   @Test func listKeysOpenNewSessionFiltersAndShortcuts() {
     let m = model()
-    #expect(m.handleListKey("f", ordered: sessions))
+    #expect(m.handleListKey("f", columns: list))
     #expect(m.isFilterMenuShown)
-    #expect(m.handleListKey("c", ordered: sessions))
+    #expect(m.handleListKey("c", columns: list))
     #expect(m.isNewSessionShown)
-    #expect(!m.handleListKey("m", ordered: sessions), "the list has no session actions, as on the web")
+    #expect(!m.handleListKey("m", columns: list), "the list has no session actions, as on the web")
+  }
+
+  /// On the board j and k stay in the highlighted card's column, and ← and → change column.
+  @Test func boardKeysMoveWithinAndAcrossColumns() {
+    let m = model()
+    let board = [["a1", "a2"], [], ["c1", "c2", "c3"]]
+    m.highlightedSessionID = "a2"
+    #expect(m.handleListKey("j", columns: board))
+    #expect(m.highlightedSessionID == "a2", "j stops at the column's end")
+    m.moveSelection(.right, in: board)
+    #expect(m.highlightedSessionID == "c2")
+    #expect(m.handleListKey("j", columns: board))
+    #expect(m.highlightedSessionID == "c3")
+    m.moveSelection(.left, in: board)
+    #expect(m.highlightedSessionID == "a2")
+    #expect(m.selectedSessionID == nil, "moving opens nothing")
+  }
+
+  /// What a key or a ⋯ row left behind on the model and the backend.
+  struct Effect: Equatable {
+    var tab: DetailTab
+    var renaming: String?
+    var sendBack: String?
+    var confirm: String?
+    var opened: [URL]
+    var copied: [String]
+    var details: Bool
+    var labels: String?
+    var history: String?
+    var chatTrash: String?
+    var calls: [String]
+  }
+
+  /// Every session action with a key: pressing it does what choosing the action does, on a
+  /// session it applies to, so the key ⋯ shows beside a row runs that row.
+  @Test func eachSessionKeyRunsTheActionShowingIt() async throws {
+    func effect(from tab: DetailTab, _ act: (AppModel) -> Void) async throws -> Effect {
+      let fake = FakeBackend.preview()
+      let m = withDependencies { $0.backend = BackendRouter(fake) } operation: { model() }
+      m.detailTab = tab
+      var opened: [URL] = []
+      var copied: [String] = []
+      m.openExternal = { opened.append($0) }
+      m.copy = { copied.append($0) }
+      act(m)
+      // The backend's actions run after the key returns.
+      try await Task.sleep(for: .milliseconds(100))
+      return Effect(
+        tab: m.detailTab, renaming: m.renamingSessionID, sendBack: m.sendBackSession?.id, confirm: m.confirm?.title,
+        opened: opened, copied: copied, details: m.isInspectorShown, labels: m.labelPickerSessionID,
+        history: m.historySession?.id, chatTrash: m.chatTrashSession?.id, calls: fake.calls)
+    }
+    let probe = withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: { model() }
+    for action in SessionAction.allCases {
+      let s = try #require(sessions.first { probe.applies(action, to: $0) }, "a session \(action) applies to")
+      // Starting on another view, so switching to any view shows.
+      let start: DetailTab = action == .terminal ? .chats : .terminal
+      var handled = false
+      let pressed = try await effect(from: start) { handled = $0.handleSessionKey(action.key, session: s) }
+      #expect(handled, "\(action.key) runs \(action)")
+      #expect(try await pressed == effect(from: start) { $0.perform(action, on: s) }, "\(action.key) runs \(action)")
+      #expect(try await pressed != effect(from: start) { _ in }, "\(action) leaves something to see")
+    }
+  }
+
+  @Test func vVerifiesASessionWithAPullRequestAgain() async throws {
+    let fake = FakeBackend.preview()
+    let m = withDependencies { $0.backend = BackendRouter(fake) } operation: { model() }
+    let open = try #require(sessions.first { $0.prNumber != nil })
+    let bare = try #require(sessions.first { $0.prNumber == nil })
+
+    #expect(!m.handleSessionKey(AppModel.verifyAgainKey, session: bare), "nothing to verify without a pull request")
+    #expect(m.handleSessionKey(AppModel.verifyAgainKey, session: open))
+    for _ in 0..<40 where fake.calls.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
+    #expect(!fake.calls.isEmpty, "verifying again reaches the backend")
   }
 
   @Test func sessionKeysActOnTheOpenSession() throws {
@@ -491,15 +599,15 @@ import Testing
   @Test func aBuiltInViewShowsItsStatusAsAnUneditedChip() {
     let m = model()
     m.view = .needs
-    #expect(m.filter.selection == [.status: ["needs"]])
+    #expect(m.filter.selection == [.needs: Set(SessionNeed.allCases.map(\.rawValue))])
     #expect(m.isFilterBarShown && m.isFiltered && m.filterResetLabel == nil)
-    #expect(m.visible(sessions, repositories: []).allSatisfy { $0.group == .needs })
+    #expect(m.visible(sessions, repositories: []).allSatisfy { $0.need != nil })
   }
 
   @Test func removingAViewsChipKeepsTheViewAndOffersClear() {
     let m = model()
     m.view = .needs
-    m.filter.clear(.status)
+    m.filter.clear(.needs)
     #expect(m.view == .needs && m.isFilterEdited && m.filterResetLabel == "Clear")
     #expect(m.visible(sessions, repositories: []).count == SessionGrouping.listed(sessions).count)
     m.resetFilter()

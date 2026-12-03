@@ -194,6 +194,15 @@ const stuckWaitPrefix = "stuck-wait:"
 // fits; empty for an alert it does not know.
 func fixShort(key, sentence string) string {
 	switch {
+	case key == RepairPausedAlertKey:
+		switch {
+		case strings.Contains(sentence, "fix the checks"):
+			return "failing"
+		case strings.Contains(sentence, "answer the review"):
+			return "findings"
+		default:
+			return "conflict"
+		}
 	case key == "blocked:orphaned":
 		return "agent lost"
 	case key == BlockedAlertKey || strings.HasPrefix(key, "blocked:"):

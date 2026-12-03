@@ -16,6 +16,7 @@ go_library(
         "cloud_target.go",
         "cron_job.go",
         "daemon_params.go",
+        "device_roster.go",
         "errors.go",
         "evidence.go",
         "finalize.go",

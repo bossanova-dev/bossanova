@@ -87,6 +87,8 @@ type Decline struct {
 
 // Check defines a registered setup check's stable metadata.
 type Check struct {
+	ApplyClass     ApplyClass
+	ApplierID      string
 	ID             string
 	Area           Area
 	Title          string
@@ -173,7 +175,9 @@ type SkillsFact struct {
 // Facts contains already-gathered inputs for pure setup check evaluation.
 // Zero-value fields fail closed so an unread source never reports StatusOK.
 type Facts struct {
-	GOOS string
+	GOOS    string
+	Repo    RepoFacts
+	Tracker TrackerFacts
 
 	NoWorkspacePath bool
 	WorkspacePath   string
@@ -194,55 +198,71 @@ type Facts struct {
 	Skills SkillsFact
 }
 
-var registry = []Check{
-	{
-		ID:             "daemon-running",
-		Area:           AreaMachine,
-		Title:          "Bossanova daemon running",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "repo-registered",
-		Area:           AreaRepo,
-		Title:          "Repository registered with bossd",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "agent-runner",
-		Area:           AreaMachine,
-		Title:          "Agent runner plugin loaded",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "agent-cli-on-path",
-		Area:           AreaMachine,
-		Title:          "Agent CLI on daemon PATH",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "gh-auth",
-		Area:           AreaMachine,
-		Title:          "GitHub CLI authenticated in daemon environment",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "node-on-daemon-path",
-		Area:           AreaMachine,
-		Title:          "Node.js on daemon PATH",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "tmux-on-daemon-path",
-		Area:           AreaMachine,
-		Title:          "tmux on daemon PATH",
-		AddedInVersion: AddedInVersion,
-	},
-	{
-		ID:             "skills-current",
-		Area:           AreaMachine,
-		Title:          "Installed skills match daemon version",
-		AddedInVersion: AddedInVersion,
-	},
+var registry = setupRegistry()
+
+func setupRegistry() []Check {
+	checks := []Check{
+		{
+			ID:             "daemon-running",
+			Area:           AreaMachine,
+			Title:          "Bossanova daemon running",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "repo-registered",
+			Area:           AreaRepo,
+			Title:          "Repository registered with bossd",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "agent-runner",
+			Area:           AreaMachine,
+			Title:          "Agent runner plugin loaded",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "agent-cli-on-path",
+			Area:           AreaMachine,
+			Title:          "Agent CLI on daemon PATH",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "gh-auth",
+			Area:           AreaMachine,
+			Title:          "GitHub CLI authenticated in daemon environment",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "node-on-daemon-path",
+			Area:           AreaMachine,
+			Title:          "Node.js on daemon PATH",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "tmux-on-daemon-path",
+			Area:           AreaMachine,
+			Title:          "tmux on daemon PATH",
+			AddedInVersion: AddedInVersion,
+		},
+		{
+			ID:             "skills-current",
+			Area:           AreaMachine,
+			Title:          "Installed skills match daemon version",
+			AddedInVersion: AddedInVersion,
+		},
+	}
+	repo := make([]Check, 0, len(repoChecks)+len(Harnesses))
+	for _, check := range repoChecks {
+		repo = append(repo, check)
+		if check.ID == "tracker-team" {
+			repo = append(repo, trackerChecks()...)
+		}
+	}
+	checks = slices.Insert(checks, 2, repo...)
+	for i := range checks {
+		checks[i].ApplyClass, checks[i].ApplierID = applyDefinition(checks[i].ID)
+	}
+	return checks
 }
 
 // Definitions returns a copy of all registered setup check definitions in registry order.
@@ -380,16 +400,34 @@ func AgentCLIBinary(runner string) string {
 
 // Evaluate computes deterministic results for every registered check in registry order.
 func Evaluate(f Facts) []Result {
-	return []Result{
-		evaluateDaemonRunning(registry[0]),
-		evaluateRepoRegistered(registry[1], f),
-		evaluateAgentRunner(registry[2], f),
-		evaluateAgentCLIOnPath(registry[3], f),
-		evaluateGHAuth(registry[4], f),
-		evaluateNodeOnDaemonPath(registry[5], f),
-		evaluateTmuxOnDaemonPath(registry[6], f),
-		evaluateSkillsCurrent(registry[7], f),
+	out := make([]Result, 0, len(registry))
+	for _, c := range registry {
+		var r Result
+		switch c.ID {
+		case "daemon-running":
+			r = evaluateDaemonRunning(c)
+		case "repo-registered":
+			r = evaluateRepoRegistered(c, f)
+		case "agent-runner":
+			r = evaluateAgentRunner(c, f)
+		case "agent-cli-on-path":
+			r = evaluateAgentCLIOnPath(c, f)
+		case "gh-auth":
+			r = evaluateGHAuth(c, f)
+		case "node-on-daemon-path":
+			r = evaluateNodeOnDaemonPath(c, f)
+		case "tmux-on-daemon-path":
+			r = evaluateTmuxOnDaemonPath(c, f)
+		case "skills-current":
+			r = evaluateSkillsCurrent(c, f)
+		case "tracker-mcp-claude-code", "tracker-mcp-codex":
+			r = evaluateTrackerMCP(c, f)
+		default:
+			r = evaluateRepoCheck(c, f)
+		}
+		out = append(out, r)
 	}
+	return out
 }
 
 func baseResult(c Check) Result {

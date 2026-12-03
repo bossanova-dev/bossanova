@@ -16,6 +16,7 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/agent"
+	"github.com/recurser/bossd/internal/domain"
 )
 
 // forbiddenSettings holds every key family the web must neither read nor
@@ -176,7 +177,7 @@ func TestUpdateDaemonSettings_WritesOnlyAllowlistedKeys(t *testing.T) {
 }
 
 func TestUpdateDaemonSettings_PermissionBypassNeedsFullCloudControl(t *testing.T) {
-	for _, mode := range []string{"read-only", "private", "typo"} {
+	for _, mode := range []string{"read-only", "private", "signed", "typo"} {
 		for _, name := range []string{"claude", "codex"} {
 			t.Run(mode+"/"+name, func(t *testing.T) {
 				path := writeRawSettings(t, `{"cloud_control": "`+mode+`", "plugins": [{"name": "claude"}, {"name": "codex"}]}`)
@@ -354,5 +355,17 @@ func TestDaemonSettings_ProofPagesDefaultOnWithBucketAndTurnOffExplicitly(t *tes
 	}
 	if again, err := daemonSettingsServer().GetDaemonSettings(context.Background()); err != nil || again.GetSettings().GetIsProofPagesEnabled() {
 		t.Fatalf("proof pages read back on after turning them off (err=%v)", err)
+	}
+}
+
+func TestSignedDaemonSettingsBypass(t *testing.T) {
+	writeRawSettings(t, `{"cloud_control":"signed","plugins":[{"name":"claude"}]}`)
+	ctx := domain.WithVerifiedViewerCommand(t.Context())
+	got, err := daemonSettingsServer().UpdateDaemonSettings(ctx, &pb.DaemonSettingsUpdate{Agents: []*pb.DaemonAgentSettingsUpdate{{Name: "claude", IsPermissionBypassEnabled: proto.Bool(true)}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.GetSettings().GetAgents()[0].GetIsPermissionBypassEnabled() || got.GetSettings().GetCloudControl() != pb.CloudControl_CLOUD_CONTROL_SIGNED {
+		t.Fatalf("settings=%v", got)
 	}
 }

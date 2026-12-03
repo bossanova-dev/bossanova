@@ -120,7 +120,7 @@ func (m GeneralSettingsModel) cycleRepoCloudControl(direction int) GeneralSettin
 	if current == "mixed" {
 		current = "default"
 	}
-	allowed := []string{"default", "private", "read-only", "full"}
+	allowed := []string{"default", "private", "read-only", "signed", "full"}
 	next := allowed[0]
 	for i, mode := range allowed {
 		if mode == current {

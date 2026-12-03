@@ -357,7 +357,7 @@ public final class AppModel {
   public func applies(_ action: SessionAction, to s: Session) -> Bool {
     switch action {
     case .proof: s.reviewPageApplies
-    case .chat, .terminal, .details, .resume, .rename, .labels, .history, .chattrash, .archive: true
+    case .chat, .terminal, .details, .resume, .rename, .labels, .orchestrator, .history, .chattrash, .archive: true
     case .serve: s.hasServeCommand
     case .sendback, .merge: (s.need == .merge || s.need == .review) && s.prNumber != nil
     case .github, .copy: s.prLink != nil
@@ -376,13 +376,11 @@ public final class AppModel {
     case .sendback: sendBackSession = s
     case .merge: askMerge(s)
     case .resume: askResume(s)
-    case .github: if let url = s.prLink { NSWorkspace.shared.open(url) }
-    case .linear: if let url = s.trackerLink { NSWorkspace.shared.open(url) }
-    case .copy:
-      guard let url = s.prLink else { return }
-      NSPasteboard.general.clearContents()
-      NSPasteboard.general.setString(url.absoluteString, forType: .string)
+    case .github: if let url = s.prLink { openExternal(url) }
+    case .linear: if let url = s.trackerLink { openExternal(url) }
+    case .copy: if let url = s.prLink { copy(url.absoluteString) }
     case .labels: labelPickerSessionID = s.id
+    case .orchestrator: setOrchestrator(s, !s.isOrchestrator)
     case .rename:
       selectedSessionID = s.id
       renamingSessionID = s.id
@@ -409,6 +407,12 @@ public final class AppModel {
 
   /// How the app opens a link outside itself: in the default browser.
   @ObservationIgnored var openExternal: @MainActor (URL) -> Void = { NSWorkspace.shared.open($0) }
+
+  /// How the app copies words: onto the general pasteboard.
+  @ObservationIgnored var copy: @MainActor (String) -> Void = { words in
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(words, forType: .string)
+  }
 
   /// The review page's replies pane is beside the view, so Details opens over it (the web's
   /// useDetailsPanel) rather than beside it.
@@ -629,6 +633,13 @@ public final class AppModel {
     }
   }
 
+  /// Closes the open session onto the list of its repository's sessions alone, as the web's
+  /// breadcrumb reference leads there.
+  public func showRepository(of s: Session) {
+    selectedSessionID = nil
+    quick = QuickSelection(repository: Repository.key(originURL: s.repoOriginURL))
+  }
+
   public enum QuickKey: Sendable { case organization, machine, repository }
 
   /// Picks or clears one quick filter. A pick that would leave nothing to show drops the other
@@ -691,6 +702,10 @@ public final class AppModel {
     let t = title.trimmingCharacters(in: .whitespaces)
     guard !t.isEmpty, t != s.title else { return }
     run { try await $0.renameSession(id: s.id, title: t) }
+  }
+
+  public func setOrchestrator(_ s: Session, _ on: Bool) {
+    run { try await $0.setOrchestrator(id: s.id, on: on) }
   }
 
   public func askMerge(_ s: Session) {
@@ -879,13 +894,13 @@ public final class AppModel {
   }
 
   /// The web's bare keys on the sessions list (shared/lib/shortcuts.ts `sessions`): n or c for a
-  /// new session, f to add a filter, j and k to move, ? for the shortcuts. Returns whether the key
-  /// did anything.
-  public func handleListKey(_ key: String, ordered: [Session]) -> Bool {
+  /// new session, f to add a filter, j and k to move through `columns` (the board's drawn columns,
+  /// or the list as one), ? for the shortcuts. Returns whether the key did anything.
+  public func handleListKey(_ key: String, columns: [[String]]) -> Bool {
     guard !Self.isTextEntry(NSApp?.keyWindow?.firstResponder) else { return false }
     switch key {
-    case "j": moveSelection(1, in: ordered)
-    case "k": moveSelection(-1, in: ordered)
+    case "j": moveSelection(.down, in: columns)
+    case "k": moveSelection(.up, in: columns)
     case "n", "c": isNewSessionShown = true
     case "f": isFilterMenuShown = true
     case "?": isShortcutsShown = true
@@ -894,31 +909,26 @@ public final class AppModel {
     return true
   }
 
-  /// The web's bare keys on an open session (`sessionRows`): the views, the session's actions, n
-  /// for a new chat in it and c for a new session.
+  /// ⋯'s Verify again, on a session with a pull request. It is the Mac's alone, so not a
+  /// SessionAction the web shares.
+  public static let verifyAgainKey = "v"
+
+  /// The web's bare keys on an open session (`sessionRows`): each session action's own key where
+  /// the action applies, v to verify again, n for a new chat in it and c for a new session.
   public func handleSessionKey(_ key: String, session s: Session) -> Bool {
     guard !Self.isTextEntry(NSApp?.keyWindow?.firstResponder) else { return false }
+    if let action = SessionAction(key: key) {
+      guard applies(action, to: s) else { return false }
+      perform(action, on: s)
+      return true
+    }
     switch key {
-    case "1": detailTab = .proof
-    case "2": detailTab = .chats
-    case "3": detailTab = .terminal
+    case Self.verifyAgainKey:
+      guard s.prNumber != nil else { return false }
+      verifyAgain(s)
     case "n": newChatSessionID = s.id
     case "c": isNewSessionShown = true
     case "?": isShortcutsShown = true
-    case "m":
-      guard s.need == .merge || s.need == .review else { return false }
-      askMerge(s)
-    case "s":
-      guard s.need == .merge || s.need == .review else { return false }
-      sendBackSession = s
-    case "a": askArchive(s)
-    case "e": renamingSessionID = s.id
-    case "g":
-      guard let url = s.prLink else { return false }
-      NSWorkspace.shared.open(url)
-    case "i":
-      guard let url = s.trackerLink else { return false }
-      NSWorkspace.shared.open(url)
     default: return false
     }
     return true
@@ -932,17 +942,9 @@ public final class AppModel {
     return true
   }
 
-  /// Moves the selection through `ordered` by `offset` rows.
-  public func moveSelection(_ offset: Int, in ordered: [Session]) {
-    guard let id = Self.step(from: highlightedSessionID ?? selectedSessionID, by: offset, in: ordered) else { return }
+  /// Moves the highlight through `columns`, the drawn sessions' ids column by column.
+  public func moveSelection(_ move: GridMove, in columns: [[String]]) {
+    guard let id = BoardNavigation.step(columns, from: highlightedSessionID ?? selectedSessionID, move) else { return }
     highlightedSessionID = id
-  }
-
-  /// The row `offset` rows from `from` in `ordered`, held at either end; nil when there are none.
-  /// As the web's stepSelection, a `from` that is not a row starts at the first.
-  nonisolated static func step(from: String?, by offset: Int, in ordered: [Session]) -> String? {
-    guard !ordered.isEmpty else { return nil }
-    guard let i = ordered.firstIndex(where: { $0.id == from }) else { return ordered[0].id }
-    return ordered[min(max(i + offset, 0), ordered.count - 1)].id
   }
 }

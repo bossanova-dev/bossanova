@@ -583,6 +583,58 @@ func TestInstallationRefusalFallsBackToTheUserOnce(t *testing.T) {
 	}
 }
 
+func TestNotAccessibleRefusalSendsLaterCallsStraightToTheUserUntilTheTokenChanges(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	refused := map[string]bool{testInstallTok: true}
+	gh := &tokenGH{reply: func(args []string, token string) (string, error) {
+		if refused[token] {
+			return "", &ghError{args: args, stderr: refusalStderr["not accessible"], err: errors.New("exit status 1")}
+		}
+		return "logs", nil
+	}}
+	src := installationSource(map[string]string{"actions": "read"})
+	p := New(zerolog.New(&logs), WithRunGH(gh.run))
+	p.SetInstallationTokens(src)
+	ctx := context.Background()
+	tokens := func() []string {
+		var got []string
+		for _, c := range gh.snapshot() {
+			got = append(got, c.token)
+		}
+		gh.reset()
+		return got
+	}
+
+	for range 3 {
+		if _, err := p.GetFailedCheckLogs(ctx, testOrigin, "1"); err != nil {
+			t.Fatalf("GetFailedCheckLogs: %v", err)
+		}
+	}
+	if got, want := tokens(), []string{testInstallTok, "", "", ""}; !slices.Equal(got, want) {
+		t.Fatalf("tokens = %q, want one refused installation call, then the user for every call", got)
+	}
+	if n := strings.Count(logs.String(), "installation token refused"); n != 1 {
+		t.Fatalf("refusal warnings = %d, want 1:\n%s", n, logs.String())
+	}
+
+	_, _ = p.ListWorkflowRuns(ctx, testOrigin, testSHA)
+	if got := tokens(); len(got) == 0 || got[0] != testInstallTok {
+		t.Fatalf("tokens = %q, want another method still to try the installation token", got)
+	}
+
+	const reminted = "ghs_reminted-installation-token-do-not-print"
+	src.mu.Lock()
+	src.token.Value = reminted
+	src.mu.Unlock()
+	if _, err := p.GetFailedCheckLogs(ctx, testOrigin, "1"); err != nil {
+		t.Fatalf("GetFailedCheckLogs: %v", err)
+	}
+	if got, want := tokens(), []string{reminted}; !slices.Equal(got, want) {
+		t.Fatalf("tokens = %q, want a new token tried again", got)
+	}
+}
+
 func errText(err error) string {
 	if err == nil {
 		return ""

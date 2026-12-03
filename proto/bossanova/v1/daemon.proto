@@ -48,6 +48,9 @@ service DaemonService {
   // ListSetupChecks evaluates every registered setup check for this machine and,
   // when given, one repository. Read-only: it never writes state.
   rpc ListSetupChecks(ListSetupChecksRequest) returns (ListSetupChecksResponse);
+
+  // ApplySetupCheck applies one deterministic setup fix and is safe to repeat.
+  rpc ApplySetupCheck(ApplySetupCheckRequest) returns (ApplySetupCheckResponse);
   // SetSetupCheckDecision declines a setup check, or clears a decline. The
   // daemon stores a MACHINE-area decision in settings and every other area's
   // decision in the repository's .boss-project.json.
@@ -1239,6 +1242,9 @@ message UpdateSessionRequest {
   optional string title = 2;
   optional string tracker_url = 3;  // URL to issue in external tracker
   optional string tracker_id = 4;  // external tracker identifier (e.g. BOS-123)
+  // Designates the session an orchestrator (true) or removes the
+  // designation (false); unset leaves it unchanged.
+  optional bool is_orchestrator = 5;
 }
 
 message UpdateSessionResponse {
@@ -3606,4 +3612,30 @@ message SetSessionLabelsRequest {
 }
 message SetSessionLabelsResponse {
   Session session = 1;
+}
+
+message ApplySetupCheckRequest {
+  string check_id = 1;
+  string repo_id = 2;
+  string workspace_path = 3;
+}
+
+message ApplySetupCheckResponse {
+  SetupCheckApplyOutcome outcome = 1;
+  SetupCheck check = 2;
+  SetupCheckFix fix = 3;
+  string detail = 4;
+  repeated string file_paths = 5;
+  string repo_id = 6;
+}
+
+enum SetupCheckApplyOutcome {
+  SETUP_CHECK_APPLY_OUTCOME_UNSPECIFIED = 0;
+  SETUP_CHECK_APPLY_OUTCOME_APPLIED = 1;
+  SETUP_CHECK_APPLY_OUTCOME_ALREADY_OK = 2;
+  SETUP_CHECK_APPLY_OUTCOME_WRITTEN_TO_CHECKOUT = 3;
+  SETUP_CHECK_APPLY_OUTCOME_REFUSED_AGENT_TASK = 4;
+  SETUP_CHECK_APPLY_OUTCOME_REFUSED_RUN_COMMAND = 5;
+  SETUP_CHECK_APPLY_OUTCOME_REFUSED_NEEDS_HUMAN = 6;
+  SETUP_CHECK_APPLY_OUTCOME_REFUSED_BLOCKED = 7;
 }

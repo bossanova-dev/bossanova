@@ -32,6 +32,9 @@ public struct PickGroup: Sendable, Equatable {
 }
 
 public enum PickGroups {
+  /// What the menus call the empty id: the agent's or daemon's own choice.
+  public static let defaultLabel = "Default"
+
   static func matches(_ query: String, _ texts: String...) -> Bool {
     let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
     return needle.isEmpty || texts.contains { $0.lowercased().contains(needle) }
@@ -51,7 +54,7 @@ public enum PickGroups {
     let defaultDetail =
       defaultEntry.map { $0.id.isEmpty ? $0.detail : ($0.displayName.isEmpty ? $0.id : $0.displayName) } ?? "the CLI picks"
     var groups = [
-      PickGroup(label: nil, rows: matches(query, "default") ? [PickRow(value: "", label: "Default", detail: defaultDetail)] : []),
+      PickGroup(label: nil, rows: matches(query, "default") ? [PickRow(value: "", label: defaultLabel, detail: defaultDetail)] : []),
       PickGroup(
         label: ["claude": "Aliases", "codex": "Available to this account"][agent] ?? "Models",
         rows: listed.filter { matches(query, $0.id, $0.displayName) }.map {
@@ -69,7 +72,7 @@ public enum PickGroups {
   /// effort the model takes, its own default marked.
   public static func efforts(_ efforts: [String], defaultEffort: String, query: String) -> [PickGroup] {
     let rows =
-      [PickRow(value: "", label: "Default", detail: defaultEffort.isEmpty ? "the CLI or daemon setting" : defaultEffort)]
+      [PickRow(value: "", label: defaultLabel, detail: defaultEffort.isEmpty ? "the CLI or daemon setting" : defaultEffort)]
       + efforts.map { PickRow(value: $0, label: $0, detail: $0 == defaultEffort ? "Model default" : "") }
     return menu(rows, query: query)
   }

@@ -7,7 +7,7 @@ import (
 )
 
 func TestResolveCloudControl(t *testing.T) {
-	for _, raw := range []string{"", "read-only", "full", " full ", "FULL", "yes", "private", " private ", "PRIVATE", "privat"} {
+	for _, raw := range []string{"", "read-only", "full", " full ", "FULL", "yes", "private", " private ", "PRIVATE", "privat", "signed", " signed ", "SIGNED"} {
 		t.Run(raw, func(t *testing.T) {
 			want := CloudControlReadOnly
 			if raw == "" || raw == "full" || raw == " full " {
@@ -15,6 +15,9 @@ func TestResolveCloudControl(t *testing.T) {
 			}
 			if raw == "private" || raw == " private " {
 				want = CloudControlMode("private")
+			}
+			if raw == "signed" || raw == " signed " {
+				want = CloudControlMode("signed")
 			}
 			if got := ResolveCloudControl(raw); got != want {
 				t.Fatalf("mode = %v, want %v", got, want)
@@ -173,5 +176,26 @@ func TestResolveRepoCloudControlStrictGrantModes(t *testing.T) {
 				t.Fatalf("got %s/%s want %s/%s", mode, source, tt.want, tt.source)
 			}
 		})
+	}
+}
+
+func TestCloudControlSignedOrdering(t *testing.T) {
+	modes := []CloudControlMode{CloudControlPrivate, CloudControlReadOnly, "signed", CloudControlFull}
+	for i, a := range modes {
+		for j, b := range modes {
+			want := modes[min(i, j)]
+			if got := restrictCloudControl(a, b); got != want {
+				t.Errorf("restrict(%s,%s)=%s want %s", a, b, got, want)
+			}
+		}
+	}
+	checkout := t.TempDir()
+	id := RepoIdentity{Host: "github.com", ProviderRepoID: 42, IsIDVerified: true, LocalPath: checkout}
+	s := Settings{CloudControl: "full"}
+	if err := SetRepoCloudControl(&s, id, "signed"); err != nil {
+		t.Fatal(err)
+	}
+	if mode, source := ResolveRepoCloudControl(s, id); mode != "signed" || source != CloudControlSourceGrant {
+		t.Fatalf("grant=%s/%s", mode, source)
 	}
 }

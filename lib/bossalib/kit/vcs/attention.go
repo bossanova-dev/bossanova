@@ -90,6 +90,10 @@ func ComputeAttentionStatus(sess *models.Session, repo *models.Repo) AttentionSt
 			}
 		}
 
+		if !sess.IsAutomationEnabled {
+			return AttentionStatus{NeedsAttention: true, Reason: AttentionReasonMergeConflictUnresolvable, Summary: "automatic repair paused for this session, needs human", Since: stateSince}
+		}
+
 	case machine.CreatingWorktree, machine.StartingAgent, machine.PushingBranch,
 		machine.OpeningDraftPR, machine.ImplementingPlan, machine.AwaitingChecks,
 		machine.Merged, machine.Closed, machine.Finalizing:

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/recurser/boss/internal/domain/rpc"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -64,10 +66,11 @@ func TestCollectContext_PopulatesMetadataAndMapsSessions(t *testing.T) {
 	current := &pb.Session{Id: "current"}
 	daemonStatuses := map[string]string{"bossd": "healthy"}
 
-	rc, err := CollectContext(context.Background(), fake, current, daemonStatuses)
-	if err != nil {
-		t.Fatalf("CollectContext returned error: %v", err)
+	sections := CollectSections(context.Background(), fake, current, daemonStatuses)
+	for i := range sections {
+		sections[i].Included = true
 	}
+	rc := BuildContext(sections)
 	if rc == nil {
 		t.Fatal("CollectContext returned nil context")
 	}
@@ -88,7 +91,7 @@ func TestCollectContext_PopulatesMetadataAndMapsSessions(t *testing.T) {
 	if rc.Terminal != "xterm-256color" {
 		t.Errorf("Terminal = %q, want %q", rc.Terminal, "xterm-256color")
 	}
-	if rc.CurrentSession != current {
+	if !proto.Equal(rc.CurrentSession, current) {
 		t.Errorf("CurrentSession = %v, want pass-through %v", rc.CurrentSession, current)
 	}
 	if rc.DaemonStatuses["bossd"] != "healthy" {
@@ -141,16 +144,12 @@ func TestCollectContext_PopulatesMetadataAndMapsSessions(t *testing.T) {
 func TestCollectContext_ListSessionsErrorIsSwallowed(t *testing.T) {
 	fake := &fakeReportClient{err: errors.New("daemon unreachable")}
 
-	rc, err := CollectContext(context.Background(), fake, nil, nil)
-	if err != nil {
-		t.Fatalf("CollectContext returned error, want nil despite RPC failure: %v", err)
+	sections := CollectSections(context.Background(), fake, nil, nil)
+	if sections[2].Err == nil {
+		t.Fatal("failed list is available")
 	}
-	if rc == nil {
-		t.Fatal("CollectContext returned nil context on RPC failure")
-	}
-	if rc.Sessions == nil {
-		t.Error("Sessions should be non-nil even when ListSessions fails")
-	}
+	rc := BuildContext(sections)
+
 	if len(rc.Sessions) != 0 {
 		t.Errorf("Sessions = %v, want empty on RPC failure", rc.Sessions)
 	}

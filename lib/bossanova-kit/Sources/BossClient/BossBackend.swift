@@ -89,6 +89,8 @@ public protocol BossBackend: Sendable {
   func organizations() async throws -> [Organization]
 
   func renameSession(id: String, title: String) async throws
+  /// Designates the session the operator's orchestrator, or removes the designation.
+  func setOrchestrator(id: String, on: Bool) async throws
   func archiveSession(id: String) async throws
   /// The operator merge; a refused approval is an outcome, a failed merge an error.
   func merge(_ request: MergeRequest) async throws -> MergeOutcome

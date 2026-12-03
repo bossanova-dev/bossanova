@@ -15,6 +15,7 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossd/internal/domain"
 )
 
 const (
@@ -197,7 +198,8 @@ func (s *Server) applyAgentSettingsUpdate(ctx context.Context, settings *config.
 	if enabled == config.PluginConfigBool(settings, name, keys.bypass) {
 		return nil
 	}
-	if config.MachineCloudControl(*settings) != config.CloudControlFull {
+	mode := config.MachineCloudControl(*settings)
+	if mode != config.CloudControlFull && (mode != config.CloudControlSigned || !domain.HasVerifiedViewerCommand(ctx)) {
 		return connect.NewError(connect.CodePermissionDenied, errBypassNeedsFullCloudControl)
 	}
 	config.SetPluginConfigBool(settings, name, keys.bypass, enabled)
@@ -315,6 +317,8 @@ func cloudControlToProto(mode config.CloudControlMode) pb.CloudControl {
 		return pb.CloudControl_CLOUD_CONTROL_FULL
 	case config.CloudControlPrivate:
 		return pb.CloudControl_CLOUD_CONTROL_PRIVATE
+	case config.CloudControlSigned:
+		return pb.CloudControl_CLOUD_CONTROL_SIGNED
 	case config.CloudControlReadOnly:
 		return pb.CloudControl_CLOUD_CONTROL_READ_ONLY
 	default:

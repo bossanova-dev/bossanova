@@ -88,12 +88,24 @@ func (s *Server) HydrateAttentionForStream(ctx context.Context, p *pb.Session) {
 
 // hydrateLatestProof serves the PR's newest proof record: its page, or, for a
 // record without one, its proof note's block. A page holds everything the
-// block does, so the block is served only when there is no page.
-func (s *Server) hydrateLatestProof(p *pb.Session, row *models.Session) {
-	if s.evidence == nil || row.PRNumber == nil {
+// block does, so the block is served only when there is no page. local is
+// this daemon's own page for the current head (localHeadPage), which stands
+// in for a record that names no page there.
+func (s *Server) hydrateLatestProof(p *pb.Session, row *models.Session, head, local string) {
+	if row.PRNumber == nil {
 		return
 	}
-	proof, ok := s.evidence.LatestProof(row.ID)
+	var proof evidence.ProofRecord
+	ok := false
+	if s.evidence != nil {
+		proof, ok = s.evidence.LatestProof(row.ID)
+	}
+	if local != "" {
+		if !ok || !strings.EqualFold(proof.Head, head) {
+			proof = evidence.ProofRecord{Head: head}
+		}
+		proof.Page, ok = local, true
+	}
 	switch {
 	case !ok:
 	case proof.Page != "":
@@ -117,7 +129,12 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	if row == nil {
 		return
 	}
-	s.hydrateLatestProof(p, row)
+	head := ""
+	if d.display != nil {
+		head = d.display.HeadSHA
+	}
+	local := s.localHeadPage(ctx, row, head)
+	s.hydrateLatestProof(p, row, head, local)
 	in := attention.Input{HasPR: row.PRNumber != nil, PRState: attention.PRStateOpen, DismissedAlertKey: row.DismissedAlertKey, StateSince: row.UpdatedAt, HasTrackerLink: p.GetTrackerUrl() != ""}
 	if row.StateEnteredAt != nil {
 		in.StateSince = *row.StateEnteredAt
@@ -151,7 +168,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 				in.ParkAsks = s.evidence.ParkAsks(row.ID, e.HeadSHA)
 			}
 		}
-		s.hydrateAttentionEvidence(row.ID, e.HeadSHA, &in)
+		s.hydrateAttentionEvidence(row.ID, e.HeadSHA, local, &in)
 	}
 	// The start flag Lifecycle.StartSession holds is the same one the display
 	// cascade reads as "initializing", so the board and the label agree.
@@ -481,6 +498,21 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 	if alertstate.AuthWedgeCurrent(p.RotationEvents, recovered) {
 		return fix(attention.AuthWedgeAlertKey, "Agent authentication failed", since)
 	}
+	return s.attentionPRFault(ctx, p, d, since, agentWorking)
+}
+
+func (s *Server) attentionPRFault(ctx context.Context, p *pb.Session, d attentionDeps, since time.Time, agentWorking bool) *attention.FixFact {
+	row := d.row
+	target := fixTargetChat(p.GetAgentSessionId(), d.chats)
+	fix := func(key, sentence string, at time.Time) *attention.FixFact {
+		return &attention.FixFact{AlertKey: key, Sentence: sentence, ChatID: target, Since: at}
+	}
+	// No dated apiversion bump: version-skewed clients must see why repair
+	// will not start; a down-convert would restore a false repairing row.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if action := pausedRepairAction(p, d); action != "" && !s.repairOwned(p, d) {
+		return fix(attention.RepairPausedAlertKey, "Automatic repair is paused for this session · "+action, since)
+	}
 	// No dated apiversion bump: the version-skewed TUI and web must not
 	// promise a rebase when no repair workflow is loaded. A down-convert would
 	// restore that false promise, rather than a useful compatibility contract.
@@ -506,6 +538,34 @@ func (s *Server) attentionFix(ctx context.Context, p *pb.Session, d attentionDep
 	// restore the false waiting row this correction removes. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	return s.stuckWaitFix(ctx, p, d, agentWorking)
+}
+
+func pausedRepairAction(p *pb.Session, d attentionDeps) string {
+	row := d.row
+	if row.IsAutomationEnabled || row.PRNumber == nil || row.IsVerifyOnly || !repairActsOn(row.State) {
+		return ""
+	}
+	var action string
+	switch p.DisplayStatus {
+	case pb.DisplayStatus_DISPLAY_STATUS_FAILING:
+		action = "fix the checks"
+	case pb.DisplayStatus_DISPLAY_STATUS_REJECTED:
+		action = "answer the review"
+	case pb.DisplayStatus_DISPLAY_STATUS_CONFLICT:
+		action = "resolve the conflict"
+	default:
+		return ""
+	}
+	switch {
+	case d.repo != nil && !d.repo.CanAutoRepair:
+		return action + " (repository automatic repair is disabled)"
+	case !d.repairLoaded:
+		return action + " (repair workflow is unavailable)"
+	case d.repo == nil:
+		return action
+	default:
+		return action + " or resume automatic repair"
+	}
 }
 
 func (s *Server) hydrateRepairAttention(ctx context.Context, p *pb.Session, d attentionDeps, in *attention.Input) {
@@ -562,7 +622,7 @@ func (s *Server) repairQueued(sessionID string) bool {
 // trigger: repairMayArm holds, the repository allows automatic repair and no
 // stalled lease is recorded.
 func (s *Server) repairArmed(d attentionDeps) bool {
-	if !repairMayArm(d) || d.repo == nil || !d.repo.CanAutoRepair {
+	if !d.row.IsAutomationEnabled || !repairMayArm(d) || d.repo == nil || !d.repo.CanAutoRepair {
 		return false
 	}
 	_, stalled := s.repairLease.StalledAt(d.row.ID)
@@ -606,7 +666,7 @@ func repairAttemptFinishedOn(row *models.Session, e *status.DisplayEntry) bool {
 // conflictRebaseOwned reports whether automatic repair owns this conflict.
 // List and stream snapshots may omit RepoCanAutoRepair, so use the repository read.
 func conflictRebaseOwned(d attentionDeps) bool {
-	return d.display != nil && d.display.Status == vcs.DisplayStatusConflict &&
+	return d.row.IsAutomationEnabled && d.display != nil && d.display.Status == vcs.DisplayStatusConflict &&
 		!d.row.IsVerifyOnly && repairActsOn(d.row.State) && d.repo != nil && d.repo.CanAutoRepair && d.repairLoaded
 }
 

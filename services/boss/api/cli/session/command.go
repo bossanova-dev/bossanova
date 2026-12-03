@@ -24,6 +24,7 @@ func (g *Group) SessionCmd() *cobra.Command {
 	}
 	checks.Flags().Int32("limit", 5, "Number of snapshots to show (newest first)")
 	checks.Flags().Bool(cliutil.JSONFlagName, false, "Emit a stable JSON schema instead of text")
+	cmd.AddCommand(g.sessionAutomationCmd(false), g.sessionAutomationCmd(true))
 	cmd.AddCommand(checks)
 	cmd.AddCommand(g.sessionServeCmd())
 	cmd.AddCommand(g.sessionPhaseCmd())

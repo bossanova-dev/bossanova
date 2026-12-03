@@ -125,7 +125,7 @@ func (g *Group) applyRepoCloudControlFlags(cmd *cobra.Command, s *config.Setting
 func applyRepoCloudControlValue(s *config.Settings, repos []*pb.RepoCloudControl, flag, value string) (bool, error) {
 	i := strings.LastIndex(value, "=")
 	if i <= 0 || i == len(value)-1 {
-		return false, fmt.Errorf("%s requires <repo or host/owner>=<default|private|read-only|full>", flag)
+		return false, fmt.Errorf("%s requires <repo or host/owner>=<default|private|read-only|signed|full>", flag)
 	}
 	selector, mode := value[:i], value[i+1:]
 	matches := matchingRepoCloudControls(repos, flag, selector)

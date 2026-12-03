@@ -24,6 +24,13 @@
 // guarantees the head the session ends on is read after verify finished. Any
 // other head that has been read successfully is never read again.
 //
+// The throttle defers reads; it never drops one. An observation it skips that
+// would be due when the refresh window ends owes a trailing read at that end,
+// and one prompted by a PR comment webhook owes a read within
+// commentReadDelay, since the comment it announces is new. A trailing read
+// fires on its own timer, so a burst of comments whose last one carries the
+// proof page is read within seconds even when no poll follows it.
+//
 // Because an ended PR is still observed every cycle, a failed ended read is
 // retried by the same once-per-interval rule as any other failed read. Retain
 // receives every session the poller still lists (all non-archived sessions)
@@ -86,6 +93,10 @@ type Observation struct {
 	// evidence before it concludes, so this marks a head whose evidence is
 	// final even when no poll saw verify hold it.
 	IsVerifyConcluded bool
+	// IsCommentEvent is true when a PR conversation comment's webhook
+	// prompted the observation: a comment was just written, so the head is
+	// read within commentReadDelay whatever the refresh throttle says.
+	IsCommentEvent bool
 }
 
 // Entry is the evidence summary recorded on a session's current head.
@@ -186,6 +197,8 @@ type headState struct {
 	// scheduled read stores its result, so an older read that finishes last
 	// cannot overwrite a newer one.
 	seq uint64
+	// trail is the read the throttle deferred, nil when none is owed.
+	trail *trailingRead
 	// cycle is the Reader's cycle count when the session was last observed,
 	// so Retain keeps a session observed after the cycle listed sessions.
 	cycle uint64
@@ -287,6 +300,7 @@ func (r *Reader) Observe(ctx context.Context, obs Observation) {
 	replaced := !samePR || !sameHead(st.head, head)
 	invalidated := st != nil && replaced && (st.entry != nil || st.proof != nil || len(st.parkAsks) > 0 || !samePR && st.latest != nil)
 	if replaced {
+		st.stopTrail()
 		next := &headState{head: head, pr: obs.PRNumber}
 		if samePR {
 			next.latest = st.latest
@@ -297,6 +311,9 @@ func (r *Reader) Observe(ctx context.Context, obs Observation) {
 	st.cycle = r.cycle
 	st.unlistedAt = time.Time{}
 	due := st.due(now, r.interval, active, concluded, ended)
+	if !due {
+		r.trail(ctx, st, obs, now, st.trailAt(now, r.interval, active, concluded, ended, obs.IsCommentEvent))
+	}
 	st.verifyActive = active
 	if !ended {
 		st.endedRead = false
@@ -412,6 +429,7 @@ func (r *Reader) Retain(live map[string]struct{}) {
 			continue
 		}
 		if st.proof == nil {
+			st.stopTrail()
 			delete(r.sessions, id)
 			continue
 		}
@@ -419,6 +437,7 @@ func (r *Reader) Retain(live map[string]struct{}) {
 			st.unlistedAt = now
 		}
 		if now.Sub(st.unlistedAt) >= proofRetention {
+			st.stopTrail()
 			delete(r.sessions, id)
 		}
 	}

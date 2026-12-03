@@ -19,6 +19,8 @@ go_test(
     name = "skillconfig_test",
     srcs = [
         "resolve_test.go",
+        "resolve_tracker_test.go",
+        "setup_checks_test.go",
         "skillconfig_test.go",
         "tracker_test.go",
     ],

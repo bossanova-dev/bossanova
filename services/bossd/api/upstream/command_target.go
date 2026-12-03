@@ -45,8 +45,11 @@ func restrictiveMode(a, b config.CloudControlMode) config.CloudControlMode {
 	if a == config.CloudControlPrivate || b == config.CloudControlPrivate {
 		return config.CloudControlPrivate
 	}
-	if a != config.CloudControlFull || b != config.CloudControlFull {
+	if a != config.CloudControlFull && a != config.CloudControlSigned || b != config.CloudControlFull && b != config.CloudControlSigned {
 		return config.CloudControlReadOnly
+	}
+	if a == config.CloudControlSigned || b == config.CloudControlSigned {
+		return config.CloudControlSigned
 	}
 	return config.CloudControlFull
 }
@@ -265,6 +268,8 @@ func targetModeProto(mode config.CloudControlMode) pb.CloudControl {
 		return pb.CloudControl_CLOUD_CONTROL_FULL
 	case config.CloudControlPrivate:
 		return pb.CloudControl_CLOUD_CONTROL_PRIVATE
+	case config.CloudControlSigned:
+		return pb.CloudControl_CLOUD_CONTROL_SIGNED
 	default:
 		return pb.CloudControl_CLOUD_CONTROL_READ_ONLY
 	}
@@ -299,7 +304,7 @@ func (c *StreamClient) authorizeTargetContext(ctx context.Context, target *autho
 			return false
 		}
 		mode, _ := c.cloudControl.RepoMode(checkCtx, repoID)
-		return mode == config.CloudControlFull
+		return mode == config.CloudControlFull || mode == config.CloudControlSigned && domain.HasVerifiedViewerCommand(ctx)
 	})
 	return context.WithValue(ctx, commandTargetContextKey{}, func() error {
 		for key, object := range target.objects {
@@ -340,6 +345,11 @@ func (c *StreamClient) authorizeCommand(ctx context.Context, cmd *pb.Orchestrato
 			return ctx, commandErrCode(cmdID, c.cloudControlCommandRefusal(cloudControlProto(c.cloudControl), cmd), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 		}
 		return ctx, commandErrCode(cmdID, errCommandTarget.Error(), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
+	}
+	var refusal *pb.DaemonEvent
+	ctx, refusal = c.authorizeSignedCommand(ctx, target.mode, cmd)
+	if refusal != nil {
+		return ctx, refusal
 	}
 	if !daemoncaps.CloudControlAllows(targetModeProto(target.mode), cmd) {
 		c.logger.Info().Str("command_id", cmdID).Str("command_type", fmt.Sprintf("%T", cmd.GetCmd())).Msg("cloud control refused")

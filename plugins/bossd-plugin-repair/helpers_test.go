@@ -284,3 +284,24 @@ func TestRepairConfigDurations(t *testing.T) {
 		assert.Equal(t, 7000*time.Millisecond, c.postRepairWaitTimeout())
 	})
 }
+
+func TestLookupSession_Sessions_AC291101_Paused(t *testing.T) {
+	for _, trigger := range []bossanovav1.DisplayStatus{
+		bossanovav1.DisplayStatus_DISPLAY_STATUS_FAILING,
+		bossanovav1.DisplayStatus_DISPLAY_STATUS_CONFLICT,
+		bossanovav1.DisplayStatus_DISPLAY_STATUS_REJECTED,
+	} {
+		t.Run(trigger.String(), func(t *testing.T) {
+			mock := newTestMock()
+			mock.sessions = []*bossanovav1.Session{
+				{Id: "paused", State: bossanovav1.SessionState_SESSION_STATE_FIXING_CHECKS},
+				{Id: "unpaused", State: bossanovav1.SessionState_SESSION_STATE_FIXING_CHECKS},
+			}
+			mock.automationPaused = map[string]bool{"paused": true}
+			rm := newTestMonitor(mock)
+			t.Cleanup(rm.cancel)
+			assert.False(t, rm.lookupSession(t.Context(), "paused", trigger).Repairable)
+			assert.True(t, rm.lookupSession(t.Context(), "unpaused", trigger).Repairable)
+		})
+	}
+}

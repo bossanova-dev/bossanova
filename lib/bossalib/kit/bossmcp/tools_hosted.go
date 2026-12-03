@@ -36,6 +36,10 @@ func MarshalSetupChecks(resp *pb.ListSetupChecksResponse) ([]byte, error) {
 	if resp == nil {
 		resp = &pb.ListSetupChecksResponse{}
 	}
+	return marshalSetupResponse(resp)
+}
+
+func marshalSetupResponse(resp proto.Message) ([]byte, error) {
 	raw, err := hostedJSON.Marshal(resp)
 	if err != nil {
 		return nil, fmt.Errorf("marshal setup checks: %w", err)

@@ -58,6 +58,7 @@ const requiredMirrorClauses = [
   { clause: 'scripts/guards/check-mirror-leaks.sh' },
   { clause: '--force-with-lease' },
   { clause: '--state open' },
+  { clause: 'scripts/release/select-mirror-pr.mjs' },
   { clause: 'public/main:.last-mirror-sha' },
 ]
 
@@ -101,6 +102,7 @@ function extractShellCommand(content, startIndex) {
 
 const checksWaitIndex = mirror.indexOf('gh pr checks')
 const mergeIndex = mirror.indexOf('gh pr merge')
+const selectorIndex = mirror.indexOf('scripts/release/select-mirror-pr.mjs')
 // The marker path is also read *before* the replay, to find the resume point.
 // Only the last occurrence can be the post-merge verification.
 const markerVerifyIndex = mirror.lastIndexOf('public/main:.last-mirror-sha')
@@ -112,6 +114,14 @@ if (mergeIndex === -1) {
     'no `gh pr merge` invocation found; the mirror pull request is never merged',
   )
 } else {
+  if (!extractShellCommand(mirror, mergeIndex).includes('--match-head-commit')) {
+    sequenceProblems.push(
+      'the mirror merge must carry `--match-head-commit` to pin its pushed head',
+    )
+  }
+  if (selectorIndex === -1 || selectorIndex > mergeIndex) {
+    sequenceProblems.push('the owner and commit selector must run before the mirror merge')
+  }
   if (checksWaitIndex === -1) {
     sequenceProblems.push(
       'no `gh pr checks` wait found; the mirror pull request would be merged while its checks are still pending',

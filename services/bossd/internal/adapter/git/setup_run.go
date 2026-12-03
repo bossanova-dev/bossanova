@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/recurser/bossd/internal/adapter/setupscript"
 )
 
 // setupResidueFile records the tracked files a setup script left modified,
@@ -103,21 +105,23 @@ func WriteSetupResidue(worktreePath string, paths []string) ([]string, error) {
 			files[path] = digest
 		}
 	}
-	record := filepath.Join(worktreePath, setupResidueFile)
-	if len(files) == 0 {
-		if err := os.Remove(record); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+	dir, err := setupscript.OpenManagedDir(worktreePath, len(files) > 0)
+	if err != nil {
+		if len(files) == 0 && errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
 		}
-		return nil, nil
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	name := filepath.Base(setupResidueFile)
+	if len(files) == 0 {
+		return nil, setupscript.RemoveManagedFile(dir, name)
 	}
 	body, err := json.Marshal(setupResidue{Files: files})
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(record, body, 0o600); err != nil {
+	if err := setupscript.WriteManagedFile(dir, name, body); err != nil {
 		return nil, err
 	}
 	return slices.Sorted(maps.Keys(files)), nil
@@ -131,7 +135,12 @@ func SetupResidue(worktreePath string) []string {
 	if worktreePath == "" {
 		return nil
 	}
-	body, err := os.ReadFile(filepath.Join(worktreePath, setupResidueFile))
+	dir, err := setupscript.OpenManagedDir(worktreePath, false)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = dir.Close() }()
+	body, err := setupscript.ReadManagedFile(dir, filepath.Base(setupResidueFile))
 	if err != nil {
 		return nil
 	}

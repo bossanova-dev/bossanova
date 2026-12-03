@@ -33,6 +33,15 @@ Write a detected .boss-skills.json for this repository
 - `--update-crons` — Update an existing pipeline job's prompt, gate and agent when they differ
 - `--yes` — Apply .boss-project.json cron prompt and gate changes without asking
 
+### `boss init apply <check-id> [flags]`
+
+Apply one deterministic setup fix or report its required action
+
+**Flags:**
+
+- `--dir` — Repository directory (default: the working directory)
+- `--json` — Emit the apply response as JSON matching apply_setup_check
+
 ### `boss init check [flags]`
 
 Inspect Bossanova setup checks without changing anything

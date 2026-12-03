@@ -141,6 +141,11 @@ public final class FakeBackend: BossBackend, Sendable {
     mutateSession(id) { $0.title = title }
   }
 
+  public func setOrchestrator(id: String, on: Bool) async throws {
+    record("orchestrator \(id) \(on ? "on" : "off")")
+    mutateSession(id) { $0.isOrchestrator = on }
+  }
+
   public func archiveSession(id: String) async throws {
     record("archive \(id)")
     update { w in
@@ -696,6 +701,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func repositories() async throws -> [Repository] { throw Self.error }
   public func organizations() async throws -> [Organization] { throw Self.error }
   public func renameSession(id: String, title: String) async throws { throw Self.error }
+  public func setOrchestrator(id: String, on: Bool) async throws { throw Self.error }
   public func archiveSession(id: String) async throws { throw Self.error }
   public func merge(_ request: MergeRequest) async throws -> MergeOutcome { throw Self.error }
   public func resumeSession(id: String) async throws { throw Self.error }

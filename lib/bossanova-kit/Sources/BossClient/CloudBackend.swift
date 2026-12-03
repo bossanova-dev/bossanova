@@ -171,6 +171,13 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyUpdateSession(request: req, headers: [:]))
   }
 
+  public func setOrchestrator(id: String, on: Bool) async throws {
+    var req = Bossanova_V1_ProxyUpdateSessionRequest()
+    req.id = id
+    req.isOrchestrator = on
+    _ = try call(await client.proxyUpdateSession(request: req, headers: [:]))
+  }
+
   public func archiveSession(id: String) async throws {
     var req = Bossanova_V1_ProxyArchiveSessionRequest()
     req.id = id

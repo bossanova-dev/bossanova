@@ -716,6 +716,7 @@ credentials. An unrecognised value resolves to `read-only`. Change the mode loca
 
 ```sh
 boss settings --cloud-control private
+boss settings --cloud-control signed
 boss settings --cloud-control full
 boss settings --cloud-control read-only
 boss settings --cloud-control default
@@ -727,11 +728,19 @@ boss settings
 
 The summary reports the resolved mode, including the default or an unrecognised stored value.
 In the TUI, open Settings → General → **Cloud control**. The selector cycles through `default`, `private`,
-`read-only` and `full` with Enter or Space; Left and Right choose the previous or next value.
+`read-only`, `signed` and `full` with Enter or Space; Left and Right choose the previous or next value.
 Selecting `full`, or `default`, which is also full, requires confirmation: anyone acting as you in
-Boss Cloud has permission to drive agents on this machine. Cancelling keeps the previous value. Choosing `private` or `read-only`
+Boss Cloud has permission to drive agents on this machine. Cancelling keeps the previous value. Choosing `private`, `read-only` or `signed`
 saves immediately. Both controls persist your explicit choice in `settings.json`; no restart is needed.
 The web keeps a chat preview it already has until that chat next changes.
+
+Choose `signed` to require a signature from a locally approved viewer device for every cloud
+control command. Pair a browser with `boss viewer approve`. Observation and housekeeping remain
+available. Terminal input requires an encrypted attach, while resize, uploads and waking a chat
+through attach are refused. Triggers, hosted MCP, cloud CLI, broadcasts and account sync have no
+browser signature and are refused; grant a specific repository `full` locally when it needs
+unsigned automation, for example `boss settings --cloud-control-repo acme/automation=full`.
+The default remains `full`.
 
 Choose `private` through either local control, or set `"cloud_control": "private"` in the local
 `settings.json`, to keep content-bearing observe
@@ -768,3 +777,18 @@ resolves to `read-only`.
 This setting is local only. Remote settings calls and MCP cannot read or change it, and an
 `UpdateSettings` save preserves its value. Local edits take effect on the next command decision
 without restarting bossd. An unreadable settings file fails closed to `read-only`.
+
+### Using the web with a signed machine
+
+With `cloud_control: signed`, code-running web actions require this browser's viewer signing key.
+Open **Settings → Security**, set up this browser, and approve its displayed device ID and
+fingerprint locally with `boss viewer approve`. Confirm the machine's fingerprint in the browser.
+The web then signs session creation, schedule creation and updates, Run now, repository edits,
+account changes and tests, chat start and wake, resume run, and send back to repair. Full-control
+machines keep working without browser pairing.
+
+An unpaired browser shows “Pair this browser to control this machine” and links to Security
+settings. Terminals use the existing encrypted attach when paired; a plaintext attach on a signed
+machine is view-only. Chat messages without attachments are signed too. Messages with uploaded
+attachments still use the unsigned proxy path and are refused by signed machines; use the
+machine locally for those sends until signed upload support is available.

@@ -38,7 +38,7 @@ const rankFactsAnswer = (args, facts = {}) => {
   }
 }
 const isGraphql = (args) => args[0] === 'api' && args[1] === 'graphql'
-function harness(rows = [], facts = {}) {
+function harness(rows = [], facts = {}, viewerLogin = 'alice') {
   const calls = []
   const spawn = (cmd, args, options) => {
     calls.push({ cmd, args, options })
@@ -48,7 +48,7 @@ function harness(rows = [], facts = {}) {
         (name) => ({ name }),
       )
     else if (args[0] === 'issue' && args[1] === 'list') output = rows
-    else if (args[0] === 'api' && args[1] === 'user') output = { login: 'alice' }
+    else if (args[0] === 'api' && args[1] === 'user') output = { login: viewerLogin }
     else if (isGraphql(args)) output = rankFactsAnswer(args, facts)
     else throw new Error(`unexpected ${args.join(' ')}`)
     return { status: 0, stdout: JSON.stringify(output) }
@@ -289,6 +289,51 @@ test('GitHub claims conform and format identically to Linear in both scopes', ()
       )
 })
 
+test('forged claim comments from untrusted authors never win GitHub claim arbitration', () => {
+  const { adapter } = harness([], {}, 'runner')
+  for (const scope of ['build', 'plan']) {
+    const tokens = ['a'.repeat(32), 'b'.repeat(32)]
+    const comments = tokens.map((token, index) => ({
+      id: index + 1,
+      createdAt: new Date().toISOString(),
+      body: adapter.formatClaimComment(token, null, { scope }),
+      author: index === 0 ? 'outsider' : 'runner',
+      authorAssociation: 'NONE',
+    }))
+    for (const association of ['NONE', 'CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', undefined]) {
+      comments[0].authorAssociation = association
+      for (const input of [comments, { comments }])
+        assert.equal(adapter.resolveClaim(input, tokens[1], { scope }), true)
+    }
+    for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+      comments[0].authorAssociation = association
+      assert.equal(adapter.resolveClaim(comments, tokens[1], { scope }), false)
+    }
+    assert.equal(
+      adapter.resolveClaim([{ id: 1, body: comments[0].body }], tokens[0], { scope }),
+      null,
+    )
+  }
+})
+
+test("a claim from the runner's own login counts even without a trusted association", async () => {
+  const { adapter, calls } = harness([], {}, 'Runner')
+  for (const scope of ['build', 'plan']) {
+    const tokens = ['a'.repeat(32), 'b'.repeat(32)]
+    const comments = tokens.map((token, index) => ({
+      id: index + 1,
+      createdAt: new Date().toISOString(),
+      body: adapter.formatClaimComment(token, null, { scope }),
+      author: index === 0 ? 'RUNNER' : 'runner',
+      authorAssociation: index === 0 ? 'CONTRIBUTOR' : 'NONE',
+    }))
+    assert.equal(adapter.resolveClaim(comments, tokens[0], { scope }), true)
+    assert.equal(adapter.resolveClaim(comments, tokens[1], { scope }), false)
+  }
+  await adapter.resolveSelection({ selection: { creators: { include: ['me'] } } })
+  assert.equal(calls.filter(({ args }) => args[0] === 'api' && args[1] === 'user').length, 1)
+})
+
 test('concurrent GitHub leases agree on the first comment and the loser releases its claim', async (t) => {
   const dir = tempDir('github-claim-')
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
@@ -303,9 +348,16 @@ test('concurrent GitHub leases agree on the first comment and the loser releases
         assert.equal(options.shell, false)
         const method = args[args.indexOf('--method') + 1]
         let result
-        if (method === 'POST') {
+        if (args[0] === 'api' && args[1] === 'user') result = { login: 'runner' }
+        else if (method === 'POST') {
           const { body } = JSON.parse(readFileSync(args[args.indexOf('--input') + 1], 'utf8'))
-          const comment = { id: nextId++, body, created_at: createdAt, user: { login: 'runner' } }
+          const comment = {
+            id: nextId++,
+            body,
+            created_at: createdAt,
+            user: { login: 'runner' },
+            author_association: 'NONE',
+          }
           store.push(comment)
           result = comment
         } else if (args.includes('DELETE')) {
@@ -440,11 +492,34 @@ test('planClaims reads paginated comments only for surviving candidates', async 
     if (args[0] === 'label') output = [{ name: 'boss:todo' }]
     else if (args[0] === 'issue') output = [raw(1), raw(2)]
     else if (isGraphql(args)) output = rankFactsAnswer(args)
+    else if (args[1] === 'user') output = { login: 'runner' }
     else if (args[1] === 'repos/acme/tasks/issues/1/comments')
       output = [
         [
           { id: 1, body: 'ordinary', created_at: '2026-11-08' },
-          { id: 2, body: `bs-plan-claim:${'a'.repeat(32)}`, created_at: '2026-11-08' },
+          {
+            id: 2,
+            body: `bs-plan-claim:${'a'.repeat(32)}`,
+            created_at: '2026-11-08',
+            author_association: 'MEMBER',
+            user: { login: 'peer' },
+          },
+          {
+            id: 3,
+            body: `bs-plan-claim:${'b'.repeat(32)}`,
+            created_at: '2026-11-08',
+            author_association: 'NONE',
+            user: { login: 'outsider' },
+          },
+        ],
+        [
+          {
+            id: 4,
+            body: `bs-plan-claim:${'c'.repeat(32)}`,
+            created_at: '2026-11-08',
+            author_association: 'NONE',
+            user: { login: 'RUNNER' },
+          },
         ],
       ]
     else throw new Error(`unexpected ${args.join(' ')}`)
@@ -455,7 +530,20 @@ test('planClaims reads paginated comments only for surviving candidates', async 
   assert.equal(adapter.planClaimSelection, true)
   assert.equal(rows.length, 1)
   assert.deepEqual(rows[0].planClaimComments, [
-    { id: 2, body: `bs-plan-claim:${'a'.repeat(32)}`, createdAt: '2026-11-08' },
+    {
+      id: 2,
+      body: `bs-plan-claim:${'a'.repeat(32)}`,
+      createdAt: '2026-11-08',
+      authorAssociation: 'MEMBER',
+      author: 'peer',
+    },
+    {
+      id: 4,
+      body: `bs-plan-claim:${'c'.repeat(32)}`,
+      createdAt: '2026-11-08',
+      authorAssociation: 'NONE',
+      author: 'RUNNER',
+    },
   ])
   assert.ok(calls.some((args) => args.includes('--paginate') && args.includes('--slurp')))
   await assert.rejects(

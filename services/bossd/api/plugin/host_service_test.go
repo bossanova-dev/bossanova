@@ -4982,3 +4982,25 @@ func TestRecordRepairOutcomePersistsConflictBaseSHA(t *testing.T) {
 		t.Fatalf("LastRepairBaseSha=%q, want base-1", got)
 	}
 }
+
+func TestListSessions_CarriesAutomationEnabled(t *testing.T) {
+	srv := newTestHostServiceServer(&mockVCSProvider{})
+	srv.repoStore = &fakeRepoStore{repos: []*models.Repo{{ID: "repo"}}}
+	srv.sessionStore = &fakeSessionStoreWithListActive{sessionsByRepo: map[string][]*models.Session{
+		"repo": {{ID: "unpaused", IsAutomationEnabled: true}, {ID: "paused", IsAutomationEnabled: false}},
+	}}
+	srv.displayTracker = status.NewDisplayTracker()
+	srv.agentChats = &fakeAgentChatStore{}
+	resp, err := srv.ListSessions(t.Context(), &bossanovav1.HostServiceListSessionsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Sessions) != 2 {
+		t.Fatalf("sessions = %v", resp.Sessions)
+	}
+	for _, sess := range resp.Sessions {
+		if got, want := sess.GetIsAutomationEnabled(), sess.GetId() == "unpaused"; got != want {
+			t.Errorf("session %s automation = %v, want %v", sess.GetId(), got, want)
+		}
+	}
+}

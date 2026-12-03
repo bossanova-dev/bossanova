@@ -31,7 +31,6 @@ go_test(
     name = "display_test",
     srcs = [
         "account_sync_test.go",
-        "repo_github_test.go",
         "repo_naming_test.go",
     ],
     embed = [":display"],

@@ -65,3 +65,16 @@ func CloudRepoAllowed(ctx context.Context, repoID string) bool {
 	check, ok := ctx.Value(cloudRepoCheckKey{}).(func(context.Context, string) bool)
 	return ok && check(ctx, repoID)
 }
+
+type verifiedViewerCommandKey struct{}
+
+// WithVerifiedViewerCommand marks a command whose viewer signature bossd verified.
+func WithVerifiedViewerCommand(ctx context.Context) context.Context {
+	return context.WithValue(ctx, verifiedViewerCommandKey{}, true)
+}
+
+// HasVerifiedViewerCommand reports the immutable signature decision for this command.
+func HasVerifiedViewerCommand(ctx context.Context) bool {
+	verified, _ := ctx.Value(verifiedViewerCommandKey{}).(bool)
+	return verified
+}

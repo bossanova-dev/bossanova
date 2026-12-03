@@ -5,14 +5,15 @@ import SwiftUI
 // The web's shared parts (services/web/src/shared/ui), drawn to its measurements (`Scale`) in its
 // colours (`Token`, `Palette`). Screens build from these rather than styling their own.
 
-/// The web's 14pt status glyphs (shared/ui/StatusGlyph.tsx): what a session needs, Working and
-/// Idle, each in its token.
+/// The web's 14pt status glyphs (shared/ui/StatusGlyph.tsx): Orchestrator's lightning bolt, what a
+/// session needs, Working and Idle, each in its token.
 struct StatusGlyph: View {
-  enum Kind { case answer, unblock, merge, review, working, idle }
+  enum Kind { case orchestrator, answer, unblock, merge, review, working, idle }
   let kind: Kind
 
   var color: Color {
     switch kind {
+    case .orchestrator: Token.orange
     case .answer: Token.accent
     case .unblock: Token.red
     case .merge: Token.green
@@ -30,6 +31,16 @@ struct StatusGlyph: View {
       let disc = Path(ellipseIn: CGRect(x: 0, y: 0, width: 14, height: 14))
       let line = StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)
       switch kind {
+      case .orchestrator:
+        var bolt = Path()
+        bolt.move(to: CGPoint(x: 7.6, y: 1.2))
+        bolt.addLine(to: CGPoint(x: 1.8, y: 8.2))
+        bolt.addLine(to: CGPoint(x: 7, y: 8.2))
+        bolt.addLine(to: CGPoint(x: 6.4, y: 12.8))
+        bolt.addLine(to: CGPoint(x: 12.2, y: 5.8))
+        bolt.addLine(to: CGPoint(x: 7, y: 5.8))
+        bolt.closeSubpath()
+        ctx.fill(bolt, with: .color(color))
       case .idle:
         ctx.stroke(ring, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [1.6, 1.6]))
       case .working:
@@ -202,6 +213,7 @@ extension SessionGroup {
   /// The web's glyph for the group's column or heading.
   var glyph: StatusGlyph.Kind {
     switch self {
+    case .orchestrator: .orchestrator
     case .needs: .answer
     case .working: .working
     case .idle: .idle
@@ -264,6 +276,23 @@ struct CrumbRoot: View {
     .onHover { isHovered = $0 }
     .linkCursor()
     .fixedSize()
+  }
+}
+
+/// A key as the shortcuts dialog draws it (ShortcutsDialog.css `.ui-kb`): micro text in the faint
+/// text colour, in a box of the menu's border.
+struct KeyChip: View {
+  let key: String
+
+  var body: some View {
+    Text(verbatim: key)
+      .font(.system(size: Scale.fsMicro))
+      .foregroundStyle(Palette.secondary)
+      .lineLimit(1)
+      .frame(minHeight: Scale.lhMd)
+      .padding(.horizontal, Scale.sp5)
+      .overlay(RoundedRectangle(cornerRadius: Scale.rXs).strokeBorder(Token.menuBorder, lineWidth: 1))
+      .fixedSize()
   }
 }
 
@@ -349,6 +378,9 @@ struct IDValue: View {
   var opens: URL?
   /// Takes the surrounding font rather than the ID font, as the breadcrumb's reference does.
   var usesSurroundingFont = false
+  /// Where a click on the value leads in the app, when it leads somewhere, and the words for it.
+  var action: (() -> Void)?
+  var actionHelp = ""
   @State var isHovered = false
   @State var isCopied = false
 
@@ -359,6 +391,8 @@ struct IDValue: View {
     HStack(spacing: 0) {
       if let opens {
         Button { NSWorkspace.shared.open(opens) } label: { shown }.buttonStyle(.plain).linkCursor().help(opens.absoluteString)
+      } else if let action {
+        Button(action: action) { shown }.buttonStyle(.plain).linkCursor().help(actionHelp)
       } else {
         shown
       }

@@ -2,7 +2,12 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "setupcheck",
-    srcs = ["setupcheck.go"],
+    srcs = [
+        "apply.go",
+        "repo.go",
+        "setupcheck.go",
+        "tracker.go",
+    ],
     importpath = "github.com/recurser/bossd/internal/setupcheck",
     visibility = ["//services/bossd:__subpackages__"],
 )
@@ -10,9 +15,13 @@ go_library(
 go_test(
     name = "setupcheck_test",
     srcs = [
+        "apply_test.go",
         "ids_gen_test.go",
+        "repo_test.go",
         "setupcheck_test.go",
+        "tracker_test.go",
     ],
+    embed = [":setupcheck"],
     embedsrcs = ["ids.json"],
-    deps = [":setupcheck"],
+    deps = ["//lib/bossalib/kit/projectconfig"],
 )

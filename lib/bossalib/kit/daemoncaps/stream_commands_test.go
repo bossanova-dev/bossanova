@@ -39,15 +39,23 @@ func TestStreamCommandSetDrops(t *testing.T) {
 	}
 }
 
-func TestStreamCommandsListsEveryOneofField(t *testing.T) {
+func TestStreamCommandsAdvertisesOnlyImplementedArms(t *testing.T) {
 	got := StreamCommands()
-	for _, want := range []int32{2, 65, 68, 69, 70} {
-		if !slices.Contains(got, want) {
-			t.Fatalf("StreamCommands() = %v, missing %d", got, want)
+	fields := commandOneof.Fields()
+	for i := 0; i < fields.Len(); i++ {
+		field := fields.Get(i)
+		want := field.Name() != "organization_roster_head"
+		if present := slices.Contains(got, int32(field.Number())); present != want {
+			t.Fatalf("command %s advertised=%v want %v", field.Name(), present, want)
 		}
 	}
-	if n := commandOneof.Fields().Len(); len(got) != n {
-		t.Fatalf("StreamCommands() has %d fields, the oneof has %d", len(got), n)
+	head := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_OrganizationRosterHead{OrganizationRosterHead: &pb.OrganizationRosterHeadCommand{}}}
+	if !NewStreamCommandSet(got).Drops(head) {
+		t.Fatal("this build must not advertise the deferred verifier")
+	}
+	future := append(slices.Clone(got), int32(fields.ByName("organization_roster_head").Number()))
+	if NewStreamCommandSet(future).Drops(head) {
+		t.Fatal("explicit future verifier capability was refused")
 	}
 }
 

@@ -260,8 +260,8 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 	})
 
 	registerSessionStateTool(server, opts, "stop_session", "Stop a running session.", false, backend.StopSession)
-	registerSessionStateTool(server, opts, "pause_session", "Pause a session.", true, backend.PauseSession)
-	registerSessionStateTool(server, opts, "resume_session", "Resume a paused session.", true, backend.ResumeSession)
+	registerSessionStateTool(server, opts, "pause_session", "Pause automatic repair on a session: bossd starts no repair chats for it until resume_session. Manual repair still runs.", true, backend.PauseSession)
+	registerSessionStateTool(server, opts, "resume_session", "Resume automatic repair on a session.", true, backend.ResumeSession)
 	registerSessionStateTool(server, opts, "retry_session", "Retry a failed session.", false, backend.RetrySession)
 
 	addTool(server, opts, &mcp.Tool{
@@ -873,6 +873,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 	}, applyProjectConfigHandler(backend))
 
 	registerSetupDecisionTools(server, backend, opts)
+	registerSetupCheckApplyTool(server, backend, opts)
 }
 
 // registerOrganizationNoteMutatingTools installs create_organization_note and

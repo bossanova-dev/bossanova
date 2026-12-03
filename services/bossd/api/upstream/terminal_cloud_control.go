@@ -15,6 +15,10 @@ const (
 	terminalCloudControlRecheckInterval = time.Second
 )
 
+func terminalInputAllowed(mode config.CloudControlMode, sealed bool) bool {
+	return mode == config.CloudControlFull || mode == config.CloudControlSigned && sealed
+}
+
 func terminalAttachAllowed(mode config.CloudControlMode, privateSealed bool) bool {
 	return mode != config.CloudControlPrivate || privateSealed
 }
@@ -110,7 +114,7 @@ func (c *TerminalStreamClient) handleInput(cmd *pb.TerminalInputCommand) {
 			return
 		}
 	}
-	if c.attachMode(context.Background(), state) != config.CloudControlFull || state.outputRefused.Load() {
+	if !terminalInputAllowed(c.attachMode(context.Background(), state), state.seal != nil) || state.outputRefused.Load() {
 		return
 	}
 	if err := state.attach.Input(data); err != nil {
@@ -193,7 +197,7 @@ func (c *TerminalStreamClient) attachMode(ctx context.Context, state *activeAtta
 }
 
 func (s *activeAttach) applyCloudControlMode(mode config.CloudControlMode) {
-	if (s.writable && mode != config.CloudControlFull) || !terminalAttachAllowed(mode, s.privateSealed) {
+	if (s.writable && !terminalInputAllowed(mode, s.seal != nil)) || !terminalAttachAllowed(mode, s.privateSealed) {
 		if mode != config.CloudControlPrivate {
 			s.policyRevoked.Store(true)
 		}

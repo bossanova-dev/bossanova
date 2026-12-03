@@ -21,6 +21,7 @@ import {
   runScenario,
   stageInstall,
 } from './fresh-install.mjs'
+import { McpCallError } from './fresh-install-mcp.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -69,6 +70,7 @@ function makeCannedHarness(overrides = {}) {
   const logLines = []
   const teardownCalls = []
   const recordedCommands = []
+  const recordedMcpCalls = []
 
   const defaultUntrustedRepoShow = overrides.repoShow ?? {
     id: 'repo-untrusted',
@@ -81,6 +83,26 @@ function makeCannedHarness(overrides = {}) {
     canAutoRepair: true,
     isTrusted: false,
     mergeStrategy: 'merge',
+  }
+
+  const defaultTrustedRepoShow = overrides.trustedRepoShow ?? {
+    id: 'repo-trusted',
+    displayName: 'sample-trusted',
+    localPath: trustedDir,
+    originUrl: DEFAULT_SAMPLE_ORIGIN.replace(/(\.git)?\/?$/, '-trusted$1'),
+    defaultBaseBranch: 'main',
+    canAutoMerge: false,
+    canAutoMergeDependabot: true,
+    canAutoRepair: true,
+    shouldArchiveSessionsAfterMerge: true,
+    shouldKeepBranchesCurrent: false,
+    canAutoDeleteBranches: false,
+    mergeStrategy: 'merge',
+    setupScript: null,
+    serveScript: null,
+    hasLinearApiKey: false,
+    hasSentryAuthToken: false,
+    isTrusted: true,
   }
 
   const defaultTrustedCrons = overrides.trustedCrons ?? [
@@ -116,6 +138,72 @@ function makeCannedHarness(overrides = {}) {
     },
   ]
 
+  const toProtoCronJob = (job) => ({
+    id: job.id,
+    name: job.name,
+    is_enabled: job.enabled,
+    schedule: job.schedule ?? '',
+    prompt: job.prompt ?? '',
+    agent_name: job.agent_name ?? '',
+    gate_command: job.gate_command ?? '',
+    managed_by: job.managed_by ?? '',
+  })
+
+  const defaultFactoryView = overrides.factoryView ?? {
+    stages: [
+      {
+        stage: 'plan',
+        job_name: 'factory-plan',
+        state: 'REPO_FACTORY_STAGE_STATE_ENABLED',
+        cron_jobs: defaultTrustedCrons.filter((j) => j.name === 'factory-plan').map(toProtoCronJob),
+      },
+      {
+        stage: 'build',
+        job_name: 'factory-build',
+        state: 'REPO_FACTORY_STAGE_STATE_ENABLED',
+        cron_jobs: defaultTrustedCrons
+          .filter((j) => j.name === 'factory-build')
+          .map(toProtoCronJob),
+      },
+      {
+        stage: 'verify',
+        job_name: 'factory-verify',
+        state: 'REPO_FACTORY_STAGE_STATE_ENABLED',
+        cron_jobs: defaultTrustedCrons
+          .filter((j) => j.name === 'factory-verify')
+          .map(toProtoCronJob),
+      },
+      {
+        stage: 'retro',
+        job_name: 'factory-retro',
+        state: 'REPO_FACTORY_STAGE_STATE_MISSING',
+        cron_jobs: [],
+      },
+    ],
+    settings: {
+      id: 'repo-trusted',
+      display_name: 'sample-trusted',
+      merge_strategy: 'MERGE_STRATEGY_MERGE',
+      can_auto_merge: false,
+      can_auto_merge_dependabot: true,
+      can_auto_repair: true,
+      should_archive_sessions_after_merge: true,
+      should_keep_branches_current: false,
+      can_auto_delete_branches: false,
+      is_trusted: true,
+      setup_script: '',
+      serve_script: '',
+      has_linear_key: false,
+      has_sentry_key: false,
+    },
+    tracker: {
+      tracker: 'github',
+      reason: 'github-origin',
+      github_repository: 'bossanova-dev/fresh-install-sample-trusted',
+      error_message: '',
+    },
+  }
+
   const defaultTrackerPayload = overrides.trackerPayload ?? {
     config: {
       adapters: { tracker: 'github' },
@@ -125,6 +213,17 @@ function makeCannedHarness(overrides = {}) {
       tracker: 'github',
       reason: 'github-origin',
       block: { repository: 'bossanova-dev/fresh-install-sample' },
+    },
+    trusted: {
+      config: {
+        adapters: { tracker: 'github' },
+        trackerConfig: { github: { repository: 'bossanova-dev/fresh-install-sample-trusted' } },
+      },
+      detection: {
+        tracker: 'github',
+        reason: 'github-origin',
+        block: { repository: 'bossanova-dev/fresh-install-sample-trusted' },
+      },
     },
   }
 
@@ -174,9 +273,20 @@ function makeCannedHarness(overrides = {}) {
         return { status: 0, stdout: `${rows.join('\n')}\n`, stderr: '', timedOut: false }
       }
       if (args[0] === 'repo' && args[1] === 'show') {
+        const repoPayload =
+          args[2] === 'repo-trusted' ? defaultTrustedRepoShow : defaultUntrustedRepoShow
         return {
           status: 0,
-          stdout: `${JSON.stringify(defaultUntrustedRepoShow)}\n`,
+          stdout: `${JSON.stringify(repoPayload)}\n`,
+          stderr: '',
+          timedOut: false,
+        }
+      }
+      if (args[0] === 'repo' && args[1] === 'factory') {
+        if (overrides.factoryCliResult) return overrides.factoryCliResult
+        return {
+          status: 0,
+          stdout: `${JSON.stringify(defaultFactoryView)}\n`,
           stderr: '',
           timedOut: false,
         }
@@ -238,6 +348,14 @@ function makeCannedHarness(overrides = {}) {
     return { status: 0, stdout: '', stderr: '', timedOut: false }
   }
 
+  const defaultCallMcp = async (opts) => {
+    recordedMcpCalls.push(opts)
+    const view = overrides.mcpFactoryView ?? defaultFactoryView
+    const text = `${JSON.stringify(view)}\n`
+    opts.onOutcome?.({ timedOut: false, status: 0, stdout: text, stderr: '', output: text })
+    return view
+  }
+
   return {
     root,
     prefix,
@@ -246,6 +364,8 @@ function makeCannedHarness(overrides = {}) {
     logLines,
     teardownCalls,
     recordedCommands,
+    recordedMcpCalls,
+    defaultFactoryView,
     options: {
       prefix,
       workDir,
@@ -253,6 +373,7 @@ function makeCannedHarness(overrides = {}) {
       sampleOrigin: DEFAULT_SAMPLE_ORIGIN,
       keep: overrides.keep ?? false,
       runCmd: overrides.runCmd ?? runCmd,
+      callMcp: overrides.callMcp ?? defaultCallMcp,
       resolveHostTool: (name) => `/usr/bin/${name}`,
       socketExists: () => true,
       sleepMs: async () => {},
@@ -851,6 +972,166 @@ describe('fresh-install harness', () => {
     assert.equal(fs.readFileSync(fileWork, 'utf8'), 'keep file\n')
   })
 
+  test('defaults-shown: factory view disagreeing with cron list fails with stages.verify path', async () => {
+    const base = makeCannedHarness()
+    tempDirs.push(base.root)
+    const badView = structuredClone(base.defaultFactoryView)
+    badView.stages.find((s) => s.stage === 'verify').state = 'REPO_FACTORY_STAGE_STATE_DISABLED'
+
+    const h = makeCannedHarness({ factoryView: badView, mcpFactoryView: badView })
+    tempDirs.push(h.root)
+
+    let caught
+    try {
+      await runScenario(h.options)
+    } catch (err) {
+      caught = err
+    }
+    assert.ok(caught instanceof FreshInstallStepError)
+    assert.equal(caught.step, 'defaults-shown')
+    assert.match(
+      formatStepFailure(caught),
+      /^fresh-install: step defaults-shown failed: stages\.verify:/,
+    )
+  })
+
+  test('defaults-shown: boss repo factory exiting non-zero fails naming command and stderr', async () => {
+    const h = makeCannedHarness({
+      factoryCliResult: {
+        status: 1,
+        stdout: '',
+        stderr: 'daemon unavailable: connection refused\n',
+        timedOut: false,
+      },
+    })
+    tempDirs.push(h.root)
+
+    let caught
+    try {
+      await runScenario(h.options)
+    } catch (err) {
+      caught = err
+    }
+    assert.ok(caught instanceof FreshInstallStepError)
+    assert.equal(caught.step, 'defaults-shown')
+    assert.match(caught.detail, /boss repo factory/)
+    assert.ok(
+      caught.detail.includes('daemon unavailable: connection refused'),
+      `expected stderr in detail, got: ${caught.detail}`,
+    )
+    assert.match(
+      formatStepFailure(caught),
+      /^fresh-install: step defaults-shown failed: .*boss repo factory/,
+    )
+  })
+
+  test('defaults-shown: boss repo factory printing non-JSON fails naming command', async () => {
+    const h = makeCannedHarness({
+      factoryCliResult: {
+        status: 0,
+        stdout: 'Stages\n  plan on\n',
+        stderr: '',
+        timedOut: false,
+      },
+    })
+    tempDirs.push(h.root)
+
+    let caught
+    try {
+      await runScenario(h.options)
+    } catch (err) {
+      caught = err
+    }
+    assert.ok(caught instanceof FreshInstallStepError)
+    assert.equal(caught.step, 'defaults-shown')
+    assert.match(caught.detail, /boss repo factory/)
+    assert.match(
+      formatStepFailure(caught),
+      /^fresh-install: step defaults-shown failed: .*boss repo factory/,
+    )
+  })
+
+  test('defaults-shown: MCP get_repo_factory disagreeing with CLI view fails with mcp. path', async () => {
+    const base = makeCannedHarness()
+    tempDirs.push(base.root)
+    const badMcpView = structuredClone(base.defaultFactoryView)
+    badMcpView.stages.find((s) => s.stage === 'verify').state = 'REPO_FACTORY_STAGE_STATE_DISABLED'
+
+    const h = makeCannedHarness({ mcpFactoryView: badMcpView })
+    tempDirs.push(h.root)
+
+    let caught
+    try {
+      await runScenario(h.options)
+    } catch (err) {
+      caught = err
+    }
+    assert.ok(caught instanceof FreshInstallStepError)
+    assert.equal(caught.step, 'defaults-shown')
+    assert.match(formatStepFailure(caught), /^fresh-install: step defaults-shown failed: mcp\./)
+  })
+
+  test('defaults-shown: MCP timeout fails with mcp: timed out and records timeout for no-input', async () => {
+    const seenOpts = []
+    const hTimeout = makeCannedHarness({
+      callMcp: async (opts) => {
+        seenOpts.push(opts)
+        const err = new McpCallError('mcp: timed out', {
+          timedOut: true,
+          status: null,
+          stdout: '',
+          stderr: '',
+          output: '',
+        })
+        opts.onOutcome?.({ timedOut: true, status: null, stdout: '', stderr: '', output: '' })
+        throw err
+      },
+    })
+    tempDirs.push(hTimeout.root)
+
+    let caught
+    try {
+      await runScenario(hTimeout.options)
+    } catch (err) {
+      caught = err
+    }
+    assert.ok(caught instanceof FreshInstallStepError)
+    assert.equal(caught.step, 'defaults-shown')
+    assert.equal(caught.detail, 'mcp: timed out')
+    assert.equal(
+      formatStepFailure(caught),
+      'fresh-install: step defaults-shown failed: mcp: timed out',
+    )
+    assert.equal(seenOpts.length, 1)
+    assert.equal(typeof seenOpts[0].onOutcome, 'function')
+
+    const base = makeCannedHarness()
+    tempDirs.push(base.root)
+    const hNoInput = makeCannedHarness({
+      callMcp: async (opts) => {
+        opts.onOutcome?.({
+          timedOut: true,
+          status: null,
+          stdout: '',
+          stderr: '',
+          output: 'mcp deadline exceeded',
+        })
+        return base.defaultFactoryView
+      },
+    })
+    tempDirs.push(hNoInput.root)
+
+    let noInputErr
+    try {
+      await runScenario(hNoInput.options)
+    } catch (err) {
+      noInputErr = err
+    }
+    assert.ok(noInputErr instanceof FreshInstallStepError)
+    assert.equal(noInputErr.step, 'no-input')
+    assert.match(noInputErr.detail, /timed out.*defaults-shown.*get_repo_factory/)
+  })
+
   test('happy path passes every step in order and calls teardown once in finally', async () => {
     const h = makeCannedHarness()
     tempDirs.push(h.root)
@@ -867,9 +1148,21 @@ describe('fresh-install harness', () => {
         'repo-defaults',
         'stage-crons',
         'tracker',
+        'defaults-shown',
         'no-input',
       ],
     )
+    assert.equal(h.recordedMcpCalls.length, 1)
+    assert.equal(h.recordedMcpCalls[0].tool, 'get_repo_factory')
+    assert.deepEqual(h.recordedMcpCalls[0].args, { repo_id: 'repo-trusted' })
+    assert.equal(h.recordedMcpCalls[0].binary, path.join(h.prefix, 'bin', 'boss-mcp'))
+
+    const allLogs = h.logLines.join('\n')
+    assert.match(allLogs, /boss repo factory repo-trusted --json/)
+    assert.match(allLogs, /boss-mcp get_repo_factory \(repo-trusted\)/)
+    assert.match(allLogs, /boss cron ls --repo repo-trusted --json/)
+    assert.match(allLogs, /boss repo show repo-trusted --json/)
+
     assert.equal(h.teardownCalls.length, 1, 'teardown must run exactly once on success')
     assert.equal(h.teardownCalls[0].failed, false)
     assert.equal(fs.existsSync(h.workDir), false, 'successful run without --keep removes work dir')

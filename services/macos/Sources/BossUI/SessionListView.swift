@@ -38,8 +38,10 @@ public struct SessionListView: View {
   /// What is drawn: the board's shown columns, or the list's groups.
   var drawn: [ListGroup] { isBoard ? columns.shown : groups }
 
-  /// Rows in display order, for arrow-key movement.
+  /// Rows in display order.
   var ordered: [Session] { drawn.flatMap(\.sessions) }
+  /// What the keys move through: the board's drawn columns, or the list as one column.
+  var grid: [[String]] { isBoard ? drawn.map { $0.sessions.map(\.id) } : [ordered.map(\.id)] }
 
   /// Sessions the filters and Find leave off the page, which Clear filters brings back.
   var hiddenCount: Int {
@@ -65,21 +67,22 @@ public struct SessionListView: View {
       .navigationSplitViewColumnWidth(
         min: model.shownLayout == .board ? Metrics.boardColumnWidth + Metrics.listInset * 2 : Metrics.listMinWidth,
         ideal: model.shownLayout == .board ? 860 : Metrics.listWidth, max: model.shownLayout == .board ? 1600 : 720)
-      // The web's list keys: the arrows and j and k move the highlight, Enter and → open it.
-      .onKeyPress(.upArrow) {
-        model.moveSelection(-1, in: ordered)
+      // The web's list keys: the arrows and j and k move the highlight, Enter opens it. On the
+      // board ← and → change column; in the list → opens, as Enter does.
+      .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in
+        switch (press.key, isBoard) {
+        case (.upArrow, _): model.moveSelection(.up, in: grid)
+        case (.downArrow, _): model.moveSelection(.down, in: grid)
+        case (.leftArrow, true): model.moveSelection(.left, in: grid)
+        case (.rightArrow, true): model.moveSelection(.right, in: grid)
+        case (.leftArrow, false): return .ignored
+        default: return model.openHighlighted(in: ordered) ? .handled : .ignored
+        }
         return .handled
-      }
-      .onKeyPress(.downArrow) {
-        model.moveSelection(1, in: ordered)
-        return .handled
-      }
-      .onKeyPress(keys: [.return, .rightArrow]) { _ in
-        model.openHighlighted(in: ordered) ? .handled : .ignored
       }
       .onKeyPress(characters: .alphanumerics.union(CharacterSet(charactersIn: "?")), phases: .down) { press in
         guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
-        return model.handleListKey(press.characters, ordered: ordered) ? .handled : .ignored
+        return model.handleListKey(press.characters, columns: grid) ? .handled : .ignored
       }
   }
 
@@ -287,6 +290,7 @@ struct SessionRow: View {
         model.rename(session, to: title)
         model.renamingSessionID = nil
       }
+      .font(Typography.row)
     } else {
       Text(session.displayTitle)
         .fontWeight(.medium)
@@ -294,30 +298,6 @@ struct SessionRow: View {
         .lineLimit(1)
         .truncationMode(.tail)
     }
-  }
-}
-
-struct RenameField: View {
-  @State var text: String
-  @FocusState var focused: Bool
-  let commit: (String) -> Void
-
-  let placeholder: String
-
-  init(initial: String, placeholder: String = "Session name", commit: @escaping (String) -> Void) {
-    _text = State(initialValue: initial)
-    self.placeholder = placeholder
-    self.commit = commit
-  }
-
-  var body: some View {
-    TextField(placeholder, text: $text)
-      .textFieldStyle(.plain)
-      .font(Typography.row)
-      .focused($focused)
-      .onSubmit { commit(text) }
-      .onExitCommand { commit("") }
-      .onAppear { focused = true }
   }
 }
 

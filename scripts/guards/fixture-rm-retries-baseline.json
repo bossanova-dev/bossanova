@@ -24,7 +24,6 @@
   "scripts/guards/check-mirror-leaks.test.mjs": 1,
   "scripts/guards/check-no-inline-stop-hooks.test.mjs": 3,
   "scripts/guards/check-price-parity.test.mjs": 1,
-  "scripts/guards/check-public-mirror-workflows.test.mjs": 1,
   "scripts/guards/check-release-merge-drift.test.mjs": 1,
   "scripts/guards/check-settings-readiness-figure.test.mjs": 1,
   "scripts/guards/check-skill-node-fences.test.mjs": 6,

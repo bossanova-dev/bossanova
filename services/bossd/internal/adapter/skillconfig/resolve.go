@@ -67,7 +67,14 @@ const cmdField = (key) => {
   }
   return { value, source }
 }
+const mergePolicy = mod.verifyAlwaysHumanPaths(config).includes('**')
+  ? 'brake'
+  : Array.isArray(config.verifyDefaults?.merge?.auto) && config.verifyDefaults.merge.auto.length > 0
+    ? 'rules' : 'default'
 process.stdout.write(JSON.stringify({
+  tracker_mcp_server: { value: tc?.mcpServer ?? '', source: trackerSource },
+  tracker_readiness: { value: mod.trackerReadiness(config), source: trackerSource },
+  merge_policy: { value: mergePolicy, source: 'skills_config' },
   tracker: {
     value: tracker,
     source: trackerSource,
@@ -91,12 +98,15 @@ type repoSetupFieldWire struct {
 }
 
 type repoSetupWire struct {
-	Tracker        *repoSetupFieldWire `json:"tracker"`
-	TrackerTeam    *repoSetupFieldWire `json:"tracker_team"`
-	CommandBuild   *repoSetupFieldWire `json:"command_build"`
-	CommandTest    *repoSetupFieldWire `json:"command_test"`
-	CommandLint    *repoSetupFieldWire `json:"command_lint"`
-	ProofPublisher *repoSetupFieldWire `json:"proof_publisher"`
+	TrackerMCPServer *repoSetupFieldWire `json:"tracker_mcp_server"`
+	TrackerReadiness *repoSetupFieldWire `json:"tracker_readiness"`
+	MergePolicy      *repoSetupFieldWire `json:"merge_policy"`
+	Tracker          *repoSetupFieldWire `json:"tracker"`
+	TrackerTeam      *repoSetupFieldWire `json:"tracker_team"`
+	CommandBuild     *repoSetupFieldWire `json:"command_build"`
+	CommandTest      *repoSetupFieldWire `json:"command_test"`
+	CommandLint      *repoSetupFieldWire `json:"command_lint"`
+	ProofPublisher   *repoSetupFieldWire `json:"proof_publisher"`
 }
 
 var validSkillConfigSources = map[string]domain.RepoSetupSource{
@@ -168,6 +178,9 @@ func decodeRepoSetup(out []byte) ([]domain.RepoSetupField, error) {
 		{domain.RepoSetupKeyCommandTest, wire.CommandTest},
 		{domain.RepoSetupKeyCommandLint, wire.CommandLint},
 		{domain.RepoSetupKeyProofPublisher, wire.ProofPublisher},
+		{domain.RepoSetupKeyTrackerReadiness, wire.TrackerReadiness},
+		{domain.RepoSetupKeyMergePolicy, wire.MergePolicy},
+		{domain.RepoSetupKeyTrackerMCPServer, wire.TrackerMCPServer},
 	}
 
 	fields := make([]domain.RepoSetupField, 0, len(entries))

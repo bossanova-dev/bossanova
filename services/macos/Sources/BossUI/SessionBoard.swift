@@ -18,16 +18,25 @@ struct SessionBoard: View {
     GeometryReader { g in
       // The web narrows its columns below 1180 pixels of window.
       let width: CGFloat = g.size.width + Metrics.sidebarWidth < 1180 ? 300 : 348
-      ScrollView(.horizontal) {
-        HStack(alignment: .top, spacing: 0) {
-          ForEach(columns.shown) { group in column(group).frame(width: width) }
-          if !columns.hidden.isEmpty {
-            Spacer(minLength: 0)
-            HiddenColumns(columns: columns.hidden, model: model, isFolded: $isHiddenFolded) { shownAgain.insert($0) }
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+          HStack(alignment: .top, spacing: 0) {
+            ForEach(columns.shown) { group in column(group).frame(width: width).id(group.id) }
+            if !columns.hidden.isEmpty {
+              Spacer(minLength: 0)
+              HiddenColumns(columns: columns.hidden, model: model, isFolded: $isHiddenFolded) { shownAgain.insert($0) }
+            }
           }
+          .padding(.horizontal, Scale.sp4)
+          .frame(minWidth: g.size.width, minHeight: g.size.height, maxHeight: g.size.height, alignment: .topLeading)
         }
-        .padding(.horizontal, Scale.sp4)
-        .frame(minWidth: g.size.width, minHeight: g.size.height, maxHeight: g.size.height, alignment: .topLeading)
+        // ← and → can take the highlight to a column out of sight; it scrolls into view.
+        .onChange(of: model.highlightedSessionID) {
+          guard let id = model.highlightedSessionID,
+            let group = columns.shown.first(where: { $0.sessions.contains { $0.id == id } })
+          else { return }
+          withAnimation(.snappy(duration: 0.12)) { proxy.scrollTo(group.id) }
+        }
       }
     }
     // Takes focus so the list's keys (arrows, j and k, and the single-key actions) work here too;

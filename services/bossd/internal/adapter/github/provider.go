@@ -69,6 +69,9 @@ type Provider struct {
 	// tokens is the per-repo installation token source; nil means every call
 	// uses the user's gh login. See SetInstallationTokens.
 	tokens atomic.Pointer[tokenSourceBox]
+	// refused sends a method's calls straight to the user login once GitHub
+	// refuses its repo's installation token as not accessible; see retryAsUser.
+	refused refusedRoutes
 	// installQuotas holds one quota cache per installation identity; the
 	// user's is quotas. See quotaCacheFor.
 	installQuotasMu sync.Mutex

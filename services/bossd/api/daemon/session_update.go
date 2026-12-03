@@ -163,6 +163,7 @@ func (s *Server) UpdateSession(ctx context.Context, req *connect.Request[pb.Upda
 	if msg.TrackerId != nil {
 		params.TrackerID = &msg.TrackerId
 	}
+	params.IsOrchestrator = msg.IsOrchestrator
 
 	sess, err := s.sessions.Update(ctx, msg.Id, params)
 	if err != nil {

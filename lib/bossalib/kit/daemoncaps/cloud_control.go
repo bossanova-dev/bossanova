@@ -21,6 +21,7 @@ var commandContent = contentTable(commandOneof, map[protoreflect.Name]bool{
 	"get_chat_transcript":   true,
 	"list_accounts":         false,
 	"get_repo":              false,
+	"get_repo_setup":        false,
 	"get_daemon_settings":   false,
 	"list_cron_jobs":        true,
 	"list_chats":            false,
@@ -85,6 +86,9 @@ func messageCarriesContent(msg protoreflect.Message, oneof protoreflect.OneofDes
 // preserves compatibility with old daemons; restricted modes fail closed.
 func CloudControlAllows(mode pb.CloudControl, cmd *pb.OrchestratorCommand) bool {
 	access, ok := OrchestratorCommandAccess(cmd)
+	if mode == pb.CloudControl_CLOUD_CONTROL_SIGNED && (!ok || access == AccessControl) {
+		return cmd.GetViewerSignature() != nil
+	}
 	return cloudControlAllows(mode, access, ok, OrchestratorCommandCarriesContent(cmd))
 }
 
@@ -93,11 +97,11 @@ func CloudControlAllows(mode pb.CloudControl, cmd *pb.OrchestratorCommand) bool 
 // to answer such a command itself with CloudControlDisabledText; content
 // refusals under private mode are left to the daemon.
 func CloudControlRefusesControl(mode pb.CloudControl, cmd *pb.OrchestratorCommand) bool {
-	if mode != pb.CloudControl_CLOUD_CONTROL_READ_ONLY && mode != pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+	if mode != pb.CloudControl_CLOUD_CONTROL_READ_ONLY && mode != pb.CloudControl_CLOUD_CONTROL_PRIVATE && mode != pb.CloudControl_CLOUD_CONTROL_SIGNED {
 		return false
 	}
 	access, ok := OrchestratorCommandAccess(cmd)
-	return !ok || access == AccessControl
+	return (!ok || access == AccessControl) && (mode != pb.CloudControl_CLOUD_CONTROL_SIGNED || cmd.GetViewerSignature() == nil)
 }
 
 // CloudControlAllowsTerminal is the terminal equivalent of CloudControlAllows.
@@ -110,7 +114,7 @@ func cloudControlAllows(mode pb.CloudControl, access CommandAccess, classified, 
 	switch mode {
 	case pb.CloudControl_CLOUD_CONTROL_FULL, pb.CloudControl_CLOUD_CONTROL_UNSPECIFIED:
 		return true
-	case pb.CloudControl_CLOUD_CONTROL_READ_ONLY:
+	case pb.CloudControl_CLOUD_CONTROL_READ_ONLY, pb.CloudControl_CLOUD_CONTROL_SIGNED:
 		return classified && access != AccessControl
 	case pb.CloudControl_CLOUD_CONTROL_PRIVATE:
 		return classified && (access == AccessHousekeeping || (access == AccessObserve && !content))
@@ -122,4 +126,9 @@ func cloudControlAllows(mode pb.CloudControl, access CommandAccess, classified, 
 // CloudControlPrivateText explains a content refusal without exposing payloads.
 func CloudControlPrivateText(hostname string) string {
 	return fmt.Sprintf("boss on %s keeps agent content on the machine (cloud control is private); set `cloud_control` to `%s` in that machine's local settings.json to share content without allowing remote changes", hostname, privateRemedySetting)
+}
+
+// CloudControlSignedText explains how to authorize cloud changes on a signed machine.
+func CloudControlSignedText(hostname string) string {
+	return fmt.Sprintf("boss on %s runs cloud control commands only when an approved viewer device signs them (cloud control is signed); pair this browser with `boss viewer approve`, or set `cloud_control` to `full` in that machine's local settings.json", hostname)
 }

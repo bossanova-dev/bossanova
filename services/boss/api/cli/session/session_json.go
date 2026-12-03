@@ -86,12 +86,13 @@ type sessionDetailJSON struct {
 	// Nil means repository hydration failed; false is known to be disabled.
 	RepoShouldArchiveSessionsAfterMerge *bool `json:"repo_should_archive_sessions_after_merge"`
 	// Nil means repository hydration failed; false is known to be disabled.
-	RepoCanAutoRepair *bool  `json:"repo_can_auto_repair"`
-	IsVerifyOnly      bool   `json:"is_verify_only"`
-	BaseBranch        string `json:"base_branch"`
-	WorktreePath      string `json:"worktree_path"`
-	AccountID         string `json:"account_id"`
-	AccountLabel      string `json:"account_label"`
+	RepoCanAutoRepair   *bool  `json:"repo_can_auto_repair"`
+	IsAutomationEnabled bool   `json:"is_automation_enabled"`
+	IsVerifyOnly        bool   `json:"is_verify_only"`
+	BaseBranch          string `json:"base_branch"`
+	WorktreePath        string `json:"worktree_path"`
+	AccountID           string `json:"account_id"`
+	AccountLabel        string `json:"account_label"`
 	// DisplayStatus reuses displayStatusName so the JSON speaks the same
 	// vocabulary as the TUI and `boss session checks` ("passing", "failing", …).
 	DisplayStatus string `json:"display_status"`
@@ -109,6 +110,7 @@ type sessionDetailJSON struct {
 	// MergeBlock is null when the daemon has no merge-gate assessment for this session.
 	MergeBlock *sessionMergeBlockJSON `json:"merge_block"`
 	// AttentionStatus is null when the daemon has no attention status for this session.
+	Attention       *pb.SessionAttention  `json:"attention"`
 	AttentionStatus *sessionAttentionJSON `json:"attention_status"`
 	ArchivedAt      string                `json:"archived_at"`
 	SetupError      string                `json:"setup_error"`
@@ -190,6 +192,7 @@ func newSessionDetailJSON(s *pb.Session) sessionDetailJSON {
 		sessionJSON:            newSessionRowJSON(s),
 		RepoDisplayName:        s.GetRepoDisplayName(),
 		IsVerifyOnly:           s.GetIsVerifyOnly(),
+		IsAutomationEnabled:    s.GetIsAutomationEnabled(),
 		BaseBranch:             s.GetBaseBranch(),
 		WorktreePath:           s.GetWorktreePath(),
 		AccountID:              s.GetAccountId(),
@@ -203,6 +206,7 @@ func newSessionDetailJSON(s *pb.Session) sessionDetailJSON {
 		PrMergeable:            prMergeableJSON(s),
 		MergeBlock:             mergeBlockJSON(s),
 		AttentionStatus:        attentionJSON(s),
+		Attention:              s.GetAttention(),
 		ArchivedAt:             cliutil.Rfc3339OrEmpty(s.GetArchivedAt()),
 		SetupError:             s.GetSetupError(),
 		RepairActive:           s.GetRepairActive(),

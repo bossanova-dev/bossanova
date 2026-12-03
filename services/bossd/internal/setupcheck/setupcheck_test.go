@@ -93,6 +93,7 @@ func TestRegistryInvariants(t *testing.T) {
 	wantOrder := []string{
 		"daemon-running",
 		"repo-registered",
+		"repo-trusted", "setup-script", "serve-script", "command-build", "command-test", "command-lint", "tracker-chosen", "tracker-team", "tracker-mcp-claude-code", "tracker-mcp-codex", "merge-policy", "cron-plan", "cron-build", "cron-verify", "cron-retro",
 		"agent-runner",
 		"agent-cli-on-path",
 		"gh-auth",
@@ -136,7 +137,7 @@ func TestRegistryInvariants(t *testing.T) {
 		if strings.TrimSpace(d.Title) == "" {
 			t.Errorf("check %q has empty title", d.ID)
 		}
-		if d.AddedInVersion != setupcheck.AddedInVersion || d.AddedInVersion == "" {
+		if d.AddedInVersion == "" {
 			t.Errorf("check %q AddedInVersion = %q, want %q", d.ID, d.AddedInVersion, setupcheck.AddedInVersion)
 		}
 		if strings.Contains(d.Title, "...") {
@@ -929,7 +930,7 @@ func TestIDsInScope(t *testing.T) {
 		"skills-current",
 	}
 	wantRepo := []string{
-		"repo-registered",
+		"repo-registered", "repo-trusted", "setup-script", "serve-script", "command-build", "command-test", "command-lint", "tracker-chosen", "tracker-team", "tracker-mcp-claude-code", "tracker-mcp-codex", "merge-policy", "cron-plan", "cron-build", "cron-verify", "cron-retro",
 	}
 
 	gotMachine := setupcheck.IDsInScope(true)

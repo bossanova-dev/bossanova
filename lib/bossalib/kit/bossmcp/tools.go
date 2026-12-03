@@ -927,7 +927,7 @@ type NoArgs struct{}
 
 // IDArgs is the typed argument struct for tools keyed by a single id.
 type IDArgs struct {
-	ID string `json:"id" jsonschema:"the resource id"`
+	ID string `json:"id" jsonschema:"ID"`
 }
 
 // RepoIDArgs is the typed argument struct for tools keyed by a repo id.

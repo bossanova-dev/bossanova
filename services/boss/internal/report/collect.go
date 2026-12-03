@@ -5,12 +5,12 @@ package report
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"os"
 	"runtime"
 
 	"github.com/recurser/boss/internal/domain/rpc"
-
-	"github.com/rs/zerolog/log"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/buildinfo"
@@ -27,64 +27,52 @@ type SessionLister interface {
 	ListSessions(context.Context, *pb.ListSessionsRequest, rpc.SessionReadOptions) ([]*pb.Session, error)
 }
 
-// CollectContext assembles the bug-report context. It never returns an error
-// for partial data — a log file that doesn't exist yet, an empty session
-// list, a nil current session, or a failed ListSessions RPC all just leave
-// the corresponding fields empty. Users are most likely to file a report
-// when the daemon is misbehaving (exactly when ListSessions is likely to
-// fail), so surfacing those failures as a report-submission error would
-// block the comment from reaching triage over purely supplementary data.
-func CollectContext(
-	ctx context.Context,
-	c SessionLister,
-	current *pb.Session,
-	daemonStatuses map[string]string,
-) (*pb.ReportContext, error) {
-	rc := &pb.ReportContext{
-		BossVersion:    buildinfo.Version,
-		BossCommit:     buildinfo.Commit,
-		Os:             runtime.GOOS,
-		Arch:           runtime.GOARCH,
-		Terminal:       os.Getenv("TERM"),
-		CurrentSession: current,
-		DaemonStatuses: daemonStatuses,
+// CollectSections snapshots the optional context before the user reviews it.
+func CollectSections(ctx context.Context, c SessionLister, current *pb.Session, daemonStatuses map[string]string) []Section {
+	identity := &pb.ReportContext{
+		BossVersion: buildinfo.Version, BossCommit: buildinfo.Commit,
+		Os: runtime.GOOS, Arch: runtime.GOARCH, Terminal: os.Getenv("TERM"),
 	}
-
-	sessions, err := c.ListSessions(ctx, &pb.ListSessionsRequest{IncludeArchived: false}, rpc.SessionReadOptions{})
-	if err != nil {
-		log.Warn().Err(err).Msg("report: ListSessions failed; submitting report without session list")
+	sections := []Section{newSection(sectionTitles[0], identity, nil)}
+	sections[0].Included = true
+	var currentErr, statusesErr error
+	if current == nil {
+		currentErr = errors.New("no current session")
 	}
-	rc.Sessions = make([]*pb.SessionSummary, 0, len(sessions))
+	if len(daemonStatuses) == 0 {
+		statusesErr = errors.New("no daemon status snapshot")
+	}
+	sections = append(sections, newSection(sectionTitles[1], &pb.ReportContext{CurrentSession: current}, currentErr))
+	summaries := &pb.ReportContext{}
+	var sessions []*pb.Session
+	var err error
+	if c == nil {
+		err = errors.New("daemon unavailable")
+	} else {
+		sessions, err = c.ListSessions(ctx, &pb.ListSessionsRequest{IncludeArchived: false}, rpc.SessionReadOptions{})
+	}
+	summaries.Sessions = make([]*pb.SessionSummary, 0, len(sessions))
 	for _, s := range sessions {
-		rc.Sessions = append(rc.Sessions, &pb.SessionSummary{
-			Id:        s.Id,
-			RepoId:    s.RepoId,
-			Title:     s.Title,
-			State:     s.State,
-			PrNumber:  s.PrNumber,
-			PrUrl:     s.PrUrl,
-			UpdatedAt: s.UpdatedAt,
+		summaries.Sessions = append(summaries.Sessions, &pb.SessionSummary{
+			Id: s.Id, RepoId: s.RepoId, Title: s.Title, State: s.State,
+			PrNumber: s.PrNumber, PrUrl: s.PrUrl, UpdatedAt: s.UpdatedAt,
 		})
 	}
-
-	rc.BossLogTail = tailLog("boss")
-	rc.BossdLogTail = tailLog("bossd")
-
-	return rc, nil
+	sections = append(sections, newSection(sectionTitles[2], summaries, err),
+		newSection(sectionTitles[3], &pb.ReportContext{DaemonStatuses: maps.Clone(daemonStatuses)}, statusesErr))
+	bossLog, bossErr := tailLog("boss")
+	bossdLog, bossdErr := tailLog("bossd")
+	return append(sections,
+		newSection(sectionTitles[4], &pb.ReportContext{BossLogTail: bossLog}, bossErr),
+		newSection(sectionTitles[5], &pb.ReportContext{BossdLogTail: bossdLog}, bossdErr),
+		newSection(sectionTitles[6], nil, errors.New("recent agent turns are not collected")),
+	)
 }
 
-// tailLog returns the last logTailLines of the given service's log file, or
-// "" if the file doesn't exist or can't be read. Swallowing the error is
-// intentional: missing logs shouldn't block a bug report — the submitter
-// still gets their comment through, and the triager sees an empty tail.
-func tailLog(service string) string {
+func tailLog(service string) (string, error) {
 	path := bossalog.Path(service)
 	if path == "" {
-		return ""
+		return "", errors.New("log path unavailable")
 	}
-	tail, err := bossalog.Tail(path, logTailLines)
-	if err != nil {
-		return ""
-	}
-	return tail
+	return bossalog.Tail(path, logTailLines)
 }

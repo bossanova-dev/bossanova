@@ -1,4 +1,4 @@
 [
-  "lib/bossalib/contract/cloud/deviceroster \u2014 Anchors bossd's cross-process device-roster conformance test until bossd's production consumer lands.",
+  "lib/bossalib/contract/cloud/orgroster \u2014 BOS-2860 uses the shared contract in bosso production while bossd retains the BOS-2856 cross-module verifier vectors; moving it into bosso/internal would break that parity test and the planned BOS-2865 daemon verifier.",
   "lib/bossalib/gitremote \u2014 Anchors boss's cross-process transient-push classifier parity test; Go internal visibility would prevent that import after moving into bossd."
 ]

@@ -78,6 +78,7 @@ extension Session {
     prProofURL = p.prProofURL
     prProofHeadSHA = p.prProofHeadSha
     accountID = p.accountID
+    isOrchestrator = p.isOrchestrator
     let park = p.hasVerifyPark ? p.verifyPark : p.attention
     verifyParkKind = AttentionKind(park.kind)
     verifyParkCodes = park.parkCodes

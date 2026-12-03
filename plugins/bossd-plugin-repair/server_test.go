@@ -39,6 +39,7 @@ type mockHostClient struct {
 	sessions         []*bossanovav1.Session
 	sessionSequences [][]*bossanovav1.Session
 	sessionSeqIndex  int
+	automationPaused map[string]bool
 	repairDisabled   map[string]bool // session id -> repo auto-repair off
 	listSessErr      error
 	listSessCalls    int
@@ -111,6 +112,7 @@ func (m *mockHostClient) ListSessions(_ context.Context) (*bossanovav1.HostServi
 func (m *mockHostClient) applyRepoRepairDefault(sessions []*bossanovav1.Session) []*bossanovav1.Session {
 	for _, s := range sessions {
 		s.RepoCanAutoRepair = !m.repairDisabled[s.GetId()]
+		s.IsAutomationEnabled = !m.automationPaused[s.GetId()]
 	}
 	return sessions
 }

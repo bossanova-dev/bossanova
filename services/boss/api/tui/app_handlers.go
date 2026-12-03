@@ -106,7 +106,7 @@ func (a *App) handleWindowSize(msg tea.WindowSizeMsg) {
 	a.generalSettings.SetWidth(msg.Width)
 	a.sessionSettings.SetWidth(msg.Width)
 	a.login.SetWidth(msg.Width)
-	a.bugReport.SetWidth(msg.Width)
+	a.bugReport.SetSize(msg.Width, msg.Height)
 	a.cronList.SetSize(msg.Width, msg.Height)
 	a.cronForm.SetSize(msg.Width, msg.Height)
 	a.accountsList.SetSize(msg.Width, msg.Height)
@@ -152,7 +152,7 @@ func (a *App) handleGlobalKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		a.bugReport = NewBugReportModel(a.client, a.ctx, a.auth, a.activeView, a.currentSession(), a.currentDaemonStatuses())
-		a.bugReport.SetWidth(a.width)
+		a.bugReport.SetSize(a.width, a.height)
 		a.activeView = ui.ViewBugReport
 		return a.bugReport.Init(), true
 	}

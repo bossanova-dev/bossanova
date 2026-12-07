@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/recurser/boss/internal/domain/rpcerr"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -25,6 +27,7 @@ type deviceCommandStub struct {
 	recoverySubmit                                    *pb.SubmitRecoveryAddRequest
 	prepares                                          int
 	recoveryErr                                       error
+	beginErr                                          error
 }
 
 func (s *deviceCommandStub) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
@@ -50,6 +53,9 @@ func (s *deviceCommandStub) GetDeviceJoinRequest(context.Context, *pb.GetLocalDe
 }
 func (s *deviceCommandStub) BeginDeviceJoinApproval(context.Context, *pb.BeginDeviceJoinApprovalRequest) (*pb.BeginDeviceJoinApprovalResponse, error) {
 	s.beginCalls++
+	if s.beginErr != nil {
+		return nil, s.beginErr
+	}
 	return &pb.BeginDeviceJoinApprovalResponse{Code: "012345"}, nil
 }
 func (s *deviceCommandStub) ConfirmDeviceJoinApproval(_ context.Context, r *pb.ConfirmDeviceJoinApprovalRequest) error {
@@ -108,6 +114,29 @@ func TestDeviceApproveComparison_DeviceRoster_AC284904(t *testing.T) {
 		if s.confirm != nil && len(tc.args) > 2 && s.confirm.ScannedPayload != "payload" {
 			t.Fatal(s.confirm)
 		}
+	}
+}
+func TestDeviceApproveRequesterTimeout(t *testing.T) {
+	unavailable := rpcerr.New(rpcerr.Unavailable, errors.New("daemon down"))
+	for _, tc := range []struct {
+		name   string
+		err    error
+		silent bool
+	}{
+		{"daemon wait deadline", rpcerr.New(rpcerr.DeadlineExceeded, errors.New("requester silent")), true},
+		{"client deadline", context.DeadlineExceeded, true},
+		{"other failure", unavailable, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &deviceCommandStub{beginErr: tc.err}
+			_, e := executeDevices(s, "y\n", "approve", "request")
+			if errors.Is(e, errRequesterSilent) != tc.silent || s.confirm != nil {
+				t.Fatalf("err=%v confirm=%v", e, s.confirm)
+			}
+			if !tc.silent && !errors.Is(e, unavailable) {
+				t.Fatalf("lost the daemon error: %v", e)
+			}
+		})
 	}
 }
 func TestDeviceRevokeConfirmation_DeviceRoster_AC284904(t *testing.T) {

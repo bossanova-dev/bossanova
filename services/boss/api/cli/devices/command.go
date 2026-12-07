@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/recurser/boss/api/cli/cliutil"
+	"github.com/recurser/boss/internal/domain/rpcerr"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -122,9 +123,12 @@ func (g *group) approve(cmd *cobra.Command, args []string) error {
 		return e
 	}
 	if scanned == "" {
+		if _, e = fmt.Fprintln(cmd.ErrOrStderr(), "Waiting for the browser to respond. Keep its Approve this browser page open…"); e != nil {
+			return e
+		}
 		res, e := c.BeginDeviceJoinApproval(cmd.Context(), &pb.BeginDeviceJoinApprovalRequest{Id: args[0]})
 		if e != nil {
-			return e
+			return approvalError(e)
 		}
 		if !validCode(res.Code) {
 			return errors.New("daemon returned an invalid comparison code")
@@ -141,6 +145,15 @@ func (g *group) approve(cmd *cobra.Command, args []string) error {
 	}
 	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Approved device request %s\n", tableText(args[0]))
 	return e
+}
+
+var errRequesterSilent = errors.New("the browser did not respond within 90 seconds; make sure its Approve this browser page is open, then run boss devices pending and try again with the new request ID")
+
+func approvalError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) || rpcerr.KindOf(err) == rpcerr.DeadlineExceeded {
+		return errRequesterSilent
+	}
+	return err
 }
 func (g *group) revoke(cmd *cobra.Command, args []string) error {
 	yes, _ := cmd.Flags().GetBool("yes")

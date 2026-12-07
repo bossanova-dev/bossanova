@@ -174,7 +174,7 @@
       "services/boss/internal/domain/clidoc/registry.go": 1023,
       "services/boss/internal/fixtures/fixtures.go": 1936,
       "services/bossd/api/daemon/repair_doctor.go": 1092,
-      "services/bossd/api/daemon/server.go": 1079,
+      "services/bossd/api/daemon/server.go": 1083,
       "services/bossd/api/plugin/host_service.go": 2784,
       "services/bossd/api/proxy/proxy_server.go": 2578,
       "services/bossd/api/upstream/adapters.go": 1683,
@@ -274,7 +274,7 @@
       "skills-toolbox/skill-config.mjs": 3815,
       "skills-toolbox/skill-extensions.mjs": 1031,
       "skills-toolbox/tracker/cli.mjs": 1066,
-      "skills-toolbox/verify/verify-gate.mjs": 4680,
+      "skills-toolbox/verify/verify-gate.mjs": 4675,
       "skills-toolbox/verify/verify-route.mjs": 1192
     }
   },

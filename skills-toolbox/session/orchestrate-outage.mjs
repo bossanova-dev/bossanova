@@ -59,6 +59,9 @@ function saveOutage(dir, record) {
   renameSync(`${file}.tmp`, file)
 }
 
+/** Session states (`boss show --json`, `.session.state`) after which its work cannot move. */
+export const TERMINAL_STATES = new Set(['CLOSED', 'MERGED', 'ARCHIVED'])
+
 const onHost = (host) => (host ? ['--host', host] : [])
 const sameHost = (a, b) => (a || '') === (b || '')
 
@@ -182,17 +185,56 @@ export function status({ dir = DEFAULT_STATE_DIR, probe = curlProbe }) {
   return { open: true, record, probes, recovered: probes.every((p) => p.ok) }
 }
 
+const errorText = (error) => `${error?.message ?? ''}\n${error?.stderr ?? ''}`
+
 // A run that is already re-running was rerun by an earlier resume that died before saving.
 const alreadyRerun = (error) =>
-  /already (?:running|in progress|been re-?run)|is still running/i.test(
-    `${error?.message ?? ''}\n${error?.stderr ?? ''}`,
-  )
+  /already (?:running|in progress|been re-?run)|is still running/i.test(errorText(error))
+
+// The daemon refuses a message to a session whose PR finished and whose worktree it removed.
+const WORKTREE_GONE = /worktree directory missing/i
+
+/**
+ * Why `session` needs no "continue" message: `finished: <STATE>` once it is terminal or archived,
+ * else ''. An unreadable session reads as unfinished, so the send still runs and decides.
+ */
+function finishedReason(runBoss, host, session) {
+  let shown
+  try {
+    shown = JSON.parse(runBoss([...onHost(host), 'show', session, '--json']))?.session
+  } catch {
+    return ''
+  }
+  if (TERMINAL_STATES.has(shown?.state)) return `finished: ${shown.state}`
+  return shown?.archived_at ? 'finished: archived' : ''
+}
+
+/**
+ * Tells one held session's newest chat to continue. Returns a release reason instead when the
+ * session finished while held, since no message can move it: its state is terminal, or the send
+ * is refused because its worktree is gone. Any other send failure throws.
+ */
+function continueSession(runBoss, { host, session }, reason) {
+  const finished = finishedReason(runBoss, host, session)
+  if (finished) return finished
+  const chat = newestChat(runBoss, host, session)
+  if (!chat) return ''
+  const send = [...onHost(host), 'chat', 'send', '--json', chat.agent_session_id]
+  try {
+    runBoss([...send, CONTINUE_MESSAGE(reason)])
+  } catch (error) {
+    if (WORKTREE_GONE.test(errorText(error))) return 'finished: worktree directory missing'
+    throw error
+  }
+  return ''
+}
 
 /**
  * Ends the outage: re-enables exactly the recorded crons, reruns the recorded failed runs, tells
- * every held session's newest chat to continue, and clears the record. Each item leaves the record
- * as it is done, so a resume that fails partway can simply be run again. Refuses while a recorded
- * probe still fails, unless `force`.
+ * every held session's newest chat to continue, and clears the record. A held session that
+ * finished during the outage is released without a message and listed in `done.released`. Each
+ * item leaves the record as it is done, so a resume that fails partway can simply be run again.
+ * Refuses while a recorded probe still fails, unless `force`.
  */
 export function resume({
   dir = DEFAULT_STATE_DIR,
@@ -209,11 +251,13 @@ export function resume({
   }
   const record = checked.record
   const errors = []
-  const done = { crons: [], runs: [], sessions: [] }
+  // `released` lists the held sessions that finished during the outage and were not messaged.
+  const done = { crons: [], runs: [], sessions: [], released: [] }
   const drain = (key, act) => {
     for (const item of [...record[key]]) {
+      let released = ''
       try {
-        act(item)
+        released = act(item) || ''
       } catch (error) {
         if (key !== 'runs' || !alreadyRerun(error)) {
           errors.push(`${key} ${JSON.stringify(item)}: ${String(error.message).split('\n')[0]}`)
@@ -221,24 +265,14 @@ export function resume({
         }
       }
       record[key] = record[key].filter((other) => other !== item)
-      done[key].push(item)
+      if (released) done.released.push({ host: item.host, session: item.session, reason: released })
+      else done[key].push(item)
       saveOutage(dir, record)
     }
   }
-  drain('crons', ({ host, id }) => runBoss([...onHost(host), 'cron', 'enable', id]))
-  drain('runs', ({ repo, run }) => runGh(['run', 'rerun', run, '--failed', '-R', repo]))
-  drain('sessions', ({ host, session }) => {
-    const chat = newestChat(runBoss, host, session)
-    if (!chat) return
-    runBoss([
-      ...onHost(host),
-      'chat',
-      'send',
-      '--json',
-      chat.agent_session_id,
-      CONTINUE_MESSAGE(record.reason),
-    ])
-  })
+  drain('crons', ({ host, id }) => void runBoss([...onHost(host), 'cron', 'enable', id]))
+  drain('runs', ({ repo, run }) => void runGh(['run', 'rerun', run, '--failed', '-R', repo]))
+  drain('sessions', (held) => continueSession(runBoss, held, record.reason))
   if (errors.length) return { resumed: false, done, errors, record }
   rmSync(outageFile(dir), { force: true })
   return { resumed: true, done }

@@ -84,11 +84,12 @@ test('other shared plugin packages keep their existing test scope', () => {
   })
 })
 
-test('envelope changes rerun orchestrator seal marks and bossd redaction marks tests', () => {
+test('envelope changes rerun seal marks, redaction marks and CLI sealed-session tests', () => {
   const file = 'lib/bossalib/kit/envelope/marking.go'
   assert.deepEqual(selectTargets([file]), [
     { kind: 'make', target: 'test-bossd', env: {} },
     { kind: 'make', target: 'test-bosso-postgres', env: {} },
+    { kind: 'make', target: 'test-boss', env: {} },
     {
       kind: 'make',
       target: 'test-bossalib',
@@ -99,6 +100,7 @@ test('envelope changes rerun orchestrator seal marks and bossd redaction marks t
     full: false,
     patterns: [
       '//lib/bossalib/...',
+      '//services/boss/internal/adapter/cloudrpc/...',
       '//services/bossd/api/upstream/...',
       '//services/bosso/api/orchestrator/...',
     ],

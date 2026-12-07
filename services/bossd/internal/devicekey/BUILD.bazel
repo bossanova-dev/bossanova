@@ -4,7 +4,6 @@ go_library(
     name = "devicekey",
     srcs = [
         "devicekey.go",
-        "fingerprint.go",
         "statements.go",
     ],
     importpath = "github.com/recurser/bossd/internal/devicekey",

@@ -22,51 +22,25 @@ import (
 // RemoteClient communicates with the orchestrator service, proxying
 // session operations to the appropriate daemon.
 type RemoteClient struct {
-	rpc bossanovav1connect.OrchestratorServiceClient
+	rpc    bossanovav1connect.OrchestratorServiceClient
+	sealed *sealedInterceptor
 }
 
 // NewRemote creates a RemoteClient connected to the orchestrator at the given URL.
-// The token is sent as a Bearer token on every request.
-func NewRemote(baseURL, token string) *RemoteClient {
+func NewRemote(baseURL, token string, transport http.RoundTripper) *RemoteClient {
+	sealed := new(sealedInterceptor)
 	rpc := bossanovav1connect.NewOrchestratorServiceClient(
-		http.DefaultClient,
+		&http.Client{Transport: transport},
 		baseURL,
 		connect.WithInterceptors(
 			newAuthInterceptor(token),
+			sealed,
 			// Stamp the API version this client was built against so the
 			// server can keep us on compatible behavior after it advances.
 			apiversion.ClientInterceptor(apiversion.DefaultRegistry().Current()),
 		),
 	)
-	return &RemoteClient{rpc: rpc}
-}
-
-// authInterceptor injects a Bearer token into every outgoing request.
-type authInterceptor struct {
-	token string
-}
-
-func newAuthInterceptor(token string) *authInterceptor {
-	return &authInterceptor{token: token}
-}
-
-func (a *authInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
-	return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		req.Header().Set("Authorization", "Bearer "+a.token)
-		return next(ctx, req)
-	}
-}
-
-func (a *authInterceptor) WrapStreamingClient(next connect.StreamingClientFunc) connect.StreamingClientFunc {
-	return func(ctx context.Context, spec connect.Spec) connect.StreamingClientConn {
-		conn := next(ctx, spec)
-		conn.RequestHeader().Set("Authorization", "Bearer "+a.token)
-		return conn
-	}
-}
-
-func (a *authInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.StreamingHandlerFunc {
-	return next // server-side; no-op for client interceptor
+	return &RemoteClient{rpc: rpc, sealed: sealed}
 }
 
 // errBroadcastLocalOnly is returned for the broadcast RPCs, which have no

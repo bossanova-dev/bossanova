@@ -21,6 +21,10 @@ type deviceCommandStub struct {
 	join                                              *pb.LocalDeviceJoinRequest
 	confirm                                           *pb.ConfirmDeviceJoinApprovalRequest
 	revoke                                            *pb.RevokeRosterDeviceRequest
+	recoveryKey, recoveryEntry                        []byte
+	recoverySubmit                                    *pb.SubmitRecoveryAddRequest
+	prepares                                          int
+	recoveryErr                                       error
 }
 
 func (s *deviceCommandStub) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {

@@ -8,10 +8,12 @@ go_library(
         "command_access.go",
         "command_target.go",
         "stream_commands.go",
+        "teammate.go",
     ],
     importpath = "github.com/recurser/bossalib/kit/daemoncaps",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/contract/daemon/chatcontrol",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "@com_connectrpc_connect//:connect",
         "@org_golang_google_protobuf//reflect/protoreflect",
@@ -27,6 +29,7 @@ go_test(
         "command_target_test.go",
         "repo_setup_test.go",
         "stream_commands_test.go",
+        "teammate_test.go",
     ],
     embed = [":daemoncaps"],
     deps = [

@@ -104,6 +104,7 @@ go_test(
         "repo_fixtures_test.go",
         "repo_linear_labels_test.go",
         "repo_organization_routing_test.go",
+        "repo_setup_routing_test.go",
         "review_queue_test.go",
         "rotation_toasts_test.go",
         "router_attention_actions_test.go",

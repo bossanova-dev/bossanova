@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "setuppr",
+    srcs = ["setuppr.go"],
+    importpath = "github.com/recurser/bossd/internal/setuppr",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/vcs",
+        "//services/bossd/internal/domain/keyedgate",
+    ],
+)
+
+go_test(
+    name = "setuppr_test",
+    srcs = ["setuppr_test.go"],
+    embed = [":setuppr"],
+    deps = [
+        "//lib/bossalib/kit/safego",
+        "//lib/bossalib/kit/vcs",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)

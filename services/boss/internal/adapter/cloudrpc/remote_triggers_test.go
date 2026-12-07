@@ -87,7 +87,7 @@ func newTestTriggerRemote(t *testing.T, fake *fakeTriggerOrchestrator) *RemoteCl
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok")
+	return NewRemote(srv.URL, "tok", nil)
 }
 
 // TestRemoteClient_Triggers proves each trigger method calls its own RPC with

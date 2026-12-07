@@ -22,13 +22,16 @@ func (c *StreamClient) authorizeSignedCommand(ctx context.Context, mode config.C
 		return ctx, nil
 	}
 	access, classified := daemoncaps.OrchestratorCommandAccess(cmd)
-	refresh := cmd.GetListAccounts().GetShouldRefresh() && cmd.GetViewerSignature() != nil
-	if classified && access != daemoncaps.AccessControl && !refresh {
+	if classified && access != daemoncaps.AccessControl && (cmd.GetViewerSignature() == nil || cmd.GetGetProofPageKey() != nil) {
 		return ctx, nil
 	}
-	if err := c.viewerCommands.Verify(ctx, cmd); err != nil {
+	verified, err := c.viewerCommands.Authorize(ctx, cmd)
+	if err != nil {
 		c.logger.Info().Str("command_id", cmd.GetCommandId()).Str("command_type", fmt.Sprintf("%T", cmd.GetCmd())).Msg("signed cloud control refused")
 		return ctx, commandErrCode(cmd.GetCommandId(), daemoncaps.CloudControlSignedText(c.hostname)+"; "+viewerSignatureCause(err), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
+	}
+	if verified.Approval.IsTeammate && !daemoncaps.TeammateMayRun(cmd) {
+		return ctx, commandErrCode(cmd.GetCommandId(), "teammate scope does not permit this command", pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 	}
 	return domain.WithVerifiedViewerCommand(ctx), nil
 }

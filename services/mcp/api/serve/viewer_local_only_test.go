@@ -2,10 +2,41 @@ package serve
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestDeviceTrustUnavailableOverMCP_McpServer_AC285401(t *testing.T) {
+	client := newContractClient(t, &contractBackend{})
+	tools, err := client.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"list_devices": false, "request_device_approval": false}
+	for _, tool := range tools.Tools {
+		if _, ok := want[tool.Name]; ok {
+			want[tool.Name] = true
+		}
+		for _, action := range []string{"approve", "revoke", "recover"} {
+			if strings.HasPrefix(tool.Name, action+"_") && strings.Contains(tool.Name, "device") {
+				t.Errorf("device trust operation advertised: %s", tool.Name)
+			}
+		}
+	}
+	for name, found := range want {
+		if !found {
+			t.Errorf("safe device tool missing: %s", name)
+		}
+	}
+	for _, name := range []string{"approve_device", "revoke_device", "recover_device", "approve_device_join"} {
+		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: map[string]any{"id": "device"}})
+		if err == nil && (result == nil || !result.IsError) {
+			t.Errorf("device trust operation accepted: %s", name)
+		}
+	}
+}
 
 func TestViewerApprovalsUnavailableOverMCP(t *testing.T) {
 	client := newContractClient(t, &contractBackend{})

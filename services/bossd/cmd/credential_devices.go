@@ -85,6 +85,10 @@ func (w *credentialEnrollmentWorker) runPass(ctx context.Context) {
 }
 
 func (w *daemonWiring) onUpstreamHandshake() {
+	if w.contentKeys != nil {
+		w.contentKeys.Invalidate()
+		w.contentKeys.RequestSync()
+	}
 	w.terminalStreamClient.CycleStream()
 	w.credentialEnrollment.Nudge()
 }

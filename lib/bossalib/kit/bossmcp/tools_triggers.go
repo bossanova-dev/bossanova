@@ -114,7 +114,7 @@ type TriggerGitHubConfigArgs struct {
 
 // TriggerLaunchArgs mirrors pb.TriggerLaunchSettings.
 type TriggerLaunchArgs struct {
-	PromptTemplate string `json:"prompt_template" jsonschema:"may reference payload_fields"`
+	PromptTemplate string `json:"prompt_template" jsonschema:"may reference payload_fields; free-text placeholders are untrusted data marked in «»"`
 	SkillName      string `json:"skill_name,omitempty" jsonschema:"without the leading /"`
 	AgentName      string `json:"agent_name,omitempty" jsonschema:"empty means claude"`
 	Model          string `json:"model,omitempty"`
@@ -431,8 +431,8 @@ func registerTriggerReadTools(server *mcp.Server, backend TriggerBackend, opts O
 func registerTriggerWriteTools(server *mcp.Server, backend TriggerBackend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name: "save_trigger",
-		Description: "Create a trigger (no id), update one (id; only given fields change), or rotate its HTTP " +
-			"secret (id + rotate_secret alone). Create and rotate return the one-time secret. Enums take proto value names.",
+		Description: "Create (no id), patch (id), or rotate HTTP secret (id + rotate_secret alone). " +
+			"Create/rotate return the secret once. Enums use proto names.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SaveTriggerArgs) (*mcp.CallToolResult, any, error) {
 		switch {

@@ -61,6 +61,9 @@ func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 	case ui.ViewChatPicker:
 		cmd := a.enterChatPicker(msg)
 		return a, cmd
+	case ui.ViewRepoSetup:
+		cmd := a.enterRepoSetup(msg)
+		return a, cmd
 	case ui.ViewRepoAdd:
 		cmd := a.enterRepoAdd(msg)
 		return a, cmd
@@ -465,4 +468,15 @@ type repoGitHubActions struct{}
 func (repoGitHubActions) OpenURL(url string) error { return openGitHubAppInstallURL(url) }
 func (repoGitHubActions) EnrichInstallURL(ctx context.Context, url, origin string) string {
 	return enrichGitHubAppInstallURL(ctx, url, origin)
+}
+
+func (a *App) enterRepoSetup(msg ui.SwitchViewMsg) tea.Cmd {
+	repo := a.repoAdd.CreatedRepo()
+	if repo == nil || repo.GetId() != msg.RepoID {
+		repo = &pb.Repo{Id: msg.RepoID}
+	}
+	a.repoSetup = repos.NewRepoSetupModel(a.client, a.ctx, repo)
+	a.repoSetup.SetGitHubActions(repoGitHubActions{})
+	a.repoSetup.SetSize(a.width, a.height)
+	return a.repoSetup.Init()
 }

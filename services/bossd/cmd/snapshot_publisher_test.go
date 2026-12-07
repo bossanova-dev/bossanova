@@ -62,7 +62,7 @@ func TestRunSnapshotPublisher_SelfHealsOnAuthRejection(t *testing.T) {
 	}
 
 	runSnapshotPublisher(cancelledCtx(), client, holder, upstream.StreamStores{},
-		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, zerolog.Nop())
+		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, nil, zerolog.Nop())
 
 	if len(client.tokens) != 2 {
 		t.Fatalf("expected 2 publish attempts (fail + retry), got %d: %v", len(client.tokens), client.tokens)
@@ -83,7 +83,7 @@ func TestRunSnapshotPublisher_NoReRegisterOnSuccess(t *testing.T) {
 	client := &fakePublishClient{}
 
 	runSnapshotPublisher(cancelledCtx(), client, holder, upstream.StreamStores{},
-		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, zerolog.Nop())
+		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, nil, zerolog.Nop())
 
 	if reRegCalled {
 		t.Error("reRegister must not be called on a successful publish")
@@ -107,7 +107,7 @@ func TestRunSnapshotPublisherKeepsRepoCloudControl_Sessions_AC238202(t *testing.
 		})),
 	}
 	runSnapshotPublisher(cancelledCtx(), client, upstream.NewSessionTokenHolder("good"), stores,
-		"daemon-1", "host-1", nil, nil, time.Hour, nil, publisherTargets{}, zerolog.Nop())
+		"daemon-1", "host-1", nil, nil, time.Hour, nil, publisherTargets{}, nil, zerolog.Nop())
 	if len(client.tokens) != 1 {
 		t.Fatalf("publish attempts = %d", len(client.tokens))
 	}
@@ -128,7 +128,7 @@ func TestRunSnapshotPublisher_NoReRegisterOnNonAuthError(t *testing.T) {
 	}
 
 	runSnapshotPublisher(cancelledCtx(), client, holder, upstream.StreamStores{},
-		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, zerolog.Nop())
+		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, nil, zerolog.Nop())
 
 	if reRegCalled {
 		t.Error("reRegister must not be called on a non-auth error")
@@ -154,7 +154,7 @@ func TestRunSnapshotPublisher_DoesNotOverwriteConcurrentTokenRotation(t *testing
 	}
 
 	runSnapshotPublisher(cancelledCtx(), client, holder, upstream.StreamStores{},
-		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, zerolog.Nop())
+		"daemon-1", "host-1", reReg, nil, time.Hour, nil, nil, nil, zerolog.Nop())
 
 	if len(client.tokens) != 2 {
 		t.Fatalf("expected 2 publish attempts (fail + retry), got %d: %v", len(client.tokens), client.tokens)

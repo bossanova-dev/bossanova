@@ -207,15 +207,20 @@ terminal.
 
 ## Encrypt the web terminal
 
-Open **Settings → Security & access**, edit the browser label and choose **Set up this browser**.
-Your private key stays in this browser. Copy the fingerprint and run the displayed
-`boss viewer approve <id> --fingerprint <fingerprint>` command on each of your machines.
-Compare the daemon fingerprint printed by the command with the page, then confirm that they match.
-If a machine identity changes, check it before forgetting the old pin and confirming the replacement.
+Open **Settings → Security & access**, then **Link this browser** to request a place on your
+device roster. On a trusted browser, open **Settings → Devices** and approve the request by
+scanning its QR code or comparing the six-digit code on both screens. The CLI offers the same
+flow with `boss devices request` and `boss devices approve <request>`.
 
-Pairing prepares terminal encryption; encrypted terminal transport is not available yet.
-A browser without IndexedDB, X25519 or Ed25519 support cannot pair.
+The browser keeps its private signing and encryption keys in its profile. Existing browser
+registrations remain available under Viewer devices; **Set up this browser** registers those
+public keys when needed for terminal routing. Devices shows the unified device fingerprints.
+Where the browser has no independently anchored roster trust, compare the daemon's local
+fingerprint before confirming its manual pin. A changed pin requires checking the machine and
+forgetting the old pin first; a roster delivered by the relay does not silently replace it.
 
-**Forget this browser** removes the registry request, browser keys and machine pins. Run
-`boss viewer revoke <id>` on each machine too: deleting the registry request cannot revoke a local
-approval. Clearing browser storage loses the keys; set up the browser again and revoke its old id.
+A browser without IndexedDB, X25519 or Ed25519 support cannot pair. **Forget this browser** removes
+its legacy registry request, local keys and machine pins. Revoke the old trusted device from
+**Settings → Devices** or `boss devices revoke <device>` as well: deleting a registry row alone
+does not revoke roster access. Clearing browser storage loses the keys, so link the replacement
+browser and revoke its old device entry.

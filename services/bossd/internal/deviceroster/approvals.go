@@ -120,3 +120,13 @@ func (c *CombinedApprovals) Subscribe(id string) (<-chan struct{}, func()) {
 	})
 	return revoked, func() { once.Do(func() { close(stop); <-done; unsubscribeA(); unsubscribeB() }) }
 }
+
+// VerifiedRoster returns the owner chain only while the registered account still matches it.
+func (s *Service) VerifiedRoster(_ context.Context) (*core.Roster, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.roster == nil || s.cfg.ResolveScope != nil && s.cfg.ResolveScope() != s.rosterScope {
+		return nil, domain.ErrNotFound
+	}
+	return s.roster, nil
+}

@@ -198,6 +198,9 @@ func (w *daemonWiring) wireStores() error {
 	// These constructors only wrap the connection; allocate every store here
 	// so later wiring stages consume stores without carrying a SQL handle.
 	w.viewerApprovalStore = db.NewViewerDeviceApprovalStore(database)
+	w.organizationRosterStore = func(scope string) upstream.OrganizationRosterStore {
+		return db.NewOrganizationRosterHeadStore(database, scope)
+	}
 	w.deviceRosterStore = func(scope string) deviceroster.Store { return db.NewDeviceRosterStore(database, scope) }
 	w.viewerApprovals = server.NewViewerApprovals(w.viewerApprovalStore, nil, nil, nil)
 	w.viewerCommandNonces = db.NewViewerCommandNonceStore(database)

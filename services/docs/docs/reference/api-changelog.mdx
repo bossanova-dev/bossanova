@@ -27,7 +27,7 @@ The resolved version is echoed back on the response.
   version), so it never silently shifts onto newer behavior. This matches the
   Stripe intent of "pin to the version you started on."
 
-The current version is **2026-11-08**. The engineering procedure for adding a new
+The current version is **2026-11-09**. The engineering procedure for adding a new
 version and its transform lives in the repository at `docs/structure/contracts.md`
 ([view on GitHub](https://github.com/bossanova-dev/bossanova/blob/main/docs/structure/contracts.md)).
 
@@ -1061,7 +1061,7 @@ session that opened as "session not found". `ProxyListReposAggregated` marks
 these repositories with `is_held_by_other_organization`, and the web New session
 picker leaves them out. Older pins still send the create to the daemon.
 
-### 2026-11-08 — Chats addressed alone reach every organization you belong to (Current)
+### 2026-11-08 — Chats addressed alone reach every organization you belong to
 
 A chat named only by its `agent_session_id` is found in any organization the
 caller belongs to, not only the organization the credential routes to. This
@@ -1084,3 +1084,15 @@ and who turned it off and when in the new `disabled_by_user_id` and
 `disabled_at` fields. The `enabled_at` and `enabled_by_user_id` fields are
 deprecated and always unset. These changes apply to every version: each one
 turns a refusal into an acceptance.
+
+### 2026-11-09 — Sealed session bodies (Current)
+
+Daemons with content keys send session and chat metadata as plaintext routing
+headers plus encrypted bodies. Older clients see sealed sessions without title,
+plan or other body fields; the compatibility transform removes the session's
+ciphertext envelope. Legacy daemons without keys retain their existing response
+shape. Rotation blocks body publication until a usable key is available.
+
+`ListRepoOrganizations` accepts an explicit member organization from authenticated
+users with multiple memberships and no active organization claim. Older version
+pins retain the failed-precondition response; tenant membership is still checked.

@@ -96,6 +96,7 @@ func (a *App) handleWindowSize(msg tea.WindowSizeMsg) {
 	a.home.Height = msg.Height
 	a.newSession.SetSize(msg.Width, msg.Height)
 	a.repoAdd.SetSize(msg.Width, msg.Height)
+	a.repoSetup.SetSize(msg.Width, msg.Height)
 	a.repoList.SetSize(msg.Width, msg.Height)
 	a.repoSettings.SetWidth(msg.Width)
 	a.trash.SetSize(msg.Width, msg.Height)
@@ -146,6 +147,9 @@ func (a *App) handleGlobalKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if a.activeView == ui.ViewAgentAccountRegister && a.accountRegister.FlowRunning() {
+			return nil, true
+		}
+		if a.activeView == ui.ViewRepoSetup && (a.repoSetup.Saving() || a.repoSetup.Loading()) {
 			return nil, true
 		}
 		if a.activeView == ui.ViewRepoAdd && a.repoAdd.ProjectConfigBusy() {

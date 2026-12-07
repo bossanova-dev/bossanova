@@ -27,12 +27,15 @@ func (c *StreamClient) cloudControlPollInterval() time.Duration {
 // which reach this process, so the watcher reads the same policy the command
 // dispatcher reads. advertised is the mode the connect snapshot carried.
 //
+// It also re-sends the snapshot when the content-key egress gate reopens, which
+// replaces any session that went out header-only while the gate was closed.
+//
 // A failed build keeps the old advertised mode, so the next tick retries.
 //
 // It ticks on wall time, not c.clock: tests that drive the reconnect backoff
 // on the injected fake clock wait for a timer of at least that backoff, and a
 // poll timer on the same clock would satisfy that wait early.
-func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.CloudControl, outbound chan<- *pb.DaemonEvent, initial ...map[string]pb.CloudControl) {
+func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.CloudControl, reopened uint64, outbound chan<- *pb.DaemonEvent, initial ...map[string]pb.CloudControl) {
 	var previous map[string]pb.CloudControl
 	if len(initial) > 0 {
 		previous = initial[0]
@@ -51,7 +54,8 @@ func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.Clou
 		if err != nil {
 			continue
 		}
-		if cloudControlProto(c.cloudControl) == advertised && maps.Equal(previous, current) {
+		gate := c.contentKeysReopened()
+		if gate == reopened && cloudControlProto(c.cloudControl) == advertised && maps.Equal(previous, current) {
 			continue
 		}
 		// The delta orders the per-repo change; the snapshot that follows also
@@ -69,6 +73,7 @@ func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.Clou
 			c.logger.Info().Str("cloud_control", snap.GetCloudControl().String()).Msg("cloud control changed; snapshot re-sent")
 			advertised = snap.GetCloudControl()
 			previous = current
+			reopened = gate
 		case <-ctx.Done():
 			return
 		}

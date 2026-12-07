@@ -17,7 +17,6 @@
   "docs/security/daemon-commands.md: services/bosso/internal/server/trigger_launch.go",
   "docs/security/threat-model.md: services/boss/internal/daemonlife/systemd.go:146,151,335,338",
   "docs/security/threat-model.md: services/bosso/api/webhook/handler.go:183,373",
-  "docs/security/threat-model.md: services/bosso/internal/auth/jwt.go",
   "docs/security/threat-model.md: services/bosso/internal/server/proxy.go",
   "docs/security/threat-model.md: services/bosso/internal/server/server.go",
   "docs/security/threat-model.md: services/bosso/internal/server/tls.go",

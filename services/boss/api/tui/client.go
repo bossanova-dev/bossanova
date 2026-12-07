@@ -29,9 +29,7 @@ type Client interface {
 	home.Client
 	login.Client
 	newsession.Client
-	repos.AddClient
-	repos.ListClient
-	repos.SettingsClient
+	repos.Client
 	settings.GeneralClient
 	settings.SessionClient
 	trash.Client

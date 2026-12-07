@@ -1,0 +1,36 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "org",
+    srcs = [
+        "roster.go",
+        "trust.go",
+        "verify.go",
+    ],
+    importpath = "github.com/recurser/boss/api/cli/org",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/orgroster",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//services/boss/api/cli/cliutil",
+        "//services/boss/internal/domain/rpcerr",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)
+
+go_test(
+    name = "org_test",
+    srcs = [
+        "roster_test.go",
+        "trust_test.go",
+    ],
+    embed = [":org"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/orgroster",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//services/boss/internal/domain/rpcerr",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)

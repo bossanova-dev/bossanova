@@ -39,20 +39,7 @@ func (s *Service) sign(ctx context.Context, entry core.Entry, expectedScope Scop
 		if _, ok := roster.Active(s.id); !ok {
 			return ErrNotMember
 		}
-		head := roster.Head()
-		entry.UserScope = s.scope.UserID
-		entry.Seq = head.Seq + 1
-		entry.PrevHash = head.Hash[:]
-		entry.Signer = s.id
-		entry.CreatedAt = uint64(time.Now().Unix())
-		rec, err := core.Sign(entry, s.cfg.IdentityKey)
-		if err != nil {
-			return err
-		}
-		if _, err := core.Verify(s.scope.UserID, append(snapshotRecords(s.snapshot), rec), &head); err != nil {
-			return err
-		}
-		err = s.cfg.Remote.Append(ctx, rec, &head)
+		err := s.appendLocked(ctx, entry, roster.Head())
 		if errors.Is(err, ErrHeadMismatch) && attempt == 0 {
 			if err := s.syncLocked(ctx); err != nil {
 				return err
@@ -65,4 +52,20 @@ func (s *Service) sign(ctx context.Context, entry core.Entry, expectedScope Scop
 		return s.syncLocked(ctx)
 	}
 	return ErrHeadMismatch
+}
+
+func (s *Service) appendLocked(ctx context.Context, entry core.Entry, head core.Head) error {
+	entry.UserScope = s.scope.UserID
+	entry.Seq = head.Seq + 1
+	entry.PrevHash = head.Hash[:]
+	entry.Signer = s.id
+	entry.CreatedAt = uint64(time.Now().Unix())
+	rec, err := core.Sign(entry, s.cfg.IdentityKey)
+	if err != nil {
+		return err
+	}
+	if _, err := core.Verify(s.scope.UserID, append(snapshotRecords(s.snapshot), rec), &head); err != nil {
+		return err
+	}
+	return s.cfg.Remote.Append(ctx, rec, &head)
 }

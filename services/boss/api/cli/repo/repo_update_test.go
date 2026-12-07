@@ -129,7 +129,7 @@ func TestPrintUpdatedRepoOmitsTrustForRemoteClient(t *testing.T) {
 	repo := &pb.Repo{Id: "repo-1", DisplayName: "r", IsTrusted: true}
 
 	var remote bytes.Buffer
-	printUpdatedRepo(&remote, cloudrpc.NewRemote("https://bosso.invalid", "token"), repo)
+	printUpdatedRepo(&remote, cloudrpc.NewRemote("https://bosso.invalid", "token", nil), repo)
 	if strings.Contains(remote.String(), "Trusted") {
 		t.Fatalf("remote repo update printed a trust line it cannot see:\n%s", remote.String())
 	}
@@ -248,7 +248,7 @@ func TestRepoUpdateRefreshOrigin(t *testing.T) {
 
 	t.Run("remote client refuses before any RPC", func(t *testing.T) {
 		t.Parallel()
-		_, err := cloudrpc.NewRemote("https://bosso.invalid", "token").RefreshRepoOrigin(context.Background(), "repo-1")
+		_, err := cloudrpc.NewRemote("https://bosso.invalid", "token", nil).RefreshRepoOrigin(context.Background(), "repo-1")
 		if connect.CodeOf(err) != connect.CodeUnimplemented || !strings.Contains(err.Error(), "local daemon") {
 			t.Fatalf("err = %v, want the local-only refusal", err)
 		}

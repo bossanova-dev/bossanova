@@ -100,7 +100,7 @@ func newTestRemote(t *testing.T) (*RemoteClient, *fakeChatOrchestrator) {
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok"), fake
+	return NewRemote(srv.URL, "tok", nil), fake
 }
 
 func TestRemoteClient_GetChatTranscript(t *testing.T) {
@@ -740,7 +740,7 @@ func TestRemoteClient_UpdateRepoRefusesLocalOnlySettings(t *testing.T) {
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	c := NewRemote(srv.URL, "tok")
+	c := NewRemote(srv.URL, "tok", nil)
 
 	dir := "/abs/worktrees"
 	serve := "make serve"
@@ -786,7 +786,7 @@ func TestRemoteClient_UpdateRepoRefusesTrusted(t *testing.T) {
 		mux.Handle(path, handler)
 		srv := httptest.NewServer(mux)
 		t.Cleanup(srv.Close)
-		c := NewRemote(srv.URL, "tok")
+		c := NewRemote(srv.URL, "tok", nil)
 
 		name := "renamed"
 		_, err := c.UpdateRepo(context.Background(), &pb.UpdateRepoRequest{Id: "repo-1", DisplayName: &name, IsTrusted: &trusted})
@@ -827,7 +827,7 @@ func TestRemoteCronDaemonTargeting(t *testing.T) {
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	c := NewRemote(srv.URL, "tok")
+	c := NewRemote(srv.URL, "tok", nil)
 
 	create := &pb.CreateCronJobRequest{}
 	setEveryRemoteCronField(t, create.ProtoReflect())
@@ -949,7 +949,7 @@ func newAttentionRemote(t *testing.T, fake *fakeAttentionOrchestrator) *RemoteCl
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok")
+	return NewRemote(srv.URL, "tok", nil)
 }
 
 func TestRemoteClient_OperatorMergeSessionProxiesPinnedMerge(t *testing.T) {

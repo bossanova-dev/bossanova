@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "trackerread",
+    srcs = ["trackerread.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/trackerread",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/ghlabel",
+        "//services/bossd/internal/setupcheck",
+    ],
+)
+
+go_test(
+    name = "trackerread_test",
+    srcs = ["trackerread_test.go"],
+    embed = [":trackerread"],
+    deps = ["//lib/bossalib/kit/ghlabel"],
+)

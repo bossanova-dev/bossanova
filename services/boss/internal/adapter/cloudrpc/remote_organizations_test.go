@@ -63,7 +63,7 @@ func newTestOrgRemote(t *testing.T, fake *fakeOrgOrchestrator) *RemoteClient {
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok")
+	return NewRemote(srv.URL, "tok", nil)
 }
 
 // TestRemoteClient_ListOrganizations verifies the caller's organizations come

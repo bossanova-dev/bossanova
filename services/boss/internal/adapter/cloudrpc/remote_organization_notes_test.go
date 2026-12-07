@@ -72,7 +72,7 @@ func newTestOrgNotesRemote(t *testing.T, fake *fakeOrgNotesOrchestrator) *Remote
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok")
+	return NewRemote(srv.URL, "tok", nil)
 }
 
 // TestRemoteClient_OrganizationNotes proves each method calls its own RPC with

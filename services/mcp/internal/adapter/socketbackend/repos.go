@@ -96,3 +96,11 @@ func (b *Backend) ReportChatStatus(ctx context.Context, statuses []*pb.ChatStatu
 	_, err := b.rpc.ReportChatStatus(ctx, connect.NewRequest(&pb.ReportChatStatusRequest{Reports: statuses}))
 	return err
 }
+
+func (b *Backend) OpenSetupPR(ctx context.Context, repoID string) (*pb.OpenSetupPRResponse, error) {
+	resp, err := b.rpc.OpenSetupPR(ctx, connect.NewRequest(&pb.OpenSetupPRRequest{RepoId: repoID}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}

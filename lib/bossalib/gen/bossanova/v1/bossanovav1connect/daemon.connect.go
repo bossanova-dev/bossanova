@@ -34,6 +34,15 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
+	// DaemonServiceSignCloudRequestProcedure is the fully-qualified name of the DaemonService's
+	// SignCloudRequest RPC.
+	DaemonServiceSignCloudRequestProcedure = "/bossanova.v1.DaemonService/SignCloudRequest"
+	// DaemonServiceSignOrganizationRosterEntryProcedure is the fully-qualified name of the
+	// DaemonService's SignOrganizationRosterEntry RPC.
+	DaemonServiceSignOrganizationRosterEntryProcedure = "/bossanova.v1.DaemonService/SignOrganizationRosterEntry"
+	// DaemonServiceOpenSealedBodyProcedure is the fully-qualified name of the DaemonService's
+	// OpenSealedBody RPC.
+	DaemonServiceOpenSealedBodyProcedure = "/bossanova.v1.DaemonService/OpenSealedBody"
 	// DaemonServiceResolveContextProcedure is the fully-qualified name of the DaemonService's
 	// ResolveContext RPC.
 	DaemonServiceResolveContextProcedure = "/bossanova.v1.DaemonService/ResolveContext"
@@ -102,6 +111,9 @@ const (
 	// DaemonServiceGetRepoSetupProcedure is the fully-qualified name of the DaemonService's
 	// GetRepoSetup RPC.
 	DaemonServiceGetRepoSetupProcedure = "/bossanova.v1.DaemonService/GetRepoSetup"
+	// DaemonServiceOpenSetupPRProcedure is the fully-qualified name of the DaemonService's OpenSetupPR
+	// RPC.
+	DaemonServiceOpenSetupPRProcedure = "/bossanova.v1.DaemonService/OpenSetupPR"
 	// DaemonServiceListRepoPRsProcedure is the fully-qualified name of the DaemonService's ListRepoPRs
 	// RPC.
 	DaemonServiceListRepoPRsProcedure = "/bossanova.v1.DaemonService/ListRepoPRs"
@@ -374,6 +386,15 @@ const (
 	// DaemonServiceRevokeRosterDeviceProcedure is the fully-qualified name of the DaemonService's
 	// RevokeRosterDevice RPC.
 	DaemonServiceRevokeRosterDeviceProcedure = "/bossanova.v1.DaemonService/RevokeRosterDevice"
+	// DaemonServiceSetRecoveryKeyProcedure is the fully-qualified name of the DaemonService's
+	// SetRecoveryKey RPC.
+	DaemonServiceSetRecoveryKeyProcedure = "/bossanova.v1.DaemonService/SetRecoveryKey"
+	// DaemonServicePrepareRecoveryAddProcedure is the fully-qualified name of the DaemonService's
+	// PrepareRecoveryAdd RPC.
+	DaemonServicePrepareRecoveryAddProcedure = "/bossanova.v1.DaemonService/PrepareRecoveryAdd"
+	// DaemonServiceSubmitRecoveryAddProcedure is the fully-qualified name of the DaemonService's
+	// SubmitRecoveryAdd RPC.
+	DaemonServiceSubmitRecoveryAddProcedure = "/bossanova.v1.DaemonService/SubmitRecoveryAdd"
 	// DaemonServiceGetViewerDeviceStatusProcedure is the fully-qualified name of the DaemonService's
 	// GetViewerDeviceStatus RPC.
 	DaemonServiceGetViewerDeviceStatusProcedure = "/bossanova.v1.DaemonService/GetViewerDeviceStatus"
@@ -471,6 +492,17 @@ const (
 
 // DaemonServiceClient is a client for the bossanova.v1.DaemonService service.
 type DaemonServiceClient interface {
+	// SignCloudRequest signs for this daemon's cloud origin. Additive local API;
+	// no dated orchestrator version bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	SignCloudRequest(context.Context, *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error)
+	// Additive local trust API; existing orchestrator responses are unchanged.
+	SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error)
+	// OpenSealedBody opens a sealed body with this daemon's content keys for the
+	// operator's CLI and TUI. Additive local API; no dated orchestrator version
+	// bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error)
 	// Context resolution
 	ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error)
 	// DescribeCaller returns the principal bossd attributes to this connection
@@ -538,6 +570,7 @@ type DaemonServiceClient interface {
 	// additive daemon RPC so no dated API bump
 	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	GetRepoSetup(context.Context, *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error)
+	OpenSetupPR(context.Context, *connect.Request[v1.OpenSetupPRRequest]) (*connect.Response[v1.OpenSetupPRResponse], error)
 	ListRepoPRs(context.Context, *connect.Request[v1.ListRepoPRsRequest]) (*connect.Response[v1.ListRepoPRsResponse], error)
 	ListTrackerIssues(context.Context, *connect.Request[v1.ListTrackerIssuesRequest]) (*connect.Response[v1.ListTrackerIssuesResponse], error)
 	// Session lifecycle
@@ -839,6 +872,9 @@ type DaemonServiceClient interface {
 	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
 	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
+	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
+	PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error)
+	SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error)
 	// Viewer approvals are local-socket only and never part of OrchestratorCommand.
 	GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error)
 	// Local list differs from the hosted registry list and contains no raw keys.
@@ -974,6 +1010,24 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 	baseURL = strings.TrimRight(baseURL, "/")
 	daemonServiceMethods := v1.File_bossanova_v1_daemon_proto.Services().ByName("DaemonService").Methods()
 	return &daemonServiceClient{
+		signCloudRequest: connect.NewClient[v1.SignCloudRequestRequest, v1.SignCloudRequestResponse](
+			httpClient,
+			baseURL+DaemonServiceSignCloudRequestProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SignCloudRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		signOrganizationRosterEntry: connect.NewClient[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse](
+			httpClient,
+			baseURL+DaemonServiceSignOrganizationRosterEntryProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SignOrganizationRosterEntry")),
+			connect.WithClientOptions(opts...),
+		),
+		openSealedBody: connect.NewClient[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse](
+			httpClient,
+			baseURL+DaemonServiceOpenSealedBodyProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("OpenSealedBody")),
+			connect.WithClientOptions(opts...),
+		),
 		resolveContext: connect.NewClient[v1.ResolveContextRequest, v1.ResolveContextResponse](
 			httpClient,
 			baseURL+DaemonServiceResolveContextProcedure,
@@ -1110,6 +1164,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceGetRepoSetupProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("GetRepoSetup")),
+			connect.WithClientOptions(opts...),
+		),
+		openSetupPR: connect.NewClient[v1.OpenSetupPRRequest, v1.OpenSetupPRResponse](
+			httpClient,
+			baseURL+DaemonServiceOpenSetupPRProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("OpenSetupPR")),
 			connect.WithClientOptions(opts...),
 		),
 		listRepoPRs: connect.NewClient[v1.ListRepoPRsRequest, v1.ListRepoPRsResponse](
@@ -1664,6 +1724,24 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("RevokeRosterDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		setRecoveryKey: connect.NewClient[v1.SetRecoveryKeyRequest, v1.SetRecoveryKeyResponse](
+			httpClient,
+			baseURL+DaemonServiceSetRecoveryKeyProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SetRecoveryKey")),
+			connect.WithClientOptions(opts...),
+		),
+		prepareRecoveryAdd: connect.NewClient[v1.PrepareRecoveryAddRequest, v1.PrepareRecoveryAddResponse](
+			httpClient,
+			baseURL+DaemonServicePrepareRecoveryAddProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("PrepareRecoveryAdd")),
+			connect.WithClientOptions(opts...),
+		),
+		submitRecoveryAdd: connect.NewClient[v1.SubmitRecoveryAddRequest, v1.SubmitRecoveryAddResponse](
+			httpClient,
+			baseURL+DaemonServiceSubmitRecoveryAddProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SubmitRecoveryAdd")),
+			connect.WithClientOptions(opts...),
+		),
 		getViewerDeviceStatus: connect.NewClient[v1.GetViewerDeviceStatusRequest, v1.GetViewerDeviceStatusResponse](
 			httpClient,
 			baseURL+DaemonServiceGetViewerDeviceStatusProcedure,
@@ -1855,6 +1933,9 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // daemonServiceClient implements DaemonServiceClient.
 type daemonServiceClient struct {
+	signCloudRequest                     *connect.Client[v1.SignCloudRequestRequest, v1.SignCloudRequestResponse]
+	signOrganizationRosterEntry          *connect.Client[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse]
+	openSealedBody                       *connect.Client[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse]
 	resolveContext                       *connect.Client[v1.ResolveContextRequest, v1.ResolveContextResponse]
 	describeCaller                       *connect.Client[v1.DescribeCallerRequest, v1.DescribeCallerResponse]
 	uploadEvidence                       *connect.Client[v1.UploadEvidenceRequest, v1.UploadEvidenceResponse]
@@ -1878,6 +1959,7 @@ type daemonServiceClient struct {
 	refreshRepoOrigin                    *connect.Client[v1.RefreshRepoOriginRequest, v1.RefreshRepoOriginResponse]
 	getRepoSettings                      *connect.Client[v1.GetRepoSettingsRequest, v1.GetRepoSettingsResponse]
 	getRepoSetup                         *connect.Client[v1.GetRepoSetupRequest, v1.GetRepoSetupResponse]
+	openSetupPR                          *connect.Client[v1.OpenSetupPRRequest, v1.OpenSetupPRResponse]
 	listRepoPRs                          *connect.Client[v1.ListRepoPRsRequest, v1.ListRepoPRsResponse]
 	listTrackerIssues                    *connect.Client[v1.ListTrackerIssuesRequest, v1.ListTrackerIssuesResponse]
 	createSession                        *connect.Client[v1.CreateSessionRequest, v1.CreateSessionResponse]
@@ -1970,6 +2052,9 @@ type daemonServiceClient struct {
 	beginDeviceJoinApproval              *connect.Client[v1.BeginDeviceJoinApprovalRequest, v1.BeginDeviceJoinApprovalResponse]
 	confirmDeviceJoinApproval            *connect.Client[v1.ConfirmDeviceJoinApprovalRequest, v1.ConfirmDeviceJoinApprovalResponse]
 	revokeRosterDevice                   *connect.Client[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse]
+	setRecoveryKey                       *connect.Client[v1.SetRecoveryKeyRequest, v1.SetRecoveryKeyResponse]
+	prepareRecoveryAdd                   *connect.Client[v1.PrepareRecoveryAddRequest, v1.PrepareRecoveryAddResponse]
+	submitRecoveryAdd                    *connect.Client[v1.SubmitRecoveryAddRequest, v1.SubmitRecoveryAddResponse]
 	getViewerDeviceStatus                *connect.Client[v1.GetViewerDeviceStatusRequest, v1.GetViewerDeviceStatusResponse]
 	listViewerDevices                    *connect.Client[v1.ListLocalViewerDevicesRequest, v1.ListLocalViewerDevicesResponse]
 	approveViewerDevice                  *connect.Client[v1.ApproveViewerDeviceRequest, v1.ApproveViewerDeviceResponse]
@@ -2001,6 +2086,21 @@ type daemonServiceClient struct {
 	getSettings                          *connect.Client[v1.GetSettingsRequest, v1.GetSettingsResponse]
 	listRepoCloudControls                *connect.Client[v1.ListRepoCloudControlsRequest, v1.ListRepoCloudControlsResponse]
 	updateSettings                       *connect.Client[v1.UpdateSettingsRequest, v1.UpdateSettingsResponse]
+}
+
+// SignCloudRequest calls bossanova.v1.DaemonService.SignCloudRequest.
+func (c *daemonServiceClient) SignCloudRequest(ctx context.Context, req *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error) {
+	return c.signCloudRequest.CallUnary(ctx, req)
+}
+
+// SignOrganizationRosterEntry calls bossanova.v1.DaemonService.SignOrganizationRosterEntry.
+func (c *daemonServiceClient) SignOrganizationRosterEntry(ctx context.Context, req *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error) {
+	return c.signOrganizationRosterEntry.CallUnary(ctx, req)
+}
+
+// OpenSealedBody calls bossanova.v1.DaemonService.OpenSealedBody.
+func (c *daemonServiceClient) OpenSealedBody(ctx context.Context, req *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error) {
+	return c.openSealedBody.CallUnary(ctx, req)
 }
 
 // ResolveContext calls bossanova.v1.DaemonService.ResolveContext.
@@ -2116,6 +2216,11 @@ func (c *daemonServiceClient) GetRepoSettings(ctx context.Context, req *connect.
 // GetRepoSetup calls bossanova.v1.DaemonService.GetRepoSetup.
 func (c *daemonServiceClient) GetRepoSetup(ctx context.Context, req *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error) {
 	return c.getRepoSetup.CallUnary(ctx, req)
+}
+
+// OpenSetupPR calls bossanova.v1.DaemonService.OpenSetupPR.
+func (c *daemonServiceClient) OpenSetupPR(ctx context.Context, req *connect.Request[v1.OpenSetupPRRequest]) (*connect.Response[v1.OpenSetupPRResponse], error) {
+	return c.openSetupPR.CallUnary(ctx, req)
 }
 
 // ListRepoPRs calls bossanova.v1.DaemonService.ListRepoPRs.
@@ -2578,6 +2683,21 @@ func (c *daemonServiceClient) RevokeRosterDevice(ctx context.Context, req *conne
 	return c.revokeRosterDevice.CallUnary(ctx, req)
 }
 
+// SetRecoveryKey calls bossanova.v1.DaemonService.SetRecoveryKey.
+func (c *daemonServiceClient) SetRecoveryKey(ctx context.Context, req *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error) {
+	return c.setRecoveryKey.CallUnary(ctx, req)
+}
+
+// PrepareRecoveryAdd calls bossanova.v1.DaemonService.PrepareRecoveryAdd.
+func (c *daemonServiceClient) PrepareRecoveryAdd(ctx context.Context, req *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error) {
+	return c.prepareRecoveryAdd.CallUnary(ctx, req)
+}
+
+// SubmitRecoveryAdd calls bossanova.v1.DaemonService.SubmitRecoveryAdd.
+func (c *daemonServiceClient) SubmitRecoveryAdd(ctx context.Context, req *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error) {
+	return c.submitRecoveryAdd.CallUnary(ctx, req)
+}
+
 // GetViewerDeviceStatus calls bossanova.v1.DaemonService.GetViewerDeviceStatus.
 func (c *daemonServiceClient) GetViewerDeviceStatus(ctx context.Context, req *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error) {
 	return c.getViewerDeviceStatus.CallUnary(ctx, req)
@@ -2736,6 +2856,17 @@ func (c *daemonServiceClient) UpdateSettings(ctx context.Context, req *connect.R
 
 // DaemonServiceHandler is an implementation of the bossanova.v1.DaemonService service.
 type DaemonServiceHandler interface {
+	// SignCloudRequest signs for this daemon's cloud origin. Additive local API;
+	// no dated orchestrator version bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	SignCloudRequest(context.Context, *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error)
+	// Additive local trust API; existing orchestrator responses are unchanged.
+	SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error)
+	// OpenSealedBody opens a sealed body with this daemon's content keys for the
+	// operator's CLI and TUI. Additive local API; no dated orchestrator version
+	// bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error)
 	// Context resolution
 	ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error)
 	// DescribeCaller returns the principal bossd attributes to this connection
@@ -2803,6 +2934,7 @@ type DaemonServiceHandler interface {
 	// additive daemon RPC so no dated API bump
 	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	GetRepoSetup(context.Context, *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error)
+	OpenSetupPR(context.Context, *connect.Request[v1.OpenSetupPRRequest]) (*connect.Response[v1.OpenSetupPRResponse], error)
 	ListRepoPRs(context.Context, *connect.Request[v1.ListRepoPRsRequest]) (*connect.Response[v1.ListRepoPRsResponse], error)
 	ListTrackerIssues(context.Context, *connect.Request[v1.ListTrackerIssuesRequest]) (*connect.Response[v1.ListTrackerIssuesResponse], error)
 	// Session lifecycle
@@ -3104,6 +3236,9 @@ type DaemonServiceHandler interface {
 	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
 	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
+	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
+	PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error)
+	SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error)
 	// Viewer approvals are local-socket only and never part of OrchestratorCommand.
 	GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error)
 	// Local list differs from the hosted registry list and contains no raw keys.
@@ -3235,6 +3370,24 @@ type DaemonServiceHandler interface {
 // and JSON codecs. They also support gzip compression.
 func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
 	daemonServiceMethods := v1.File_bossanova_v1_daemon_proto.Services().ByName("DaemonService").Methods()
+	daemonServiceSignCloudRequestHandler := connect.NewUnaryHandler(
+		DaemonServiceSignCloudRequestProcedure,
+		svc.SignCloudRequest,
+		connect.WithSchema(daemonServiceMethods.ByName("SignCloudRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSignOrganizationRosterEntryHandler := connect.NewUnaryHandler(
+		DaemonServiceSignOrganizationRosterEntryProcedure,
+		svc.SignOrganizationRosterEntry,
+		connect.WithSchema(daemonServiceMethods.ByName("SignOrganizationRosterEntry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceOpenSealedBodyHandler := connect.NewUnaryHandler(
+		DaemonServiceOpenSealedBodyProcedure,
+		svc.OpenSealedBody,
+		connect.WithSchema(daemonServiceMethods.ByName("OpenSealedBody")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceResolveContextHandler := connect.NewUnaryHandler(
 		DaemonServiceResolveContextProcedure,
 		svc.ResolveContext,
@@ -3371,6 +3524,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceGetRepoSetupProcedure,
 		svc.GetRepoSetup,
 		connect.WithSchema(daemonServiceMethods.ByName("GetRepoSetup")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceOpenSetupPRHandler := connect.NewUnaryHandler(
+		DaemonServiceOpenSetupPRProcedure,
+		svc.OpenSetupPR,
+		connect.WithSchema(daemonServiceMethods.ByName("OpenSetupPR")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceListRepoPRsHandler := connect.NewUnaryHandler(
@@ -3925,6 +4084,24 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("RevokeRosterDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceSetRecoveryKeyHandler := connect.NewUnaryHandler(
+		DaemonServiceSetRecoveryKeyProcedure,
+		svc.SetRecoveryKey,
+		connect.WithSchema(daemonServiceMethods.ByName("SetRecoveryKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServicePrepareRecoveryAddHandler := connect.NewUnaryHandler(
+		DaemonServicePrepareRecoveryAddProcedure,
+		svc.PrepareRecoveryAdd,
+		connect.WithSchema(daemonServiceMethods.ByName("PrepareRecoveryAdd")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSubmitRecoveryAddHandler := connect.NewUnaryHandler(
+		DaemonServiceSubmitRecoveryAddProcedure,
+		svc.SubmitRecoveryAdd,
+		connect.WithSchema(daemonServiceMethods.ByName("SubmitRecoveryAdd")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceGetViewerDeviceStatusHandler := connect.NewUnaryHandler(
 		DaemonServiceGetViewerDeviceStatusProcedure,
 		svc.GetViewerDeviceStatus,
@@ -4113,6 +4290,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 	)
 	return "/bossanova.v1.DaemonService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case DaemonServiceSignCloudRequestProcedure:
+			daemonServiceSignCloudRequestHandler.ServeHTTP(w, r)
+		case DaemonServiceSignOrganizationRosterEntryProcedure:
+			daemonServiceSignOrganizationRosterEntryHandler.ServeHTTP(w, r)
+		case DaemonServiceOpenSealedBodyProcedure:
+			daemonServiceOpenSealedBodyHandler.ServeHTTP(w, r)
 		case DaemonServiceResolveContextProcedure:
 			daemonServiceResolveContextHandler.ServeHTTP(w, r)
 		case DaemonServiceDescribeCallerProcedure:
@@ -4159,6 +4342,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceGetRepoSettingsHandler.ServeHTTP(w, r)
 		case DaemonServiceGetRepoSetupProcedure:
 			daemonServiceGetRepoSetupHandler.ServeHTTP(w, r)
+		case DaemonServiceOpenSetupPRProcedure:
+			daemonServiceOpenSetupPRHandler.ServeHTTP(w, r)
 		case DaemonServiceListRepoPRsProcedure:
 			daemonServiceListRepoPRsHandler.ServeHTTP(w, r)
 		case DaemonServiceListTrackerIssuesProcedure:
@@ -4343,6 +4528,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceConfirmDeviceJoinApprovalHandler.ServeHTTP(w, r)
 		case DaemonServiceRevokeRosterDeviceProcedure:
 			daemonServiceRevokeRosterDeviceHandler.ServeHTTP(w, r)
+		case DaemonServiceSetRecoveryKeyProcedure:
+			daemonServiceSetRecoveryKeyHandler.ServeHTTP(w, r)
+		case DaemonServicePrepareRecoveryAddProcedure:
+			daemonServicePrepareRecoveryAddHandler.ServeHTTP(w, r)
+		case DaemonServiceSubmitRecoveryAddProcedure:
+			daemonServiceSubmitRecoveryAddHandler.ServeHTTP(w, r)
 		case DaemonServiceGetViewerDeviceStatusProcedure:
 			daemonServiceGetViewerDeviceStatusHandler.ServeHTTP(w, r)
 		case DaemonServiceListViewerDevicesProcedure:
@@ -4413,6 +4604,18 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 
 // UnimplementedDaemonServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedDaemonServiceHandler struct{}
+
+func (UnimplementedDaemonServiceHandler) SignCloudRequest(context.Context, *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SignCloudRequest is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SignOrganizationRosterEntry is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.OpenSealedBody is not implemented"))
+}
 
 func (UnimplementedDaemonServiceHandler) ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ResolveContext is not implemented"))
@@ -4504,6 +4707,10 @@ func (UnimplementedDaemonServiceHandler) GetRepoSettings(context.Context, *conne
 
 func (UnimplementedDaemonServiceHandler) GetRepoSetup(context.Context, *connect.Request[v1.GetRepoSetupRequest]) (*connect.Response[v1.GetRepoSetupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetRepoSetup is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) OpenSetupPR(context.Context, *connect.Request[v1.OpenSetupPRRequest]) (*connect.Response[v1.OpenSetupPRResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.OpenSetupPR is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ListRepoPRs(context.Context, *connect.Request[v1.ListRepoPRsRequest]) (*connect.Response[v1.ListRepoPRsResponse], error) {
@@ -4872,6 +5079,18 @@ func (UnimplementedDaemonServiceHandler) ConfirmDeviceJoinApproval(context.Conte
 
 func (UnimplementedDaemonServiceHandler) RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RevokeRosterDevice is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SetRecoveryKey is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.PrepareRecoveryAdd is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SubmitRecoveryAdd is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error) {

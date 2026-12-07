@@ -318,3 +318,34 @@ test('schema: a rule area is a built-in area that can ask, or a humanReview cate
   const rule = schema.properties.verifyDefaults.properties.merge.properties.auto.items
   assert.deepEqual(new Set(rule.properties.area.enum), derived)
 })
+
+test('a validated second judge covers named protected asks without weakening other floors', () => {
+  const review = reviewPolicyFromBlock({ alwaysReview: { Judge: ['judge/**'] } })
+  const gate = {
+    ...pathParkFacts(['judge/rules.mjs', 'AGENTS.md', 'main.tf'], { review }),
+    changedPaths: ['judge/rules.mjs', 'AGENTS.md', 'main.tf'],
+    judgeAreas: [],
+    ci: { green: true },
+    policySurfaceHit: true,
+  }
+  const result = levelConfidence(gate)
+  const passed = result.asks.map((ask) => ask.area)
+  const decided = mergeDecisions(
+    result,
+    levelFacts(gate),
+    review,
+    { auto: [{ level: 'low' }] },
+    undefined,
+    { agent: 'claude', passed },
+  )
+  const protectedAsk = decided.decisions.find((ask) => ask.code === 'always-human-path')
+  assert.equal(protectedAsk.covered, true)
+  assert.deepEqual(protectedAsk.secondJudge, { agent: 'claude' })
+  assert.equal(protectedAsk.rule, null)
+  assert.ok(decided.decisions.filter((ask) => ask.secondJudge).every((ask) => ask.rule === null))
+  assert.equal(decided.decisions.find((ask) => ask.area === 'verify-policy').covered, false)
+  assert.deepEqual(
+    policyCodes(result, levelFacts(gate), review, null, undefined, { agent: 'claude', passed }),
+    ['human-review:asks'],
+  )
+})

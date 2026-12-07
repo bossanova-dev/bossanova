@@ -17,6 +17,8 @@ var (
 	ErrHeadMismatch = errors.New("device roster head changed")
 	ErrNotMember    = errors.New("daemon is not an active roster member")
 	ErrRevoked      = errors.New("device is revoked on the verified roster")
+	// ErrNoOwner means no account is registered to own this daemon's roster.
+	ErrNoOwner = errors.New("registered roster owner identity unavailable")
 )
 
 const (
@@ -42,15 +44,25 @@ type Scope struct {
 }
 
 type Config struct {
-	UserScope     string
-	ResolveScope  func() Scope
-	StoreForScope func(string) Store
-	DaemonID      string
-	IdentityKey   ed25519.PrivateKey
-	Remote        Remote
-	JoinRemote    JoinRemote
-	Store         Store
-	Logger        zerolog.Logger
+	UserScope               string
+	ResolveScope            func() Scope
+	StoreForScope           func(string) Store
+	DaemonID                string
+	OnChange                func()
+	SealingPublicKey        []byte
+	ResolveSealingPublicKey func() ([]byte, error)
+	IdentityKey             ed25519.PrivateKey
+	Remote                  Remote
+	JoinRemote              JoinRemote
+	Store                   Store
+	Logger                  zerolog.Logger
+	CarryOver               func(context.Context) ([]core.Device, error)
+	RegisterBrowser         func(context.Context, core.JoinPayload) (BrowserRegistration, error)
+}
+
+type BrowserRegistration struct {
+	ID                     string
+	SigningPub, SealingPub []byte
 }
 
 type Status struct {
@@ -163,7 +175,10 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) Sync(ctx context.Context) error {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	return s.syncLocked(ctx)
+	if err := s.syncLocked(ctx); err != nil {
+		return err
+	}
+	return s.carryOverLocked(ctx)
 }
 
 func (s *Service) failure(err error) error {

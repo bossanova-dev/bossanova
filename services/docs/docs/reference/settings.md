@@ -793,6 +793,6 @@ machines keep working without browser pairing.
 
 An unpaired browser shows “Pair this browser to control this machine” and links to Security
 settings. Terminals use the existing encrypted attach when paired; a plaintext attach on a signed
-machine is view-only. Chat messages without attachments are signed too. Messages with uploaded
-attachments still use the unsigned proxy path and are refused by signed machines; use the
-machine locally for those sends until signed upload support is available.
+machine is view-only. Chat messages, including sends naming uploaded attachments, are signed too.
+Uploads are still refused on signed repositories; use the machine locally to send files until
+signed upload support is available.

@@ -12,10 +12,9 @@ import (
 	"github.com/recurser/bossalib/kit/bossmcp"
 )
 
-// expectedTools is the complete set of 93 bossanova MCP tool names:
-// 36 read-only + 41 mutating + 16 destructive.
 var expectedTools = []string{
-	// read-only (36)
+	"list_devices",
+	"request_device_approval",
 	"list_sessions",
 	"resolve_context",
 	"validate_repo_path",
@@ -52,7 +51,7 @@ var expectedTools = []string{
 	"get_repo_setup",
 	"get_proof_hosting",
 	"open_proof_page",
-	// mutating (41)
+	"open_setup_pr",
 	"save_session_label",
 	"set_session_labels",
 	"set_proof_hosting",

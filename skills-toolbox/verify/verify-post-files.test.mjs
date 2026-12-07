@@ -67,3 +67,14 @@ test('an unwritable not-applicable file drops only its flag', (t) => {
   assert.equal(args[0], '--notes')
   assert.ok(fs.existsSync(args[1]))
 })
+
+test('second-judge evidence accompanies pass and human posts but never claims', (t) => {
+  const secondJudge = { version: 1, ran: false, reason: 'Unavailable' }
+  for (const verdict of ['pass', 'human']) {
+    const { args } = fileArgs(t, { verdict, secondJudge })
+    const file = flagFile(args, '--second-judge')
+    assert.ok(file)
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), secondJudge)
+  }
+  assert.deepEqual(fileArgs(t, { verdict: 'claim', secondJudge }).args, [])
+})

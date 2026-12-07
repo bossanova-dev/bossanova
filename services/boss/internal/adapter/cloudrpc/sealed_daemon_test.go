@@ -1,0 +1,151 @@
+package cloudrpc
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"github.com/recurser/boss/internal/domain/rpc"
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+)
+
+// keyHoldingDaemon stands in for the local bossd: it opens with the key it
+// holds, or refuses every call with refuse.
+type keyHoldingDaemon struct {
+	key    []byte
+	refuse connect.Code
+	mu     sync.Mutex
+	calls  int
+}
+
+func (d *keyHoldingDaemon) OpenSealedBody(_ context.Context, req *pb.OpenSealedBodyRequest) (*pb.OpenSealedBodyResponse, error) {
+	d.mu.Lock()
+	d.calls++
+	d.mu.Unlock()
+	if d.refuse != 0 {
+		return nil, connect.NewError(d.refuse, errors.New("refused"))
+	}
+	ref := req.GetBody().GetKeyRef()
+	sealed := contentkey.Sealed{Ref: contentkey.KeyRef{ScopeKind: contentkey.ScopeKind(ref.GetScopeKind()), ScopeID: ref.GetScopeId(), Version: ref.GetKeyVersion()}, Salt: req.GetBody().GetSalt(), Ciphertext: req.GetBody().GetCiphertext()}
+	plaintext, err := contentkey.Open(d.key, sealed, req.GetHeaderAad())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return &pb.OpenSealedBodyResponse{Plaintext: plaintext}, nil
+}
+
+func (d *keyHoldingDaemon) callCount() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.calls
+}
+
+func remoteWithDaemon(url string, daemon *keyHoldingDaemon) (*RemoteClient, *daemonSealedOpener) {
+	client := NewRemote(url, "token", nil)
+	opener := newDaemonSealedOpener(func() sealedBodyOpener { return daemon })
+	client.sealed.useFallback(opener)
+	return client, opener
+}
+
+func TestRemoteOpensSealedSessionsThroughTheDaemon(t *testing.T) {
+	fixture, session, url := serveSealedSession(t)
+	client, _ := remoteWithDaemon(url, &keyHoldingDaemon{key: fixture.Key})
+	sessions, err := client.ListSessions(t.Context(), &pb.ListSessionsRequest{}, rpc.SessionReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 1 || sessions[0].Title != fixture.Title || sessions[0].Plan != fixture.Plan {
+		t.Fatalf("opened list = %v", sessions)
+	}
+	got, err := client.GetSession(t.Context(), session.Id, rpc.SessionReadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != fixture.Title || got.Plan != fixture.Plan {
+		t.Fatalf("opened get = %v", got)
+	}
+}
+
+func TestRemoteShowsPlaceholderWhenTheDaemonRefuses(t *testing.T) {
+	fixture, session, url := serveSealedSession(t)
+	for _, tc := range []struct {
+		name string
+		code connect.Code
+		// asks is how many of three reads reach the daemon.
+		asks int
+	}{
+		{"unreachable daemon backs off", connect.CodeUnavailable, 1},
+		{"agent chat caller backs off", connect.CodePermissionDenied, 1},
+		{"older daemon backs off", connect.CodeUnimplemented, 1},
+		{"key not held is per body", connect.CodeNotFound, 3},
+		{"body did not authenticate is per body", connect.CodeInvalidArgument, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			daemon := &keyHoldingDaemon{key: fixture.Key, refuse: tc.code}
+			client, _ := remoteWithDaemon(url, daemon)
+			for range 3 {
+				got, err := client.GetSession(t.Context(), session.Id, rpc.SessionReadOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.Title != encryptedSessionTitle || got.Plan != "" {
+					t.Fatalf("refused session = %v", got)
+				}
+			}
+			if daemon.callCount() != tc.asks {
+				t.Fatalf("daemon asked %d times, want %d", daemon.callCount(), tc.asks)
+			}
+		})
+	}
+}
+
+func TestDaemonOpenerRetriesAfterBackoff(t *testing.T) {
+	fixture, session, url := serveSealedSession(t)
+	daemon := &keyHoldingDaemon{key: fixture.Key, refuse: connect.CodeUnavailable}
+	client, opener := remoteWithDaemon(url, daemon)
+	now := time.Unix(1_800_000_000, 0)
+	opener.now = func() time.Time { return now }
+	if got, err := client.GetSession(t.Context(), session.Id, rpc.SessionReadOptions{}); err != nil || got.Title != encryptedSessionTitle {
+		t.Fatalf("unreachable daemon: %v %v", got, err)
+	}
+	daemon.refuse = 0
+	now = now.Add(daemonOpenBackoff)
+	if got, err := client.GetSession(t.Context(), session.Id, rpc.SessionReadOptions{}); err != nil || got.Title != fixture.Title {
+		t.Fatalf("daemon back after backoff: %v %v", got, err)
+	}
+}
+
+func TestKeyCacheTakesPrecedenceOverTheDaemon(t *testing.T) {
+	fixture, session, url := serveSealedSession(t)
+	daemon := &keyHoldingDaemon{key: fixture.Key}
+	client, _ := remoteWithDaemon(url, daemon)
+	var reader contentKeyReader = fixtureContentKey{key: fixture.Key}
+	client.sealed.keys.Store(&reader)
+	got, err := client.GetSession(t.Context(), session.Id, rpc.SessionReadOptions{})
+	if err != nil || got.Title != fixture.Title {
+		t.Fatalf("key cache open: %v %v", got, err)
+	}
+	if daemon.callCount() != 0 {
+		t.Fatalf("daemon asked %d times with a key cache installed", daemon.callCount())
+	}
+}
+
+func TestDaemonOpenerDialsOnlyForSealedBodies(t *testing.T) {
+	dials := 0
+	opener := newDaemonSealedOpener(func() sealedBodyOpener { dials++; return nil })
+	if dials != 0 {
+		t.Fatal("constructing the opener dialed the daemon")
+	}
+	for range 2 {
+		if _, ok := opener.openSealed(t.Context(), &pb.SealedBody{}, nil); ok {
+			t.Fatal("opened without a daemon")
+		}
+	}
+	if dials != 1 {
+		t.Fatalf("dialed %d times, want once", dials)
+	}
+}

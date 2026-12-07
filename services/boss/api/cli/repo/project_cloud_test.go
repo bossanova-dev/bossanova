@@ -249,7 +249,9 @@ func (f *applyFixture) withFakeCloud(t *testing.T, fake *fakeProjectOrchestrator
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	f.env.cloudApply = func(*cobra.Command) (projectCloudApplyClient, error) { return cloudrpc.NewRemote(srv.URL, "tok"), nil }
+	f.env.cloudApply = func(*cobra.Command) (projectCloudApplyClient, error) {
+		return cloudrpc.NewRemote(srv.URL, "tok", nil), nil
+	}
 	return fake
 }
 

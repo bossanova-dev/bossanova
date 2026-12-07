@@ -51,6 +51,15 @@ if (trackerDetection.reason === 'explicit' || trackerDetection.reason === 'decla
 }
 const tracker = mod.adapterFor(config, 'tracker') ?? ''
 const tc = mod.trackerConfigFor(config)
+const { githubRequiredLabels, GITHUB_DEFAULT_LABELS } = await import(new URL('./tracker/github-config.mjs', skillConfigURL))
+const stateRoles = ['unplanned', 'planned', 'inProgress', 'inReview']
+const trackerStates = Object.fromEntries(stateRoles.map(role => [role, tc?.states?.[role] ?? '']))
+const trackerLabels = tracker === 'github'
+  ? [
+      ...Object.entries(GITHUB_DEFAULT_LABELS).map(([role, fallback]) => ({kind: 'pipeline', role, name: tc?.labels?.[role] ?? fallback})),
+      ...githubRequiredLabels().filter(label => label.kind === 'ranking'),
+    ]
+  : Object.keys(mod.DEFAULT_PIPELINE_LABELS).map(role => ({kind: 'pipeline', role, name: tc?.labels?.[role] ?? ''}))
 const trackerTeam = typeof tc?.team === 'string' ? tc.team : ''
 const publish = mod.adapterFor(config, 'publish') ?? ''
 const cmdField = (key) => {
@@ -72,6 +81,10 @@ const mergePolicy = mod.verifyAlwaysHumanPaths(config).includes('**')
   : Array.isArray(config.verifyDefaults?.merge?.auto) && config.verifyDefaults.merge.auto.length > 0
     ? 'rules' : 'default'
 process.stdout.write(JSON.stringify({
+  tracker_states: { value: JSON.stringify(trackerStates), source: trackerSource },
+  tracker_labels: { value: JSON.stringify(trackerLabels), source: trackerSource },
+  tracker_repository: { value: tc?.repository ?? '', source: trackerSource },
+  tracker_team_key: { value: tc?.teamKey ?? '', source: trackerSource },
   tracker_mcp_server: { value: tc?.mcpServer ?? '', source: trackerSource },
   tracker_readiness: { value: mod.trackerReadiness(config), source: trackerSource },
   merge_policy: { value: mergePolicy, source: 'skills_config' },
@@ -98,15 +111,19 @@ type repoSetupFieldWire struct {
 }
 
 type repoSetupWire struct {
-	TrackerMCPServer *repoSetupFieldWire `json:"tracker_mcp_server"`
-	TrackerReadiness *repoSetupFieldWire `json:"tracker_readiness"`
-	MergePolicy      *repoSetupFieldWire `json:"merge_policy"`
-	Tracker          *repoSetupFieldWire `json:"tracker"`
-	TrackerTeam      *repoSetupFieldWire `json:"tracker_team"`
-	CommandBuild     *repoSetupFieldWire `json:"command_build"`
-	CommandTest      *repoSetupFieldWire `json:"command_test"`
-	CommandLint      *repoSetupFieldWire `json:"command_lint"`
-	ProofPublisher   *repoSetupFieldWire `json:"proof_publisher"`
+	TrackerStates     *repoSetupFieldWire `json:"tracker_states"`
+	TrackerLabels     *repoSetupFieldWire `json:"tracker_labels"`
+	TrackerRepository *repoSetupFieldWire `json:"tracker_repository"`
+	TrackerTeamKey    *repoSetupFieldWire `json:"tracker_team_key"`
+	TrackerMCPServer  *repoSetupFieldWire `json:"tracker_mcp_server"`
+	TrackerReadiness  *repoSetupFieldWire `json:"tracker_readiness"`
+	MergePolicy       *repoSetupFieldWire `json:"merge_policy"`
+	Tracker           *repoSetupFieldWire `json:"tracker"`
+	TrackerTeam       *repoSetupFieldWire `json:"tracker_team"`
+	CommandBuild      *repoSetupFieldWire `json:"command_build"`
+	CommandTest       *repoSetupFieldWire `json:"command_test"`
+	CommandLint       *repoSetupFieldWire `json:"command_lint"`
+	ProofPublisher    *repoSetupFieldWire `json:"proof_publisher"`
 }
 
 var validSkillConfigSources = map[string]domain.RepoSetupSource{
@@ -181,10 +198,17 @@ func decodeRepoSetup(out []byte) ([]domain.RepoSetupField, error) {
 		{domain.RepoSetupKeyTrackerReadiness, wire.TrackerReadiness},
 		{domain.RepoSetupKeyMergePolicy, wire.MergePolicy},
 		{domain.RepoSetupKeyTrackerMCPServer, wire.TrackerMCPServer},
+		{domain.RepoSetupKeyTrackerStates, wire.TrackerStates},
+		{domain.RepoSetupKeyTrackerLabels, wire.TrackerLabels},
+		{domain.RepoSetupKeyTrackerRepository, wire.TrackerRepository},
+		{domain.RepoSetupKeyTrackerTeamKey, wire.TrackerTeamKey},
 	}
 
 	fields := make([]domain.RepoSetupField, 0, len(entries))
 	for _, entry := range entries {
+		if entry.wire == nil && (entry.key == domain.RepoSetupKeyTrackerStates || entry.key == domain.RepoSetupKeyTrackerLabels || entry.key == domain.RepoSetupKeyTrackerRepository || entry.key == domain.RepoSetupKeyTrackerTeamKey) {
+			continue
+		}
 		if entry.wire == nil {
 			return nil, fmt.Errorf("%w: missing field %q: %s", ErrShape, entry.key, truncate(out))
 		}

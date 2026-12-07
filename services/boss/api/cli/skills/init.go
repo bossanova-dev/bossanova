@@ -56,7 +56,7 @@ var (
 )
 
 func (g *Group) initCmd() *cobra.Command {
-	var force, merge, assigneeMe, createLabels, show, asJSON bool
+	var force, merge, assigneeMe, createLabels, show, asJSON, setupPR bool
 	var states, labels []string
 	var dir string
 	var team, trackerName, githubRepo string
@@ -117,6 +117,9 @@ func (g *Group) initCmd() *cobra.Command {
 		// initialise the working directory instead.
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if setupPR {
+				return g.runInitSetupPR(c, asJSON, dir)
+			}
 			if show || asJSON {
 				return g.runInitShow(c, show, asJSON, dir)
 			}
@@ -189,6 +192,7 @@ func (g *Group) initCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&cronOpts.updateConsent, "update-crons", false, "Update an existing pipeline job's prompt, gate and agent when they differ")
 	cmd.Flags().BoolVar(&trust.Yes, "yes", false, "Apply .boss-project.json cron prompt and gate changes without asking")
 	cmd.Flags().BoolVar(&trust.AllowBranch, "allow-branch", false, "Apply .boss-project.json from a checkout that is not on the repo's default branch")
+	cmd.Flags().BoolVar(&setupPR, "setup-pr", false, "Open or update a pull request with this repository’s live setup")
 	cmd.Flags().BoolVar(&show, "show", false, "Print the repository's effective setup projection without writing anything")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit --show output as JSON")
 	cmd.AddCommand(g.initApplyCmd(), g.initCheckCmd(), g.initDeclineCmd(), initPluginsCmd())

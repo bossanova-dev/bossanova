@@ -74,7 +74,7 @@ func TestFrameInputsAndReceiveExhaustion(t *testing.T) {
 		{nil, DaemonToViewer, "attach"},
 		{key[:31], DaemonToViewer, "attach"},
 		{key, 0, "attach"},
-		{key, 3, "attach"},
+		{key, 4, "attach"},
 		{key, DaemonToViewer, ""},
 	} {
 		if _, err := NewFrameSealer(bad.key, bad.direction, bad.attachID); err == nil {
@@ -107,13 +107,6 @@ func TestContextEncodingAndFingerprints(t *testing.T) {
 	}
 	if bytes.Equal(a.statement([]byte{1, 2}, []byte{3}), a.statement([]byte{1}, []byte{2, 3})) {
 		t.Fatal("ambiguous key/box encoding")
-	}
-	pub := bytes.Repeat([]byte{1}, 32)
-	if ViewerFingerprint("", pub) == DaemonFingerprint(pub) {
-		t.Fatal("fingerprint domains collide")
-	}
-	if ViewerFingerprint("one", pub) == ViewerFingerprint("two", pub) {
-		t.Fatal("fingerprint ignores viewer id")
 	}
 	one, err := NewAttachKey()
 	if err != nil {

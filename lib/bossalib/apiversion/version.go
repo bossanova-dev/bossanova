@@ -720,6 +720,9 @@ const V20261107 Version = "2026-11-07"
 // TestProofHostingDefault_NoTransformAtAnyVersion.
 const V20261108 Version = "2026-11-08"
 
+// V20261109 seals session bodies; older pins receive empty body fields.
+const V20261109 Version = "2026-11-09"
+
 // DefaultRegistry returns a Registry seeded with the known production API
 // versions. The slice is ordered oldest→newest and its last member is Current
 // (the newest behavior). At most one trailing member is unreleased: every
@@ -727,11 +730,9 @@ const V20261108 Version = "2026-11-08"
 // Default stays Baseline (the oldest supported version), so a header-less
 // caller is pinned to Baseline and is down-converted by ProductionChanges, and
 // a client that negotiates Current runs zero transforms.
-//
 // The slice lists one version per line so concurrent branches that each append
 // a version conflict on adjacent lines that a resolver keeps both of; resolve
 // any conflict here by union and re-run `make apiversion-check`.
-//
 // V20260701 is intentionally NOT a member of the production registry — it
 // exists as an exported const for example and test use only (it is exercised
 // by the transform framework tests and the reference ReferenceChange).
@@ -795,8 +796,9 @@ func DefaultRegistry() *Registry {
 			V20261106,
 			V20261107,
 			V20261108,
+			V20261109,
 		},
-		V20261108,
+		V20261109,
 		Baseline,
 	)
 	if err != nil {

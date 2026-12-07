@@ -12,10 +12,11 @@ type DeviceDetails struct {
 	AddedAt, RevokedAt time.Time
 }
 type RosterDetails struct {
-	Devices        []DeviceDetails
-	OwnID          string
-	Status         Status
-	HasRecoveryKey bool
+	Devices           []DeviceDetails
+	OwnID             string
+	Status            Status
+	HasRecoveryKey    bool
+	RecoveryPublicKey []byte
 }
 
 func (s *Service) Devices(ctx context.Context) (RosterDetails, error) {
@@ -30,7 +31,8 @@ func (s *Service) Devices(ctx context.Context) (RosterDetails, error) {
 	if s.roster == nil {
 		return out, nil
 	}
-	out.HasRecoveryKey = len(s.roster.RecoveryKey()) > 0
+	out.RecoveryPublicKey = s.roster.RecoveryKey()
+	out.HasRecoveryKey = len(out.RecoveryPublicKey) > 0
 	for _, d := range s.roster.Devices() {
 		v := DeviceDetails{Device: d}
 		if d.AddedSeq < uint64(len(s.snapshot.Entries)) {

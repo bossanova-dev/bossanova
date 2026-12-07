@@ -44,6 +44,7 @@ const uploadDeliveryTimeout = 60 * time.Second
 type uploadManager interface {
 	Start(attachID, uploadID, chatID, filename string, sizeBytes uint64) error
 	Chunk(attachID, uploadID string, seq uint64, data []byte) (uint64, error)
+	ChunkSealed(attachID, uploadID string, seq uint64, data []byte, sizeBytes uint64) (uint64, error)
 	ClaimFinish(attachID, uploadID string) error
 	Finish(ctx context.Context, attachID, uploadID string) (string, error)
 	FinishDeferred(attachID, uploadID, uploaderID string) error
@@ -62,9 +63,6 @@ type UploadManager = uploadManager
 // the client can only ever upload into the chat it is already attached to.
 func (c *TerminalStreamClient) handleUploadStart(ctx context.Context, cmd *pb.TerminalUploadStart, outbound chan<- *pb.TerminalServerMessage) {
 	attachID, uploadID := cmd.GetAttachId(), cmd.GetUploadId()
-	if c.refuseSealedUpload(ctx, outbound, attachID, uploadID) {
-		return
-	}
 	if c.uploads == nil {
 		c.failUpload(ctx, outbound, attachID, uploadID, "upload: not supported by this daemon", false)
 		return
@@ -97,14 +95,22 @@ func (c *TerminalStreamClient) handleUploadStart(ctx context.Context, cmd *pb.Te
 // comment; this ordering is the backpressure contract.
 func (c *TerminalStreamClient) handleUploadChunk(ctx context.Context, cmd *pb.TerminalUploadChunk, outbound chan<- *pb.TerminalServerMessage) {
 	attachID, uploadID := cmd.GetAttachId(), cmd.GetUploadId()
-	if c.refuseSealedUpload(ctx, outbound, attachID, uploadID) {
-		return
-	}
 	if c.uploads == nil {
 		c.failUpload(ctx, outbound, attachID, uploadID, "upload: not supported by this daemon", false)
 		return
 	}
-	received, err := c.uploads.Chunk(attachID, uploadID, cmd.GetSeq(), cmd.GetData())
+	data, sizeBytes, err := c.openUploadChunk(cmd)
+	if err != nil {
+		c.uploads.Cancel(attachID, uploadID)
+		c.failUpload(ctx, outbound, attachID, uploadID, "upload: encrypted chunk is invalid", false)
+		return
+	}
+	var received uint64
+	if sizeBytes != 0 {
+		received, err = c.uploads.ChunkSealed(attachID, uploadID, cmd.GetSeq(), data, sizeBytes)
+	} else {
+		received, err = c.uploads.Chunk(attachID, uploadID, cmd.GetSeq(), data)
+	}
 	if err != nil {
 		// Chunk already removed the partial file; the result below is the
 		// upload's single terminal frame.
@@ -145,18 +151,18 @@ func (c *TerminalStreamClient) handleUploadChunk(ctx context.Context, cmd *pb.Te
 // limits.
 func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.TerminalUploadFinish, outbound chan<- *pb.TerminalServerMessage, sess *terminalStreamSession) {
 	attachID, uploadID := cmd.GetAttachId(), cmd.GetUploadId()
-	if c.refuseSealedUpload(ctx, outbound, attachID, uploadID) {
-		return
-	}
 	if c.uploads == nil {
 		c.failUpload(ctx, outbound, attachID, uploadID, "upload: not supported by this daemon", false)
+		return
+	}
+	state := c.lookupAttach(attachID)
+	if c.refuseStoppedSealedUpload(ctx, outbound, state, uploadID) {
 		return
 	}
 	if err := c.uploads.ClaimFinish(attachID, uploadID); err != nil {
 		c.sendUploadError(ctx, outbound, attachID, uploadID, err)
 		return
 	}
-	state := c.lookupAttach(attachID)
 	deferred := state != nil && state.uploadOnly
 	uploaderID := ""
 	if deferred {
@@ -195,6 +201,9 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 		// value on this path that must never reach a log line.
 		if c.attachMode(deliverCtx, c.lookupAttach(attachID)) != config.CloudControlFull {
 			c.refuseCloudUpload(ctx, outbound, attachID, uploadID)
+			return
+		}
+		if c.refuseStoppedSealedUpload(ctx, outbound, state, uploadID) {
 			return
 		}
 		event := "terminal stream: upload delivered to chat"

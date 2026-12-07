@@ -34,14 +34,14 @@ type RepoFacts struct {
 }
 
 var repoChecks = []Check{
-	{ID: "repo-trusted", Area: AreaRepo, Title: "Repository configuration trusted", AddedInVersion: repoChecksAddedInVersion},
+	{IsAnswerRequired: true, ID: "repo-trusted", Area: AreaRepo, Title: "Repository configuration trusted", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "setup-script", Area: AreaRepo, Title: "Worktree setup script configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "serve-script", Area: AreaRepo, Title: "UI proof serve script configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "command-build", Area: AreaRepo, Title: "Build command configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "command-test", Area: AreaRepo, Title: "Test command configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "command-lint", Area: AreaRepo, Title: "Lint command configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "tracker-chosen", Area: AreaTracker, Title: "Issue tracker configured", AddedInVersion: repoChecksAddedInVersion},
-	{ID: "tracker-team", Area: AreaTracker, Title: "Tracker team configured", AddedInVersion: repoChecksAddedInVersion},
+	{IsAnswerRequired: true, ID: "tracker-team", Area: AreaTracker, Title: "Tracker team configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "merge-policy", Area: AreaRepo, Title: "Automatic merge rules configured", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "cron-plan", Area: AreaCrons, Title: "Planning cron enabled", AddedInVersion: repoChecksAddedInVersion},
 	{ID: "cron-build", Area: AreaCrons, Title: "Build cron enabled", AddedInVersion: repoChecksAddedInVersion},
@@ -68,7 +68,7 @@ func evaluateRepoCheck(c Check, f Facts) Result {
 		if !f.Repo.IsTrusted {
 			r.Status = StatusRecommended
 			r.Evidence = fmt.Sprintf("repository %s is not trusted", f.RepoID)
-			r.Recommendation = "Trust grants Codex project trust, Claude and Antigravity project configuration, and proof secrets for sessions. Enable it only for repositories you trust."
+			r.Recommendation = "Trust only repositories whose project configuration you allow to run commands and access proof secrets."
 			r.Fix = commandFix("boss repo update " + shellQuotePath(f.RepoID) + " --trusted")
 		}
 	case "setup-script", "serve-script":

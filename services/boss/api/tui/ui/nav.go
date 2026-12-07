@@ -43,10 +43,12 @@ const (
 	// ViewChatTrash lists one session's deleted chats, reached with [u] from
 	// the chat picker. Appended at the END to preserve existing view values.
 	ViewChatTrash
+	ViewRepoSetup
 )
 
 // switchViewMsg requests the app to switch to a different view.
 type SwitchViewMsg struct {
+	RepoID         string
 	View           View
 	SessionID      string           // used for ViewAttach, ViewChatPicker and ViewChatTrash
 	ResumeID       string           // Claude Code session UUID to resume (ViewAttach only)

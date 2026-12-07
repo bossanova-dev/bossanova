@@ -31,3 +31,15 @@ func (c *LocalClient) RevokeRosterDevice(ctx context.Context, r *pb.RevokeRoster
 	_, e := c.rpc.RevokeRosterDevice(ctx, connect.NewRequest(r))
 	return rpcerror.WrapError(e)
 }
+
+func (c *LocalClient) SetRecoveryKey(ctx context.Context, r *pb.SetRecoveryKeyRequest) error {
+	_, err := c.rpc.SetRecoveryKey(ctx, connect.NewRequest(r))
+	return rpcerror.WrapError(err)
+}
+func (c *LocalClient) PrepareRecoveryAdd(ctx context.Context, r *pb.PrepareRecoveryAddRequest) (*pb.PrepareRecoveryAddResponse, error) {
+	return unaryMsg(c.rpc.PrepareRecoveryAdd(ctx, connect.NewRequest(r)))
+}
+func (c *LocalClient) SubmitRecoveryAdd(ctx context.Context, r *pb.SubmitRecoveryAddRequest) error {
+	_, err := c.rpc.SubmitRecoveryAdd(ctx, connect.NewRequest(r))
+	return rpcerror.WrapError(err)
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -89,8 +89,54 @@ function runInDir(dir, base, head) {
 
 after(() => {
   for (const dir of tempRoots) {
-    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
+})
+
+for (const [message, rule] of [
+  ['fix(lib): protect data\n\nSee (services/bosso/internal/x.go).', 'forbidden path'],
+  ['fix(lib): close bos-123', 'internal ticket'],
+  [
+    'fix(lib): configure client\n\nBOSSO_WORKOS_CLIENT_SECRET=private-value',
+    'private env assignment',
+  ],
+]) {
+  test('rejects a commit message containing ' + rule, () => {
+    const { dir, base } = initRepo()
+    commit(dir, { 'README.md': '# public\n' }, message)
+    const sha = git(dir, 'rev-parse', 'HEAD').trim()
+    const result = runGuard(dir, base)
+    assert.equal(result.code, 1, result.stderr)
+    assert.ok(result.stderr.includes(sha.slice(0, 12)), result.stderr)
+    assert.ok(result.stderr.includes(rule), result.stderr)
+    assert.doesNotMatch(result.stdout + result.stderr, /private-value/)
+  })
+}
+
+test('checks message files without requiring a git repository', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mirror-message-'))
+  tempRoots.push(dir)
+  const file = path.join(dir, 'message')
+  for (const [message, expected] of [
+    ['fix(web): [#4613] route chat sends by their session', 0],
+    ['chore(mirror): replay private change', 0],
+    ['fix(lib): see `docs/security/cloud-control.md`', 1],
+    ['fix(lib): see <services/bosso/internal/x.go>', 1],
+    ['fix(lib): BOS-123', 1],
+    ['fix(lib): update configuration\nTF_VAR_TOKEN=private-value', 1],
+  ]) {
+    fs.writeFileSync(file, message)
+    const result = spawnSync('bash', [scriptPath, '--check-message', file], {
+      cwd: dir,
+      encoding: 'utf8',
+    })
+    assert.equal(result.status, expected, result.stderr)
+    assert.doesNotMatch(result.stdout + result.stderr, /private-value/)
+  }
+  assert.equal(
+    spawnSync('bash', [scriptPath, '--check-message', path.join(dir, 'missing')]).status,
+    2,
+  )
 })
 
 test('passes when new commits carry only public files', () => {

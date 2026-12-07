@@ -23,43 +23,56 @@ Register an agent account
 
 ### `boss account devices`
 
-Manage credential-sharing device enrollment
+Deprecated; use boss devices
 
-### `boss account devices approve <daemon-id> [flags]`
-
-Approve a device after checking its fingerprint out of band
+### `boss account devices approve [flags]`
 
 **Flags:**
 
-- `--fingerprint` — Fingerprint verified out of band on the target daemon
+- `--fingerprint` — Deprecated
+- `--json` — Deprecated
+
+### `boss account devices list [flags]`
+
+**Flags:**
+
+- `--json` — Emit JSON instead of a table
 
 ### `boss account devices ls [flags]`
 
-List credential-sharing devices
+**Flags:**
+
+- `--json` — Emit JSON instead of a table
+
+### `boss account devices pin [daemon-id] [flags]`
+
+Confirm a roster member’s credential key; no argument shows this daemon’s fingerprint
 
 **Flags:**
 
-- `--json` — Emit stable JSON
+- `--fingerprint` — Fingerprint checked on the target daemon with boss account devices pin
+- `--renew` — Renew this roster member’s expired credential enrollment window
 
 ### `boss account devices request [flags]`
 
-Open a fresh credential device enrollment window
+**Flags:**
+
+- `--json` — Deprecated
+
+### `boss account devices revoke <daemon-id> [flags]`
+
+Revoke a legacy credential device and its roster entry, if present
 
 **Flags:**
 
-- `--json` — Emit stable JSON
-
-### `boss account devices revoke <daemon-id>`
-
-Revoke a device's future credential access
+- `--fingerprint` — Deprecated
+- `--json` — Deprecated
 
 ### `boss account devices status [flags]`
 
-Show this daemon's device fingerprint and enrollment status
-
 **Flags:**
 
-- `--json` — Emit stable JSON
+- `--json` — Emit JSON instead of a table
 
 ### `boss account ls [flags]`
 

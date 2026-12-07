@@ -46,7 +46,7 @@ func TestWatchCloudControlResnapshotsOnLocalChange(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, connect.GetCloudControl(), out)
+			client.watchCloudControl(ctx, connect.GetCloudControl(), 0, out)
 		}()
 
 		time.Sleep(3 * defaultCloudControlPollInterval)
@@ -102,7 +102,7 @@ func TestWatchCloudControlRepoDowngrade(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, out, initial)
+			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, 0, out, initial)
 		}()
 		synctest.Wait()
 		// Keep the advertised machine value fixed while only the repo authority changes.
@@ -126,4 +126,48 @@ type repoSwitchPolicy struct{ repo *switchableCloudControl }
 func (p *repoSwitchPolicy) Mode() config.CloudControlMode { return config.CloudControlFull }
 func (p *repoSwitchPolicy) RepoMode(ctx context.Context, id string) (config.CloudControlMode, config.CloudControlSource) {
 	return p.repo.RepoMode(ctx, id)
+}
+
+type reopeningKeys struct {
+	egressKeys
+	reopened atomic.Uint64
+}
+
+func (k *reopeningKeys) Reopened() uint64 { return k.reopened.Load() }
+
+// A session sent header-only while the content-key gate was closed is replaced
+// within one poll of the gate reopening, not at the next periodic snapshot.
+func TestWatchCloudControlResnapshotsWhenContentKeyGateReopens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		policy := &switchableCloudControl{}
+		policy.mode.Store(config.CloudControlFull)
+		client := NewStreamClient(StreamClientConfig{Logger: zerolog.Nop(), CloudControl: policy, Hostname: "mac-mini"})
+		keys := &reopeningKeys{}
+		client.contentKeys = keys
+		ctx, cancel := context.WithCancel(t.Context())
+		out := make(chan *pb.DaemonEvent, 4)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, keys.Reopened(), out)
+		}()
+		time.Sleep(3 * defaultCloudControlPollInterval)
+		synctest.Wait()
+		if ev := pendingEvent(out); ev != nil {
+			t.Fatalf("unchanged gate re-sent %v", ev)
+		}
+		keys.reopened.Add(1)
+		time.Sleep(defaultCloudControlPollInterval)
+		synctest.Wait()
+		if snap := pendingEvent(out).GetSnapshot(); snap == nil || snap.GetHostname() != "mac-mini" {
+			t.Fatalf("reopened gate did not re-send the snapshot: %v", snap)
+		}
+		time.Sleep(3 * defaultCloudControlPollInterval)
+		synctest.Wait()
+		if ev := pendingEvent(out); ev != nil {
+			t.Fatalf("one reopening re-sent twice: %v", ev)
+		}
+		cancel()
+		<-done
+	})
 }

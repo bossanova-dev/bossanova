@@ -31,6 +31,26 @@ List pending device join requests
 
 - `--json` — Emit JSON instead of a table
 
+### `boss devices recover [flags]`
+
+Add this fresh daemon using your recovery phrase
+
+**Flags:**
+
+- `--label` — Label for the recovered daemon
+
+### `boss devices recovery`
+
+Set up or verify your private recovery phrase
+
+### `boss devices recovery setup`
+
+Show a new recovery phrase once (replaces any previous key)
+
+### `boss devices recovery verify`
+
+Check your phrase against the current recovery key
+
 ### `boss devices request [flags]`
 
 Request approval for this daemon with a QR and comparison code
@@ -47,30 +67,79 @@ Revoke a trusted roster device
 
 - `--yes` — Confirm revocation without prompting
 
-### `boss viewer`
+### `boss org`
 
-Manage local viewer device approvals
+Manage organization trust
 
-### `boss viewer approve <id> [flags]`
+### `boss org roster`
 
-Approve a viewer using its browser fingerprint
+Manage the signed organization member roster
+
+### `boss org roster add <user> [flags]`
+
+Add a member after comparing their root device fingerprint
 
 **Flags:**
 
-- `--fingerprint` — Fingerprint displayed by the viewer browser (required)
+- `--fingerprint` — Member's root device fingerprint, read on their trusted device
+- `--role` — Role: admin or member (default: member)
+
+### `boss org roster found`
+
+Found the roster with this daemon's owner as first admin
+
+### `boss org roster list`
+
+Verify and list members, roles and roster fingerprints
+
+### `boss org roster remove <user>`
+
+Remove a member from the signed roster
+
+### `boss org roster role <user> <admin|member>`
+
+Change an active member's role
+
+### `boss org roster trust [flags]`
+
+Trust a roster head obtained from an existing admin
+
+**Flags:**
+
+- `--head` — Full roster head hash copied from an existing admin's trusted list output
+
+### `boss viewer`
+
+Deprecated; use boss devices
+
+### `boss viewer approve [flags]`
+
+**Flags:**
+
+- `--fingerprint` — Deprecated
+- `--json` — Deprecated
 
 ### `boss viewer list [flags]`
-
-List viewer devices and local approvals
 
 **Flags:**
 
 - `--json` — Emit a stable JSON schema instead of a table
 
-### `boss viewer revoke <id>`
+### `boss viewer ls [flags]`
 
-Revoke a local viewer approval
+**Flags:**
 
-### `boss viewer status`
+- `--json` — Emit a stable JSON schema instead of a table
 
-Show the daemon fingerprint
+### `boss viewer revoke <viewer-id> [flags]`
+
+**Flags:**
+
+- `--fingerprint` — Deprecated
+- `--json` — Deprecated
+
+### `boss viewer status [flags]`
+
+**Flags:**
+
+- `--json` — Emit JSON instead of a table

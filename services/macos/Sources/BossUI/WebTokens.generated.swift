@@ -4,6 +4,10 @@
 import SwiftUI
 
 extension Token {
+  /// `--qr-paper`
+  public static let qrPaper = web(light: 0xFFFFFF, dark: 0xFFFFFF)
+  /// `--qr-ink`
+  public static let qrInk = web(light: 0x000000, dark: 0x000000)
   /// `--bg-sidebar`
   public static let bgSidebar = web(light: 0xEFEFF0, dark: 0x0E141C)
   /// `--bg`

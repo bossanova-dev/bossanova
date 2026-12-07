@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,120 +14,115 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-type viewerCommandStub struct {
-	status  *pb.GetViewerDeviceStatusResponse
-	devices []*pb.LocalViewerDevice
-	approve *pb.ApproveViewerDeviceRequest
-	revoke  *pb.RevokeViewerDeviceRequest
-	err     error
-}
+type viewerCommandStub struct{ revoked string }
 
-func (s *viewerCommandStub) GetViewerDeviceStatus(context.Context) (*pb.GetViewerDeviceStatusResponse, error) {
-	return s.status, s.err
+func (*viewerCommandStub) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
+	return &pb.ListRosterDevicesResponse{OwnDeviceId: "roster-self", MembershipStatus: "member", HasRecoveryKey: true, Devices: []*pb.RosterDevice{{DeviceId: "roster-browser", Fingerprint: "ABCD", IsActive: true}}}, nil
 }
-func (s *viewerCommandStub) ListViewerDevices(context.Context) (*pb.ListLocalViewerDevicesResponse, error) {
-	return &pb.ListLocalViewerDevicesResponse{Devices: s.devices}, s.err
-}
-func (s *viewerCommandStub) ApproveViewerDevice(_ context.Context, r *pb.ApproveViewerDeviceRequest) error {
-	s.approve = r
-	return s.err
-}
-func (s *viewerCommandStub) RevokeViewerDevice(_ context.Context, r *pb.RevokeViewerDeviceRequest) error {
-	s.revoke = r
-	return s.err
-}
-func executeViewer(t *testing.T, s *viewerCommandStub, args ...string) (string, error) {
-	t.Helper()
-	c := New(func(*cobra.Command) (Client, error) { return s, nil })
-	var b bytes.Buffer
-	c.SetOut(&b)
-	c.SetErr(&b)
-	c.SetArgs(args)
-	returnOutput := func() (string, error) { err := c.Execute(); return b.String(), err }
-	return returnOutput()
-}
-func TestViewerCommands(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		args      []string
-		available bool
-		want      string
-	}{
-		{"status", []string{"status"}, true, "Daemon fingerprint: abcd"},
-		{"unavailable", []string{"status"}, false, "unavailable"},
-		{"approve", []string{"approve", "device", "--fingerprint", "1234"}, true, "Daemon fingerprint: abcd"},
-		{"revoke", []string{"revoke", "device"}, false, "Revoked"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			s := &viewerCommandStub{status: &pb.GetViewerDeviceStatusResponse{DaemonFingerprint: "abcd", IsAvailable: tc.available}}
-			out, err := executeViewer(t, s, tc.args...)
-			if err != nil || !strings.Contains(out, tc.want) {
-				t.Fatalf("out=%q err=%v", out, err)
-			}
-			if tc.name == "approve" && (s.approve.GetViewerDeviceId() != "device" || s.approve.GetFingerprint() != "1234") {
-				t.Fatalf("request=%v", s.approve)
-			}
-			if tc.name == "revoke" && s.revoke.GetViewerDeviceId() != "device" {
-				t.Fatalf("request=%v", s.revoke)
+func TestViewerDeprecatedMutations_TerminalEncryption_AC285701(t *testing.T) {
+	for _, action := range []string{"approve"} {
+		t.Run(action, func(t *testing.T) {
+			called := false
+			cmd := New(func(*cobra.Command) (Client, error) { called = true; return &viewerCommandStub{}, nil })
+			cmd.SetArgs([]string{action, "device"})
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), "boss devices "+action) || called {
+				t.Fatalf("err=%v connected=%t", err, called)
 			}
 		})
 	}
 }
-func TestViewerList(t *testing.T) {
-	s := &viewerCommandStub{devices: []*pb.LocalViewerDevice{
-		{ViewerDeviceId: "device", Label: "Laptop\t\n\x1b[31m", Fingerprint: "abcd", HasSigningKey: true, IsApproved: true, ApprovedAt: timestamppb.New(time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC))},
-		{ViewerDeviceId: "legacy", Label: "Old Browser", Fingerprint: "efgh", HasSigningKey: false, IsApproved: true},
-	}}
-	out, err := executeViewer(t, s, "list", "--json")
-	if err != nil {
+
+func (s *viewerCommandStub) GetViewerDeviceStatus(context.Context) (*pb.GetViewerDeviceStatusResponse, error) {
+	return &pb.GetViewerDeviceStatusResponse{IsAvailable: true, DaemonFingerprint: "ABCD"}, nil
+}
+func (s *viewerCommandStub) ListViewerDevices(context.Context) (*pb.ListLocalViewerDevicesResponse, error) {
+	return &pb.ListLocalViewerDevicesResponse{Devices: []*pb.LocalViewerDevice{{ViewerDeviceId: "legacy-browser", IsApproved: true}}}, nil
+}
+func (s *viewerCommandStub) RevokeViewerDevice(_ context.Context, req *pb.RevokeViewerDeviceRequest) error {
+	s.revoked = req.ViewerDeviceId
+	return nil
+}
+func TestViewerLocalInspectionAndRevocation(t *testing.T) {
+	for _, action := range []string{"list", "ls", "status", "revoke"} {
+		t.Run(action, func(t *testing.T) {
+			client := &viewerCommandStub{}
+			cmd := New(func(*cobra.Command) (Client, error) { return client, nil })
+			var out bytes.Buffer
+			cmd.SetOut(&out)
+			args := []string{action}
+			if action == "revoke" {
+				args = append(args, "legacy-browser")
+			}
+			cmd.SetArgs(args)
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			switch action {
+			case "status":
+				if !strings.Contains(out.String(), "ABCD") {
+					t.Fatal(out.String())
+				}
+			case "revoke":
+				if client.revoked != "legacy-browser" {
+					t.Fatal("local pin was not revoked")
+				}
+			default:
+				if !strings.Contains(out.String(), "legacy-browser") {
+					t.Fatal(out.String())
+				}
+			}
+		})
+	}
+}
+
+type viewerPinsStub struct {
+	viewerCommandStub
+	pins []*pb.LocalViewerDevice
+}
+
+func (s *viewerPinsStub) ListViewerDevices(context.Context) (*pb.ListLocalViewerDevicesResponse, error) {
+	return &pb.ListLocalViewerDevicesResponse{Devices: s.pins}, nil
+}
+
+func runViewerList(t *testing.T, pins []*pb.LocalViewerDevice, args ...string) string {
+	t.Helper()
+	cmd := New(func(*cobra.Command) (Client, error) { return &viewerPinsStub{pins: pins}, nil })
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(append([]string{"list"}, args...))
+	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func TestViewerListJSONKeepsStableSchema(t *testing.T) {
+	approvedAt := time.Date(2026, 3, 4, 5, 6, 7, 0, time.FixedZone("JST", 9*3600))
+	pins := []*pb.LocalViewerDevice{
+		{ViewerDeviceId: "pending-browser", Label: "Laptop"},
+		{ViewerDeviceId: "approved-browser", Label: "Phone", Fingerprint: "ABCD", HasSigningKey: true, IsApproved: true, ApprovedAt: timestamppb.New(approvedAt)},
 	}
 	var got []map[string]any
-	if err := json.Unmarshal([]byte(out), &got); err != nil {
+	if err := json.Unmarshal([]byte(runViewerList(t, pins, "--json")), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || len(got[0]) != 6 || got[0]["viewer_device_id"] != "device" || got[0]["has_signing_key"] != true || got[0]["is_approved"] != true || got[0]["approved_at"] != "2026-11-01T12:00:00Z" {
-		t.Fatalf("json=%s", out)
+	want := []map[string]any{
+		{"viewer_device_id": "pending-browser", "label": "Laptop", "fingerprint": "", "has_signing_key": false, "is_approved": false, "approved_at": ""},
+		{"viewer_device_id": "approved-browser", "label": "Phone", "fingerprint": "ABCD", "has_signing_key": true, "is_approved": true, "approved_at": "2026-03-03T20:06:07Z"},
 	}
-	if got[1]["viewer_device_id"] != "legacy" || got[1]["has_signing_key"] != false {
-		t.Fatalf("legacy json=%s", out)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
-	out, err = executeViewer(t, s, "list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "SIGNING") || !strings.Contains(out, "device") || !strings.Contains(out, "abcd") || !strings.Contains(out, "yes") || !strings.Contains(out, "no") || strings.ContainsAny(out, "\x1b\r") {
-		t.Fatalf("table=%q", out)
-	}
-	if strings.Count(out, "\n") != 3 {
-		t.Fatalf("unsafe rows: %q", out)
-	}
-	s.devices = nil
-	out, err = executeViewer(t, s, "list", "--json")
-	if err != nil || strings.TrimSpace(out) != "[]" {
-		t.Fatalf("empty=%q err=%v", out, err)
+	if out := strings.TrimSpace(runViewerList(t, nil, "--json")); out != "[]" {
+		t.Fatalf("empty list = %q, want []", out)
 	}
 }
-func TestViewerFingerprintRequired(t *testing.T) {
-	for _, args := range [][]string{{"approve", "device"}, {"approve", "device", "--fingerprint", ""}, {"approve", "device", "--fingerprint", "   "}} {
-		s := &viewerCommandStub{}
-		_, err := executeViewer(t, s, args...)
-		if err == nil || s.approve != nil {
-			t.Fatalf("args=%v request=%v err=%v", args, s.approve, err)
-		}
-	}
-}
-func TestViewerErrors(t *testing.T) {
-	sentinel := errors.New("daemon unavailable")
-	for _, args := range [][]string{{"status"}, {"list"}, {"approve", "device", "--fingerprint", "abcd"}, {"revoke", "device"}} {
-		_, err := executeViewer(t, &viewerCommandStub{err: sentinel}, args...)
-		if !errors.Is(err, sentinel) {
-			t.Fatalf("args=%v err=%v", args, err)
-		}
-	}
-	c := New(func(*cobra.Command) (Client, error) { return nil, sentinel })
-	c.SetArgs([]string{"status"})
-	if err := c.Execute(); !errors.Is(err, sentinel) {
-		t.Fatalf("factory err=%v", err)
+
+func TestViewerListWithoutJSONPrintsTable(t *testing.T) {
+	out := runViewerList(t, []*pb.LocalViewerDevice{{ViewerDeviceId: "legacy\u202ebrowser", IsApproved: true}})
+	if !strings.HasPrefix(out, "VIEWER DEVICE ID") || !strings.Contains(out, "legacy browser") || json.Valid([]byte(out)) {
+		t.Fatalf("table output = %q", out)
 	}
 }

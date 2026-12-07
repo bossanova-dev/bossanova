@@ -231,6 +231,7 @@ test('every gate verdict has an explicit sweep post or deliberate nonpost route'
     'review-required': 'claim',
     'extensions-required': 'claim',
     'judge-required': 'claim',
+    'second-judge-required': 'claim',
     'resolution-required': 'claim',
     wait: null,
     defect: null,
@@ -248,4 +249,15 @@ test('every gate verdict has an explicit sweep post or deliberate nonpost route'
     assert.equal(result.records[0].outcome, 'skipped')
     assert.match(result.records[0].line, verdict === 'wait' ? /wait / : /unexpected verdict/)
   }
+})
+
+test('second-judge-required reaches post as a valid head-pinned claim before dispatch', (t) => {
+  const w = fixture(t, { ...judge(), verdict: 'second-judge-required' })
+  const result = w.tick()
+  assert.deepEqual(w.errors, [])
+  assert.equal(w.posts.length, 1)
+  assert.equal(w.posts[0].parsed.verdict, 'claim')
+  assert.equal(w.posts[0].parsed.headSha, HEAD)
+  assert.equal(w.posts[0].parsed.pr, PR)
+  assert.equal(result.records[0].outcome, 'dispatched')
 })

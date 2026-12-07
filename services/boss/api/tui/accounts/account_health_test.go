@@ -388,7 +388,7 @@ func TestAccountDetailsCredentialSharingRemedy_Accounts_AC224901(t *testing.T) {
 	a := &pb.AgentAccount{Health: "ok", CredentialSyncBlockReason: "bootstrap_unpinned"}
 	rows := accountDetailRows(a, time.Now(), syncRegistry{})
 	got := detailValue(rows, "Credential sharing")
-	for _, want := range []string{"bootstrap_unpinned", "boss account devices status"} {
+	for _, want := range []string{"bootstrap_unpinned", "boss devices request"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("credential sharing detail = %q, want %q", got, want)
 		}

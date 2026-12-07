@@ -47,7 +47,7 @@ func NewReportClient(ctx context.Context, mgr *auth.Manager) (bossanovav1connect
 		}
 	}
 
-	return bossanovav1connect.NewOrchestratorServiceClient(http.DefaultClient, baseURL, opts...), nil
+	return bossanovav1connect.NewOrchestratorServiceClient(&http.Client{Transport: LocalDeviceSigningTransport(baseURL)}, baseURL, opts...), nil
 }
 
 // ReportBug submits a report without exposing transport request wrappers.

@@ -77,7 +77,7 @@ func TestSessionSetTracker_RejectsBadIDBeforeDialing(t *testing.T) {
 }
 
 func TestSessionSetTracker_RemoteModeIsUnimplemented(t *testing.T) {
-	remote := cloudrpc.NewRemote("http://127.0.0.1:1", "token")
+	remote := cloudrpc.NewRemote("http://127.0.0.1:1", "token", nil)
 	_, err := remote.SetSessionTracker(context.Background(), trackerTestSessionID, "BOS-1539")
 	if connect.CodeOf(err) != connect.CodeUnimplemented {
 		t.Fatalf("code = %v (err %v), want Unimplemented", connect.CodeOf(err), err)

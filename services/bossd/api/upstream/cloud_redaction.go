@@ -5,20 +5,22 @@ import (
 	"strings"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossd/internal/contentkeys"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 type cloudRedactor struct {
-	client     *StreamClient
-	modes      map[string]pb.CloudControl
-	sessions   map[string]string
-	scope      []string
-	registered map[string]struct{}
+	client        *StreamClient
+	modes         map[string]pb.CloudControl
+	sessions      map[string]string
+	sessionScopes map[string]contentkeys.SessionScope
+	scope         []string
+	registered    map[string]struct{}
 }
 
 func (c *StreamClient) newCloudRedactor() *cloudRedactor {
-	return &cloudRedactor{client: c, modes: make(map[string]pb.CloudControl), sessions: make(map[string]string)}
+	return &cloudRedactor{client: c, modes: make(map[string]pb.CloudControl), sessions: make(map[string]string), sessionScopes: make(map[string]contentkeys.SessionScope)}
 }
 
 func (r *cloudRedactor) mode(ctx context.Context, repoID string) pb.CloudControl {
@@ -99,6 +101,9 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 	case *pb.Session:
 		r.sessions[value.GetId()] = value.GetRepoId()
 		mode := r.mode(ctx, value.GetRepoId())
+		if value.GetSealedBody() != nil && value.GetCloudControl() != mode {
+			value.SealedBody = nil
+		}
 		// A repo-less session (a delete delta) has no effective mode to publish.
 		if value.GetRepoId() != "" {
 			value.CloudControl = mode
@@ -115,11 +120,13 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 			value.ServiceLinks = nil
 			value.ServeError = ""
 		}
+		r.sealSession(ctx, value)
 		return true
 	case *pb.AgentChatMetadata:
 		if r.mode(ctx, r.sessionRepo(ctx, value.GetSessionId())) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.LastMessagePreview = ""
 		}
+		r.sealChat(ctx, value)
 		return true
 	case *pb.GetChatTranscriptResponse:
 		if r.scopePrivate(ctx) {

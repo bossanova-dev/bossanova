@@ -13,9 +13,6 @@
 //   pass                 post --verdict pass, then hand the merge to a detached
 //                        `verify-gate merge` (needs `boss`); under an admission tier, a non-fork PR
 //                        with no live session is claimed and routed like extensions-required
-//   extensions-required
-//   judge-required       post --verdict claim; on a won claim, route `/boss-verify <pr> --claim
-//   review-required      <token>` into the PR's session (needs `boss`)
 //
 // Merges run detached: their lock and daemon refresh can outlast the sweep budget. Poll each
 // merge log, then make one bounded observe-merge read per unfinished merge before returning.
@@ -1033,7 +1030,10 @@ export function sweep(options = {}, deps = {}) {
       records.push(null)
       continue
     }
-    if (/^(extensions|review|judge|resolution)-required$/.test(j.verdict) || sessionless) {
+    if (
+      /^(extensions|review|judge|second-judge|resolution)-required$/.test(j.verdict) ||
+      sessionless
+    ) {
       if (fleetUnreadable && liveSessionsFor(dispatchState?.sessions, c.url).length === 0) {
         record(pr, 'skipped', `skipped: unknown:fleet-sessions (${fleetUnreadable})`)
         continue

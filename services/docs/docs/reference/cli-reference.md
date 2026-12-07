@@ -1011,3 +1011,34 @@ for the table.
 A hand-curated reference page is on the roadmap. If you hit something
 ambiguous in the help text, open an issue at
 [bossanova-dev/bossanova/issues](https://github.com/bossanova-dev/bossanova/issues).
+
+## Organization roster
+
+`boss org roster` manages the signed organization member roster through this machine's
+cloud login and local daemon. The daemon permits trust-changing signatures only from the
+operator's terminal. Agent chats, daemon children and unattested callers are refused.
+
+```bash
+boss org roster list [--org <id>]
+boss org roster found [--org <id>]
+boss org roster trust --head <64-character-hash> [--org <id>]
+boss org roster add <user-id> --fingerprint <XXXX-XXXX-XXXX-XXXX> [--role admin|member] [--org <id>]
+boss org roster role <user-id> <admin|member> [--org <id>]
+boss org roster remove <user-id> [--org <id>]
+```
+
+Omit `--org` when you belong to exactly one organization. Founding makes the daemon's
+locally verified owner the first admin. Before adding a member, compare the fingerprint
+of the genesis device on their device roster, read from their trusted device with
+`boss devices list`; later device fingerprints do not identify the roster root.
+Every command verifies the returned chains; writes are signed locally and retry a stale
+head once. Removing or demoting the last admin is refused. `--remote` and `--host` are
+refused so the signing key and cloud login belong to the same machine. Trust-changing
+roster operations have no MCP write tools.
+
+Newly added or promoted admins first obtain the full `Roster head` hash from an existing
+admin's `boss org roster list` output on a trusted machine. Compare that hash through an
+independently trusted channel, then run `boss org roster trust --head <hash>` on the new
+admin's machine. This pins the verified head locally without signing or appending an entry.
+Do not copy a trust hash from an unverified cloud response. Future commands reject roster
+rollback and forks, including when `trust` is run again.

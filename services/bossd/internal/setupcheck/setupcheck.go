@@ -87,26 +87,28 @@ type Decline struct {
 
 // Check defines a registered setup check's stable metadata.
 type Check struct {
-	ApplyClass     ApplyClass
-	ApplierID      string
-	ID             string
-	Area           Area
-	Title          string
-	AddedInVersion string
+	IsAnswerRequired bool
+	ApplyClass       ApplyClass
+	ApplierID        string
+	ID               string
+	Area             Area
+	Title            string
+	AddedInVersion   string
 }
 
 // Result is the evaluated outcome of one registered setup check.
 type Result struct {
-	ID             string
-	Area           Area
-	Status         Status
-	Title          string
-	Evidence       string
-	Recommendation string
-	Fix            *Fix
-	AddedInVersion string
-	Decline        *Decline
-	IsNew          bool
+	IsAnswerRequired bool
+	ID               string
+	Area             Area
+	Status           Status
+	Title            string
+	Evidence         string
+	Recommendation   string
+	Fix              *Fix
+	AddedInVersion   string
+	Decline          *Decline
+	IsNew            bool
 }
 
 // BinaryState classifies a PATH lookup result; the zero value fails closed.
@@ -420,6 +422,8 @@ func Evaluate(f Facts) []Result {
 			r = evaluateTmuxOnDaemonPath(c, f)
 		case "skills-current":
 			r = evaluateSkillsCurrent(c, f)
+		case "tracker-states", "tracker-labels":
+			r = evaluateTrackerInventory(c, f)
 		case "tracker-mcp-claude-code", "tracker-mcp-codex":
 			r = evaluateTrackerMCP(c, f)
 		default:
@@ -432,10 +436,11 @@ func Evaluate(f Facts) []Result {
 
 func baseResult(c Check) Result {
 	return Result{
-		ID:             c.ID,
-		Area:           c.Area,
-		Title:          c.Title,
-		AddedInVersion: c.AddedInVersion,
+		ID:               c.ID,
+		IsAnswerRequired: c.IsAnswerRequired,
+		Area:             c.Area,
+		Title:            c.Title,
+		AddedInVersion:   c.AddedInVersion,
 	}
 }
 

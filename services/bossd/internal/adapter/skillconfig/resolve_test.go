@@ -17,7 +17,7 @@ import (
 
 func fieldMap(t *testing.T, fields []domain.RepoSetupField) map[string]domain.RepoSetupField {
 	t.Helper()
-	if len(fields) != len(domain.SkillConfigSetupFieldKeys) && len(fields) != len(domain.SkillConfigSetupFieldKeys)+3 {
+	if len(fields) != len(domain.SkillConfigSetupFieldKeys) && len(fields) != len(domain.SkillConfigSetupFieldKeys)+3 && len(fields) != len(domain.SkillConfigSetupFieldKeys)+7 {
 		t.Fatalf("got %d fields, want %d: %+v", len(fields), len(domain.SkillConfigSetupFieldKeys), fields)
 	}
 	out := make(map[string]domain.RepoSetupField, len(fields))

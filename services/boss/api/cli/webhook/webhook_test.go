@@ -204,7 +204,7 @@ func newSampleWebhookFake() *fakeWebhookServer {
 func runWebhookCLI(t *testing.T, fake *fakeWebhookServer, stdin string, args ...string) (string, error) {
 	t.Helper()
 	url := newFakeWebhookURL(t, fake)
-	factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok"), nil }
+	factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok", nil), nil }
 
 	cmd := New(factory)
 	out := &bytes.Buffer{}
@@ -860,7 +860,7 @@ func TestWebhookSecretWriteFailure(t *testing.T) {
 	for _, args := range [][]string{{"add", "https://hooks.example.test/boss", "--event", "session.passing"}, {"rotate-secret", "wh-1"}} {
 		fake := newSampleWebhookFake()
 		url := newFakeWebhookURL(t, fake)
-		factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok"), nil }
+		factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok", nil), nil }
 		cmd := New(factory)
 		cmd.SetOut(failingWebhookWriter{})
 		cmd.SetErr(&bytes.Buffer{})

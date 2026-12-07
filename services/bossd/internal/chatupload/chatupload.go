@@ -531,16 +531,17 @@ func (m *Manager) Start(attachID, uploadID, chatID, filename string, sizeBytes u
 	return nil
 }
 
-// Chunk writes one in-order slice and reports the running byte total. The
-// caller must only acknowledge after this returns nil — the write has
-// already reached the file handle at that point.
-func (m *Manager) Chunk(attachID, uploadID string, seq uint64, data []byte) (uint64, error) {
+func (m *Manager) chunk(attachID, uploadID string, seq uint64, data []byte, authenticatedSize uint64) (uint64, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	up, ok := m.uploads[key(attachID, uploadID)]
 	if !ok {
 		return 0, permanent("upload: unknown upload_id")
+	}
+	if authenticatedSize != 0 && authenticatedSize != up.declared {
+		m.abortLocked(up)
+		return 0, permanent("upload: authenticated size mismatch")
 	}
 	if len(data) == 0 {
 		m.abortLocked(up)

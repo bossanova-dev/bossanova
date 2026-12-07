@@ -363,6 +363,13 @@ function classifyRepoAddScreen(pane, submittedDetails) {
   if (clean.includes('[enter] settings') && clean.includes('[a]dd')) return 'done'
   if (submittedDetails && clean.includes('You have no active sessions')) return 'done'
   if (clean.includes('Loading repositories')) return 'submitting'
+  if (submittedDetails) {
+    // The add wizard ends on a setup review that loads fields, then questions.
+    if (clean.includes('Repository setup') && clean.includes('[enter] looks good')) return 'setup'
+    if (clean.includes('Loading repository setup') || clean.includes('Loading setup questions')) {
+      return 'submitting'
+    }
+  }
   if (clean.includes('Waiting for bossd to shut down') || clean.includes('Restarting daemon')) {
     return 'submitting'
   }
@@ -404,6 +411,7 @@ async function driveRepoAddTui(opts) {
   let sourceSent = false
   let pathSent = false
   let detailsSent = false
+  let setupAccepted = false
   let unexpectedStreak = 0
   let lastPane = ''
 
@@ -451,10 +459,17 @@ async function driveRepoAddTui(opts) {
         await sendKeys('Enter') // Add Repository
         continue
       }
+      if (screen === 'setup' && !setupAccepted) {
+        unexpectedStreak = 0
+        setupAccepted = true
+        await sendKeys('Enter') // Looks good: keep the defaults the later steps check
+        continue
+      }
       const alreadyHandled =
         (screen === 'source' && sourceSent) ||
         (screen === 'path' && pathSent) ||
-        (screen === 'details' && detailsSent)
+        (screen === 'details' && detailsSent) ||
+        (screen === 'setup' && setupAccepted)
       if (alreadyHandled) {
         await sleepMs(opts.pollIntervalMs)
         continue

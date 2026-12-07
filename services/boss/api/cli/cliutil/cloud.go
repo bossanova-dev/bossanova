@@ -70,7 +70,7 @@ func cloudRemote(ctx context.Context, mgr *auth.Manager, url string) (*cloudrpc.
 	if token == "" {
 		return nil, errors.New("not logged in")
 	}
-	return cloudrpc.NewRemote(url, token), nil
+	return cloudrpc.NewLocalRemote(url, token), nil
 }
 
 const defaultCloudURL = "https://orchestrator.bossanova.dev"

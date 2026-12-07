@@ -163,7 +163,7 @@ type CallbackInterestReader interface {
 // BuildCloudSnapshot shares the stream's per-object redaction with the unary
 // reconciliation publisher, including repo-id keying and registration checks.
 // Ownership comes from the snapshot's local sessions.
-func BuildCloudSnapshot(ctx context.Context, stores StreamStores, policy CloudControlPolicy, targets CommandTargetObjects) (*pb.DaemonSnapshot, error) {
-	c := &StreamClient{stores: stores, cloudControl: policy, targetObjects: targets}
+func BuildCloudSnapshot(ctx context.Context, stores StreamStores, policy CloudControlPolicy, targets CommandTargetObjects, keys SessionContentKeys) (*pb.DaemonSnapshot, error) {
+	c := &StreamClient{stores: stores, cloudControl: policy, targetObjects: targets, contentKeys: keys}
 	return c.buildSnapshot(ctx)
 }

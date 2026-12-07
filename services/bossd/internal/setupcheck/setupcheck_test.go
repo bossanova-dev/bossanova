@@ -93,7 +93,7 @@ func TestRegistryInvariants(t *testing.T) {
 	wantOrder := []string{
 		"daemon-running",
 		"repo-registered",
-		"repo-trusted", "setup-script", "serve-script", "command-build", "command-test", "command-lint", "tracker-chosen", "tracker-team", "tracker-mcp-claude-code", "tracker-mcp-codex", "merge-policy", "cron-plan", "cron-build", "cron-verify", "cron-retro",
+		"repo-trusted", "setup-script", "serve-script", "command-build", "command-test", "command-lint", "tracker-chosen", "tracker-team", "tracker-mcp-claude-code", "tracker-mcp-codex", "tracker-states", "tracker-labels", "merge-policy", "cron-plan", "cron-build", "cron-verify", "cron-retro",
 		"agent-runner",
 		"agent-cli-on-path",
 		"gh-auth",
@@ -930,7 +930,7 @@ func TestIDsInScope(t *testing.T) {
 		"skills-current",
 	}
 	wantRepo := []string{
-		"repo-registered", "repo-trusted", "setup-script", "serve-script", "command-build", "command-test", "command-lint", "tracker-chosen", "tracker-team", "tracker-mcp-claude-code", "tracker-mcp-codex", "merge-policy", "cron-plan", "cron-build", "cron-verify", "cron-retro",
+		"repo-registered", "repo-trusted", "setup-script", "serve-script", "command-build", "command-test", "command-lint", "tracker-chosen", "tracker-team", "tracker-mcp-claude-code", "tracker-mcp-codex", "tracker-states", "tracker-labels", "merge-policy", "cron-plan", "cron-build", "cron-verify", "cron-retro",
 	}
 
 	gotMachine := setupcheck.IDsInScope(true)

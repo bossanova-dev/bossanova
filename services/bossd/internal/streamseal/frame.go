@@ -18,10 +18,12 @@ const (
 	DaemonToViewer Direction = 1
 	// ViewerToDaemon encrypts terminal input (wire value 2).
 	ViewerToDaemon Direction = 2
+	// ViewerUploadToDaemon encrypts file upload chunks (wire value 3).
+	ViewerUploadToDaemon Direction = 3
 )
 
 func frameKey(key []byte, direction Direction) ([]byte, error) {
-	if len(key) != 32 || (direction != DaemonToViewer && direction != ViewerToDaemon) {
+	if len(key) != 32 || (direction != DaemonToViewer && direction != ViewerToDaemon && direction != ViewerUploadToDaemon) {
 		return nil, errors.New("terminal frame: invalid key or direction")
 	}
 	return hkdf.Key(sha256.New, key, nil, "bossanova terminal frame v1\x00"+string([]byte{byte(direction)}), 32)
@@ -78,8 +80,9 @@ func (s *FrameSealer) Seal(plain []byte) (uint64, []byte, error) {
 	return s.counter, s.aead.Seal(nil, frameNonce(s.counter), plain, frameAAD(s.attachID, s.direction, s.counter)), nil
 }
 
-// FrameOpener accepts contiguous authenticated frames. Use it serially; never copy it.
-// Any failure permanently closes it, so callers cannot resume after a missing frame.
+// FrameOpener accepts ordered authenticated frames. Use it serially; never copy it.
+// Upload counters may skip discarded chunks; terminal streams remain contiguous.
+// Any invalid frame permanently closes the opener.
 type FrameOpener struct {
 	aead      cipher.AEAD
 	direction Direction
@@ -100,9 +103,9 @@ func NewFrameOpener(key []byte, direction Direction, attachID string) (*FrameOpe
 	return &FrameOpener{aead: aead, direction: direction, attachID: attachID}, nil
 }
 
-// Open authenticates exactly the next frame before advancing the counter.
+// Open authenticates a fresh frame before advancing the counter.
 func (o *FrameOpener) Open(counter uint64, ciphertext []byte) ([]byte, error) {
-	if o.closed || o.counter == math.MaxUint64 || counter != o.counter+1 {
+	if o.closed || o.counter == math.MaxUint64 || counter <= o.counter || (o.direction != ViewerUploadToDaemon && counter != o.counter+1) {
 		o.closed = true
 		return nil, errors.New("terminal frame: closed or unexpected counter")
 	}

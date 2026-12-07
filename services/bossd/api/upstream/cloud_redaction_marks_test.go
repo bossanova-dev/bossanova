@@ -17,11 +17,13 @@ func TestPrivateModeFieldsAreBodyMarked(t *testing.T) {
 	session.Id = "sess-private"
 	session.RepoId = "repo-private"
 	session.CloudControl = pb.CloudControl_CLOUD_CONTROL_FULL
+	session.SealedBody = nil
 
 	chat := &pb.AgentChatMetadata{}
 	populateMessageFields(chat.ProtoReflect())
 	chat.Id = "chat-private"
 	chat.SessionId = "sess-private"
+	chat.SealedBody = nil
 
 	broadcast := &pb.BroadcastEgress{}
 	populateMessageFields(broadcast.ProtoReflect())

@@ -277,10 +277,11 @@ judgement.
    push and `HEAD` equals `origin/<branch>`, run this hand-off unless that decision is `blocked` —
    in default mode and on every pushing Watch-mode pass. First run `verify-draft.mjs ready`
    with this pass's `START_SHA`. It readies only a PR verify drafted; a person's draft stays a
-   draft. The helper retries transient failures with the same ownership head and retains a
-   worktree-local checkpoint for a later repair pass; every retry revalidates GitHub evidence.
-   Print its line. Exit 3 (`not-verify-drafted`) leaves a person's draft or a PR that is no longer
-   open alone: arm nothing and record no residual. Exit 0 means the PR is reviewable and arms
+   draft. A verify hold that no repair outcomes link to `START_SHA` is readied only once the head
+   clears every blocker it named. The helper retries transient failures with the same ownership
+   head and keeps a worktree-local checkpoint for a later pass; every retry revalidates GitHub evidence.
+   Print its line. Exit 3 (`not-verify-drafted` or `verify-held`) leaves the draft alone: arm
+   nothing and record no residual. Exit 0 means the PR is reviewable and arms
    re-verification. Only `unreadable` or `failed` is a `ready-failed` residual. Keep that checkpoint
    and retry the ready command before re-verification; never arm re-verification while ready
    remains unreadable or failed. Neither changes the pass's outcome:
@@ -469,8 +470,10 @@ never count as a pass.
 Every pass ends in one of these:
 
 - **repaired** — a fix was pushed. Exit zero.
-- **nothing to repair** — checks green, review feedback clean, no conflict. Report it and exit zero.
-  Don't invent work.
+- **nothing to repair** — checks green, review feedback clean, no conflict. A push made elsewhere
+  may have cleared verify's draft hold: run step 4's hand-off block with `--no-push` added to
+  `verify-draft.mjs ready`. Its exit 0 (a draft it readied) arms re-verification; any other exit
+  records nothing. Report it and exit zero. Don't invent work.
 - **parked** — green and conflict-free, but every open thread waits on a human. Exit zero.
 - **residual** — something remains that this pass could not or should not resolve: pending CI, an
   inherited failure, a thread awaiting a human, a deferred resolve, a superseded CI view, a diverged

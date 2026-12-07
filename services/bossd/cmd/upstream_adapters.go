@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -15,6 +17,7 @@ import (
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
@@ -39,15 +42,16 @@ func (a sessionGetterAdapter) GetSession(ctx context.Context, id string) (*bossa
 	return server.SessionToProto(sess), nil
 }
 
-// automationToggleAdapter exposes db.SessionStore.Update's
-// IsAutomationEnabled field as a narrow interface so the pause/resume
-// command path doesn't need the full update surface.
 type automationToggleAdapter struct {
-	sessions db.SessionStore
+	server *server.Server
 }
 
 func (a automationToggleAdapter) SetIsAutomationEnabled(ctx context.Context, sessionID string, enabled bool) error {
-	_, err := a.sessions.Update(ctx, sessionID, db.UpdateSessionParams{IsAutomationEnabled: &enabled})
+	if enabled {
+		_, err := a.server.ResumeSession(ctx, connect.NewRequest(&bossanovav1.ResumeSessionRequest{Id: sessionID}))
+		return err
+	}
+	_, err := a.server.PauseSession(ctx, connect.NewRequest(&bossanovav1.PauseSessionRequest{Id: sessionID}))
 	return err
 }
 
@@ -142,6 +146,7 @@ func runSnapshotPublisher(
 	interval time.Duration,
 	policy upstream.CloudControlPolicy,
 	targets upstream.CommandTargetObjects,
+	keys upstream.SessionContentKeys,
 	logger zerolog.Logger,
 ) {
 	// attempt sends one snapshot with the given bearer token and returns the
@@ -167,7 +172,7 @@ func runSnapshotPublisher(
 		}
 		pubCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		snap, err := buildSnapshotForPublish(pubCtx, stores, daemonID, hostname, policy, targets)
+		snap, err := buildSnapshotForPublish(pubCtx, stores, daemonID, hostname, policy, targets, keys)
 		if err != nil {
 			logger.Warn().Err(err).Msg("snapshot publisher: build snapshot")
 			return
@@ -252,8 +257,8 @@ func setGitHubCredentialReporter(cfg *server.Config, src *ghtoken.Source) {
 	}
 }
 
-func buildSnapshotForPublish(ctx context.Context, stores upstream.StreamStores, daemonID, hostname string, policy upstream.CloudControlPolicy, targets upstream.CommandTargetObjects) (*bossanovav1.DaemonSnapshot, error) {
-	snap, err := upstream.BuildCloudSnapshot(ctx, stores, policy, targets)
+func buildSnapshotForPublish(ctx context.Context, stores upstream.StreamStores, daemonID, hostname string, policy upstream.CloudControlPolicy, targets upstream.CommandTargetObjects, keys upstream.SessionContentKeys) (*bossanovav1.DaemonSnapshot, error) {
+	snap, err := upstream.BuildCloudSnapshot(ctx, stores, policy, targets, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -643,4 +648,19 @@ func mergeSessionEvents(ctx context.Context, a, b <-chan session.Event) <-chan s
 		}
 	}()
 	return out
+}
+
+func newSignedUpstreamHTTPClient(cfg *upstream.Config) (*http.Client, ed25519.PrivateKey, error) {
+	client := upstream.BuildUpstreamHTTPClient(cfg.OrchestratorURL)
+	identityKey, err := upstream.LoadDaemonIdentityKey(cfg.DaemonID)
+	if err != nil {
+		log.Warn().Err(err).Str("daemon_id", cfg.DaemonID).Msg("daemon identity key unavailable; registering without a possession proof")
+		return client, nil, nil
+	}
+	signingTransport, err := upstream.NewDeviceSigningTransport(cfg.OrchestratorURL, identityKey, client.Transport)
+	if err != nil {
+		return nil, nil, err
+	}
+	client.Transport = signingTransport
+	return client, identityKey, nil
 }

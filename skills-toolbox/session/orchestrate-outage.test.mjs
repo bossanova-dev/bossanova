@@ -45,6 +45,10 @@ function fakeFactory() {
     },
   }
   const calls = []
+  // Session states `boss show --json` reports, by session id; unlisted sessions are still running.
+  const states = {}
+  // Errors `boss chat send` throws, by chat id, after recording the attempt.
+  const sendErrors = {}
   const runBoss = (args) => {
     let host = ''
     let rest = args
@@ -53,14 +57,19 @@ function fakeFactory() {
     const key = rest.slice(0, 2).join(' ')
     if (key === 'cron ls') return JSON.stringify(daemon.crons)
     if (rest[0] === 'chats') return JSON.stringify({ chats: daemon.chats[rest[2]] ?? [] })
+    if (rest[0] === 'show') {
+      const id = rest[1]
+      return JSON.stringify({ session: { id, state: states[id] ?? 'IMPLEMENTING_PLAN' } })
+    }
     calls.push([host, ...rest])
+    if (key === 'chat send' && sendErrors[rest[3]]) throw sendErrors[rest[3]]
     if (key === 'cron disable' || key === 'cron enable') {
       const cron = daemon.crons.find((c) => c.id === rest[2])
       cron.enabled = rest[1] === 'enable'
     }
     return '{}'
   }
-  return { daemons, calls, runBoss }
+  return { daemons, calls, states, sendErrors, runBoss }
 }
 
 const up = (url) => ({ url, status: 200, ok: true })
@@ -217,6 +226,71 @@ test('a resume that fails partway keeps only what is left, so running it again f
   })
   assert.equal(again.resumed, true)
   assert.equal(readOutage(dir), null)
+})
+
+// Pauses with s1 (local, live chat) and s2 (remote, idle chat) held, ready for a resume.
+function heldPair(t) {
+  const dir = tempDir('outage-', t)
+  const factory = fakeFactory()
+  pause({
+    dir,
+    reason: 'CI outage',
+    runBoss: factory.runBoss,
+    ...parseRefs({ sessions: ['s1', 's2@remote'] }),
+  })
+  factory.calls.length = 0
+  return { dir, factory }
+}
+
+const sendsTo = (factory) =>
+  factory.calls.filter((call) => call[1] === 'chat').map((call) => `${call[0]}/${call[4]}`)
+
+// The execFileSync error `boss chat send` gives, with the CLI's stderr attached.
+const execError = (stderr) =>
+  Object.assign(new Error(`Command failed: boss chat send\n${stderr}`), { stderr })
+
+test('resume releases a held session that finished during the outage without messaging it', (t) => {
+  // 2026-12-06: a held session merged; every resume failed its send and kept the record open.
+  const { dir, factory } = heldPair(t)
+  factory.states.s1 = 'MERGED'
+  const result = resume({ dir, runBoss: factory.runBoss, runGh: () => '', probe: up })
+  assert.equal(result.resumed, true)
+  assert.deepEqual(sendsTo(factory), ['remote/idle'])
+  assert.deepEqual(result.done.released, [{ host: '', session: 's1', reason: 'finished: MERGED' }])
+  assert.deepEqual(
+    result.done.sessions.map((s) => s.session),
+    ['s2'],
+  )
+  assert.equal(readOutage(dir), null)
+})
+
+test('resume releases a held session whose send finds its worktree gone', (t) => {
+  const { dir, factory } = heldPair(t)
+  factory.sendErrors.live = execError(
+    'boss: send message: failed_precondition: worktree directory missing',
+  )
+  const result = resume({ dir, runBoss: factory.runBoss, runGh: () => '', probe: up })
+  assert.equal(result.resumed, true)
+  assert.deepEqual(
+    result.done.released.map((s) => s.session),
+    ['s1'],
+  )
+  assert.match(result.done.released[0].reason, /worktree directory missing/)
+  assert.equal(readOutage(dir), null)
+})
+
+test('resume keeps a held session whose send fails for another reason', (t) => {
+  const { dir, factory } = heldPair(t)
+  factory.sendErrors.live = execError('boss: send message: unavailable: daemon not reachable')
+  const result = resume({ dir, runBoss: factory.runBoss, runGh: () => '', probe: up })
+  assert.equal(result.resumed, false)
+  assert.equal(result.errors.length, 1)
+  assert.match(result.errors[0], /^sessions /)
+  assert.deepEqual(result.done.released, [])
+  assert.deepEqual(
+    readOutage(dir).sessions.map((s) => s.session),
+    ['s1'],
+  )
 })
 
 test('held sessions read as held in the snapshot until the outage ends', () => {

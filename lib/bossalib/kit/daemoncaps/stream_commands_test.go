@@ -44,19 +44,16 @@ func TestStreamCommandsAdvertisesOnlyImplementedArms(t *testing.T) {
 	fields := commandOneof.Fields()
 	for i := 0; i < fields.Len(); i++ {
 		field := fields.Get(i)
-		want := field.Name() != "organization_roster_head"
+		want := true
 		if present := slices.Contains(got, int32(field.Number())); present != want {
 			t.Fatalf("command %s advertised=%v want %v", field.Name(), present, want)
 		}
 	}
 	head := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_OrganizationRosterHead{OrganizationRosterHead: &pb.OrganizationRosterHeadCommand{}}}
-	if !NewStreamCommandSet(got).Drops(head) {
-		t.Fatal("this build must not advertise the deferred verifier")
+	if NewStreamCommandSet(got).Drops(head) {
+		t.Fatal("organization roster verifier is implemented but not advertised")
 	}
-	future := append(slices.Clone(got), int32(fields.ByName("organization_roster_head").Number()))
-	if NewStreamCommandSet(future).Drops(head) {
-		t.Fatal("explicit future verifier capability was refused")
-	}
+
 }
 
 func TestUnsupportedCommandText(t *testing.T) {

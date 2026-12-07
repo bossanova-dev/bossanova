@@ -25,6 +25,9 @@ import (
 )
 
 const (
+	// MemberDeviceRevocationHeader advertises cross-member device revocation notifications.
+	MemberDeviceRevocationHeader = "Bossanova-Member-Device-Revocations"
+
 	// DomainEntry separates canonical org roster entry encodings.
 	DomainEntry = "bossanova org roster v1\x00"
 

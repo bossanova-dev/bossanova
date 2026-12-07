@@ -2174,6 +2174,10 @@ message ProxySendChatMessageRequest {
   // an id is unknown, expired or belongs to another chat. A send may carry
   // attachments and an empty message. Additive: empty keeps the prior send.
   repeated string attachment_upload_ids = 6;
+  // The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
+  // Bosso refuses a value different from the authenticated caller and never
+  // takes ownership from this declaration. Empty preserves older clients.
+  string acting_user_id = 7;
 }
 // ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
 message ProxySendChatMessageResponse {
@@ -3305,6 +3309,8 @@ message IssueAttachTokenRequest {
 message IssueAttachTokenResponse {
   string token = 1;
   google.protobuf.Timestamp expires_at = 2;
+  // The user this token is minted for and an upload-only attach holds files for.
+  string acting_user_id = 3;
 }
 
 // AttachScope distinguishes editor (input allowed) from viewer (read-only)
@@ -3608,6 +3614,11 @@ message Organization {
   // any member may see the organization's sessions and run the teammate
   // allow-list on them. Owners change it with SetMemberSessionSharing.
   bool is_member_session_sharing_enabled = 8;
+  // The personal organization's original owner, which may differ from an
+  // invited caller. Absent for shared organizations. Additive routing metadata
+  // older Connect clients ignore; no version transform is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string personal_user_id = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message OrganizationMember {
@@ -4488,6 +4499,11 @@ message ProxyRemoveSessionResponse {}
 // daemon EmptyTrashRequest; the response sums deleted_count across the caller's
 // Ready daemons.
 message ProxyEmptyTrashRequest {
+  // A single owned daemon, for a command signature bound to that machine.
+  // Unset retains the existing fleet-wide request for version-skewed clients;
+  // this additive narrowing needs no compatibility transform. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string daemon_id = 3;
   optional google.protobuf.Timestamp older_than = 1;
   // Target organization, if the caller needs one. Absent queries every
   // organization the caller belongs to. Set narrows after a membership check;

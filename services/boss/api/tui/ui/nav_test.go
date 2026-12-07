@@ -40,6 +40,7 @@ var allViewConstants = []struct {
 	{ViewGeneralSettings, "ViewGeneralSettings"},
 	{ViewReviewQueue, "ViewReviewQueue"},
 	{ViewChatTrash, "ViewChatTrash"},
+	{ViewRepoSetup, "ViewRepoSetup"},
 }
 
 // TestAllViewConstantsAreListed makes allViewConstants a trustworthy stand-in

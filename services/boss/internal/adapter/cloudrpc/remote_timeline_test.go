@@ -32,7 +32,7 @@ func TestRemoteClient_GetSessionTimeline(t *testing.T) {
 			_, handler := bossanovav1connect.NewOrchestratorServiceHandler(fake)
 			server := httptest.NewServer(handler)
 			t.Cleanup(server.Close)
-			got, err := NewRemote(server.URL, "tok").GetSessionTimeline(context.Background(), "session-123")
+			got, err := NewRemote(server.URL, "tok", nil).GetSessionTimeline(context.Background(), "session-123")
 			if fail {
 				if connect.CodeOf(err) != connect.CodeNotFound {
 					t.Fatalf("error = %v, want NotFound", err)

@@ -244,6 +244,7 @@ func addTool[In, Out any](s *mcp.Server, opts Options, t *mcp.Tool, h mcp.ToolHa
 }
 
 func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
+	registerDeviceReadTool(server, backend, opts)
 	addTool(server, opts, &mcp.Tool{
 		Name:        "list_sessions",
 		Description: "List sessions, optionally filtered, ordered and limited.",

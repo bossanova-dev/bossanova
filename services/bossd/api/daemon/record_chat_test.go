@@ -716,21 +716,20 @@ func TestEnsureChatTmuxSession_ResumeBackfillSurvivesRequestCancellation(t *test
 // caller's deadline and not by the 2s foreground fd budget.
 func TestEnsureChatTmuxSession_ResumeBackfillUsesItsOwnBudget(t *testing.T) {
 	old := providerSessionIDLegacyBackfillTimeout
-	providerSessionIDLegacyBackfillTimeout = time.Nanosecond
+	const budget = 37 * time.Minute
+	providerSessionIDLegacyBackfillTimeout = budget
 	defer func() { providerSessionIDLegacyBackfillTimeout = old }()
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Minute))
+	defer cancel()
 
 	resolver := &fakeInteractiveSessionResolver{legacySessionID: "codex-legacy-3"}
 	srv, chat, _, _ := newResumeBackfillFixture(t, resolver)
 
-	if err := srv.ensureChatTmuxSession(context.Background(), chat, true); err != nil {
+	before := time.Now()
+	if err := srv.ensureChatTmuxSession(ctx, chat, true); err != nil {
 		t.Fatalf("ensureChatTmuxSession: %v", err)
 	}
-	if !resolver.legacyCtxSeen {
-		t.Fatal("legacy backfill never ran")
-	}
-	if !errors.Is(resolver.legacyCtxErr, context.DeadlineExceeded) {
-		t.Fatalf("backfill context error = %v, want DeadlineExceeded from the shrunk budget", resolver.legacyCtxErr)
-	}
+	assertLegacyBackfillBudget(t, resolver, before, time.Now(), budget)
 }
 
 // A scan that finds an id at the very end of its budget must still persist it.
@@ -744,7 +743,7 @@ func TestEnsureChatTmuxSession_ResumeBackfillPersistsWhenScanConsumesItsBudget(t
 	providerSessionIDLegacyBackfillTimeout = time.Nanosecond
 	defer func() { providerSessionIDLegacyBackfillTimeout = old }()
 
-	resolver := &fakeInteractiveSessionResolver{legacySessionID: "codex-legacy-late"}
+	resolver := &fakeInteractiveSessionResolver{legacySessionID: "codex-legacy-late", awaitLegacyCtx: true}
 	srv, chat, chats, _ := newResumeBackfillFixture(t, resolver)
 
 	if err := srv.ensureChatTmuxSession(context.Background(), chat, true); err != nil {

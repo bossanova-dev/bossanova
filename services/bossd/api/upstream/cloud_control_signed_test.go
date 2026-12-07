@@ -3,6 +3,7 @@ package upstream
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,5 +182,49 @@ func TestSignedPerEntryControl(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestSignedControl_AttachmentSend_TerminalEncryption_AC290601(t *testing.T) {
+	for _, kind := range []string{"valid", "owner-swapped", "owner-unsigned", "uploads-swapped"} {
+		t.Run(kind, func(t *testing.T) {
+			handler := &fakeCommandHandler{sendResult: &pb.SendChatMessageResponse{Delivered: true}}
+			client := newDispatcherClient(handler, nil, nil)
+			client.cloudControl = fixedCloudControl(config.CloudControlSigned)
+			public, private := viewerCommandTestKeyPair(0x47)
+			now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+			client.viewerCommands = NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{"viewer": {SigningPublicKey: public}}}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
+			arm := func() *pb.OrchestratorCommand {
+				return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{AgentSessionId: "agent-1", AttachmentUploadIds: []string{"up-1", "up-2"}, ActingUserId: "user-1", Submit: true}}}
+			}
+			signed, relayed := arm(), arm()
+			relayed.CommandId = "attachment-send"
+			switch kind {
+			case "owner-swapped":
+				relayed.GetSendChatMessage().ActingUserId = "user-2"
+			case "owner-unsigned":
+				signed.GetSendChatMessage().ActingUserId = ""
+			case "uploads-swapped":
+				relayed.GetSendChatMessage().AttachmentUploadIds[0] = "swapped"
+			}
+			command := signTestViewerCommand(t, private, "daemon", "viewer", bytes.Repeat([]byte{1}, streamseal.ViewerCommandNonceSize), now, signed, relayed)
+			out := make(chan *pb.DaemonEvent, 1)
+			result := client.dispatchCommand(t.Context(), command, out)
+			if kind == "valid" {
+				if result != nil {
+					t.Fatalf("unexpected synchronous result: %v", result)
+				}
+				if event := recvEvent(t, out).GetResult(); !event.GetOk() || !event.GetSendChatMessage().GetDelivered() {
+					t.Fatalf("send failed: %v", event)
+				}
+				if handler.sendAgentID != "agent-1" || handler.sendAttachments.ActingUserID != "user-1" || !slices.Equal(handler.sendAttachments.UploadIDs, []string{"up-1", "up-2"}) {
+					t.Fatalf("send fields: agent=%q attachments=%v", handler.sendAgentID, handler.sendAttachments)
+				}
+				return
+			}
+			if result.GetResult().GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED || !strings.Contains(result.GetResult().GetError(), "command mismatch") || handler.sendAgentID != "" {
+				t.Fatalf("refusal=%v handler agent=%q", result, handler.sendAgentID)
+			}
+		})
 	}
 }

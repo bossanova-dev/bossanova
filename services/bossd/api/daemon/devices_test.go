@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"crypto/ed25519"
 	"strings"
 	"testing"
+
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 
 	"connectrpc.com/connect"
 	"github.com/recurser/bossalib/contract/daemon/callerorigin"
@@ -14,7 +17,8 @@ import (
 
 type rosterDeviceCalls struct {
 	RosterDevices
-	began, confirmed, revoked int
+	began, confirmed, revoked                        int
+	recoverySet, recoveryPrepared, recoverySubmitted int
 }
 
 func (r *rosterDeviceCalls) BeginJoin(context.Context, string) (string, error) {
@@ -26,7 +30,22 @@ func (r *rosterDeviceCalls) ConfirmJoin(context.Context, string, string) error {
 	return nil
 }
 func (r *rosterDeviceCalls) SignRevoke(context.Context, string) error { r.revoked++; return nil }
-func TestRosterDeviceTrustGate_DeviceRoster_AC284901(t *testing.T) {
+func (r *rosterDeviceCalls) Devices(context.Context) (deviceroster.RosterDetails, error) {
+	return deviceroster.RosterDetails{Devices: []deviceroster.DeviceDetails{{Device: core.Device{ID: "device", Kind: core.DeviceKindBrowser, Active: true}}}}, nil
+}
+func (r *rosterDeviceCalls) SetRecoveryKey(context.Context, ed25519.PublicKey) error {
+	r.recoverySet++
+	return nil
+}
+func (r *rosterDeviceCalls) PrepareRecoveryAdd(context.Context, string) ([]byte, error) {
+	r.recoveryPrepared++
+	return []byte("entry"), nil
+}
+func (r *rosterDeviceCalls) SubmitRecoveryAdd(context.Context, core.Record) error {
+	r.recoverySubmitted++
+	return nil
+}
+func TestCallerGateRosterDeviceTrustGate_DeviceRoster_AC284901_AC285504(t *testing.T) {
 	for _, kind := range []domain.CallerKind{domain.CallerOperator, domain.CallerAgentChat, domain.CallerDaemonChild, domain.CallerUnattested} {
 		for _, forwarded := range []bool{false, true} {
 			t.Run(string(kind)+map[bool]string{true: " forwarded"}[forwarded], func(t *testing.T) {
@@ -57,6 +76,12 @@ func TestRosterDeviceTrustGate_DeviceRoster_AC284901(t *testing.T) {
 				errs = append(errs, e)
 				_, e = c.RevokeRosterDevice(ctx, connect.NewRequest(&pb.RevokeRosterDeviceRequest{DeviceId: "device"}))
 				errs = append(errs, e)
+				_, e = c.SetRecoveryKey(ctx, connect.NewRequest(&pb.SetRecoveryKeyRequest{PublicKey: make([]byte, 32)}))
+				errs = append(errs, e)
+				_, e = c.PrepareRecoveryAdd(ctx, connect.NewRequest(&pb.PrepareRecoveryAddRequest{}))
+				errs = append(errs, e)
+				_, e = c.SubmitRecoveryAdd(ctx, connect.NewRequest(&pb.SubmitRecoveryAddRequest{Entry: []byte("entry")}))
+				errs = append(errs, e)
 				allowed := kind == domain.CallerOperator
 				for _, e := range errs {
 					assertDeviceCallResult(t, "roster device trust", allowed, &p, e)
@@ -68,7 +93,7 @@ func TestRosterDeviceTrustGate_DeviceRoster_AC284901(t *testing.T) {
 				if allowed {
 					expected = 1
 				}
-				if calls.began != expected || calls.confirmed != expected || calls.revoked != expected {
+				if calls.began != expected || calls.confirmed != expected || calls.revoked != expected || calls.recoverySet != expected || calls.recoveryPrepared != expected || calls.recoverySubmitted != expected {
 					t.Fatalf("refused caller reached trust service: %+v", calls)
 				}
 			})

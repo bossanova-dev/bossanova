@@ -9,6 +9,7 @@ go_library(
         "chats.go",
         "client.go",
         "cron.go",
+        "devices.go",
         "notes.go",
         "organization_notes.go",
         "project.go",
@@ -19,6 +20,7 @@ go_library(
     importpath = "github.com/recurser/bossanova-mcp/internal/adapter/socketbackend",
     visibility = ["//services/mcp:__subpackages__"],
     deps = [
+        "//lib/bossalib/contract/cloud/cloudorigin",
         "//lib/bossalib/contract/daemon/socketauth",
         "//lib/bossalib/daemonstate",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -34,6 +36,7 @@ go_library(
 go_test(
     name = "socketbackend_test",
     srcs = [
+        "devices_test.go",
         "socketbackend_notes_test.go",
         "socketbackend_organization_notes_test.go",
         "socketbackend_project_test.go",

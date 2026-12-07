@@ -50,6 +50,9 @@ func (w *daemonWiring) wireServing() error {
 	// that ride on it drain cleanly.
 	streamCtx, w.streamCancel = context.WithCancel(context.Background())
 	w.deferCleanup(func() { w.streamCancel() })
+	if w.contentKeys != nil {
+		w.trackDone("content-keys", safego.Go(log.Logger, func() { w.contentKeys.Run(streamCtx) }))
+	}
 	if w.deviceRoster != nil {
 		w.trackDone("device-roster", safego.Go(log.Logger, func() { w.deviceRoster.Run(streamCtx) }))
 	}

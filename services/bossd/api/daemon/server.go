@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	"github.com/recurser/bossalib/contract/daemon/socketauth"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
@@ -71,9 +72,13 @@ func DefaultSocketPathForSettings(settings config.Settings) (string, error) {
 
 // Server wraps the ConnectRPC DaemonService handler and a Unix socket listener.
 type Server struct {
+	cloudRequestSigner         *CloudRequestSigner
 	freshChatPanes             freshChatPanes
 	viewerApprovals            *ViewerApprovals
 	rosterDevices              RosterDevices
+	organizationRosterSigner   OrganizationRosterSigner
+	sealedBodyKeys             SealedBodyKeys
+	rosterViewerRevoker        RosterViewerRevoker
 	credentialDevices          *CredentialDeviceService
 	trackerIssueLeases         trackerIssueLeases
 	providerSessionIDDiscovery providerSessionIDDiscoveryJoin
@@ -105,6 +110,8 @@ type Server struct {
 	trackerLabels             trackerLabelSeeder
 	repoTracker               repoTrackerDetector
 	repoSetup                 RepoSetupResolver
+	setupPR                   SetupPR
+	setupPRHost               SetupPRHost
 	resumeAttempts            resumeAttemptReader
 	// pendingTrackerMerges queues post-merge tracker writes for the worker;
 	// trackerMerges is what an operator merge leaves it besides the entry.
@@ -386,14 +393,20 @@ var (
 
 // Config holds all dependencies for creating a new Server.
 type Config struct {
-	Callers CallerAuthority
+	CloudRequestSigner *CloudRequestSigner
+	Callers            CallerAuthority
 
-	ViewerApprovals   *ViewerApprovals
-	RosterDevices     RosterDevices
-	CredentialDevices *CredentialDeviceService
+	ViewerApprovals          *ViewerApprovals
+	RosterDevices            RosterDevices
+	OrganizationRosterSigner OrganizationRosterSigner
+	SealedBodyKeys           SealedBodyKeys
+	RosterViewerRevoker      RosterViewerRevoker
+	CredentialDevices        *CredentialDeviceService
 	// TrackerIssueLeaseUpstream and its rotating daemon token are nil in local-only mode.
 	TrackerIssueLeaseUpstream     TrackerIssueLeaseUpstream
 	TrackerIssueLeaseSessionToken func() string
+	TrackerIssueLeaseKeys         TrackerIssueLeaseKeys
+	TrackerIssueLeaseKeyScope     func(context.Context, string) (contentkey.KeyRef, error)
 	// TrackerIssueLeaseNow defaults to time.Now.
 	TrackerIssueLeaseNow func() time.Time
 
@@ -437,6 +450,8 @@ type Config struct {
 	TrackerLabels  trackerLabelSeeder
 	RepoTracker    repoTrackerDetector
 	RepoSetup      RepoSetupResolver
+	SetupPR        SetupPR
+	SetupPRHost    SetupPRHost
 	ResumeAttempts resumeAttemptReader
 	// PendingTrackerMerges queues post-merge tracker writes to retry. Optional.
 	PendingTrackerMerges pendingTrackerMergeStore
@@ -655,6 +670,7 @@ func New(cfg Config) *Server {
 		cfg.TrackerIssueLeaseNow = time.Now
 	}
 	srv := &Server{
+		cloudRequestSigner:    cfg.CloudRequestSigner,
 		chatTmux:              cfg.ChatTmux,
 		callers:               cfg.Callers,
 		protectedRootsProbe:   cfg.ProtectedRootsProbe,
@@ -678,6 +694,8 @@ func New(cfg Config) *Server {
 		trackerLabels:         cfg.TrackerLabels,
 		repoTracker:           cfg.RepoTracker,
 		repoSetup:             cfg.RepoSetup,
+		setupPR:               cfg.SetupPR,
+		setupPRHost:           cfg.SetupPRHost,
 		resumeAttempts:        cfg.ResumeAttempts,
 
 		pendingTrackerMerges: cfg.PendingTrackerMerges,
@@ -701,20 +719,23 @@ func New(cfg Config) *Server {
 		noteSyncWorker:            cfg.NoteSyncWorker,
 		broadcastSubscriptions:    cfg.BroadcastSubscriptions,
 
-		accounts:                cfg.Accounts,
-		rotationEngine:          cfg.RotationEngine,
-		resolver:                cfg.Resolver,
-		accountCreds:            cfg.AccountCredentials,
-		claudeOrganizations:     cfg.ClaudeOrganizations,
-		agentAccountsChanged:    cfg.AgentAccountsChanged,
-		credentialPublisher:     cfg.CredentialPublisher,
-		credentialDevices:       cfg.CredentialDevices,
-		viewerApprovals:         cfg.ViewerApprovals,
-		rosterDevices:           cfg.RosterDevices,
-		trackerIssueLeases:      trackerIssueLeases{entries: make(map[trackerIssueLeaseKey]trackerIssueLeaseEntry), now: cfg.TrackerIssueLeaseNow, upstream: cfg.TrackerIssueLeaseUpstream, sessionToken: cfg.TrackerIssueLeaseSessionToken},
-		accountSmoke:            cfg.AccountSmokeRunner,
-		usageProbe:              cfg.UsageProbe,
-		accountMaterializations: cfg.AccountMaterializations,
+		accounts:                 cfg.Accounts,
+		rotationEngine:           cfg.RotationEngine,
+		resolver:                 cfg.Resolver,
+		accountCreds:             cfg.AccountCredentials,
+		claudeOrganizations:      cfg.ClaudeOrganizations,
+		agentAccountsChanged:     cfg.AgentAccountsChanged,
+		credentialPublisher:      cfg.CredentialPublisher,
+		credentialDevices:        cfg.CredentialDevices,
+		viewerApprovals:          cfg.ViewerApprovals,
+		rosterDevices:            cfg.RosterDevices,
+		organizationRosterSigner: cfg.OrganizationRosterSigner,
+		sealedBodyKeys:           cfg.SealedBodyKeys,
+		rosterViewerRevoker:      cfg.RosterViewerRevoker,
+		trackerIssueLeases:       trackerIssueLeases{entries: make(map[trackerIssueLeaseKey]trackerIssueLeaseEntry), now: cfg.TrackerIssueLeaseNow, upstream: cfg.TrackerIssueLeaseUpstream, sessionToken: cfg.TrackerIssueLeaseSessionToken, keys: cfg.TrackerIssueLeaseKeys, keyScope: cfg.TrackerIssueLeaseKeyScope},
+		accountSmoke:             cfg.AccountSmokeRunner,
+		usageProbe:               cfg.UsageProbe,
+		accountMaterializations:  cfg.AccountMaterializations,
 
 		checkSnapshots:       cfg.CheckSnapshots,
 		agentRuns:            cfg.AgentRuns,

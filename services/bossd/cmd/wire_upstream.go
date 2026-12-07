@@ -95,21 +95,17 @@ func (w *daemonWiring) wireUpstream() {
 		// deliveries.
 		w.broadcastEgress = upstream.NewBroadcastEgressPublisher(w.streamBus)
 
-		// ConnectRPC bidi streams (DaemonStream) require HTTP/2, and the
-		// daemon needs HTTP/2 keepalive so a half-open stream (laptop
-		// sleep, network change) is detected and reconnected instead of
-		// blocking stream.Receive() forever. Both concerns live in
-		// upstream.BuildUpstreamHTTPClient, which also documents why no
-		// client-level Timeout is set on these long-lived streams.
-		httpClient := upstream.BuildUpstreamHTTPClient(cfg.OrchestratorURL)
-		rosterOwner := &rosterRegistrationOwner{onRegistration: func(changed bool) {
-			if w.deviceRoster != nil {
-				if changed {
-					w.deviceRoster.Invalidate()
-				}
-				w.deviceRoster.RequestSync()
-			}
-		}}
+		httpClient, identityKey, err := newSignedUpstreamHTTPClient(cfg)
+		if err != nil {
+			log.Error().Err(err).Msg("cannot configure upstream device signing")
+			return
+		}
+		w.cloudRequestSigner, err = server.NewCloudRequestSigner(cfg.OrchestratorURL, identityKey)
+		if err != nil {
+			log.Error().Err(err).Msg("cannot configure local cloud request signing")
+			return
+		}
+		rosterOwner := &rosterRegistrationOwner{onRegistration: w.onRosterRegistration}
 		client := bossanovav1connect.NewOrchestratorServiceClient(
 			httpClient,
 			cfg.OrchestratorURL,
@@ -135,18 +131,6 @@ func (w *daemonWiring) wireUpstream() {
 		// Empty is allowed — bosso will reject the handshake and the outer Run
 		// loop will back off, but the daemon stays up in local-only mode.
 		tokens, authToken := wireUpstreamTokens(cfg)
-
-		// The machine identity key proves to bosso that this machine holds
-		// the key pinned to cfg.DaemonID, so another account that learns the
-		// id cannot re-register it (BOS-1580). Loaded once; a keyring failure
-		// is logged and the daemon registers without a proof, which bosso
-		// still accepts for an id that has no pinned key.
-		identityKey, keyErr := upstream.LoadDaemonIdentityKey(cfg.DaemonID)
-		if keyErr != nil {
-			log.Warn().Err(keyErr).Str("daemon_id", cfg.DaemonID).
-				Msg("daemon identity key unavailable; registering without a possession proof")
-			identityKey = nil
-		}
 
 		regCtx, regCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		sessionToken, err := upstream.Register(regCtx, client, cfg.DaemonID, cfg.Hostname, authToken, repoIDs, identityKey)
@@ -295,7 +279,6 @@ func (w *daemonWiring) wireUpstream() {
 			CredentialSync: credentialCommandForwarder{w: w},
 			Lifecycle:      w.lifecycle,
 			Sessions:       sessionGetterAdapter{sessions: w.sessions},
-			Automation:     automationToggleAdapter{sessions: w.sessions},
 			// INGRESS (BOS-558): a broadcast bosso routed here from another
 			// daemon becomes LOCAL delivery rows. It goes through the SAME store,
 			// resolver and Sender the SendBroadcast RPC uses — reusing the values
@@ -452,19 +435,27 @@ func (w *daemonWiring) wireUpstream() {
 		cloudControl := upstream.NewCloudControlPolicy(log.Logger)
 		cloudControl.RepoIdentities = targets
 		terminalApprovals := upstream.ViewerApprovalReader(w.viewerApprovals)
-		if rosterApprovals := w.wireDeviceRoster(cfg, client, sessionTokenHolder.Get, identityKey, rosterOwner.Get); rosterApprovals != nil {
+		if rosterApprovals := w.wireDeviceRoster(cfg, client, sessionTokenHolder.Get, tokens.userToken, identityKey, rosterOwner.Get); rosterApprovals != nil {
 			terminalApprovals = rosterApprovals
 		}
+		w.wireOrganizationRoster(cfg, client, sessionTokenHolder.Get, tokens.provider, authToken, rosterOwner.Get)
+		w.wireContentKeys(client, sessionTokenHolder.Get, tokens.userToken, rosterOwner.Get, identityKey, cfg.DaemonID, cfg.OrchestratorURL)
 		terminalSealing := upstream.TerminalSealingConfig{DaemonID: cfg.DaemonID, IdentityKey: identityKey, Approvals: terminalApprovals}
 		var rosterNotifications upstream.DeviceRosterNotifications
 		if w.deviceRoster != nil {
 			rosterNotifications = w.deviceRoster
 		}
+		var sessionKeys upstream.SessionContentKeys
+		if w.contentKeys != nil {
+			sessionKeys = w.contentKeys
+		}
 		redialer, _ := httpClient.Transport.(interface{ Redial() })
 		w.streamClient = upstream.NewStreamClient(upstream.StreamClientConfig{
 			DeviceRoster:             rosterNotifications,
+			OrganizationRoster:       w.organizationRoster,
 			Redialer:                 redialer,
 			CloudControl:             cloudControl,
+			ContentKeys:              sessionKeys,
 			ViewerCommands:           upstream.NewViewerCommandVerifier(w.commandSigningKeys(), w.viewerCommandNonces, cfg.DaemonID, nil),
 			ProofPageKeys:            upstream.ProofPageKeyConfig{IdentityKey: identityKey, Sessions: w.sessions, Links: w.proofPageLinks},
 			TargetObjects:            targets,
@@ -543,7 +534,7 @@ func (w *daemonWiring) wireUpstream() {
 					Statuses:      snapshotStatuses,
 					Interests:     snapshotInterests,
 					AgentAccounts: snapshotAgentAccounts,
-				}, cfg.DaemonID, cfg.Hostname, reRegister, closeIdle, interval, cloudControl, targets, log.Logger)
+				}, cfg.DaemonID, cfg.Hostname, reRegister, closeIdle, interval, cloudControl, targets, sessionKeys, log.Logger)
 			}
 		}
 

@@ -117,4 +117,5 @@ type Config struct {
 	UserID, DaemonID, BootstrapDaemonID string
 	IdentityKey                         ed25519.PrivateKey
 	DeviceKey                           *ecdh.PrivateKey
+	Roster                              CredentialRoster
 }

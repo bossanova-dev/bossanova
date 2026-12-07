@@ -62,6 +62,7 @@ type App struct {
 	repoAdd           repos.RepoAddModel
 	repoAddCompleting bool
 	repoList          repos.RepoListModel
+	repoSetup         repos.RepoSetupModel
 	repoSettings      repos.RepoSettingsModel
 	sessionSettings   settings.SessionSettingsModel
 	reviewQueue       ReviewQueueModel
@@ -532,6 +533,8 @@ func (a *App) backKeyAliasEligible() bool {
 		return !a.cronForm.TextEntryActive()
 	case ui.ViewBugReport:
 		return !a.bugReport.TextEntryActive()
+	case ui.ViewRepoSetup:
+		return !a.repoSetup.TextEntryActive()
 	case ui.ViewRepoSettings:
 		return !a.repoSettings.TextEntryActive()
 	case ui.ViewSessionSettings:

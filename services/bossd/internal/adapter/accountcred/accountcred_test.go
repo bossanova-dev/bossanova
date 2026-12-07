@@ -357,3 +357,30 @@ func TestNewWithKeyringUsesTheInjectedKeyring(t *testing.T) {
 		t.Fatal("store did not write through the injected keyring")
 	}
 }
+
+// The file backend reports a missing item from Remove as a raw not-exist error,
+// not keyring.ErrKeyNotFound, so an account without a refresh journal must still
+// delete cleanly there.
+func TestDeleteOnFileKeyringToleratesMissingItems(t *testing.T) {
+	ring, err := keyring.Open(keyring.Config{
+		AllowedBackends:  []keyring.BackendType{keyring.FileBackend},
+		FileDir:          t.TempDir(),
+		FilePasswordFunc: keyring.FixedStringPrompt("test"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewWithKeyring(ring)
+	if err := s.Save("no-journal", []byte("credential")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("no-journal"); err != nil {
+		t.Fatalf("Delete(credential without journal) = %v, want nil", err)
+	}
+	if _, err := s.Load("no-journal"); !errors.Is(err, ErrCredentialNotFound) {
+		t.Fatalf("Load after Delete = %v, want ErrCredentialNotFound", err)
+	}
+	if err := s.Delete("no-journal"); !errors.Is(err, ErrCredentialNotFound) {
+		t.Fatalf("Delete(already removed) = %v, want ErrCredentialNotFound", err)
+	}
+}

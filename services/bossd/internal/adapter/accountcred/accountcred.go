@@ -16,6 +16,7 @@ package accountcred
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"sync"
 
 	"github.com/recurser/bossd/internal/domain"
@@ -105,6 +106,12 @@ func New() *Store {
 // startup tests never read or write the developer's OS keyring.
 func NewWithKeyring(ring keyring.Keyring) *Store {
 	return &Store{open: func() (credKeyring, error) { return ring, nil }}
+}
+
+// isMissingItem reports a Remove of an absent item. The file backend returns the
+// raw not-exist error there instead of keyring.ErrKeyNotFound.
+func isMissingItem(err error) bool {
+	return errors.Is(err, keyring.ErrKeyNotFound) || errors.Is(err, fs.ErrNotExist)
 }
 
 // WithCredentialLock serializes a compound operation on one account's
@@ -200,13 +207,13 @@ func (s *Store) Delete(accountID string) error {
 		return fmt.Errorf("open keyring: %w", err)
 	}
 	credentialErr := ring.Remove(itemKey(accountID))
-	if credentialErr != nil && !errors.Is(credentialErr, keyring.ErrKeyNotFound) {
+	if credentialErr != nil && !isMissingItem(credentialErr) {
 		return fmt.Errorf("delete account credential: %w", credentialErr)
 	}
-	if err := ring.Remove("account-refresh-journal-" + accountID); err != nil && !errors.Is(err, keyring.ErrKeyNotFound) {
+	if err := ring.Remove("account-refresh-journal-" + accountID); err != nil && !isMissingItem(err) {
 		return fmt.Errorf("delete refresh journal: %w", err)
 	}
-	if errors.Is(credentialErr, keyring.ErrKeyNotFound) {
+	if credentialErr != nil {
 		return ErrCredentialNotFound
 	}
 	s.generations.increment(accountID)

@@ -80,7 +80,7 @@ func TestSnapshotRepoCloudControlKeyedByRepoID(t *testing.T) {
 
 func TestBuildCloudSnapshotKeysRepoCloudControlByRepoID_Sessions_AC238202(t *testing.T) {
 	client, urls := originURLSnapshotClient()
-	snap, err := BuildCloudSnapshot(t.Context(), client.stores, client.cloudControl, client.targetObjects)
+	snap, err := BuildCloudSnapshot(t.Context(), client.stores, client.cloudControl, client.targetObjects, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestBuildCloudSnapshotKeysRepoCloudControlByRepoID_Sessions_AC238202(t *tes
 
 func TestBuildCloudSnapshotWithoutTargetsFailsClosed(t *testing.T) {
 	client, _ := originURLSnapshotClient()
-	snap, err := BuildCloudSnapshot(t.Context(), client.stores, client.cloudControl, nil)
+	snap, err := BuildCloudSnapshot(t.Context(), client.stores, client.cloudControl, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestWatchCloudControlPublishesRepoDelta(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, snap.GetCloudControl(), out, initial)
+			client.watchCloudControl(ctx, snap.GetCloudControl(), 0, out, initial)
 		}()
 		time.Sleep(2 * defaultCloudControlPollInterval)
 		synctest.Wait()

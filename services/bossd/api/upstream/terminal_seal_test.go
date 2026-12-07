@@ -104,7 +104,7 @@ func testTerminalSealedRoundTrip(t *testing.T, mode config.CloudControlMode) {
 		t.Fatal("sealed input not delivered")
 	}
 	h.client.handleUploadStart(ctx, &pb.TerminalUploadStart{AttachId: "sealed", UploadId: "upload"}, out)
-	if result := (<-out).GetUploadResult(); result == nil || result.IsOk || result.CanRetry || result.ErrorMessage != "uploads are unavailable on an encrypted terminal" {
+	if result := (<-out).GetUploadResult(); result == nil || result.IsOk || result.CanRetry || result.ErrorMessage != "upload: not supported by this daemon" {
 		t.Fatalf("upload accepted: %v", result)
 	}
 	close(approvals.revoked)
@@ -251,7 +251,7 @@ func TestTerminalSealedPrivate_TerminalEncryption_AC219303(t *testing.T) {
 		t.Fatalf("private allowed plaintext: %v", exit)
 	}
 	h.client.handleClientMessage(ctx, &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_UploadChunk{UploadChunk: &pb.TerminalUploadChunk{AttachId: "sealed", UploadId: "upload", Data: []byte("secret")}}}, out, &terminalStreamSession{})
-	if result := (<-out).GetUploadResult(); result == nil || result.ErrorMessage != "uploads are unavailable on an encrypted terminal" || result.IsOk || result.CanRetry {
+	if result := (<-out).GetUploadResult(); result == nil || result.ErrorMessage != "upload: cloud control is read-only on this machine" || result.IsOk || result.CanRetry {
 		t.Fatalf("private upload: %v", result)
 	}
 }

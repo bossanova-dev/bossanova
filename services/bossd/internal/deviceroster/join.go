@@ -75,7 +75,11 @@ func (s *Service) RequestJoin(ctx context.Context, label string) (JoinRequest, e
 	if err != nil {
 		return JoinRequest{}, err
 	}
-	payload, err := core.EncodeJoinPayload(core.JoinPayload{RequestID: id, DeviceKind: core.DeviceKindDaemon, SigningPub: ed25519.PublicKey(s.cfg.IdentityKey[ed25519.SeedSize:]), Label: label})
+	sealingPublic, err := s.sealingPublicKey()
+	if err != nil {
+		return JoinRequest{}, err
+	}
+	payload, err := core.EncodeJoinPayload(core.JoinPayload{RequestID: id, DeviceKind: core.DeviceKindDaemon, SigningPub: ed25519.PublicKey(s.cfg.IdentityKey[ed25519.SeedSize:]), SealingPub: sealingPublic, Label: label})
 	if err != nil {
 		return JoinRequest{}, err
 	}
@@ -302,7 +306,14 @@ func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
 	if err != nil {
 		return err
 	}
-	if err = s.sign(ctx, addEntry(core.Device{ID: deviceID, Kind: p.DeviceKind, SigningPub: p.SigningPub, SealingPub: p.SealingPub, Label: p.Label, CloudID: req.DaemonID}), scope); err != nil {
+	cloudID := req.DaemonID
+	if p.DeviceKind == core.DeviceKindBrowser {
+		cloudID, err = s.registerJoinBrowser(ctx, p, scope)
+		if err != nil {
+			return err
+		}
+	}
+	if err = s.sign(ctx, addEntry(core.Device{ID: deviceID, Kind: p.DeviceKind, SigningPub: p.SigningPub, SealingPub: p.SealingPub, Label: p.Label, CloudID: cloudID}), scope); err != nil {
 		return err
 	}
 	_, err = remote.Complete(ctx, id)

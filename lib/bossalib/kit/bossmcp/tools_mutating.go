@@ -104,6 +104,8 @@ func deriveSessionTitle(title, prompt string) string {
 // registerMutatingTools installs the non-destructive write tools. Idempotent
 // operations (pause/resume and the update_* family) set IdempotentHint.
 func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
+	registerDeviceRequestTool(server, backend, opts)
+	registerSetupPRTool(server, backend, opts)
 	addTool(server, opts, &mcp.Tool{
 		Name:        "register_repo",
 		Description: "Register an existing local git repository with bossanova.",

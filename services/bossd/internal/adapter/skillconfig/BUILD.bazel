@@ -18,6 +18,7 @@ go_library(
 go_test(
     name = "skillconfig_test",
     srcs = [
+        "inventory_test.go",
         "resolve_test.go",
         "resolve_tracker_test.go",
         "setup_checks_test.go",

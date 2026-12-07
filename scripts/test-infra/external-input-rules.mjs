@@ -80,10 +80,15 @@ export const externalInputRules = [
   },
   {
     // services/bosso/api/orchestrator/seal_marks_test.go (guard proto-field-seal-marked)
-    // and services/bossd/api/upstream/cloud_redaction_marks_test.go import kit/envelope.
+    // and services/bossd/api/upstream/cloud_redaction_marks_test.go import kit/envelope;
+    // services/boss/internal/adapter/cloudrpc/sealed_test.go reads testdata/sealed-session.json.
     match: (f) => f.startsWith('lib/bossalib/kit/envelope/'),
     samplePath: 'lib/bossalib/kit/envelope/marking.go',
-    patterns: ['//services/bossd/api/upstream/...', '//services/bosso/api/orchestrator/...'],
+    patterns: [
+      '//services/bossd/api/upstream/...',
+      '//services/bosso/api/orchestrator/...',
+      '//services/boss/internal/adapter/cloudrpc/...',
+    ],
     ledgerModules: [],
   },
   {

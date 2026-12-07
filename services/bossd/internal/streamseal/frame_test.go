@@ -85,3 +85,53 @@ func TestFrameRejectsAndCloses(t *testing.T) {
 		}
 	}
 }
+
+func TestUploadDirection(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 32)
+	s, err := NewFrameSealer(key, Direction(3), "upload-attach")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := NewFrameOpener(key, Direction(3), "upload-attach")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter, ciphertext, err := s.Seal([]byte("upload bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := o.Open(counter, ciphertext)
+	if err != nil || string(plain) != "upload bytes" {
+		t.Fatalf("open: %q %v", plain, err)
+	}
+	input, err := NewFrameOpener(key, ViewerToDaemon, "upload-attach")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := input.Open(counter, ciphertext); err == nil {
+		t.Fatal("upload accepted as terminal input")
+	}
+	if _, err := o.Open(counter, ciphertext); err == nil {
+		t.Fatal("upload replay accepted")
+	}
+}
+
+func TestUploadDirectionSkipsDiscardedChunks(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 32)
+	sealer, _ := NewFrameSealer(key, ViewerUploadToDaemon, "attach")
+	opener, _ := NewFrameOpener(key, ViewerUploadToDaemon, "attach")
+	_, _, _ = sealer.Seal([]byte("discarded upload"))
+	counter, ct, _ := sealer.Seal([]byte("next upload"))
+	plain, err := opener.Open(counter, ct)
+	if err != nil || string(plain) != "next upload" {
+		t.Fatalf("next upload: %q %v", plain, err)
+	}
+	_, _, _ = sealer.Seal([]byte("discarded in flight"))
+	counter, ct, _ = sealer.Seal([]byte("later upload"))
+	if _, err := opener.Open(counter, ct); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := opener.Open(counter, ct); err == nil {
+		t.Fatal("replay accepted")
+	}
+}

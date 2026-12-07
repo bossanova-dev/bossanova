@@ -787,7 +787,8 @@ var _ WorktreeManager = (*Manager)(nil)
 
 // Manager is the default WorktreeManager implementation backed by real git commands.
 type Manager struct {
-	logger zerolog.Logger
+	beforeSetupPush func()
+	logger          zerolog.Logger
 	// removeAll is injectable so teardown failure paths can be tested without
 	// relying on platform-specific directory permission behavior.
 	removeAll func(string) error

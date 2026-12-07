@@ -31,6 +31,7 @@ type credentialDeviceRPCSpy struct {
 	enrollmentErr error
 	onEnrollment  func(*pb.RequestAgentCredentialDeviceEnrollmentRequest)
 	listErr       error
+	onRevocation  func(*connect.Request[pb.RevokeAgentCredentialDeviceRequest]) error
 }
 
 func (f *credentialDeviceRPCSpy) ListAgentCredentialDevices(context.Context, *connect.Request[pb.ListAgentCredentialDevicesRequest]) (*connect.Response[pb.ListAgentCredentialDevicesResponse], error) {
@@ -44,8 +45,13 @@ func (f *credentialDeviceRPCSpy) ApproveAgentCredentialDevice(_ context.Context,
 	f.signature = r.Msg.ApprovalSignature
 	return connect.NewResponse(&pb.ApproveAgentCredentialDeviceResponse{}), nil
 }
-func (f *credentialDeviceRPCSpy) RevokeAgentCredentialDevice(context.Context, *connect.Request[pb.RevokeAgentCredentialDeviceRequest]) (*connect.Response[pb.RevokeAgentCredentialDeviceResponse], error) {
+func (f *credentialDeviceRPCSpy) RevokeAgentCredentialDevice(_ context.Context, req *connect.Request[pb.RevokeAgentCredentialDeviceRequest]) (*connect.Response[pb.RevokeAgentCredentialDeviceResponse], error) {
 	f.revocations++
+	if f.onRevocation != nil {
+		if err := f.onRevocation(req); err != nil {
+			return nil, err
+		}
+	}
 	return connect.NewResponse(&pb.RevokeAgentCredentialDeviceResponse{}), nil
 }
 func TestApproveCredentialDeviceFingerprint_Accounts_AC21(t *testing.T) {
@@ -55,7 +61,7 @@ func TestApproveCredentialDeviceFingerprint_Accounts_AC21(t *testing.T) {
 	}
 	targetPub := make([]byte, 32)
 	targetPub[0] = 7
-	expected := devicekey.Fingerprint(pub, targetPub)
+	expected := rosterFingerprint(t, pub, targetPub)
 	for _, tc := range []struct {
 		name, typed string
 		want        connect.Code
@@ -93,7 +99,7 @@ func TestDeviceStatusUsesLocalKeys_Accounts_AC20(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.Msg.Device.Fingerprint != devicekey.Fingerprint(pub, key.PublicKey().Bytes()) {
+	if response.Msg.Device.Fingerprint != rosterFingerprint(t, pub, key.PublicKey().Bytes()) {
 		t.Fatal("status trusted substituted upstream key")
 	}
 	if response.Msg.Device.Status == "enrolled" {
@@ -193,7 +199,7 @@ func TestApproveEnrolledDevicePinsVerifiedBootstrap(t *testing.T) {
 	if err == nil || pinned {
 		t.Fatal("unverified identity pinned")
 	}
-	_, err = s.ApproveAgentCredentialDevice(context.Background(), connect.NewRequest(&pb.ApproveAgentCredentialDeviceRequest{DaemonId: "root", Fingerprint: devicekey.Fingerprint(public, key.PublicKey().Bytes())}))
+	_, err = s.ApproveAgentCredentialDevice(context.Background(), connect.NewRequest(&pb.ApproveAgentCredentialDeviceRequest{DaemonId: "root", Fingerprint: rosterFingerprint(t, public, key.PublicKey().Bytes())}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +278,7 @@ func TestEnsureHiddenRevokedCredentialDevice_Accounts_AC29(t *testing.T) {
 					t.Fatal(err)
 				}
 				freshPublic := rpc.enrollment.DevicePublicKey
-				if !bytes.Equal(freshPublic, key.PublicKey().Bytes()) || devicekey.Fingerprint(public, freshPublic) == devicekey.Fingerprint(public, oldPublic) {
+				if !bytes.Equal(freshPublic, key.PublicKey().Bytes()) || rosterFingerprint(t, public, freshPublic) == rosterFingerprint(t, public, oldPublic) {
 					t.Fatal("enrollment did not use a fresh device key")
 				}
 				if !devicekey.VerifyEnrollmentRequest(public, devicekey.EnrollmentRequest{DaemonID: "self", DevicePub: freshPublic}, rpc.enrollment.RequestSignature) {
@@ -307,9 +313,9 @@ func TestRenewCredentialDeviceEnrollment_Accounts_AC224501(t *testing.T) {
 			if tc.status == "expired" {
 				expiry = time.Now().Add(-time.Hour)
 			}
-			rpc := &credentialDeviceRPCSpy{devices: []*pb.AgentCredentialDevice{{DaemonId: "self", Status: tc.status, DevicePublicKey: key.PublicKey().Bytes(), IdentityPublicKey: []byte("untrusted upstream identity"), ExpiresAt: timestamppb.New(expiry)}}}
+			rpc := &credentialDeviceRPCSpy{devices: []*pb.AgentCredentialDevice{{DaemonId: "self", Status: tc.status, DevicePublicKey: key.PublicKey().Bytes(), IdentityPublicKey: bytes.Repeat([]byte{255}, 32), ExpiresAt: timestamppb.New(expiry)}}}
 			rpc.onEnrollment = func(r *pb.RequestAgentCredentialDeviceEnrollmentRequest) {
-				rpc.devices = []*pb.AgentCredentialDevice{{DaemonId: "self", Status: "pending", DevicePublicKey: r.DevicePublicKey, IdentityPublicKey: []byte("untrusted upstream identity"), ExpiresAt: timestamppb.New(time.Now().Add(time.Hour))}}
+				rpc.devices = []*pb.AgentCredentialDevice{{DaemonId: "self", Status: "pending", DevicePublicKey: r.DevicePublicKey, IdentityPublicKey: bytes.Repeat([]byte{255}, 32), ExpiresAt: timestamppb.New(time.Now().Add(time.Hour))}}
 			}
 			s := &Server{credentialDevices: NewCredentialDeviceService(CredentialDeviceConfig{
 				DaemonID: "self", IdentityKey: private, Client: rpc,
@@ -325,7 +331,7 @@ func TestRenewCredentialDeviceEnrollment_Accounts_AC224501(t *testing.T) {
 			if rpc.enrollments != tc.wantRequests || device.Status != tc.wantStatus {
 				t.Fatalf("requests=%d status=%q", rpc.enrollments, device.Status)
 			}
-			if device.DaemonId != "self" || device.Fingerprint != devicekey.Fingerprint(public, key.PublicKey().Bytes()) || !bytes.Equal(device.IdentityPublicKey, public) || !bytes.Equal(device.DevicePublicKey, key.PublicKey().Bytes()) {
+			if device.DaemonId != "self" || device.Fingerprint != rosterFingerprint(t, public, key.PublicKey().Bytes()) || !bytes.Equal(device.IdentityPublicKey, public) || !bytes.Equal(device.DevicePublicKey, key.PublicKey().Bytes()) {
 				t.Fatalf("renewal did not return local trust anchor: %v", device)
 			}
 			if tc.status == "expired" && !device.ExpiresAt.AsTime().After(time.Now()) {

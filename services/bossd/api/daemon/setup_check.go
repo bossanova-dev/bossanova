@@ -20,6 +20,7 @@ import (
 
 // SetupProbes holds host-local read-only probes for ListSetupChecks.
 type SetupProbes struct {
+	Tracker   setupCheckTrackerReader
 	ReadAtRef func(context.Context, string, string, string) ([]byte, bool, error)
 	ReadFile  func(string) ([]byte, error)
 	LookPath  func(string) (string, error)
@@ -280,14 +281,15 @@ func setupReviewIDSet(ids []string) map[string]bool {
 
 func setupCheckResultToProto(r setupcheck.Result) *pb.SetupCheck {
 	out := &pb.SetupCheck{
-		Id:             r.ID,
-		Area:           setupCheckAreaToProto(r.Area),
-		Status:         setupCheckStatusToProto(r.Status),
-		Title:          r.Title,
-		Evidence:       r.Evidence,
-		Recommendation: r.Recommendation,
-		AddedInVersion: r.AddedInVersion,
-		IsNew:          r.IsNew,
+		Id:               r.ID,
+		Area:             setupCheckAreaToProto(r.Area),
+		Status:           setupCheckStatusToProto(r.Status),
+		Title:            r.Title,
+		Evidence:         r.Evidence,
+		Recommendation:   r.Recommendation,
+		AddedInVersion:   r.AddedInVersion,
+		IsNew:            r.IsNew,
+		IsAnswerRequired: r.IsAnswerRequired,
 	}
 	if r.Fix != nil {
 		out.Fix = &pb.SetupCheckFix{

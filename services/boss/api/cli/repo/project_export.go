@@ -141,7 +141,7 @@ func runProjectExport(cmd *cobra.Command, env projectExportEnv) error {
 	var warnings []string
 	target := filepath.Join(main, projectconfig.FileName)
 	project, _ := flags.GetString("project")
-	existing, existingSetup, existingWarning := existingProjectCarryOver(target)
+	existing, existingSetup, existingWarning := projectconfig.ReadCarryOver(target)
 	if existingWarning != "" {
 		warnings = append(warnings, existingWarning)
 	}
@@ -244,21 +244,6 @@ func fallbackDaemonName(env projectExportEnv, settingsPath string) string {
 		}
 	}
 	return config.DaemonDisplayName(settings, hostname)
-}
-
-// existingProjectCarryOver reads the project slug and setup decisions of an
-// existing file, so a re-export keeps both. A file that does not decode is
-// reported, not fatal.
-func existingProjectCarryOver(path string) (string, *projectconfig.Setup, string) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", nil, ""
-	}
-	cfg, _, err := projectconfig.Decode(data)
-	if err != nil {
-		return "", nil, fmt.Sprintf("%s could not be read (%v); its project slug and setup decisions are not reused", path, err)
-	}
-	return cfg.Project, cfg.Setup.Clone(), ""
 }
 
 // gitIgnores reports whether git ignores name inside repoDir.

@@ -6,11 +6,13 @@ import (
 	"crypto/ed25519"
 	"crypto/subtle"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/credsync"
 	"github.com/recurser/bossd/internal/devicekey"
@@ -38,6 +40,7 @@ type CredentialDeviceConfig struct {
 	OnTrustChanged func(context.Context)
 	// PinnedIdentity reads local pins; nil means credential sharing is not configured.
 	PinnedIdentity credsync.PinLookup
+	Roster         credsync.CredentialRoster
 	// ReadinessInterval bounds how stale the cached readiness may be (default five minutes).
 	ReadinessInterval time.Duration
 	Now               func() time.Time
@@ -74,7 +77,10 @@ func (d *CredentialDeviceService) list(ctx context.Context) ([]*pb.AgentCredenti
 		return nil, err
 	}
 	for _, entry := range response.Msg.Devices {
-		entry.Fingerprint = devicekey.Fingerprint(ed25519.PublicKey(entry.IdentityPublicKey), entry.DevicePublicKey)
+		entry.Fingerprint, err = core.Fingerprint(entry.IdentityPublicKey, entry.DevicePublicKey)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		}
 	}
 	return response.Msg.Devices, nil
 }
@@ -83,10 +89,7 @@ func (d *CredentialDeviceService) list(ctx context.Context) ([]*pb.AgentCredenti
 func (d *CredentialDeviceService) EnsureEnrollment(ctx context.Context) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.config.LoadKey == nil || len(d.config.IdentityKey) != ed25519.PrivateKeySize {
-		return errors.New("device identity is unavailable")
-	}
-	key, err := d.config.LoadKey(d.config.DaemonID)
+	key, hasRoster, err := d.enrollmentKey()
 	if err != nil {
 		return err
 	}
@@ -99,7 +102,7 @@ func (d *CredentialDeviceService) EnsureEnrollment(ctx context.Context) error {
 		if entry.DaemonId != d.config.DaemonID {
 			continue
 		}
-		switch entry.Status {
+		switch credentialEnrollmentStatus(entry.Status, hasRoster) {
 		case "enrolled":
 			if subtle.ConstantTimeCompare(key.PublicKey().Bytes(), entry.DevicePublicKey) == 1 {
 				return nil
@@ -123,7 +126,7 @@ func (d *CredentialDeviceService) EnsureEnrollment(ctx context.Context) error {
 		}
 	}
 	err = d.requestEnrollment(ctx, key)
-	if rotated || !isCredentialDeviceKeyRevoked(err) {
+	if rotated || hasRoster || !isCredentialDeviceKeyRevoked(err) {
 		return err
 	}
 	if d.config.RotateKey == nil {
@@ -226,7 +229,10 @@ func (d *CredentialDeviceService) status(ctx context.Context) (*pb.AgentCredenti
 	// The new machine's display is the out-of-band trust anchor: never display bosso's key as this machine's.
 	device.IdentityPublicKey = identity
 	device.DevicePublicKey = key.PublicKey().Bytes()
-	device.Fingerprint = devicekey.Fingerprint(identity, device.DevicePublicKey)
+	device.Fingerprint, err = core.Fingerprint(identity, device.DevicePublicKey)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
 	return device, nil
 }
 func (s *Server) ListAgentCredentialDevices(ctx context.Context, _ *connect.Request[pb.ListAgentCredentialDevicesRequest]) (*connect.Response[pb.ListAgentCredentialDevicesResponse], error) {
@@ -259,6 +265,11 @@ func (s *Server) ApproveAgentCredentialDevice(ctx context.Context, req *connect.
 	for _, entry := range devices {
 		if entry.DaemonId != req.Msg.DaemonId {
 			continue
+		}
+		if entry.Status != "enrolled" {
+			if err := s.requireCredentialRosterMember(ctx, entry); err != nil {
+				return nil, err
+			}
 		}
 		actual := normalizeDeviceFingerprint(entry.Fingerprint)
 		typed := normalizeDeviceFingerprint(req.Msg.Fingerprint)
@@ -301,13 +312,57 @@ func (s *Server) RevokeAgentCredentialDevice(ctx context.Context, req *connect.R
 	if d == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("device enrollment is not configured"))
 	}
-	signature, err := devicekey.SignRevocation(d.config.IdentityKey, devicekey.Revocation{RevokerDaemonID: d.config.DaemonID, DaemonID: req.Msg.DaemonId})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	if err := d.revokeRegistry(ctx, req.Msg.DaemonId); err != nil {
+		return nil, err
 	}
-	request := connect.NewRequest(&pb.RevokeAgentCredentialDeviceRequest{DaemonId: req.Msg.DaemonId, RevocationSignature: signature})
+	if rosterID, err := s.revokeRosterDaemon(ctx, d.config.DaemonID, req.Msg.DaemonId); err != nil {
+		next := "its device-roster entry could not be checked, so it may still receive credentials; if it is on the roster, revoke its entry with `boss devices revoke <device>`"
+		if rosterID != "" {
+			next = "its device-roster entry " + rosterID + " was not revoked, so it can still receive credentials; run `boss devices revoke " + rosterID + "`"
+		}
+		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("credential device %s was revoked in the cloud registry, but %s on another daemon that is an active roster member: %w", req.Msg.DaemonId, next, err))
+	}
+	return connect.NewResponse(&pb.RevokeAgentCredentialDeviceResponse{}), nil
+}
+
+func (d *CredentialDeviceService) revokeRegistry(ctx context.Context, daemonID string) error {
+	if d.config.Client == nil {
+		return errors.New("upstream is not configured")
+	}
+	signature, err := devicekey.SignRevocation(d.config.IdentityKey, devicekey.Revocation{RevokerDaemonID: d.config.DaemonID, DaemonID: daemonID})
+	if err != nil {
+		return connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	request := connect.NewRequest(&pb.RevokeAgentCredentialDeviceRequest{DaemonId: daemonID, RevocationSignature: signature})
 	d.authorize(request.Header())
-	return d.config.Client.RevokeAgentCredentialDevice(ctx, request)
+	_, err = d.config.Client.RevokeAgentCredentialDevice(ctx, request)
+	return err
+}
+
+var errOwnRosterEntry = errors.New("a daemon does not revoke its own roster entry")
+
+// revokeRosterDaemon signs the roster revocation that roster-aware daemons
+// honour: an unsigned registry revocation alone never removes a roster member
+// from credential recipients. A daemon absent from the roster needs nothing
+// more. This daemon never tombstones its own roster identity this way; it
+// reports its active entry so another member can revoke it.
+func (s *Server) revokeRosterDaemon(ctx context.Context, ownID, daemonID string) (string, error) {
+	if s.rosterDevices == nil {
+		return "", nil
+	}
+	details, err := s.rosterDevices.Devices(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, d := range details.Devices {
+		if d.Device.Active && d.Device.Kind == core.DeviceKindDaemon && d.Device.CloudID == daemonID {
+			if daemonID == ownID {
+				return d.Device.ID, errOwnRosterEntry
+			}
+			return d.Device.ID, s.rosterDevices.SignRevoke(ctx, d.Device.ID)
+		}
+	}
+	return "", nil
 }
 
 // DefaultCredentialReadinessInterval is how stale a cached verdict may get.
@@ -379,8 +434,21 @@ func (d *CredentialDeviceService) readinessInput(ctx context.Context) credsync.R
 		in.Err = err
 		return in
 	}
+	if d.config.Roster != nil {
+		roster, err := d.config.Roster.CredentialDevices()
+		if err != nil {
+			in.Err = err
+			return in
+		}
+		own := roster[string(d.config.IdentityKey[ed25519.SeedSize:])]
+		in.IsRosterMember = own.Active && own.CloudID == d.config.DaemonID
+	}
 	in.DevicePublicKey = key.PublicKey().Bytes()
-	in.Fingerprint = devicekey.Fingerprint(ed25519.PublicKey(d.config.IdentityKey[ed25519.SeedSize:]), in.DevicePublicKey)
+	in.Fingerprint, err = core.Fingerprint(d.config.IdentityKey[ed25519.SeedSize:], in.DevicePublicKey)
+	if err != nil {
+		in.Err = err
+		return in
+	}
 	devices, err := d.list(ctx)
 	if err != nil {
 		in.Err = err
@@ -413,4 +481,37 @@ func credentialReadinessToProto(r credsync.Readiness) *pb.CredentialDeviceReadin
 		out.ExpiresAt = timestamppb.New(r.ExpiresAt)
 	}
 	return out
+}
+
+func (d *CredentialDeviceService) rosterEnrollment() (bool, error) {
+	if d.config.Roster == nil {
+		return false, nil
+	}
+	devices, err := d.config.Roster.CredentialDevices()
+	if err != nil || devices == nil {
+		return false, err
+	}
+	if member, known := devices[string(d.config.IdentityKey[ed25519.SeedSize:])]; known && (!member.Active || member.CloudID != d.config.DaemonID) {
+		return true, credsync.ErrOwnDeviceUnverified
+	}
+	return true, nil
+}
+
+func (d *CredentialDeviceService) enrollmentKey() (*ecdh.PrivateKey, bool, error) {
+	if d.config.LoadKey == nil || len(d.config.IdentityKey) != ed25519.PrivateKeySize {
+		return nil, false, errors.New("device identity is unavailable")
+	}
+	hasRoster, err := d.rosterEnrollment()
+	if err != nil {
+		return nil, false, err
+	}
+	key, err := d.config.LoadKey(d.config.DaemonID)
+	return key, hasRoster, err
+}
+
+func credentialEnrollmentStatus(status string, hasRoster bool) string {
+	if hasRoster && status == "revoked" {
+		return "enrolled"
+	}
+	return status
 }

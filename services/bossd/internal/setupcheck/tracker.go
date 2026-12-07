@@ -32,6 +32,7 @@ type TrackerFacts struct {
 	MCPServer  string
 	BaseBranch string
 	Harnesses  map[string]HarnessFact
+	Inventory  TrackerInventory
 }
 
 // MCPDeclared mirrors the CLI cron preflight's harness-name matching.
@@ -75,6 +76,10 @@ func trackerChecks() []Check {
 			AddedInVersion: "v1.212.0",
 		})
 	}
+	checks = append(checks,
+		Check{ID: "tracker-states", Area: AreaTracker, Title: "Tracker workflow states exist", AddedInVersion: "v1.212.0"},
+		Check{IsAnswerRequired: true, ID: "tracker-labels", Area: AreaTracker, Title: "Tracker pipeline labels exist", AddedInVersion: "v1.212.0"},
+	)
 	return checks
 }
 

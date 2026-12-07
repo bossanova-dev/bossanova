@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/recurser/boss/internal/adapter/cloudrpc"
+
 	"github.com/recurser/boss/internal/adapter/sshhost"
 	daemon "github.com/recurser/boss/internal/daemonlife"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/recurser/boss/api/cli/cron"
 	"github.com/recurser/boss/api/cli/devices"
 	climcp "github.com/recurser/boss/api/cli/mcp"
+	"github.com/recurser/boss/api/cli/org"
 	"github.com/recurser/boss/api/cli/other"
 	"github.com/recurser/boss/api/cli/plugins"
 	"github.com/recurser/boss/api/cli/skills"
@@ -292,6 +295,9 @@ func rootCmdWithGroups(g *skills.Group, daemonGroup daemonCommands) *cobra.Comma
 	addGrouped("webhook", webhook.New(func(cmd *cobra.Command) (webhook.Client, error) {
 		return settingscli.NewCloudRemote(cmd, webhook.ErrNotLoggedIn)
 	}))
+	addGrouped("viewer", org.New(func(cmd *cobra.Command) (org.Client, error) {
+		return newOrganizationRosterClient(cmd)
+	}, func(cmd *cobra.Command) (org.Signer, error) { return newDaemonClient(cmd) }))
 	addGrouped("viewer", devices.New(func(cmd *cobra.Command) (devices.Client, error) {
 		return newDevicesClient(cmd)
 	}))
@@ -393,4 +399,11 @@ func isTailInvocation(args []string) bool {
 		return arg == "tail" || arg == "cost"
 	}
 	return false
+}
+
+func newOrganizationRosterClient(cmd *cobra.Command) (*cloudrpc.RemoteClient, error) {
+	if remoteURL(cmd) != "" || hostDestination(cmd) != "" {
+		return nil, fmt.Errorf("boss org roster uses this machine's cloud login and daemon; drop --remote and --host")
+	}
+	return settingscli.NewCloudRemote(cmd, fmt.Errorf("organization rosters require a cloud login; run boss login"))
 }

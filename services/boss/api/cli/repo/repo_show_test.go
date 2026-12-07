@@ -93,7 +93,7 @@ func TestRepoListTrust_Repos_AC5(t *testing.T) {
 }
 
 func TestRepoSettingsRemoteRedactsTrustAndSecrets(t *testing.T) {
-	c := cloudrpc.NewRemote("https://bosso.invalid", "token")
+	c := cloudrpc.NewRemote("https://bosso.invalid", "token", nil)
 	r := &pb.Repo{Id: "r", IsTrusted: true, LinearApiKey: "linear-secret-sentinel", SentryApiKey: "sentry-secret-sentinel"}
 	var out bytes.Buffer
 	printUpdatedRepo(&out, c, r)

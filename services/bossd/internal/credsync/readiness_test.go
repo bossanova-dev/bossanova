@@ -130,29 +130,24 @@ func TestFindBootstrapNamesCandidateWhenUnpinned(t *testing.T) {
 	}
 }
 
-func TestRemediationFingerprints(t *testing.T) {
+func TestRemediationUsesRosterWorkflow(t *testing.T) {
 	enrolled := Device{DaemonID: "self", Status: "enrolled", ApprovedByDaemonID: "boot", DevicePublicKey: readinessOwn}
 	unpinned := EvaluateReadiness(readinessInput(readinessPins(), readinessBoot, enrolled))
-	if len(unpinned.RemediationSteps) != 2 || unpinned.RemediationSteps[0].MachineDaemonID != "boot" || !unpinned.RemediationSteps[1].IsThisMachine {
-		t.Fatalf("unpinned steps=%+v", unpinned.RemediationSteps)
-	}
-	for _, step := range unpinned.RemediationSteps {
-		if strings.Contains(step.Command, unpinned.Fingerprint) {
-			t.Errorf("bootstrap remediation carries a fingerprint: %q", step.Command)
-		}
-	}
-	if _, value, ok := strings.Cut(unpinned.RemediationSteps[1].Command, "--fingerprint "); !ok || !strings.HasPrefix(value, "<") {
-		t.Errorf("bootstrap fingerprint is pre-filled: %q", unpinned.RemediationSteps[1].Command)
-	}
-	if !strings.Contains(unpinned.RemediationSteps[1].Command, "approve boot ") {
-		t.Errorf("approve step does not name the bootstrap: %q", unpinned.RemediationSteps[1].Command)
+	want := []RemediationStep{{MachineDaemonID: "boot", Command: "boss account devices pin"}, {MachineDaemonID: "self", IsThisMachine: true, Command: "boss account devices pin boot --fingerprint <verified-credential-fingerprint>"}}
+	if !slices.Equal(unpinned.RemediationSteps, want) {
+		t.Fatalf("unpinned steps=%+v, want %+v", unpinned.RemediationSteps, want)
 	}
 	expired := EvaluateReadiness(readinessInput(readinessPins("boot"), readinessBoot, Device{DaemonID: "self", Status: "expired", DevicePublicKey: readinessOwn}))
-	if len(expired.RemediationSteps) != 2 || !expired.RemediationSteps[0].IsThisMachine || expired.RemediationSteps[0].Command != "boss account devices request" {
-		t.Fatalf("expired steps=%+v", expired.RemediationSteps)
+	want = []RemediationStep{{MachineDaemonID: "self", IsThisMachine: true, Command: "boss devices request"}, {Command: "boss devices approve <request>"}}
+	if !slices.Equal(expired.RemediationSteps, want) {
+		t.Fatalf("expired steps=%+v, want %+v", expired.RemediationSteps, want)
 	}
-	if want := "boss account devices approve self --fingerprint SELF-FP"; expired.RemediationSteps[1].Command != want || expired.RemediationSteps[1].IsThisMachine {
-		t.Errorf("approve step=%+v, want %q", expired.RemediationSteps[1], want)
+	for _, r := range []Readiness{unpinned, expired} {
+		for _, step := range r.RemediationSteps {
+			if strings.Contains(step.Command, "account devices approve") || strings.Contains(step.Command, r.Fingerprint) {
+				t.Errorf("remediation names a retired command or fingerprint: %q", step.Command)
+			}
+		}
 	}
 }
 
@@ -180,7 +175,7 @@ func TestReadinessPinsUnpinnedIntermediateApprover(t *testing.T) {
 	if got.State != ReadinessBootstrapUnpinned || len(got.RemediationSteps) != 2 {
 		t.Fatalf("readiness=%+v", got)
 	}
-	if got.RemediationSteps[0].MachineDaemonID != "mid" || !strings.Contains(got.RemediationSteps[1].Command, "approve mid --fingerprint <") {
+	if got.RemediationSteps[0].MachineDaemonID != "mid" || !got.RemediationSteps[1].IsThisMachine || got.RemediationSteps[1].Command != "boss account devices pin mid --fingerprint <verified-credential-fingerprint>" {
 		t.Fatalf("steps=%+v", got.RemediationSteps)
 	}
 	if id, unpinned := UnpinnedApprover([]Device{readinessBoot, readinessMid, viaMid}, "self", readinessPins("boot", "mid")); unpinned {
@@ -198,7 +193,7 @@ func TestUnpinnedApproverSkipsRevokedApprover(t *testing.T) {
 	}
 	got := EvaluateReadiness(readinessInput(readinessPins("boot"), readinessBoot, revokedMid, viaMid))
 	for _, step := range got.RemediationSteps {
-		if strings.Contains(step.Command, "approve mid") {
+		if step.MachineDaemonID == "mid" {
 			t.Fatalf("remediation approves revoked approver: %+v", got.RemediationSteps)
 		}
 	}
@@ -224,11 +219,27 @@ func TestRemediationRefusesHostileDaemonID(t *testing.T) {
 				t.Fatalf("readiness=%+v", got)
 			}
 			if got.RemediationSteps[0].MachineDaemonID != "" {
-				t.Fatalf("status step names hostile machine: %+v", got.RemediationSteps)
+				t.Fatalf("approve step names hostile machine: %+v", got.RemediationSteps)
 			}
-			if want := "boss account devices approve <bootstrap-daemon-id> --fingerprint <fingerprint-shown-on-<bootstrap-daemon-id>>"; got.RemediationSteps[1].Command != want {
-				t.Fatalf("command=%q, want %q", got.RemediationSteps[1].Command, want)
+			for _, step := range got.RemediationSteps {
+				if strings.Contains(step.Command, "ATTACKER") {
+					t.Fatalf("hostile ID reached a command: %q", step.Command)
+				}
 			}
 		})
+	}
+}
+
+func TestRosterMemberCredentialRemediation(t *testing.T) {
+	for _, state := range []ReadinessState{ReadinessEnrollmentPending, ReadinessEnrollmentExpired, ReadinessUnenrolled} {
+		r := Readiness{State: state, IsRosterMember: true, DaemonID: "self", Fingerprint: "LOCAL-FP"}
+		steps := remediationSteps(r)
+		command := "boss account devices pin"
+		if state != ReadinessEnrollmentPending {
+			command += " --renew"
+		}
+		if len(steps) != 2 || !steps[0].IsThisMachine || steps[0].Command != command || steps[1].IsThisMachine || steps[1].Command != "boss account devices pin self --fingerprint LOCAL-FP" {
+			t.Fatalf("state=%s steps=%+v", state, steps)
+		}
 	}
 }

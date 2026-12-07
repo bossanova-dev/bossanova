@@ -1,5 +1,10 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
+exports_files(
+    ["testdata/sealed-session.json"],
+    visibility = ["//visibility:public"],
+)
+
 go_library(
     name = "envelope",
     srcs = [
@@ -17,9 +22,14 @@ go_library(
 
 go_test(
     name = "envelope_test",
-    srcs = ["envelope_test.go"],
+    srcs = [
+        "envelope_test.go",
+        "fixture_test.go",
+    ],
+    data = glob(["testdata/**"]),
     deps = [
         ":envelope",
+        "//lib/bossalib/contract/cloud/contentkey",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "@org_golang_google_protobuf//proto",
         "@org_golang_google_protobuf//reflect/protodesc",

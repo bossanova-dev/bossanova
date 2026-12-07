@@ -912,22 +912,34 @@ func TestWakeChat_LegacyBackfillDoesNotInheritRequestCancellation(t *testing.T) 
 // uses, not by the caller's deadline.
 func TestWakeChat_LegacyBackfillUsesItsOwnBudget(t *testing.T) {
 	old := providerSessionIDLegacyBackfillTimeout
-	providerSessionIDLegacyBackfillTimeout = time.Nanosecond
+	const budget = 37 * time.Minute
+	providerSessionIDLegacyBackfillTimeout = budget
 	defer func() { providerSessionIDLegacyBackfillTimeout = old }()
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(time.Minute))
+	defer cancel()
 
 	resolver := &fakeInteractiveSessionResolver{legacySessionID: "codex-legacy-1"}
 	srv, _, _ := newWakeLegacyBackfillFixture(t, resolver, map[string]bool{"codex-legacy-1": true})
 
-	if _, err := srv.WakeChat(context.Background(), connect.NewRequest(&pb.WakeChatRequest{
+	before := time.Now()
+	if _, err := srv.WakeChat(ctx, connect.NewRequest(&pb.WakeChatRequest{
 		AgentSessionId: "agent-1",
 	})); err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
+	assertLegacyBackfillBudget(t, resolver, before, time.Now(), budget)
+}
+
+func assertLegacyBackfillBudget(t *testing.T, resolver *fakeInteractiveSessionResolver, before, after time.Time, budget time.Duration) {
+	t.Helper()
 	if !resolver.legacyCtxSeen {
 		t.Fatal("legacy backfill never ran")
 	}
-	if !errors.Is(resolver.legacyCtxErr, context.DeadlineExceeded) {
-		t.Fatalf("backfill context error = %v, want DeadlineExceeded from the shrunk budget", resolver.legacyCtxErr)
+	if !resolver.legacyCtxHasDeadline {
+		t.Fatal("legacy backfill context has no deadline")
+	}
+	if deadline := resolver.legacyCtxDeadline; deadline.Before(before.Add(budget)) || deadline.After(after.Add(budget)) {
+		t.Fatalf("backfill deadline = %v, want between %v and %v", deadline, before.Add(budget), after.Add(budget))
 	}
 }
 

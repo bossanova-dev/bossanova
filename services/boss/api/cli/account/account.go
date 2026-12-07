@@ -283,7 +283,7 @@ func noEligibleAccountHints(accounts []*pb.AgentAccount) []string {
 			continue
 		}
 		if hasCredentialOnlyBlock[p] {
-			hints = append(hints, fmt.Sprintf("Hint: provider %q has no eligible account — credential sharing is not ready on this machine. Run boss account devices status for remediation", p))
+			hints = append(hints, fmt.Sprintf("Hint: provider %q has no eligible account — credential sharing is not ready on this machine. Join the device roster with boss devices request (boss devices list shows membership)", p))
 			continue
 		}
 		hints = append(hints, fmt.Sprintf(
@@ -514,7 +514,7 @@ func accountHealthLegend(healths []string) string {
 	}
 	var parts []string
 	if credentialSync {
-		parts = append(parts, healthVetoCredentialSyncMark+" credential sharing is not ready on this machine — run `boss account devices status` for remediation")
+		parts = append(parts, healthVetoCredentialSyncMark+" credential sharing is not ready on this machine — join the device roster with `boss devices request` (`boss devices list` shows membership)")
 	}
 	if invalid {
 		parts = append(parts, healthVetoInvalidMark+" health says ok, but the last credential check found the credential rejected — see CHECK, then `boss account reauth <id>`")

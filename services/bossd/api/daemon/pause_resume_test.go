@@ -44,7 +44,7 @@ func newPauseResumeServer(t *testing.T) (*Server, string) {
 		t.Fatalf("precondition: expected automation enabled by default")
 	}
 
-	srv := &Server{sessions: sessions, logger: zerolog.Nop()}
+	srv := &Server{sessions: sessions, repos: repos, logger: zerolog.Nop()}
 	return srv, sess.ID
 }
 
@@ -112,5 +112,26 @@ func TestPauseResumeRejectEmptyID(t *testing.T) {
 	}
 	if _, err := srv.ResumeSession(ctx, connect.NewRequest(&pb.ResumeSessionRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Fatalf("ResumeSession empty id: got %v, want InvalidArgument", err)
+	}
+}
+
+func TestPauseResumePublishesAutomationState(t *testing.T) {
+	srv, id := newPauseResumeServer(t)
+	var updates []*pb.Session
+	srv.onSessionUpdated = func(_ context.Context, sess *pb.Session) { updates = append(updates, sess) }
+	for _, enabled := range []bool{false, true} {
+		if _, err := srv.setSessionAutomation(t.Context(), id, enabled, "toggle"); err != nil {
+			t.Fatal(err)
+		}
+		if len(updates) == 0 {
+			t.Fatal("automation change did not publish a session update")
+		}
+		got := updates[len(updates)-1]
+		if got.GetId() != id || got.GetIsAutomationEnabled() != enabled {
+			t.Fatalf("published session = %v, want id %s enabled %v", got, id, enabled)
+		}
+	}
+	if len(updates) != 2 {
+		t.Fatalf("updates = %d, want 2", len(updates))
 	}
 }

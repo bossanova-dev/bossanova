@@ -13,6 +13,8 @@
     "tracker-team",
     "tracker-mcp-claude-code",
     "tracker-mcp-codex",
+    "tracker-states",
+    "tracker-labels",
     "merge-policy",
     "cron-plan",
     "cron-build",

@@ -16,9 +16,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/safego"
-	"github.com/recurser/bossd/internal/devicekey"
 	"github.com/recurser/bossd/internal/domain"
-	"github.com/recurser/bossd/internal/streamseal"
 )
 
 type gateContextKey struct{}
@@ -169,7 +167,7 @@ func wireDeviceTrust(t *testing.T, h *operatorMergeHarness) (*viewerApprovalMemo
 	h.srv.credentialDevices = NewCredentialDeviceService(CredentialDeviceConfig{
 		DaemonID: "approver", IdentityKey: priv, Client: rpc,
 	})
-	return mem, rpc, streamseal.ViewerFingerprint("viewer-new", newKey), devicekey.Fingerprint(pub, targetPub)
+	return mem, rpc, rosterFingerprint(t, nil, newKey), rosterFingerprint(t, pub, targetPub)
 }
 
 func serveWithoutAuthority(t *testing.T, h *operatorMergeHarness) bossanovav1connect.DaemonServiceClient {

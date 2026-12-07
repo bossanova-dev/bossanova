@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Bossanova Orchestrator API
-  version: '2026-11-08'
+  version: '2026-11-09'
   description: >-
     OpenAPI reference for the bossanova.v1 OrchestratorService, the Connect API served by bosso. Callers select a date-based API version with the Bossanova-Version request header; see the API changelog for version history.
   license:
@@ -17166,6 +17166,10 @@ components:
         expiresAt:
           title: expires_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        actingUserId:
+          type: string
+          title: acting_user_id
+          description: The user this token is minted for and an upload-only attach holds files for.
       title: IssueAttachTokenResponse
       additionalProperties: false
       description: |-
@@ -18622,6 +18626,10 @@ components:
         hasRecoveryKey:
           type: boolean
           title: has_recovery_key
+        recoveryPublicKey:
+          type: string
+          title: recovery_public_key
+          format: byte
       title: ListRosterDevicesResponse
       additionalProperties: false
     bossanova.v1.ListSavedViewsRequest:
@@ -19925,6 +19933,67 @@ components:
       type: object
       title: NotifyStatusChangeResponse
       additionalProperties: false
+    bossanova.v1.OpenSealedBodyRequest:
+      type: object
+      properties:
+        body:
+          title: body
+          description: body is the sealed body as bosso relayed it.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        headerAad:
+          type: string
+          title: header_aad
+          format: byte
+          description: |-
+            header_aad is the identity-header AAD the caller computed for the
+             message that carried the body.
+      title: OpenSealedBodyRequest
+      additionalProperties: false
+    bossanova.v1.OpenSealedBodyResponse:
+      type: object
+      properties:
+        plaintext:
+          type: string
+          title: plaintext
+          format: byte
+      title: OpenSealedBodyResponse
+      additionalProperties: false
+    bossanova.v1.OpenSetupPRRequest:
+      type: object
+      properties:
+        repoId:
+          type: string
+          title: repo_id
+      title: OpenSetupPRRequest
+      additionalProperties: false
+    bossanova.v1.OpenSetupPRResponse:
+      type: object
+      properties:
+        outcome:
+          title: outcome
+          $ref: '#/components/schemas/bossanova.v1.SetupPROutcome'
+        prUrl:
+          type: string
+          title: pr_url
+        prNumber:
+          type: integer
+          title: pr_number
+          format: int32
+        branchName:
+          type: string
+          title: branch_name
+        filePaths:
+          type: array
+          items:
+            type: string
+          title: file_paths
+        warnings:
+          type: array
+          items:
+            type: string
+          title: warnings
+      title: OpenSetupPRResponse
+      additionalProperties: false
     bossanova.v1.OperatorMergeSessionCommand:
       type: object
       properties:
@@ -20945,6 +21014,16 @@ components:
              organization owners are restricted too. True applies the teammate model:
              any member may see the organization's sessions and run the teammate
              allow-list on them. Owners change it with SetMemberSessionSharing.
+        personalUserId:
+          type:
+            - string
+            - "null"
+          title: personal_user_id
+          description: |-
+            The personal organization's original owner, which may differ from an
+             invited caller. Absent for shared organizations. Additive routing metadata
+             older Connect clients ignore; no version transform is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Organization
       additionalProperties: false
     bossanova.v1.OrganizationBilling:
@@ -22172,6 +22251,23 @@ components:
           description: Human-readable reason when status is neither READY nor HEALED.
       title: PrepareOrganizationSwitchResponse
       additionalProperties: false
+    bossanova.v1.PrepareRecoveryAddRequest:
+      type: object
+      properties:
+        label:
+          type: string
+          title: label
+      title: PrepareRecoveryAddRequest
+      additionalProperties: false
+    bossanova.v1.PrepareRecoveryAddResponse:
+      type: object
+      properties:
+        entry:
+          type: string
+          title: entry
+          format: byte
+      title: PrepareRecoveryAddResponse
+      additionalProperties: false
     bossanova.v1.ProbeProgressLivenessRequest:
       type: object
       properties:
@@ -23148,6 +23244,16 @@ components:
     bossanova.v1.ProxyEmptyTrashRequest:
       type: object
       properties:
+        daemonId:
+          type:
+            - string
+            - "null"
+          title: daemon_id
+          description: |-
+            A single owned daemon, for a command signature bound to that machine.
+             Unset retains the existing fleet-wide request for version-skewed clients;
+             this additive narrowing needs no compatibility transform. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
         olderThan:
           oneOf:
             - $ref: '#/components/schemas/google.protobuf.Timestamp'
@@ -24716,6 +24822,13 @@ components:
              path ahead of the message, separated by spaces, and fails the send when
              an id is unknown, expired or belongs to another chat. A send may carry
              attachments and an empty message. Additive: empty keeps the prior send.
+        actingUserId:
+          type: string
+          title: acting_user_id
+          description: |-
+            The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
+             Bosso refuses a value different from the authenticated caller and never
+             takes ownership from this declaration. Empty preserves older clients.
       title: ProxySendChatMessageRequest
       additionalProperties: false
       description: |-
@@ -30060,6 +30173,19 @@ components:
           $ref: '#/components/schemas/bossanova.v1.OrganizationProofHosting'
       title: SetOrganizationProofHostingResponse
       additionalProperties: false
+    bossanova.v1.SetRecoveryKeyRequest:
+      type: object
+      properties:
+        publicKey:
+          type: string
+          title: public_key
+          format: byte
+      title: SetRecoveryKeyRequest
+      additionalProperties: false
+    bossanova.v1.SetRecoveryKeyResponse:
+      type: object
+      title: SetRecoveryKeyResponse
+      additionalProperties: false
     bossanova.v1.SetRepairStatusRequest:
       type: object
       properties:
@@ -30261,6 +30387,12 @@ components:
         isNew:
           type: boolean
           title: is_new
+        isAnswerRequired:
+          type: boolean
+          title: is_answer_required
+          description: |-
+            Additive field: first-run surfaces ask when a safe default cannot be guessed.
+             Recommendation explains the question in one sentence; no API version bump.
       title: SetupCheck
       additionalProperties: false
     bossanova.v1.SetupCheckApplyOutcome:
@@ -30344,6 +30476,15 @@ components:
         - SETUP_CHECK_STATUS_RECOMMENDED
         - SETUP_CHECK_STATUS_DECLINED
         - SETUP_CHECK_STATUS_BLOCKED
+    bossanova.v1.SetupPROutcome:
+      type: string
+      title: SetupPROutcome
+      enum:
+        - SETUP_PR_OUTCOME_UNSPECIFIED
+        - SETUP_PR_OUTCOME_CREATED
+        - SETUP_PR_OUTCOME_UPDATED
+        - SETUP_PR_OUTCOME_CURRENT
+        - SETUP_PR_OUTCOME_UP_TO_DATE
     bossanova.v1.SetupScriptOutput:
       type: object
       properties:
@@ -30351,6 +30492,69 @@ components:
           type: string
           title: text
       title: SetupScriptOutput
+      additionalProperties: false
+    bossanova.v1.SignCloudRequestRequest:
+      type: object
+      properties:
+        method:
+          type: string
+          title: method
+        procedure:
+          type: string
+          title: procedure
+        bodySha256:
+          type: string
+          title: body_sha256
+          format: byte
+      title: SignCloudRequestRequest
+      additionalProperties: false
+      description: A body digest is required except for descriptor-declared cloud streams.
+    bossanova.v1.SignCloudRequestResponse:
+      type: object
+      properties:
+        origin:
+          type: string
+          title: origin
+        deviceId:
+          type: string
+          title: device_id
+        signedAtUnix:
+          type:
+            - integer
+            - string
+          title: signed_at_unix
+          format: int64
+        nonce:
+          type: string
+          title: nonce
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: SignCloudRequestResponse
+      additionalProperties: false
+    bossanova.v1.SignOrganizationRosterEntryRequest:
+      type: object
+      properties:
+        unsignedEntry:
+          type: string
+          title: unsigned_entry
+          format: byte
+      title: SignOrganizationRosterEntryRequest
+      additionalProperties: false
+    bossanova.v1.SignOrganizationRosterEntryResponse:
+      type: object
+      properties:
+        signedEntry:
+          type: string
+          title: signed_entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: SignOrganizationRosterEntryResponse
       additionalProperties: false
     bossanova.v1.SnoozeSessionRequest:
       type: object
@@ -30838,6 +31042,23 @@ components:
           title: serve
           $ref: '#/components/schemas/bossanova.v1.SessionServe'
       title: StopSessionServeResponse
+      additionalProperties: false
+    bossanova.v1.SubmitRecoveryAddRequest:
+      type: object
+      properties:
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+      title: SubmitRecoveryAddRequest
+      additionalProperties: false
+    bossanova.v1.SubmitRecoveryAddResponse:
+      type: object
+      title: SubmitRecoveryAddResponse
       additionalProperties: false
     bossanova.v1.SubscribeToNewsletterRequest:
       type: object

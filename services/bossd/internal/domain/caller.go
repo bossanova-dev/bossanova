@@ -37,16 +37,17 @@ const (
 	CapabilityOperatorMerge  CallerCapability = "verify.operator-merge"
 	CapabilityDeviceTrust    CallerCapability = "device.trust"
 	CapabilityChatAnswer     CallerCapability = "chat.answer"
+	CapabilityContentOpen    CallerCapability = "content.open"
 )
 
 // capabilitiesByKind is what each attested caller kind holds. Any agent chat,
 // whatever its role, may approve a verify park and run an operator merge;
 // accepting a blocker, following up notes, approving or revoking trusted
-// devices, and answering a chat's question (which may be a tool-permission
-// prompt) stay with the operator. A daemon child or an unattested caller holds
+// devices, answering a chat's question (which may be a tool-permission
+// prompt) and opening sealed session content stay with the operator. A daemon child or an unattested caller holds
 // nothing.
 var capabilitiesByKind = map[CallerKind][]CallerCapability{
-	CallerOperator:  {CapabilityVerifyAccept, CapabilityVerifyApprove, CapabilityVerifyFollowUp, CapabilityOperatorMerge, CapabilityDeviceTrust, CapabilityChatAnswer},
+	CallerOperator:  {CapabilityVerifyAccept, CapabilityVerifyApprove, CapabilityVerifyFollowUp, CapabilityOperatorMerge, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityContentOpen},
 	CallerAgentChat: {CapabilityVerifyApprove, CapabilityOperatorMerge},
 }
 

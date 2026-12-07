@@ -104,6 +104,7 @@ public enum AttachKey {
 public enum FrameDirection: UInt8, Sendable {
   case daemonToViewer = 1
   case viewerToDaemon = 2
+  case viewerUploadToDaemon = 3
 }
 
 enum FrameCipher {
@@ -153,8 +154,8 @@ public struct FrameSealer: Sendable {
   }
 }
 
-/// Opens incoming frames, which must arrive in order. The first bad or out-of-order frame
-/// closes it for good.
+/// Opens incoming frames in order. Upload counters may skip discarded chunks; terminal counters
+/// must be contiguous. A bad or out-of-order frame closes it for good.
 public struct FrameOpener: Sendable {
   let key: SymmetricKey
   let direction: FrameDirection
@@ -176,7 +177,8 @@ public struct FrameOpener: Sendable {
   }
 
   public mutating func open(counter c: UInt64, ciphertext: Data) throws -> Data {
-    guard !isClosed, counter < UInt64.max, c == counter + 1, ciphertext.count >= 16 else {
+    guard !isClosed, counter < UInt64.max, c > counter,
+      direction == .viewerUploadToDaemon || c == counter + 1, ciphertext.count >= 16 else {
       isClosed = true
       throw StreamSealError.closed
     }

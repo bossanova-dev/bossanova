@@ -21,6 +21,7 @@ type Engine struct {
 	key                 []byte
 	generation          int64
 	observedRevocations map[string]bool
+	excludedRevocations map[string]bool
 	admitted            map[string]Device
 }
 
@@ -44,7 +45,11 @@ func (e *Engine) ensure(ctx context.Context, checkRevocations bool) error {
 	if err != nil {
 		return err
 	}
-	verified, err := e.verifiedDevices(devices)
+	devices, roster, err := e.rosterDevices(devices)
+	if err != nil {
+		return err
+	}
+	verified, err := e.recipients(devices, roster)
 	if err != nil {
 		return err
 	}
@@ -56,6 +61,9 @@ func (e *Engine) ensure(ctx context.Context, checkRevocations bool) error {
 		return err
 	}
 	if checkRevocations {
+		if roster != nil {
+			return e.rotateRosterRevocations(ctx, roster, verified)
+		}
 		for _, d := range devices {
 			if d.Status == "revoked" && !e.observedRevocations[d.DaemonID] {
 				if err = e.roll(ctx, d.DaemonID, verified); err != nil {
@@ -69,24 +77,29 @@ func (e *Engine) ensure(ctx context.Context, checkRevocations bool) error {
 }
 func (e *Engine) loadOrCreateKey(ctx context.Context, gen int64, sealed []byte, verified, devices []Device) error {
 	expected := gen
-	var key []byte
+	var opened openedKeySeal
 	var err error
 	if gen == 0 {
 		if e.config.DaemonID != e.config.BootstrapDaemonID {
 			return errors.New("credential sync: only bootstrap device may create first generation")
 		}
-		key, err = NewCredentialKey()
+		opened.key, err = NewCredentialKey()
+		if err == nil {
+			opened.excluded, err = e.rosterExclusions(verified)
+		}
 		gen = 1
 	} else {
 		if gen < e.generation {
 			return ErrRollback
 		}
-		key, err = e.openSignedKeySeal(gen, sealed, devices)
+		opened, err = e.openSignedKeySeal(gen, sealed, devices)
 	}
 	if err != nil {
 		return fmt.Errorf("credential sync: open generation %d: %w", gen, err)
 	}
-	seals, err := e.seals(key, gen, verified)
+	// A stale or unverified local roster may still list a device the
+	// generation's signer excluded; resealing to it would undo that revocation.
+	seals, err := e.seals(opened.key, gen, withoutIdentities(verified, opened.excluded), opened.excluded)
 	if err != nil {
 		return err
 	}
@@ -95,22 +108,28 @@ func (e *Engine) loadOrCreateKey(ctx context.Context, gen int64, sealed []byte, 
 			return err
 		}
 	}
+	if len(seals) == 0 {
+		e.setCredentialKey(opened, gen)
+		return nil
+	}
 	if err = e.remote.PutKeySeals(ctx, expected, gen, seals); err != nil {
 		return err
 	}
-	e.key = key
-	e.generation = gen
+	e.setCredentialKey(opened, gen)
 	return nil
 }
 
-func (e *Engine) seals(key []byte, generation int64, devices []Device) ([]KeySeal, error) {
+// seals attests only exclusions the generation is known to satisfy: its
+// creator's own roster omissions, or what the opened seal's signer attested.
+func (e *Engine) seals(key []byte, generation int64, devices []Device, excluded map[string]bool) ([]KeySeal, error) {
+	attested := sortedIdentities(excluded)
 	seals := make([]KeySeal, 0, len(devices))
 	for _, d := range devices {
 		box, err := (DeviceRecipient{DaemonID: d.DaemonID, PublicKey: d.DevicePublicKey}).SealCredentialKey(key, RecipientContext{UserID: e.config.UserID, KeyGeneration: generation})
 		if err != nil {
 			return nil, err
 		}
-		encoded, err := e.signKeySeal(d, generation, box)
+		encoded, err := e.signKeySeal(d, generation, box, attested)
 		if err != nil {
 			return nil, err
 		}
@@ -231,6 +250,15 @@ func (e *Engine) metadata(ctx context.Context, syncedID string) (AgentAccountMet
 func (e *Engine) Roll(ctx context.Context, revokedDaemonID string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.config.Roster != nil {
+		roster, err := e.config.Roster.CredentialDevices()
+		if err != nil {
+			return err
+		}
+		if roster != nil {
+			return e.ensure(ctx, true)
+		}
+	}
 	if err := e.ensure(ctx, false); err != nil {
 		return err
 	}
@@ -247,7 +275,11 @@ func (e *Engine) Roll(ctx context.Context, revokedDaemonID string) error {
 	if !revoked {
 		return errors.New("credential sync: device is not revoked")
 	}
-	verified, err := e.verifiedDevices(devices)
+	devices, roster, err := e.rosterDevices(devices)
+	if err != nil {
+		return err
+	}
+	verified, err := e.recipients(devices, roster)
 	if err != nil {
 		return err
 	}
@@ -269,7 +301,11 @@ func (e *Engine) roll(ctx context.Context, revokedID string, devices []Device) e
 			survivors = append(survivors, d)
 		}
 	}
-	seals, err := e.seals(key, generation, survivors)
+	excluded, err := e.rosterExclusions(survivors)
+	if err != nil {
+		return err
+	}
+	seals, err := e.seals(key, generation, survivors, excluded)
 	if err != nil {
 		return err
 	}

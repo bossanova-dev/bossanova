@@ -1,8 +1,31 @@
-load("@rules_go//go:def.bzl", "go_test")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_test(
     name = "contentkeys_test",
-    srcs = ["conformance_test.go"],
+    srcs = [
+        "conformance_test.go",
+        "manager_test.go",
+        "session_scope_test.go",
+    ],
     data = ["//lib/bossalib/contract/cloud/contentkey:testdata/vectors.json"],
-    deps = ["//lib/bossalib/contract/cloud/contentkey"],
+    embed = [":contentkeys"],
+    deps = [
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/kit/safego",
+        "@com_github_rs_zerolog//:zerolog",
+    ],
+)
+
+go_library(
+    name = "contentkeys",
+    srcs = [
+        "manager.go",
+        "session_scope.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/contentkeys",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/kit/vcs",
+    ],
 )

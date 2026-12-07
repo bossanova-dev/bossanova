@@ -24,6 +24,7 @@ Write a detected .boss-skills.json for this repository
 - `--register` — Find or register this repository with local bossd
 - `--sentry-org` — Sentry organization slug (requires a token)
 - `--sentry-token-stdin` — Read the Sentry token from stdin
+- `--setup-pr` — Open or update a pull request with this repository’s live setup
 - `--show` — Print the repository's effective setup projection without writing anything
 - `--state` — Tracker state override role=name (repeatable)
 - `--store-env-keys` — Store environment keys: LINEAR_API_KEY and SENTRY_AUTH_TOKEN on Linear; SENTRY_AUTH_TOKEN only on GitHub

@@ -581,8 +581,8 @@ func TestAccountLSCredentialSyncBlock_Accounts_AC224801(t *testing.T) {
 			want := "ID PROVIDER LABEL STATUS HEALTH UTIL5H UTIL7D USAGE AGE COOLDOWN CHECK CHECKED\nsynced codex - active ok - - - - - never -"
 			if blocked {
 				want = "ID PROVIDER LABEL STATUS HEALTH UTIL5H UTIL7D USAGE AGE COOLDOWN CHECK CHECKED\nsynced codex - active ok# - - - - - never -\n\n" +
-					"# credential sharing is not ready on this machine — run `boss account devices status` for remediation\n\n" +
-					"Hint: provider \"codex\" has no eligible account — credential sharing is not ready on this machine. Run boss account devices status for remediation"
+					"# credential sharing is not ready on this machine — join the device roster with `boss devices request` (`boss devices list` shows membership)\n\n" +
+					"Hint: provider \"codex\" has no eligible account — credential sharing is not ready on this machine. Join the device roster with boss devices request (boss devices list shows membership)"
 			}
 			lines := strings.Split(strings.TrimSpace(got), "\n")
 			for i, line := range lines {
@@ -628,7 +628,7 @@ func TestNoEligibleAccountHintsCredentialSync_Accounts_AC224802(t *testing.T) {
 			if (len(hints) > 0) != tc.wantHint {
 				t.Fatalf("hints = %v", hints)
 			}
-			if got := strings.Contains(strings.Join(hints, "\n"), "boss account devices status"); got != tc.wantDevices {
+			if got := strings.Contains(strings.Join(hints, "\n"), "boss devices request"); got != tc.wantDevices {
 				t.Errorf("device hint=%v: %v", got, hints)
 			}
 		})
@@ -639,7 +639,7 @@ func TestNoEligibleAccountHintsCredentialSync_Accounts_AC224802(t *testing.T) {
 		{Provider: "codex", Status: "active", Health: "failed"},
 	} {
 		a.CredentialSyncBlockReason = "enrollment_expired"
-		if hints := strings.Join(noEligibleAccountHints([]*pb.AgentAccount{a}), "\n"); !strings.Contains(hints, "boss account update") || strings.Contains(hints, "boss account devices status") {
+		if hints := strings.Join(noEligibleAccountHints([]*pb.AgentAccount{a}), "\n"); !strings.Contains(hints, "boss account update") || strings.Contains(hints, "boss devices request") {
 			t.Errorf("credential sync is not the only blocker: %s", hints)
 		}
 	}

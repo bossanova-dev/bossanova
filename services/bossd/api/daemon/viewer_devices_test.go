@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
-	"github.com/recurser/bossd/internal/streamseal"
 )
 
 type viewerApprovalMemory struct {
@@ -51,7 +52,7 @@ func TestViewerApprovalRequiresCurrentFingerprint_TerminalEncryption_AC219101(t 
 		t.Run(tc.name, func(t *testing.T) {
 			key := make([]byte, 32)
 			key[0] = 1
-			fp := streamseal.ViewerFingerprint("viewer", key)
+			fp := rosterFingerprint(t, nil, key)
 			m := &viewerApprovalMemory{entries: map[string]*domain.ViewerDeviceApproval{}}
 			requests := func(context.Context) ([]ViewerDeviceRequest, error) {
 				return []ViewerDeviceRequest{{ViewerDeviceID: "viewer", PublicKey: key, Label: "untrusted"}}, nil
@@ -123,7 +124,7 @@ func TestViewerStatusAvailability_TerminalEncryption_AC219103(t *testing.T) {
 			if r.Msg.IsAvailable != tc.available {
 				t.Fatalf("status %v", r.Msg)
 			}
-			if tc.available && r.Msg.DaemonFingerprint != streamseal.DaemonFingerprint(key.Public().(ed25519.PublicKey)) {
+			if tc.available && r.Msg.DaemonFingerprint != rosterFingerprint(t, key.Public().(ed25519.PublicKey), nil) {
 				t.Fatal("wrong fingerprint")
 			}
 		})
@@ -154,11 +155,11 @@ func TestViewerListPreservesLocalPins(t *testing.T) {
 			}
 			continue
 		}
-		if !d.IsApproved || d.Fingerprint != streamseal.ViewerFingerprint(d.ViewerDeviceId, key) {
+		if !d.IsApproved || d.Fingerprint != rosterFingerprint(t, nil, key) {
 			t.Fatalf("lost pin: %v", d)
 		}
 	}
-	_, err = s.ApproveViewerDevice(context.Background(), connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "changed", Fingerprint: streamseal.ViewerFingerprint("changed", changed)}))
+	_, err = s.ApproveViewerDevice(context.Background(), connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "changed", Fingerprint: rosterFingerprint(t, nil, changed)}))
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("replaced existing pin: %v", err)
 	}
@@ -175,7 +176,7 @@ func TestViewerApprovalNormalizesAndCopiesKey(t *testing.T) {
 		return []ViewerDeviceRequest{{ViewerDeviceID: "viewer", PublicKey: key}}, nil
 	}, nil, nil)
 	s := &Server{viewerApprovals: svc}
-	fp := strings.ToLower(strings.ReplaceAll(streamseal.ViewerFingerprint("viewer", key), "-", ""))
+	fp := strings.ToLower(strings.ReplaceAll(rosterFingerprint(t, nil, key), "-", ""))
 	if _, err := s.ApproveViewerDevice(context.Background(), connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer", Fingerprint: fp})); err != nil {
 		t.Fatal(err)
 	}
@@ -211,11 +212,11 @@ func TestViewerListRegistryFailure(t *testing.T) {
 					t.Fatalf("devices: %v", resp.Msg.Devices)
 				}
 				d := resp.Msg.Devices[0]
-				if d.ViewerDeviceId != "local" || d.Label != "trusted" || !d.IsApproved || d.Fingerprint != streamseal.ViewerFingerprint("local", key) || !d.ApprovedAt.AsTime().Equal(approvedAt) {
+				if d.ViewerDeviceId != "local" || d.Label != "trusted" || !d.IsApproved || d.Fingerprint != rosterFingerprint(t, nil, key) || !d.ApprovedAt.AsTime().Equal(approvedAt) {
 					t.Fatalf("lost local approval: %v", d)
 				}
 			}
-			_, err = s.ApproveViewerDevice(context.Background(), connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "partial", Fingerprint: streamseal.ViewerFingerprint("partial", key)}))
+			_, err = s.ApproveViewerDevice(context.Background(), connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "partial", Fingerprint: rosterFingerprint(t, nil, key)}))
 			if !errors.Is(err, registryErr) || m.entries["partial"] != nil {
 				t.Fatalf("registry failure must prevent approval: %v", err)
 			}
@@ -237,14 +238,14 @@ func TestViewerRegistryRejectionIsNotSocketAuth(t *testing.T) {
 	}
 }
 
-func TestViewerDeviceSigningKeyApprovalAndUpgrade_TerminalEncryption_AC263102(t *testing.T) {
+func TestViewerDeviceSigningKeyApprovalAndUpgrade_TerminalEncryption_AC285704(t *testing.T) {
 	pub := bytes.Repeat([]byte{1}, 32)
 	signing := bytes.Repeat([]byte{2}, 32)
 	otherSigning := bytes.Repeat([]byte{3}, 32)
-	v1FP := streamseal.ViewerFingerprint("viewer-v2", pub)
-	v2FP := streamseal.ViewerFingerprintV2("viewer-v2", pub, signing)
+	v1FP := rosterFingerprint(t, nil, pub)
+	v2FP := rosterFingerprint(t, signing, pub)
 	legacyPub := bytes.Repeat([]byte{4}, 32)
-	legacyFP := streamseal.ViewerFingerprint("viewer-v1", legacyPub)
+	legacyFP := rosterFingerprint(t, nil, legacyPub)
 
 	requests := []ViewerDeviceRequest{
 		{ViewerDeviceID: "viewer-v2", PublicKey: pub, SigningPublicKey: signing, Label: "signed"},
@@ -304,7 +305,7 @@ func TestViewerDeviceSigningKeyApprovalAndUpgrade_TerminalEncryption_AC263102(t 
 	requests[0].SigningPublicKey = otherSigning
 	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{
 		ViewerDeviceId: "viewer-v2",
-		Fingerprint:    streamseal.ViewerFingerprintV2("viewer-v2", pub, otherSigning),
+		Fingerprint:    rosterFingerprint(t, otherSigning, pub),
 	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected refusal when replacing an existing signing key, got %v", err)
 	}
@@ -315,7 +316,7 @@ func TestViewerDeviceSigningKeyApprovalAndUpgrade_TerminalEncryption_AC263102(t 
 	v1Sub, unsubV1 := svc.Subscribe("viewer-v1")
 	defer unsubV1()
 	requests[1].SigningPublicKey = signing
-	upgradeFP := streamseal.ViewerFingerprintV2("viewer-v1", legacyPub, signing)
+	upgradeFP := rosterFingerprint(t, signing, legacyPub)
 	if _, err := s.ApproveViewerDevice(ctx, connect.NewRequest(&pb.ApproveViewerDeviceRequest{ViewerDeviceId: "viewer-v1", Fingerprint: legacyFP})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("expected old v1 fingerprint refusal after registry gained signing key, got %v", err)
 	}
@@ -342,4 +343,13 @@ func TestViewerDeviceSigningKeyApprovalAndUpgrade_TerminalEncryption_AC263102(t 
 	if listResp.Msg.Devices[0].Fingerprint != upgradeFP || !listResp.Msg.Devices[0].HasSigningKey || !listResp.Msg.Devices[0].IsApproved {
 		t.Fatalf("upgraded list row: %+v", listResp.Msg.Devices[0])
 	}
+}
+
+func rosterFingerprint(t *testing.T, signing, sealing []byte) string {
+	t.Helper()
+	fp, err := core.Fingerprint(signing, sealing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fp
 }

@@ -30,7 +30,7 @@ import {
   finishMessage,
   PARTIAL_BUILD,
 } from './orchestrate-finish.mjs'
-import { DEFAULT_STATE_DIR, holdRows, readOutage } from './orchestrate-outage.mjs'
+import { DEFAULT_STATE_DIR, holdRows, readOutage, TERMINAL_STATES } from './orchestrate-outage.mjs'
 import { paneVerb } from './orchestrate-pane.mjs'
 import { printTable } from './orchestrate-table.mjs'
 import {
@@ -48,7 +48,6 @@ import {
 
 const MINUTE = 60 * 1000
 const STALL_AFTER = 45 * MINUTE
-const TERMINAL_STATES = new Set(['CLOSED', 'MERGED', 'ARCHIVED'])
 // A verify blocked verdict converts the PR to draft seconds after posting this comment.
 const VERIFY_BLOCKERS = /^### Verification found \d+ blocker/
 const REPAIR_OUTCOMES = /^### Repair blocker outcomes/

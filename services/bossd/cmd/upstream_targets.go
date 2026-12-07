@@ -46,7 +46,7 @@ func (a upstreamTargets) ListTargetRepos(ctx context.Context) ([]upstream.Comman
 	}
 	out := make([]upstream.CommandTargetObject, 0, len(repos))
 	for _, repo := range repos {
-		out = append(out, upstream.CommandTargetObject{RepoID: repo.ID, Name: repo.DisplayName})
+		out = append(out, upstream.CommandTargetObject{RepoID: repo.ID, Name: repo.DisplayName, OriginURL: repo.OriginURL})
 	}
 	return out, nil
 }
@@ -59,7 +59,7 @@ func (a upstreamTargets) GetTarget(ctx context.Context, kind, id string) (upstre
 		if err != nil {
 			return object, err
 		}
-		return upstream.CommandTargetObject{RepoID: repo.ID, Name: repo.DisplayName}, nil
+		return upstream.CommandTargetObject{RepoID: repo.ID, Name: repo.DisplayName, OriginURL: repo.OriginURL}, nil
 	case "repo-name", "trigger":
 		origin := id
 		if kind == "repo-name" {
@@ -69,7 +69,7 @@ func (a upstreamTargets) GetTarget(ctx context.Context, kind, id string) (upstre
 		if err != nil {
 			return object, err
 		}
-		return upstream.CommandTargetObject{RepoID: repo.ID, Name: repo.DisplayName}, nil
+		return upstream.CommandTargetObject{RepoID: repo.ID, Name: repo.DisplayName, OriginURL: repo.OriginURL}, nil
 	case "session", "transfer":
 		session, err := a.sessions.Get(ctx, id)
 		if err != nil {

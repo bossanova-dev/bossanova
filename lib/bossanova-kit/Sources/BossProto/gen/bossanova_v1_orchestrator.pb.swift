@@ -2302,6 +2302,11 @@ public nonisolated struct Bossanova_V1_ProxySendChatMessageRequest: Sendable {
   /// attachments and an empty message. Additive: empty keeps the prior send.
   public var attachmentUploadIds: [String] = []
 
+  /// The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
+  /// Bosso refuses a value different from the authenticated caller and never
+  /// takes ownership from this declaration. Empty preserves older clients.
+  public var actingUserID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5789,6 +5794,9 @@ public nonisolated struct Bossanova_V1_IssueAttachTokenResponse: Sendable {
   /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
   public mutating func clearExpiresAt() {self._expiresAt = nil}
 
+  /// The user this token is minted for and an upload-only attach holds files for.
+  public var actingUserID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -6436,11 +6444,25 @@ public nonisolated struct Bossanova_V1_Organization: Sendable {
   /// allow-list on them. Owners change it with SetMemberSessionSharing.
   public var isMemberSessionSharingEnabled: Bool = false
 
+  /// The personal organization's original owner, which may differ from an
+  /// invited caller. Absent for shared organizations. Additive routing metadata
+  /// older Connect clients ignore; no version transform is needed. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var personalUserID: String {
+    get {_personalUserID ?? String()}
+    set {_personalUserID = newValue}
+  }
+  /// Returns true if `personalUserID` has been explicitly set.
+  public var hasPersonalUserID: Bool {self._personalUserID != nil}
+  /// Clears the value of `personalUserID`. Subsequent reads from it will return its default value.
+  public mutating func clearPersonalUserID() {self._personalUserID = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _createdAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _personalUserID: String? = nil
 }
 
 public nonisolated struct Bossanova_V1_OrganizationMember: Sendable {
@@ -15036,7 +15058,7 @@ nonisolated extension Bossanova_V1_ProxyGetChatTranscriptResponse: SwiftProtobuf
 
 nonisolated extension Bossanova_V1_ProxySendChatMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxySendChatMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}session_id\0\u{3}attachment_upload_ids\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}session_id\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15050,6 +15072,7 @@ nonisolated extension Bossanova_V1_ProxySendChatMessageRequest: SwiftProtobuf.Me
       case 4: try { try decoder.decodeSingularBoolField(value: &self._submit) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.attachmentUploadIds) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
       default: break
       }
     }
@@ -15078,6 +15101,9 @@ nonisolated extension Bossanova_V1_ProxySendChatMessageRequest: SwiftProtobuf.Me
     if !self.attachmentUploadIds.isEmpty {
       try visitor.visitRepeatedStringField(value: self.attachmentUploadIds, fieldNumber: 6)
     }
+    if !self.actingUserID.isEmpty {
+      try visitor.visitSingularStringField(value: self.actingUserID, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15088,6 +15114,7 @@ nonisolated extension Bossanova_V1_ProxySendChatMessageRequest: SwiftProtobuf.Me
     if lhs._submit != rhs._submit {return false}
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.attachmentUploadIds != rhs.attachmentUploadIds {return false}
+    if lhs.actingUserID != rhs.actingUserID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -20431,7 +20458,7 @@ nonisolated extension Bossanova_V1_IssueAttachTokenRequest: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_IssueAttachTokenResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".IssueAttachTokenResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}token\0\u{3}expires_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}token\0\u{3}expires_at\0\u{3}acting_user_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -20441,6 +20468,7 @@ nonisolated extension Bossanova_V1_IssueAttachTokenResponse: SwiftProtobuf.Messa
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.token) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
       default: break
       }
     }
@@ -20457,12 +20485,16 @@ nonisolated extension Bossanova_V1_IssueAttachTokenResponse: SwiftProtobuf.Messa
     try { if let v = self._expiresAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
     } }()
+    if !self.actingUserID.isEmpty {
+      try visitor.visitSingularStringField(value: self.actingUserID, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_IssueAttachTokenResponse, rhs: Bossanova_V1_IssueAttachTokenResponse) -> Bool {
     if lhs.token != rhs.token {return false}
     if lhs._expiresAt != rhs._expiresAt {return false}
+    if lhs.actingUserID != rhs.actingUserID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -21616,7 +21648,7 @@ nonisolated extension Bossanova_V1_UnsubscribeFromNewsletterResponse: SwiftProto
 
 nonisolated extension Bossanova_V1_Organization: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Organization"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}workos_org_id\0\u{1}name\0\u{3}caller_role\0\u{3}is_personal\0\u{3}member_count\0\u{3}created_at\0\u{3}is_member_session_sharing_enabled\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}workos_org_id\0\u{1}name\0\u{3}caller_role\0\u{3}is_personal\0\u{3}member_count\0\u{3}created_at\0\u{3}is_member_session_sharing_enabled\0\u{3}personal_user_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -21632,6 +21664,7 @@ nonisolated extension Bossanova_V1_Organization: SwiftProtobuf.Message, SwiftPro
       case 6: try { try decoder.decodeSingularInt32Field(value: &self.memberCount) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._createdAt) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.isMemberSessionSharingEnabled) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self._personalUserID) }()
       default: break
       }
     }
@@ -21666,6 +21699,9 @@ nonisolated extension Bossanova_V1_Organization: SwiftProtobuf.Message, SwiftPro
     if self.isMemberSessionSharingEnabled != false {
       try visitor.visitSingularBoolField(value: self.isMemberSessionSharingEnabled, fieldNumber: 8)
     }
+    try { if let v = self._personalUserID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 9)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -21678,6 +21714,7 @@ nonisolated extension Bossanova_V1_Organization: SwiftProtobuf.Message, SwiftPro
     if lhs.memberCount != rhs.memberCount {return false}
     if lhs._createdAt != rhs._createdAt {return false}
     if lhs.isMemberSessionSharingEnabled != rhs.isMemberSessionSharingEnabled {return false}
+    if lhs._personalUserID != rhs._personalUserID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -42,21 +42,12 @@ type sequenceVector struct {
 	Counters  []uint64  `json:"counters"`
 	IsValid   []bool    `json:"isValid"`
 }
-type fingerprintVector struct {
-	ViewerDeviceID   string `json:"viewerDeviceID"`
-	PublicKey        string `json:"publicKey"`
-	SigningPublicKey string `json:"signingPublicKey"`
-	Viewer           string `json:"viewer"`
-	ViewerV2         string `json:"viewerV2"`
-	Daemon           string `json:"daemon"`
-}
 type vectors struct {
-	Version      int               `json:"version"`
-	Encoding     string            `json:"encoding"`
-	Attach       attachVector      `json:"attach"`
-	Frames       []frameVector     `json:"frames"`
-	Sequences    []sequenceVector  `json:"sequences"`
-	Fingerprints fingerprintVector `json:"fingerprints"`
+	Version   int              `json:"version"`
+	Encoding  string           `json:"encoding"`
+	Attach    attachVector     `json:"attach"`
+	Frames    []frameVector    `json:"frames"`
+	Sequences []sequenceVector `json:"sequences"`
 }
 
 func unhex(t *testing.T, s string) []byte {
@@ -130,37 +121,12 @@ func TestVectors(t *testing.T) {
 		}
 	}
 	checkSequences(t, v, key)
-	fp := v.Fingerprints
-	pub := unhex(t, fp.PublicKey)
-	signingPub := unhex(t, fp.SigningPublicKey)
-	if len(signingPub) != ed25519.PublicKeySize {
-		t.Fatalf("signing public key length = %d, want %d", len(signingPub), ed25519.PublicKeySize)
-	}
-	if ViewerFingerprint(fp.ViewerDeviceID, pub) != fp.Viewer || DaemonFingerprint(pub) != fp.Daemon || fp.Viewer == fp.Daemon {
-		t.Fatal("fingerprint vectors differ")
-	}
-	gotV2 := ViewerFingerprintV2(fp.ViewerDeviceID, pub, signingPub)
-	if gotV2 != fp.ViewerV2 || fp.ViewerV2 == fp.Viewer {
-		t.Fatalf("v2 fingerprint = %q, vector = %q, v1 = %q", gotV2, fp.ViewerV2, fp.Viewer)
-	}
-	altPub := append([]byte(nil), pub...)
-	altPub[0] ^= 1
-	altSigningPub := append([]byte(nil), signingPub...)
-	altSigningPub[0] ^= 1
-	if ViewerFingerprintV2(fp.ViewerDeviceID+"-other", pub, signingPub) == fp.ViewerV2 {
-		t.Fatal("v2 fingerprint did not change when viewerDeviceID changed")
-	}
-	if ViewerFingerprintV2(fp.ViewerDeviceID, altPub, signingPub) == fp.ViewerV2 {
-		t.Fatal("v2 fingerprint did not change when publicKey changed")
-	}
-	if ViewerFingerprintV2(fp.ViewerDeviceID, pub, altSigningPub) == fp.ViewerV2 {
-		t.Fatal("v2 fingerprint did not change when signingPublicKey changed")
-	}
+
 }
 
 func checkSequences(t *testing.T, v vectors, key []byte) {
 	t.Helper()
-	if len(v.Sequences) != 6 {
+	if len(v.Sequences) != 9 {
 		t.Fatal("missing counter sequence vectors")
 	}
 	for _, s := range v.Sequences {
@@ -203,24 +169,15 @@ func generateVectors(t *testing.T) vectors {
 		t.Fatal(err)
 	}
 	h := hex.EncodeToString
-	v := vectors{Version: 1, Encoding: "All byte fields are lowercase hex. Lengths are uint32 big-endian; counters are uint64 big-endian. Direction 1 is daemon-to-viewer, 2 is viewer-to-daemon. HPKE box = enc (32 bytes) || ciphertext. HKDF-SHA256 salt is empty; info = UTF-8 bossanova terminal frame v1 followed by NUL and direction byte."}
+	v := vectors{Version: 1, Encoding: "All byte fields are lowercase hex. Lengths are uint32 big-endian; counters are uint64 big-endian. Direction 1 is daemon-to-viewer, 2 is viewer-to-daemon, 3 is viewer-upload-to-daemon. HPKE box = enc (32 bytes) || ciphertext. HKDF-SHA256 salt is empty; info = UTF-8 bossanova terminal frame v1 followed by NUL and direction byte."}
 	v.Attach = attachVector{ac, h(viewer.Bytes()), h(viewer.PublicKey().Bytes()), h(identity.Public().(ed25519.PublicKey)), h(key), h(ac.info()), h(ac.statement(viewer.PublicKey().Bytes(), sealed.Box)), h(sealed.Box[:32]), h(sealed.Box[32:]), h(sealed.Box), h(sealed.Signature)}
 	v.Frames = generateFrames(t, key, ac.AttachID)
-	for _, d := range []Direction{DaemonToViewer, ViewerToDaemon} {
+	for _, d := range []Direction{DaemonToViewer, ViewerToDaemon, ViewerUploadToDaemon} {
+		allowsGap := d == ViewerUploadToDaemon
 		v.Sequences = append(v.Sequences,
 			sequenceVector{d, []uint64{1, 2, 3}, []bool{true, true, true}},
-			sequenceVector{d, []uint64{2, 1}, []bool{false, false}},
-			sequenceVector{d, []uint64{1, 3, 2}, []bool{true, false, false}})
-	}
-	pub := viewer.PublicKey().Bytes()
-	signingPub := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x37}, 32)).Public().(ed25519.PublicKey)
-	v.Fingerprints = fingerprintVector{
-		ViewerDeviceID:   ac.ViewerDeviceID,
-		PublicKey:        h(pub),
-		SigningPublicKey: h(signingPub),
-		Viewer:           ViewerFingerprint(ac.ViewerDeviceID, pub),
-		ViewerV2:         ViewerFingerprintV2(ac.ViewerDeviceID, pub, signingPub),
-		Daemon:           DaemonFingerprint(pub),
+			sequenceVector{d, []uint64{2, 1}, []bool{allowsGap, false}},
+			sequenceVector{d, []uint64{1, 3, 2}, []bool{true, allowsGap, false}})
 	}
 	return v
 }
@@ -229,7 +186,7 @@ func generateFrames(t *testing.T, key []byte, attachID string) []frameVector {
 	t.Helper()
 	var frames []frameVector
 	h := hex.EncodeToString
-	for _, d := range []Direction{DaemonToViewer, ViewerToDaemon} {
+	for _, d := range []Direction{DaemonToViewer, ViewerToDaemon, ViewerUploadToDaemon} {
 		sealer, err := NewFrameSealer(key, d, attachID)
 		if err != nil {
 			t.Fatal(err)

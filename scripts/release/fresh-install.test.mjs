@@ -795,6 +795,72 @@ describe('fresh-install harness', () => {
     assert.equal(exitResult.steps[4].name, 'register')
   })
 
+  test('repository setup review after the add wizard is accepted and registration completes', async () => {
+    const detailsPane =
+      'Add a local repository\nName\nSetup command\nTrust this repository?\nMerge strategy\nAutomation\nAdd Repository'
+    const review = (footer) =>
+      [
+        '█▄▄  Repository setup',
+        'Repository setup: @bossanova-dev/fresh-install-sample',
+        'Before you start [pgup/pgdown] scroll',
+        '[t] trust repository',
+        '    Setting                   Value                      Source',
+        '    Tracker                   github                     detected',
+        `  ${footer}  [p] set up Bossanova PR  [m]erge policy  [esc] skip`,
+      ].join('\n')
+    // The review loads its fields, then its setup questions, before Enter accepts it.
+    const setupPanes = [
+      '█▄▄  Repository setup\nLoading repository setup…',
+      review('Loading setup questions…'),
+      review('[enter] looks good'),
+    ]
+    const h = makeCannedHarness()
+    tempDirs.push(h.root)
+    const baseRunCmd = h.options.runCmd
+    let screen = 'source'
+    let detailsEnters = 0
+    let setupPolls = 0
+    const enterOnSetup = []
+    const pane = (text) => ({ status: 0, stdout: `${text}\n`, stderr: '', timedOut: false })
+    const result = await runScenario({
+      ...h.options,
+      runCmd: (cmd, args, opts) => {
+        if (path.basename(cmd) !== 'tmux') return baseRunCmd(cmd, args, opts)
+        if (args.includes('new-session')) screen = 'source'
+        if (args.includes('send-keys') && args.includes('Enter')) {
+          if (screen === 'source') screen = 'path'
+          else if (screen === 'path') {
+            screen = 'details'
+            detailsEnters = 0
+          } else if (screen === 'details') {
+            // Submitting the six-field form opens the review the add wizard now ends with.
+            detailsEnters += 1
+            if (detailsEnters === 6) {
+              screen = 'setup'
+              setupPolls = 0
+            }
+          } else if (screen === 'setup') {
+            enterOnSetup.push(setupPolls)
+            screen = 'home'
+          }
+        }
+        if (args.includes('capture-pane')) {
+          if (screen === 'source') return pane('Open project\nClone from URL\n[enter] select')
+          if (screen === 'path') return pane('Add a local repository\nPath\n[enter] continue')
+          if (screen === 'details') return pane(detailsPane)
+          if (screen === 'setup') {
+            setupPolls += 1
+            return pane(setupPanes[Math.min(setupPolls, setupPanes.length) - 1])
+          }
+          return pane('You have no active sessions')
+        }
+        return baseRunCmd(cmd, args, opts)
+      },
+    })
+    assert.ok(result.steps.some((s) => s.name === 'register'), 'register step completes')
+    assert.deepEqual(enterOnSetup, [3, 3], 'both registrations accept the loaded review exactly once')
+  })
+
   test('broken default: unexpected TUI screen fails step register with captured pane text', async () => {
     const unexpectedPane = 'Sign in to Bossanova Cloud?\nPress [y/N] to continue'
     const h = makeCannedHarness({

@@ -9,7 +9,9 @@ import (
 	"unicode"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -17,6 +19,11 @@ import (
 type TrackerIssueLeaseUpstream interface {
 	AcquireTrackerIssueLease(context.Context, *connect.Request[pb.AcquireTrackerIssueLeaseRequest]) (*connect.Response[pb.AcquireTrackerIssueLeaseResponse], error)
 	ReleaseTrackerIssueLease(context.Context, *connect.Request[pb.ReleaseTrackerIssueLeaseRequest]) (*connect.Response[pb.ReleaseTrackerIssueLeaseResponse], error)
+}
+
+// TrackerIssueLeaseKeys reads historical keys independently of the current sealing version.
+type TrackerIssueLeaseKeys interface {
+	Key(contentkey.KeyRef) ([]byte, bool)
 }
 
 type trackerIssueLeaseKey struct {
@@ -33,6 +40,8 @@ type trackerIssueLeases struct {
 	now          func() time.Time
 	upstream     TrackerIssueLeaseUpstream
 	sessionToken func() string
+	keys         TrackerIssueLeaseKeys
+	keyScope     func(context.Context, string) (contentkey.KeyRef, error)
 }
 
 func (l *trackerIssueLeases) prune() time.Time {
@@ -77,6 +86,29 @@ func (l *trackerIssueLeases) authorize(header interface{ Set(string, string) }) 
 	}
 }
 
+func (l *trackerIssueLeases) upstreamKey(ctx context.Context, origin, issue string) (string, error) {
+	if l.keys == nil || l.keyScope == nil {
+		return issue, nil
+	}
+	ref, err := l.keyScope(ctx, origin)
+	if err != nil {
+		return "", connect.NewError(connect.CodeUnavailable, errors.New("resolve lease content key scope"))
+	}
+	ref.Version = 1
+	if !ref.Valid() {
+		return "", connect.NewError(connect.CodeUnavailable, errors.New("resolve lease content key scope"))
+	}
+	key, ok := l.keys.Key(ref)
+	if !ok {
+		return issue, nil
+	}
+	hash, err := contentkey.KeyedHash(key, "issue-lease v1", issue)
+	if err != nil {
+		return "", connect.NewError(connect.CodeInternal, errors.New("hash lease key"))
+	}
+	return hash, nil
+}
+
 // AcquireTrackerIssueLease arbitrates locally only when upstream authentication is unavailable.
 // These additive daemon RPCs do not change existing orchestrator behavior, so no
 // version transform is needed; see docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
@@ -87,7 +119,13 @@ func (s *Server) AcquireTrackerIssueLease(ctx context.Context, req *connect.Requ
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if s.trackerIssueLeaseSignedIn(ctx) {
-		request := connect.NewRequest(r)
+		key, err := s.trackerIssueLeases.upstreamKey(ctx, r.RepoOriginUrl, r.IssueKey)
+		if err != nil {
+			return nil, err
+		}
+		forward := proto.CloneOf(r)
+		forward.IssueKey = key
+		request := connect.NewRequest(forward)
 		s.trackerIssueLeases.authorize(request.Header())
 		return s.trackerIssueLeases.upstream.AcquireTrackerIssueLease(ctx, request)
 	}
@@ -103,7 +141,13 @@ func (s *Server) ReleaseTrackerIssueLease(ctx context.Context, req *connect.Requ
 	}
 	released := s.trackerIssueLeases.release(r)
 	if s.trackerIssueLeaseSignedIn(ctx) {
-		request := connect.NewRequest(r)
+		key, err := s.trackerIssueLeases.upstreamKey(ctx, r.RepoOriginUrl, r.IssueKey)
+		if err != nil {
+			return nil, err
+		}
+		forward := proto.CloneOf(r)
+		forward.IssueKey = key
+		request := connect.NewRequest(forward)
 		s.trackerIssueLeases.authorize(request.Header())
 		out, err := s.trackerIssueLeases.upstream.ReleaseTrackerIssueLease(ctx, request)
 		if err != nil {

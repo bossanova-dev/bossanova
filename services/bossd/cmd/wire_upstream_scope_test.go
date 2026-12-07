@@ -2,8 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"strings"
 	"testing"
+
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	server "github.com/recurser/bossd/api/daemon"
+	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/dbtest"
 
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/rs/zerolog"
@@ -71,5 +77,40 @@ func TestWireUpstreamTokensExplicitJWTBypassesKeychainOnCloud(t *testing.T) {
 				t.Fatalf("RegisterJWT() = %q, want %q", got, explicitJWT)
 			}
 		})
+	}
+}
+
+func TestCloudPauseResumePublishesAutomationState(t *testing.T) {
+	database := dbtest.New(t)
+	sessions := db.NewSessionStore(database)
+	repos := db.NewRepoStore(database)
+	ctx := t.Context()
+	repo, err := repos.Create(ctx, db.CreateRepoParams{DisplayName: "repo", LocalPath: t.TempDir(), DefaultBaseBranch: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := sessions.Create(ctx, db.CreateSessionParams{RepoID: repo.ID, Title: "session", BranchName: "branch", BaseBranch: "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updates []*pb.Session
+	srv := server.New(server.Config{Sessions: sessions, Repos: repos, Logger: zerolog.Nop(), OnSessionUpdated: func(_ context.Context, p *pb.Session) { updates = append(updates, p) }})
+	adapter := &upstream.CommandHandlerAdapter{Automation: automationToggleAdapter{server: srv}, Sessions: sessionGetterAdapter{sessions: sessions}}
+	if _, err := adapter.Pause(ctx, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 1 || updates[0].GetIsAutomationEnabled() {
+		t.Fatalf("pause updates = %v", updates)
+	}
+	if _, err := adapter.Resume(ctx, row.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 2 || !updates[1].GetIsAutomationEnabled() {
+		t.Fatalf("resume updates = %v", updates)
+	}
+	for _, p := range updates {
+		if p.GetId() != row.ID || p.GetRepoDisplayName() != repo.DisplayName {
+			t.Fatalf("incomplete published session: %v", p)
+		}
 	}
 }

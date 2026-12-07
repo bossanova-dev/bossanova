@@ -125,10 +125,11 @@ func TestAppViewMouseModeIsOffOutsideForms(t *testing.T) {
 		{name: "ViewGeneralSettings", view: ui.ViewGeneralSettings},
 		{name: "ViewReviewQueue", view: ui.ViewReviewQueue},
 		{name: "ViewChatTrash", view: ui.ViewChatTrash},
+		{name: "ViewRepoSetup", view: ui.ViewRepoSetup},
 	}
-	if got := len(all); ui.View(got-1) != ui.ViewChatTrash {
+	if got := len(all); ui.View(got-1) != ui.ViewRepoSetup {
 		t.Fatalf("this table lists %d views but the highest View constant is %d; "+
-			"a new screen was added without classifying its MouseMode", got, ui.ViewChatTrash)
+			"a new screen was added without classifying its MouseMode", got, ui.ViewRepoSetup)
 	}
 
 	for _, tt := range all {

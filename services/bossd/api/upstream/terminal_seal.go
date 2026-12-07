@@ -36,14 +36,15 @@ func (s TerminalSealingConfig) IsAvailable() bool {
 }
 
 type terminalSeal struct {
-	mu          sync.Mutex
-	key         []byte
-	sealer      *streamseal.FrameSealer
-	opener      *streamseal.FrameOpener
-	revoked     <-chan struct{}
-	unsubscribe func()
-	failed      chan struct{}
-	reason      string
+	mu           sync.Mutex
+	key          []byte
+	sealer       *streamseal.FrameSealer
+	opener       *streamseal.FrameOpener
+	uploadOpener *streamseal.FrameOpener
+	revoked      <-chan struct{}
+	unsubscribe  func()
+	failed       chan struct{}
+	reason       string
 }
 
 func (c *TerminalStreamClient) prepareSeal(ctx context.Context, cmd *pb.TerminalAttachCommand) (*terminalSeal, *pb.TerminalSealedKey, string) {
@@ -76,6 +77,9 @@ func (c *TerminalStreamClient) prepareSeal(ctx context.Context, cmd *pb.Terminal
 	if err == nil {
 		s.opener, err = streamseal.NewFrameOpener(key, streamseal.ViewerToDaemon, cmd.AttachId)
 	}
+	if err == nil {
+		s.uploadOpener, err = streamseal.NewFrameOpener(key, streamseal.ViewerUploadToDaemon, cmd.AttachId)
+	}
 	if err != nil {
 		s.destroy()
 		return nil, nil, terminalSealUnavailable
@@ -96,6 +100,7 @@ func (s *terminalSeal) destroy() {
 	s.key = nil
 	s.sealer = nil
 	s.opener = nil
+	s.uploadOpener = nil
 	if s.unsubscribe != nil {
 		s.unsubscribe()
 		s.unsubscribe = nil
@@ -144,15 +149,6 @@ func (s *terminalSeal) input(cmd *pb.TerminalInputCommand) ([]byte, error) {
 		return nil, errors.New(terminalFrameInvalid)
 	}
 	return s.opener.Open(cmd.FrameCounter, cmd.Data)
-}
-
-func (c *TerminalStreamClient) refuseSealedUpload(ctx context.Context, outbound chan<- *pb.TerminalServerMessage, attachID, uploadID string) bool {
-	state := c.lookupAttach(attachID)
-	if state == nil || state.seal == nil {
-		return false
-	}
-	c.failUpload(ctx, outbound, attachID, uploadID, "uploads are unavailable on an encrypted terminal", false)
-	return true
 }
 
 func (s *terminalSeal) failureReason() string {

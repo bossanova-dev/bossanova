@@ -226,7 +226,7 @@ func (r *Runner) run(ctx context.Context, script string, facts any, home string)
 
 	fullScript := fmt.Sprintf(
 		"import { pathToFileURL } from 'node:url'\n"+
-			"const mod = await import(pathToFileURL(%s).href)\n"+
+			"const skillConfigURL = pathToFileURL(%s)\nconst mod = await import(skillConfigURL.href)\n"+
 			"const facts = JSON.parse(%s)\n%s\n",
 		jsString(modulePath),
 		jsString(string(factsJSON)),

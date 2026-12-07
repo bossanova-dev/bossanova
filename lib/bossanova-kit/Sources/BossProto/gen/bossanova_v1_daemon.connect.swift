@@ -583,6 +583,33 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `releaseTrackerIssueLease`(request: Bossanova_V1_ReleaseTrackerIssueLeaseRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ReleaseTrackerIssueLeaseResponse>
 
+    /// Roster device management is additive and local-socket only; the versioned
+    /// OrchestratorService is unchanged.
+    @available(iOS 13, *)
+    func `listRosterDevices`(request: Bossanova_V1_ListRosterDevicesRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListRosterDevicesResponse>
+
+    /// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+    /// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+    @available(iOS 13, *)
+    func `listDeviceJoinRequests`(request: Bossanova_V1_ListLocalDeviceJoinRequestsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListLocalDeviceJoinRequestsResponse>
+
+    @available(iOS 13, *)
+    func `requestDeviceJoin`(request: Bossanova_V1_RequestDeviceJoinRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RequestDeviceJoinResponse>
+
+    /// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
+    /// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+    @available(iOS 13, *)
+    func `getDeviceJoinRequest`(request: Bossanova_V1_GetLocalDeviceJoinRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetLocalDeviceJoinRequestResponse>
+
+    @available(iOS 13, *)
+    func `beginDeviceJoinApproval`(request: Bossanova_V1_BeginDeviceJoinApprovalRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_BeginDeviceJoinApprovalResponse>
+
+    @available(iOS 13, *)
+    func `confirmDeviceJoinApproval`(request: Bossanova_V1_ConfirmDeviceJoinApprovalRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ConfirmDeviceJoinApprovalResponse>
+
+    @available(iOS 13, *)
+    func `revokeRosterDevice`(request: Bossanova_V1_RevokeRosterDeviceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RevokeRosterDeviceResponse>
+
     /// Viewer approvals are local-socket only and never part of OrchestratorCommand.
     @available(iOS 13, *)
     func `getViewerDeviceStatus`(request: Bossanova_V1_GetViewerDeviceStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetViewerDeviceStatusResponse>
@@ -1317,6 +1344,41 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `listRosterDevices`(request: Bossanova_V1_ListRosterDevicesRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListRosterDevicesResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ListRosterDevices", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `listDeviceJoinRequests`(request: Bossanova_V1_ListLocalDeviceJoinRequestsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListLocalDeviceJoinRequestsResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ListDeviceJoinRequests", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `requestDeviceJoin`(request: Bossanova_V1_RequestDeviceJoinRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RequestDeviceJoinResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/RequestDeviceJoin", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `getDeviceJoinRequest`(request: Bossanova_V1_GetLocalDeviceJoinRequestRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetLocalDeviceJoinRequestResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/GetDeviceJoinRequest", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `beginDeviceJoinApproval`(request: Bossanova_V1_BeginDeviceJoinApprovalRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_BeginDeviceJoinApprovalResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/BeginDeviceJoinApproval", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `confirmDeviceJoinApproval`(request: Bossanova_V1_ConfirmDeviceJoinApprovalRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ConfirmDeviceJoinApprovalResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ConfirmDeviceJoinApproval", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `revokeRosterDevice`(request: Bossanova_V1_RevokeRosterDeviceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RevokeRosterDeviceResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/RevokeRosterDevice", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `getViewerDeviceStatus`(request: Bossanova_V1_GetViewerDeviceStatusRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetViewerDeviceStatusResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/GetViewerDeviceStatus", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1581,6 +1643,13 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let deleteBroadcastSubscription = Connect.MethodSpec(name: "DeleteBroadcastSubscription", service: "bossanova.v1.DaemonService", type: .unary)
             public static let acquireTrackerIssueLease = Connect.MethodSpec(name: "AcquireTrackerIssueLease", service: "bossanova.v1.DaemonService", type: .unary)
             public static let releaseTrackerIssueLease = Connect.MethodSpec(name: "ReleaseTrackerIssueLease", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let listRosterDevices = Connect.MethodSpec(name: "ListRosterDevices", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let listDeviceJoinRequests = Connect.MethodSpec(name: "ListDeviceJoinRequests", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let requestDeviceJoin = Connect.MethodSpec(name: "RequestDeviceJoin", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let getDeviceJoinRequest = Connect.MethodSpec(name: "GetDeviceJoinRequest", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let beginDeviceJoinApproval = Connect.MethodSpec(name: "BeginDeviceJoinApproval", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let confirmDeviceJoinApproval = Connect.MethodSpec(name: "ConfirmDeviceJoinApproval", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let revokeRosterDevice = Connect.MethodSpec(name: "RevokeRosterDevice", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getViewerDeviceStatus = Connect.MethodSpec(name: "GetViewerDeviceStatus", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listViewerDevices = Connect.MethodSpec(name: "ListViewerDevices", service: "bossanova.v1.DaemonService", type: .unary)
             public static let approveViewerDevice = Connect.MethodSpec(name: "ApproveViewerDevice", service: "bossanova.v1.DaemonService", type: .unary)

@@ -26,7 +26,9 @@ import (
 	"github.com/recurser/bossd/internal/adapter/skillconfig"
 	"github.com/recurser/bossd/internal/adapter/tccprobe"
 	"github.com/recurser/bossd/internal/adapter/trackerlabels"
+	"github.com/recurser/bossd/internal/adapter/trackerread"
 	"github.com/recurser/bossd/internal/session"
+	"github.com/recurser/bossd/internal/setuppr"
 	"github.com/recurser/bossd/internal/taskorchestrator"
 )
 
@@ -57,18 +59,34 @@ func (w *daemonWiring) wireDaemon() {
 	skillConfigRunner := &skillconfig.Runner{}
 
 	var rosterDevices server.RosterDevices
+	var leaseKeys server.TrackerIssueLeaseKeys
+	var sealedBodyKeys server.SealedBodyKeys
+	var organizationRosterSigner server.OrganizationRosterSigner
+	var rosterViewerRevoker server.RosterViewerRevoker
 	if w.deviceRoster != nil {
 		rosterDevices = w.deviceRoster
+		organizationRosterSigner = w.deviceRoster
+		rosterViewerRevoker = w.deviceRoster
+	}
+	if w.contentKeys != nil {
+		leaseKeys = w.contentKeys
+		sealedBodyKeys = w.contentKeys
 	}
 
 	daemonConfig := server.Config{
-		Callers:           w.callerAuthority(),
-		CredentialDevices: w.credentialDevices,
-		ViewerApprovals:   w.viewerApprovals,
-		RosterDevices:     rosterDevices,
+		Callers:                  w.callerAuthority(),
+		CloudRequestSigner:       w.cloudRequestSigner,
+		CredentialDevices:        w.credentialDevices,
+		ViewerApprovals:          w.viewerApprovals,
+		RosterDevices:            rosterDevices,
+		OrganizationRosterSigner: organizationRosterSigner,
+		SealedBodyKeys:           sealedBodyKeys,
+		RosterViewerRevoker:      rosterViewerRevoker,
 
 		TrackerIssueLeaseUpstream:     w.trackerIssueLeaseUpstream,
 		TrackerIssueLeaseSessionToken: w.trackerIssueLeaseSessionToken,
+		TrackerIssueLeaseKeys:         leaseKeys,
+		TrackerIssueLeaseKeyScope:     w.trackerIssueLeaseKeyScope,
 		ProofCheckRuns:                w.proofCheckRuns,
 		HostedProofViews:              w.hostedProofViews,
 		ProofPageLinks:                w.proofPageLinks,
@@ -104,6 +122,8 @@ func (w *daemonWiring) wireDaemon() {
 		TrackerLabels:         trackerlabels.New(),
 		RepoTracker:           skillConfigRunner,
 		RepoSetup:             skillConfigRunner,
+		SetupPR:               &setuppr.Service{Branch: w.worktrees, PullRequests: w.ghProvider},
+		SetupPRHost:           server.SetupPRHost{AppDataDir: w.appDataDir, SocketPath: w.socketPath, FallbackName: w.daemonMetadata.DisplayName},
 		GithubCallbacks:       w.githubCallbacks,
 		Telemetry:             w.telemetryClient,
 		Notes:                 w.notes,
@@ -207,6 +227,7 @@ func (w *daemonWiring) wireDaemon() {
 		ProtectedRoots:     w.startupProtectedRoots,
 
 		SetupProbes: server.SetupProbes{
+			Tracker:   &trackerread.Client{},
 			LookPath:  exec.LookPath,
 			ReadAtRef: gitpkg.ReadFileAtRef,
 			ReadFile:  os.ReadFile,
@@ -290,6 +311,7 @@ func (w *daemonWiring) wireDaemon() {
 	if w.cmdHandlerStream != nil {
 		w.cmdHandlerStream.Waker = w.srv
 		w.cmdHandlerStream.Commands = w.srv
+		w.cmdHandlerStream.Automation = automationToggleAdapter{server: w.srv}
 		w.cmdHandlerStream.AgentModels = w.srv
 		w.cmdHandlerStream.Settings = w.srv
 		if w.cmdHandlerStream.Triggers != nil {

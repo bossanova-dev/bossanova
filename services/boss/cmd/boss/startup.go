@@ -107,7 +107,7 @@ func newRemoteClient(cmd *cobra.Command, baseURL string) (*cloudrpc.RemoteClient
 		}
 		return nil, fmt.Errorf("access token: %w (run 'boss login' first)", err)
 	}
-	c := cloudrpc.NewRemote(baseURL, token)
+	c := cloudrpc.NewLocalRemote(baseURL, token)
 	if err := settingscli.RequireActiveCloudAccess(ctx, c); err != nil {
 		return nil, err
 	}

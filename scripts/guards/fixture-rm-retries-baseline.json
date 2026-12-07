@@ -21,7 +21,6 @@
   "scripts/guards/check-action-pins.test.mjs": 5,
   "scripts/guards/check-ellipsis-consistency.test.mjs": 1,
   "scripts/guards/check-go-format.test.mjs": 2,
-  "scripts/guards/check-mirror-leaks.test.mjs": 1,
   "scripts/guards/check-no-inline-stop-hooks.test.mjs": 3,
   "scripts/guards/check-price-parity.test.mjs": 1,
   "scripts/guards/check-release-merge-drift.test.mjs": 1,

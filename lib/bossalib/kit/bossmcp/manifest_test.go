@@ -360,9 +360,10 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// `boss init --show --json`) without shelling out.
 	// RAISED 2026-12-02 (BOS-2726): 93 tools / 73,013 bytes (+1 tool, +506 bytes),
 	// adding the planned local-only idempotent apply_setup_check tool.
+	// RAISED 2026-12-05 (BOS-2718): 96 tools / 74,277 bytes (+1 tool, +363 bytes); local setup PR publication.
 	const (
-		maxToolCount   = 93
-		maxSchemaBytes = 73013
+		maxToolCount   = 96
+		maxSchemaBytes = 74277
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."
@@ -513,7 +514,7 @@ func TestHostedToolSurfaceSizeRatchet(t *testing.T) {
 
 	const (
 		maxHostedToolCount   = 13
-		maxHostedSchemaBytes = 10483
+		maxHostedSchemaBytes = 10481
 	)
 
 	hosted := map[string]bool{}

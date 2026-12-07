@@ -31,19 +31,16 @@ func (s *activeAttach) policyExitReason() string {
 }
 
 func (c *TerminalStreamClient) refuseTerminalControl(ctx context.Context, msg *pb.TerminalClientMessage, outbound chan<- *pb.TerminalServerMessage) bool {
-	var attachID, uploadID string
+	var attachID string
 	switch m := msg.GetMsg().(type) {
 	case *pb.TerminalClientMessage_UploadStart:
-		attachID, uploadID = m.UploadStart.GetAttachId(), m.UploadStart.GetUploadId()
+		attachID = m.UploadStart.GetAttachId()
 	case *pb.TerminalClientMessage_UploadChunk:
-		attachID, uploadID = m.UploadChunk.GetAttachId(), m.UploadChunk.GetUploadId()
+		attachID = m.UploadChunk.GetAttachId()
 	case *pb.TerminalClientMessage_UploadFinish:
-		attachID, uploadID = m.UploadFinish.GetAttachId(), m.UploadFinish.GetUploadId()
+		attachID = m.UploadFinish.GetAttachId()
 	case *pb.TerminalClientMessage_UploadCancel:
-		attachID, uploadID = m.UploadCancel.GetAttachId(), m.UploadCancel.GetUploadId()
-	}
-	if attachID != "" && c.refuseSealedUpload(ctx, outbound, attachID, uploadID) {
-		return true
+		attachID = m.UploadCancel.GetAttachId()
 	}
 
 	if msg.GetAttach() != nil {

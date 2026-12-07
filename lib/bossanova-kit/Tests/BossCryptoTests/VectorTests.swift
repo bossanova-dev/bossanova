@@ -131,7 +131,7 @@ import Testing
     let v = try load()
     let h = Self.hex
     let attachKey = SymmetricKey(data: h(v.attach.attachKey))
-    for dir in [FrameDirection.daemonToViewer, .viewerToDaemon] {
+    for dir in [FrameDirection.daemonToViewer, .viewerToDaemon, .viewerUploadToDaemon] {
       var sealer = try FrameSealer(attachKey: attachKey, direction: dir, attachID: v.attach.context.AttachID)
       for f in v.frames.filter({ $0.direction == dir.rawValue && $0.isValid }).sorted(by: { $0.counter < $1.counter }) {
         let out = try sealer.seal(h(f.plaintext))

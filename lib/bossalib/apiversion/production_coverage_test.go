@@ -51,6 +51,10 @@ func TestProductionChanges_CoverDerivedCarrierProcedures(t *testing.T) {
 
 func productionCoverageProbes(change VersionChange) []responseProbe {
 	switch change.(type) {
+	case SealedSessionBodiesChange:
+		return sessionProbes(func() *pb.Session {
+			return &pb.Session{Title: "stray", SealedBody: &pb.SealedBody{Ciphertext: []byte("ciphertext")}}
+		}, func(s *pb.Session) bool { return s.GetTitle() == "" && s.GetSealedBody() == nil })
 	case ServePinnedActionChange:
 		return []responseProbe{
 			{procedure: bossanovav1connect.OrchestratorServiceGetUserPreferencesProcedure,

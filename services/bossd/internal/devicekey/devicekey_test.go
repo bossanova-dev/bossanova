@@ -80,29 +80,6 @@ func TestKeyringFailures(t *testing.T) {
 		t.Fatal("accepted empty daemon id")
 	}
 }
-func TestFingerprint(t *testing.T) {
-	identity := ed25519.NewKeyFromSeed(make([]byte, 32)).Public().(ed25519.PublicKey)
-	device := make([]byte, 32)
-	const want = "HMCJ-C23A-AFAG-YYMF"
-	if got := Fingerprint(identity, device); got != want {
-		t.Fatalf("fingerprint = %s, want %s", got, want)
-	}
-	original := Fingerprint(identity, device)
-	for i := 0; i < len(identity)*8; i++ {
-		changed := bytes.Clone(identity)
-		changed[i/8] ^= 1 << uint(i%8)
-		if Fingerprint(changed, device) == original {
-			t.Fatalf("identity bit %d not bound", i)
-		}
-	}
-	for i := 0; i < len(device)*8; i++ {
-		changed := bytes.Clone(device)
-		changed[i/8] ^= 1 << uint(i%8)
-		if Fingerprint(identity, changed) == original {
-			t.Fatalf("device bit %d not bound", i)
-		}
-	}
-}
 func TestSignedStatements(t *testing.T) {
 	private := ed25519.NewKeyFromSeed(make([]byte, 32))
 	public := private.Public().(ed25519.PublicKey)

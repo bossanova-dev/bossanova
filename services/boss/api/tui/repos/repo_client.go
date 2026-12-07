@@ -65,3 +65,18 @@ type LinearLabelFailure struct {
 func (m *RepoAddModel) SetGitHubActions(actions GitHubActions)      { m.githubActions = actions }
 func (m *RepoAddModel) SetLinearLabels(c LinearLabelClient)         { m.linearLabelClient = c }
 func (m *RepoSettingsModel) SetGitHubActions(actions GitHubActions) { m.githubActions = actions }
+
+type SetupClient interface {
+	OpenSetupPR(context.Context, string) (*pb.OpenSetupPRResponse, error)
+	ListRepos(context.Context) ([]*pb.Repo, error)
+	GetRepoSetup(context.Context, string) (*pb.GetRepoSetupResponse, error)
+	ListSetupChecks(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error)
+	UpdateRepo(context.Context, *pb.UpdateRepoRequest) (*pb.Repo, error)
+}
+
+type Client interface {
+	AddClient
+	ListClient
+	SettingsClient
+	SetupClient
+}

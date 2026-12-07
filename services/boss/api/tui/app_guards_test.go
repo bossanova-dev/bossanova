@@ -99,6 +99,7 @@ func TestEnterViewMutationsLandOnTheReturnedApp(t *testing.T) {
 			msg:     ui.SwitchViewMsg{View: ui.ViewChatPicker, SessionID: "session-1"},
 			widthOf: func(a App) int { return a.chatPicker.Width() },
 		},
+		{name: "enterRepoSetup", msg: ui.SwitchViewMsg{View: ui.ViewRepoSetup, RepoID: "r"}, widthOf: func(a App) int { return a.repoSetup.Width() }},
 		{
 			name:    "enterRepoAdd",
 			msg:     ui.SwitchViewMsg{View: ui.ViewRepoAdd},
@@ -194,6 +195,7 @@ func TestHandleSwitchViewConstructsEveryRoutableView(t *testing.T) {
 		ui.ViewAttach:               func(a App) bool { return a.attach.SessionID() != "" },
 		ui.ViewChatPicker:           func(a App) bool { return a.chatPicker.Width() == width },
 		ui.ViewRepoAdd:              func(a App) bool { return a.repoAdd.Width() == width },
+		ui.ViewRepoSetup:            func(a App) bool { return a.repoSetup.Width() == width },
 		ui.ViewRepoList:             func(a App) bool { return a.repoList.Width() == width },
 		ui.ViewRepoSettings:         func(a App) bool { return a.repoSettings.Width() == width },
 		ui.ViewReviewQueue:          func(a App) bool { return a.reviewQueue.Width() == width },

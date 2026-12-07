@@ -11,18 +11,21 @@ type RosterCommandKeyReader interface {
 	SigningKey(context.Context, string) (ed25519.PublicKey, error)
 }
 
-// RosterCommandKeys accepts signing keys from the owner's locally verified roster.
+// RosterCommandKeys resolves signing keys from locally verified owner and teammate rosters.
 type RosterCommandKeys struct {
-	Roster RosterCommandKeyReader
+	Roster    RosterCommandKeyReader
+	Teammates ViewerCommandApprovalReader
 }
 
 func (r RosterCommandKeys) Get(ctx context.Context, id string) (*domain.ViewerDeviceApproval, error) {
-	if r.Roster == nil {
-		return nil, domain.ErrNotFound
+	if r.Roster != nil {
+		key, err := r.Roster.SigningKey(ctx, id)
+		if err == nil && len(key) == ed25519.PublicKeySize {
+			return &domain.ViewerDeviceApproval{ViewerDeviceID: id, SigningPublicKey: key}, nil
+		}
 	}
-	key, err := r.Roster.SigningKey(ctx, id)
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return nil, domain.ErrNotFound
+	if r.Teammates != nil {
+		return r.Teammates.Get(ctx, id)
 	}
-	return &domain.ViewerDeviceApproval{ViewerDeviceID: id, SigningPublicKey: key}, nil
+	return nil, domain.ErrNotFound
 }

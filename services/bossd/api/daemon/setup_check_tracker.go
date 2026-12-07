@@ -14,6 +14,7 @@ func (s *Server) setupCheckTrackerFacts(ctx context.Context, repo *domain.Repo, 
 		BaseBranch: repo.DefaultBaseBranch,
 		Harnesses:  make(map[string]setupcheck.HarnessFact),
 	}
+	s.setupCheckTrackerStateFacts(ctx, repo, fields, facts)
 	if facts.Repo.Tracker == "github" || facts.Tracker.MCPServer == "" || repo.DefaultBaseBranch == "" {
 		return
 	}

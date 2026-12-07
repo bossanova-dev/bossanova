@@ -35,10 +35,11 @@ type RemediationStep struct {
 
 // Readiness carries the verdict and the commands that move this daemon to ready.
 type Readiness struct {
-	State       ReadinessState
-	DaemonID    string
-	Fingerprint string
-	ExpiresAt   time.Time
+	State          ReadinessState
+	IsRosterMember bool
+	DaemonID       string
+	Fingerprint    string
+	ExpiresAt      time.Time
 	// BootstrapDaemonID is the identity to pin: the bootstrap, or the first
 	// unpinned approver on this daemon's chain.
 	BootstrapDaemonID string
@@ -56,6 +57,7 @@ func (r Readiness) IsWarning() bool {
 // DevicePublicKey are derived locally, never taken from bosso.
 type ReadinessInput struct {
 	IsConfigured    bool
+	IsRosterMember  bool
 	DaemonID        string
 	Fingerprint     string
 	DevicePublicKey []byte
@@ -67,7 +69,7 @@ type ReadinessInput struct {
 
 // EvaluateReadiness is pure over the device list, the pin lookup and the clock.
 func EvaluateReadiness(in ReadinessInput) Readiness {
-	r := Readiness{State: ReadinessUnavailable, DaemonID: in.DaemonID, Fingerprint: in.Fingerprint, CheckedAt: in.Now}
+	r := Readiness{IsRosterMember: in.IsRosterMember, State: ReadinessUnavailable, DaemonID: in.DaemonID, Fingerprint: in.Fingerprint, CheckedAt: in.Now}
 	switch {
 	case !in.IsConfigured || in.Pins == nil:
 		return r
@@ -124,14 +126,20 @@ func ownRowState(in ReadinessInput, r *Readiness) ReadinessState {
 	return ReadinessUnenrolled
 }
 
-const requestCommand = "boss account devices request"
+// Remediation joins the verified device roster: this machine requests, and an
+// enrolled machine approves by comparing codes. Credential pin recovery below
+// uses only sanitized daemon IDs and a fingerprint checked out of band.
+const (
+	requestCommand = "boss devices request"
+	approveCommand = "boss devices approve <request>"
+)
 
 // daemonIDPattern mirrors bosso's daemon ID rule. Bosso supplies the IDs, so a
-// compromised bosso could otherwise smuggle flags into a copy-paste command.
+// hostile one is never shown as the machine a step runs on.
 var daemonIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 
 // displayableDaemonID drops an ID that is not a plain daemon ID, so remediation
-// falls back to the placeholder instead of printing it.
+// falls back to "any enrolled machine" instead of printing it.
 func displayableDaemonID(id string) string {
 	if daemonIDPattern.MatchString(id) {
 		return id
@@ -139,28 +147,36 @@ func displayableDaemonID(id string) string {
 	return ""
 }
 
-// remediationSteps is the one place remediation commands are built. The
-// bootstrap fingerprint is never pre-filled: pinning verifies it out of band,
-// so a value from bosso would let bosso choose what gets pinned.
+// remediationSteps is the one place remediation commands are built.
 func remediationSteps(r Readiness) []RemediationStep {
-	self := RemediationStep{MachineDaemonID: r.DaemonID, IsThisMachine: true}
-	approve := RemediationStep{Command: fmt.Sprintf("boss account devices approve %s --fingerprint %s", r.DaemonID, r.Fingerprint)}
+	request := RemediationStep{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: requestCommand}
+	approve := RemediationStep{Command: approveCommand}
+	if r.IsRosterMember {
+		confirm := RemediationStep{Command: fmt.Sprintf("boss account devices pin %s --fingerprint %s", r.DaemonID, r.Fingerprint)}
+		switch r.State {
+		case ReadinessEnrollmentPending:
+			return []RemediationStep{{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: "boss account devices pin"}, confirm}
+		case ReadinessEnrollmentExpired, ReadinessUnenrolled:
+			return []RemediationStep{{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: "boss account devices pin --renew"}, confirm}
+		default:
+		}
+	}
 	switch r.State {
 	case ReadinessEnrollmentExpired, ReadinessUnenrolled:
-		self.Command = requestCommand
-		return []RemediationStep{self, approve}
+		return []RemediationStep{request, approve}
 	case ReadinessEnrollmentPending:
 		return []RemediationStep{approve}
 	case ReadinessRevoked:
-		self.Command = requestCommand
-		return []RemediationStep{self}
+		return []RemediationStep{request}
 	case ReadinessBootstrapUnpinned:
-		bootstrap := r.BootstrapDaemonID
-		if bootstrap == "" {
-			bootstrap = "<bootstrap-daemon-id>"
+		target := r.BootstrapDaemonID
+		if target == "" {
+			target = "<approver-daemon-id>"
 		}
-		self.Command = fmt.Sprintf("boss account devices approve %s --fingerprint <fingerprint-shown-on-%s>", bootstrap, bootstrap)
-		return []RemediationStep{{MachineDaemonID: r.BootstrapDaemonID, Command: "boss account devices status"}, self}
+		return []RemediationStep{
+			{MachineDaemonID: r.BootstrapDaemonID, Command: "boss account devices pin"},
+			{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: fmt.Sprintf("boss account devices pin %s --fingerprint <verified-credential-fingerprint>", target)},
+		}
 	default:
 		return nil
 	}

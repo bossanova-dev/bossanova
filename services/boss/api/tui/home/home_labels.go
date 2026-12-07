@@ -135,12 +135,8 @@ func (p LabelPickerState) Footer(_ int) string {
 		}
 		if idx < len(items) {
 			l := items[idx]
-			check := "[ ]"
-			if p.selectedIDs[l.GetId()] {
-				check = "[x]"
-			}
 			dot := renderColoredDot(l.GetColor())
-			line := fmt.Sprintf("  %s%s %s %s", prefix, check, dot, l.GetName())
+			line := "  " + prefix + ui.RenderCheckboxLabel(p.selectedIDs[l.GetId()], dot+" "+l.GetName())
 			b.WriteString(line)
 			b.WriteString("\n")
 		} else {

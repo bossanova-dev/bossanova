@@ -1,0 +1,265 @@
+package upstream
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdh"
+	"crypto/ed25519"
+	"errors"
+	"fmt"
+
+	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/contract/cloud/orgroster"
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
+	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossd/internal/contentkeys"
+	"github.com/recurser/bossd/internal/deviceroster"
+)
+
+type ContentKeyRoster struct {
+	Roster interface {
+		SyncVerifiedRoster(context.Context) (*core.Roster, deviceroster.Scope, error)
+	}
+	Client           bossanovav1connect.OrchestratorServiceClient
+	Token, UserToken func() string
+	SigningKey       ed25519.PrivateKey
+	SealingKey       *ecdh.PrivateKey
+	Pins             ContentKeyPinStorage
+	heads            map[string]orgroster.Head
+	userHeads        map[string]core.Head
+	account          string
+}
+
+func (r *ContentKeyRoster) Snapshot(ctx context.Context) (contentkeys.Snapshot, error) {
+	if r.Roster == nil || r.Client == nil || r.Token == nil || r.UserToken == nil || len(r.SigningKey) != ed25519.PrivateKeySize || r.SealingKey == nil {
+		return contentkeys.Snapshot{}, errors.New("content key roster dependencies unavailable")
+	}
+	user, scope, err := r.verifiedOwner(ctx)
+	if err != nil {
+		return contentkeys.Snapshot{}, err
+	}
+	id, err := core.DeviceID(ed25519.PublicKey(r.SigningKey[ed25519.SeedSize:]))
+	if err != nil {
+		return contentkeys.Snapshot{}, err
+	}
+	if err := r.loadPins(scope.AccountScope); err != nil {
+		return contentkeys.Snapshot{}, err
+	}
+
+	snapshot := contentkeys.Snapshot{Identity: contentkeys.Identity{DeviceID: id, Account: scope.AccountScope, SigningKey: r.SigningKey, SealingKey: r.SealingKey}}
+	own := contentkeys.ScopeRoster{Scope: contentkeys.Scope{Kind: contentkey.ScopeUser, ID: scope.UserID}}
+	for _, d := range user.Devices() {
+		addContentDevice(&own, d, true)
+		if d.ID == id && d.AddedSeq == 0 && d.Active && bytes.Equal(d.SealingPub, r.SealingKey.PublicKey().Bytes()) {
+			own.CanMint = true
+		}
+	}
+	snapshot.Scopes = append(snapshot.Scopes, own)
+	req := connect.NewRequest(&pb.ListOrganizationsRequest{})
+	req.Header().Set("Authorization", "Bearer "+r.UserToken())
+	orgs, err := r.Client.ListOrganizations(ctx, req)
+	if err != nil {
+		return contentkeys.Snapshot{}, err
+	}
+	snapshot.Sessions = contentkeys.SessionScopes{UserID: scope.UserID, Repositories: make(map[string]string)}
+	for _, org := range orgs.Msg.Organizations {
+		if err := r.addOrganization(ctx, &snapshot, org, user); err != nil {
+			return contentkeys.Snapshot{}, err
+		}
+	}
+	if r.Pins != nil {
+		if err := r.Pins.Set(scope.AccountScope, ContentKeyPins{Organizations: r.heads, Users: r.userHeads}); err != nil {
+			return contentkeys.Snapshot{}, err
+		}
+	}
+	return snapshot, nil
+}
+
+// verifiedOwner records enrollment before any key can load, so a later missing owner stays fail-closed.
+func (r *ContentKeyRoster) verifiedOwner(ctx context.Context) (*core.Roster, deviceroster.Scope, error) {
+	user, scope, err := r.Roster.SyncVerifiedRoster(ctx)
+	if errors.Is(err, deviceroster.ErrNoOwner) {
+		return nil, deviceroster.Scope{}, r.ownerless(err)
+	}
+	if err != nil {
+		return nil, deviceroster.Scope{}, err
+	}
+	if r.Pins != nil {
+		if err := r.Pins.MarkEnrolled(); err != nil {
+			return nil, deviceroster.Scope{}, err
+		}
+	}
+	return user, scope, nil
+}
+
+func (r *ContentKeyRoster) addOrganization(ctx context.Context, snapshot *contentkeys.Snapshot, org *pb.Organization, user *core.Roster) error {
+	if org == nil {
+		return errors.New("missing organization")
+	}
+	if org.IsPersonal {
+		snapshot.Sessions.PersonalOrganizationID = org.Id
+	} else {
+		roster, err := r.organization(ctx, org.Id, snapshot.Sessions.UserID, user)
+		// A never-founded roster authorizes no wrap, so its scope stays keyless until bosso reports a key.
+		if err == nil || errors.Is(err, orgroster.ErrEmptyChain) {
+			snapshot.Scopes = append(snapshot.Scopes, roster)
+		}
+	}
+	mappings, err := r.Client.ListRepoOrganizations(ctx, authenticatedRequest(&pb.ListRepoOrganizationsRequest{OrganizationId: org.Id}, r.UserToken()))
+	if err != nil {
+		return err
+	}
+	for _, mapping := range mappings.Msg.Mappings {
+		if mapping.GetOrganizationId() != org.Id {
+			return errors.New("repository organization mismatch")
+		}
+		snapshot.Sessions.Repositories[vcs.CanonicalRepoURL(mapping.GetRepoOriginUrl())] = org.Id
+	}
+	return nil
+}
+
+// ownerless reports ErrUnowned only for a device that never had a verified owner; an enrolled device stays fail-closed.
+func (r *ContentKeyRoster) ownerless(cause error) error {
+	if r.Pins == nil {
+		return cause
+	}
+	enrolled, err := r.Pins.Enrolled()
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	if enrolled {
+		return cause
+	}
+	return fmt.Errorf("%w: %w", contentkeys.ErrUnowned, cause)
+}
+func (r *ContentKeyRoster) loadPins(account string) error {
+	if r.account != account {
+		r.heads = make(map[string]orgroster.Head)
+		r.userHeads = make(map[string]core.Head)
+		r.account = account
+		if r.Pins != nil {
+			pins, err := r.Pins.Get(account)
+			if err != nil {
+				r.account = ""
+				return err
+			}
+			if pins.Organizations != nil {
+				r.heads = pins.Organizations
+			}
+			if pins.Users != nil {
+				r.userHeads = pins.Users
+			}
+		}
+	}
+	return nil
+}
+func addContentDevice(scope *contentkeys.ScopeRoster, d core.Device, canWrap bool) {
+	if !d.Active {
+		scope.Revoked = append(scope.Revoked, d.ID)
+		return
+	}
+	scope.Devices = append(scope.Devices, contentkeys.Device{ID: d.ID, SigningKey: d.SigningPub, SealingKey: d.SealingPub, CanWrap: canWrap})
+}
+func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID string, own *core.Roster) (contentkeys.ScopeRoster, error) {
+	out := contentkeys.ScopeRoster{Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: orgID}}
+	list := connect.NewRequest(&pb.ListOrganizationRosterEntriesRequest{OrganizationId: orgID})
+	list.Header().Set("Authorization", "Bearer "+r.Token())
+	result, err := r.Client.ListOrganizationRosterEntries(ctx, list)
+	if err != nil {
+		return out, err
+	}
+	if _, pinned := r.heads[orgID]; len(result.Msg.Entries) == 0 && !pinned {
+		return out, fmt.Errorf("organization %s: %w", orgID, orgroster.ErrEmptyChain)
+	}
+	users, err := r.memberRosters(ctx, orgID, userID, own)
+	if err != nil {
+		return out, err
+	}
+	var records []orgroster.Record
+	for _, e := range result.Msg.Entries {
+		if e == nil {
+			return out, errors.New("missing organization roster entry")
+		}
+		records = append(records, orgroster.Record{Entry: e.Entry, Signature: e.Signature})
+	}
+	var pinned *orgroster.Head
+	if h, ok := r.heads[orgID]; ok {
+		pinned = &h
+	}
+	roster, err := orgroster.Verify(orgID, records, pinned, orgroster.UserRostersFunc(func(id string, root [32]byte) (*core.Roster, error) {
+		user := users[id]
+		if user == nil || user.GenesisHash() != root {
+			return nil, errors.New("member roster root mismatch")
+		}
+		return user, nil
+	}))
+	if err != nil {
+		return out, err
+	}
+	head := roster.Head()
+	remote := result.Msg.Head
+	if remote == nil || remote.OrganizationId != orgID || head.Seq != remote.Seq || !bytes.Equal(head.Hash[:], remote.EntryHash) {
+		return out, errors.New("organization roster head mismatch")
+	}
+	for _, member := range roster.Members() {
+		user := users[member.UserID]
+		if user == nil || user.GenesisHash() != member.RosterRoot {
+			return out, errors.New("active member roster unavailable")
+		}
+		admin := member.Role == orgroster.RoleAdmin
+		if member.UserID == userID {
+			out.CanMint = admin
+		}
+		for _, d := range user.Devices() {
+			addContentDevice(&out, d, admin)
+		}
+	}
+	r.heads[orgID] = head
+	for id, user := range users {
+		r.userHeads[orgID+"\x00"+id] = user.Head()
+	}
+	return out, nil
+}
+
+func (r *ContentKeyRoster) memberRosters(ctx context.Context, orgID, userID string, own *core.Roster) (map[string]*core.Roster, error) {
+	req := connect.NewRequest(&pb.ListOrganizationMemberRostersRequest{OrganizationId: orgID})
+	req.Header().Set("Authorization", "Bearer "+r.Token())
+	members, err := r.Client.ListOrganizationMemberRosters(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	users := make(map[string]*core.Roster)
+	for _, member := range members.Msg.Rosters {
+		if member == nil || member.Head == nil {
+			return nil, errors.New("member device roster unavailable")
+		}
+		var records []core.Record
+		for _, e := range member.Entries {
+			if e == nil {
+				return nil, errors.New("missing member roster entry")
+			}
+			records = append(records, core.Record{Entry: e.Entry, Signature: e.Signature})
+		}
+		var pinned *core.Head
+		pinID := orgID + "\x00" + member.UserId
+		if h, ok := r.userHeads[pinID]; ok {
+			pinned = &h
+		}
+		verified, err := core.Verify(member.UserId, records, pinned)
+		if err != nil {
+			return nil, err
+		}
+		head := verified.Head()
+		if head.Seq != member.Head.Seq || !bytes.Equal(head.Hash[:], member.Head.EntryHash) {
+			return nil, errors.New("member roster head mismatch")
+		}
+		if member.UserId == userID && (verified.GenesisHash() != own.GenesisHash() || head != own.Head()) {
+			return nil, errors.New("owner roster differs from locally verified roster")
+		}
+		users[member.UserId] = verified
+	}
+	return users, nil
+}

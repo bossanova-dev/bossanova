@@ -12,11 +12,15 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
-	"github.com/recurser/bossd/internal/streamseal"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+type RosterViewerRevoker interface {
+	RevokeBrowser(context.Context, string) error
+}
 
 // ViewerDeviceRequest is untrusted public registry material. Its fingerprint is computed locally.
 type ViewerDeviceRequest struct {
@@ -77,12 +81,16 @@ func (v *ViewerApprovals) Get(ctx context.Context, id string) (*domain.ViewerDev
 	return v.store.Get(ctx, id)
 }
 
+func (v *ViewerApprovals) List(ctx context.Context) ([]*domain.ViewerDeviceApproval, error) {
+	return v.store.List(ctx)
+}
+
 func (s *Server) GetViewerDeviceStatus(_ context.Context, _ *connect.Request[pb.GetViewerDeviceStatusRequest]) (*connect.Response[pb.GetViewerDeviceStatusResponse], error) {
 	out := &pb.GetViewerDeviceStatusResponse{}
 	v := s.viewerApprovals
 	if v != nil && len(v.identity) == ed25519.PublicKeySize && v.connected != nil && v.connected() {
 		out.IsAvailable = true
-		out.DaemonFingerprint = streamseal.DaemonFingerprint(v.identity)
+		out.DaemonFingerprint, _ = core.Fingerprint(v.identity, nil)
 	}
 	return connect.NewResponse(out), nil
 }
@@ -107,13 +115,13 @@ func (s *Server) ListViewerDevices(ctx context.Context, _ *connect.Request[pb.Li
 		}
 		for _, r := range requests {
 			if r.ViewerDeviceID != "" && len(r.PublicKey) == 32 && validViewerSigningKey(r.SigningPublicKey) {
-				fp, hasSigning := viewerDeviceFingerprint(r.ViewerDeviceID, r.PublicKey, r.SigningPublicKey)
+				fp, hasSigning := viewerDeviceFingerprint(r.PublicKey, r.SigningPublicKey)
 				rows[r.ViewerDeviceID] = &pb.LocalViewerDevice{ViewerDeviceId: r.ViewerDeviceID, Label: r.Label, Fingerprint: fp, HasSigningKey: hasSigning}
 			}
 		}
 	}
 	for _, a := range approvals {
-		fp, hasSigning := viewerDeviceFingerprint(a.ViewerDeviceID, a.PublicKey, a.SigningPublicKey)
+		fp, hasSigning := viewerDeviceFingerprint(a.PublicKey, a.SigningPublicKey)
 		rows[a.ViewerDeviceID] = &pb.LocalViewerDevice{ViewerDeviceId: a.ViewerDeviceID, Label: a.Label, Fingerprint: fp, IsApproved: true, ApprovedAt: timestamppb.New(a.ApprovedAt), HasSigningKey: hasSigning}
 	}
 	out := &pb.ListLocalViewerDevicesResponse{Devices: make([]*pb.LocalViewerDevice, 0, len(rows))}
@@ -124,6 +132,9 @@ func (s *Server) ListViewerDevices(ctx context.Context, _ *connect.Request[pb.Li
 	return connect.NewResponse(out), nil
 }
 func (s *Server) ApproveViewerDevice(ctx context.Context, req *connect.Request[pb.ApproveViewerDeviceRequest]) (*connect.Response[pb.ApproveViewerDeviceResponse], error) {
+	if err := s.refuseLegacyApproval(ctx); err != nil {
+		return nil, err
+	}
 	v := s.viewerApprovals
 	if v == nil || v.store == nil || v.requests == nil {
 		return nil, viewerUnavailable()
@@ -138,34 +149,16 @@ func (s *Server) ApproveViewerDevice(ctx context.Context, req *connect.Request[p
 		if r.ViewerDeviceID != req.Msg.ViewerDeviceId || len(r.PublicKey) != 32 || !validViewerSigningKey(r.SigningPublicKey) {
 			continue
 		}
-		fp, _ := viewerDeviceFingerprint(r.ViewerDeviceID, r.PublicKey, r.SigningPublicKey)
+		fp, _ := viewerDeviceFingerprint(r.PublicKey, r.SigningPublicKey)
 		actual := normalizeViewerFingerprint(fp)
 		typed := normalizeViewerFingerprint(req.Msg.Fingerprint)
 		if typed == "" || subtle.ConstantTimeCompare([]byte(actual), []byte(typed)) != 1 {
 			return nil, viewerMismatch()
 		}
-		// Never silently replace an existing pin, including when bosso changes a registry key.
-		existing, getErr := v.store.Get(ctx, r.ViewerDeviceID)
-		if getErr != nil && !errors.Is(getErr, domain.ErrNotFound) {
-			return nil, connect.NewError(connect.CodeInternal, getErr)
-		}
-		if existing != nil {
-			if subtle.ConstantTimeCompare(existing.PublicKey, r.PublicKey) != 1 {
-				return nil, viewerMismatch()
-			}
-			switch {
-			case len(existing.SigningPublicKey) == 0 && len(r.SigningPublicKey) == 0:
-				return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
-			case len(existing.SigningPublicKey) == 32 && len(r.SigningPublicKey) == 32 && subtle.ConstantTimeCompare(existing.SigningPublicKey, r.SigningPublicKey) == 1:
-				return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
-			case len(existing.SigningPublicKey) == 0 && len(r.SigningPublicKey) == 32:
-				if err := v.store.Delete(ctx, r.ViewerDeviceID); err != nil {
-					return nil, connect.NewError(connect.CodeInternal, err)
-				}
-				v.closeSubscribersLocked(r.ViewerDeviceID)
-			default:
-				return nil, viewerMismatch()
-			}
+		if approved, err := v.checkExistingPinLocked(ctx, r); err != nil {
+			return nil, err
+		} else if approved {
+			return connect.NewResponse(&pb.ApproveViewerDeviceResponse{}), nil
 		}
 		now := time.Now().UTC()
 		if err := v.store.Create(ctx, &domain.ViewerDeviceApproval{
@@ -182,7 +175,38 @@ func (s *Server) ApproveViewerDevice(ctx context.Context, req *connect.Request[p
 	}
 	return nil, viewerMismatch()
 }
+func (v *ViewerApprovals) checkExistingPinLocked(ctx context.Context, r ViewerDeviceRequest) (bool, error) {
+	// Never silently replace an existing pin, including when bosso changes a registry key.
+	existing, err := v.store.Get(ctx, r.ViewerDeviceID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return false, connect.NewError(connect.CodeInternal, err)
+	}
+	if existing == nil {
+		return false, nil
+	}
+	if subtle.ConstantTimeCompare(existing.PublicKey, r.PublicKey) != 1 {
+		return false, viewerMismatch()
+	}
+	switch {
+	case len(existing.SigningPublicKey) == 0 && len(r.SigningPublicKey) == 0:
+		return true, nil
+	case len(existing.SigningPublicKey) == 32 && len(r.SigningPublicKey) == 32 && subtle.ConstantTimeCompare(existing.SigningPublicKey, r.SigningPublicKey) == 1:
+		return true, nil
+	case len(existing.SigningPublicKey) == 0 && len(r.SigningPublicKey) == 32:
+		if err := v.store.Delete(ctx, r.ViewerDeviceID); err != nil {
+			return false, connect.NewError(connect.CodeInternal, err)
+		}
+		v.closeSubscribersLocked(r.ViewerDeviceID)
+		return false, nil
+	default:
+		return false, viewerMismatch()
+	}
+}
 func (s *Server) RevokeViewerDevice(ctx context.Context, req *connect.Request[pb.RevokeViewerDeviceRequest]) (*connect.Response[pb.RevokeViewerDeviceResponse], error) {
+	if err := s.revokeRosterViewer(ctx, req.Msg.ViewerDeviceId); err != nil {
+		return nil, err
+	}
+
 	v := s.viewerApprovals
 	if v == nil || v.store == nil {
 		return nil, viewerUnavailable()
@@ -196,6 +220,15 @@ func (s *Server) RevokeViewerDevice(ctx context.Context, req *connect.Request[pb
 	v.closeSubscribersLocked(req.Msg.ViewerDeviceId)
 	return connect.NewResponse(&pb.RevokeViewerDeviceResponse{}), nil
 }
+func (s *Server) revokeRosterViewer(ctx context.Context, id string) error {
+	if s.rosterDevices == nil {
+		return nil
+	}
+	if s.rosterViewerRevoker == nil {
+		return connect.NewError(connect.CodeUnavailable, errors.New("roster viewer revocation unavailable"))
+	}
+	return deviceError(s.rosterViewerRevoker.RevokeBrowser(ctx, id))
+}
 func (v *ViewerApprovals) closeSubscribersLocked(id string) {
 	for ch := range v.subscribers[id] {
 		close(ch)
@@ -205,11 +238,12 @@ func (v *ViewerApprovals) closeSubscribersLocked(id string) {
 func validViewerSigningKey(signingPub []byte) bool {
 	return len(signingPub) == 0 || len(signingPub) == 32
 }
-func viewerDeviceFingerprint(id string, pub, signingPub []byte) (string, bool) {
-	if len(signingPub) == 32 {
-		return streamseal.ViewerFingerprintV2(id, pub, signingPub), true
+func viewerDeviceFingerprint(pub, signingPub []byte) (string, bool) {
+	fp, err := core.Fingerprint(signingPub, pub)
+	if err != nil {
+		return "", false
 	}
-	return streamseal.ViewerFingerprint(id, pub), false
+	return fp, len(signingPub) == 32
 }
 func cloneOptionalKey(key []byte) []byte {
 	if len(key) == 0 {

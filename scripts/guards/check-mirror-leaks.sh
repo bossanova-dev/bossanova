@@ -13,6 +13,7 @@
 #
 # Usage: check-mirror-leaks.sh <base-ref> <head-ref>
 #   e.g. check-mirror-leaks.sh public/main public-mirror
+#   or: check-mirror-leaks.sh --check-message <file>
 # When <base-ref> does not resolve (first-run orphan mirror), every commit
 # reachable from <head-ref> is scanned.
 #
@@ -30,14 +31,44 @@ set -euo pipefail
 # only for a genuinely unchecked producer failure.
 trap 'echo "Leak guard aborted: a git producer failed — refusing to certify this range." >&2' ERR
 
-BASE="${1:?usage: check-mirror-leaks.sh <base-ref> <head-ref>}"
-HEAD="${2:?usage: check-mirror-leaks.sh <base-ref> <head-ref>}"
-
 FORBIDDEN_PATH_RE='^(scripts/(release/)?public-export\.test\.mjs$|experiments(/|$)|services/(bosso|web|marketing)(/|$)|lib/ui-tokens(/|$)|lib/web-helpers(/|$)|infra(/|$)|deploy(/|$)|\.sops\.yaml$|scripts/release/(vultr|deploy)(/|$)|\.boss-project\.json\.public$|\.(claude|codex|husky|beads)(/|$)|docker-compose\.yml$|TODOS\.md$|HANDOFF\.md$|PRODUCT\.md$|DESIGN\.md$)|^(AGENTS\.md|CLAUDE\.md|bossd-plugin-[^/]+|\.env\.example\.public|plans/|docs/|services/mcp-gateway/|services/warehouse/)|(^|/)(AGENTS|CLAUDE)\.md$'
 
-# Private env-var assignment prefixes. Only meaningful inside .env* files, so we
-# never false-match these tokens where they legitimately appear in source code.
 FORBIDDEN_ENV_RE='^(TF_VAR_|CLOUDFLARE_|BOSSO_|VITE_)'
+
+check_message() {
+  local message="$1" label="$2" tokens failed=0
+  tokens="$(tr '[:space:]()[]{}<>"\047`,:;' '\n' <<<"$message")" || return 2
+  if grep -qE "$FORBIDDEN_PATH_RE" <<<"$tokens"; then
+    echo "LEAK $label: forbidden path in commit message" >&2
+    failed=1
+  fi
+  if grep -qiE 'BOS-[0-9]+' <<<"$message"; then
+    echo "LEAK $label: internal ticket in commit message" >&2
+    failed=1
+  fi
+  if grep -qE "${FORBIDDEN_ENV_RE}[A-Z0-9_]*=" <<<"$message"; then
+    echo "LEAK $label: private env assignment in commit message" >&2
+    failed=1
+  fi
+  return "$failed"
+}
+
+if [ "$#" -ne 2 ]; then
+  echo 'usage: check-mirror-leaks.sh <base-ref> <head-ref> | --check-message <file>' >&2
+  exit 2
+fi
+if [ "$1" = --check-message ]; then
+  if [ ! -f "$2" ] || [ ! -r "$2" ]; then
+    echo 'usage: --check-message requires a readable file' >&2
+    exit 2
+  fi
+  message="$(cat -- "$2")"
+  message_status=0
+  check_message "$message" message || message_status=$?
+  exit "$message_status"
+fi
+BASE="$1"
+HEAD="$2"
 
 if git rev-parse --verify --quiet "$BASE" >/dev/null; then
   RANGE="$BASE..$HEAD"
@@ -52,6 +83,10 @@ leak=0
 # broken range scanned zero commits and printed the pass line.
 shas="$(git rev-list "$RANGE")"
 for sha in $shas; do
+  message="$(git log -1 --format=%B "$sha")"
+  if ! check_message "$message" "${sha:0:12}"; then
+    leak=1
+  fi
   # Assignment on its OWN line so a failing `git ls-tree` aborts the script: the
   # `done < <(git ls-tree …)` process substitution it replaces never has its exit
   # status checked, even under `pipefail` — a broken tree scanned zero paths and

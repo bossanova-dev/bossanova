@@ -230,6 +230,10 @@ type fakeInteractiveSessionResolver struct {
 	cancelOnLegacyCall func()
 	legacyCtxErr       error
 	legacyCtxSeen      bool
+	// The deadline distinguishes the backfill budget from an inherited caller deadline.
+	legacyCtxDeadline    time.Time
+	legacyCtxHasDeadline bool
+	awaitLegacyCtx       bool
 }
 
 type resolverCall struct {
@@ -260,6 +264,10 @@ func (f *fakeInteractiveSessionResolver) ResolveInteractiveSessionID(ctx context
 		// synchronously, so the reading below is deterministic.
 		if f.cancelOnLegacyCall != nil {
 			f.cancelOnLegacyCall()
+		}
+		f.legacyCtxDeadline, f.legacyCtxHasDeadline = ctx.Deadline()
+		if f.awaitLegacyCtx && f.legacyCtxHasDeadline {
+			<-ctx.Done()
 		}
 		f.legacyCtxErr = ctx.Err()
 		f.legacyCtxSeen = true

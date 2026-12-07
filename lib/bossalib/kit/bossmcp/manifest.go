@@ -12,6 +12,7 @@ import (
 // tool names, in registration order. It is the single source of truth for
 // both the read-only tools/list expectation and ReadOnlyToolNames().
 var readOnlyToolNames = []string{
+	"list_devices",
 	"list_sessions",
 	"resolve_context",
 	"validate_repo_path",
@@ -53,6 +54,8 @@ var readOnlyToolNames = []string{
 // writeToolNames is the canonical union of mutating + destructive tool names,
 // in registration order. None of these appear under Options{ReadOnly}.
 var writeToolNames = []string{
+	"request_device_approval",
+	"open_setup_pr",
 	// mutating
 	"register_repo", "clone_and_register_repo", "update_repo", "create_session",
 	"stop_session", "pause_session", "resume_session", "retry_session",

@@ -40,7 +40,6 @@
       "api/orchestrator/repos/proxy.go|api/orchestrator/repos/proxy.go": 1,
       "api/orchestrator/sessions/proxy.go|api/orchestrator/sessions/proxy.go": 11,
       "internal/live/ownership.go|internal/live/ownership.go": 1,
-      "internal/testharness/fake_daemon_stream.go|internal/testharness/fake_terminal_stream.go": 1,
       "internal/testharness/fake_daemon.go|internal/testharness/fake_daemon.go": 3
     },
     "services/mcp": {},

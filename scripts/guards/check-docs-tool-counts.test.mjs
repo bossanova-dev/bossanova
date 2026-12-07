@@ -39,6 +39,7 @@ function writeToolSources(repoRoot, names) {
       .map((name) => `\taddTool(server, opts, &mcp.Tool{\n\t\tName:        "${name}",\n\t})\n`)
       .join('')
   fs.writeFileSync(path.join(bossmcp, 'tools.go'), body(names))
+  fs.writeFileSync(path.join(bossmcp, 'tools_devices.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_mutating.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_destructive.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_session_labels.go'), '')
@@ -48,6 +49,7 @@ function writeToolSources(repoRoot, names) {
   fs.writeFileSync(path.join(bossmcp, 'tools_proof.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_factory.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_setup.go'), '')
+  fs.writeFileSync(path.join(bossmcp, 'tools_setup_pr.go'), '')
 }
 
 function writeDoc(repoRoot, relativePath, contents) {

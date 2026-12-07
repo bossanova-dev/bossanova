@@ -274,7 +274,7 @@ func TestRepoFactoryCommand_Repos_AC270901(t *testing.T) {
 	t.Run("omits Trusted line for remote client", func(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
-		printRepoFactory(&buf, cloudrpc.NewRemote("https://bosso.invalid", "token"), "repo-4", &pb.GetRepoFactoryResponse{
+		printRepoFactory(&buf, cloudrpc.NewRemote("https://bosso.invalid", "token", nil), "repo-4", &pb.GetRepoFactoryResponse{
 			Settings: &pb.RepoSettings{Id: "repo-4", IsTrusted: true},
 		})
 		if strings.Contains(buf.String(), "Trusted:") {
@@ -365,7 +365,7 @@ func TestRepoFactoryJSONAndRemote_Repos_AC270902(t *testing.T) {
 
 	t.Run("remote client exits non-zero and reports local-only restriction", func(t *testing.T) {
 		t.Parallel()
-		remote := cloudrpc.NewRemote("https://bosso.invalid", "token")
+		remote := cloudrpc.NewRemote("https://bosso.invalid", "token", nil)
 		_, err := executeRepoCommand(t, remote, "factory", "repo-1")
 		if err == nil {
 			t.Fatal("expected error for remote client, got nil")

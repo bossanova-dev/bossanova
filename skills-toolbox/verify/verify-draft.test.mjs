@@ -12,8 +12,10 @@ import {
   hasDraftMarker,
   withDraftMarker,
   fileRecovery,
+  openHoldBlockers,
+  readyExitCode,
 } from './verify-draft.mjs'
-import { encodeOutcomesTrailer } from './verify-blockers.mjs'
+import { buildBlockers, encodeBlockerTrailer, encodeOutcomesTrailer } from './verify-blockers.mjs'
 
 const head = 'a'.repeat(40)
 const marker = `boss-verify draft ${head}`
@@ -22,7 +24,15 @@ function world(overrides = {}) {
   const values = {
     pr: { state: 'OPEN', isDraft: true, headRefOid: 'b'.repeat(40) },
     statuses: [{ context: 'boss/verify', state: 'failure', description: 'defect: 1 finding(s)' }],
-    comments: [[{ body: `${marker}\n${headMarker}`, user: { login: 'writer' } }]],
+    comments: [
+      [
+        {
+          body: `${marker}\n${headMarker}`,
+          user: { login: 'writer' },
+          created_at: '2026-10-02T00:00:00Z',
+        },
+      ],
+    ],
     permission: { permission: 'write' },
     ...overrides,
   }
@@ -239,6 +249,340 @@ test('ready falls back for repository, PR and timeline, preserving a human redra
   }
 })
 
+// The #4919/#4925 shape: verify sent back `held` for a conflict and drafted the PR; a push made
+// outside repair rebased it to `rebased`, which carries only verify's `waiting: pr-draft` status
+// and no repair outcomes. A repair pass that starts from `rebased` owns the hold through verify's
+// own comment.
+const held = 'f'.repeat(40)
+const rebased = '9'.repeat(40)
+const green = (name) => ({
+  __typename: 'CheckRun',
+  name,
+  status: 'COMPLETED',
+  conclusion: 'SUCCESS',
+})
+const red = (name) => ({ __typename: 'CheckRun', name, status: 'COMPLETED', conclusion: 'FAILURE' })
+const holdComment = (blockers, login = 'writer') => ({
+  body: [
+    `### Verification found ${blockers.length} blocker(s) on \`${held.slice(0, 12)}\``,
+    `boss-verify draft ${held}`,
+    `boss-verify head ${held}`,
+    encodeBlockerTrailer({ version: 1, pr: 7, head: held, blockers }),
+  ].join('\n'),
+  user: { login },
+  created_at: '2026-12-04T16:43:39Z',
+})
+function holdWorld(overrides = {}, blockers = buildBlockers({ conflict: true })) {
+  return world({
+    pr: {
+      state: 'OPEN',
+      isDraft: true,
+      headRefOid: rebased,
+      title: '[BOS-1] Recovery key',
+      body: 'Summary',
+      mergeable: 'MERGEABLE',
+      statusCheckRollup: [green('lint')],
+    },
+    localHead: rebased,
+    statusBySha: {
+      [rebased]: [{ context: 'boss/verify', state: 'pending', description: 'waiting: pr-draft' }],
+      [held]: [{ context: 'boss/verify', state: 'failure', description: 'blocked: conflict' }],
+    },
+    comments: [[holdComment(blockers)]],
+    timeline: timeline(
+      event('ReadyForReviewEvent', '2026-12-04T15:28:25Z'),
+      event('ConvertToDraftEvent', '2026-12-04T16:43:42Z'),
+    ),
+    ...overrides,
+  })
+}
+const holdArgs = [...args.slice(0, -1), rebased]
+
+test('ready readies a verify hold whose conflict a push outside repair cleared', async () => {
+  const w = holdWorld()
+  assert.deepEqual(await runCli(holdArgs, w), {
+    exitCode: 0,
+    line: JSON.stringify({ outcome: 'readied' }) + '\n',
+  })
+  assert.deepEqual(w.calls.at(-1), ['pr', 'ready', '7', '--repo', 'o/r'])
+})
+
+test('ready readies a verify hold whose conflict and failed checks are now cleared', async () => {
+  const blockers = buildBlockers({ conflict: true, failedChecks: ['lint', 'test'] })
+  const w = holdWorld(
+    { pr: { ...holdWorld().values.pr, statusCheckRollup: [green('lint'), green('test')] } },
+    blockers,
+  )
+  assert.deepEqual(await main(holdArgs, w), { outcome: 'readied' })
+})
+
+test('ready keeps a draft whose hold is not only a cleared verify one', async () => {
+  const base = holdWorld().values.pr
+  const finding = {
+    severity: 'P1',
+    title: 'Bug',
+    file: 'a.go',
+    line: 3,
+    verified: true,
+    introduced: true,
+  }
+  for (const [name, overrides, blockers, expected] of [
+    [
+      'build re-drafted after repair readied',
+      {
+        timeline: timeline(
+          event('ReadyForReviewEvent', '2026-12-04T17:00:00Z'),
+          event('ConvertToDraftEvent', '2026-12-04T17:10:00Z'),
+        ),
+      },
+      undefined,
+      { outcome: 'not-verify-drafted', reason: 'redrafted' },
+    ],
+    [
+      'born-draft build without a verify hold',
+      { comments: [[]], timeline: timeline() },
+      undefined,
+      { outcome: 'not-verify-drafted', reason: 'no-send-back' },
+    ],
+    [
+      'partial build',
+      { pr: { ...base, title: '[BOS-1] Recovery key (partial 2/3)' } },
+      undefined,
+      { outcome: 'not-verify-drafted', reason: 'partial-build' },
+    ],
+    [
+      'operator park on the held head',
+      {
+        statusBySha: {
+          ...holdWorld().values.statusBySha,
+          [held]: [
+            {
+              context: 'boss/verify',
+              state: 'failure',
+              description: 'blocked: conflict, needs human',
+            },
+          ],
+        },
+      },
+      undefined,
+      { outcome: 'not-verify-drafted', reason: 'parked' },
+    ],
+    [
+      'conflict still standing',
+      { pr: { ...base, mergeable: 'CONFLICTING' } },
+      undefined,
+      { outcome: 'verify-held', open: ['conflict'] },
+    ],
+    [
+      'check still failing',
+      { pr: { ...base, statusCheckRollup: [red('lint')] } },
+      buildBlockers({ conflict: true, failedChecks: ['lint'] }),
+      { outcome: 'verify-held', open: ['check:lint'] },
+    ],
+    [
+      'review finding',
+      {},
+      buildBlockers({ conflict: true, reviewFindings: [finding] }),
+      { outcome: 'verify-held', open: [buildBlockers({ reviewFindings: [finding] })[0].id] },
+    ],
+    [
+      'findings send-back without a blocker list',
+      {
+        comments: [
+          [
+            {
+              ...holdComment(buildBlockers({ conflict: true })),
+              body: `findings\nboss-verify draft ${held}\nboss-verify head ${held}`,
+            },
+          ],
+        ],
+      },
+      undefined,
+      { outcome: 'verify-held', open: ['findings'] },
+    ],
+    [
+      'hold comment by a non-writer',
+      { permission: { permission: 'read' } },
+      undefined,
+      { outcome: 'not-verify-drafted', reason: 'no-send-back' },
+    ],
+  ]) {
+    const w = holdWorld(overrides, blockers)
+    assert.deepEqual(
+      await runCli(holdArgs, w),
+      {
+        exitCode: 3,
+        line: JSON.stringify(expected) + '\n',
+      },
+      name,
+    )
+    assert.equal(
+      w.calls.some((c) => c[1] === 'ready'),
+      false,
+      name,
+    )
+  }
+})
+
+test('ready keeps a hold whose failed check was skipped on the draft head', async () => {
+  // Gating jobs skip on a draft PR, so a skipped run never exercised the fix.
+  const skipped = { ...green('lint'), conclusion: 'SKIPPED' }
+  const w = holdWorld(
+    { pr: { ...holdWorld().values.pr, statusCheckRollup: [skipped] } },
+    buildBlockers({ conflict: true, failedChecks: ['lint'] }),
+  )
+  assert.deepEqual(await runCli(holdArgs, w), {
+    exitCode: 3,
+    line: JSON.stringify({ outcome: 'verify-held', open: ['check:lint'] }) + '\n',
+  })
+  assert.equal(
+    w.calls.some((c) => c[1] === 'ready'),
+    false,
+  )
+})
+
+test('a pass that pushed nothing arms re-verification only for a draft it readied', async () => {
+  const noPush = [...holdArgs, '--no-push']
+  const cleared = holdWorld()
+  assert.deepEqual(await runCli(noPush, cleared), {
+    exitCode: 0,
+    line: JSON.stringify({ outcome: 'readied' }) + '\n',
+  })
+  const ready = holdWorld({ pr: { ...holdWorld().values.pr, isDraft: false } })
+  assert.deepEqual(await runCli(noPush, ready), {
+    exitCode: 3,
+    line: JSON.stringify({ outcome: 'not-draft' }) + '\n',
+  })
+  assert.equal((await runCli(holdArgs, holdWorld({ pr: ready.values.pr }))).exitCode, 0)
+  // Verify sent this very head back for findings. A push would earn a re-judge; with nothing
+  // pushed, the findings still hold the draft.
+  const judged = () =>
+    holdWorld({
+      statusBySha: {
+        [rebased]: [
+          { context: 'boss/verify', state: 'failure', description: 'defect: 1 finding(s)' },
+        ],
+      },
+      comments: [
+        [
+          {
+            ...holdComment(buildBlockers({ conflict: true })),
+            body: `findings\nboss-verify draft ${rebased}\nboss-verify head ${rebased}`,
+          },
+        ],
+      ],
+    })
+  const unpushed = judged()
+  assert.deepEqual(await runCli(noPush, unpushed), {
+    exitCode: 3,
+    line: JSON.stringify({ outcome: 'verify-held', open: ['findings'] }) + '\n',
+  })
+  assert.equal(
+    unpushed.calls.some((c) => c[1] === 'ready'),
+    false,
+  )
+  assert.deepEqual(await main(holdArgs, judged()), { outcome: 'readied' })
+  for (const [outcome, code] of [
+    ['readied', 0],
+    ['planned', 0],
+    ['not-draft', 3],
+    ['not-verify-drafted', 3],
+    ['verify-held', 3],
+    ['unreadable', 1],
+    ['failed', 1],
+  ])
+    assert.equal(readyExitCode({ outcome }, { noPush: true }), code, outcome)
+})
+
+test('a pass that pushed nothing resumes a ready an earlier push earned and keeps others', async () => {
+  // A pushing pass from the send-back head `head` to `b` failed to ready and checkpointed.
+  const pushedHead = 'b'.repeat(40)
+  const findingsHold = {
+    timeline: timeline(
+      event('ReadyForReviewEvent', '2026-10-01T00:00:00Z'),
+      event('ConvertToDraftEvent', '2026-10-02T00:00:01Z'),
+    ),
+  }
+  const noPushFrom = (sha) => [...args.slice(0, -1), sha, '--no-push']
+  const earned = world({ ...findingsHold, ready: false })
+  assert.deepEqual(await main(args, earned), { outcome: 'failed' })
+  const checkpoint = earned.recovery.load()
+  assert.equal(checkpoint.startSha, head)
+  earned.values.ready = true
+  assert.deepEqual(await runCli(noPushFrom(pushedHead), earned), {
+    exitCode: 0,
+    line: JSON.stringify({ outcome: 'readied', resumed: true }) + '\n',
+  })
+  assert.deepEqual(earned.calls.at(-1), ['pr', 'ready', '7', '--repo', 'o/r'])
+  assert.equal(earned.recovery.load(), null)
+
+  // A checkpoint for another head is not this pass's to resume: the findings hold stays a draft
+  // and the checkpoint survives for the pass that pushed it.
+  const other = world({ ...findingsHold, ready: false })
+  await main(args, other)
+  const kept = { ...other.recovery.load(), headSha: 'c'.repeat(40) }
+  other.recovery.save(kept)
+  other.values.ready = true
+  other.calls.length = 0
+  assert.deepEqual(await runCli(noPushFrom(pushedHead), other), {
+    exitCode: 3,
+    line: JSON.stringify({ outcome: 'verify-held', open: ['findings'] }) + '\n',
+  })
+  assert.equal(
+    other.calls.some((c) => c[1] === 'ready'),
+    false,
+  )
+  assert.deepEqual(other.recovery.load(), kept)
+})
+
+test('ready leaves a hold unreadable while mergeability is unobserved', async () => {
+  const w = holdWorld({ pr: { ...holdWorld().values.pr, mergeable: 'UNKNOWN' } })
+  assert.deepEqual(await main(holdArgs, w), { outcome: 'unreadable' })
+  assert.equal(
+    w.calls.some((c) => c[1] === 'ready'),
+    false,
+  )
+})
+
+test('openHoldBlockers clears only an observed conflict and checks that re-ran green', () => {
+  const file = { blockers: buildBlockers({ conflict: true, failedChecks: ['lint'] }) }
+  assert.deepEqual(
+    openHoldBlockers(file, { mergeable: 'MERGEABLE', statusCheckRollup: [green('lint')] }),
+    { state: 'cleared', open: [] },
+  )
+  for (const conclusion of ['SKIPPED', 'NEUTRAL', 'STALE'])
+    assert.deepEqual(
+      openHoldBlockers(file, {
+        mergeable: 'MERGEABLE',
+        statusCheckRollup: [{ ...green('lint'), conclusion }],
+      }),
+      { state: 'open', open: ['check:lint'] },
+      conclusion,
+    )
+  assert.deepEqual(openHoldBlockers(file, { mergeable: 'MERGEABLE', statusCheckRollup: [] }), {
+    state: 'open',
+    open: ['check:lint'],
+  })
+  assert.deepEqual(
+    openHoldBlockers(file, {
+      mergeable: 'MERGEABLE',
+      statusCheckRollup: [{ ...green('lint'), status: 'IN_PROGRESS', conclusion: '' }],
+    }),
+    { state: 'open', open: ['check:lint'] },
+  )
+  assert.deepEqual(
+    openHoldBlockers(file, { mergeable: null, statusCheckRollup: [green('lint')] }),
+    {
+      state: 'unknown',
+      open: ['conflict'],
+    },
+  )
+  assert.deepEqual(openHoldBlockers(null, { mergeable: 'MERGEABLE' }), {
+    state: 'open',
+    open: ['findings'],
+  })
+})
+
 test('ready keeps a double-refused PR view unreadable', async () => {
   const w = world()
   const original = w.read
@@ -275,7 +619,7 @@ test('ready keeps a chained draft a person re-drafted or an untrusted hop links'
     ],
     [
       { permissionByLogin: { outsider: { permission: 'read' } } },
-      { outcome: 'not-verify-drafted', reason: 'no-send-back' },
+      { outcome: 'verify-held', open: ['findings'] },
     ],
     [{ timeline: null }, { outcome: 'unreadable' }],
   ]) {

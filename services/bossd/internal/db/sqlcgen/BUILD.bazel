@@ -18,6 +18,7 @@ go_library(
         "models.go",
         "note_sync.sql.go",
         "notes.sql.go",
+        "organization_roster_heads.sql.go",
         "pending_tracker_merges.sql.go",
         "proof_page_links.sql.go",
         "proxy_tokens.sql.go",

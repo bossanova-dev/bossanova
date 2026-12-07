@@ -50,7 +50,7 @@ func (s *daemonCredentialSync) engine(ctx context.Context) (*credsync.Engine, er
 		return nil, err
 	}
 	s.cachedDeviceKey = string(key.PublicKey().Bytes())
-	s.cachedEngine = credsync.NewEngine(credsync.Config{UserID: s.userID, DaemonID: s.daemonID, BootstrapDaemonID: bootstrap.RootDaemonID, DeviceKey: key, IdentityKey: identityKey}, s.remote, s, trust)
+	s.cachedEngine = credsync.NewEngine(credsync.Config{UserID: s.userID, DaemonID: s.daemonID, BootstrapDaemonID: bootstrap.RootDaemonID, DeviceKey: key, IdentityKey: identityKey, Roster: daemonCredentialRoster{w: s.w}}, s.remote, s, trust)
 	return s.cachedEngine, nil
 }
 func (s *daemonCredentialSync) Receive(ctx context.Context, id string) error {
@@ -72,6 +72,9 @@ func (s *daemonCredentialSync) Publish(ctx context.Context, id, local string) er
 	return e.Publish(ctx, id, local)
 }
 func (s *daemonCredentialSync) DevicesChanged(ctx context.Context, revoked string) error {
+	if s.w.deviceRoster != nil {
+		defer s.w.deviceRoster.RequestSync()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e, err := s.engine(ctx)
@@ -312,11 +315,14 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 		pinned = upstream.CredentialTrust{Namespace: namespace + "\x00" + cfg.DaemonID}.PinnedIdentity
 	}
 	w.credentialDevices = server.NewCredentialDeviceService(server.CredentialDeviceConfig{
-		DaemonID: cfg.DaemonID, IdentityKey: identityKey, Client: client, PinnedIdentity: pinned, Logger: &log.Logger,
+		DaemonID: cfg.DaemonID, IdentityKey: identityKey, Client: client, PinnedIdentity: pinned, Roster: daemonCredentialRoster{w: w}, Logger: &log.Logger,
 		LoadKey: upstream.LoadDeviceKey, RotateKey: upstream.RotateDeviceKey,
 		SessionToken: sessionTokenHolder.Get,
 		PinIdentity:  upstream.PinCredentialIdentity,
 		OnTrustChanged: func(ctx context.Context) {
+			if w.deviceRoster != nil {
+				defer w.deviceRoster.RequestSync()
+			}
 			if w.credentialSync != nil {
 				if err := w.credentialSync.Reconnect(ctx); err != nil {
 					log.Warn().Err(err).Msg("credential sync after trust confirmation deferred")
@@ -330,7 +336,14 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 		}
 		w.credentialSync = &daemonCredentialSync{w: w, remote: &upstream.CredentialRemote{Client: client, Token: sessionTokenHolder.Get}, daemonID: cfg.DaemonID, userID: namespace}
 	}
-	w.credentialEnrollment = newCredentialEnrollmentWorker(w.credentialDevices.EnsureEnrollment, func(ctx context.Context) error {
+	w.credentialEnrollment = newCredentialEnrollmentWorker(func(ctx context.Context) error {
+		if w.deviceRoster != nil {
+			if err := w.deviceRoster.Sync(ctx); err != nil {
+				return err
+			}
+		}
+		return w.credentialDevices.EnsureEnrollment(ctx)
+	}, func(ctx context.Context) error {
 		if w.credentialSync == nil {
 			return nil
 		}

@@ -24,6 +24,9 @@ type Client interface {
 	BeginDeviceJoinApproval(context.Context, *pb.BeginDeviceJoinApprovalRequest) (*pb.BeginDeviceJoinApprovalResponse, error)
 	ConfirmDeviceJoinApproval(context.Context, *pb.ConfirmDeviceJoinApprovalRequest) error
 	RevokeRosterDevice(context.Context, *pb.RevokeRosterDeviceRequest) error
+	SetRecoveryKey(context.Context, *pb.SetRecoveryKeyRequest) error
+	PrepareRecoveryAdd(context.Context, *pb.PrepareRecoveryAddRequest) (*pb.PrepareRecoveryAddResponse, error)
+	SubmitRecoveryAdd(context.Context, *pb.SubmitRecoveryAddRequest) error
 }
 type group struct{ newClient cliutil.ClientFactory[Client] }
 
@@ -41,7 +44,8 @@ func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
 	approve.Flags().Bool("yes", false, "Cannot replace comparing both screens on the code path")
 	revoke := &cobra.Command{Use: "revoke <device>", Short: "Revoke a trusted roster device", Args: cobra.ExactArgs(1), RunE: g.revoke}
 	revoke.Flags().Bool("yes", false, "Confirm revocation without prompting")
-	root.AddCommand(list, pending, request, approve, revoke)
+	recovery, recover := g.recoveryCommands()
+	root.AddCommand(list, pending, request, approve, revoke, recovery, recover)
 	return root
 }
 func (g *group) list(cmd *cobra.Command, _ []string) error {
@@ -53,12 +57,21 @@ func (g *group) list(cmd *cobra.Command, _ []string) error {
 	if e != nil {
 		return e
 	}
+	return writeList(cmd, v)
+}
+func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
+	var e error
 	asJSON, _ := cmd.Flags().GetBool(cliutil.JSONFlagName)
 	if asJSON {
 		return printJSON(cmd, v)
 	}
 	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nRecovery key set: %t\n", tableText(v.OwnDeviceId), tableText(v.MembershipStatus), v.HasRecoveryKey); e != nil {
 		return e
+	}
+	if !v.HasRecoveryKey {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Set up a recovery key with boss devices recovery setup before losing access to your devices."); err != nil {
+			return err
+		}
 	}
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 	if _, e = fmt.Fprintln(w, "DEVICE ID\tKIND\tLABEL\tFINGERPRINT\tACTIVE\tADDED AT\tREVOKED AT"); e != nil {

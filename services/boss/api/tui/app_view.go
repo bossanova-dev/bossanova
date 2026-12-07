@@ -28,6 +28,8 @@ func (a App) renderActiveView() tea.View {
 		v = a.newSession.View()
 	case ui.ViewChatPicker:
 		v = a.chatPicker.View()
+	case ui.ViewRepoSetup:
+		v = a.repoSetup.View()
 	case ui.ViewRepoAdd:
 		v = a.repoAdd.View()
 	case ui.ViewRepoList:
@@ -95,6 +97,8 @@ func (a App) bannerOpts() bannerOpts {
 		opts.line1 = "General Settings"
 	case ui.ViewNewSession:
 		opts.line1 = "New Session"
+	case ui.ViewRepoSetup:
+		opts.line1 = "Repository setup"
 	case ui.ViewRepoAdd:
 		opts.line1 = "Add a repository"
 	case ui.ViewLogin:
@@ -160,6 +164,7 @@ func (a *App) reserveHeight(n int) {
 	a.newSession.SetHeight(shrink(a.newSession.Height()))
 	a.chatPicker.SetHeight(shrink(a.chatPicker.Height()))
 	a.repoAdd.SetHeight(shrink(a.repoAdd.Height()))
+	a.repoSetup.SetHeight(shrink(a.repoSetup.Height()))
 	a.repoList.SetHeight(shrink(a.repoList.Height()))
 	a.trash.SetHeight(shrink(a.trash.Height()))
 	a.chatTrash.SetHeight(shrink(a.chatTrash.Height()))

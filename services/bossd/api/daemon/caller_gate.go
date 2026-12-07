@@ -22,6 +22,10 @@ type CallerAuthority interface {
 // In-process upstream commands bypass this socket gate: bosso authorizes those
 // commands before dispatching them through CommandHandlerAdapter.
 var callerCapabilities = map[string]domain.CallerCapability{
+	bossanovav1connect.DaemonServiceSignOrganizationRosterEntryProcedure:  domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceSetRecoveryKeyProcedure:               domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServicePrepareRecoveryAddProcedure:           domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceSubmitRecoveryAddProcedure:            domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceBeginDeviceJoinApprovalProcedure:      domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceConfirmDeviceJoinApprovalProcedure:    domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceRevokeRosterDeviceProcedure:           domain.CapabilityDeviceTrust,
@@ -34,6 +38,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceApproveAgentCredentialDeviceProcedure: domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceRevokeAgentCredentialDeviceProcedure:  domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceAnswerChatProcedure:                   domain.CapabilityChatAnswer,
+	bossanovav1connect.DaemonServiceOpenSealedBodyProcedure:               domain.CapabilityContentOpen,
 }
 
 // NewCallerInterceptor enforces caller capabilities on the local socket.
@@ -154,6 +159,11 @@ var refusalByCapability = map[domain.CallerCapability]refusalCopy{
 		action: "answering a chat's question",
 		owner:  "the operator's call",
 		remedy: "Answer it in the Mac app, the web app or the chat's own terminal",
+	},
+	domain.CapabilityContentOpen: {
+		action: "opening sealed session content",
+		owner:  "the operator's call",
+		remedy: "Run it from your own terminal",
 	},
 }
 

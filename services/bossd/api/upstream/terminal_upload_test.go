@@ -98,6 +98,10 @@ func (s *stubUploadManager) Start(_, _, chatID, _ string, _ uint64) error {
 	return err
 }
 
+func (s *stubUploadManager) ChunkSealed(attachID, uploadID string, seq uint64, data []byte, _ uint64) (uint64, error) {
+	return s.Chunk(attachID, uploadID, seq, data)
+}
+
 func (s *stubUploadManager) Chunk(_, _ string, _ uint64, data []byte) (uint64, error) {
 	s.mu.Lock()
 	gate := s.chunkGate

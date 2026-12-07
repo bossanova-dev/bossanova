@@ -162,11 +162,11 @@ func refreshFailureBody(class RefreshFailureClass, accountID string) string {
 func refreshFailureHint(class RefreshFailureClass, accountID string) string {
 	switch {
 	case class == RefreshFailureDeviceNotEnrolled:
-		return "run `boss account devices approve` on an enrolled machine"
+		return "run `boss devices request`, then `boss devices approve <request>` on an enrolled machine"
 	case class == RefreshFailureIdentityNotPinned:
-		return "confirm the bootstrap fingerprint with `boss account devices approve`"
+		return "run `boss account devices pin` on the approver, then `boss account devices pin <approver-daemon-id> --fingerprint <verified-credential-fingerprint>` on this machine"
 	case class.Remedy() == RefreshRemedyOperatorAction:
-		return "check `boss account devices ls`"
+		return "check `boss devices list`"
 	case class.Remedy() == RefreshRemedyReauthenticate:
 		return "run `boss account reauth " + accountID + "`"
 	default:

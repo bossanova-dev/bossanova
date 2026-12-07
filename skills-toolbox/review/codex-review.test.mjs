@@ -27,6 +27,7 @@ import { reviewTimeDefaults } from '../skill-config.mjs'
 const SCRIPT_PATH = fileURLToPath(new URL('./codex-review.mjs', import.meta.url))
 const LOAD_TOLERANT_WAIT_MS = 30_000
 const PROBE_READY_TIMEOUT_MS = LOAD_TOLERANT_WAIT_MS
+const PROBE_RETRY_TIMEOUT_MS = 5_000
 
 test('CLI through a symlink rejects a missing command loudly', () => {
   const dir = fs.realpathSync(tempDir('codex-review-link-'))
@@ -1306,11 +1307,16 @@ n=0
 [ ! -f '${counter}' ] || n=$(/bin/cat '${counter}')
 n=$((n + 1))
 echo "$n" > '${counter}'
-[ "$n" != 1 ] || /bin/sleep 10
+[ "$n" != 1 ] || /bin/sleep 300
 exit 0`,
     )
     assert.equal(
-      await probe({ env: { BOSS_CODEX_BIN: bin }, repo: dir, timeoutMs: 2000, retryBackoffMs: 0 }),
+      await probe({
+        env: { BOSS_CODEX_BIN: bin },
+        repo: dir,
+        timeoutMs: PROBE_RETRY_TIMEOUT_MS,
+        retryBackoffMs: 0,
+      }),
       'ready',
     )
     assert.equal(fs.readFileSync(counter, 'utf8').trim(), '2')
@@ -1326,7 +1332,7 @@ exit 1`,
     const result = await probeDetailed({
       env: { BOSS_CODEX_BIN: bin },
       repo: dir,
-      timeoutMs: 1000,
+      timeoutMs: LOAD_TOLERANT_WAIT_MS,
       sleep: async () => {
         assert.fail('auth must not wait')
       },
@@ -1356,7 +1362,7 @@ test('probeDetailed reports the second timeout or exit and CLI reports two attem
     const exited = await probeDetailed({
       env: { BOSS_CODEX_BIN: bin },
       repo: dir,
-      timeoutMs: 1000,
+      timeoutMs: LOAD_TOLERANT_WAIT_MS,
       retryBackoffMs: 0,
     })
     assert.equal(exited.classification, 'error')

@@ -240,3 +240,15 @@ func TestDispatchGetProofPageKeyWithoutIdentityKeyIsUnavailable(t *testing.T) {
 		t.Fatalf("result = %v, want unavailable", result)
 	}
 }
+
+func TestDispatchGetProofPageKeySignedModeConsumesNonceOnce(t *testing.T) {
+	viewer := newProofKeyViewer(t, "viewer-signed", 0x31)
+	f := newProofKeyFixture(t, config.CloudControlSigned, viewer)
+	command := f.signed(t, viewer.signing, proofKeyDaemon, viewer.id, proofKeyNonce(0x51), proofKeyHead)
+	if result := f.dispatch(t, command); !result.GetOk() {
+		t.Fatalf("signed proof-page key refused: %v", result)
+	}
+	if result := f.dispatch(t, command); result.GetOk() {
+		t.Fatal("replayed key request accepted")
+	}
+}

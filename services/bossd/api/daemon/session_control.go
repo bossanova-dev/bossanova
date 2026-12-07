@@ -150,7 +150,11 @@ func (s *Server) setSessionAutomation(ctx context.Context, id string, enabled bo
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("get session: %w", err))
 	}
 
-	return SessionToProto(session), nil
+	p := s.sessionProtoWithRepo(ctx, session)
+	if s.onSessionUpdated != nil {
+		s.onSessionUpdated(ctx, p)
+	}
+	return p, nil
 }
 
 func (s *Server) PauseSession(ctx context.Context, req *connect.Request[pb.PauseSessionRequest]) (*connect.Response[pb.PauseSessionResponse], error) {

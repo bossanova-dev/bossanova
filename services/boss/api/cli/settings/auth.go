@@ -191,7 +191,7 @@ func (g *Group) runLogin(cmd *cobra.Command) error {
 						return fmt.Errorf("access token: %w", err)
 					}
 				} else {
-					cloudAccess = cloudrpc.NewRemote(cloudURL, token)
+					cloudAccess = cloudrpc.NewLocalRemote(cloudURL, token)
 				}
 			}
 			if cloudAccess != nil {
@@ -362,7 +362,7 @@ func (c *authCloudAccessClient) remote(ctx context.Context) (*cloudrpc.RemoteCli
 	if token == "" {
 		return nil, errors.New("not logged in")
 	}
-	return cloudrpc.NewRemote(c.url, token), nil
+	return cloudrpc.NewLocalRemote(c.url, token), nil
 }
 
 // cliutil.DialCloudRemote dials bosso with mgr's access token. Any failure (no stored

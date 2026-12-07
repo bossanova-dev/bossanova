@@ -25,6 +25,7 @@ go_library(
         "git_url.go",
         "github_callback.go",
         "note.go",
+        "organization_roster.go",
         "pending_tracker_merge.go",
         "pr_head.go",
         "proof_page_link.go",

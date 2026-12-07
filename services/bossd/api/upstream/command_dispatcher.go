@@ -175,6 +175,13 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchCredentialSync(ctx, cmdID, cmd.GetAgentCredentialAvailable().GetSyncedAgentAccountId(), "", false, outbound)
 	case *pb.OrchestratorCommand_AgentCredentialDevicesChanged:
 		return c.dispatchCredentialSync(ctx, cmdID, "", cmd.GetAgentCredentialDevicesChanged().GetRevokedDaemonId(), true, outbound)
+	case *pb.OrchestratorCommand_OrganizationRosterHead:
+		if c.organizationRoster != nil {
+			if err := c.organizationRoster.requestRefresh(); err != nil {
+				return commandErr(cmdID, "organization roster refresh unavailable")
+			}
+		}
+		return commandOK(cmdID, nil)
 	case *pb.OrchestratorCommand_DeviceRosterChanged:
 		if c.deviceRoster != nil {
 			c.deviceRoster.RequestSync()

@@ -1,0 +1,140 @@
+package upstream
+
+import (
+	"context"
+
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/envelope"
+	"github.com/recurser/bossd/internal/contentkeys"
+	"google.golang.org/protobuf/proto"
+)
+
+// SessionContentKeys supplies locally cached routing and the rotation-gated key.
+type SessionContentKeys interface {
+	SessionScope(organizationID, origin string) (contentkeys.SessionScope, bool)
+	SealingKey(contentkeys.Scope) ([]byte, contentkey.KeyRef, bool)
+	AllowsPlaintext(contentkeys.Scope) bool
+	AllowsUnscopedPlaintext() bool
+	Reopened() uint64
+}
+
+// contentKeysReopened lets a stream re-send what it sent header-only while the egress gate was closed.
+func (c *StreamClient) contentKeysReopened() uint64 {
+	if c.contentKeys == nil {
+		return 0
+	}
+	return c.contentKeys.Reopened()
+}
+
+var sessionIdentityFields = []string{"id", "organization_id", "repo_id", "owner_user_id", "created_at"}
+var chatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
+
+func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID string) (contentkeys.SessionScope, bool) {
+	if scope, ok := r.sessionScopes[id]; ok {
+		return scope, true
+	}
+	if repoID == "" {
+		repoID = r.sessionRepo(ctx, id)
+	}
+	origin := ""
+	if r.client.targetObjects != nil {
+		if target, err := r.client.targetObjects.GetTarget(ctx, "repo", repoID); err == nil {
+			origin = target.OriginURL
+		}
+	}
+	scope, ok := r.client.contentKeys.SessionScope(orgID, origin)
+	if ok {
+		r.sessionScopes[id] = scope
+	}
+	return scope, ok
+}
+
+func (r *cloudRedactor) sealingKey(scope contentkeys.Scope, resolved bool) ([]byte, contentkey.KeyRef, bool, bool) {
+	keys := r.client.contentKeys
+	if !resolved {
+		return nil, contentkey.KeyRef{}, false, !keys.AllowsUnscopedPlaintext()
+	}
+	key, ref, ready := keys.SealingKey(scope)
+	return key, ref, ready, ready || !keys.AllowsPlaintext(scope)
+}
+
+func (r *cloudRedactor) sealSession(ctx context.Context, session *pb.Session) {
+	if r.client.contentKeys == nil {
+		return
+	}
+	scope, known := r.contentScope(ctx, session.Id, session.RepoId, session.OrganizationId)
+	key, ref, ready, redact := r.sealingKey(scope.Scope, known)
+	if !redact {
+		return
+	}
+	if known {
+		if session.SealedBody != nil && (session.OrganizationId != scope.OrganizationID || session.OwnerUserId != scope.OwnerUserID) {
+			ready = false
+		}
+		session.OrganizationId = scope.OrganizationID
+		session.OwnerUserId = scope.OwnerUserID
+	}
+	replaceProto(session, sealEgress(session, sessionIdentityFields, key, ref, ready))
+}
+func (r *cloudRedactor) sealChat(ctx context.Context, chat *pb.AgentChatMetadata) {
+	if r.client.contentKeys == nil {
+		return
+	}
+	scope, known := r.contentScope(ctx, chat.SessionId, "", "")
+	key, ref, ready, redact := r.sealingKey(scope.Scope, known)
+	if !redact {
+		return
+	}
+	if ready && chat.SealedBody != nil && r.mode(ctx, r.sessionRepo(ctx, chat.SessionId)) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		opened, err := envelope.Open(chat, chatIdentityFields, cloudBodySealer{key: key})
+		if err != nil {
+			ready = false
+		} else {
+			opened.LastMessagePreview = ""
+			replaceProto(chat, opened)
+		}
+	}
+	replaceProto(chat, sealEgress(chat, chatIdentityFields, key, ref, ready))
+}
+
+func sealEgress[T any, M envelope.Message[T]](msg M, fields []string, key []byte, ref contentkey.KeyRef, ready bool) *T {
+	if ready {
+		wireRef := &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope(ref.ScopeKind), ScopeId: ref.ScopeID, KeyVersion: ref.Version}
+		reflected := msg.ProtoReflect()
+		field := reflected.Descriptor().Fields().ByName(envelope.SealedBodyFieldName)
+		if reflected.Has(field) {
+			body, _ := reflected.Get(field).Message().Interface().(*pb.SealedBody)
+			if proto.Equal(body.GetKeyRef(), wireRef) {
+				return envelope.Header(msg)
+			}
+			ready = false
+		}
+		if ready {
+			sealed, err := envelope.Seal(msg, wireRef, fields, cloudBodySealer{key: key})
+			if err == nil {
+				return sealed
+			}
+		}
+	}
+	header := envelope.Header(msg)
+	reflected := M(header).ProtoReflect()
+	reflected.Clear(reflected.Descriptor().Fields().ByName(envelope.SealedBodyFieldName))
+	return header
+}
+
+type cloudBodySealer struct{ key []byte }
+
+func (s cloudBodySealer) Seal(ref *pb.ContentKeyRef, aad, body []byte) (*pb.SealedBody, error) {
+	sealed, err := contentkey.Seal(s.key, contentkey.KeyRef{ScopeKind: contentkey.ScopeKind(ref.ScopeKind), ScopeID: ref.ScopeId, Version: ref.KeyVersion}, aad, body)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.SealedBody{KeyRef: proto.CloneOf(ref), Salt: sealed.Salt, Ciphertext: sealed.Ciphertext}, nil
+}
+func replaceProto(dst, src proto.Message) { proto.Reset(dst); proto.Merge(dst, src) }
+
+func (s cloudBodySealer) Open(body *pb.SealedBody, aad []byte) ([]byte, error) {
+	ref := body.GetKeyRef()
+	return contentkey.Open(s.key, contentkey.Sealed{Ref: contentkey.KeyRef{ScopeKind: contentkey.ScopeKind(ref.GetScopeKind()), ScopeID: ref.GetScopeId(), Version: ref.GetKeyVersion()}, Salt: body.Salt, Ciphertext: body.Ciphertext}, aad)
+}

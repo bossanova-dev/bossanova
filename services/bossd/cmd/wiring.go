@@ -8,6 +8,7 @@ import (
 	plugindoor "github.com/recurser/bossd/api/plugin"
 	"github.com/recurser/bossd/api/proxy"
 
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	"github.com/recurser/bossalib/daemonstate"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
@@ -29,6 +30,7 @@ import (
 	"github.com/recurser/bossd/internal/broadcast"
 	"github.com/recurser/bossd/internal/callback"
 	"github.com/recurser/bossd/internal/chatupload"
+	"github.com/recurser/bossd/internal/contentkeys"
 	cronpkg "github.com/recurser/bossd/internal/cron"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/deviceroster"
@@ -134,8 +136,12 @@ type daemonWiring struct {
 	noteSyncWorker                 *notesync.Worker
 	notes                          *db.SQLiteNoteStore
 	orchestrator                   *taskorchestrator.Orchestrator
+	cloudRequestSigner             *server.CloudRequestSigner
 	viewerApprovals                *server.ViewerApprovals
+	contentKeys                    *contentkeys.Manager
 	deviceRoster                   *deviceroster.Service
+	organizationRoster             *upstream.OrganizationRosterSync
+	organizationRosterStore        func(string) upstream.OrganizationRosterStore
 	deviceRosterStore              func(string) deviceroster.Store
 	viewerApprovalStore            *db.ViewerDeviceApprovalStore
 	viewerCommandNonces            *db.ViewerCommandNonceStore
@@ -146,6 +152,7 @@ type daemonWiring struct {
 	hostedProofViews               server.HostedProofViews
 	hostedProof                    *hostedProofClient
 	trackerIssueLeaseSessionToken  func() string
+	trackerIssueLeaseKeyScope      func(context.Context, string) (contentkey.KeyRef, error)
 	credentialEnrollment           *credentialEnrollmentWorker
 	credentialSync                 *daemonCredentialSync
 	persistedDaemonID              string

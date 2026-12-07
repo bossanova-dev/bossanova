@@ -4385,8 +4385,12 @@ type ProxySendChatMessageRequest struct {
 	// an id is unknown, expired or belongs to another chat. A send may carry
 	// attachments and an empty message. Additive: empty keeps the prior send.
 	AttachmentUploadIds []string `protobuf:"bytes,6,rep,name=attachment_upload_ids,json=attachmentUploadIds,proto3" json:"attachment_upload_ids,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
+	// Bosso refuses a value different from the authenticated caller and never
+	// takes ownership from this declaration. Empty preserves older clients.
+	ActingUserId  string `protobuf:"bytes,7,opt,name=acting_user_id,json=actingUserId,proto3" json:"acting_user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProxySendChatMessageRequest) Reset() {
@@ -4459,6 +4463,13 @@ func (x *ProxySendChatMessageRequest) GetAttachmentUploadIds() []string {
 		return x.AttachmentUploadIds
 	}
 	return nil
+}
+
+func (x *ProxySendChatMessageRequest) GetActingUserId() string {
+	if x != nil {
+		return x.ActingUserId
+	}
+	return ""
 }
 
 // ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
@@ -12385,9 +12396,11 @@ func (x *IssueAttachTokenRequest) GetViewerDeviceId() string {
 // expiry. The browser sends `token` as the second value of the
 // `Sec-WebSocket-Protocol` header on the /ws/attach handshake.
 type IssueAttachTokenResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Token     string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	ExpiresAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	// The user this token is minted for and an upload-only attach holds files for.
+	ActingUserId  string `protobuf:"bytes,3,opt,name=acting_user_id,json=actingUserId,proto3" json:"acting_user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -12434,6 +12447,13 @@ func (x *IssueAttachTokenResponse) GetExpiresAt() *timestamppb.Timestamp {
 		return x.ExpiresAt
 	}
 	return nil
+}
+
+func (x *IssueAttachTokenResponse) GetActingUserId() string {
+	if x != nil {
+		return x.ActingUserId
+	}
+	return ""
 }
 
 type WebhookConfig struct {
@@ -14224,8 +14244,13 @@ type Organization struct {
 	// any member may see the organization's sessions and run the teammate
 	// allow-list on them. Owners change it with SetMemberSessionSharing.
 	IsMemberSessionSharingEnabled bool `protobuf:"varint,8,opt,name=is_member_session_sharing_enabled,json=isMemberSessionSharingEnabled,proto3" json:"is_member_session_sharing_enabled,omitempty"`
-	unknownFields                 protoimpl.UnknownFields
-	sizeCache                     protoimpl.SizeCache
+	// The personal organization's original owner, which may differ from an
+	// invited caller. Absent for shared organizations. Additive routing metadata
+	// older Connect clients ignore; no version transform is needed. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	PersonalUserId *string `protobuf:"bytes,9,opt,name=personal_user_id,json=personalUserId,proto3,oneof" json:"personal_user_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Organization) Reset() {
@@ -14312,6 +14337,13 @@ func (x *Organization) GetIsMemberSessionSharingEnabled() bool {
 		return x.IsMemberSessionSharingEnabled
 	}
 	return false
+}
+
+func (x *Organization) GetPersonalUserId() string {
+	if x != nil && x.PersonalUserId != nil {
+		return *x.PersonalUserId
+	}
+	return ""
 }
 
 type OrganizationMember struct {
@@ -21196,7 +21228,12 @@ func (*ProxyRemoveSessionResponse) Descriptor() ([]byte, []int) {
 // daemon EmptyTrashRequest; the response sums deleted_count across the caller's
 // Ready daemons.
 type ProxyEmptyTrashRequest struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A single owned daemon, for a command signature bound to that machine.
+	// Unset retains the existing fleet-wide request for version-skewed clients;
+	// this additive narrowing needs no compatibility transform. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	DaemonId  *string                `protobuf:"bytes,3,opt,name=daemon_id,json=daemonId,proto3,oneof" json:"daemon_id,omitempty"`
 	OlderThan *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=older_than,json=olderThan,proto3,oneof" json:"older_than,omitempty"`
 	// Target organization, if the caller needs one. Absent queries every
 	// organization the caller belongs to. Set narrows after a membership check;
@@ -21235,6 +21272,13 @@ func (x *ProxyEmptyTrashRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use ProxyEmptyTrashRequest.ProtoReflect.Descriptor instead.
 func (*ProxyEmptyTrashRequest) Descriptor() ([]byte, []int) {
 	return file_bossanova_v1_orchestrator_proto_rawDescGZIP(), []int{332}
+}
+
+func (x *ProxyEmptyTrashRequest) GetDaemonId() string {
+	if x != nil && x.DaemonId != nil {
+		return *x.DaemonId
+	}
+	return ""
 }
 
 func (x *ProxyEmptyTrashRequest) GetOlderThan() *timestamppb.Timestamp {
@@ -30493,7 +30537,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\bmessages\x18\x01 \x03(\v2\x19.bossanova.v1.ChatMessageR\bmessages\x120\n" +
 	"\x14final_assistant_text\x18\x02 \x01(\tR\x12finalAssistantText\x12\x16\n" +
 	"\x06exists\x18\x03 \x01(\bR\x06exists\x12\x16\n" +
-	"\x06reason\x18\x04 \x01(\tR\x06reason\"\x82\x02\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\"\xa8\x02\n" +
 	"\x1bProxySendChatMessageRequest\x12(\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tR\x0eagentSessionId\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12$\n" +
@@ -30501,7 +30545,8 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x06submit\x18\x04 \x01(\bH\x00R\x06submit\x88\x01\x01\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x05 \x01(\tR\tsessionId\x122\n" +
-	"\x15attachment_upload_ids\x18\x06 \x03(\tR\x13attachmentUploadIdsB\t\n" +
+	"\x15attachment_upload_ids\x18\x06 \x03(\tR\x13attachmentUploadIds\x12$\n" +
+	"\x0eacting_user_id\x18\a \x01(\tR\factingUserIdB\t\n" +
 	"\a_submit\"\xe5\x01\n" +
 	"\x1cProxySendChatMessageResponse\x12*\n" +
 	"\x11tmux_session_name\x18\x01 \x01(\tR\x0ftmuxSessionName\x12\x1c\n" +
@@ -31135,11 +31180,12 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12/\n" +
 	"\x05scope\x18\x03 \x01(\x0e2\x19.bossanova.v1.AttachScopeR\x05scope\x12(\n" +
-	"\x10viewer_device_id\x18\x04 \x01(\tR\x0eviewerDeviceId\"k\n" +
+	"\x10viewer_device_id\x18\x04 \x01(\tR\x0eviewerDeviceId\"\x91\x01\n" +
 	"\x18IssueAttachTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"\xb6\x01\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12$\n" +
+	"\x0eacting_user_id\x18\x03 \x01(\tR\factingUserId\"\xb6\x01\n" +
 	"\rWebhookConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\x0frepo_origin_url\x18\x02 \x01(\tR\rrepoOriginUrl\x12\x1a\n" +
@@ -31247,7 +31293,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x1dSubscribeToNewsletterResponse\x129\n" +
 	"\aconsent\x18\x01 \x01(\v2\x1f.bossanova.v1.NewsletterConsentR\aconsent\"\"\n" +
 	" UnsubscribeFromNewsletterRequest\"#\n" +
-	"!UnsubscribeFromNewsletterResponse\"\xda\x02\n" +
+	"!UnsubscribeFromNewsletterResponse\"\xa4\x03\n" +
 	"\fOrganization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\"\n" +
 	"\rworkos_org_id\x18\x02 \x01(\tR\vworkosOrgId\x12\x12\n" +
@@ -31259,7 +31305,9 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\fmember_count\x18\x06 \x01(\x05R\vmemberCount\x129\n" +
 	"\n" +
 	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12H\n" +
-	"!is_member_session_sharing_enabled\x18\b \x01(\bR\x1disMemberSessionSharingEnabled\"\xbc\x03\n" +
+	"!is_member_session_sharing_enabled\x18\b \x01(\bR\x1disMemberSessionSharingEnabled\x123\n" +
+	"\x10personal_user_id\x18\t \x01(\tB\x04\x90\xf4\x18\x01H\x00R\x0epersonalUserId\x88\x01\x01B\x13\n" +
+	"\x11_personal_user_id\"\xbc\x03\n" +
 	"\x12OrganizationMember\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x120\n" +
 	"\x14workos_membership_id\x18\x02 \x01(\tR\x12workosMembershipId\x12\x14\n" +
@@ -31757,11 +31805,14 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionR\asession\"+\n" +
 	"\x19ProxyRemoveSessionRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x1c\n" +
-	"\x1aProxyRemoveSessionResponse\"\xa9\x01\n" +
-	"\x16ProxyEmptyTrashRequest\x12>\n" +
+	"\x1aProxyRemoveSessionResponse\"\xd9\x01\n" +
+	"\x16ProxyEmptyTrashRequest\x12 \n" +
+	"\tdaemon_id\x18\x03 \x01(\tH\x00R\bdaemonId\x88\x01\x01\x12>\n" +
 	"\n" +
-	"older_than\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tolderThan\x88\x01\x01\x12,\n" +
-	"\x0forganization_id\x18\x02 \x01(\tH\x01R\x0eorganizationId\x88\x01\x01B\r\n" +
+	"older_than\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x01R\tolderThan\x88\x01\x01\x12,\n" +
+	"\x0forganization_id\x18\x02 \x01(\tH\x02R\x0eorganizationId\x88\x01\x01B\f\n" +
+	"\n" +
+	"_daemon_idB\r\n" +
 	"\v_older_thanB\x12\n" +
 	"\x10_organization_id\"\xe4\x01\n" +
 	"\x17ProxyEmptyTrashResponse\x12#\n" +
@@ -34181,6 +34232,7 @@ func file_bossanova_v1_orchestrator_proto_init() {
 		(*ProxyChatListEvent_DaemonOffline)(nil),
 	}
 	file_bossanova_v1_orchestrator_proto_msgTypes[201].OneofWrappers = []any{}
+	file_bossanova_v1_orchestrator_proto_msgTypes[212].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[225].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[266].OneofWrappers = []any{}
 	file_bossanova_v1_orchestrator_proto_msgTypes[268].OneofWrappers = []any{}

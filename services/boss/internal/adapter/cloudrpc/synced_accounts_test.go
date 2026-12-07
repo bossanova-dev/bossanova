@@ -37,7 +37,7 @@ func newSyncedAccountsRemote(t *testing.T, fake *fakeSyncedAccountsOrchestrator)
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok")
+	return NewRemote(srv.URL, "tok", nil)
 }
 
 func TestRemoteClient_ListSyncedAgentAccounts(t *testing.T) {

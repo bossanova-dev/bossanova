@@ -176,6 +176,14 @@ type Backend interface {
 	UpdateSettings(ctx context.Context, req *pb.UpdateSettingsRequest) (*pb.GlobalSettings, error)
 }
 
+// DeviceBackend exposes local roster inspection and join requests without trust-changing operations.
+type DeviceBackend interface {
+	ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error)
+	DeviceApprovalOrigin(context.Context) (string, error)
+	RequestDeviceJoin(context.Context, *pb.RequestDeviceJoinRequest) (*pb.RequestDeviceJoinResponse, error)
+	GetDeviceJoinRequest(context.Context, *pb.GetLocalDeviceJoinRequestRequest) (*pb.GetLocalDeviceJoinRequestResponse, error)
+}
+
 // CreateSessionResult is the bounded outcome of Backend.CreateSession. Session
 // is the terminal session drained from the setup stream. AttachedExisting is
 // captured from the final SessionCreated frame: it is true when the daemon
@@ -353,4 +361,9 @@ type RepoSetupBackend interface {
 // SetupApplyBackend applies host-local setup fixes.
 type SetupApplyBackend interface {
 	ApplySetupCheck(ctx context.Context, checkID, repoID, workspacePath string) (*pb.ApplySetupCheckResponse, error)
+}
+
+// SetupPRBackend publishes host-local repository setup.
+type SetupPRBackend interface {
+	OpenSetupPR(context.Context, string) (*pb.OpenSetupPRResponse, error)
 }

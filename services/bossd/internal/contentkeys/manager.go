@@ -1,0 +1,411 @@
+package contentkeys
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdh"
+	"crypto/ed25519"
+	"errors"
+	"fmt"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
+)
+
+const RotationPollInterval = 5 * time.Minute
+
+// syncTimeout bounds one Sync; a decision stays fresh for one poll plus one sync.
+const syncTimeout = 30 * time.Second
+
+var ErrAlreadyExists = errors.New("content key wrap already exists")
+
+// ErrUnowned means no registered owner exists for this device, so it cannot hold a content key.
+var ErrUnowned = errors.New("content key owner unavailable")
+
+type Scope struct {
+	Kind contentkey.ScopeKind
+	ID   string
+}
+type Device struct {
+	ID         string
+	SigningKey ed25519.PublicKey
+	SealingKey []byte
+	CanWrap    bool
+}
+type Identity struct {
+	DeviceID, Account string
+	SigningKey        ed25519.PrivateKey
+	SealingKey        *ecdh.PrivateKey
+}
+type ScopeRoster struct {
+	Scope   Scope
+	Devices []Device
+	Revoked []string
+	CanMint bool
+}
+type Snapshot struct {
+	Identity Identity
+	Scopes   []ScopeRoster
+	Sessions SessionScopes
+}
+type Rotation struct {
+	Latest uint32
+	Due    bool
+}
+type Roster interface {
+	Snapshot(context.Context) (Snapshot, error)
+}
+type Remote interface {
+	List(context.Context, Scope, string) ([]contentkey.WrappedKey, error)
+	Publish(context.Context, []contentkey.WrappedKey) error
+	Rotation(context.Context, string) (Rotation, error)
+}
+type Config struct {
+	Roster Roster
+	Remote Remote
+	Now    func() time.Time
+}
+type scopeKeys struct {
+	keys   map[uint32][]byte
+	latest uint32
+	ready  bool
+	legacy bool
+}
+type Manager struct {
+	cfg      Config
+	syncMu   sync.Mutex
+	mu       sync.RWMutex
+	account  string
+	scopes   map[Scope]scopeKeys
+	held     map[Scope]bool
+	unowned  bool
+	reopened uint64
+	sessions SessionScopes
+	epoch    uint64
+	checked  time.Time
+	refresh  chan struct{}
+}
+
+func New(cfg Config) *Manager {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Manager{cfg: cfg, scopes: make(map[Scope]scopeKeys), held: make(map[Scope]bool), refresh: make(chan struct{}, 1)}
+}
+func (m *Manager) RequestSync() {
+	select {
+	case m.refresh <- struct{}{}:
+	default:
+	}
+}
+func (m *Manager) Invalidate() { m.mu.Lock(); defer m.mu.Unlock(); m.checked = time.Time{}; m.epoch++ }
+func (m *Manager) Reset() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	clear(m.scopes)
+	clear(m.held)
+	m.sessions = SessionScopes{}
+	m.unowned = false
+	m.account = ""
+	m.checked = time.Time{}
+	m.epoch++
+}
+func (m *Manager) Run(ctx context.Context) {
+	ticker := time.NewTicker(RotationPollInterval)
+	defer ticker.Stop()
+	for {
+		callCtx, cancel := context.WithTimeout(ctx, syncTimeout)
+		_ = m.Sync(callCtx)
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		case <-m.refresh:
+		}
+	}
+}
+func (m *Manager) Sync(ctx context.Context) error {
+	m.syncMu.Lock()
+	defer m.syncMu.Unlock()
+	m.mu.RLock()
+	epoch := m.epoch
+	m.mu.RUnlock()
+	if m.cfg.Roster == nil || m.cfg.Remote == nil {
+		return errors.New("content key dependencies unavailable")
+	}
+	snapshot, err := m.cfg.Roster.Snapshot(ctx)
+	if err != nil {
+		if errors.Is(err, ErrUnowned) {
+			m.mu.Lock()
+			if m.epoch == epoch {
+				m.unowned = true
+				m.markCheckedLocked(false)
+			}
+			m.mu.Unlock()
+		}
+		return err
+	}
+	id := snapshot.Identity
+	if id.Account == "" || id.DeviceID == "" || id.SealingKey == nil || len(id.SigningKey) != ed25519.PrivateKeySize {
+		return errors.New("content key device identity unavailable")
+	}
+	m.mu.Lock()
+	if m.epoch != epoch {
+		m.mu.Unlock()
+		return errors.New("content key identity changed during snapshot")
+	}
+	if m.account != id.Account {
+		clear(m.scopes)
+		clear(m.held)
+		m.sessions = SessionScopes{}
+		m.account = id.Account
+	}
+	m.mu.Unlock()
+
+	next := make(map[Scope]scopeKeys, len(snapshot.Scopes))
+	var syncErrors []error
+	for _, roster := range snapshot.Scopes {
+		keys, err := m.syncScope(ctx, id, roster)
+		if err != nil {
+			syncErrors = append(syncErrors, fmt.Errorf("sync content keys for %s: %w", roster.Scope.ID, err))
+		}
+		next[roster.Scope] = keys
+	}
+	m.mu.Lock()
+	if m.epoch != epoch {
+		m.mu.Unlock()
+		return errors.New("content key roster changed during synchronization")
+	}
+	opened := false
+	for scope, keys := range next {
+		was := m.scopes[scope]
+		opened = opened || (keys.ready || keys.legacy) && !was.ready && !was.legacy
+	}
+	m.scopes = next
+	for scope, keys := range next {
+		if len(keys.keys) > 0 {
+			m.held[scope] = true
+		}
+	}
+	m.sessions = snapshot.Sessions
+	m.unowned = false
+	m.markCheckedLocked(opened)
+	m.mu.Unlock()
+	return errors.Join(syncErrors...)
+}
+func authorize(roster ScopeRoster) contentkey.AuthorizeFunc {
+	return func(signer string, ref contentkey.KeyRef) (ed25519.PublicKey, error) {
+		if ref.ScopeKind == roster.Scope.Kind && ref.ScopeID == roster.Scope.ID {
+			for _, d := range roster.Devices {
+				if d.ID == signer && d.CanWrap && len(d.SigningKey) == ed25519.PublicKeySize {
+					return d.SigningKey, nil
+				}
+			}
+		}
+		return nil, errors.New("content key signer is not authorized for scope")
+	}
+}
+func (m *Manager) previous(scope Scope) scopeKeys {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	previous := m.scopes[scope]
+	out := scopeKeys{keys: make(map[uint32][]byte), latest: previous.latest, legacy: previous.legacy}
+	for version, key := range previous.keys {
+		out.keys[version] = bytes.Clone(key)
+	}
+	return out
+}
+func (m *Manager) load(ctx context.Context, id Identity, roster ScopeRoster, current uint32) (scopeKeys, error) {
+	out := m.previous(roster.Scope)
+	wraps, err := m.cfg.Remote.List(ctx, roster.Scope, id.DeviceID)
+	if err != nil {
+		return out, err
+	}
+	for _, w := range wraps {
+		key, err := contentkey.Unwrap(w, id.DeviceID, id.SealingKey, authorize(roster))
+		if err != nil {
+			if w.Ref.ScopeKind == roster.Scope.Kind && w.Ref.ScopeID == roster.Scope.ID && w.RecipientDeviceID == id.DeviceID && w.Ref.Version < current {
+				continue
+			}
+			return out, err
+		}
+		if previous, ok := out.keys[w.Ref.Version]; ok && !bytes.Equal(previous, key) {
+			return out, errors.New("conflicting content key version")
+		}
+		out.keys[w.Ref.Version] = key
+		if w.Ref.Version > out.latest {
+			out.latest = w.Ref.Version
+		}
+	}
+	return out, nil
+}
+func (m *Manager) mint(ctx context.Context, id Identity, roster ScopeRoster, latest uint32) (uint32, error) {
+	if latest >= math.MaxInt32 {
+		return 0, errors.New("content key version exhausted")
+	}
+	version := latest + 1
+	key, err := contentkey.NewKey()
+	if err != nil {
+		return 0, err
+	}
+	err = m.publishVersion(ctx, id, roster, version, key)
+	if err != nil && !errors.Is(err, ErrAlreadyExists) {
+		return 0, err
+	}
+	return version, nil
+}
+
+// syncScope falls back to the previous keys on failure, keeping legacy only when the attempt saw no key.
+func (m *Manager) syncScope(ctx context.Context, id Identity, roster ScopeRoster) (scopeKeys, error) {
+	var remote Rotation
+	keys, err := m.syncScopeKeys(ctx, id, roster, &remote)
+	if err != nil {
+		seen := keys.latest > 0 || remote.Latest > 0 || remote.Due
+		keys = m.previous(roster.Scope)
+		keys.legacy = keys.legacy && !seen
+	}
+	return keys, err
+}
+func (m *Manager) syncScopeKeys(ctx context.Context, id Identity, roster ScopeRoster, remote *Rotation) (scopeKeys, error) {
+	state := Rotation{}
+	var err error
+	minted := uint32(0)
+	if roster.Scope.Kind == contentkey.ScopeOrganization {
+		state, err = m.cfg.Remote.Rotation(ctx, roster.Scope.ID)
+		*remote = state
+		if err != nil {
+			return scopeKeys{}, err
+		}
+		if roster.CanMint && (state.Latest == 0 || state.Due) {
+			minted, err = m.mint(ctx, id, roster, state.Latest)
+			if err != nil {
+				return scopeKeys{}, err
+			}
+			state.Latest = minted
+		}
+	}
+	keys, err := m.load(ctx, id, roster, state.Latest)
+	if err != nil {
+		return keys, err
+	}
+	if roster.Scope.Kind == contentkey.ScopeUser && roster.CanMint && keys.latest == 0 {
+		minted, err = m.mint(ctx, id, roster, 0)
+		if err != nil {
+			return keys, err
+		}
+		keys, err = m.load(ctx, id, roster, minted)
+		if err != nil {
+			return keys, err
+		}
+	}
+	if minted > 0 && keys.keys[minted] == nil {
+		return keys, errors.New("published content key not readable by minter")
+	}
+	if err = m.wrapMissing(ctx, id, roster, keys); err != nil {
+		return keys, err
+	}
+	keys.ready = keys.latest > 0
+	if roster.Scope.Kind == contentkey.ScopeOrganization {
+		state, err = m.cfg.Remote.Rotation(ctx, roster.Scope.ID)
+		*remote = state
+		if err != nil {
+			return keys, err
+		}
+		keys.ready = keys.ready && !state.Due && keys.latest == state.Latest
+	}
+	if keys.ready {
+		keys.ready, err = m.recipientsActive(ctx, roster, keys.latest)
+	}
+	keys.legacy = err == nil && keys.latest == 0 && state.Latest == 0 && !state.Due
+	return keys, err
+}
+func (m *Manager) publishVersion(ctx context.Context, id Identity, roster ScopeRoster, version uint32, key []byte) error {
+	var wraps []contentkey.WrappedKey
+	own := false
+	ref := contentkey.KeyRef{ScopeKind: roster.Scope.Kind, ScopeID: roster.Scope.ID, Version: version}
+	for _, d := range roster.Devices {
+		if len(d.SealingKey) != 32 {
+			continue
+		}
+		w, err := contentkey.Wrap(key, ref, d.ID, d.SealingKey, id.DeviceID, id.SigningKey)
+		if err != nil {
+			return err
+		}
+		wraps = append(wraps, w)
+		own = own || d.ID == id.DeviceID
+	}
+	if !own {
+		return errors.New("minter has no sealing key on verified roster")
+	}
+	// A new version must commit all recipients atomically. Recipient snapshots can
+	// differ between minters, so a per-batch recipient anchor cannot elect a winner.
+	if len(wraps) > 512 {
+		return errors.New("content key mint exceeds atomic publish limit of 512 recipients")
+	}
+	return m.cfg.Remote.Publish(ctx, wraps)
+}
+
+func (m *Manager) wrapMissing(ctx context.Context, id Identity, roster ScopeRoster, keys scopeKeys) error {
+	if _, err := authorize(roster)(id.DeviceID, contentkey.KeyRef{ScopeKind: roster.Scope.Kind, ScopeID: roster.Scope.ID, Version: 1}); err != nil {
+		return nil
+	}
+	for _, d := range roster.Devices {
+		if len(d.SealingKey) != 32 {
+			continue
+		}
+		wraps, err := m.cfg.Remote.List(ctx, roster.Scope, d.ID)
+		if err != nil {
+			return err
+		}
+		present := make(map[uint32]bool)
+		for _, w := range wraps {
+			present[w.Ref.Version] = true
+		}
+		for version, key := range keys.keys {
+			if present[version] {
+				continue
+			}
+			ref := contentkey.KeyRef{ScopeKind: roster.Scope.Kind, ScopeID: roster.Scope.ID, Version: version}
+			w, err := contentkey.Wrap(key, ref, d.ID, d.SealingKey, id.DeviceID, id.SigningKey)
+			if err != nil {
+				return err
+			}
+			if err = m.cfg.Remote.Publish(ctx, []contentkey.WrappedKey{w}); err != nil && !errors.Is(err, ErrAlreadyExists) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+func (m *Manager) recipientsActive(ctx context.Context, roster ScopeRoster, version uint32) (bool, error) {
+	for _, id := range roster.Revoked {
+		wraps, err := m.cfg.Remote.List(ctx, roster.Scope, id)
+		if err != nil {
+			return false, err
+		}
+		for _, w := range wraps {
+			if w.Ref.Version == version {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+func (m *Manager) SealingKey(scope Scope) ([]byte, contentkey.KeyRef, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	keys := m.scopes[scope]
+	if !m.freshLocked() || !keys.ready {
+		return nil, contentkey.KeyRef{}, false
+	}
+	return bytes.Clone(keys.keys[keys.latest]), contentkey.KeyRef{ScopeKind: scope.Kind, ScopeID: scope.ID, Version: keys.latest}, true
+}
+func (m *Manager) Key(ref contentkey.KeyRef) ([]byte, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	key, ok := m.scopes[Scope{ref.ScopeKind, ref.ScopeID}].keys[ref.Version]
+	return bytes.Clone(key), ok
+}

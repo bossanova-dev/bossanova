@@ -14,7 +14,7 @@ import (
 func (s *Service) load(ctx context.Context) error {
 	scope := s.currentScope()
 	if scope.UserID == "" || scope.AccountScope == "" {
-		return errors.New("registered roster owner identity unavailable")
+		return ErrNoOwner
 	}
 	if scope != s.scope {
 		if s.scope.UserID != "" {
@@ -98,7 +98,11 @@ func (s *Service) syncLocked(ctx context.Context) error {
 }
 
 func (s *Service) genesis(ctx context.Context) error {
-	rec, err := core.Sign(core.Entry{UserScope: s.scope.UserID, Kind: core.KindGenesis, DeviceID: s.id, DeviceKind: core.DeviceKindDaemon, SigningPub: ed25519.PublicKey(s.cfg.IdentityKey[ed25519.SeedSize:]), CloudID: s.cfg.DaemonID, Signer: s.id, CreatedAt: uint64(time.Now().Unix())}, s.cfg.IdentityKey)
+	sealingPublic, err := s.sealingPublicKey()
+	if err != nil {
+		return err
+	}
+	rec, err := core.Sign(core.Entry{UserScope: s.scope.UserID, Kind: core.KindGenesis, DeviceID: s.id, DeviceKind: core.DeviceKindDaemon, SigningPub: ed25519.PublicKey(s.cfg.IdentityKey[ed25519.SeedSize:]), SealingPub: sealingPublic, CloudID: s.cfg.DaemonID, Signer: s.id, CreatedAt: uint64(time.Now().Unix())}, s.cfg.IdentityKey)
 	if err != nil {
 		return err
 	}
@@ -124,6 +128,7 @@ func (s *Service) publish(roster *core.Roster) {
 	if s.cfg.ResolveScope != nil && s.cfg.ResolveScope() != s.scope {
 		return
 	}
+	changed := s.roster == nil || s.roster.Head() != roster.Head() || s.rosterScope != s.scope
 	previouslyRevoked := make(map[string]bool)
 	if s.roster != nil {
 		for _, device := range s.roster.Devices() {
@@ -141,6 +146,9 @@ func (s *Service) publish(roster *core.Roster) {
 	s.status = Status{State: NotMember, Head: roster.Head(), HasHead: true}
 	if _, ok := roster.Active(s.id); ok {
 		s.status.State = Member
+	}
+	if changed && s.cfg.OnChange != nil {
+		s.cfg.OnChange()
 	}
 }
 

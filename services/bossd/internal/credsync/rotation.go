@@ -7,10 +7,14 @@ import (
 
 // resumePendingRotation reuses the exact durable proposal after an interrupted
 // upload. A lost response is resolved by reading the committed generation; a
-// competing survivor's valid seal may replace the proposal at the same generation.
+// competing survivor's valid seal may replace the proposal at the same generation;
+// it then carries only the exclusions that survivor attested.
 func (e *Engine) resumePendingRotation(ctx context.Context) error {
 	proposal, err := e.trust.PendingRotation()
 	if err != nil || proposal == nil {
+		return err
+	}
+	if err = e.restrictPendingRotation(ctx, proposal); err != nil {
 		return err
 	}
 	err = e.remote.RollKey(ctx, proposal.ExpectedGeneration, proposal.KeyGeneration, proposal.Seals, proposal.Blobs)
@@ -18,6 +22,10 @@ func (e *Engine) resumePendingRotation(ctx context.Context) error {
 		return err
 	}
 	devices, err := e.remote.ListDevices(ctx)
+	if err != nil {
+		return err
+	}
+	devices, _, err = e.rosterDevices(devices)
 	if err != nil {
 		return err
 	}
@@ -31,15 +39,14 @@ func (e *Engine) resumePendingRotation(ctx context.Context) error {
 	if generation < proposal.KeyGeneration {
 		return ErrRollback
 	}
-	key, err := e.openSignedKeySeal(generation, sealed, devices)
+	opened, err := e.openSignedKeySeal(generation, sealed, devices)
 	if err != nil {
 		return err
 	}
 	if err = e.trust.ClearPendingRotation(); err != nil {
 		return err
 	}
-	e.key = key
-	e.generation = generation
+	e.setCredentialKey(opened, generation)
 	for _, d := range devices {
 		if d.Status == "revoked" {
 			e.observedRevocations[d.DaemonID] = true

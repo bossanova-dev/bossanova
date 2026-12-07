@@ -34,6 +34,7 @@ func TestRepoCheckRegistration_BossInit_AC272304(t *testing.T) {
 
 func healthyRepoFacts() setupcheck.Facts {
 	return setupcheck.Facts{RepoRegistered: true, RepoID: "repo-1", Tracker: setupcheck.TrackerFacts{
+		Inventory: setupcheck.TrackerInventory{HasKey: true, States: map[string]string{"unplanned": "Todo", "planned": "Todo", "inProgress": "Todo", "inReview": "Todo"}, Labels: []setupcheck.TrackerLabel{{Role: "epic", Name: "epic"}}, StateListing: setupcheck.TrackerListing{Read: true, Names: []string{"Todo"}}, LabelListing: setupcheck.TrackerListing{Read: true, Names: []string{"epic"}}},
 		MCPServer: "linear", BaseBranch: "main", Harnesses: map[string]setupcheck.HarnessFact{
 			"claude-code": {BaseFound: true, BaseData: []byte(`{"mcpServers":{"linear":{}}}`)},
 			"codex":       {BaseFound: true, BaseData: []byte("[mcp_servers.linear]\n")},

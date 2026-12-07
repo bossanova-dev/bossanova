@@ -786,40 +786,42 @@ type StreamClient struct {
 	terminalSealingSupported bool
 	chatAttachmentSupported  bool
 
-	targetObjects    CommandTargetObjects
-	cloudControl     CloudControlPolicy
-	viewerCommands   *ViewerCommandVerifier
-	proofPageKeys    ProofPageKeyConfig
-	deviceRoster     DeviceRosterNotifications
-	resultRepos      sync.Map
-	sessionAttachMu  sync.Mutex
-	sessionAttaches  map[string]*sessionAttachState
-	opener           streamOpener
-	stores           StreamStores
-	events           EventSource
-	tokenProvider    TokenProvider
-	commandHandler   SessionCommandHandler
-	daemonSettings   DaemonSettingsHandler
-	usageShare       UsageShareState
-	usageRecorder    SharedUsageRecorder
-	transferHandler  TransferHandler
-	webhooks         WebhookCommandDispatcher
-	attacher         SessionAttacher
-	creator          SessionCreator
-	reRegister       ReRegisterFunc
-	authState        *AuthState
-	onHandshake      func()
-	daemonID         string
-	hostname         string
-	logger           zerolog.Logger
-	metrics          Metrics
-	clock            Clock
-	jitter           func(time.Duration) time.Duration
-	redialer         interface{ Redial() }
-	coalesceWindow   time.Duration
-	refreshInterval  time.Duration
-	refreshThreshold time.Duration
-	cloudControlPoll time.Duration
+	targetObjects      CommandTargetObjects
+	cloudControl       CloudControlPolicy
+	contentKeys        SessionContentKeys
+	viewerCommands     *ViewerCommandVerifier
+	proofPageKeys      ProofPageKeyConfig
+	deviceRoster       DeviceRosterNotifications
+	organizationRoster *OrganizationRosterSync
+	resultRepos        sync.Map
+	sessionAttachMu    sync.Mutex
+	sessionAttaches    map[string]*sessionAttachState
+	opener             streamOpener
+	stores             StreamStores
+	events             EventSource
+	tokenProvider      TokenProvider
+	commandHandler     SessionCommandHandler
+	daemonSettings     DaemonSettingsHandler
+	usageShare         UsageShareState
+	usageRecorder      SharedUsageRecorder
+	transferHandler    TransferHandler
+	webhooks           WebhookCommandDispatcher
+	attacher           SessionAttacher
+	creator            SessionCreator
+	reRegister         ReRegisterFunc
+	authState          *AuthState
+	onHandshake        func()
+	daemonID           string
+	hostname           string
+	logger             zerolog.Logger
+	metrics            Metrics
+	clock              Clock
+	jitter             func(time.Duration) time.Duration
+	redialer           interface{ Redial() }
+	coalesceWindow     time.Duration
+	refreshInterval    time.Duration
+	refreshThreshold   time.Duration
+	cloudControlPoll   time.Duration
 
 	// sessionDeltaSeq survives reconnects and distinguishes repeated transitions.
 	sessionDeltaSeq atomic.Uint64
@@ -1051,9 +1053,11 @@ type StreamClientConfig struct {
 	ChatAttachmentSupported bool
 	TargetObjects           CommandTargetObjects
 	CloudControl            CloudControlPolicy
+	ContentKeys             SessionContentKeys
 	ViewerCommands          *ViewerCommandVerifier
 	ProofPageKeys           ProofPageKeyConfig
 	DeviceRoster            DeviceRosterNotifications
+	OrganizationRoster      *OrganizationRosterSync
 	// Opener is the live ConnectRPC client. If nil, the client will be
 	// built from Client + AuthToken at construction time.
 	Opener    streamOpener
@@ -1178,9 +1182,11 @@ func NewStreamClient(cfg StreamClientConfig) *StreamClient {
 	client := &StreamClient{
 		targetObjects:            cfg.TargetObjects,
 		cloudControl:             cfg.CloudControl,
+		contentKeys:              cfg.ContentKeys,
 		viewerCommands:           cfg.ViewerCommands,
 		proofPageKeys:            cfg.ProofPageKeys,
 		deviceRoster:             cfg.DeviceRoster,
+		organizationRoster:       cfg.OrganizationRoster,
 		terminalSealingSupported: cfg.TerminalSealingSupported,
 		chatAttachmentSupported:  cfg.ChatAttachmentSupported,
 
@@ -1435,7 +1441,6 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 	}()
 
 	stream := c.opener.DaemonStream(streamCtx)
-
 	// 1. Build + send the snapshot. Any error here is fatal for this
 	//    attempt — bosso rejects streams whose first event isn't a
 	//    snapshot, so there's no point forwarding deltas afterwards.
@@ -1443,6 +1448,7 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	initialReopened := c.contentKeysReopened()
 	snap, err := c.buildSnapshot(streamCtx)
 	if err != nil {
 		return fmt.Errorf("build snapshot: %w", err)
@@ -1452,7 +1458,6 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("send snapshot: %w", err)
 	}
-
 	// Repeated proto fields omit empty sets. A separate presence-bearing event
 	// lets current daemons clear old memberships on reconnect while old daemons
 	// with no inventory field keep their registry memberships untouched.
@@ -1461,7 +1466,6 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 			return fmt.Errorf("send empty agent account inventory: %w", err)
 		}
 	}
-
 	c.markConnected()
 	defer c.markStreamClosed()
 
@@ -1485,7 +1489,7 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 		c.subscribeDeltas(streamCtx, outbound)
 	})
 	cloudControlDone := safego.Go(c.logger, func() {
-		c.watchCloudControl(streamCtx, snap.GetCloudControl(), outbound, initialRepoModes)
+		c.watchCloudControl(streamCtx, snap.GetCloudControl(), initialReopened, outbound, initialRepoModes)
 	})
 
 	// 4. Token refresher. Drives outbound on refresh; returning an error
@@ -1502,6 +1506,7 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 	})
 
 	c.startWebhookLane(streamCtx, outbound) // 5. Webhook Dispatch, off the reader.
+	rosterDone := c.startOrganizationRefresh(streamCtx)
 
 	// 6. Command reader — runs on this goroutine. Receive is blocking
 	//    and must be owned by exactly one caller per connect semantics.
@@ -1526,6 +1531,7 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 	<-forwarderDone
 	<-cloudControlDone
 	<-refresherDone
+	<-rosterDone
 
 	// Drain the refresh error channel so its error takes precedence
 	// over the generic EOF from Receive when a refresh forced the
@@ -1584,9 +1590,6 @@ func (c *StreamClient) runWriter(ctx context.Context, stream bidirectionalStream
 	}
 }
 
-// runCommandReader blocks on stream.Receive and dispatches each inbound
-// command. Returns when Receive returns an error (EOF, reset, ctx) so
-// the outer loop can decide whether to reconnect.
 func (c *StreamClient) runCommandReader(ctx context.Context, stream bidirectionalStream, outbound chan<- *pb.DaemonEvent) error {
 	// accepted keeps the wedge-clearing call to once per stream without a
 	// second field or a lock acquisition per inbound command.

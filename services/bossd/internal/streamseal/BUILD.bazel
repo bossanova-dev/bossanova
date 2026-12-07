@@ -4,7 +4,6 @@ go_library(
     name = "streamseal",
     srcs = [
         "command.go",
-        "fingerprint.go",
         "frame.go",
         "proof_page_key.go",
         "seal.go",

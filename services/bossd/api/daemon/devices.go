@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
+	"fmt"
 
 	"connectrpc.com/connect"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
@@ -19,6 +21,9 @@ type RosterDevices interface {
 	BeginJoin(context.Context, string) (string, error)
 	ConfirmJoin(context.Context, string, string) error
 	SignRevoke(context.Context, string) error
+	SetRecoveryKey(context.Context, ed25519.PublicKey) error
+	PrepareRecoveryAdd(context.Context, string) ([]byte, error)
+	SubmitRecoveryAdd(context.Context, core.Record) error
 }
 
 func (s *Server) requireRoster() error {
@@ -37,7 +42,7 @@ func (s *Server) ListRosterDevices(ctx context.Context, _ *connect.Request[pb.Li
 	if e != nil {
 		return nil, deviceError(e)
 	}
-	out := &pb.ListRosterDevicesResponse{OwnDeviceId: v.OwnID, MembershipStatus: v.Status.State, HasRecoveryKey: v.HasRecoveryKey}
+	out := &pb.ListRosterDevicesResponse{OwnDeviceId: v.OwnID, MembershipStatus: v.Status.State, HasRecoveryKey: v.HasRecoveryKey, RecoveryPublicKey: v.RecoveryPublicKey}
 	if v.Status.HasHead {
 		out.HeadSeq = v.Status.Head.Seq
 		out.HeadHash = v.Status.Head.Hash[:]
@@ -126,14 +131,72 @@ func (s *Server) RevokeRosterDevice(ctx context.Context, req *connect.Request[pb
 	if e != nil {
 		return nil, e
 	}
-	if e = svc.SignRevoke(ctx, req.Msg.DeviceId); e != nil {
+	details, e := svc.Devices(ctx)
+	if e != nil {
 		return nil, deviceError(e)
 	}
-	return connect.NewResponse(&pb.RevokeRosterDeviceResponse{}), nil
+	for _, target := range details.Devices {
+		if target.Device.ID != req.Msg.DeviceId {
+			continue
+		}
+		if target.Device.Active {
+			if e = svc.SignRevoke(ctx, req.Msg.DeviceId); e != nil {
+				return nil, deviceError(e)
+			}
+		}
+		if target.Device.Kind == core.DeviceKindDaemon {
+			e = s.revokeRosterCredentialRegistry(ctx, target.Device.CloudID)
+			if e != nil {
+				return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("device %s is revoked on the roster, but its legacy credential registry revocation failed; nonmember daemons may still share credentials with it; retry boss devices revoke %s: %w", req.Msg.DeviceId, req.Msg.DeviceId, e))
+			}
+		}
+		return connect.NewResponse(&pb.RevokeRosterDeviceResponse{}), nil
+	}
+	return nil, connect.NewError(connect.CodeNotFound, errors.New("device not found on roster"))
+}
+
+func (s *Server) revokeRosterCredentialRegistry(ctx context.Context, daemonID string) error {
+	if s.credentialDevices == nil {
+		return errors.New("credential device enrollment is not configured")
+	}
+	err := s.credentialDevices.revokeRegistry(ctx, daemonID)
+	if err == nil {
+		return nil
+	}
+	if connect.CodeOf(err) != connect.CodeNotFound && connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		return err
+	}
+	devices, listErr := s.credentialDevices.list(ctx)
+	if listErr != nil {
+		return fmt.Errorf("confirm credential registry revocation: %w", listErr)
+	}
+	for _, device := range devices {
+		if device.DaemonId == daemonID && device.Status != "revoked" {
+			return err
+		}
+	}
+	return nil
 }
 func deviceError(err error) error {
 	if errors.Is(err, deviceroster.ErrJoin) || errors.Is(err, deviceroster.ErrNotMember) || errors.Is(err, core.ErrInvalidEntry) {
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return err
+}
+
+func (s *Server) refuseLegacyApproval(ctx context.Context) error {
+	if s.rosterDevices == nil {
+		return nil
+	}
+	details, err := s.rosterDevices.Devices(ctx)
+	if err != nil {
+		return deviceError(err)
+	}
+	if details.Status.State == deviceroster.Member {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("this daemon is a device-roster member; use boss devices approve"))
+	}
+	if details.Status.State == deviceroster.Unverified {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("device roster is not verified; use boss devices approve after reconnecting"))
+	}
+	return nil
 }

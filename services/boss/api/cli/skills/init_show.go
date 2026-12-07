@@ -27,9 +27,9 @@ var repoSetupProtoJSON = protojson.MarshalOptions{
 
 func (g *Group) runInitShow(cmd *cobra.Command, show, asJSON bool, dir string) error {
 	if !show {
-		return errors.New("--json can only be used with --show")
+		return errors.New("--json can only be used with --show or --setup-pr")
 	}
-	if err := validateInitShowFlags(cmd); err != nil {
+	if err := validateInitProjectionFlags(cmd, "show"); err != nil {
 		return err
 	}
 
@@ -74,7 +74,7 @@ func (g *Group) runInitShow(cmd *cobra.Command, show, asJSON bool, dir string) e
 	return err
 }
 
-func validateInitShowFlags(cmd *cobra.Command) error {
+func validateInitProjectionFlags(cmd *cobra.Command, mode string) error {
 	var disallowed []string
 	inherited := cmd.InheritedFlags()
 	cmd.Flags().Visit(func(f *pflag.Flag) {
@@ -82,14 +82,14 @@ func validateInitShowFlags(cmd *cobra.Command) error {
 			return
 		}
 		switch f.Name {
-		case "show", "json", "dir", "help":
+		case mode, "json", "dir", "help":
 			return
 		default:
 			disallowed = append(disallowed, "--"+f.Name)
 		}
 	})
 	if len(disallowed) > 0 {
-		return fmt.Errorf("--show cannot be combined with %s", strings.Join(disallowed, ", "))
+		return fmt.Errorf("--%s cannot be combined with %s", mode, strings.Join(disallowed, ", "))
 	}
 	return nil
 }

@@ -54,6 +54,8 @@ func (a App) delegateToActiveView(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateNewSession(msg)
 	case ui.ViewChatPicker:
 		return a.updateChatPicker(msg)
+	case ui.ViewRepoSetup:
+		return a.updateRepoSetup(msg)
 	case ui.ViewRepoAdd:
 		return a.updateRepoAdd(msg)
 	case ui.ViewRepoList:
@@ -181,6 +183,9 @@ func (a App) updateRepoAdd(msg tea.Msg) (tea.Model, tea.Cmd) {
 		highlightID := ""
 		if a.repoAdd.CreatedRepo() != nil {
 			highlightID = a.repoAdd.CreatedRepo().Id
+			a.activeView = ui.ViewRepoSetup
+			setupCmd := a.enterRepoSetup(ui.SwitchViewMsg{RepoID: highlightID})
+			return a, tea.Batch(cmd, setupCmd)
 		}
 		a.repoAddCompleting = true
 		return a, tea.Batch(cmd, fetchReposAfterRepoAdd(a.client, a.ctx, highlightID))
@@ -483,6 +488,15 @@ func (a App) updateAccountRegister(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return a, a.accountsList.Init()
+	}
+	return a, cmd
+}
+
+func (a App) updateRepoSetup(msg tea.Msg) (App, tea.Cmd) {
+	cmd := updateSub(&a.repoSetup, msg)
+	if a.repoSetup.Done() && !a.repoAddCompleting {
+		a.repoAddCompleting = true
+		return a, tea.Batch(cmd, fetchReposAfterRepoAdd(a.client, a.ctx, a.repoSetup.Repo().GetId()))
 	}
 	return a, cmd
 }

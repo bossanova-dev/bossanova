@@ -699,6 +699,7 @@ func ProductionChanges() *Changes {
 		CandidateHoldLabelChange{},
 		CloudControlDisabledCodeChange{},
 		ServePinnedActionChange{},
+		SealedSessionBodiesChange{},
 	)
 	if err != nil {
 		panic("apiversion: ProductionChanges is invalid: " + err.Error())

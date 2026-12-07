@@ -4,6 +4,7 @@ import path from 'node:path'
 // The bossmcp registration files. `manifest.go` holds no `Name:` entries; the
 // tools are registered from these siblings, split by mutability class or family.
 export const TOOL_SOURCE_FILES = [
+  path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_devices.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_mutating.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_destructive.go'),
@@ -14,6 +15,7 @@ export const TOOL_SOURCE_FILES = [
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_proof.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_factory.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_setup.go'),
+  path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_setup_pr.go'),
 ]
 
 // The hosted-only tool families. They register only on the hosted Bossanova

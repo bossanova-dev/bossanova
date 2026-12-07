@@ -538,7 +538,7 @@ func accountDetailRows(a *pb.AgentAccount, now time.Time, sync syncRegistry) []u
 	if reason := a.GetCredentialSyncBlockReason(); reason != "" {
 		rows = append(rows, ui.KeyValue{
 			Key:   "Credential sharing",
-			Value: "blocked: " + maskTestError(reason) + " · run boss account devices status",
+			Value: "blocked: " + maskTestError(reason) + " · join the device roster with boss devices request",
 		})
 	}
 	for _, window := range visibleModelWindows(u) {

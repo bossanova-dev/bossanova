@@ -19,6 +19,7 @@ var errCommandTarget = errors.New("cloud command target could not be authorized"
 // SessionID and ChatID, when present, must agree with RepoID and each other.
 type CommandTargetObject struct {
 	RepoID    string
+	OriginURL string
 	SessionID string
 	ChatID    string
 	Name      string

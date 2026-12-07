@@ -22,6 +22,7 @@ import {
   replay,
   replayCallKind,
   replayRow,
+  renderMarkdown,
 } from './verify-replay.mjs'
 
 const HIGH = { auto: [{ level: 'high' }] }
@@ -330,4 +331,49 @@ test('a park row carries the note post would leave for the same codes and facts'
     },
   }).body
   assert.equal(row.note, expected)
+})
+
+test('replay JSON and Markdown identify the second agent that covered an ask', () => {
+  const confidence = {
+    level: 'moderate',
+    asks: [{ area: 'agent-rules', label: 'Agent rules', source: 'builtin' }],
+    reasons: [],
+    loweredBy: ['area-asks'],
+    health: [],
+    merge: {
+      decisions: [
+        {
+          area: 'agent-rules',
+          label: 'Agent rules',
+          source: 'builtin',
+          code: 'human-review:asks',
+          floor: false,
+          covered: true,
+          rule: null,
+          prose: null,
+          secondJudge: { agent: 'claude' },
+        },
+      ],
+      residual: [],
+      levelRule: null,
+      holds: [],
+    },
+  }
+  const row = replayRow({
+    candidate: 'default',
+    pr: 3,
+    headSha: headOf(3),
+    judged: { verdict: 'pass', reason: 'verified', confidence },
+  })
+  assert.deepEqual(row.asks[0].decidedBy.secondJudge, { agent: 'claude' })
+  assert.deepEqual(row.decidedBy, [{ by: 'second-judge', agents: ['claude'] }])
+  const markdown = renderMarkdown({
+    repo: REPO,
+    candidates: [{ name: 'default', rules: [] }],
+    rows: [row],
+    summary: {
+      perCandidate: { default: { merge: 1, park: 0, blocked: 0, defect: 0, wait: 0, unknown: 0 } },
+    },
+  })
+  assert.match(markdown, /second judge claude/i)
 })

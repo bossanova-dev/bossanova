@@ -127,7 +127,7 @@ func refreshFailureCases() []failureCase {
 	// A journal the broker cannot read fails before the capability authenticates,
 	// so its line names the claimed account rather than an authenticated one.
 	journal := func(name string, setup func(*testing.T, *failureFixture)) failureCase {
-		c := refresh(name, RefreshFailureJournalUnreadable, RefreshRemedyOperatorAction, "check `boss account devices ls`", setup)
+		c := refresh(name, RefreshFailureJournalUnreadable, RefreshRemedyOperatorAction, "check `boss devices list`", setup)
 		c.logAccount = "claimed_account_id"
 		return c
 	}
@@ -148,11 +148,11 @@ func refreshFailureCases() []failureCase {
 		refresh("unclassified gate error", RefreshFailureUnclassified, RefreshRemedyTransient, "retry shortly", func(_ *testing.T, f *failureFixture) {
 			f.gate.receiveErr = errors.New("resolve refresh version: no published version")
 		}),
-		refresh("identity not pinned", RefreshFailureIdentityNotPinned, RefreshRemedyOperatorAction, "confirm the bootstrap fingerprint with `boss account devices approve`",
+		refresh("identity not pinned", RefreshFailureIdentityNotPinned, RefreshRemedyOperatorAction, "run `boss account devices pin` on the approver, then `boss account devices pin <approver-daemon-id> --fingerprint <verified-credential-fingerprint>` on this machine",
 			gateFailure(RefreshFailureIdentityNotPinned, "credential bootstrap identity is not locally pinned")),
-		refresh("device not enrolled", RefreshFailureDeviceNotEnrolled, RefreshRemedyOperatorAction, "run `boss account devices approve` on an enrolled machine",
+		refresh("device not enrolled", RefreshFailureDeviceNotEnrolled, RefreshRemedyOperatorAction, "run `boss devices request`, then `boss devices approve <request>` on an enrolled machine",
 			gateFailure(RefreshFailureDeviceNotEnrolled, "credential sync: own enrolled device or approval chain is unverified")),
-		refresh("sync unavailable", RefreshFailureSyncUnavailable, RefreshRemedyOperatorAction, "check `boss account devices ls`",
+		refresh("sync unavailable", RefreshFailureSyncUnavailable, RefreshRemedyOperatorAction, "check `boss devices list`",
 			gateFailure(RefreshFailureSyncUnavailable, "credential synchronization unavailable")),
 		journal("journal corrupt", func(_ *testing.T, f *failureFixture) {
 			f.store.stateMu.Lock()

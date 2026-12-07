@@ -24,11 +24,6 @@ func StreamCommands() []int32 {
 	out := make([]int32, 0, fields.Len())
 	for i := 0; i < fields.Len(); i++ {
 		field := fields.Get(i)
-		// BOS-2865 supplies the daemon fetch/verifier; do not advertise the
-		// notification until this build can consume it.
-		if field.Name() == "organization_roster_head" {
-			continue
-		}
 		out = append(out, int32(field.Number()))
 	}
 	return out

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
 	"strings"
 	"sync/atomic"
@@ -15,14 +16,33 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-func (w *daemonWiring) wireDeviceRoster(cfg *upstream.Config, client bossanovav1connect.OrchestratorServiceClient, token func() string, identity ed25519.PrivateKey, owner func() deviceroster.Scope) *deviceroster.CombinedApprovals {
+func (w *daemonWiring) wireDeviceRoster(cfg *upstream.Config, client bossanovav1connect.OrchestratorServiceClient, token, userToken func() string, identity ed25519.PrivateKey, owner func() deviceroster.Scope) *deviceroster.CombinedApprovals {
+	return w.wireDeviceRosterWithKeyLoader(cfg, client, token, userToken, identity, owner, upstream.LoadDeviceKey)
+}
+
+func (w *daemonWiring) wireDeviceRosterWithKeyLoader(cfg *upstream.Config, client bossanovav1connect.OrchestratorServiceClient, token, userToken func() string, identity ed25519.PrivateKey, owner func() deviceroster.Scope, load func(string) (*ecdh.PrivateKey, error)) *deviceroster.CombinedApprovals {
 	if owner == nil || w.deviceRosterStore == nil {
 		return nil
 	}
 	remote := &upstream.DeviceRosterRemote{Client: client, Token: token}
-	service, err := deviceroster.New(deviceroster.Config{ResolveScope: owner, DaemonID: cfg.DaemonID, IdentityKey: identity, StoreForScope: func(accountScope string) deviceroster.Store {
+	var resolveSealingPublic func() ([]byte, error)
+	if client != nil {
+		resolveSealingPublic = func() ([]byte, error) {
+			key, err := load(cfg.DaemonID + "/content-keys")
+			if err != nil {
+				return nil, err
+			}
+			return key.PublicKey().Bytes(), nil
+		}
+	}
+	service, err := deviceroster.New(deviceroster.Config{ResolveScope: owner, DaemonID: cfg.DaemonID, IdentityKey: identity, ResolveSealingPublicKey: resolveSealingPublic, OnChange: func() {
+		if w.contentKeys != nil {
+			w.contentKeys.Invalidate()
+			w.contentKeys.RequestSync()
+		}
+	}, StoreForScope: func(accountScope string) deviceroster.Store {
 		return w.deviceRosterStore(cfg.OrchestratorURL + "\x00" + accountScope)
-	}, Remote: remote, JoinRemote: &upstream.DeviceJoinRemote{Roster: remote}, Logger: log.Logger.With().Str("component", "device-roster").Logger()})
+	}, CarryOver: w.rosterCarryOverDevices, RegisterBrowser: browserRegistration(client, userToken), Remote: remote, JoinRemote: &upstream.DeviceJoinRemote{Roster: remote}, Logger: log.Logger.With().Str("component", "device-roster").Logger()})
 	if err != nil {
 		log.Error().Err(err).Msg("device roster unavailable")
 		return nil
@@ -35,6 +55,9 @@ func (w *daemonWiring) commandSigningKeys() upstream.RosterCommandKeys {
 	keys := upstream.RosterCommandKeys{}
 	if w.deviceRoster != nil {
 		keys.Roster = w.deviceRoster
+		if w.organizationRoster != nil {
+			keys.Teammates = w.organizationRoster
+		}
 	}
 	return keys
 }
@@ -65,4 +88,18 @@ func (o *rosterRegistrationOwner) intercept(next connect.UnaryFunc) connect.Unar
 		}
 		return response, err
 	}
+}
+
+func (w *daemonWiring) wireOrganizationRoster(cfg *upstream.Config, client bossanovav1connect.OrchestratorServiceClient, token func() string, provider upstream.TokenProvider, fallback string, owner func() deviceroster.Scope) {
+	if w.deviceRoster == nil || w.organizationRosterStore == nil {
+		return
+	}
+	w.organizationRoster = &upstream.OrganizationRosterSync{Client: client, Token: token, UserToken: func() string {
+		if provider != nil {
+			return provider.Token()
+		}
+		return fallback
+	}, Owner: owner, OwnerRoster: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
+		return w.organizationRosterStore(cfg.OrchestratorURL + "\x00" + account)
+	}}
 }

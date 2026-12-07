@@ -11,6 +11,20 @@ import "google/protobuf/timestamp.proto";
 
 // DaemonService exposes the daemon's RPCs over a Unix socket for the boss CLI.
 service DaemonService {
+  // SignCloudRequest signs for this daemon's cloud origin. Additive local API;
+  // no dated orchestrator version bump is needed (see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc SignCloudRequest(SignCloudRequestRequest) returns (SignCloudRequestResponse);
+
+  // Additive local trust API; existing orchestrator responses are unchanged.
+  rpc SignOrganizationRosterEntry(SignOrganizationRosterEntryRequest) returns (SignOrganizationRosterEntryResponse);
+
+  // OpenSealedBody opens a sealed body with this daemon's content keys for the
+  // operator's CLI and TUI. Additive local API; no dated orchestrator version
+  // bump is needed (see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc OpenSealedBody(OpenSealedBodyRequest) returns (OpenSealedBodyResponse);
+
   // Context resolution
   rpc ResolveContext(ResolveContextRequest) returns (ResolveContextResponse);
   // DescribeCaller returns the principal bossd attributes to this connection
@@ -82,6 +96,7 @@ service DaemonService {
   // additive daemon RPC so no dated API bump
   // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc GetRepoSetup(GetRepoSetupRequest) returns (GetRepoSetupResponse);
+  rpc OpenSetupPR(OpenSetupPRRequest) returns (OpenSetupPRResponse);
   rpc ListRepoPRs(ListRepoPRsRequest) returns (ListRepoPRsResponse);
   rpc ListTrackerIssues(ListTrackerIssuesRequest) returns (ListTrackerIssuesResponse);
 
@@ -436,6 +451,9 @@ service DaemonService {
   rpc BeginDeviceJoinApproval(BeginDeviceJoinApprovalRequest) returns (BeginDeviceJoinApprovalResponse);
   rpc ConfirmDeviceJoinApproval(ConfirmDeviceJoinApprovalRequest) returns (ConfirmDeviceJoinApprovalResponse);
   rpc RevokeRosterDevice(RevokeRosterDeviceRequest) returns (RevokeRosterDeviceResponse);
+  rpc SetRecoveryKey(SetRecoveryKeyRequest) returns (SetRecoveryKeyResponse);
+  rpc PrepareRecoveryAdd(PrepareRecoveryAddRequest) returns (PrepareRecoveryAddResponse);
+  rpc SubmitRecoveryAdd(SubmitRecoveryAddRequest) returns (SubmitRecoveryAddResponse);
 
   // Viewer approvals are local-socket only and never part of OrchestratorCommand.
   rpc GetViewerDeviceStatus(GetViewerDeviceStatusRequest) returns (GetViewerDeviceStatusResponse);
@@ -3316,6 +3334,9 @@ message SetupCheck {
   string added_in_version = 8;
   SetupCheckDecline decline = 9;
   bool is_new = 10;
+  // Additive field: first-run surfaces ask when a safe default cannot be guessed.
+  // Recommendation explains the question in one sentence; no API version bump.
+  bool is_answer_required = 11;
 }
 
 message SetupCheckFix {
@@ -3671,6 +3692,7 @@ message ListRosterDevicesResponse {
   uint64 head_seq = 4;
   bytes head_hash = 5;
   bool has_recovery_key = 6;
+  bytes recovery_public_key = 7;
 }
 message LocalDeviceJoinRequest {
   string id = 1;
@@ -3694,3 +3716,64 @@ message ConfirmDeviceJoinApprovalRequest {
 message ConfirmDeviceJoinApprovalResponse {}
 message RevokeRosterDeviceRequest { string device_id = 1; }
 message RevokeRosterDeviceResponse {}
+
+message SetRecoveryKeyRequest { bytes public_key = 1; }
+message SetRecoveryKeyResponse {}
+message PrepareRecoveryAddRequest { string label = 1; }
+message PrepareRecoveryAddResponse { bytes entry = 1; }
+message SubmitRecoveryAddRequest {
+  bytes entry = 1;
+  bytes signature = 2;
+}
+message SubmitRecoveryAddResponse {}
+
+// A body digest is required except for descriptor-declared cloud streams.
+message SignCloudRequestRequest {
+  string method = 1;
+  string procedure = 2;
+  bytes body_sha256 = 3;
+}
+
+message SignCloudRequestResponse {
+  string origin = 1;
+  string device_id = 2;
+  int64 signed_at_unix = 3;
+  bytes nonce = 4;
+  bytes signature = 5;
+}
+
+message OpenSetupPRRequest {
+  string repo_id = 1;
+}
+message OpenSetupPRResponse {
+  SetupPROutcome outcome = 1;
+  string pr_url = 2;
+  int32 pr_number = 3;
+  string branch_name = 4;
+  repeated string file_paths = 5;
+  repeated string warnings = 6;
+}
+enum SetupPROutcome {
+  SETUP_PR_OUTCOME_UNSPECIFIED = 0;
+  SETUP_PR_OUTCOME_CREATED = 1;
+  SETUP_PR_OUTCOME_UPDATED = 2;
+  SETUP_PR_OUTCOME_CURRENT = 3;
+  SETUP_PR_OUTCOME_UP_TO_DATE = 4;
+}
+message SignOrganizationRosterEntryRequest {
+  bytes unsigned_entry = 1;
+}
+message SignOrganizationRosterEntryResponse {
+  bytes signed_entry = 1;
+  bytes signature = 2;
+}
+message OpenSealedBodyRequest {
+  // body is the sealed body as bosso relayed it.
+  SealedBody body = 1;
+  // header_aad is the identity-header AAD the caller computed for the
+  // message that carried the body.
+  bytes header_aad = 2;
+}
+message OpenSealedBodyResponse {
+  bytes plaintext = 1;
+}

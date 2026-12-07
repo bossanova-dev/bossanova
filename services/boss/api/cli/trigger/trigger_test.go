@@ -212,7 +212,7 @@ func runTriggerCLIWithTerminal(t *testing.T, fake *fakeTriggerServer, stdin stri
 	t.Helper()
 	url := newFakeTriggerServer(t, fake)
 	t.Setenv("BOSS_CLOUD_URL", testTriggerCloudURL)
-	factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok"), nil }
+	factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok", nil), nil }
 
 	cmd := New(factory, func() bool { return terminal })
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}

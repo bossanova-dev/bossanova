@@ -11,6 +11,7 @@ go_library(
         "read_ref.go",
         "redact.go",
         "remote_branch.go",
+        "setup_branch.go",
         "setup_run.go",
         "unrecorded_worktree.go",
         "worktree.go",
@@ -25,6 +26,7 @@ go_library(
         "//services/bossd/internal/adapter/setupscript",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/domain/keyedgate",
+        "//services/bossd/internal/setuppr",
         "@com_github_rs_zerolog//:zerolog",
         "@com_github_rs_zerolog//log",
     ],
@@ -42,6 +44,7 @@ go_test(
         "read_ref_test.go",
         "redact_test.go",
         "remote_branch_test.go",
+        "setup_branch_test.go",
         "setup_run_test.go",
         "unrecorded_worktree_test.go",
         "worktree_bazel_test.go",
@@ -58,6 +61,7 @@ go_test(
     shard_count = 4,  # keep: 89s unsharded under --config=race on an M-series laptop, about 220s with the 2.5x laptop-to-CI headroom scripts/guards/race-budgets.json budgets for, too close to the medium (300s) ceiling
     deps = [
         "//lib/bossalib/gitremote",
+        "//services/bossd/internal/setuppr",
         "@com_github_rs_zerolog//:zerolog",
         "@com_github_rs_zerolog//log",
     ],

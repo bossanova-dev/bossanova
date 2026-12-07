@@ -51,6 +51,9 @@ public nonisolated enum Bossanova_V1_AuthzLevel: SwiftProtobuf.Enum, Swift.CaseI
 
   /// A user who owns the organization their token claims.
   case orgOwner // = 6
+
+  /// A user whose device may still be waiting for roster approval.
+  case deviceEnrollment // = 7
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -66,6 +69,7 @@ public nonisolated enum Bossanova_V1_AuthzLevel: SwiftProtobuf.Enum, Swift.CaseI
     case 4: self = .userOrDaemon
     case 5: self = .orgMember
     case 6: self = .orgOwner
+    case 7: self = .deviceEnrollment
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -79,6 +83,7 @@ public nonisolated enum Bossanova_V1_AuthzLevel: SwiftProtobuf.Enum, Swift.CaseI
     case .userOrDaemon: return 4
     case .orgMember: return 5
     case .orgOwner: return 6
+    case .deviceEnrollment: return 7
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -92,6 +97,7 @@ public nonisolated enum Bossanova_V1_AuthzLevel: SwiftProtobuf.Enum, Swift.CaseI
     .userOrDaemon,
     .orgMember,
     .orgOwner,
+    .deviceEnrollment,
   ]
 
 }
@@ -276,7 +282,7 @@ public nonisolated let Bossanova_V1_Extensions_permission = SwiftProtobuf.Messag
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 nonisolated extension Bossanova_V1_AuthzLevel: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AUTHZ_LEVEL_UNSPECIFIED\0\u{1}AUTHZ_LEVEL_PUBLIC\0\u{1}AUTHZ_LEVEL_USER\0\u{1}AUTHZ_LEVEL_DAEMON\0\u{1}AUTHZ_LEVEL_USER_OR_DAEMON\0\u{1}AUTHZ_LEVEL_ORG_MEMBER\0\u{1}AUTHZ_LEVEL_ORG_OWNER\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AUTHZ_LEVEL_UNSPECIFIED\0\u{1}AUTHZ_LEVEL_PUBLIC\0\u{1}AUTHZ_LEVEL_USER\0\u{1}AUTHZ_LEVEL_DAEMON\0\u{1}AUTHZ_LEVEL_USER_OR_DAEMON\0\u{1}AUTHZ_LEVEL_ORG_MEMBER\0\u{1}AUTHZ_LEVEL_ORG_OWNER\0\u{1}AUTHZ_LEVEL_DEVICE_ENROLLMENT\0")
 }
 
 nonisolated extension Bossanova_V1_Entitlement: SwiftProtobuf._ProtoNameProviding {

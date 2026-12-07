@@ -14,8 +14,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
-	"github.com/recurser/bossd/internal/devicekey"
+	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -66,7 +67,7 @@ func newReadinessFixture(t *testing.T) *readinessFixture {
 		t.Fatal(err)
 	}
 	f := &readinessFixture{rpc: &credentialDeviceRPCSpy{}, pins: &readinessPinStore{pins: map[string]ed25519.PublicKey{}}, now: time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC), ownKey: key.PublicKey().Bytes(), bootPub: bootPub}
-	f.fingerprint = devicekey.Fingerprint(pub, f.ownKey)
+	f.fingerprint = rosterFingerprint(t, pub, f.ownKey)
 	logger := zerolog.New(&f.logs)
 	f.service = NewCredentialDeviceService(CredentialDeviceConfig{
 		DaemonID: "self", IdentityKey: private, Client: f.rpc,
@@ -80,7 +81,7 @@ func newReadinessFixture(t *testing.T) *readinessFixture {
 }
 
 func (f *readinessFixture) setDevices(self *pb.AgentCredentialDevice) {
-	f.rpc.devices = []*pb.AgentCredentialDevice{{DaemonId: "boot", Status: "enrolled", ApprovedByDaemonId: "boot", IdentityPublicKey: f.bootPub, DevicePublicKey: []byte("boot-device")}}
+	f.rpc.devices = []*pb.AgentCredentialDevice{{DaemonId: "boot", Status: "enrolled", ApprovedByDaemonId: "boot", IdentityPublicKey: f.bootPub, DevicePublicKey: bytes.Repeat([]byte{42}, 32)}}
 	if self != nil {
 		f.rpc.devices = append(f.rpc.devices, self)
 	}
@@ -110,17 +111,17 @@ func TestDeviceStatusReturnsReadiness(t *testing.T) {
 		t.Errorf("checked_at=%v", got.GetCheckedAt())
 	}
 	steps := got.GetRemediationSteps()
-	if len(steps) != 2 || steps[0].GetMachineDaemonId() != "boot" || steps[0].GetIsThisMachine() || !steps[1].GetIsThisMachine() {
+	if len(steps) != 2 || steps[0].GetIsThisMachine() || steps[0].GetMachineDaemonId() != "boot" || steps[0].GetCommand() != "boss account devices pin" || !steps[1].GetIsThisMachine() || steps[1].GetCommand() != "boss account devices pin boot --fingerprint <verified-credential-fingerprint>" {
 		t.Fatalf("steps=%v", steps)
 	}
 	for _, step := range steps {
-		if strings.Contains(step.GetCommand(), devicekey.Fingerprint(f.bootPub, []byte("boot-device"))) {
+		if strings.Contains(step.GetCommand(), rosterFingerprint(t, f.bootPub, bytes.Repeat([]byte{42}, 32))) {
 			t.Errorf("bootstrap fingerprint pre-filled: %q", step.GetCommand())
 		}
 	}
 }
 
-func TestDeviceStatusExpiredCarriesLocalFingerprint(t *testing.T) {
+func TestDeviceStatusExpiredRemediatesThroughRoster(t *testing.T) {
 	f := newReadinessFixture(t)
 	f.setDevices(&pb.AgentCredentialDevice{DaemonId: "self", Status: "pending", DevicePublicKey: f.ownKey, ExpiresAt: timestamppb.New(f.now.Add(-time.Minute))})
 	got := f.status(t)
@@ -128,7 +129,7 @@ func TestDeviceStatusExpiredCarriesLocalFingerprint(t *testing.T) {
 		t.Fatalf("readiness=%v", got)
 	}
 	steps := got.GetRemediationSteps()
-	if len(steps) != 2 || steps[0].GetCommand() != "boss account devices request" || steps[1].GetCommand() != "boss account devices approve self --fingerprint "+f.fingerprint {
+	if len(steps) != 2 || steps[0].GetCommand() != "boss devices request" || steps[1].GetCommand() != "boss devices approve <request>" {
 		t.Fatalf("steps=%v", steps)
 	}
 }
@@ -156,8 +157,14 @@ func TestApproveBootstrapRefreshesReadiness(t *testing.T) {
 	if got := f.service.RefreshReadiness(context.Background()).State; got != "bootstrap_unpinned" {
 		t.Fatalf("before approve=%q", got)
 	}
-	s := &Server{credentialDevices: f.service}
-	fingerprint := devicekey.Fingerprint(f.bootPub, []byte("boot-device"))
+	s := &Server{credentialDevices: f.service, rosterDevices: &credentialRevokeRoster{state: deviceroster.Member}}
+	fingerprint := rosterFingerprint(t, f.bootPub, bytes.Repeat([]byte{42}, 32))
+	if _, err := s.ApproveAgentCredentialDevice(context.Background(), connect.NewRequest(&pb.ApproveAgentCredentialDeviceRequest{DaemonId: "boot", Fingerprint: "wrong"})); err == nil {
+		t.Fatal("accepted an unverified credential fingerprint")
+	}
+	if got := f.service.RefreshReadiness(context.Background()).State; got != "bootstrap_unpinned" {
+		t.Fatalf("mismatched fingerprint changed readiness: %q", got)
+	}
 	if _, err := s.ApproveAgentCredentialDevice(context.Background(), connect.NewRequest(&pb.ApproveAgentCredentialDeviceRequest{DaemonId: "boot", Fingerprint: fingerprint})); err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +182,7 @@ func TestReadinessTransitionLogsOneWarning(t *testing.T) {
 	if n := strings.Count(f.logs.String(), "credential sharing is not ready"); n != 1 {
 		t.Fatalf("warnings after staying pending=%d: %s", n, f.logs.String())
 	}
-	if !strings.Contains(f.logs.String(), `"state":"enrollment_pending"`) || !strings.Contains(f.logs.String(), `"daemon_id":"self"`) || !strings.Contains(f.logs.String(), "approve self --fingerprint") {
+	if !strings.Contains(f.logs.String(), `"state":"enrollment_pending"`) || !strings.Contains(f.logs.String(), `"daemon_id":"self"`) || !strings.Contains(f.logs.String(), `"remediation":"boss devices approve <request>"`) {
 		t.Errorf("warning lacks state, daemon or remediation: %s", f.logs.String())
 	}
 	f.now = f.now.Add(2 * time.Hour)
@@ -199,5 +206,16 @@ func TestReadinessUnavailableAndUnknownNeverWarn(t *testing.T) {
 	}
 	if f.logs.Len() != 0 {
 		t.Fatalf("unexpected warning: %s", f.logs.String())
+	}
+}
+
+func TestReadinessUsesVerifiedRosterMembershipForPendingCredentials(t *testing.T) {
+	f := newReadinessFixture(t)
+	f.setDevices(&pb.AgentCredentialDevice{DaemonId: "self", Status: "pending", DevicePublicKey: f.ownKey, ExpiresAt: timestamppb.New(f.now.Add(time.Hour))})
+	pub := f.service.config.IdentityKey.Public().(ed25519.PublicKey)
+	f.service.config.Roster = enrollmentRosterProjection{devices: map[string]core.Device{string(pub): {Active: true, CloudID: "self", Kind: core.DeviceKindDaemon, SigningPub: pub}}}
+	steps := f.status(t).GetRemediationSteps()
+	if len(steps) != 2 || steps[0].GetCommand() != "boss account devices pin" || steps[1].GetCommand() != "boss account devices pin self --fingerprint "+f.fingerprint {
+		t.Fatalf("steps=%v", steps)
 	}
 }

@@ -120,6 +120,9 @@
     }
   },
   "verifyDefaults": {
+    "secondJudge": {
+      "asks": ["config:the-verify-judge-cannot-grade-itself", "agent-rules"]
+    },
     "humanReview": {
       "ui": [
         "services/boss/api/tui/**",

@@ -254,6 +254,15 @@ type NoteTag struct {
 	Tag    string
 }
 
+type OrganizationRosterHead struct {
+	AccountScope   string
+	OrganizationID string
+	Seq            int64
+	EntryHash      []byte
+	Snapshot       []byte
+	VerifiedAt     string
+}
+
 type PendingSecretScrub struct {
 	ID          int64
 	RequestedAt string

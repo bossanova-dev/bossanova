@@ -60,7 +60,7 @@ func TestTerminalWriterRejectsRecordedDowngrade(t *testing.T) {
 	h.client.cloudControl = fixedCloudControl(config.CloudControlFull)
 	state := &activeAttach{id: "viewer", writable: true}
 	h.client.attaches[state.id] = state
-	state.policyRevoked.Store(true)
+	state.policyExit.Store(int32(policyExitRepoChanged))
 
 	refused := make(map[string]string)
 	data := &pb.TerminalDataChunk{AttachId: state.id, Data: []byte("queued")}

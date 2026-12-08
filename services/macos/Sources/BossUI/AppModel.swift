@@ -78,11 +78,20 @@ public final class AppModel {
   /// its text, so typing replaces it, as on the web.
   public var findRequest = 0
 
+  /// Bumped by Enter in Find in view: the list takes the keyboard on its first session, so the
+  /// arrows go on through what Find left, as on the web.
+  public var listFocusRequest = 0
+
   /// Opens Find in view with the keyboard in it.
   public func find() {
     if selectedSessionID != nil { selectedSessionID = nil }
     isFindShown = true
     findRequest += 1
+  }
+
+  /// Hands the keyboard from Find in view to the list, at its first session.
+  public func focusList() {
+    listFocusRequest += 1
   }
   public var selectedSessionID: String?
   /// The session the list's keys point at (the web's board selection): the arrows and j and k
@@ -957,6 +966,14 @@ public final class AppModel {
   public func openHighlighted(in ordered: [Session]) -> Bool {
     guard let id = highlightedSessionID, ordered.contains(where: { $0.id == id }) else { return false }
     selectedSessionID = id
+    return true
+  }
+
+  /// Highlights the first session `columns` draws; false when nothing is drawn.
+  @discardableResult
+  public func highlightFirst(in columns: [[String]]) -> Bool {
+    guard let id = columns.lazy.flatMap({ $0 }).first else { return false }
+    highlightedSessionID = id
     return true
   }
 

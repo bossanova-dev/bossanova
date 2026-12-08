@@ -77,7 +77,7 @@ func (g *Group) repoCloudControls(ctx context.Context) ([]*pb.RepoCloudControl, 
 }
 
 func repoCloudControlIdentity(repo *pb.RepoCloudControl) config.RepoIdentity {
-	return config.RepoIdentity{Host: repo.GetHost(), Name: repo.GetName(), LocalPath: repo.GetCheckout(), ProviderRepoID: repo.GetProviderRepoId(), IsIDVerified: repo.GetIsIdVerified()}
+	return config.RepoIdentity{Host: repo.GetHost(), Name: repo.GetName(), LocalPath: repo.GetCheckout(), ProviderRepoID: repo.GetProviderRepoId(), IsIDVerified: repo.GetIsIdVerified(), Visibility: repo.GetVisibility()}
 }
 
 func repoCloudControlOwner(repo *pb.RepoCloudControl) string {
@@ -193,11 +193,15 @@ func (g *Group) printRepoCloudControls(cmd *cobra.Command) {
 		if name == "" {
 			name = repo.GetName()
 		}
+		source := "follows computer"
+		if s := config.CloudControlSource(repo.GetSource()); s == config.CloudControlSourceGrant || s == config.CloudControlSourceGrantNarrowed {
+			source = "own setting"
+		}
 		warning := ""
 		if repo.GetHasUnverifiedGrant() {
-			warning = " (grant not verified: narrowing only)"
+			warning = " ⚠ needs fixing: re-save it from Settings › Security & access"
 		}
-		fmt.Printf("      %s: %s (%s)%s\n", name, repo.GetEffectiveMode(), repo.GetSource(), warning)
+		fmt.Printf("      %s: %s (%s)%s\n", name, config.CloudControlLabel(config.CloudControlMode(repo.GetEffectiveMode())), source, warning)
 	}
 }
 
@@ -213,7 +217,7 @@ func (g *Group) restrictPublicRepos(cmd *cobra.Command) error {
 	owner, _ := cmd.Flags().GetString("owner")
 	var suggestions []*pb.RepoCloudControl
 	for _, repo := range repos {
-		if repo.GetIsSuggested() && (owner == "" || strings.EqualFold(owner, repoCloudControlOwner(repo))) && config.RepoCloudControlChoice(settings, repoCloudControlIdentity(repo)) == "default" && !config.HasUnverifiedRepoGrant(settings, repoCloudControlIdentity(repo)) {
+		if (owner == "" || strings.EqualFold(owner, repoCloudControlOwner(repo))) && config.SuggestReadOnlyRepo(settings, repoCloudControlIdentity(repo)) {
 			suggestions = append(suggestions, repo)
 			fmt.Printf("  %s (%s) — %s\n", repo.GetName(), repo.GetCheckout(), repoCloudControlOwner(repo))
 		}
@@ -224,7 +228,7 @@ func (g *Group) restrictPublicRepos(cmd *cobra.Command) error {
 	}
 	yes, _ := cmd.Flags().GetBool("yes")
 	if !yes {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Restrict %d public repos to read-only? [y/N] ", len(suggestions))
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Restrict %d public repos to View only? [y/N] ", len(suggestions))
 		answer, readErr := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 		if readErr != nil && strings.TrimSpace(answer) == "" {
 			return fmt.Errorf("read confirmation: %w", readErr)
@@ -242,6 +246,6 @@ func (g *Group) restrictPublicRepos(cmd *cobra.Command) error {
 	if err := config.Save(settings); err != nil {
 		return fmt.Errorf("save settings: %w", err)
 	}
-	fmt.Printf("Restricted %d public repos to read-only.\n", len(suggestions))
+	fmt.Printf("Restricted %d public repos to View only.\n", len(suggestions))
 	return nil
 }

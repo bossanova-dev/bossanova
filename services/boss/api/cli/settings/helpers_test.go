@@ -23,10 +23,12 @@ func setupTestConfigEnv(t *testing.T) (settingsPath string, cleanup func()) {
 	return settingsPath, func() {}
 }
 
+// newTestGroup lists no registered repos, so no test reads a running daemon.
 func newTestGroup() *Group {
 	return New(Options{
-		TelemetryEnabled: func() bool { s, err := config.Load(); return err == nil && s.EventTracingEnabled },
-		DistinctID:       func() string { return "test-user" },
+		TelemetryEnabled:          func() bool { s, err := config.Load(); return err == nil && s.EventTracingEnabled },
+		DistinctID:                func() string { return "test-user" },
+		NewRepoCloudControlReader: func(string) RepoCloudControlReader { return settingsRepoControlReader{} },
 	})
 }
 func enableCommandTelemetryForTest(t *testing.T) {

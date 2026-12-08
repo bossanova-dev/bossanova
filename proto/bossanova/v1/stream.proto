@@ -715,6 +715,21 @@ message CommandResult {
   // still be running there. Daemons never set it. Lets a procedure tell a lost
   // daemon from a daemon failure that carries no error code.
   bool is_stream_closed = 45;
+  // error, sealed by a daemon that holds the content key of the organization
+  // owning the result. A daemon that sets it leaves error empty, so bosso
+  // never holds the text. Additive field: older clients ignore it; no dated
+  // API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedCommandError sealed_error = 69;
+}
+
+// SealedCommandError carries CommandResult.error under a content key.
+// CommandResult itself is not a sealed root: its payload arms reach dozens of
+// messages, and nested sealed payloads (a Session) seal themselves.
+message SealedCommandError {
+  string command_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string error = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  SealedBody sealed_body = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TokenRefresh carries a freshly-obtained WorkOS JWT. Bosso re-verifies it
@@ -799,44 +814,49 @@ message AttachSessionCommand {
 // AttachSessionCommand/SessionAttachChunk. Fields are a wizard-relevant subset
 // of daemon.proto's CreateSessionRequest.
 message CreateSessionCommand {
-  string repo_id = 1;
-  string title = 2;
-  string plan = 3;
-  string base_branch = 4;
-  bool is_quick_chat = 5;
-  string agent_name = 6;
+  string repo_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string title = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string plan = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string base_branch = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_quick_chat = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_name = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // PR/tracker fields (wizard "existing PR" / "Linear" / "Sentry" flows).
-  optional int32 pr_number = 7;
-  optional string branch_name = 8;
-  optional string tracker_id = 9;
-  optional string tracker_url = 10;
+  optional int32 pr_number = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string branch_name = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_id = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_url = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Full selected issue + source, so the daemon can format the plan (D3).
-  optional TrackerIssue tracker_issue = 11;
-  optional string tracker_source = 12;
+  optional TrackerIssue tracker_issue = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_source = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Bypass the BOS-236 tracker-issue dedup guard (mirrors
   // CreateSessionRequest.force) so the reverse-stream create path carries the
   // same escape hatch as the direct socket create.
-  bool force = 13;
+  bool force = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Unattended-session fields carried over the reverse stream so a hosted
   // create (bosso → daemon) reproduces the local socket create. Mirror
   // CreateSessionRequest.{detach,model,is_tmux_unattended}; without them the
   // daemon builds an interactive/default-model session and skips the
   // unattended prompt.
-  bool detach = 14;
-  optional string model = 15;
-  optional string effort = 20;
-  bool is_tmux_unattended = 16;
-  optional string account_id = 17;
+  bool detach = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string model = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string effort = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_tmux_unattended = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string account_id = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirror CreateSessionRequest.force_branch so reverse-stream hosted creates
   // preserve the local socket path's branch replacement behavior.
-  bool force_branch = 18;
+  bool force_branch = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirror CreateSessionRequest.defer_pr so reverse-stream hosted creates skip
   // the up-front draft PR (PR opened at finalize only if commits land), matching
   // the local socket path. Default false = unchanged eager draft-PR behavior.
-  bool defer_pr = 19;
+  bool defer_pr = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirror CreateSessionRequest.is_verify_only so a reverse-stream hosted
   // create adopts an existing PR without automatic repair, like the socket path.
-  bool is_verify_only = 21;
+  bool is_verify_only = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // WakeChatCommand asks the daemon to bring a chat's tmux+claude back to
@@ -1111,45 +1131,55 @@ message ListCronJobsCommand {}
 // repo. Fields mirror daemon.proto's CreateCronJobRequest. Replies with
 // CommandResult carrying a CreateCronJobResponse (create_cron_job = 20).
 message CreateCronJobCommand {
-  string repo_id = 1;
-  string name = 2;
-  string prompt = 3;
-  string schedule = 4;
-  string timezone = 5;
-  bool is_enabled = 6;
-  string agent_name = 7;
-  string model = 8;
-  string gate_command = 9;
-  optional bool should_run_setup_command = 10;
-  optional bool is_zero_output = 11;
+  string repo_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string name = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string prompt = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string schedule = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string timezone = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_enabled = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_name = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string model = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string gate_command = 9 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool should_run_setup_command = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool is_zero_output = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What a fire does while the job's previous run is still in progress.
   // Omitted or UNSPECIFIED = SKIP.
-  optional CronJobConcurrencyPolicy concurrency_policy = 12;
+  optional CronJobConcurrencyPolicy concurrency_policy = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker: empty (unmarked) or "boss-project:<slug>".
-  string managed_by = 13;
+  string managed_by = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
 // fields are optional. Fields mirror daemon.proto's UpdateCronJobRequest.
 // Replies with CommandResult carrying an UpdateCronJobResponse (update_cron_job = 21).
 message UpdateCronJobCommand {
-  string id = 1;
-  optional string name = 2;
-  optional string prompt = 3;
-  optional string schedule = 4;
-  optional string timezone = 5;
-  optional bool is_enabled = 6;
-  optional string agent_name = 7;
-  optional string model = 8;
-  optional string gate_command = 9;
-  optional bool should_run_setup_command = 10;
-  optional bool is_zero_output = 11;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string name = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string prompt = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional string schedule = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string timezone = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool is_enabled = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string agent_name = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string model = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string gate_command = 9 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool should_run_setup_command = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool is_zero_output = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What a fire does while the job's previous run is still in progress.
   // Omitted or UNSPECIFIED = leave unchanged.
-  optional CronJobConcurrencyPolicy concurrency_policy = 12;
+  optional CronJobConcurrencyPolicy concurrency_policy = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker. Omitted = leave unchanged; "" = clear; otherwise
   // "boss-project:<slug>".
-  optional string managed_by = 13;
+  optional string managed_by = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // DeleteCronJobCommand asks the daemon to remove a cron job.
@@ -1470,16 +1500,21 @@ message DeleteNoteCommand { string id = 1; }
 // SendChatMessageCommand asks the daemon to deliver a user message into a chat.
 // Replies with CommandResult carrying a SendChatMessageResponse (send_chat_message = 14).
 message SendChatMessageCommand {
-  string agent_session_id = 1;
-  string message = 2;
-  bool wake_if_asleep = 3;
-  bool submit = 4;  // when true, submit (press Enter + verify) the message, single- or multi-line alike (BOS-488); default (false) prefills the composer without submitting. Only the public adapters can tell an omitted submit from an explicit false, and they resolve omitted to true (BOS-1270, services/docs/docs/guides/mcp.md); this bool cannot, so an unset bit prefills.
+  string agent_session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string message = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool wake_if_asleep = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool submit = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // when true, submit (press Enter + verify) the message, single- or multi-line alike (BOS-488); default (false) prefills the composer without submitting. Only the public adapters can tell an omitted submit from an explicit false, and they resolve omitted to true (BOS-1270, services/docs/docs/guides/mcp.md); this bool cannot, so an unset bit prefills.
   // Upload ids an upload-only attach finished for this chat; see
   // SendChatMessageRequest.attachment_upload_ids.
-  repeated string attachment_upload_ids = 5;
+  repeated string attachment_upload_ids = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The user bosso authenticated for this send; see
   // SendChatMessageRequest.acting_user_id.
-  string acting_user_id = 6;
+  string acting_user_id = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TransferSessionCommand asks a daemon to take part in a coordinated transfer
@@ -1982,17 +2017,22 @@ message AgentModelsResult {
 // of the terminal; if the menu changes part way, the daemon stops and fails
 // FAILED_PRECONDITION saying the answer was partly entered.
 message AnswerChatQuestionCommand {
-  string agent_session_id = 1;
-  string question_id = 2;
+  string agent_session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string question_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   oneof answer {
     // Zero-based index into ChatQuestion.options.
-    uint32 option_index = 3;
+    uint32 option_index = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
     // Words for the menu's own free-text answer. One line.
-    string text = 4;
+    string text = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
     // The options to tick and the words to type, for a question that takes
     // several choices.
-    QuestionChoices choices = 5;
+    QuestionChoices choices = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   }
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // AnswerChatQuestionResult reports whether the agent took the answer. The

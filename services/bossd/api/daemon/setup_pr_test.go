@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,9 +54,13 @@ func TestOpenSetupPRExport_BossInit_AC271803(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo.LocalPath, projectconfig.FileName), []byte("{\"version\":1,\"project\":\"custom\"}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = srv.OpenSetupPR(t.Context(), connect.NewRequest(&pb.OpenSetupPRRequest{RepoId: repo.ID}))
+	include := []string{"scripts/setup.sh", "docs/serve.md"}
+	_, err = srv.OpenSetupPR(t.Context(), connect.NewRequest(&pb.OpenSetupPRRequest{RepoId: repo.ID, IncludePaths: include}))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(capture.input.IncludePaths, include) {
+		t.Fatalf("include paths=%v", capture.input.IncludePaths)
 	}
 	slug, setup, _ := projectconfig.ReadCarryOver(filepath.Join(repo.LocalPath, projectconfig.FileName))
 	home, _ := os.UserHomeDir()

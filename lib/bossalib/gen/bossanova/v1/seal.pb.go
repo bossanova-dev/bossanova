@@ -196,10 +196,16 @@ func (x *ContentKeyRef) GetKeyVersion() uint32 {
 // Its fields stay in the plaintext header so recipients can select the key and
 // open the ciphertext.
 type SealedBody struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KeyRef        *ContentKeyRef         `protobuf:"bytes,1,opt,name=key_ref,json=keyRef,proto3" json:"key_ref,omitempty"`
-	Salt          []byte                 `protobuf:"bytes,2,opt,name=salt,proto3" json:"salt,omitempty"`
-	Ciphertext    []byte                 `protobuf:"bytes,3,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	KeyRef     *ContentKeyRef         `protobuf:"bytes,1,opt,name=key_ref,json=keyRef,proto3" json:"key_ref,omitempty"`
+	Salt       []byte                 `protobuf:"bytes,2,opt,name=salt,proto3" json:"salt,omitempty"`
+	Ciphertext []byte                 `protobuf:"bytes,3,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	// Full proto name of the message whose body fields the ciphertext holds.
+	// The AAD binds that name, so a body opens only as the type it was sealed
+	// as. A sealed proxy request names the request; the receiver decodes it as
+	// that type and copies its body fields by name into the command arm.
+	// Empty on bodies sealed before the field existed.
+	SealedType    string `protobuf:"bytes,4,opt,name=sealed_type,json=sealedType,proto3" json:"sealed_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -255,6 +261,13 @@ func (x *SealedBody) GetCiphertext() []byte {
 	return nil
 }
 
+func (x *SealedBody) GetSealedType() string {
+	if x != nil {
+		return x.SealedType
+	}
+	return ""
+}
+
 var file_bossanova_v1_seal_proto_extTypes = []protoimpl.ExtensionInfo{
 	{
 		ExtendedType:  (*descriptorpb.FieldOptions)(nil),
@@ -286,14 +299,16 @@ const file_bossanova_v1_seal_proto_rawDesc = "" +
 	"scope_kind\x18\x01 \x01(\x0e2\x1d.bossanova.v1.ContentKeyScopeB\x04\x90\xf4\x18\x01R\tscopeKind\x12\x1f\n" +
 	"\bscope_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\ascopeId\x12%\n" +
 	"\vkey_version\x18\x03 \x01(\rB\x04\x90\xf4\x18\x01R\n" +
-	"keyVersion\"\x88\x01\n" +
+	"keyVersion\"\xaf\x01\n" +
 	"\n" +
 	"SealedBody\x12:\n" +
 	"\akey_ref\x18\x01 \x01(\v2\x1b.bossanova.v1.ContentKeyRefB\x04\x90\xf4\x18\x01R\x06keyRef\x12\x18\n" +
 	"\x04salt\x18\x02 \x01(\fB\x04\x90\xf4\x18\x01R\x04salt\x12$\n" +
 	"\n" +
 	"ciphertext\x18\x03 \x01(\fB\x04\x90\xf4\x18\x01R\n" +
-	"ciphertext*O\n" +
+	"ciphertext\x12%\n" +
+	"\vsealed_type\x18\x04 \x01(\tB\x04\x90\xf4\x18\x01R\n" +
+	"sealedType*O\n" +
 	"\bSealPart\x12\x19\n" +
 	"\x15SEAL_PART_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10SEAL_PART_HEADER\x10\x01\x12\x12\n" +

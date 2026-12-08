@@ -14,6 +14,11 @@ import (
 // fails until a new variant is listed here or in its owner-only table.
 func TeammateMayRun(cmd *pb.OrchestratorCommand) bool {
 	if message := cmd.GetSendChatMessage(); message.GetSubmit() {
+		// A sealed message cannot be read until the owner's daemon opens it, so
+		// it may be an account switch; only the owner may submit one.
+		if message.GetSealedBody() != nil {
+			return false
+		}
 		if _, ok := chatcontrol.ParseSwitch(message.GetMessage()); ok {
 			return false
 		}

@@ -8,13 +8,13 @@ import (
 	"github.com/recurser/boss/api/tui/accounts"
 	"github.com/recurser/boss/api/tui/attach"
 	"github.com/recurser/boss/api/tui/repos"
-	"github.com/recurser/boss/api/tui/settings"
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/boss/internal/attachprocess"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/recurser/boss/internal/accountflow"
 	"github.com/recurser/boss/internal/auth"
+	"github.com/recurser/bossalib/kit/config"
 )
 
 // updateSub routes msg to a sub-model stored on the App, writing the updated
@@ -77,6 +77,8 @@ func (a App) delegateToActiveView(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateSettings(msg)
 	case ui.ViewGeneralSettings:
 		return a.updateGeneralSettings(msg)
+	case ui.ViewSecurityAccess:
+		return a.updateSecurityAccess(msg)
 	case ui.ViewAttach:
 		return a.updateAttach(msg)
 	case ui.ViewLogin:
@@ -279,23 +281,41 @@ func (a App) updateSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-func (a App) updateGeneralSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Deliberately NOT updateSub: the settings propagation below lives inside
-	// the successful-assert branch, so it must not run when the sub-model's
-	// Update returns some other tea.Model and a.generalSettings is left stale.
-	updated, cmd := a.generalSettings.Update(msg)
-	if m, ok := updated.(settings.GeneralSettingsModel); ok {
-		a.generalSettings = m
+// settingsScreen is a Settings sub-screen that saves local settings and whose
+// parent is always the Settings hub, so it needs no returnView slot (BOS-511).
+type settingsScreen interface {
+	tea.Model
+	Err() error
+	Settings() config.Settings
+	Cancelled() bool
+}
+
+// updateSettingsScreen is deliberately NOT updateSub: the settings
+// propagation lives inside the successful-assert branch, so it must not run
+// when the sub-model's Update returns some other tea.Model and screen is left
+// stale.
+func updateSettingsScreen[T settingsScreen](a *App, screen *T, msg tea.Msg) tea.Cmd {
+	updated, cmd := (*screen).Update(msg)
+	if m, ok := updated.(T); ok {
+		*screen = m
 		if m.Err() == nil {
 			a.userSettings = m.Settings()
 			a.home.SetSettings(m.Settings())
 		}
 	}
-	if a.generalSettings.Cancelled() {
-		// The General list's parent is always the Settings hub, so it needs
-		// no returnView slot (BOS-511).
-		return a, func() tea.Msg { return ui.SwitchViewMsg{View: ui.ViewSettings} }
+	if (*screen).Cancelled() {
+		return func() tea.Msg { return ui.SwitchViewMsg{View: ui.ViewSettings} }
 	}
+	return cmd
+}
+
+func (a App) updateGeneralSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := updateSettingsScreen(&a, &a.generalSettings, msg)
+	return a, cmd
+}
+
+func (a App) updateSecurityAccess(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := updateSettingsScreen(&a, &a.securityAccess, msg)
 	return a, cmd
 }
 

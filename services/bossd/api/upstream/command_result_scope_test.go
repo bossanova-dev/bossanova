@@ -58,10 +58,10 @@ func TestCommandResultScopeCleanup(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.WithValue(context.Background(), resultScopeKey{}, []string{"a"}))
 		ev := commandErr("id", "error")
 		c.bindResultScope(ctx, ev)
-		if got := c.takeResultScope(ev); len(got) != 1 || got[0] != "a" {
+		if got, _ := c.takeResultScope(ev); len(got) != 1 || got[0] != "a" {
 			t.Fatalf("consumed scope = %v", got)
 		}
-		if got := c.takeResultScope(ev); got != nil {
+		if got, _ := c.takeResultScope(ev); got != nil {
 			t.Fatalf("consumed scope retained: %v", got)
 		}
 		c.bindResultScope(ctx, ev)

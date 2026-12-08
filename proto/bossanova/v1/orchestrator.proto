@@ -1956,44 +1956,52 @@ message ProxyAttachSessionResponse {
 // ProxyCreateSessionRequest names the daemon to create the session on plus
 // the creation parameters (mirrors CreateSessionCommand in stream.proto).
 message ProxyCreateSessionRequest {
-  string daemon_id = 1;
-  string repo_id = 2;
-  string title = 3;
-  string plan = 4;
-  string base_branch = 5;
-  string agent_name = 6;
-  bool is_quick_chat = 7;
-  optional int32 pr_number = 8;
-  optional string branch_name = 9;
-  optional string tracker_id = 10;
-  optional string tracker_url = 11;
-  optional TrackerIssue tracker_issue = 12;
-  optional string tracker_source = 13;
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string title = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string plan = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string base_branch = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_name = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_quick_chat = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional int32 pr_number = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string branch_name = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_id = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_url = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional TrackerIssue tracker_issue = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string tracker_source = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Bypass the BOS-236 tracker-issue dedup guard so a caller can intentionally
   // create a second session for a tracker/PR/branch that already has an active
   // one. Mirrors CreateSessionRequest.force so the hosted MCP gateway path has
   // the same escape hatch as the local socket backend.
-  bool force = 14;
+  bool force = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Unattended-session fields carried through the hosted gateway so a hosted
   // MCP client (e.g. /boss-epic) gets the same create_session behavior as the
   // local socket backend. Mirror CreateSessionRequest.{detach,model,
   // is_tmux_unattended}; without them a hosted create silently runs interactively
   // on the daemon's default model and never fires the unattended prompt.
-  bool detach = 15;
-  optional string model = 16;
-  optional string effort = 21;
-  bool is_tmux_unattended = 17;
-  optional string account_id = 18;
+  bool detach = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string model = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string effort = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_tmux_unattended = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string account_id = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirror CreateSessionRequest.force_branch so hosted MCP create_session can
   // intentionally replace an existing branch, matching the local socket path.
-  bool force_branch = 19;
+  bool force_branch = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirror CreateSessionRequest.defer_pr so hosted MCP create_session can skip
   // the up-front draft PR (PR opened at finalize only if commits land), matching
   // the local socket path. Default false = unchanged eager draft-PR behavior.
-  bool defer_pr = 20;
+  bool defer_pr = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Mirror CreateSessionRequest.is_verify_only so a hosted MCP create_session
   // can adopt an existing PR without automatic repair. Requires pr_number.
-  bool is_verify_only = 22;
+  bool is_verify_only = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProxyCreateSessionResponse is streamed from orchestrator to the client as
@@ -2089,19 +2097,27 @@ message ProxyDeleteChatRequest {
 message ProxyDeleteChatResponse {}
 
 message ProxyAnswerChatQuestionRequest {
-  string session_id = 1;
-  string agent_session_id = 2;
+  string session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // ChatQuestion.id of the question being answered.
-  string question_id = 3;
+  string question_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   oneof answer {
     // Zero-based index into ChatQuestion.options.
-    uint32 option_index = 4;
+    uint32 option_index = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
     // Words for the menu's own free-text answer. One line.
-    string text = 5;
+    string text = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
     // The options to tick and the words to type, for a question that takes
     // several choices. Its text follows the same one-line rule as text.
-    QuestionChoices choices = 6;
+    QuestionChoices choices = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   }
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 // ProxyAnswerChatQuestionResponse mirrors AnswerChatQuestionResult.
 message ProxyAnswerChatQuestionResponse {
@@ -2145,39 +2161,52 @@ message ProxyGetChatTranscriptRequest {
 // shape so the gateway can forward it field-for-field. ChatMessage is defined in
 // daemon.proto (already imported).
 message ProxyGetChatTranscriptResponse {
-  repeated ChatMessage messages = 1;
-  string final_assistant_text = 2;
-  bool exists = 3;
+  repeated ChatMessage messages = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string final_assistant_text = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool exists = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // reason mirrors GetChatTranscriptResponse.reason: why a miss occurred.
-  string reason = 4;
+  string reason = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Relays GetChatTranscriptResponse.sealed_body unopened; its sealed_type
+  // names GetChatTranscriptResponse. Additive field: older clients ignore it;
+  // no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProxySendChatMessageRequest carries only agent_session_id (the MCP send tool
 // has no session_id), so bosso routes via FindDaemonForChat rather than
 // FindSessionDaemon.
 message ProxySendChatMessageRequest {
-  string agent_session_id = 1;
-  string message = 2;
-  bool wake_if_asleep = 3;
+  string agent_session_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string message = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool wake_if_asleep = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // when true, submit the message (BOS-242); when false, prefill only.
   // optional so an omitting (pre-BOS-242) client is treated as submit=true
   // server-side, preserving the prior always-submit proxy behavior.
-  optional bool submit = 4;
+  optional bool submit = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // session_id, when set, routes by the (session, chat) pair. Either form
   // finds a chat whose daemon is claimed in another of the caller's
   // organizations (the chat-only form from API version 2026-11-08), so
   // callers without a session (the MCP send tool) leave it empty.
-  string session_id = 5;
+  string session_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // attachment_upload_ids names files this chat's upload-only attach
   // (ATTACH_SCOPE_UPLOAD) already finished. The daemon types each file's
   // path ahead of the message, separated by spaces, and fails the send when
   // an id is unknown, expired or belongs to another chat. A send may carry
   // attachments and an empty message. Additive: empty keeps the prior send.
-  repeated string attachment_upload_ids = 6;
+  repeated string attachment_upload_ids = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
   // Bosso refuses a value different from the authenticated caller and never
   // takes ownership from this declaration. Empty preserves older clients.
-  string acting_user_id = 7;
+  string acting_user_id = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 // ProxySendChatMessageResponse mirrors daemon.proto's SendChatMessageResponse.
 message ProxySendChatMessageResponse {
@@ -2590,48 +2619,64 @@ message OrganizationCronJobReadFailure {
 // ProxyCreateCronJobRequest names the daemon to create the cron job on plus the
 // creation parameters (mirrors CreateCronJobCommand in stream.proto).
 message ProxyCreateCronJobRequest {
-  string daemon_id = 1;
-  string repo_id = 2;
-  string name = 3;
-  string prompt = 4;
-  string schedule = 5;
-  string timezone = 6;
-  bool is_enabled = 7;
-  string agent_name = 8;
-  string model = 9;
-  string gate_command = 10;
-  optional bool should_run_setup_command = 11;
-  optional bool is_zero_output = 12;
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string name = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string prompt = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string schedule = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string timezone = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_enabled = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_name = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string model = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string gate_command = 10 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool should_run_setup_command = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool is_zero_output = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What a fire does while the job's previous run is still in progress.
   // Omitted or UNSPECIFIED = SKIP.
-  optional CronJobConcurrencyPolicy concurrency_policy = 13;
+  optional CronJobConcurrencyPolicy concurrency_policy = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker: empty (unmarked) or "boss-project:<slug>"
   // (mirrors CreateCronJobRequest.managed_by in daemon.proto).
-  string managed_by = 14;
+  string managed_by = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyCreateCronJobResponse { CronJob job = 1; }
 
 // ProxyUpdateCronJobRequest routes to daemon_id and addresses the job by id.
 // Mutable fields are optional (mirrors UpdateCronJobCommand in stream.proto).
 message ProxyUpdateCronJobRequest {
-  string daemon_id = 1;
-  string id = 2;
-  optional string name = 3;
-  optional string prompt = 4;
-  optional string schedule = 5;
-  optional string timezone = 6;
-  optional bool is_enabled = 7;
-  optional string agent_name = 8;
-  optional string model = 9;
-  optional string gate_command = 10;
-  optional bool should_run_setup_command = 11;
-  optional bool is_zero_output = 12;
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string name = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string prompt = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional string schedule = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string timezone = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool is_enabled = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string agent_name = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string model = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string gate_command = 10 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool should_run_setup_command = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional bool is_zero_output = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What a fire does while the job's previous run is still in progress.
   // Omitted or UNSPECIFIED = leave unchanged.
-  optional CronJobConcurrencyPolicy concurrency_policy = 13;
+  optional CronJobConcurrencyPolicy concurrency_policy = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker. Omitted = leave unchanged; "" = clear; otherwise
   // "boss-project:<slug>" (mirrors UpdateCronJobRequest.managed_by).
-  optional string managed_by = 14;
+  optional string managed_by = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyUpdateCronJobResponse { CronJob job = 1; }
 

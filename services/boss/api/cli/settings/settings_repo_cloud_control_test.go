@@ -30,7 +30,7 @@ func Test_Settings_AC237901_MachineDefaultReset(t *testing.T) {
 		t.Fatalf("machine grant remains: %q", s.CloudControl)
 	}
 	out, err := executeRepoSettings(t, repoControlGroup())
-	if err != nil || !strings.Contains(out, "Cloud control:    full (default)") {
+	if err != nil || !strings.Contains(out, "Cloud control:    "+config.CloudControlLabel(config.CloudControlFull)) {
 		t.Fatalf("default summary: %s / %v", out, err)
 	}
 }
@@ -167,7 +167,11 @@ func Test_Settings_AC237901_GroupedRepoSummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Cloud control:    full (default)", "Cloud control per repo:", "github.com/acme", "acme/a: private (grant-narrowed)", "grant not verified: narrowing only", "github.com/other", "other/b: full (default)"} {
+	for _, want := range []string{
+		"Cloud control:    " + config.CloudControlLabel(config.CloudControlFull), "Cloud control per repo:", "github.com/acme",
+		"acme/a: " + config.CloudControlLabel(config.CloudControlPrivate) + " (own setting) ⚠", "github.com/other",
+		"other/b: " + config.CloudControlLabel(config.CloudControlFull) + " (follows computer)\n",
+	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("summary lacks %q: %s", want, out)
 		}
@@ -263,7 +267,7 @@ func Test_Settings_AC238301_RestrictPublicRepos(t *testing.T) {
 		t.Run(owner, func(t *testing.T) {
 			seedDaemonNameSettings(t)
 			a, b, c := registeredControlRepo(t, "acme/a", 1), registeredControlRepo(t, "other/b", 2), registeredControlRepo(t, "acme/private", 3)
-			a.IsSuggested, b.IsSuggested = true, true
+			a.Visibility, b.Visibility = "public", "public"
 			g := repoControlGroup(a, b, c)
 			args := []string{"--restrict-public-repos", "--yes"}
 			if owner != "" {
@@ -297,7 +301,7 @@ func Test_Settings_AC238301_RestrictPublicRepos(t *testing.T) {
 func TestPublicRestrictionConfirmationAndEmpty(t *testing.T) {
 	seedDaemonNameSettings(t)
 	repo := registeredControlRepo(t, "acme/a", 1)
-	repo.IsSuggested = true
+	repo.Visibility = "public"
 	for _, answer := range []string{"n\n", "y\n"} {
 		cmd := repoControlGroup(repo).SettingsCmd()
 		cmd.SetArgs([]string{"--restrict-public-repos"})
@@ -328,5 +332,34 @@ func TestSignedRepoCloudControl(t *testing.T) {
 	}
 	if len(s.CloudControlRepos) != 1 || s.CloudControlRepos[0].Mode != "signed" {
 		t.Fatalf("grants=%+v", s.CloudControlRepos)
+	}
+}
+
+func Test_Settings_AC238301_RestrictPublicReposSkipsAComputerAtOrBelowViewOnly(t *testing.T) {
+	for _, machine := range []string{"read-only", "private"} {
+		t.Run(machine, func(t *testing.T) {
+			seedDaemonNameSettings(t)
+			settings, err := config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings.CloudControl = machine
+			if err := config.Save(settings); err != nil {
+				t.Fatal(err)
+			}
+			repo := registeredControlRepo(t, "acme/a", 1)
+			repo.Visibility = "public"
+			out, err := executeRepoSettings(t, repoControlGroup(repo), "--restrict-public-repos", "--yes")
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings, err = config.Load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(settings.CloudControlRepos) != 0 {
+				t.Fatalf("a %s computer gained a View only grant: %+v (%s)", machine, settings.CloudControlRepos, out)
+			}
+		})
 	}
 }

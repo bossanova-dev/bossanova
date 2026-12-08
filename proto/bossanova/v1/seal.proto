@@ -49,4 +49,10 @@ message SealedBody {
   ContentKeyRef key_ref = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bytes salt = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   bytes ciphertext = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Full proto name of the message whose body fields the ciphertext holds.
+  // The AAD binds that name, so a body opens only as the type it was sealed
+  // as. A sealed proxy request names the request; the receiver decodes it as
+  // that type and copies its body fields by name into the command arm.
+  // Empty on bodies sealed before the field existed.
+  string sealed_type = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }

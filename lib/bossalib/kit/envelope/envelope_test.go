@@ -1109,15 +1109,14 @@ func TestIsSealedRootAndUnmarkedFields(t *testing.T) {
 		gotNames[i] = string(r.FullName())
 	}
 	wantNames := []string{
-		"bossanova.v1.AgentChatMetadata",
-		"bossanova.v1.BroadcastCommand",
-		"bossanova.v1.BroadcastEgress",
-		"bossanova.v1.ChatDelta",
-		"bossanova.v1.ChatStatusDelta",
-		"bossanova.v1.SavedView",
-		"bossanova.v1.Session",
-		"bossanova.v1.SyncedAgentAccount",
-		"bossanova.v1.UserPreferences",
+		"bossanova.v1.AgentChatMetadata", "bossanova.v1.AnswerChatQuestionCommand", "bossanova.v1.BroadcastCommand",
+		"bossanova.v1.BroadcastEgress", "bossanova.v1.ChatDelta", "bossanova.v1.ChatStatusDelta",
+		"bossanova.v1.CreateCronJobCommand", "bossanova.v1.CreateSessionCommand", "bossanova.v1.CronJob",
+		"bossanova.v1.GitHubCallback", "bossanova.v1.ProxyAnswerChatQuestionRequest", "bossanova.v1.ProxyCreateCronJobRequest",
+		"bossanova.v1.ProxyCreateSessionRequest", "bossanova.v1.ProxyGetChatTranscriptResponse", "bossanova.v1.ProxySendChatMessageRequest",
+		"bossanova.v1.ProxyUpdateCronJobRequest", "bossanova.v1.SavedView", "bossanova.v1.SealedCommandError",
+		"bossanova.v1.SendChatMessageCommand", "bossanova.v1.Session", "bossanova.v1.SyncedAgentAccount",
+		"bossanova.v1.TrackerIssue", "bossanova.v1.UpdateCronJobCommand", "bossanova.v1.UserPreferences",
 	}
 	if !slices.Equal(gotNames, wantNames) {
 		t.Fatalf("SealedRoots = %v, want %v", gotNames, wantNames)

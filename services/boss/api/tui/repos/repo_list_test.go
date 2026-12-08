@@ -197,7 +197,7 @@ func TestRepoList_MarksReposMissingWebhooks(t *testing.T) {
 func TestRepoListUpdate_EnterRequiresRepos(t *testing.T) {
 	repos := []*pb.Repo{{Id: "repo-1", DisplayName: "alpha", LocalPath: "/a"}}
 	m := newRepoListModelForTest(repos)
-	_, cmd := updateRepoList(t, m, specialKeyPress(tea.KeyEnter))
+	_, cmd := updateRepoList(t, m, enterKeyPress())
 	if cmd == nil {
 		t.Fatalf("enter with repos returned nil cmd, want a switchView command")
 	}
@@ -210,7 +210,7 @@ func TestRepoListUpdate_EnterRequiresRepos(t *testing.T) {
 	}
 
 	empty := newRepoListModelForTest(nil)
-	if _, cmd = updateRepoList(t, empty, specialKeyPress(tea.KeyEnter)); cmd != nil {
+	if _, cmd = updateRepoList(t, empty, enterKeyPress()); cmd != nil {
 		t.Fatalf("enter with no repos returned a cmd, want nil")
 	}
 }

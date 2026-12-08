@@ -14,12 +14,14 @@ import (
 )
 
 type setupScreenClient struct {
-	setupPRCalls int
-	setupPRErr   error
-	writes       []*pb.UpdateRepoRequest
-	reads        int
-	fields       []*pb.RepoSetupField
-	updateErr    error
+	setupPRCalls   int
+	setupPRErr     error
+	setupPRInclude []string
+	setupPRResult  *pb.OpenSetupPRResponse
+	writes         []*pb.UpdateRepoRequest
+	reads          int
+	fields         []*pb.RepoSetupField
+	updateErr      error
 }
 
 func (*setupScreenClient) ListRepos(context.Context) ([]*pb.Repo, error) {
@@ -300,8 +302,12 @@ func TestRepoSetupRecoverableErrorsKeepFieldsEditable(t *testing.T) {
 	}
 }
 
-func (c *setupScreenClient) OpenSetupPR(context.Context, string) (*pb.OpenSetupPRResponse, error) {
+func (c *setupScreenClient) OpenSetupPR(_ context.Context, _ string, include []string) (*pb.OpenSetupPRResponse, error) {
 	c.setupPRCalls++
+	c.setupPRInclude = include
+	if c.setupPRResult != nil {
+		return c.setupPRResult, c.setupPRErr
+	}
 	return &pb.OpenSetupPRResponse{Outcome: pb.SetupPROutcome_SETUP_PR_OUTCOME_CREATED, PrUrl: "https://github.com/acme/widgets/pull/42"}, c.setupPRErr
 }
 func TestSetupPR_RepoSettings_AC271801(t *testing.T) {
@@ -329,5 +335,45 @@ func TestSetupPR_RepoSettings_AC271801(t *testing.T) {
 				t.Fatal("decline wrote")
 			}
 		})
+	}
+}
+
+func TestSetupPRConfigOnly_RepoSettings_AC268401(t *testing.T) {
+	c := &setupScreenClient{setupPRInclude: []string{"sentinel"}}
+	m := NewRepoSetupModel(c, context.Background(), &pb.Repo{Id: "r"})
+	m.loaded = true
+	m.hasProjection = true
+	m.SetSize(100, 35)
+	m, _ = setupStep(m, setupKey("p"))
+	m, cmd := setupStep(m, setupKey("y"))
+	if cmd == nil {
+		t.Fatal("no action")
+	}
+	m, _ = setupStep(m, cmd())
+	if c.setupPRCalls != 1 || c.setupPRInclude != nil {
+		t.Fatalf("calls=%d include=%v", c.setupPRCalls, c.setupPRInclude)
+	}
+	if !strings.Contains(m.View().Content, "https://github.com/acme/widgets/pull/42") {
+		t.Fatal("missing outcome")
+	}
+}
+
+func TestSetupPRNeedsIncludes_RepoSettings_AC268402(t *testing.T) {
+	c := &setupScreenClient{setupPRResult: &pb.OpenSetupPRResponse{Outcome: pb.SetupPROutcome_SETUP_PR_OUTCOME_NEEDS_INCLUDES, BranchName: "bossanova/setup", CarriedPaths: []string{"scripts/serve.sh"}}}
+	m := NewRepoSetupModel(c, context.Background(), &pb.Repo{Id: "r"})
+	m.loaded = true
+	m.hasProjection = true
+	m.SetSize(100, 35)
+	m, _ = setupStep(m, setupKey("p"))
+	m, cmd := setupStep(m, setupKey("y"))
+	if cmd == nil {
+		t.Fatal("no action")
+	}
+	m, _ = setupStep(m, cmd())
+	if c.setupPRCalls != 1 || !strings.Contains(m.View().Content, "scripts/serve.sh") {
+		t.Fatalf("calls=%d view=%s", c.setupPRCalls, m.View().Content)
+	}
+	if status := setupPRStatus(c.setupPRResult); status == setupPRStatus(&pb.OpenSetupPRResponse{Outcome: pb.SetupPROutcome(99)}) {
+		t.Fatalf("needs-includes fell into the unknown-outcome status: %q", status)
 	}
 }

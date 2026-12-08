@@ -108,6 +108,7 @@ const (
 	repoSettingsRowSentryHeader
 	repoSettingsRowSentryAPIKey
 	repoSettingsRowSentryOrg
+	repoSettingsRowCloudAccess
 )
 
 type repoSettingsGitHubMode int
@@ -117,34 +118,6 @@ const (
 	repoSettingsGitHubModePrompt
 	repoSettingsGitHubModeOpening
 )
-
-// mergeStrategies is the cycle order for the merge strategy setting, sourced
-// from the canonical models.MergeStrategies() ordering rather than duplicating
-// bare string literals.
-var mergeStrategies = mergeStrategyStrings()
-
-// mergeStrategyStrings renders the canonical models.MergeStrategy cycle order as
-// wire strings for the pb.Repo.merge_strategy field the TUI reads/writes.
-func mergeStrategyStrings() []string {
-	ms := models.MergeStrategies()
-	out := make([]string, len(ms))
-	for i, s := range ms {
-		out[i] = string(s)
-	}
-	return out
-}
-
-// mergeStrategyLabel returns a human-readable label for a merge strategy.
-func mergeStrategyLabel(s string) string {
-	switch s {
-	case "rebase":
-		return "Rebase"
-	case "squash":
-		return "Squash"
-	default:
-		return "Merge commit"
-	}
-}
 
 // RepoOrganizationClient is the narrow slice of the authenticated cloud client
 // the repo settings view needs in order to read and write a repo's organization
@@ -314,6 +287,8 @@ type RepoSettingsModel struct {
 
 	trustConfirm bool
 
+	cloud repoCloudAccess
+
 	githubAppClient            GitHubAppClient
 	githubAppStatus            *pb.GitHubAppRepoStatus
 	githubAppUnverifiedAccount string
@@ -424,8 +399,11 @@ func (m RepoSettingsModel) visibleRows() []rowID {
 	if m.organizationRowVisible() {
 		rows = append(rows, repoSettingsRowOrganization)
 	}
+	rows = append(rows, repoSettingsRowMergeStrategy)
+	if m.cloudRowVisible() {
+		rows = append(rows, repoSettingsRowCloudAccess)
+	}
 	rows = append(rows,
-		repoSettingsRowMergeStrategy,
 		repoSettingsRowIsTrusted,
 		repoSettingsRowCanAutoMerge,
 		repoSettingsRowCanAutoMergeDependabot,
@@ -514,6 +492,38 @@ func (m RepoSettingsModel) Init() tea.Cmd {
 	}
 }
 
+func (m RepoSettingsModel) applyOrganizationSaved(msg repoSettingsOrganizationSavedMsg) RepoSettingsModel {
+	m.orgSaving = false
+	if msg.err != nil {
+		// A membership refusal is not a generic RPC failure: it is the one
+		// outcome the user can do something about, so it gets its own line
+		// next to the field instead of the shared error banner.
+		if refusal := m.organizationSetRefusalMessage(msg.err, msg.organizationID); refusal != "" {
+			m.orgRefusal = refusal
+			return m
+		}
+		m.err = msg.err
+		return m
+	}
+	m.orgMapping = msg.mapping
+	m.orgMappingErr = nil
+	m.err = nil
+	m.orgRefusal = m.orgMembershipRefusal()
+	return m
+}
+
+func (m RepoSettingsModel) updateTrustConfirm(msg tea.KeyMsg) (RepoSettingsModel, tea.Cmd) {
+	switch msg.String() {
+	case "y", "Y", "enter":
+		m.trustConfirm = false
+		v := true
+		return m, m.saveSettings(&pb.UpdateRepoRequest{Id: m.repoID, IsTrusted: &v})
+	case "n", "N", "esc":
+		m.trustConfirm = false
+	}
+	return m, nil
+}
+
 func (m RepoSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// When editing a text field, forward all message types (not just KeyMsg)
 	// to the textinput so that paste messages are handled correctly.
@@ -542,7 +552,10 @@ func (m RepoSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the view keeps a single settings-load lifecycle: the repo has to be
 		// known before either can be asked for (the GitHub status needs its NWO,
 		// the organization mapping needs its origin URL).
-		return m, tea.Batch(m.loadGitHubAppStatus(), m.loadOrganizations())
+		return m, tea.Batch(m.loadGitHubAppStatus(), m.loadOrganizations(), m.loadCloudAccess())
+
+	case repoSettingsCloudMsg:
+		return m.applyCloudLoaded(msg), nil
 
 	case repoSettingsSavedMsg:
 		if msg.err != nil {
@@ -597,35 +610,14 @@ func (m RepoSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case repoSettingsOrganizationSavedMsg:
-		m.orgSaving = false
-		if msg.err != nil {
-			// A membership refusal is not a generic RPC failure: it is the one
-			// outcome the user can do something about, so it gets its own line
-			// next to the field instead of the shared error banner.
-			if refusal := m.organizationSetRefusalMessage(msg.err, msg.organizationID); refusal != "" {
-				m.orgRefusal = refusal
-				return m, nil
-			}
-			m.err = msg.err
-			return m, nil
-		}
-		m.orgMapping = msg.mapping
-		m.orgMappingErr = nil
-		m.err = nil
-		m.orgRefusal = m.orgMembershipRefusal()
-		return m, nil
+		return m.applyOrganizationSaved(msg), nil
 
 	case tea.KeyMsg:
 		if m.trustConfirm {
-			switch msg.String() {
-			case "y", "Y", "enter":
-				m.trustConfirm = false
-				v := true
-				return m, m.saveSettings(&pb.UpdateRepoRequest{Id: m.repoID, IsTrusted: &v})
-			case "n", "N", "esc":
-				m.trustConfirm = false
-			}
-			return m, nil
+			return m.updateTrustConfirm(msg)
+		}
+		if m.cloud.confirm != "" || m.cloud.picker.Open {
+			return m.updateCloudOverlay(msg), nil
 		}
 		if m.githubAppMode != repoSettingsGitHubModeNone {
 			return m.updateGitHubMode(msg)
@@ -860,6 +852,8 @@ func (m RepoSettingsModel) activateRow() (tea.Model, tea.Cmd) {
 			Id:            m.repoID,
 			MergeStrategy: &next,
 		})
+	case repoSettingsRowCloudAccess:
+		return m.openCloudPicker(), nil
 	case repoSettingsRowIsTrusted:
 		if !m.repo.IsTrusted {
 			m.trustConfirm = true
@@ -1283,6 +1277,9 @@ func (m RepoSettingsModel) View() tea.View {
 	if m.orgPickerOpen {
 		return tea.NewView(m.organizationPickerContent())
 	}
+	if overlay, ok := m.cloudOverlayView(); ok {
+		return tea.NewView(overlay)
+	}
 	if m.githubAppMode == repoSettingsGitHubModePrompt {
 		if m.githubAppInstalled() {
 			return tea.NewView(m.githubAppSettingsPromptContent())
@@ -1314,7 +1311,7 @@ func (m RepoSettingsModel) View() tea.View {
 
 	keyWidth := ui.KeyColumnWidth(
 		ui.KeyValue{Key: "Name"}, ui.KeyValue{Key: "Setup command"}, ui.KeyValue{Key: "Serve command"},
-		ui.KeyValue{Key: "Organization"}, ui.KeyValue{Key: "Merge strategy"},
+		ui.KeyValue{Key: "Organization"}, ui.KeyValue{Key: "Merge strategy"}, ui.KeyValue{Key: "Cloud access"},
 	)
 	childKeyWidth := ui.KeyColumnWidth(ui.KeyValue{Key: "API key"}, ui.KeyValue{Key: "Organization slug"})
 	rowWidth := m.width - ui.FieldRowGutterColumn - 2
@@ -1362,6 +1359,10 @@ func (m RepoSettingsModel) View() tea.View {
 		ui.KeyValueLine("Merge strategy", mergeStrategyLabel(m.repo.MergeStrategy), keyWidth, rowWidth),
 	))
 	b.WriteString("\n")
+	if m.cloudRowVisible() {
+		b.WriteString(ui.RenderFieldRow(cur == repoSettingsRowCloudAccess, ui.KeyValueLine("Cloud access", m.cloudValue(), keyWidth, rowWidth)))
+		b.WriteString("\n")
+	}
 
 	b.WriteString("\n")
 

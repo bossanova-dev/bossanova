@@ -77,7 +77,7 @@ func (s *Server) OpenSetupPR(ctx context.Context, req *connect.Request[pb.OpenSe
 	}
 	result, err := s.setupPR.Open(ctx, setuppr.Input{
 		RepoID: repo.ID, RepoPath: repo.LocalPath, OriginURL: repo.OriginURL, BaseBranch: repo.DefaultBaseBranch,
-		Project: encoded, Warnings: append(warnings, notes...),
+		Project: encoded, IncludePaths: req.Msg.GetIncludePaths(), Warnings: append(warnings, notes...),
 	})
 	if err != nil {
 		code := connect.CodeUnavailable
@@ -88,6 +88,6 @@ func (s *Server) OpenSetupPR(ctx context.Context, req *connect.Request[pb.OpenSe
 	}
 	return connect.NewResponse(&pb.OpenSetupPRResponse{
 		Outcome: pb.SetupPROutcome(result.Outcome), PrUrl: result.PRURL, PrNumber: clampInt32(result.PRNumber),
-		BranchName: result.BranchName, FilePaths: result.FilePaths, Warnings: result.Warnings,
+		BranchName: result.BranchName, FilePaths: result.FilePaths, Warnings: result.Warnings, CarriedPaths: result.CarriedPaths,
 	}), nil
 }

@@ -32,10 +32,10 @@ func (g *Group) SettingsCmd() *cobra.Command {
 	cmd.Flags().String("default-agent", "", "Set the default agent plugin (e.g. claude, codex, antigravity)")
 	cmd.Flags().Int("poll-interval", 0, "Set poll interval in seconds (0 = default)")
 	cmd.Flags().String("daemon-name", "", "Set the daemon display name (blank resets to the machine hostname; restart the daemon to apply)")
-	cmd.Flags().String("cloud-control", "", "Cloud control: default, private, read-only, signed or full (takes effect immediately; no restart needed)")
+	cmd.Flags().String("cloud-control", "", "Cloud control: full (Full access), signed (Approved devices only), read-only (View only), private (Status only); default removes the explicit setting (takes effect immediately; no restart needed)")
 	cmd.Flags().StringArray("cloud-control-repo", nil, "Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|signed|full> (repeatable)")
 	cmd.Flags().StringArray("cloud-control-owner", nil, "Set each registered repo under <host/owner>=<default|private|read-only|signed|full> (repeatable)")
-	cmd.Flags().Bool("restrict-public-repos", false, "Suggest public repos and restrict them to read-only after confirmation")
+	cmd.Flags().Bool("restrict-public-repos", false, "Suggest public repos and restrict them to View only after confirmation")
 	cmd.Flags().String("owner", "", "Limit public-repo restriction to <host/owner>")
 	cmd.Flags().Bool("yes", false, "Confirm public-repo restriction without prompting")
 	return cmd
@@ -51,14 +51,11 @@ func settingsDaemonNameLine(s config.Settings, hostname string) string {
 }
 func settingsCloudControlLine(raw string) string {
 	mode := config.ResolveCloudControl(raw)
-	switch strings.TrimSpace(raw) {
-	case "":
-		return string(mode) + " (default)"
-	case string(config.CloudControlPrivate), string(config.CloudControlFull), string(config.CloudControlReadOnly), string(config.CloudControlSigned):
-		return string(mode)
-	default:
-		return fmt.Sprintf("%s (unrecognised value %q)", mode, raw)
+	label := config.CloudControlLabel(mode)
+	if trimmed := strings.TrimSpace(raw); trimmed != "" && trimmed != string(mode) {
+		return fmt.Sprintf("%s (unrecognised value %q)", label, raw)
 	}
+	return label
 }
 func applyCloudControlFlag(cmd *cobra.Command, s *config.Settings) error {
 	if cmd.Flags().Changed("cloud-control") {

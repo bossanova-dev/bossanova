@@ -210,6 +210,7 @@ func TestHandleSwitchViewConstructsEveryRoutableView(t *testing.T) {
 		ui.ViewAgentAccountEdit:     func(a App) bool { return a.accountEdit.Width() == width },
 		ui.ViewAgentAccountRegister: func(a App) bool { return a.accountRegister.Width() == width },
 		ui.ViewGeneralSettings:      func(a App) bool { return a.generalSettings.Width() == width },
+		ui.ViewSecurityAccess:       func(a App) bool { return a.securityAccess.Width() == width },
 	}
 
 	for _, tc := range allViewConstants(t) {

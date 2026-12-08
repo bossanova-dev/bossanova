@@ -25,6 +25,7 @@ go_test(
     srcs = [
         "envelope_test.go",
         "fixture_test.go",
+        "open_as_test.go",
     ],
     data = glob(["testdata/**"]),
     deps = [

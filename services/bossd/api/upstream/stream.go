@@ -1579,7 +1579,7 @@ func (c *StreamClient) runWriter(ctx context.Context, stream bidirectionalStream
 				continue
 			}
 			redactor := c.newCloudRedactor()
-			redactor.scope = c.takeResultScope(ev)
+			redactor.scope, redactor.sealedCommand = c.takeResultScope(ev)
 			ev = proto.CloneOf(ev)
 			redactor.redactForCloud(ctx, ev)
 			if err := stream.Send(ev); err != nil {

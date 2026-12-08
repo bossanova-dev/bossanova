@@ -62,6 +62,7 @@ go_library(
         "//services/boss/api/tui/home",
         "//services/boss/api/tui/login",
         "//services/boss/api/tui/repos",
+        "//services/boss/api/tui/settings",
         "//services/boss/api/tui/ui",
         "//services/boss/cmd/skillgen",
         "//services/boss/internal/adapter/cloudrpc",

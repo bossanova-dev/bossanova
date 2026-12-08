@@ -5,6 +5,7 @@ exports_files(["testdata/vectors.json"])
 go_library(
     name = "deviceroster",
     srcs = [
+        "display.go",
         "doc.go",
         "entry.go",
         "fingerprint.go",
@@ -21,6 +22,7 @@ go_library(
 go_test(
     name = "deviceroster_test",
     srcs = [
+        "display_test.go",
         "entry_test.go",
         "fingerprint_test.go",
         "id_test.go",

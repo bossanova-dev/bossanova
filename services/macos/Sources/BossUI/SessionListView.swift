@@ -14,6 +14,8 @@ public struct SessionListView: View {
   @State var shownAgain: Set<String> = []
   /// Whether the board's Hidden columns rail is folded to its heading.
   @State var isHiddenFolded = false
+  /// Whether the board or the list has the keyboard, which Enter in Find in view hands it.
+  @FocusState var isListFocused: Bool
   @SharedReader(.repositories) var repositories
   @SharedReader(.machines) var machines
   @SharedReader(.organizations) var organizations
@@ -84,6 +86,11 @@ public struct SessionListView: View {
         guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
         return model.handleListKey(press.characters, columns: grid) ? .handled : .ignored
       }
+      // Enter in Find in view: the first session Find left, with the keyboard, so the arrows walk
+      // the results. With nothing found the keyboard stays in the box.
+      .onChange(of: model.listFocusRequest) {
+        if model.highlightFirst(in: grid) { isListFocused = true }
+      }
   }
 
   /// A group's band and, unless folded, its rows.
@@ -128,7 +135,9 @@ public struct SessionListView: View {
     } else if isBoard {
       SessionBoard(
         columns: columns, isFiltered: model.isFiltered, shownAgain: $shownAgain, isHiddenFolded: $isHiddenFolded,
-        model: model)
+        model: model
+      )
+      .focused($isListFocused)
     } else {
       // Plain rows, as the web draws its list: no system separators or selection, the group bands
       // held at the top while their rows scroll under them.
@@ -143,6 +152,7 @@ public struct SessionListView: View {
         // Takes focus so the list's keys reach it, as the board does; the highlight shows where.
         .focusable()
         .focusEffectDisabled()
+        .focused($isListFocused)
         // VoiceOver's rotor jumps straight between the sessions of each group.
         .accessibilityRotor("Sessions that need you") {
           ForEach(groups.filter { $0.id == SessionGroup.needs.rawValue }.flatMap(\.sessions)) { s in

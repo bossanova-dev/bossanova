@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/recurser/boss/internal/domain/rpc"
-	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 
 	"charm.land/bubbles/v2/textinput"
 	"github.com/recurser/boss/api/tui/ui"
@@ -42,9 +41,6 @@ const (
 	settingsRowKindDisplayOpenPorts                        // built-in open-port display toggle
 	settingsRowKindDaemonName                              // built-in daemon display name override
 	settingsRowKindMCPToken                                // transient MCP HTTP credential
-	settingsRowKindRepoCloud                               // editable repository grant
-	settingsRowKindOwnerCloud                              // editable group of repository grants
-	settingsRowKindRestrictPublic                          // confirmed restriction of suggested public repositories
 )
 
 // daemonRestartHint is appended to the daemon name row so the delayed effect
@@ -54,14 +50,13 @@ const daemonRestartHint = "restart daemon to apply"
 // settingsRow is a single addressable line in the settings TUI. Header
 // rows have IsHeader=true and are skipped during cursor navigation.
 type settingsRow struct {
-	Kind      settingsRowKind
-	Plugin    string   // plugin name for plugin-config rows
-	Key       string   // setting key for plugin-config rows
-	Label     string   // text shown to the user
-	Allowed   []string // for enum rows
-	Default   string
-	IsHeader  bool // header rows are non-interactive
-	RepoIndex int  // repository index for cloud grant rows
+	Kind     settingsRowKind
+	Plugin   string   // plugin name for plugin-config rows
+	Key      string   // setting key for plugin-config rows
+	Label    string   // text shown to the user
+	Allowed  []string // for enum rows
+	Default  string
+	IsHeader bool // header rows are non-interactive
 }
 
 // GeneralSettingsModel renders both the built-in global settings and a
@@ -75,15 +70,13 @@ type GeneralSettingsModel struct {
 	tokens MCPTokenManager
 	ctx    context.Context
 
-	repoCloudControls   []*pb.RepoCloudControl
-	cloudControlTargets []int
-	settings            config.Settings
-	agents              []rpc.AgentInfo
-	rows                []settingsRow
-	cursor              int
-	cancel              bool
-	err                 error
-	editingRow          int // index into rows; -1 = not editing
+	settings   config.Settings
+	agents     []rpc.AgentInfo
+	rows       []settingsRow
+	cursor     int
+	cancel     bool
+	err        error
+	editingRow int // index into rows; -1 = not editing
 
 	worktreeDirInput  textinput.Model
 	pollIntervalInput textinput.Model
@@ -96,14 +89,12 @@ type GeneralSettingsModel struct {
 	// tests pin the field directly for deterministic rendering.
 	hostname string
 
-	width               int
-	mcpToken            string
-	mcpTokenRevealed    bool
-	confirmMCPRotate    bool
-	confirmCloudControl bool
-	cloudControlPending string
-	rotatingMCPToken    bool
-	mcpTokenNotice      string
+	width            int
+	mcpToken         string
+	mcpTokenRevealed bool
+	confirmMCPRotate bool
+	rotatingMCPToken bool
+	mcpTokenNotice   string
 }
 
 // unknownHostname stands in for a name we cannot render. It is PURELY a render
@@ -192,7 +183,6 @@ func newGeneralSettingsModelWith(c GeneralClient, ctx context.Context, machineHo
 			}
 		}
 	}
-	m.loadRepoCloudControls()
 	m.agents = mergeAvailableAgentInfos(m.settings, m.agents)
 
 	m.rebuildRows()
@@ -340,10 +330,7 @@ func (m *GeneralSettingsModel) rebuildRows() {
 		settingsRow{Kind: settingsRowKindNotifications, Label: "Enable desktop notifications for questions"},
 		settingsRow{Kind: settingsRowKindDisplayOpenPorts, Label: "Display open ports"},
 		settingsRow{Kind: settingsRowKindMCPToken, Label: "MCP HTTP token"},
-		settingsRow{Kind: settingsRowKindEnum, Key: "cloud_control", Label: "Cloud control", Allowed: []string{"default", "private", "read-only", "signed", "full"}},
 	)
-
-	m.appendRepoCloudRows()
 
 	// Default agent picker — only meaningful when >1 agent is enabled.
 	enabledAgents := enabledAgentNames(m.settings, m.agents)
@@ -447,9 +434,6 @@ func (m GeneralSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.rotatingMCPToken {
 		return m, nil
 	}
-	if m.confirmCloudControl {
-		return m.updateCloudControlConfirm(msg), nil
-	}
 	if m.confirmMCPRotate {
 		if key, ok := msg.(tea.KeyMsg); ok {
 			switch key.String() {
@@ -491,8 +475,6 @@ func (m GeneralSettingsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.cursor >= 0 && m.cursor < len(m.rows) && m.rows[m.cursor].Kind == settingsRowKindMCPToken {
 				m.confirmMCPRotate = true
 			}
-		case "left", "right":
-			return m.cycleCloudControlArrow(msg.String()), nil
 		case "enter", "space", " ":
 			return m.activateRow()
 		}
@@ -576,10 +558,6 @@ func (m GeneralSettingsModel) activateRow() (GeneralSettingsModel, tea.Cmd) {
 	}
 	row := m.rows[m.cursor]
 	switch row.Kind {
-	case settingsRowKindRestrictPublic:
-		return m.beginPublicRestriction(row.Key), nil
-	case settingsRowKindRepoCloud, settingsRowKindOwnerCloud:
-		return m.cycleRepoCloudControl(1), nil
 	case settingsRowKindMCPToken:
 		m.mcpTokenRevealed = !m.mcpTokenRevealed
 	case settingsRowKindAgentHeader, settingsRowKindTracingHeader:
@@ -698,9 +676,6 @@ func (m GeneralSettingsModel) activateRow() (GeneralSettingsModel, tea.Cmd) {
 }
 
 func (m GeneralSettingsModel) cycleEnumRow(row settingsRow) GeneralSettingsModel {
-	if row.Plugin == "" && row.Key == "cloud_control" {
-		return m.cycleCloudControl(1)
-	}
 	if len(row.Allowed) == 0 {
 		return m
 	}
@@ -879,9 +854,6 @@ func (m GeneralSettingsModel) Cancelled() bool { return m.cancel }
 
 func (m GeneralSettingsModel) View() tea.View {
 	var b strings.Builder
-	if m.confirmCloudControl {
-		return m.cloudControlConfirmView()
-	}
 	if m.confirmMCPRotate {
 		b.WriteString(ui.StyleTitle.Render("Rotate MCP HTTP token?"))
 		b.WriteString("\n\n")
@@ -918,8 +890,6 @@ func (m GeneralSettingsModel) View() tea.View {
 	}
 	if !editing && m.cursor >= 0 && m.cursor < len(m.rows) && m.rows[m.cursor].Kind == settingsRowKindMCPToken {
 		b.WriteString(ui.ActionBarWidth(m.width, []string{"[enter] reveal/hide", "[r]otate", "[esc] back"}))
-	} else if !editing && m.cloudControlSelected() {
-		b.WriteString(ui.ActionBarWidth(m.width, []string{"[left/right] choose", "[enter/space] next", "[esc] back"}))
 	} else if editing {
 		b.WriteString(ui.ActionBarWidth(m.width, []string{"[enter] save", "[esc] cancel"}))
 	} else {

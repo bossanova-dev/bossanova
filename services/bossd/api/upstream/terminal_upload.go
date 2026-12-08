@@ -75,7 +75,7 @@ func (c *TerminalStreamClient) handleUploadStart(ctx context.Context, cmd *pb.Te
 		c.failUpload(ctx, outbound, attachID, uploadID, "upload: unknown attach", true)
 		return
 	}
-	if c.attachMode(ctx, state) != config.CloudControlFull {
+	if !c.uploadAllowed(ctx, state) {
 		c.refuseCloudUpload(ctx, outbound, attachID, uploadID)
 		return
 	}
@@ -97,6 +97,12 @@ func (c *TerminalStreamClient) handleUploadChunk(ctx context.Context, cmd *pb.Te
 	attachID, uploadID := cmd.GetAttachId(), cmd.GetUploadId()
 	if c.uploads == nil {
 		c.failUpload(ctx, outbound, attachID, uploadID, "upload: not supported by this daemon", false)
+		return
+	}
+	if state := c.lookupAttach(attachID); state == nil || state.closedByPolicy() {
+		// The attach is gone or a local rule closed it, so the upload dies
+		// with it and no ack lets the browser run on.
+		c.uploads.Cancel(attachID, uploadID)
 		return
 	}
 	data, sizeBytes, err := c.openUploadChunk(cmd)
@@ -199,7 +205,7 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 		defer cancelDeliver()
 		// The returned path is deliberately discarded: it is the one
 		// value on this path that must never reach a log line.
-		if c.attachMode(deliverCtx, c.lookupAttach(attachID)) != config.CloudControlFull {
+		if !c.uploadAllowed(deliverCtx, c.lookupAttach(attachID)) {
 			c.refuseCloudUpload(ctx, outbound, attachID, uploadID)
 			return
 		}
@@ -230,6 +236,13 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 			}},
 		})
 	})
+}
+
+// uploadAllowed re-reads the attach's policy and reports whether it still has
+// full control and no local rule has closed it. Input and resize apply the
+// same closed check.
+func (c *TerminalStreamClient) uploadAllowed(ctx context.Context, state *activeAttach) bool {
+	return state != nil && c.attachMode(ctx, state) == config.CloudControlFull && !state.closedByPolicy()
 }
 
 // handleUploadCancel abandons an upload and removes its partial file. No

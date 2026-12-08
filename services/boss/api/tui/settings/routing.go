@@ -18,3 +18,7 @@ func (m *SessionSettingsModel) SetWidth(width int)       { m.width = width }
 func (m SessionSettingsModel) Width() int                { return m.width }
 func (m SessionSettingsModel) Session() *pb.Session      { return m.session }
 func (m SessionSettingsModel) SessionID() string         { return m.sessionID }
+func (m *SecurityModel) SetWidth(width int)              { m.width = width }
+func (m SecurityModel) Width() int                       { return m.width }
+func (m SecurityModel) Err() error                       { return m.err }
+func (m SecurityModel) Settings() config.Settings        { return m.settings }

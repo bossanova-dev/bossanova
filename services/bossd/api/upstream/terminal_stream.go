@@ -469,7 +469,7 @@ type activeAttach struct {
 	repoID        string
 	writable      bool
 	privateSealed bool
-	policyRevoked atomic.Bool
+	policyExit    atomic.Int32 // the attachPolicyExit that closed this attach
 	forwardedExit atomic.Pointer[pb.TerminalAttachExited]
 	seal          *terminalSeal
 	wakeNotice    string
@@ -1136,9 +1136,9 @@ func (c *TerminalStreamClient) handleAttach(ctx context.Context, cmd *pb.Termina
 		c.sendExited(ctx, outbound, attachID, reason)
 		return
 	}
-	mode := repoCloudControlMode(ctx, c.cloudControl, repoID)
-	if !terminalAttachAllowed(mode, seal != nil) {
-		c.sendExited(ctx, outbound, attachID, terminalPrivateReason)
+	mode, terminals := terminalPolicyFor(ctx, c.cloudControl, repoID)
+	if !terminalAttachAllowed(mode, terminals, seal != nil) {
+		c.sendExited(ctx, outbound, attachID, terminalRefusalReason(mode))
 		return
 	}
 	sessionName := ""

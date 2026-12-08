@@ -9,7 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/ghusage"
 	"github.com/rs/zerolog"
 )
 
@@ -41,6 +43,7 @@ func TestIdentityExpiryAndFailures(t *testing.T) {
 		if got := v.Identity(context.Background(), repo); got.IsIDVerified || got.ProviderRepoID != 0 {
 			t.Fatalf("stale on failure: %+v", got)
 		}
+		now = now.Add(identityTTL)
 	}
 	failure = nil
 	if !v.Identity(context.Background(), repo).IsIDVerified {
@@ -292,4 +295,172 @@ func TestIdentityFailedRenewalStillExpires(t *testing.T) {
 			t.Fatal("expired identity served after its renewal failed")
 		}
 	})
+}
+
+// errNotFound is the shape of error the GitHub adapter returns when the local
+// token cannot see the repository.
+var errNotFound = errors.New("read repository identity: gh api repos/acme/hidden -i: exit status 1: gh: Not Found (HTTP 404)")
+
+func TestIdentityBacksOffAfterUnreadableRepository(t *testing.T) {
+	now := time.Now()
+	var reads atomic.Int32
+	v := New(identityReaderFunc(func(context.Context, string) (int64, string, error) {
+		reads.Add(1)
+		return 0, "", errNotFound
+	}), zerolog.Nop())
+	v.now = func() time.Time { return now }
+	repo := models.Repo{OriginURL: "https://github.com/acme/hidden", LocalPath: t.TempDir()}
+	lookups := func() {
+		t.Helper()
+		for range 50 {
+			if got := v.Identity(t.Context(), repo); got.IsIDVerified || got.Name != "acme/hidden" || got.LocalPath != repo.LocalPath {
+				t.Fatalf("unreadable repository: %+v", got)
+			}
+		}
+	}
+
+	lookups()
+	if got := reads.Load(); got != 1 {
+		t.Fatalf("provider reads = %d, want 1 for a burst of lookups after a 404", got)
+	}
+	now = now.Add(identityTTL - time.Second)
+	lookups()
+	if got := reads.Load(); got != 1 {
+		t.Fatalf("provider reads = %d, want 1 before the backoff elapses", got)
+	}
+	now = now.Add(time.Second)
+	lookups()
+	if got := reads.Load(); got != 2 {
+		t.Fatalf("provider reads = %d, want 2 once the backoff elapses", got)
+	}
+}
+
+func TestIdentityTransientFailureBacksOffExponentially(t *testing.T) {
+	now := time.Now()
+	var reads atomic.Int32
+	var failing atomic.Bool
+	failing.Store(true)
+	v := New(identityReaderFunc(func(context.Context, string) (int64, string, error) {
+		reads.Add(1)
+		if failing.Load() {
+			return 0, "", errors.New("unavailable")
+		}
+		return 42, "private", nil
+	}), zerolog.Nop())
+	v.now = func() time.Time { return now }
+	repo := models.Repo{OriginURL: "https://github.com/o/r"}
+	lookups := func(want int32) {
+		t.Helper()
+		for range 10 {
+			v.Identity(t.Context(), repo)
+		}
+		if got := reads.Load(); got != want {
+			t.Fatalf("provider reads = %d, want %d", got, want)
+		}
+	}
+
+	lookups(1)
+	wantReads := int32(1)
+	for _, wait := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, identityTTL, identityTTL} {
+		now = now.Add(wait - time.Second)
+		lookups(wantReads)
+		now = now.Add(time.Second)
+		wantReads++
+		lookups(wantReads)
+	}
+
+	// A success ends the backoff and is served from the cache as before.
+	failing.Store(false)
+	now = now.Add(identityTTL)
+	if !v.Identity(t.Context(), repo).IsIDVerified {
+		t.Fatal("recovered repository unverified")
+	}
+	lookups(wantReads + 1)
+
+	// The streak restarted: the next failure backs off from the minimum again.
+	failing.Store(true)
+	now = now.Add(identityTTL)
+	lookups(wantReads + 2)
+	now = now.Add(30 * time.Second)
+	lookups(wantReads + 3)
+}
+
+type rateLimitedErr struct{ reset time.Time }
+
+func (e rateLimitedErr) Error() string        { return "rate limited" }
+func (e rateLimitedErr) Is(target error) bool { return target == vcs.ErrRateLimited }
+func (e rateLimitedErr) ResetAt() time.Time   { return e.reset }
+
+func TestIdentityRateLimitWaitsForReset(t *testing.T) {
+	now := time.Now()
+	reset := now.Add(5 * time.Minute)
+	var reads atomic.Int32
+	v := New(identityReaderFunc(func(context.Context, string) (int64, string, error) {
+		reads.Add(1)
+		return 0, "", rateLimitedErr{reset: reset}
+	}), zerolog.Nop())
+	v.now = func() time.Time { return now }
+	repo := models.Repo{OriginURL: "https://github.com/o/r"}
+	v.Identity(t.Context(), repo)
+	now = reset.Add(-time.Second)
+	v.Identity(t.Context(), repo)
+	if got := reads.Load(); got != 1 {
+		t.Fatalf("provider reads = %d, want 1 before the quota resets", got)
+	}
+	now = reset
+	v.Identity(t.Context(), repo)
+	if got := reads.Load(); got != 2 {
+		t.Fatalf("provider reads = %d, want 2 after the quota resets", got)
+	}
+}
+
+func TestIdentityFailedRenewalBacksOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reads atomic.Int32
+		var failing atomic.Bool
+		v := New(identityReaderFunc(func(context.Context, string) (int64, string, error) {
+			reads.Add(1)
+			if failing.Load() {
+				return 0, "", errors.New("unavailable")
+			}
+			return 42, "private", nil
+		}), zerolog.Nop())
+		repo := models.Repo{OriginURL: "https://github.com/o/r"}
+		lookups := func() {
+			t.Helper()
+			for range 20 {
+				if !v.Identity(t.Context(), repo).IsIDVerified {
+					t.Fatal("still-valid identity refused while its renewal backs off")
+				}
+				synctest.Wait()
+			}
+		}
+		v.Identity(t.Context(), repo)
+		failing.Store(true)
+		time.Sleep(identityTTL - identityRefreshAhead)
+
+		lookups()
+		if got := reads.Load(); got != 2 {
+			t.Fatalf("provider reads = %d, want 1 failed renewal after the first read", got)
+		}
+		time.Sleep(30 * time.Second)
+		lookups()
+		if got := reads.Load(); got != 3 {
+			t.Fatalf("provider reads = %d, want 1 more renewal once the backoff elapses", got)
+		}
+	})
+}
+
+func TestIdentityReadsAreAttributedInTheUsageLedger(t *testing.T) {
+	var labels []string
+	v := New(identityReaderFunc(func(ctx context.Context, _ string) (int64, string, error) {
+		labels = append(labels, ghusage.LabelFrom(ctx))
+		return 42, "private", nil
+	}), zerolog.Nop())
+	if !v.Identity(t.Context(), models.Repo{OriginURL: "https://github.com/o/r"}).IsIDVerified {
+		t.Fatal("identity unverified")
+	}
+	if len(labels) != 1 || labels[0] != ghusage.LabelRepoIdentity {
+		t.Fatalf("provider read labels = %v, want [%s]", labels, ghusage.LabelRepoIdentity)
+	}
 }

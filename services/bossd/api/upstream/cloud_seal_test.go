@@ -29,6 +29,9 @@ func (k egressKeys) SessionScope(org, origin string) (contentkeys.SessionScope, 
 func (k egressKeys) SealingKey(s contentkeys.Scope) ([]byte, contentkey.KeyRef, bool) {
 	return k.key, contentkey.KeyRef{ScopeKind: s.Kind, ScopeID: s.ID, Version: 1}, !k.closed && len(k.key) > 0
 }
+func (k egressKeys) Key(ref contentkey.KeyRef) ([]byte, bool) {
+	return k.key, len(k.key) > 0 && ref.Version == 1
+}
 func (k egressKeys) AllowsPlaintext(contentkeys.Scope) bool {
 	return !k.held && !k.closed && len(k.key) == 0
 }

@@ -56,6 +56,12 @@ syntax, arguments or flags from an index row.
 
 <!-- END GENERATED -->
 
+## Setting up a repository
+
+To walk a repository and this machine through setup one finding at a time, use the `boss-init`
+skill. It drives `boss init check`, `boss init apply`, `boss init decline` and
+`boss init --setup-pr` for you, and says "all set" when nothing needs action.
+
 ## Launching a session to run work unattended
 
 A prompt at creation means the work should **run**: `boss new --repo R --prompt P` is implicitly

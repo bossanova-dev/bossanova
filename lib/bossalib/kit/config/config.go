@@ -1142,6 +1142,8 @@ type Settings struct {
 	// CloudControl and CloudControlRepos are local-operator-only; raw unknown modes round-trip.
 	CloudControl      string                  `json:"cloud_control,omitempty"`
 	CloudControlRepos []CloudControlRepoGrant `json:"cloud_control_repos,omitempty"`
+	// CloudTerminals is local-operator-only; raw unknown values round-trip and resolve to approved.
+	CloudTerminals string `json:"cloud_terminals,omitempty"`
 	// SubagentDispatchGrant selects which chats get the bounded subagent-dispatch
 	// prompt grant (empty: "always"). It is a raw string rather than its typed
 	// mode so an unknown value round-trips through settings.json untouched;

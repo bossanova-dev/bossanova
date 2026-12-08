@@ -16,6 +16,7 @@ type cloudRedactor struct {
 	sessions      map[string]string
 	sessionScopes map[string]contentkeys.SessionScope
 	scope         []string
+	sealedCommand bool
 	registered    map[string]struct{}
 }
 
@@ -128,22 +129,31 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		}
 		r.sealChat(ctx, value)
 		return true
+	case *pb.CommandResult:
+		r.sealResultError(ctx, value)
+		return false
 	case *pb.GetChatTranscriptResponse:
 		if r.scopePrivate(ctx) {
 			value.Messages = nil
 			value.FinalAssistantText = ""
 			value.Reason = ""
 		}
+		// No client opens a sealed transcript yet, so outside private scope it stays readable.
 		return true
 	case *pb.TrackerIssue:
 		if r.scopePrivate(ctx) {
 			value.Description = ""
 		}
+		// No client opens a sealed issue, and a create sends the listed issue back
+		// as is, so a sealed description would vanish from the session's plan.
 		return true
 	case *pb.GitHubCallback:
-		if r.mode(ctx, r.chatRepo(ctx, value.GetTargetChatId())) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		repo := r.chatRepo(ctx, value.GetTargetChatId())
+		if r.mode(ctx, repo) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.Message = ""
 		}
+		scope, known := r.client.repoContentScope(ctx, repo)
+		sealContent(r, value, scope, known, callbackIdentityFields)
 		return true
 	case *pb.BroadcastEgress:
 		mode := cloudControlProto(r.client.cloudControl)
@@ -159,6 +169,7 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 			value.Prompt = ""
 			value.GateCommand = ""
 		}
+		// No client opens a sealed cron job yet, and an edit needs the prompt it shows.
 		return true
 	case *pb.Note:
 		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {

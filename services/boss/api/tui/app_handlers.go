@@ -105,6 +105,7 @@ func (a *App) handleWindowSize(msg tea.WindowSizeMsg) {
 	a.chatPicker.SetSize(msg.Width, msg.Height)
 	a.settings.SetWidth(msg.Width)
 	a.generalSettings.SetWidth(msg.Width)
+	a.securityAccess.SetWidth(msg.Width)
 	a.sessionSettings.SetWidth(msg.Width)
 	a.login.SetWidth(msg.Width)
 	a.bugReport.SetSize(msg.Width, msg.Height)

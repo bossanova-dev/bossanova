@@ -60,6 +60,9 @@ const (
 	LabelMerge             = "daemon:merge"
 	LabelVerifyEvent       = "daemon:verify-event"
 	LabelPRState           = "daemon:pr-state"
+	// LabelRepoIdentity attributes the repository identity reads cloud
+	// control makes for repos with a local grant.
+	LabelRepoIdentity = "daemon:repo-identity"
 	// LabelPRWait attributes the reads a WaitPRState call makes, so a wait's
 	// cost shows apart from one-shot PR-state reads.
 	LabelPRWait = "daemon:pr-wait"

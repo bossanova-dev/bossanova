@@ -392,6 +392,7 @@ func TestUpdateSettings_RoundTripPersistsAndMatchesSaveTo(t *testing.T) {
 	path := seedSettings(t, config.Settings{
 		CloudControl:        "full",
 		CloudControlRepos:   []config.CloudControlRepoGrant{{Host: "github.com", RepoID: 42, Name: "acme/repo", Checkout: worktree, Mode: "future-mode"}},
+		CloudTerminals:      "approved",
 		WorktreeBaseDir:     worktree,
 		PollIntervalSeconds: 30,
 		DefaultAgent:        "claude",
@@ -417,12 +418,18 @@ func TestUpdateSettings_RoundTripPersistsAndMatchesSaveTo(t *testing.T) {
 	if len(loaded.CloudControlRepos) != 1 || loaded.CloudControlRepos[0] != (config.CloudControlRepoGrant{Host: "github.com", RepoID: 42, Name: "acme/repo", Checkout: worktree, Mode: "future-mode"}) {
 		t.Fatalf("cloud_control_repos lost: %+v", loaded.CloudControlRepos)
 	}
+	if loaded.CloudTerminals != "approved" {
+		t.Fatalf("cloud_terminals lost: %q", loaded.CloudTerminals)
+	}
 	for _, msg := range []interface{ ProtoReflect() protoreflect.Message }{&pb.GlobalSettings{}, &pb.UpdateSettingsRequest{}} {
 		if msg.ProtoReflect().Descriptor().Fields().ByName("cloud_control_repos") != nil {
 			t.Fatal("cloud_control_repos exposed remotely")
 		}
 		if msg.ProtoReflect().Descriptor().Fields().ByName("cloud_control") != nil {
 			t.Fatal("cloud_control exposed remotely")
+		}
+		if msg.ProtoReflect().Descriptor().Fields().ByName("cloud_terminals") != nil {
+			t.Fatal("cloud_terminals exposed remotely")
 		}
 	}
 	golden := filepath.Join(t.TempDir(), "golden.json")

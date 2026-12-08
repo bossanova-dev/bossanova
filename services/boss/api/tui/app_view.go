@@ -48,6 +48,8 @@ func (a App) renderActiveView() tea.View {
 		v = a.settings.View()
 	case ui.ViewGeneralSettings:
 		v = a.generalSettings.View()
+	case ui.ViewSecurityAccess:
+		v = a.securityAccess.View()
 	case ui.ViewAttach:
 		v = a.attach.View()
 	case ui.ViewLogin:
@@ -95,6 +97,8 @@ func (a App) bannerOpts() bannerOpts {
 		opts.line1 = "Settings"
 	case ui.ViewGeneralSettings:
 		opts.line1 = "General Settings"
+	case ui.ViewSecurityAccess:
+		opts.line1 = "Security & access"
 	case ui.ViewNewSession:
 		opts.line1 = "New Session"
 	case ui.ViewRepoSetup:

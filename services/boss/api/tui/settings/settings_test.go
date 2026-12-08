@@ -63,7 +63,7 @@ func pressBilling(t *testing.T, m Model) Model {
 // --- Section menu (BOS-511) ---
 
 // newMenuSettingsModel builds the Settings hub without a cloud client, so the
-// menu carries the five always-present sections.
+// menu carries the six always-present sections.
 func newMenuSettingsModel(t *testing.T) Model {
 	t.Helper()
 	withTempConfigHome(t)
@@ -81,6 +81,7 @@ var wantSections = []struct {
 	billing     bool
 }{
 	{key: "g", label: "General", description: "Worktree location, polling, notifications, agents, tracing", target: ui.ViewGeneralSettings},
+	{key: "s", label: "Security & access", description: "What the cloud can do here, approved devices, join requests", target: ui.ViewSecurityAccess},
 	{key: "r", label: "Repositories", description: "Registered repos and their per-repo options", target: ui.ViewRepoList},
 	{key: "c", label: "Cron jobs", description: "Scheduled skill runs", target: ui.ViewCron},
 	{key: "a", label: "Accounts", description: "Agent provider accounts and rotation", target: ui.ViewAgentAccounts},
@@ -144,14 +145,14 @@ func TestSettings_BillingSectionOnlyWithCloudAccess(t *testing.T) {
 func TestSettings_CursorMovesAndEnterOpensSectionUnderCursor(t *testing.T) {
 	m := newMenuSettingsModel(t)
 
-	// down twice → Cron jobs (index 2); one up → Repositories (index 1).
-	keys := []tea.KeyPressMsg{keyPress('j'), keyPress('j'), {Code: tea.KeyUp}}
+	// down three times → Cron jobs (index 3); one up → Repositories (index 2).
+	keys := []tea.KeyPressMsg{keyPress('j'), keyPress('j'), keyPress('j'), {Code: tea.KeyUp}}
 	for _, key := range keys {
 		updated, _ := m.Update(key)
 		m = updated.(Model)
 	}
-	if m.cursor != 1 {
-		t.Fatalf("cursor after down/down/up = %d, want 1", m.cursor)
+	if m.cursor != 2 {
+		t.Fatalf("cursor after down/down/down/up = %d, want 2", m.cursor)
 	}
 
 	_, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -165,7 +166,7 @@ func TestSettings_CursorMovesAndEnterOpensSectionUnderCursor(t *testing.T) {
 }
 
 // TestSettings_CursorClampsAtBothEnds runs against BOTH menu shapes. The
-// conditional Billing row is appended after the five fixed sections, so a
+// conditional Billing row is appended after the six fixed sections, so a
 // clamp that used a fixed bound instead of len(m.sections()) would leave the
 // user able to see the Billing row but never move the cursor onto it — a bug
 // the no-cloud shape cannot expose.
@@ -175,8 +176,8 @@ func TestSettings_CursorClampsAtBothEnds(t *testing.T) {
 		withCloud bool
 		wantLast  int
 	}{
-		{name: "without a cloud client", wantLast: 4},
-		{name: "with the Billing row", withCloud: true, wantLast: 5},
+		{name: "without a cloud client", wantLast: 5},
+		{name: "with the Billing row", withCloud: true, wantLast: 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMenuSettingsModel(t)
@@ -390,36 +391,40 @@ func TestSettings_RestoreSectionUsesKeysAndFallsBackToGeneral(t *testing.T) {
 	}
 }
 
-// TestSettings_GeneralCarriesNoReturnView pins the static-parent decision: the
-// General list has no returnView slot, so the switch must leave it zero (app.go
-// ignores the field for this view and routes esc straight back to Settings).
-func TestSettings_GeneralCarriesNoReturnView(t *testing.T) {
-	m := newMenuSettingsModel(t)
-	_, cmd := m.Update(keyPress('g'))
-	svm, ok := runCmd(cmd).(ui.SwitchViewMsg)
-	if !ok {
-		t.Fatalf("key g produced %T, want switchViewMsg", runCmd(cmd))
-	}
-	if svm.View != ui.ViewGeneralSettings {
-		t.Fatalf("key g routed to %v, want ViewGeneralSettings", svm.View)
-	}
-	if svm.ReturnView != ui.ViewHome {
-		t.Fatalf("key g set returnView = %v, want the zero value (unused for this view)", svm.ReturnView)
+// TestSettings_HubChildrenCarryNoReturnView pins the static-parent decision:
+// General and Security & access have no returnView slot, so the switch must
+// leave it zero (app.go ignores the field for these views and routes esc
+// straight back to Settings).
+func TestSettings_HubChildrenCarryNoReturnView(t *testing.T) {
+	for key, want := range map[rune]ui.View{'g': ui.ViewGeneralSettings, 's': ui.ViewSecurityAccess} {
+		m := newMenuSettingsModel(t)
+		_, cmd := m.Update(keyPress(key))
+		svm, ok := runCmd(cmd).(ui.SwitchViewMsg)
+		if !ok {
+			t.Fatalf("key %c produced %T, want switchViewMsg", key, runCmd(cmd))
+		}
+		if svm.View != want {
+			t.Fatalf("key %c routed to %v, want %v", key, svm.View, want)
+		}
+		if svm.ReturnView != ui.ViewHome {
+			t.Fatalf("key %c set returnView = %v, want the zero value (unused for this view)", key, svm.ReturnView)
+		}
 	}
 }
 
-// TestViewGeneralSettingsIsHighestViewValue encodes the one half of the
+// TestViewGeneralSettingsFollowsEarlierViews encodes the one half of the
 // append-at-end convention that is mechanically checkable from inside the
-// package: ViewGeneralSettings must remain the highest View value, so it was
-// appended after every pre-existing constant rather than spliced in among
-// them. That is exactly the BOS-511 acceptance criterion.
+// package: ViewGeneralSettings must stay above every View that predates it, so
+// it was appended after every pre-existing constant rather than spliced in
+// among them. That is exactly the BOS-511 acceptance criterion. Views added
+// later sit above it; ui's TestAllViewConstantsAreListed guards their order.
 //
 // It deliberately does NOT claim to catch a later mid-block insertion: such an
 // insertion shifts ViewGeneralSettings by the same amount as every constant
 // below it, so the relative ordering — and this test — still holds. Guarding
 // that would mean pinning numeric values, which buys nothing here because View
 // is a package-internal iota that is never persisted or serialized.
-func TestViewGeneralSettingsIsHighestViewValue(t *testing.T) {
+func TestViewGeneralSettingsFollowsEarlierViews(t *testing.T) {
 	others := map[string]ui.View{
 		"ViewHome":                 ui.ViewHome,
 		"ViewNewSession":           ui.ViewNewSession,

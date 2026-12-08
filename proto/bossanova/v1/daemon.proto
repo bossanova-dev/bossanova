@@ -1650,13 +1650,18 @@ message GetChatTranscriptRequest {
   bool should_include_activity = 4;
 }
 message GetChatTranscriptResponse {
-  repeated ChatMessage messages = 1;
-  string final_assistant_text = 2;
-  bool exists = 3;
+  repeated ChatMessage messages = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string final_assistant_text = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool exists = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // reason explains a miss (exists=false): why the transcript could not be
   // read (e.g. codex rollout not yet discovered, or not found on disk). Empty
   // on a hit. Never a bare {} on a genuine miss.
-  string reason = 4;
+  string reason = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when bossd sealed the body fields under the content key of the
+  // organization that owns the result. Additive field: older clients ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message SendChatMessageRequest {
   string agent_session_id = 1;  // target chat
@@ -3744,6 +3749,14 @@ message SignCloudRequestResponse {
 
 message OpenSetupPRRequest {
   string repo_id = 1;
+  // Repository-relative paths of extra files in the registered checkout to
+  // commit alongside the config files. The setup branch is rebuilt from the
+  // base on every call, so callers pass every extra file each time; leaving
+  // out one the open setup branch carries returns
+  // SETUP_PR_OUTCOME_NEEDS_INCLUDES. Additive field on a local-only daemon
+  // RPC, so no dated API bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  repeated string include_paths = 2;
 }
 message OpenSetupPRResponse {
   SetupPROutcome outcome = 1;
@@ -3752,6 +3765,11 @@ message OpenSetupPRResponse {
   string branch_name = 4;
   repeated string file_paths = 5;
   repeated string warnings = 6;
+  // With SETUP_PR_OUTCOME_NEEDS_INCLUDES, the files the open setup branch
+  // carries that the request did not name and that are still in the checkout.
+  // Name each in include_paths to keep it, or remove it from the checkout to
+  // drop it. Additive, as include_paths above.
+  repeated string carried_paths = 7;
 }
 enum SetupPROutcome {
   SETUP_PR_OUTCOME_UNSPECIFIED = 0;
@@ -3759,6 +3777,9 @@ enum SetupPROutcome {
   SETUP_PR_OUTCOME_UPDATED = 2;
   SETUP_PR_OUTCOME_CURRENT = 3;
   SETUP_PR_OUTCOME_UP_TO_DATE = 4;
+  // Nothing was pushed: the open setup branch carries files the request did
+  // not name. carried_paths lists them.
+  SETUP_PR_OUTCOME_NEEDS_INCLUDES = 5;
 }
 message SignOrganizationRosterEntryRequest {
   bytes unsigned_entry = 1;

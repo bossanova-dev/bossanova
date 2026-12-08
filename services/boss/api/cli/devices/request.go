@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -39,7 +40,7 @@ func (g *group) request(cmd *cobra.Command, _ []string) error {
 	if e != nil {
 		return e
 	}
-	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "Request: %s\nExpires: %s\n%s\n", tableText(j.Id), timestamp(j.ExpiresAt), link); e != nil {
+	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "Request: %s\nExpires: %s\n%s\n", deviceroster.DisplayText(j.Id), timestamp(j.ExpiresAt), link); e != nil {
 		return e
 	}
 	if e = printQR(cmd.OutOrStdout(), link); e != nil {

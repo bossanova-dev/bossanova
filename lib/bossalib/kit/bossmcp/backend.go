@@ -365,5 +365,5 @@ type SetupApplyBackend interface {
 
 // SetupPRBackend publishes host-local repository setup.
 type SetupPRBackend interface {
-	OpenSetupPR(context.Context, string) (*pb.OpenSetupPRResponse, error)
+	OpenSetupPR(ctx context.Context, repoID string, includePaths []string) (*pb.OpenSetupPRResponse, error)
 }

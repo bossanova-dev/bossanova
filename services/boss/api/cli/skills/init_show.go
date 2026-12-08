@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"unicode"
@@ -74,7 +75,7 @@ func (g *Group) runInitShow(cmd *cobra.Command, show, asJSON bool, dir string) e
 	return err
 }
 
-func validateInitProjectionFlags(cmd *cobra.Command, mode string) error {
+func validateInitProjectionFlags(cmd *cobra.Command, mode string, allowed ...string) error {
 	var disallowed []string
 	inherited := cmd.InheritedFlags()
 	cmd.Flags().Visit(func(f *pflag.Flag) {
@@ -85,7 +86,9 @@ func validateInitProjectionFlags(cmd *cobra.Command, mode string) error {
 		case mode, "json", "dir", "help":
 			return
 		default:
-			disallowed = append(disallowed, "--"+f.Name)
+			if !slices.Contains(allowed, f.Name) {
+				disallowed = append(disallowed, "--"+f.Name)
+			}
 		}
 	})
 	if len(disallowed) > 0 {

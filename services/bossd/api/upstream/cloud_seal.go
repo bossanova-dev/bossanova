@@ -14,6 +14,8 @@ import (
 type SessionContentKeys interface {
 	SessionScope(organizationID, origin string) (contentkeys.SessionScope, bool)
 	SealingKey(contentkeys.Scope) ([]byte, contentkey.KeyRef, bool)
+	// Key returns any held version, so a body sealed before a rotation still opens.
+	Key(contentkey.KeyRef) ([]byte, bool)
 	AllowsPlaintext(contentkeys.Scope) bool
 	AllowsUnscopedPlaintext() bool
 	Reopened() uint64
@@ -29,6 +31,48 @@ func (c *StreamClient) contentKeysReopened() uint64 {
 
 var sessionIdentityFields = []string{"id", "organization_id", "repo_id", "owner_user_id", "created_at"}
 var chatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
+var callbackIdentityFields = []string{"id", "target_chat_id"}
+var commandErrorIdentityFields = []string{"command_id"}
+
+func (r *cloudRedactor) resultScope(ctx context.Context) (contentkeys.Scope, bool) {
+	var scope contentkeys.Scope
+	for i, repo := range r.scope {
+		next, ok := r.client.repoContentScope(ctx, repo)
+		if !ok || i > 0 && next != scope {
+			return contentkeys.Scope{}, false
+		}
+		scope = next
+	}
+	return scope, len(r.scope) > 0
+}
+
+func sealContent[T any, M envelope.Message[T]](r *cloudRedactor, msg M, scope contentkeys.Scope, known bool, fields []string) {
+	if r.client.contentKeys == nil {
+		return
+	}
+	key, ref, ready, redact := r.sealingKey(scope, known)
+	if redact {
+		replaceProto(msg, M(sealEgress(msg, fields, key, ref, ready)))
+	}
+}
+
+// sealResultError seals only a sealed command's error: no client opens
+// sealed_error until the sealing clients ship, so any other error keeps its text.
+func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandResult) {
+	if result.GetError() == "" || len(r.scope) == 0 || !r.sealedCommand {
+		return
+	}
+	scope, known := r.resultScope(ctx)
+	sealed := &pb.SealedCommandError{CommandId: result.GetCommandId(), Error: result.GetError()}
+	sealContent(r, sealed, scope, known, commandErrorIdentityFields)
+	if sealed.GetError() != "" {
+		return
+	}
+	result.Error = ""
+	if sealed.GetSealedBody() != nil {
+		result.SealedError = sealed
+	}
+}
 
 func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID string) (contentkeys.SessionScope, bool) {
 	if scope, ok := r.sessionScopes[id]; ok {

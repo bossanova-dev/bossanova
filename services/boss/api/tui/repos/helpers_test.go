@@ -30,8 +30,8 @@ func lineIndexContaining(t *testing.T, lines []string, want string) int {
 func keyPress(ch rune) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: ch, Text: string(ch)}
 }
-func specialKeyPress(code rune) tea.KeyPressMsg {
-	return tea.KeyPressMsg{Code: code}
+func enterKeyPress() tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: tea.KeyEnter}
 }
 
 type fakeGitHubActions struct{ open func(string) error }

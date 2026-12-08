@@ -67,7 +67,7 @@ func (m *RepoAddModel) SetLinearLabels(c LinearLabelClient)         { m.linearLa
 func (m *RepoSettingsModel) SetGitHubActions(actions GitHubActions) { m.githubActions = actions }
 
 type SetupClient interface {
-	OpenSetupPR(context.Context, string) (*pb.OpenSetupPRResponse, error)
+	OpenSetupPR(context.Context, string, []string) (*pb.OpenSetupPRResponse, error)
 	ListRepos(context.Context) ([]*pb.Repo, error)
 	GetRepoSetup(context.Context, string) (*pb.GetRepoSetupResponse, error)
 	ListSetupChecks(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error)

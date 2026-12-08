@@ -291,7 +291,7 @@ struct SessionMoreMenu: View {
     if model.capabilities.contains(.stopChats), chat.status == .working {
       MenuRow(icon: .stop, title: "Stop agent…") { run { model.askStopChat(session, chat) } }
     }
-    MenuRow(icon: .trash, title: "Delete chat…") { run { model.askDeleteChat(session, chat) } }
+    MenuRow(icon: .trash, title: "Delete chat…", isDanger: true) { run { model.askDeleteChat(session, chat) } }
   }
 
   func run(_ body: @escaping () -> Void) {

@@ -49,8 +49,7 @@ func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
 			if stored.CloudControl != mode {
 				t.Fatalf("stored %q, want %q", stored.CloudControl, mode)
 			}
-			warning := "Anyone who can act as you in Boss Cloud can then drive agents on this machine."
-			if strings.Contains(out, warning) != (mode == "full") {
+			if strings.Contains(out, config.FullCloudControlWarning) != (mode == "full") {
 				t.Fatalf("unexpected warning output: %s", out)
 			}
 			if mode == "private" && !strings.Contains(out, "not their transcripts, terminals, notes, cron prompts or callback prompts") {
@@ -63,7 +62,7 @@ func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if !strings.Contains(summary, "Cloud control:    "+mode) {
+			if !strings.Contains(summary, "Cloud control:    "+config.CloudControlLabel(config.CloudControlMode(mode))) {
 				t.Fatalf("missing mode summary: %s", summary)
 			}
 		})
@@ -72,8 +71,12 @@ func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
 
 func TestSettingsCloudControlSummary(t *testing.T) {
 	for _, tc := range []struct{ raw, want string }{
-		{"", "full (default)"}, {"read-only", "read-only"}, {"private", "private"}, {"full", "full"},
-		{"future", `read-only (unrecognised value "future")`}, {" full ", "full"},
+		{"", config.CloudControlLabel(config.CloudControlFull)},
+		{"read-only", config.CloudControlLabel(config.CloudControlReadOnly)},
+		{"private", config.CloudControlLabel(config.CloudControlPrivate)},
+		{"full", config.CloudControlLabel(config.CloudControlFull)},
+		{"future", config.CloudControlLabel(config.CloudControlReadOnly) + ` (unrecognised value "future")`},
+		{" full ", config.CloudControlLabel(config.CloudControlFull)},
 	} {
 		t.Run(tc.raw, func(t *testing.T) {
 			seedDaemonNameSettings(t)

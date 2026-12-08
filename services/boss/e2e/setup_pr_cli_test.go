@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -145,5 +146,61 @@ func runSetupPRParity(t *testing.T) {
 		if !compared[key] {
 			t.Fatalf("comparison omitted %s", key)
 		}
+	}
+}
+
+func TestJourney_SetupPR_Include_BossInit_AC268401_AC268402(t *testing.T) {
+	h := clitest.New(t)
+	repo := realstack.InitRepo(t, h.Stack.Home(), "widgets")
+	origin := strings.TrimSpace(setupGitRead(t, repo, "remote", "get-url", "origin"))
+	const url = "https://github.com/acme/widgets.git"
+	realstack.Git(t, repo, "remote", "set-url", "origin", url)
+	_, err := h.Stack.Client().RegisterRepo(t.Context(), realstackrpc.Request(&pb.RegisterRepoRequest{LocalPath: repo, DisplayName: "widgets", DefaultBaseBranch: "main", WorktreeBaseDir: filepath.Join(h.Stack.Home(), "worktrees"), IsTrusted: proto.Bool(true)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	realstack.Git(t, repo, "config", "url."+origin+".insteadOf", url)
+	const script = "scripts/serve.sh"
+	if err = os.MkdirAll(filepath.Join(repo, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(repo, script), []byte("#!/bin/sh\nexec make serve\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "Share this repository's Bossanova setup:\n\n- `.boss-project.json`\n- `" + script + "`\n\nTeammates get this setup when they register the repository and apply `.boss-project.json`. Repository trust is never committed. Cron jobs follow the file's daemon entries, pinned to the exporting daemon; add an entry for another daemon to run them there.\n"
+	h.Stack.SetGHResponses(t, []realstack.GHResponse{{Args: []string{"pr", "create", "--repo", "acme/widgets", "--head", "bossanova/setup", "--base", "main", "--title", "Set up Bossanova", "--body", body}, Stdout: "https://github.com/acme/widgets/pull/42\n"}})
+	open := func(args ...string) *pb.OpenSetupPRResponse {
+		t.Helper()
+		out := h.Run(append([]string{"init", "--setup-pr", "--dir", repo, "--json"}, args...)...)
+		if !out.Success() {
+			t.Fatalf("setup PR %v: %s %s", args, out.Stdout, out.Stderr)
+		}
+		var result pb.OpenSetupPRResponse
+		if err := protojson.Unmarshal([]byte(out.Stdout), &result); err != nil {
+			t.Fatal(err)
+		}
+		return &result
+	}
+	if got := open("--include", script); got.GetOutcome() != pb.SetupPROutcome_SETUP_PR_OUTCOME_CREATED {
+		t.Fatalf("first: %v", got)
+	}
+	tree := setupGitRead(t, origin, "ls-tree", "bossanova/setup", "--", ".boss-project.json", script)
+	if !strings.Contains(tree, "100644 blob") || !strings.Contains(tree, "100755 blob") || !strings.Contains(tree, script) {
+		t.Fatalf("setup tree: %s", tree)
+	}
+	tip := setupGitRead(t, origin, "rev-parse", "refs/heads/bossanova/setup")
+	refused := open()
+	if refused.GetOutcome() != pb.SetupPROutcome_SETUP_PR_OUTCOME_NEEDS_INCLUDES || strings.Join(refused.GetCarriedPaths(), ",") != script {
+		t.Fatalf("unnamed carried file: %v", refused)
+	}
+	if got := setupGitRead(t, origin, "rev-parse", "refs/heads/bossanova/setup"); got != tip {
+		t.Fatalf("refusal moved the setup branch: %s -> %s", tip, got)
+	}
+	kept := open("--include", script)
+	if kept.GetOutcome() == pb.SetupPROutcome_SETUP_PR_OUTCOME_NEEDS_INCLUDES || !slices.Contains(kept.GetFilePaths(), script) {
+		t.Fatalf("named carried file: %v", kept)
+	}
+	if !strings.Contains(setupGitRead(t, origin, "ls-tree", "bossanova/setup", "--", script), "100755 blob") {
+		t.Fatal("named carried file left the setup branch")
 	}
 }

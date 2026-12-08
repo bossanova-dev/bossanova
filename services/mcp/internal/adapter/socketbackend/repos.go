@@ -97,8 +97,8 @@ func (b *Backend) ReportChatStatus(ctx context.Context, statuses []*pb.ChatStatu
 	return err
 }
 
-func (b *Backend) OpenSetupPR(ctx context.Context, repoID string) (*pb.OpenSetupPRResponse, error) {
-	resp, err := b.rpc.OpenSetupPR(ctx, connect.NewRequest(&pb.OpenSetupPRRequest{RepoId: repoID}))
+func (b *Backend) OpenSetupPR(ctx context.Context, repoID string, includePaths []string) (*pb.OpenSetupPRResponse, error) {
+	resp, err := b.rpc.OpenSetupPR(ctx, connect.NewRequest(&pb.OpenSetupPRRequest{RepoId: repoID, IncludePaths: includePaths}))
 	if err != nil {
 		return nil, err
 	}

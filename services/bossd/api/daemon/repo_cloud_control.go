@@ -36,7 +36,7 @@ func (s *Server) ListRepoCloudControls(ctx context.Context, _ *connect.Request[p
 			DisplayName: r.DisplayName, Host: id.Host, Checkout: id.LocalPath, ProviderRepoId: id.ProviderRepoID,
 			IsIdVerified: id.IsIDVerified, Name: id.Name, OriginUrl: r.OriginURL, EffectiveMode: string(mode), Source: string(source),
 			HasUnverifiedGrant: hasUnverifiedGrant, Visibility: id.Visibility,
-			IsSuggested: id.Host == "github.com" && id.IsIDVerified && id.Visibility == "public" && config.RepoCloudControlChoice(settings, id) == "default" && !hasUnverifiedGrant,
+			IsSuggested: config.SuggestReadOnlyRepo(settings, id),
 		})
 	}
 	return connect.NewResponse(response), nil

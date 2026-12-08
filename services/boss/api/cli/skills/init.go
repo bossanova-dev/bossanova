@@ -57,7 +57,7 @@ var (
 
 func (g *Group) initCmd() *cobra.Command {
 	var force, merge, assigneeMe, createLabels, show, asJSON, setupPR bool
-	var states, labels []string
+	var states, labels, includes []string
 	var dir string
 	var team, trackerName, githubRepo string
 	var repoOpts initRepoOptions
@@ -117,8 +117,8 @@ func (g *Group) initCmd() *cobra.Command {
 		// initialise the working directory instead.
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			if setupPR {
-				return g.runInitSetupPR(c, asJSON, dir)
+			if setupPR || c.Flags().Changed("include") {
+				return g.runInitSetupPR(c, asJSON, dir, includes)
 			}
 			if show || asJSON {
 				return g.runInitShow(c, show, asJSON, dir)
@@ -193,6 +193,7 @@ func (g *Group) initCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&trust.Yes, "yes", false, "Apply .boss-project.json cron prompt and gate changes without asking")
 	cmd.Flags().BoolVar(&trust.AllowBranch, "allow-branch", false, "Apply .boss-project.json from a checkout that is not on the repo's default branch")
 	cmd.Flags().BoolVar(&setupPR, "setup-pr", false, "Open or update a pull request with this repository’s live setup")
+	cmd.Flags().StringArrayVar(&includes, "include", nil, "With --setup-pr, also commit this repository-relative checkout file (repeatable; the setup branch is rebuilt each run, so pass every extra file each time; leaving out one the setup branch carries pushes nothing and lists it, and removing it from the checkout drops it; exits non-zero when a named file was not committed)")
 	cmd.Flags().BoolVar(&show, "show", false, "Print the repository's effective setup projection without writing anything")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit --show output as JSON")
 	cmd.AddCommand(g.initApplyCmd(), g.initCheckCmd(), g.initDeclineCmd(), initPluginsCmd())

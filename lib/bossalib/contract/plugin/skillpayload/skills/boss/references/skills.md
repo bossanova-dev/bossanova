@@ -16,6 +16,7 @@ Write a detected .boss-skills.json for this repository
 - `--dir` — Repository directory to inspect and write into (default: the working directory)
 - `--force` — Overwrite an existing .boss-skills.json instead of refusing
 - `--github-repo` — GitHub repository: [HOST/]OWNER/REPO
+- `--include` — With --setup-pr, also commit this repository-relative checkout file (repeatable; the setup branch is rebuilt each run, so pass every extra file each time; leaving out one the setup branch carries pushes nothing and lists it, and removing it from the checkout drops it; exits non-zero when a named file was not committed)
 - `--json` — Emit --show output as JSON
 - `--label` — Tracker label override role=name (repeatable)
 - `--linear-key-stdin` — Read the Linear API key from stdin

@@ -161,3 +161,15 @@ func TestDeviceRequestQRAndCode_DeviceRoster_AC284904(t *testing.T) {
 		}
 	})
 }
+
+func TestDeviceCommands_HostileLabelsCannotRestyleTheTerminal(t *testing.T) {
+	hostile := "\x1b[31mlaptop\x1b[0m\r\nforged line"
+	s := &deviceCommandStub{list: &pb.ListRosterDevicesResponse{OwnDeviceId: "self", MembershipStatus: "member", Devices: []*pb.RosterDevice{{DeviceId: "self", Fingerprint: "ABCD-EFGH-IJKL-MNOP", Label: hostile, Kind: hostile, IsActive: true}}}}
+	out, e := executeDevices(s, "", "list")
+	if e != nil || strings.ContainsAny(out, "\x1b\r") || strings.Contains(out, "\nforged line") {
+		t.Fatalf("list printed the label raw: %q %v", out, e)
+	}
+	if !strings.Contains(out, "laptop") {
+		t.Fatalf("list lost the label's text: %q", out)
+	}
+}

@@ -115,6 +115,12 @@ func (m Model) sections() []settingsSection {
 			Target:      ui.ViewGeneralSettings,
 		},
 		{
+			Key:         "s",
+			Label:       "Security & access",
+			Description: "What the cloud can do here, approved devices, join requests",
+			Target:      ui.ViewSecurityAccess,
+		},
+		{
 			Key:         "r",
 			Label:       "Repositories",
 			Description: "Registered repos and their per-repo options",
@@ -157,10 +163,11 @@ func (m Model) activate(s settingsSection) (Model, tea.Cmd) {
 	if s.Billing {
 		return m.startBillingPortal()
 	}
-	if s.Target == ui.ViewGeneralSettings {
-		// General's parent is statically the Settings hub, so it carries no
-		// returnView slot and app.go ignores the field for this view.
-		return m, func() tea.Msg { return ui.SwitchViewMsg{View: ui.ViewGeneralSettings} }
+	if s.Target == ui.ViewGeneralSettings || s.Target == ui.ViewSecurityAccess {
+		// These sections' parent is statically the Settings hub, so they carry
+		// no returnView slot and app.go ignores the field for them.
+		target := s.Target
+		return m, func() tea.Msg { return ui.SwitchViewMsg{View: target} }
 	}
 	target := s.Target
 	return m, func() tea.Msg { return ui.SwitchViewMsg{View: target, ReturnView: ui.ViewSettings} }
@@ -342,7 +349,7 @@ func (m Model) View() tea.View {
 		b.WriteString("\n")
 	}
 
-	actions := []string{"[enter] open", "[g]eneral", "[r]epos", "[c]ron", "[a]ccounts", "[t]rash"}
+	actions := []string{"[enter] open", "[g]eneral", "[s]ecurity", "[r]epos", "[c]ron", "[a]ccounts", "[t]rash"}
 	if m.cloudAccess != nil {
 		actions = append(actions, "[b]illing")
 	}

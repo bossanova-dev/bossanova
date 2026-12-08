@@ -1002,14 +1002,19 @@ message PRInfo {
 
 // TrackerIssue represents an issue from an external tracker (Linear, Jira, etc.).
 message TrackerIssue {
-  string external_id = 1;      // eg. "ENG-123"
-  string title = 2;
-  string description = 3;
-  string branch_name = 4;       // Suggested branch name from tracker
-  string url = 5;               // Link to issue in tracker
-  string state = 6;             // eg. "In Progress", "Todo"
-  int32 pr_number = 7;          // Existing PR if found (0 = none)
-  string existing_branch = 8;   // Existing branch if found
+  string external_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];      // eg. "ENG-123"
+  string title = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string description = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string branch_name = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];       // Suggested branch name from tracker
+  string url = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];               // Link to issue in tracker
+  string state = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];             // eg. "In Progress", "Todo"
+  int32 pr_number = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];          // Existing PR if found (0 = none)
+  string existing_branch = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // Existing branch if found
+  // Set when bossd sealed the body fields under the content key of the
+  // organization that owns the result. Additive field: older clients ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- VCS Events ---
@@ -1422,47 +1427,52 @@ enum CronJobConcurrencyPolicy {
 // finalizes the run: empty diff -> delete worktree; non-empty diff +
 // GitHub origin -> push and open PR; otherwise preserve the worktree.
 message CronJob {
-  string id                  = 1;
-  string repo_id             = 2;
-  string name                = 3;
-  string prompt              = 4;
-  string schedule            = 5;   // 5-field cron expression (or @daily, @hourly, etc.)
-  string timezone            = 6;   // optional IANA tz name; empty = daemon-local
-  bool   is_enabled             = 7;
-  string last_run_session_id = 8;   // empty if never run
-  google.protobuf.Timestamp last_run_at  = 9;
-  string last_run_outcome    = 10;  // one of: deleted_no_changes, pr_created,
+  string id                  = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_id             = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string name                = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string prompt              = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string schedule            = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // 5-field cron expression (or @daily, @hourly, etc.)
+  string timezone            = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // optional IANA tz name; empty = daemon-local
+  bool   is_enabled             = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string last_run_session_id = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // empty if never run
+  google.protobuf.Timestamp last_run_at  = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string last_run_outcome    = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // one of: deleted_no_changes, pr_created,
                                     // pr_skipped_no_github, pr_failed,
                                     // chat_spawn_failed, cleanup_failed,
                                     // failed_recovered, fire_failed
-  google.protobuf.Timestamp next_run_at  = 11;
-  google.protobuf.Timestamp created_at   = 12;
-  google.protobuf.Timestamp updated_at   = 13;
-  CronJobStatus last_run_status = 14;  // derived; not persisted
-  string agent_name = 15;              // agent runner plugin name; empty legacy data defaults to claude
-  string model = 16;                   // opaque agent model id; "" = plugin default. Never enumerated by bossd.
-  string gate_command = 17;            // optional gate command run before each fire; empty = no gate
-  bool   should_run_setup_command = 18;       // run the repo setup script before the agent; default true
+  google.protobuf.Timestamp next_run_at  = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at   = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at   = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  CronJobStatus last_run_status = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // derived; not persisted
+  string agent_name = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];              // agent runner plugin name; empty legacy data defaults to claude
+  string model = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];                   // opaque agent model id; "" = plugin default. Never enumerated by bossd.
+  string gate_command = 17 [(bossanova.v1.seal) = SEAL_PART_BODY];            // optional gate command run before each fire; empty = no gate
+  bool   should_run_setup_command = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];       // run the repo setup script before the agent; default true
   // Marks this job as "zero output": it is intended to fire with no worktree,
   // branch, or pull request, because the run is expected to produce no repo
   // changes. Persisted and echoed back only — nothing honours it yet, so a job
   // with this set still fires exactly as it does today (BOS-543).
-  bool   is_zero_output = 19;
-  string last_run_agent_name = 20;  // resolved agent used by the last spawned run; empty = unknown/legacy
+  bool   is_zero_output = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string last_run_agent_name = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // resolved agent used by the last spawned run; empty = unknown/legacy
   // What a fire does while this job's previous run is still in progress.
   // Always a concrete value on read (never UNSPECIFIED); defaults to SKIP.
-  CronJobConcurrencyPolicy concurrency_policy = 21;
+  CronJobConcurrencyPolicy concurrency_policy = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker: "boss-project:<project>" for a job a project
   // config created or adopted; empty for a hand-made job.
-  string managed_by = 22;
+  string managed_by = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Fires since the last successful spawn that failed before any session
   // existed (agent start failed, repo unreadable, agent logged out); 0 when the
   // last fire spawned. Such a fire leaves no session, so this is its only trace.
-  int32 consecutive_failed_fire_count = 23;
+  int32 consecutive_failed_fire_count = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // One-line, redacted summary of the most recent failed fire; empty = none.
   // Kept after a later success for diagnosis.
-  string last_fire_error = 24;
-  google.protobuf.Timestamp last_fire_failed_at = 25;
+  string last_fire_error = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp last_fire_failed_at = 25 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed the body fields under the content key of the
+  // organization that owns the result. Additive field: older clients ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 26 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // GitHubCallback is a durable one-shot registration that delivers a chat
@@ -1471,28 +1481,33 @@ message CronJob {
 // are stable lowercase strings. The message body is a secret payload — it is
 // carried here for the registering owner but must never be logged.
 message GitHubCallback {
-  string id             = 1;
-  string group_id       = 2;   // empty = ungrouped (a group of one)
-  string target_chat_id = 3;
-  string repo_owner     = 4;
-  string repo_name      = 5;
-  int32  pr_number      = 6;
-  string trigger        = 7;   // merged | closed | checks_passed | checks_failed | ready_for_review | checks_passed_ready
-  string state          = 8;   // active | leased | triggered | delivered | canceled | expired
-  string message        = 9;   // registered prompt body; secret — never logged
-  string lease_owner    = 10;  // empty = no active lease
-  int32  attempt_count  = 11;
-  string last_error     = 12;  // delivery diagnostic; empty = none. Never the message body.
-  string last_event     = 13;  // last matched event label; empty = none. Never the message body.
-  google.protobuf.Timestamp lease_deadline_at = 14;
-  google.protobuf.Timestamp next_attempt_at   = 15;
-  google.protobuf.Timestamp triggered_at      = 16;
-  google.protobuf.Timestamp delivered_at      = 17;
-  google.protobuf.Timestamp expires_at        = 18;
-  google.protobuf.Timestamp created_at        = 19;
-  google.protobuf.Timestamp updated_at        = 20;
-  bool should_require_transition = 21;
-  bool has_observed_baseline = 22;
+  string id             = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string group_id       = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // empty = ungrouped (a group of one)
+  string target_chat_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_owner     = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_name      = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32  pr_number      = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string trigger        = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // merged | closed | checks_passed | checks_failed | ready_for_review | checks_passed_ready
+  string state          = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // active | leased | triggered | delivered | canceled | expired
+  string message        = 9 [(bossanova.v1.seal) = SEAL_PART_BODY];   // registered prompt body; secret — never logged
+  string lease_owner    = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // empty = no active lease
+  int32  attempt_count  = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string last_error     = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // delivery diagnostic; empty = none. Never the message body.
+  string last_event     = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // last matched event label; empty = none. Never the message body.
+  google.protobuf.Timestamp lease_deadline_at = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp next_attempt_at   = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp triggered_at      = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp delivered_at      = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp expires_at        = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at        = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at        = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_require_transition = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool has_observed_baseline = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed the body fields under the content key of the
+  // organization that owns the result. Additive field: older clients ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // AgentAccount is registry metadata for one provider login used by account
@@ -1751,8 +1766,8 @@ message ChatQuestionTab {
 // leaves the free-text row empty. An answer naming no option and no words is
 // refused.
 message QuestionChoices {
-  repeated uint32 option_indexes = 1;
-  string text = 2;
+  repeated uint32 option_indexes = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string text = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // --- Inbound triggers (BOS-1348) ---

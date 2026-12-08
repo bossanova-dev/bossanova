@@ -55,6 +55,17 @@ func Split[T any, M Message[T]](msg M) (*T, []byte, error) {
 	return (*T)(header), bodyBytes, nil
 }
 
+// HasBody reports whether msg carries a body (or unmarked) field, including
+// one nested in a header-marked submessage. sealed_body is not a body field.
+func HasBody(msg proto.Message) bool {
+	if !isValidMessage(msg) {
+		return false
+	}
+	body := msg.ProtoReflect().New()
+	splitMessage(proto.Clone(msg).ProtoReflect(), body, true)
+	return hasAnyField(body)
+}
+
 // Header returns a clone of msg with all SEAL_PART_BODY (and unmarked) fields
 // cleared, including inside header-marked submessages, while keeping
 // sealed_body and all other header fields intact. Returns nil if msg is nil.
@@ -211,6 +222,8 @@ func Seal[T any, M Message[T]](msg M, ref *pb.ContentKeyRef, identityFields []st
 	if sealed == nil {
 		return nil, errors.New("envelope: sealer returned nil SealedBody")
 	}
+	sealed = proto.CloneOf(sealed)
+	sealed.SealedType = string(md.FullName())
 	if err := setSealedBody(headerMsg.ProtoReflect(), sealed); err != nil {
 		return nil, err
 	}
@@ -244,6 +257,9 @@ func Open[T any, M Message[T]](msg M, identityFields []string, opener Opener) (*
 	if err != nil {
 		return nil, err
 	}
+	if err := checkSealedType(sealed, md.FullName()); err != nil {
+		return nil, err
+	}
 	aad, err := HeaderAAD(opened, identityFields)
 	if err != nil {
 		return nil, err
@@ -258,6 +274,178 @@ func Open[T any, M Message[T]](msg M, identityFields []string, opener Opener) (*
 	}
 	openedReflect.Clear(fd)
 	return (*T)(opened), nil
+}
+
+// OpenAs opens dst's sealed_body as a body sealed over sealedAs, a different
+// message type, and copies its body fields into dst by name (MergeByName).
+// The AAD is rebuilt from a sealedAs header holding dst's same-named
+// identity fields, so it matches what the sender bound over its own message.
+// dst is changed in place: its wire body fields are cleared before the merge
+// and its sealed_body after it, so pass a clone when an error must leave the
+// original untouched.
+func OpenAs(dst proto.Message, sealedAs protoreflect.MessageType, identityFields []string, opener Opener) error {
+	if !isValidMessage(dst) || sealedAs == nil {
+		return errors.New("envelope: message is nil")
+	}
+	if opener == nil {
+		return errors.New("envelope: opener is nil")
+	}
+	m := dst.ProtoReflect()
+	if !IsSealedRoot(m.Descriptor()) {
+		return fmt.Errorf("envelope: %s is not a sealed root", m.Descriptor().FullName())
+	}
+	fd := m.Descriptor().Fields().ByName(protoreflect.Name(SealedBodyFieldName))
+	if !m.Has(fd) {
+		return fmt.Errorf("envelope: %s carries no sealed_body", m.Descriptor().FullName())
+	}
+	sealed, err := getSealedBody(m, fd)
+	if err != nil {
+		return err
+	}
+	want := sealedAs.Descriptor().FullName()
+	if sealed.GetSealedType() != string(want) {
+		return fmt.Errorf("envelope: body sealed as %q, not %s", sealed.GetSealedType(), want)
+	}
+	header := sealedAs.New()
+	for _, name := range identityFields {
+		if err := copyIdentityByName(header, m, protoreflect.Name(name)); err != nil {
+			return err
+		}
+	}
+	aad, err := HeaderAAD(header.Interface(), identityFields)
+	if err != nil {
+		return err
+	}
+	plain, err := opener.Open(sealed, aad)
+	if err != nil {
+		return fmt.Errorf("envelope: open body: %w", err)
+	}
+	body := sealedAs.New()
+	if err := proto.Unmarshal(plain, body.Interface()); err != nil {
+		return fmt.Errorf("envelope: unmarshal body: %w", err)
+	}
+	clearBodyFields(m, true)
+	if err := MergeByName(dst, body.Interface()); err != nil {
+		return err
+	}
+	m.Clear(fd)
+	return nil
+}
+
+func copyIdentityByName(dst, src protoreflect.Message, name protoreflect.Name) error {
+	dfd := dst.Descriptor().Fields().ByName(name)
+	sfd := src.Descriptor().Fields().ByName(name)
+	if dfd == nil || sfd == nil || !sameShape(dfd, sfd) || PartOf(sfd) != pb.SealPart_SEAL_PART_HEADER {
+		return fmt.Errorf("envelope: identity field %q differs between %s and %s", name, dst.Descriptor().FullName(), src.Descriptor().FullName())
+	}
+	if src.Has(sfd) {
+		copyByName(dst, src, dfd, sfd)
+	}
+	return nil
+}
+
+// MergeByName copies src's body fields into dst's same-named body fields, and
+// descends into same-named header submessages of the same type to restore the
+// body fields nested there. src is a body decoded as one message type (a proxy
+// request), dst the message a receiver acts on (its command arm). A body field
+// dst lacks, marks as header or declares with another shape is an error, so a
+// sealed body can neither write a plaintext header field nor be dropped
+// silently. Header scalars in src are ignored.
+func MergeByName(dst, src proto.Message) error {
+	if !isValidMessage(dst) || !isValidMessage(src) {
+		return errors.New("envelope: message is nil")
+	}
+	return mergeByName(dst.ProtoReflect(), src.ProtoReflect())
+}
+
+func mergeByName(dst, src protoreflect.Message) error {
+	var mergeErr error
+	src.Range(func(sfd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+		mergeErr = mergeFieldByName(dst, src, sfd)
+		return mergeErr == nil
+	})
+	return mergeErr
+}
+
+func mergeFieldByName(dst, src protoreflect.Message, sfd protoreflect.FieldDescriptor) error {
+	if isSealedBodyField(sfd) {
+		return nil
+	}
+	body := PartOf(sfd) == pb.SealPart_SEAL_PART_BODY
+	if !body && (sfd.Kind() != protoreflect.MessageKind || sfd.IsMap()) {
+		return nil
+	}
+	dfd := dst.Descriptor().Fields().ByName(sfd.Name())
+	if dfd == nil || !sameShape(dfd, sfd) || (PartOf(dfd) == pb.SealPart_SEAL_PART_BODY) != body {
+		return fmt.Errorf("envelope: %s.%s has no matching field on %s", src.Descriptor().FullName(), sfd.Name(), dst.Descriptor().FullName())
+	}
+	if body {
+		if !canWriteBodyField(dst, dfd) {
+			return fmt.Errorf("envelope: %s conflicts with a header oneof member", dfd.FullName())
+		}
+		copyByName(dst, src, dfd, sfd)
+		return nil
+	}
+	if sfd.IsList() {
+		srcList, dstList := src.Get(sfd).List(), dst.Mutable(dfd).List()
+		if srcList.Len() != dstList.Len() {
+			return fmt.Errorf("envelope: field %s repeated length mismatch", dfd.FullName())
+		}
+		for i := 0; i < srcList.Len(); i++ {
+			if err := mergeMessage(dstList.Get(i).Message(), srcList.Get(i).Message()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if !dst.Has(dfd) {
+		return fmt.Errorf("envelope: field %s missing from header", dfd.FullName())
+	}
+	return mergeMessage(dst.Mutable(dfd).Message(), src.Get(sfd).Message())
+}
+
+func sameShape(a, b protoreflect.FieldDescriptor) bool {
+	if a.Kind() != b.Kind() || a.IsList() != b.IsList() || a.IsMap() != b.IsMap() {
+		return false
+	}
+	if a.IsMap() {
+		return sameShape(a.MapKey(), b.MapKey()) && sameShape(a.MapValue(), b.MapValue())
+	}
+	switch a.Kind() {
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		return a.Message().FullName() == b.Message().FullName()
+	case protoreflect.EnumKind:
+		return a.Enum().FullName() == b.Enum().FullName()
+	default:
+		return true
+	}
+}
+
+func copyByName(dst, src protoreflect.Message, dfd, sfd protoreflect.FieldDescriptor) {
+	switch {
+	case sfd.IsList():
+		srcList, dstList := src.Get(sfd).List(), dst.NewField(dfd).List()
+		for i := 0; i < srcList.Len(); i++ {
+			dstList.Append(cloneValue(dstList.NewElement, sfd, srcList.Get(i)))
+		}
+		dst.Set(dfd, protoreflect.ValueOfList(dstList))
+	case sfd.IsMap():
+		dstMap := dst.NewField(dfd).Map()
+		src.Get(sfd).Map().Range(func(k protoreflect.MapKey, v protoreflect.Value) bool {
+			dstMap.Set(k, cloneValue(dstMap.NewValue, sfd.MapValue(), v))
+			return true
+		})
+		dst.Set(dfd, protoreflect.ValueOfMap(dstMap))
+	default:
+		dst.Set(dfd, cloneValue(func() protoreflect.Value { return dst.NewField(dfd) }, sfd, src.Get(sfd)))
+	}
+}
+
+func checkSealedType(sealed *pb.SealedBody, want protoreflect.FullName) error {
+	if got := sealed.GetSealedType(); got != "" && got != string(want) {
+		return fmt.Errorf("envelope: body sealed as %s, not %s", got, want)
+	}
+	return nil
 }
 
 func splitMessage(header, body protoreflect.Message, keepRootSealedBody bool) {

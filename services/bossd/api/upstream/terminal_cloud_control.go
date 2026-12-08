@@ -12,22 +12,57 @@ import (
 const (
 	terminalPrivateReason               = "cloud control is private on this machine"
 	terminalRepoPolicyChangedReason     = "cloud control changed for this repo"
+	terminalApprovedOnlyReason          = "cloud terminals are limited to approved devices on this machine"
 	terminalCloudControlRecheckInterval = time.Second
+)
+
+// attachPolicyExit is the local rule that closed an open attach. The first
+// rule to close it names the exit reason.
+type attachPolicyExit int32
+
+const (
+	policyExitNone attachPolicyExit = iota
+	policyExitPrivate
+	policyExitRepoChanged
+	policyExitTerminalsApproved
 )
 
 func terminalInputAllowed(mode config.CloudControlMode, sealed bool) bool {
 	return mode == config.CloudControlFull || mode == config.CloudControlSigned && sealed
 }
 
-func terminalAttachAllowed(mode config.CloudControlMode, privateSealed bool) bool {
-	return mode != config.CloudControlPrivate || privateSealed
+// terminalAttachAllowed applies both attach rules: private shows only sealed
+// terminals, and cloud_terminals "approved" shows only sealed terminals in
+// every mode. sealed means a sealed attach to an approved roster viewer.
+func terminalAttachAllowed(mode config.CloudControlMode, terminals config.CloudTerminalsMode, sealed bool) bool {
+	return privateAllowed(mode, sealed) && terminalsAllowed(terminals, sealed)
+}
+
+func privateAllowed(mode config.CloudControlMode, sealed bool) bool {
+	return mode != config.CloudControlPrivate || sealed
+}
+
+func terminalsAllowed(terminals config.CloudTerminalsMode, sealed bool) bool {
+	return terminals != config.CloudTerminalsApproved || sealed
+}
+
+// terminalRefusalReason names the rule that refuses a new attach.
+func terminalRefusalReason(mode config.CloudControlMode) string {
+	if mode == config.CloudControlPrivate {
+		return terminalPrivateReason
+	}
+	return terminalApprovedOnlyReason
 }
 
 func (s *activeAttach) policyExitReason() string {
-	if s.policyRevoked.Load() {
+	switch attachPolicyExit(s.policyExit.Load()) {
+	case policyExitRepoChanged:
 		return terminalRepoPolicyChangedReason
+	case policyExitTerminalsApproved:
+		return terminalApprovedOnlyReason
+	default:
+		return terminalPrivateReason
 	}
-	return terminalPrivateReason
 }
 
 func (c *TerminalStreamClient) refuseTerminalControl(ctx context.Context, msg *pb.TerminalClientMessage, outbound chan<- *pb.TerminalServerMessage) bool {
@@ -176,37 +211,61 @@ func (c *TerminalStreamClient) runWriter(ctx context.Context, stream terminalBid
 	}
 }
 
-func repoCloudControlMode(ctx context.Context, policy CloudControlPolicy, repoID string) config.CloudControlMode {
+// terminalPolicyFor is one terminal decision for the repo: its mode and
+// cloud_terminals from a single settings read. A missing policy fails closed
+// to read-only and approved.
+func terminalPolicyFor(ctx context.Context, policy CloudControlPolicy, repoID string) (config.CloudControlMode, config.CloudTerminalsMode) {
 	if policy == nil {
-		return config.CloudControlReadOnly
+		return config.CloudControlReadOnly, config.CloudTerminalsApproved
 	}
-	mode, _ := policy.RepoMode(ctx, repoID)
-	return config.ResolveCloudControl(string(mode))
+	mode, terminals := policy.TerminalPolicy(ctx, repoID)
+	return config.ResolveCloudControl(string(mode)), config.ResolveCloudTerminals(string(terminals))
+}
+
+// closedByPolicy reports whether a local rule has already closed the attach,
+// so nothing more may ride on it.
+func (s *activeAttach) closedByPolicy() bool {
+	return s.outputRefused.Load() || s.policyExit.Load() != int32(policyExitNone)
 }
 
 func (c *TerminalStreamClient) attachMode(ctx context.Context, state *activeAttach) config.CloudControlMode {
-	if state == nil {
-		return config.CloudControlReadOnly
-	}
-	mode := repoCloudControlMode(ctx, c.cloudControl, state.repoID)
-	state.applyCloudControlMode(mode)
+	mode, _ := c.attachPolicy(ctx, state)
 	return mode
 }
 
-func (s *activeAttach) applyCloudControlMode(mode config.CloudControlMode) {
-	if (s.writable && !terminalInputAllowed(mode, s.seal != nil)) || !terminalAttachAllowed(mode, s.privateSealed) {
-		if mode != config.CloudControlPrivate {
-			s.policyRevoked.Store(true)
-		}
-		s.refuseOutput()
+// attachPolicy re-reads both local rules for an open attach and closes it
+// when either no longer allows it.
+func (c *TerminalStreamClient) attachPolicy(ctx context.Context, state *activeAttach) (config.CloudControlMode, config.CloudTerminalsMode) {
+	if state == nil {
+		return config.CloudControlReadOnly, config.CloudTerminalsApproved
 	}
+	mode, terminals := terminalPolicyFor(ctx, c.cloudControl, state.repoID)
+	state.applyCloudControlMode(mode, terminals)
+	return mode, terminals
+}
+
+func (s *activeAttach) applyCloudControlMode(mode config.CloudControlMode, terminals config.CloudTerminalsMode) {
+	var exit attachPolicyExit
+	switch {
+	case (s.writable && !terminalInputAllowed(mode, s.seal != nil)) || !privateAllowed(mode, s.privateSealed):
+		exit = policyExitRepoChanged
+		if mode == config.CloudControlPrivate {
+			exit = policyExitPrivate
+		}
+	case !terminalsAllowed(terminals, s.seal != nil):
+		exit = policyExitTerminalsApproved
+	default:
+		return
+	}
+	s.policyExit.CompareAndSwap(int32(policyExitNone), int32(exit))
+	s.refuseOutput()
 }
 
 func (c *TerminalStreamClient) recheckIdleAttach(ctx context.Context, state *activeAttach) bool {
 	if policy, ok := c.cloudControl.(interface {
-		idleRepoMode(context.Context, string) config.CloudControlMode
+		idleTerminalPolicy(context.Context, string) (config.CloudControlMode, config.CloudTerminalsMode)
 	}); ok {
-		state.applyCloudControlMode(policy.idleRepoMode(ctx, state.repoID))
+		state.applyCloudControlMode(policy.idleTerminalPolicy(ctx, state.repoID))
 		return state.outputRefused.Load()
 	}
 	return c.attachOutputRefused(ctx, state)
@@ -234,8 +293,8 @@ func (c *TerminalStreamClient) refuseTerminalData(ctx context.Context, data *pb.
 			return true
 		}
 	}
-	mode := c.attachMode(ctx, state)
-	if refused[id] != "" || state.policyRevoked.Load() || state.outputRefused.Load() || !terminalAttachAllowed(mode, data.GetIsSealed()) {
+	mode, terminals := c.attachPolicy(ctx, state)
+	if refused[id] != "" || state.policyExit.Load() != int32(policyExitNone) || state.outputRefused.Load() || !terminalAttachAllowed(mode, terminals, data.GetIsSealed()) {
 		refused[id] = state.policyExitReason()
 		if state := c.lookupAttach(id); state != nil {
 			state.refuseOutput()

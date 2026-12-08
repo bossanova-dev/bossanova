@@ -92,7 +92,7 @@ func TestCloudControl_TerminalRevocationAndUploads_Sessions_AC210203(t *testing.
 		{Msg: &pb.TerminalClientMessage_Input{Input: &pb.TerminalInputCommand{AttachId: "a", Data: []byte("secret")}}},
 		{Msg: &pb.TerminalClientMessage_Resize{Resize: &pb.TerminalResizeCommand{AttachId: "a", Cols: 200, Rows: 100}}},
 	}
-	h.client.cloudControl = nil
+	h.client.cloudControl = fixedCloudControl(config.CloudControlReadOnly)
 	for _, frame := range frames {
 		h.client.handleClientMessage(context.Background(), frame, out, nil)
 	}
@@ -321,7 +321,7 @@ func TestCloudControl_RevocationCleansActiveUpload(t *testing.T) {
 
 func TestCloudControl_TerminalAttachObservesWithoutWaking(t *testing.T) {
 	h := newTestHarness(t)
-	h.client.cloudControl = nil
+	h.client.cloudControl = fixedCloudControl(config.CloudControlReadOnly)
 	out := make(chan *pb.TerminalServerMessage, 8)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -422,6 +422,11 @@ func TestCloudControl_PrivateTerminalAttachAfterLookup(t *testing.T) {
 	if h.factory.lastConfig().AttachID != "" {
 		t.Fatal("private attach spawned tmux")
 	}
+}
+
+func (p fixedCloudControl) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	mode, _ := p.RepoMode(ctx, id)
+	return mode, config.CloudTerminalsAny
 }
 
 func (p fixedCloudControl) RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource) {

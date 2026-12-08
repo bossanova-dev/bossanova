@@ -11,6 +11,7 @@ go_library(
         "//lib/bossalib/kit/vcs",
         "//services/bossd/internal/detach",
         "//services/bossd/internal/domain",
+        "//services/bossd/internal/ghusage",
         "@com_github_rs_zerolog//:zerolog",
     ],
 )
@@ -20,7 +21,9 @@ go_test(
     srcs = ["verifier_test.go"],
     embed = [":repoidentity"],
     deps = [
+        "//lib/bossalib/kit/vcs",
         "//lib/bossalib/models",
+        "//services/bossd/internal/ghusage",
         "@com_github_rs_zerolog//:zerolog",
     ],
 )

@@ -6,6 +6,7 @@ go_library(
     importpath = "github.com/recurser/bossd/internal/setuppr",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/kit/projectconfig",
         "//lib/bossalib/kit/vcs",
         "//services/bossd/internal/domain/keyedgate",
     ],

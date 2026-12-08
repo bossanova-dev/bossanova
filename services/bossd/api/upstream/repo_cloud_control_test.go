@@ -212,6 +212,11 @@ type grantPolicy struct {
 }
 
 func (p *grantPolicy) Mode() config.CloudControlMode { return config.CloudControlReadOnly }
+func (p *grantPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	mode, _ := p.RepoMode(ctx, id)
+	return mode, config.CloudTerminalsAny
+}
+
 func (p *grantPolicy) RepoMode(_ context.Context, id string) (config.CloudControlMode, config.CloudControlSource) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

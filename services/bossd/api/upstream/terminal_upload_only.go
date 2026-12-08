@@ -68,13 +68,18 @@ func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *
 		c.sendExited(ctx, outbound, attachID, reason)
 		return
 	}
-	switch repoCloudControlMode(ctx, c.cloudControl, repoID) {
+	mode, terminals := terminalPolicyFor(ctx, c.cloudControl, repoID)
+	switch mode {
 	case config.CloudControlFull:
 	case config.CloudControlPrivate:
 		c.sendExited(ctx, outbound, attachID, terminalPrivateReason)
 		return
 	default:
 		c.sendExited(ctx, outbound, attachID, uploadOnlyReadOnlyReason)
+		return
+	}
+	if !terminalsAllowed(terminals, false) {
+		c.sendExited(ctx, outbound, attachID, terminalApprovedOnlyReason)
 		return
 	}
 	attachCtx, cancel := context.WithCancel(ctx)

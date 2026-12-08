@@ -9213,6 +9213,14 @@ components:
             questionId:
               type: string
               title: question_id
+            sealedBody:
+              title: sealed_body
+              description: |-
+                Set when the sender sealed this message's body fields; bossd opens it
+                 under the content key of the organization it records for the target.
+                 Additive field: older clients ignore it; no dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+              $ref: '#/components/schemas/bossanova.v1.SealedBody'
         - oneOf:
             - type: object
               properties:
@@ -11186,6 +11194,15 @@ components:
                  the daemon's stream closed first: no daemon answered, so the command may
                  still be running there. Daemons never set it. Lets a procedure tell a lost
                  daemon from a daemon failure that carries no error code.
+            sealedError:
+              title: sealed_error
+              description: |-
+                error, sealed by a daemon that holds the content key of the organization
+                 owning the result. A daemon that sets it leaves error empty, so bosso
+                 never holds the text. Additive field: older clients ignore it; no dated
+                 API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+              $ref: '#/components/schemas/bossanova.v1.SealedCommandError'
         - oneOf:
             - type: object
               properties:
@@ -12097,6 +12114,14 @@ components:
           type: string
           title: managed_by
           description: 'Config-ownership marker: empty (unmarked) or "boss-project:<slug>".'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CreateCronJobCommand
       additionalProperties: false
       description: |-
@@ -12678,6 +12703,14 @@ components:
           description: |-
             Mirror CreateSessionRequest.is_verify_only so a reverse-stream hosted
              create adopts an existing PR without automatic repair, like the socket path.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CreateSessionCommand
       additionalProperties: false
       description: |-
@@ -13325,6 +13358,14 @@ components:
         lastFireFailedAt:
           title: last_fire_failed_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the content key of the
+             organization that owns the result. Additive field: older clients ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CronJob
       additionalProperties: false
       description: |-
@@ -15426,6 +15467,14 @@ components:
             reason explains a miss (exists=false): why the transcript could not be
              read (e.g. codex rollout not yet discovered, or not found on disk). Empty
              on a hit. Never a bare {} on a genuine miss.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the content key of the
+             organization that owns the result. Additive field: older clients ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: GetChatTranscriptResponse
       additionalProperties: false
     bossanova.v1.GetCheckResultsRequest:
@@ -16711,6 +16760,14 @@ components:
         hasObservedBaseline:
           type: boolean
           title: has_observed_baseline
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the content key of the
+             organization that owns the result. Additive field: older clients ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: GitHubCallback
       additionalProperties: false
       description: |-
@@ -19964,6 +20021,19 @@ components:
         repoId:
           type: string
           title: repo_id
+        includePaths:
+          type: array
+          items:
+            type: string
+          title: include_paths
+          description: |-
+            Repository-relative paths of extra files in the registered checkout to
+             commit alongside the config files. The setup branch is rebuilt from the
+             base on every call, so callers pass every extra file each time; leaving
+             out one the open setup branch carries returns
+             SETUP_PR_OUTCOME_NEEDS_INCLUDES. Additive field on a local-only daemon
+             RPC, so no dated API bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
       title: OpenSetupPRRequest
       additionalProperties: false
     bossanova.v1.OpenSetupPRResponse:
@@ -19992,6 +20062,16 @@ components:
           items:
             type: string
           title: warnings
+        carriedPaths:
+          type: array
+          items:
+            type: string
+          title: carried_paths
+          description: |-
+            With SETUP_PR_OUTCOME_NEEDS_INCLUDES, the files the open setup branch
+             carries that the request did not name and that are still in the checkout.
+             Name each in include_paths to keep it, or remove it from the checkout to
+             drop it. Additive, as include_paths above.
       title: OpenSetupPRResponse
       additionalProperties: false
     bossanova.v1.OperatorMergeSessionCommand:
@@ -22548,6 +22628,20 @@ components:
               type: string
               title: question_id
               description: ChatQuestion.id of the question being answered.
+            organizationId:
+              type: string
+              title: organization_id
+              description: |-
+                The organization whose content key sealed sealed_body. Required with
+                 sealed_body; bosso refuses one that differs from the resolved target.
+            sealedBody:
+              title: sealed_body
+              description: |-
+                Set when the sender sealed this message's body fields; bossd opens it
+                 under the content key of the organization it records for the target.
+                 Additive field: older clients ignore it; no dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+              $ref: '#/components/schemas/bossanova.v1.SealedBody'
         - oneOf:
             - type: object
               properties:
@@ -22803,6 +22897,20 @@ components:
           description: |-
             Config-ownership marker: empty (unmarked) or "boss-project:<slug>"
              (mirrors CreateCronJobRequest.managed_by in daemon.proto).
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyCreateCronJobRequest
       additionalProperties: false
       description: |-
@@ -23085,6 +23193,20 @@ components:
           description: |-
             Mirror CreateSessionRequest.is_verify_only so a hosted MCP create_session
              can adopt an existing PR without automatic repair. Requires pr_number.
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyCreateSessionRequest
       additionalProperties: false
       description: |-
@@ -23361,6 +23483,14 @@ components:
           type: string
           title: reason
           description: 'reason mirrors GetChatTranscriptResponse.reason: why a miss occurred.'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Relays GetChatTranscriptResponse.sealed_body unopened; its sealed_type
+             names GetChatTranscriptResponse. Additive field: older clients ignore it;
+             no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyGetChatTranscriptResponse
       additionalProperties: false
       description: |-
@@ -24829,6 +24959,20 @@ components:
             The uploads' owner, as IssueAttachTokenResponse.acting_user_id reported it.
              Bosso refuses a value different from the authenticated caller and never
              takes ownership from this declaration. Empty preserves older clients.
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxySendChatMessageRequest
       additionalProperties: false
       description: |-
@@ -25162,6 +25306,20 @@ components:
           description: |-
             Config-ownership marker. Omitted = leave unchanged; "" = clear; otherwise
              "boss-project:<slug>" (mirrors UpdateCronJobRequest.managed_by).
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyUpdateCronJobRequest
       additionalProperties: false
       description: |-
@@ -28095,12 +28253,39 @@ components:
           type: string
           title: ciphertext
           format: byte
+        sealedType:
+          type: string
+          title: sealed_type
+          description: |-
+            Full proto name of the message whose body fields the ciphertext holds.
+             The AAD binds that name, so a body opens only as the type it was sealed
+             as. A sealed proxy request names the request; the receiver decodes it as
+             that type and copies its body fields by name into the command arm.
+             Empty on bodies sealed before the field existed.
       title: SealedBody
       additionalProperties: false
       description: |-
         SealedBody carries the encrypted body fields of a sealed root message.
          Its fields stay in the plaintext header so recipients can select the key and
          open the ciphertext.
+    bossanova.v1.SealedCommandError:
+      type: object
+      properties:
+        commandId:
+          type: string
+          title: command_id
+        error:
+          type: string
+          title: error
+        sealedBody:
+          title: sealed_body
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+      title: SealedCommandError
+      additionalProperties: false
+      description: |-
+        SealedCommandError carries CommandResult.error under a content key.
+         CommandResult itself is not a sealed root: its payload arms reach dozens of
+         messages, and nested sealed payloads (a Session) seal themselves.
     bossanova.v1.SecretAction:
       type: string
       title: SecretAction
@@ -28295,6 +28480,14 @@ components:
           description: |-
             The user bosso authenticated for this send; see
              SendChatMessageRequest.acting_user_id.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: SendChatMessageCommand
       additionalProperties: false
       description: |-
@@ -30485,6 +30678,7 @@ components:
         - SETUP_PR_OUTCOME_UPDATED
         - SETUP_PR_OUTCOME_CURRENT
         - SETUP_PR_OUTCOME_UP_TO_DATE
+        - SETUP_PR_OUTCOME_NEEDS_INCLUDES
     bossanova.v1.SetupScriptOutput:
       type: object
       properties:
@@ -32273,6 +32467,14 @@ components:
           type: string
           title: existing_branch
           description: Existing branch if found
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the content key of the
+             organization that owns the result. Additive field: older clients ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: TrackerIssue
       additionalProperties: false
       description: TrackerIssue represents an issue from an external tracker (Linear, Jira, etc.).
@@ -33134,6 +33336,14 @@ components:
           description: |-
             Config-ownership marker. Omitted = leave unchanged; "" = clear; otherwise
              "boss-project:<slug>".
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: UpdateCronJobCommand
       additionalProperties: false
       description: |-

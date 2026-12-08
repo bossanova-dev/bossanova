@@ -7,9 +7,14 @@ import (
 )
 
 type resultScopeKey struct{}
+
+// sealedCommandKey marks a command that arrived sealed: only a sealing client
+// can open a sealed result, so only its results seal their content.
+type sealedCommandKey struct{}
 type commandResultScope struct {
-	repos []string
-	stop  func() bool
+	repos  []string
+	sealed bool
+	stop   func() bool
 }
 
 // Bind the actual result, never the caller-supplied correlation ID: IDs can be
@@ -20,7 +25,8 @@ func (c *StreamClient) bindResultScope(ctx context.Context, ev *pb.DaemonEvent) 
 	if result == nil || !ok {
 		return
 	}
-	scope := &commandResultScope{repos: repos}
+	sealed, _ := ctx.Value(sealedCommandKey{}).(bool)
+	scope := &commandResultScope{repos: repos, sealed: sealed}
 	scope.stop = context.AfterFunc(ctx, func() { c.resultRepos.Delete(result) })
 	c.resultRepos.Store(result, scope)
 	// Cancellation may have run the cleanup before Store.
@@ -30,14 +36,14 @@ func (c *StreamClient) bindResultScope(ctx context.Context, ev *pb.DaemonEvent) 
 	}
 }
 
-func (c *StreamClient) takeResultScope(ev *pb.DaemonEvent) []string {
+func (c *StreamClient) takeResultScope(ev *pb.DaemonEvent) ([]string, bool) {
 	value, _ := c.resultRepos.LoadAndDelete(ev.GetResult())
 	scope, ok := value.(*commandResultScope)
 	if !ok {
-		return nil
+		return nil, false
 	}
 	scope.stop()
-	return scope.repos
+	return scope.repos, scope.sealed
 }
 
 func (c *StreamClient) sendCommandResult(ctx context.Context, outbound chan<- *pb.DaemonEvent, ev *pb.DaemonEvent) {

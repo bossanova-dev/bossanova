@@ -16,6 +16,9 @@ import (
 type CloudControlPolicy interface {
 	Mode() config.CloudControlMode
 	RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource)
+	// TerminalPolicy is one terminal decision for the repo: its mode and
+	// whether plaintext attaches are allowed at all, from one settings read.
+	TerminalPolicy(context.Context, string) (config.CloudControlMode, config.CloudTerminalsMode)
 }
 
 // RepoIdentities supplies identities verified using local credentials.
@@ -70,28 +73,50 @@ func (p *LocalCloudControlPolicy) Mode() config.CloudControlMode {
 	return config.MachineCloudControl(settings)
 }
 
+// identityLookup is the verified identity reader, or nil without one.
+type identityLookup func(context.Context, string) (config.RepoIdentity, error)
+
 func (p *LocalCloudControlPolicy) RepoMode(ctx context.Context, repoID string) (config.CloudControlMode, config.CloudControlSource) {
-	var lookup func(context.Context, string) (config.RepoIdentity, error)
-	if p.RepoIdentities != nil {
-		lookup = p.RepoIdentities.Identity
-	}
-	return p.resolveRepoMode(ctx, repoID, lookup)
-}
-
-func (p *LocalCloudControlPolicy) idleRepoMode(ctx context.Context, repoID string) config.CloudControlMode {
-	var lookup func(context.Context, string) (config.RepoIdentity, error)
-	if identities, ok := p.RepoIdentities.(lastVerifiedRepoIdentities); ok {
-		lookup = identities.LastVerifiedIdentity
-	}
-	mode, _ := p.resolveRepoMode(ctx, repoID, lookup)
-	return mode
-}
-
-func (p *LocalCloudControlPolicy) resolveRepoMode(ctx context.Context, repoID string, lookup func(context.Context, string) (config.RepoIdentity, error)) (config.CloudControlMode, config.CloudControlSource) {
 	settings, err := p.settings()
 	if err != nil {
 		return config.CloudControlReadOnly, config.CloudControlSourceDefault
 	}
+	return repoCloudControl(ctx, settings, repoID, p.verifiedLookup())
+}
+
+// TerminalPolicy reads settings.json once for one attach decision. An
+// unreadable file fails closed: read-only and approved.
+func (p *LocalCloudControlPolicy) TerminalPolicy(ctx context.Context, repoID string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	return p.terminalPolicy(ctx, repoID, p.verifiedLookup())
+}
+
+// idleTerminalPolicy is TerminalPolicy for the idle recheck, which matches
+// the last verified identity instead of verifying again.
+func (p *LocalCloudControlPolicy) idleTerminalPolicy(ctx context.Context, repoID string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	var lookup identityLookup
+	if identities, ok := p.RepoIdentities.(lastVerifiedRepoIdentities); ok {
+		lookup = identities.LastVerifiedIdentity
+	}
+	return p.terminalPolicy(ctx, repoID, lookup)
+}
+
+func (p *LocalCloudControlPolicy) verifiedLookup() identityLookup {
+	if p.RepoIdentities == nil {
+		return nil
+	}
+	return p.RepoIdentities.Identity
+}
+
+func (p *LocalCloudControlPolicy) terminalPolicy(ctx context.Context, repoID string, lookup identityLookup) (config.CloudControlMode, config.CloudTerminalsMode) {
+	settings, err := p.settings()
+	if err != nil {
+		return config.CloudControlReadOnly, config.CloudTerminalsApproved
+	}
+	mode, _ := repoCloudControl(ctx, settings, repoID, lookup)
+	return mode, config.ResolveCloudTerminals(settings.CloudTerminals)
+}
+
+func repoCloudControl(ctx context.Context, settings config.Settings, repoID string, lookup identityLookup) (config.CloudControlMode, config.CloudControlSource) {
 	var id config.RepoIdentity
 	if len(settings.CloudControlRepos) > 0 && lookup != nil {
 		verified, err := lookup(ctx, repoID)

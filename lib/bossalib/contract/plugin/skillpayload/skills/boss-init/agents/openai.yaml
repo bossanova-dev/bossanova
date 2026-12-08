@@ -1,0 +1,4 @@
+interface:
+  display_name: 'boss-init'
+  short_description: 'Walk a repository through Bossanova setup one finding at a time'
+  default_prompt: 'Use $boss-init to examine this repository and machine with boss init check, walk each finding that needs action in the order the CLI lists it, apply deterministic fixes with boss init apply, record declines, prove agent-task drafts before offering them, and collect repository changes into the one setup pull request. Print one all-set line when nothing needs action.'

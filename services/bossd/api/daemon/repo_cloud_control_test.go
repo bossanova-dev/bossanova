@@ -223,20 +223,23 @@ func TestPublicRepoSuggestions(t *testing.T) {
 	t.Setenv("BOSS_SETTINGS_PATH", t.TempDir()+"/settings.json")
 	checkout := t.TempDir()
 	for _, tc := range []struct {
-		visibility, origin, grant string
-		suggested                 bool
+		visibility, origin, grant, machine string
+		suggested                          bool
 	}{
-		{"public", "https://github.com/acme/repo", "", true},
-		{"internal", "https://github.com/acme/repo", "", true},
-		{"private", "https://github.com/acme/repo", "", false},
-		{"", "https://github.com/acme/repo", "", false},
-		{"public", "https://enterprise.example/acme/repo", "", false},
-		{"public", "https://gitlab.com/acme/repo", "", false},
-		{"public", "https://github.com/acme/repo", "full", false},
-		{"public", "https://github.com/acme/repo", "read-only", false},
+		{"public", "https://github.com/acme/repo", "", "", true},
+		{"internal", "https://github.com/acme/repo", "", "", true},
+		{"private", "https://github.com/acme/repo", "", "", false},
+		{"", "https://github.com/acme/repo", "", "", false},
+		{"public", "https://enterprise.example/acme/repo", "", "", false},
+		{"public", "https://gitlab.com/acme/repo", "", "", false},
+		{"public", "https://github.com/acme/repo", "full", "", false},
+		{"public", "https://github.com/acme/repo", "read-only", "", false},
+		{"public", "https://github.com/acme/repo", "", "signed", true},
+		{"public", "https://github.com/acme/repo", "", "read-only", false},
+		{"public", "https://github.com/acme/repo", "", "private", false},
 	} {
-		t.Run(tc.visibility+tc.origin+tc.grant, func(t *testing.T) {
-			settings := config.Settings{}
+		t.Run(tc.visibility+tc.origin+tc.grant+tc.machine, func(t *testing.T) {
+			settings := config.Settings{CloudControl: tc.machine}
 			if tc.grant != "" {
 				settings.CloudControlRepos = []config.CloudControlRepoGrant{{Host: "github.com", RepoID: 42, Name: "acme/repo", Checkout: checkout, Mode: tc.grant}}
 			}
@@ -253,7 +256,7 @@ func TestPublicRepoSuggestions(t *testing.T) {
 			if got.IsSuggested != tc.suggested {
 				t.Fatalf("suggestion: %+v", got)
 			}
-			if tc.grant == "" && got.EffectiveMode != "full" {
+			if tc.grant == "" && tc.machine == "" && got.EffectiveMode != "full" {
 				t.Fatalf("visibility changed authority: %+v", got)
 			}
 		})

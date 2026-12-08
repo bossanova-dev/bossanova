@@ -128,7 +128,7 @@ struct SessionsHeader: View {
         .foregroundStyle(Token.text)
         .accessibilityLabel("Find in view")
         .focused($isFindFocused)
-        .onSubmit { isFindFocused = false }
+        .onSubmit { model.focusList() }
         .onExitCommand { closeFind() }
       if !model.search.isEmpty {
         Button(action: closeFind) {

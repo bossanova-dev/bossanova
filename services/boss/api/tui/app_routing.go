@@ -103,6 +103,11 @@ func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 		a.generalSettings = settings.NewGeneralSettingsModel(a.client, a.ctx, settingsMCPTokenManager{})
 		a.generalSettings.SetWidth(a.width)
 		return a, a.generalSettings.Init()
+	case ui.ViewSecurityAccess:
+		repoCloud, _ := a.client.(settings.RepoCloudClient)
+		a.securityAccess = settings.NewSecurityModel(repoCloud, a.ctx)
+		a.securityAccess.SetWidth(a.width)
+		return a, a.securityAccess.Init()
 	case ui.ViewAttach:
 		a.attach = attach.NewModel(a.client, a.ctx, a.ptyManager, msg.SessionID, msg.ResumeID, attachprocess.OS{})
 		a.attach.SetTelemetry(a.telemetry)

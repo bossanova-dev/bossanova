@@ -1,10 +1,12 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/recurser/bossd/internal/setuppr"
@@ -127,5 +129,136 @@ func TestCommitSetupBranchSuppressesHooks(t *testing.T) {
 	}
 	if err != nil || !result.IsPushed {
 		t.Fatalf("result=%+v err=%v", result, err)
+	}
+}
+
+func TestCommitSetupBranchInclude_BossInit_AC268401(t *testing.T) {
+	repo := initTestRepo(t)
+	if err := os.MkdirAll(filepath.Join(repo, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "scripts", "setup.sh"), []byte("#!/bin/sh\necho ready\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := gitOutput(t, repo, "status", "--porcelain")
+	collect := func(include []string) setuppr.ChangeSet {
+		files, _, err := setuppr.Collect(t.Context(), []setuppr.Source{
+			func(context.Context) (setuppr.ChangeSet, []string, error) {
+				return setuppr.ChangeSet{{Path: ".boss-project.json", Content: []byte("{}\n")}}, nil, nil
+			},
+			setuppr.IncludeSource(repo, include),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	mgr := NewManager(zerolog.Nop())
+	opts := setuppr.CommitOptions{RepoPath: repo, BaseBranch: "main", Branch: setuppr.BranchName, Message: "Set up Bossanova", Files: collect([]string{"scripts/setup.sh"})}
+	first, err := mgr.CommitSetupBranch(t.Context(), opts)
+	if err != nil || !first.IsPushed {
+		t.Fatalf("first=%+v err=%v", first, err)
+	}
+	origin := gitOutput(t, repo, "remote", "get-url", "origin")
+	if got := gitOutput(t, origin, "show", setuppr.BranchName+":scripts/setup.sh"); got != "#!/bin/sh\necho ready" {
+		t.Fatalf("included file=%q", got)
+	}
+	again, err := mgr.CommitSetupBranch(t.Context(), opts)
+	if err != nil || again.IsPushed {
+		t.Fatalf("re-run with the same includes pushed: %+v err=%v", again, err)
+	}
+	opts.Files = collect(nil)
+	dropped, err := mgr.CommitSetupBranch(t.Context(), opts)
+	if err != nil || !dropped.IsPushed {
+		t.Fatalf("re-run without includes=%+v err=%v", dropped, err)
+	}
+	if files := gitOutput(t, origin, "ls-tree", "-r", "--name-only", setuppr.BranchName); strings.Contains(files, "scripts/setup.sh") {
+		t.Fatalf("branch kept a file the caller stopped naming: %s", files)
+	}
+	if got := gitOutput(t, repo, "status", "--porcelain"); got != before {
+		t.Fatalf("checkout changed: %q", got)
+	}
+}
+
+func TestCommitSetupBranchKeepsIncludedExecutableBit(t *testing.T) {
+	repo := initTestRepo(t)
+	for name, perm := range map[string]os.FileMode{"serve.sh": 0o700, "notes.txt": 0o600} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("#!/bin/sh\n"), perm); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, _, err := setuppr.Collect(t.Context(), []setuppr.Source{setuppr.IncludeSource(repo, []string{"serve.sh", "notes.txt"})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := NewManager(zerolog.Nop()).CommitSetupBranch(t.Context(), setuppr.CommitOptions{RepoPath: repo, BaseBranch: "main", Branch: setuppr.BranchName, Message: "Set up Bossanova", Files: files})
+	if err != nil || !result.IsPushed {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	origin := gitOutput(t, repo, "remote", "get-url", "origin")
+	for name, want := range map[string]string{"serve.sh": "100755", "notes.txt": "100644"} {
+		if got := strings.Fields(gitOutput(t, origin, "ls-tree", setuppr.BranchName, name)); len(got) == 0 || got[0] != want {
+			t.Fatalf("%s mode=%v, want %s", name, got, want)
+		}
+	}
+}
+
+func TestSetupBranchFilesSurvivesMergesAndFollowUps(t *testing.T) {
+	repo := initTestRepo(t)
+	mgr := NewManager(zerolog.Nop())
+	if got, err := mgr.SetupBranchFiles(t.Context(), repo, "main", setuppr.BranchName); err != nil || got != nil {
+		t.Fatalf("absent branch: files=%v err=%v", got, err)
+	}
+	commitFile(t, repo, "base.txt", "base\n")
+	gitOutput(t, repo, "push", "origin", "main")
+	script := setuppr.File{Path: "scripts/serve me.sh", Content: []byte("#!/bin/sh\n"), IsExecutable: true}
+	files := setuppr.ChangeSet{{Path: ".boss-project.json", Content: []byte("{}\n")}, script}
+	if _, err := mgr.CommitSetupBranch(t.Context(), setuppr.CommitOptions{RepoPath: repo, BaseBranch: "main", Branch: setuppr.BranchName, Message: "Set up Bossanova", Files: files}); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, repo, "fetch", "origin", setuppr.BranchName)
+	gitOutput(t, repo, "checkout", "-b", "setup-work", "FETCH_HEAD")
+	gitOutput(t, repo, "checkout", "main")
+	commitFile(t, repo, "later.txt", "later\n")
+	gitOutput(t, repo, "push", "origin", "main")
+	gitOutput(t, repo, "checkout", "setup-work")
+	gitOutput(t, repo, "merge", "--no-edit", "main")
+	commitFile(t, repo, ".boss-project.json", "{\"next\":true}\n")
+	gitOutput(t, repo, "push", "origin", "setup-work:"+setuppr.BranchName)
+	got, err := mgr.SetupBranchFiles(t.Context(), repo, "main", setuppr.BranchName)
+	if err != nil || strings.Join(got, ",") != ".boss-project.json,scripts/serve me.sh" {
+		t.Fatalf("after merge and follow-up: files=%q err=%v", got, err)
+	}
+	gitOutput(t, repo, "checkout", "main")
+	if err = os.MkdirAll(filepath.Join(repo, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(repo, script.Path), script.Content, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, repo, "add", script.Path)
+	gitOutput(t, repo, "commit", "-m", "squash setup")
+	gitOutput(t, repo, "push", "origin", "main")
+	got, err = mgr.SetupBranchFiles(t.Context(), repo, "main", setuppr.BranchName)
+	if err != nil || strings.Join(got, ",") != ".boss-project.json" {
+		t.Fatalf("after the base took the script: files=%q err=%v", got, err)
+	}
+}
+
+func TestSetupBranchFilesForgetsASquashMergedTip(t *testing.T) {
+	repo := initTestRepo(t)
+	mgr := NewManager(zerolog.Nop())
+	files := setuppr.ChangeSet{{Path: ".boss-project.json", Content: []byte("{}\n")}, {Path: "setup.sh", Content: []byte("#!/bin/sh\n")}}
+	if _, err := mgr.CommitSetupBranch(t.Context(), setuppr.CommitOptions{RepoPath: repo, BaseBranch: "main", Branch: setuppr.BranchName, Message: "Set up Bossanova", Files: files}); err != nil {
+		t.Fatal(err)
+	}
+	gitOutput(t, repo, "fetch", "origin", setuppr.BranchName)
+	gitOutput(t, repo, "merge", "--squash", "FETCH_HEAD")
+	gitOutput(t, repo, "commit", "-m", "Set up Bossanova (squashed)")
+	commitFile(t, repo, "setup.sh", "#!/bin/sh\necho later\n")
+	gitOutput(t, repo, "push", "origin", "main")
+	got, err := mgr.SetupBranchFiles(t.Context(), repo, "main", setuppr.BranchName)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("a merged setup branch still carries files=%q err=%v", got, err)
 	}
 }

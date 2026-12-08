@@ -50,6 +50,9 @@ func (c *StreamClient) dispatchCommand(
 	if refused != nil {
 		return refused
 	}
+	if ctx, cmd, refused = c.openSealedCommand(ctx, cmd); refused != nil {
+		return refused
+	}
 
 	defer func() { c.bindResultScope(ctx, result) }()
 	switch cmd.GetCmd().(type) {
@@ -452,6 +455,9 @@ func (c *StreamClient) dispatchAttach(
 	sessionID := req.GetSessionId()
 	if sessionID == "" {
 		return commandErr(cmdID, "attach: session_id required")
+	}
+	if reason := c.sessionAttachRefusal(ctx, sessionID); reason != "" {
+		return commandErrCode(cmdID, reason, pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 	}
 
 	attachCtx, cancel := context.WithCancel(ctx)

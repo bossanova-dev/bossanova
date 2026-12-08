@@ -41,6 +41,7 @@ Each skill runs on its own, but they also compose: `boss-plan` emits a plan that
 | `boss-epic`     | Orchestrates a whole epic of planned tickets to merged PRs: dependency-ordered schedule, parallel implement sessions, serialized merges, and progress reported on the parent ticket.                                                                  |
 | `boss-repair`   | Automated PR repair — fixes merge conflicts, failing checks, and review feedback.                                                                                                                                                                     |
 | `boss-finalize` | End-of-session workflow ensuring all work is committed and pushed ("land the plane").                                                                                                                                                                 |
+| `boss-init`     | Walks a repository and this machine through Bossanova setup one finding at a time: applies setup fixes, records declines, and collects repository changes into one setup pull request. Run it again any time.                                         |
 
 ## Run the pipeline unattended
 

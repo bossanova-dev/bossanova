@@ -44,6 +44,9 @@ const (
 	// the chat picker. Appended at the END to preserve existing view values.
 	ViewChatTrash
 	ViewRepoSetup
+	// ViewSecurityAccess is Settings › Security & access, reached from the
+	// Settings hub.
+	ViewSecurityAccess
 )
 
 // switchViewMsg requests the app to switch to a different view.

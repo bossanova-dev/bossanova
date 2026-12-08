@@ -71,6 +71,7 @@ type App struct {
 	chatTrash         chattrash.Model
 	settings          settings.Model
 	generalSettings   settings.GeneralSettingsModel
+	securityAccess    settings.SecurityModel
 	attach            attach.Model
 	login             LoginModel
 	bugReport         BugReportModel
@@ -554,7 +555,7 @@ func (a *App) backKeyAliasEligible() bool {
 		// The session board is likewise a pure list screen except while the
 		// hidden rename prompt, attention note, or slash filter is accepting text.
 		return !a.home.TextEntryActive()
-	case ui.ViewRepoList, ui.ViewSettings, ui.ViewLogin,
+	case ui.ViewRepoList, ui.ViewSettings, ui.ViewSecurityAccess, ui.ViewLogin,
 		ui.ViewCron, ui.ViewAgentAccounts:
 		// Pure list/hub screens: no text input, and Esc already means "back one
 		// level" on each of them.

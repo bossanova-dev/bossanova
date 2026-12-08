@@ -35,6 +35,7 @@ func TestEmbeddedSkillManifestIsExactCoreSet(t *testing.T) {
 		"boss-build",
 		"boss-epic",
 		"boss-finalize",
+		"boss-init",
 		"boss-plan",
 		"boss-release",
 		"boss-repair",
@@ -61,6 +62,7 @@ var knownCores = map[string]bool{
 	"boss":          true,
 	"boss-epic":     true,
 	"boss-finalize": true,
+	"boss-init":     true,
 	"boss-build":    true,
 	"boss-plan":     true,
 	"boss-release":  true,
@@ -102,6 +104,7 @@ func TestIsExtensionDirName(t *testing.T) {
 		{"boss-plan", false},
 		{"boss-review", false},
 		{"boss-build", false},
+		{"boss-init", false},
 		// boss-<core>-<suffix> names are extensions.
 		{"boss-plan-draft", true},
 		{"boss-plan-compound-engineering", true},

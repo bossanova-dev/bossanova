@@ -30,10 +30,21 @@ func (c *StreamClient) authorizeSignedCommand(ctx context.Context, mode config.C
 		c.logger.Info().Str("command_id", cmd.GetCommandId()).Str("command_type", fmt.Sprintf("%T", cmd.GetCmd())).Msg("signed cloud control refused")
 		return ctx, commandErrCode(cmd.GetCommandId(), daemoncaps.CloudControlSignedText(c.hostname)+"; "+viewerSignatureCause(err), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 	}
-	if verified.Approval.IsTeammate && !daemoncaps.TeammateMayRun(cmd) {
-		return ctx, commandErrCode(cmd.GetCommandId(), "teammate scope does not permit this command", pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
+	if verified.Approval.IsTeammate {
+		if !daemoncaps.TeammateMayRun(cmd) {
+			return ctx, teammateRefusal(cmd)
+		}
+		ctx = context.WithValue(ctx, teammateCommandKey{}, true)
 	}
 	return domain.WithVerifiedViewerCommand(ctx), nil
+}
+
+// teammateCommandKey marks a command a teammate signed, so the scope check
+// runs again on the opened content of a sealed command.
+type teammateCommandKey struct{}
+
+func teammateRefusal(cmd *pb.OrchestratorCommand) *pb.DaemonEvent {
+	return commandErrCode(cmd.GetCommandId(), "teammate scope does not permit this command", pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 }
 
 func viewerSignatureCause(err error) string {

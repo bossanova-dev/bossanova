@@ -80,6 +80,11 @@ func TestWatchCloudControlResnapshotsOnLocalChange(t *testing.T) {
 	})
 }
 
+func (p *switchableCloudControl) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	mode, _ := p.RepoMode(ctx, id)
+	return mode, config.CloudTerminalsAny
+}
+
 func (p *switchableCloudControl) RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource) {
 	return p.Mode(), config.CloudControlSourceMachine
 }
@@ -122,6 +127,11 @@ func TestWatchCloudControlRepoDowngrade(t *testing.T) {
 }
 
 type repoSwitchPolicy struct{ repo *switchableCloudControl }
+
+func (p *repoSwitchPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	mode, _ := p.RepoMode(ctx, id)
+	return mode, config.CloudTerminalsAny
+}
 
 func (p *repoSwitchPolicy) Mode() config.CloudControlMode { return config.CloudControlFull }
 func (p *repoSwitchPolicy) RepoMode(ctx context.Context, id string) (config.CloudControlMode, config.CloudControlSource) {

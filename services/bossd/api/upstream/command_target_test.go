@@ -22,6 +22,11 @@ type targetPolicy struct {
 }
 
 func (p targetPolicy) Mode() config.CloudControlMode { return p.machine }
+func (p targetPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	mode, _ := p.RepoMode(ctx, id)
+	return mode, config.CloudTerminalsAny
+}
+
 func (p targetPolicy) RepoMode(_ context.Context, id string) (config.CloudControlMode, config.CloudControlSource) {
 	if mode, ok := p.repos[id]; ok {
 		return mode, config.CloudControlSourceGrant
@@ -425,7 +430,7 @@ func TestPublicVisibilityNeverDecidesAuthority(t *testing.T) {
 		if got, _ := policy.RepoMode(t.Context(), "a"); got != want {
 			t.Fatalf("command mode: %s != %s", got, want)
 		}
-		if got := repoCloudControlMode(t.Context(), policy, "a"); got != want {
+		if got, _ := terminalPolicyFor(t.Context(), policy, "a"); got != want {
 			t.Fatalf("terminal mode: %s != %s", got, want)
 		}
 		if got := client.newCloudRedactor().mode(t.Context(), "a"); got != targetModeProto(want) {

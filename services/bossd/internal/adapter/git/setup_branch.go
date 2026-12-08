@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,6 +94,91 @@ func (m *Manager) CommitSetupBranch(ctx context.Context, opts setuppr.CommitOpti
 	return result, err
 }
 
+func (m *Manager) SetupBranchFiles(ctx context.Context, repoPath, baseBranch, branch string) ([]string, error) {
+	if err := ValidateBranchName(ctx, branch); err != nil {
+		return nil, err
+	}
+	remote, err := runSetupGitRemote(ctx, repoPath, "ls-remote", "--heads", "origin", "refs/heads/"+branch)
+	if err != nil {
+		return nil, err
+	}
+	fields := strings.Fields(remote)
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	if err = fetchSetupBase(ctx, repoPath, baseBranch); err != nil {
+		return nil, err
+	}
+	tip := fields[0]
+	if _, err = runSetupGitRemote(ctx, repoPath, "fetch", "--no-tags", "--no-write-fetch-head", "origin", tip); err != nil {
+		return nil, err
+	}
+	base := "refs/remotes/origin/" + baseBranch
+	changed, err := rawChanges(ctx, repoPath, "diff", "--diff-filter=d", base+"..."+tip, "--")
+	if err != nil {
+		return nil, err
+	}
+	differs, err := diffNames(ctx, repoPath, base, tip)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, name := range differs {
+		if _, ok := changed[name]; ok {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil, nil
+	}
+	// A squash or rebase merge lands the tip's version on base without making
+	// the tip an ancestor, so a later base edit must not make it carried again.
+	landed, err := rawChanges(ctx, repoPath, "log", append([]string{"--format=", tip + ".." + base, "--"}, names...)...)
+	if err != nil {
+		return nil, err
+	}
+	carried := names[:0]
+	for _, name := range names {
+		if !slices.Contains(landed[name], changed[name][0]) {
+			carried = append(carried, name)
+		}
+	}
+	return carried, nil
+}
+
+// rawChanges maps each path a raw diff or log names to the mode and blob each change gives it.
+func rawChanges(ctx context.Context, repoPath, command string, args ...string) (map[string][]string, error) {
+	out, err := runSetupGit(ctx, repoPath, append([]string{"--literal-pathspecs", command, "-z", "--raw", "--no-abbrev", "--no-renames"}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	changes := map[string][]string{}
+	tokens := strings.Split(out, "\x00")
+	for i := 0; i+1 < len(tokens); i++ {
+		fields := strings.Fields(strings.TrimLeft(tokens[i], "\n"))
+		if len(fields) < 5 || !strings.HasPrefix(fields[0], ":") {
+			continue
+		}
+		i++
+		changes[tokens[i]] = append(changes[tokens[i]], fields[1]+" "+fields[3])
+	}
+	return changes, nil
+}
+
+func diffNames(ctx context.Context, repoPath string, revs ...string) ([]string, error) {
+	out, err := runSetupGit(ctx, repoPath, append([]string{"diff", "-z", "--name-only", "--no-renames", "--diff-filter=d"}, append(revs, "--")...)...)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, name := range strings.Split(out, "\x00") {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
 func writeSetupFiles(ctx context.Context, dir string, files setuppr.ChangeSet, result *setuppr.CommitResult) ([]string, error) {
 	var paths []string
 	for _, file := range files {
@@ -122,7 +208,14 @@ func writeSetupFiles(ctx context.Context, dir string, files setuppr.ChangeSet, r
 		if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 			return nil, err
 		}
-		if err = os.WriteFile(target, file.Content, 0644); err != nil {
+		mode := os.FileMode(0644)
+		if file.IsExecutable {
+			mode = 0755
+		}
+		if err = os.WriteFile(target, file.Content, mode); err != nil {
+			return nil, err
+		}
+		if err = os.Chmod(target, mode); err != nil {
 			return nil, err
 		}
 		paths = append(paths, file.Path)

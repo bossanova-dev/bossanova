@@ -463,6 +463,7 @@ test('parsePublishedSkills agrees with the real manifest test', () => {
     'boss-build',
     'boss-epic',
     'boss-finalize',
+    'boss-init',
     'boss-plan',
     'boss-release',
     'boss-repair',

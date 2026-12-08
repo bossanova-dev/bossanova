@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"strings"
 	"text/tabwriter"
-	"unicode"
 
 	"github.com/recurser/boss/api/cli/cliutil"
 	"github.com/recurser/boss/internal/domain/rpcerr"
+	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -66,7 +66,7 @@ func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
 	if asJSON {
 		return printJSON(cmd, v)
 	}
-	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nRecovery key set: %t\n", tableText(v.OwnDeviceId), tableText(v.MembershipStatus), v.HasRecoveryKey); e != nil {
+	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nRecovery key set: %t\n", deviceroster.DisplayText(v.OwnDeviceId), deviceroster.DisplayText(v.MembershipStatus), v.HasRecoveryKey); e != nil {
 		return e
 	}
 	if !v.HasRecoveryKey {
@@ -79,7 +79,7 @@ func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
 		return e
 	}
 	for _, d := range v.Devices {
-		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\t%s\t%s\n", tableText(d.DeviceId), tableText(d.Kind), tableText(d.Label), tableText(d.Fingerprint), d.IsActive, timestamp(d.AddedAt), timestamp(d.RevokedAt)); e != nil {
+		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\t%s\t%s\n", deviceroster.DisplayText(d.DeviceId), deviceroster.DisplayText(d.Kind), deviceroster.DisplayText(d.Label), deviceroster.DisplayText(d.Fingerprint), d.IsActive, timestamp(d.AddedAt), timestamp(d.RevokedAt)); e != nil {
 			return e
 		}
 	}
@@ -103,7 +103,7 @@ func (g *group) pending(cmd *cobra.Command, _ []string) error {
 		return e
 	}
 	for _, j := range v.GetJoinRequests() {
-		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\n", tableText(j.Id), tableText(j.State), timestamp(j.ExpiresAt)); e != nil {
+		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\n", deviceroster.DisplayText(j.Id), deviceroster.DisplayText(j.State), timestamp(j.ExpiresAt)); e != nil {
 			return e
 		}
 	}
@@ -143,7 +143,7 @@ func (g *group) approve(cmd *cobra.Command, args []string) error {
 	if e = c.ConfirmDeviceJoinApproval(cmd.Context(), &pb.ConfirmDeviceJoinApprovalRequest{Id: args[0], ScannedPayload: scanned}); e != nil {
 		return e
 	}
-	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Approved device request %s\n", tableText(args[0]))
+	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Approved device request %s\n", deviceroster.DisplayText(args[0]))
 	return e
 }
 
@@ -169,7 +169,7 @@ func (g *group) revoke(cmd *cobra.Command, args []string) error {
 	if e = c.RevokeRosterDevice(cmd.Context(), &pb.RevokeRosterDeviceRequest{DeviceId: args[0]}); e != nil {
 		return e
 	}
-	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Revoked device %s\n", tableText(args[0]))
+	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Revoked device %s\n", deviceroster.DisplayText(args[0]))
 	return e
 }
 func confirm(cmd *cobra.Command, prompt string) error {
@@ -181,14 +181,6 @@ func confirm(cmd *cobra.Command, prompt string) error {
 		return errors.New("confirmation declined")
 	}
 	return nil
-}
-func tableText(value string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
-			return ' '
-		}
-		return r
-	}, value)
 }
 func validCode(v string) bool {
 	if len(v) != 6 {

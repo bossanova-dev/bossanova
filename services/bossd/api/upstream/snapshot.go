@@ -27,6 +27,7 @@ func (c *StreamClient) buildSnapshot(ctx context.Context) (*pb.DaemonSnapshot, e
 		RepoCloudControlRevision:    c.repoCloudControlRevision.Load(),
 		Hostname:                    c.hostname,
 		SupportedCommandFields:      daemoncaps.StreamCommands(),
+		Capabilities:                advertisedCapabilities(),
 	}
 
 	redactor := c.newCloudRedactor()
@@ -88,7 +89,10 @@ func (c *StreamClient) buildSnapshot(ctx context.Context) (*pb.DaemonSnapshot, e
 		if err != nil {
 			return nil, fmt.Errorf("snapshot agent accounts: %w", err)
 		}
-		snap.AgentAccounts = accounts
+		snap.AgentAccounts = make([]*pb.AgentAccount, len(accounts))
+		for i, account := range accounts {
+			snap.AgentAccounts[i] = redactor.agentAccount(ctx, account)
+		}
 	}
 	return snap, nil
 }

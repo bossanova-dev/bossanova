@@ -77,3 +77,27 @@ func TestRefreshGateClassifiesTheFailuresOnlyItCanSee_Accounts_AC223401(t *testi
 		t.Fatal("a nil error gained a class")
 	}
 }
+
+func TestDaemonCredentialSyncInstallRefusesUnavailableSealedLabel(t *testing.T) {
+	ctx := context.Background()
+	store := db.NewAgentAccountStore(dbtest.New(t))
+	syncer := &daemonCredentialSync{w: &daemonWiring{accounts: store}}
+	err := syncer.Install(ctx, credsync.AgentAccountMetadata{
+		SyncedAgentAccountID: "sync-1",
+		Provider:             "claude",
+		LabelUnavailable:     true,
+		DesiredStatus:        "active",
+		Priority:             1,
+		IsInScope:            true,
+	}, []byte(`{"token":"secret"}`), 1)
+	if err == nil {
+		t.Fatal("Install succeeded when sealed label was unavailable")
+	}
+	rows, listErr := store.List(ctx)
+	if listErr != nil {
+		t.Fatal(listErr)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("accounts = %v, want 0 created rows", rows)
+	}
+}

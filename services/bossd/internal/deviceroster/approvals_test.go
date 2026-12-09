@@ -287,3 +287,50 @@ func TestRosterReplacementCloudAliasSurvivesRepeatedSync(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRosterOnlyBrowserResolvesByRosterIDAndRevokes(t *testing.T) {
+	ctx := context.Background()
+	relay := &rosterRelay{}
+	s := newRosterTestService(t, rosterKey(1), relay, &rosterMemoryStore{})
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	subject := rosterSubject()
+	subject.CloudID = ""
+	if err := s.SignAdd(ctx, subject); err != nil {
+		t.Fatal(err)
+	}
+	approval, err := s.Get(ctx, subject.ID)
+	if err != nil {
+		t.Fatalf("Get(%q) failed: %v", subject.ID, err)
+	}
+	if approval.ViewerDeviceID != subject.ID || !bytes.Equal(approval.PublicKey, subject.SealingPub) || !bytes.Equal(approval.SigningPublicKey, subject.SigningPub) {
+		t.Fatalf("unexpected approval for roster-only browser: %+v", approval)
+	}
+	signingKey, err := s.SigningKey(ctx, subject.ID)
+	if err != nil || !bytes.Equal(signingKey, subject.SigningPub) {
+		t.Fatalf("SigningKey(%q) = (%x, %v), want %x", subject.ID, signingKey, err, subject.SigningPub)
+	}
+	if _, err := s.Get(ctx, ""); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("empty ID Get matched roster-only browser: %v", err)
+	}
+	if _, err := s.SigningKey(ctx, ""); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("empty ID SigningKey matched roster-only browser: %v", err)
+	}
+	ch, cancel := s.Subscribe(subject.ID)
+	defer cancel()
+	if err := s.SignRevoke(ctx, subject.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ch:
+	default:
+		t.Fatal("revocation did not notify roster-ID subscriber")
+	}
+	if _, err := s.Get(ctx, subject.ID); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("revoked roster-only browser Get = %v, want %v", err, ErrRevoked)
+	}
+	if _, err := s.SigningKey(ctx, subject.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("revoked roster-only browser SigningKey = %v, want %v", err, domain.ErrNotFound)
+	}
+}

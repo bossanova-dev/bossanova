@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "agentcred.go",
         "codex.go",
+        "label.go",
     ],
     importpath = "github.com/recurser/bossalib/agentcred",
     visibility = ["//visibility:public"],
@@ -16,6 +17,7 @@ go_test(
         "agentcred_test.go",
         "codex_identity_test.go",
         "codex_test.go",
+        "label_test.go",
     ],
     embed = [":agentcred"],
 )

@@ -18,16 +18,32 @@ done
 [ -n "$scratch" ] && [ -n "$issue" ] || exit 64
 prefix="$scratch/$issue"
 [ -n "$plan" ] && [ -n "$body" ] || exit 64
-orig="$prefix.image-guard-orig.md" safe="$prefix.attachment-guard-orig.md" new="$prefix.image-guard-new.md"
+source="$prefix.snapshot-source.md" orig="$prefix.image-guard-orig.md" safe="$prefix.attachment-guard-orig.md" new="$prefix.image-guard-new.md"
 cp "$body" "$new" || { echo "descriptionSummary artifact unreadable — aborting" >&2; exit 1; }
+extra=()
+if [ -f "$source" ]; then
+  gate_rc=0
+  gate_out=$(node "$BOSS_PLAN_TOOLBOX/plan/plan-original-notes.mjs" gate --stored "$source" --snapshot "$orig") || gate_rc=$?
+  if [ "$gate_rc" -ne 0 ]; then
+    echo "snapshot gate failed (guard message above) — no tracker write, aborting" >&2
+    if [ "$gate_rc" != 64 ]; then rm -f "$source" "$orig" "$safe" "$new" || echo "warning: guard scratch cleanup failed" >&2; fi
+    exit "$gate_rc"
+  fi
+  if [ -n "$gate_out" ]; then
+    while IFS= read -r flag; do
+      if [ -n "$flag" ]; then extra+=("$flag"); fi
+    done <<<"$gate_out"
+  fi
+elif [ "$allow_empty" = 1 ]; then
+  extra+=(--allow-empty-original)
+fi
 image_gate() {
   local label=$1 rc=0
   shift
-  if [ "$allow_empty" = 1 ]; then set -- "$@" --allow-empty-original; fi
-  node "$BOSS_PLAN_TOOLBOX/plan/plan-image-guard.mjs" "$@" || rc=$?
+  node "$BOSS_PLAN_TOOLBOX/plan/plan-image-guard.mjs" "$@" ${extra[@]+"${extra[@]}"} || rc=$?
   [ "$rc" -ne 0 ] || return 0
   echo "$label failed (guard message above) — no tracker write, aborting" >&2
-  if [ "$rc" != 64 ]; then rm -f "$orig" "$safe" "$new" || echo "warning: guard scratch cleanup failed" >&2; fi
+  if [ "$rc" != 64 ]; then rm -f "$source" "$orig" "$safe" "$new" || echo "warning: guard scratch cleanup failed" >&2; fi
   exit 1
 }
 image_gate "image-parity gate" --original "$orig" --rewritten "$new" --require-unsigned-uploads

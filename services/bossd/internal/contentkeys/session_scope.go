@@ -1,6 +1,8 @@
 package contentkeys
 
 import (
+	"bytes"
+
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	"github.com/recurser/bossalib/kit/vcs"
 )
@@ -37,6 +39,75 @@ func (m *Manager) SessionScope(organizationID, origin string) (SessionScope, boo
 		scope = Scope{Kind: contentkey.ScopeUser, ID: s.UserID}
 	}
 	return SessionScope{OrganizationID: organizationID, OwnerUserID: s.UserID, Scope: scope}, true
+}
+
+// UserScope returns the owning account's user key scope once synchronized.
+func (m *Manager) UserScope() (Scope, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.sessions.UserID == "" {
+		return Scope{}, false
+	}
+	return Scope{Kind: contentkey.ScopeUser, ID: m.sessions.UserID}, true
+}
+
+// UserSealingKey returns the current active user content key for the daemon's
+// owning account, or legacy=true when a fresh check confirmed the user scope
+// has never held a content key. When neither holds (stale check, unowned
+// daemon, revoked recipient, or missing user scope), ok and legacy are both false.
+func (m *Manager) UserSealingKey() (key []byte, ref contentkey.KeyRef, legacy, ok bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if !m.freshLocked() || m.unownedLocked() || m.sessions.UserID == "" {
+		return nil, contentkey.KeyRef{}, false, false
+	}
+	userScope := Scope{Kind: contentkey.ScopeUser, ID: m.sessions.UserID}
+	keys := m.scopes[userScope]
+	if keys.ready {
+		return bytes.Clone(keys.keys[keys.latest]), contentkey.KeyRef{ScopeKind: userScope.Kind, ScopeID: userScope.ID, Version: keys.latest}, false, true
+	}
+	if !m.held[userScope] && keys.legacy {
+		return nil, contentkey.KeyRef{}, true, false
+	}
+	return nil, contentkey.KeyRef{}, false, false
+}
+
+// OrganizationSealingKey returns the current active content key for
+// organizationID, or legacy=true when a fresh check confirmed the organization
+// has never held a content key. When neither holds (stale check, rotation due,
+// revoked recipient, or unknown organization), ok and legacy are both false.
+func (m *Manager) OrganizationSealingKey(organizationID string) (key []byte, ref contentkey.KeyRef, legacy, ok bool) {
+	if organizationID == "" {
+		return nil, contentkey.KeyRef{}, false, false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if !m.freshLocked() || m.unownedLocked() {
+		return nil, contentkey.KeyRef{}, false, false
+	}
+	s := m.sessions
+	if s.UserID == "" {
+		return nil, contentkey.KeyRef{}, false, false
+	}
+	orgScope := Scope{Kind: contentkey.ScopeOrganization, ID: organizationID}
+	userScope := Scope{Kind: contentkey.ScopeUser, ID: s.UserID}
+	isVerifiedTeam := m.held[orgScope] || m.verifiedOrgs[organizationID] || m.scopes[orgScope].ready || m.scopes[orgScope].verifiedRoster
+
+	scope := orgScope
+	if !isVerifiedTeam && (organizationID == s.PersonalOrganizationID || (m.personalOrgID != "" && organizationID == m.personalOrgID)) {
+		scope = userScope
+	}
+	keys := m.scopes[scope]
+	if keys.ready {
+		return bytes.Clone(keys.keys[keys.latest]), contentkey.KeyRef{ScopeKind: scope.Kind, ScopeID: scope.ID, Version: keys.latest}, false, true
+	}
+	if !m.held[scope] && keys.legacy {
+		if scope == orgScope && !isVerifiedTeam && (m.held[userScope] || m.scopes[userScope].latest > 0) {
+			return nil, contentkey.KeyRef{}, false, false
+		}
+		return nil, contentkey.KeyRef{}, true, false
+	}
+	return nil, contentkey.KeyRef{}, false, false
 }
 
 // HasKey remembers a scope even when a later roster drops access to its keys.

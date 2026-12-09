@@ -43,6 +43,42 @@ func (cur repairInput) repeats(prev repairInput) bool {
 	}
 }
 
+func postRepairInputMoved(
+	currentDisplayStatus bossanovav1.DisplayStatus,
+	currentHasFailures bool,
+	currentHeadSHA string,
+	currentReviewFingerprint string,
+	currentReviewFingerprintAvailable bool,
+	assessment postRepairAssessment,
+) bool {
+	if assessment.HeadSHA != "" && assessment.HeadSHA != currentHeadSHA {
+		return true
+	}
+	if assessment.DisplayStatus != currentDisplayStatus || assessment.HasFailures != currentHasFailures {
+		return true
+	}
+	reviewIsInput := assessment.DisplayStatus == bossanovav1.DisplayStatus_DISPLAY_STATUS_REJECTED || assessment.ReviewIsInput
+	if reviewIsInput &&
+		currentReviewFingerprintAvailable &&
+		assessment.ReviewFingerprintAvailable &&
+		assessment.ReviewFingerprint != currentReviewFingerprint {
+		return true
+	}
+	return false
+}
+
+func staleRepairTrigger(live bossanovav1.DisplayStatus) bool {
+	switch live {
+	case bossanovav1.DisplayStatus_DISPLAY_STATUS_UNSPECIFIED,
+		bossanovav1.DisplayStatus_DISPLAY_STATUS_FAILING,
+		bossanovav1.DisplayStatus_DISPLAY_STATUS_CONFLICT,
+		bossanovav1.DisplayStatus_DISPLAY_STATUS_REJECTED:
+		return false
+	default:
+		return true
+	}
+}
+
 // buildRepairInput reads the base only when it can unlock a persisted or in-memory
 // attempt. A concurrent completion after the snapshot is conservatively treated
 // as a repeat by the locked recheck; the next sweep reads the fresh attempt.

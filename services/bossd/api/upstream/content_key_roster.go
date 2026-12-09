@@ -99,8 +99,11 @@ func (r *ContentKeyRoster) addOrganization(ctx context.Context, snapshot *conten
 	if org == nil {
 		return errors.New("missing organization")
 	}
-	if org.IsPersonal {
-		snapshot.Sessions.PersonalOrganizationID = org.Id
+	_, pinnedTeam := r.heads[org.Id]
+	if org.IsPersonal && !pinnedTeam {
+		if snapshot.Sessions.PersonalOrganizationID == "" {
+			snapshot.Sessions.PersonalOrganizationID = org.Id
+		}
 	} else {
 		roster, err := r.organization(ctx, org.Id, snapshot.Sessions.UserID, user)
 		// A never-founded roster authorizes no wrap, so its scope stays keyless until bosso reports a key.
@@ -221,6 +224,7 @@ func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID strin
 	for id, user := range users {
 		r.userHeads[orgID+"\x00"+id] = user.Head()
 	}
+	out.VerifiedRoster = true
 	return out, nil
 }
 

@@ -100,7 +100,9 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh <step> [--flag value …]
 
 ## Rules
 
-1. **Never lose the reporter's notes.** `## Original notes` is the stored description, verbatim, in
+1. **Never lose the reporter's notes.** `## Original notes` is the stored description's reporter
+   content as the `snapshot` step derives it (for a fresh ticket, the whole description; for a
+   planned one, the carried human sections plus the inner `## Original notes` body), verbatim in
    both the plan and the description; the image guard proves it. The tracker keeps no description
    history, so never overwrite a description you cannot verify.
 2. **Keep secrets out.** Plans are visible to everyone with access to the issue. Never write tokens,
@@ -274,11 +276,19 @@ plan in its own context and returns only a path and bounded metadata.
    ```
 
 2. Read the issue UUID from the selection snapshot's `uuid` field (MCP fallback: the adapter's UUID).
-   Snapshot the stored description — the run's only description source, which the worker builds
-   `## Original notes` from and Phase 4 gates against:
-   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs read-description --id <issue UUID> --out-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`
-   (exit 2 ⇒ byte-copy the Phase 1 `get_issue` description; exit 64 or a receipt for another id
-   stops). Add nothing to it.
+   Snapshot the stored description — the run's only description source, which writes the raw stored
+   bytes to `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md` and derives
+   `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md` (what the worker builds
+   `## Original notes` from and Phase 4 gates against) plus
+   `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-receipt.json`:
+
+   ```bash
+   bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh snapshot --run-scratch .linear-plans/run-<RUN-SCRATCH-ID> --issue <ISSUE-ID> --uuid <issue UUID>
+   ```
+
+   Exit 2 ⇒ byte-copy the Phase 1 `get_issue` description to
+   `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md` and re-run with
+   `--source-ready`. Exit 64 or exit 1 stops. Add nothing to it.
 
 3. Dispatch a `general-purpose` subagent on the orchestrator's model (planning is judgement). Pass
    the **path** `<PIN-DIR>/references/headless-drafting-brief.md`, the ticket id and title, the snapshot path,
@@ -409,8 +419,9 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh image-gates --run-scratch .linear-p
 ```
 
 A failing gate deletes the source copies (they may be sensitive) — except on a usage error (exit
-64), which keeps them — but keeps `$PLAN_FILE`, so the next attempt edits rather than redrafts. Pass `--allow-empty-original` only when the stored description
-really was empty.
+64), which keeps them — but keeps `$PLAN_FILE`, so the next attempt edits rather than redrafts.
+The gate steps derive `--allow-empty-original` from the snapshot source; pass it by hand only for
+scratch with no `snapshot-source.md`.
 
 **Contract gate.**
 
@@ -450,7 +461,7 @@ Then:
 3. **Save** in one tracker write. On a tracker declaring `writePlan`, save only labels, estimate,
    priority and the planned state; never call `write-description` or use an inline description
    fallback. On other trackers, save the description from
-   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs write-description --id <ISSUE-ID> --body-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-new.md --base-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`
+   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs write-description --id <ISSUE-ID> --body-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-new.md --base-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md`
    (execute the `{tool, args}` it emits for `descriptor-emitted`, regardless of `mode`; for `operation-executed`,
    use `result` without another write; fall back to an inline
    description only when stderr names a missing `writeDescription` op), plus labels, estimate,
@@ -592,7 +603,7 @@ Then:
    `references/plan-storage.md` verify the stored plan instead. Otherwise, `image-guard-final.md` must
    hold the exact bytes of that save. On the direct-read route use the settled read below; add `--second-save`
    only when step 4(f) made a description save; that selects `image-guard-base.md` as the stale input
-   instead of `image-guard-orig.md`. On the `getIssue` fallback byte-copy into `image-guard-stored.md` and run
+   instead of `snapshot-source.md`. On the `getIssue` fallback byte-copy into `image-guard-stored.md` and run
    the step below with `--read-fallback`: it verifies those copied bytes without reusing an earlier
    receipt, and still enforces the persisted premise verdict:
 

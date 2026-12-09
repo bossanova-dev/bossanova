@@ -74,8 +74,11 @@ keyChanges[], blockedByKeys[], estimate, priority, layer, agentBuild, openQuesti
    Copy each child plan's `agentBuild` verdict and `openQuestions` back onto its spec entry; a
    predicted park never sets `agentBuild` to `false`. Report its predicted codes and labels in Phase 6 (`serializeEpicSpec` defaults a missing `agentBuild` to `true` and
    derives `agent-question` from `openQuestions`). Re-run
-   `validateDecomposition` on the completed spec. Run the secret gate on every description, then
-   `plan-image-guard.mjs` with `--original` set to the parent's shared safe source
+   `validateDecomposition` on the completed spec. Run the secret gate on every description, then run
+   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-original-notes.mjs gate --stored .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md --snapshot .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`
+   and append its stdout (which prints `--allow-empty-original` when the parent's derived snapshot is
+   empty, and nothing otherwise) to each `plan-image-guard.mjs` call with `--original` set to the
+   parent's shared safe source
    `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.attachment-guard-orig.md`, `--rewritten` set to that
    child's key-keyed description, and `--require-verbatim --require-unsigned-uploads`. Every child's
    `## Original notes` comes from the parent's original description; no child id is needed yet.
@@ -122,9 +125,12 @@ keyChanges[], blockedByKeys[], estimate, priority, layer, agentBuild, openQuesti
      For a created or rewritten child, pass the exact saved description bytes. The helper stages the
      id-keyed triple and prints its paths in order: `image-guard-orig`, `attachment-guard-orig`,
      `image-guard-new`. The originals are byte copies of the parent's snapshot and safe source.
-     Run `plan-image-guard.mjs` on the first and second paths with `--require-safe-source`, then on
-     the second and third with `--require-verbatim --require-unsigned-uploads` (each pair is
-     `--original`, then `--rewritten`). An adopted child this run does not rewrite takes the
+     Run `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-original-notes.mjs gate --stored .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md --snapshot .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`
+     first, and append its stdout (which prints `--allow-empty-original` when the parent's derived
+     snapshot is empty, and nothing otherwise) to both direct `plan-image-guard.mjs` calls below:
+     first on the first and second paths with `--require-safe-source`, then on the second and third
+     with `--require-verbatim --require-unsigned-uploads` (each pair is `--original`, then
+     `--rewritten`). An adopted child this run does not rewrite takes the
      `--adopted` path in [Resume](#resume) and is not re-gated. A staging or guard failure takes the
      safe branch, leaving the parent unplanned. After any later description save, re-run
      `stage-child` with the saved bytes and re-run the guards, or rewrite `image-guard-new` with

@@ -497,6 +497,27 @@ test('published built-in notes extensions are discoverable for each terminal cor
   }
 })
 
+test('shipped boss-plan built-in premises reviewer declares a leg of at least 700000 ms', () => {
+  const root = path.resolve(import.meta.dirname, '../..')
+  const { extensions, skipped } = discoverExtensions({
+    core: 'boss-plan',
+    root,
+    role: 'plan-reviewer',
+    builtinDir: path.join(
+      root,
+      'lib/bossalib/contract/plugin/skillpayload/skills/boss-plan/extensions',
+    ),
+  })
+  const found = extensions.find((extension) => extension.name === 'boss-plan-premises')
+  assert.ok(found)
+  assert.equal(found.builtin, true)
+  assert.ok(
+    typeof found.legTimeoutMs === 'number' && found.legTimeoutMs >= 700_000,
+    `expected legTimeoutMs >= 700000, got ${found.legTimeoutMs}`,
+  )
+  assert.deepEqual(skipped, [])
+})
+
 // BOS-851: the `knowledge` role. Unlike `notes` (post-terminal, one core each), a knowledge
 // extension runs pre-PR and writes a file into the tree, so `path` is what proves the artifact
 // was persisted — the structural analogue of the notes contract's `noteId`.

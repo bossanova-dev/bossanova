@@ -16,10 +16,10 @@ the plan file, the description artifact and the sentinel. Only the epic path wri
   fresher code. Treat a missing value from an older orchestrator as `HEAD`.
 
 - `ISSUE-ID`, `title`, and `DESCRIPTION_SNAPSHOT_PATH`
-  (`.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`) — the tracker's **stored**
-  description, written before you were dispatched. It is the only source for `## Original notes`:
-  copy from it, add nothing, and never re-read the tracker description (signed upload URLs rotate).
-  It may be empty.
+  (`.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`) — the reporter-content
+  snapshot derived from the tracker's stored description before you were dispatched. It is still the
+  only source for `## Original notes`: copy from it, add nothing, and never re-read the tracker
+  description (signed upload URLs rotate). It may be empty.
 - `PLAN_PATH` — the path the orchestrator computed with `plan-slug.mjs plan-path`. Use it exactly as given; never rebuild it.
 - `team` — the tracker team resolved in Phase 0; pass it to every team-scoped read.
 - `RUN_SENTINEL`, `RUN_DIR`, `RUN_ID` — the run-file sentinel you write your outcome to. `RUN_DIR` is
@@ -281,9 +281,10 @@ reports before writing `ok`. Any size or count the plan cites must be freshly me
 `wc -c`, an enumerating search); drop uncited numbers.
 
 Single ticket — `premises` lists at most `PREMISE_LIMIT` `{id, state}` entries (the state observed at
-recon) for tickets the plan relies on, `[]` when none. Save those entries in the `premises` family file before this step. The step runs all guards and
-builds the sentinel payload; any failure prevents an `ok` write. Add `--allow-empty-original` only
-when the handed-in description was genuinely empty:
+recon) for tickets the plan relies on, `[]` when none. Save those entries in the `premises` family file before this step. The step runs all guards,
+derives `--allow-empty-original` from the snapshot source and builds the sentinel payload; any
+failure prevents an `ok` write. Pass `--allow-empty-original` by hand only for pre-snapshot scratch
+with no `snapshot-source.md`:
 
 ```bash
 bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh draft-verify --run-scratch .linear-plans/run-<RUN-SCRATCH-ID> --issue <ISSUE-ID> --plan <PLAN_PATH> --estimate <final-estimate> --run-dir <RUN_DIR> --run-id <RUN_ID>

@@ -43,6 +43,8 @@ const (
 	// DaemonServiceOpenSealedBodyProcedure is the fully-qualified name of the DaemonService's
 	// OpenSealedBody RPC.
 	DaemonServiceOpenSealedBodyProcedure = "/bossanova.v1.DaemonService/OpenSealedBody"
+	// DaemonServiceSealBodyProcedure is the fully-qualified name of the DaemonService's SealBody RPC.
+	DaemonServiceSealBodyProcedure = "/bossanova.v1.DaemonService/SealBody"
 	// DaemonServiceResolveContextProcedure is the fully-qualified name of the DaemonService's
 	// ResolveContext RPC.
 	DaemonServiceResolveContextProcedure = "/bossanova.v1.DaemonService/ResolveContext"
@@ -503,6 +505,11 @@ type DaemonServiceClient interface {
 	// bump is needed (see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error)
+	// SealBody seals a plaintext body with this daemon's active content key for
+	// an organization, for the operator's CLI and TUI. Additive local API; no
+	// dated orchestrator version bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	SealBody(context.Context, *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error)
 	// Context resolution
 	ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error)
 	// DescribeCaller returns the principal bossd attributes to this connection
@@ -1026,6 +1033,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceOpenSealedBodyProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("OpenSealedBody")),
+			connect.WithClientOptions(opts...),
+		),
+		sealBody: connect.NewClient[v1.SealBodyRequest, v1.SealBodyResponse](
+			httpClient,
+			baseURL+DaemonServiceSealBodyProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SealBody")),
 			connect.WithClientOptions(opts...),
 		),
 		resolveContext: connect.NewClient[v1.ResolveContextRequest, v1.ResolveContextResponse](
@@ -1936,6 +1949,7 @@ type daemonServiceClient struct {
 	signCloudRequest                     *connect.Client[v1.SignCloudRequestRequest, v1.SignCloudRequestResponse]
 	signOrganizationRosterEntry          *connect.Client[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse]
 	openSealedBody                       *connect.Client[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse]
+	sealBody                             *connect.Client[v1.SealBodyRequest, v1.SealBodyResponse]
 	resolveContext                       *connect.Client[v1.ResolveContextRequest, v1.ResolveContextResponse]
 	describeCaller                       *connect.Client[v1.DescribeCallerRequest, v1.DescribeCallerResponse]
 	uploadEvidence                       *connect.Client[v1.UploadEvidenceRequest, v1.UploadEvidenceResponse]
@@ -2101,6 +2115,11 @@ func (c *daemonServiceClient) SignOrganizationRosterEntry(ctx context.Context, r
 // OpenSealedBody calls bossanova.v1.DaemonService.OpenSealedBody.
 func (c *daemonServiceClient) OpenSealedBody(ctx context.Context, req *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error) {
 	return c.openSealedBody.CallUnary(ctx, req)
+}
+
+// SealBody calls bossanova.v1.DaemonService.SealBody.
+func (c *daemonServiceClient) SealBody(ctx context.Context, req *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error) {
+	return c.sealBody.CallUnary(ctx, req)
 }
 
 // ResolveContext calls bossanova.v1.DaemonService.ResolveContext.
@@ -2867,6 +2886,11 @@ type DaemonServiceHandler interface {
 	// bump is needed (see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error)
+	// SealBody seals a plaintext body with this daemon's active content key for
+	// an organization, for the operator's CLI and TUI. Additive local API; no
+	// dated orchestrator version bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	SealBody(context.Context, *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error)
 	// Context resolution
 	ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error)
 	// DescribeCaller returns the principal bossd attributes to this connection
@@ -3386,6 +3410,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceOpenSealedBodyProcedure,
 		svc.OpenSealedBody,
 		connect.WithSchema(daemonServiceMethods.ByName("OpenSealedBody")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSealBodyHandler := connect.NewUnaryHandler(
+		DaemonServiceSealBodyProcedure,
+		svc.SealBody,
+		connect.WithSchema(daemonServiceMethods.ByName("SealBody")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceResolveContextHandler := connect.NewUnaryHandler(
@@ -4296,6 +4326,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSignOrganizationRosterEntryHandler.ServeHTTP(w, r)
 		case DaemonServiceOpenSealedBodyProcedure:
 			daemonServiceOpenSealedBodyHandler.ServeHTTP(w, r)
+		case DaemonServiceSealBodyProcedure:
+			daemonServiceSealBodyHandler.ServeHTTP(w, r)
 		case DaemonServiceResolveContextProcedure:
 			daemonServiceResolveContextHandler.ServeHTTP(w, r)
 		case DaemonServiceDescribeCallerProcedure:
@@ -4615,6 +4647,10 @@ func (UnimplementedDaemonServiceHandler) SignOrganizationRosterEntry(context.Con
 
 func (UnimplementedDaemonServiceHandler) OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.OpenSealedBody is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SealBody(context.Context, *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SealBody is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error) {

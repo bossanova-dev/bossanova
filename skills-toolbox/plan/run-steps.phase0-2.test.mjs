@@ -320,3 +320,160 @@ for (const outcome of ['invalid', 'valid', 'empty-slug', 'stale-tier']) {
     }
   })
 }
+
+function stubTracker(f, { stored = '', id = 'uuid-1', exitCode = 0 } = {}) {
+  const cli = join(f.toolbox, 'tracker/cli.mjs')
+  if (exitCode !== 0) {
+    writeFileSync(
+      cli,
+      `process.stderr.write('stub tracker exit ${exitCode}\\n'); process.exit(${exitCode});\n`,
+    )
+    return
+  }
+  writeFileSync(
+    cli,
+    `import { writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+const out = args[args.indexOf('--out-file') + 1]
+writeFileSync(out, ${JSON.stringify(stored)})
+process.stdout.write(JSON.stringify({ id: ${JSON.stringify(id)}, identifier: ${JSON.stringify(issue)}, outcome: 'stored-description-written' }) + '\\n')
+`,
+  )
+}
+
+test('snapshot: writes source, derived snapshot and receipt for fresh and planned descriptions', (t) => {
+  const fresh = 'Reporter bug — see café notes.\n\n- Step 1\n'
+  const planned = [
+    'Preamble note.',
+    '',
+    '## Summary',
+    '',
+    'Old summary.',
+    '',
+    '## Scope change',
+    '',
+    'Human scope addition.',
+    '',
+    '## Planning',
+    '',
+    '- Contract: v1',
+    '',
+    '## Risks',
+    '',
+    'Old risk.',
+    '',
+    '## Original notes',
+    '',
+    'Reporter original body.',
+    '',
+  ].join('\n')
+
+  for (const [kind, stored, expectedSnapshot, expectedOutcome] of [
+    ['fresh', fresh, fresh, 'not-planned'],
+    [
+      'planned',
+      planned,
+      'Preamble note.\n\n## Scope change\n\nHuman scope addition.\n\nReporter original body.\n',
+      'planned',
+    ],
+  ]) {
+    const f = fixture(t)
+    stubTracker(f, { stored })
+    const result = f.run(
+      'snapshot',
+      '--run-scratch',
+      f.scratch,
+      '--issue',
+      issue,
+      '--uuid',
+      'uuid-1',
+    )
+    assert.equal(result.status, 0, `${kind}: ${result.stderr}`)
+    assert.equal(readFileSync(f.file(`${issue}.snapshot-source.md`), 'utf8'), stored)
+    assert.equal(readFileSync(f.file(`${issue}.image-guard-orig.md`), 'utf8'), expectedSnapshot)
+    const printed = JSON.parse(result.stdout.trim())
+    const saved = JSON.parse(readFileSync(f.file(`${issue}.snapshot-receipt.json`), 'utf8'))
+    assert.deepEqual(printed, saved)
+    assert.equal(saved.outcome, expectedOutcome)
+    assert.equal(saved.snapshotEmpty, false)
+    if (kind === 'planned') {
+      assert.deepEqual(saved.carried, ['(preamble)', '## Scope change'])
+      assert.deepEqual(saved.dropped, ['## Summary', '## Planning', '## Risks'])
+      assert.equal(saved.nestedPlanned, false)
+    } else {
+      assert.deepEqual(saved.carried, [])
+      assert.deepEqual(saved.dropped, [])
+    }
+  }
+})
+
+test('snapshot: rejects a foreign read-description receipt id without leaving snapshot files', (t) => {
+  const f = fixture(t)
+  stubTracker(f, { stored: 'Foreign issue description.\n', id: 'other-uuid' })
+  const result = f.run('snapshot', '--run-scratch', f.scratch, '--issue', issue, '--uuid', 'uuid-1')
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /read receipt issue id mismatch/)
+  assert.equal(existsSync(f.file(`${issue}.snapshot-source.md`)), false)
+  assert.equal(existsSync(f.file(`${issue}.image-guard-orig.md`)), false)
+  assert.equal(existsSync(f.file(`${issue}.snapshot-receipt.json`)), false)
+})
+
+for (const code of [2, 64]) {
+  test(`snapshot: passes read-description exit ${code} through unchanged`, (t) => {
+    const f = fixture(t)
+    stubTracker(f, { exitCode: code })
+    const result = f.run(
+      'snapshot',
+      '--run-scratch',
+      f.scratch,
+      '--issue',
+      issue,
+      '--uuid',
+      'uuid-1',
+    )
+    assert.equal(result.status, code, result.stderr)
+    assert.match(result.stderr, new RegExp(`stub tracker exit ${code}`))
+    assert.equal(existsSync(f.file(`${issue}.image-guard-orig.md`)), false)
+    assert.equal(existsSync(f.file(`${issue}.snapshot-receipt.json`)), false)
+  })
+}
+
+test('snapshot: --source-ready skips read-description and extracts from existing source', (t) => {
+  const f = fixture(t)
+  stubTracker(f, { exitCode: 99 })
+  const stored = '## Summary\n\nOld.\n\n## Planning\n\n- Contract: v1\n\n## Original notes\n\n'
+  writeFileSync(f.file(`${issue}.snapshot-source.md`), stored)
+  const result = f.run(
+    'snapshot',
+    '--run-scratch',
+    f.scratch,
+    '--issue',
+    issue,
+    '--uuid',
+    'uuid-1',
+    '--source-ready',
+  )
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(readFileSync(f.file(`${issue}.image-guard-orig.md`), 'utf8'), '')
+  const receipt = JSON.parse(result.stdout.trim())
+  assert.deepEqual(
+    receipt,
+    JSON.parse(readFileSync(f.file(`${issue}.snapshot-receipt.json`), 'utf8')),
+  )
+  assert.equal(receipt.outcome, 'planned')
+  assert.equal(receipt.snapshotEmpty, true)
+})
+
+test('snapshot: missing or unknown flags exit 64', (t) => {
+  const f = fixture(t)
+  for (const args of [
+    ['--run-scratch', f.scratch, '--issue', issue],
+    ['--run-scratch', f.scratch, '--uuid', 'uuid-1'],
+    ['--issue', issue, '--uuid', 'uuid-1'],
+    ['--run-scratch', f.scratch, '--issue', issue, '--uuid', 'uuid-1', '--bogus'],
+  ]) {
+    const result = f.run('snapshot', ...args)
+    assert.equal(result.status, 64, JSON.stringify(args))
+    assert.doesNotMatch(result.stderr, /unknown step/)
+  }
+})

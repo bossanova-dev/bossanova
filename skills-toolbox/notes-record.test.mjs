@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseNotes, parseRunId } from './bs-record-notes.mjs'
-import { TRIGGERS, addTrigger, flushTriggers, main } from './notes-record.mjs'
+import { TRIGGERS, addTrigger, flushTriggers, main, retractTrigger } from './notes-record.mjs'
 
 function harness(now = '2026-10-07T12:00:00Z') {
   const files = new Map()
@@ -27,6 +29,7 @@ function harness(now = '2026-10-07T12:00:00Z') {
     },
     fs: {
       appendFileSync: (path, text) => files.set(path, (files.get(path) || '') + text),
+      writeFileSync: (path, text) => files.set(path, text),
       renameSync: (from, to) => {
         if (!files.has(from)) throw absent()
         files.set(to, files.get(from))
@@ -644,4 +647,110 @@ test('extension failure batch counts refused entries separately from buffered en
     h.flush().recorded.map((entry) => entry.where),
     ['boss-plan-unknown'],
   )
+})
+
+test('retractTrigger removes only matching core/trigger/where/runId lines and flush records no note for them', () => {
+  const h = harness()
+  h.deps.env = { BOSS_AGENT_SESSION_ID: 'run-a' }
+
+  assert.equal(
+    retractTrigger(
+      { core: 'boss-plan', trigger: 'extension-failed', where: 'boss-plan-premises' },
+      h.deps,
+    ).retracted,
+    0,
+  )
+
+  addTrigger(
+    { core: 'boss-plan', trigger: 'extension-failed', where: 'boss-plan-premises', detail: '1' },
+    h.deps,
+  )
+  addTrigger(
+    { core: 'boss-plan', trigger: 'extension-failed', where: 'boss-plan-premises', detail: '2' },
+    h.deps,
+  )
+  addTrigger(
+    { core: 'boss-plan', trigger: 'extension-failed', where: 'boss-plan-other', detail: 'other' },
+    h.deps,
+  )
+  addTrigger(
+    { core: 'boss-plan', trigger: 'dispatch-failed', where: 'boss-plan-premises', detail: 'trig' },
+    h.deps,
+  )
+  addTrigger(
+    {
+      core: 'boss-plan',
+      trigger: 'extension-failed',
+      where: 'boss-plan-premises',
+      runId: 'run-b',
+      detail: 'peer',
+    },
+    h.deps,
+  )
+
+  const retracted = retractTrigger(
+    { core: 'boss-plan', trigger: 'extension-failed', where: 'boss-plan-premises' },
+    h.deps,
+  )
+  assert.equal(retracted.ok, true)
+  assert.equal(retracted.retracted, 2)
+
+  const flushed = flushTriggers({ core: 'boss-plan', outcome: 'planned', mode: 'headless' }, h.deps)
+  assert.equal(flushed.failures.length, 0)
+  assert.deepEqual(
+    flushed.recorded.map((entry) => [entry.trigger, entry.where]),
+    [
+      ['extension-failed', 'boss-plan-other'],
+      ['dispatch-failed', 'boss-plan-premises'],
+      ['extension-failed', 'boss-plan-premises'],
+    ],
+  )
+  assert.ok(h.writes.every((note) => !note.body.includes('run:run-a') || !note.body.includes('trigger:extension-failed') || !note.body.includes('Where: boss-plan-premises')))
+})
+
+test('CLI add then retract without --run-id shares adhoc run-id resolution', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-record-retract-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
+  const buffer = path.join(dir, 'buffer.jsonl')
+  const script = fileURLToPath(new URL('./notes-record.mjs', import.meta.url))
+  const env = { PATH: process.env.PATH }
+
+  const add = spawnSync(
+    process.execPath,
+    [
+      script,
+      'add',
+      '--core',
+      'boss-plan',
+      '--trigger',
+      'extension-failed',
+      '--where',
+      'boss-plan-premises',
+      '--buffer',
+      buffer,
+    ],
+    { encoding: 'utf8', env },
+  )
+  assert.equal(add.status, 0, add.stderr)
+  assert.equal(JSON.parse(add.stdout).ok, true)
+
+  const retract = spawnSync(
+    process.execPath,
+    [
+      script,
+      'retract',
+      '--core',
+      'boss-plan',
+      '--trigger',
+      'extension-failed',
+      '--where',
+      'boss-plan-premises',
+      '--buffer',
+      buffer,
+    ],
+    { encoding: 'utf8', env },
+  )
+  assert.equal(retract.status, 0, retract.stderr)
+  assert.deepEqual(JSON.parse(retract.stdout), { ok: true, retracted: 1, failures: [] })
+  assert.equal(fs.readFileSync(buffer, 'utf8'), '')
 })

@@ -41,6 +41,7 @@ type AgentAccountMetadata struct {
 	SyncedAgentAccountID, Provider, Label, DesiredStatus string
 	Priority                                             int
 	IsInScope                                            bool
+	LabelUnavailable                                     bool
 }
 
 // LocalCredential distinguishes independently added credentials from received copies.

@@ -18,6 +18,8 @@ export const NO_CHANGE_BREADCRUMB_PREFIX = 'boss-build-no-change:'
 const MARKDOWN_ESCAPE_RE = /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])/g
 const BREADCRUMB_LINE_RE = /^boss-build-no-change: (restore|park|close|leave) \(([A-Za-z0-9_-]+)\)$/
 const SUPERSEDED_BY_RE = /^[A-Za-z0-9#][A-Za-z0-9._#/-]{0,63}$/
+const SUPERSEDED_BY_PR_RE = /[#/]/
+const SUPERSEDED_COMMIT_RE = /^[0-9a-f]{7,64}$/i
 
 /**
  * @typedef {{id?: string, check?: string, derivedCheck?: string|null, result?: string,
@@ -141,7 +143,7 @@ export function decideNoChangeDisposition(inputs, config) {
 }
 
 const USAGE = [
-  'usage: no-change-disposition.mjs decide --base <ref> --claim-verdict <WON|LOST|NO_WINNER|unknown> --current-state <name> [--acceptance <file>] [--comments <file>] [--superseded-by <id>] [--repo <dir>]',
+  'usage: no-change-disposition.mjs decide --base <ref> --claim-verdict <WON|LOST|NO_WINNER|unknown> --current-state <name> [--acceptance <file>] [--comments <file>] [--superseded-by <id>] [--superseded-commit <sha>] [--repo <dir>]',
   '       no-change-disposition.mjs park --issue-id <id> [--repo <dir>]',
 ].join('\n')
 
@@ -175,6 +177,7 @@ function runDecide(args, deps) {
         acceptance: { type: 'string' },
         comments: { type: 'string' },
         'superseded-by': { type: 'string' },
+        'superseded-commit': { type: 'string' },
         repo: { type: 'string' },
       },
     })
@@ -183,7 +186,9 @@ function runDecide(args, deps) {
       !values.base ||
       !values['current-state'] ||
       !['WON', 'LOST', 'NO_WINNER', 'unknown'].includes(values['claim-verdict']) ||
-      (values['superseded-by'] !== undefined && !SUPERSEDED_BY_RE.test(values['superseded-by']))
+      (values['superseded-by'] !== undefined && !SUPERSEDED_BY_RE.test(values['superseded-by'])) ||
+      (values['superseded-commit'] !== undefined &&
+        !SUPERSEDED_COMMIT_RE.test(values['superseded-commit']))
     )
       throw new Error(USAGE)
   } catch (err) {
@@ -211,6 +216,22 @@ function runDecide(args, deps) {
       priorBreadcrumbs = parsePriorBreadcrumbs(JSON.parse(readFileSync(values.comments, 'utf8')))
     }
   } catch {}
+  let supersededBy = values['superseded-by'] ?? null
+  /** @type {'missing-delivering-commit' | 'commit-not-on-base' | null} */
+  let supersededRejected = null
+  if (supersededBy !== null) {
+    const supersededCommit = values['superseded-commit']
+    if (SUPERSEDED_BY_PR_RE.test(supersededBy) && !supersededCommit) {
+      supersededBy = null
+      supersededRejected = 'missing-delivering-commit'
+    } else if (
+      supersededCommit &&
+      git('merge-base', '--is-ancestor', '--end-of-options', supersededCommit, values.base) === null
+    ) {
+      supersededBy = null
+      supersededRejected = 'commit-not-on-base'
+    }
+  }
   const config = deps.config ?? loadSkillConfig({ cwd: repo })
   const result = decideNoChangeDisposition(
     {
@@ -218,7 +239,7 @@ function runDecide(args, deps) {
       currentState: values['current-state'],
       acceptance,
       priorBreadcrumbs,
-      supersededBy: values['superseded-by'] ?? null,
+      supersededBy,
       head: git('rev-parse', '--verify', 'HEAD^{commit}'),
       tree: git('rev-parse', '--verify', 'HEAD^{tree}'),
       baseTree: git('rev-parse', '--verify', '--end-of-options', `${values.base}^{tree}`),
@@ -230,7 +251,8 @@ function runDecide(args, deps) {
     },
     config,
   )
-  return { code: 0, out: result }
+  const out = supersededRejected ? { ...result, supersededRejected } : result
+  return { code: 0, out }
 }
 
 /**

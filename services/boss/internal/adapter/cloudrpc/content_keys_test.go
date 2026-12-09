@@ -353,3 +353,116 @@ func TestRemoteContentKeysHistoricalSignerRemoved(t *testing.T) {
 		})
 	}
 }
+
+type spoofedOrgListOrchestrator struct {
+	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	wraps       []*pb.ContentKeyWrap
+	wrapsErr    error
+	orgs        []*pb.Organization
+	listOrgsErr error
+}
+
+func (s *spoofedOrgListOrchestrator) ListContentKeyWraps(_ context.Context, _ *connect.Request[pb.ListContentKeyWrapsRequest]) (*connect.Response[pb.ListContentKeyWrapsResponse], error) {
+	if s.wrapsErr != nil {
+		return nil, s.wrapsErr
+	}
+	return connect.NewResponse(&pb.ListContentKeyWrapsResponse{Wraps: s.wraps}), nil
+}
+
+func (s *spoofedOrgListOrchestrator) ListOrganizations(_ context.Context, _ *connect.Request[pb.ListOrganizationsRequest]) (*connect.Response[pb.ListOrganizationsResponse], error) {
+	if s.listOrgsErr != nil {
+		return nil, s.listOrgsErr
+	}
+	return connect.NewResponse(&pb.ListOrganizationsResponse{Organizations: s.orgs}), nil
+}
+
+func (s *spoofedOrgListOrchestrator) GetContentKeyRotationState(_ context.Context, _ *connect.Request[pb.GetContentKeyRotationStateRequest]) (*connect.Response[pb.GetContentKeyRotationStateResponse], error) {
+	return connect.NewResponse(&pb.GetContentKeyRotationStateResponse{LatestKeyVersion: 0, IsRotationDue: false}), nil
+}
+
+func TestRemoteContentKeysRefusesListOrganizationsDowngrade(t *testing.T) {
+	sealing, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userSigning := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{31}, ed25519.SeedSize))
+	roster, devID := contentKeyTestRoster(t, "user-p", userSigning, sealing)
+	userKey := bytes.Repeat([]byte{0xab}, contentkey.KeySize)
+	userRef := contentkey.KeyRef{ScopeKind: contentkey.ScopeUser, ScopeID: "user-p", Version: 1}
+	wrap, err := contentkey.Wrap(userKey, userRef, devID, sealing.PublicKey().Bytes(), devID, userSigning)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := &spoofedOrgListOrchestrator{wraps: []*pb.ContentKeyWrap{contentKeyTestProto(wrap)}}
+	_, handler := bossanovav1connect.NewOrchestratorServiceHandler(server)
+	host := httptest.NewServer(handler)
+	defer host.Close()
+
+	newKeys := func(t *testing.T) *RemoteContentKeys {
+		t.Helper()
+		client := NewRemote(host.URL, "token", nil)
+		cache, err := client.NewContentKeys(ContentKeyDevice{ID: devID, SealingKey: sealing}, ContentKeyRosters{User: roster})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cache.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return cache
+	}
+
+	t.Run("ListOrganizations unimplemented fails closed", func(t *testing.T) {
+		server.listOrgsErr = connect.NewError(connect.CodeUnimplemented, errors.New("unimplemented"))
+		server.orgs = nil
+		cache := newKeys(t)
+		res, err := cache.SealingKey(t.Context(), "org-personal")
+		if err == nil || res.status == sealingKeyLegacy {
+			t.Fatalf("SealingKey = (%+v, %v), want error and non-legacy status", res, err)
+		}
+	})
+
+	t.Run("omitted organization fails closed", func(t *testing.T) {
+		server.listOrgsErr = nil
+		server.orgs = []*pb.Organization{}
+		cache := newKeys(t)
+		res, err := cache.SealingKey(t.Context(), "org-personal")
+		if err != nil || res.status != sealingKeyRotationPending {
+			t.Fatalf("SealingKey = (%+v, %v), want rotation_pending", res, err)
+		}
+	})
+
+	t.Run("spoofed is_personal false with zero rotation state fails closed", func(t *testing.T) {
+		server.listOrgsErr = nil
+		server.wrapsErr = nil
+		server.orgs = []*pb.Organization{{Id: "org-personal", IsPersonal: false}}
+		cache := newKeys(t)
+		res, err := cache.SealingKey(t.Context(), "org-personal")
+		if err != nil || res.status != sealingKeyRotationPending {
+			t.Fatalf("SealingKey = (%+v, %v), want rotation_pending", res, err)
+		}
+	})
+
+	t.Run("failed Refresh preserves heldScopes against legacy downgrade", func(t *testing.T) {
+		server.listOrgsErr = nil
+		server.wrapsErr = nil
+		server.orgs = []*pb.Organization{{Id: "org-personal", IsPersonal: false}}
+		cache := newKeys(t)
+		server.wrapsErr = errors.New("injected wrap failure")
+		if err := cache.Refresh(t.Context()); err == nil {
+			t.Fatal("Refresh succeeded despite wrapsErr")
+		}
+		res, err := cache.SealingKey(t.Context(), "org-personal")
+		if err != nil || res.status != sealingKeyRotationPending {
+			t.Fatalf("SealingKey after failed refresh (is_personal=false) = (%+v, %v), want rotation_pending", res, err)
+		}
+		server.orgs = []*pb.Organization{{Id: "org-personal", IsPersonal: true}}
+		cache.mu.Lock()
+		cache.personalOrgs = nil
+		cache.mu.Unlock()
+		res, err = cache.SealingKey(t.Context(), "org-personal")
+		if err != nil || res.status != sealingKeyRotationPending {
+			t.Fatalf("SealingKey after failed refresh (is_personal=true) = (%+v, %v), want rotation_pending", res, err)
+		}
+	})
+}

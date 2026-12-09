@@ -137,33 +137,56 @@ test('draft-verify uses system Bash to reject dropped images, then publish check
   assert.equal(stored.kind, 'ok')
   assert.deepEqual(stored.payload.premises, [{ id: 'TCK-2', state: 'Done' }])
 })
-test('dispatch-wait forwards leg-deadline to the await helper', (t) => {
+test('dispatch-wait forwards leg-deadline and resolved leg-timeout to the await helper', (t) => {
   const f = fixture(t)
   const fake = join(f.dir, 'toolbox')
-  mkdirSync(fake)
+  mkdirSync(join(fake, 'plan'), { recursive: true })
   writeFileSync(
     join(fake, 'bs-dispatch-await.mjs'),
     'process.stdout.write(JSON.stringify(process.argv.slice(2)))',
   )
+  writeFileSync(join(fake, 'plan/plan-extension-leg.mjs'), 'process.stdout.write("900000\\n")')
   writeFileSync(join(f.values.RUN_DIR, 'ext-reviewer.dispatched-at'), '1234')
-  const r = spawnSync(
-    'bash',
-    [
-      join(toolbox, 'plan/run-steps/dispatch-wait.sh'),
-      '--run-dir',
-      f.values.RUN_DIR,
-      '--run-id',
-      f.values.RUN_ID,
-      '--name',
-      'ext-reviewer',
-      '--heartbeat',
-      f.file('heartbeat.json'),
-      '--leg-deadline',
-    ],
-    { encoding: 'utf8', env: { ...process.env, BOSS_PLAN_TOOLBOX: fake } },
-  )
+  const baseArgs = [
+    join(toolbox, 'plan/run-steps/dispatch-wait.sh'),
+    '--run-dir',
+    f.values.RUN_DIR,
+    '--run-id',
+    f.values.RUN_ID,
+    '--name',
+    'ext-reviewer',
+    '--heartbeat',
+    f.file('heartbeat.json'),
+  ]
+  const env = { ...process.env, BOSS_PLAN_TOOLBOX: fake }
+
+  const r = spawnSync('bash', [...baseArgs, '--extension', 'boss-plan-premises', '--leg-deadline'], {
+    encoding: 'utf8',
+    env,
+  })
   assert.equal(r.status, 0, r.stderr)
-  assert.ok(JSON.parse(r.stdout).includes('--leg-deadline'))
+  const forwarded = JSON.parse(r.stdout)
+  assert.ok(forwarded.includes('--leg-deadline'))
+  assert.equal(forwarded[forwarded.indexOf('--leg-timeout') + 1], '900000')
+
+  const bare = spawnSync('bash', [...baseArgs, '--leg-deadline'], { encoding: 'utf8', env })
+  assert.equal(bare.status, 64)
+
+  writeFileSync(join(fake, 'plan/plan-extension-leg.mjs'), 'process.stdout.write("not-a-number\\n")')
+  const nonNumeric = spawnSync(
+    'bash',
+    [...baseArgs, '--extension', 'boss-plan-premises', '--leg-deadline'],
+    { encoding: 'utf8', env },
+  )
+  assert.equal(nonNumeric.status, 64)
+
+  writeFileSync(join(fake, 'plan/plan-extension-leg.mjs'), 'process.exit(2)')
+  const failing = spawnSync(
+    'bash',
+    [...baseArgs, '--extension', 'boss-plan-premises', '--leg-deadline'],
+    { encoding: 'utf8', env },
+  )
+  assert.equal(failing.status, 64)
 })
 
 test('epic-verify uses system Bash to check child guards and canonical plan paths', async (t) => {

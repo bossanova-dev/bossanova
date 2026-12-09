@@ -18,10 +18,24 @@ const MergeExpectedHeadSHA = "merge_session.expected_head_sha"
 // that judges under the base policy and may merge.
 const CreateSessionPolicyRef = "create_session.policy_ref"
 
+// SealedCommandBodies identifies support for opening sealed_body on relayed
+// OrchestratorCommand arms. A daemon without it would ignore sealed_body and
+// run the command with empty body fields.
+const SealedCommandBodies = "sealed_command_bodies"
+
+// SealedUserCommands identifies support for opening sealed_body on user-scoped
+// OrchestratorCommand arms (such as AddAgentAccountCommand,
+// UpdateAgentAccountCommand and ApplyAgentAccountUsageCommand). Older daemons
+// advertising only SealedCommandBodies do not know those sealed_body fields and
+// would act on empty plaintext fields instead.
+const SealedUserCommands = "sealed_user_commands"
+
 // requiredFeatures names each capability's feature and the call a refusal skips.
 var requiredFeatures = map[string][2]string{
 	MergeExpectedHeadSHA:   {"the merge head pin", "merge"},
 	CreateSessionPolicyRef: {"trial verify policy refs", "session create"},
+	SealedCommandBodies:    {"sealed command bodies", "sealed command"},
+	SealedUserCommands:     {"sealed user-scoped command bodies", "sealed command"},
 }
 
 // Prober is the capability RPC implemented by a daemon client.

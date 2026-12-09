@@ -255,3 +255,40 @@ func TestCredentialEnrollmentPassRefreshesReadiness(t *testing.T) {
 		<-done
 	})
 }
+
+func TestCredentialEnrollmentRetriesReconnectWhenContentKeysArrive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		keysReady := false
+		installed := false
+		reconnects := 0
+		worker := newCredentialEnrollmentWorker(func(context.Context) error { return nil }, func(context.Context) error {
+			reconnects++
+			if !keysReady {
+				return errors.New("credential sync: sealed account label unavailable")
+			}
+			installed = true
+			return nil
+		})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan struct{})
+		go func() { defer close(done); worker.Run(ctx) }()
+
+		// Initial pass before contentKeys finishes syncing fails to open sealed label.
+		worker.Nudge()
+		synctest.Wait()
+		if reconnects != 1 || installed {
+			t.Fatalf("after initial pass: reconnects=%d installed=%v, want 1/false", reconnects, installed)
+		}
+
+		// When contentKeys gains the user key, OnKeysAvailable nudges the worker.
+		keysReady = true
+		worker.Nudge()
+		synctest.Wait()
+		if reconnects != 2 || !installed {
+			t.Fatalf("after keys-available nudge: reconnects=%d installed=%v, want 2/true", reconnects, installed)
+		}
+		cancel()
+		<-done
+	})
+}

@@ -6,6 +6,7 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -31,6 +32,18 @@ func (c *StreamClient) dispatchApplyAgentAccountUsage(ctx context.Context, cmdID
 		until = req.GetThrottledUntilAt().AsTime()
 	}
 	c.usageShare.Set(req.GetLocalAgentAccountId(), req.GetIsUsagePoller(), until)
+	if req.GetSealedBody() != nil {
+		if unopened, _ := ctx.Value(unopenedSealedCommandKey{}).(bool); unopened {
+			c.logger.Warn().Str("command_id", cmdID).Str("command_type", "apply_agent_account_usage").Msg("sealed command body refused")
+			return commandErrCode(cmdID, sealedCommandRefusal, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
+		}
+		cloned := proto.CloneOf(req)
+		if _, err := c.openArm(ctx, cloned); err != nil {
+			c.logger.Warn().Str("command_id", cmdID).Str("command_type", "apply_agent_account_usage").Msg("sealed command body refused")
+			return commandErrCode(cmdID, sealedCommandRefusal, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
+		}
+		req = cloned
+	}
 	if usage := req.GetUsage(); usage != nil {
 		snapshot := domain.UsageSnapshot{
 			Util5h: usage.GetUtil_5H(), Util7d: usage.GetUtil_7D(),

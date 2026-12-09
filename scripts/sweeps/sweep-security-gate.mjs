@@ -166,11 +166,376 @@ export function decideAction({ state, currentSha, maxAttempts = 3 }) {
   return { action: 'watch', priorAttempts: st.attempts ?? 0, reset: false }
 }
 
-// append to scripts/sweeps/sweep-security-gate.mjs
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+// pnpm 11 reads overrides only from pnpm-workspace.yaml (package.json's "pnpm"
+// field is ignored). Update or insert an override entry in-place without
+// disturbing comments or neighbouring keys.
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/
 
-export function runCli(argv, { readFile = (f) => readFileSync(f, 'utf8') } = {}) {
+function yamlSingleQuote(value) {
+  return `'${String(value).replaceAll("'", "''")}'`
+}
+
+function parseYamlScalarValue(raw) {
+  const rest = raw.trim()
+  if (!rest || rest.startsWith('#')) return null
+  let m = /^'((?:[^']|'')*)'(?:[ \t]*(?:#.*)?)?$/.exec(rest)
+  if (m) return m[1].replaceAll("''", "'")
+  m = /^"((?:[^"\\]|\\.)*)"(?:[ \t]*(?:#.*)?)?$/.exec(rest)
+  if (m) {
+    try {
+      return JSON.parse(`"${m[1]}"`)
+    } catch {
+      return null
+    }
+  }
+  const withoutComment = rest.replace(/[ \t]+#.*$/, '').trim()
+  return withoutComment || null
+}
+
+function parseWorkspaceMappingEntry(line) {
+  const trimmed = line.trim()
+  if (!trimmed || trimmed.startsWith('#')) return null
+  let m = /^([ \t]+)'((?:[^']|'')*)'[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/.exec(line)
+  if (m) {
+    return {
+      indent: m[1],
+      key: m[2].replaceAll("''", "'"),
+      value: parseYamlScalarValue(m[3] ?? ''),
+    }
+  }
+  m = /^([ \t]+)"((?:[^"\\]|\\.)*)"[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/.exec(line)
+  if (m) {
+    try {
+      return {
+        indent: m[1],
+        key: JSON.parse(`"${m[2]}"`),
+        value: parseYamlScalarValue(m[3] ?? ''),
+      }
+    } catch {
+      return null
+    }
+  }
+  m = /^([ \t]+)([^#\s'":][^:#]*?)[ \t]*:(?:[ \t]+(.*)|[ \t]*)$/.exec(line)
+  if (m) {
+    return { indent: m[1], key: m[2].trim(), value: parseYamlScalarValue(m[3] ?? '') }
+  }
+  return null
+}
+
+function parseOverrideVersion(raw) {
+  if (typeof raw !== 'string') return null
+  const m =
+    /^(?:>=|>|\^|~|=)?[ \t]*(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/.exec(
+      raw.trim(),
+    )
+  return m ? parseSemver(m[1]) : null
+}
+
+export function setWorkspaceOverride(yamlText, pkg, version) {
+  if (typeof pkg !== 'string' || !pkg.trim() || CONTROL_CHARS.test(pkg)) {
+    throw new Error(`invalid package name for override: ${JSON.stringify(pkg)}`)
+  }
+  if (typeof version !== 'string' || !version.trim() || CONTROL_CHARS.test(version)) {
+    throw new Error(`invalid version for override: ${JSON.stringify(version)}`)
+  }
+  const text = String(yamlText ?? '')
+  const eol = text.includes('\r\n') ? '\r\n' : '\n'
+  const lines = text.length === 0 ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/)
+  const targetVer = parseOverrideVersion(version)
+  // Scope plain package names to the target major (`pkg@^N`) so patching one major
+  // never forces other major consumers in a multi-major lockfile onto FIXED.
+  const isSelector = pkg.includes('>') || pkg.indexOf('@', 1) !== -1
+  const scopedKey = !isSelector && targetVer ? `${pkg}@^${targetVer.major}` : pkg
+  const formatEntry = (key) => `${yamlSingleQuote(key)}: ${yamlSingleQuote(version)}`
+
+  const overridesIdx = lines.findIndex((line) => /^overrides[ \t]*:(?:[ \t]*.*)?$/.test(line))
+  if (overridesIdx === -1) {
+    if (lines.length > 0 && lines[lines.length - 1].trim() !== '') lines.push('')
+    lines.push('overrides:', `  ${formatEntry(scopedKey)}`)
+    return lines.join(eol) + eol
+  }
+
+  const headerRest = lines[overridesIdx]
+    .replace(/^overrides[ \t]*:/, '')
+    .replace(/[ \t]*#.*$/, '')
+    .trim()
+  if (headerRest === '{}') {
+    lines.splice(overridesIdx, 1, 'overrides:', `  ${formatEntry(scopedKey)}`)
+    return lines.join(eol) + eol
+  }
+  if (headerRest !== '') {
+    throw new Error(`unsupported inline overrides value in pnpm-workspace.yaml: ${headerRest}`)
+  }
+
+  let indent = null
+  let lastEntryIdx = null
+  /** @type {{ idx: number, indent: string, key: string, value: string | null } | null} */
+  let unscopedMatch = null
+  for (let i = overridesIdx + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line.trim() !== '' && !/^[ \t]/.test(line) && !line.startsWith('#')) break
+    const parsed = parseWorkspaceMappingEntry(line)
+    if (!parsed) continue
+    indent ??= parsed.indent
+    lastEntryIdx = i
+    if (parsed.key === scopedKey) {
+      if (parsed.value === version) return text
+      const existingVer = parseOverrideVersion(parsed.value)
+      if (!existingVer || !targetVer) {
+        throw new Error(
+          `refusing to overwrite uncomparable override for ${scopedKey}: ${JSON.stringify(parsed.value)} with ${JSON.stringify(version)}`,
+        )
+      }
+      if (compareSemver(existingVer, targetVer) >= 0) {
+        return text
+      }
+      lines[i] = `${parsed.indent}${formatEntry(scopedKey)}`
+      return lines.join(eol) + eol
+    }
+    if (scopedKey !== pkg && parsed.key === pkg) {
+      unscopedMatch = { idx: i, ...parsed }
+    }
+  }
+
+  if (unscopedMatch) {
+    if (unscopedMatch.value === version) return text
+    const existingVer = parseOverrideVersion(unscopedMatch.value)
+    if (!existingVer || !targetVer) {
+      throw new Error(
+        `refusing to overwrite uncomparable override for ${pkg}: ${JSON.stringify(unscopedMatch.value)} with ${JSON.stringify(version)}`,
+      )
+    }
+    if (compareSemver(existingVer, targetVer) >= 0) {
+      return text
+    }
+    if (existingVer.major === targetVer.major) {
+      lines[unscopedMatch.idx] = `${unscopedMatch.indent}${formatEntry(pkg)}`
+      return lines.join(eol) + eol
+    }
+    lines.splice(unscopedMatch.idx, 0, `${unscopedMatch.indent}${formatEntry(scopedKey)}`)
+    return lines.join(eol) + eol
+  }
+
+  lines.splice((lastEntryIdx ?? overridesIdx) + 1, 0, `${indent ?? '  '}${formatEntry(scopedKey)}`)
+  return lines.join(eol) + eol
+}
+
+function parseSemver(version) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
+    String(version ?? '').trim(),
+  )
+  if (!m) return null
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4] ? m[4].split('.') : null,
+  }
+}
+
+function compareSemver(a, b) {
+  if (a.major !== b.major) return a.major - b.major
+  if (a.minor !== b.minor) return a.minor - b.minor
+  if (a.patch !== b.patch) return a.patch - b.patch
+  if (a.prerelease === null && b.prerelease === null) return 0
+  if (a.prerelease === null) return 1
+  if (b.prerelease === null) return -1
+  const len = Math.max(a.prerelease.length, b.prerelease.length)
+  for (let i = 0; i < len; i += 1) {
+    const ai = a.prerelease[i]
+    const bi = b.prerelease[i]
+    if (ai === undefined) return -1
+    if (bi === undefined) return 1
+    if (ai === bi) continue
+    const aNum = /^\d+$/.test(ai)
+    const bNum = /^\d+$/.test(bi)
+    if (aNum && bNum) return Number(ai) - Number(bi)
+    if (aNum !== bNum) return aNum ? -1 : 1
+    return ai < bi ? -1 : 1
+  }
+  return 0
+}
+
+export function isLockfilePatched(lockfileText, pkg, fixedVersion) {
+  if (!pkg || !fixedVersion) return false
+  const lines = String(lockfileText ?? '').split(/\r?\n/)
+  const packagesIdx = lines.findIndex((line) => /^packages[ \t]*:[ \t]*$/.test(line))
+  if (packagesIdx === -1) return false
+
+  const versions = []
+  for (let i = packagesIdx + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line.trim() !== '' && !/^[ \t]/.test(line) && !line.startsWith('#')) break
+    const m = /^  (?:'((?:[^']|'')+)'|"((?:[^"\\]|\\.)+)"|([^ \t:#][^:#]*)):[ \t]*$/.exec(line)
+    if (!m) continue
+    const spec =
+      m[1] !== undefined
+        ? m[1].replaceAll("''", "'")
+        : m[2] !== undefined
+          ? JSON.parse(`"${m[2]}"`)
+          : m[3].trim()
+    const at = spec.lastIndexOf('@')
+    if (at <= 0) continue
+    const name = spec.slice(0, at)
+    if (name !== pkg) continue
+    const ver = spec.slice(at + 1).split('(')[0]
+    if (ver) versions.push(ver)
+  }
+
+  if (versions.length === 0) return false
+  const fixed = parseSemver(fixedVersion)
+  if (!fixed) return versions.includes(fixedVersion)
+  const parsed = versions.map(parseSemver).filter((p) => p !== null)
+  const sameMajor = parsed.filter((p) => p.major === fixed.major)
+  if (sameMajor.length > 0) return sameMajor.every((p) => compareSemver(p, fixed) >= 0)
+  return parsed.length === versions.length && parsed.every((p) => p.major > fixed.major)
+}
+
+// append to scripts/sweeps/sweep-security-gate.mjs
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+function parseWorkspacePackages(yamlText) {
+  const lines = String(yamlText ?? '').split(/\r?\n/)
+  const packagesIdx = lines.findIndex((line) => /^packages[ \t]*:[ \t]*$/.test(line))
+  if (packagesIdx === -1) return []
+  const dirs = []
+  for (let i = packagesIdx + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (line.trim() !== '' && !/^[ \t]/.test(line) && !line.startsWith('#')) break
+    const m = /^[ \t]+-[ \t]+(.+)$/.exec(line)
+    if (!m) continue
+    let raw = m[1].trim()
+    if (raw.startsWith("'")) {
+      const end = raw.indexOf("'", 1)
+      if (end === -1) continue
+      raw = raw.slice(1, end).replaceAll("''", "'")
+    } else if (raw.startsWith('"')) {
+      const end = raw.indexOf('"', 1)
+      if (end === -1) continue
+      raw = raw.slice(1, end)
+    } else {
+      raw = raw.replace(/[ \t]*#.*$/, '').trim()
+    }
+    if (!raw || raw.startsWith('!') || /[*?[\]]/.test(raw)) continue
+    dirs.push(raw)
+  }
+  return dirs
+}
+
+export function listWorkspacePackageJsons(
+  manifestDir,
+  { readFile = (f) => readFileSync(f, 'utf8'), exists = (f) => existsSync(f) } = {},
+) {
+  if (typeof manifestDir !== 'string' || !manifestDir.trim()) {
+    throw new Error('manifestDir must be a non-empty path')
+  }
+  const resolvedRoot = path.resolve(manifestDir)
+  const results = []
+  const seen = new Set()
+  const addIfPresent = (relPath, required = false) => {
+    const abs = path.resolve(relPath)
+    if (seen.has(abs)) return
+    if (!required && !exists(abs)) return
+    seen.add(abs)
+    results.push(relPath.split(path.sep).join('/'))
+  }
+
+  addIfPresent(path.join(manifestDir, 'package.json'), true)
+
+  const workspaceYamlPath = path.join(resolvedRoot, 'pnpm-workspace.yaml')
+  if (exists(workspaceYamlPath)) {
+    for (const member of parseWorkspacePackages(readFile(workspaceYamlPath))) {
+      addIfPresent(path.join(manifestDir, member, 'package.json'))
+    }
+  }
+  return results
+}
+
+function parseDeclaredRange(raw) {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  const full = /^(?:\^|~|=)?[ \t]*(v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/.exec(
+    trimmed,
+  )
+  if (full) {
+    const ver = parseSemver(full[1])
+    return ver ? { major: ver.major, minVer: ver } : null
+  }
+  const partial = /^(?:\^|~|=)?[ \t]*v?(\d+)(?:\.(\d+|x|X|\*)(?:\.(?:x|X|\*))?)?$/.exec(trimmed)
+  if (partial) {
+    const major = Number(partial[1])
+    const minor = partial[2] && /^\d+$/.test(partial[2]) ? Number(partial[2]) : null
+    return {
+      major,
+      minVer: minor !== null ? { major, minor, patch: 0, prerelease: null } : null,
+    }
+  }
+  return null
+}
+
+/**
+ * @param {string} manifestDir
+ * @param {string} pkg
+ * @param {{ fixedVersion?: string, readFile?: (f: string) => string, exists?: (f: string) => boolean }} [opts]
+ */
+export function isDirectDependency(
+  manifestDir,
+  pkg,
+  { fixedVersion, readFile = (f) => readFileSync(f, 'utf8'), exists = (f) => existsSync(f) } = {},
+) {
+  if (!pkg) return false
+  const fixed = fixedVersion !== undefined ? parseSemver(fixedVersion) : null
+  if (fixedVersion !== undefined && !fixed) return false
+  const pkgJsonPaths = listWorkspacePackageJsons(manifestDir, { readFile, exists })
+  let found = false
+  for (const relPath of pkgJsonPaths) {
+    const parsed = JSON.parse(readFile(path.resolve(relPath)))
+    for (const section of [
+      parsed.dependencies,
+      parsed.devDependencies,
+      parsed.optionalDependencies,
+    ]) {
+      if (!section || !Object.hasOwn(section, pkg)) continue
+      found = true
+      if (fixed) {
+        const declared = parseDeclaredRange(section[pkg])
+        if (!declared || declared.major !== fixed.major) return false
+        if (declared.minVer && compareSemver(fixed, declared.minVer) < 0) return false
+      }
+    }
+  }
+  return found
+}
+
+/**
+ * @param {string} lockfileText
+ * @param {string} manifestDir
+ * @param {string} pkg
+ * @param {string} fixedVersion
+ * @param {{ readFile?: (f: string) => string, exists?: (f: string) => boolean }} [opts]
+ * @returns {'skip' | 'direct' | 'override'}
+ */
+export function decideBumpAction(
+  lockfileText,
+  manifestDir,
+  pkg,
+  fixedVersion,
+  { readFile = (f) => readFileSync(f, 'utf8'), exists = (f) => existsSync(f) } = {},
+) {
+  if (isLockfilePatched(lockfileText, pkg, fixedVersion)) return 'skip'
+  if (isDirectDependency(manifestDir, pkg, { fixedVersion, readFile, exists })) return 'direct'
+  return 'override'
+}
+
+export function runCli(
+  argv,
+  {
+    readFile = (f) => readFileSync(f, 'utf8'),
+    writeFile = (f, content) => writeFileSync(f, content, 'utf8'),
+    exists = (f) => existsSync(f),
+  } = {},
+) {
   const [cmd, ...rest] = argv
   const json = (f) => JSON.parse(readFile(f))
   switch (cmd) {
@@ -196,6 +561,25 @@ export function runCli(argv, { readFile = (f) => readFileSync(f, 'utf8') } = {})
           maxAttempts: rest[2] ? Number(rest[2]) : 3,
         }),
       )
+    case 'set-override': {
+      const updated = setWorkspaceOverride(readFile(rest[0]), rest[1], rest[2])
+      writeFile(rest[0], updated)
+      return 'ok'
+    }
+    case 'lockfile-patched':
+      return String(isLockfilePatched(readFile(rest[0]), rest[1], rest[2]))
+    case 'is-direct':
+      return isDirectDependency(rest[0], rest[1], {
+        fixedVersion: rest[2],
+        readFile,
+        exists,
+      })
+        ? '1'
+        : '0'
+    case 'bump-action':
+      return decideBumpAction(readFile(rest[0]), rest[1], rest[2], rest[3], { readFile, exists })
+    case 'workspace-package-jsons':
+      return listWorkspacePackageJsons(rest[0], { readFile, exists }).join('\n')
     default:
       throw new Error(`unknown subcommand: ${cmd}`)
   }

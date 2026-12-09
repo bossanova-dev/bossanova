@@ -18,13 +18,13 @@ prefix="$scratch/$issue"
 [ -n "$plan" ] || exit 64
 guard_extra=()
 if [ -n "$target_root" ]; then guard_extra+=(--target-root "$target_root"); fi
-orig="$prefix.image-guard-orig.md" safe="$prefix.attachment-guard-orig.md" new="$prefix.image-guard-new.md"
+source="$prefix.snapshot-source.md" orig="$prefix.image-guard-orig.md" safe="$prefix.attachment-guard-orig.md" new="$prefix.image-guard-new.md"
 roots=$(git ls-tree --name-only HEAD | paste -sd, -)
 if report=$(node "$BOSS_PLAN_TOOLBOX/plan/plan-contract-guard.mjs" --description "$new" --plan "$plan" --module-roots "$roots" ${guard_extra[@]+"${guard_extra[@]}"} 2>&1); then
   if [ -n "$report" ]; then printf '%s\n' "$report" >&2; fi
 else
   printf '%s\n' "$report" >&2
   echo "plan-contract gate failed (guard message above) — no Linear write, aborting" >&2
-  rm -f "$orig" "$safe" "$new" || echo "warning: contract gate scratch cleanup failed" >&2
+  rm -f "$source" "$orig" "$safe" "$new" || echo "warning: contract gate scratch cleanup failed" >&2
   exit 1
 fi

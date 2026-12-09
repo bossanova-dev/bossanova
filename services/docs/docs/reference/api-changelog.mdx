@@ -27,7 +27,7 @@ The resolved version is echoed back on the response.
   version), so it never silently shifts onto newer behavior. This matches the
   Stripe intent of "pin to the version you started on."
 
-The current version is **2026-11-09**. The engineering procedure for adding a new
+The current version is **2026-11-10**. The engineering procedure for adding a new
 version and its transform lives in the repository at `docs/structure/contracts.md`
 ([view on GitHub](https://github.com/bossanova-dev/bossanova/blob/main/docs/structure/contracts.md)).
 
@@ -1085,7 +1085,7 @@ and who turned it off and when in the new `disabled_by_user_id` and
 deprecated and always unset. These changes apply to every version: each one
 turns a refusal into an acceptance.
 
-### 2026-11-09 — Sealed session bodies (Current)
+### 2026-11-09 — Sealed session bodies
 
 Daemons with content keys send session and chat metadata as plaintext routing
 headers plus encrypted bodies. Older clients see sealed sessions without title,
@@ -1096,3 +1096,12 @@ shape. Rotation blocks body publication until a usable key is available.
 `ListRepoOrganizations` accepts an explicit member organization from authenticated
 users with multiple memberships and no active organization claim. Older version
 pins retain the failed-precondition response; tenant membership is still checked.
+
+### 2026-11-10 — Sealed personal stores and agent-account labels (Current)
+
+Saved views, user preferences and agent-account labels and usage are sealed under
+the caller's user content key. Older clients pinned below `2026-11-10` receive
+empty content fields with ciphertext envelopes removed for sealed `SavedView`,
+`UserPreferences`, `SyncedAgentAccount` (including member reported labels) and
+`AgentAccount` responses, while header identifiers and ordering metadata remain
+intact. Legacy unsealed rows retain their existing response shape.

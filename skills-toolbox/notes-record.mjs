@@ -240,6 +240,31 @@ function addBatch(options, deps) {
   }
 }
 
+function resolveBufferedRunId({ runId: explicitRunId, buffer, env, fs }) {
+  let runId =
+    sanitizeRunId(explicitRunId) ||
+    sanitizeRunId(env.BOSS_AGENT_SESSION_ID) ||
+    sanitizeRunId(env.BOSS_SESSION_ID)
+  if (!runId) {
+    try {
+      for (const raw of fs.readFileSync(buffer, 'utf8').split('\n')) {
+        try {
+          const id = sanitizeRunId(JSON.parse(raw).runId)
+          if (id?.startsWith('adhoc-')) {
+            runId = id
+            break
+          }
+        } catch {
+          /* Ignore malformed lines; flush reports them. */
+        }
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+  }
+  return runId || resolveRunId({ env })
+}
+
 export function addTrigger(options, deps = {}) {
   if (options.from !== undefined) return addBatch(options, deps)
   const failures = []
@@ -278,28 +303,7 @@ export function addTrigger(options, deps = {}) {
       }
     }
     const buffer = bufferPath(options, deps)
-    let runId =
-      sanitizeRunId(options.runId) ||
-      sanitizeRunId(env.BOSS_AGENT_SESSION_ID) ||
-      sanitizeRunId(env.BOSS_SESSION_ID)
-    if (!runId) {
-      try {
-        for (const raw of fs.readFileSync(buffer, 'utf8').split('\n')) {
-          try {
-            const id = sanitizeRunId(JSON.parse(raw).runId)
-            if (id?.startsWith('adhoc-')) {
-              runId = id
-              break
-            }
-          } catch {
-            /* Ignore malformed lines; flush reports them. */
-          }
-        }
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error
-      }
-    }
-    runId ||= resolveRunId({ env })
+    const runId = resolveBufferedRunId({ runId: options.runId, buffer, env, fs })
     const line = {
       v: 1,
       runId,
@@ -316,6 +320,84 @@ export function addTrigger(options, deps = {}) {
   } catch (error) {
     failures.push(failureText(error))
     return { ok: false, error: failures[0], failures }
+  }
+}
+
+export function retractTrigger(options, deps = {}) {
+  const failures = []
+  let temporary
+  const fs = deps.fs ?? defaultFs
+  try {
+    if (!Object.hasOwn(TRIGGERS, options.trigger)) {
+      return {
+        ok: false,
+        retracted: 0,
+        error: `unknown trigger: ${singleLine(options.trigger)}`,
+        failures,
+      }
+    }
+    if (
+      typeof options.core !== 'string' ||
+      !options.core ||
+      typeof options.where !== 'string' ||
+      !options.where
+    ) {
+      throw new Error('retract requires --core and --where')
+    }
+    const env = deps.env ?? process.env
+    const buffer = bufferPath(options, deps)
+    let text
+    try {
+      text = fs.readFileSync(buffer, 'utf8')
+    } catch (error) {
+      if (error.code === 'ENOENT') return { ok: true, retracted: 0, failures }
+      throw error
+    }
+    const runId = resolveBufferedRunId({ runId: options.runId, buffer, env, fs })
+    const targetCore = singleLine(options.core)
+    const targetWhere = singleLine(options.where)
+    const targetTrigger = options.trigger
+    const rawLines = text.split('\n').filter((line) => line.trim())
+    const kept = []
+    let retracted = 0
+    for (const raw of rawLines) {
+      let parsed
+      try {
+        parsed = JSON.parse(raw)
+      } catch {
+        kept.push(raw)
+        continue
+      }
+      if (
+        parsed &&
+        parsed.core === targetCore &&
+        parsed.trigger === targetTrigger &&
+        parsed.where === targetWhere &&
+        parsed.runId === runId
+      ) {
+        retracted += 1
+        continue
+      }
+      kept.push(raw)
+    }
+    if (retracted > 0) {
+      temporary = `${buffer}.${randomBytes(8).toString('hex')}.tmp`
+      fs.writeFileSync(temporary, kept.length ? `${kept.join('\n')}\n` : '', { mode: 0o600 })
+      fs.renameSync(temporary, buffer)
+      temporary = undefined
+    }
+    return { ok: true, retracted, failures }
+  } catch (error) {
+    failures.push(failureText(error))
+    return { ok: false, retracted: 0, error: failures[0], failures }
+  } finally {
+    if (temporary) {
+      try {
+        fs.unlinkSync(temporary)
+      } catch (error) {
+        if (error.code !== 'ENOENT') failures.push(failureText(error))
+      }
+    }
   }
 }
 
@@ -485,9 +567,11 @@ export function main(argv, deps = {}) {
     const names =
       command === 'add'
         ? ['core', 'trigger', 'where', 'detail', 'buffer', 'run-id', 'from']
-        : command === 'roll'
-          ? ['core', 'fresh', 'consume', 'run-id']
-          : ['core', 'outcome', 'mode', 'buffer']
+        : command === 'retract'
+          ? ['core', 'trigger', 'where', 'buffer', 'run-id']
+          : command === 'roll'
+            ? ['core', 'fresh', 'consume', 'run-id']
+            : ['core', 'outcome', 'mode', 'buffer']
     let parsed
     try {
       parsed = parseArgs({
@@ -508,12 +592,13 @@ export function main(argv, deps = {}) {
     /** @type {Record<string, string | boolean>} */
     const options = { ...parsed.values, runId: parsed.values['run-id'] }
     if (command === 'add') result = addTrigger(options, deps)
+    else if (command === 'retract') result = retractTrigger(options, deps)
     else if (command === 'roll') result = rollSample(options, deps)
     else if (command === 'flush' && options.core && options.outcome)
       result = flushTriggers(options, deps)
     else
       throw new Error(
-        'usage: notes-record.mjs add --core <core> --trigger <trigger> (--where <pointer> | --from <json-file>) | flush --core <core> --outcome <outcome> | roll --core <core> [--fresh] [--consume] [--run-id <id>]',
+        'usage: notes-record.mjs add --core <core> --trigger <trigger> (--where <pointer> | --from <json-file>) | retract --core <core> --trigger <trigger> --where <pointer> | flush --core <core> --outcome <outcome> | roll --core <core> [--fresh] [--consume] [--run-id <id>]',
       )
   } catch (error) {
     const message = failureText(error)

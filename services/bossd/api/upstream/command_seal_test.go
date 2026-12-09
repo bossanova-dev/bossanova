@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/clocktest"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 	"github.com/recurser/bossalib/kit/envelope"
 	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/domain"
@@ -22,14 +24,16 @@ import (
 )
 
 var (
-	sealKeyA = bytes.Repeat([]byte{0xa}, 32)
-	sealKeyB = bytes.Repeat([]byte{0xb}, 32)
+	sealKeyA    = bytes.Repeat([]byte{0xa}, 32)
+	sealKeyB    = bytes.Repeat([]byte{0xb}, 32)
+	sealKeyUser = bytes.Repeat([]byte{0xc}, 32)
 )
 
 type commandKeys struct {
-	orgs  map[string]string
-	keys  map[string][]byte
-	opens *atomic.Int32
+	userID string
+	orgs   map[string]string
+	keys   map[string][]byte
+	opens  *atomic.Int32
 }
 
 func (k commandKeys) SessionScope(org, origin string) (contentkeys.SessionScope, bool) {
@@ -39,7 +43,17 @@ func (k commandKeys) SessionScope(org, origin string) (contentkeys.SessionScope,
 	if org == "" {
 		return contentkeys.SessionScope{}, false
 	}
-	return contentkeys.SessionScope{OrganizationID: org, OwnerUserID: "owner", Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: org}}, true
+	scope := contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: org}
+	if k.userID != "" && org == k.userID {
+		scope = contentkeys.Scope{Kind: contentkey.ScopeUser, ID: k.userID}
+	}
+	return contentkeys.SessionScope{OrganizationID: org, OwnerUserID: "owner", Scope: scope}, true
+}
+func (k commandKeys) UserScope() (contentkeys.Scope, bool) {
+	if k.userID == "" {
+		return contentkeys.Scope{}, false
+	}
+	return contentkeys.Scope{Kind: contentkey.ScopeUser, ID: k.userID}, true
 }
 func (k commandKeys) SealingKey(s contentkeys.Scope) ([]byte, contentkey.KeyRef, bool) {
 	key, ok := k.keys[s.ID]
@@ -65,9 +79,10 @@ func sealingClient() (*StreamClient, *fakeCommandHandler, commandKeys) {
 	client := NewStreamClient(StreamClientConfig{Logger: zerolog.Nop(), CommandHandler: handler, TargetObjects: targets,
 		CloudControl: targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}}})
 	keys := commandKeys{
-		orgs:  map[string]string{"https://github.com/acme/a": "org-a", "https://github.com/acme/b": "org-b"},
-		keys:  map[string][]byte{"org-a": sealKeyA, "org-b": sealKeyB},
-		opens: &atomic.Int32{},
+		userID: "user-1",
+		orgs:   map[string]string{"https://github.com/acme/a": "org-a", "https://github.com/acme/b": "org-b"},
+		keys:   map[string][]byte{"org-a": sealKeyA, "org-b": sealKeyB, "user-1": sealKeyUser},
+		opens:  &atomic.Int32{},
 	}
 	client.contentKeys = keys
 	return client, handler, keys
@@ -97,7 +112,7 @@ func dispatchResult(t *testing.T, c *StreamClient, cmd *pb.OrchestratorCommand) 
 		ev = recvEvent(t, out)
 	}
 	redactor := c.newCloudRedactor()
-	redactor.scope, redactor.sealedCommand = c.takeResultScope(ev)
+	redactor.scope, redactor.sealedCommand, redactor.sealedScope = c.takeResultScope(ev)
 	ev = proto.CloneOf(ev)
 	redactor.redactForCloud(t.Context(), ev)
 	return ev.GetResult()
@@ -287,5 +302,18 @@ func TestTeammateScopeAppliesToOpenedSealedCommand(t *testing.T) {
 				t.Fatal("refused command reached the handler")
 			}
 		})
+	}
+}
+
+func TestAdvertisesSealedCommandBodies(t *testing.T) {
+	c, _, _ := sealingClient()
+	snap, err := c.buildSnapshot(t.Context())
+	if err != nil {
+		t.Fatalf("buildSnapshot: %v", err)
+	}
+	for _, want := range []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands} {
+		if !slices.Contains(snap.GetCapabilities(), want) {
+			t.Fatalf("snapshot capabilities = %v, want %q", snap.GetCapabilities(), want)
+		}
 	}
 }

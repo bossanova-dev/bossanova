@@ -2,6 +2,7 @@ package cloudrpc
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -21,11 +22,12 @@ const (
 )
 
 // NewLocalRemote is NewRemote for the boss CLI and TUI: its cloud requests are
-// signed by, and its sealed bodies opened by, the daemon this CLI's profile
-// selects. Without a reachable daemon, requests go unsigned and sealed bodies
-// read as the placeholder.
+// signed by, and its sealed bodies opened and sealed by, the daemon this CLI's
+// profile selects. Without a reachable daemon, requests go unsigned, sealed
+// responses read as the placeholder, and outbound sealed commands fail closed.
 func NewLocalRemote(baseURL, token string) *RemoteClient {
 	client := NewRemote(baseURL, token, LocalDeviceSigningTransport(baseURL))
+	client.sealed.useSessionClient(client.rpc)
 	client.sealed.useFallback(newDaemonSealedOpener(func() sealedBodyOpener {
 		if local := localDaemonClient(); local != nil {
 			return local
@@ -41,6 +43,7 @@ func (s *sealedInterceptor) useFallback(opener sealedOpener) {
 
 type sealedBodyOpener interface {
 	OpenSealedBody(context.Context, *pb.OpenSealedBodyRequest) (*pb.OpenSealedBodyResponse, error)
+	SealBody(context.Context, *pb.SealBodyRequest) (*pb.SealBodyResponse, error)
 }
 
 // localDaemonClient resolves the profile's daemon socket. It runs once, on the
@@ -87,6 +90,30 @@ func (d *daemonSealedOpener) openSealed(ctx context.Context, body *pb.SealedBody
 		return nil, false
 	}
 	return response.GetPlaintext(), true
+}
+
+func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, plaintext []byte) (*pb.SealedBody, bool, error) {
+	client := d.client()
+	if client == nil {
+		return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("local daemon unavailable to seal request"))
+	}
+	callCtx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	response, err := client.SealBody(callCtx, &pb.SealBodyRequest{
+		OrganizationId: orgID,
+		HeaderAad:      aad,
+		Plaintext:      plaintext,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	if response.GetIsLegacy() {
+		return nil, true, nil
+	}
+	if response.GetBody() == nil {
+		return nil, false, connect.NewError(connect.CodeInternal, errors.New("local daemon returned empty sealed body"))
+	}
+	return response.GetBody(), false, nil
 }
 
 // refusesEveryBody reports whether err says nothing about this body in

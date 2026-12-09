@@ -258,6 +258,16 @@ func (m *repairMonitor) lookupSession(ctx context.Context, sessionID string, dis
 				info.StartBlock = &block
 			}
 		}
+		if liveStatus := sess.GetDisplayStatus(); staleRepairTrigger(liveStatus) {
+			m.logger.Info().
+				Str("session_id", sessionID).
+				Str("session_name", info.SessionTitle).
+				Str("repo", info.RepoName).
+				Str("live_display_status", liveStatus.String()).
+				Str("notified_display_status", displayStatus.String()).
+				Msg("live display status no longer needs repair, skipping stale trigger")
+			return info
+		}
 		state := sess.GetState()
 		if isRepairableState(state, displayStatus) {
 			info.Repairable = true
@@ -464,6 +474,10 @@ func (a postRepairAssessment) withReviewComparison(
 	previousReviewFingerprint string,
 	previousReviewFingerprintAvailable bool,
 ) postRepairAssessment {
+	if a.DisplayStatus == bossanovav1.DisplayStatus_DISPLAY_STATUS_VERIFYING ||
+		a.DisplayStatus == bossanovav1.DisplayStatus_DISPLAY_STATUS_NEEDS_HUMAN {
+		return a
+	}
 	// Both fingerprints must be authoritative to compare. An empty string is a
 	// valid value here (it means "fetched, zero actionable comments"), so we
 	// gate on availability rather than emptiness — otherwise a zero-comments to
@@ -474,6 +488,7 @@ func (a postRepairAssessment) withReviewComparison(
 	if previousReviewFingerprint != a.ReviewFingerprint && a.ReviewFingerprint != "" {
 		a.Status = postRepairStatusNeedsRepair
 		a.Reason = "new review feedback"
+		a.ReviewIsInput = true
 	}
 	return a
 }
@@ -554,7 +569,7 @@ func (m *repairMonitor) waitForPostRepairAssessment(
 		case postRepairStatusClean, postRepairStatusUnknown:
 			return assessment
 		case postRepairStatusNeedsRepair:
-			if postRepairInputChanged(
+			if postRepairInputMoved(
 				currentDisplayStatus,
 				currentHasFailures,
 				currentHeadSHA,
@@ -781,32 +796,6 @@ func repairStartChatRunRequest(sessionID string, displayStatus bossanovav1.Displ
 	return req
 }
 
-func postRepairInputChanged(
-	currentDisplayStatus bossanovav1.DisplayStatus,
-	currentHasFailures bool,
-	currentHeadSHA string,
-	currentReviewFingerprint string,
-	currentReviewFingerprintAvailable bool,
-	assessment postRepairAssessment,
-) bool {
-	if assessment.DisplayStatus != currentDisplayStatus {
-		return true
-	}
-	if assessment.HasFailures != currentHasFailures {
-		return true
-	}
-	if assessment.HeadSHA != "" && assessment.HeadSHA != currentHeadSHA {
-		return true
-	}
-	if assessment.ReviewFingerprintAvailable != currentReviewFingerprintAvailable {
-		return true
-	}
-	if assessment.ReviewFingerprintAvailable && assessment.ReviewFingerprint != currentReviewFingerprint {
-		return true
-	}
-	return false
-}
-
 // repairSession drives bounded repair attempts until post-repair PR checks
 // settle cleanly, need another fresh repair run, or stop making safe progress.
 //
@@ -936,7 +925,7 @@ func (m *repairMonitor) repairSession(
 		case postRepairStatusClean:
 			return
 		case postRepairStatusNeedsRepair:
-			if !postRepairInputChanged(
+			if !postRepairInputMoved(
 				currentDisplayStatus,
 				currentHasFailures,
 				currentHeadSHA,

@@ -176,4 +176,13 @@ export const externalInputRules = [
     patterns: ['//services/bosso/...'],
     ledgerModules: [],
   },
+  {
+    // //lib/bossalib/kit/envelope:envelope_test declares
+    // //services/web/src/features/terminal-encryption/testdata:sealed-request.json
+    // as a `data` dep; TestOpensTypeScriptSealedRequest reads that fixture.
+    match: (f) => f.startsWith('services/web/src/features/terminal-encryption/testdata/'),
+    samplePath: 'services/web/src/features/terminal-encryption/testdata/sealed-request.json',
+    patterns: ['//lib/bossalib/kit/envelope/...'],
+    ledgerModules: [],
+  },
 ]

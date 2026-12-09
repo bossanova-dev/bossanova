@@ -296,21 +296,23 @@ and the description summary template). Compute `PLAN_PATH` with the `plan-slug.m
 using this run id and the precheck issue payload. Write to that path and stop after
 saving the plan file. Do not continue into subagent-driven-development or executing-plans.
 
-**Preserve `## Original notes` VERBATIM** (all interactive tiers). When composing
-`## Original notes`, copy the ticket's prior description byte-for-byte from
-`DESCRIPTION_SNAPSHOT_PATH`; do not retype, summarize, or reconstruct it. That snapshot holds the
-tracker's **stored** description bytes, not a rendering of them, and carries what the tracker
-stored and nothing added. Copy from it and add nothing: what the verbatim gate decides late in
-Phase 4 is whether that block survived this run unchanged. Every image reference the
-ticket carried — inline markdown `![alt](…)`, HTML `<img …>` tags, and bare
-`uploads.linear.app`/attachment URLs — must survive byte-for-byte, URLs intact except for required
-upload-signature stripping. **Never** replace an image with a `[screenshot: …]` text placeholder or
-any paraphrase: Linear does not expose description history, so the rewritten description is the only
-surviving copy of those URLs (a prior screenshot-dropping data-loss incident). You MAY additionally
-list them under a `## Screenshots` bullet list in the plan body, but the URLs must stay intact in
-`## Original notes`. The orchestrator's mechanical guard
-(`plan/plan-image-guard.mjs`, Phase 4) aborts the Linear write if any source image is
-dropped or the block is not verbatim.
+**Preserve `## Original notes` VERBATIM** (all interactive tiers). The snapshot
+(`.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md`, i.e.
+`DESCRIPTION_SNAPSHOT_PATH`) comes from SKILL.md Phase 2 step 2's `snapshot` step — run it before
+drafting if this run has not already done so. When composing `## Original notes`, copy that derived
+snapshot file byte-for-byte; do not retype, summarize, or reconstruct it. For a fresh ticket it
+holds the tracker's **stored** description bytes; for a previously planned ticket it holds the
+carried human sections plus the inner `## Original notes` body, with nothing added. Copy from it and
+add nothing: what the verbatim gate decides late in Phase 4 is whether that block survived this run
+unchanged. Every image reference the ticket carried — inline markdown `![alt](…)`, HTML `<img …>`
+tags, and bare `uploads.linear.app`/attachment URLs — must survive byte-for-byte, URLs intact except
+for required upload-signature stripping. **Never** replace an image with a `[screenshot: …]` text
+placeholder or any paraphrase: Linear does not expose description history, so the rewritten
+description is the only surviving copy of those URLs (a prior screenshot-dropping data-loss
+incident). You MAY additionally list them under a `## Screenshots` bullet list in the plan body, but
+the URLs must stay intact in `## Original notes`. The orchestrator's mechanical guard
+(`plan/plan-image-guard.mjs`, Phase 4) aborts the Linear write if any source image is dropped or the
+block is not verbatim.
 
 ## Interactive cleanup
 

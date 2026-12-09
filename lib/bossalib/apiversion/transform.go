@@ -700,6 +700,7 @@ func ProductionChanges() *Changes {
 		CloudControlDisabledCodeChange{},
 		ServePinnedActionChange{},
 		SealedSessionBodiesChange{},
+		SealedPersonalStoresChange{},
 	)
 	if err != nil {
 		panic("apiversion: ProductionChanges is invalid: " + err.Error())

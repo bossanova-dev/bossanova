@@ -76,6 +76,7 @@ var ReleasedVersions = []Version{
 	"2026-11-06", // V20261106 — organization repo-mapped reads.
 	"2026-11-07", // V20261107 — foreign repository create refusal.
 	"2026-11-08",
+	"2026-11-09",
 }
 
 // MissingReleased returns every ReleasedVersions entry that is NOT present in

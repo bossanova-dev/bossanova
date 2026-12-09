@@ -66,7 +66,10 @@ function fixture(t, shell = 'bash') {
   return { dir, file, put, run, planArgs }
 }
 
-function trackerStub(f, { stored = description, id = 'uuid-1', settled = true } = {}) {
+function trackerStub(
+  f,
+  { stored = description, id = 'uuid-1', settled = true, settleAware = false } = {},
+) {
   const fake = join(f.dir, 'toolbox')
   mkdirSync(join(fake, 'tracker'), { recursive: true })
   mkdirSync(join(fake, 'plan'), { recursive: true })
@@ -75,10 +78,20 @@ function trackerStub(f, { stored = description, id = 'uuid-1', settled = true } 
   for (const name of ['plan-run-guards.mjs', 'plan-writeback-verify.mjs'])
     if (!existsSync(join(fake, 'plan', name)))
       symlinkSync(join(toolbox, 'plan', name), join(fake, 'plan', name))
-  writeFileSync(
-    join(fake, 'tracker/cli.mjs'),
-    `import {writeFileSync} from 'node:fs'; const a=process.argv; writeFileSync(a[a.indexOf('--out-file')+1], ${JSON.stringify(stored)}); process.stdout.write(JSON.stringify(${JSON.stringify({ id, settled })}));`,
-  )
+  const cliBody = settleAware
+    ? `import { readFileSync, writeFileSync } from 'node:fs'
+const a = process.argv
+const stored = ${JSON.stringify(stored)}
+writeFileSync(a[a.indexOf('--out-file') + 1], stored)
+const bytes = Buffer.from(stored, 'utf8')
+const expectIdx = a.indexOf('--expect-file')
+const staleIdx = a.indexOf('--stale-file')
+const expected = expectIdx > -1 ? readFileSync(a[expectIdx + 1]) : undefined
+const stale = staleIdx > -1 ? readFileSync(a[staleIdx + 1]) : undefined
+const settled = (expected !== undefined && bytes.equals(expected)) || (stale !== undefined && !bytes.equals(stale))
+process.stdout.write(JSON.stringify({ id: ${JSON.stringify(id)}, settled, staleFile: staleIdx > -1 ? a[staleIdx + 1] : null }))`
+    : `import {writeFileSync} from 'node:fs'; const a=process.argv; writeFileSync(a[a.indexOf('--out-file')+1], ${JSON.stringify(stored)}); process.stdout.write(JSON.stringify(${JSON.stringify({ id, settled })}));`
+  writeFileSync(join(fake, 'tracker/cli.mjs'), cliBody)
   return (step, ...args) =>
     spawnSync(
       'bash',
@@ -578,4 +591,336 @@ test('contract-gate: rejects dangling or empty --target-root with exit 64', (t) 
   assert.equal(f.run('contract-gate', ...f.planArgs, '--target-root', '').status, 64)
   for (const suffix of ['image-guard-orig.md', 'attachment-guard-orig.md', 'image-guard-new.md'])
     assert.equal(existsSync(f.file(suffix)), true)
+})
+
+const shape5Stored =
+  '## Summary\n\nOld summary text.\n\n## Planning\n\n- Contract: v1\n\n## Original notes\n\n\n'
+const shape5Derived = '\n'
+const shape5Rewritten =
+  '## Summary\n\nFresh plan summary for a shape-five re-plan without reporter notes.\n\n## Original notes\n\n\n'
+const replanStored =
+  '## Summary\n\nOld plan summary.\n\n## Planning\n\n- Contract: v1\n\n## Original notes\n\nOriginal reporter body.\n'
+const replanDerived = 'Original reporter body.\n'
+
+function sentinelCtx(f) {
+  const env = { ...process.env, TMPDIR: f.dir, BOSS_GATE_OUTCOME_FILE: join(f.dir, 'outcomes.tsv') }
+  const ctx = spawnSync('/bin/bash', [runner, 'sentinel-ctx'], {
+    cwd: f.dir,
+    encoding: 'utf8',
+    env,
+  })
+  assert.equal(ctx.status, 0, ctx.stderr)
+  const values = Object.fromEntries(
+    ctx.stdout
+      .trim()
+      .split('\n')
+      .map((line) => {
+        const i = line.indexOf('=')
+        return [line.slice(0, i), line.slice(i + 1)]
+      }),
+  )
+  const readSentinel = () =>
+    JSON.parse(
+      spawnSync(
+        process.execPath,
+        [join(toolbox, 'bs-run-sentinel.mjs'), 'read', values.RUN_DIR, values.RUN_ID, 'draft'],
+        { encoding: 'utf8' },
+      ).stdout,
+    )
+  return { runArgs: ['--run-dir', values.RUN_DIR, '--run-id', values.RUN_ID], readSentinel }
+}
+
+test('image-gates: tampered snapshot fails and cleans up snapshot-source alongside guard copies', (t) => {
+  const f = fixture(t, '/bin/bash')
+  f.put('snapshot-source.md', replanStored)
+  f.put('image-guard-orig.md', 'Tampered reporter body.\n')
+  f.put('attachment-guard-orig.md', 'Tampered reporter body.\n')
+  f.put(
+    'description.md',
+    '## Summary\n\nUpdated summary.\n\n## Original notes\n\nTampered reporter body.\n',
+  )
+  f.put(
+    'plan.md',
+    '## Summary\n\nUpdated summary.\n\n## Original notes\n\nTampered reporter body.\n',
+  )
+
+  const tampered = f.run('image-gates', ...f.planArgs, '--body', f.file('description.md'))
+  assert.equal(tampered.status, 1, tampered.stderr)
+  assert.match(tampered.stderr, /snapshot differs/)
+  for (const suffix of [
+    'snapshot-source.md',
+    'image-guard-orig.md',
+    'attachment-guard-orig.md',
+    'image-guard-new.md',
+  ])
+    assert.equal(existsSync(f.file(suffix)), false, `${suffix} should be removed on tamper`)
+  assert.equal(existsSync(f.file('plan.md')), true)
+
+  const fDrop = fixture(t, '/bin/bash')
+  const storedWithImg = `${replanStored}![diagram](https://example.invalid/pic.png)\n`
+  const derivedWithImg = `${replanDerived}![diagram](https://example.invalid/pic.png)\n`
+  fDrop.put('snapshot-source.md', storedWithImg)
+  fDrop.put('image-guard-orig.md', derivedWithImg)
+  fDrop.put('attachment-guard-orig.md', derivedWithImg)
+  const dropped = fDrop.run(
+    'image-gates',
+    ...fDrop.planArgs,
+    '--body',
+    fDrop.file('description.md'),
+  )
+  assert.equal(dropped.status, 1, dropped.stderr)
+  for (const suffix of [
+    'snapshot-source.md',
+    'image-guard-orig.md',
+    'attachment-guard-orig.md',
+    'image-guard-new.md',
+  ])
+    assert.equal(existsSync(fDrop.file(suffix)), false, `${suffix} should be removed on guard fail`)
+
+  const fUsage = fixture(t, '/bin/bash')
+  fUsage.put('snapshot-source.md', replanStored)
+  const fake = join(fUsage.dir, 'gate-usage-toolbox')
+  mkdirSync(join(fake, 'plan'), { recursive: true })
+  writeFileSync(join(fake, 'plan/plan-original-notes.mjs'), 'process.exit(64)')
+  const usage = spawnSync(
+    '/bin/bash',
+    [
+      join(toolbox, 'plan/run-steps/image-gates.sh'),
+      '--run-scratch',
+      fUsage.dir,
+      '--issue',
+      issue,
+      ...fUsage.planArgs,
+      '--body',
+      fUsage.file('description.md'),
+    ],
+    { encoding: 'utf8', env: { ...process.env, BOSS_PLAN_TOOLBOX: fake } },
+  )
+  assert.equal(usage.status, 64, usage.stderr)
+  for (const suffix of [
+    'snapshot-source.md',
+    'image-guard-orig.md',
+    'attachment-guard-orig.md',
+    'image-guard-new.md',
+  ])
+    assert.equal(existsSync(fUsage.file(suffix)), true, `${suffix} should survive exit 64`)
+})
+
+test('image-gates: shape-5 re-plan passes all four gates without a manual --allow-empty-original flag', (t) => {
+  const f = fixture(t, '/bin/bash')
+  f.put('snapshot-source.md', shape5Stored)
+  f.put('image-guard-orig.md', shape5Derived)
+  f.put('attachment-guard-orig.md', shape5Derived)
+  f.put('description.md', shape5Rewritten)
+  f.put('plan.md', shape5Rewritten)
+
+  const r = f.run('image-gates', ...f.planArgs, '--body', f.file('description.md'))
+  assert.equal(r.status, 0, r.stderr)
+  for (const suffix of [
+    'snapshot-source.md',
+    'image-guard-orig.md',
+    'attachment-guard-orig.md',
+    'image-guard-new.md',
+  ])
+    assert.equal(existsSync(f.file(suffix)), true)
+})
+
+test('image-gates: derived flag overrides manual --allow-empty-original when source exists, and manual flag works without source', (t) => {
+  const f = fixture(t, '/bin/bash')
+  f.put('snapshot-source.md', replanStored)
+  f.put('image-guard-orig.md', replanDerived)
+  f.put('attachment-guard-orig.md', replanDerived)
+  const fake = join(f.dir, 'spy-toolbox')
+  const argvLog = join(f.dir, 'guard-argv.jsonl')
+  mkdirSync(join(fake, 'plan'), { recursive: true })
+  writeFileSync(
+    join(fake, 'plan/plan-original-notes.mjs'),
+    `import { spawnSync } from 'node:child_process'
+const r = spawnSync(process.execPath, [${JSON.stringify(join(toolbox, 'plan/plan-original-notes.mjs'))}, ...process.argv.slice(2)], { stdio: 'inherit' })
+process.exit(r.status ?? 1)
+`,
+  )
+  writeFileSync(
+    join(fake, 'plan/plan-image-guard.mjs'),
+    `import { appendFileSync } from 'node:fs'
+appendFileSync(${JSON.stringify(argvLog)}, JSON.stringify(process.argv.slice(2)) + '\\n')
+`,
+  )
+  const spied = spawnSync(
+    '/bin/bash',
+    [
+      join(toolbox, 'plan/run-steps/image-gates.sh'),
+      '--run-scratch',
+      f.dir,
+      '--issue',
+      issue,
+      ...f.planArgs,
+      '--body',
+      f.file('description.md'),
+      '--allow-empty-original',
+    ],
+    { encoding: 'utf8', cwd: f.dir, env: { ...process.env, BOSS_PLAN_TOOLBOX: fake } },
+  )
+  assert.equal(spied.status, 0, spied.stderr)
+  const calls = readFileSync(argvLog, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  assert.equal(calls.length, 4)
+  for (const args of calls) assert.equal(args.includes('--allow-empty-original'), false)
+
+  const fLegacy = fixture(t, '/bin/bash')
+  fLegacy.put('image-guard-orig.md', '')
+  fLegacy.put('attachment-guard-orig.md', '')
+  fLegacy.put('description.md', '## Summary\n\nEmpty source.\n\n## Original notes\n\n')
+  fLegacy.put('plan.md', '## Summary\n\nEmpty source.\n\n## Original notes\n\n')
+  const rejected = fLegacy.run(
+    'image-gates',
+    ...fLegacy.planArgs,
+    '--body',
+    fLegacy.file('description.md'),
+  )
+  assert.equal(rejected.status, 1, rejected.stderr)
+  assert.match(rejected.stderr, /original is empty/)
+
+  fLegacy.put('image-guard-orig.md', '')
+  fLegacy.put('attachment-guard-orig.md', '')
+  const manual = fLegacy.run(
+    'image-gates',
+    ...fLegacy.planArgs,
+    '--body',
+    fLegacy.file('description.md'),
+    '--allow-empty-original',
+  )
+  assert.equal(manual.status, 0, manual.stderr)
+})
+
+test('contract-gate: removes snapshot-source on guard failure and keeps it on success', (t) => {
+  const f = fixture(t, '/bin/bash')
+  f.put('snapshot-source.md', replanStored)
+  assert.equal(f.run('contract-gate', ...f.planArgs).status, 0)
+  assert.equal(existsSync(f.file('snapshot-source.md')), true)
+
+  f.put('image-guard-new.md', description.replace('## Summary', '## Other'))
+  const failed = f.run('contract-gate', ...f.planArgs)
+  assert.equal(failed.status, 1, failed.stderr)
+  for (const suffix of [
+    'snapshot-source.md',
+    'image-guard-orig.md',
+    'attachment-guard-orig.md',
+    'image-guard-new.md',
+  ])
+    assert.equal(existsSync(f.file(suffix)), false)
+})
+
+test('draft-verify: refuses tampered snapshot and passes shape-5 re-plan without manual flag', (t) => {
+  const f = fixture(t, '/bin/bash')
+  const { runArgs, readSentinel } = sentinelCtx(f)
+  f.put('snapshot-source.md', shape5Stored)
+  f.put('image-guard-orig.md', 'tampered\n')
+  f.put('attachment-guard-orig.md', shape5Derived)
+  f.put('description.md', shape5Rewritten)
+  f.put('plan.md', shape5Rewritten)
+  f.put('draft-tier.json', JSON.stringify({ estimate: 3, tier: 'standard', history: [] }))
+
+  const baseArgs = [...runArgs, '--plan', f.file('plan.md'), '--estimate', '3']
+  const tampered = f.run('draft-verify', ...baseArgs)
+  assert.equal(tampered.status, 1, tampered.stderr)
+  assert.match(tampered.stderr, /snapshot differs/)
+  assert.equal(readSentinel().status, 'missing')
+
+  f.put('image-guard-orig.md', shape5Derived)
+  const passed = f.run('draft-verify', ...baseArgs)
+  assert.equal(passed.status, 0, passed.stderr)
+  assert.equal(readSentinel().kind, 'ok')
+})
+
+test('epic-verify: refuses tampered snapshot and passes shape-5 re-plan without manual flag', async (t) => {
+  const f = fixture(t, '/bin/bash')
+  const { runArgs, readSentinel } = sentinelCtx(f)
+  const { epicChildMarker } = await import('./plan-epic-lib.mjs')
+  const children = [{ key: 'a', title: 'First change' }]
+  const overview =
+    '## Summary\n\nRepurpose shape-five parent into an epic overview without reporter notes.\n\n## Child tickets\n\n- TCK-2: First change\n\n## Original notes\n\n\n'
+  f.put('snapshot-source.md', shape5Stored)
+  f.put('image-guard-orig.md', 'tampered\n')
+  f.put('attachment-guard-orig.md', shape5Derived)
+  f.put('epic-spec.json', JSON.stringify({ parentId: issue, children }))
+  f.put('epic-overview.md', overview)
+  writeFileSync(join(f.dir, `${issue}-child-a.md`), shape5Rewritten)
+  f.put('child-TCK-2.image-guard-orig.md', shape5Derived)
+  f.put('child-TCK-2.attachment-guard-orig.md', shape5Derived)
+  f.put('child-TCK-2.image-guard-new.md', `${shape5Rewritten}\n${epicChildMarker('a')}`)
+
+  const baseArgs = [...runArgs, '--child', 'TCK-2=a']
+  const tampered = f.run('epic-verify', ...baseArgs)
+  assert.equal(tampered.status, 1, tampered.stderr)
+  assert.match(tampered.stderr, /snapshot differs/)
+  assert.equal(readSentinel().status, 'missing')
+
+  f.put('image-guard-orig.md', shape5Derived)
+  const passed = f.run('epic-verify', ...baseArgs)
+  assert.equal(passed.status, 0, passed.stdout + passed.stderr)
+  const stored = readSentinel()
+  assert.equal(stored.kind, 'ok')
+  assert.equal(stored.payload.epic, true)
+})
+
+test('read-base and writeback-verify: re-plan stays unsettled until pre-write stored bytes change, and --second-save uses image-guard-base', (t) => {
+  const f = fixture(t)
+  const firstSave =
+    '## Summary\n\nFirst re-plan save.\n\n## Planning\n\n- Contract: v1\n\n## Original notes\n\nOriginal reporter body.\n'
+  const secondSave =
+    '## Summary\n\nSecond re-plan save with attachment link.\n\n## Planning\n\n- Contract: v1\n\n## Original notes\n\nOriginal reporter body.\n'
+  f.put('snapshot-source.md', replanStored)
+  f.put('image-guard-orig.md', replanDerived)
+  f.put('image-guard-new.md', firstSave)
+  f.put('image-guard-final.md', firstSave)
+  f.put('premise-report.json', JSON.stringify({ rc: 0, report: '', changed: false }))
+
+  const rbUnsettled = trackerStub(f, { stored: replanStored, settleAware: true })('read-base')
+  assert.equal(rbUnsettled.status, 0, rbUnsettled.stderr)
+  assert.equal(rbUnsettled.stdout.trim(), 'SETTLED=false')
+  assert.equal(
+    JSON.parse(readFileSync(f.file('read-receipt.json'), 'utf8')).staleFile,
+    f.file('snapshot-source.md'),
+  )
+
+  const rbSettled = trackerStub(f, { stored: firstSave, settleAware: true })('read-base')
+  assert.equal(rbSettled.status, 0, rbSettled.stderr)
+  assert.equal(rbSettled.stdout.trim(), 'SETTLED=true')
+
+  const wbUnsettled = trackerStub(f, { stored: replanStored, settleAware: true })(
+    'writeback-verify',
+  )
+  assert.equal(wbUnsettled.status, 1, wbUnsettled.stderr)
+  assert.match(wbUnsettled.stdout, /^SETTLED=false$/m)
+  assert.equal(
+    JSON.parse(readFileSync(f.file('read-receipt.json'), 'utf8')).staleFile,
+    f.file('snapshot-source.md'),
+  )
+
+  const wbSettled = trackerStub(f, { stored: firstSave, settleAware: true })('writeback-verify')
+  assert.equal(wbSettled.status, 0, wbSettled.stderr)
+  assert.match(wbSettled.stdout, /^SETTLED=true$/m)
+
+  f.put('image-guard-base.md', firstSave)
+  f.put('image-guard-final.md', secondSave)
+  const secondUnsettled = trackerStub(f, { stored: firstSave, settleAware: true })(
+    'writeback-verify',
+    '--second-save',
+  )
+  assert.equal(secondUnsettled.status, 1, secondUnsettled.stderr)
+  assert.match(secondUnsettled.stdout, /^SETTLED=false$/m)
+  assert.equal(
+    JSON.parse(readFileSync(f.file('read-receipt.json'), 'utf8')).staleFile,
+    f.file('image-guard-base.md'),
+  )
+
+  const secondSettled = trackerStub(f, { stored: secondSave, settleAware: true })(
+    'writeback-verify',
+    '--second-save',
+  )
+  assert.equal(secondSettled.status, 0, secondSettled.stderr)
+  assert.match(secondSettled.stdout, /^SETTLED=true$/m)
 })

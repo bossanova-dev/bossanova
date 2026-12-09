@@ -103,9 +103,6 @@ func LabelsMatch(a, b string) bool {
 	return normalizeLabel(a) == normalizeLabel(b)
 }
 
-// normalizeLabel mirrors bosso's agentaccountsync.NormalizeLabel, so identity
-// linking happens exactly when a matching_label suggestion would have appeared.
-// bossd cannot import bosso, so the two must change together.
 func normalizeLabel(label string) string {
-	return strings.ToLower(strings.Join(strings.Fields(label), " "))
+	return agentcred.NormalizeLabel(label)
 }

@@ -23,11 +23,21 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$scratch" ] && [ -n "$issue" ] && [ -n "$run_dir" ] && [ -n "$run_id" ] || exit 64
 prefix="$scratch/$issue"
-extra=()
-if [ "$allow_empty" = 1 ]; then extra+=(--allow-empty-original); fi
 guard_extra=()
 if [ -n "$target_root" ]; then guard_extra+=(--target-root "$target_root"); fi
 [ "${#children[@]}" -gt 0 ] || exit 64
+source="$prefix.snapshot-source.md"
+extra=()
+if [ -f "$source" ]; then
+  gate_out=$(node "$BOSS_PLAN_TOOLBOX/plan/plan-original-notes.mjs" gate --stored "$source" --snapshot "$prefix.image-guard-orig.md")
+  if [ -n "$gate_out" ]; then
+    while IFS= read -r flag; do
+      if [ -n "$flag" ]; then extra+=("$flag"); fi
+    done <<<"$gate_out"
+  fi
+elif [ "$allow_empty" = 1 ]; then
+  extra+=(--allow-empty-original)
+fi
 body="$prefix.epic-overview.md"
 node "$BOSS_PLAN_TOOLBOX/plan/plan-image-guard.mjs" --original "$prefix.image-guard-orig.md" --rewritten "$prefix.attachment-guard-orig.md" --require-safe-source ${extra[@]+"${extra[@]}"}
 node "$BOSS_PLAN_TOOLBOX/plan/plan-image-guard.mjs" --original "$prefix.attachment-guard-orig.md" --rewritten "$body" --require-verbatim --require-unsigned-uploads ${extra[@]+"${extra[@]}"}

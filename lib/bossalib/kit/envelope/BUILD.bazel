@@ -26,8 +26,12 @@ go_test(
         "envelope_test.go",
         "fixture_test.go",
         "open_as_test.go",
+        "scope_test.go",
+        "ts_fixture_test.go",
     ],
-    data = glob(["testdata/**"]),
+    data = [
+        "//services/web/src/features/terminal-encryption/testdata:sealed-request.json",
+    ] + glob(["testdata/**"]),
     deps = [
         ":envelope",
         "//lib/bossalib/contract/cloud/contentkey",

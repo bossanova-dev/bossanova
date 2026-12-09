@@ -5510,6 +5510,105 @@ test('parsePlanCheckItems keeps After merge items out of the criteria certificat
   )
 })
 
+test('parsePlanCheckItems counts unparsedPremiseSections for plain-bullet premise sections only', () => {
+  const plainBullet = [
+    '## Premises',
+    '',
+    '- fact holds — check: `grep -nF foo a.mjs`',
+    '- second fact — Check: `wc -l a.mjs`',
+  ].join('\n')
+  const plainParsed = parsePlanCheckItems(DEFAULT_CONFIG, plainBullet)
+  assert.equal(plainParsed.premises.length, 0)
+  assert.equal(plainParsed.unparsedPremiseSections, 1)
+
+  const checkboxPremises = [
+    '## Premises',
+    '',
+    '- [ ] fact holds — check: `grep -nF foo a.mjs`',
+  ].join('\n')
+  const checkboxParsed = parsePlanCheckItems(DEFAULT_CONFIG, checkboxPremises)
+  assert.equal(checkboxParsed.premises.length, 1)
+  assert.equal(checkboxParsed.unparsedPremiseSections, 0)
+
+  const fencedCheck = [
+    '## Premises',
+    '',
+    '```markdown',
+    '- fact holds — check: `grep -nF foo a.mjs`',
+    '```',
+  ].join('\n')
+  assert.equal(parsePlanCheckItems(DEFAULT_CONFIG, fencedCheck).unparsedPremiseSections, 0)
+
+  const nonPremiseHeading = ['## Approach', '', '- fact holds — check: `grep -nF foo a.mjs`'].join(
+    '\n',
+  )
+  assert.equal(parsePlanCheckItems(DEFAULT_CONFIG, nonPremiseHeading).unparsedPremiseSections, 0)
+
+  const mixedSections = [
+    '## Checked Premises',
+    '',
+    '- [ ] verified fact — check: `grep -nF foo a.mjs`',
+    '',
+    '### Unparsed Premises',
+    '',
+    '* plain fact — check: `grep -nF bar b.mjs`',
+    '',
+    '### Prose Premises',
+    '',
+    'No list lines here, only prose mentioning check: `foo`.',
+    '',
+    '### Another Unparsed Premise',
+    '',
+    '1. numbered fact — Check: `grep -nF baz c.mjs`',
+    '',
+    '## Original notes',
+    '',
+    '### Premises',
+    '',
+    '- ignored after terminal heading — check: `grep -nF z z.mjs`',
+  ].join('\n')
+  const mixedParsed = parsePlanCheckItems(DEFAULT_CONFIG, mixedSections)
+  assert.equal(mixedParsed.premises.length, 1)
+  assert.equal(mixedParsed.unparsedPremiseSections, 2)
+
+  const wrappedCheck = [
+    '## Premises',
+    '',
+    '- long premise claim wraps across lines',
+    '  — check: `grep -nF foo a.mjs`',
+  ].join('\n')
+  const wrappedParsed = parsePlanCheckItems(DEFAULT_CONFIG, wrappedCheck)
+  assert.equal(wrappedParsed.premises.length, 0)
+  assert.equal(wrappedParsed.unparsedPremiseSections, 1)
+
+  const nestedSubBulletCheck = [
+    '## Premises',
+    '',
+    '1. numbered premise claim',
+    '   - check: `grep -nF foo a.mjs`',
+  ].join('\n')
+  assert.equal(parsePlanCheckItems(DEFAULT_CONFIG, nestedSubBulletCheck).unparsedPremiseSections, 1)
+
+  const separatedProse = [
+    '## Premises',
+    '',
+    '- plain note without a check',
+    '',
+    'Prose paragraph mentioning check: `foo`.',
+  ].join('\n')
+  assert.equal(parsePlanCheckItems(DEFAULT_CONFIG, separatedProse).unparsedPremiseSections, 0)
+
+  const fencedAfterBullet = [
+    '## Premises',
+    '',
+    '- plain note without a check',
+    '```markdown',
+    'check: `foo`',
+    '```',
+  ].join('\n')
+  assert.equal(parsePlanCheckItems(DEFAULT_CONFIG, fencedAfterBullet).unparsedPremiseSections, 0)
+})
+
 test('detectTracker follows the five-step precedence with zero I/O on explicit and declared configs', () => {
   const noIo = {
     readOrigin: () => {

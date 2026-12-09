@@ -175,6 +175,7 @@ type fakeCommandHandler struct {
 	// Cross-daemon broadcast ingress knob (BOS-558). The dispatcher forwards
 	// the command verbatim; every decision about it lives behind the handler.
 	broadcastCmd *pb.BroadcastCommand // last command passed to DeliverBroadcast
+	broadcastCtx context.Context      // last context passed to DeliverBroadcast
 
 	closeSession        *pb.Session
 	closeSessionID      string // last sessionID passed to CloseSession
@@ -371,8 +372,9 @@ func (f *fakeCommandHandler) DeleteNote(_ context.Context, id string) error {
 	f.deleteNoteID = id
 	return f.returnErr
 }
-func (f *fakeCommandHandler) DeliverBroadcast(_ context.Context, cmd *pb.BroadcastCommand) error {
+func (f *fakeCommandHandler) DeliverBroadcast(ctx context.Context, cmd *pb.BroadcastCommand) error {
 	f.broadcastCmd = cmd
+	f.broadcastCtx = ctx
 	return f.returnErr
 }
 func (f *fakeCommandHandler) AddAgentAccount(_ context.Context, cmd *pb.AddAgentAccountCommand) (*pb.AddAgentAccountResponse, error) {

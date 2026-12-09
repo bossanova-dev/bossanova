@@ -380,6 +380,12 @@ message DaemonSnapshot {
   // than let it spawn a terminal. Additive stream field; see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool is_chat_attachment_supported = 16;
+  // Optional daemon capability names advertised by this daemon (for example
+  // "sealed_command_bodies"). Additive stream field: older bosso builds ignore
+  // it and older daemons omit it, so bosso refuses sealed commands for daemons
+  // that do not list the capability. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated string capabilities = 17;
 }
 
 // RepoCloudControlMode is one registered repository's effective cloud
@@ -1203,10 +1209,15 @@ message RunCronJobNowCommand { string id = 1; }
 // daemon.proto's AddAgentAccountRequest (minus the reserved email field). Replies
 // with CommandResult carrying an AddAgentAccountResponse (add_account = 23).
 message AddAgentAccountCommand {
-  string provider = 1;   // "claude" | "codex"
-  string label = 2;
-  int32 priority = 3;
-  bytes credential = 4;  // inbound only; consumed into the keyring, never echoed
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string provider = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // "claude" | "codex"
+  string label = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int32 priority = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bytes credential = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];  // inbound only; consumed into the keyring, never echoed
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // RefreshAgentAccountCommand replaces an account's stored credential. Fields mirror
@@ -1222,11 +1233,16 @@ message RefreshAgentAccountCommand {
 // daemon.proto's UpdateAgentAccountRequest. Replies with CommandResult carrying an
 // UpdateAgentAccountResponse (update_account = 25).
 message UpdateAgentAccountCommand {
-  string id = 1;
-  optional string label = 2;
-  optional int32 priority = 3;
-  optional string status = 4;  // "active" | "disabled"
-  repeated string allowed_models = 5;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string label = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional int32 priority = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string status = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // "active" | "disabled"
+  repeated string allowed_models = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // RemoveAgentAccountCommand removes an account. Replies with CommandResult{ok:true}
@@ -1936,17 +1952,27 @@ message ApplyAgentAccountSyncCommand {
 
 // AgentAccountUsageReport carries quota metadata from the elected poller only.
 message AgentAccountUsageReport {
-  string local_agent_account_id = 1;
-  UsageSnapshot usage = 2;
-  google.protobuf.Timestamp throttled_until_at = 3;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string local_agent_account_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  UsageSnapshot usage = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp throttled_until_at = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ApplyAgentAccountUsageCommand shares the poller role and the last reading.
 message ApplyAgentAccountUsageCommand {
-  string local_agent_account_id = 1;
-  bool is_usage_poller = 2;
-  UsageSnapshot usage = 3;
-  google.protobuf.Timestamp throttled_until_at = 4;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string local_agent_account_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_usage_poller = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  UsageSnapshot usage = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp throttled_until_at = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message AgentCredentialAvailableCommand { string local_agent_account_id = 1; string synced_agent_account_id = 2; int64 credential_version = 3; }

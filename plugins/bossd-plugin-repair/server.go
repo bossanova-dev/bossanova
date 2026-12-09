@@ -88,6 +88,7 @@ type postRepairAssessment struct {
 	HasFailures                bool
 	ReviewFingerprint          string
 	ReviewFingerprintAvailable bool
+	ReviewIsInput              bool
 	HeadSHA                    string
 }
 

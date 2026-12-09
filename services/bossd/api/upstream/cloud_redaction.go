@@ -17,6 +17,7 @@ type cloudRedactor struct {
 	sessionScopes map[string]contentkeys.SessionScope
 	scope         []string
 	sealedCommand bool
+	sealedScope   contentkeys.Scope
 	registered    map[string]struct{}
 }
 
@@ -129,6 +130,9 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		}
 		r.sealChat(ctx, value)
 		return true
+	case *pb.ChatStatusDelta:
+		r.sealChatStatus(ctx, value)
+		return true
 	case *pb.CommandResult:
 		r.sealResultError(ctx, value)
 		return false
@@ -157,12 +161,16 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		return true
 	case *pb.BroadcastEgress:
 		mode := cloudControlProto(r.client.cloudControl)
+		var repo string
 		if value.GetOriginChatId() != "" {
-			mode = r.mode(ctx, r.chatRepo(ctx, value.GetOriginChatId()))
+			repo = r.chatRepo(ctx, value.GetOriginChatId())
+			mode = r.mode(ctx, repo)
 		}
-		if mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		private := mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE
+		if private {
 			value.Message = ""
 		}
+		r.sealBroadcast(ctx, value, repo, private)
 		return true
 	case *pb.CronJob:
 		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
@@ -175,6 +183,12 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.Body = ""
 		}
+		return true
+	case *pb.AgentAccount:
+		r.sealAgentAccount(value)
+		return true
+	case *pb.AgentAccountUsageReport:
+		r.sealAgentAccountUsageReport(value)
 		return true
 	}
 	return false

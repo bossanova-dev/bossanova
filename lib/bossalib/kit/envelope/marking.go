@@ -76,6 +76,25 @@ func PartOf(field protoreflect.FieldDescriptor) pb.SealPart {
 	return pb.SealPart_SEAL_PART_BODY
 }
 
+// ScopeOf returns the content-key scope declared on md via
+// (bossanova.v1.seal_scope). Unset or SEAL_SCOPE_UNSPECIFIED defaults to
+// SEAL_SCOPE_ORGANIZATION so existing sealed roots keep using an organization
+// key.
+func ScopeOf(md protoreflect.MessageDescriptor) pb.SealScope {
+	if md == nil {
+		return pb.SealScope_SEAL_SCOPE_ORGANIZATION
+	}
+	opts := md.Options()
+	if opts == nil || !proto.HasExtension(opts, pb.E_SealScope) {
+		return pb.SealScope_SEAL_SCOPE_ORGANIZATION
+	}
+	scope, ok := proto.GetExtension(opts, pb.E_SealScope).(pb.SealScope)
+	if !ok || scope == pb.SealScope_SEAL_SCOPE_UNSPECIFIED {
+		return pb.SealScope_SEAL_SCOPE_ORGANIZATION
+	}
+	return scope
+}
+
 func isWellKnownMessage(md protoreflect.MessageDescriptor) bool {
 	return md != nil && strings.HasPrefix(string(md.FullName()), "google.protobuf.")
 }

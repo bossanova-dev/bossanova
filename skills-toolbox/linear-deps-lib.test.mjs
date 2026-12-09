@@ -421,24 +421,61 @@ test('gate performs no PR lookup for a blocker with no PR', async () => {
   assert.equal(calls, 0)
 })
 
-test('gate clears configured review blockers with green open PRs without file evidence', async () => {
-  for (const [facts, expected] of [
-    [{ state: 'OPEN', isDraft: false, green: true }, true],
-    [{ state: 'OPEN', isDraft: true, green: true }, false],
-    [{ state: 'OPEN', isDraft: false, green: false }, false],
-    [{ state: 'OPEN', isDraft: false }, false],
-  ]) {
-    const candidate = prCandidate()
+test('gate requires confirmation to admit configured review blockers with green open PRs', async () => {
+  const mkCandidate = () => {
+    const candidate = { id: 'uuid-1', identifier: 'APP-1', ...prCandidate() }
     candidate.inverseRelations.nodes[0].issue.state.name = 'code_review'
+    return candidate
+  }
+  const green = { state: 'OPEN', isDraft: false, green: true }
+  assert.equal(
+    await runUnblockedGate({
+      apiKey: 'k',
+      inReviewState: 'Code Review',
+      fetchImpl: fakeFetch({ json: { data: { issues: { nodes: [mkCandidate()] } } } }),
+      prLookup: async () => green,
+    }),
+    false,
+    'without confirmSoftCleared, a soft-cleared-only candidate is not admitted',
+  )
+  for (const decision of [false, true]) {
+    const confirmed = []
+    assert.equal(
+      await runUnblockedGate({
+        apiKey: 'k',
+        inReviewState: 'Code Review',
+        fetchImpl: fakeFetch({ json: { data: { issues: { nodes: [mkCandidate()] } } } }),
+        prLookup: async () => green,
+        confirmSoftCleared: async (id) => {
+          confirmed.push(id)
+          return decision
+        },
+      }),
+      decision,
+    )
+    assert.deepEqual(confirmed, ['APP-1'])
+  }
+  for (const facts of [
+    { state: 'OPEN', isDraft: true, green: true },
+    { state: 'OPEN', isDraft: false, green: false },
+    { state: 'OPEN', isDraft: false },
+  ]) {
+    const candidate = mkCandidate()
+    let confirmCalls = 0
     assert.equal(
       await runUnblockedGate({
         apiKey: 'k',
         inReviewState: 'Code Review',
         fetchImpl: fakeFetch({ json: { data: { issues: { nodes: [candidate] } } } }),
         prLookup: async () => facts,
+        confirmSoftCleared: async () => {
+          confirmCalls++
+          return true
+        },
       }),
-      expected,
+      false,
     )
+    assert.equal(confirmCalls, 0)
     assert.equal(
       isUnblocked(candidate, {
         mode: 'selection',

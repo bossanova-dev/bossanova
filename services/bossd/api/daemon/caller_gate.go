@@ -39,6 +39,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceRevokeAgentCredentialDeviceProcedure:  domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceAnswerChatProcedure:                   domain.CapabilityChatAnswer,
 	bossanovav1connect.DaemonServiceOpenSealedBodyProcedure:               domain.CapabilityContentOpen,
+	bossanovav1connect.DaemonServiceSealBodyProcedure:                     domain.CapabilityContentSeal,
 }
 
 // NewCallerInterceptor enforces caller capabilities on the local socket.
@@ -162,6 +163,11 @@ var refusalByCapability = map[domain.CallerCapability]refusalCopy{
 	},
 	domain.CapabilityContentOpen: {
 		action: "opening sealed session content",
+		owner:  "the operator's call",
+		remedy: "Run it from your own terminal",
+	},
+	domain.CapabilityContentSeal: {
+		action: "sealing outbound command content",
 		owner:  "the operator's call",
 		remedy: "Run it from your own terminal",
 	},

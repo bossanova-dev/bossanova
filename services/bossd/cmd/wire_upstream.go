@@ -440,6 +440,9 @@ func (w *daemonWiring) wireUpstream() {
 		}
 		w.wireOrganizationRoster(cfg, client, sessionTokenHolder.Get, tokens.provider, authToken, rosterOwner.Get)
 		w.wireContentKeys(client, sessionTokenHolder.Get, tokens.userToken, rosterOwner.Get, identityKey, cfg.DaemonID, cfg.OrchestratorURL)
+		if w.credentialSync != nil && w.contentKeys != nil {
+			w.credentialSync.remote.ContentKeys = w.contentKeys
+		}
 		terminalSealing := upstream.TerminalSealingConfig{DaemonID: cfg.DaemonID, IdentityKey: identityKey, Approvals: terminalApprovals}
 		var rosterNotifications upstream.DeviceRosterNotifications
 		if w.deviceRoster != nil {

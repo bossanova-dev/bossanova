@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   BLOCKER_CLEARED_STATE_TYPES,
+  admitFirstCandidate,
   prUrlsOf,
   classifyBlocker,
   blockerVerdict,
@@ -123,4 +124,141 @@ test('dependent paths use only repository path tokens in the supplied Key change
     ['src/child.mjs', 'src/', 'README.md', 'scripts'],
   )
   assert.deepEqual(dependentPathsFrom(null), [])
+})
+
+test('admitFirstCandidate never admits soft-cleared-only work without confirmation', async () => {
+  const entry = { id: 'APP-1', blockers: [reviewed] }
+  assert.equal(
+    await admitFirstCandidate([entry], {
+      inReviewState: 'Code Review',
+      prLookup: async () => green,
+    }),
+    false,
+  )
+  assert.equal(
+    await admitFirstCandidate([entry], {
+      inReviewState: 'Code Review',
+      prLookup: async () => ({ state: 'MERGED' }),
+    }),
+    true,
+    'merged PRs clear strictly without needing confirmSoftCleared',
+  )
+  assert.equal(
+    await admitFirstCandidate([entry], {
+      inReviewState: 'Code Review',
+    }),
+    false,
+    'without prLookup, entries needing PR facts return false',
+  )
+})
+
+test('admitFirstCandidate walks entries in order and admits only when confirmation resolves true', async () => {
+  const other = url.replace('/12', '/13')
+  const secondReviewed = {
+    id: 'ROOT-2',
+    ...blocker('started', [other]),
+    state: { name: 'Code_Review', type: 'started' },
+  }
+  const confirmed = []
+  const result = await admitFirstCandidate(
+    [
+      { id: 'APP-1', blockers: [reviewed] },
+      { id: 'APP-2', blockers: [secondReviewed] },
+    ],
+    {
+      inReviewState: 'Code Review',
+      prLookup: async () => green,
+      confirmSoftCleared: async (id) => {
+        confirmed.push(id)
+        return id === 'APP-2'
+      },
+    },
+  )
+  assert.equal(result, true)
+  assert.deepEqual(confirmed, ['APP-1', 'APP-2'])
+
+  const allRejected = []
+  assert.equal(
+    await admitFirstCandidate(
+      [
+        { id: 'APP-1', blockers: [reviewed] },
+        { id: 'APP-2', blockers: [secondReviewed] },
+      ],
+      {
+        inReviewState: 'Code Review',
+        prLookup: async () => green,
+        confirmSoftCleared: async (id) => {
+          allRejected.push(id)
+          return false
+        },
+      },
+    ),
+    false,
+  )
+  assert.deepEqual(allRejected, ['APP-1', 'APP-2'])
+})
+
+test('admitFirstCandidate admits strictly unblocked work with no PR lookups or confirmation', async () => {
+  let prCalls = 0
+  let confirmCalls = 0
+  assert.equal(
+    await admitFirstCandidate(
+      [
+        { id: 'APP-1', blockers: [reviewed] },
+        { id: 'APP-2', blockers: [blocker('completed')] },
+      ],
+      {
+        inReviewState: 'Code Review',
+        prLookup: async () => {
+          prCalls++
+          return green
+        },
+        confirmSoftCleared: async () => {
+          confirmCalls++
+          return true
+        },
+      },
+    ),
+    true,
+  )
+  assert.equal(prCalls, 0)
+  assert.equal(confirmCalls, 0)
+})
+
+test('admitFirstCandidate memoises PR lookups, records failures, and honors maxLookups', async () => {
+  const seen = []
+  const urls = [1, 2, 3].map((n) => `https://github.com/example/project/pull/${n}`)
+  const mkEntry = (id, u) => ({
+    id,
+    blockers: [{ ...blocker('started', [u]), state: { name: 'Code Review', type: 'started' } }],
+  })
+  const result = await admitFirstCandidate(
+    [
+      mkEntry('APP-1', urls[0]),
+      mkEntry('APP-2', urls[0]),
+      mkEntry('APP-3', urls[1]),
+      mkEntry('APP-4', urls[2]),
+    ],
+    {
+      inReviewState: 'Code Review',
+      maxLookups: 2,
+      prLookup: async (u) => {
+        seen.push(u)
+        if (u === urls[0]) throw new Error('offline')
+        if (u === urls[1]) return { state: 'OPEN', isDraft: true, green: true }
+        return { state: 'MERGED' }
+      },
+      confirmSoftCleared: async () => true,
+    },
+  )
+  assert.equal(
+    result,
+    false,
+    'third distinct URL is beyond maxLookups so its MERGED state is unread',
+  )
+  assert.deepEqual(
+    seen,
+    [urls[0], urls[1]],
+    'failed first URL is memoised and lookup cap stops at 2',
+  )
 })

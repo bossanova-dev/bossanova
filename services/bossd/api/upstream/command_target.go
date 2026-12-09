@@ -297,15 +297,7 @@ func (c *StreamClient) authorizeTargetContext(ctx context.Context, target *autho
 	ctx = context.WithValue(ctx, cloudCommandIDKey{}, cmd.GetCommandId())
 	ctx = domain.WithCloudTarget(ctx, bindings)
 	ctx = domain.WithCloudRepoCheck(ctx, func(checkCtx context.Context, repoID string) bool {
-		if c.cloudControl == nil || c.targetObjects == nil {
-			return false
-		}
-		object, err := c.targetObjects.GetTarget(checkCtx, "repo", repoID)
-		if err != nil || object.RepoID != repoID {
-			return false
-		}
-		mode, _ := c.cloudControl.RepoMode(checkCtx, repoID)
-		return mode == config.CloudControlFull || mode == config.CloudControlSigned && domain.HasVerifiedViewerCommand(ctx)
+		return c.cloudRepoAllowed(ctx, checkCtx, repoID)
 	})
 	return context.WithValue(ctx, commandTargetContextKey{}, func() error {
 		for key, object := range target.objects {
@@ -316,6 +308,18 @@ func (c *StreamClient) authorizeTargetContext(ctx context.Context, target *autho
 		}
 		return nil
 	})
+}
+
+func (c *StreamClient) cloudRepoAllowed(baseCtx, checkCtx context.Context, repoID string) bool {
+	if c.cloudControl == nil || c.targetObjects == nil {
+		return false
+	}
+	object, err := c.targetObjects.GetTarget(checkCtx, "repo", repoID)
+	if err != nil || object.RepoID != repoID {
+		return false
+	}
+	mode, _ := c.cloudControl.RepoMode(checkCtx, repoID)
+	return mode == config.CloudControlFull || mode == config.CloudControlSigned && domain.HasVerifiedViewerCommand(baseCtx)
 }
 
 // assertCommandTarget repeats ownership checks at the execution boundary, after

@@ -73,21 +73,22 @@ BOSS_REPAIR_TOOLBOX="$BOSS_REPAIR_PIN/toolbox"
 BOSS_REPAIR_PROBE="$BOSS_REPAIR_PIN/scripts/review-feedback-probe.js"
 ```
 
-| Question                                         | Ask                                                                                                              |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| Claim / re-check / release the PR repair lease   | `pr-state.mjs repair-lease acquire\|check\|rebaseline\|release --pr <n>` (`--head <sha>` for acquire/rebaseline) |
-| Is the worktree clean?                           | `node "$BOSS_REPAIR_TOOLBOX/worktree-state.mjs"`                                                                 |
-| Rename an identifier across files                | `node "$BOSS_REPAIR_TOOLBOX/rename-symbol.mjs" --from <A> --to <B> [--path <p>] …`                               |
-| Are the checks green, failing, pending, unknown? | `node "$BOSS_REPAIR_TOOLBOX/pr-check-state.mjs" classify …`                                                      |
-| What review feedback is open?                    | `node "$BOSS_REPAIR_PROBE"`                                                                                      |
-| Wait for CI without guessing a sleep             | `node "$BOSS_REPAIR_TOOLBOX/ci-wait.mjs" run --pr <n>`                                                           |
-| This session's PR number                         | `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" session-pr --field number`                                             |
-| Head, base, draft, mergeability, merge state     | `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" view [--pr <n>] [--field <name>]`                                      |
-| What did the rebase silently change?             | `node "$BOSS_REPAIR_TOOLBOX/post-rebase-audit.mjs" check …`                                                      |
-| Read the `boss/build` receipt                    | `node "$BOSS_REPAIR_TOOLBOX/commit-status.mjs" read …`                                                           |
-| Carry the receipt to the pushed head             | `node "$BOSS_REPAIR_TOOLBOX/repair/receipt-carry.mjs" …` (step 4)                                                |
-| Read, name and report verify blockers            | `node "$BOSS_REPAIR_TOOLBOX/repair/repair-blockers.mjs" brief\|rename\|outcomes\|carry…`                         |
-| Put the session worktree on the pushed head      | `node "$BOSS_REPAIR_TOOLBOX/worktree-sync.mjs" sync …`                                                           |
+| Question                                                | Ask                                                                                                                         |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Claim / check / reconcile / release the PR repair lease | `pr-state.mjs repair-lease acquire\|check\|reconcile\|rebaseline\|release --pr <n>` (`--head <sha>` for acquire/rebaseline) |
+| Is the worktree clean?                                  | `node "$BOSS_REPAIR_TOOLBOX/worktree-state.mjs"`                                                                            |
+| Rename an identifier across files                       | `node "$BOSS_REPAIR_TOOLBOX/rename-symbol.mjs" --from <A> --to <B> [--path <p>] …`                                          |
+| Are the checks green, failing, pending, unknown?        | `node "$BOSS_REPAIR_TOOLBOX/pr-check-state.mjs" classify …`                                                                 |
+| What review feedback is open?                           | `node "$BOSS_REPAIR_PROBE"`                                                                                                 |
+| Wait for CI without guessing a sleep                    | `node "$BOSS_REPAIR_TOOLBOX/ci-wait.mjs" run --pr <n>`                                                                      |
+| This session's PR number                                | `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" session-pr --field number`                                                        |
+| Head, base, draft, mergeability, merge state            | `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" view [--pr <n>] [--field <name>]`                                                 |
+| What did the rebase silently change?                    | `node "$BOSS_REPAIR_TOOLBOX/post-rebase-audit.mjs" check …`                                                                 |
+| Has the base moved since the rebase, and what next?     | `node "$BOSS_REPAIR_TOOLBOX/post-rebase-audit.mjs" settle …`                                                                |
+| Read the `boss/build` receipt                           | `node "$BOSS_REPAIR_TOOLBOX/commit-status.mjs" read …`                                                                      |
+| Carry the receipt to the pushed head                    | `node "$BOSS_REPAIR_TOOLBOX/repair/receipt-carry.mjs" …` (step 4)                                                           |
+| Read, name and report verify blockers                   | `node "$BOSS_REPAIR_TOOLBOX/repair/repair-blockers.mjs" brief\|rename\|outcomes\|carry…`                                    |
+| Put the session worktree on the pushed head             | `node "$BOSS_REPAIR_TOOLBOX/worktree-sync.mjs" sync …`                                                                      |
 
 `worktree-state.mjs` exists because a command-rewriting shell hook can make `git status` print a
 fabricated clean result. Its `unknown` verdict is never clean; confirm with `/usr/bin/git status
@@ -126,22 +127,32 @@ judgement.
 
 4. **Check ownership before every push, for every fix kind.** Run
    `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease check --pr "$PR_NUMBER"`.
-   Exit `3` (`head-moved` or `not-held`) withholds the push: keep local commits, report them as
-   built but unpushed, and run `node "$BOSS_REPAIR_TOOLBOX/notes-record.mjs" add --core boss-repair --trigger human-push-on-agent-pr --where "boss-repair push guard"` (never fatal).
-   Exit `1` withholds the push as residual `repair-lease-unreadable`; exit `2` is a usage bug.
-   In blocker mode these become `push withheld: head moved` or `push withheld: repair-lease-unreadable`.
+   On exit `3` with `head-moved`, commit any pending repair edits, run
+   `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease reconcile --pr "$PR_NUMBER"`, re-run step
+   3's gates on the reconciled `HEAD`, and push (plain fast-forward; `--force-with-lease` stays only
+   for the repair's own rebase under rule 3). Reconcile at most twice per pass.
+   Withhold the push only on `check` `not-held`, on a `reconcile` exit `3` (`conflict`, `refused`,
+   or `not-held`), or on a third head move (residual `head-moved`): report the verdict and
+   `backupRef`, and run `node "$BOSS_REPAIR_TOOLBOX/notes-record.mjs" add --core boss-repair --trigger human-push-on-agent-pr --where "boss-repair push guard"` (never fatal).
+   Exit `1` from `check` or `reconcile` withholds the push as residual `repair-lease-unreadable`;
+   exit `2` is a usage bug.
+   In blocker mode, withheld pushes become `push withheld: head moved` or
+   `push withheld: repair-lease-unreadable`.
    End the pass with exit zero on either residual; Watch ends `blocked`.
 
 5. **Confirm your commits actually landed.** After pushing, `git fetch origin <branch>` and check
    that every commit you pushed is an ancestor of `origin/<branch>`
    (`git merge-base --is-ancestor <sha> origin/<branch>`). `Everything up-to-date` is not proof — it
    is also what you see when someone else moved your local HEAD. If local and remote have diverged,
-   do not push and do not force-push; report it.
+   run `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease reconcile --pr "$PR_NUMBER"` (within
+   rule 4's two-reconcile bound), re-run step 3's gates on the reconciled `HEAD`, and retry the push
+   once as a plain fast-forward; never force-push over divergence. Report only a reconcile failure
+   (quoting the verdict and `backupRef`), and record the divergence note only then:
+   `node "$BOSS_REPAIR_TOOLBOX/notes-record.mjs" add --core boss-repair --trigger human-push-on-agent-pr --where "boss-repair push guard"` (never fatal).
    After a confirmed push, run
    `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease rebaseline --pr "$PR_NUMBER" --head "<pushed sha>"`.
    A non-zero result stops further work as residual `repair-lease-unreadable` (exit `1`) or
    `repair-lease-held` (exit `3`); Watch ends `blocked`.
-   On local/remote divergence, run `node "$BOSS_REPAIR_TOOLBOX/notes-record.mjs" add --core boss-repair --trigger human-push-on-agent-pr --where "boss-repair push guard"` (never fatal).
 
 6. **Unobserved is never green.** Read checks only through `pr-check-state.mjs classify`: `green`
    is the only pass, and `pending` (including reason `absent-gate`, a gate the previous head had that
@@ -186,12 +197,17 @@ judgement.
    LEASE_JSON="$(node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease acquire --pr "$PR_NUMBER" --head "$START_SHA")" || LEASE_STATUS=$?
    ```
 
-   Exit `0` admits the pass. Exit `3` ends Default/blocker mode immediately as residual
-   `repair-lease-held`, naming the returned holder and head, with exit zero; Watch ends its loop
-   immediately as `blocked` with that reason. Do not wait for CI or spend another repair attempt.
-   Exit `1` ends the same way with residual `repair-lease-unreadable`, without repairing.
-   Exit `2` is a usage bug and a true stop. Only after acquisition report the phase
-   (`node "$BOSS_REPAIR_TOOLBOX/stage-chain.mjs" phase repairing`, never fatal).
+   Exit `0` admits the pass; if `$(git rev-parse HEAD)` differs from `$START_SHA`, run
+   `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease reconcile --pr "$PR_NUMBER"` once so a
+   rebase or push that landed before the pass (such as a Dependabot rebase) is reconciled before
+   assessment.
+   Exit `3` from `acquire` ends Default/blocker mode immediately as residual `repair-lease-held`,
+   naming the returned holder and head, with exit zero; Watch ends its loop immediately as `blocked`
+   with that reason. Exit `3` from `reconcile` ends the pass the same way, naming its verdict and
+   `backupRef`. Do not wait for CI or spend another repair attempt.
+   Exit `1` from either ends the same way with residual `repair-lease-unreadable`, without repairing.
+   Exit `2` is a usage bug and a true stop. Only after acquisition (and reconcile, when run) succeed
+   report the phase (`node "$BOSS_REPAIR_TOOLBOX/stage-chain.mjs" phase repairing`, never fatal).
    First load verify's blockers for that head:
 
    ```bash
@@ -217,10 +233,16 @@ judgement.
    checks (re-check the head per rule 4 before acting on CI). See the notes below for each.
 3. **Verify locally.** Before formatting or running any local gate, for every repair kind, run
    `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease check --pr "$PR_NUMBER"`.
-   On exit `3`, skip gates and push, keep commits as built but unpushed, record the rule 4
-   `human-push-on-agent-pr` note, and end as residual `head-moved` or `repair-lease-held`.
-   On exit `1`, do the same with residual `repair-lease-unreadable`. Both exit zero; Watch ends
-   `blocked`. Exit `2` is a usage bug. After exit `0`, run the repo's formatter and resolve gates:
+   On exit `3` with `head-moved`, commit any pending repair edits and run
+   `node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" repair-lease reconcile --pr "$PR_NUMBER"` (bounded at
+   two reconciles per pass), then continue with formatting and gates on the reconciled `HEAD`.
+   Only on `check` `not-held`, a `reconcile` exit `3`, or a third head move, skip gates and push,
+   record the rule 4 `human-push-on-agent-pr` note quoting the verdict and `backupRef`, and end as
+   residual `head-moved` or `repair-lease-held`.
+   On exit `1` from `check` or `reconcile`, skip gates and push with residual
+   `repair-lease-unreadable`. Both exit zero; Watch ends `blocked`. Exit `2` is a usage bug. After
+   exit `0`, if this pass rebased, settle first (see
+   [Settling a moving base](#settling-a-moving-base)), then run the repo's formatter and resolve gates:
 
    ```bash
    FIX_ROUND_GATES=$(BOSS_REPAIR_TOOLBOX="$BOSS_REPAIR_TOOLBOX" node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { loadSkillConfig, fixRoundGates } = await import(pathToFileURL(process.env.BOSS_REPAIR_TOOLBOX + "/skill-config.mjs").href); process.stdout.write(JSON.stringify(fixRoundGates(loadSkillConfig())))')
@@ -234,7 +256,7 @@ judgement.
    `gap: <what could not be selected reliably and why>`). A command you did not run is
    `not run`, never a pass. Take verdicts from the command's exit status, not a pipeline tail.
 
-4. **Commit and push** small, descriptive commits (one push at the end in blocker mode). Follow the repo's commit conventions. When rule
+4. **Commit and push** small, descriptive commits (one push at the end in blocker mode). Follow the repo's commit conventions. Before pushing (after rule 4's lease check), before dispatching a `re-review` subagent, and before the ready hand-off below, settle first (see [Settling a moving base](#settling-a-moving-base)). When rule
    5 confirmed the push landed and `HEAD` equals `origin/<branch>`, carry the receipt to the new head — in default mode and on every pushing Watch-mode pass, whose next start
    head is then the receipted one (substitute step 1's `START_SHA`). Also run this for a
    blocker-mode `no-review` item when no push was needed. Before every receipt-carry invocation,
@@ -252,7 +274,9 @@ judgement.
    subagent whose prompt's first line is `[bs-reviewer-dispatch]` and states `BASE=<review.base>`,
    `HEAD=<review.head>`, `PRIOR_VERDICT=<review.priorVerdict>` when present, and `OUT_DIR=` its `review.outDirs` entry (inline once if dispatch fails;
    wait up to `review.hangGuardMs`), then re-run the command once with `--review-verdict <file>`
-   for each `review.verdictFiles` entry.
+   for each `review.verdictFiles` entry. When `reasons` also includes `generated-paths-unproven`,
+   still run that re-review, and have the pass's notes name the missing `generatedChecks` config
+   rather than the core.
    `blocked` (exit 3) posted nothing: report each of its `findings` as a residual (Watch mode
    ends `blocked`). On `post` and `blocked`, upsert `reportFile` as the single `<!-- bs-review -->`
    comment only after a fresh review of this pushed delta; `carry` and `refused` upsert nothing.
@@ -305,7 +329,8 @@ judgement.
 
    Exit 0 continues. `head-moved` re-reads the head and re-runs step 4 once, subject to rule 4.
    `dispatch-failed` or `unconfirmed` records the JSON as a residual, then continues to the CI
-   wait. `skipped-conflicting` takes the conflict route: rebase, re-run local gates, push and
+   wait. `skipped-conflicting` takes the conflict route: settle first (see
+   [Settling a moving base](#settling-a-moving-base)), rebase, re-run local gates, push and
    request again. A wait ending `not-requested` retries the request once; a second
    `not-requested` is a blocked residual quoting the request JSON (boss-build cause 1 when called
    from build).
@@ -328,8 +353,8 @@ Use the strategies below only for listed items. This restriction also holds on e
 
 Rename this chat with the helper's `title` when `BOSS_AGENT_SESSION_ID` is set; a failed rename is
 non-fatal. Commit each fix separately and push once after all fixes. Rules 1–8 still apply; if rule 4
-withholds the push because the head moved, every outcome is `not-fixable` with reason
-`push withheld: head moved`. A `no-review` item is fixed only when step 4 posts the build receipt;
+withholds the push because a moved head could not be reconciled, every outcome is `not-fixable` with
+reason `push withheld: head moved`. A `no-review` item is fixed only when step 4 posts the build receipt;
 otherwise use receipt-carry's reasons. When rule 4 withholds a push on an unreadable lease,
 use `push withheld: repair-lease-unreadable` for every outcome. Validate all per-id outcomes with `repair-blockers.mjs
 outcomes` and post its rendered comment by file; correct an invalid file and validate again.
@@ -367,9 +392,58 @@ Act on every list it reports:
 - verdict `unevaluated` ⇒ not clean: run the module tests and report it.
 
 Then re-run the relevant tests and grep for any call shape this branch refactored — including in
-files the base added; the audit does not check call shapes.
+files the base added; the audit does not check call shapes. After a rebase, compare against the
+merge base (`git diff origin/<base>...HEAD`), never a two-dot diff, because a later fetch can move
+the ref.
 Push with `--force-with-lease`. If a conflict is too tangled to settle safely, leave a PR comment
 naming the files and report it as a residual.
+
+### Settling a moving base
+
+On a busy base, `origin/<base>` can advance while gates, generators or a `re-review` run. Ask
+`post-rebase-audit.mjs settle` whether that move matters before pushing or continuing:
+
+```bash
+BOSS_REPAIR_PIN="$(git rev-parse --absolute-git-dir)/boss-skill-pins/boss-repair/${BOSS_AGENT_SESSION_ID:-local}"
+BOSS_REPAIR_TOOLBOX="$BOSS_REPAIR_PIN/toolbox"
+[ -f "$BOSS_REPAIR_PIN/.boss-skill-pin.json" ] || { echo "BLOCKED: boss-repair skill pin missing - re-run the first block"; exit 1; }
+FETCH_FAILED=""
+git fetch -q origin "$BASE_BRANCH" || FETCH_FAILED=1
+node "$BOSS_REPAIR_TOOLBOX/post-rebase-audit.mjs" settle --repo "$(git rev-parse --show-toplevel)" --base "origin/$BASE_BRANCH" ${FETCH_FAILED:+--fetch-failed}
+```
+
+Exit codes are `0` (`proceed`), `3` (`rebase`), `1` (`unevaluated`) and `2` (usage). Unlike
+`repair-lease`, `receipt-carry.mjs` and `verify-draft.mjs`, `settle`'s exit `3` means **rebase,
+then continue the pass** — never stop.
+
+Run this block at each boundary:
+
+1. after any rebase, before step 3's gates (catches a base move during conflict work or a generator
+   run);
+2. right before the step 4 push, after rule 4's lease check;
+3. right before dispatching a receipt-carry `re-review` subagent;
+4. after the re-review verdict returns, before the step 4 ready hand-off;
+5. at step 1, when the local branch carries a rebase that `origin/<branch>` does not (a resumed
+   pass).
+
+Act on `nextAction`:
+
+- `proceed` (exit `0`) ⇒ continue. On `base-moved-clean-overlap`, run the tests for the listed
+  overlap paths by name before the push.
+- `rebase` (exit `3`) ⇒ record `PRE_REBASE_HEAD`, rebase (rule 1), run `post-rebase-audit.mjs check`
+  and act on its lists, re-run step 3's gates, then settle again.
+- `unevaluated` (exit `1`) ⇒ re-fetch once and settle again. If it is still unevaluated, continue
+  the pass without a blind rebase, record residual `base-settle-unevaluated`, and never report the
+  base as settled.
+
+**Cap:** at most two settle-driven rebases per pass. A third `rebase` ends the pass as residual
+`base-churn` with exit zero; Watch's next pass or the next plugin dispatch picks it up (Watch's
+"No progress" rule is unchanged; do not add a Watch retry for it).
+
+**Superseded re-review:** `receipt-carry.mjs` already refuses a verdict whose head does not carry
+the pushed tree (`review-range-mismatch`), so a stale verdict cannot post a receipt. When a
+settle-driven rebase replaces the reviewed head, abandon the in-flight `re-review` dispatch and
+re-run step 4 from the new push rather than waiting for a verdict that will be refused.
 
 ### Failing checks
 
@@ -477,8 +551,8 @@ Every pass ends in one of these:
 - **parked** — green and conflict-free, but every open thread waits on a human. Exit zero.
 - **residual** — something remains that this pass could not or should not resolve: pending CI, an
   inherited failure, a thread awaiting a human, a deferred resolve, a superseded CI view, a diverged
-  branch, a conflict too tangled to settle, a question only a human can answer. Report each one and
-  **exit zero**.
+  branch, a conflict too tangled to settle, `base-churn`, `base-settle-unevaluated`, a question only
+  a human can answer. Report each one and **exit zero**.
 - **true stop** — the pass could not run at all: required tooling missing, auth failure, the repo or
   PR unreadable, an unexpected exception. Exit non-zero.
 

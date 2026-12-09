@@ -14,6 +14,7 @@ import (
 
 type egressKeys struct {
 	key          []byte
+	userID       string
 	held, closed bool
 }
 
@@ -25,6 +26,12 @@ func (k egressKeys) SessionScope(org, origin string) (contentkeys.SessionScope, 
 		org = "org"
 	}
 	return contentkeys.SessionScope{OrganizationID: org, OwnerUserID: "owner", Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: org}}, true
+}
+func (k egressKeys) UserScope() (contentkeys.Scope, bool) {
+	if k.userID == "" {
+		return contentkeys.Scope{}, false
+	}
+	return contentkeys.Scope{Kind: contentkey.ScopeUser, ID: k.userID}, true
 }
 func (k egressKeys) SealingKey(s contentkeys.Scope) ([]byte, contentkey.KeyRef, bool) {
 	return k.key, contentkey.KeyRef{ScopeKind: s.Kind, ScopeID: s.ID, Version: 1}, !k.closed && len(k.key) > 0

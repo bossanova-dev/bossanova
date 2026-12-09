@@ -162,6 +162,28 @@ test('the four previously unnamed artifacts are declared families', () => {
   }
 })
 
+test('snapshot-source and snapshot-receipt are declared families', () => {
+  for (const [family, templated, concrete] of [
+    ['snapshot-source', '<ISSUE-ID>.snapshot-source.md', 'ABC-1.snapshot-source.md'],
+    ['snapshot-receipt', '<ISSUE-ID>.snapshot-receipt.json', 'ABC-1.snapshot-receipt.json'],
+  ]) {
+    const declared = planScratchFamily(family)
+    assert.ok(declared, `${family} is not declared`)
+    assert.equal(declared.template, templated)
+    assert.equal(
+      planScratchPath('r1', family, { issueId: 'ABC-1' }),
+      `.linear-plans/run-r1/${concrete}`,
+    )
+    for (const basename of [templated, concrete]) {
+      const result = planScratchToken(`.linear-plans/run-<RUN-SCRATCH-ID>/${basename}`)
+      assert.ok(result.ok, `${basename}: ${result.ok ? '' : result.reason}`)
+      assert.deepEqual(result.families, [family])
+    }
+  }
+  assert.equal(planScratchToken('.linear-plans/run-r1/ABC-1.snapshot-source-extra.md').ok, false)
+  assert.equal(planScratchToken('.linear-plans/run-r1/ABC-1.snapshot-receipt-extra.json').ok, false)
+})
+
 test('planScratchToken accepts the scratch root and this run directory', () => {
   assert.deepEqual(planScratchToken('.linear-plans'), { ok: true, kind: 'root', families: [] })
   assert.deepEqual(planScratchToken('.linear-plans/'), { ok: true, kind: 'root', families: [] })

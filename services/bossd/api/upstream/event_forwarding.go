@@ -85,7 +85,9 @@ func (c *StreamClient) forwardEvent(
 ) {
 	switch {
 	case ev.AgentAccountUsageReport != nil:
-		out := &pb.DaemonEvent{Event: &pb.DaemonEvent_AgentAccountUsageReport{AgentAccountUsageReport: ev.AgentAccountUsageReport}}
+		out := &pb.DaemonEvent{Event: &pb.DaemonEvent_AgentAccountUsageReport{
+			AgentAccountUsageReport: c.newCloudRedactor().agentAccountUsageReport(ctx, ev.AgentAccountUsageReport),
+		}}
 		select {
 		case outbound <- out:
 		case <-ctx.Done():
@@ -115,7 +117,12 @@ func (c *StreamClient) forwardEvent(
 			c.logger.Warn().Err(err).Msg("read agent account inventory")
 			return
 		}
-		out := &pb.DaemonEvent{Event: &pb.DaemonEvent_AgentAccountInventory{AgentAccountInventory: &pb.AgentAccountInventory{Accounts: accounts}}}
+		redactor := c.newCloudRedactor()
+		sealedAccounts := make([]*pb.AgentAccount, len(accounts))
+		for i, account := range accounts {
+			sealedAccounts[i] = redactor.agentAccount(ctx, account)
+		}
+		out := &pb.DaemonEvent{Event: &pb.DaemonEvent_AgentAccountInventory{AgentAccountInventory: &pb.AgentAccountInventory{Accounts: sealedAccounts}}}
 		select {
 		case outbound <- out:
 		case <-ctx.Done():

@@ -9,6 +9,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
+  ADVISORY_UNAVAILABLE_TITLE,
   CHECK_REASONS,
   CHECK_STATES,
   RUN_LIVENESS,
@@ -87,7 +88,12 @@ test('every CheckVerdictReason* token in the Go verdict is present in CHECK_REAS
 // ---------------------------------------------------------------------------
 // classifyChecks — the table
 
-const checkRun = (name, status, conclusion) => ({ name, status, conclusion })
+const checkRun = (name, status, conclusion, output) => ({
+  name,
+  status,
+  conclusion,
+  ...(output === undefined ? {} : { output }),
+})
 const bucketRow = (name, state, bucket) => ({ name, state, bucket })
 
 test('classifyChecks — a passing set on the head SHA is green with reason ok', () => {
@@ -2837,4 +2843,254 @@ test('stranded remedy preserves shell metacharacters in workflow lookup argument
     '--workflow',
     workflow,
   ])
+})
+
+test('advisoryUnavailable: capped NEUTRAL check is listed without changing green/ok, trimmed and sorted', () => {
+  const title = 'AI review line limit reached'
+  assert.ok(ADVISORY_UNAVAILABLE_TITLE instanceof RegExp)
+  assert.ok(ADVISORY_UNAVAILABLE_TITLE.test(title))
+
+  const verdict = classifyChecks({
+    headSHA: 'abc123',
+    observedSHA: 'abc123',
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title }),
+      ],
+    },
+    priorContexts: ['test-go', 'cubic · AI code reviewer'],
+  })
+  assert.equal(verdict.state, CHECK_STATES.GREEN)
+  assert.equal(verdict.reason, CHECK_REASONS.OK)
+  assert.deepEqual(verdict.advisoryUnavailable, [{ name: 'cubic · AI code reviewer', title }])
+
+  const multi = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('zeta-bot', 'completed', 'neutral', { title: `  ${title}  ` }),
+        checkRun('alpha-bot', 'completed', 'neutral', { title: 'Monthly Review Limit Reached' }),
+      ],
+    },
+  })
+  assert.deepEqual(multi.advisoryUnavailable, [
+    { name: 'alpha-bot', title: 'Monthly Review Limit Reached' },
+    { name: 'zeta-bot', title },
+  ])
+})
+
+test('advisoryUnavailable: matches mixed-case review limit reached title', () => {
+  const title = 'Monthly Review Limit Reached'
+  assert.ok(ADVISORY_UNAVAILABLE_TITLE.test(title))
+  const verdict = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title }),
+      ],
+    },
+  })
+  assert.equal(verdict.state, CHECK_STATES.GREEN)
+  assert.equal(verdict.reason, CHECK_REASONS.OK)
+  assert.deepEqual(verdict.advisoryUnavailable, [{ name: 'cubic · AI code reviewer', title }])
+})
+
+test('advisoryUnavailable: NEUTRAL with another title leaves verdict identical to omitting title', () => {
+  const otherTitle = 'Automatic AI review not started after branch rewrite'
+  assert.equal(ADVISORY_UNAVAILABLE_TITLE.test(otherTitle), false)
+  const withTitle = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title: otherTitle }),
+      ],
+    },
+  })
+  const withoutTitle = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('cubic · AI code reviewer', 'completed', 'neutral'),
+      ],
+    },
+  })
+  assert.deepEqual(withTitle.advisoryUnavailable, [])
+  assert.deepEqual(withTitle, withoutTitle)
+})
+
+test('advisoryUnavailable: matching title on SUCCESS is not listed', () => {
+  const verdict = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('cubic · AI code reviewer', 'completed', 'success', {
+          title: 'AI review line limit reached',
+        }),
+      ],
+    },
+  })
+  assert.equal(verdict.state, CHECK_STATES.GREEN)
+  assert.deepEqual(verdict.advisoryUnavailable, [])
+})
+
+test('advisoryUnavailable: capped NEUTRAL beside a SUCCESS run of the same name is not listed', () => {
+  const pair = [
+    checkRun('cubic · AI code reviewer', 'completed', 'neutral', {
+      title: 'AI review line limit reached',
+    }),
+    checkRun('cubic · AI code reviewer', 'completed', 'success'),
+  ]
+  for (const check_runs of [pair, [...pair].reverse()]) {
+    const verdict = classifyChecks({ checkRuns: { check_runs } })
+    assert.equal(verdict.state, CHECK_STATES.GREEN)
+    assert.deepEqual(verdict.advisoryUnavailable, [])
+  }
+})
+
+test('advisoryUnavailable: rollup-only input emits empty list and keeps state/reason', () => {
+  const verdict = classifyChecks({
+    headSHA: 'abc123',
+    observedSHA: 'abc123',
+    rollup: {
+      statusCheckRollup: [
+        { __typename: 'CheckRun', name: 'test-go', status: 'COMPLETED', conclusion: 'SUCCESS' },
+        {
+          __typename: 'CheckRun',
+          name: 'cubic · AI code reviewer',
+          status: 'COMPLETED',
+          conclusion: 'NEUTRAL',
+        },
+      ],
+    },
+    priorContexts: ['test-go', 'cubic · AI code reviewer'],
+  })
+  assert.equal(verdict.state, CHECK_STATES.GREEN)
+  assert.equal(verdict.reason, CHECK_REASONS.OK)
+  assert.deepEqual(verdict.advisoryUnavailable, [])
+})
+
+test('advisoryUnavailable: pending gate beside a capped cubic stays pending and lists cubic', () => {
+  const title = 'AI review line limit reached'
+  const verdict = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'in_progress', null),
+        checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title }),
+      ],
+    },
+  })
+  assert.equal(verdict.state, CHECK_STATES.PENDING)
+  assert.equal(verdict.reason, CHECK_REASONS.PENDING)
+  assert.deepEqual(verdict.advisoryUnavailable, [{ name: 'cubic · AI code reviewer', title }])
+})
+
+test('advisoryUnavailable: title from checkRuns backfills a same-named titleless rollup NEUTRAL', () => {
+  const title = 'AI review line limit reached'
+  const verdict = classifyChecks({
+    rollup: {
+      statusCheckRollup: [
+        { __typename: 'CheckRun', name: 'test-go', status: 'COMPLETED', conclusion: 'SUCCESS' },
+        {
+          __typename: 'CheckRun',
+          name: 'cubic · AI code reviewer',
+          status: 'COMPLETED',
+          conclusion: 'NEUTRAL',
+        },
+      ],
+    },
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title }),
+      ],
+    },
+  })
+  assert.equal(verdict.state, CHECK_STATES.GREEN)
+  assert.equal(verdict.reason, CHECK_REASONS.OK)
+  assert.deepEqual(verdict.advisoryUnavailable, [{ name: 'cubic · AI code reviewer', title }])
+})
+
+test('advisoryUnavailable: NEUTRAL capped evidence and provenance contexts are excluded', () => {
+  const title = 'AI review line limit reached'
+  const verdict = classifyChecks({
+    checkRuns: {
+      check_runs: [
+        checkRun('test-go', 'completed', 'success'),
+        checkRun('boss/proof', 'completed', 'neutral', { title }),
+        checkRun('boss/build', 'completed', 'neutral', { title }),
+      ],
+    },
+  })
+  assert.equal(verdict.state, CHECK_STATES.GREEN)
+  assert.deepEqual(verdict.advisoryUnavailable, [])
+})
+
+test('CLI classify --check-runs: slurped paginated check-runs file reports advisoryUnavailable', () => {
+  const dir = tempDir('pr-check-state-advisory-')
+  const pagesPath = path.join(dir, 'check-runs.json')
+  const title = 'AI review line limit reached'
+  writeFileSync(
+    pagesPath,
+    JSON.stringify([
+      { total_count: 2, check_runs: [checkRun('test-go', 'completed', 'success')] },
+      {
+        total_count: 2,
+        check_runs: [checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title })],
+      },
+    ]),
+  )
+  const result = runCli(['classify', '--check-runs', pagesPath])
+  assert.equal(result.status, 0, result.stderr)
+  const parsed = JSON.parse(result.stdout)
+  assert.equal(parsed.state, CHECK_STATES.GREEN)
+  assert.equal(parsed.reason, CHECK_REASONS.OK)
+  assert.deepEqual(parsed.advisoryUnavailable, [{ name: 'cubic · AI code reviewer', title }])
+})
+
+test('CLI classify side call vs --pr-state: replaced cancelled REST run leaves gating verdict green while side call reports advisoryUnavailable', () => {
+  const dir = tempDir('pr-check-state-sidecall-')
+  const statePath = path.join(dir, 'pr-state.json')
+  const runsPath = path.join(dir, 'check-runs.json')
+  const title = 'AI review line limit reached'
+
+  const envelope = {
+    ...prStateEnvelope('completed'),
+    checks: [
+      { name: 'build', status: 'completed', conclusion: 'success', is_unclassified: false },
+      {
+        name: 'cubic · AI code reviewer',
+        status: 'completed',
+        conclusion: 'neutral',
+        is_unclassified: false,
+      },
+    ],
+  }
+  writeFileSync(statePath, JSON.stringify(envelope))
+  writeFileSync(
+    runsPath,
+    JSON.stringify([
+      {
+        total_count: 3,
+        check_runs: [
+          restCheckRun('build', 101, 'cancelled', EARLY),
+          restCheckRun('build', 102, 'success', LATE),
+          checkRun('cubic · AI code reviewer', 'completed', 'neutral', { title }),
+        ],
+      },
+    ]),
+  )
+
+  const gateResult = runCli(['classify', '--pr-state', statePath])
+  assert.equal(gateResult.status, 0, gateResult.stderr)
+  const gate = JSON.parse(gateResult.stdout)
+  assert.equal(gate.state, CHECK_STATES.GREEN)
+  assert.equal(gate.reason, CHECK_REASONS.OK)
+  assert.deepEqual(gate.advisoryUnavailable, [])
+
+  const sideResult = runCli(['classify', '--check-runs', runsPath])
+  assert.equal(sideResult.status, 0, sideResult.stderr)
+  const side = JSON.parse(sideResult.stdout)
+  assert.equal(side.state, CHECK_STATES.FAILING)
+  assert.deepEqual(side.advisoryUnavailable, [{ name: 'cubic · AI code reviewer', title }])
 })

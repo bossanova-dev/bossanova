@@ -96,6 +96,7 @@ go_library(
         "//services/bosso/internal/testharness:__pkg__",
     ],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/broadcast",
         "//lib/bossalib/contract/cloud/cloudorigin",
         "//lib/bossalib/contract/cloud/contentkey",
@@ -156,6 +157,7 @@ go_test(
         "cloud_control_watch_test.go",
         "cloud_redaction_marks_test.go",
         "cloud_redaction_test.go",
+        "cloud_seal_chat_test.go",
         "cloud_seal_test.go",
         "coalescer_test.go",
         "command_dispatcher_test.go",
@@ -249,6 +251,7 @@ go_test(
     ),  # keep: TestNoRawDoChanCallInThisPackage parses this package's own sources from disk and vector tests read shared devicesig and orgroster vectors
     embed = [":upstream"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/broadcast",
         "//lib/bossalib/contract/cloud/cloudorigin",
         "//lib/bossalib/contract/cloud/contentkey",

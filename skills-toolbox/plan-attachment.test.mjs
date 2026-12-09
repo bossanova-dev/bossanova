@@ -25,7 +25,7 @@ const USAGE =
   'usage: plan-attachment.mjs put <file> <url> <headers-json-file>\n' +
   '       plan-attachment.mjs verify <local-file> <signed-url>\n' +
   '       plan-attachment.mjs decode <in-file> <out-file>\n' +
-  '       plan-attachment.mjs build-source <issue-json-file> [<plan-out-file>]\n' +
+  '       plan-attachment.mjs build-source <issue-json-file> [<plan-out-file>] [--snapshot <file>]\n' +
   '       plan-attachment.mjs supersede <attachments-json-file> --issue <ISSUE-ID> --keep <attachment-id> [--just-finalized]\n'
 
 // Built by concatenation so this file is not itself a match for the scan below.
@@ -392,6 +392,8 @@ test('CLI build-source names the plan attachment and pre-writes the description 
       source: 'attachment',
       attachmentId: 'att-3',
       attachmentTitle: 'Implementation plan (ACME-3)',
+      attachmentCreatedAt: null,
+      attachmentCreatedAtSource: 'missing',
       planFile,
     })
     assert.equal(readFileSync(planFile, 'utf8'), `# Stream it\n\n${FREE_FORM}`)
@@ -1050,6 +1052,190 @@ test('no non-test module under skills-toolbox/ guards on the runtime-dependent p
     offenders.map((absolute) => relative(TOOLBOX_ROOT, absolute).split(sep).join('/')),
     [],
   )
+})
+
+test('CLI build-source reports attachmentCreatedAt from issue, snapshot, or missing', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'build-source-created-at-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
+
+  const ghIssue = join(dir, 'gh-issue.json')
+  writeFileSync(
+    ghIssue,
+    JSON.stringify({
+      id: 'GH-42',
+      title: 'Ship feature',
+      description: FREE_FORM,
+      attachments: [
+        {
+          id: '9001',
+          title: 'Implementation plan (GH-42)',
+          contentType: 'text/markdown',
+          url: 'https://github.com/acme/app/issues/42#issuecomment-9001',
+          createdAt: '2026-04-10T15:30:00Z',
+        },
+      ],
+    }),
+  )
+  const ghResult = runCli(['build-source', ghIssue])
+  assert.equal(ghResult.status, 0, ghResult.stderr)
+  assert.deepEqual(JSON.parse(ghResult.stdout), {
+    issueID: 'GH-42',
+    source: 'attachment',
+    attachmentId: '9001',
+    attachmentTitle: 'Implementation plan (GH-42)',
+    attachmentCreatedAt: '2026-04-10T15:30:00Z',
+    attachmentCreatedAtSource: 'issue',
+    planFile: null,
+  })
+
+  const linearIssue = join(dir, 'linear-issue.json')
+  writeFileSync(
+    linearIssue,
+    JSON.stringify({
+      identifier: 'ACME-9',
+      title: 'Linear task',
+      description: FREE_FORM,
+      attachments: [
+        {
+          id: 'att-linear-1',
+          title: 'Implementation plan (ACME-9)',
+          subtitle: 'plan.md',
+          url: UPLOAD,
+        },
+      ],
+    }),
+  )
+  const noSnapshot = runCli(['build-source', linearIssue])
+  assert.equal(noSnapshot.status, 0, noSnapshot.stderr)
+  assert.deepEqual(JSON.parse(noSnapshot.stdout), {
+    issueID: 'ACME-9',
+    source: 'attachment',
+    attachmentId: 'att-linear-1',
+    attachmentTitle: 'Implementation plan (ACME-9)',
+    attachmentCreatedAt: null,
+    attachmentCreatedAtSource: 'missing',
+    planFile: null,
+  })
+
+  for (const snapshotPayload of [
+    {
+      id: 'ACME-9',
+      identifier: 'ACME-9',
+      attachments: [
+        {
+          id: 'att-other',
+          title: 'Other',
+          url: `${UPLOAD}-other`,
+          createdAt: '2026-04-01T00:00:00Z',
+        },
+        {
+          id: 'att-linear-1',
+          title: 'Implementation plan (ACME-9)',
+          subtitle: 'plan.md',
+          url: UPLOAD,
+          createdAt: '2026-04-12T08:45:00.000Z',
+        },
+      ],
+    },
+    {
+      attachments: {
+        nodes: [
+          {
+            id: 'att-linear-1',
+            title: 'Implementation plan (ACME-9)',
+            createdAt: '2026-04-12T08:45:00.000Z',
+          },
+        ],
+      },
+    },
+    {
+      issue: {
+        attachments: {
+          nodes: [
+            {
+              id: 'att-linear-1',
+              title: 'Implementation plan (ACME-9)',
+              createdAt: '2026-04-12T08:45:00.000Z',
+            },
+          ],
+        },
+      },
+    },
+  ]) {
+    const snapshotFile = join(dir, 'snapshot.json')
+    writeFileSync(snapshotFile, JSON.stringify(snapshotPayload))
+    const planOut = join(dir, 'plan.md')
+    const withSnapshot = runCli(['build-source', linearIssue, planOut, '--snapshot', snapshotFile])
+    assert.equal(withSnapshot.status, 0, withSnapshot.stderr)
+    assert.deepEqual(JSON.parse(withSnapshot.stdout), {
+      issueID: 'ACME-9',
+      source: 'attachment',
+      attachmentId: 'att-linear-1',
+      attachmentTitle: 'Implementation plan (ACME-9)',
+      attachmentCreatedAt: '2026-04-12T08:45:00.000Z',
+      attachmentCreatedAtSource: 'snapshot',
+      planFile: planOut,
+    })
+  }
+
+  const missingSnapshot = runCli([
+    'build-source',
+    linearIssue,
+    '--snapshot',
+    join(dir, 'does-not-exist.json'),
+  ])
+  assert.equal(missingSnapshot.status, 0, missingSnapshot.stderr)
+  assert.deepEqual(JSON.parse(missingSnapshot.stdout), {
+    issueID: 'ACME-9',
+    source: 'attachment',
+    attachmentId: 'att-linear-1',
+    attachmentTitle: 'Implementation plan (ACME-9)',
+    attachmentCreatedAt: null,
+    attachmentCreatedAtSource: 'missing',
+    planFile: null,
+  })
+
+  const badSnapshot = join(dir, 'bad-snapshot.json')
+  writeFileSync(badSnapshot, '{not valid json')
+  const malformedSnapshot = runCli(['build-source', linearIssue, '--snapshot', badSnapshot])
+  assert.equal(malformedSnapshot.status, 0, malformedSnapshot.stderr)
+  assert.equal(JSON.parse(malformedSnapshot.stdout).attachmentCreatedAt, null)
+  assert.equal(JSON.parse(malformedSnapshot.stdout).attachmentCreatedAtSource, 'missing')
+})
+
+test('CLI build-source omits attachmentCreatedAt fields for description-sourced issues', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'build-source-desc-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
+  const issuePath = issueFile(dir, {
+    id: 'ACME-10',
+    title: 'Plain description ticket',
+    description: FREE_FORM,
+    attachments: [],
+  })
+  const result = runCli(['build-source', issuePath])
+  assert.equal(result.status, 0, result.stderr)
+  const report = JSON.parse(result.stdout)
+  assert.equal(report.source, 'description')
+  assert.equal('attachmentCreatedAt' in report, false)
+  assert.equal('attachmentCreatedAtSource' in report, false)
+})
+
+test('CLI build-source exits 2 with usage token on unknown or invalid flags', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'build-source-usage-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
+  const issuePath = issueFile(dir, { id: 'ACME-11', title: 'X', attachments: [] })
+  for (const args of [
+    ['build-source'],
+    ['build-source', issuePath, '--bogus'],
+    ['build-source', issuePath, '--snapshot'],
+    ['build-source', issuePath, '--snapshot', ''],
+    ['build-source', issuePath, join(dir, 'plan.md'), 'extra-positional'],
+  ]) {
+    const result = runCli(args)
+    assert.equal(result.status, 2, JSON.stringify(args))
+    assert.equal(result.stdout, '')
+    assert.equal(result.stderr.split('\n')[0], USAGE_ERROR_TOKEN)
+  }
 })
 
 test('duplicate plan records prevent description fallback and make build-source exit 3', (t) => {

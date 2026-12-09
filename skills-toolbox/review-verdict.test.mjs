@@ -963,3 +963,57 @@ test('a fixed P2 passes and is listed as fixed in review', () => {
   const open = verdictStatus(verdict([finding({ severity: 'P2' })]))
   assert.equal(reviewVerdict.noteVerdict(open.status), 'capped')
 })
+
+test('validated findings partition cleanly across blocking, serious pre-existing and review notes', () => {
+  const expectedReviewNote = {
+    P0: { introduced: { normal: false, style: true }, preexisting: { normal: false, style: true } },
+    P1: { introduced: { normal: false, style: true }, preexisting: { normal: false, style: true } },
+    P2: { introduced: { normal: false, style: true }, preexisting: { normal: true, style: true } },
+    P3: { introduced: { normal: true, style: true }, preexisting: { normal: true, style: true } },
+    style: {
+      introduced: { normal: true, style: true },
+      preexisting: { normal: true, style: true },
+    },
+  }
+  const severities = ['P0', 'P1', 'P2', 'P3', 'style', 'p0', 'p1', 'p2', 'p3', 'STYLE', 'Style']
+  for (const severity of severities)
+    for (const introduced of [true, false, undefined])
+      for (const category of [undefined, 'correctness', 'style'])
+        for (const verified of [true, false])
+          for (const fixed of [false, true]) {
+            const raw = finding({
+              severity,
+              introduced,
+              verified,
+              fixed,
+              ...(category === undefined ? {} : { category }),
+            })
+            const result = verdictStatus(verdict([raw]))
+            assert.deepEqual(result.errors, [], JSON.stringify(raw))
+            const f = result.verdict.findings[0]
+            const blocking = reviewVerdict.isBlocking(f)
+            const serious = reviewVerdict.isSeriousPreexisting(f)
+            const note = reviewVerdict.isReviewNote(f)
+            const label = JSON.stringify({ severity, introduced, category, verified, fixed })
+            assert.equal(result.status, blocking ? 'blocked' : 'pass', label)
+            if (!verified || fixed) {
+              assert.equal(blocking, false, label)
+              assert.equal(serious, false, label)
+              assert.equal(note, false, label)
+              continue
+            }
+            assert.equal(blocking || serious || note, true, label)
+            assert.equal(blocking && serious, false, label)
+            assert.equal(blocking && note, false, label)
+            const expectOverlap =
+              f.introduced === false &&
+              (f.severity === 'P0' || f.severity === 'P1') &&
+              category === 'style'
+            assert.equal(serious && note, expectOverlap, label)
+            const wantNote =
+              expectedReviewNote[f.severity][f.introduced ? 'introduced' : 'preexisting'][
+                category === 'style' ? 'style' : 'normal'
+              ]
+            assert.equal(note, wantNote, label)
+          }
+})

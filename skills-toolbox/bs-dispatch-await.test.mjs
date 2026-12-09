@@ -39,6 +39,7 @@ import {
   openDispatches,
   planBatches,
   readHeartbeat,
+  resolveLegTimeoutMs,
   toSentinelRouting,
   touchHeartbeat,
   waitExitCode,
@@ -1484,4 +1485,95 @@ test('awaitDispatch completes a mid-wait sentinel within the extension leg cap',
   })
   assert.equal(waitExitCode(result), 0)
   assert.equal(clock.sleeps.length, 1)
+})
+
+test('resolveLegTimeoutMs returns env/default without declaration and max(declared, env/default) with one', () => {
+  assert.equal(resolveLegTimeoutMs({ env: {} }), DEFAULT_DISPATCH_LEG_TIMEOUT_MS)
+  assert.equal(
+    resolveLegTimeoutMs({ env: { BOSS_SKILL_EXTENSION_TIMEOUT_MS: '120000' } }),
+    120_000,
+  )
+  assert.equal(
+    resolveLegTimeoutMs({
+      declaredMs: 900_000,
+      env: { BOSS_SKILL_EXTENSION_TIMEOUT_MS: '300000' },
+    }),
+    900_000,
+  )
+  assert.equal(
+    resolveLegTimeoutMs({
+      declaredMs: 900_000,
+      env: { BOSS_SKILL_EXTENSION_TIMEOUT_MS: '1200000' },
+    }),
+    1_200_000,
+  )
+  assert.equal(resolveLegTimeoutMs({ declaredMs: 900_000, env: {} }), 900_000)
+
+  for (const bad of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '900000', null]) {
+    assert.throws(
+      () => resolveLegTimeoutMs({ declaredMs: /** @type {any} */ (bad), env: {} }),
+      /declaredMs must be a positive integer/,
+    )
+  }
+  assert.throws(
+    () =>
+      resolveLegTimeoutMs({
+        declaredMs: 900_000,
+        env: { BOSS_SKILL_EXTENSION_TIMEOUT_MS: '5s' },
+      }),
+    /BOSS_SKILL_EXTENSION_TIMEOUT_MS/,
+  )
+})
+
+test('wait --leg-deadline --leg-timeout holds past a tiny env leg while heartbeat is live', () => {
+  const ctx = context()
+  const hb = join(ctx.dir, 'extension.heartbeat')
+  touchHeartbeat(hb)
+  const res = runCli(
+    [
+      'wait',
+      ctx.dir,
+      ctx.runId,
+      'extension',
+      '--dispatched-at',
+      `${Date.now() - 1000}`,
+      '--leg-deadline',
+      '--leg-timeout',
+      '600000',
+      '--heartbeat',
+      hb,
+      '--budget',
+      '30',
+      '--interval',
+      '10',
+      '--while-live',
+    ],
+    { ...process.env, BOSS_SKILL_EXTENSION_TIMEOUT_MS: '1' },
+  )
+  assert.equal(res.status, 98, res.stderr)
+  assert.equal(JSON.parse(res.stdout).outcome, 'budget')
+})
+
+test('wait rejects --leg-timeout without --leg-deadline or with non-positive/non-integer values', () => {
+  const ctx = context()
+  const clock = ['--dispatched-at', `${Date.now() - 1000}`]
+  const withoutFlag = runCli(['wait', ctx.dir, ctx.runId, 'extension', ...clock, '--leg-timeout', '600000'])
+  assert.equal(withoutFlag.status, 2)
+  assert.equal(withoutFlag.stdout, '')
+  assert.match(withoutFlag.stderr, /--leg-timeout requires --leg-deadline/)
+
+  for (const bad of ['0', '-5', '1.5', 'abc']) {
+    const res = runCli([
+      'wait',
+      ctx.dir,
+      ctx.runId,
+      'extension',
+      ...clock,
+      '--leg-deadline',
+      '--leg-timeout',
+      bad,
+    ])
+    assert.equal(res.status, 2, bad)
+    assert.equal(res.stdout, '', bad)
+  }
 })

@@ -563,13 +563,13 @@ test('GitHub selection hydrates candidate description and blocker PR links while
   assert.equal((await adapter.readBlockers(['GH-1']))[0].description, undefined)
 })
 
-test('GitHub gate treats green review blockers as possible selection work without file evidence', async () => {
+test('GitHub gate requires confirmation to admit green review blockers', async () => {
   const blocker = raw(2, {
     labels: [{ name: 'boss:in-review' }],
     body: 'https://github.com/acme/code/pull/9',
   })
-  for (const isDraft of [false, true]) {
-    const { adapter } = harness({
+  const makeAdapter = () =>
+    harness({
       rows: [
         raw(1, {
           labels: [{ name: 'boss:todo' }, { name: 'agent-build' }],
@@ -578,16 +578,46 @@ test('GitHub gate treats green review blockers as possible selection work withou
         blocker,
       ],
       blockers: { 1: [blocker] },
-    })
-    const result = await adapter.hasUnblockedWork(
-      { state: 'boss:todo', requireLabels: ['agent-build'], selection: {} },
-      {
+    }).adapter
+  const query = { state: 'boss:todo', requireLabels: ['agent-build'], selection: {} }
+  const greenLookup = async () => ({ state: 'OPEN', isDraft: false, green: true })
+
+  assert.equal(
+    await makeAdapter().hasUnblockedWork(query, {
+      inReviewState: 'boss:in-review',
+      prLookup: greenLookup,
+    }),
+    false,
+    'without confirmSoftCleared, soft-cleared-only work is not admitted',
+  )
+  for (const decision of [false, true]) {
+    const confirmed = []
+    assert.equal(
+      await makeAdapter().hasUnblockedWork(query, {
         inReviewState: 'boss:in-review',
-        prLookup: async () => ({ state: 'OPEN', isDraft, green: true }),
-      },
+        prLookup: greenLookup,
+        confirmSoftCleared: async (id) => {
+          confirmed.push(id)
+          return decision
+        },
+      }),
+      decision,
     )
-    assert.equal(result, !isDraft)
+    assert.deepEqual(confirmed, ['GH-1'])
   }
+  let draftConfirmCalls = 0
+  assert.equal(
+    await makeAdapter().hasUnblockedWork(query, {
+      inReviewState: 'boss:in-review',
+      prLookup: async () => ({ state: 'OPEN', isDraft: true, green: true }),
+      confirmSoftCleared: async () => {
+        draftConfirmCalls++
+        return true
+      },
+    }),
+    false,
+  )
+  assert.equal(draftConfirmCalls, 0)
 })
 
 test('blocker graph maps fully paginated GitHub dependencies and parent edges', async () => {

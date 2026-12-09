@@ -158,6 +158,20 @@ form this reference sanctions; every `fallbackPoll` mention below means that wai
    Decide the merge-state half with the same helper's `merge-state` subcommand. That one reading
    never settles green: only the bounded poll below (two fresh greens of one head) does.
 
+   To detect advisory reviewers that concluded `NEUTRAL` because their quota is spent (the
+   `--pr-state` envelope carries no check-run titles), run a separate advisory side call after the
+   gating `--pr-state` call — never pass `--check-runs` into the gating call. Fetch the head's
+   check runs with `gh api "repos/{owner}/{repo}/commits/$HEAD_SHA/check-runs?per_page=100" --paginate --slurp > "$RUNS_FILE"`,
+   where `$HEAD_SHA` is the envelope's `head_sha` so both reads describe one head. Only when that
+   fetch exited 0 and wrote a non-empty file, run
+   `node "$BOSS_BUILD_TOOLBOX/pr-check-state.mjs" classify --check-runs "$RUNS_FILE"` and read
+   **only** its `advisoryUnavailable` field; ignore that call's `state` and `reason` (REST check
+   runs carry no workflow attribution and can include a replaced cancelled run). Otherwise treat
+   `advisoryUnavailable` as unknown (`[]`) — do not pass an empty or missing file to `--check-runs`,
+   which makes `classify` report `unreadable` (`payload is empty or missing`). A failed side fetch
+   or side call never changes or holds the settle: the gating verdict comes from the `--pr-state`
+   call alone.
+
    A check count of zero is not a pass. An empty commit that skips CI can produce a head SHA with no
    merge workflow runs; a rollup containing only third-party checks can satisfy a bare non-empty
    check test while nothing required to merge has run. `ready` therefore needs both the non-empty

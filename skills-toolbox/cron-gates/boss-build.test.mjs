@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { runUnblockedGate } from '../linear-deps-lib.mjs'
-import { evaluateBossBuildGate } from './boss-build.mjs'
+import { evaluateBossBuildGate, runBossBuildGate } from './boss-build.mjs'
 import { DEFAULT_CONFIG, mergeConfig, validateConfig } from '../skill-config.mjs'
 
 // A tracker stand-in that records the exact argument object it was handed. The RECORDED object is
@@ -281,50 +281,314 @@ test('cron entry supplies PR lookup so merged blockers clear but unstarted work 
   }
 })
 
-test('cron gate forwards configured review state and clears green review blockers without files', async () => {
-  const config = configWith()
-  config.trackerConfig.demo.states.inReview = 'Code Review'
-  for (const isDraft of [false, true]) {
-    const tracker = {
-      hasUnblockedWork: (_query, options) =>
-        runUnblockedGate({
-          apiKey: 'k',
-          ...options,
-          fetchImpl: async () => ({
-            ok: true,
-            json: async () => ({
-              data: {
-                issues: {
-                  nodes: [
-                    {
-                      inverseRelations: {
-                        nodes: [
-                          {
-                            type: 'blocks',
-                            issue: {
-                              state: { type: 'started', name: 'code_review' },
-                              attachments: {
-                                nodes: [{ url: 'https://github.com/example/project/pull/1' }],
-                              },
-                            },
-                          },
-                        ],
-                      },
-                    },
-                  ],
-                },
-              },
-            }),
-          }),
-        }),
-    }
-    const result = await evaluateBossBuildGate({
-      config,
-      tracker,
-      prLookup: async () => ({ state: 'OPEN', isDraft, green: true }),
-    })
-    assert.equal(result.hasWork, !isDraft)
+function reviewBlockedNode(
+  id,
+  blockerId = 'APP-3',
+  prUrl = 'https://github.com/example/project/pull/12',
+  reviewStateName = 'code_review',
+) {
+  return {
+    id: `uuid-${id}`,
+    identifier: id,
+    inverseRelations: {
+      nodes: [
+        {
+          type: 'blocks',
+          issue: {
+            id: `uuid-${blockerId}`,
+            identifier: blockerId,
+            state: { type: 'started', name: reviewStateName },
+            attachments: { nodes: [{ url: prUrl }] },
+          },
+        },
+      ],
+    },
   }
+}
+
+function softClearFixture({
+  nodes,
+  blockersById = {},
+  prFactsByUrl = {},
+  inReview = 'Code Review',
+}) {
+  const config = configWith()
+  config.trackerConfig.demo.states.inReview = inReview
+  const readBlockerCalls = []
+  const tracker = {
+    hasUnblockedWork: (_query, options) =>
+      runUnblockedGate({
+        apiKey: 'k',
+        ...options,
+        fetchImpl: async () => ({
+          ok: true,
+          json: async () => ({ data: { issues: { nodes } } }),
+        }),
+      }),
+    readBlockers: async (ids, options) => {
+      readBlockerCalls.push({ ids, options })
+      const rows = []
+      for (const id of ids) {
+        const entry = blockersById[id]
+        if (entry instanceof Error) throw entry
+        rows.push(entry)
+      }
+      return rows
+    },
+  }
+  const prLookup = async (url) => prFactsByUrl[url]
+  return { config, tracker, prLookup, readBlockerCalls }
+}
+
+function selectionCandidate(
+  id,
+  description,
+  blockerId = 'APP-3',
+  prUrl = 'https://github.com/example/project/pull/12',
+  reviewStateName = 'code_review',
+) {
+  return {
+    id,
+    description,
+    blockers: [
+      {
+        id: blockerId,
+        state: { type: 'started', name: reviewStateName },
+        attachments: { nodes: [{ url: prUrl }] },
+      },
+    ],
+  }
+}
+
+test('soft-cleared candidate with overlapping Key changes is rejected and names candidate and PR URL', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const fixture = softClearFixture({
+    nodes: [reviewBlockedNode('APP-7', 'APP-3', prUrl)],
+    blockersById: {
+      'APP-7': selectionCandidate(
+        'APP-7',
+        '## Key changes\n- `src/shared.mjs`: update shared helper\n',
+        'APP-3',
+        prUrl,
+      ),
+    },
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/shared.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.equal(result.hasWork, false)
+  assert.match(result.reason, /1 review-clearable candidate\(s\) failed Step 2's file test/)
+  assert.match(result.reason, /APP-7/)
+  assert.match(result.reason, /APP-3/)
+  assert.ok(result.reason.includes(prUrl), `expected reason to contain ${prUrl}: ${result.reason}`)
+  assert.deepEqual(fixture.readBlockerCalls, [{ ids: ['APP-7'], options: { mode: 'selection' } }])
+})
+
+test('soft-cleared candidate with disjoint Key changes is admitted', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const fixture = softClearFixture({
+    nodes: [reviewBlockedNode('APP-7', 'APP-3', prUrl)],
+    blockersById: {
+      'APP-7': selectionCandidate(
+        'APP-7',
+        '## Key changes\n- `src/feature.mjs`: add feature\n',
+        'APP-3',
+        prUrl,
+      ),
+    },
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/other.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.deepEqual(result, { hasWork: true, reason: null })
+  assert.deepEqual(fixture.readBlockerCalls, [{ ids: ['APP-7'], options: { mode: 'selection' } }])
+})
+
+test('soft-cleared candidate with no Key changes section is rejected noting no Key changes paths', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const fixture = softClearFixture({
+    nodes: [reviewBlockedNode('APP-7', 'APP-3', prUrl)],
+    blockersById: {
+      'APP-7': selectionCandidate(
+        'APP-7',
+        '## Summary\nDescription with no key changes section.\n',
+        'APP-3',
+        prUrl,
+      ),
+    },
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/other.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.equal(result.hasWork, false)
+  assert.match(result.reason, /APP-7/)
+  assert.match(result.reason, /no Key changes paths/)
+})
+
+test('unreadable soft-clear confirmation rejects and runBossBuildGate exits 69 when no other candidate exists', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const makeFixture = () =>
+    softClearFixture({
+      nodes: [reviewBlockedNode('APP-7', 'APP-3', prUrl)],
+      blockersById: { 'APP-7': new Error('tracker timeout') },
+      prFactsByUrl: {
+        [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/other.mjs'] },
+      },
+    })
+  const direct = makeFixture()
+  await assert.rejects(
+    evaluateBossBuildGate({
+      config: direct.config,
+      tracker: direct.tracker,
+      prLookup: direct.prLookup,
+    }),
+    /boss-build gate: could not confirm 1 review-clearable candidate\(s\): APP-7: tracker timeout/,
+  )
+
+  const cli = makeFixture()
+  let exitCode = null
+  let errOutput = ''
+  await runBossBuildGate([], {
+    config: cli.config,
+    tracker: cli.tracker,
+    prLookup: cli.prLookup,
+    exit: (code) => {
+      exitCode = code
+    },
+    stderr: {
+      write: (chunk) => {
+        errOutput += chunk
+      },
+    },
+  })
+  assert.equal(exitCode, 69)
+  assert.match(
+    errOutput,
+    /^boss-build gate: could not confirm 1 review-clearable candidate\(s\): APP-7: tracker timeout\n$/,
+  )
+})
+
+test('unreadable soft-clear confirmation on first candidate still admits a later confirmed candidate', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const fixture = softClearFixture({
+    nodes: [reviewBlockedNode('APP-7', 'APP-3', prUrl), reviewBlockedNode('APP-8', 'APP-3', prUrl)],
+    blockersById: {
+      'APP-7': new Error('transient read error'),
+      'APP-8': selectionCandidate(
+        'APP-8',
+        '## Key changes\n- `src/independent.mjs`: add\n',
+        'APP-3',
+        prUrl,
+      ),
+    },
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/other.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.deepEqual(result, { hasWork: true, reason: null })
+})
+
+test('draft blocker PR is rejected by prefilter without calling readBlockers', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const fixture = softClearFixture({
+    nodes: [reviewBlockedNode('APP-7', 'APP-3', prUrl)],
+    blockersById: {
+      'APP-7': selectionCandidate(
+        'APP-7',
+        '## Key changes\n- `src/feature.mjs`: add\n',
+        'APP-3',
+        prUrl,
+      ),
+    },
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: true, green: true, files: ['src/other.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.equal(result.hasWork, false)
+  assert.deepEqual(fixture.readBlockerCalls, [])
+})
+
+test('strictly unblocked candidate is admitted without calling readBlockers', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const fixture = softClearFixture({
+    nodes: [
+      reviewBlockedNode('APP-7', 'APP-3', prUrl),
+      { id: 'uuid-APP-8', identifier: 'APP-8', inverseRelations: { nodes: [] } },
+    ],
+    blockersById: {
+      'APP-7': selectionCandidate(
+        'APP-7',
+        '## Key changes\n- `src/feature.mjs`: add\n',
+        'APP-3',
+        prUrl,
+      ),
+    },
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/other.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.deepEqual(result, { hasWork: true, reason: null })
+  assert.deepEqual(fixture.readBlockerCalls, [])
+})
+
+test('rejection suffix caps named candidates at three with a unicode ellipsis', async () => {
+  const prUrl = 'https://github.com/example/project/pull/12'
+  const ids = ['APP-1', 'APP-2', 'APP-3', 'APP-4']
+  const fixture = softClearFixture({
+    nodes: ids.map((id) => reviewBlockedNode(id, 'APP-9', prUrl)),
+    blockersById: Object.fromEntries(
+      ids.map((id) => [
+        id,
+        selectionCandidate(id, '## Key changes\n- `src/shared.mjs`: edit\n', 'APP-9', prUrl),
+      ]),
+    ),
+    prFactsByUrl: {
+      [prUrl]: { state: 'OPEN', isDraft: false, green: true, files: ['src/shared.mjs'] },
+    },
+  })
+  const result = await evaluateBossBuildGate({
+    config: fixture.config,
+    tracker: fixture.tracker,
+    prLookup: fixture.prLookup,
+  })
+  assert.equal(result.hasWork, false)
+  assert.match(result.reason, /4 review-clearable candidate\(s\) failed Step 2's file test/)
+  assert.match(result.reason, /APP-1/)
+  assert.match(result.reason, /APP-2/)
+  assert.match(result.reason, /APP-3/)
+  assert.doesNotMatch(result.reason, /APP-4/)
+  assert.ok(result.reason.includes('…'), `expected unicode ellipsis in: ${result.reason}`)
+  assert.ok(!result.reason.includes('...'), `must not use three full stops in: ${result.reason}`)
 })
 
 function recordingLister(result) {

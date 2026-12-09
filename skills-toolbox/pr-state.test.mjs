@@ -759,12 +759,27 @@ test('view and session-pr CLI: argv is parsed strictly per verb', () => {
   assert.throws(() => main(['view', '--repo', 'acme/widgets']), UsageError)
 })
 
-function leaseFixture(t) {
+function leaseFixture(t, { reconcileHead } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-repair-lease-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
   let now = Date.parse('2026-01-01T00:00:00Z')
   const io = fakeIo({ bossAnswer: () => json(viewEnvelope()) })
-  const deps = { ...io.deps, leaseDir: dir, now: () => now }
+  const reconcileCalls = []
+  const stubReconcile = (opts) => {
+    reconcileCalls.push(opts)
+    if (reconcileHead) return reconcileHead(opts)
+    return {
+      verdict: 'reconciled',
+      localHead: opts.freshHead,
+      previousHead: opts.leaseHead ?? '',
+      kept: [],
+      dropped: [],
+      backupRef: `refs/boss-repair/pr-${opts.pr}/pre-reconcile-${(opts.leaseHead ?? HEAD).slice(0, 12)}`,
+      superseded: [],
+      reason: '',
+    }
+  }
+  const deps = { ...io.deps, leaseDir: dir, now: () => now, reconcileHead: stubReconcile }
   const run = (holder, action, head, extra = {}) =>
     main(['repair-lease', action, '--pr', '7', ...(head ? ['--head', head] : [])], {
       ...deps,
@@ -775,6 +790,7 @@ function leaseFixture(t) {
     dir,
     io,
     deps,
+    reconcileCalls,
     run,
     advance: (ms) => {
       now += ms
@@ -970,6 +986,225 @@ test('repair lease: filesystem errors fail closed and usage errors remain usage 
     ['repair-lease', 'acquire', '--pr', '7'],
     ['repair-lease', 'check'],
     ['repair-lease', 'check', '--pr', '7', '--head', HEAD],
+    ['repair-lease', 'reconcile', '--pr', '7', '--head', HEAD],
   ])
     assert.throws(() => main(args, f.deps), UsageError)
+})
+
+test('repair lease: reconcile updates the lease head after a head move so check returns held', (t) => {
+  const NEW_LOCAL = 'c'.repeat(40)
+  const DROPPED_SHA = 'd'.repeat(40)
+  const KEPT_SHA = 'e'.repeat(40)
+  const backupRef = `refs/boss-repair/pr-7/pre-reconcile-${OTHER.slice(0, 12)}`
+  const f = leaseFixture(t, {
+    reconcileHead: () => ({
+      verdict: 'reconciled',
+      localHead: NEW_LOCAL,
+      previousHead: OTHER,
+      kept: [KEPT_SHA],
+      dropped: [{ sha: DROPPED_SHA, why: 'patch-equivalent' }],
+      backupRef,
+      superseded: [{ path: 'go.work.sum', backup: '/tmp/bak' }],
+      reason: '',
+    }),
+  })
+  assert.equal(f.run('one', 'acquire', OTHER).exit, 0)
+  assert.equal(f.run('one', 'check').out.status, 'head-moved')
+
+  const res = f.run('one', 'reconcile', null, { cwd: '/tmp/worktree' })
+  assert.equal(res.exit, 0)
+  assert.deepEqual(res.out, {
+    status: 'reconciled',
+    pr: 7,
+    holder: 'one',
+    head: HEAD,
+    freshHead: HEAD,
+    localHead: NEW_LOCAL,
+    previousHead: OTHER,
+    kept: [KEPT_SHA],
+    dropped: [{ sha: DROPPED_SHA, why: 'patch-equivalent' }],
+    backupRef,
+    superseded: [{ path: 'go.work.sum', backup: '/tmp/bak' }],
+    reason: '',
+  })
+  assert.deepEqual(f.reconcileCalls, [
+    {
+      repo: '/tmp/worktree',
+      branch: 'feat',
+      base: 'main',
+      freshHead: HEAD,
+      leaseHead: OTHER,
+      pr: 7,
+    },
+  ])
+  assert.ok(f.io.spawns.at(-1).args.includes('--fresh'))
+
+  const after = f.run('one', 'check')
+  assert.deepEqual([after.exit, after.out.status, after.out.head], [0, 'held', HEAD])
+})
+
+test('repair lease: reconcile current rebaselines a stale lease head and succeeds when already current', (t) => {
+  const f = leaseFixture(t, {
+    reconcileHead: () => ({
+      verdict: 'current',
+      localHead: HEAD,
+      previousHead: HEAD,
+      kept: [],
+      dropped: [],
+      backupRef: '',
+      superseded: [],
+      reason: '',
+    }),
+  })
+  assert.equal(f.run('one', 'acquire', OTHER).exit, 0)
+  const stale = f.run('one', 'reconcile')
+  assert.deepEqual(
+    [stale.exit, stale.out.status, stale.out.head, stale.out.freshHead],
+    [0, 'current', HEAD, HEAD],
+  )
+  const checked = f.run('one', 'check')
+  assert.deepEqual([checked.exit, checked.out.status, checked.out.head], [0, 'held', HEAD])
+
+  const alreadyCurrent = f.run('one', 'reconcile')
+  assert.deepEqual(
+    [alreadyCurrent.exit, alreadyCurrent.out.status, alreadyCurrent.out.head],
+    [0, 'current', HEAD],
+  )
+})
+
+test('repair lease: reconcile refuses when a peer holds the lease or no lease exists without calling reconcileHead', (t) => {
+  const f = leaseFixture(t)
+  const none = f.run('one', 'reconcile')
+  assert.deepEqual([none.exit, none.out.status, none.out.head], [3, 'not-held', null])
+  assert.equal(f.reconcileCalls.length, 0)
+
+  assert.equal(f.run('one', 'acquire', OTHER).exit, 0)
+  const peer = f.run('two', 'reconcile')
+  assert.deepEqual(
+    [peer.exit, peer.out.status, peer.out.holder, peer.out.head],
+    [3, 'not-held', 'one', OTHER],
+  )
+  assert.equal(f.reconcileCalls.length, 0)
+})
+
+test('repair lease: reconcile CAS loss leaves peer record intact and reports backupRef', (t) => {
+  const backupRef = `refs/boss-repair/pr-7/pre-reconcile-${OTHER.slice(0, 12)}`
+  const f = leaseFixture(t, {
+    reconcileHead: () => ({
+      verdict: 'reconciled',
+      localHead: HEAD,
+      previousHead: OTHER,
+      kept: ['e'.repeat(40)],
+      dropped: [],
+      backupRef,
+      superseded: [],
+      reason: '',
+    }),
+  })
+  assert.equal(f.run('one', 'acquire', OTHER).exit, 0)
+  const lost = f.run('one', 'reconcile', null, {
+    afterLeaseRead: () => {
+      f.advance(45 * 60 * 1000)
+      assert.equal(f.run('two', 'acquire', 'f'.repeat(40)).exit, 0)
+    },
+  })
+  assert.deepEqual(
+    [lost.exit, lost.out.status, lost.out.holder, lost.out.head, lost.out.backupRef],
+    [3, 'not-held', 'two', 'f'.repeat(40), backupRef],
+  )
+  assert.deepEqual(lost.out.kept, ['e'.repeat(40)])
+  assert.equal(lost.out.localHead, HEAD)
+  assert.equal(lost.out.previousHead, OTHER)
+  const record = JSON.parse(fs.readFileSync(path.join(f.dir, 'pr-7.json'), 'utf8'))
+  assert.equal(record.holder, 'two')
+  assert.equal(record.head, 'f'.repeat(40))
+
+  const f2 = leaseFixture(t, {
+    reconcileHead: () => ({
+      verdict: 'reconciled',
+      localHead: HEAD,
+      previousHead: OTHER,
+      kept: [],
+      dropped: [],
+      backupRef,
+      superseded: [],
+      reason: '',
+    }),
+  })
+  assert.equal(f2.run('one', 'acquire', OTHER).exit, 0)
+  const headChanged = f2.run('one', 'reconcile', null, {
+    afterLeaseRead: () => {
+      assert.equal(f2.run('one', 'rebaseline', '9'.repeat(40)).exit, 0)
+    },
+  })
+  assert.deepEqual(
+    [headChanged.exit, headChanged.out.status, headChanged.out.holder, headChanged.out.head],
+    [3, 'not-held', 'one', '9'.repeat(40)],
+  )
+  assert.equal(headChanged.out.backupRef, backupRef)
+  const rec2 = JSON.parse(fs.readFileSync(path.join(f2.dir, 'pr-7.json'), 'utf8'))
+  assert.equal(rec2.head, '9'.repeat(40))
+})
+
+test('repair lease: reconcile conflict and refused return exit 3 with lease head unchanged', (t) => {
+  const backupRef = `refs/boss-repair/pr-7/pre-reconcile-${OTHER.slice(0, 12)}`
+  for (const [verdict, ref, reason] of [
+    ['conflict', backupRef, 'cherry-pick conflict'],
+    ['refused', '', 'tracked changes outside incidental set: foo.txt'],
+  ]) {
+    const f = leaseFixture(t, {
+      reconcileHead: () => ({
+        verdict,
+        localHead: OTHER,
+        previousHead: OTHER,
+        kept: [],
+        dropped: [],
+        backupRef: ref,
+        superseded: [],
+        reason,
+      }),
+    })
+    assert.equal(f.run('one', 'acquire', OTHER).exit, 0)
+    const res = f.run('one', 'reconcile')
+    assert.deepEqual(
+      [res.exit, res.out.status, res.out.head, res.out.backupRef, res.out.reason],
+      [3, verdict, OTHER, ref, reason],
+    )
+    const record = JSON.parse(fs.readFileSync(path.join(f.dir, 'pr-7.json'), 'utf8'))
+    assert.equal(record.head, OTHER)
+  }
+})
+
+test('repair lease: reconcile unreadable from reconcileHead or fresh view returns exit 1', (t) => {
+  const f = leaseFixture(t, {
+    reconcileHead: () => ({
+      verdict: 'unreadable',
+      localHead: OTHER,
+      previousHead: OTHER,
+      kept: [],
+      dropped: [],
+      backupRef: '',
+      superseded: [],
+      reason: 'fetch origin feat: failed',
+    }),
+  })
+  assert.equal(f.run('one', 'acquire', OTHER).exit, 0)
+  const fromGit = f.run('one', 'reconcile')
+  assert.deepEqual(
+    [fromGit.exit, fromGit.out.status, fromGit.out.head, fromGit.out.reason],
+    [1, 'unreadable', OTHER, 'fetch origin feat: failed'],
+  )
+  assert.equal(f.reconcileCalls.length, 1)
+
+  const down = fakeIo({ bossAnswer: () => failure('RESOURCE_EXHAUSTED', 'resource_exhausted') })
+  const fromView = f.run('one', 'reconcile', null, down.deps)
+  assert.equal(fromView.exit, 1)
+  assert.equal(fromView.out.status, 'unreadable')
+  assert.equal(f.reconcileCalls.length, 1)
+
+  const noBranch = fakeIo({ bossAnswer: () => json(viewEnvelope({ head_branch: '' })) })
+  const fromMissingBranch = f.run('one', 'reconcile', null, noBranch.deps)
+  assert.equal(fromMissingBranch.exit, 1)
+  assert.equal(fromMissingBranch.out.status, 'unreadable')
+  assert.equal(f.reconcileCalls.length, 1)
 })

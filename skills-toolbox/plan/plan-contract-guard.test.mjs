@@ -30,6 +30,7 @@ import {
   placeholderResidue,
   planFileResidue,
 } from './plan-contract-guard.mjs'
+import { recheckPlan } from '../plan-recheck.mjs'
 import { DEFAULT_CONFIG, planSections, requiredPlanSections } from '../skill-config.mjs'
 import { extractKeyChangeAreas } from './plan-deps-lib.mjs'
 
@@ -2157,6 +2158,71 @@ test('plan-file rechecks report non-blocking citation and premise drift', () => 
       ).includes('unresolvable-citation'),
     )
     assert.equal(result.ok, true)
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+test('plan-file rechecks ignore planned-exists, symbol-missing and premises-unparsed kinds', () => {
+  const root = tempDir('plan-file-recheck-new-kinds-')
+  try {
+    assert.equal(spawnSync('git', ['init', '-q', root]).status, 0)
+    writeFileSync(path.join(root, 'code.mjs'), 'export function liveSymbol() {}\n')
+    assert.equal(spawnSync('git', ['-C', root, 'add', '.']).status, 0)
+    const plan = [
+      '## Premises',
+      '- [ ] `vanishedSymbol` is exported from `code.mjs` — check: `grep -nF liveSymbol code.mjs`',
+      '',
+      '### Unparsed premises',
+      '- Plain bullet — check: `grep -nF liveSymbol code.mjs`',
+      '',
+      '## Key changes',
+      '- `code.mjs` (new)',
+    ].join('\n')
+    const rechecked = recheckPlan(DEFAULT_CONFIG, plan, { root })
+    const kinds = new Set(rechecked.items.map((item) => item.kind))
+    assert.ok(kinds.has('planned-exists'), JSON.stringify(rechecked.items))
+    assert.ok(kinds.has('symbol-missing'), JSON.stringify(rechecked.items))
+    assert.ok(kinds.has('premises-unparsed'), JSON.stringify(rechecked.items))
+
+    const result = checkPlanContract({
+      description: conformant(),
+      citationCwd: root,
+      plan,
+    })
+    assert.equal(result.ok, true)
+    assert.deepEqual(result.violations, [])
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})
+
+test('plan-file shorthand citations emit non-blocking unresolvable-plan-citation with full resolved path', () => {
+  const root = tempDir('plan-file-shorthand-')
+  try {
+    assert.equal(spawnSync('git', ['init', '-q', root]).status, 0)
+    mkdirSync(path.join(root, 'services/api/entity'), { recursive: true })
+    writeFileSync(path.join(root, 'services/api/entity/claim.go'), 'func ClaimSymbol() {}\n')
+    assert.equal(spawnSync('git', ['-C', root, 'add', '.']).status, 0)
+    const result = checkPlanContract({
+      description: conformant(),
+      citationCwd: root,
+      plan: '## Approach\n`claim.go:1` `ClaimSymbol`\n`entity/claim.go:1`\n',
+    })
+    assert.equal(result.ok, true)
+    const shorthandWarnings = result.violations.filter(
+      (v) => v.code === 'unresolvable-plan-citation',
+    )
+    assert.equal(shorthandWarnings.length, 2, JSON.stringify(result))
+    assert.ok(!result.blocking.some((v) => v.code === 'unresolvable-plan-citation'))
+    assert.match(
+      shorthandWarnings[0].message,
+      /plan:.*claim\.go:1.*→ services\/api\/entity\/claim\.go:1/,
+    )
+    assert.match(
+      shorthandWarnings[1].message,
+      /plan:.*entity\/claim\.go:1.*→ services\/api\/entity\/claim\.go:1/,
+    )
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }

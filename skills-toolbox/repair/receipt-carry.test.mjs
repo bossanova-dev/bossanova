@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 
@@ -63,6 +63,42 @@ for (const [label, facts, decision, reasons] of [
     { startReceipt: 'success', drift: 'changed', range: RANGE },
     DECISIONS.RE_REVIEW,
     ['tree-changed-since-review'],
+  ],
+  [
+    'tree changed, unproven generated-only delta, no review yet',
+    { startReceipt: 'success', drift: 'changed', range: RANGE, generatedOnly: 'unproven' },
+    DECISIONS.RE_REVIEW,
+    ['tree-changed-since-review', 'generated-paths-unproven'],
+  ],
+  [
+    'unproven generated-only fact changes nothing when a review is supplied',
+    {
+      startReceipt: 'success',
+      drift: 'changed',
+      range: RANGE,
+      generatedOnly: 'unproven',
+      review: { status: 'pass', rangeMatches: true },
+    },
+    DECISIONS.POST,
+    [],
+  ],
+  [
+    'unproven generated-only fact changes nothing when drift is none',
+    { startReceipt: 'success', gateReady: false, drift: 'none', generatedOnly: 'unproven' },
+    DECISIONS.CARRY,
+    [],
+  ],
+  [
+    'unproven generated-only fact changes nothing when gateReady is true',
+    {
+      startReceipt: 'success',
+      gateReady: true,
+      drift: 'changed',
+      range: RANGE,
+      generatedOnly: 'unproven',
+    },
+    DECISIONS.CARRY,
+    [],
   ],
   [
     'clean review of the delta',
@@ -1007,3 +1043,108 @@ for (const blocked of [false, true])
     assert.equal(parsed.head, head)
     assert.equal(parsed.findings[0].assertionHead, head)
   })
+
+const PROVEN_GENERATED = {
+  verifyDefaults: { generatedPaths: ['gen/**'], generatedChecks: ['drift'] },
+}
+const UNPROVEN_GENERATED = {
+  verifyDefaults: { generatedPaths: ['gen/**'] },
+}
+
+function generatedFixture(
+  t,
+  { config = PROVEN_GENERATED, conflict = true, handEdit = false } = {},
+) {
+  const f = fixture(t)
+  mkdirSync(join(f.dir, 'gen'), { recursive: true })
+  f.git('checkout', 'main')
+  writeFileSync(join(f.dir, '.boss-skills.json'), JSON.stringify(config))
+  f.git('add', '.boss-skills.json')
+  f.commit('gen/out.txt', 'generated(base)\n', 'seed generated config and output')
+  f.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  f.git('checkout', 'feature')
+  f.git('rebase', 'main')
+  const start = f.commit('gen/out.txt', 'generated(feature)\n', 'regenerate on feature')
+  f.receipts.add(start)
+  if (conflict) {
+    f.onMain('gen/out.txt', 'generated(other)\n', 'regenerate on main')
+    const rebase = spawnSync('git', [...IDENT, 'rebase', 'main'], { cwd: f.dir, encoding: 'utf8' })
+    assert.notEqual(rebase.status, 0, 'the rebase conflicts on gen/out.txt')
+    assert.match(`${rebase.stdout}${rebase.stderr}`, /CONFLICT/)
+    writeFileSync(join(f.dir, 'gen/out.txt'), 'generated(other+feature)\n')
+    f.git('add', 'gen/out.txt')
+    if (handEdit) {
+      writeFileSync(join(f.dir, 'c.txt'), 'hand edit\n')
+      f.git('add', 'c.txt')
+    }
+    const resumed = spawnSync('git', [...IDENT, '-c', 'core.editor=true', 'rebase', '--continue'], {
+      cwd: f.dir,
+      encoding: 'utf8',
+      env: { ...process.env, GIT_EDITOR: 'true' },
+    })
+    assert.equal(resumed.status, 0, `the rebase resumes: ${resumed.stderr}`)
+  } else {
+    f.commit('gen/out.txt', 'generated(repaired)\n', 'regenerate during repair')
+  }
+  return { f, start, head: f.git('rev-parse', 'HEAD') }
+}
+
+test('generated-only conflicted replay with proving check carries the receipt', (t) => {
+  const { f, start, head } = generatedFixture(t, { config: PROVEN_GENERATED, conflict: true })
+  const report = f.run(head, [], {}, start)
+  assert.equal(report.decision, DECISIONS.CARRY, JSON.stringify(report))
+  assert.equal(report.baseline, 'start-receipt')
+  assert.equal(report.drift, 'none')
+  assert.equal(exitCodeFor(report), 0)
+  assert.equal(postedOn(f.posts, head).length, 1)
+  assert.equal(report.review, undefined)
+})
+
+test('generated-only repair commit on top of receipted head carries the receipt', (t) => {
+  const { f, start, head } = generatedFixture(t, { config: PROVEN_GENERATED, conflict: false })
+  const report = f.run(head, [], {}, start)
+  assert.equal(report.decision, DECISIONS.CARRY, JSON.stringify(report))
+  assert.equal(report.baseline, 'start-receipt')
+  assert.equal(report.drift, 'none')
+  assert.equal(exitCodeFor(report), 0)
+  assert.equal(postedOn(f.posts, head).length, 1)
+  assert.equal(report.review, undefined)
+})
+
+test('generated-only replay without proving check asks for re-review with generated-paths-unproven', (t) => {
+  const { f, start, head } = generatedFixture(t, { config: UNPROVEN_GENERATED, conflict: true })
+  const report = f.run(head, [], {}, start)
+  assert.equal(report.decision, DECISIONS.RE_REVIEW, JSON.stringify(report))
+  assert.equal(exitCodeFor(report), 4)
+  assert.deepEqual(report.reasons, ['tree-changed-since-review', 'generated-paths-unproven'])
+  assert.ok(report.review)
+  assert.equal(f.posts.length, 0)
+})
+
+test('mixed delta without proving check omits generated-paths-unproven', (t) => {
+  const { f, start, head } = generatedFixture(t, {
+    config: UNPROVEN_GENERATED,
+    conflict: true,
+    handEdit: true,
+  })
+  const report = f.run(head, [], {}, start)
+  assert.equal(report.decision, DECISIONS.RE_REVIEW, JSON.stringify(report))
+  assert.equal(exitCodeFor(report), 4)
+  assert.deepEqual(report.reasons, ['tree-changed-since-review'])
+  assert.ok(report.review)
+  assert.equal(f.posts.length, 0)
+})
+
+test('mixed delta with proving check still requires re-review', (t) => {
+  const { f, start, head } = generatedFixture(t, {
+    config: PROVEN_GENERATED,
+    conflict: true,
+    handEdit: true,
+  })
+  const report = f.run(head, [], {}, start)
+  assert.equal(report.decision, DECISIONS.RE_REVIEW, JSON.stringify(report))
+  assert.equal(exitCodeFor(report), 4)
+  assert.deepEqual(report.reasons, ['tree-changed-since-review'])
+  assert.ok(report.review)
+  assert.equal(f.posts.length, 0)
+})

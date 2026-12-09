@@ -1,6 +1,7 @@
 package cloudrpc
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sync"
@@ -11,15 +12,18 @@ import (
 	"github.com/recurser/boss/internal/domain/rpc"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/envelope"
 )
 
-// keyHoldingDaemon stands in for the local bossd: it opens with the key it
-// holds, or refuses every call with refuse.
+// keyHoldingDaemon stands in for the local bossd: it opens and seals with the
+// key it holds, or refuses every call with refuse.
 type keyHoldingDaemon struct {
-	key    []byte
-	refuse connect.Code
-	mu     sync.Mutex
-	calls  int
+	key        []byte
+	ref        contentkey.KeyRef
+	legacyOrgs map[string]bool
+	refuse     connect.Code
+	mu         sync.Mutex
+	calls      int
 }
 
 func (d *keyHoldingDaemon) OpenSealedBody(_ context.Context, req *pb.OpenSealedBodyRequest) (*pb.OpenSealedBodyResponse, error) {
@@ -38,6 +42,33 @@ func (d *keyHoldingDaemon) OpenSealedBody(_ context.Context, req *pb.OpenSealedB
 	return &pb.OpenSealedBodyResponse{Plaintext: plaintext}, nil
 }
 
+func (d *keyHoldingDaemon) SealBody(_ context.Context, req *pb.SealBodyRequest) (*pb.SealBodyResponse, error) {
+	d.mu.Lock()
+	d.calls++
+	d.mu.Unlock()
+	if d.refuse != 0 {
+		return nil, connect.NewError(d.refuse, errors.New("refused"))
+	}
+	if d.legacyOrgs[req.GetOrganizationId()] {
+		return &pb.SealBodyResponse{IsLegacy: true}, nil
+	}
+	ref := d.ref
+	if ref.Version == 0 {
+		ref = contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: req.GetOrganizationId(), Version: 1}
+	}
+	sealed, err := contentkey.Seal(d.key, ref, req.GetHeaderAad(), req.GetPlaintext())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &pb.SealBodyResponse{
+		Body: &pb.SealedBody{
+			KeyRef:     &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope(ref.ScopeKind), ScopeId: ref.ScopeID, KeyVersion: ref.Version},
+			Salt:       sealed.Salt,
+			Ciphertext: sealed.Ciphertext,
+		},
+	}, nil
+}
+
 func (d *keyHoldingDaemon) callCount() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -46,6 +77,7 @@ func (d *keyHoldingDaemon) callCount() int {
 
 func remoteWithDaemon(url string, daemon *keyHoldingDaemon) (*RemoteClient, *daemonSealedOpener) {
 	client := NewRemote(url, "token", nil)
+	client.sealed.useSessionClient(client.rpc)
 	opener := newDaemonSealedOpener(func() sealedBodyOpener { return daemon })
 	client.sealed.useFallback(opener)
 	return client, opener
@@ -147,5 +179,84 @@ func TestDaemonOpenerDialsOnlyForSealedBodies(t *testing.T) {
 	}
 	if dials != 1 {
 		t.Fatalf("dialed %d times, want once", dials)
+	}
+}
+
+func TestNewLocalRemoteInstallsDaemonSealer(t *testing.T) {
+	client := NewLocalRemote("http://127.0.0.1:1", "token")
+	fb := client.sealed.fallback.Load()
+	if fb == nil {
+		t.Fatal("NewLocalRemote installed no fallback")
+	}
+	if _, ok := (*fb).(bodySealer); !ok {
+		t.Fatalf("NewLocalRemote fallback %T does not implement bodySealer", *fb)
+	}
+}
+
+func TestRemoteSealsCommandsThroughTheLocalDaemon(t *testing.T) {
+	key := bytes.Repeat([]byte{0x91}, contentkey.KeySize)
+	chatTeam := "chat-daemon-seal"
+	chatLegacy := "chat-daemon-legacy"
+	server := &sealedCommandOrchestrator{
+		sessions: map[string]*pb.Session{
+			"sess-team":   {Id: "sess-team", OrganizationId: "org-team", AgentSessionId: &chatTeam},
+			"sess-legacy": {Id: "sess-legacy", OrganizationId: "org-legacy", AgentSessionId: &chatLegacy},
+		},
+	}
+	url := newSealedCommandServer(t, server)
+	daemon := &keyHoldingDaemon{
+		key:        key,
+		legacyOrgs: map[string]bool{"org-legacy": true},
+	}
+	client, _ := remoteWithDaemon(url, daemon)
+
+	if _, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
+		AgentSessionId: chatTeam,
+		Message:        "Sealed through local bossd",
+		Submit:         true,
+	}); err != nil {
+		t.Fatalf("SendChatMessage through daemon: %v", err)
+	}
+	server.mu.Lock()
+	wire := server.sentChats[0]
+	server.mu.Unlock()
+	if wire.GetMessage() != "" || wire.GetOrganizationId() != "org-team" || wire.GetSealedBody().GetSealedType() != "bossanova.v1.ProxySendChatMessageRequest" {
+		t.Fatalf("wire = %v", wire)
+	}
+	cmd := &pb.SendChatMessageCommand{AgentSessionId: chatTeam, SealedBody: wire.GetSealedBody()}
+	if err := envelope.OpenAs(cmd, (&pb.ProxySendChatMessageRequest{}).ProtoReflect().Type(), []string{"agent_session_id"}, testKeyOpener{key: key}); err != nil {
+		t.Fatalf("OpenAs daemon-sealed command: %v", err)
+	}
+	if cmd.GetMessage() != "Sealed through local bossd" {
+		t.Fatalf("opened message = %q", cmd.GetMessage())
+	}
+
+	if _, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
+		AgentSessionId: chatLegacy,
+		Message:        "Confirmed legacy plaintext",
+		Submit:         true,
+	}); err != nil {
+		t.Fatalf("legacy SendChatMessage: %v", err)
+	}
+	server.mu.Lock()
+	legacyWire := server.sentChats[1]
+	server.mu.Unlock()
+	if legacyWire.GetMessage() != "Confirmed legacy plaintext" || legacyWire.GetSealedBody() != nil {
+		t.Fatalf("legacy wire = %v", legacyWire)
+	}
+
+	for _, code := range []connect.Code{connect.CodeFailedPrecondition, connect.CodePermissionDenied, connect.CodeUnavailable} {
+		daemon.refuse = code
+		before := len(server.sentChats)
+		if _, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
+			AgentSessionId: chatTeam,
+			Message:        "Must fail closed",
+			Submit:         true,
+		}); err == nil {
+			t.Fatalf("code %v: SendChatMessage succeeded, want fail-closed error", code)
+		}
+		if len(server.sentChats) != before {
+			t.Fatalf("code %v: plaintext leaked to server", code)
+		}
 	}
 }

@@ -31,7 +31,13 @@ func (w *daemonWiring) wireContentKeys(client bossanovav1connect.OrchestratorSer
 		}
 		return &upstream.ContentKeyRoster{Roster: w.deviceRoster, Client: client, Token: token, UserToken: userToken, SigningKey: signing, SealingKey: key, Pins: pins}, nil
 	}}
-	w.contentKeys = contentkeys.New(contentkeys.Config{Roster: roster, Remote: &upstream.ContentKeyRemote{Client: client, Token: token}})
+	held := &deferredHeldScopes{namespace: origin + "\x00" + daemonID}
+	w.contentKeys = contentkeys.New(contentkeys.Config{
+		Roster:          roster,
+		Remote:          &upstream.ContentKeyRemote{Client: client, Token: token},
+		Held:            held,
+		OnKeysAvailable: func() { w.credentialEnrollment.Nudge() },
+	})
 	w.trackerIssueLeaseKeyScope = leaseKeyScopeResolver(client, userToken, owner)
 }
 
@@ -90,6 +96,39 @@ func (r *deferredContentKeyRoster) Snapshot(ctx context.Context) (contentkeys.Sn
 		r.roster = roster
 	}
 	return r.roster.Snapshot(ctx)
+}
+
+// deferredHeldScopes opens the keyring on first use; Manager.Sync serializes every call.
+type deferredHeldScopes struct {
+	namespace string
+	store     *upstream.ContentKeyPinStore
+}
+
+func (d *deferredHeldScopes) load() (*upstream.ContentKeyPinStore, error) {
+	if d.store == nil {
+		store, err := upstream.OpenContentKeyPinStore(d.namespace)
+		if err != nil {
+			return nil, err
+		}
+		d.store = store
+	}
+	return d.store, nil
+}
+
+func (d *deferredHeldScopes) HeldScopes(account string) ([]contentkeys.Scope, error) {
+	store, err := d.load()
+	if err != nil {
+		return nil, err
+	}
+	return store.HeldScopes(account)
+}
+
+func (d *deferredHeldScopes) MarkHeldScopes(account string, scopes []contentkeys.Scope) error {
+	store, err := d.load()
+	if err != nil {
+		return err
+	}
+	return store.MarkHeldScopes(account, scopes)
 }
 
 func (w *daemonWiring) onRosterRegistration(changed bool) {

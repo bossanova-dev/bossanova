@@ -51,6 +51,8 @@ func TestProductionChanges_CoverDerivedCarrierProcedures(t *testing.T) {
 
 func productionCoverageProbes(change VersionChange) []responseProbe {
 	switch change.(type) {
+	case SealedPersonalStoresChange:
+		return sealedPersonalStoresProbes()
 	case SealedSessionBodiesChange:
 		return sessionProbes(func() *pb.Session {
 			return &pb.Session{Title: "stray", SealedBody: &pb.SealedBody{Ciphertext: []byte("ciphertext")}}
@@ -889,4 +891,170 @@ func refreshChainUnprovenProbes() []responseProbe {
 				a.GetAuthCheck().GetFailureClass() == ""
 		},
 	)
+}
+
+func sealedPersonalStoresProbes() []responseProbe {
+	var probes []responseProbe
+	for _, procedure := range UnaryProceduresContainingCarrier(
+		(&pb.SavedView{}).ProtoReflect().Descriptor().FullName(),
+		"OrchestratorService",
+	) {
+		procedure := procedure
+		probes = append(probes, responseProbe{
+			procedure: procedure,
+			build: func() any {
+				msg, _ := savedViewResponse(procedure, &pb.SavedView{
+					Id:         "view-1",
+					Name:       "stray",
+					SealedBody: &pb.SealedBody{Ciphertext: []byte("ct")},
+				})
+				return msg
+			},
+			mutated: func(msg any) bool {
+				_, get := savedViewResponse(procedure, nil)
+				v := get(msg)
+				return v.GetName() == "" && v.GetSealedBody() == nil
+			},
+		})
+	}
+	for _, procedure := range UnaryProceduresContainingCarrier(
+		(&pb.UserPreferences{}).ProtoReflect().Descriptor().FullName(),
+		"OrchestratorService",
+	) {
+		procedure := procedure
+		probes = append(probes, responseProbe{
+			procedure: procedure,
+			build: func() any {
+				msg, _ := userPreferencesResponse(procedure, &pb.UserPreferences{
+					Theme:      pb.UserTheme_USER_THEME_DARK,
+					SealedBody: &pb.SealedBody{Ciphertext: []byte("ct")},
+				})
+				return msg
+			},
+			mutated: func(msg any) bool {
+				_, get := userPreferencesResponse(procedure, nil)
+				p := get(msg)
+				return p.GetTheme() == pb.UserTheme_USER_THEME_UNSPECIFIED && p.GetSealedBody() == nil
+			},
+		})
+	}
+	for _, procedure := range UnaryProceduresContainingCarrier(
+		(&pb.SyncedAgentAccount{}).ProtoReflect().Descriptor().FullName(),
+		"OrchestratorService",
+	) {
+		procedure := procedure
+		probes = append(probes, responseProbe{
+			procedure: procedure,
+			build: func() any {
+				msg, _ := syncedAgentAccountResponse(procedure, &pb.SyncedAgentAccount{
+					Id:         "sync-1",
+					Label:      "stray",
+					SealedBody: &pb.SealedBody{Ciphertext: []byte("ct")},
+					Members: []*pb.SyncedAgentAccountMember{{
+						DaemonId:      "d1",
+						ReportedLabel: "stray",
+						SealedBody:    &pb.SealedBody{Ciphertext: []byte("m-ct")},
+					}},
+				})
+				return msg
+			},
+			mutated: func(msg any) bool {
+				_, get := syncedAgentAccountResponse(procedure, nil)
+				a := get(msg)
+				return a.GetLabel() == "" && a.GetSealedBody() == nil &&
+					a.GetMembers()[0].GetReportedLabel() == "" && a.GetMembers()[0].GetSealedBody() == nil
+			},
+		})
+	}
+	for _, procedure := range UnaryProceduresContainingCarrier(
+		(&pb.CredentialAgentAccount{}).ProtoReflect().Descriptor().FullName(),
+		"OrchestratorService",
+	) {
+		procedure := procedure
+		probes = append(probes, responseProbe{
+			procedure: procedure,
+			build: func() any {
+				return &pb.ListCredentialAgentAccountsResponse{
+					Accounts: []*pb.CredentialAgentAccount{{
+						SyncedAgentAccountId: "sync-1",
+						Label:                "stray",
+						IsInScope:            true,
+						SealedBody:           &pb.SealedBody{Ciphertext: []byte("ct")},
+					}},
+				}
+			},
+			mutated: func(msg any) bool {
+				a := msg.(*pb.ListCredentialAgentAccountsResponse).GetAccounts()[0]
+				return a.GetLabel() == "" && a.GetSealedBody() == nil && !a.GetIsInScope()
+			},
+		})
+	}
+	return append(probes, accountProbes(
+		func() *pb.AgentAccount {
+			return &pb.AgentAccount{
+				Id:                      "acct-1",
+				Label:                   "stray",
+				SealedBody:              &pb.SealedBody{Ciphertext: []byte("ct")},
+				SyncedLabelSealedBody:   &pb.SealedBody{Ciphertext: []byte("s-ct")},
+				ReportedLabelSealedBody: &pb.SealedBody{Ciphertext: []byte("r-ct")},
+			}
+		},
+		func(a *pb.AgentAccount) bool {
+			return a.GetLabel() == "" && a.GetSealedBody() == nil &&
+				a.GetSyncedLabelSealedBody() == nil && a.GetReportedLabelSealedBody() == nil
+		},
+	)...)
+}
+
+func savedViewResponse(procedure string, view *pb.SavedView) (any, func(any) *pb.SavedView) {
+	switch procedure {
+	case bossanovav1connect.OrchestratorServiceListSavedViewsProcedure:
+		return &pb.ListSavedViewsResponse{Views: []*pb.SavedView{view}}, func(msg any) *pb.SavedView {
+			return msg.(*pb.ListSavedViewsResponse).GetViews()[0]
+		}
+	case bossanovav1connect.OrchestratorServiceCreateSavedViewProcedure:
+		return &pb.CreateSavedViewResponse{View: view}, func(msg any) *pb.SavedView {
+			return msg.(*pb.CreateSavedViewResponse).GetView()
+		}
+	case bossanovav1connect.OrchestratorServiceUpdateSavedViewProcedure:
+		return &pb.UpdateSavedViewResponse{View: view}, func(msg any) *pb.SavedView {
+			return msg.(*pb.UpdateSavedViewResponse).GetView()
+		}
+	case bossanovav1connect.OrchestratorServiceReorderSavedViewsProcedure:
+		return &pb.ReorderSavedViewsResponse{Views: []*pb.SavedView{view}}, func(msg any) *pb.SavedView {
+			return msg.(*pb.ReorderSavedViewsResponse).GetViews()[0]
+		}
+	default:
+		panic("unhandled saved view procedure: " + procedure)
+	}
+}
+
+func userPreferencesResponse(procedure string, prefs *pb.UserPreferences) (any, func(any) *pb.UserPreferences) {
+	switch procedure {
+	case bossanovav1connect.OrchestratorServiceGetUserPreferencesProcedure:
+		return &pb.GetUserPreferencesResponse{Preferences: prefs}, func(msg any) *pb.UserPreferences {
+			return msg.(*pb.GetUserPreferencesResponse).GetPreferences()
+		}
+	case bossanovav1connect.OrchestratorServiceUpdateUserPreferencesProcedure:
+		return &pb.UpdateUserPreferencesResponse{Preferences: prefs}, func(msg any) *pb.UserPreferences {
+			return msg.(*pb.UpdateUserPreferencesResponse).GetPreferences()
+		}
+	default:
+		panic("unhandled user preferences procedure: " + procedure)
+	}
+}
+
+func syncedAgentAccountResponse(procedure string, acct *pb.SyncedAgentAccount) (any, func(any) *pb.SyncedAgentAccount) {
+	switch procedure {
+	case bossanovav1connect.OrchestratorServiceListSyncedAgentAccountsProcedure:
+		return &pb.ListSyncedAgentAccountsResponse{Accounts: []*pb.SyncedAgentAccount{acct}}, func(msg any) *pb.SyncedAgentAccount {
+			return msg.(*pb.ListSyncedAgentAccountsResponse).GetAccounts()[0]
+		}
+	case bossanovav1connect.OrchestratorServiceUpdateSyncedAgentAccountProcedure:
+		return &pb.UpdateSyncedAgentAccountResponse{Account: acct}, func(msg any) *pb.SyncedAgentAccount {
+			return msg.(*pb.UpdateSyncedAgentAccountResponse).GetAccount()
+		}
+	default:
+		panic("unhandled synced agent account procedure: " + procedure)
+	}
 }

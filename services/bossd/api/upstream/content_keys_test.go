@@ -199,3 +199,32 @@ func (c *contentKeysRPC) ListRepoOrganizations(_ context.Context, req *connect.R
 	}
 	return connect.NewResponse(&pb.ListRepoOrganizationsResponse{Mappings: []*pb.RepoOrganizationMapping{{OrganizationId: req.Msg.OrganizationId, RepoOriginUrl: "https://github.com/acme/repo"}}}), nil
 }
+
+func TestContentKeyHeldScopesPersistAndSeparateAccounts(t *testing.T) {
+	ring := keyring.NewArrayKeyring(nil)
+	store := &ContentKeyPinStore{Ring: ring, Namespace: "daemon"}
+	team := contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: "org"}
+	user := contentkeys.Scope{Kind: contentkey.ScopeUser, ID: "user"}
+	if err := store.MarkHeldScopes("account", []contentkeys.Scope{team}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkHeldScopes("account", []contentkeys.Scope{user, team}); err != nil {
+		t.Fatal(err)
+	}
+	reloaded := &ContentKeyPinStore{Ring: ring, Namespace: "daemon"}
+	got, err := reloaded.HeldScopes("account")
+	if err != nil || len(got) != 2 || got[0] != team || got[1] != user {
+		t.Fatalf("held scopes did not survive restart: %+v %v", got, err)
+	}
+	for _, other := range []*ContentKeyPinStore{store, {Ring: ring, Namespace: "other-daemon"}} {
+		if got, err := other.HeldScopes("other-account"); err != nil || len(got) > 0 {
+			t.Fatalf("cross-account held scope leak %+v %v", got, err)
+		}
+	}
+	if err := ring.Set(keyring.Item{Key: store.heldKey("account"), Data: []byte("invalid")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.HeldScopes("account"); err == nil {
+		t.Fatal("corrupt held scopes accepted")
+	}
+}

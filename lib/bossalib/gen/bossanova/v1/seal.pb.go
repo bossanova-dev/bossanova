@@ -80,6 +80,58 @@ func (SealPart) EnumDescriptor() ([]byte, []int) {
 	return file_bossanova_v1_seal_proto_rawDescGZIP(), []int{0}
 }
 
+// SealScope identifies which content-key scope seals a root message.
+// Unset or UNSPECIFIED defaults to SEAL_SCOPE_ORGANIZATION so existing
+// sealed roots keep using the session organization's key.
+type SealScope int32
+
+const (
+	SealScope_SEAL_SCOPE_UNSPECIFIED  SealScope = 0
+	SealScope_SEAL_SCOPE_ORGANIZATION SealScope = 1
+	SealScope_SEAL_SCOPE_USER         SealScope = 2
+)
+
+// Enum value maps for SealScope.
+var (
+	SealScope_name = map[int32]string{
+		0: "SEAL_SCOPE_UNSPECIFIED",
+		1: "SEAL_SCOPE_ORGANIZATION",
+		2: "SEAL_SCOPE_USER",
+	}
+	SealScope_value = map[string]int32{
+		"SEAL_SCOPE_UNSPECIFIED":  0,
+		"SEAL_SCOPE_ORGANIZATION": 1,
+		"SEAL_SCOPE_USER":         2,
+	}
+)
+
+func (x SealScope) Enum() *SealScope {
+	p := new(SealScope)
+	*p = x
+	return p
+}
+
+func (x SealScope) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SealScope) Descriptor() protoreflect.EnumDescriptor {
+	return file_bossanova_v1_seal_proto_enumTypes[1].Descriptor()
+}
+
+func (SealScope) Type() protoreflect.EnumType {
+	return &file_bossanova_v1_seal_proto_enumTypes[1]
+}
+
+func (x SealScope) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SealScope.Descriptor instead.
+func (SealScope) EnumDescriptor() ([]byte, []int) {
+	return file_bossanova_v1_seal_proto_rawDescGZIP(), []int{1}
+}
+
 // ContentKeyScope identifies whether a content key belongs to one user or one
 // organization. A personal organization uses its owner's user key.
 type ContentKeyScope int32
@@ -115,11 +167,11 @@ func (x ContentKeyScope) String() string {
 }
 
 func (ContentKeyScope) Descriptor() protoreflect.EnumDescriptor {
-	return file_bossanova_v1_seal_proto_enumTypes[1].Descriptor()
+	return file_bossanova_v1_seal_proto_enumTypes[2].Descriptor()
 }
 
 func (ContentKeyScope) Type() protoreflect.EnumType {
-	return &file_bossanova_v1_seal_proto_enumTypes[1]
+	return &file_bossanova_v1_seal_proto_enumTypes[2]
 }
 
 func (x ContentKeyScope) Number() protoreflect.EnumNumber {
@@ -128,7 +180,7 @@ func (x ContentKeyScope) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContentKeyScope.Descriptor instead.
 func (ContentKeyScope) EnumDescriptor() ([]byte, []int) {
-	return file_bossanova_v1_seal_proto_rawDescGZIP(), []int{1}
+	return file_bossanova_v1_seal_proto_rawDescGZIP(), []int{2}
 }
 
 // ContentKeyRef names the content key version used to seal a SealedBody.
@@ -277,6 +329,14 @@ var file_bossanova_v1_seal_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,51010,opt,name=seal,enum=bossanova.v1.SealPart",
 		Filename:      "bossanova/v1/seal.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.MessageOptions)(nil),
+		ExtensionType: (*SealScope)(nil),
+		Field:         51011,
+		Name:          "bossanova.v1.seal_scope",
+		Tag:           "varint,51011,opt,name=seal_scope,enum=bossanova.v1.SealScope",
+		Filename:      "bossanova/v1/seal.proto",
+	},
 }
 
 // Extension fields to descriptorpb.FieldOptions.
@@ -287,6 +347,16 @@ var (
 	//
 	// optional bossanova.v1.SealPart seal = 51010;
 	E_Seal = &file_bossanova_v1_seal_proto_extTypes[0]
+)
+
+// Extension fields to descriptorpb.MessageOptions.
+var (
+	// seal_scope declares whether a sealed root uses an organization content key
+	// or the caller's user content key. Field number from the 50000-99999 private
+	// option range, next to seal (51010).
+	//
+	// optional bossanova.v1.SealScope seal_scope = 51011;
+	E_SealScope = &file_bossanova_v1_seal_proto_extTypes[1]
 )
 
 var File_bossanova_v1_seal_proto protoreflect.FileDescriptor
@@ -312,12 +382,18 @@ const file_bossanova_v1_seal_proto_rawDesc = "" +
 	"\bSealPart\x12\x19\n" +
 	"\x15SEAL_PART_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10SEAL_PART_HEADER\x10\x01\x12\x12\n" +
-	"\x0eSEAL_PART_BODY\x10\x02*t\n" +
+	"\x0eSEAL_PART_BODY\x10\x02*Y\n" +
+	"\tSealScope\x12\x1a\n" +
+	"\x16SEAL_SCOPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17SEAL_SCOPE_ORGANIZATION\x10\x01\x12\x13\n" +
+	"\x0fSEAL_SCOPE_USER\x10\x02*t\n" +
 	"\x0fContentKeyScope\x12!\n" +
 	"\x1dCONTENT_KEY_SCOPE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CONTENT_KEY_SCOPE_USER\x10\x01\x12\"\n" +
 	"\x1eCONTENT_KEY_SCOPE_ORGANIZATION\x10\x02:K\n" +
-	"\x04seal\x12\x1d.google.protobuf.FieldOptions\x18\u008e\x03 \x01(\x0e2\x16.bossanova.v1.SealPartR\x04sealB;Z9github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1b\x06proto3"
+	"\x04seal\x12\x1d.google.protobuf.FieldOptions\x18\u008e\x03 \x01(\x0e2\x16.bossanova.v1.SealPartR\x04seal:Y\n" +
+	"\n" +
+	"seal_scope\x12\x1f.google.protobuf.MessageOptions\x18Î\x03 \x01(\x0e2\x17.bossanova.v1.SealScopeR\tsealScopeB;Z9github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1b\x06proto3"
 
 var (
 	file_bossanova_v1_seal_proto_rawDescOnce sync.Once
@@ -331,24 +407,28 @@ func file_bossanova_v1_seal_proto_rawDescGZIP() []byte {
 	return file_bossanova_v1_seal_proto_rawDescData
 }
 
-var file_bossanova_v1_seal_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_bossanova_v1_seal_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_bossanova_v1_seal_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_bossanova_v1_seal_proto_goTypes = []any{
-	(SealPart)(0),                     // 0: bossanova.v1.SealPart
-	(ContentKeyScope)(0),              // 1: bossanova.v1.ContentKeyScope
-	(*ContentKeyRef)(nil),             // 2: bossanova.v1.ContentKeyRef
-	(*SealedBody)(nil),                // 3: bossanova.v1.SealedBody
-	(*descriptorpb.FieldOptions)(nil), // 4: google.protobuf.FieldOptions
+	(SealPart)(0),                       // 0: bossanova.v1.SealPart
+	(SealScope)(0),                      // 1: bossanova.v1.SealScope
+	(ContentKeyScope)(0),                // 2: bossanova.v1.ContentKeyScope
+	(*ContentKeyRef)(nil),               // 3: bossanova.v1.ContentKeyRef
+	(*SealedBody)(nil),                  // 4: bossanova.v1.SealedBody
+	(*descriptorpb.FieldOptions)(nil),   // 5: google.protobuf.FieldOptions
+	(*descriptorpb.MessageOptions)(nil), // 6: google.protobuf.MessageOptions
 }
 var file_bossanova_v1_seal_proto_depIdxs = []int32{
-	1, // 0: bossanova.v1.ContentKeyRef.scope_kind:type_name -> bossanova.v1.ContentKeyScope
-	2, // 1: bossanova.v1.SealedBody.key_ref:type_name -> bossanova.v1.ContentKeyRef
-	4, // 2: bossanova.v1.seal:extendee -> google.protobuf.FieldOptions
-	0, // 3: bossanova.v1.seal:type_name -> bossanova.v1.SealPart
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	3, // [3:4] is the sub-list for extension type_name
-	2, // [2:3] is the sub-list for extension extendee
+	2, // 0: bossanova.v1.ContentKeyRef.scope_kind:type_name -> bossanova.v1.ContentKeyScope
+	3, // 1: bossanova.v1.SealedBody.key_ref:type_name -> bossanova.v1.ContentKeyRef
+	5, // 2: bossanova.v1.seal:extendee -> google.protobuf.FieldOptions
+	6, // 3: bossanova.v1.seal_scope:extendee -> google.protobuf.MessageOptions
+	0, // 4: bossanova.v1.seal:type_name -> bossanova.v1.SealPart
+	1, // 5: bossanova.v1.seal_scope:type_name -> bossanova.v1.SealScope
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	4, // [4:6] is the sub-list for extension type_name
+	2, // [2:4] is the sub-list for extension extendee
 	0, // [0:2] is the sub-list for field type_name
 }
 
@@ -362,9 +442,9 @@ func file_bossanova_v1_seal_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bossanova_v1_seal_proto_rawDesc), len(file_bossanova_v1_seal_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   2,
-			NumExtensions: 1,
+			NumExtensions: 2,
 			NumServices:   0,
 		},
 		GoTypes:           file_bossanova_v1_seal_proto_goTypes,

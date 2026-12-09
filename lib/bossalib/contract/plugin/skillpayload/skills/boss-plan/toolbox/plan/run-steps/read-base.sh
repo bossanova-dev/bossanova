@@ -14,6 +14,7 @@ done
 [ -n "$scratch" ] && [ -n "$issue" ] || exit 64
 prefix="$scratch/$issue"
 stored="$prefix.image-guard-base.md" intended="$prefix.image-guard-new.md" stale="$prefix.image-guard-orig.md"
+if [ -f "$prefix.snapshot-source.md" ]; then stale="$prefix.snapshot-source.md"; fi
 [ -n "$uuid" ] || exit 64
 node "$BOSS_PLAN_TOOLBOX/tracker/cli.mjs" read-description --id "$uuid" --out-file "$stored" --expect-file "$intended" --stale-file "$stale" >"$prefix.read-receipt.json"
 node - "$prefix.read-receipt.json" "$uuid" <<'NODE'

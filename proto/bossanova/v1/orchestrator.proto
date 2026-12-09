@@ -2399,11 +2399,16 @@ message ProxyManageListAgentAccountsResponse {
 // credential blob is inbound only (never returned). Mirrors daemon
 // AddAgentAccountRequest (minus the reserved email field).
 message ProxyAddAgentAccountRequest {
-  string daemon_id = 1;
-  string provider = 2;   // "claude" | "codex"
-  string label = 3;
-  int32 priority = 4;    // sort order; lower = preferred
-  bytes credential = 5;  // inbound only; consumed into the keyring, never echoed
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string provider = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // "claude" | "codex"
+  string label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int32 priority = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];    // sort order; lower = preferred
+  bytes credential = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];  // inbound only; consumed into the keyring, never echoed
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyAddAgentAccountResponse {
   AgentAccount account = 1;   // metadata only; never the credential
@@ -2427,12 +2432,17 @@ message ProxyRefreshAgentAccountResponse {
 // Mirrors daemon UpdateAgentAccountRequest (optional fields; allowed_models replaces
 // the set when present).
 message ProxyUpdateAgentAccountRequest {
-  string daemon_id = 1;
-  string id = 2;
-  optional string label = 3;
-  optional int32 priority = 4;
-  optional string status = 5;  // "active" | "disabled"
-  repeated string allowed_models = 6;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional int32 priority = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string status = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // "active" | "disabled"
+  repeated string allowed_models = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyUpdateAgentAccountResponse {
   AgentAccount account = 1;
@@ -4613,6 +4623,8 @@ message ProxyOperatorMergeSessionResponse {
 
 // Non-secret account registry shared by the caller's daemons.
 message SyncedAgentAccount {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
   string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string provider = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
@@ -4630,6 +4642,8 @@ message SyncedAgentAccount {
   SealedBody sealed_body = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message SyncedAgentAccountMember {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
   string daemon_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string local_agent_account_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string reported_label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
@@ -4640,6 +4654,9 @@ message SyncedAgentAccountMember {
   bool is_selected = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   int64 reported_sync_version = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   string reported_auth_outcome = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message SyncedAgentAccountSuggestion {
   string first_id = 1;
@@ -4768,12 +4785,17 @@ message ListCredentialAgentAccountsResponse { repeated CredentialAgentAccount ac
 // is_in_scope is true when the account syncs to all daemons or the calling
 // daemon is a selected member.
 message CredentialAgentAccount {
-  string synced_agent_account_id = 1;
-  string provider = 2;
-  string label = 3;
-  string desired_status = 4;
-  int32 priority = 5;
-  bool is_in_scope = 6;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string synced_agent_account_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string provider = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string label = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string desired_status = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 priority = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_in_scope = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // This new RPC is additive: no deployed client observes changed behavior and
@@ -4848,6 +4870,8 @@ message SessionsDisplay {
 // organization, and Sessions grouped by status, ordered by quickest call,
 // showing repository, size, ticket, chats and updated.
 message UserPreferences {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
   UserTheme theme = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
   SessionOpenTarget session_open_target = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   SessionsLayout sessions_layout = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
@@ -4885,15 +4909,20 @@ message GetUserPreferencesResponse {
 // UpdateUserPreferencesRequest changes only the fields that are present. The
 // web also sends it once to copy preferences it kept in browser storage.
 message UpdateUserPreferencesRequest {
-  optional UserTheme theme = 1;
-  optional SessionOpenTarget session_open_target = 2;
-  optional SessionsLayout sessions_layout = 3;
-  optional bool is_idle_shown = 4;
-  PinnedSessionActions pinned_actions = 5;
-  optional bool is_notify_all_orgs = 6;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  optional UserTheme theme = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional SessionOpenTarget session_open_target = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional SessionsLayout sessions_layout = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool is_idle_shown = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  PinnedSessionActions pinned_actions = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional bool is_notify_all_orgs = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Present replaces the stored display whole.
-  SessionsDisplay sessions_display = 7;
-  ViewDisplay default_sessions_display = 8;
+  SessionsDisplay sessions_display = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewDisplay default_sessions_display = 8 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message UpdateUserPreferencesResponse {
   UserPreferences preferences = 1;
@@ -4986,6 +5015,8 @@ message ViewDisplay {
 
 // SavedView is a person's private, named filter and display combination.
 message SavedView {
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
   string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // 1 to 60 characters.
   string name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
@@ -5010,10 +5041,15 @@ message ListSavedViewsResponse {
 
 // CreateSavedViewRequest appends a view after the person's last one.
 message CreateSavedViewRequest {
-  string name = 1;
-  string description = 2;
-  ViewFilter filter = 3;
-  ViewDisplay display = 4;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string name = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string description = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewFilter filter = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewDisplay display = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message CreateSavedViewResponse {
   SavedView view = 1;
@@ -5022,11 +5058,16 @@ message CreateSavedViewResponse {
 // UpdateSavedViewRequest changes only the fields that are present; a present
 // filter or display replaces the stored one.
 message UpdateSavedViewRequest {
-  string id = 1;
-  optional string name = 2;
-  optional string description = 3;
-  ViewFilter filter = 4;
-  ViewDisplay display = 5;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional string description = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewFilter filter = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  ViewDisplay display = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message UpdateSavedViewResponse {
   SavedView view = 1;

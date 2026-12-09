@@ -2549,8 +2549,14 @@ type DaemonSnapshot struct {
 	// than let it spawn a terminal. Additive stream field; see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	IsChatAttachmentSupported bool `protobuf:"varint,16,opt,name=is_chat_attachment_supported,json=isChatAttachmentSupported,proto3" json:"is_chat_attachment_supported,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	// Optional daemon capability names advertised by this daemon (for example
+	// "sealed_command_bodies"). Additive stream field: older bosso builds ignore
+	// it and older daemons omit it, so bosso refuses sealed commands for daemons
+	// that do not list the capability. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	Capabilities  []string `protobuf:"bytes,17,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DaemonSnapshot) Reset() {
@@ -2693,6 +2699,13 @@ func (x *DaemonSnapshot) GetIsChatAttachmentSupported() bool {
 		return x.IsChatAttachmentSupported
 	}
 	return false
+}
+
+func (x *DaemonSnapshot) GetCapabilities() []string {
+	if x != nil {
+		return x.Capabilities
+	}
+	return nil
 }
 
 // RepoCloudControlMode is one registered repository's effective cloud
@@ -6869,11 +6882,14 @@ func (x *RunCronJobNowCommand) GetId() string {
 // daemon.proto's AddAgentAccountRequest (minus the reserved email field). Replies
 // with CommandResult carrying an AddAgentAccountResponse (add_account = 23).
 type AddAgentAccountCommand struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"` // "claude" | "codex"
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
-	Priority      int32                  `protobuf:"varint,3,opt,name=priority,proto3" json:"priority,omitempty"`
-	Credential    []byte                 `protobuf:"bytes,4,opt,name=credential,proto3" json:"credential,omitempty"` // inbound only; consumed into the keyring, never echoed
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Provider   string                 `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"` // "claude" | "codex"
+	Label      string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Priority   int32                  `protobuf:"varint,3,opt,name=priority,proto3" json:"priority,omitempty"`
+	Credential []byte                 `protobuf:"bytes,4,opt,name=credential,proto3" json:"credential,omitempty"` // inbound only; consumed into the keyring, never echoed
+	// Additive field: older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,5,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6932,6 +6948,13 @@ func (x *AddAgentAccountCommand) GetPriority() int32 {
 func (x *AddAgentAccountCommand) GetCredential() []byte {
 	if x != nil {
 		return x.Credential
+	}
+	return nil
+}
+
+func (x *AddAgentAccountCommand) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
 	}
 	return nil
 }
@@ -7009,6 +7032,9 @@ type UpdateAgentAccountCommand struct {
 	Priority      *int32                 `protobuf:"varint,3,opt,name=priority,proto3,oneof" json:"priority,omitempty"`
 	Status        *string                `protobuf:"bytes,4,opt,name=status,proto3,oneof" json:"status,omitempty"` // "active" | "disabled"
 	AllowedModels []string               `protobuf:"bytes,5,rep,name=allowed_models,json=allowedModels,proto3" json:"allowed_models,omitempty"`
+	// Additive field: older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,6,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7074,6 +7100,13 @@ func (x *UpdateAgentAccountCommand) GetStatus() string {
 func (x *UpdateAgentAccountCommand) GetAllowedModels() []string {
 	if x != nil {
 		return x.AllowedModels
+	}
+	return nil
+}
+
+func (x *UpdateAgentAccountCommand) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
 	}
 	return nil
 }
@@ -11473,8 +11506,11 @@ type AgentAccountUsageReport struct {
 	LocalAgentAccountId string                 `protobuf:"bytes,1,opt,name=local_agent_account_id,json=localAgentAccountId,proto3" json:"local_agent_account_id,omitempty"`
 	Usage               *UsageSnapshot         `protobuf:"bytes,2,opt,name=usage,proto3" json:"usage,omitempty"`
 	ThrottledUntilAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=throttled_until_at,json=throttledUntilAt,proto3" json:"throttled_until_at,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Additive field: older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,4,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentAccountUsageReport) Reset() {
@@ -11528,6 +11564,13 @@ func (x *AgentAccountUsageReport) GetThrottledUntilAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *AgentAccountUsageReport) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
+}
+
 // ApplyAgentAccountUsageCommand shares the poller role and the last reading.
 type ApplyAgentAccountUsageCommand struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
@@ -11535,8 +11578,11 @@ type ApplyAgentAccountUsageCommand struct {
 	IsUsagePoller       bool                   `protobuf:"varint,2,opt,name=is_usage_poller,json=isUsagePoller,proto3" json:"is_usage_poller,omitempty"`
 	Usage               *UsageSnapshot         `protobuf:"bytes,3,opt,name=usage,proto3" json:"usage,omitempty"`
 	ThrottledUntilAt    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=throttled_until_at,json=throttledUntilAt,proto3" json:"throttled_until_at,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Additive field: older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,5,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ApplyAgentAccountUsageCommand) Reset() {
@@ -11593,6 +11639,13 @@ func (x *ApplyAgentAccountUsageCommand) GetUsage() *UsageSnapshot {
 func (x *ApplyAgentAccountUsageCommand) GetThrottledUntilAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ThrottledUntilAt
+	}
+	return nil
+}
+
+func (x *ApplyAgentAccountUsageCommand) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
 	}
 	return nil
 }
@@ -13076,7 +13129,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\".\n" +
 	"\rCommandCancel\x12\x1d\n" +
 	"\n" +
-	"command_id\x18\x01 \x01(\tR\tcommandId\"\xae\a\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\"\xd2\a\n" +
 	"\x0eDaemonSnapshot\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x19\n" +
@@ -13094,7 +13147,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x1fis_repo_cloud_control_supported\x18\r \x01(\bR\x1bisRepoCloudControlSupported\x12R\n" +
 	"\x13repo_cloud_controls\x18\x0e \x03(\v2\".bossanova.v1.RepoCloudControlModeR\x11repoCloudControls\x12=\n" +
 	"\x1brepo_cloud_control_revision\x18\x0f \x01(\x04R\x18repoCloudControlRevision\x12?\n" +
-	"\x1cis_chat_attachment_supported\x18\x10 \x01(\bR\x19isChatAttachmentSupported\"p\n" +
+	"\x1cis_chat_attachment_supported\x18\x10 \x01(\bR\x19isChatAttachmentSupported\x12\"\n" +
+	"\fcapabilities\x18\x11 \x03(\tR\fcapabilities\"p\n" +
 	"\x14RepoCloudControlMode\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12?\n" +
 	"\rcloud_control\x18\x02 \x01(\x0e2\x1a.bossanova.v1.CloudControlR\fcloudControl\"\xa0\x01\n" +
@@ -13486,26 +13540,30 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x14DeleteCronJobCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"&\n" +
 	"\x14RunCronJobNowCommand\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\x86\x01\n" +
-	"\x16AddAgentAccountCommand\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1a\n" +
-	"\bpriority\x18\x03 \x01(\x05R\bpriority\x12\x1e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xe5\x01\n" +
+	"\x16AddAgentAccountCommand\x12 \n" +
+	"\bprovider\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\bprovider\x12\x1a\n" +
+	"\x05label\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x05label\x12 \n" +
+	"\bpriority\x18\x03 \x01(\x05B\x04\x90\xf4\x18\x01R\bpriority\x12$\n" +
 	"\n" +
-	"credential\x18\x04 \x01(\fR\n" +
-	"credential\"t\n" +
+	"credential\x18\x04 \x01(\fB\x04\x90\xf4\x18\x02R\n" +
+	"credential\x12?\n" +
+	"\vsealed_body\x18\x05 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody:\x04\x98\xf4\x18\x02\"t\n" +
 	"\x1aRefreshAgentAccountCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
 	"\n" +
 	"credential\x18\x02 \x01(\fR\n" +
 	"credential\x12&\n" +
-	"\x0ftest_after_save\x18\x03 \x01(\bR\rtestAfterSave\"\xcd\x01\n" +
-	"\x19UpdateAgentAccountCommand\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
-	"\x05label\x18\x02 \x01(\tH\x00R\x05label\x88\x01\x01\x12\x1f\n" +
-	"\bpriority\x18\x03 \x01(\x05H\x01R\bpriority\x88\x01\x01\x12\x1b\n" +
-	"\x06status\x18\x04 \x01(\tH\x02R\x06status\x88\x01\x01\x12%\n" +
-	"\x0eallowed_models\x18\x05 \x03(\tR\rallowedModelsB\b\n" +
+	"\x0ftest_after_save\x18\x03 \x01(\bR\rtestAfterSave\"\xb2\x02\n" +
+	"\x19UpdateAgentAccountCommand\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1f\n" +
+	"\x05label\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02H\x00R\x05label\x88\x01\x01\x12%\n" +
+	"\bpriority\x18\x03 \x01(\x05B\x04\x90\xf4\x18\x01H\x01R\bpriority\x88\x01\x01\x12!\n" +
+	"\x06status\x18\x04 \x01(\tB\x04\x90\xf4\x18\x01H\x02R\x06status\x88\x01\x01\x12+\n" +
+	"\x0eallowed_models\x18\x05 \x03(\tB\x04\x90\xf4\x18\x02R\rallowedModels\x12?\n" +
+	"\vsealed_body\x18\x06 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody:\x04\x98\xf4\x18\x02B\b\n" +
 	"\x06_labelB\v\n" +
 	"\t_priorityB\t\n" +
 	"\a_status\"+\n" +
@@ -13867,16 +13925,20 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0edesired_status\x18\x04 \x01(\tR\rdesiredStatus\x12\x1a\n" +
 	"\bpriority\x18\x05 \x01(\x05R\bpriority\x12%\n" +
 	"\x0eis_quarantined\x18\x06 \x01(\bR\risQuarantined\x12,\n" +
-	"\x12should_verify_auth\x18\a \x01(\bR\x10shouldVerifyAuth\"\xcb\x01\n" +
-	"\x17AgentAccountUsageReport\x123\n" +
-	"\x16local_agent_account_id\x18\x01 \x01(\tR\x13localAgentAccountId\x121\n" +
-	"\x05usage\x18\x02 \x01(\v2\x1b.bossanova.v1.UsageSnapshotR\x05usage\x12H\n" +
-	"\x12throttled_until_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x10throttledUntilAt\"\xf9\x01\n" +
-	"\x1dApplyAgentAccountUsageCommand\x123\n" +
-	"\x16local_agent_account_id\x18\x01 \x01(\tR\x13localAgentAccountId\x12&\n" +
-	"\x0fis_usage_poller\x18\x02 \x01(\bR\risUsagePoller\x121\n" +
-	"\x05usage\x18\x03 \x01(\v2\x1b.bossanova.v1.UsageSnapshotR\x05usage\x12H\n" +
-	"\x12throttled_until_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x10throttledUntilAt\"\xbc\x01\n" +
+	"\x12should_verify_auth\x18\a \x01(\bR\x10shouldVerifyAuth\"\xa4\x02\n" +
+	"\x17AgentAccountUsageReport\x129\n" +
+	"\x16local_agent_account_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x13localAgentAccountId\x127\n" +
+	"\x05usage\x18\x02 \x01(\v2\x1b.bossanova.v1.UsageSnapshotB\x04\x90\xf4\x18\x01R\x05usage\x12N\n" +
+	"\x12throttled_until_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\x10throttledUntilAt\x12?\n" +
+	"\vsealed_body\x18\x04 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody:\x04\x98\xf4\x18\x02\"\xd8\x02\n" +
+	"\x1dApplyAgentAccountUsageCommand\x129\n" +
+	"\x16local_agent_account_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x13localAgentAccountId\x12,\n" +
+	"\x0fis_usage_poller\x18\x02 \x01(\bB\x04\x90\xf4\x18\x01R\risUsagePoller\x127\n" +
+	"\x05usage\x18\x03 \x01(\v2\x1b.bossanova.v1.UsageSnapshotB\x04\x90\xf4\x18\x01R\x05usage\x12N\n" +
+	"\x12throttled_until_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\x10throttledUntilAt\x12?\n" +
+	"\vsealed_body\x18\x05 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody:\x04\x98\xf4\x18\x02\"\xbc\x01\n" +
 	"\x1fAgentCredentialAvailableCommand\x123\n" +
 	"\x16local_agent_account_id\x18\x01 \x01(\tR\x13localAgentAccountId\x125\n" +
 	"\x17synced_agent_account_id\x18\x02 \x01(\tR\x14syncedAgentAccountId\x12-\n" +
@@ -14404,54 +14466,58 @@ var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	153, // 198: bossanova.v1.CreateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
 	203, // 199: bossanova.v1.UpdateCronJobCommand.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
 	153, // 200: bossanova.v1.UpdateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	204, // 201: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
-	205, // 202: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
-	205, // 203: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
-	148, // 204: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
-	206, // 205: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
-	148, // 206: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
-	207, // 207: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
-	148, // 208: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
-	208, // 209: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
-	153, // 210: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	147, // 211: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
-	209, // 212: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
-	148, // 213: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
-	153, // 214: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
-	209, // 215: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
-	148, // 216: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
-	153, // 217: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	98,  // 218: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
-	99,  // 219: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
-	100, // 220: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
-	101, // 221: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
-	110, // 222: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
-	111, // 223: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
-	102, // 224: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
-	103, // 225: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
-	104, // 226: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
-	105, // 227: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
-	108, // 228: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
-	109, // 229: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
-	112, // 230: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
-	106, // 231: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
-	107, // 232: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
-	114, // 233: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
-	151, // 234: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
-	210, // 235: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
-	148, // 236: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
-	210, // 237: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
-	148, // 238: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
-	211, // 239: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
-	212, // 240: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
-	213, // 241: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
-	214, // 242: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
-	153, // 243: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	244, // [244:244] is the sub-list for method output_type
-	244, // [244:244] is the sub-list for method input_type
-	244, // [244:244] is the sub-list for extension type_name
-	244, // [244:244] is the sub-list for extension extendee
-	0,   // [0:244] is the sub-list for field type_name
+	153, // 201: bossanova.v1.AddAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	153, // 202: bossanova.v1.UpdateAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	204, // 203: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
+	205, // 204: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
+	205, // 205: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
+	148, // 206: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
+	206, // 207: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
+	148, // 208: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
+	207, // 209: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
+	148, // 210: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
+	208, // 211: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
+	153, // 212: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	147, // 213: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
+	209, // 214: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
+	148, // 215: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
+	153, // 216: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
+	209, // 217: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
+	148, // 218: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
+	153, // 219: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	98,  // 220: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
+	99,  // 221: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
+	100, // 222: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
+	101, // 223: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
+	110, // 224: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
+	111, // 225: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
+	102, // 226: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
+	103, // 227: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
+	104, // 228: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
+	105, // 229: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
+	108, // 230: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
+	109, // 231: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
+	112, // 232: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
+	106, // 233: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
+	107, // 234: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
+	114, // 235: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
+	151, // 236: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
+	210, // 237: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
+	148, // 238: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
+	153, // 239: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
+	210, // 240: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
+	148, // 241: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
+	153, // 242: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	211, // 243: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
+	212, // 244: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
+	213, // 245: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
+	214, // 246: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
+	153, // 247: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	248, // [248:248] is the sub-list for method output_type
+	248, // [248:248] is the sub-list for method input_type
+	248, // [248:248] is the sub-list for extension type_name
+	248, // [248:248] is the sub-list for extension extendee
+	0,   // [0:248] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_stream_proto_init() }

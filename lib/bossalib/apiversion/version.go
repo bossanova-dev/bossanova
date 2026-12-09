@@ -436,56 +436,13 @@ const V20260911 Version = "2026-09-11"
 const V20260912 Version = "2026-09-12"
 
 // V20260913 ships SupersededCredentialClassChange: AuthCheck.failure_class now
-// carries "credential_superseded" ALONGSIDE a "healthy" outcome (BOS-1175).
-//
-// The daemon detects that an ambient `codex login` for the same provider account
-// holds a different refresh token, so the refresh chain behind the stored
-// credential is dead even though the provider still accepts the stored access
-// token. That is a warning about the future, not a failure: the account stays
-// eligible and its probe still reports outcome "healthy".
-//
-// No field or enum member was added: the change is purely in the VALUE served on
-// AuthCheck.failure_class, which is embedded in Account and reaches clients on
-// ProxyListAgentAccounts, ProxyManageListAgentAccounts, ProxyAddAgentAccount and
-// ProxyRefreshAgentAccount. What makes it behavioral rather than additive is the
-// invariant it breaks — before this version a "healthy" check ALWAYS carried an
-// empty failure_class, so a client built against it may render an unhealthy row,
-// a raw token, or nothing at all for a class it cannot interpret. Clients pinned
-// to an older version are therefore down-converted back to the empty
-// failure_class they were built against (see SupersededCredentialClassChange in
-// transform.go). Only the healthy pairing is blanked: a
-// "credential_superseded" class on a non-healthy outcome is not a shape this
-// version introduced, and no such producer exists.
-
-// V20260914 ships RefreshChainUnprovenOutcomeChange: Account.auth_check.outcome
-// began serving "refresh_chain_unproven" (with failure_class
-// "refresh_not_observed") for a credential check that COMPLETED CLEANLY on a
-// credential whose own access token says a token refresh should already have
-// happened and whose run observed no credential write (BOS-1174). Before this
-// change that identical clean run served outcome "healthy" with an empty
-// failure_class.
-//
-// No enum member was added — auth_check.outcome is a plain string — so the
-// behavior change is in the VALUE served, exactly like GateFailedOutcomeChange
-// (V20260816) and StaleCheckStateChange (V20260825). It matters because clients
-// switch on that string: the web account list and the boss TUI both map a known
-// outcome to a severity, and a deployed older build that has never seen
-// "refresh_chain_unproven" would flip a green "healthy" pill to an
-// undetermined/warning one for an account whose behavior did not change.
-//
-// For any request resolved older than V20260914 the transform restores the
-// prior observable pair: outcome "healthy", failure_class "". It is applied to
-// every OrchestratorService procedure that can carry an Account.
-//
-// Both V20260913 and V20260914 have since been recorded in ReleasedVersions;
-// the single trailing UNRELEASED Current that released.go's ledger and
-// TestReleasedVersions_AreRegistryPrefix allow is now V20260915 below. An
-// earlier revision of this comment claimed V20260913 was deliberately held out
-// of the ledger — that stopped being true once release automation recorded it,
-// and the claim is removed rather than left asserting the opposite of the file
-// next to it.
+// carries "credential_superseded" alongside a "healthy" outcome (BOS-1175).
+// Older pins are down-converted back to an empty failure_class.
 const V20260913 Version = "2026-09-13"
 
+// V20260914 ships RefreshChainUnprovenOutcomeChange: Account.auth_check.outcome
+// began serving "refresh_chain_unproven" with failure_class "refresh_not_observed"
+// (BOS-1174). Older pins are down-converted back to outcome "healthy" and "".
 const V20260914 Version = "2026-09-14"
 
 // V20260915 ships SessionListRankOrderChange: ProxyListSessions began ordering
@@ -723,6 +680,10 @@ const V20261108 Version = "2026-11-08"
 // V20261109 seals session bodies; older pins receive empty body fields.
 const V20261109 Version = "2026-11-09"
 
+// V20261110 seals saved views, user preferences and agent-account labels/usage
+// under the user content key; older pins receive empty body fields.
+const V20261110 Version = "2026-11-10"
+
 // DefaultRegistry returns a Registry seeded with the known production API
 // versions. The slice is ordered oldest→newest and its last member is Current
 // (the newest behavior). At most one trailing member is unreleased: every
@@ -797,8 +758,9 @@ func DefaultRegistry() *Registry {
 			V20261107,
 			V20261108,
 			V20261109,
+			V20261110,
 		},
-		V20261109,
+		V20261110,
 		Baseline,
 	)
 	if err != nil {

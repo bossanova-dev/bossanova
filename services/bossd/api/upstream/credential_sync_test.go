@@ -1,6 +1,7 @@
 package upstream
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
+	"github.com/recurser/bossalib/kit/envelope"
 	"github.com/recurser/bossd/internal/credsync"
 )
 
@@ -69,5 +71,67 @@ func TestCredentialRemoteAccountListingMapsErrors(t *testing.T) {
 	remote := &CredentialRemote{Client: client, Token: func() string { return "daemon-session-token" }}
 	if _, err := remote.ListAgentAccounts(context.Background()); !errors.Is(err, credsync.ErrNotFound) {
 		t.Fatalf("err = %v, want credsync.ErrNotFound", err)
+	}
+}
+
+func TestCredentialRemoteOpensSealedLabels(t *testing.T) {
+	key := bytes.Repeat([]byte{0x42}, 32)
+	wireRef := &pb.ContentKeyRef{
+		ScopeKind:  pb.ContentKeyScope_CONTENT_KEY_SCOPE_USER,
+		ScopeId:    "user-1",
+		KeyVersion: 1,
+	}
+	sealLabel := func(provider, label string) *pb.SealedBody {
+		t.Helper()
+		sealed, err := envelope.Seal(&pb.SyncedAgentAccount{
+			Provider: provider,
+			Label:    label,
+		}, wireRef, syncedAgentAccountIdentityFields, cloudBodySealer{key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sealed.GetSealedBody()
+	}
+
+	client := &credentialAccountsClientSpy{accounts: []*pb.CredentialAgentAccount{
+		{SyncedAgentAccountId: "sync-1", Provider: "claude", SealedBody: sealLabel("claude", "Work"), DesiredStatus: "active", Priority: 1, IsInScope: true},
+		{SyncedAgentAccountId: "sync-2", Provider: "claude", SealedBody: sealLabel("claude", "Personal"), DesiredStatus: "active", Priority: 2, IsInScope: true},
+		{SyncedAgentAccountId: "sync-legacy", Provider: "codex", Label: "Legacy", DesiredStatus: "active", Priority: 3, IsInScope: true},
+	}}
+	keys := &versionedUserContentKeys{
+		userID:        "user-1",
+		latestVersion: 1,
+		versions:      map[uint32][]byte{1: key},
+	}
+	remote := &CredentialRemote{
+		Client:      client,
+		Token:       func() string { return "daemon-session-token" },
+		ContentKeys: keys,
+	}
+
+	got, err := remote.ListAgentAccounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []credsync.AgentAccountMetadata{
+		{SyncedAgentAccountID: "sync-1", Provider: "claude", Label: "Work", DesiredStatus: "active", Priority: 1, IsInScope: true},
+		{SyncedAgentAccountID: "sync-2", Provider: "claude", Label: "Personal", DesiredStatus: "active", Priority: 2, IsInScope: true},
+		{SyncedAgentAccountID: "sync-legacy", Provider: "codex", Label: "Legacy", DesiredStatus: "active", Priority: 3, IsInScope: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("opened accounts = %+v, want %+v", got, want)
+	}
+
+	// Without content keys, sealed labels are marked unavailable while legacy labels still work.
+	unkeyed := &CredentialRemote{Client: client, Token: func() string { return "daemon-session-token" }}
+	gotUnkeyed, err := unkeyed.ListAgentAccounts(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gotUnkeyed[0].LabelUnavailable || gotUnkeyed[0].Label != "" {
+		t.Fatalf("sealed account without key = %+v, want LabelUnavailable=true and empty label", gotUnkeyed[0])
+	}
+	if gotUnkeyed[2].LabelUnavailable || gotUnkeyed[2].Label != "Legacy" {
+		t.Fatalf("legacy account without key = %+v, want Legacy", gotUnkeyed[2])
 	}
 }

@@ -27,6 +27,22 @@ extend google.protobuf.FieldOptions {
   SealPart seal = 51010;
 }
 
+// SealScope identifies which content-key scope seals a root message.
+// Unset or UNSPECIFIED defaults to SEAL_SCOPE_ORGANIZATION so existing
+// sealed roots keep using the session organization's key.
+enum SealScope {
+  SEAL_SCOPE_UNSPECIFIED = 0;
+  SEAL_SCOPE_ORGANIZATION = 1;
+  SEAL_SCOPE_USER = 2;
+}
+
+extend google.protobuf.MessageOptions {
+  // seal_scope declares whether a sealed root uses an organization content key
+  // or the caller's user content key. Field number from the 50000-99999 private
+  // option range, next to seal (51010).
+  SealScope seal_scope = 51011;
+}
+
 // ContentKeyScope identifies whether a content key belongs to one user or one
 // organization. A personal organization uses its owner's user key.
 enum ContentKeyScope {

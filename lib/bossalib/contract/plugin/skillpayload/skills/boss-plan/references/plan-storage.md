@@ -170,7 +170,7 @@ full replacement. The Phase 4 step 5 write-back check (`plan-writeback-verify.mj
 authority on what landed:
 
 ```bash
-bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs write-description --id <ISSUE-ID> --body-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-new.md --base-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md
+bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs write-description --id <ISSUE-ID> --body-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-new.md --base-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md
 ```
 
 `$NEW` is deliberately the same file every Phase 4 gate read, not a fresh copy of it: a second
@@ -193,7 +193,7 @@ below. `descriptor-emitted` means execute the MCP descriptor described here:
 - `outcome` — `descriptor-emitted`. Branch on this, not on the exit status alone: an explicit success
   token is what stops a write that changed nothing from reading as a write that landed.
 
-Use the Phase 2 `image-guard-orig.md` snapshot as the first save's base. For the second save,
+Use the Phase 2 `snapshot-source.md` raw stored description as the first save's base. For the second save,
 read into `image-guard-base.md`, copy to `image-guard-final.md`, and edit only the final file.
 A failed or invalid UTF-8 base is a caller error to fix, never a
 reason to silently retry a replacement.
@@ -225,14 +225,16 @@ reports drift that is not there. `read-description` is the read half of `write-d
 writes the stored bytes straight to disk and prints only a receipt:
 
 ```bash
-bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs read-description --id <PHASE-1-ISSUE-UUID> --out-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-orig.md
+bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs read-description --id <PHASE-1-ISSUE-UUID> --out-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md
 ```
 
-The run reads three times, each into its own declared scratch file: Phase 2 step 2 into
-`<ISSUE-ID>.image-guard-orig.md` (the snapshot), Phase 4 step 4(f) into
-`<ISSUE-ID>.image-guard-base.md` (the settled base copied to `image-guard-final.md` before editing
-for a second save), and Phase 4 step 5 into `<ISSUE-ID>.image-guard-stored.md`
-(the `--stored` input). All three sit under `.linear-plans/run-<RUN-SCRATCH-ID>/`.
+The run reads three times, each into its own declared scratch file: Phase 2 step 2 (`snapshot`)
+reads into `<ISSUE-ID>.snapshot-source.md` (raw stored bytes, from which
+`plan-original-notes.mjs extract` derives `<ISSUE-ID>.image-guard-orig.md` and
+`<ISSUE-ID>.snapshot-receipt.json`), Phase 4 step 4(f) into `<ISSUE-ID>.image-guard-base.md` (the
+settled base copied to `image-guard-final.md` before editing for a second save), and Phase 4 step 5
+into `<ISSUE-ID>.image-guard-stored.md` (the `--stored` input). All of them sit under
+`.linear-plans/run-<RUN-SCRATCH-ID>/`.
 
 The bytes are written to a temporary sibling that is renamed onto `--out-file`, so the only
 observable states are the prior file, no file, or the complete file — never a truncated one a gate
@@ -244,8 +246,10 @@ On success the verb exits 0 and prints one JSON line:
 
 - `bytes` — the file's size **measured on disk** with `stat(2)` after the rename.
 - `outcome` — `stored-description-written`, or `stored-description-empty` for a zero-byte stored
-  description. The empty outcome is the evidence Phase 4's image-parity guard needs before it may
-  pass `--allow-empty-original`; a zero byte count alone is not.
+  description. Phase 4's empty-original evidence comes from `<ISSUE-ID>.snapshot-receipt.json`'s
+  `snapshotEmpty` (re-derived by `plan-original-notes.mjs gate` for the gate steps), covering both
+  an empty stored description and a planned description whose inner `## Original notes` is empty; a
+  zero byte count alone is not evidence.
 - `id` and `identifier` — the issue that actually answered.
 
 With `--expect-file <path>` or `--stale-file <path>`, read-description polls every 5000 ms until

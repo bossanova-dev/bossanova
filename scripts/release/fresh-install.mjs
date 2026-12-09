@@ -12,21 +12,18 @@ import { parseArgs } from 'node:util'
 
 import { isMainModule } from '../../skills-toolbox/main-module.mjs'
 import {
-  DEFAULTS_MARKER,
-  FORBIDDEN_STAGES,
-  REQUIRED_STAGES,
   checkDoctorFailure,
   checkSeededStageCrons,
   checkUntrustedRepoDefaults,
   compareFactoryView,
   expectedGitHubRepository,
-  findDisabledStageReason,
   findPromptLikeEnding,
   formatDefaultsShownDocs,
   parseRepoList,
   stripAnsi,
   verifyTrackerProbe,
 } from './fresh-install-defaults.mjs'
+import { assertNoLiveEnvLeak, createLiveRunner } from './fresh-install-live.mjs'
 import { McpCallError, callMcpTool } from './fresh-install-mcp.mjs'
 import { pluginSumLines } from './gen-plugin-sums.mjs'
 
@@ -38,7 +35,7 @@ export {
   findDisabledStageReason,
   findPromptLikeEnding,
   parseRepoList,
-}
+} from './fresh-install-defaults.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -82,7 +79,7 @@ const FORBIDDEN_REPO_FILES = Object.freeze([
 const SYSTEM_PATH_DIRS = Object.freeze(['/usr/bin', '/bin', '/usr/sbin', '/sbin'])
 
 /** @typedef {{ status: number | null, stdout: string, stderr: string, timedOut: boolean, error?: Error | null }} CommandResult */
-/** @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: Record<string, string>, timeout?: number }) => CommandResult} CommandRunner */
+/** @typedef {(cmd: string, args: string[], opts?: { cwd?: string, env?: Record<string, string>, timeout?: number, input?: string }) => CommandResult} CommandRunner */
 
 export class FreshInstallStepError extends Error {
   /** @param {string} step @param {string} detail @param {string} [output] */
@@ -107,22 +104,15 @@ export function formatStepFailure(err) {
 
 /** @param {string} [platform] @param {string} [arch] @returns {{ goos: string, goarch: string }} */
 export function hostPlatformArch(platform = process.platform, arch = process.arch) {
-  /** @type {Record<string, string>} */
-  const osMap = { darwin: 'darwin', linux: 'linux' }
-  /** @type {Record<string, string>} */
-  const archMap = { arm64: 'arm64', x64: 'amd64' }
-  const goos = osMap[platform]
-  const goarch = archMap[arch]
+  const goos = /** @type {Record<string, string>} */ ({ darwin: 'darwin', linux: 'linux' })[
+    platform
+  ]
+  const goarch = /** @type {Record<string, string>} */ ({ arm64: 'arm64', x64: 'amd64' })[arch]
   if (!goos || !goarch) throw new Error(`unsupported host platform/arch: ${platform}/${arch}`)
   return { goos, goarch }
 }
 
-/**
- * Parse `%w[...]` plugin list from `def install` in the Homebrew formula.
- * @param {string} [formulaPath]
- * @param {(filePath: string, encoding: BufferEncoding) => string} [readFile]
- * @returns {string[]}
- */
+/** @param {string} [formulaPath] @param {(filePath: string, encoding: BufferEncoding) => string} [readFile] @returns {string[]} */
 export function parseFormulaPlugins(
   formulaPath = DEFAULT_FORMULA_PATH,
   readFile = (p, enc) => fs.readFileSync(p, enc),
@@ -144,7 +134,8 @@ export function defaultRunCommand(cmd, args, opts = {}) {
     cwd: opts.cwd,
     env: opts.env,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: [opts.input !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe'],
+    input: opts.input,
     timeout: opts.timeout ?? COMMAND_TIMEOUT_MS,
   })
   const errCode = /** @type {{ code?: string } | undefined} */ (res.error)?.code
@@ -162,59 +153,43 @@ function combineOutput(res) {
 }
 
 function requireExitZero(step, label, res) {
-  if (res.status !== 0) {
-    const stderr = res.stderr.trim()
-    const detail = stderr
-      ? `${label} exited ${res.status}: ${stderr}`
-      : `${label} exited ${res.status}`
-    fail(step, detail, combineOutput(res))
-  }
+  if (res.status === 0) return
+  const stderr = res.stderr.trim()
+  fail(step, `${label} exited ${res.status}${stderr ? `: ${stderr}` : ''}`, combineOutput(res))
 }
 
 function parseJsonOutput(step, label, text, stderr = '') {
   try {
     return JSON.parse(text)
   } catch (err) {
-    const stderrTrim = stderr.trim()
-    const suffix = stderrTrim ? ` (stderr: ${stderrTrim})` : ''
-    fail(
-      step,
-      `invalid JSON from ${label}: ${/** @type {Error} */ (err).message}${suffix}`,
-      [text, stderr].filter(Boolean).join('\n').trim(),
-    )
+    const s = stderr.trim()
+    const msg = `invalid JSON from ${label}: ${/** @type {Error} */ (err).message}${s ? ` (stderr: ${s})` : ''}`
+    fail(step, msg, [text, stderr].filter(Boolean).join('\n').trim())
   }
 }
 
 /**
  * Stage a Homebrew-layout prefix either from `--artifacts` or by building from this tree.
- * @param {{ outDir: string, version?: string, artifactsDir?: string, formulaPath?: string, repoRoot?: string, platform?: string, arch?: string, runCmd?: CommandRunner, now?: () => Date, log?: (line: string) => void }} options
+ * @param {{ outDir: string, version?: string, artifactsDir?: string, formulaPath?: string, repoRoot?: string, platform?: string, arch?: string, runCmd?: CommandRunner, now?: () => Date, log?: (line: string) => void }} opts
  */
-export function stageInstall({
-  outDir,
-  version = DEFAULT_VERSION,
-  artifactsDir,
-  formulaPath = DEFAULT_FORMULA_PATH,
-  repoRoot = REPO_ROOT,
-  platform = process.platform,
-  arch = process.arch,
-  runCmd = defaultRunCommand,
-  now = () => new Date(),
-  log = (line) => console.log(line),
-}) {
-  if (!outDir) throw new Error('stage requires --out <prefix>')
-  const absOut = path.resolve(outDir)
+export function stageInstall(opts) {
+  const version = opts.version ?? DEFAULT_VERSION
+  const formulaPath = opts.formulaPath ?? DEFAULT_FORMULA_PATH
+  const repoRoot = opts.repoRoot ?? REPO_ROOT
+  const runCmd = opts.runCmd ?? defaultRunCommand
+  const log = opts.log ?? ((line) => console.log(line))
+  if (!opts.outDir) throw new Error('stage requires --out <prefix>')
+  const absOut = path.resolve(opts.outDir)
   const binDir = path.join(absOut, 'bin')
   const pluginsDir = path.join(absOut, 'libexec', 'plugins')
   const plugins = parseFormulaPlugins(formulaPath)
   fs.mkdirSync(binDir, { recursive: true })
   fs.mkdirSync(pluginsDir, { recursive: true })
 
-  if (artifactsDir) {
-    const absArtifacts = path.resolve(artifactsDir)
-    const { goos, goarch } = hostPlatformArch(platform, arch)
-    const suffix = `${goos}-${goarch}`
+  if (opts.artifactsDir) {
+    const { goos, goarch } = hostPlatformArch(opts.platform, opts.arch)
     const copyBin = (name, destDir) => {
-      const src = path.join(absArtifacts, `${name}-${suffix}`)
+      const src = path.join(path.resolve(opts.artifactsDir), `${name}-${goos}-${goarch}`)
       if (!fs.existsSync(src)) throw new Error(`missing release artifact: ${src}`)
       const dest = path.join(destDir, name)
       fs.copyFileSync(src, dest)
@@ -229,7 +204,7 @@ export function stageInstall({
       timeout: COMMAND_TIMEOUT_MS,
     })
     const commit = rev.status === 0 && rev.stdout.trim() ? rev.stdout.trim() : 'unknown'
-    const date = now()
+    const date = (opts.now ?? (() => new Date()))()
       .toISOString()
       .replace(/\.\d{3}Z$/, 'Z')
     const pkg = 'github.com/recurser/bossalib/kit/buildinfo'
@@ -262,33 +237,26 @@ export function stageInstall({
 
 /**
  * Build a fresh child environment from scratch (never copying process.env).
- * @param {{ prefix: string, workDir: string, homeDir: string, shimsDir?: string, hostToolDirs?: string[], lang?: string }} options
+ * @param {{ prefix: string, workDir: string, homeDir: string, shimsDir?: string, hostToolDirs?: string[], lang?: string }} opts
  * @returns {Record<string, string>}
  */
-export function buildBlankEnv({
-  prefix,
-  workDir,
-  homeDir,
-  shimsDir,
-  hostToolDirs = [],
-  lang = 'C.UTF-8',
-}) {
+export function buildBlankEnv(opts) {
   const pathParts = [
-    path.join(prefix, 'bin'),
-    ...(shimsDir ? [shimsDir] : []),
-    ...hostToolDirs,
+    path.join(opts.prefix, 'bin'),
+    ...(opts.shimsDir ? [opts.shimsDir] : []),
+    ...(opts.hostToolDirs ?? []),
     ...SYSTEM_PATH_DIRS,
   ].filter((dir, idx, list) => Boolean(dir) && list.indexOf(dir) === idx)
 
   return {
-    HOME: homeDir,
-    XDG_CONFIG_HOME: path.join(homeDir, '.config'),
-    XDG_DATA_HOME: path.join(homeDir, '.local', 'share'),
-    XDG_STATE_HOME: path.join(homeDir, '.local', 'state'),
-    XDG_CACHE_HOME: path.join(homeDir, '.cache'),
-    TMPDIR: path.join(workDir, 'tmp'),
+    HOME: opts.homeDir,
+    XDG_CONFIG_HOME: path.join(opts.homeDir, '.config'),
+    XDG_DATA_HOME: path.join(opts.homeDir, '.local', 'share'),
+    XDG_STATE_HOME: path.join(opts.homeDir, '.local', 'state'),
+    XDG_CACHE_HOME: path.join(opts.homeDir, '.cache'),
+    TMPDIR: path.join(opts.workDir, 'tmp'),
     TERM: 'xterm-256color',
-    LANG: lang,
+    LANG: opts.lang ?? 'C.UTF-8',
     GIT_CONFIG_NOSYSTEM: '1',
     PATH: pathParts.join(path.delimiter),
   }
@@ -311,19 +279,16 @@ export function defaultResolveHostTool(name) {
     try {
       fs.accessSync(candidate, fs.constants.X_OK)
       if (fs.statSync(candidate).isFile()) return candidate
-    } catch {
-      // keep searching
-    }
+    } catch {}
   }
   return null
 }
 
 /** @param {string} homeDir @param {Record<string, string>} env @param {string} [platform] @returns {string} */
 export function defaultDaemonSocketPath(homeDir, env, platform = process.platform) {
-  if (platform === 'darwin') {
-    return path.join(homeDir, 'Library', 'Application Support', 'bossanova', 'bossd.sock')
-  }
-  return path.join(env.XDG_CONFIG_HOME || path.join(homeDir, '.config'), 'bossanova', 'bossd.sock')
+  return platform === 'darwin'
+    ? path.join(homeDir, 'Library', 'Application Support', 'bossanova', 'bossd.sock')
+    : path.join(env.XDG_CONFIG_HOME || path.join(homeDir, '.config'), 'bossanova', 'bossd.sock')
 }
 
 function canonicalPath(p) {
@@ -344,43 +309,44 @@ function findInstalledSkillConfig(homeDir) {
   if (fs.existsSync(preferred)) return preferred
   if (!fs.existsSync(skillsRoot)) return null
   try {
-    const entries = fs.readdirSync(skillsRoot, { withFileTypes: true })
-    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const entries = fs
+      .readdirSync(skillsRoot, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
       if (!entry.isDirectory()) continue
       const candidate = path.join(skillsRoot, entry.name, 'toolbox', 'skill-config.mjs')
       if (fs.existsSync(candidate)) return candidate
     }
-  } catch {
-    return null
-  }
+  } catch {}
   return null
 }
 
 function classifyRepoAddScreen(pane, submittedDetails) {
   const clean = stripAnsi(pane)
   if (!clean.trim()) return 'empty'
-  if (clean.includes('Repository registered!')) return 'done'
-  if (clean.includes('[enter] settings') && clean.includes('[a]dd')) return 'done'
-  if (submittedDetails && clean.includes('You have no active sessions')) return 'done'
-  if (clean.includes('Loading repositories')) return 'submitting'
-  if (submittedDetails) {
-    // The add wizard ends on a setup review that loads fields, then questions.
-    if (clean.includes('Repository setup') && clean.includes('[enter] looks good')) return 'setup'
-    if (clean.includes('Loading repository setup') || clean.includes('Loading setup questions')) {
-      return 'submitting'
-    }
-  }
-  if (clean.includes('Waiting for bossd to shut down') || clean.includes('Restarting daemon')) {
+  if (
+    clean.includes('Repository registered!') ||
+    (clean.includes('[enter] settings') && clean.includes('[a]dd')) ||
+    (submittedDetails && clean.includes('You have no active sessions'))
+  )
+    return 'done'
+  if (
+    clean.includes('Loading repositories') ||
+    clean.includes('Waiting for bossd to shut down') ||
+    clean.includes('Restarting daemon')
+  )
     return 'submitting'
+  if (submittedDetails) {
+    if (clean.includes('Repository setup') && clean.includes('[enter] looks good')) return 'setup'
+    if (clean.includes('Loading repository setup') || clean.includes('Loading setup questions'))
+      return 'submitting'
   }
   if (clean.includes('Open project') && clean.includes('Clone from URL')) return 'source'
   if (clean.includes('Validating ')) return 'validating'
-  if (clean.includes('Add a local repository') && clean.includes('Trust this repository?')) {
+  if (clean.includes('Add a local repository') && clean.includes('Trust this repository?'))
     return 'details'
-  }
   if (clean.includes('Add a local repository') && clean.includes('Path')) return 'path'
-  if (submittedDetails && clean.includes('Add a local repository')) return 'submitting'
-  return 'unexpected'
+  return submittedDetails && clean.includes('Add a local repository') ? 'submitting' : 'unexpected'
 }
 
 async function driveRepoAddTui(opts) {
@@ -392,90 +358,59 @@ async function driveRepoAddTui(opts) {
     if (opts.keyDelayMs > 0) await sleepMs(opts.keyDelayMs)
   }
 
-  const startRes = tmux(
-    'new-session',
-    '-d',
-    '-s',
-    sessionName,
-    '-x',
-    TMUX_SIZE[0],
-    '-y',
-    TMUX_SIZE[1],
-    bossBin,
-    'repo',
-    'add',
+  const startArgs = ['new-session', '-d', '-s', sessionName, '-x', TMUX_SIZE[0], '-y', TMUX_SIZE[1]]
+  requireExitZero(
+    stepName,
+    'tmux new-session (boss repo add)',
+    tmux(...startArgs, bossBin, 'repo', 'add'),
   )
-  requireExitZero(stepName, 'tmux new-session (boss repo add)', startRes)
 
   const deadline = Date.now() + opts.budgetMs
-  let sourceSent = false
-  let pathSent = false
-  let detailsSent = false
-  let setupAccepted = false
+  const handled = new Set()
   let unexpectedStreak = 0
   let lastPane = ''
+  const actions = {
+    source: async () => sendKeys('Enter'),
+    path: async () => {
+      for (const k of [['C-e'], ['C-u'], ['-l', repoPath], ['Enter']]) await sendKeys(...k)
+    },
+    details: async () => {
+      const seq = ['Enter', 'Enter', ...(trust ? ['Left'] : []), 'Enter', 'Enter', 'Enter', 'Enter']
+      for (const k of seq) await sendKeys(k)
+    },
+    setup: async () => sendKeys('Enter'),
+  }
 
   try {
     while (Date.now() <= deadline) {
       const cap = tmux('capture-pane', '-p', '-t', sessionName)
       if (cap.status !== 0) {
-        if (detailsSent) return
-        const msg = `tmux capture-pane exited ${cap.status} before registration completed`
-        fail(stepName, msg, lastPane || combineOutput(cap))
+        if (handled.has('details')) return
+        fail(
+          stepName,
+          `tmux capture-pane exited ${cap.status} before registration completed`,
+          lastPane || combineOutput(cap),
+        )
       }
       lastPane = cap.stdout
-      const screen = classifyRepoAddScreen(lastPane, detailsSent)
-
+      const screen = classifyRepoAddScreen(lastPane, handled.has('details'))
       if (screen === 'done') return
       if (screen === 'empty' || screen === 'validating' || screen === 'submitting') {
         unexpectedStreak = 0
         await sleepMs(opts.pollIntervalMs)
         continue
       }
-      if (screen === 'source' && !sourceSent) {
+      if (screen in actions && !handled.has(screen)) {
         unexpectedStreak = 0
-        sourceSent = true
-        await sendKeys('Enter')
+        handled.add(screen)
+        await actions[/** @type {keyof typeof actions} */ (screen)]()
         continue
       }
-      if (screen === 'path' && !pathSent) {
-        unexpectedStreak = 0
-        pathSent = true
-        await sendKeys('C-e')
-        await sendKeys('C-u')
-        await sendKeys('-l', repoPath)
-        await sendKeys('Enter')
-        continue
-      }
-      if (screen === 'details' && !detailsSent) {
-        unexpectedStreak = 0
-        detailsSent = true
-        await sendKeys('Enter') // Name
-        await sendKeys('Enter') // Setup command
-        if (trust) await sendKeys('Left') // Trust this repository?: No -> Yes
-        await sendKeys('Enter')
-        await sendKeys('Enter') // Merge strategy
-        await sendKeys('Enter') // Automation
-        await sendKeys('Enter') // Add Repository
-        continue
-      }
-      if (screen === 'setup' && !setupAccepted) {
-        unexpectedStreak = 0
-        setupAccepted = true
-        await sendKeys('Enter') // Looks good: keep the defaults the later steps check
-        continue
-      }
-      const alreadyHandled =
-        (screen === 'source' && sourceSent) ||
-        (screen === 'path' && pathSent) ||
-        (screen === 'details' && detailsSent) ||
-        (screen === 'setup' && setupAccepted)
-      if (alreadyHandled) {
+      if (handled.has(screen)) {
         await sleepMs(opts.pollIntervalMs)
         continue
       }
-      unexpectedStreak += 1
-      if (unexpectedStreak >= opts.paneSettlePolls) {
+      if (++unexpectedStreak >= opts.paneSettlePolls) {
         fail(stepName, 'unexpected screen during boss repo add', lastPane.trim())
       }
       await sleepMs(opts.pollIntervalMs)
@@ -490,20 +425,16 @@ function initSampleGitRepo(repoDir, sampleOrigin, execChecked) {
   fs.mkdirSync(path.join(repoDir, 'src'), { recursive: true })
   fs.writeFileSync(path.join(repoDir, 'README.md'), '# Fresh Install Sample\n')
   fs.writeFileSync(path.join(repoDir, 'src', 'index.txt'), 'hello bossanova\n')
-  const gitSteps = [
+  for (const args of [
     ['init', '-b', 'main'],
     ['config', 'user.name', 'Fresh Install'],
     ['config', 'user.email', 'fresh-install@example.test'],
     ['-c', 'commit.gpgsign=false', 'add', '.'],
     ['-c', 'commit.gpgsign=false', 'commit', '-m', 'Initial commit'],
     ['remote', 'add', 'origin', sampleOrigin],
-  ]
-  for (const args of gitSteps) {
-    requireExitZero(
-      'sample-repo',
-      `git ${args.join(' ')}`,
-      execChecked('sample-repo', 'git', args, { cwd: repoDir }),
-    )
+  ]) {
+    const res = execChecked('sample-repo', 'git', args, { cwd: repoDir })
+    requireExitZero('sample-repo', `git ${args.join(' ')}`, res)
   }
   for (const forbidden of FORBIDDEN_REPO_FILES) {
     if (fs.existsSync(path.join(repoDir, forbidden))) {
@@ -514,33 +445,26 @@ function initSampleGitRepo(repoDir, sampleOrigin, execChecked) {
 
 /**
  * Run the full fresh-install scenario as an ordered list of named steps.
- * @param {{ prefix: string, workDir?: string, sampleOrigin?: string, version?: string, keep?: boolean, formulaPath?: string, platform?: string, runCmd?: CommandRunner, callMcp?: typeof callMcpTool, resolveHostTool?: (name: string) => string | null, socketExists?: (socketPath: string) => boolean, sleepMs?: (ms: number) => Promise<void>, daemonSocketBudgetMs?: number, registerBudgetMs?: number, pollIntervalMs?: number, keyDelayMs?: number, paneSettlePolls?: number, log?: (line: string) => void, onTeardown?: (info: { workDir: string, failed: boolean, kept: boolean }) => void }} options
+ * @param {{ prefix: string, workDir?: string, sampleOrigin?: string, version?: string, keep?: boolean, live?: boolean, parentEnv?: Record<string, string | undefined>, now?: () => number, verifyStartMs?: number, verifyDoneMs?: number, proofMs?: number, livePollMs?: number, labelsMs?: number, labelsPollMs?: number, planDoneMs?: number, buildDoneMs?: number, issuePollMs?: number, runId?: string, formulaPath?: string, platform?: string, runCmd?: CommandRunner, callMcp?: typeof callMcpTool, resolveHostTool?: (name: string) => string | null, socketExists?: (socketPath: string) => boolean, sleepMs?: (ms: number) => Promise<void>, daemonSocketBudgetMs?: number, registerBudgetMs?: number, pollIntervalMs?: number, keyDelayMs?: number, paneSettlePolls?: number, log?: (line: string) => void, onTeardown?: (info: { workDir: string, failed: boolean, kept: boolean }) => void }} options
  */
 export async function runScenario(options) {
-  const {
-    prefix,
-    workDir: requestedWorkDir,
-    sampleOrigin = DEFAULT_SAMPLE_ORIGIN,
-    version,
-    keep = false,
-    formulaPath = DEFAULT_FORMULA_PATH,
-    platform = process.platform,
-    runCmd = defaultRunCommand,
-    callMcp = callMcpTool,
-    resolveHostTool = defaultResolveHostTool,
-    socketExists = (p) => fs.existsSync(p),
-    sleepMs = defaultSleepMs,
-    daemonSocketBudgetMs = DAEMON_SOCKET_BUDGET_MS,
-    registerBudgetMs = REGISTER_STEP_BUDGET_MS,
-    pollIntervalMs = DEFAULT_POLL_MS,
-    keyDelayMs = DEFAULT_KEY_DELAY_MS,
-    paneSettlePolls = DEFAULT_SETTLE_POLLS,
-    log = (line) => console.log(line),
-    onTeardown,
-  } = options
+  const sampleOrigin = options.sampleOrigin ?? DEFAULT_SAMPLE_ORIGIN
+  const live = Boolean(options.live)
+  const parentEnv = options.parentEnv ?? process.env
+  const now = options.now ?? (() => Date.now())
+  const formulaPath = options.formulaPath ?? DEFAULT_FORMULA_PATH
+  const platform = options.platform ?? process.platform
+  const runCmd = options.runCmd ?? defaultRunCommand
+  const callMcp = options.callMcp ?? callMcpTool
+  const resolveHostTool = options.resolveHostTool ?? defaultResolveHostTool
+  const socketExists = options.socketExists ?? ((p) => fs.existsSync(p))
+  const sleepMs = options.sleepMs ?? defaultSleepMs
+  const daemonSocketBudgetMs = options.daemonSocketBudgetMs ?? DAEMON_SOCKET_BUDGET_MS
+  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_MS
+  const log = options.log ?? ((line) => console.log(line))
 
-  if (!prefix) fail('blank-home', 'missing --prefix <dir>')
-  const absPrefix = path.resolve(prefix)
+  if (!options.prefix) fail('blank-home', 'missing --prefix <dir>')
+  const absPrefix = path.resolve(options.prefix)
   const bossBin = path.join(absPrefix, 'bin', 'boss')
   const tmuxSocket = `bfi-${process.pid}`
   /** @type {Array<{ name: string, durationMs: number }>} */
@@ -554,18 +478,28 @@ export async function runScenario(options) {
   let trustedDir = ''
   /** @type {Record<string, string>} */
   let env = {}
+  let effectiveSampleOrigin = sampleOrigin
   let sampleRepoId = ''
   let trustedOrigin = ''
   let trustedRepoId = ''
   /** @type {{ name: string, repository: string }} */
   let trustedTracker = { name: '', repository: '' }
+  /** @type {Awaited<ReturnType<ReturnType<typeof createLiveRunner>['runPrSteps']>> | null} */
+  let liveOutcome = null
   let failed = false
+  let redactText = (/** @type {string} */ text) => text
+  const safeLog = (/** @type {string} */ line) => log(redactText(line))
+  const redactStepErr = (/** @type {unknown} */ err) =>
+    live && err instanceof FreshInstallStepError
+      ? new FreshInstallStepError(err.step, redactText(err.detail), redactText(err.output))
+      : err
 
   const execChecked = (step, cmd, args, opts = {}) => {
     const res = runCmd(cmd, args, {
       cwd: opts.cwd,
       env,
       timeout: opts.timeout ?? COMMAND_TIMEOUT_MS,
+      input: opts.input,
     })
     nonTuiCommands.push({
       step,
@@ -583,14 +517,45 @@ export async function runScenario(options) {
     requireExitZero(step, label, res)
     return { data: parseJsonOutput(step, label, res.stdout, res.stderr), stdout: res.stdout }
   }
+  const bossJson = (step, args, label) => execJson(step, bossBin, args, label)
 
   const runStep = async (name, fn) => {
     const startMs = Date.now()
     await fn()
     const durationMs = Date.now() - startMs
     completedSteps.push({ name, durationMs })
-    log(`fresh-install: step ${name} ok (${durationMs}ms)`)
+    safeLog(`fresh-install: step ${name} ok (${durationMs}ms)`)
   }
+
+  const liveRun = live
+    ? createLiveRunner({
+        parentEnv,
+        prefix: absPrefix,
+        runId: options.runId ?? `${Date.now().toString(36)}-${process.pid}`,
+        forbiddenRepoFiles: FORBIDDEN_REPO_FILES,
+        execChecked,
+        execJson,
+        requireExitZero,
+        runCmd,
+        resolveHostTool,
+        buildBlankEnv,
+        runStep,
+        now,
+        sleepMs,
+        verifyStartMs: options.verifyStartMs,
+        verifyDoneMs: options.verifyDoneMs,
+        proofMs: options.proofMs,
+        livePollMs: options.livePollMs,
+        labelsMs: options.labelsMs,
+        labelsPollMs: options.labelsPollMs,
+        planDoneMs: options.planDoneMs,
+        buildDoneMs: options.buildDoneMs,
+        issuePollMs: options.issuePollMs,
+        log: safeLog,
+        fail,
+        timeoutMs: COMMAND_TIMEOUT_MS,
+      })
+    : null
 
   const tuiOpts = (stepName, sessionName, repoPath, trust) => ({
     stepName,
@@ -602,16 +567,22 @@ export async function runScenario(options) {
     env,
     runCmd,
     sleepMs,
-    budgetMs: registerBudgetMs,
+    budgetMs: options.registerBudgetMs ?? REGISTER_STEP_BUDGET_MS,
     pollIntervalMs,
-    keyDelayMs,
-    paneSettlePolls,
+    keyDelayMs: options.keyDelayMs ?? DEFAULT_KEY_DELAY_MS,
+    paneSettlePolls: options.paneSettlePolls ?? DEFAULT_SETTLE_POLLS,
   })
 
   try {
+    if (liveRun)
+      await liveRun.loadCredentials((fn) => {
+        redactText = fn
+      })
+
     await runStep('blank-home', () => {
-      if (requestedWorkDir) {
-        const resolved = path.resolve(requestedWorkDir)
+      if (!live) assertNoLiveEnvLeak(parentEnv, fail)
+      if (options.workDir) {
+        const resolved = path.resolve(options.workDir)
         if (fs.existsSync(resolved)) {
           if (!fs.statSync(resolved).isDirectory())
             fail('blank-home', `work path is not a directory: ${resolved}`)
@@ -629,26 +600,32 @@ export async function runScenario(options) {
       fs.mkdirSync(homeDir, { recursive: true })
       fs.mkdirSync(path.join(workDir, 'tmp'), { recursive: true })
       fs.mkdirSync(shimsDir, { recursive: true })
-      for (const tool of ['git', 'tmux', 'node']) {
-        const hostPath = resolveHostTool(tool)
-        if (!hostPath) fail('blank-home', `required host tool not found: ${tool}`)
-        const linkPath = path.join(shimsDir, tool)
-        if (!fs.existsSync(linkPath)) fs.symlinkSync(hostPath, linkPath)
+      if (liveRun) {
+        env = liveRun.setupBlankHome({ workDir, homeDir, shimsDir })
+      } else {
+        for (const tool of ['git', 'tmux', 'node']) {
+          const hostPath = resolveHostTool(tool)
+          if (!hostPath) fail('blank-home', `required host tool not found: ${tool}`)
+          const linkPath = path.join(shimsDir, tool)
+          if (!fs.existsSync(linkPath)) fs.symlinkSync(hostPath, linkPath)
+        }
+        // Non-executing claude CLI shim so bossd LookPath("claude") succeeds without credentials.
+        fs.writeFileSync(path.join(shimsDir, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+        env = buildBlankEnv({ prefix: absPrefix, workDir, homeDir, shimsDir })
+        assertCleanEnv(env)
       }
-      // Non-executing claude CLI shim so bossd LookPath("claude") succeeds without credentials.
-      fs.writeFileSync(path.join(shimsDir, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-
-      env = buildBlankEnv({ prefix: absPrefix, workDir, homeDir, shimsDir })
-      assertCleanEnv(env)
-      const keys = Object.keys(env).sort().join(', ')
-      log(`blank-home: env keys=[${keys}] HOME=${env.HOME} PATH=${env.PATH}`)
+      safeLog(
+        `blank-home: env keys=[${Object.keys(env).sort().join(', ')}] HOME=${env.HOME} PATH=${env.PATH}`,
+      )
     })
 
     await runStep('install', () => {
       const ver = execChecked('install', bossBin, ['version'])
       requireExitZero('install', 'boss version', ver)
       const verOut = ver.stdout.trim()
-      const versionMatches = version ? verOut.includes(version) : /\bv\d+\.\d+\.\d+\b/.test(verOut)
+      const versionMatches = options.version
+        ? verOut.includes(options.version)
+        : /\bv\d+\.\d+\.\d+\b/.test(verOut)
       if (!verOut.includes('boss') || !versionMatches) {
         fail('install', `boss version missing release stamp: ${verOut}`, verOut)
       }
@@ -665,10 +642,18 @@ export async function runScenario(options) {
       }
     })
 
+    if (liveRun) await liveRun.runSetup()
+
     await runStep('sample-repo', () => {
-      initSampleGitRepo(sampleDir, sampleOrigin, execChecked)
-      trustedOrigin = sampleOrigin.replace(/(\.git)?\/?$/, '-trusted$1')
-      initSampleGitRepo(trustedDir, trustedOrigin, execChecked)
+      if (liveRun) {
+        effectiveSampleOrigin = liveRun.cloneSample(sampleDir)
+        trustedDir = sampleDir
+        trustedOrigin = effectiveSampleOrigin
+      } else {
+        initSampleGitRepo(sampleDir, sampleOrigin, execChecked)
+        trustedOrigin = sampleOrigin.replace(/(\.git)?\/?$/, '-trusted$1')
+        initSampleGitRepo(trustedDir, trustedOrigin, execChecked)
+      }
     })
 
     await runStep('daemon', async () => {
@@ -677,13 +662,12 @@ export async function runScenario(options) {
       const socketPath = defaultDaemonSocketPath(homeDir, env, platform)
       const deadline = Date.now() + daemonSocketBudgetMs
       while (!socketExists(socketPath)) {
-        if (Date.now() >= deadline) {
+        if (Date.now() >= deadline)
           fail(
             'daemon',
             `socket ${socketPath} not ready within ${daemonSocketBudgetMs}ms`,
             combineOutput(startRes),
           )
-        }
         await sleepMs(pollIntervalMs)
       }
       const doctor = execChecked('daemon', bossBin, ['daemon', 'doctor'])
@@ -708,17 +692,15 @@ export async function runScenario(options) {
     })
 
     await runStep('repo-defaults', () => {
-      const { data: repo, stdout } = execJson(
+      const { data: repo, stdout } = bossJson(
         'repo-defaults',
-        bossBin,
         ['repo', 'show', sampleRepoId, '--json'],
         'boss repo show',
       )
       const defaultsErr = checkUntrustedRepoDefaults(repo)
       if (defaultsErr) fail('repo-defaults', defaultsErr, stdout)
-      const untrusted = execJson(
+      const untrusted = bossJson(
         'repo-defaults',
-        bossBin,
         ['cron', 'ls', '--repo', sampleRepoId, '--json'],
         'boss cron ls',
       )
@@ -729,6 +711,10 @@ export async function runScenario(options) {
     })
 
     await runStep('stage-crons', async () => {
+      if (live) {
+        const rmRes = execChecked('stage-crons', bossBin, ['repo', 'remove', sampleRepoId])
+        requireExitZero('stage-crons', 'boss repo remove', rmRes)
+      }
       await driveRepoAddTui(tuiOpts('stage-crons', 'bfi-register-trusted', trustedDir, true))
       const lsRes = execChecked('stage-crons', bossBin, ['repo', 'ls'])
       requireExitZero('stage-crons', 'boss repo ls', lsRes)
@@ -737,9 +723,8 @@ export async function runScenario(options) {
       )
       if (!trustedRepo) fail('stage-crons', `trusted repo ${trustedDir} not listed`, lsRes.stdout)
       trustedRepoId = trustedRepo.id
-      const { data: jobs, stdout } = execJson(
+      const { data: jobs, stdout } = bossJson(
         'stage-crons',
-        bossBin,
         ['cron', 'ls', '--repo', trustedRepoId, '--json'],
         'boss cron ls',
       )
@@ -751,24 +736,18 @@ export async function runScenario(options) {
 
     await runStep('tracker', () => {
       const skillConfigPath = findInstalledSkillConfig(homeDir)
-      if (!skillConfigPath) {
+      if (!skillConfigPath)
         fail(
           'skills-installed',
           'no boss skill toolbox installed under ~/.claude/skills (BOS-2678)',
         )
-      }
-      if (!expectedGitHubRepository(sampleOrigin)) {
-        fail('tracker', `sample origin is not a GitHub URL: ${sampleOrigin}`)
-      }
+      if (!expectedGitHubRepository(effectiveSampleOrigin))
+        fail('tracker', `sample origin is not a GitHub URL: ${effectiveSampleOrigin}`)
       const evalCode = [
         `const mod = await import(${JSON.stringify(pathToFileURL(skillConfigPath).href)});`,
         `const home = ${JSON.stringify(homeDir)};`,
-        'const probe = (cwd) => ({',
-        '  config: mod.loadSkillConfig({ cwd, env: process.env, home }),',
-        '  detection: typeof mod.detectTracker === "function" ? mod.detectTracker({ cwd, env: process.env, home }) : null,',
-        '});',
-        `const sample = probe(${JSON.stringify(sampleDir)});`,
-        `const trusted = probe(${JSON.stringify(trustedDir)});`,
+        'const probe = (cwd) => ({ config: mod.loadSkillConfig({ cwd, env: process.env, home }), detection: typeof mod.detectTracker === "function" ? mod.detectTracker({ cwd, env: process.env, home }) : null });',
+        `const sample = probe(${JSON.stringify(sampleDir)}), trusted = probe(${JSON.stringify(trustedDir)});`,
         'process.stdout.write(JSON.stringify({ ...sample, trusted }) + "\\n");',
       ].join('\n')
       const { data: parsed, stdout } = execJson(
@@ -779,7 +758,7 @@ export async function runScenario(options) {
         { cwd: sampleDir },
       )
       const checked = verifyTrackerProbe(parsed, {
-        sampleOrigin,
+        sampleOrigin: effectiveSampleOrigin,
         trustedOrigin,
         sameRepo: trustedRepoId === sampleRepoId,
       })
@@ -788,26 +767,34 @@ export async function runScenario(options) {
     })
 
     await runStep('defaults-shown', async () => {
-      const readBossJson = (args, label) => execJson('defaults-shown', bossBin, args, label)
-      const cliFactory = readBossJson(
+      const cliFactory = bossJson(
+        'defaults-shown',
         ['repo', 'factory', trustedRepoId, '--json'],
         'boss repo factory',
       )
-      const crons = readBossJson(['cron', 'ls', '--repo', trustedRepoId, '--json'], 'boss cron ls')
-      const repo = readBossJson(['repo', 'show', trustedRepoId, '--json'], 'boss repo show')
+      const crons = bossJson(
+        'defaults-shown',
+        ['cron', 'ls', '--repo', trustedRepoId, '--json'],
+        'boss cron ls',
+      )
+      const repo = bossJson(
+        'defaults-shown',
+        ['repo', 'show', trustedRepoId, '--json'],
+        'boss repo show',
+      )
 
       let mcpRecorded = false
-      /** @param {import('./fresh-install-mcp.mjs').McpCallOutcome} outcome */
-      const recordMcpOutcome = (outcome) => {
+      /** @param {import('./fresh-install-mcp.mjs').McpCallOutcome} o */
+      const recordMcpOutcome = (o) => {
         if (mcpRecorded) return
         mcpRecorded = true
         nonTuiCommands.push({
           step: 'defaults-shown',
           label: 'boss-mcp tools/call get_repo_factory',
-          timedOut: Boolean(outcome.timedOut),
-          stdout: outcome.stdout ?? '',
-          stderr: outcome.stderr ?? '',
-          output: outcome.output ?? '',
+          timedOut: Boolean(o.timedOut),
+          stdout: o.stdout ?? '',
+          stderr: o.stderr ?? '',
+          output: o.output ?? '',
         })
       }
 
@@ -844,8 +831,7 @@ export async function runScenario(options) {
         cronsStdout: crons.stdout,
         repoStdout: repo.stdout,
       })
-      log(`defaults-shown: captured documents:\n${capturedDocs}`)
-
+      safeLog(`defaults-shown: captured documents:\n${capturedDocs}`)
       /** @type {string[]} */
       let mismatches
       try {
@@ -862,45 +848,57 @@ export async function runScenario(options) {
       if (mismatches.length > 0) fail('defaults-shown', mismatches.join('; '), capturedDocs)
     })
 
+    if (liveRun) liveOutcome = await liveRun.runPrSteps(sampleDir, env)
+
     await runStep('no-input', () => {
       for (const cmd of nonTuiCommands) {
         if (cmd.timedOut)
           fail('no-input', `command timed out in ${cmd.step}: ${cmd.label}`, cmd.output)
         const promptOut = findPromptLikeEnding(cmd.stdout) || findPromptLikeEnding(cmd.stderr)
-        if (promptOut) {
+        if (promptOut)
           fail(
             'no-input',
             `prompt-like output in ${cmd.step} (${cmd.label}): ${promptOut}`,
             cmd.output,
           )
-        }
       }
     })
 
-    return { workDir, steps: completedSteps }
+    if (liveRun && liveOutcome) safeLog(liveRun.formatSummary(liveOutcome))
+    return { workDir, steps: completedSteps, ...(liveOutcome ? { live: liveOutcome } : {}) }
   } catch (err) {
     failed = true
-    throw err
+    throw redactStepErr(err)
   } finally {
-    if (env.HOME) {
+    const bestEffort = (/** @type {() => void} */ fn) => {
       try {
-        runCmd(bossBin, ['daemon', 'stop'], { env, timeout: COMMAND_TIMEOUT_MS })
-      } catch {
-        // best-effort stop
-      }
-      try {
-        runCmd('tmux', ['-L', tmuxSocket, 'kill-server'], { env, timeout: COMMAND_TIMEOUT_MS })
-      } catch {
-        // best-effort kill
-      }
+        fn()
+      } catch {}
     }
-    const kept = Boolean(keep || failed)
-    if (workDir && !kept) {
-      fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    } else if (workDir && failed) {
-      log(`fresh-install: kept work directory for inspection: ${workDir}`)
+    try {
+      if (liveRun) {
+        try {
+          await liveRun.cleanupPr(failed, () => (failed = true), redactStepErr)
+        } finally {
+          await liveRun.cleanupIssue(failed, () => (failed = true), redactStepErr)
+        }
+      }
+    } finally {
+      if (env.HOME) {
+        bestEffort(() => runCmd(bossBin, ['daemon', 'stop'], { env, timeout: COMMAND_TIMEOUT_MS }))
+        bestEffort(() =>
+          runCmd('tmux', ['-L', tmuxSocket, 'kill-server'], { env, timeout: COMMAND_TIMEOUT_MS }),
+        )
+      }
+      if (liveRun && homeDir) liveRun.scrubCredentials(homeDir, env)
+      const kept = Boolean(options.keep || failed)
+      if (workDir && !kept) {
+        fs.rmSync(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      } else if (workDir && failed) {
+        safeLog(`fresh-install: kept work directory for inspection: ${workDir}`)
+      }
+      options.onTeardown?.({ workDir, failed, kept })
     }
-    onTeardown?.({ workDir, failed, kept })
   }
 }
 
@@ -917,6 +915,7 @@ export function parseCliArgs(argv) {
       work: { type: 'string' },
       'sample-origin': { type: 'string' },
       keep: { type: 'boolean', default: false },
+      live: { type: 'boolean', default: false },
     },
     allowPositionals: true,
     strict: true,
@@ -925,7 +924,7 @@ export function parseCliArgs(argv) {
   const [verb, ...extra] = positionals
   if (extra.length > 0) throw new Error(`unexpected positional arguments: ${extra.join(' ')}`)
   if (verb === 'stage') {
-    if (values.prefix || values.work || values['sample-origin'] || values.keep) {
+    if (values.prefix || values.work || values['sample-origin'] || values.keep || values.live) {
       throw new Error('stage does not accept run-only flags')
     }
     if (!values.out) throw new Error('stage requires --out <prefix>')
@@ -946,6 +945,7 @@ export function parseCliArgs(argv) {
       sampleOrigin: values['sample-origin'] ?? DEFAULT_SAMPLE_ORIGIN,
       version: values.version,
       keep: Boolean(values.keep),
+      live: Boolean(values.live),
     }
   }
   throw new Error(`expected verb "stage" or "run", got ${JSON.stringify(verb ?? '')}`)
@@ -955,7 +955,7 @@ function usage() {
   return [
     'Usage:',
     '  node scripts/release/fresh-install.mjs stage --out <prefix> [--version v0.0.0] [--artifacts <dir>]',
-    '  node scripts/release/fresh-install.mjs run --prefix <prefix> [--work <dir>] [--sample-origin <url>] [--keep]',
+    '  node scripts/release/fresh-install.mjs run --prefix <prefix> [--work <dir>] [--sample-origin <url>] [--keep] [--live]',
   ].join('\n')
 }
 
@@ -968,10 +968,7 @@ async function main() {
     console.error(usage())
     process.exit(2)
   }
-  if (parsed.verb === 'help') {
-    console.log(usage())
-    return
-  }
+  if (parsed.verb === 'help') return console.log(usage())
   if (parsed.verb === 'stage') {
     stageInstall({ outDir: parsed.out, version: parsed.version, artifactsDir: parsed.artifacts })
     return
@@ -983,6 +980,7 @@ async function main() {
       sampleOrigin: parsed.sampleOrigin,
       version: parsed.version,
       keep: parsed.keep,
+      live: parsed.live,
     })
   } catch (err) {
     if (err instanceof FreshInstallStepError) {

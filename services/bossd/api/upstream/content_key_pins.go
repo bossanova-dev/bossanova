@@ -8,6 +8,7 @@ import (
 	"github.com/99designs/keyring"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	"github.com/recurser/bossalib/contract/cloud/orgroster"
+	"github.com/recurser/bossd/internal/contentkeys"
 )
 
 type ContentKeyPins struct {
@@ -69,4 +70,45 @@ func (s *ContentKeyPinStore) Set(account string, pins ContentKeyPins) error {
 		return err
 	}
 	return s.Ring.Set(keyring.Item{Key: s.key(account), Data: data, Label: "Bossanova", Description: "Verified content-key roster heads"})
+}
+func (s *ContentKeyPinStore) heldKey(account string) string {
+	sum := sha256.Sum256([]byte(s.Namespace + "\x00held\x00" + account))
+	return "content-key-held:" + hex.EncodeToString(sum[:])
+}
+
+// HeldScopes returns the scopes this device has held a content key for under account.
+func (s *ContentKeyPinStore) HeldScopes(account string) ([]contentkeys.Scope, error) {
+	item, err := s.Ring.Get(s.heldKey(account))
+	if tokenKeyMissing(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var scopes []contentkeys.Scope
+	err = json.Unmarshal(item.Data, &scopes)
+	return scopes, err
+}
+
+// MarkHeldScopes adds scopes to the account's held set; a held scope is never removed.
+func (s *ContentKeyPinStore) MarkHeldScopes(account string, scopes []contentkeys.Scope) error {
+	held, err := s.HeldScopes(account)
+	if err != nil {
+		return err
+	}
+	seen := make(map[contentkeys.Scope]bool, len(held))
+	for _, scope := range held {
+		seen[scope] = true
+	}
+	for _, scope := range scopes {
+		if !seen[scope] {
+			seen[scope] = true
+			held = append(held, scope)
+		}
+	}
+	data, err := json.Marshal(held)
+	if err != nil {
+		return err
+	}
+	return s.Ring.Set(keyring.Item{Key: s.heldKey(account), Data: data, Label: "Bossanova", Description: "Held content-key scopes"})
 }

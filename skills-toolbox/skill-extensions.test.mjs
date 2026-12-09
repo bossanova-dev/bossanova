@@ -986,6 +986,14 @@ test('every skip discoverExtensions can emit carries a classified code', () => {
     '  role: plan-reviewer',
     '  modes: sometimes',
   ])
+  // invalid-leg-timeout
+  writeSkill(root, 'bs-review-badlegtimeout', [
+    'name: bs-review-badlegtimeout',
+    'x-boss-extension:',
+    '  extends: bs-review',
+    '  role: plan-reviewer',
+    '  legTimeoutMs: 0',
+  ])
   // mode-not-declared (reached only by the headless pass below)
   writeSkill(root, 'bs-review-attended', [
     'name: bs-review-attended',
@@ -1146,6 +1154,7 @@ test('configuration, non-extension and eligibility skips are classified delibera
     'incomplete-marker',
     'invalid-applies',
     'invalid-describe',
+    'invalid-leg-timeout',
     'invalid-media',
     'invalid-modes',
     'invalid-publish',
@@ -2934,4 +2943,95 @@ test('shipped CI media follows a repo-local media extension and can be disabled 
     discoverExtensions(opts).extensions.map(({ name }) => name),
     ['boss-verify-local-media'],
   )
+})
+
+test('legTimeoutMs marker parsing and discovery carry valid values, omit when absent, and skip invalid ones', () => {
+  assert.equal(
+    extensionMarker({
+      'x-boss-extension': { extends: 'boss-plan', role: 'plan-reviewer', legTimeoutMs: 900_000 },
+    }).legTimeoutMs,
+    900_000,
+  )
+  assert.equal(
+    extensionMarker({
+      'x-boss-extension': { extends: 'boss-plan', role: 'plan-reviewer', legTimeoutMs: '900000' },
+    }).legTimeoutMs,
+    900_000,
+  )
+  assert.equal(
+    extensionMarker({
+      'x-boss-extension': { extends: 'boss-plan', role: 'plan-reviewer', legTimeoutMs: 3_600_000 },
+    }).legTimeoutMs,
+    3_600_000,
+  )
+  assert.equal(
+    'legTimeoutMs' in
+      extensionMarker({
+        'x-boss-extension': { extends: 'boss-plan', role: 'plan-reviewer' },
+      }),
+    false,
+  )
+
+  const root = scratchRoot()
+  writeSkill(root, 'boss-plan-undeclared', [
+    'name: boss-plan-undeclared',
+    'x-boss-extension:',
+    '  extends: boss-plan',
+    '  role: plan-reviewer',
+    '  order: 10',
+  ])
+  writeSkill(root, 'boss-plan-declared', [
+    'name: boss-plan-declared',
+    'x-boss-extension:',
+    '  extends: boss-plan',
+    '  role: plan-reviewer',
+    '  order: 20',
+    '  legTimeoutMs: 900000',
+  ])
+  writeSkill(root, 'boss-plan-str', [
+    'name: boss-plan-str',
+    'x-boss-extension:',
+    '  extends: boss-plan',
+    '  role: plan-reviewer',
+    '  order: 30',
+    '  legTimeoutMs: "750000"',
+  ])
+  const valid = discoverExtensions({ core: 'boss-plan', root, role: 'plan-reviewer' })
+  assert.deepEqual(valid.skipped, [])
+  assert.equal(valid.extensions.length, 3)
+  const undeclared = valid.extensions[0]
+  assert.equal(
+    JSON.stringify(undeclared),
+    JSON.stringify({
+      name: 'boss-plan-undeclared',
+      dir: path.join(root, '.claude', 'skills', 'boss-plan-undeclared'),
+      skillPath: path.join(root, '.claude', 'skills', 'boss-plan-undeclared', 'SKILL.md'),
+      role: 'plan-reviewer',
+      order: 10,
+    }),
+  )
+  assert.equal(valid.extensions[1].legTimeoutMs, 900_000)
+  assert.equal(valid.extensions[2].legTimeoutMs, 750_000)
+
+  for (const [suffix, raw] of [
+    ['zero', '0'],
+    ['neg', '-100'],
+    ['float', '12.5'],
+    ['nondigit', '15m'],
+    ['overmax', '3600001'],
+  ]) {
+    const badRoot = scratchRoot()
+    writeSkill(badRoot, `boss-plan-bad-${suffix}`, [
+      `name: boss-plan-bad-${suffix}`,
+      'x-boss-extension:',
+      '  extends: boss-plan',
+      '  role: plan-reviewer',
+      `  legTimeoutMs: ${raw}`,
+    ])
+    const res = discoverExtensions({ core: 'boss-plan', root: badRoot, role: 'plan-reviewer' })
+    assert.deepEqual(res.extensions, [], suffix)
+    assert.equal(res.skipped.length, 1, suffix)
+    assert.equal(res.skipped[0].code, 'invalid-leg-timeout', suffix)
+    assert.equal(res.skipped[0].deliberate, false, suffix)
+  }
 })

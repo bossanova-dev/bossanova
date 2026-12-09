@@ -117,30 +117,52 @@ func (s *daemonCredentialSync) Install(ctx context.Context, meta credsync.AgentA
 	if err != nil && !errors.Is(err, credsync.ErrNotFound) {
 		return err
 	}
-	if err == nil && local.SyncedCredentialVersion == 0 && !local.IsAuthInvalid {
-		return nil
-	}
-	if err == nil && local.SyncedCredentialVersion > v {
-		return credsync.ErrRollback
-	}
-	if errors.Is(err, credsync.ErrNotFound) {
-		a, createErr := s.w.accounts.Create(ctx, domain.CreateAgentAccountParams{Provider: domain.AgentAccountProvider(meta.Provider), Label: meta.Label, Priority: meta.Priority})
+	if err == nil {
+		if local.SyncedCredentialVersion == 0 && !local.IsAuthInvalid {
+			return nil
+		}
+		if local.SyncedCredentialVersion > v {
+			return credsync.ErrRollback
+		}
+	} else {
+		localID, createErr := s.createSyncedAccount(ctx, meta)
 		if createErr != nil {
 			return createErr
 		}
-		local.LocalID = a.ID
+		local.LocalID = localID
 		created = true
-		createdLocalID = a.ID
-		if err := s.w.accounts.SetSync(ctx, a.ID, meta.SyncedAgentAccountID, 1); err != nil {
-			return err
-		}
-		status := domain.AgentAccountStatus(meta.DesiredStatus)
-		if _, err := s.w.accounts.Update(ctx, a.ID, domain.UpdateAgentAccountParams{Status: &status}); err != nil {
-			return err
-		}
+		createdLocalID = localID
 	}
-	return s.w.accountCreds.WithCredentialLock(local.LocalID, func() error {
-		current, err := s.w.accounts.Get(ctx, local.LocalID)
+	return s.saveSyncedCredential(ctx, local.LocalID, created, blob, v)
+}
+
+func (s *daemonCredentialSync) createSyncedAccount(ctx context.Context, meta credsync.AgentAccountMetadata) (string, error) {
+	if meta.LabelUnavailable {
+		return "", errors.New("credential sync: sealed account label unavailable")
+	}
+	a, err := s.w.accounts.Create(ctx, domain.CreateAgentAccountParams{
+		Provider: domain.AgentAccountProvider(meta.Provider),
+		Label:    meta.Label,
+		Priority: meta.Priority,
+	})
+	if err != nil {
+		return "", err
+	}
+	if err := s.w.accounts.SetSync(ctx, a.ID, meta.SyncedAgentAccountID, 1); err != nil {
+		_ = s.w.accounts.Delete(ctx, a.ID)
+		return "", err
+	}
+	status := domain.AgentAccountStatus(meta.DesiredStatus)
+	if _, err := s.w.accounts.Update(ctx, a.ID, domain.UpdateAgentAccountParams{Status: &status}); err != nil {
+		_ = s.w.accounts.Delete(ctx, a.ID)
+		return "", err
+	}
+	return a.ID, nil
+}
+
+func (s *daemonCredentialSync) saveSyncedCredential(ctx context.Context, localID string, created bool, blob []byte, v int64) error {
+	return s.w.accountCreds.WithCredentialLock(localID, func() error {
+		current, err := s.w.accounts.Get(ctx, localID)
 		if err != nil {
 			return err
 		}
@@ -150,13 +172,13 @@ func (s *daemonCredentialSync) Install(ctx context.Context, meta credsync.AgentA
 		if !created && current.SyncedCredentialVersion == 0 && !current.AuthCheck.IsAuthInvalid() {
 			return nil
 		}
-		if err := s.w.accountCreds.Save(local.LocalID, blob); err != nil {
+		if err := s.w.accountCreds.Save(localID, blob); err != nil {
 			return err
 		}
-		if err := s.w.accounts.SetCredentialVersion(ctx, local.LocalID, v); err != nil {
+		if err := s.w.accounts.SetCredentialVersion(ctx, localID, v); err != nil {
 			return err
 		}
-		if err := s.w.accounts.MarkAuthCheckCleared(ctx, local.LocalID); err != nil {
+		if err := s.w.accounts.MarkAuthCheckCleared(ctx, localID); err != nil {
 			return err
 		}
 		s.w.streamBus.Publish(upstream.StreamEvent{AgentAccounts: &upstream.AgentAccountsEvent{}})
@@ -272,6 +294,7 @@ func (s *daemonCredentialSync) Reconnect(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, a := range accounts {
 		if !a.IsInScope {
 			continue
@@ -279,15 +302,15 @@ func (s *daemonCredentialSync) Reconnect(ctx context.Context) error {
 		local, err := s.Lookup(ctx, a.SyncedAgentAccountID)
 		if err == nil && local.SyncedCredentialVersion == 0 {
 			if err := s.Publish(ctx, a.SyncedAgentAccountID, local.LocalID); err != nil {
-				return err
+				errs = append(errs, err)
 			}
 		} else {
 			if err := s.Receive(ctx, a.SyncedAgentAccountID); err != nil && !errors.Is(err, credsync.ErrNotFound) {
-				return err
+				errs = append(errs, err)
 			}
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (f credentialCommandForwarder) PublishLocal(ctx context.Context, id string) error {
@@ -317,18 +340,9 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 	w.credentialDevices = server.NewCredentialDeviceService(server.CredentialDeviceConfig{
 		DaemonID: cfg.DaemonID, IdentityKey: identityKey, Client: client, PinnedIdentity: pinned, Roster: daemonCredentialRoster{w: w}, Logger: &log.Logger,
 		LoadKey: upstream.LoadDeviceKey, RotateKey: upstream.RotateDeviceKey,
-		SessionToken: sessionTokenHolder.Get,
-		PinIdentity:  upstream.PinCredentialIdentity,
-		OnTrustChanged: func(ctx context.Context) {
-			if w.deviceRoster != nil {
-				defer w.deviceRoster.RequestSync()
-			}
-			if w.credentialSync != nil {
-				if err := w.credentialSync.Reconnect(ctx); err != nil {
-					log.Warn().Err(err).Msg("credential sync after trust confirmation deferred")
-				}
-			}
-		},
+		SessionToken:   sessionTokenHolder.Get,
+		PinIdentity:    upstream.PinCredentialIdentity,
+		OnTrustChanged: w.onCredentialTrustChanged,
 	})
 	if namespace != "" {
 		if err := pinOwnCredentialIdentity(cfg.DaemonID, identityKey); err != nil {
@@ -336,21 +350,51 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 		}
 		w.credentialSync = &daemonCredentialSync{w: w, remote: &upstream.CredentialRemote{Client: client, Token: sessionTokenHolder.Get}, daemonID: cfg.DaemonID, userID: namespace}
 	}
-	w.credentialEnrollment = newCredentialEnrollmentWorker(func(ctx context.Context) error {
-		if w.deviceRoster != nil {
-			if err := w.deviceRoster.Sync(ctx); err != nil {
-				return err
-			}
-		}
-		return w.credentialDevices.EnsureEnrollment(ctx)
-	}, func(ctx context.Context) error {
-		if w.credentialSync == nil {
-			return nil
-		}
-		return w.credentialSync.Reconnect(ctx)
-	})
+	w.credentialEnrollment = newCredentialEnrollmentWorker(w.enrollCredentialDevice, w.reconnectCredentialDistribution)
 	w.credentialEnrollment.refresh = func(ctx context.Context) { w.credentialDevices.RefreshReadiness(ctx) }
 	w.credentialEnrollment.interval = server.DefaultCredentialReadinessInterval
+}
+
+func (w *daemonWiring) onCredentialTrustChanged(ctx context.Context) {
+	if w.deviceRoster != nil {
+		if err := w.deviceRoster.Sync(ctx); err != nil {
+			log.Warn().Err(err).Msg("device roster sync after trust confirmation deferred")
+			w.deviceRoster.RequestSync()
+		}
+	}
+	w.syncContentKeysForCredentials(ctx, "content keys sync after trust confirmation deferred")
+	if w.credentialSync != nil {
+		if err := w.credentialSync.Reconnect(ctx); err != nil {
+			log.Warn().Err(err).Msg("credential sync after trust confirmation deferred")
+		}
+	}
+}
+
+func (w *daemonWiring) enrollCredentialDevice(ctx context.Context) error {
+	if w.deviceRoster != nil {
+		if err := w.deviceRoster.Sync(ctx); err != nil {
+			return err
+		}
+	}
+	return w.credentialDevices.EnsureEnrollment(ctx)
+}
+
+func (w *daemonWiring) reconnectCredentialDistribution(ctx context.Context) error {
+	if w.credentialSync == nil {
+		return nil
+	}
+	w.syncContentKeysForCredentials(ctx, "content keys sync before credential reconnect deferred")
+	return w.credentialSync.Reconnect(ctx)
+}
+
+func (w *daemonWiring) syncContentKeysForCredentials(ctx context.Context, msg string) {
+	if w.contentKeys == nil {
+		return
+	}
+	if err := w.contentKeys.Sync(ctx); err != nil {
+		log.Warn().Err(err).Msg(msg)
+		w.contentKeys.RequestSync()
+	}
 }
 
 // PublishRefresh serializes with Receive and holds the credential lock in that

@@ -18,6 +18,7 @@ done
 [ -n "$scratch" ] && [ -n "$issue" ] || exit 64
 prefix="$scratch/$issue"
 stored="$prefix.image-guard-stored.md" intended="$prefix.image-guard-final.md" stale="$prefix.image-guard-orig.md"
+if [ -f "$prefix.snapshot-source.md" ]; then stale="$prefix.snapshot-source.md"; fi
 [ "$second_save" = 0 ] || stale="$prefix.image-guard-base.md"
 [ -n "$uuid" ] || exit 64
 set --

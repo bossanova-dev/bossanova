@@ -93,11 +93,14 @@ type remoteContentKey struct {
 
 // RemoteContentKeys is an unwrap-only, memory-resident cache for a CLI device.
 type RemoteContentKeys struct {
-	client  *RemoteClient
-	device  ContentKeyDevice
-	mu      sync.RWMutex
-	rosters ContentKeyRosters
-	keys    map[contentkey.KeyRef]remoteContentKey
+	client        *RemoteClient
+	device        ContentKeyDevice
+	mu            sync.RWMutex
+	rosters       ContentKeyRosters
+	keys          map[contentkey.KeyRef]remoteContentKey
+	heldScopes    map[contentkey.KeyRef]bool
+	personalOrgs  map[string]bool
+	personalOrgID string
 }
 
 func (c *RemoteClient) NewContentKeys(device ContentKeyDevice, rosters ContentKeyRosters) (*RemoteContentKeys, error) {
@@ -108,8 +111,7 @@ func (c *RemoteClient) NewContentKeys(device ContentKeyDevice, rosters ContentKe
 	if err := cache.SetRosters(rosters); err != nil {
 		return nil, err
 	}
-	var reader contentKeyReader = cache
-	c.sealed.keys.Store(&reader)
+	c.useSealedKeys(cache)
 	return cache, nil
 }
 
@@ -120,6 +122,9 @@ func (c *RemoteContentKeys) SetRosters(rosters ContentKeyRosters) error {
 	defer c.mu.Unlock()
 	if rosters.User == nil {
 		c.keys = nil
+		c.heldScopes = nil
+		c.personalOrgs = nil
+		c.personalOrgID = ""
 		c.rosters = ContentKeyRosters{}
 		return errors.New("content keys: verified user roster required")
 	}
@@ -127,10 +132,16 @@ func (c *RemoteContentKeys) SetRosters(rosters ContentKeyRosters) error {
 	if !ok || !bytes.Equal(device.SealingPub, c.device.SealingKey.PublicKey().Bytes()) {
 		c.rosters = ContentKeyRosters{}
 		c.keys = nil
+		c.heldScopes = nil
+		c.personalOrgs = nil
+		c.personalOrgID = ""
 		return errors.New("content keys: CLI sealing key is not on the active roster")
 	}
 	if c.rosters.User == nil || c.rosters.User.UserScope() != rosters.User.UserScope() || c.rosters.User.GenesisHash() != rosters.User.GenesisHash() {
 		c.keys = nil
+		c.heldScopes = nil
+		c.personalOrgs = nil
+		c.personalOrgID = ""
 	}
 	for ref := range c.keys {
 		if !rosters.permits(ref) {
@@ -205,14 +216,31 @@ func (c *RemoteContentKeys) Refresh(ctx context.Context) error {
 		keys[wrap.Ref] = remoteContentKey{key: key}
 	}
 	c.keys = keys
+	if c.heldScopes == nil {
+		c.heldScopes = make(map[contentkey.KeyRef]bool)
+	}
+	for ref := range keys {
+		c.heldScopes[contentkey.KeyRef{ScopeKind: ref.ScopeKind, ScopeID: ref.ScopeID}] = true
+	}
+	c.personalOrgs = nil
 	return nil
 }
+
 func (c *RemoteContentKeys) listWraps(ctx context.Context) ([]contentkey.WrappedKey, error) {
+	return c.listWrapsFor(ctx, c.device.ID, nil)
+}
+
+func (c *RemoteContentKeys) listWrapsFor(ctx context.Context, recipientDeviceID string, scope *contentkey.KeyRef) ([]contentkey.WrappedKey, error) {
 	var wraps []contentkey.WrappedKey
 	seen := make(map[string]bool)
 	page := ""
 	for {
-		resp, err := c.client.rpc.ListContentKeyWraps(ctx, connect.NewRequest(&pb.ListContentKeyWrapsRequest{RecipientDeviceId: c.device.ID, PageToken: page}))
+		req := &pb.ListContentKeyWrapsRequest{RecipientDeviceId: recipientDeviceID, PageToken: page}
+		if scope != nil {
+			req.ScopeKind = pb.ContentKeyScope(scope.ScopeKind)
+			req.ScopeId = scope.ScopeID
+		}
+		resp, err := c.client.rpc.ListContentKeyWraps(ctx, connect.NewRequest(req))
 		if err != nil {
 			return nil, err
 		}
@@ -221,7 +249,7 @@ func (c *RemoteContentKeys) listWraps(ctx context.Context) ([]contentkey.Wrapped
 			if err != nil {
 				return nil, err
 			}
-			if wrap.RecipientDeviceID != c.device.ID {
+			if wrap.RecipientDeviceID != recipientDeviceID {
 				return nil, errors.New("content keys: recipient mismatch")
 			}
 			wraps = append(wraps, wrap)
@@ -259,4 +287,261 @@ func (c *RemoteContentKeys) Get(ref contentkey.KeyRef) ([]byte, bool) {
 		return nil, false
 	}
 	return bytes.Clone(entry.key), true
+}
+
+type orgKind int
+
+const (
+	orgKindUnknown orgKind = iota
+	orgKindPersonal
+	orgKindTeam
+)
+
+func (c *RemoteContentKeys) hasScopeKeyLocked(kind contentkey.ScopeKind, scopeID string) bool {
+	for ref := range c.keys {
+		if ref.ScopeKind == kind && ref.ScopeID == scopeID && c.rosters.permits(ref) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *RemoteContentKeys) hasHeldScopeLocked(kind contentkey.ScopeKind, scopeID string) bool {
+	if c.heldScopes[contentkey.KeyRef{ScopeKind: kind, ScopeID: scopeID}] {
+		return true
+	}
+	return c.hasScopeKeyLocked(kind, scopeID)
+}
+
+func (c *RemoteContentKeys) hasUserKeyWithoutTeamRoster(organizationID string) bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.rosters.User == nil || c.rosters.Organizations[organizationID] != nil {
+		return false
+	}
+	return c.hasHeldScopeLocked(contentkey.ScopeUser, c.rosters.User.UserScope())
+}
+
+func (c *RemoteContentKeys) UserSealingKey(ctx context.Context) (sealingKeyResult, error) {
+	return c.personalSealingKey(ctx)
+}
+
+func (c *RemoteContentKeys) SealingKey(ctx context.Context, organizationID string) (sealingKeyResult, error) {
+	c.mu.RLock()
+	hasUser := c.rosters.User != nil
+	c.mu.RUnlock()
+	if !hasUser {
+		return sealingKeyResult{status: sealingKeyRotationPending}, nil
+	}
+	kind, err := c.classifyOrg(ctx, organizationID)
+	if err != nil {
+		return sealingKeyResult{status: sealingKeyRotationPending}, err
+	}
+	switch kind {
+	case orgKindPersonal:
+		return c.personalSealingKey(ctx)
+	case orgKindTeam:
+		return c.teamSealingKey(ctx, organizationID)
+	default:
+		return sealingKeyResult{status: sealingKeyRotationPending}, nil
+	}
+}
+
+func (c *RemoteContentKeys) classifyOrg(ctx context.Context, organizationID string) (orgKind, error) {
+	c.mu.RLock()
+	if c.rosters.Organizations[organizationID] != nil || c.hasHeldScopeLocked(contentkey.ScopeOrganization, organizationID) {
+		c.mu.RUnlock()
+		return orgKindTeam, nil
+	}
+	if c.personalOrgID != "" && c.personalOrgID == organizationID {
+		c.mu.RUnlock()
+		return orgKindPersonal, nil
+	}
+	if personal, ok := c.personalOrgs[organizationID]; ok {
+		c.mu.RUnlock()
+		if personal {
+			return orgKindPersonal, nil
+		}
+		return orgKindTeam, nil
+	}
+	c.mu.RUnlock()
+
+	resp, err := c.client.rpc.ListOrganizations(ctx, connect.NewRequest(&pb.ListOrganizationsRequest{}))
+	if err != nil {
+		return orgKindUnknown, err
+	}
+	c.mu.Lock()
+	if c.personalOrgs == nil {
+		c.personalOrgs = make(map[string]bool, len(resp.Msg.GetOrganizations()))
+	}
+	for _, org := range resp.Msg.GetOrganizations() {
+		c.personalOrgs[org.GetId()] = org.GetIsPersonal()
+		if org.GetIsPersonal() && c.personalOrgID == "" {
+			c.personalOrgID = org.GetId()
+		}
+	}
+	personal, ok := c.personalOrgs[organizationID]
+	c.mu.Unlock()
+	if !ok {
+		return orgKindUnknown, nil
+	}
+	if personal {
+		return orgKindPersonal, nil
+	}
+	return orgKindTeam, nil
+}
+
+func (c *RemoteContentKeys) latestForScope(kind contentkey.ScopeKind, scopeID string) (contentkey.KeyRef, []byte, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	var bestRef contentkey.KeyRef
+	var bestKey []byte
+	for ref, entry := range c.keys {
+		if ref.ScopeKind != kind || ref.ScopeID != scopeID || !c.rosters.permits(ref) {
+			continue
+		}
+		if ref.Version > bestRef.Version {
+			bestRef = ref
+			bestKey = entry.key
+		}
+	}
+	if bestRef.Version == 0 {
+		return contentkey.KeyRef{}, nil, false
+	}
+	return bestRef, bytes.Clone(bestKey), true
+}
+
+func (c *RemoteContentKeys) personalSealingKey(ctx context.Context) (sealingKeyResult, error) {
+	c.mu.RLock()
+	user := c.rosters.User
+	c.mu.RUnlock()
+	if user == nil {
+		return sealingKeyResult{status: sealingKeyRotationPending}, nil
+	}
+	ref, key, ok := c.latestForScope(contentkey.ScopeUser, user.UserScope())
+	if !ok {
+		c.mu.RLock()
+		held := c.hasHeldScopeLocked(contentkey.ScopeUser, user.UserScope())
+		c.mu.RUnlock()
+		if held {
+			return sealingKeyResult{status: sealingKeyRotationPending}, nil
+		}
+		return sealingKeyResult{status: sealingKeyLegacy}, nil
+	}
+	var revoked []string
+	for _, d := range user.Devices() {
+		if !d.Active {
+			revoked = append(revoked, d.ID)
+		}
+	}
+	if len(revoked) > 0 {
+		held, err := c.anyRevokedHoldsVersion(ctx, contentkey.KeyRef{ScopeKind: contentkey.ScopeUser, ScopeID: user.UserScope()}, revoked, ref.Version)
+		if err != nil || held {
+			clear(key)
+			return sealingKeyResult{status: sealingKeyRotationPending}, nil
+		}
+	}
+	return sealingKeyResult{status: sealingKeyReady, key: key, ref: ref}, nil
+}
+
+func (c *RemoteContentKeys) teamSealingKey(ctx context.Context, organizationID string) (sealingKeyResult, error) {
+	resp, err := c.client.rpc.GetContentKeyRotationState(ctx, connect.NewRequest(&pb.GetContentKeyRotationStateRequest{OrganizationId: organizationID}))
+	if err != nil {
+		return sealingKeyResult{}, err
+	}
+	latestVersion := resp.Msg.GetLatestKeyVersion()
+	rotationDue := resp.Msg.GetIsRotationDue()
+	ref, key, ok := c.latestForScope(contentkey.ScopeOrganization, organizationID)
+	if latestVersion == 0 && !rotationDue {
+		if ok {
+			clear(key)
+			return sealingKeyResult{status: sealingKeyRotationPending}, nil
+		}
+		c.mu.RLock()
+		heldTeam := c.hasHeldScopeLocked(contentkey.ScopeOrganization, organizationID)
+		c.mu.RUnlock()
+		if heldTeam || c.hasUserKeyWithoutTeamRoster(organizationID) {
+			return sealingKeyResult{status: sealingKeyRotationPending}, nil
+		}
+		return sealingKeyResult{status: sealingKeyLegacy}, nil
+	}
+	if rotationDue {
+		clear(key)
+		return sealingKeyResult{status: sealingKeyRotationPending}, nil
+	}
+	if !ok || ref.Version < latestVersion {
+		clear(key)
+		if err := c.Refresh(ctx); err != nil {
+			return sealingKeyResult{status: sealingKeyRotationPending}, nil
+		}
+		ref, key, ok = c.latestForScope(contentkey.ScopeOrganization, organizationID)
+	}
+	if !ok || ref.Version != latestVersion {
+		clear(key)
+		return sealingKeyResult{status: sealingKeyRotationPending}, nil
+	}
+	revoked, valid := c.revokedOrgDevices(organizationID)
+	if !valid {
+		clear(key)
+		return sealingKeyResult{status: sealingKeyRotationPending}, nil
+	}
+	if len(revoked) > 0 {
+		held, err := c.anyRevokedHoldsVersion(ctx, contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: organizationID}, revoked, ref.Version)
+		if err != nil || held {
+			clear(key)
+			return sealingKeyResult{status: sealingKeyRotationPending}, nil
+		}
+	}
+	return sealingKeyResult{status: sealingKeyReady, key: key, ref: ref}, nil
+}
+
+func (c *RemoteContentKeys) revokedOrgDevices(organizationID string) ([]string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	org := c.rosters.Organizations[organizationID]
+	if org == nil || org.OrganizationID() != organizationID {
+		return nil, false
+	}
+	activeMembers := make(map[string]struct{}, len(org.Members()))
+	revokedSet := make(map[string]struct{})
+	for _, member := range org.Members() {
+		activeMembers[member.UserID] = struct{}{}
+		roster := c.rosters.Members[member.UserID]
+		if roster == nil || roster.UserScope() != member.UserID || roster.GenesisHash() != member.RosterRoot {
+			return nil, false
+		}
+		for _, d := range roster.Devices() {
+			if !d.Active {
+				revokedSet[d.ID] = struct{}{}
+			}
+		}
+	}
+	for userID, roster := range c.rosters.Members {
+		if _, active := activeMembers[userID]; active || roster == nil {
+			continue
+		}
+		for _, d := range roster.Devices() {
+			revokedSet[d.ID] = struct{}{}
+		}
+	}
+	revoked := make([]string, 0, len(revokedSet))
+	for id := range revokedSet {
+		revoked = append(revoked, id)
+	}
+	return revoked, true
+}
+
+func (c *RemoteContentKeys) anyRevokedHoldsVersion(ctx context.Context, scope contentkey.KeyRef, revoked []string, version uint32) (bool, error) {
+	for _, deviceID := range revoked {
+		wraps, err := c.listWrapsFor(ctx, deviceID, &scope)
+		if err != nil {
+			return false, err
+		}
+		for _, w := range wraps {
+			if w.Ref.Version == version {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }

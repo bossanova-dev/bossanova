@@ -55,6 +55,7 @@ go_test(
         "host_test.go",
         "main_test.go",
         "repair_input_test.go",
+        "repair_redispatch_test.go",
         "review_read_log_test.go",
         "server_draft_repair_test.go",
         "server_test.go",

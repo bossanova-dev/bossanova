@@ -111,11 +111,11 @@ Once Preflight has pinned, read `references/…` and `agents/…` from `$BOSS_BU
 | Did the state move land?                                               | `node tracker/cli.mjs await-state …`                                                                                                                    |
 | Who won the ticket claim?                                              | `node tracker/cli.mjs claim-verdict …`                                                                                                                  |
 | Which PR belongs to this branch?                                       | `node build/pr-ownership.mjs number --pr-json <json>`                                                                                                   |
-| What does this ticket build from?                                      | `node plan-attachment.mjs build-source <issue-json> [<plan-out>]`                                                                                       |
+| What does this ticket build from?                                      | `node plan-attachment.mjs build-source <issue-json> [<plan-out>] [--snapshot <file>]`                                                                   |
 | Does an open PR collide with this plan?                                | `node build/open-pr-overlap.mjs check --plan <plan> --issue-json <issue> [--pr <n>]`                                                                    |
 | Would verify admit this named ticket?                                  | `node build/named-admission.mjs check\|apply …`                                                                                                         |
 | Which repo-local extensions exist?                                     | `node skill-extensions.mjs discover --core boss-build --role <role> --json`                                                                             |
-| Do the plan’s citations and premises still hold?                       | `node plan-recheck.mjs <plan> [--root <dir>] [--issue-json <file>]`                                                                                     |
+| Do the plan’s citations and premises still hold?                       | `node plan-recheck.mjs <plan> [--root <dir>] [--issue-json <file>] [--base <ref>] [--since <iso>]`                                                      |
 | Is a failed criterion only "checkout behind origin"? Re-run it rebased | `node build/acceptance-retry.mjs classify\|retry\|certify …`                                                                                            |
 | What happens to a nothing-built ticket?                                | `node build/no-change-disposition.mjs decide\|park …`                                                                                                   |
 | Did the base move under me?                                            | `node base-drift.mjs check …`                                                                                                                           |
@@ -597,10 +597,20 @@ BOSS_BUILD_PIN="$(git rev-parse --absolute-git-dir)/boss-skill-pins/boss-build/$
 BOSS_BUILD_TOOLBOX="$BOSS_BUILD_PIN/toolbox"
 [ -f "$BOSS_BUILD_PIN/.boss-skill-pin.json" ] || { echo "BLOCKED: boss-build skill pin missing - re-run Preflight"; exit 1; }
 PLAN_FILE="$(git rev-parse --git-dir)/boss-build/plan.md"
+SNAPSHOT_FILE="$(git rev-parse --git-dir)/boss-build/issue-snapshot.json"
 mkdir -p "$(dirname "$PLAN_FILE")"
-node "$BOSS_BUILD_TOOLBOX/plan-attachment.mjs" build-source "$ISSUE_JSON" "$PLAN_FILE"
+node "$BOSS_BUILD_TOOLBOX/tracker/cli.mjs" read-issue --id '<ISSUE-ID>' --out-file "$SNAPSHOT_FILE" || rm -f "$SNAPSHOT_FILE"
+if [ -f "$SNAPSHOT_FILE" ]; then
+  node "$BOSS_BUILD_TOOLBOX/plan-attachment.mjs" build-source "$ISSUE_JSON" "$PLAN_FILE" --snapshot "$SNAPSHOT_FILE"
+else
+  node "$BOSS_BUILD_TOOLBOX/plan-attachment.mjs" build-source "$ISSUE_JSON" "$PLAN_FILE"
+fi
 ```
 
+The `read-issue` snapshot supplies attachment timestamps when `getIssue` omits `createdAt`; it is
+best-effort — on failure, remove the snapshot file so `build-source` reports
+`attachmentCreatedAtSource: "missing"` unless the issue payload already carries `createdAt`. Retain
+`attachmentCreatedAt` and `attachmentCreatedAtSource` from the `build-source` output for Step 4.6.
 `build-source` writes the title and description to `$PLAN_FILE` (`planFile`). `source: attachment`:
 read the plan by `attachmentId`. For a command `readPlanAttachment`, invoke
 `tracker/cli.mjs invoke-operation readPlanAttachment --args-file <args-file>` with
@@ -625,16 +635,29 @@ recovery for a restarted orchestrator.
 
 ### Step 4.6: Check premises and criteria against the code
 
-Before Step 5, run
-`node "$BOSS_BUILD_TOOLBOX/plan-recheck.mjs" "$PLAN_FILE" --issue-json "$ISSUE_JSON"` against the
-current worktree. Its JSON verdict determines the action: `current` → proceed; `drifted` → use the
-reported locations and record them under `## Autonomous decisions`; `stale` → apply rule 2 and record
-the departure in `## Premise discharge`; `unknown` → re-check the cited paths and symbols by hand
-and record that fallback (for `reason: "target-repo-mismatch"`, record the declared and actual
-repositories under `## Premise discharge` before the hand fallback). Re-run every `not-evaluated`
-premise by hand. The citation verdict does not block implementation.
-When the plan states no acceptance criteria, derive them from what it says done looks like. When the
-plan is an attachment, ignore the ticket's `## Original notes` (that is pre-planning history).
+Before Step 5, set `PLAN_CREATED_AT` to Step 4's `attachmentCreatedAt` when present (empty
+otherwise) and run `plan-recheck.mjs` against the current worktree and `$BASE_REF`:
+
+```bash
+if [ -n "${PLAN_CREATED_AT:-}" ]; then
+  node "$BOSS_BUILD_TOOLBOX/plan-recheck.mjs" "$PLAN_FILE" --issue-json "$ISSUE_JSON" --base "$BASE_REF" --since "$PLAN_CREATED_AT"
+else
+  node "$BOSS_BUILD_TOOLBOX/plan-recheck.mjs" "$PLAN_FILE" --issue-json "$ISSUE_JSON" --base "$BASE_REF"
+fi
+```
+
+When `attachmentCreatedAtSource` is `missing`, record `history not checked: no plan date` under
+`## Premise discharge`; never skip it silently. Its JSON verdict determines the action: `current` →
+proceed; `drifted` → use the reported locations and record them under `## Autonomous decisions`;
+`stale` → apply rule 2 and record the departure in `## Premise discharge`; `unknown` → re-check the
+cited paths and symbols by hand and record that fallback (for `reason: "target-repo-mismatch"`,
+record the declared and actual repositories under `## Premise discharge` before the hand fallback).
+Re-run every `not-evaluated` premise by hand, and re-read `touched-since-plan` commits,
+`symbol-missing`, `premises-unparsed`, and `planned-*` (`planned-exists`, `planned-collision`) items
+by hand, like `not-evaluated`, and record what changed. The citation verdict does not block
+implementation. When the plan states no acceptance criteria, derive them from what it says done
+looks like. When the plan is an attachment, ignore the ticket's `## Original notes` (that is
+pre-planning history).
 
 Re-check in-flight work once, after the citation recheck:
 
@@ -1135,7 +1158,13 @@ bounded poll, capped by `policy.settleCap` (3) cycles. Then by source:
   read `REVIEW_VERDICT` from `$(git rev-parse --git-dir)/boss-build-review-verdict`) are advisory:
   fix what is real, push, re-verify, and post one grouped per-finding response per bot review
   ([`references/receiving-code-review.md`](references/receiving-code-review.md)). No settle cycle;
-  at most one round per head SHA and three per run.
+  at most one round per head SHA and three per run. To detect an advisory reviewer that produced no
+  review (for example cubic past its monthly line limit), run the separate
+  `pr-check-state.mjs classify --check-runs` advisory side call
+  ([`references/callback-watches.md`](references/callback-watches.md) Protocol step 2; the gating
+  `--pr-state` verdict and `ci-wait.mjs` never populate `advisoryUnavailable`). Any check that side
+  call lists in `advisoryUnavailable` produced no review: do not wait for its review, do not count
+  it as a bot review, and record it as "no review" in the PR body or run notes.
 - **Human change requests and red CI** go back to Step 8 and spend a cycle. `UNSTABLE` with no
   failing check and no open thread is pending, not red.
 - Feedback you cannot fix: respond per finding and stay `REVIEW_READY`. Re-quarantine (draft, blocker
@@ -1162,14 +1191,19 @@ may change it.
   node "$BOSS_BUILD_TOOLBOX/build/no-change-disposition.mjs" decide \
     --base "$BASE_REF" --claim-verdict <WON|LOST|NO_WINNER|unknown> --current-state <name> \
     --comments "$COMMENTS_FILE" \
-    [--acceptance <run-scoped Step 6 certification file>] [--superseded-by <id>]
+    [--acceptance <run-scoped Step 6 certification file>] \
+    [--superseded-by <id>] [--superseded-commit <sha>]
   ```
 
   Pass `--comments "$COMMENTS_FILE"` from the claim re-read above. Supply `--acceptance` only when
   Step 6 certified this run and both base fetches succeeded. Pass `--superseded-by <id>` only when
-  the run established that a different ticket, already in a completed state per `getIssue`, shipped
-  this plan's scope, and name that ticket in the breadcrumb. Missing or unknown evidence never
-  authorizes a close. Apply its disposition:
+  the run established that either (1) a different ticket, already in a completed state per
+  `getIssue`, shipped this plan's scope, or (2) a merged PR delivered this plan's scope — pass the
+  PR as `#N` or `owner/repo#N` with `--superseded-commit <merge commit>` (for example from
+  `gh pr view <N> --json mergeCommit`). The helper parks on the PR claim only when that commit is an
+  ancestor of the refreshed base; when the output carries `supersededRejected`, name the reason in
+  the breadcrumb and run report. Name that ticket or PR in the breadcrumb. Missing or unknown
+  evidence never authorizes a close. Apply its disposition:
   - `close`: move to `targetState` (configured `.done`), confirm with `await-state`, and stamp
     `already-satisfied-closed`. Leave one breadcrumb naming the base, short SHA, criterion count
     and each criterion id with its command (`check` or `derivedCheck`), without output or secrets.
@@ -1188,8 +1222,8 @@ may change it.
 
   Every disposition leaves exactly one short breadcrumb whose first line is the helper's
   `breadcrumb` line (written via a file or quoted heredoc rather than unquoted shell interpolation)
-  naming the route and `reason` (and the superseding ticket when `superseded`); update it in place
-  on a repeat and stamp `no-change-breadcrumb-written`.
+  naming the route and `reason` (and the superseding ticket or PR when `superseded`); update it in
+  place on a repeat and stamp `no-change-breadcrumb-written`.
 
 - Delete this run's claim comment by the read-derived `ownClaimId` if it still exists.
 - If Step 3 generated `TOKEN` for a resolved ticket, release its issue lease on every terminal path:

@@ -59,3 +59,25 @@ func TestRequire(t *testing.T) {
 		})
 	}
 }
+
+func TestRequire_SealedCommandBodies(t *testing.T) {
+	if err := Require(context.Background(), fakeProber{capabilities: []string{SealedCommandBodies}}, SealedCommandBodies); err != nil {
+		t.Fatalf("Require(listed): %v", err)
+	}
+	err := Require(context.Background(), fakeProber{capabilities: []string{MergeExpectedHeadSHA}}, SealedCommandBodies)
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("code = %v, want Unimplemented (err=%v)", connect.CodeOf(err), err)
+	}
+	for _, part := range []string{"sealed command bodies", SealedCommandBodies, "not attempted"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("error %q missing %q", err, part)
+		}
+	}
+	if err := Require(context.Background(), fakeProber{capabilities: []string{SealedUserCommands}}, SealedUserCommands); err != nil {
+		t.Fatalf("Require(SealedUserCommands): %v", err)
+	}
+	err = Require(context.Background(), fakeProber{capabilities: []string{SealedCommandBodies}}, SealedUserCommands)
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Fatalf("code = %v, want Unimplemented (err=%v)", connect.CodeOf(err), err)
+	}
+}

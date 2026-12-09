@@ -466,7 +466,7 @@ test('CLI decide handles --comments (valid, absent, unreadable, malformed) and -
     assert.equal(JSON.parse(res.stdout).disposition, 'restore', JSON.stringify(args))
   }
 
-  for (const ref of ['BOS-2404', 'ABC-12', '#12', 'owner/repo#12']) {
+  for (const ref of ['BOS-2404', 'ABC-12']) {
     const res = cli(['--acceptance', unmetReport, '--superseded-by', ref])
     assert.equal(res.status, 0, res.stderr)
     const out = JSON.parse(res.stdout)
@@ -480,6 +480,208 @@ test('CLI decide handles --comments (valid, absent, unreadable, malformed) and -
     assert.equal(res.status, 2, JSON.stringify(badRef))
     assert.equal(res.stdout, '', JSON.stringify(badRef))
     assert.match(res.stderr, /usage: no-change-disposition\.mjs/)
+  }
+})
+
+test('CLI decide requires an ancestor --superseded-commit for PR --superseded-by references', () => {
+  const { cli, git, repo, report } = fixture(parkConfig)
+  const ancestorCommit = git('rev-parse', 'HEAD')
+  fs.writeFileSync(path.join(repo, 'later.txt'), 'later\n')
+  git('add', 'later.txt')
+  git('commit', '-qm', 'later on base')
+  git('branch', '-f', 'base', 'HEAD')
+
+  const baseCommit = git('rev-parse', 'base')
+  const baseTree = git('rev-parse', 'HEAD^{tree}')
+  const sideCommit = git('commit-tree', baseTree, '-p', baseCommit, '-m', 'side')
+
+  const certifiedReport = `${report}.certified`
+  fs.writeFileSync(
+    certifiedReport,
+    JSON.stringify({ head: baseCommit, tree: baseTree, criteria: [criterion] }),
+  )
+  const unmetReport = `${report}.unmet`
+  fs.writeFileSync(
+    unmetReport,
+    JSON.stringify({
+      head: baseCommit,
+      tree: baseTree,
+      criteria: [{ ...criterion, result: 'unmet' }],
+    }),
+  )
+  const commentsFile = path.join(repo, '.git', 'pr-comments.json')
+  fs.writeFileSync(
+    commentsFile,
+    JSON.stringify({
+      comments: [{ body: 'boss-build-no-change: restore (certification-stale)\n\nDetails.' }],
+    }),
+  )
+
+  for (const [ref, commit] of [
+    ['#11843', ancestorCommit],
+    ['owner/repo#11843', baseCommit],
+    ['#12', ancestorCommit.slice(0, 7).toUpperCase()],
+    ['owner/repo#12', ancestorCommit],
+    ['fresh-claim#11843', ancestorCommit],
+    ['group/sub/repo#12', ancestorCommit],
+    ['BOS-2404', ancestorCommit],
+  ]) {
+    const res = cli([
+      '--acceptance',
+      unmetReport,
+      '--superseded-by',
+      ref,
+      '--superseded-commit',
+      commit,
+    ])
+    assert.equal(res.status, 0, res.stderr)
+    const out = JSON.parse(res.stdout)
+    assert.equal(out.disposition, 'park', ref)
+    assert.equal(out.reason, 'superseded', ref)
+    assert.equal(out.supersededBy, ref)
+    assert.equal(out.label, 'needs-human', ref)
+    assert.equal(out.supersededRejected, undefined, ref)
+  }
+
+  for (const ref of [
+    '#11843',
+    'owner/repo#11843',
+    '#12',
+    'owner/repo#12',
+    'fresh-claim#11843',
+    'PR#12',
+    'GH#12',
+    'group/sub/repo#12',
+    'owner/repo#12/',
+    'owner/repo/pull/12',
+  ]) {
+    const missing = cli(['--acceptance', unmetReport, '--superseded-by', ref])
+    assert.equal(missing.status, 0, missing.stderr)
+    const missingOut = JSON.parse(missing.stdout)
+    assert.equal(missingOut.disposition, 'restore', ref)
+    assert.equal(missingOut.reason, 'criterion-not-met', ref)
+    assert.equal(missingOut.supersededBy, undefined, ref)
+    assert.equal(missingOut.label, undefined, ref)
+    assert.equal(missingOut.supersededRejected, 'missing-delivering-commit', ref)
+
+    const side = cli([
+      '--acceptance',
+      unmetReport,
+      '--superseded-by',
+      ref,
+      '--superseded-commit',
+      sideCommit,
+    ])
+    assert.equal(side.status, 0, side.stderr)
+    const sideOut = JSON.parse(side.stdout)
+    assert.equal(sideOut.disposition, 'restore', ref)
+    assert.equal(sideOut.reason, 'criterion-not-met', ref)
+    assert.equal(sideOut.supersededBy, undefined, ref)
+    assert.equal(sideOut.label, undefined, ref)
+    assert.equal(sideOut.supersededRejected, 'commit-not-on-base', ref)
+  }
+
+  const ticketWithSideCommit = cli([
+    '--acceptance',
+    unmetReport,
+    '--superseded-by',
+    'BOS-2404',
+    '--superseded-commit',
+    sideCommit,
+  ])
+  assert.equal(ticketWithSideCommit.status, 0, ticketWithSideCommit.stderr)
+  const ticketWithSideCommitOut = JSON.parse(ticketWithSideCommit.stdout)
+  assert.equal(ticketWithSideCommitOut.disposition, 'restore')
+  assert.equal(ticketWithSideCommitOut.reason, 'criterion-not-met')
+  assert.equal(ticketWithSideCommitOut.supersededBy, undefined)
+  assert.equal(ticketWithSideCommitOut.supersededRejected, 'commit-not-on-base')
+
+  const missingBase = cli([
+    '--base',
+    'missing',
+    '--acceptance',
+    unmetReport,
+    '--superseded-by',
+    '#11843',
+    '--superseded-commit',
+    ancestorCommit,
+  ])
+  assert.equal(missingBase.status, 0, missingBase.stderr)
+  const missingBaseOut = JSON.parse(missingBase.stdout)
+  assert.equal(missingBaseOut.disposition, 'restore')
+  assert.equal(missingBaseOut.supersededRejected, 'commit-not-on-base')
+
+  for (const [extraArgs, expectedRejection] of [
+    [[], 'missing-delivering-commit'],
+    [['--superseded-commit', sideCommit], 'commit-not-on-base'],
+  ]) {
+    const repeat = cli([
+      '--acceptance',
+      unmetReport,
+      '--comments',
+      commentsFile,
+      '--superseded-by',
+      '#11843',
+      ...extraArgs,
+    ])
+    assert.equal(repeat.status, 0, repeat.stderr)
+    const repeatOut = JSON.parse(repeat.stdout)
+    assert.equal(repeatOut.disposition, 'park', expectedRejection)
+    assert.equal(repeatOut.reason, 'repeat-no-change', expectedRejection)
+    assert.equal(repeatOut.priorReason, 'certification-stale', expectedRejection)
+    assert.equal(repeatOut.label, 'needs-human', expectedRejection)
+    assert.equal(repeatOut.supersededRejected, expectedRejection)
+  }
+
+  for (const badArgs of [
+    ['--superseded-by', '#11843', '--superseded-commit', '--upload-pack=x'],
+    ['--superseded-by', '#11843', '--superseded-commit=--upload-pack=x'],
+    ['--superseded-by', '#11843', '--superseded-commit', 'zz'],
+    ['--superseded-by', '#11843', '--superseded-commit', '123456'],
+    ['--superseded-by', '#11843', '--superseded-commit', ''],
+    ['--superseded-by', '#11843', '--superseded-commit', 'a'.repeat(65)],
+    ['--superseded-by', 'BOS-2404', '--superseded-commit', 'zz'],
+    ['--superseded-commit', 'zz'],
+  ]) {
+    const res = cli(['--acceptance', unmetReport, ...badArgs])
+    assert.equal(res.status, 2, JSON.stringify(badArgs))
+    assert.equal(res.stdout, '', JSON.stringify(badArgs))
+    assert.match(res.stderr, /usage: no-change-disposition\.mjs/)
+  }
+
+  const validPrArgs = ['--superseded-by', '#11843', '--superseded-commit', ancestorCommit]
+  const closed = cli(['--acceptance', certifiedReport, ...validPrArgs])
+  assert.equal(closed.status, 0, closed.stderr)
+  assert.deepEqual(
+    [JSON.parse(closed.stdout).disposition, JSON.parse(closed.stdout).reason],
+    ['close', 'already-satisfied'],
+  )
+
+  const lost = cli(['--acceptance', unmetReport, '--claim-verdict', 'LOST', ...validPrArgs])
+  assert.equal(lost.status, 0, lost.stderr)
+  assert.deepEqual(
+    [JSON.parse(lost.stdout).disposition, JSON.parse(lost.stdout).reason],
+    ['leave', 'peer-owns'],
+  )
+
+  const wrongState = cli(['--acceptance', unmetReport, '--current-state', 'Todo', ...validPrArgs])
+  assert.equal(wrongState.status, 0, wrongState.stderr)
+  assert.deepEqual(
+    [JSON.parse(wrongState.stdout).disposition, JSON.parse(wrongState.stdout).reason],
+    ['leave', 'state-not-ours'],
+  )
+
+  for (const claimVerdict of ['NO_WINNER', 'unknown']) {
+    const notWon = cli([
+      '--acceptance',
+      unmetReport,
+      '--claim-verdict',
+      claimVerdict,
+      ...validPrArgs,
+    ])
+    assert.equal(notWon.status, 0, notWon.stderr)
+    const notWonOut = JSON.parse(notWon.stdout)
+    assert.deepEqual([notWonOut.disposition, notWonOut.reason], ['restore', 'claim-not-won'])
   }
 })
 

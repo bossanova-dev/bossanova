@@ -23,7 +23,7 @@ func TestClassifyCaller(t *testing.T) {
 
 func TestCallerCapabilities(t *testing.T) {
 	approveAndMerge := []CallerCapability{CapabilityVerifyApprove, CapabilityOperatorMerge}
-	operatorOnly := []CallerCapability{CapabilityVerifyAccept, CapabilityVerifyFollowUp, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityContentOpen}
+	operatorOnly := []CallerCapability{CapabilityVerifyAccept, CapabilityVerifyFollowUp, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityContentOpen, CapabilityContentSeal}
 	roles := []AgentChatRole{AgentChatRoleBuild, AgentChatRoleRepair, AgentChatRoleVerify, AgentChatRoleOperator, AgentChatRoleCoordinator, AgentChatRoleUnknown}
 	for _, role := range roles {
 		chat := CallerPrincipal{Kind: CallerAgentChat, Role: role}

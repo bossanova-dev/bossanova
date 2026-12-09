@@ -9,7 +9,7 @@ import (
 	"github.com/recurser/bossalib/kit/daemoncaps"
 )
 
-var daemonCapabilities = []string{daemoncaps.MergeExpectedHeadSHA, daemoncaps.CreateSessionPolicyRef}
+var daemonCapabilities = []string{daemoncaps.MergeExpectedHeadSHA, daemoncaps.CreateSessionPolicyRef, daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands}
 
 // GetDaemonCapabilities advertises optional request features this bossd honours.
 // This is a local daemon RPC, outside the versioned orchestrator surface.

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { main } from './blocker-verdict.mjs'
+import {
+  DEFAULT_CONFIG,
+  mergeConfig,
+  validateConfig,
+  withTrackerDefaults,
+} from '../skill-config.mjs'
+import { evaluateBlockerRows, main } from './blocker-verdict.mjs'
 
 const url = 'https://github.com/example/project/pull/12'
 const blocker = (id, prs = [], type = 'started') => ({
@@ -190,3 +196,169 @@ test('selection preserves top-level directories alongside individual files', asy
     assert.deepEqual(result.rows[0].softCleared, [], directory)
   }
 })
+
+function injectedConfig(inReview = 'In Review') {
+  const config = withTrackerDefaults(
+    mergeConfig(DEFAULT_CONFIG, {
+      adapters: { ...DEFAULT_CONFIG.adapters, tracker: 'demo' },
+      trackerConfig: {
+        demo: {
+          mcpServer: 'demo-tracker',
+          team: 'Demo',
+          states: { inReview },
+        },
+      },
+    }),
+  )
+  validateConfig(config, 'test')
+  return config
+}
+
+test('evaluateBlockerRows matches CLI row with an injected config and honors custom review state', async () => {
+  const tracker = {
+    readBlockers: async (ids, options) => {
+      assert.equal(options.mode, 'selection')
+      return [
+        {
+          id: ids[0],
+          description: '## Key changes\nEdit `src/child.mjs`.',
+          blockers: [blocker('ROOT', [url])],
+        },
+      ]
+    },
+  }
+  const prLookup = async () => ({
+    state: 'OPEN',
+    isDraft: false,
+    green: true,
+    files: ['src/root.mjs'],
+  })
+
+  const cli = await invoke(['--id', 'TASK-1', '--mode', 'selection'], tracker, prLookup)
+  assert.equal(cli.code, 0, cli.errors)
+
+  const direct = await evaluateBlockerRows({
+    ids: ['TASK-1'],
+    mode: 'selection',
+    tracker,
+    prLookup,
+    config: injectedConfig('In Review'),
+  })
+  assert.deepEqual(direct.rows, cli.rows)
+  assert.deepEqual(direct.dependentPathCounts, { 'TASK-1': 1 })
+
+  const customStateTracker = {
+    readBlockers: async () => [
+      {
+        id: 'TASK-1',
+        description: '## Key changes\nEdit `src/child.mjs`.',
+        blockers: [
+          {
+            id: 'ROOT',
+            state: { name: 'Code Review', type: 'started' },
+            attachments: { nodes: [{ url }] },
+          },
+        ],
+      },
+    ],
+  }
+  const custom = await evaluateBlockerRows({
+    ids: ['TASK-1'],
+    mode: 'selection',
+    tracker: customStateTracker,
+    prLookup,
+    config: injectedConfig('Code Review'),
+  })
+  assert.equal(custom.rows[0].verdict, 'unblocked')
+  assert.deepEqual(custom.rows[0].softCleared, [{ id: 'ROOT', pr: url }])
+})
+
+test('evaluateBlockerRows reports dependentPathCounts only in selection mode', async () => {
+  const tracker = {
+    readBlockers: async () => [
+      {
+        id: 'TASK-1',
+        description: '## Key changes\nEdit `src/a.mjs` and `src/b.mjs`.',
+        blockers: [blocker('ROOT', [url])],
+      },
+      {
+        id: 'TASK-2',
+        description: '## Summary\nNo key changes section here.',
+        blockers: [blocker('ROOT', [url])],
+      },
+      {
+        id: 'TASK-3',
+        blockers: [blocker('ROOT', [url])],
+      },
+    ],
+  }
+  const prLookup = async () => ({
+    state: 'OPEN',
+    isDraft: false,
+    green: true,
+    files: ['src/root.mjs'],
+  })
+  const config = injectedConfig()
+
+  const selection = await evaluateBlockerRows({
+    ids: ['TASK-1', 'TASK-2', 'TASK-3'],
+    mode: 'selection',
+    tracker,
+    prLookup,
+    config,
+  })
+  assert.deepEqual(selection.dependentPathCounts, {
+    'TASK-1': 2,
+    'TASK-2': 0,
+    'TASK-3': 0,
+  })
+  assert.equal(selection.rows[0].verdict, 'unblocked')
+  assert.equal(selection.rows[1].verdict, 'blocked')
+  assert.equal(selection.rows[2].verdict, 'blocked')
+
+  const strict = await evaluateBlockerRows({
+    ids: ['TASK-1'],
+    mode: 'strict',
+    tracker: {
+      readBlockers: async () => [
+        {
+          id: 'TASK-1',
+          description: '## Key changes\nEdit `src/a.mjs`.',
+          blockers: [blocker('ROOT', [url])],
+        },
+      ],
+    },
+    prLookup,
+    config,
+  })
+  assert.deepEqual(strict.dependentPathCounts, {})
+  assert.equal(strict.rows[0].verdict, 'blocked')
+})
+
+for (const [name, tracker, pattern] of [
+  ['missing readBlockers', {}, /tracker does not support readBlockers/],
+  ['non-array result', { readBlockers: async () => null }, /readBlockers did not return an array/],
+  [
+    'omitted candidate',
+    { readBlockers: async () => [] },
+    /readBlockers did not return blockers for TASK-1/,
+  ],
+  [
+    'missing blockers for id',
+    { readBlockers: async () => [{ id: 'TASK-1', blockers: null }] },
+    /readBlockers did not return blockers for TASK-1/,
+  ],
+]) {
+  test(`evaluateBlockerRows throws on ${name}`, async () => {
+    await assert.rejects(
+      evaluateBlockerRows({
+        ids: ['TASK-1'],
+        mode: 'selection',
+        tracker,
+        prLookup: async () => ({ state: 'OPEN' }),
+        config: injectedConfig(),
+      }),
+      pattern,
+    )
+  })
+}

@@ -1515,47 +1515,65 @@ message GitHubCallback {
 // a field here and never crosses this message (locked decision D3); secrets
 // live only in the OS keyring on the daemon host.
 message AgentAccount {
-  string id       = 1;
-  string provider = 2;   // "claude" | "codex"
-  string label    = 3;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string id       = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string provider = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // "claude" | "codex"
+  string label    = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Field 4 / "email" was informational account email metadata.
   reserved 4;
   reserved "email";
-  string status   = 5;   // "active" | "disabled"
-  int32  priority = 6;    // sort order; lower = preferred
-  google.protobuf.Timestamp cooldown_until = 7;
-  google.protobuf.Timestamp last_used_at   = 8;
-  string health   = 9;   // "ok" | "failed"
-  string tier     = 10;  // plan/tier metadata, free-form
-  repeated string allowed_models = 11;
-  google.protobuf.Timestamp last_test_ok_at = 12; // last time a credential test passed
-  string last_test_error = 13;                    // most recent test failure detail; "" = none
-  google.protobuf.Timestamp created_at = 14;
-  google.protobuf.Timestamp updated_at = 15;
+  string status   = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // "active" | "disabled"
+  int32  priority = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];    // sort order; lower = preferred
+  google.protobuf.Timestamp cooldown_until = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp last_used_at   = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string health   = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // "ok" | "failed"
+  string tier     = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // plan/tier metadata, free-form
+  repeated string allowed_models = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp last_test_ok_at = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // last time a credential test passed
+  string last_test_error = 13 [(bossanova.v1.seal) = SEAL_PART_BODY];                    // most recent test failure detail; "" = none
+  google.protobuf.Timestamp created_at = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Cached per-account rate-limit usage snapshot (BOS-297). METADATA ONLY —
   // never a credential. Absent = never probed.
-  UsageSnapshot usage = 16;
+  UsageSnapshot usage = 16 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Durable, redacted credential-verification state (BOS-1141). METADATA
   // ONLY — a classification token, a timestamp, and a retry instant. Absent
   // = never verified.
-  AuthCheck auth_check = 17;
+  AuthCheck auth_check = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Additive metadata; older clients ignore it (docs/structure/contracts.md).
-  AgentAccountIdentity identity = 18;
-  string synced_agent_account_id = 19;
-  int64 sync_version = 20;
-  int64 synced_credential_version = 21;
+  AgentAccountIdentity identity = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string synced_agent_account_id = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 sync_version = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 synced_credential_version = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Live daemon credential-sharing readiness; empty when readiness does not block selection.
-  string credential_sync_block_reason = 22;
+  string credential_sync_block_reason = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Keyed hash of the normalized label derived from the user's v1 content key
+  // so bosso can match accounts across daemons without seeing plaintext labels.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string normalized_label_hash = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // SyncedAgentAccount body carrying the sealed label for registry sync.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody synced_label_sealed_body = 25 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // SyncedAgentAccountMember body carrying the sealed reported_label for registry sync.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody reported_label_sealed_body = 26 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // NO credential field. Ever.
 }
 
 // AgentAccountIdentity exposes equality metadata, never raw provider claims.
 message AgentAccountIdentity {
-  string kind = 1; // "" (not derived) | "none" | "codex_user" | "claude_org_label"
+  string kind = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // "" (not derived) | "none" | "codex_user" | "claude_org_label"
   // Hex SHA-256 of public provider claims: workspace and user for codex_user,
   // Anthropic organization and normalized label for claude_org_label.
-  string digest = 2;
-  bool is_confident = 3;
+  string digest = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool is_confident = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // AuthCheck is the durable record of the last daemon-owned credential
@@ -1575,7 +1593,7 @@ message AuthCheck {
   // selection. The field is a plain string, so a client that predates a value
   // must treat an unrecognized outcome as undetermined — never as invalid, and
   // never as healthy.
-  string outcome = 1;
+  string outcome = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Short redacted classification token; "" when there is nothing to classify
   // (e.g. "auth_invalidated", "rate_limited", "transient_provider",
   // "runner_unavailable", "refresh_not_observed").
@@ -1599,9 +1617,9 @@ message AuthCheck {
   // before V20260913 already receive it blanked by
   // SupersededCredentialClassChange; see
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string failure_class = 2;
-  google.protobuf.Timestamp checked_at = 3;    // when the verification completed
-  google.protobuf.Timestamp next_retry_at = 4; // earliest next scheduled check
+  string failure_class = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp checked_at = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];    // when the verification completed
+  google.protobuf.Timestamp next_retry_at = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // earliest next scheduled check
 }
 
 // UsageModelWindow is one per-model weekly usage window reported by the provider.
@@ -1618,14 +1636,14 @@ message UsageModelWindow {
 // utilization fractions, reset instants, a status string, a plan-tier string,
 // and the fetch time. It NEVER contains a token or any credential.
 message UsageSnapshot {
-  double util_5h = 1;                       // 0..1 fraction of the 5h window consumed
-  double util_7d = 2;                       // 0..1 fraction of the 7d rolling window consumed
-  google.protobuf.Timestamp reset_5h = 3;  // when the 5h window resets (absent = unknown)
-  google.protobuf.Timestamp reset_7d = 4;  // when the 7d window resets (absent = unknown)
-  string status = 5;                        // rate-limit status string from RateLimitStatus
-  string plan_tier = 6;                     // detected plan tier (free-form; e.g. "max", "pro")
-  google.protobuf.Timestamp fetched_at = 7; // when this snapshot was probed
-  repeated UsageModelWindow model_windows = 8;
+  double util_5h = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];                       // 0..1 fraction of the 5h window consumed
+  double util_7d = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];                       // 0..1 fraction of the 7d rolling window consumed
+  google.protobuf.Timestamp reset_5h = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];  // when the 5h window resets (absent = unknown)
+  google.protobuf.Timestamp reset_7d = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];  // when the 7d window resets (absent = unknown)
+  string status = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];                        // rate-limit status string from RateLimitStatus
+  string plan_tier = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];                     // detected plan tier (free-form; e.g. "max", "pro")
+  google.protobuf.Timestamp fetched_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // when this snapshot was probed
+  repeated UsageModelWindow model_windows = 8 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ChatMessage is a transport-neutral, single turn of an agent chat transcript,

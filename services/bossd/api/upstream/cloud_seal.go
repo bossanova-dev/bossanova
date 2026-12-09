@@ -13,6 +13,7 @@ import (
 // SessionContentKeys supplies locally cached routing and the rotation-gated key.
 type SessionContentKeys interface {
 	SessionScope(organizationID, origin string) (contentkeys.SessionScope, bool)
+	UserScope() (contentkeys.Scope, bool)
 	SealingKey(contentkeys.Scope) ([]byte, contentkey.KeyRef, bool)
 	// Key returns any held version, so a body sealed before a rotation still opens.
 	Key(contentkey.KeyRef) ([]byte, bool)
@@ -31,6 +32,8 @@ func (c *StreamClient) contentKeysReopened() uint64 {
 
 var sessionIdentityFields = []string{"id", "organization_id", "repo_id", "owner_user_id", "created_at"}
 var chatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
+var chatStatusIdentityFields = []string{"session_id", "agent_session_id"}
+var broadcastIdentityFields = []string{"broadcast_id", "origin_chat_id", "selector", "expires_at"}
 var callbackIdentityFields = []string{"id", "target_chat_id"}
 var commandErrorIdentityFields = []string{"command_id"}
 
@@ -59,10 +62,16 @@ func sealContent[T any, M envelope.Message[T]](r *cloudRedactor, msg M, scope co
 // sealResultError seals only a sealed command's error: no client opens
 // sealed_error until the sealing clients ship, so any other error keeps its text.
 func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandResult) {
-	if result.GetError() == "" || len(r.scope) == 0 || !r.sealedCommand {
+	if result.GetError() == "" || !r.sealedCommand {
 		return
 	}
 	scope, known := r.resultScope(ctx)
+	if !known && len(r.scope) == 0 && r.sealedScope.ID != "" {
+		scope, known = r.sealedScope, true
+	}
+	if !known && len(r.scope) == 0 {
+		return
+	}
 	sealed := &pb.SealedCommandError{CommandId: result.GetCommandId(), Error: result.GetError()}
 	sealContent(r, sealed, scope, known, commandErrorIdentityFields)
 	if sealed.GetError() != "" {
@@ -75,8 +84,13 @@ func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandR
 }
 
 func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID string) (contentkeys.SessionScope, bool) {
-	if scope, ok := r.sessionScopes[id]; ok {
-		return scope, true
+	if r.client.contentKeys == nil {
+		return contentkeys.SessionScope{}, false
+	}
+	if id != "" {
+		if scope, ok := r.sessionScopes[id]; ok {
+			return scope, true
+		}
 	}
 	if repoID == "" {
 		repoID = r.sessionRepo(ctx, id)
@@ -88,7 +102,7 @@ func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID stri
 		}
 	}
 	scope, ok := r.client.contentKeys.SessionScope(orgID, origin)
-	if ok {
+	if ok && id != "" {
 		r.sessionScopes[id] = scope
 	}
 	return scope, ok
@@ -140,6 +154,55 @@ func (r *cloudRedactor) sealChat(ctx context.Context, chat *pb.AgentChatMetadata
 		}
 	}
 	replaceProto(chat, sealEgress(chat, chatIdentityFields, key, ref, ready))
+}
+
+func (r *cloudRedactor) sealChatStatus(ctx context.Context, status *pb.ChatStatusDelta) {
+	if r.client.contentKeys == nil {
+		return
+	}
+	var scope contentkeys.SessionScope
+	var known bool
+	if status.GetSessionId() != "" {
+		scope, known = r.contentScope(ctx, status.GetSessionId(), "", "")
+	}
+	sealContent(r, status, scope.Scope, known, chatStatusIdentityFields)
+}
+
+func (r *cloudRedactor) broadcastScope(ctx context.Context, originChatID, repo string) (contentkeys.Scope, bool) {
+	if originChatID == "" {
+		return r.client.contentKeys.UserScope()
+	}
+	if scope, ok := r.client.repoContentScope(ctx, repo); ok {
+		return scope, true
+	}
+	if r.client.targetObjects != nil {
+		if target, err := r.client.targetObjects.GetTarget(ctx, "chat", originChatID); err == nil && target.SessionID != "" {
+			scope, ok := r.contentScope(ctx, target.SessionID, target.RepoID, "")
+			return scope.Scope, ok
+		}
+	}
+	return contentkeys.Scope{}, false
+}
+
+func (r *cloudRedactor) sealBroadcast(ctx context.Context, broadcast *pb.BroadcastEgress, repo string, private bool) {
+	if r.client.contentKeys == nil {
+		return
+	}
+	scope, known := r.broadcastScope(ctx, broadcast.GetOriginChatId(), repo)
+	key, ref, ready, redact := r.sealingKey(scope, known)
+	if !redact {
+		return
+	}
+	if ready && broadcast.SealedBody != nil && private {
+		opened, err := envelope.Open(broadcast, broadcastIdentityFields, cloudBodySealer{key: key})
+		if err != nil {
+			ready = false
+		} else {
+			opened.Message = ""
+			replaceProto(broadcast, opened)
+		}
+	}
+	replaceProto(broadcast, sealEgress(broadcast, broadcastIdentityFields, key, ref, ready))
 }
 
 func sealEgress[T any, M envelope.Message[T]](msg M, fields []string, key []byte, ref contentkey.KeyRef, ready bool) *T {

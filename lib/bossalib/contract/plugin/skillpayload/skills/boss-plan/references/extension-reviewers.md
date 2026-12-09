@@ -36,7 +36,6 @@ dispatched as an awaited subagent (no human gating).
 
 2. **Dispatch each extension in order** as a **fresh read-only subagent** (of type
    `general-purpose`), holding each dispatch in-turn as below, in headless mode too.
-   The per-extension deadline is `BOSS_SKILL_EXTENSION_TIMEOUT_MS` (default `300000` ms).
    Phase 2 has already cleaned its sentinel context; interactive runs never created one.
    Before the first extension, create one context for this whole pass:
 
@@ -98,7 +97,7 @@ dispatched as an awaited subagent (no human gating).
    **Hold the dispatch in-turn.** Re-arm this foreground call while the dispatch is open:
 
    ```bash
-   bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh dispatch-wait --run-dir <RUN_DIR> --run-id <RUN_ID> --name ext-plan-reviewer-<name> --heartbeat <EXT_HEARTBEAT> --leg-deadline --budget 590000
+   bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh dispatch-wait --run-dir <RUN_DIR> --run-id <RUN_ID> --name ext-plan-reviewer-<name> --heartbeat <EXT_HEARTBEAT> --extension <name> --leg-deadline --budget 590000
    ```
 
    A harness that cannot raise its tool timeout omits `--budget` (the default is `110000` ms).
@@ -115,17 +114,21 @@ dispatched as an awaited subagent (no human gating).
    After the last extension has been validated and folded or skipped, clean this pass's context
    with `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node bs-run-sentinel.mjs cleanup "$RUN_DIR"`.
 
-3. **Validate + fold or skip.** Validate `outPath` after every terminal exit, including `96`
+3. **Settle + fold or skip.** Settle `outPath` after every terminal exit, including `96`
    (timed out) and `97` (abandoned), or a returned object:
 
    ```bash
-   bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-extensions.mjs validate --role plan-reviewer --file <outPath>
+   bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-extension-leg.mjs settle --core boss-plan --role plan-reviewer --name <name> --out <outPath> --wait-exit <exit-code>
    ```
 
-   On a missing file or non-zero exit, record `extension <name>: skipped (<reason>)` and continue —
-   never abort the run. Use `timed out after <ms>ms` on exit `96` (the configured leg timeout),
-   `abandoned` on `97`, otherwise the validation failure. A valid envelope is folded even after
-   `96` or `97`; sentinel kind and transport outcome never replace envelope validation.
+   On `action: "skip"`, record `extension <name>: skipped (<reason>)` using the printed `reason` in
+   the run ledger and continue — never abort the run, and never call `notes-record.mjs add` for a
+   plan-reviewer by hand (`settle` buffers the `extension-failed` note itself). On `action: "fold"`,
+   fold the envelope (valid envelopes fold even after `96` or `97`, and `settle` retracts any
+   `extension-failed` note buffered earlier for this extension in the same run; sentinel kind and
+   transport outcome never replace envelope validation). Immediately before Phase 4, re-run `settle`
+   for each extension whose last settle was `skip` so any late valid envelope folds and its note is
+   retracted.
    For a valid envelope, fold an item supplying a whole contract section by
    body file into both artifacts with `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-fold-section.mjs fold --heading <heading> --body-file <file> --plan <planPath> --description <descriptionSummary.path>`;
    it places the section by contract order and edits the description on disk, so no separate

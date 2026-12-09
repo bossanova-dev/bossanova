@@ -16,7 +16,7 @@ func TestGetDaemonCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{daemoncaps.MergeExpectedHeadSHA, daemoncaps.CreateSessionPolicyRef} {
+	for _, want := range []string{daemoncaps.MergeExpectedHeadSHA, daemoncaps.CreateSessionPolicyRef, daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands} {
 		if !slices.Contains(response.Msg.GetCapabilities(), want) {
 			t.Fatalf("capabilities=%v, want %s", response.Msg.GetCapabilities(), want)
 		}

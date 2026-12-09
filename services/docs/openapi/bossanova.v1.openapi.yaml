@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Bossanova Orchestrator API
-  version: '2026-11-09'
+  version: '2026-11-10'
   description: >-
     OpenAPI reference for the bossanova.v1 OrchestratorService, the Connect API served by bosso. Callers select a date-based API version with the Bossanova-Version request header; see the API changelog for version history.
   license:
@@ -8329,6 +8329,12 @@ components:
           title: credential
           format: byte
           description: inbound only; consumed into the keyring, never echoed
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: AddAgentAccountCommand
       additionalProperties: false
       description: |-
@@ -8458,7 +8464,35 @@ components:
         credentialSyncBlockReason:
           type: string
           title: credential_sync_block_reason
-          description: Live daemon credential-sharing readiness; empty when readiness does not block selection. NO credential field. Ever.
+          description: Live daemon credential-sharing readiness; empty when readiness does not block selection.
+        normalizedLabelHash:
+          type: string
+          title: normalized_label_hash
+          description: |-
+            Keyed hash of the normalized label derived from the user's v1 content key
+             so bosso can match accounts across daemons without seeing plaintext labels.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        syncedLabelSealedBody:
+          title: synced_label_sealed_body
+          description: |-
+            SyncedAgentAccount body carrying the sealed label for registry sync.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        reportedLabelSealedBody:
+          title: reported_label_sealed_body
+          description: |-
+            SyncedAgentAccountMember body carrying the sealed reported_label for registry sync.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff. NO credential field. Ever.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: AgentAccount
       additionalProperties: false
       description: |-
@@ -8508,6 +8542,12 @@ components:
         throttledUntilAt:
           title: throttled_until_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: AgentAccountUsageReport
       additionalProperties: false
       description: AgentAccountUsageReport carries quota metadata from the elected poller only.
@@ -9462,6 +9502,12 @@ components:
         throttledUntilAt:
           title: throttled_until_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ApplyAgentAccountUsageCommand
       additionalProperties: false
       description: ApplyAgentAccountUsageCommand shares the poller role and the last reading.
@@ -12585,6 +12631,12 @@ components:
         display:
           title: display
           $ref: '#/components/schemas/bossanova.v1.ViewDisplay'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CreateSavedViewRequest
       additionalProperties: false
       description: CreateSavedViewRequest appends a view after the person's last one.
@@ -13190,6 +13242,12 @@ components:
         isInScope:
           type: boolean
           title: is_in_scope
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CredentialAgentAccount
       additionalProperties: false
       description: |-
@@ -14030,6 +14088,17 @@ components:
              .attachment_upload_ids. Older daemons ignore both fields, so bosso
              refuses an upload-only socket for a daemon that leaves this false rather
              than let it spawn a terminal. Additive stream field; see
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        capabilities:
+          type: array
+          items:
+            type: string
+          title: capabilities
+          description: |-
+            Optional daemon capability names advertised by this daemon (for example
+             "sealed_command_bodies"). Additive stream field: older bosso builds ignore
+             it and older daemons omit it, so bosso refuses sealed commands for daemons
+             that do not list the capability. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonSnapshot
       additionalProperties: false
@@ -22599,6 +22668,12 @@ components:
           title: credential
           format: byte
           description: inbound only; consumed into the keyring, never echoed
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyAddAgentAccountRequest
       additionalProperties: false
       description: |-
@@ -25202,6 +25277,12 @@ components:
           items:
             type: string
           title: allowed_models
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyUpdateAgentAccountRequest
       additionalProperties: false
       description: |-
@@ -28226,6 +28307,44 @@ components:
       title: SavedView
       additionalProperties: false
       description: SavedView is a person's private, named filter and display combination.
+    bossanova.v1.SealBodyRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+          description: organization_id selects the content key scope to seal under.
+        headerAad:
+          type: string
+          title: header_aad
+          format: byte
+          description: |-
+            header_aad is the identity-header AAD the caller computed for the
+             message carrying the body.
+        plaintext:
+          type: string
+          title: plaintext
+          format: byte
+          description: plaintext is the deterministic marshaled body bytes to seal.
+      title: SealBodyRequest
+      additionalProperties: false
+    bossanova.v1.SealBodyResponse:
+      type: object
+      properties:
+        body:
+          title: body
+          description: |-
+            body is the sealed body when the organization holds an active content key.
+             Omitted when is_legacy is true.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        isLegacy:
+          type: boolean
+          title: is_legacy
+          description: |-
+            is_legacy reports that the daemon confirmed the organization has never
+             had a content key, so the caller may send plaintext.
+      title: SealBodyResponse
+      additionalProperties: false
     bossanova.v1.SealPart:
       type: string
       title: SealPart
@@ -28239,6 +28358,17 @@ components:
          every field of a message reachable through a header-marked message field
          must declare either HEADER or BODY; an unmarked field is treated as BODY at
          runtime and fails CI.
+    bossanova.v1.SealScope:
+      type: string
+      title: SealScope
+      enum:
+        - SEAL_SCOPE_UNSPECIFIED
+        - SEAL_SCOPE_ORGANIZATION
+        - SEAL_SCOPE_USER
+      description: |-
+        SealScope identifies which content-key scope seals a root message.
+         Unset or UNSPECIFIED defaults to SEAL_SCOPE_ORGANIZATION so existing
+         sealed roots keep using the session organization's key.
     bossanova.v1.SealedBody:
       type: object
       properties:
@@ -31603,6 +31733,12 @@ components:
         reportedAuthOutcome:
           type: string
           title: reported_auth_outcome
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: SyncedAgentAccountMember
       additionalProperties: false
     bossanova.v1.SyncedAgentAccountSuggestion:
@@ -33188,6 +33324,12 @@ components:
           items:
             type: string
           title: allowed_models
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: UpdateAgentAccountCommand
       additionalProperties: false
       description: |-
@@ -33766,6 +33908,12 @@ components:
         display:
           title: display
           $ref: '#/components/schemas/bossanova.v1.ViewDisplay'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: UpdateSavedViewRequest
       additionalProperties: false
       description: |-
@@ -34241,6 +34389,12 @@ components:
         defaultSessionsDisplay:
           title: default_sessions_display
           $ref: '#/components/schemas/bossanova.v1.ViewDisplay'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: UpdateUserPreferencesRequest
       additionalProperties: false
       description: |-

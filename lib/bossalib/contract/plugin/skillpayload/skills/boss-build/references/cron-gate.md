@@ -27,17 +27,28 @@ It exits `0` (run) iff at least one tracker issue is in the configured team
 (`trackerConfig.<tracker>.team`, when set), is in the **planned** state, carries the
 **`agent-build`** label but not `needs-human`, matches the effective selection (config
 `trackerConfig.<tracker>.selection`, then the flags), **and is not blocked by an uncleared
-blocker** (neither completed/canceled, linked to a merged GitHub PR, nor possibly review-clearable), and `1` (`gated`) when there is no work. This
+blocker** (neither completed/canceled, linked to a merged GitHub PR, nor confirmed review-clearable), and `1` (`gated`) when there is no work. This
 keeps the cron from waking to a fully-blocked backlog and burning a run that only exits
-`NO_CHANGE`. It is still a deliberately **loose superset** of Step 2's exact selection: the
-gate does not read descriptions, so a ticket with nothing to build from (no readable plan
-attachment and no title or description text) can occasionally let a run fire that then exits `NO_CHANGE` — a rare
-false-positive in exchange for one cheap query, never a false-negative. Step 2's filter remains the source of truth. The gate is **fail-closed**: Linear uses `LINEAR_API_KEY`, injected by bossd; GitHub uses the host's own `gh` login, with `gh` on the daemon's `PATH`. Missing credentials, an unresolvable selection value, network failure or API error exits `69` (`gate_failed`) with a one-line reason on stderr, captured in the scheduler's `gate_output` log. The adapter's `hasUnblockedWork` answers whether a candidate's blockers are cleared; this entry is a thin I/O wrapper.
+`NO_CHANGE`. It is still a deliberately **loose superset** of Step 2's exact selection: it reads
+descriptions only when confirming soft-cleared candidates, so a ticket with nothing to build from
+(no readable plan attachment and no title or description text) can occasionally let a run fire that
+then exits `NO_CHANGE` — a rare false-positive in exchange for cheap filtering, never a
+false-negative. Step 2's filter remains the source of truth. The gate is **fail-closed**: Linear
+uses `LINEAR_API_KEY`, injected by bossd; GitHub uses the host's own `gh` login, with `gh` on the
+daemon's `PATH`. Missing credentials, an unresolvable selection value, network failure or API error
+exits `69` (`gate_failed`) with a one-line reason on stderr, captured in the scheduler's
+`gate_output` log. The adapter's `hasUnblockedWork` answers whether a candidate's blockers are
+cleared; this entry is a thin I/O wrapper.
 
 The Linear gate first checks all candidates from state alone; an already-unblocked candidate costs
-no PR reads. Otherwise it memoizes linked PR lookups, stops at the first eligible candidate and
-caps lookups at 25 per run. PR failures or the cap leave blockers uncleared. The gate also admits a blocker in the configured in-review state when it has at least one open
-linked PR and every open PR is non-draft and green. It deliberately omits the file-disjointness
-test: only Step 2 reads dependent Key changes paths. This loose superset avoids gating a candidate
-selection can clear. Unknown PR/check facts fail closed. Epic scheduling and merge ordering retain
-strict clearance and never use the selection-only class.
+no PR reads or confirmation calls. Otherwise it memoizes linked PR lookups, stops at the first
+eligible candidate and caps lookups at 25 per run. PR failures or the cap leave blockers uncleared.
+As a cheap prefilter, a blocker in the configured in-review state with at least one open linked PR
+where every open PR is non-draft and green qualifies for soft clearance; the gate then confirms each
+soft-cleared candidate with Step 2's selection-mode blocker verdict (`evaluateBlockerRows` in
+`selection` mode: Key changes paths read from the candidate's description, file-disjointness
+against the blocker PR's files, failing closed on missing paths or unknown facts). Because the gate
+runs the same selection test on the same inputs, it still never skips a candidate selection would
+clear. If a confirmation cannot be read and no other candidate is admitted, the gate exits `69`
+(`gate_failed`) rather than reporting no work. Unknown PR/check facts fail closed. Epic scheduling
+and merge ordering retain strict clearance and never use the selection-only class.

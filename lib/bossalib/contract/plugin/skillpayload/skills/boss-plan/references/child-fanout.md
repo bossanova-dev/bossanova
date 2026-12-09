@@ -35,10 +35,13 @@ Run `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-child-fanout.mj
 
 1. Its scratch: the ledger child's `scratch` when set (a transport retry reuses every path), else a
    fresh `mktemp -d .linear-plans/run-XXXXXXXX`. Its suffix is the child's `<CHILD-SCRATCH-ID>`.
-2. Its description snapshot, exactly as Phase 2 step 2 does for one ticket:
-   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs read-description --id <CHILD-UUID> --out-file .linear-plans/run-<CHILD-SCRATCH-ID>/<CHILD-ID>.image-guard-orig.md`
-   (`uuid` from the ledger; exit 2 ⇒ byte-copy the hydrated `get_issue` description; exit 64 or a
-   receipt for another id ⇒ `record <CHILD-ID> failed --reason snapshot` and skip the dispatch).
+2. Its description snapshot, using the same `snapshot` step Phase 2 step 2 runs for one ticket, into
+   the child's own scratch:
+   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh snapshot --run-scratch .linear-plans/run-<CHILD-SCRATCH-ID> --issue <CHILD-ID> --uuid <CHILD-UUID>`
+   (`uuid` from the ledger; exit 2 ⇒ byte-copy the hydrated `get_issue` description to
+   `.linear-plans/run-<CHILD-SCRATCH-ID>/<CHILD-ID>.snapshot-source.md` and re-run with
+   `--source-ready`; exit 64 or exit 1 ⇒ `record <CHILD-ID> failed --reason snapshot` and skip the
+   dispatch).
 3. `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh dispatch-mark --run-dir <RUN_DIR> --name child-<CHILD-ID>`, then
    `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-child-fanout.mjs record .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.fanout-ledger.json <CHILD-ID> dispatched --scratch .linear-plans/run-<CHILD-SCRATCH-ID>`
    **before** dispatching a `general-purpose` subagent on the orchestrator's model with the

@@ -5,6 +5,7 @@ x-boss-extension:
   extends: boss-plan
   role: plan-reviewer
   order: 50
+  legTimeoutMs: 900000
 ---
 
 # boss-plan-premises
@@ -18,9 +19,10 @@ Run the existing mechanical check first:
 node "<dir>/../../toolbox/plan-recheck.mjs" "<planPath>"
 ```
 
-`<planPath>` is `context.planPath`. Carry `refuted`, `count-drift`, `anchor-missing` and
-`path-missing` premise items into findings with their evidence. Re-derive every `not-evaluated`
-premise rather than duplicating citation logic.
+`<planPath>` is `context.planPath`. Carry `refuted`, `count-drift`, `anchor-missing`,
+`path-missing`, `premises-unparsed`, `symbol-missing`, `planned-exists` and `planned-collision`
+items into findings with their evidence. Re-derive every `not-evaluated` premise rather than
+duplicating citation logic.
 
 Enumerate repository claims in premises, acceptance criteria and their `check:` commands,
 verification/proof commands, pattern references, constants, counts, budgets, new identifiers and
@@ -55,7 +57,7 @@ acceptance-criterion commands, other premises, then remaining claims. Use these 
   size and budget, plus a fallback when headroom is gone (extract to a sibling file). Consume the
   mechanical check's budget/headroom results; a missing premise or fallback is a gap.
 
-Finish within `BOSS_SKILL_EXTENSION_TIMEOUT_MS` (default 300000 ms). Report any claims left
+Finish within this extension's declared `legTimeoutMs` (or a higher `BOSS_SKILL_EXTENSION_TIMEOUT_MS`). Report any claims left
 unchecked in one `unverified` item, naming them; partial coverage never yields an empty list.
 
 Write JSON to `outPath`:

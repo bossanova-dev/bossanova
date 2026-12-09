@@ -40,10 +40,11 @@ type Identity struct {
 	SealingKey        *ecdh.PrivateKey
 }
 type ScopeRoster struct {
-	Scope   Scope
-	Devices []Device
-	Revoked []string
-	CanMint bool
+	Scope          Scope
+	Devices        []Device
+	Revoked        []string
+	CanMint        bool
+	VerifiedRoster bool
 }
 type Snapshot struct {
 	Identity Identity
@@ -62,37 +63,49 @@ type Remote interface {
 	Publish(context.Context, []contentkey.WrappedKey) error
 	Rotation(context.Context, string) (Rotation, error)
 }
+
+// HeldStore keeps, per account, the scopes this device has held a key for, so a
+// restart never reads a once-keyed scope as legacy on bosso's word.
+type HeldStore interface {
+	HeldScopes(account string) ([]Scope, error)
+	MarkHeldScopes(account string, scopes []Scope) error
+}
 type Config struct {
-	Roster Roster
-	Remote Remote
-	Now    func() time.Time
+	Roster          Roster
+	Remote          Remote
+	Held            HeldStore
+	Now             func() time.Time
+	OnKeysAvailable func()
 }
 type scopeKeys struct {
-	keys   map[uint32][]byte
-	latest uint32
-	ready  bool
-	legacy bool
+	keys           map[uint32][]byte
+	latest         uint32
+	ready          bool
+	legacy         bool
+	verifiedRoster bool
 }
 type Manager struct {
-	cfg      Config
-	syncMu   sync.Mutex
-	mu       sync.RWMutex
-	account  string
-	scopes   map[Scope]scopeKeys
-	held     map[Scope]bool
-	unowned  bool
-	reopened uint64
-	sessions SessionScopes
-	epoch    uint64
-	checked  time.Time
-	refresh  chan struct{}
+	cfg           Config
+	syncMu        sync.Mutex
+	mu            sync.RWMutex
+	account       string
+	scopes        map[Scope]scopeKeys
+	held          map[Scope]bool
+	verifiedOrgs  map[string]bool
+	personalOrgID string
+	unowned       bool
+	reopened      uint64
+	sessions      SessionScopes
+	epoch         uint64
+	checked       time.Time
+	refresh       chan struct{}
 }
 
 func New(cfg Config) *Manager {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Manager{cfg: cfg, scopes: make(map[Scope]scopeKeys), held: make(map[Scope]bool), refresh: make(chan struct{}, 1)}
+	return &Manager{cfg: cfg, scopes: make(map[Scope]scopeKeys), held: make(map[Scope]bool), verifiedOrgs: make(map[string]bool), refresh: make(chan struct{}, 1)}
 }
 func (m *Manager) RequestSync() {
 	select {
@@ -106,6 +119,8 @@ func (m *Manager) Reset() {
 	defer m.mu.Unlock()
 	clear(m.scopes)
 	clear(m.held)
+	clear(m.verifiedOrgs)
+	m.personalOrgID = ""
 	m.sessions = SessionScopes{}
 	m.unowned = false
 	m.account = ""
@@ -152,6 +167,10 @@ func (m *Manager) Sync(ctx context.Context) error {
 	if id.Account == "" || id.DeviceID == "" || id.SealingKey == nil || len(id.SigningKey) != ed25519.PrivateKeySize {
 		return errors.New("content key device identity unavailable")
 	}
+	stored, err := m.storedHeld(id.Account)
+	if err != nil {
+		return err
+	}
 	m.mu.Lock()
 	if m.epoch != epoch {
 		m.mu.Unlock()
@@ -160,8 +179,13 @@ func (m *Manager) Sync(ctx context.Context) error {
 	if m.account != id.Account {
 		clear(m.scopes)
 		clear(m.held)
+		clear(m.verifiedOrgs)
+		m.personalOrgID = ""
 		m.sessions = SessionScopes{}
 		m.account = id.Account
+	}
+	for _, scope := range stored {
+		m.held[scope] = true
 	}
 	m.mu.Unlock()
 
@@ -172,29 +196,99 @@ func (m *Manager) Sync(ctx context.Context) error {
 		if err != nil {
 			syncErrors = append(syncErrors, fmt.Errorf("sync content keys for %s: %w", roster.Scope.ID, err))
 		}
+		keys.verifiedRoster = roster.VerifiedRoster
 		next[roster.Scope] = keys
 	}
+	if err := m.persistHeld(id.Account, next); err != nil {
+		return err
+	}
+	keysGained, err := m.commitSync(snapshot.Sessions, next, epoch)
+	if err != nil {
+		return err
+	}
+	if keysGained && m.cfg.OnKeysAvailable != nil {
+		m.cfg.OnKeysAvailable()
+	}
+	return errors.Join(syncErrors...)
+}
+
+func (m *Manager) commitSync(sessions SessionScopes, next map[Scope]scopeKeys, epoch uint64) (bool, error) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.epoch != epoch {
-		m.mu.Unlock()
-		return errors.New("content key roster changed during synchronization")
+		return false, errors.New("content key roster changed during synchronization")
 	}
 	opened := false
 	for scope, keys := range next {
 		was := m.scopes[scope]
 		opened = opened || (keys.ready || keys.legacy) && !was.ready && !was.legacy
 	}
+	keysGained := scopesGainedKeys(m.scopes, next) || (sessions.UserID != "" && sessions.UserID != m.sessions.UserID)
 	m.scopes = next
 	for scope, keys := range next {
 		if len(keys.keys) > 0 {
 			m.held[scope] = true
 		}
+		if scope.Kind == contentkey.ScopeOrganization && keys.verifiedRoster {
+			m.verifiedOrgs[scope.ID] = true
+		}
 	}
-	m.sessions = snapshot.Sessions
+	if pid := sessions.PersonalOrganizationID; pid != "" && m.personalOrgID == "" && !m.verifiedOrgs[pid] && !m.held[Scope{Kind: contentkey.ScopeOrganization, ID: pid}] {
+		m.personalOrgID = pid
+	}
+	m.sessions = sessions
 	m.unowned = false
 	m.markCheckedLocked(opened)
-	m.mu.Unlock()
-	return errors.Join(syncErrors...)
+	return keysGained, nil
+}
+
+func scopesGainedKeys(previous, next map[Scope]scopeKeys) bool {
+	for scope, keys := range next {
+		was := previous[scope].keys
+		for version := range keys.keys {
+			if _, ok := was[version]; !ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// storedHeld loads the persisted held scopes when the account is not yet loaded; a read failure fails the sync closed.
+func (m *Manager) storedHeld(account string) ([]Scope, error) {
+	m.mu.RLock()
+	loaded := m.account == account
+	m.mu.RUnlock()
+	if loaded || m.cfg.Held == nil {
+		return nil, nil
+	}
+	scopes, err := m.cfg.Held.HeldScopes(account)
+	if err != nil {
+		return nil, fmt.Errorf("load held content key scopes: %w", err)
+	}
+	return scopes, nil
+}
+
+// persistHeld records newly held scopes before the sync commits them, so no key is usable until a restart would remember it.
+func (m *Manager) persistHeld(account string, next map[Scope]scopeKeys) error {
+	if m.cfg.Held == nil {
+		return nil
+	}
+	m.mu.RLock()
+	var scopes []Scope
+	for scope, keys := range next {
+		if len(keys.keys) > 0 && !m.held[scope] {
+			scopes = append(scopes, scope)
+		}
+	}
+	m.mu.RUnlock()
+	if len(scopes) == 0 {
+		return nil
+	}
+	if err := m.cfg.Held.MarkHeldScopes(account, scopes); err != nil {
+		return fmt.Errorf("persist held content key scopes: %w", err)
+	}
+	return nil
 }
 func authorize(roster ScopeRoster) contentkey.AuthorizeFunc {
 	return func(signer string, ref contentkey.KeyRef) (ed25519.PublicKey, error) {

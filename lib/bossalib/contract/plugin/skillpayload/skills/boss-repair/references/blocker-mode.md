@@ -48,7 +48,8 @@ file order within each kind. An `operator-note` describes a requested change und
 red checks or defects are residuals `not in blocker list`, left unfixed. Commit each fix separately,
 then push once through step 4 (`--force-with-lease` after a rebase), including its CI request
 after local verification. Confirm the remote head and commit ancestry.
-If the head-moved guard withholds the push, mark every item `not-fixable` with reason
+If the head moved and `repair-lease reconcile` could not reconcile it (or rule 4's reconcile bound
+was reached), withholding the push, mark every item `not-fixable` with reason
 `push withheld: head moved`.
 
 Write an outcomes file with this shape; substitute actual full commit ids:

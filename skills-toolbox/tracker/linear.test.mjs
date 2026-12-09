@@ -2018,6 +2018,8 @@ test('Linear adapter carries selection descriptions and configured review state 
       }),
     )
     const candidate = {
+      id: 'uuid-1',
+      identifier: 'APP-1',
       description: '## Key changes\n`src/dependent.mjs`',
       inverseRelations: {
         nodes: [
@@ -2045,15 +2047,31 @@ test('Linear adapter carries selection descriptions and configured review state 
       candidate.description,
     )
     assert.equal((await adapter.readBlockers(['APP-1']))[0].description, undefined)
-    assert.equal(
-      await adapter.hasUnblockedWork(
-        { state: 'Planned' },
-        {
-          prLookup: async () => ({ state: 'OPEN', isDraft: false, green: true }),
-        },
-      ),
-      true,
-    )
+    const greenLookup = async () => ({ state: 'OPEN', isDraft: false, green: true })
+    for (const query of [
+      { state: 'Planned' },
+      { state: 'Planned', selection: EMPTY, requireLabels: ['agent-build'] },
+    ]) {
+      assert.equal(
+        await adapter.hasUnblockedWork(query, { prLookup: greenLookup }),
+        false,
+        'soft-cleared-only candidate is refused without confirmSoftCleared',
+      )
+      for (const decision of [false, true]) {
+        const confirmed = []
+        assert.equal(
+          await adapter.hasUnblockedWork(query, {
+            prLookup: greenLookup,
+            confirmSoftCleared: async (id) => {
+              confirmed.push(id)
+              return decision
+            },
+          }),
+          decision,
+        )
+        assert.deepEqual(confirmed, ['APP-1'])
+      }
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }

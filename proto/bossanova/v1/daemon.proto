@@ -25,6 +25,12 @@ service DaemonService {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc OpenSealedBody(OpenSealedBodyRequest) returns (OpenSealedBodyResponse);
 
+  // SealBody seals a plaintext body with this daemon's active content key for
+  // an organization, for the operator's CLI and TUI. Additive local API; no
+  // dated orchestrator version bump is needed (see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc SealBody(SealBodyRequest) returns (SealBodyResponse);
+
   // Context resolution
   rpc ResolveContext(ResolveContextRequest) returns (ResolveContextResponse);
   // DescribeCaller returns the principal bossd attributes to this connection
@@ -3797,4 +3803,21 @@ message OpenSealedBodyRequest {
 }
 message OpenSealedBodyResponse {
   bytes plaintext = 1;
+}
+message SealBodyRequest {
+  // organization_id selects the content key scope to seal under.
+  string organization_id = 1;
+  // header_aad is the identity-header AAD the caller computed for the
+  // message carrying the body.
+  bytes header_aad = 2;
+  // plaintext is the deterministic marshaled body bytes to seal.
+  bytes plaintext = 3;
+}
+message SealBodyResponse {
+  // body is the sealed body when the organization holds an active content key.
+  // Omitted when is_legacy is true.
+  SealedBody body = 1;
+  // is_legacy reports that the daemon confirmed the organization has never
+  // had a content key, so the caller may send plaintext.
+  bool is_legacy = 2;
 }

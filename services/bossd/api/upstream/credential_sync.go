@@ -5,15 +5,19 @@ import (
 	"errors"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
+	"github.com/recurser/bossalib/kit/envelope"
 	"github.com/recurser/bossd/internal/credsync"
+	"google.golang.org/protobuf/proto"
 )
 
 // CredentialRemote transports only opaque ciphertext and public enrollment evidence.
 type CredentialRemote struct {
-	Client bossanovav1connect.OrchestratorServiceClient
-	Token  func() string
+	Client      bossanovav1connect.OrchestratorServiceClient
+	Token       func() string
+	ContentKeys SessionContentKeys
 }
 
 func credentialRequest[T any](r *CredentialRemote, v *T) *connect.Request[T] {
@@ -86,9 +90,47 @@ func (r *CredentialRemote) ListAgentAccounts(ctx context.Context) ([]credsync.Ag
 	}
 	var result []credsync.AgentAccountMetadata
 	for _, a := range out.Msg.GetAccounts() {
-		result = append(result, credsync.AgentAccountMetadata{SyncedAgentAccountID: a.GetSyncedAgentAccountId(), Provider: a.GetProvider(), Label: a.GetLabel(), DesiredStatus: a.GetDesiredStatus(), Priority: int(a.GetPriority()), IsInScope: a.GetIsInScope()})
+		label, unavailable := r.openCredentialAccountLabel(a)
+		result = append(result, credsync.AgentAccountMetadata{
+			SyncedAgentAccountID: a.GetSyncedAgentAccountId(),
+			Provider:             a.GetProvider(),
+			Label:                label,
+			LabelUnavailable:     unavailable,
+			DesiredStatus:        a.GetDesiredStatus(),
+			Priority:             int(a.GetPriority()),
+			IsInScope:            a.GetIsInScope(),
+		})
 	}
 	return result, nil
+}
+
+func (r *CredentialRemote) openCredentialAccountLabel(a *pb.CredentialAgentAccount) (string, bool) {
+	wire := a.GetSealedBody()
+	if wire == nil {
+		return a.GetLabel(), false
+	}
+	if r.ContentKeys == nil {
+		return "", true
+	}
+	ref := contentkey.KeyRef{
+		ScopeKind: contentkey.ScopeKind(wire.GetKeyRef().GetScopeKind()),
+		ScopeID:   wire.GetKeyRef().GetScopeId(),
+		Version:   wire.GetKeyRef().GetKeyVersion(),
+	}
+	userScope, ok := r.ContentKeys.UserScope()
+	if !ok || !ref.Valid() || ref.ScopeKind != contentkey.ScopeUser || ref.ScopeID != userScope.ID {
+		return "", true
+	}
+	key, ok := r.ContentKeys.Key(ref)
+	if !ok {
+		return "", true
+	}
+	defer clear(key)
+	opened := proto.CloneOf(a)
+	if err := envelope.OpenAs(opened, (&pb.SyncedAgentAccount{}).ProtoReflect().Type(), syncedAgentAccountIdentityFields, cloudBodySealer{key: key}); err != nil {
+		return "", true
+	}
+	return opened.GetLabel(), false
 }
 func (r *CredentialRemote) RollKey(ctx context.Context, expected, generation int64, seals []credsync.KeySeal, blobs []credsync.Blob) error {
 	p := &pb.RollAgentCredentialKeyRequest{ExpectedKeyGeneration: expected, KeyGeneration: generation, Seals: credentialSeals(seals)}

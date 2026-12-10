@@ -33,10 +33,13 @@ func (w *daemonWiring) wireContentKeys(client bossanovav1connect.OrchestratorSer
 	}}
 	held := &deferredHeldScopes{namespace: origin + "\x00" + daemonID}
 	w.contentKeys = contentkeys.New(contentkeys.Config{
-		Roster:          roster,
-		Remote:          &upstream.ContentKeyRemote{Client: client, Token: token},
-		Held:            held,
-		OnKeysAvailable: func() { w.credentialEnrollment.Nudge() },
+		Roster: roster,
+		Remote: &upstream.ContentKeyRemote{Client: client, Token: token},
+		Held:   held,
+		OnKeysAvailable: func() {
+			w.credentialEnrollment.Nudge()
+			w.noteSyncWorker.Nudge()
+		},
 	})
 	w.trackerIssueLeaseKeyScope = leaseKeyScopeResolver(client, userToken, owner)
 }

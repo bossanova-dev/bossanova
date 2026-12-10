@@ -183,11 +183,12 @@ func runWebhookList(cmd *cobra.Command, c Client) error {
 	for i, w := range hooks {
 		rows[i] = []string{
 			w.GetId(), webhookURLCell(w), fmt.Sprintf("%t", w.GetIsEnabled()), cliutil.OrDash(w.GetFormat()),
+			formatContentMode(w.GetContentMode()),
 			cliutil.OrDash(strings.Join(w.GetEventTypes(), ",")), cliutil.OrDash(w.GetDescription()),
 			cliutil.OrDash(cliutil.Rfc3339OrEmpty(w.GetCreatedAt())),
 		}
 	}
-	cliutil.RenderCLITable(cmd, []string{"ID", "URL", "ENABLED", "FORMAT", "EVENTS", "DESCRIPTION", "CREATED"}, rows)
+	cliutil.RenderCLITable(cmd, []string{"ID", "URL", "ENABLED", "FORMAT", "CONTENT", "EVENTS", "DESCRIPTION", "CREATED"}, rows)
 	return nil
 }
 
@@ -213,6 +214,11 @@ func buildCreateSessionWebhookRequest(cmd *cobra.Command, url string) (*pb.Creat
 	}
 	description, _ := cmd.Flags().GetString("description")
 	format, _ := cmd.Flags().GetString("format")
+	contentRaw, _ := cmd.Flags().GetString("content")
+	contentMode, err := parseContentMode(contentRaw)
+	if err != nil {
+		return nil, err
+	}
 	disabled, _ := cmd.Flags().GetBool("disabled")
 	secret, err := readWebhookSecret(cmd)
 	if err != nil {
@@ -226,13 +232,19 @@ func buildCreateSessionWebhookRequest(cmd *cobra.Command, url string) (*pb.Creat
 		Secret:         secret,
 		IsEnabled:      !disabled,
 		Format:         strings.TrimSpace(format),
+		ContentMode:    contentMode,
 	}, nil
 }
 
-func runWebhookAdd(cmd *cobra.Command, c Client, url string) error {
+func (g *group) runWebhookAdd(cmd *cobra.Command, c Client, url string) error {
 	req, err := buildCreateSessionWebhookRequest(cmd, url)
 	if err != nil {
 		return invalidWebhookArg(err)
+	}
+	if req.ContentMode == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL {
+		if err := g.confirmFullContent(cmd); err != nil {
+			return err
+		}
 	}
 	resp, err := c.CreateSessionWebhook(cmd.Context(), req)
 	if err != nil {
@@ -289,6 +301,15 @@ func buildUpdateSessionWebhookRequest(cmd *cobra.Command, id string) (*pb.Update
 		req.Format = &v
 		changed = true
 	}
+	if f.Changed("content") {
+		v, _ := f.GetString("content")
+		mode, err := parseContentMode(v)
+		if err != nil {
+			return nil, err
+		}
+		req.ContentMode = &mode
+		changed = true
+	}
 	if f.Changed("enable") || f.Changed("disable") {
 		enabled, _ := f.GetBool("enable")
 		if f.Changed("disable") {
@@ -299,15 +320,20 @@ func buildUpdateSessionWebhookRequest(cmd *cobra.Command, id string) (*pb.Update
 		changed = true
 	}
 	if !changed {
-		return nil, errors.New("nothing to change: pass at least one of --url, --description, --event, --format, --enable or --disable")
+		return nil, errors.New("nothing to change: pass at least one of --url, --description, --event, --format, --content, --enable or --disable")
 	}
 	return req, nil
 }
 
-func runWebhookEdit(cmd *cobra.Command, c Client, id string) error {
+func (g *group) runWebhookEdit(cmd *cobra.Command, c Client, id string) error {
 	req, err := buildUpdateSessionWebhookRequest(cmd, id)
 	if err != nil {
 		return invalidWebhookArg(err)
+	}
+	if req.ContentMode != nil && *req.ContentMode == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL {
+		if err := g.confirmFullContent(cmd); err != nil {
+			return err
+		}
 	}
 	w, err := c.UpdateSessionWebhook(cmd.Context(), req)
 	if err != nil {
@@ -525,12 +551,13 @@ func (g *group) webhookRunE(run func(*cobra.Command, Client, []string) error) fu
 // --- Command tree ---------------------------------------------------------
 
 type group struct {
-	client cliutil.ClientFactory[Client]
+	client          cliutil.ClientFactory[Client]
+	stdinIsTerminal func() bool
 }
 
 // New constructs the webhook commands with their runtime dependencies.
-func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
-	g := &group{client: factory}
+func New(factory cliutil.ClientFactory[Client], stdinIsTerminal func() bool) *cobra.Command {
+	g := &group{client: factory, stdinIsTerminal: stdinIsTerminal}
 	webhook := &cobra.Command{
 		Use:   "webhook",
 		Short: "Manage outbound session webhooks for your organization (Bossanova Cloud)",
@@ -574,28 +601,32 @@ func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
 		Short: "Register a webhook endpoint and print its signing secret once",
 		Args:  cobra.ExactArgs(1),
 		RunE: g.webhookRunE(func(cmd *cobra.Command, c Client, args []string) error {
-			return runWebhookAdd(cmd, c, args[0])
+			return g.runWebhookAdd(cmd, c, args[0])
 		}),
 	}
 	add.Flags().StringArray("event", nil, "Event type to subscribe to (see 'boss webhook events'); repeat for several")
 	add.Flags().String("description", "", "Description shown beside the webhook (at most 200 characters)")
 	add.Flags().String("format", "", "Payload format (see 'boss webhook formats'; default: raw)")
+	add.Flags().String("content", contentModeMetadata, "Payload content mode: metadata (default; ids, state and deep link only) or full (adds session title and branch name in plaintext)")
+	add.Flags().BoolP("yes", "y", false, "Confirm --content full without an interactive prompt")
 	add.Flags().Bool("disabled", false, "Create the webhook disabled")
 	add.Flags().String("secret-file", "", "Read the signing secret from a file (or '-' for stdin; default: generated)")
 	add.Flags().Bool(cliutil.JSONFlagName, false, "Emit {webhook, secret} as a stable JSON schema")
 
 	edit := &cobra.Command{
 		Use:   "edit <webhook-id>",
-		Short: "Change a webhook's URL, description, events, format or enabled state",
+		Short: "Change a webhook's URL, description, events, format, content mode or enabled state",
 		Args:  cobra.ExactArgs(1),
 		RunE: g.webhookRunE(func(cmd *cobra.Command, c Client, args []string) error {
-			return runWebhookEdit(cmd, c, args[0])
+			return g.runWebhookEdit(cmd, c, args[0])
 		}),
 	}
 	edit.Flags().String("url", "", "New endpoint URL (https)")
 	edit.Flags().String("description", "", "New description")
 	edit.Flags().StringArray("event", nil, "Replace the subscribed event types; repeat for several")
 	edit.Flags().String("format", "", "New payload format (see 'boss webhook formats'); undelivered events use it")
+	edit.Flags().String("content", "", "New payload content mode: metadata or full (adds session title and branch name in plaintext)")
+	edit.Flags().BoolP("yes", "y", false, "Confirm --content full without an interactive prompt")
 	edit.Flags().Bool("enable", false, "Enable the webhook")
 	edit.Flags().Bool("disable", false, "Disable the webhook (cancels its undelivered deliveries)")
 	edit.Flags().Bool(cliutil.JSONFlagName, false, "Emit the webhook as a stable JSON schema")

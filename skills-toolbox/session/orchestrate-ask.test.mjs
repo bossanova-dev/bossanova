@@ -6,11 +6,15 @@ import test from 'node:test'
 
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
 import {
+  ANSWER_HOLD,
   CANCELLED_TITLE,
+  QUESTION_TITLE_PREFIX,
   ask,
   cancel,
   listQuestions,
+  operatorAsks,
   parseAnswer,
+  readAnswered,
   resolve,
   relayPrompt,
   run,
@@ -30,14 +34,31 @@ const question = (header, over = {}) => ({
 const ORCHESTRATOR = '11111111-2222-3333-4444-555555555555'
 const QUESTION_CHAT = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 
+// A clock whose sleep only moves time on, so waiting on a dialog costs no wall time.
+const fakeClock = () => {
+  let at = 0
+  return { now: () => at, sleep: (/** @type {number} */ ms) => void (at += ms) }
+}
+
 // A daemon behind the `boss` argv the helper sends. `delivery` is the state `chat send` reports;
-// `deleteError` is what `chat delete` throws, if anything.
-function fakeBoss({ delivery = 'DELIVERY_STATE_SUBMITTED', deleteError = null } = {}) {
+// `deleteError` is what `chat delete` throws, if anything. `statuses` is what successive
+// `boss chats` reads report for the question chat (the last repeats; null: the chat is gone).
+function fakeBoss({
+  delivery = 'DELIVERY_STATE_SUBMITTED',
+  deleteError = null,
+  /** @type {(string | null)[]} */ statuses = ['QUESTION'],
+} = {}) {
   const calls = []
+  let reads = 0
   const runBoss = (/** @type {string[]} */ args) => {
     calls.push(args)
     const verbs = args.filter((arg, i) => arg !== '--host' && args[i - 1] !== '--host')
     const [group, verb, target] = verbs
+    if (group === 'chats') {
+      const status = statuses[Math.min(reads++, statuses.length - 1)]
+      const chats = status === null ? [] : [{ agent_session_id: QUESTION_CHAT, status }]
+      return JSON.stringify({ chats })
+    }
     assert.equal(group, 'chat')
     if (verb === 'new')
       return JSON.stringify({
@@ -154,6 +175,7 @@ test('ask opens a question chat in the orchestrator’s session and relays the q
     id: 'merge-4012',
     questions,
     runBoss: boss.runBoss,
+    clock: fakeClock(),
   })
   assert.deepEqual(result, { chat: QUESTION_CHAT, id: 'merge-4012' })
   const [create, send] = boss.calls
@@ -171,7 +193,8 @@ test('ask opens a question chat in the orchestrator’s session and relays the q
   ])
   assert.deepEqual(send.slice(0, 4), ['chat', 'send', '--json', QUESTION_CHAT])
   assert.equal(send[4], relayPrompt({ replyTo: ORCHESTRATOR, id: 'merge-4012', questions }))
-  assert.equal(boss.calls.length, 2)
+  // Then it only reads the chat until its dialog has stayed up; it never closes it.
+  for (const call of boss.calls.slice(2)) assert.deepEqual(call, ['chats', '--json', 'sess-1'])
 })
 
 test('ask drives the daemon on another host', () => {
@@ -184,6 +207,7 @@ test('ask drives the daemon on another host', () => {
     host: 'build-host',
     topic: 'merges',
     runBoss: boss.runBoss,
+    clock: fakeClock(),
   })
   for (const call of boss.calls) assert.deepEqual(call.slice(0, 2), ['--host', 'build-host'])
   assert.ok(boss.calls[0].includes('question: q1 · merges'))
@@ -266,16 +290,18 @@ test('the CLI asks from a questions file and prints the question chat', (t) => {
   const exit = run([...argv, '--questions', file], {
     runBoss: boss.runBoss,
     write: (text) => out.push(text),
+    clock: fakeClock(),
   })
   assert.equal(exit, 0)
   assert.deepEqual(JSON.parse(out.join('')), { chat: QUESTION_CHAT, id: 'q1' })
+  const asked = boss.calls.length
   // An unknown flag is refused before any boss call.
   const refused = run([...argv, '--questions', file, '--bogus'], {
     runBoss: boss.runBoss,
     write: () => {},
   })
   assert.notEqual(refused, 0)
-  assert.equal(boss.calls.length, 2)
+  assert.equal(boss.calls.length, asked)
 })
 
 test('the CLI replies to the chat it runs in by default', (t) => {
@@ -286,6 +312,7 @@ test('the CLI replies to the chat it runs in by default', (t) => {
   const exit = run(['ask', '--id', 'q1', '--questions', file], {
     runBoss: boss.runBoss,
     write: () => {},
+    clock: fakeClock(),
     env: { BOSS_SESSION_ID: 'sess-own', BOSS_AGENT_SESSION_ID: ORCHESTRATOR },
   })
   assert.equal(exit, 0)
@@ -368,4 +395,161 @@ test('resolve still returns the answers when the question chat is already closed
   })
   assert.deepEqual(result.closed, [])
   assert.deepEqual(result.answers, { x: 'A' })
+})
+
+// A policy-parked PR row as the snapshot lists it.
+const parkRow = (over = {}) => ({
+  action: 'awaiting-operator',
+  why: 'human-review:asks',
+  repo: 'acme/app',
+  pr: 41,
+  head: 'abc1234def',
+  title: 'Add the thing',
+  session: 's41',
+  ...over,
+})
+const NOW = Date.parse('2026-12-10T09:00:00Z')
+
+test('an item answered through resolve is not asked again until the hold lapses', (t) => {
+  const file = path.join(tempDir('orchestrate-answered-', t), 'answered.json')
+  const rows = [parkRow(), parkRow({ pr: 42, session: 's42' })]
+  const [batch] = operatorAsks({ rows, now: NOW }).batches
+  resolve({
+    message: `ANSWER ${batch.id}: {"#41":"Hold","#42":"Approve"}`,
+    session: 'sess-1',
+    runBoss: sessionBoss().runBoss,
+    answeredFile: file,
+    now: NOW,
+  })
+  const answered = readAnswered(file)
+  assert.deepEqual(operatorAsks({ rows, answered, now: NOW + 60_000 }).unasked, [])
+  const later = operatorAsks({ rows, answered, now: NOW + ANSWER_HOLD })
+  assert.equal(later.unasked.length, 2)
+})
+
+test('every operator row kind becomes a question the dialog can show', () => {
+  const rows = [
+    parkRow(),
+    parkRow({ repo: 'acme/web', session: 'w41' }),
+    parkRow({ pr: 43, session: 's43', why: 'partial-build', finishChat: 'fin-1' }),
+    parkRow({ action: 'ask-operator', pr: 44, session: 's44', why: 'draft held' }),
+    parkRow({ action: 'repair', pr: 45, session: 's45' }),
+  ]
+  const operatorItems = [
+    { extension: 'bs-orchestrate-audit', title: 'Access audit decisions', detail: '7 open' },
+  ]
+  const result = operatorAsks({ rows, operatorItems, now: NOW })
+  // Every row waiting on the operator and every extension item; nothing an agent can move.
+  assert.equal(result.unasked.length, 5)
+  for (const batch of result.batches) {
+    assert.deepEqual(validateQuestions(batch.questions), batch.questions)
+    assert.equal(parseAnswer(`ANSWER ${batch.id}: {"x":"y"}`).id, batch.id)
+  }
+  // A batch id names its items, so the question chat asked for it covers each of them.
+  const open = result.batches.map((batch, i) => ({ chat: `q${i}`, id: batch.id }))
+  assert.deepEqual(operatorAsks({ rows, operatorItems, open, now: NOW }).unasked, [])
+})
+
+test('the ask command a batch carries opens its question chat', (t) => {
+  const dir = tempDir('orchestrate-batch-', t)
+  const [batch] = operatorAsks({ rows: [parkRow()], dir, now: NOW }).batches
+  // `node <script> ask --id <id> --questions <file> --topic …`
+  const argv = batch.next.split(' ').slice(2, 7)
+  const boss = fakeBoss()
+  const exit = run(argv, {
+    runBoss: boss.runBoss,
+    write: () => {},
+    clock: fakeClock(),
+    env: { BOSS_SESSION_ID: 'sess-own', BOSS_AGENT_SESSION_ID: ORCHESTRATOR },
+  })
+  assert.equal(exit, 0)
+  const [create] = boss.calls
+  assert.ok(
+    create.some((arg) => arg.startsWith(`${QUESTION_TITLE_PREFIX}${batch.id}`)),
+    create.join(' '),
+  )
+})
+
+const askWith = (/** @type {(string | null)[]} */ statuses) => {
+  const boss = fakeBoss({ statuses })
+  const attempt = () =>
+    ask({
+      session: 'sess-1',
+      replyTo: ORCHESTRATOR,
+      id: 'q1',
+      questions: [question('Alpha')],
+      runBoss: boss.runBoss,
+      clock: fakeClock(),
+    })
+  return { boss, attempt }
+}
+const closedLast = (/** @type {string[][]} */ calls) =>
+  assert.deepEqual(calls.at(-1), ['chat', 'delete', QUESTION_CHAT, '--json'])
+
+test('ask fails and closes the chat when its dialog never appears', () => {
+  const { boss, attempt } = askWith(['WORKING', 'IDLE'])
+  assert.throws(attempt, /no dialog.*NOT asked/)
+  closedLast(boss.calls)
+})
+
+test('ask fails when the question chat is reaped while its dialog waits', () => {
+  for (const gone of ['STOPPED', null, 'UNSPECIFIED']) {
+    const { boss, attempt } = askWith(['WORKING', 'QUESTION', 'QUESTION', gone])
+    assert.throws(attempt, /before the operator answered.*NOT asked/, String(gone))
+    closedLast(boss.calls)
+  }
+})
+
+test('ask succeeds once the dialog has stayed up, or the operator answered it', () => {
+  for (const statuses of [
+    ['WORKING', 'QUESTION'],
+    ['QUESTION', 'WORKING'],
+  ]) {
+    const { boss, attempt } = askWith(statuses)
+    assert.deepEqual(attempt(), { chat: QUESTION_CHAT, id: 'q1' })
+    assert.ok(!boss.calls.some((call) => call[1] === 'delete'), statuses.join(','))
+  }
+})
+
+test('the CLI exits non-zero when the operator never saw the question', (t) => {
+  const file = path.join(tempDir('orchestrate-ask-', t), 'questions.json')
+  writeFileSync(file, JSON.stringify([question('Alpha')]))
+  const boss = fakeBoss({ statuses: ['QUESTION', 'STOPPED'] })
+  /** @type {string[]} */
+  const out = []
+  const argv = ['ask', '--session', 's', '--reply-to', ORCHESTRATOR, '--id', 'q1']
+  const exit = run([...argv, '--questions', file], {
+    runBoss: boss.runBoss,
+    write: (text) => out.push(text),
+    clock: fakeClock(),
+  })
+  assert.equal(exit, 1)
+  assert.deepEqual(out, [])
+  closedLast(boss.calls)
+})
+
+test('a finish chat that parks again on the same head is asked again despite the earlier answer', (t) => {
+  const file = path.join(tempDir('orchestrate-answered-', t), 'answered.json')
+  const partial = (finishChat) => parkRow({ why: 'partial-build', finishChat, head: 'abc1234def' })
+  const [batch] = operatorAsks({ rows: [partial('fin-aaaa1111')], now: NOW }).batches
+  resolve({
+    message: `ANSWER ${batch.id}: {"#41":"Retry finish"}`,
+    session: 'sess-1',
+    runBoss: sessionBoss().runBoss,
+    answeredFile: file,
+    now: NOW,
+  })
+  const answered = readAnswered(file)
+  const later = NOW + 60_000
+  assert.deepEqual(
+    operatorAsks({ rows: [partial('fin-aaaa1111')], answered, now: later }).unasked,
+    [],
+  )
+  // The retry's own finish chat ended with the park standing and the head unchanged.
+  const retried = operatorAsks({ rows: [partial('fin-bbbb2222')], answered, now: later })
+  assert.deepEqual(
+    retried.unasked.map((item) => item.ref),
+    ['app#41'],
+  )
+  assert.deepEqual(validateQuestions(retried.batches[0].questions), retried.batches[0].questions)
 })

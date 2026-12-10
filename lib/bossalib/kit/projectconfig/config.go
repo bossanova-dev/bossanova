@@ -83,12 +83,18 @@ var (
 	TriggerTypes             = []string{"http", "github"}
 	TriggerConcurrencyPolicy = []string{"skip-if-running", "allow-parallel", "cancel-in-progress"}
 	PlacementModes           = []string{PlacementFirstAvailable, PlacementSpecificDaemon}
+	WebhookContentModes      = []string{WebhookContentModeMetadata, WebhookContentModeFull}
 )
 
 // Placement modes.
 const (
 	PlacementFirstAvailable = "first-available"
 	PlacementSpecificDaemon = "specific-daemon"
+)
+
+const (
+	WebhookContentModeMetadata = "metadata"
+	WebhookContentModeFull     = "full"
 )
 
 // Config is one committed `.boss-project.json` at the repository root; editors
@@ -262,6 +268,9 @@ type Webhook struct {
 	URL         string   `json:"url" jsonschema:"format=uri"`
 	Description *string  `json:"description,omitempty"`
 	EventTypes  []string `json:"eventTypes,omitempty" jsonschema:"required,minItems=1"`
+	// Payload content mode: metadata (default; ids, state and deep link only) or
+	// full (adds session title and branch name in plaintext outside the encrypted setup).
+	ContentMode *string `json:"contentMode,omitempty"`
 	// Absent: enablement is not managed.
 	Enabled *bool      `json:"enabled,omitempty"`
 	Secret  *SecretRef `json:"secret,omitempty"`

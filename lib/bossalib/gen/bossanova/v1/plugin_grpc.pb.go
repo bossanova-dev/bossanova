@@ -631,6 +631,7 @@ const (
 	AgentRunnerService_PlanQuestionAnswer_FullMethodName          = "/bossanova.v1.AgentRunnerService/PlanQuestionAnswer"
 	AgentRunnerService_CheckLogin_FullMethodName                  = "/bossanova.v1.AgentRunnerService/CheckLogin"
 	AgentRunnerService_TallyAgentRunUsage_FullMethodName          = "/bossanova.v1.AgentRunnerService/TallyAgentRunUsage"
+	AgentRunnerService_ListRecentWorkDirs_FullMethodName          = "/bossanova.v1.AgentRunnerService/ListRecentWorkDirs"
 )
 
 // AgentRunnerServiceClient is the client API for AgentRunnerService service.
@@ -827,6 +828,15 @@ type AgentRunnerServiceClient interface {
 	// (claude, codex), or that has no usage data, returns codes.Unimplemented, and
 	// the daemon keeps its own tally.
 	TallyAgentRunUsage(ctx context.Context, in *TallyAgentRunUsageRequest, opts ...grpc.CallOption) (*TallyAgentRunUsageResponse, error)
+	// ListRecentWorkDirs reports the working directories the agent CLI's own past
+	// sessions ran in, read from its on-disk session store (the ambient one a run
+	// from the daemon's environment would use), newest first. Read only and
+	// bounded by AgentWorkDirScanTimeout; a scan cut short by its caps or the
+	// deadline returns what it found with is_truncated=true. Paths are absolute
+	// and cleaned, never checked for existence or git state (the daemon filters).
+	// A plugin whose CLI keeps no readable session store returns
+	// codes.Unimplemented.
+	ListRecentWorkDirs(ctx context.Context, in *ListRecentWorkDirsRequest, opts ...grpc.CallOption) (*ListRecentWorkDirsResponse, error)
 }
 
 type agentRunnerServiceClient struct {
@@ -1127,6 +1137,16 @@ func (c *agentRunnerServiceClient) TallyAgentRunUsage(ctx context.Context, in *T
 	return out, nil
 }
 
+func (c *agentRunnerServiceClient) ListRecentWorkDirs(ctx context.Context, in *ListRecentWorkDirsRequest, opts ...grpc.CallOption) (*ListRecentWorkDirsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListRecentWorkDirsResponse)
+	err := c.cc.Invoke(ctx, AgentRunnerService_ListRecentWorkDirs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentRunnerServiceServer is the server API for AgentRunnerService service.
 // All implementations must embed UnimplementedAgentRunnerServiceServer
 // for forward compatibility.
@@ -1321,6 +1341,15 @@ type AgentRunnerServiceServer interface {
 	// (claude, codex), or that has no usage data, returns codes.Unimplemented, and
 	// the daemon keeps its own tally.
 	TallyAgentRunUsage(context.Context, *TallyAgentRunUsageRequest) (*TallyAgentRunUsageResponse, error)
+	// ListRecentWorkDirs reports the working directories the agent CLI's own past
+	// sessions ran in, read from its on-disk session store (the ambient one a run
+	// from the daemon's environment would use), newest first. Read only and
+	// bounded by AgentWorkDirScanTimeout; a scan cut short by its caps or the
+	// deadline returns what it found with is_truncated=true. Paths are absolute
+	// and cleaned, never checked for existence or git state (the daemon filters).
+	// A plugin whose CLI keeps no readable session store returns
+	// codes.Unimplemented.
+	ListRecentWorkDirs(context.Context, *ListRecentWorkDirsRequest) (*ListRecentWorkDirsResponse, error)
 	mustEmbedUnimplementedAgentRunnerServiceServer()
 }
 
@@ -1417,6 +1446,9 @@ func (UnimplementedAgentRunnerServiceServer) CheckLogin(context.Context, *CheckL
 }
 func (UnimplementedAgentRunnerServiceServer) TallyAgentRunUsage(context.Context, *TallyAgentRunUsageRequest) (*TallyAgentRunUsageResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TallyAgentRunUsage not implemented")
+}
+func (UnimplementedAgentRunnerServiceServer) ListRecentWorkDirs(context.Context, *ListRecentWorkDirsRequest) (*ListRecentWorkDirsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRecentWorkDirs not implemented")
 }
 func (UnimplementedAgentRunnerServiceServer) mustEmbedUnimplementedAgentRunnerServiceServer() {}
 func (UnimplementedAgentRunnerServiceServer) testEmbeddedByValue()                            {}
@@ -1961,6 +1993,24 @@ func _AgentRunnerService_TallyAgentRunUsage_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentRunnerService_ListRecentWorkDirs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRecentWorkDirsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentRunnerServiceServer).ListRecentWorkDirs(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentRunnerService_ListRecentWorkDirs_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentRunnerServiceServer).ListRecentWorkDirs(ctx, req.(*ListRecentWorkDirsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentRunnerService_ServiceDesc is the grpc.ServiceDesc for AgentRunnerService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2083,6 +2133,10 @@ var AgentRunnerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TallyAgentRunUsage",
 			Handler:    _AgentRunnerService_TallyAgentRunUsage_Handler,
+		},
+		{
+			MethodName: "ListRecentWorkDirs",
+			Handler:    _AgentRunnerService_ListRecentWorkDirs_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

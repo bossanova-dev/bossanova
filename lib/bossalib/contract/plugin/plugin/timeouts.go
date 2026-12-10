@@ -11,3 +11,7 @@ const HeadlessCapabilityPreflightRPCTimeout = HeadlessCapabilityProbeTimeout + 3
 
 // AgentLoginProbeTimeout bounds an agent CLI's ambient login status probe.
 const AgentLoginProbeTimeout = 10 * time.Second
+
+// AgentWorkDirScanTimeout bounds an agent runner's scan of its on-disk session
+// store for the working directories its past sessions ran in.
+const AgentWorkDirScanTimeout = 10 * time.Second

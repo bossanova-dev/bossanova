@@ -21,20 +21,23 @@ import (
 
 	"github.com/recurser/boss/internal/auth"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/notesearch"
 )
 
 // fakeOrgNotes records what each organization-note command sent.
 type fakeOrgNotes struct {
-	orgs    []*pb.Organization
-	listed  *pb.ListOrganizationNotesRequest
-	created *pb.CreateOrganizationNoteRequest
-	updated *pb.UpdateOrganizationNoteRequest
-	gotOrg  string
-	gotID   string
-	page    *pb.ListOrganizationNotesResponse
-	note    *pb.OrganizationNote
-	quota   *pb.OrganizationNoteQuota
-	err     error
+	orgs      []*pb.Organization
+	listed    *pb.ListOrganizationNotesRequest
+	listReqs  []*pb.ListOrganizationNotesRequest
+	listPages map[string]*pb.ListOrganizationNotesResponse
+	created   *pb.CreateOrganizationNoteRequest
+	updated   *pb.UpdateOrganizationNoteRequest
+	gotOrg    string
+	gotID     string
+	page      *pb.ListOrganizationNotesResponse
+	note      *pb.OrganizationNote
+	quota     *pb.OrganizationNoteQuota
+	err       error
 }
 
 func (f *fakeOrgNotes) ListOrganizations(context.Context) ([]*pb.Organization, error) {
@@ -53,7 +56,17 @@ func (f *fakeOrgNotes) GetOrganizationNote(_ context.Context, orgID, id string) 
 
 func (f *fakeOrgNotes) ListOrganizationNotes(_ context.Context, req *pb.ListOrganizationNotesRequest) (*pb.ListOrganizationNotesResponse, error) {
 	f.listed = req
-	return f.page, f.err
+	f.listReqs = append(f.listReqs, req)
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.listPages != nil {
+		if page, ok := f.listPages[req.GetPageToken()]; ok {
+			return page, nil
+		}
+		return &pb.ListOrganizationNotesResponse{}, nil
+	}
+	return f.page, nil
 }
 
 func (f *fakeOrgNotes) UpdateOrganizationNote(_ context.Context, req *pb.UpdateOrganizationNoteRequest) (*pb.OrganizationNote, error) {
@@ -183,7 +196,7 @@ func TestNotesOrganizationListMapsFlags(t *testing.T) {
 		got.GetPageToken() != "tok-2" || !slices.Equal(got.GetTags(), []string{"ci"}) {
 		t.Errorf("list request = %v", got)
 	}
-	if got.RepoOriginUrl != nil || got.SessionId != nil || got.Search != nil {
+	if got.RepoOriginUrl != nil || got.SessionId != nil || got.Search != nil { //nolint:staticcheck // Verifies deprecated server search field stays unset.
 		t.Errorf("omitted filters were sent: %v", got)
 	}
 	if !strings.Contains(out.String(), "No organization notes.") {
@@ -317,5 +330,87 @@ func TestNotesOrganizationRemoveJSON(t *testing.T) {
 	}
 	if want := map[string]string{"deleted_organization_note": "on-9"}; !maps.Equal(got, want) {
 		t.Errorf("rm --json = %v, want %v", got, want)
+	}
+}
+
+func TestOrgNotesLocalSearch_Notes_AC288401(t *testing.T) {
+	pages := map[string]*pb.ListOrganizationNotesResponse{
+		"": {
+			Notes: []*pb.OrganizationNote{
+				{Id: "on-1", OrganizationId: "org-1", Body: "Flaky 100%_retry test in CI", Tags: []string{"ci"}},
+				{Id: "on-2", OrganizationId: "org-1", Body: "100xretry should not match literal percent", Tags: []string{"ci"}},
+			},
+			NextPageToken: "page-2",
+		},
+		"page-2": {
+			Notes: []*pb.OrganizationNote{
+				{Id: "on-3", OrganizationId: "org-1", Body: "Another 100%_RETRY mention", Tags: []string{"infra"}},
+				{Id: "on-4", OrganizationId: "org-1", Body: "100%_retry in other tag", Tags: []string{"docs"}},
+			},
+		},
+	}
+
+	fake := &fakeOrgNotes{listPages: pages}
+	cmd, out := orgNotesSubCmd(t, "ls")
+	if usage := cmd.Flags().Lookup("search").Usage; !strings.Contains(strings.ToLower(usage), "locally") {
+		t.Errorf("--search help = %q, want it to state search runs locally", usage)
+	}
+	setFlag(t, cmd, "org", "org-1")
+	setFlag(t, cmd, "search", "100%_retry")
+	setFlag(t, cmd, "tag", "CI")
+	setFlag(t, cmd, "tag", "infra")
+	setFlag(t, cmd, "json", "true")
+	if err := runOrgNotesList(cmd, fake); err != nil {
+		t.Fatalf("runOrgNotesList: %v", err)
+	}
+
+	if len(fake.listReqs) != 2 {
+		t.Fatalf("fetched %d pages, want 2", len(fake.listReqs))
+	}
+	for i, req := range fake.listReqs {
+		if req.Search != nil { //nolint:staticcheck // Verifies no search term is sent to bosso.
+			t.Errorf("page %d sent search %q to bosso", i, req.GetSearch()) //nolint:staticcheck // Verifies no search term is sent to bosso.
+		}
+		if req.GetPageSize() != notesearch.MaxPageSize {
+			t.Errorf("page %d page_size = %d, want %d", i, req.GetPageSize(), notesearch.MaxPageSize)
+		}
+		if !slices.Equal(req.GetTags(), []string{"CI", "infra"}) {
+			t.Errorf("page %d tags = %v, want [CI infra]", i, req.GetTags())
+		}
+	}
+
+	var result orgNotePageJSON
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
+		t.Fatalf("decode json %q: %v", out.String(), err)
+	}
+	if result.NextPageToken != "" {
+		t.Errorf("next_page_token = %q, want empty after walking all pages", result.NextPageToken)
+	}
+	var gotIDs []string
+	for _, n := range result.Notes {
+		gotIDs = append(gotIDs, n.ID)
+	}
+	if want := []string{"on-1", "on-3"}; !slices.Equal(gotIDs, want) {
+		t.Fatalf("matched ids = %v, want %v", gotIDs, want)
+	}
+
+	blankFake := &fakeOrgNotes{listPages: pages}
+	cmd, out = orgNotesSubCmd(t, "ls")
+	setFlag(t, cmd, "org", "org-1")
+	setFlag(t, cmd, "search", "   ")
+	setFlag(t, cmd, "page-size", "10")
+	setFlag(t, cmd, "json", "true")
+	if err := runOrgNotesList(cmd, blankFake); err != nil {
+		t.Fatalf("runOrgNotesList blank search: %v", err)
+	}
+	if len(blankFake.listReqs) != 1 || blankFake.listReqs[0].GetPageSize() != 10 {
+		t.Fatalf("blank search requests = %v, want 1 request with page_size 10", blankFake.listReqs)
+	}
+	var blankResult orgNotePageJSON
+	if err := json.Unmarshal(out.Bytes(), &blankResult); err != nil {
+		t.Fatalf("decode blank json: %v", err)
+	}
+	if blankResult.NextPageToken != "page-2" || len(blankResult.Notes) != 2 {
+		t.Errorf("blank search result = %+v, want 2 notes and page-2 token", blankResult)
 	}
 }

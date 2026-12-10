@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "notetag",
+    srcs = ["notetag.go"],
+    importpath = "github.com/recurser/bossalib/notetag",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/models",
+    ],
+)
+
+go_test(
+    name = "notetag_test",
+    srcs = ["notetag_test.go"],
+    embed = [":notetag"],
+    deps = [
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/models",
+    ],
+)

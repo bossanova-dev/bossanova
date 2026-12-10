@@ -44,6 +44,7 @@ func (s *sealedInterceptor) useFallback(opener sealedOpener) {
 type sealedBodyOpener interface {
 	OpenSealedBody(context.Context, *pb.OpenSealedBodyRequest) (*pb.OpenSealedBodyResponse, error)
 	SealBody(context.Context, *pb.SealBodyRequest) (*pb.SealBodyResponse, error)
+	HashOrganizationNoteTags(context.Context, *pb.HashOrganizationNoteTagsRequest) (*pb.HashOrganizationNoteTagsResponse, error)
 }
 
 // localDaemonClient resolves the profile's daemon socket. It runs once, on the
@@ -92,7 +93,7 @@ func (d *daemonSealedOpener) openSealed(ctx context.Context, body *pb.SealedBody
 	return response.GetPlaintext(), true
 }
 
-func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, plaintext []byte) (*pb.SealedBody, bool, error) {
+func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, plaintext []byte, idempotencyKey string) (*pb.SealedBody, bool, error) {
 	client := d.client()
 	if client == nil {
 		return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("local daemon unavailable to seal request"))
@@ -103,6 +104,7 @@ func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, pl
 		OrganizationId: orgID,
 		HeaderAad:      aad,
 		Plaintext:      plaintext,
+		IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
 		return nil, false, err
@@ -114,6 +116,27 @@ func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, pl
 		return nil, false, connect.NewError(connect.CodeInternal, errors.New("local daemon returned empty sealed body"))
 	}
 	return response.GetBody(), false, nil
+}
+
+func (d *daemonSealedOpener) hashOrganizationNoteTags(ctx context.Context, orgID string, tags []string, isFilter bool) ([]string, bool, error) {
+	client := d.client()
+	if client == nil {
+		return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("local daemon unavailable to hash organization note tags"))
+	}
+	callCtx, cancel := context.WithTimeout(ctx, d.timeout)
+	defer cancel()
+	response, err := client.HashOrganizationNoteTags(callCtx, &pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: orgID,
+		Tags:           tags,
+		IsFilter:       isFilter,
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	if response.GetIsLegacy() {
+		return nil, true, nil
+	}
+	return response.GetTagHashes(), false, nil
 }
 
 // refusesEveryBody reports whether err says nothing about this body in

@@ -1,0 +1,20 @@
+⏺ Three more PRs passed verify and are parked for human review.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ New parks
+
+ │ Three more PRs passed verify and are parked only for human review: bossanova #5009 BOS-2884 seal organization
+ │ notes on every client ... How do you want to handle the new three?
+
+❯ 1. I'll review on GitHub (Recommended)
+     They stay parked until you approve or comment, like the earlier ones.
+  2. Approve #13189 now
+     It fixes a production failure (9007 concession checks); approve it and watch verify merge it. Leave the other
+     two for review.
+  3. Approve all three
+     The orchestrator runs boss pr approve on each and watches verify merge them.
+  4. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel

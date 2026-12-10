@@ -172,9 +172,7 @@ func TestPlanQuestionAnswer_RefusesAnswersTheMenuCannotTake(t *testing.T) {
 		{"someone is typing into the free-text row", colourID, typing, option(0)},
 		{"several choices", boxesID, boxes, option(0)},
 		{"an option past the end", colourID, colourMenu, option(3)},
-		{"two lines of words", colourID, colourMenu, words("teal\nor blue")},
-		{"blank words", colourID, colourMenu, words("  ")},
-		{"an escape byte in the words", colourID, colourMenu, words("teal\x1b[2J")},
+		{"blank words", colourID, colourMenu, words("  \n\t")},
 	}
 	// Every captured shape whose free-text row holds words someone typed,
 	// named by its own id.

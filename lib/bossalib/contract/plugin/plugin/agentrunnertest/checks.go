@@ -228,6 +228,8 @@ func checkMethod(parent context.Context, r Runner, e Env, row contract) []Violat
 		out = append(out, checkLoginViolations(row.name, v)...)
 	case *v1.TallyAgentRunUsageResponse:
 		out = append(out, tallyAgentRunUsageViolations(row.name, v)...)
+	case *v1.ListRecentWorkDirsResponse:
+		out = append(out, listRecentWorkDirsViolations(row.name, v)...)
 	}
 	return out
 }
@@ -237,6 +239,35 @@ func tallyAgentRunUsageViolations(method string, v *v1.TallyAgentRunUsageRespons
 		return []Violation{{Method: method, Problem: "unknown session must return is_known=false with zero counts and absent last_output_at"}}
 	}
 	return nil
+}
+
+func listRecentWorkDirsViolations(method string, v *v1.ListRecentWorkDirsResponse) []Violation {
+	var out []Violation
+	fail := func(problem string) { out = append(out, Violation{Method: method, Problem: problem}) }
+	dirs := v.GetWorkDirs()
+	if len(dirs) > listRecentWorkDirsMaxCount {
+		fail(fmt.Sprintf("returned %d work dirs, more than the requested max_count %d", len(dirs), listRecentWorkDirsMaxCount))
+	}
+	seen := make(map[string]bool, len(dirs))
+	for i, d := range dirs {
+		path := d.GetPath()
+		if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+			fail(fmt.Sprintf("work dir %d path must be non-empty, absolute and clean", i))
+		}
+		if seen[path] {
+			fail(fmt.Sprintf("work dir %d repeats an earlier path", i))
+		}
+		seen[path] = true
+		if d.GetLastUsedAt() == nil {
+			fail(fmt.Sprintf("work dir %d must carry last_used_at", i))
+		} else if i > 0 && dirs[i-1].GetLastUsedAt() != nil && d.GetLastUsedAt().AsTime().After(dirs[i-1].GetLastUsedAt().AsTime()) {
+			fail(fmt.Sprintf("work dir %d is newer than the one before it; order must be newest first", i))
+		}
+		if d.GetSessionCount() < 0 {
+			fail(fmt.Sprintf("work dir %d session_count must not be negative", i))
+		}
+	}
+	return out
 }
 
 func checkLoginViolations(method string, v *v1.CheckLoginResponse) []Violation {

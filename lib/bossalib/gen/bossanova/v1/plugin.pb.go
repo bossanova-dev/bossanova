@@ -6547,6 +6547,176 @@ func (x *TallyAgentRunUsageResponse) GetLastOutputAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type ListRecentWorkDirsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// max_count caps the directories returned; 0 means the plugin default.
+	MaxCount int32 `protobuf:"varint,1,opt,name=max_count,json=maxCount,proto3" json:"max_count,omitempty"`
+	// excluded_path_prefixes are absolute directories whose sessions the scan
+	// skips before any cap applies (the daemon passes its worktree base, for
+	// example). The plugin always also skips the OS temp directory.
+	ExcludedPathPrefixes []string `protobuf:"bytes,2,rep,name=excluded_path_prefixes,json=excludedPathPrefixes,proto3" json:"excluded_path_prefixes,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *ListRecentWorkDirsRequest) Reset() {
+	*x = ListRecentWorkDirsRequest{}
+	mi := &file_bossanova_v1_plugin_proto_msgTypes[94]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRecentWorkDirsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRecentWorkDirsRequest) ProtoMessage() {}
+
+func (x *ListRecentWorkDirsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_plugin_proto_msgTypes[94]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRecentWorkDirsRequest.ProtoReflect.Descriptor instead.
+func (*ListRecentWorkDirsRequest) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_plugin_proto_rawDescGZIP(), []int{94}
+}
+
+func (x *ListRecentWorkDirsRequest) GetMaxCount() int32 {
+	if x != nil {
+		return x.MaxCount
+	}
+	return 0
+}
+
+func (x *ListRecentWorkDirsRequest) GetExcludedPathPrefixes() []string {
+	if x != nil {
+		return x.ExcludedPathPrefixes
+	}
+	return nil
+}
+
+type RecentWorkDir struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Path       string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	LastUsedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_used_at,json=lastUsedAt,proto3" json:"last_used_at,omitempty"`
+	// session_count is the number of sessions the scan attributed to path; 0
+	// when the store cannot count them (antigravity keeps only the latest).
+	SessionCount  int32 `protobuf:"varint,3,opt,name=session_count,json=sessionCount,proto3" json:"session_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecentWorkDir) Reset() {
+	*x = RecentWorkDir{}
+	mi := &file_bossanova_v1_plugin_proto_msgTypes[95]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecentWorkDir) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecentWorkDir) ProtoMessage() {}
+
+func (x *RecentWorkDir) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_plugin_proto_msgTypes[95]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecentWorkDir.ProtoReflect.Descriptor instead.
+func (*RecentWorkDir) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_plugin_proto_rawDescGZIP(), []int{95}
+}
+
+func (x *RecentWorkDir) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *RecentWorkDir) GetLastUsedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUsedAt
+	}
+	return nil
+}
+
+func (x *RecentWorkDir) GetSessionCount() int32 {
+	if x != nil {
+		return x.SessionCount
+	}
+	return 0
+}
+
+type ListRecentWorkDirsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkDirs      []*RecentWorkDir       `protobuf:"bytes,1,rep,name=work_dirs,json=workDirs,proto3" json:"work_dirs,omitempty"`
+	IsTruncated   bool                   `protobuf:"varint,2,opt,name=is_truncated,json=isTruncated,proto3" json:"is_truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListRecentWorkDirsResponse) Reset() {
+	*x = ListRecentWorkDirsResponse{}
+	mi := &file_bossanova_v1_plugin_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListRecentWorkDirsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListRecentWorkDirsResponse) ProtoMessage() {}
+
+func (x *ListRecentWorkDirsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_plugin_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListRecentWorkDirsResponse.ProtoReflect.Descriptor instead.
+func (*ListRecentWorkDirsResponse) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_plugin_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *ListRecentWorkDirsResponse) GetWorkDirs() []*RecentWorkDir {
+	if x != nil {
+		return x.WorkDirs
+	}
+	return nil
+}
+
+func (x *ListRecentWorkDirsResponse) GetIsTruncated() bool {
+	if x != nil {
+		return x.IsTruncated
+	}
+	return false
+}
+
 var File_bossanova_v1_plugin_proto protoreflect.FileDescriptor
 
 const file_bossanova_v1_plugin_proto_rawDesc = "" +
@@ -6992,7 +7162,18 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x15reasoning_token_count\x18\x05 \x01(\x03H\x01R\x13reasoningTokenCount\x88\x01\x01\x12@\n" +
 	"\x0elast_output_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\flastOutputAtB\x15\n" +
 	"\x13_output_token_countB\x18\n" +
-	"\x16_reasoning_token_count*\xa2\x01\n" +
+	"\x16_reasoning_token_count\"n\n" +
+	"\x19ListRecentWorkDirsRequest\x12\x1b\n" +
+	"\tmax_count\x18\x01 \x01(\x05R\bmaxCount\x124\n" +
+	"\x16excluded_path_prefixes\x18\x02 \x03(\tR\x14excludedPathPrefixes\"\x86\x01\n" +
+	"\rRecentWorkDir\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12<\n" +
+	"\flast_used_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastUsedAt\x12#\n" +
+	"\rsession_count\x18\x03 \x01(\x05R\fsessionCount\"y\n" +
+	"\x1aListRecentWorkDirsResponse\x128\n" +
+	"\twork_dirs\x18\x01 \x03(\v2\x1b.bossanova.v1.RecentWorkDirR\bworkDirs\x12!\n" +
+	"\fis_truncated\x18\x02 \x01(\bR\visTruncated*\xa2\x01\n" +
 	"\n" +
 	"TaskAction\x12\x1b\n" +
 	"\x17TASK_ACTION_UNSPECIFIED\x10\x00\x12\x1a\n" +
@@ -7062,7 +7243,7 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x0eResumeWorkflow\x12#.bossanova.v1.ResumeWorkflowRequest\x1a$.bossanova.v1.ResumeWorkflowResponse\x12[\n" +
 	"\x0eCancelWorkflow\x12#.bossanova.v1.CancelWorkflowRequest\x1a$.bossanova.v1.CancelWorkflowResponse\x12d\n" +
 	"\x11GetWorkflowStatus\x12&.bossanova.v1.GetWorkflowStatusRequest\x1a'.bossanova.v1.GetWorkflowStatusResponse\x12g\n" +
-	"\x12NotifyStatusChange\x12'.bossanova.v1.NotifyStatusChangeRequest\x1a(.bossanova.v1.NotifyStatusChangeResponse2\x8e\x17\n" +
+	"\x12NotifyStatusChange\x12'.bossanova.v1.NotifyStatusChangeRequest\x1a(.bossanova.v1.NotifyStatusChangeResponse2\xf7\x17\n" +
 	"\x12AgentRunnerService\x12j\n" +
 	"\aGetInfo\x12..bossanova.v1.AgentRunnerServiceGetInfoRequest\x1a/.bossanova.v1.AgentRunnerServiceGetInfoResponse\x12m\n" +
 	"\x14PreflightHeadlessRun\x12).bossanova.v1.PreflightHeadlessRunRequest\x1a*.bossanova.v1.PreflightHeadlessRunResponse\x12X\n" +
@@ -7095,7 +7276,8 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x12PlanQuestionAnswer\x12'.bossanova.v1.PlanQuestionAnswerRequest\x1a(.bossanova.v1.PlanQuestionAnswerResponse\x12O\n" +
 	"\n" +
 	"CheckLogin\x12\x1f.bossanova.v1.CheckLoginRequest\x1a .bossanova.v1.CheckLoginResponse\x12g\n" +
-	"\x12TallyAgentRunUsage\x12'.bossanova.v1.TallyAgentRunUsageRequest\x1a(.bossanova.v1.TallyAgentRunUsageResponseB;Z9github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1b\x06proto3"
+	"\x12TallyAgentRunUsage\x12'.bossanova.v1.TallyAgentRunUsageRequest\x1a(.bossanova.v1.TallyAgentRunUsageResponse\x12g\n" +
+	"\x12ListRecentWorkDirs\x12'.bossanova.v1.ListRecentWorkDirsRequest\x1a(.bossanova.v1.ListRecentWorkDirsResponseB;Z9github.com/recurser/bossalib/gen/bossanova/v1;bossanovav1b\x06proto3"
 
 var (
 	file_bossanova_v1_plugin_proto_rawDescOnce sync.Once
@@ -7110,7 +7292,7 @@ func file_bossanova_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_bossanova_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_bossanova_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 102)
+var file_bossanova_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 105)
 var file_bossanova_v1_plugin_proto_goTypes = []any{
 	(TaskAction)(0),                             // 0: bossanova.v1.TaskAction
 	(TaskItemStatus)(0),                         // 1: bossanova.v1.TaskItemStatus
@@ -7217,24 +7399,27 @@ var file_bossanova_v1_plugin_proto_goTypes = []any{
 	(*CheckLoginResponse)(nil),                  // 102: bossanova.v1.CheckLoginResponse
 	(*TallyAgentRunUsageRequest)(nil),           // 103: bossanova.v1.TallyAgentRunUsageRequest
 	(*TallyAgentRunUsageResponse)(nil),          // 104: bossanova.v1.TallyAgentRunUsageResponse
-	nil,                                         // 105: bossanova.v1.ListAvailableIssuesRequest.ConfigEntry
-	nil,                                         // 106: bossanova.v1.PreflightHeadlessRunRequest.ExtraEnvEntry
-	nil,                                         // 107: bossanova.v1.StartAgentRunRequest.ExtraEnvEntry
-	nil,                                         // 108: bossanova.v1.BuildInteractiveCommandRequest.ConfigHomeEnvEntry
-	nil,                                         // 109: bossanova.v1.SuggestPRTitleRequest.ExtraEnvEntry
-	nil,                                         // 110: bossanova.v1.ProbeRateLimitRequest.CredentialEnvEntry
-	nil,                                         // 111: bossanova.v1.MaterializeAgentAccountResponse.EnvEntry
-	nil,                                         // 112: bossanova.v1.DescribeMCPSurfaceRequest.ProbeEnvEntry
-	(*TrackerIssue)(nil),                        // 113: bossanova.v1.TrackerIssue
-	(*timestamppb.Timestamp)(nil),               // 114: google.protobuf.Timestamp
-	(WorkflowStatus)(0),                         // 115: bossanova.v1.WorkflowStatus
-	(WorkflowStep)(0),                           // 116: bossanova.v1.WorkflowStep
-	(DisplayStatus)(0),                          // 117: bossanova.v1.DisplayStatus
-	(*UsageModelWindow)(nil),                    // 118: bossanova.v1.UsageModelWindow
-	(*ChatMessage)(nil),                         // 119: bossanova.v1.ChatMessage
-	(*AgentModel)(nil),                          // 120: bossanova.v1.AgentModel
-	(*ChatQuestion)(nil),                        // 121: bossanova.v1.ChatQuestion
-	(*QuestionChoices)(nil),                     // 122: bossanova.v1.QuestionChoices
+	(*ListRecentWorkDirsRequest)(nil),           // 105: bossanova.v1.ListRecentWorkDirsRequest
+	(*RecentWorkDir)(nil),                       // 106: bossanova.v1.RecentWorkDir
+	(*ListRecentWorkDirsResponse)(nil),          // 107: bossanova.v1.ListRecentWorkDirsResponse
+	nil,                                         // 108: bossanova.v1.ListAvailableIssuesRequest.ConfigEntry
+	nil,                                         // 109: bossanova.v1.PreflightHeadlessRunRequest.ExtraEnvEntry
+	nil,                                         // 110: bossanova.v1.StartAgentRunRequest.ExtraEnvEntry
+	nil,                                         // 111: bossanova.v1.BuildInteractiveCommandRequest.ConfigHomeEnvEntry
+	nil,                                         // 112: bossanova.v1.SuggestPRTitleRequest.ExtraEnvEntry
+	nil,                                         // 113: bossanova.v1.ProbeRateLimitRequest.CredentialEnvEntry
+	nil,                                         // 114: bossanova.v1.MaterializeAgentAccountResponse.EnvEntry
+	nil,                                         // 115: bossanova.v1.DescribeMCPSurfaceRequest.ProbeEnvEntry
+	(*TrackerIssue)(nil),                        // 116: bossanova.v1.TrackerIssue
+	(*timestamppb.Timestamp)(nil),               // 117: google.protobuf.Timestamp
+	(WorkflowStatus)(0),                         // 118: bossanova.v1.WorkflowStatus
+	(WorkflowStep)(0),                           // 119: bossanova.v1.WorkflowStep
+	(DisplayStatus)(0),                          // 120: bossanova.v1.DisplayStatus
+	(*UsageModelWindow)(nil),                    // 121: bossanova.v1.UsageModelWindow
+	(*ChatMessage)(nil),                         // 122: bossanova.v1.ChatMessage
+	(*AgentModel)(nil),                          // 123: bossanova.v1.AgentModel
+	(*ChatQuestion)(nil),                        // 124: bossanova.v1.ChatQuestion
+	(*QuestionChoices)(nil),                     // 125: bossanova.v1.QuestionChoices
 }
 var file_bossanova_v1_plugin_proto_depIdxs = []int32{
 	93,  // 0: bossanova.v1.PluginInfo.user_settings:type_name -> bossanova.v1.UserSetting
@@ -7242,9 +7427,9 @@ var file_bossanova_v1_plugin_proto_depIdxs = []int32{
 	16,  // 2: bossanova.v1.PollTasksResponse.tasks:type_name -> bossanova.v1.TaskItem
 	0,   // 3: bossanova.v1.TaskItem.action:type_name -> bossanova.v1.TaskAction
 	1,   // 4: bossanova.v1.UpdateTaskStatusRequest.status:type_name -> bossanova.v1.TaskItemStatus
-	105, // 5: bossanova.v1.ListAvailableIssuesRequest.config:type_name -> bossanova.v1.ListAvailableIssuesRequest.ConfigEntry
-	113, // 6: bossanova.v1.ListAvailableIssuesResponse.issues:type_name -> bossanova.v1.TrackerIssue
-	114, // 7: bossanova.v1.EventNotification.timestamp:type_name -> google.protobuf.Timestamp
+	108, // 5: bossanova.v1.ListAvailableIssuesRequest.config:type_name -> bossanova.v1.ListAvailableIssuesRequest.ConfigEntry
+	116, // 6: bossanova.v1.ListAvailableIssuesResponse.issues:type_name -> bossanova.v1.TrackerIssue
+	117, // 7: bossanova.v1.EventNotification.timestamp:type_name -> google.protobuf.Timestamp
 	22,  // 8: bossanova.v1.EventNotification.task_ready:type_name -> bossanova.v1.TaskReadyEvent
 	23,  // 9: bossanova.v1.EventNotification.task_updated:type_name -> bossanova.v1.TaskUpdatedEvent
 	24,  // 10: bossanova.v1.EventNotification.external_check:type_name -> bossanova.v1.ExternalCheckEvent
@@ -7256,139 +7441,143 @@ var file_bossanova_v1_plugin_proto_depIdxs = []int32{
 	38,  // 16: bossanova.v1.ResumeWorkflowResponse.status:type_name -> bossanova.v1.WorkflowStatusInfo
 	38,  // 17: bossanova.v1.CancelWorkflowResponse.status:type_name -> bossanova.v1.WorkflowStatusInfo
 	38,  // 18: bossanova.v1.GetWorkflowStatusResponse.status:type_name -> bossanova.v1.WorkflowStatusInfo
-	115, // 19: bossanova.v1.WorkflowStatusInfo.status:type_name -> bossanova.v1.WorkflowStatus
-	116, // 20: bossanova.v1.WorkflowStatusInfo.current_step:type_name -> bossanova.v1.WorkflowStep
-	114, // 21: bossanova.v1.WorkflowStatusInfo.started_at:type_name -> google.protobuf.Timestamp
-	117, // 22: bossanova.v1.NotifyStatusChangeRequest.display_status:type_name -> bossanova.v1.DisplayStatus
+	118, // 19: bossanova.v1.WorkflowStatusInfo.status:type_name -> bossanova.v1.WorkflowStatus
+	119, // 20: bossanova.v1.WorkflowStatusInfo.current_step:type_name -> bossanova.v1.WorkflowStep
+	117, // 21: bossanova.v1.WorkflowStatusInfo.started_at:type_name -> google.protobuf.Timestamp
+	120, // 22: bossanova.v1.NotifyStatusChangeRequest.display_status:type_name -> bossanova.v1.DisplayStatus
 	11,  // 23: bossanova.v1.AgentRunnerServiceGetInfoResponse.info:type_name -> bossanova.v1.PluginInfo
-	106, // 24: bossanova.v1.PreflightHeadlessRunRequest.extra_env:type_name -> bossanova.v1.PreflightHeadlessRunRequest.ExtraEnvEntry
+	109, // 24: bossanova.v1.PreflightHeadlessRunRequest.extra_env:type_name -> bossanova.v1.PreflightHeadlessRunRequest.ExtraEnvEntry
 	2,   // 25: bossanova.v1.PreflightHeadlessRunRequest.headless_capability_profile:type_name -> bossanova.v1.HeadlessCapabilityProfile
 	3,   // 26: bossanova.v1.PreflightHeadlessRunRequest.project_trust:type_name -> bossanova.v1.ProjectTrustDecision
-	107, // 27: bossanova.v1.StartAgentRunRequest.extra_env:type_name -> bossanova.v1.StartAgentRunRequest.ExtraEnvEntry
+	110, // 27: bossanova.v1.StartAgentRunRequest.extra_env:type_name -> bossanova.v1.StartAgentRunRequest.ExtraEnvEntry
 	2,   // 28: bossanova.v1.StartAgentRunRequest.headless_capability_profile:type_name -> bossanova.v1.HeadlessCapabilityProfile
 	3,   // 29: bossanova.v1.StartAgentRunRequest.project_trust:type_name -> bossanova.v1.ProjectTrustDecision
 	45,  // 30: bossanova.v1.StartAgentRunRequest.unattended_permission_policy:type_name -> bossanova.v1.UnattendedPermissionPolicy
-	114, // 31: bossanova.v1.AgentExitStatusResponse.reset_at:type_name -> google.protobuf.Timestamp
-	108, // 32: bossanova.v1.BuildInteractiveCommandRequest.config_home_env:type_name -> bossanova.v1.BuildInteractiveCommandRequest.ConfigHomeEnvEntry
+	117, // 31: bossanova.v1.AgentExitStatusResponse.reset_at:type_name -> google.protobuf.Timestamp
+	111, // 32: bossanova.v1.BuildInteractiveCommandRequest.config_home_env:type_name -> bossanova.v1.BuildInteractiveCommandRequest.ConfigHomeEnvEntry
 	3,   // 33: bossanova.v1.BuildInteractiveCommandRequest.project_trust:type_name -> bossanova.v1.ProjectTrustDecision
 	45,  // 34: bossanova.v1.BuildInteractiveCommandRequest.unattended_permission_policy:type_name -> bossanova.v1.UnattendedPermissionPolicy
 	4,   // 35: bossanova.v1.BuildInteractiveCommandResponse.append_system_prompt_support:type_name -> bossanova.v1.AppendSystemPromptSupport
-	114, // 36: bossanova.v1.ResolveInteractiveSessionIDRequest.launched_after:type_name -> google.protobuf.Timestamp
-	114, // 37: bossanova.v1.ResolveInteractiveSessionIDRequest.chat_created_at:type_name -> google.protobuf.Timestamp
-	109, // 38: bossanova.v1.SuggestPRTitleRequest.extra_env:type_name -> bossanova.v1.SuggestPRTitleRequest.ExtraEnvEntry
-	114, // 39: bossanova.v1.DetectUsageLimitResponse.reset_at:type_name -> google.protobuf.Timestamp
-	110, // 40: bossanova.v1.ProbeRateLimitRequest.credential_env:type_name -> bossanova.v1.ProbeRateLimitRequest.CredentialEnvEntry
+	117, // 36: bossanova.v1.ResolveInteractiveSessionIDRequest.launched_after:type_name -> google.protobuf.Timestamp
+	117, // 37: bossanova.v1.ResolveInteractiveSessionIDRequest.chat_created_at:type_name -> google.protobuf.Timestamp
+	112, // 38: bossanova.v1.SuggestPRTitleRequest.extra_env:type_name -> bossanova.v1.SuggestPRTitleRequest.ExtraEnvEntry
+	117, // 39: bossanova.v1.DetectUsageLimitResponse.reset_at:type_name -> google.protobuf.Timestamp
+	113, // 40: bossanova.v1.ProbeRateLimitRequest.credential_env:type_name -> bossanova.v1.ProbeRateLimitRequest.CredentialEnvEntry
 	5,   // 41: bossanova.v1.RateLimitStatus.status:type_name -> bossanova.v1.RateLimitPlanStatus
-	114, // 42: bossanova.v1.RateLimitStatus.reset_5h:type_name -> google.protobuf.Timestamp
-	114, // 43: bossanova.v1.RateLimitStatus.reset_7d:type_name -> google.protobuf.Timestamp
-	118, // 44: bossanova.v1.RateLimitStatus.model_windows:type_name -> bossanova.v1.UsageModelWindow
+	117, // 42: bossanova.v1.RateLimitStatus.reset_5h:type_name -> google.protobuf.Timestamp
+	117, // 43: bossanova.v1.RateLimitStatus.reset_7d:type_name -> google.protobuf.Timestamp
+	121, // 44: bossanova.v1.RateLimitStatus.model_windows:type_name -> bossanova.v1.UsageModelWindow
 	73,  // 45: bossanova.v1.ProbeRateLimitResponse.status:type_name -> bossanova.v1.RateLimitStatus
-	119, // 46: bossanova.v1.ReadTranscriptResponse.messages:type_name -> bossanova.v1.ChatMessage
-	114, // 47: bossanova.v1.ProbeProgressLivenessResponse.last_progress_at:type_name -> google.protobuf.Timestamp
+	122, // 46: bossanova.v1.ReadTranscriptResponse.messages:type_name -> bossanova.v1.ChatMessage
+	117, // 47: bossanova.v1.ProbeProgressLivenessResponse.last_progress_at:type_name -> google.protobuf.Timestamp
 	6,   // 48: bossanova.v1.ProbeProgressLivenessResponse.phase:type_name -> bossanova.v1.AgentProgressPhase
-	114, // 49: bossanova.v1.ProbeProgressLivenessResponse.last_assistant_message_at:type_name -> google.protobuf.Timestamp
+	117, // 49: bossanova.v1.ProbeProgressLivenessResponse.last_assistant_message_at:type_name -> google.protobuf.Timestamp
 	7,   // 50: bossanova.v1.RotationCapabilityResponse.auth_kind:type_name -> bossanova.v1.AuthKind
-	111, // 51: bossanova.v1.MaterializeAgentAccountResponse.env:type_name -> bossanova.v1.MaterializeAgentAccountResponse.EnvEntry
+	114, // 51: bossanova.v1.MaterializeAgentAccountResponse.env:type_name -> bossanova.v1.MaterializeAgentAccountResponse.EnvEntry
 	87,  // 52: bossanova.v1.MaterializeAgentAccountResponse.files:type_name -> bossanova.v1.MaterializedFile
 	8,   // 53: bossanova.v1.MCPServerReport.source:type_name -> bossanova.v1.MCPServerSource
-	112, // 54: bossanova.v1.DescribeMCPSurfaceRequest.probe_env:type_name -> bossanova.v1.DescribeMCPSurfaceRequest.ProbeEnvEntry
+	115, // 54: bossanova.v1.DescribeMCPSurfaceRequest.probe_env:type_name -> bossanova.v1.DescribeMCPSurfaceRequest.ProbeEnvEntry
 	3,   // 55: bossanova.v1.DescribeMCPSurfaceRequest.project_trust:type_name -> bossanova.v1.ProjectTrustDecision
 	90,  // 56: bossanova.v1.DescribeMCPSurfaceResponse.servers:type_name -> bossanova.v1.MCPServerReport
-	114, // 57: bossanova.v1.DescribeMCPSurfaceResponse.probed_at:type_name -> google.protobuf.Timestamp
+	117, // 57: bossanova.v1.DescribeMCPSurfaceResponse.probed_at:type_name -> google.protobuf.Timestamp
 	9,   // 58: bossanova.v1.UserSetting.type:type_name -> bossanova.v1.UserSettingType
-	120, // 59: bossanova.v1.ListModelsResponse.models:type_name -> bossanova.v1.AgentModel
-	121, // 60: bossanova.v1.ReadQuestionMenuResponse.question:type_name -> bossanova.v1.ChatQuestion
-	122, // 61: bossanova.v1.PlanQuestionAnswerRequest.choices:type_name -> bossanova.v1.QuestionChoices
+	123, // 59: bossanova.v1.ListModelsResponse.models:type_name -> bossanova.v1.AgentModel
+	124, // 60: bossanova.v1.ReadQuestionMenuResponse.question:type_name -> bossanova.v1.ChatQuestion
+	125, // 61: bossanova.v1.PlanQuestionAnswerRequest.choices:type_name -> bossanova.v1.QuestionChoices
 	100, // 62: bossanova.v1.PlanQuestionAnswerResponse.inputs:type_name -> bossanova.v1.PaneInput
 	10,  // 63: bossanova.v1.CheckLoginResponse.status:type_name -> bossanova.v1.AgentLoginStatus
-	114, // 64: bossanova.v1.TallyAgentRunUsageRequest.since:type_name -> google.protobuf.Timestamp
-	114, // 65: bossanova.v1.TallyAgentRunUsageRequest.until:type_name -> google.protobuf.Timestamp
-	114, // 66: bossanova.v1.TallyAgentRunUsageResponse.last_output_at:type_name -> google.protobuf.Timestamp
-	12,  // 67: bossanova.v1.TaskSourceService.GetInfo:input_type -> bossanova.v1.TaskSourceServiceGetInfoRequest
-	14,  // 68: bossanova.v1.TaskSourceService.PollTasks:input_type -> bossanova.v1.PollTasksRequest
-	17,  // 69: bossanova.v1.TaskSourceService.UpdateTaskStatus:input_type -> bossanova.v1.UpdateTaskStatusRequest
-	19,  // 70: bossanova.v1.TaskSourceService.ListAvailableIssues:input_type -> bossanova.v1.ListAvailableIssuesRequest
-	26,  // 71: bossanova.v1.WorkflowService.GetInfo:input_type -> bossanova.v1.WorkflowServiceGetInfoRequest
-	28,  // 72: bossanova.v1.WorkflowService.StartWorkflow:input_type -> bossanova.v1.StartWorkflowRequest
-	30,  // 73: bossanova.v1.WorkflowService.PauseWorkflow:input_type -> bossanova.v1.PauseWorkflowRequest
-	32,  // 74: bossanova.v1.WorkflowService.ResumeWorkflow:input_type -> bossanova.v1.ResumeWorkflowRequest
-	34,  // 75: bossanova.v1.WorkflowService.CancelWorkflow:input_type -> bossanova.v1.CancelWorkflowRequest
-	36,  // 76: bossanova.v1.WorkflowService.GetWorkflowStatus:input_type -> bossanova.v1.GetWorkflowStatusRequest
-	39,  // 77: bossanova.v1.WorkflowService.NotifyStatusChange:input_type -> bossanova.v1.NotifyStatusChangeRequest
-	41,  // 78: bossanova.v1.AgentRunnerService.GetInfo:input_type -> bossanova.v1.AgentRunnerServiceGetInfoRequest
-	43,  // 79: bossanova.v1.AgentRunnerService.PreflightHeadlessRun:input_type -> bossanova.v1.PreflightHeadlessRunRequest
-	46,  // 80: bossanova.v1.AgentRunnerService.StartAgentRun:input_type -> bossanova.v1.StartAgentRunRequest
-	48,  // 81: bossanova.v1.AgentRunnerService.StopRun:input_type -> bossanova.v1.StopAgentRunRequest
-	50,  // 82: bossanova.v1.AgentRunnerService.IsRunning:input_type -> bossanova.v1.IsAgentRunningRequest
-	52,  // 83: bossanova.v1.AgentRunnerService.ExitStatus:input_type -> bossanova.v1.AgentExitStatusRequest
-	54,  // 84: bossanova.v1.AgentRunnerService.ConfigureFinalizeHook:input_type -> bossanova.v1.ConfigureFinalizeHookRequest
-	56,  // 85: bossanova.v1.AgentRunnerService.RemoveAgentRunHook:input_type -> bossanova.v1.RemoveAgentRunHookRequest
-	58,  // 86: bossanova.v1.AgentRunnerService.BuildInteractiveCommand:input_type -> bossanova.v1.BuildInteractiveCommandRequest
-	60,  // 87: bossanova.v1.AgentRunnerService.ResolveInteractiveSessionID:input_type -> bossanova.v1.ResolveInteractiveSessionIDRequest
-	62,  // 88: bossanova.v1.AgentRunnerService.ListIgnoredDirtyFiles:input_type -> bossanova.v1.ListIgnoredDirtyFilesRequest
-	64,  // 89: bossanova.v1.AgentRunnerService.GetChatTitle:input_type -> bossanova.v1.GetChatTitleRequest
-	66,  // 90: bossanova.v1.AgentRunnerService.SuggestPRTitle:input_type -> bossanova.v1.SuggestPRTitleRequest
-	68,  // 91: bossanova.v1.AgentRunnerService.HasQuestionPrompt:input_type -> bossanova.v1.HasQuestionPromptRequest
-	75,  // 92: bossanova.v1.AgentRunnerService.HasWorkingIndicator:input_type -> bossanova.v1.HasWorkingIndicatorRequest
-	77,  // 93: bossanova.v1.AgentRunnerService.LastTurnIsUser:input_type -> bossanova.v1.LastTurnIsUserRequest
-	70,  // 94: bossanova.v1.AgentRunnerService.DetectUsageLimit:input_type -> bossanova.v1.DetectUsageLimitRequest
-	72,  // 95: bossanova.v1.AgentRunnerService.ProbeRateLimit:input_type -> bossanova.v1.ProbeRateLimitRequest
-	79,  // 96: bossanova.v1.AgentRunnerService.TranscriptExists:input_type -> bossanova.v1.TranscriptExistsRequest
-	81,  // 97: bossanova.v1.AgentRunnerService.ReadTranscript:input_type -> bossanova.v1.ReadTranscriptRequest
-	83,  // 98: bossanova.v1.AgentRunnerService.ProbeProgressLiveness:input_type -> bossanova.v1.ProbeProgressLivenessRequest
-	85,  // 99: bossanova.v1.AgentRunnerService.RotationCapability:input_type -> bossanova.v1.RotationCapabilityRequest
-	88,  // 100: bossanova.v1.AgentRunnerService.MaterializeAgentAccount:input_type -> bossanova.v1.MaterializeAgentAccountRequest
-	91,  // 101: bossanova.v1.AgentRunnerService.DescribeMCPSurface:input_type -> bossanova.v1.DescribeMCPSurfaceRequest
-	94,  // 102: bossanova.v1.AgentRunnerService.ListModels:input_type -> bossanova.v1.ListModelsRequest
-	96,  // 103: bossanova.v1.AgentRunnerService.ReadQuestionMenu:input_type -> bossanova.v1.ReadQuestionMenuRequest
-	98,  // 104: bossanova.v1.AgentRunnerService.PlanQuestionAnswer:input_type -> bossanova.v1.PlanQuestionAnswerRequest
-	101, // 105: bossanova.v1.AgentRunnerService.CheckLogin:input_type -> bossanova.v1.CheckLoginRequest
-	103, // 106: bossanova.v1.AgentRunnerService.TallyAgentRunUsage:input_type -> bossanova.v1.TallyAgentRunUsageRequest
-	13,  // 107: bossanova.v1.TaskSourceService.GetInfo:output_type -> bossanova.v1.TaskSourceServiceGetInfoResponse
-	15,  // 108: bossanova.v1.TaskSourceService.PollTasks:output_type -> bossanova.v1.PollTasksResponse
-	18,  // 109: bossanova.v1.TaskSourceService.UpdateTaskStatus:output_type -> bossanova.v1.UpdateTaskStatusResponse
-	20,  // 110: bossanova.v1.TaskSourceService.ListAvailableIssues:output_type -> bossanova.v1.ListAvailableIssuesResponse
-	27,  // 111: bossanova.v1.WorkflowService.GetInfo:output_type -> bossanova.v1.WorkflowServiceGetInfoResponse
-	29,  // 112: bossanova.v1.WorkflowService.StartWorkflow:output_type -> bossanova.v1.StartWorkflowResponse
-	31,  // 113: bossanova.v1.WorkflowService.PauseWorkflow:output_type -> bossanova.v1.PauseWorkflowResponse
-	33,  // 114: bossanova.v1.WorkflowService.ResumeWorkflow:output_type -> bossanova.v1.ResumeWorkflowResponse
-	35,  // 115: bossanova.v1.WorkflowService.CancelWorkflow:output_type -> bossanova.v1.CancelWorkflowResponse
-	37,  // 116: bossanova.v1.WorkflowService.GetWorkflowStatus:output_type -> bossanova.v1.GetWorkflowStatusResponse
-	40,  // 117: bossanova.v1.WorkflowService.NotifyStatusChange:output_type -> bossanova.v1.NotifyStatusChangeResponse
-	42,  // 118: bossanova.v1.AgentRunnerService.GetInfo:output_type -> bossanova.v1.AgentRunnerServiceGetInfoResponse
-	44,  // 119: bossanova.v1.AgentRunnerService.PreflightHeadlessRun:output_type -> bossanova.v1.PreflightHeadlessRunResponse
-	47,  // 120: bossanova.v1.AgentRunnerService.StartAgentRun:output_type -> bossanova.v1.StartAgentRunResponse
-	49,  // 121: bossanova.v1.AgentRunnerService.StopRun:output_type -> bossanova.v1.StopAgentRunResponse
-	51,  // 122: bossanova.v1.AgentRunnerService.IsRunning:output_type -> bossanova.v1.IsAgentRunningResponse
-	53,  // 123: bossanova.v1.AgentRunnerService.ExitStatus:output_type -> bossanova.v1.AgentExitStatusResponse
-	55,  // 124: bossanova.v1.AgentRunnerService.ConfigureFinalizeHook:output_type -> bossanova.v1.ConfigureFinalizeHookResponse
-	57,  // 125: bossanova.v1.AgentRunnerService.RemoveAgentRunHook:output_type -> bossanova.v1.RemoveAgentRunHookResponse
-	59,  // 126: bossanova.v1.AgentRunnerService.BuildInteractiveCommand:output_type -> bossanova.v1.BuildInteractiveCommandResponse
-	61,  // 127: bossanova.v1.AgentRunnerService.ResolveInteractiveSessionID:output_type -> bossanova.v1.ResolveInteractiveSessionIDResponse
-	63,  // 128: bossanova.v1.AgentRunnerService.ListIgnoredDirtyFiles:output_type -> bossanova.v1.ListIgnoredDirtyFilesResponse
-	65,  // 129: bossanova.v1.AgentRunnerService.GetChatTitle:output_type -> bossanova.v1.GetChatTitleResponse
-	67,  // 130: bossanova.v1.AgentRunnerService.SuggestPRTitle:output_type -> bossanova.v1.SuggestPRTitleResponse
-	69,  // 131: bossanova.v1.AgentRunnerService.HasQuestionPrompt:output_type -> bossanova.v1.HasQuestionPromptResponse
-	76,  // 132: bossanova.v1.AgentRunnerService.HasWorkingIndicator:output_type -> bossanova.v1.HasWorkingIndicatorResponse
-	78,  // 133: bossanova.v1.AgentRunnerService.LastTurnIsUser:output_type -> bossanova.v1.LastTurnIsUserResponse
-	71,  // 134: bossanova.v1.AgentRunnerService.DetectUsageLimit:output_type -> bossanova.v1.DetectUsageLimitResponse
-	74,  // 135: bossanova.v1.AgentRunnerService.ProbeRateLimit:output_type -> bossanova.v1.ProbeRateLimitResponse
-	80,  // 136: bossanova.v1.AgentRunnerService.TranscriptExists:output_type -> bossanova.v1.TranscriptExistsResponse
-	82,  // 137: bossanova.v1.AgentRunnerService.ReadTranscript:output_type -> bossanova.v1.ReadTranscriptResponse
-	84,  // 138: bossanova.v1.AgentRunnerService.ProbeProgressLiveness:output_type -> bossanova.v1.ProbeProgressLivenessResponse
-	86,  // 139: bossanova.v1.AgentRunnerService.RotationCapability:output_type -> bossanova.v1.RotationCapabilityResponse
-	89,  // 140: bossanova.v1.AgentRunnerService.MaterializeAgentAccount:output_type -> bossanova.v1.MaterializeAgentAccountResponse
-	92,  // 141: bossanova.v1.AgentRunnerService.DescribeMCPSurface:output_type -> bossanova.v1.DescribeMCPSurfaceResponse
-	95,  // 142: bossanova.v1.AgentRunnerService.ListModels:output_type -> bossanova.v1.ListModelsResponse
-	97,  // 143: bossanova.v1.AgentRunnerService.ReadQuestionMenu:output_type -> bossanova.v1.ReadQuestionMenuResponse
-	99,  // 144: bossanova.v1.AgentRunnerService.PlanQuestionAnswer:output_type -> bossanova.v1.PlanQuestionAnswerResponse
-	102, // 145: bossanova.v1.AgentRunnerService.CheckLogin:output_type -> bossanova.v1.CheckLoginResponse
-	104, // 146: bossanova.v1.AgentRunnerService.TallyAgentRunUsage:output_type -> bossanova.v1.TallyAgentRunUsageResponse
-	107, // [107:147] is the sub-list for method output_type
-	67,  // [67:107] is the sub-list for method input_type
-	67,  // [67:67] is the sub-list for extension type_name
-	67,  // [67:67] is the sub-list for extension extendee
-	0,   // [0:67] is the sub-list for field type_name
+	117, // 64: bossanova.v1.TallyAgentRunUsageRequest.since:type_name -> google.protobuf.Timestamp
+	117, // 65: bossanova.v1.TallyAgentRunUsageRequest.until:type_name -> google.protobuf.Timestamp
+	117, // 66: bossanova.v1.TallyAgentRunUsageResponse.last_output_at:type_name -> google.protobuf.Timestamp
+	117, // 67: bossanova.v1.RecentWorkDir.last_used_at:type_name -> google.protobuf.Timestamp
+	106, // 68: bossanova.v1.ListRecentWorkDirsResponse.work_dirs:type_name -> bossanova.v1.RecentWorkDir
+	12,  // 69: bossanova.v1.TaskSourceService.GetInfo:input_type -> bossanova.v1.TaskSourceServiceGetInfoRequest
+	14,  // 70: bossanova.v1.TaskSourceService.PollTasks:input_type -> bossanova.v1.PollTasksRequest
+	17,  // 71: bossanova.v1.TaskSourceService.UpdateTaskStatus:input_type -> bossanova.v1.UpdateTaskStatusRequest
+	19,  // 72: bossanova.v1.TaskSourceService.ListAvailableIssues:input_type -> bossanova.v1.ListAvailableIssuesRequest
+	26,  // 73: bossanova.v1.WorkflowService.GetInfo:input_type -> bossanova.v1.WorkflowServiceGetInfoRequest
+	28,  // 74: bossanova.v1.WorkflowService.StartWorkflow:input_type -> bossanova.v1.StartWorkflowRequest
+	30,  // 75: bossanova.v1.WorkflowService.PauseWorkflow:input_type -> bossanova.v1.PauseWorkflowRequest
+	32,  // 76: bossanova.v1.WorkflowService.ResumeWorkflow:input_type -> bossanova.v1.ResumeWorkflowRequest
+	34,  // 77: bossanova.v1.WorkflowService.CancelWorkflow:input_type -> bossanova.v1.CancelWorkflowRequest
+	36,  // 78: bossanova.v1.WorkflowService.GetWorkflowStatus:input_type -> bossanova.v1.GetWorkflowStatusRequest
+	39,  // 79: bossanova.v1.WorkflowService.NotifyStatusChange:input_type -> bossanova.v1.NotifyStatusChangeRequest
+	41,  // 80: bossanova.v1.AgentRunnerService.GetInfo:input_type -> bossanova.v1.AgentRunnerServiceGetInfoRequest
+	43,  // 81: bossanova.v1.AgentRunnerService.PreflightHeadlessRun:input_type -> bossanova.v1.PreflightHeadlessRunRequest
+	46,  // 82: bossanova.v1.AgentRunnerService.StartAgentRun:input_type -> bossanova.v1.StartAgentRunRequest
+	48,  // 83: bossanova.v1.AgentRunnerService.StopRun:input_type -> bossanova.v1.StopAgentRunRequest
+	50,  // 84: bossanova.v1.AgentRunnerService.IsRunning:input_type -> bossanova.v1.IsAgentRunningRequest
+	52,  // 85: bossanova.v1.AgentRunnerService.ExitStatus:input_type -> bossanova.v1.AgentExitStatusRequest
+	54,  // 86: bossanova.v1.AgentRunnerService.ConfigureFinalizeHook:input_type -> bossanova.v1.ConfigureFinalizeHookRequest
+	56,  // 87: bossanova.v1.AgentRunnerService.RemoveAgentRunHook:input_type -> bossanova.v1.RemoveAgentRunHookRequest
+	58,  // 88: bossanova.v1.AgentRunnerService.BuildInteractiveCommand:input_type -> bossanova.v1.BuildInteractiveCommandRequest
+	60,  // 89: bossanova.v1.AgentRunnerService.ResolveInteractiveSessionID:input_type -> bossanova.v1.ResolveInteractiveSessionIDRequest
+	62,  // 90: bossanova.v1.AgentRunnerService.ListIgnoredDirtyFiles:input_type -> bossanova.v1.ListIgnoredDirtyFilesRequest
+	64,  // 91: bossanova.v1.AgentRunnerService.GetChatTitle:input_type -> bossanova.v1.GetChatTitleRequest
+	66,  // 92: bossanova.v1.AgentRunnerService.SuggestPRTitle:input_type -> bossanova.v1.SuggestPRTitleRequest
+	68,  // 93: bossanova.v1.AgentRunnerService.HasQuestionPrompt:input_type -> bossanova.v1.HasQuestionPromptRequest
+	75,  // 94: bossanova.v1.AgentRunnerService.HasWorkingIndicator:input_type -> bossanova.v1.HasWorkingIndicatorRequest
+	77,  // 95: bossanova.v1.AgentRunnerService.LastTurnIsUser:input_type -> bossanova.v1.LastTurnIsUserRequest
+	70,  // 96: bossanova.v1.AgentRunnerService.DetectUsageLimit:input_type -> bossanova.v1.DetectUsageLimitRequest
+	72,  // 97: bossanova.v1.AgentRunnerService.ProbeRateLimit:input_type -> bossanova.v1.ProbeRateLimitRequest
+	79,  // 98: bossanova.v1.AgentRunnerService.TranscriptExists:input_type -> bossanova.v1.TranscriptExistsRequest
+	81,  // 99: bossanova.v1.AgentRunnerService.ReadTranscript:input_type -> bossanova.v1.ReadTranscriptRequest
+	83,  // 100: bossanova.v1.AgentRunnerService.ProbeProgressLiveness:input_type -> bossanova.v1.ProbeProgressLivenessRequest
+	85,  // 101: bossanova.v1.AgentRunnerService.RotationCapability:input_type -> bossanova.v1.RotationCapabilityRequest
+	88,  // 102: bossanova.v1.AgentRunnerService.MaterializeAgentAccount:input_type -> bossanova.v1.MaterializeAgentAccountRequest
+	91,  // 103: bossanova.v1.AgentRunnerService.DescribeMCPSurface:input_type -> bossanova.v1.DescribeMCPSurfaceRequest
+	94,  // 104: bossanova.v1.AgentRunnerService.ListModels:input_type -> bossanova.v1.ListModelsRequest
+	96,  // 105: bossanova.v1.AgentRunnerService.ReadQuestionMenu:input_type -> bossanova.v1.ReadQuestionMenuRequest
+	98,  // 106: bossanova.v1.AgentRunnerService.PlanQuestionAnswer:input_type -> bossanova.v1.PlanQuestionAnswerRequest
+	101, // 107: bossanova.v1.AgentRunnerService.CheckLogin:input_type -> bossanova.v1.CheckLoginRequest
+	103, // 108: bossanova.v1.AgentRunnerService.TallyAgentRunUsage:input_type -> bossanova.v1.TallyAgentRunUsageRequest
+	105, // 109: bossanova.v1.AgentRunnerService.ListRecentWorkDirs:input_type -> bossanova.v1.ListRecentWorkDirsRequest
+	13,  // 110: bossanova.v1.TaskSourceService.GetInfo:output_type -> bossanova.v1.TaskSourceServiceGetInfoResponse
+	15,  // 111: bossanova.v1.TaskSourceService.PollTasks:output_type -> bossanova.v1.PollTasksResponse
+	18,  // 112: bossanova.v1.TaskSourceService.UpdateTaskStatus:output_type -> bossanova.v1.UpdateTaskStatusResponse
+	20,  // 113: bossanova.v1.TaskSourceService.ListAvailableIssues:output_type -> bossanova.v1.ListAvailableIssuesResponse
+	27,  // 114: bossanova.v1.WorkflowService.GetInfo:output_type -> bossanova.v1.WorkflowServiceGetInfoResponse
+	29,  // 115: bossanova.v1.WorkflowService.StartWorkflow:output_type -> bossanova.v1.StartWorkflowResponse
+	31,  // 116: bossanova.v1.WorkflowService.PauseWorkflow:output_type -> bossanova.v1.PauseWorkflowResponse
+	33,  // 117: bossanova.v1.WorkflowService.ResumeWorkflow:output_type -> bossanova.v1.ResumeWorkflowResponse
+	35,  // 118: bossanova.v1.WorkflowService.CancelWorkflow:output_type -> bossanova.v1.CancelWorkflowResponse
+	37,  // 119: bossanova.v1.WorkflowService.GetWorkflowStatus:output_type -> bossanova.v1.GetWorkflowStatusResponse
+	40,  // 120: bossanova.v1.WorkflowService.NotifyStatusChange:output_type -> bossanova.v1.NotifyStatusChangeResponse
+	42,  // 121: bossanova.v1.AgentRunnerService.GetInfo:output_type -> bossanova.v1.AgentRunnerServiceGetInfoResponse
+	44,  // 122: bossanova.v1.AgentRunnerService.PreflightHeadlessRun:output_type -> bossanova.v1.PreflightHeadlessRunResponse
+	47,  // 123: bossanova.v1.AgentRunnerService.StartAgentRun:output_type -> bossanova.v1.StartAgentRunResponse
+	49,  // 124: bossanova.v1.AgentRunnerService.StopRun:output_type -> bossanova.v1.StopAgentRunResponse
+	51,  // 125: bossanova.v1.AgentRunnerService.IsRunning:output_type -> bossanova.v1.IsAgentRunningResponse
+	53,  // 126: bossanova.v1.AgentRunnerService.ExitStatus:output_type -> bossanova.v1.AgentExitStatusResponse
+	55,  // 127: bossanova.v1.AgentRunnerService.ConfigureFinalizeHook:output_type -> bossanova.v1.ConfigureFinalizeHookResponse
+	57,  // 128: bossanova.v1.AgentRunnerService.RemoveAgentRunHook:output_type -> bossanova.v1.RemoveAgentRunHookResponse
+	59,  // 129: bossanova.v1.AgentRunnerService.BuildInteractiveCommand:output_type -> bossanova.v1.BuildInteractiveCommandResponse
+	61,  // 130: bossanova.v1.AgentRunnerService.ResolveInteractiveSessionID:output_type -> bossanova.v1.ResolveInteractiveSessionIDResponse
+	63,  // 131: bossanova.v1.AgentRunnerService.ListIgnoredDirtyFiles:output_type -> bossanova.v1.ListIgnoredDirtyFilesResponse
+	65,  // 132: bossanova.v1.AgentRunnerService.GetChatTitle:output_type -> bossanova.v1.GetChatTitleResponse
+	67,  // 133: bossanova.v1.AgentRunnerService.SuggestPRTitle:output_type -> bossanova.v1.SuggestPRTitleResponse
+	69,  // 134: bossanova.v1.AgentRunnerService.HasQuestionPrompt:output_type -> bossanova.v1.HasQuestionPromptResponse
+	76,  // 135: bossanova.v1.AgentRunnerService.HasWorkingIndicator:output_type -> bossanova.v1.HasWorkingIndicatorResponse
+	78,  // 136: bossanova.v1.AgentRunnerService.LastTurnIsUser:output_type -> bossanova.v1.LastTurnIsUserResponse
+	71,  // 137: bossanova.v1.AgentRunnerService.DetectUsageLimit:output_type -> bossanova.v1.DetectUsageLimitResponse
+	74,  // 138: bossanova.v1.AgentRunnerService.ProbeRateLimit:output_type -> bossanova.v1.ProbeRateLimitResponse
+	80,  // 139: bossanova.v1.AgentRunnerService.TranscriptExists:output_type -> bossanova.v1.TranscriptExistsResponse
+	82,  // 140: bossanova.v1.AgentRunnerService.ReadTranscript:output_type -> bossanova.v1.ReadTranscriptResponse
+	84,  // 141: bossanova.v1.AgentRunnerService.ProbeProgressLiveness:output_type -> bossanova.v1.ProbeProgressLivenessResponse
+	86,  // 142: bossanova.v1.AgentRunnerService.RotationCapability:output_type -> bossanova.v1.RotationCapabilityResponse
+	89,  // 143: bossanova.v1.AgentRunnerService.MaterializeAgentAccount:output_type -> bossanova.v1.MaterializeAgentAccountResponse
+	92,  // 144: bossanova.v1.AgentRunnerService.DescribeMCPSurface:output_type -> bossanova.v1.DescribeMCPSurfaceResponse
+	95,  // 145: bossanova.v1.AgentRunnerService.ListModels:output_type -> bossanova.v1.ListModelsResponse
+	97,  // 146: bossanova.v1.AgentRunnerService.ReadQuestionMenu:output_type -> bossanova.v1.ReadQuestionMenuResponse
+	99,  // 147: bossanova.v1.AgentRunnerService.PlanQuestionAnswer:output_type -> bossanova.v1.PlanQuestionAnswerResponse
+	102, // 148: bossanova.v1.AgentRunnerService.CheckLogin:output_type -> bossanova.v1.CheckLoginResponse
+	104, // 149: bossanova.v1.AgentRunnerService.TallyAgentRunUsage:output_type -> bossanova.v1.TallyAgentRunUsageResponse
+	107, // 150: bossanova.v1.AgentRunnerService.ListRecentWorkDirs:output_type -> bossanova.v1.ListRecentWorkDirsResponse
+	110, // [110:151] is the sub-list for method output_type
+	69,  // [69:110] is the sub-list for method input_type
+	69,  // [69:69] is the sub-list for extension type_name
+	69,  // [69:69] is the sub-list for extension extendee
+	0,   // [0:69] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_plugin_proto_init() }
@@ -7426,7 +7615,7 @@ func file_bossanova_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bossanova_v1_plugin_proto_rawDesc), len(file_bossanova_v1_plugin_proto_rawDesc)),
 			NumEnums:      11,
-			NumMessages:   102,
+			NumMessages:   105,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

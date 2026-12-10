@@ -12,6 +12,7 @@ Register a webhook endpoint and print its signing secret once
 
 **Flags:**
 
+- `--content` — Payload content mode: metadata (default; ids, state and deep link only) or full (adds session title and branch name in plaintext) (default: metadata)
 - `--description` — Description shown beside the webhook (at most 200 characters)
 - `--disabled` — Create the webhook disabled
 - `--event` — Event type to subscribe to (see 'boss webhook events'); repeat for several
@@ -19,6 +20,7 @@ Register a webhook endpoint and print its signing secret once
 - `--json` — Emit {webhook, secret} as a stable JSON schema
 - `--org` — Organization id; must be your active organization (empty uses it)
 - `--secret-file` — Read the signing secret from a file (or '-' for stdin; default: generated)
+- `--yes`, `-y` — Confirm --content full without an interactive prompt
 
 ### `boss webhook deliveries <webhook-id> [flags]`
 
@@ -46,10 +48,11 @@ Show one delivery with every attempt, the request body and headers
 
 ### `boss webhook edit <webhook-id> [flags]`
 
-Change a webhook's URL, description, events, format or enabled state
+Change a webhook's URL, description, events, format, content mode or enabled state
 
 **Flags:**
 
+- `--content` — New payload content mode: metadata or full (adds session title and branch name in plaintext)
 - `--description` — New description
 - `--disable` — Disable the webhook (cancels its undelivered deliveries)
 - `--enable` — Enable the webhook
@@ -58,6 +61,7 @@ Change a webhook's URL, description, events, format or enabled state
 - `--json` — Emit the webhook as a stable JSON schema
 - `--org` — Organization id; must be your active organization (empty uses it)
 - `--url` — New endpoint URL (https)
+- `--yes`, `-y` — Confirm --content full without an interactive prompt
 
 ### `boss webhook events [flags]`
 

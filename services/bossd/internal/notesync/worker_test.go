@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,9 +19,11 @@ import (
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossalib/notetag"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/dbtest"
 )
@@ -125,6 +128,7 @@ type env struct {
 	repoID string
 	client *fakeClient
 	tokens *tokenHolder
+	keys   *testContentKeys
 	clock  *clock
 	logs   *bytes.Buffer
 	cfg    Config
@@ -140,17 +144,19 @@ func newEnv(t *testing.T) *env {
 		repos:  db.NewRepoStore(database),
 		client: &fakeClient{},
 		tokens: &tokenHolder{tok: "tok-1"},
+		keys:   newTestContentKeys(t),
 		clock:  &clock{now: time.Now().UTC().Truncate(time.Millisecond)},
 		logs:   &bytes.Buffer{},
 	}
 	e.repoID = e.mustRepo("widgets", "git@github.com:acme/widgets.git")
 	e.cfg = Config{
-		Store:  e.sync,
-		Repos:  RepoStoreOrigins{Repos: e.repos},
-		Client: e.client,
-		Tokens: e.tokens,
-		Logger: zerolog.New(&syncWriter{w: e.logs}),
-		Now:    e.clock.Now,
+		Store:       e.sync,
+		Repos:       RepoStoreOrigins{Repos: e.repos},
+		Client:      e.client,
+		Tokens:      e.tokens,
+		ContentKeys: e.keys,
+		Logger:      zerolog.New(&syncWriter{w: e.logs}),
+		Now:         e.clock.Now,
 		// Deterministic: no jitter unless a test overrides it.
 		Jitter: func(time.Duration) time.Duration { return 0 },
 	}
@@ -347,9 +353,18 @@ func TestDrain_SyncsPendingNotes(t *testing.T) {
 	}
 	it := byID[a.ID]
 	if it == nil || it.GetSourceVersion() != 1 || it.GetRepoOriginUrl() != "https://github.com/acme/widgets" ||
-		it.GetBody() != "first body" || len(it.GetTags()) != 1 || it.GetTags()[0] != "gotcha" ||
+		it.GetBody() != "" || len(it.GetTags()) != 0 || it.GetSealedBody() == nil ||
 		!it.GetSourceCreatedAt().AsTime().Equal(a.CreatedAt) || it.GetIsDeleted() {
-		t.Errorf("item = %+v, want v1 with the normalised origin, body, tags and creation time", it)
+		t.Errorf("item = %+v, want v1 with the normalised origin, sealed body, no plaintext and creation time", it)
+	}
+	opened := openSyncedNote(t, e.keys, "org-1", it.GetSealedBody())
+	if opened.GetBody() != "first body" || !slices.Equal(opened.GetTags(), []string{"gotcha"}) {
+		t.Errorf("opened item = (body=%q, tags=%v), want (first body, [gotcha])", opened.GetBody(), opened.GetTags())
+	}
+	v1Key, _ := e.keys.Key(contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-1", Version: 1})
+	wantHashes, _ := notetag.HashAll(v1Key, []string{"gotcha"})
+	if !slices.Equal(it.GetTagHashes(), wantHashes) {
+		t.Errorf("tag hashes = %v, want %v", it.GetTagHashes(), wantHashes)
 	}
 
 	// Nothing is due any more: a second drain sends nothing.
@@ -459,8 +474,9 @@ func TestDrain_InFlightEditStaysPending(t *testing.T) {
 	e.client.respond = nil
 	e.worker().Drain(context.Background())
 	req, _ := e.client.call(1)
-	if it := req.GetItems()[0]; it.GetSourceVersion() != 2 || it.GetBody() != "v2 body" {
-		t.Errorf("follow-up item = %+v, want v2 with the edited body", it)
+	it := req.GetItems()[0]
+	if it.GetSourceVersion() != 2 || it.GetBody() != "" || openSyncedNote(t, e.keys, "org-1", it.GetSealedBody()).GetBody() != "v2 body" {
+		t.Errorf("follow-up item = %+v, want sealed v2 with the edited body", it)
 	}
 	if s := e.state(n.ID); s.State != domain.NoteSyncSynced || s.SyncedVersion != 2 {
 		t.Errorf("sync = %+v, want synced v2", s)

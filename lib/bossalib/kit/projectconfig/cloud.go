@@ -43,6 +43,9 @@ const (
 	// whose creator left and which may only be disabled or deleted); the
 	// detail is bosso's message.
 	ReasonRefused = "refused"
+	// ReasonFullContentViaCLI: enabling full webhook content mode is withheld
+	// from agent-driven MCP callers (BOS-2682) and must be applied via the CLI.
+	ReasonFullContentViaCLI = "full-content-via-cli"
 )
 
 // CloudApplyReader is the read surface the cloud leg needs: export's
@@ -67,6 +70,9 @@ type CloudOptions struct {
 	// CanMintSecrets is false for callers that cannot show a secret bosso
 	// mints (MCP): every write that would mint one is skipped create-via-cli.
 	CanMintSecrets bool
+	// RefuseFullWebhookContent makes agent-driven callers, such as MCP, skip
+	// enabling full webhook content mode (BOS-2682).
+	RefuseFullWebhookContent bool
 	// Secrets resolves a webhook's BOSS_* secret reference; nil leaves every
 	// reference unresolved.
 	Secrets SecretResolver

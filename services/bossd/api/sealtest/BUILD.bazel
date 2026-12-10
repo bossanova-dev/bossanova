@@ -1,0 +1,42 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "sealtest",
+    srcs = [
+        "daemon.go",
+        "device.go",
+        "keymanager.go",
+    ],
+    importpath = "github.com/recurser/bossd/api/sealtest",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/broadcast",
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/gen/bossanova/v1/bossanovav1connect",
+        "//lib/bossalib/kit/config",
+        "//lib/bossalib/kit/envelope",
+        "//lib/bossalib/kit/vcs",
+        "//services/bossd/api/upstream",
+        "//services/bossd/internal/broadcast",
+        "//services/bossd/internal/contentkeys",
+        "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_google_protobuf//reflect/protoreflect",
+        "@org_golang_x_net//http2",
+    ],
+)
+
+go_test(
+    name = "sealtest_test",
+    srcs = ["sealtest_test.go"],
+    deps = [
+        ":sealtest",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/gen/bossanova/v1/bossanovav1connect",
+        "@com_connectrpc_connect//:connect",
+        "@org_golang_google_protobuf//proto",
+        "@org_golang_x_net//http2",
+        "@org_golang_x_net//http2/h2c",
+    ],
+)

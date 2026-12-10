@@ -237,6 +237,11 @@ func TestLaunchTriggerSessionClassifiesEveryCreateSessionRequestField(t *testing
 		"base_branch":              "mapped",
 		"should_run_setup_command": "mapped",
 		"is_zero_output":           "mapped",
+		// Used for daemon-side rendering of sealed triggers in trigger-render;
+		// not mapped directly to CreateSessionRequest here.
+		"sealed_body":     "sealed_render",
+		"payload_excerpt": "sealed_render",
+		"payload_fields":  "sealed_render",
 	}
 	cmd := &pb.LaunchTriggerSessionCommand{}
 	command := cmd.ProtoReflect()
@@ -244,21 +249,25 @@ func TestLaunchTriggerSessionClassifiesEveryCreateSessionRequestField(t *testing
 	for i := 0; i < commandFields.Len(); i++ {
 		field := commandFields.Get(i)
 		switch commandPolicy[field.Name()] {
-		case "idempotency", "mapped":
+		case "idempotency", "mapped", "sealed_render":
 		default:
-			t.Fatalf("classify the new LaunchTriggerSessionCommand field %s: idempotency or mapped", field.Name())
+			t.Fatalf("classify the new LaunchTriggerSessionCommand field %s: idempotency, mapped or sealed_render", field.Name())
 		}
-		switch field.Kind() {
-		case protoreflect.StringKind:
+		switch {
+		case field.IsList() && field.Kind() == protoreflect.StringKind:
+			command.Mutable(field).List().Append(protoreflect.ValueOfString("value-" + string(field.Name())))
+		case field.Kind() == protoreflect.StringKind:
 			value := "value-" + string(field.Name())
 			if field.Name() == "repo_origin_url" {
 				value = triggerTestOrigin
 			}
 			command.Set(field, protoreflect.ValueOfString(value))
-		case protoreflect.BoolKind:
+		case field.Kind() == protoreflect.BoolKind:
 			// A zero-output launch clears base_branch; exercise its mapping
 			// with an explicitly present false instead.
 			command.Set(field, protoreflect.ValueOfBool(field.Name() != "is_zero_output"))
+		case field.Kind() == protoreflect.MessageKind:
+			command.Set(field, command.NewField(field))
 		default:
 			t.Fatalf("trigger command field %s has unsupported test kind %s", field.FullName(), field.Kind())
 		}

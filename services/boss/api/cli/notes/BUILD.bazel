@@ -11,6 +11,7 @@ go_library(
     deps = [
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/bossmcp",
+        "//lib/bossalib/notesearch",
         "//services/boss/api/cli/cliutil",
         "//services/boss/internal/auth",
         "//services/boss/internal/domain/display",
@@ -28,6 +29,7 @@ go_test(
     embed = [":notes"],
     deps = [
         "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/notesearch",
         "//services/boss/internal/adapter/rpcerror",
         "//services/boss/internal/auth",
         "//services/boss/internal/domain/display",

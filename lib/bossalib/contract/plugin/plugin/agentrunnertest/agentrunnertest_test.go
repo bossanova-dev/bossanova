@@ -10,6 +10,7 @@ import (
 	v1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // guard-id: agent-runner-conformance
@@ -112,6 +113,10 @@ func (*referenceCore) TallyAgentRunUsage(context.Context, *v1.TallyAgentRunUsage
 	return &v1.TallyAgentRunUsageResponse{}, nil
 }
 
+func (*referenceCore) ListRecentWorkDirs(context.Context, *v1.ListRecentWorkDirsRequest) (*v1.ListRecentWorkDirsResponse, error) {
+	return &v1.ListRecentWorkDirsResponse{}, nil
+}
+
 type referenceRunner struct{ referenceCore }
 
 type staleAnswerRunner struct{ referenceRunner }
@@ -196,6 +201,30 @@ func (*knownUsageRunner) TallyAgentRunUsage(context.Context, *v1.TallyAgentRunUs
 	return &v1.TallyAgentRunUsageResponse{IsKnown: true}, nil
 }
 
+type workDirsRunner struct {
+	referenceRunner
+	dirs []*v1.RecentWorkDir
+}
+
+func (s *workDirsRunner) ListRecentWorkDirs(context.Context, *v1.ListRecentWorkDirsRequest) (*v1.ListRecentWorkDirsResponse, error) {
+	return &v1.ListRecentWorkDirsResponse{WorkDirs: s.dirs}, nil
+}
+
+func recentWorkDirs(paths ...string) []*v1.RecentWorkDir {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	out := make([]*v1.RecentWorkDir, 0, len(paths))
+	for i, p := range paths {
+		out = append(out, &v1.RecentWorkDir{Path: p, LastUsedAt: timestamppb.New(at.Add(-time.Duration(i) * time.Minute)), SessionCount: 1})
+	}
+	return out
+}
+
+func outOfOrderWorkDirs() []*v1.RecentWorkDir {
+	dirs := recentWorkDirs("/newer", "/older")
+	slices.Reverse(dirs)
+	return dirs
+}
+
 func testEnv(t *testing.T) Env {
 	t.Helper()
 	return Env{WorkDir: t.TempDir(), LogPath: filepath.Join(t.TempDir(), "agent.log"), UnknownSessionID: "never-started"}
@@ -225,6 +254,11 @@ func TestCheckFailsOnSeededViolations(t *testing.T) {
 		{name: "unspecified login status", server: &unspecifiedLoginRunner{}, method: "CheckLogin"},
 		{name: "logged in with non-empty remedy", server: &loggedInWithRemedyRunner{}, method: "CheckLogin"},
 		{name: "unknown session reports known usage", server: &knownUsageRunner{}, method: "TallyAgentRunUsage"},
+		{name: "conforming work dirs", server: &workDirsRunner{dirs: recentWorkDirs("/a", "/b")}},
+		{name: "relative work dir", server: &workDirsRunner{dirs: recentWorkDirs("relative/dir")}, method: "ListRecentWorkDirs"},
+		{name: "duplicate work dirs", server: &workDirsRunner{dirs: recentWorkDirs("/a", "/a")}, method: "ListRecentWorkDirs"},
+		{name: "out-of-order work dirs", server: &workDirsRunner{dirs: outOfOrderWorkDirs()}, method: "ListRecentWorkDirs"},
+		{name: "over-cap work dirs", server: &workDirsRunner{dirs: recentWorkDirs("/a", "/b", "/c", "/d", "/e", "/f")}, method: "ListRecentWorkDirs"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

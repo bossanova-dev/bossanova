@@ -40,6 +40,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceAnswerChatProcedure:                   domain.CapabilityChatAnswer,
 	bossanovav1connect.DaemonServiceOpenSealedBodyProcedure:               domain.CapabilityContentOpen,
 	bossanovav1connect.DaemonServiceSealBodyProcedure:                     domain.CapabilityContentSeal,
+	bossanovav1connect.DaemonServiceHashOrganizationNoteTagsProcedure:     domain.CapabilityContentSeal,
 }
 
 // NewCallerInterceptor enforces caller capabilities on the local socket.

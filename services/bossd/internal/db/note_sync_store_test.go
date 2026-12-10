@@ -1,6 +1,7 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -645,11 +646,14 @@ func TestNoteSyncStatesMigrationSchema(t *testing.T) {
 		"created_at":        {declType: "TEXT", notNull: true},
 		"updated_at":        {declType: "TEXT", notNull: true},
 		// BOS-1435 tombstone routing metadata.
-		"repo_id":         {declType: "TEXT", notNull: false},
-		"note_created_at": {declType: "TEXT", notNull: false},
+		"repo_id":               {declType: "TEXT", notNull: false},
+		"note_created_at":       {declType: "TEXT", notNull: false},
+		"synced_content_digest": {declType: "TEXT", notNull: false},
+		"synced_sealed_body":    {declType: "BLOB", notNull: false},
+		"synced_tag_hashes":     {declType: "TEXT", notNull: false},
 	})
-	if len(cols) != 15 {
-		t.Errorf("note_sync_states has %d columns, want 15", len(cols))
+	if len(cols) != 18 {
+		t.Errorf("note_sync_states has %d columns, want 18", len(cols))
 	}
 	if !indexNames(t, db, "note_sync_states")["idx_note_sync_states_sync_state_next_attempt_at"] {
 		t.Error("idx_note_sync_states_sync_state_next_attempt_at missing")
@@ -803,5 +807,129 @@ func TestNoteSync_CountByState(t *testing.T) {
 	want := map[domain.NoteSyncStatus]int64{domain.NoteSyncPending: 2, domain.NoteSyncSynced: 1}
 	if !reflect.DeepEqual(counts, want) {
 		t.Errorf("CountByState = %v, want %v (the tombstone counts as pending)", counts, want)
+	}
+}
+
+func TestNoteSync_SealedCacheRoundTrip(t *testing.T) {
+	db := setupTestDB(t)
+	store := NewNoteStore(db, WithNoteRetention(NoteRetention{}))
+	syncStore := NewNoteSyncStore(db)
+	ctx := context.Background()
+
+	note := mustCreateNote(t, store, CreateNoteParams{RepoID: "repo-1", Body: "body", Tags: []string{"gotcha"}})
+	sealedBytes := []byte{0x0a, 0x01, 0x02, 0x03}
+	tagHashes := []string{
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	}
+	if applied, err := syncStore.RecordOutcome(ctx, note.ID, 1, domain.NoteSyncSynced, NoteSyncOutcomeDetails{
+		OrganizationID:      strPtr("org-1"),
+		SyncedContentDigest: "digest-v1",
+		SyncedSealedBody:    sealedBytes,
+		SyncedTagHashes:     tagHashes,
+	}); err != nil || !applied {
+		t.Fatalf("record synced v1 = (%v, %v), want applied", applied, err)
+	}
+
+	if _, err := store.Update(ctx, UpdateNoteParams{ID: note.ID, Body: strPtr("body")}); err != nil {
+		t.Fatalf("update v2: %v", err)
+	}
+	claimed, err := syncStore.MarkDueClaimed(ctx, time.Now(), 10)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim v2 = (%+v, %v), want 1 change", claimed, err)
+	}
+	c := claimed[0]
+	if c.SyncedContentDigest != "digest-v1" || !bytes.Equal(c.SyncedSealedBody, sealedBytes) || !slices.Equal(c.SyncedTagHashes, tagHashes) {
+		t.Fatalf("claimed cache = (digest=%q, body=%x, tags=%v), want (digest-v1, %x, %v)",
+			c.SyncedContentDigest, c.SyncedSealedBody, c.SyncedTagHashes, sealedBytes, tagHashes)
+	}
+
+	if applied, err := syncStore.RecordOutcome(ctx, note.ID, 2, domain.NoteSyncSynced, NoteSyncOutcomeDetails{
+		SyncedContentDigest: "digest-v2-notags",
+		SyncedSealedBody:    []byte{0x04, 0x05},
+		SyncedTagHashes:     nil,
+	}); err != nil || !applied {
+		t.Fatalf("record synced v2 = (%v, %v), want applied", applied, err)
+	}
+	if _, err := store.Update(ctx, UpdateNoteParams{ID: note.ID, Tags: []string{}}); err != nil {
+		t.Fatalf("update v3: %v", err)
+	}
+	claimed, err = syncStore.MarkDueClaimed(ctx, time.Now(), 10)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim v3 = (%+v, %v), want 1 change", claimed, err)
+	}
+	if claimed[0].SyncedContentDigest != "digest-v2-notags" || len(claimed[0].SyncedTagHashes) != 0 {
+		t.Fatalf("claimed v3 cache = (digest=%q, tags=%v), want digest-v2-notags and empty tags",
+			claimed[0].SyncedContentDigest, claimed[0].SyncedTagHashes)
+	}
+}
+
+func TestNoteSyncSealedCacheMigrationResetsLiveNotes(t *testing.T) {
+	const (
+		preVersion = int64(20261204010000)
+		newVersion = int64(20261209000100)
+	)
+	fsys := os.DirFS(migrationsDir())
+	db := dbtest.NewEmpty(t)
+	if err := dbtest.RunUpTo(db, fsys, preVersion); err != nil {
+		t.Fatalf("run up to %d: %v", preVersion, err)
+	}
+	now := sqlutil.FormatTime(time.Now().UTC())
+	seedNoteAt(t, db, "live-synced", "repo-1", time.Now())
+	seedNoteAt(t, db, "live-failed", "repo-1", time.Now())
+	seedNoteAt(t, db, "live-suppressed", "repo-1", time.Now())
+	for _, row := range []struct {
+		id        string
+		version   int64
+		isDeleted int
+		state     string
+		attempts  int
+	}{
+		{"live-synced", 3, 0, "synced", 1},
+		{"live-failed", 2, 0, "failed", 4},
+		{"live-suppressed", 5, 0, "suppressed", 1},
+		{"tombstone-synced", 4, 1, "synced", 1},
+	} {
+		if _, err := db.Exec(`INSERT INTO note_sync_states
+			(note_id, source_version, is_deleted, sync_state, synced_version, attempt_count, next_attempt_at, last_error, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 1, ?, ?, 'old err', ?, ?)`,
+			row.id, row.version, row.isDeleted, row.state, row.attempts, now, now, now); err != nil {
+			t.Fatalf("seed %s: %v", row.id, err)
+		}
+	}
+
+	if err := dbtest.RunUpTo(db, fsys, newVersion); err != nil {
+		t.Fatalf("run up to %d: %v", newVersion, err)
+	}
+
+	for _, want := range []struct {
+		id      string
+		version int64
+	}{
+		{"live-synced", 4},
+		{"live-failed", 3},
+	} {
+		st := mustSyncState(t, db, want.id)
+		if st.State != domain.NoteSyncPending || st.SourceVersion != want.version ||
+			st.AttemptCount != 0 || st.NextAttemptAt != nil || st.LastError != nil {
+			t.Errorf("%s after migration = %+v, want pending v%d with cleared retry fields", want.id, st, want.version)
+		}
+	}
+
+	if st := mustSyncState(t, db, "live-suppressed"); st.State != domain.NoteSyncSuppressed || st.SourceVersion != 5 {
+		t.Errorf("live-suppressed after migration = %+v, want untouched suppressed v5", st)
+	}
+	if st := mustSyncState(t, db, "tombstone-synced"); st.State != domain.NoteSyncSynced || st.SourceVersion != 4 || !st.IsDeleted {
+		t.Errorf("tombstone-synced after migration = %+v, want untouched synced tombstone v4", st)
+	}
+
+	if err := dbtest.RunDownTo(db, fsys, preVersion); err != nil {
+		t.Fatalf("run down to %d: %v", preVersion, err)
+	}
+	cols := tableColumns(t, db, "note_sync_states")
+	for _, dropped := range []string{"synced_content_digest", "synced_sealed_body", "synced_tag_hashes"} {
+		if _, ok := cols[dropped]; ok {
+			t.Errorf("column %s survived down migration", dropped)
+		}
 	}
 }

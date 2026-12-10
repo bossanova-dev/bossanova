@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Bossanova Orchestrator API
-  version: '2026-11-10'
+  version: '2026-11-11'
   description: >-
     OpenAPI reference for the bossanova.v1 OrchestratorService, the Connect API served by bosso. Callers select a date-based API version with the Bossanova-Version request header; see the API changelog for version history.
   license:
@@ -12563,6 +12563,18 @@ components:
              no quota. The key is remembered for as long as that note exists (until it
              is deleted or expires). Reusing a key with a different body or tags is
              AlreadyExists.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Encrypted OrganizationNote body fields (body and tags) sealed under the
+             organization content key. Mutually exclusive with body and tags.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        tagHashes:
+          type: array
+          items:
+            type: string
+          title: tag_hashes
+          description: Keyed HMAC-SHA256 hex digests of normalized tags for a sealed note.
       title: CreateOrganizationNoteRequest
       additionalProperties: false
     bossanova.v1.CreateOrganizationNoteResponse:
@@ -13081,6 +13093,14 @@ components:
              slug matches ^[a-z0-9][a-z0-9-]{0,62}$; anything else is INVALID_ARGUMENT.
              A second endpoint with the same marker and URL in the organization is
              ALREADY_EXISTS.
+        contentMode:
+          title: content_mode
+          description: |-
+            Delivery payload detail level. UNSPECIFIED defaults to METADATA.
+             Additive field: older clients omit it and default to METADATA; no dated
+             API version bump is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SessionWebhookContentMode'
       title: CreateSessionWebhookRequest
       additionalProperties: false
     bossanova.v1.CreateSessionWebhookResponse:
@@ -13157,6 +13177,12 @@ components:
                  slug matches ^[a-z0-9][a-z0-9-]{0,62}$; anything else is INVALID_ARGUMENT.
                  A second managed trigger with the same marker and name in the
                  organization is ALREADY_EXISTS, whoever created the first.
+            sealedBody:
+              title: sealed_body
+              description: |-
+                Additive field: older clients ignore it; no dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+              $ref: '#/components/schemas/bossanova.v1.SealedBody'
         - oneOf:
             - type: object
               properties:
@@ -17442,6 +17468,29 @@ components:
           description: |-
             Whether to launch a zero-output session (no worktree, branch, or PR).
              Absent means false. Mirrors CreateCronJobCommand.is_zero_output.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Carries the trigger's sealed body unopened for daemon-side rendering in
+             trigger-render. Additive field: older daemons ignore it; no dated API bump.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        payloadExcerpt:
+          type: string
+          title: payload_excerpt
+          description: |-
+            JSON payload excerpt from TriggerInvocation.payload_excerpt for daemon-side
+             prompt rendering. Additive field: older daemons ignore it; no dated API
+             bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        payloadFields:
+          type: array
+          items:
+            type: string
+          title: payload_fields
+          description: |-
+            Declared payload_fields so the daemon can validate {{payload.x}}
+             placeholders. Additive field: older daemons ignore it; no dated API bump.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: LaunchTriggerSessionCommand
       additionalProperties: false
       description: |-
@@ -18472,16 +18521,20 @@ components:
             type: string
           title: tags
           description: |-
-            Matches notes carrying ANY of these tags (OR), normalised like the daemon
-             ListNotesRequest.tags filter.
+            Matches notes carrying ANY of these tag hashes (OR), each a 64-character
+             lowercase hex keyed HMAC-SHA256 digest computed under the organization
+             content key. Older API versions sending plaintext tags get
+             FailedPrecondition.
         search:
           type:
             - string
             - "null"
           title: search
           description: |-
-            Substring match on the body. A term that is blank after trimming means no
-             search.
+            Retired server-side substring match on the body; note bodies are stored
+             sealed and searched locally on clients. Non-blank values return
+             FailedPrecondition.
+          deprecated: true
         pageSize:
           type: integer
           title: page_size
@@ -18601,6 +18654,38 @@ components:
             $ref: '#/components/schemas/bossanova.v1.InstalledPlugin'
           title: plugins
       title: ListPluginsResponse
+      additionalProperties: false
+    bossanova.v1.ListRecentWorkDirsRequest:
+      type: object
+      properties:
+        maxCount:
+          type: integer
+          title: max_count
+          format: int32
+          description: max_count caps the directories returned; 0 means the plugin default.
+        excludedPathPrefixes:
+          type: array
+          items:
+            type: string
+          title: excluded_path_prefixes
+          description: |-
+            excluded_path_prefixes are absolute directories whose sessions the scan
+             skips before any cap applies (the daemon passes its worktree base, for
+             example). The plugin always also skips the OS temp directory.
+      title: ListRecentWorkDirsRequest
+      additionalProperties: false
+    bossanova.v1.ListRecentWorkDirsResponse:
+      type: object
+      properties:
+        workDirs:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RecentWorkDir'
+          title: work_dirs
+        isTruncated:
+          type: boolean
+          title: is_truncated
+      title: ListRecentWorkDirsResponse
       additionalProperties: false
     bossanova.v1.ListRepoCloudControlsRequest:
       type: object
@@ -19904,6 +19989,18 @@ components:
             True when the note was deleted on the daemon. The cloud copy is
              tombstoned, no quota is consumed, and the result is SYNCED even when no
              cloud copy existed.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Encrypted OrganizationNote body fields (body and tags) sealed under the
+             target organization's content key. Mutually exclusive with body and tags.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        tagHashes:
+          type: array
+          items:
+            type: string
+          title: tag_hashes
+          description: Keyed HMAC-SHA256 hex digests of normalized tags for a sealed note.
       title: NoteSyncItem
       additionalProperties: false
       description: NoteSyncItem is the current state of one daemon-local note.
@@ -20981,6 +21078,23 @@ components:
                 - switchAccount
             - type: object
               properties:
+                syncSessionWebhookFullOrgs:
+                  title: sync_session_webhook_full_orgs
+                  description: |-
+                    bosso → daemon: the complete set of organization IDs that currently have
+                     at least one enabled FULL session webhook. Sent on stream connect and
+                     whenever a webhook's content_mode, enablement, or existence changes so
+                     bossd attaches SessionDelta.webhook_plaintext only for those
+                     organizations. Additive stream command: older daemons ignore unknown
+                     oneof arms and omit webhook_plaintext (FULL webhooks fall back to
+                     metadata); no dated API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.SyncSessionWebhookFullOrgsCommand'
+              title: sync_session_webhook_full_orgs
+              required:
+                - syncSessionWebhookFullOrgs
+            - type: object
+              properties:
                 testAccount:
                   title: test_account
                   description: 'bosso → daemon: run a live account validation. Replies CommandResult{test_account}.'
@@ -21417,6 +21531,21 @@ components:
           title: expires_at
           description: The hard 90-day TTL deadline (see the message comment).
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Encrypted OrganizationNote body fields (body and plaintext tag names)
+             sealed with the organization's content key.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        tagHashes:
+          type: array
+          items:
+            type: string
+          title: tag_hashes
+          description: |-
+            Keyed HMAC-SHA256 hex digests of normalized tags, computed by clients under
+             the organization content key for server-side tag filtering without exposing
+             tag names.
       title: OrganizationNote
       additionalProperties: false
       description: |-
@@ -25943,6 +26072,24 @@ components:
           description: Error ending the newest turn; empty for clean/running turns or unsupported runners.
       title: ReadTranscriptResponse
       additionalProperties: false
+    bossanova.v1.RecentWorkDir:
+      type: object
+      properties:
+        path:
+          type: string
+          title: path
+        lastUsedAt:
+          title: last_used_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sessionCount:
+          type: integer
+          title: session_count
+          format: int32
+          description: |-
+            session_count is the number of sessions the scan attributed to path; 0
+             when the store cannot count them (antigravity keeps only the latest).
+      title: RecentWorkDir
+      additionalProperties: false
     bossanova.v1.ReclaimRepairChatHostRequest:
       type: object
       properties:
@@ -28212,6 +28359,14 @@ components:
           description: |-
             JSON document written to the command's stdin. Untrusted event data; the
              daemon never logs it.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Carries the trigger's sealed body unopened so the daemon reads
+             gate.script_path from it in trigger-render. Additive field: older daemons
+             ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: RunTriggerGateCommand
       additionalProperties: false
       description: |-
@@ -29880,6 +30035,17 @@ components:
              process start from wall-clock Unix nanoseconds to avoid reuse on restart.
              Zero means an older daemon that does not stamp deltas. This identifies
              the delta, not session state: do not order state across daemons by seq.
+        webhookPlaintext:
+          title: webhook_plaintext
+          description: |-
+            Plaintext title and branch attached by bossd only for organizations named
+             by SyncSessionWebhookFullOrgsCommand. bosso strips this field in the
+             stream registry before anything else sees the delta and uses it only to
+             render FULL webhook deliveries. Additive stream field: older bosso builds
+             ignore it and older daemons omit it (FULL webhooks fall back to metadata);
+             no dated API version bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SessionWebhookPlaintext'
       title: SessionDelta
       additionalProperties: false
       description: |-
@@ -30200,12 +30366,35 @@ components:
              its url is withheld (empty). Decide what to offer from this field, not
              from an empty url. False for the caller's own endpoint and for every
              endpoint while sharing is on.
+        contentMode:
+          title: content_mode
+          description: |-
+            Delivery payload detail level (always METADATA or FULL on reads).
+             No dated API version bump: consumers are the web Webhooks pages
+             (co-deployed), the boss CLI webhook commands, project-config apply, and
+             the hosted MCP session-webhook tools (version-skewed). The content_mode
+             proto fields are additive (older clients ignore them), outbound webhook
+             deliveries are HTTP payloads rather than OrchestratorService API
+             responses, and there are no real customers yet so migrating existing
+             endpoints to METADATA is accepted. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SessionWebhookContentMode'
       title: SessionWebhook
       additionalProperties: false
       description: |-
         SessionWebhook is one outbound session webhook endpoint. It NEVER carries
          the signing secret: the secret is returned exactly once per issue, by
          CreateSessionWebhookResponse or RotateSessionWebhookSecretResponse.
+    bossanova.v1.SessionWebhookContentMode:
+      type: string
+      title: SessionWebhookContentMode
+      enum:
+        - SESSION_WEBHOOK_CONTENT_MODE_UNSPECIFIED
+        - SESSION_WEBHOOK_CONTENT_MODE_METADATA
+        - SESSION_WEBHOOK_CONTENT_MODE_FULL
+      description: |-
+        SessionWebhookContentMode controls how much session detail an outbound
+         session webhook delivery carries.
     bossanova.v1.SessionWebhookDelivery:
       type: object
       properties:
@@ -30339,6 +30528,24 @@ components:
       description: |-
         SessionWebhookFormat is one built-in payload format. Formats are defined in
          code; callers cannot supply their own.
+    bossanova.v1.SessionWebhookPlaintext:
+      type: object
+      properties:
+        title:
+          type: string
+          title: title
+        branchName:
+          type: string
+          title: branch_name
+      title: SessionWebhookPlaintext
+      additionalProperties: false
+      description: |-
+        SessionWebhookPlaintext carries the session fields that bosso needs only to
+         render FULL-mode outbound webhook deliveries when session bodies are sealed.
+         bosso strips it from SessionDelta in the stream registry before anything
+         else sees the delta, so it never reaches session_read_model, snapshots,
+         published deltas, logs, or Sentry, and travels only on SessionTransition to
+         the webhook producer.
     bossanova.v1.SessionWebhookRequestHeader:
       type: object
       properties:
@@ -31642,6 +31849,33 @@ components:
              rows stay pending.
       title: SyncNotesNowResponse
       additionalProperties: false
+    bossanova.v1.SyncSessionWebhookFullOrgsCommand:
+      type: object
+      properties:
+        organizationIds:
+          type: array
+          items:
+            type: string
+          title: organization_ids
+        seq:
+          type:
+            - integer
+            - string
+          title: seq
+          format: int64
+          description: |-
+            Monotonically increasing sequence number for this daemon's full-org
+             snapshots on the current stream. When non-zero, bossd ignores commands
+             with a seq older than or equal to the highest seq already applied.
+      title: SyncSessionWebhookFullOrgsCommand
+      additionalProperties: false
+      description: |-
+        SyncSessionWebhookFullOrgsCommand replaces the daemon's set of organizations
+         that currently have at least one enabled FULL session webhook. bosso sends
+         this command on stream connect and whenever a webhook's content_mode,
+         enablement, or existence changes so bossd attaches
+         SessionDelta.webhook_plaintext only for sessions in these organizations; an
+         empty list withdraws plaintext attachment for all organizations.
     bossanova.v1.SyncedAgentAccount:
       type: object
       properties:
@@ -32868,6 +33102,14 @@ components:
               description: |-
                 Config-ownership marker: "boss-project:<project>" for a trigger a project
                  config created or adopted; empty for a hand-made trigger.
+            sealedBody:
+              title: sealed_body
+              description: |-
+                Encrypted body fields (name, launch.prompt_template, launch.skill_name,
+                 gate.script_path) under the organization content key. Additive field: older
+                 clients ignore it; no dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+              $ref: '#/components/schemas/bossanova.v1.SealedBody'
         - oneOf:
             - type: object
               properties:
@@ -33669,6 +33911,18 @@ components:
           description: |-
             Unset = leave the tags alone. SET = REPLACE the entire tag set with this
              list, including replacing it with nothing when the list is empty.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Encrypted OrganizationNote body fields (body and tags) replacing the note's
+             sealed payload. Mutually exclusive with body and tags.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        tagHashes:
+          type: array
+          items:
+            type: string
+          title: tag_hashes
+          description: Complete replacement set of keyed tag hashes when sealed_body is set.
       title: UpdateOrganizationNoteRequest
       additionalProperties: false
       description: |-
@@ -34102,6 +34356,16 @@ components:
           description: |-
             Config-ownership marker. Omitted leaves it unchanged; "" clears it;
              otherwise "boss-project:<slug>" as on CreateSessionWebhookRequest.
+        contentMode:
+          oneOf:
+            - $ref: '#/components/schemas/bossanova.v1.SessionWebhookContentMode'
+            - type: "null"
+          title: content_mode
+          description: |-
+            New delivery payload detail level. Absent or UNSPECIFIED leaves it
+             unchanged. Additive field: older clients omit it; no dated API version
+             bump is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: UpdateSessionWebhookRequest
       additionalProperties: false
       description: |-
@@ -34315,6 +34579,22 @@ components:
                 Config-ownership marker. Omitted leaves it unchanged; "" clears it;
                  otherwise "boss-project:<slug>" as on CreateTriggerRequest, including
                  ALREADY_EXISTS when the organization already has that marker and name.
+            sealedBody:
+              title: sealed_body
+              description: |-
+                Additive field: older clients ignore it; no dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+              $ref: '#/components/schemas/bossanova.v1.SealedBody'
+            shouldClearGate:
+              type: boolean
+              title: should_clear_gate
+              description: |-
+                Clears a stored gate, including on a sealed trigger where gate.script_path
+                 is empty on the wire; setting both gate and should_clear_gate is
+                 INVALID_ARGUMENT. Matches should_clear_filters and
+                 should_clear_payload_fields. Additive field: older clients ignore it; no
+                 dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
         - oneOf:
             - type: object
               properties:

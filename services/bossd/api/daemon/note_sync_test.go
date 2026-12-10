@@ -10,8 +10,10 @@ import (
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
+	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/notesync"
 )
@@ -139,6 +141,26 @@ func (staticTokens) Get() string                     { return "tok" }
 func (staticTokens) Set(string)                      {}
 func (staticTokens) CompareAndSwap(_, _ string) bool { return true }
 
+type staticNoteSyncKeys struct{ key []byte }
+
+func (k staticNoteSyncKeys) SessionScope(_, _ string) (contentkeys.SessionScope, bool) {
+	return contentkeys.SessionScope{
+		OrganizationID: "org-1",
+		Scope:          contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: "org-1"},
+	}, true
+}
+
+func (k staticNoteSyncKeys) OrganizationSealingKey(orgID string) ([]byte, contentkey.KeyRef, bool, bool) {
+	return append([]byte(nil), k.key...), contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: orgID, Version: 1}, false, true
+}
+
+func (k staticNoteSyncKeys) Key(ref contentkey.KeyRef) ([]byte, bool) {
+	if ref.Version != 1 {
+		return nil, false
+	}
+	return append([]byte(nil), k.key...), true
+}
+
 // TestCreateNote_NeverBlockedByHangingSync drives CreateNote through the RPC
 // handler while the real sync worker is stuck in a SyncDaemonNotes call that
 // never answers: every create succeeds and returns while the call is still
@@ -153,12 +175,17 @@ func TestCreateNote_NeverBlockedByHangingSync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create repo: %v", err)
 	}
+	syncKey, err := contentkey.NewKey()
+	if err != nil {
+		t.Fatalf("new content key: %v", err)
+	}
 	client := &hangingSyncClient{started: make(chan struct{})}
 	worker := notesync.New(notesync.Config{
 		Store:       db.NewNoteSyncStore(database),
 		Repos:       notesync.RepoStoreOrigins{Repos: repos},
 		Client:      client,
 		Tokens:      staticTokens{},
+		ContentKeys: staticNoteSyncKeys{key: syncKey},
 		Logger:      zerolog.Nop(),
 		CallTimeout: 3 * time.Second,
 		Interval:    time.Hour,

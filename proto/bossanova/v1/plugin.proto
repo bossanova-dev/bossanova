@@ -505,6 +505,16 @@ service AgentRunnerService {
   // (claude, codex), or that has no usage data, returns codes.Unimplemented, and
   // the daemon keeps its own tally.
   rpc TallyAgentRunUsage(TallyAgentRunUsageRequest) returns (TallyAgentRunUsageResponse);
+
+  // ListRecentWorkDirs reports the working directories the agent CLI's own past
+  // sessions ran in, read from its on-disk session store (the ambient one a run
+  // from the daemon's environment would use), newest first. Read only and
+  // bounded by AgentWorkDirScanTimeout; a scan cut short by its caps or the
+  // deadline returns what it found with is_truncated=true. Paths are absolute
+  // and cleaned, never checked for existence or git state (the daemon filters).
+  // A plugin whose CLI keeps no readable session store returns
+  // codes.Unimplemented.
+  rpc ListRecentWorkDirs(ListRecentWorkDirsRequest) returns (ListRecentWorkDirsResponse);
 }
 
 message AgentRunnerServiceGetInfoRequest {}
@@ -1267,4 +1277,26 @@ message TallyAgentRunUsageResponse {
   optional int64 output_token_count = 4;     // unset: no step in the window reported it
   optional int64 reasoning_token_count = 5;  // unset: no step in the window reported it
   google.protobuf.Timestamp last_output_at = 6;
+}
+
+message ListRecentWorkDirsRequest {
+  // max_count caps the directories returned; 0 means the plugin default.
+  int32 max_count = 1;
+  // excluded_path_prefixes are absolute directories whose sessions the scan
+  // skips before any cap applies (the daemon passes its worktree base, for
+  // example). The plugin always also skips the OS temp directory.
+  repeated string excluded_path_prefixes = 2;
+}
+
+message RecentWorkDir {
+  string path = 1;
+  google.protobuf.Timestamp last_used_at = 2;
+  // session_count is the number of sessions the scan attributed to path; 0
+  // when the store cannot count them (antigravity keeps only the latest).
+  int32 session_count = 3;
+}
+
+message ListRecentWorkDirsResponse {
+  repeated RecentWorkDir work_dirs = 1;
+  bool is_truncated = 2;
 }

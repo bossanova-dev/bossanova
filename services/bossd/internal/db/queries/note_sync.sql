@@ -39,7 +39,11 @@ WHERE note_id = sqlc.arg(note_id);
 UPDATE note_sync_states
 SET sync_state = 'synced', synced_version = sqlc.arg(synced_version), synced_at = sqlc.narg(synced_at),
     last_error = NULL, next_attempt_at = NULL,
-    organization_id = COALESCE(sqlc.narg(organization_id), organization_id), updated_at = sqlc.arg(updated_at)
+    organization_id = COALESCE(sqlc.narg(organization_id), organization_id),
+    synced_content_digest = COALESCE(sqlc.narg(synced_content_digest), synced_content_digest),
+    synced_sealed_body = COALESCE(sqlc.narg(synced_sealed_body), synced_sealed_body),
+    synced_tag_hashes = COALESCE(sqlc.narg(synced_tag_hashes), synced_tag_hashes),
+    updated_at = sqlc.arg(updated_at)
 WHERE note_id = sqlc.arg(note_id) AND source_version = sqlc.arg(source_version);
 
 -- name: RecordNoteSyncFailure :execrows

@@ -35,8 +35,6 @@ func NewRemote(baseURL, token string, transport http.RoundTripper) *RemoteClient
 		connect.WithInterceptors(
 			newAuthInterceptor(token),
 			sealed,
-			// Stamp the API version this client was built against so the
-			// server can keep us on compatible behavior after it advances.
 			apiversion.ClientInterceptor(apiversion.DefaultRegistry().Current()),
 		),
 	)

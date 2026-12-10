@@ -116,6 +116,7 @@ var commandAccess = accessTable(commandOneof, map[protoreflect.Name]CommandAcces
 	"device_roster_changed":            AccessHousekeeping,
 	"organization_roster_head":         AccessHousekeeping,
 	"device_join_requested":            AccessHousekeeping,
+	"sync_session_webhook_full_orgs":   AccessControl,
 	"send_back_to_repair":              AccessControl,
 	"get_session_timeline":             AccessControl,
 	"list_agent_models":                AccessObserve,

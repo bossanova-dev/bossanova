@@ -50,6 +50,7 @@ go_test(
         "cloud_apply_test.go",
         "cloud_crons_test.go",
         "cloud_test.go",
+        "cloud_webhooks_content_mode_test.go",
         "decode_test.go",
         "encode_test.go",
         "export_test.go",

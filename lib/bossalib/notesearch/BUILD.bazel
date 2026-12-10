@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "notesearch",
+    srcs = ["notesearch.go"],
+    importpath = "github.com/recurser/bossalib/notesearch",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/notetag",
+        "@org_golang_google_protobuf//proto",
+    ],
+)
+
+go_test(
+    name = "notesearch_test",
+    srcs = ["notesearch_test.go"],
+    embed = [":notesearch"],
+    deps = [
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/models",
+        "//lib/bossalib/notetag",
+    ],
+)

@@ -58,6 +58,7 @@ go_library(
         "//lib/bossalib/kit/vcs",
         "//lib/bossalib/machine",
         "//lib/bossalib/models",
+        "//lib/bossalib/notetag",
         "//services/bossd/internal/db/sqlcgen",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/domain/agenttelemetry",

@@ -89,6 +89,7 @@ go_library(
         "webhook_events.go",
         "webhook_health.go",
         "webhook_lane.go",
+        "webhook_plaintext.go",
     ],
     importpath = "github.com/recurser/bossd/api/upstream",
     visibility = [
@@ -239,6 +240,7 @@ go_test(
         "webhook_health_test.go",
         "webhook_hint_test.go",
         "webhook_lane_test.go",
+        "webhook_plaintext_test.go",
         "webhook_repo_policy_test.go",
         "wiring_test.go",
     ],

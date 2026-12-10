@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"strings"
 
 	"connectrpc.com/connect"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
+	"github.com/recurser/bossalib/notetag"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
@@ -71,7 +73,12 @@ func (s *Server) SealBody(_ context.Context, req *connect.Request[pb.SealBodyReq
 		return connect.NewResponse(&pb.SealBodyResponse{IsLegacy: true}), nil
 	}
 	defer clear(key)
-	sealed, err := contentkey.Seal(key, ref, req.Msg.GetHeaderAad(), req.Msg.GetPlaintext())
+	var sealed contentkey.Sealed
+	if idempotencyKey := strings.TrimSpace(req.Msg.GetIdempotencyKey()); idempotencyKey != "" {
+		sealed, err = contentkey.SealDeterministic(key, ref, req.Msg.GetHeaderAad(), req.Msg.GetPlaintext(), idempotencyKey)
+	} else {
+		sealed, err = contentkey.Seal(key, ref, req.Msg.GetHeaderAad(), req.Msg.GetPlaintext())
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to seal body"))
 	}
@@ -86,6 +93,43 @@ func (s *Server) SealBody(_ context.Context, req *connect.Request[pb.SealBodyReq
 			Ciphertext: sealed.Ciphertext,
 		},
 	}), nil
+}
+
+// HashOrganizationNoteTags normalizes organization note tags and returns their
+// keyed hashes under the organization's v1 content key, for the operator's CLI
+// and TUI. The caller gate limits it to the operator; the key never leaves
+// bossd.
+func (s *Server) HashOrganizationNoteTags(_ context.Context, req *connect.Request[pb.HashOrganizationNoteTagsRequest]) (*connect.Response[pb.HashOrganizationNoteTagsResponse], error) {
+	orgID := req.Msg.GetOrganizationId()
+	if orgID == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("organization_id is required"))
+	}
+	key, ref, legacy, err := s.resolveSealBodyKey(orgID, nil)
+	if err != nil {
+		return nil, err
+	}
+	if legacy {
+		return connect.NewResponse(&pb.HashOrganizationNoteTagsResponse{IsLegacy: true}), nil
+	}
+	defer clear(key)
+	v1Key, ok := s.sealedBodyKeys.Key(contentkey.KeyRef{ScopeKind: ref.ScopeKind, ScopeID: ref.ScopeID, Version: 1})
+	if !ok {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("organization v1 content key unavailable for tag hashing"))
+	}
+	defer clear(v1Key)
+	var hashes []string
+	if req.Msg.GetIsFilter() {
+		hashes, err = notetag.HashFilter(v1Key, req.Msg.GetTags())
+	} else {
+		hashes, err = notetag.HashAll(v1Key, req.Msg.GetTags())
+	}
+	if err != nil {
+		if errors.Is(err, notetag.ErrInvalidTag) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		return nil, connect.NewError(connect.CodeInternal, errors.New("failed to hash organization note tags"))
+	}
+	return connect.NewResponse(&pb.HashOrganizationNoteTagsResponse{TagHashes: hashes}), nil
 }
 
 func (s *Server) resolveSealBodyKey(orgID string, headerAAD []byte) ([]byte, contentkey.KeyRef, bool, error) {

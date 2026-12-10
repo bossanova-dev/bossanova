@@ -406,6 +406,17 @@ public protocol Bossanova_V1_AgentRunnerServiceClientInterface: Sendable {
     /// the daemon keeps its own tally.
     @available(iOS 13, *)
     func `tallyAgentRunUsage`(request: Bossanova_V1_TallyAgentRunUsageRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TallyAgentRunUsageResponse>
+
+    /// ListRecentWorkDirs reports the working directories the agent CLI's own past
+    /// sessions ran in, read from its on-disk session store (the ambient one a run
+    /// from the daemon's environment would use), newest first. Read only and
+    /// bounded by AgentWorkDirScanTimeout; a scan cut short by its caps or the
+    /// deadline returns what it found with is_truncated=true. Paths are absolute
+    /// and cleaned, never checked for existence or git state (the daemon filters).
+    /// A plugin whose CLI keeps no readable session store returns
+    /// codes.Unimplemented.
+    @available(iOS 13, *)
+    func `listRecentWorkDirs`(request: Bossanova_V1_ListRecentWorkDirsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListRecentWorkDirsResponse>
 }
 
 /// Concrete implementation of `Bossanova_V1_AgentRunnerServiceClientInterface`.
@@ -561,6 +572,11 @@ public final class Bossanova_V1_AgentRunnerServiceClient: Bossanova_V1_AgentRunn
         return await self.client.unary(path: "/bossanova.v1.AgentRunnerService/TallyAgentRunUsage", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
+    @available(iOS 13, *)
+    public func `listRecentWorkDirs`(request: Bossanova_V1_ListRecentWorkDirsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListRecentWorkDirsResponse> {
+        return await self.client.unary(path: "/bossanova.v1.AgentRunnerService/ListRecentWorkDirs", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
     public enum Metadata {
         public enum Methods {
             public static let getInfo = Connect.MethodSpec(name: "GetInfo", service: "bossanova.v1.AgentRunnerService", type: .unary)
@@ -592,6 +608,7 @@ public final class Bossanova_V1_AgentRunnerServiceClient: Bossanova_V1_AgentRunn
             public static let planQuestionAnswer = Connect.MethodSpec(name: "PlanQuestionAnswer", service: "bossanova.v1.AgentRunnerService", type: .unary)
             public static let checkLogin = Connect.MethodSpec(name: "CheckLogin", service: "bossanova.v1.AgentRunnerService", type: .unary)
             public static let tallyAgentRunUsage = Connect.MethodSpec(name: "TallyAgentRunUsage", service: "bossanova.v1.AgentRunnerService", type: .unary)
+            public static let listRecentWorkDirs = Connect.MethodSpec(name: "ListRecentWorkDirs", service: "bossanova.v1.AgentRunnerService", type: .unary)
         }
     }
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/recurser/boss/internal/auth"
 	"github.com/recurser/boss/internal/domain/display"
 	"github.com/recurser/bossalib/kit/bossmcp"
+	"github.com/recurser/bossalib/notesearch"
 	"github.com/spf13/cobra"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -174,14 +175,13 @@ func runOrgNotesList(cmd *cobra.Command, c OrganizationClient) error {
 	if v, _ := cmd.Flags().GetString("session"); v != "" {
 		req.SessionId = &v
 	}
-	if v, _ := cmd.Flags().GetString("search"); v != "" {
-		req.Search = &v
-	}
-	req.Tags, _ = cmd.Flags().GetStringArray("tag")
+	search, _ := cmd.Flags().GetString("search")
+	tags, _ := cmd.Flags().GetStringArray("tag")
+	req.Tags = tags
 	req.PageSize, _ = cmd.Flags().GetInt32("page-size")
 	req.PageToken, _ = cmd.Flags().GetString("page-token")
 
-	page, err := c.ListOrganizationNotes(cmd.Context(), req)
+	page, err := notesearch.List(cmd.Context(), req, search, tags, c.ListOrganizationNotes)
 	if err != nil {
 		return wrapOrgNoteError("list organization notes", err)
 	}
@@ -393,7 +393,8 @@ func (g *group) notesOrgCmd() *cobra.Command {
 		Use:   "ls",
 		Short: "List one page of organization notes",
 		Long: "List organization notes, one page at a time. Filters intersect; --tag matches ANY of " +
-			"the tags given. When more notes remain the output ends with the --page-token to pass next.",
+			"the tags given, and --search runs locally on this machine over opened note bodies " +
+			"(walking all pages). When more notes remain the output ends with the --page-token to pass next.",
 		Args: cobra.NoArgs,
 		RunE: g.orgNotesRunE(func(cmd *cobra.Command, c OrganizationClient, _ []string) error { return runOrgNotesList(cmd, c) }),
 	}
@@ -402,7 +403,7 @@ func (g *group) notesOrgCmd() *cobra.Command {
 	list.Flags().String("repo", "", "Filter by repository origin URL")
 	list.Flags().String("session", "", "Filter by the session that recorded the note")
 	list.Flags().StringArray("tag", nil, "Filter to notes carrying any of these tags; repeat for several")
-	list.Flags().String("search", "", "Filter to notes whose body contains this substring")
+	list.Flags().String("search", "", "Filter to notes whose opened body contains this case-insensitive literal substring (runs locally on this machine; SQL wildcards do not apply)")
 	list.Flags().Int32("page-size", 0, "Notes per page (0 = server default 50, max 200)")
 	list.Flags().String("page-token", "", "Page token from a previous listing with the same filters")
 	list.Flags().Bool("json", false, "Emit a stable JSON schema ({notes, next_page_token}) instead of a table")

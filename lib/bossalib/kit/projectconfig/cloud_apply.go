@@ -83,10 +83,8 @@ func ApplyCloud(ctx context.Context, w CloudWriter, sink SecretSink, p CloudPlan
 			continue
 		}
 		change := p.Changes[op.change]
-		warning, err := applyCloudOp(ctx, w, sink, p.org, op)
-		if warning != "" {
-			res.Warnings = append(res.Warnings, warning)
-		}
+		warnings, err := applyCloudOp(ctx, w, sink, p.org, op)
+		res.Warnings = append(res.Warnings, warnings...)
 		if err == nil {
 			outcomes[i] = opDone
 			continue
@@ -180,9 +178,9 @@ func checkCloudMarker(op cloudOp, echoed string) error {
 	return nil
 }
 
-// applyCloudOp runs one write. A minted secret goes to sink at once; a
-// warning describes a write that succeeded with a caveat.
-func applyCloudOp(ctx context.Context, w CloudWriter, sink SecretSink, org string, op cloudOp) (string, error) {
+// applyCloudOp runs one write. A minted secret goes to sink at once; any
+// returned warnings describe writes that succeeded with a caveat.
+func applyCloudOp(ctx context.Context, w CloudWriter, sink SecretSink, org string, op cloudOp) ([]string, error) {
 	mint := func(secret string) {
 		if secret != "" && op.label != "" && sink != nil {
 			sink.Secret(op.label, secret)
@@ -190,61 +188,68 @@ func applyCloudOp(ctx context.Context, w CloudWriter, sink SecretSink, org strin
 	}
 	switch {
 	case op.cron != nil:
-		return "", applyCronOp(ctx, daemonCronWriter{w: w, daemonID: op.daemonID}, *op.cron, "")
+		return nil, applyCronOp(ctx, daemonCronWriter{w: w, daemonID: op.daemonID}, *op.cron, "")
 	case op.createTrigger != nil:
 		resp, err := w.CreateTrigger(ctx, op.createTrigger)
 		if err != nil {
-			return "", fmt.Errorf("create trigger %q: %w", op.name, err)
+			return nil, fmt.Errorf("create trigger %q: %w", op.name, err)
 		}
 		mint(resp.GetSecret())
-		return "", checkCloudMarker(op, resp.GetTrigger().GetManagedBy())
+		return nil, checkCloudMarker(op, resp.GetTrigger().GetManagedBy())
 	case op.updateTrigger != nil:
 		t, err := w.UpdateTrigger(ctx, op.updateTrigger)
 		if err != nil {
-			return "", fmt.Errorf("update trigger %q: %w", op.name, err)
+			return nil, fmt.Errorf("update trigger %q: %w", op.name, err)
 		}
-		return "", checkCloudMarker(op, t.GetManagedBy())
+		return nil, checkCloudMarker(op, t.GetManagedBy())
 	case op.deleteTrigger != "":
 		if err := w.DeleteTrigger(ctx, op.deleteTrigger); err != nil {
-			return "", fmt.Errorf("delete trigger %q: %w", op.name, err)
+			return nil, fmt.Errorf("delete trigger %q: %w", op.name, err)
 		}
-		return "", nil
+		return nil, nil
 	case op.rotateTrigger != "":
 		resp, err := w.RotateTriggerSecret(ctx, op.rotateTrigger)
 		if err != nil {
-			return "", fmt.Errorf("rotate the secret of trigger %q: %w", op.name, err)
+			return nil, fmt.Errorf("rotate the secret of trigger %q: %w", op.name, err)
 		}
 		mint(resp.GetSecret())
-		return "", nil
+		return nil, nil
 	case op.createWebhook != nil:
 		resp, err := w.CreateSessionWebhook(ctx, op.createWebhook)
 		if err != nil {
-			return "", fmt.Errorf("create webhook %s: %w", webhookHost(op.name), err)
+			return nil, fmt.Errorf("create webhook %s: %w", webhookHost(op.name), err)
 		}
 		mint(resp.GetSecret())
-		var warning string
+		var warnings []string
 		if stored := resp.GetWebhook().GetUrl(); stored != "" && stored != op.wantURL {
-			warning = fmt.Sprintf("webhook %s: bosso normalized the stored URL; write the form bosso stores in the file so it keeps matching", webhookHost(stored))
+			warnings = append(warnings, fmt.Sprintf("webhook %s: bosso normalized the stored URL; write the form bosso stores in the file so it keeps matching", webhookHost(stored)))
 		}
-		return warning, checkCloudMarker(op, resp.GetWebhook().GetManagedBy())
+		if op.createWebhook.GetContentMode() == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL {
+			warnings = append(warnings, webhookFullContentWarning(op.name))
+		}
+		return warnings, checkCloudMarker(op, resp.GetWebhook().GetManagedBy())
 	case op.updateWebhook != nil:
 		hook, err := w.UpdateSessionWebhook(ctx, op.updateWebhook)
 		if err != nil {
-			return "", fmt.Errorf("update webhook %s: %w", webhookHost(op.name), err)
+			return nil, fmt.Errorf("update webhook %s: %w", webhookHost(op.name), err)
 		}
-		return "", checkCloudMarker(op, hook.GetManagedBy())
+		var warnings []string
+		if op.updateWebhook.ContentMode != nil && op.updateWebhook.GetContentMode() == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL {
+			warnings = append(warnings, webhookFullContentWarning(op.name))
+		}
+		return warnings, checkCloudMarker(op, hook.GetManagedBy())
 	case op.deleteWebhook != "":
 		if err := w.DeleteSessionWebhook(ctx, org, op.deleteWebhook); err != nil {
-			return "", fmt.Errorf("delete webhook %s: %w", webhookHost(op.name), err)
+			return nil, fmt.Errorf("delete webhook %s: %w", webhookHost(op.name), err)
 		}
-		return "", nil
+		return nil, nil
 	case op.rotateWebhook != nil:
 		resp, err := w.RotateSessionWebhookSecret(ctx, op.rotateWebhook)
 		if err != nil {
-			return "", fmt.Errorf("rotate the secret of webhook %s: %w", webhookHost(op.name), err)
+			return nil, fmt.Errorf("rotate the secret of webhook %s: %w", webhookHost(op.name), err)
 		}
 		mint(resp.GetSecret())
-		return "", nil
+		return nil, nil
 	}
-	return "", errors.New("empty write")
+	return nil, errors.New("empty write")
 }

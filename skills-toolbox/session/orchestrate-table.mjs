@@ -1,4 +1,5 @@
-// The orchestrate snapshot as the attended chat reads it: crons whose fires fail before any session
+// The orchestrate snapshot as the attended chat reads it: the operator items no question chat asks
+// yet, the question chats left asking moot items, crons whose fires fail before any session
 // exists, the rows that need action, then the PRs waiting on the operator, the done PRs, shared
 // reds, extension items, an open outage record, errors and the extension ledger.
 
@@ -38,6 +39,7 @@ export function printTable({
   operatorItems = [],
   ledger = [],
   outage = null,
+  asks = null,
 }) {
   const sorted = rows
     .filter((row) => row.action !== 'skip')
@@ -46,6 +48,22 @@ export function printTable({
   for (const row of sorted) counts[row.action] = (counts[row.action] ?? 0) + 1
   const short = (row) =>
     row.pr ? `${String(row.repo).split('/').pop()}#${row.pr}` : String(row.repo)
+  // The operator sees only question chats, so an unasked item first: it is asked this round.
+  if (asks?.unasked.length) {
+    process.stdout.write(
+      `UNASKED ${asks.unasked.length} operator item(s): no open question chat asks them. Ask each batch now:\n`,
+    )
+    for (const item of asks.unasked)
+      process.stdout.write(`    ${item.kind.padEnd(9)} ${item.ref}\n`)
+    for (const batch of asks.batches) process.stdout.write(`    next: ${batch.next}\n`)
+    process.stdout.write('\n')
+  }
+  for (const chat of asks?.moot ?? [])
+    process.stdout.write(
+      `moot question chat ${chat.chat} (${chat.id}): none of its items waits now\n    next: ${chat.next}\n`,
+    )
+  // Facts this round could not read: some asks or cancels wait for a round that reads them.
+  for (const why of asks?.held ?? []) process.stdout.write(`asks held: ${why}\n`)
   // No session exists for these, so no row below shows them; a whole agent can be down behind one.
   for (const cron of cronFailures)
     process.stdout.write(
@@ -65,7 +83,7 @@ export function printTable({
   const list = (action) => sorted.filter((row) => row.action === action)
   const awaiting = list('awaiting-operator')
   if (awaiting.length) {
-    process.stdout.write(`\nwaiting on the operator (verified as far as policy allows):\n`)
+    process.stdout.write(`\nwaiting on the operator (ask each from a question chat):\n`)
     for (const row of awaiting)
       // gate-region-ok: a display cap on one reason line, not a section window.
       process.stdout.write(`    ${short(row).padEnd(22)} ${row.why.slice(0, 100)}\n`)
@@ -83,12 +101,16 @@ export function printTable({
     )
   }
   if (operatorItems.length) {
-    process.stdout.write(`\nfrom extensions, for the operator:\n`)
+    process.stdout.write(`\nfrom extensions, for the operator (ask each from a question chat):\n`)
     for (const item of operatorItems)
       process.stdout.write(`    ${item.title} (${item.extension})\n      ${item.detail}\n`)
   }
   for (const rule of rules) process.stdout.write(`\nrules: ${rule.name} ${rule.skillPath}\n`)
   if (cronFailures.length) counts['failing-cron'] = cronFailures.length
+  if (asks) {
+    counts.unasked = asks.unasked.length
+    counts['open-questions'] = asks.open
+  }
   process.stdout.write(
     `\nsummary: ${Object.entries(counts)
       .map(([k, v]) => `${k}=${v}`)

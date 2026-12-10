@@ -48,6 +48,9 @@ func (c *StreamClient) dispatchCommand(
 	var refused *pb.DaemonEvent
 	ctx, refused = c.authorizeCommand(ctx, cmd)
 	if refused != nil {
+		if cmd.GetSyncSessionWebhookFullOrgs() != nil {
+			c.webhookFullOrgs.clearOrgs()
+		}
 		return refused
 	}
 	if ctx, cmd, refused = c.openSealedCommand(ctx, cmd); refused != nil {
@@ -195,6 +198,8 @@ func (c *StreamClient) dispatchCommand(
 			c.deviceRoster.RecordJoinRequest(cmd.GetDeviceJoinRequested().GetJoinRequestId())
 		}
 		return commandOK(cmdID, nil)
+	case *pb.OrchestratorCommand_SyncSessionWebhookFullOrgs:
+		return c.dispatchSyncSessionWebhookFullOrgs(cmdID, cmd.GetSyncSessionWebhookFullOrgs())
 	case *pb.OrchestratorCommand_ApplyAgentAccountSync:
 		return c.dispatchApplyAgentAccountSync(ctx, cmdID, cmd.GetApplyAgentAccountSync(), outbound)
 	case *pb.OrchestratorCommand_UpdateAccount:

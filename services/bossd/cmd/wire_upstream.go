@@ -545,13 +545,18 @@ func (w *daemonWiring) wireUpstream() {
 		// session token holder and re-register self-heal the snapshot
 		// publisher uses. Started on streamCtx below and nudged by the note
 		// server after every successful write.
+		var noteSyncKeys notesync.ContentKeys
+		if w.contentKeys != nil {
+			noteSyncKeys = w.contentKeys
+		}
 		w.noteSyncWorker = notesync.New(notesync.Config{
-			Store:      w.noteSyncStates,
-			Repos:      notesync.RepoStoreOrigins{Repos: w.repos},
-			Client:     client,
-			Tokens:     sessionTokenHolder,
-			ReRegister: reRegister,
-			Logger:     log.Logger.With().Str("component", "note-sync").Logger(),
+			Store:       w.noteSyncStates,
+			Repos:       notesync.RepoStoreOrigins{Repos: w.repos},
+			Client:      client,
+			Tokens:      sessionTokenHolder,
+			ContentKeys: noteSyncKeys,
+			ReRegister:  reRegister,
+			Logger:      log.Logger.With().Str("component", "note-sync").Logger(),
 		})
 
 		// GitHub App installation tokens (BOS-2264): the same client, session

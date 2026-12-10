@@ -37,8 +37,6 @@
   "settings needs cli",
   "settings needs mcp",
   "terminal-encryption needs mcp",
-  "triggers-and-webhooks needs cli",
-  "triggers-and-webhooks needs mcp",
   "upgrade needs cli",
   "upgrade needs mcp",
   "web-dashboard needs cli",

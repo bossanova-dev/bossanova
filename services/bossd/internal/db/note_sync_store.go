@@ -1,8 +1,10 @@
 package db
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -149,6 +151,12 @@ func selectDueChanges(ctx context.Context, conn *sql.Conn, now string, limit int
 		if c.IsDeleted {
 			c.TombstoneRepoID = textValue(row.RepoID)
 			c.TombstoneNoteCreatedAt = optionalTextTime(row.NoteCreatedAt)
+		} else {
+			c.SyncedContentDigest = textValue(row.SyncedContentDigest)
+			if len(row.SyncedSealedBody) > 0 {
+				c.SyncedSealedBody = bytes.Clone(row.SyncedSealedBody)
+			}
+			c.SyncedTagHashes = decodeSyncedTagHashes(row.SyncedTagHashes)
 		}
 		changes = append(changes, c)
 	}
@@ -175,8 +183,24 @@ func (s *SQLiteNoteSyncStore) RecordOutcome(
 	)
 	queries := sqlcgen.New(s.db)
 	if state == domain.NoteSyncSynced {
+		var digest *string
+		var sealedBody []byte
+		var tagHashes *string
+		if details.SyncedContentDigest != "" {
+			d := details.SyncedContentDigest
+			digest = &d
+			if len(details.SyncedSealedBody) > 0 {
+				sealedBody = details.SyncedSealedBody
+			}
+			encoded, encErr := encodeSyncedTagHashes(details.SyncedTagHashes)
+			if encErr != nil {
+				return false, fmt.Errorf("encode synced tag hashes: %w", encErr)
+			}
+			tagHashes = &encoded
+		}
 		n, err = queries.RecordNoteSyncSuccess(ctx, sqlcgen.RecordNoteSyncSuccessParams{
 			SyncedVersion: version, SyncedAt: &now, OrganizationID: orgID,
+			SyncedContentDigest: digest, SyncedSealedBody: sealedBody, SyncedTagHashes: tagHashes,
 			UpdatedAt: now, NoteID: noteID, SourceVersion: version,
 		})
 	} else {
@@ -223,4 +247,26 @@ func (s *SQLiteNoteSyncStore) DeleteSettledTombstones(ctx context.Context, older
 		return 0, fmt.Errorf("purge settled note tombstones: %w", err)
 	}
 	return n, nil
+}
+
+func encodeSyncedTagHashes(hashes []string) (string, error) {
+	if len(hashes) == 0 {
+		return "[]", nil
+	}
+	raw, err := json.Marshal(hashes)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+func decodeSyncedTagHashes(raw *string) []string {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil
+	}
+	var hashes []string
+	if err := json.Unmarshal([]byte(*raw), &hashes); err != nil {
+		return nil
+	}
+	return hashes
 }

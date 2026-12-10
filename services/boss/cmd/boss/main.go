@@ -294,7 +294,7 @@ func rootCmdWithGroups(g *skills.Group, daemonGroup daemonCommands) *cobra.Comma
 	}))
 	addGrouped("webhook", webhook.New(func(cmd *cobra.Command) (webhook.Client, error) {
 		return settingscli.NewCloudRemote(cmd, webhook.ErrNotLoggedIn)
-	}))
+	}, func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }))
 	addGrouped("viewer", org.New(func(cmd *cobra.Command) (org.Client, error) {
 		return newOrganizationRosterClient(cmd)
 	}, func(cmd *cobra.Command) (org.Signer, error) { return newDaemonClient(cmd) }))

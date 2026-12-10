@@ -31,6 +31,13 @@ service DaemonService {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc SealBody(SealBodyRequest) returns (SealBodyResponse);
 
+  // HashOrganizationNoteTags normalizes organization note tags and computes
+  // their keyed hashes under the organization's v1 content key, for the
+  // operator's CLI and TUI. Additive local API; no dated orchestrator version
+  // bump is needed (see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc HashOrganizationNoteTags(HashOrganizationNoteTagsRequest) returns (HashOrganizationNoteTagsResponse);
+
   // Context resolution
   rpc ResolveContext(ResolveContextRequest) returns (ResolveContextResponse);
   // DescribeCaller returns the principal bossd attributes to this connection
@@ -3812,6 +3819,10 @@ message SealBodyRequest {
   bytes header_aad = 2;
   // plaintext is the deterministic marshaled body bytes to seal.
   bytes plaintext = 3;
+  // idempotency_key, when non-empty, derives a deterministic per-message keyed
+  // salt from the content key, key ref, header_aad, plaintext and key so
+  // idempotent retries of identical content produce byte-identical ciphertexts.
+  string idempotency_key = 4;
 }
 message SealBodyResponse {
   // body is the sealed body when the organization holds an active content key.
@@ -3819,5 +3830,22 @@ message SealBodyResponse {
   SealedBody body = 1;
   // is_legacy reports that the daemon confirmed the organization has never
   // had a content key, so the caller may send plaintext.
+  bool is_legacy = 2;
+}
+message HashOrganizationNoteTagsRequest {
+  // organization_id selects the content key scope to hash tags under.
+  string organization_id = 1;
+  // tags are raw tag names to normalize and hash.
+  repeated string tags = 2;
+  // is_filter skips blank entries (filter semantics) when true, and rejects
+  // blank entries (write semantics) when false.
+  bool is_filter = 3;
+}
+message HashOrganizationNoteTagsResponse {
+  // tag_hashes are sorted unique lowercase hex digests under the scope's v1
+  // content key. Omitted when is_legacy is true.
+  repeated string tag_hashes = 1;
+  // is_legacy reports that the daemon confirmed the organization has never
+  // had a content key.
   bool is_legacy = 2;
 }

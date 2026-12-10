@@ -94,7 +94,7 @@ func (q *Queries) GetNoteSyncStateByNoteID(ctx context.Context, noteID string) (
 }
 
 const listDueNoteSyncChanges = `-- name: ListDueNoteSyncChanges :many
-SELECT s.note_id, s.source_version, s.is_deleted, s.sync_state, s.synced_version, s.attempt_count, s.next_attempt_at, s.last_attempted_at, s.synced_at, s.organization_id, s.last_error, s.created_at, s.updated_at, s.repo_id, s.note_created_at FROM note_sync_states s
+SELECT s.note_id, s.source_version, s.is_deleted, s.sync_state, s.synced_version, s.attempt_count, s.next_attempt_at, s.last_attempted_at, s.synced_at, s.organization_id, s.last_error, s.created_at, s.updated_at, s.repo_id, s.note_created_at, s.synced_content_digest, s.synced_sealed_body, s.synced_tag_hashes FROM note_sync_states s
 WHERE s.sync_state IN ('pending', 'rate_limited', 'failed', 'not_entitled', 'refused')
     AND (s.next_attempt_at IS NULL OR s.next_attempt_at <= ?1)
     AND (s.is_deleted = 1 OR EXISTS (SELECT 1 FROM notes n WHERE n.id = s.note_id))
@@ -134,6 +134,9 @@ func (q *Queries) ListDueNoteSyncChanges(ctx context.Context, arg ListDueNoteSyn
 			&i.UpdatedAt,
 			&i.RepoID,
 			&i.NoteCreatedAt,
+			&i.SyncedContentDigest,
+			&i.SyncedSealedBody,
+			&i.SyncedTagHashes,
 		); err != nil {
 			return nil, err
 		}
@@ -149,7 +152,7 @@ func (q *Queries) ListDueNoteSyncChanges(ctx context.Context, arg ListDueNoteSyn
 }
 
 const listNoteSyncStatesByNoteIDs = `-- name: ListNoteSyncStatesByNoteIDs :many
-SELECT note_id, source_version, is_deleted, sync_state, synced_version, attempt_count, next_attempt_at, last_attempted_at, synced_at, organization_id, last_error, created_at, updated_at, repo_id, note_created_at FROM note_sync_states WHERE note_id IN (/*SLICE:note_ids*/?)
+SELECT note_id, source_version, is_deleted, sync_state, synced_version, attempt_count, next_attempt_at, last_attempted_at, synced_at, organization_id, last_error, created_at, updated_at, repo_id, note_created_at, synced_content_digest, synced_sealed_body, synced_tag_hashes FROM note_sync_states WHERE note_id IN (/*SLICE:note_ids*/?)
 `
 
 func (q *Queries) ListNoteSyncStatesByNoteIDs(ctx context.Context, noteIds []string) ([]NoteSyncState, error) {
@@ -187,6 +190,9 @@ func (q *Queries) ListNoteSyncStatesByNoteIDs(ctx context.Context, noteIds []str
 			&i.UpdatedAt,
 			&i.RepoID,
 			&i.NoteCreatedAt,
+			&i.SyncedContentDigest,
+			&i.SyncedSealedBody,
+			&i.SyncedTagHashes,
 		); err != nil {
 			return nil, err
 		}
@@ -298,17 +304,24 @@ const recordNoteSyncSuccess = `-- name: RecordNoteSyncSuccess :execrows
 UPDATE note_sync_states
 SET sync_state = 'synced', synced_version = ?1, synced_at = ?2,
     last_error = NULL, next_attempt_at = NULL,
-    organization_id = COALESCE(?3, organization_id), updated_at = ?4
-WHERE note_id = ?5 AND source_version = ?6
+    organization_id = COALESCE(?3, organization_id),
+    synced_content_digest = COALESCE(?4, synced_content_digest),
+    synced_sealed_body = COALESCE(?5, synced_sealed_body),
+    synced_tag_hashes = COALESCE(?6, synced_tag_hashes),
+    updated_at = ?7
+WHERE note_id = ?8 AND source_version = ?9
 `
 
 type RecordNoteSyncSuccessParams struct {
-	SyncedVersion  int64
-	SyncedAt       *string
-	OrganizationID *string
-	UpdatedAt      string
-	NoteID         string
-	SourceVersion  int64
+	SyncedVersion       int64
+	SyncedAt            *string
+	OrganizationID      *string
+	SyncedContentDigest *string
+	SyncedSealedBody    []byte
+	SyncedTagHashes     *string
+	UpdatedAt           string
+	NoteID              string
+	SourceVersion       int64
 }
 
 func (q *Queries) RecordNoteSyncSuccess(ctx context.Context, arg RecordNoteSyncSuccessParams) (int64, error) {
@@ -316,6 +329,9 @@ func (q *Queries) RecordNoteSyncSuccess(ctx context.Context, arg RecordNoteSyncS
 		arg.SyncedVersion,
 		arg.SyncedAt,
 		arg.OrganizationID,
+		arg.SyncedContentDigest,
+		arg.SyncedSealedBody,
+		arg.SyncedTagHashes,
 		arg.UpdatedAt,
 		arg.NoteID,
 		arg.SourceVersion,

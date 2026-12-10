@@ -793,6 +793,7 @@ type StreamClient struct {
 	proofPageKeys      ProofPageKeyConfig
 	deviceRoster       DeviceRosterNotifications
 	organizationRoster *OrganizationRosterSync
+	webhookFullOrgs    webhookFullOrgs
 	resultRepos        sync.Map
 	sessionAttachMu    sync.Mutex
 	sessionAttaches    map[string]*sessionAttachState
@@ -1432,6 +1433,8 @@ const outboundBufferSize = 64
 // open the bidi stream, send snapshot, fan out forwarders, block on
 // Receive() for commands. Returns when the stream dies for any reason.
 func (c *StreamClient) openStream(ctx context.Context) error {
+	c.webhookFullOrgs.clear()
+	defer c.webhookFullOrgs.clear()
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	authWatchDone := cancelOnNeedsLogin(streamCtx, c.authState, cancel)
@@ -1746,11 +1749,4 @@ func (c *StreamClient) wasConnected() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.connected
-}
-
-// ChatAttachmentRef names the files a send attaches: the upload ids and the
-// user who must have uploaded them.
-type ChatAttachmentRef struct {
-	UploadIDs    []string
-	ActingUserID string
 }

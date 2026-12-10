@@ -30,5 +30,6 @@ go_test(
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",
+        "@org_golang_google_protobuf//types/known/timestamppb",
     ],
 )

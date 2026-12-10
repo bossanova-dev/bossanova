@@ -8589,7 +8589,12 @@ type Trigger struct {
 	Gate *TriggerGate `protobuf:"bytes,21,opt,name=gate,proto3" json:"gate,omitempty"`
 	// Config-ownership marker: "boss-project:<project>" for a trigger a project
 	// config created or adopted; empty for a hand-made trigger.
-	ManagedBy     string `protobuf:"bytes,22,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
+	ManagedBy string `protobuf:"bytes,22,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
+	// Encrypted body fields (name, launch.prompt_template, launch.skill_name,
+	// gate.script_path) under the organization content key. Additive field: older
+	// clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,23,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8787,6 +8792,13 @@ func (x *Trigger) GetManagedBy() string {
 		return x.ManagedBy
 	}
 	return ""
+}
+
+func (x *Trigger) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
 }
 
 type isTrigger_TypeConfig interface {
@@ -11728,70 +11740,72 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\tis_submit\x18\x04 \x01(\bR\bisSubmit\"X\n" +
 	"\x0fQuestionChoices\x12+\n" +
 	"\x0eoption_indexes\x18\x01 \x03(\rB\x04\x90\xf4\x18\x01R\roptionIndexes\x12\x18\n" +
-	"\x04text\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x04text\"\xa7\b\n" +
-	"\aTrigger\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12'\n" +
-	"\x0forganization_id\x18\x02 \x01(\tR\x0eorganizationId\x12&\n" +
-	"\x0fcreator_user_id\x18\x03 \x01(\tR\rcreatorUserId\x12\x12\n" +
-	"\x04name\x18\x04 \x01(\tR\x04name\x12\x1d\n" +
+	"\x04text\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x04text\"\xec\t\n" +
+	"\aTrigger\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12-\n" +
+	"\x0forganization_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x0eorganizationId\x12,\n" +
+	"\x0fcreator_user_id\x18\x03 \x01(\tB\x04\x90\xf4\x18\x01R\rcreatorUserId\x12\x18\n" +
+	"\x04name\x18\x04 \x01(\tB\x04\x90\xf4\x18\x02R\x04name\x12#\n" +
 	"\n" +
-	"is_enabled\x18\x05 \x01(\bR\tisEnabled\x12!\n" +
-	"\ftrigger_type\x18\x06 \x01(\tR\vtriggerType\x12%\n" +
-	"\x0econfig_version\x18\a \x01(\x05R\rconfigVersion\x125\n" +
-	"\x04http\x18\b \x01(\v2\x1f.bossanova.v1.HTTPTriggerConfigH\x00R\x04http\x12;\n" +
-	"\x06github\x18\t \x01(\v2!.bossanova.v1.GitHubTriggerConfigH\x00R\x06github\x12&\n" +
+	"is_enabled\x18\x05 \x01(\bB\x04\x90\xf4\x18\x01R\tisEnabled\x12'\n" +
+	"\ftrigger_type\x18\x06 \x01(\tB\x04\x90\xf4\x18\x01R\vtriggerType\x12+\n" +
+	"\x0econfig_version\x18\a \x01(\x05B\x04\x90\xf4\x18\x01R\rconfigVersion\x12;\n" +
+	"\x04http\x18\b \x01(\v2\x1f.bossanova.v1.HTTPTriggerConfigB\x04\x90\xf4\x18\x01H\x00R\x04http\x12A\n" +
+	"\x06github\x18\t \x01(\v2!.bossanova.v1.GitHubTriggerConfigB\x04\x90\xf4\x18\x01H\x00R\x06github\x12,\n" +
 	"\x0frepo_origin_url\x18\n" +
-	" \x01(\tR\rrepoOriginUrl\x12;\n" +
-	"\x06launch\x18\v \x01(\v2#.bossanova.v1.TriggerLaunchSettingsR\x06launch\x12<\n" +
-	"\tplacement\x18\f \x01(\v2\x1e.bossanova.v1.TriggerPlacementR\tplacement\x12U\n" +
-	"\x12concurrency_policy\x18\r \x01(\x0e2&.bossanova.v1.TriggerConcurrencyPolicyR\x11concurrencyPolicy\x12)\n" +
-	"\x10cooldown_seconds\x18\x0e \x01(\x05R\x0fcooldownSeconds\x125\n" +
-	"\afilters\x18\x0f \x03(\v2\x1b.bossanova.v1.TriggerFilterR\afilters\x12%\n" +
-	"\x0epayload_fields\x18\x10 \x03(\tR\rpayloadFields\x12#\n" +
-	"\rendpoint_path\x18\x11 \x01(\tR\fendpointPath\x12O\n" +
-	"\x0flast_invocation\x18\x12 \x01(\v2&.bossanova.v1.TriggerInvocationSummaryR\x0elastInvocation\x129\n" +
+	" \x01(\tB\x04\x90\xf4\x18\x01R\rrepoOriginUrl\x12A\n" +
+	"\x06launch\x18\v \x01(\v2#.bossanova.v1.TriggerLaunchSettingsB\x04\x90\xf4\x18\x01R\x06launch\x12B\n" +
+	"\tplacement\x18\f \x01(\v2\x1e.bossanova.v1.TriggerPlacementB\x04\x90\xf4\x18\x01R\tplacement\x12[\n" +
+	"\x12concurrency_policy\x18\r \x01(\x0e2&.bossanova.v1.TriggerConcurrencyPolicyB\x04\x90\xf4\x18\x01R\x11concurrencyPolicy\x12/\n" +
+	"\x10cooldown_seconds\x18\x0e \x01(\x05B\x04\x90\xf4\x18\x01R\x0fcooldownSeconds\x12;\n" +
+	"\afilters\x18\x0f \x03(\v2\x1b.bossanova.v1.TriggerFilterB\x04\x90\xf4\x18\x01R\afilters\x12+\n" +
+	"\x0epayload_fields\x18\x10 \x03(\tB\x04\x90\xf4\x18\x01R\rpayloadFields\x12)\n" +
+	"\rendpoint_path\x18\x11 \x01(\tB\x04\x90\xf4\x18\x01R\fendpointPath\x12U\n" +
+	"\x0flast_invocation\x18\x12 \x01(\v2&.bossanova.v1.TriggerInvocationSummaryB\x04\x90\xf4\x18\x01R\x0elastInvocation\x12?\n" +
 	"\n" +
-	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"created_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tcreatedAt\x12?\n" +
 	"\n" +
-	"updated_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12-\n" +
-	"\x04gate\x18\x15 \x01(\v2\x19.bossanova.v1.TriggerGateR\x04gate\x12\x1d\n" +
+	"updated_at\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x123\n" +
+	"\x04gate\x18\x15 \x01(\v2\x19.bossanova.v1.TriggerGateB\x04\x90\xf4\x18\x01R\x04gate\x12#\n" +
 	"\n" +
-	"managed_by\x18\x16 \x01(\tR\tmanagedByB\r\n" +
-	"\vtype_config\"W\n" +
-	"\vTriggerGate\x12\x1f\n" +
-	"\vscript_path\x18\x01 \x01(\tR\n" +
-	"scriptPath\x12'\n" +
-	"\x0ftimeout_seconds\x18\x02 \x01(\x05R\x0etimeoutSeconds\"\x9d\x01\n" +
-	"\x11HTTPTriggerConfig\x12'\n" +
-	"\x0fallowed_methods\x18\x01 \x03(\tR\x0eallowedMethods\x12-\n" +
-	"\x12idempotency_header\x18\x02 \x01(\tR\x11idempotencyHeader\x120\n" +
-	"\x14dedup_window_seconds\x18\x03 \x01(\x05R\x12dedupWindowSeconds\"6\n" +
-	"\x13GitHubTriggerConfig\x12\x1f\n" +
-	"\vevent_types\x18\x01 \x03(\tR\n" +
-	"eventTypes\"\x85\x03\n" +
-	"\x15TriggerLaunchSettings\x12'\n" +
-	"\x0fprompt_template\x18\x01 \x01(\tR\x0epromptTemplate\x12\x1d\n" +
+	"managed_by\x18\x16 \x01(\tB\x04\x90\xf4\x18\x01R\tmanagedBy\x12?\n" +
+	"\vsealed_body\x18\x17 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBodyB\r\n" +
+	"\vtype_config\"c\n" +
+	"\vTriggerGate\x12%\n" +
+	"\vscript_path\x18\x01 \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"scriptPath\x12-\n" +
+	"\x0ftimeout_seconds\x18\x02 \x01(\x05B\x04\x90\xf4\x18\x01R\x0etimeoutSeconds\"\xaf\x01\n" +
+	"\x11HTTPTriggerConfig\x12-\n" +
+	"\x0fallowed_methods\x18\x01 \x03(\tB\x04\x90\xf4\x18\x01R\x0eallowedMethods\x123\n" +
+	"\x12idempotency_header\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x11idempotencyHeader\x126\n" +
+	"\x14dedup_window_seconds\x18\x03 \x01(\x05B\x04\x90\xf4\x18\x01R\x12dedupWindowSeconds\"<\n" +
+	"\x13GitHubTriggerConfig\x12%\n" +
+	"\vevent_types\x18\x01 \x03(\tB\x04\x90\xf4\x18\x01R\n" +
+	"eventTypes\"\xb5\x03\n" +
+	"\x15TriggerLaunchSettings\x12-\n" +
+	"\x0fprompt_template\x18\x01 \x01(\tB\x04\x90\xf4\x18\x02R\x0epromptTemplate\x12#\n" +
 	"\n" +
-	"skill_name\x18\x02 \x01(\tR\tskillName\x12\x1d\n" +
+	"skill_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\tskillName\x12#\n" +
 	"\n" +
-	"agent_name\x18\x03 \x01(\tR\tagentName\x12\x19\n" +
-	"\x05model\x18\x04 \x01(\tH\x00R\x05model\x88\x01\x01\x12\x1b\n" +
-	"\x06effort\x18\x05 \x01(\tH\x01R\x06effort\x88\x01\x01\x12\x1f\n" +
-	"\vbase_branch\x18\x06 \x01(\tR\n" +
-	"baseBranch\x12<\n" +
-	"\x18should_run_setup_command\x18\a \x01(\bH\x02R\x15shouldRunSetupCommand\x88\x01\x01\x12)\n" +
-	"\x0eis_zero_output\x18\b \x01(\bH\x03R\fisZeroOutput\x88\x01\x01B\b\n" +
+	"agent_name\x18\x03 \x01(\tB\x04\x90\xf4\x18\x01R\tagentName\x12\x1f\n" +
+	"\x05model\x18\x04 \x01(\tB\x04\x90\xf4\x18\x01H\x00R\x05model\x88\x01\x01\x12!\n" +
+	"\x06effort\x18\x05 \x01(\tB\x04\x90\xf4\x18\x01H\x01R\x06effort\x88\x01\x01\x12%\n" +
+	"\vbase_branch\x18\x06 \x01(\tB\x04\x90\xf4\x18\x01R\n" +
+	"baseBranch\x12B\n" +
+	"\x18should_run_setup_command\x18\a \x01(\bB\x04\x90\xf4\x18\x01H\x02R\x15shouldRunSetupCommand\x88\x01\x01\x12/\n" +
+	"\x0eis_zero_output\x18\b \x01(\bB\x04\x90\xf4\x18\x01H\x03R\fisZeroOutput\x88\x01\x01B\b\n" +
 	"\x06_modelB\t\n" +
 	"\a_effortB\x1b\n" +
 	"\x19_should_run_setup_commandB\x11\n" +
-	"\x0f_is_zero_output\"g\n" +
-	"\x10TriggerPlacement\x126\n" +
-	"\x04mode\x18\x01 \x01(\x0e2\".bossanova.v1.TriggerPlacementModeR\x04mode\x12\x1b\n" +
-	"\tdaemon_id\x18\x02 \x01(\tR\bdaemonId\"~\n" +
-	"\rTriggerFilter\x12\x14\n" +
-	"\x05field\x18\x01 \x01(\tR\x05field\x12?\n" +
-	"\boperator\x18\x02 \x01(\x0e2#.bossanova.v1.TriggerFilterOperatorR\boperator\x12\x16\n" +
-	"\x06values\x18\x03 \x03(\tR\x06values\"\xc3\x04\n" +
+	"\x0f_is_zero_output\"s\n" +
+	"\x10TriggerPlacement\x12<\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\".bossanova.v1.TriggerPlacementModeB\x04\x90\xf4\x18\x01R\x04mode\x12!\n" +
+	"\tdaemon_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\bdaemonId\"\x90\x01\n" +
+	"\rTriggerFilter\x12\x1a\n" +
+	"\x05field\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x05field\x12E\n" +
+	"\boperator\x18\x02 \x01(\x0e2#.bossanova.v1.TriggerFilterOperatorB\x04\x90\xf4\x18\x01R\boperator\x12\x1c\n" +
+	"\x06values\x18\x03 \x03(\tB\x04\x90\xf4\x18\x01R\x06values\"\xc3\x04\n" +
 	"\x11TriggerInvocation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -11813,14 +11827,14 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"decided_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12;\n" +
 	"\vlaunched_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"launchedAt\"\xde\x01\n" +
-	"\x18TriggerInvocationSummary\x12=\n" +
-	"\x06status\x18\x01 \x01(\x0e2%.bossanova.v1.TriggerInvocationStatusR\x06status\x12'\n" +
-	"\x0fdecision_reason\x18\x02 \x01(\tR\x0edecisionReason\x12;\n" +
-	"\vreceived_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"receivedAt\x12\x1d\n" +
+	"launchedAt\"\xf6\x01\n" +
+	"\x18TriggerInvocationSummary\x12C\n" +
+	"\x06status\x18\x01 \x01(\x0e2%.bossanova.v1.TriggerInvocationStatusB\x04\x90\xf4\x18\x01R\x06status\x12-\n" +
+	"\x0fdecision_reason\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x0edecisionReason\x12A\n" +
+	"\vreceived_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\n" +
+	"receivedAt\x12#\n" +
 	"\n" +
-	"session_id\x18\x04 \x01(\tR\tsessionId\"E\n" +
+	"session_id\x18\x04 \x01(\tB\x04\x90\xf4\x18\x01R\tsessionId\"E\n" +
 	"\x0eTriggerCatalog\x123\n" +
 	"\x05types\x18\x01 \x03(\v2\x1d.bossanova.v1.TriggerTypeSpecR\x05types\"\xff\x01\n" +
 	"\x0fTriggerTypeSpec\x12\x12\n" +
@@ -12521,38 +12535,39 @@ var file_bossanova_v1_models_proto_depIdxs = []int32{
 	118, // 134: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
 	118, // 135: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
 	88,  // 136: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
-	29,  // 137: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
-	31,  // 138: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
-	32,  // 139: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	118, // 140: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
-	118, // 141: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
-	118, // 142: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
-	32,  // 143: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	118, // 144: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
-	97,  // 145: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
-	98,  // 146: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
-	99,  // 147: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
-	31,  // 148: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
-	118, // 149: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
-	118, // 150: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
-	118, // 151: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
-	118, // 152: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
-	100, // 153: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
-	33,  // 154: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	118, // 155: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
-	34,  // 156: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
-	33,  // 157: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	118, // 158: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
-	118, // 159: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
-	118, // 160: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
-	35,  // 161: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
-	115, // 162: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
-	117, // 163: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
-	164, // [164:164] is the sub-list for method output_type
-	164, // [164:164] is the sub-list for method input_type
-	164, // [164:164] is the sub-list for extension type_name
-	164, // [164:164] is the sub-list for extension extendee
-	0,   // [0:164] is the sub-list for field type_name
+	119, // 137: bossanova.v1.Trigger.sealed_body:type_name -> bossanova.v1.SealedBody
+	29,  // 138: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
+	31,  // 139: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
+	32,  // 140: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	118, // 141: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
+	118, // 142: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
+	118, // 143: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
+	32,  // 144: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	118, // 145: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
+	97,  // 146: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
+	98,  // 147: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
+	99,  // 148: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
+	31,  // 149: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
+	118, // 150: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
+	118, // 151: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
+	118, // 152: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
+	118, // 153: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
+	100, // 154: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
+	33,  // 155: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	118, // 156: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
+	34,  // 157: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
+	33,  // 158: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	118, // 159: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
+	118, // 160: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
+	118, // 161: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
+	35,  // 162: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
+	115, // 163: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
+	117, // 164: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
+	165, // [165:165] is the sub-list for method output_type
+	165, // [165:165] is the sub-list for method input_type
+	165, // [165:165] is the sub-list for extension type_name
+	165, // [165:165] is the sub-list for extension extendee
+	0,   // [0:165] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_models_proto_init() }

@@ -60,6 +60,9 @@ var (
 
 	_ RunUsageTallier = (*agentRunnerProxy)(nil)
 	_ RunUsageTallier = (*agentRunnerGRPCClient)(nil)
+
+	_ WorkDirLister = (*agentRunnerProxy)(nil)
+	_ WorkDirLister = (*agentRunnerGRPCClient)(nil)
 )
 
 func (p *agentRunnerProxy) GetInfo(ctx context.Context) (*bossanovav1.PluginInfo, error) {
@@ -300,6 +303,18 @@ func (p *agentRunnerProxy) CheckLogin(ctx context.Context, req *bossanovav1.Chec
 		return nil, grpcstatus.Errorf(codes.Unimplemented, "agent %q cannot check login", p.name)
 	}
 	return checker.CheckLogin(ctx, req)
+}
+
+func (p *agentRunnerProxy) ListRecentWorkDirs(ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error) {
+	r, err := p.resolve()
+	if err != nil {
+		return nil, err
+	}
+	lister, ok := r.(WorkDirLister)
+	if !ok {
+		return nil, grpcstatus.Errorf(codes.Unimplemented, "agent %q cannot list recent work dirs", p.name)
+	}
+	return lister.ListRecentWorkDirs(ctx, req)
 }
 
 func (p *agentRunnerProxy) TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {

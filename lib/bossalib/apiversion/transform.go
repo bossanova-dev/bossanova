@@ -701,6 +701,7 @@ func ProductionChanges() *Changes {
 		ServePinnedActionChange{},
 		SealedSessionBodiesChange{},
 		SealedPersonalStoresChange{},
+		SealedOrganizationNotesChange{},
 	)
 	if err != nil {
 		panic("apiversion: ProductionChanges is invalid: " + err.Error())

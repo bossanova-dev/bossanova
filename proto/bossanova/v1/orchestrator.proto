@@ -2880,37 +2880,44 @@ enum OrganizationNoteOrigin {
 // is not extended by later edits or syncs. Once it passes, reads treat the note
 // as absent (NotFound on Get, omitted from List) and the row is deleted.
 message OrganizationNote {
-  string id = 1;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // bosso-local organization row id (Organization.id).
-  string organization_id = 2;
+  string organization_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The user who wrote the note: the caller of CreateOrganizationNote, or the
   // owner of the daemon that synced it.
-  string author_user_id = 3;
-  OrganizationNoteOrigin origin = 4;
+  string author_user_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  OrganizationNoteOrigin origin = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Provenance of a synced note: the daemon that sent it, the note's id in
   // that daemon's store, and the version last applied. Meaningful only when
   // origin is SYNCED; clients must not interpret them for API notes.
-  string source_daemon_id = 5;
-  string source_note_id = 6;
-  int64 source_version = 7;
+  string source_daemon_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string source_note_id = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int64 source_version = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Canonical repository origin URL the note is about; empty when the note is
   // not repository-scoped.
-  string repo_origin_url = 8;
+  string repo_origin_url = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Provenance only, never foreign keys: the session and chat that recorded the
   // note, which may no longer exist. Empty when not session- or chat-scoped.
-  string session_id = 9;
-  string chat_id = 10;
-  string body = 11;
-  repeated string tags = 12;
+  string session_id = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string chat_id = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string body = 11 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  repeated string tags = 12 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Creation and last-edit time at the source daemon. Meaningful only when
   // origin is SYNCED.
-  google.protobuf.Timestamp source_created_at = 13;
-  google.protobuf.Timestamp source_updated_at = 14;
+  google.protobuf.Timestamp source_created_at = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp source_updated_at = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // When bosso first stored the note, and when bosso last changed it.
-  google.protobuf.Timestamp created_at = 15;
-  google.protobuf.Timestamp updated_at = 16;
+  google.protobuf.Timestamp created_at = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The hard 90-day TTL deadline (see the message comment).
-  google.protobuf.Timestamp expires_at = 17;
+  google.protobuf.Timestamp expires_at = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Encrypted OrganizationNote body fields (body and plaintext tag names)
+  // sealed with the organization's content key.
+  SealedBody sealed_body = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Keyed HMAC-SHA256 hex digests of normalized tags, computed by clients under
+  // the organization content key for server-side tag filtering without exposing
+  // tag names.
+  repeated string tag_hashes = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // OrganizationNoteQuota is one organization's write quota for the current
@@ -2940,25 +2947,30 @@ message OrganizationNoteQuotaExceeded {
 
 message CreateOrganizationNoteRequest {
   // Target organization. Required; the caller must be a member.
-  string organization_id = 1;
+  string organization_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Must be non-empty after trimming and within the same 64 KiB cap as the
   // daemon Note, else InvalidArgument. Stored verbatim.
-  string body = 2;
+  string body = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Normalised like the daemon Note. At most 32 tags of at most 64 bytes each
   // (measured after trimming), else InvalidArgument.
-  repeated string tags = 3;
+  repeated string tags = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Optional repository the note is about. Canonicalised the same way as a
   // repository-organization mapping; a malformed URL is InvalidArgument.
-  optional string repo_origin_url = 4;
+  optional string repo_origin_url = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Optional provenance.
-  optional string session_id = 5;
-  optional string chat_id = 6;
+  optional string session_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string chat_id = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Optional key for an idempotent create, scoped to (organization_id, caller).
   // A retry with the same key returns the original note unchanged and consumes
   // no quota. The key is remembered for as long as that note exists (until it
   // is deleted or expires). Reusing a key with a different body or tags is
   // AlreadyExists.
-  optional string idempotency_key = 7;
+  optional string idempotency_key = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Encrypted OrganizationNote body fields (body and tags) sealed under the
+  // organization content key. Mutually exclusive with body and tags.
+  SealedBody sealed_body = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Keyed HMAC-SHA256 hex digests of normalized tags for a sealed note.
+  repeated string tag_hashes = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message CreateOrganizationNoteResponse { OrganizationNote note = 1; }
 
@@ -2977,12 +2989,15 @@ message ListOrganizationNotesRequest {
   optional string author_user_id = 2;
   optional string repo_origin_url = 3;
   optional string session_id = 4;
-  // Matches notes carrying ANY of these tags (OR), normalised like the daemon
-  // ListNotesRequest.tags filter.
+  // Matches notes carrying ANY of these tag hashes (OR), each a 64-character
+  // lowercase hex keyed HMAC-SHA256 digest computed under the organization
+  // content key. Older API versions sending plaintext tags get
+  // FailedPrecondition.
   repeated string tags = 5;
-  // Substring match on the body. A term that is blank after trimming means no
-  // search.
-  optional string search = 6;
+  // Retired server-side substring match on the body; note bodies are stored
+  // sealed and searched locally on clients. Non-blank values return
+  // FailedPrecondition.
+  optional string search = 6 [deprecated = true];
   // Maximum notes per page. Zero or negative means the server default (50);
   // values above 200 are clamped to 200.
   int32 page_size = 7;
@@ -3001,13 +3016,18 @@ message ListOrganizationNotesResponse {
 // UpdateOrganizationNoteRequest edits an API-origin note. A synced note is
 // FailedPrecondition: edit it at its source daemon.
 message UpdateOrganizationNoteRequest {
-  string organization_id = 1;
-  string id = 2;
+  string organization_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Unset = leave the body alone.
-  optional string body = 3;
+  optional string body = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Unset = leave the tags alone. SET = REPLACE the entire tag set with this
   // list, including replacing it with nothing when the list is empty.
-  optional NoteTagSet tags = 4;
+  optional NoteTagSet tags = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Encrypted OrganizationNote body fields (body and tags) replacing the note's
+  // sealed payload. Mutually exclusive with body and tags.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Complete replacement set of keyed tag hashes when sealed_body is set.
+  repeated string tag_hashes = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message UpdateOrganizationNoteResponse { OrganizationNote note = 1; }
 
@@ -3039,25 +3059,30 @@ message SyncDaemonNotesRequest {
 message NoteSyncItem {
   // The note's id in the daemon's store. Together with the authenticated
   // daemon it identifies the cloud copy.
-  string source_note_id = 1;
+  string source_note_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Monotonic per source note; the cloud keeps the highest version it has
   // applied and answers STALE for anything not newer.
-  int64 source_version = 2;
+  int64 source_version = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Canonical origin URL of the note's repository. Picks the organization: an
   // unmapped repository routes to the daemon owner's personal organization; a
   // mapped one routes to its mapped organization when the owner is a member of
   // it, and is ORGANIZATION_REFUSED otherwise.
-  string repo_origin_url = 3;
-  string session_id = 4;
-  string chat_id = 5;
-  string body = 6;
-  repeated string tags = 7;
-  google.protobuf.Timestamp source_created_at = 8;
-  google.protobuf.Timestamp source_updated_at = 9;
+  string repo_origin_url = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string session_id = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string chat_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string body = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  repeated string tags = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  google.protobuf.Timestamp source_created_at = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp source_updated_at = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // True when the note was deleted on the daemon. The cloud copy is
   // tombstoned, no quota is consumed, and the result is SYNCED even when no
   // cloud copy existed.
-  bool is_deleted = 10;
+  bool is_deleted = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Encrypted OrganizationNote body fields (body and tags) sealed under the
+  // target organization's content key. Mutually exclusive with body and tags.
+  SealedBody sealed_body = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Keyed HMAC-SHA256 hex digests of normalized tags for a sealed note.
+  repeated string tag_hashes = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // NoteSyncOutcome is the result for one NoteSyncItem.
@@ -3966,6 +3991,18 @@ message ListRepoOrganizationsResponse {
 //
 // Authorization for every RPC is documented on the service.
 
+// SessionWebhookContentMode controls how much session detail an outbound
+// session webhook delivery carries.
+enum SessionWebhookContentMode {
+  SESSION_WEBHOOK_CONTENT_MODE_UNSPECIFIED = 0;
+  // Metadata and a deep link to the web session page only; no session title
+  // or branch name leaves the encrypted setup. Default on create.
+  SESSION_WEBHOOK_CONTENT_MODE_METADATA = 1;
+  // Explicit opt-in: includes the session title and branch name attached by
+  // the daemon for organizations with an enabled FULL session webhook.
+  SESSION_WEBHOOK_CONTENT_MODE_FULL = 2;
+}
+
 // SessionWebhook is one outbound session webhook endpoint. It NEVER carries
 // the signing secret: the secret is returned exactly once per issue, by
 // CreateSessionWebhookResponse or RotateSessionWebhookSecretResponse.
@@ -4001,6 +4038,16 @@ message SessionWebhook {
   // from an empty url. False for the caller's own endpoint and for every
   // endpoint while sharing is on.
   bool is_retire_only = 13;
+  // Delivery payload detail level (always METADATA or FULL on reads).
+  // No dated API version bump: consumers are the web Webhooks pages
+  // (co-deployed), the boss CLI webhook commands, project-config apply, and
+  // the hosted MCP session-webhook tools (version-skewed). The content_mode
+  // proto fields are additive (older clients ignore them), outbound webhook
+  // deliveries are HTTP payloads rather than OrchestratorService API
+  // responses, and there are no real customers yet so migrating existing
+  // endpoints to METADATA is accepted. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SessionWebhookContentMode content_mode = 14;
 }
 
 // SessionWebhookEventType is one entry of the event catalog.
@@ -4068,6 +4115,11 @@ message CreateSessionWebhookRequest {
   // A second endpoint with the same marker and URL in the organization is
   // ALREADY_EXISTS.
   string managed_by = 8;
+  // Delivery payload detail level. UNSPECIFIED defaults to METADATA.
+  // Additive field: older clients omit it and default to METADATA; no dated
+  // API version bump is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SessionWebhookContentMode content_mode = 9;
 }
 
 message CreateSessionWebhookResponse {
@@ -4095,6 +4147,11 @@ message UpdateSessionWebhookRequest {
   // Config-ownership marker. Omitted leaves it unchanged; "" clears it;
   // otherwise "boss-project:<slug>" as on CreateSessionWebhookRequest.
   optional string managed_by = 9;
+  // New delivery payload detail level. Absent or UNSPECIFIED leaves it
+  // unchanged. Additive field: older clients omit it; no dated API version
+  // bump is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional SessionWebhookContentMode content_mode = 10;
 }
 
 message UpdateSessionWebhookResponse {
@@ -4267,33 +4324,36 @@ message GetTriggerResponse {
 // last_invocation, timestamps) are assigned by bosso.
 message CreateTriggerRequest {
   // Required. The caller must be a member.
-  string organization_id = 1;
-  string name = 2;
-  bool is_enabled = 3;
+  string organization_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool is_enabled = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Required authoritative type name and catalog key, e.g. "http" or "github".
   // A string lets older clients show a new type even without recognizing its arm.
-  string trigger_type = 4;
+  string trigger_type = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Required; exactly one arm is set and must match trigger_type, otherwise
   // INVALID_ARGUMENT names type_config. Adding a type adds a wire-safe arm.
   oneof type_config {
-    HTTPTriggerConfig http = 5;
-    GitHubTriggerConfig github = 6;
+    HTTPTriggerConfig http = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+    GitHubTriggerConfig github = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   }
-  string repo_origin_url = 7;
-  TriggerLaunchSettings launch = 8;
-  TriggerPlacement placement = 9;
-  TriggerConcurrencyPolicy concurrency_policy = 10;
-  int32 cooldown_seconds = 11;
-  repeated TriggerFilter filters = 12;
-  repeated string payload_fields = 13;
+  string repo_origin_url = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  TriggerLaunchSettings launch = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  TriggerPlacement placement = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  TriggerConcurrencyPolicy concurrency_policy = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  int32 cooldown_seconds = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated TriggerFilter filters = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated string payload_fields = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Optional gate; absent or an empty script_path creates the trigger
   // without one.
-  TriggerGate gate = 14;
+  TriggerGate gate = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker: empty (unmarked) or "boss-project:<slug>", where
   // slug matches ^[a-z0-9][a-z0-9-]{0,62}$; anything else is INVALID_ARGUMENT.
   // A second managed trigger with the same marker and name in the
   // organization is ALREADY_EXISTS, whoever created the first.
-  string managed_by = 15;
+  string managed_by = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message CreateTriggerResponse {
@@ -4313,35 +4373,45 @@ message CreateTriggerResponse {
 // repeated fields with wrapper messages would break their wire types without
 // adding expressiveness to this partial-update contract.
 message UpdateTriggerRequest {
-  string id = 1;
-  optional string name = 2;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Enable or disable the trigger.
-  optional bool is_enabled = 3;
+  optional bool is_enabled = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Replaces the type config when set; the arm must match the trigger's
   // existing trigger_type, which cannot change.
   oneof type_config {
-    HTTPTriggerConfig http = 4;
-    GitHubTriggerConfig github = 5;
+    HTTPTriggerConfig http = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+    GitHubTriggerConfig github = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   }
-  optional string repo_origin_url = 6;
+  optional string repo_origin_url = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Replaces the launch settings when set, except that its optional
   // should_run_setup_command and is_zero_output keep their stored values
   // when absent.
-  TriggerLaunchSettings launch = 7;
-  TriggerPlacement placement = 8;
-  optional TriggerConcurrencyPolicy concurrency_policy = 9;
-  optional int32 cooldown_seconds = 10;
-  repeated TriggerFilter filters = 11;
-  bool should_clear_filters = 12;
-  repeated string payload_fields = 13;
-  bool should_clear_payload_fields = 14;
+  TriggerLaunchSettings launch = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  TriggerPlacement placement = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional TriggerConcurrencyPolicy concurrency_policy = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional int32 cooldown_seconds = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated TriggerFilter filters = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_clear_filters = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated string payload_fields = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool should_clear_payload_fields = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Replaces the whole gate when set; set with an empty script_path it
   // removes the gate. Absent leaves the gate unchanged.
-  TriggerGate gate = 15;
+  TriggerGate gate = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker. Omitted leaves it unchanged; "" clears it;
   // otherwise "boss-project:<slug>" as on CreateTriggerRequest, including
   // ALREADY_EXISTS when the organization already has that marker and name.
-  optional string managed_by = 16;
+  optional string managed_by = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Clears a stored gate, including on a sealed trigger where gate.script_path
+  // is empty on the wire; setting both gate and should_clear_gate is
+  // INVALID_ARGUMENT. Matches should_clear_filters and
+  // should_clear_payload_fields. Additive field: older clients ignore it; no
+  // dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool should_clear_gate = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message UpdateTriggerResponse {

@@ -69,19 +69,25 @@ type sealedOpener interface {
 // bodySealer seals an outbound command body for an organization through a
 // key-holding backend such as the local daemon.
 type bodySealer interface {
-	sealBody(ctx context.Context, orgID string, aad, plaintext []byte) (*pb.SealedBody, bool, error)
+	sealBody(ctx context.Context, orgID string, aad, plaintext []byte, idempotencyKey string) (*pb.SealedBody, bool, error)
 }
 
 var errLegacyOrganization = errors.New("legacy organization")
 
 type remoteBodySealer struct {
-	ctx    context.Context
-	orgID  string
-	sealer bodySealer
+	ctx            context.Context
+	orgID          string
+	sealer         bodySealer
+	idempotencyKey string
+}
+
+func (s remoteBodySealer) withIdempotencyKey(key string) remoteBodySealer {
+	s.idempotencyKey = key
+	return s
 }
 
 func (s remoteBodySealer) Seal(_ *pb.ContentKeyRef, aad, body []byte) (*pb.SealedBody, error) {
-	sealed, legacy, err := s.sealer.sealBody(s.ctx, s.orgID, aad, body)
+	sealed, legacy, err := s.sealer.sealBody(s.ctx, s.orgID, aad, body, s.idempotencyKey)
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +108,8 @@ var sealedRequestIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.UpdateUserPreferencesRequest":   {},
 	"bossanova.v1.ProxyAddAgentAccountRequest":    {"provider"},
 	"bossanova.v1.ProxyUpdateAgentAccountRequest": {"id"},
+	"bossanova.v1.CreateOrganizationNoteRequest":  {"organization_id"},
+	"bossanova.v1.UpdateOrganizationNoteRequest":  {"organization_id"},
 }
 
 var sealedOpenIdentities = map[protoreflect.FullName][]string{
@@ -115,6 +123,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.SyncedAgentAccount":             {"provider"},
 	"bossanova.v1.SyncedAgentAccountMember":       {"local_agent_account_id"},
 	"bossanova.v1.AgentAccount":                   {"id", "provider"},
+	"bossanova.v1.OrganizationNote":               {"organization_id"},
 	"bossanova.v1.ProxyCreateSessionRequest":      {"repo_id"},
 	"bossanova.v1.ProxySendChatMessageRequest":    {"agent_session_id"},
 	"bossanova.v1.ProxyAnswerChatQuestionRequest": {"agent_session_id", "question_id"},
@@ -125,6 +134,8 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.UpdateUserPreferencesRequest":   {},
 	"bossanova.v1.ProxyAddAgentAccountRequest":    {"provider"},
 	"bossanova.v1.ProxyUpdateAgentAccountRequest": {"id"},
+	"bossanova.v1.CreateOrganizationNoteRequest":  {"organization_id"},
+	"bossanova.v1.UpdateOrganizationNoteRequest":  {"organization_id"},
 }
 
 type sealedInterceptor struct {
@@ -183,14 +194,31 @@ func (k keyCacheOpener) openSealed(_ context.Context, body *pb.SealedBody, aad [
 	return plain, err == nil
 }
 
-type bodyKeySealer struct{ key []byte }
+type bodyKeySealer struct {
+	key            []byte
+	idempotencyKey string
+}
+
+func (s bodyKeySealer) withIdempotencyKey(key string) bodyKeySealer {
+	s.idempotencyKey = key
+	return s
+}
 
 func (s bodyKeySealer) Seal(ref *pb.ContentKeyRef, aad, body []byte) (*pb.SealedBody, error) {
-	sealed, err := contentkey.Seal(s.key, contentkey.KeyRef{
+	keyRef := contentkey.KeyRef{
 		ScopeKind: contentkey.ScopeKind(ref.GetScopeKind()),
 		ScopeID:   ref.GetScopeId(),
 		Version:   ref.GetKeyVersion(),
-	}, aad, body)
+	}
+	var (
+		sealed contentkey.Sealed
+		err    error
+	)
+	if s.idempotencyKey != "" {
+		sealed, err = contentkey.SealDeterministic(s.key, keyRef, aad, body, s.idempotencyKey)
+	} else {
+		sealed, err = contentkey.Seal(s.key, keyRef, aad, body)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -252,6 +280,9 @@ func (c *sealedClientConn) Receive(value any) error {
 }
 
 func (s *sealedInterceptor) seal(ctx context.Context, message proto.Message) error {
+	if listNotes, ok := message.(*pb.ListOrganizationNotesRequest); ok {
+		return s.sealListOrganizationNotesRequest(ctx, listNotes)
+	}
 	m := message.ProtoReflect()
 	fields, ok := sealedRequestIdentities[m.Descriptor().FullName()]
 	if !ok {
@@ -309,9 +340,21 @@ func (s *sealedInterceptor) sealUserWithKeyCache(ctx context.Context, message pr
 	return s.applyKeyCacheResult(ctx, message, res, "", false, fields)
 }
 
+func isSealedOnlyRequest(message proto.Message) bool {
+	switch message.(type) {
+	case *pb.CreateOrganizationNoteRequest, *pb.UpdateOrganizationNoteRequest:
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *sealedInterceptor) applyKeyCacheResult(ctx context.Context, message proto.Message, res sealingKeyResult, orgID string, resolved bool, fields []string) error {
 	switch res.status {
 	case sealingKeyLegacy:
+		if isSealedOnlyRequest(message) {
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New(missingOrganizationNoteKeyMessage))
+		}
 		return nil
 	case sealingKeyRotationPending:
 		return connect.NewError(connect.CodeFailedPrecondition, rotationPendingError{})
@@ -326,7 +369,7 @@ func (s *sealedInterceptor) applyKeyCacheResult(ctx context.Context, message pro
 			ScopeId:    res.ref.ScopeID,
 			KeyVersion: res.ref.Version,
 		}
-		if err := s.sealRequestProtoWithSealer(ctx, cloned, wireRef, fields, bodyKeySealer{key: res.key}); err != nil {
+		if err := s.sealRequestProtoWithSealer(ctx, cloned, wireRef, fields, bodyKeySealer{key: res.key}, s.keyCacheTagHasher(res)); err != nil {
 			return err
 		}
 		proto.Reset(message)
@@ -342,8 +385,15 @@ func (s *sealedInterceptor) sealWithDaemon(ctx context.Context, message proto.Me
 	if resolved {
 		setStringField(cloned.ProtoReflect(), "organization_id", orgID)
 	}
-	err := s.sealRequestProtoWithSealer(ctx, cloned, &pb.ContentKeyRef{}, fields, remoteBodySealer{ctx: ctx, orgID: orgID, sealer: sealer})
+	var hasher noteTagHasher
+	if h, ok := sealer.(noteTagHasher); ok {
+		hasher = h
+	}
+	err := s.sealRequestProtoWithSealer(ctx, cloned, &pb.ContentKeyRef{}, fields, remoteBodySealer{ctx: ctx, orgID: orgID, sealer: sealer}, daemonTagHasher(ctx, orgID, hasher))
 	if errors.Is(err, errLegacyOrganization) {
+		if isSealedOnlyRequest(message) {
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New(missingOrganizationNoteKeyMessage))
+		}
 		return nil
 	}
 	if err != nil {
@@ -354,7 +404,7 @@ func (s *sealedInterceptor) sealWithDaemon(ctx context.Context, message proto.Me
 	return nil
 }
 
-func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg proto.Message, ref *pb.ContentKeyRef, fields []string, sealer envelope.Sealer) error {
+func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg proto.Message, ref *pb.ContentKeyRef, fields []string, sealer envelope.Sealer, hashTags noteTagHashFunc) error {
 	switch m := msg.(type) {
 	case *pb.ProxyCreateSessionRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
@@ -376,6 +426,10 @@ func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg 
 		return s.sealUpdateSavedViewRequest(ctx, m, ref, sealer)
 	case *pb.UpdateUserPreferencesRequest:
 		return s.sealUpdateUserPreferencesRequest(ctx, m, ref, sealer)
+	case *pb.CreateOrganizationNoteRequest:
+		return sealCreateOrganizationNoteRequest(m, ref, fields, sealer, hashTags)
+	case *pb.UpdateOrganizationNoteRequest:
+		return s.sealUpdateOrganizationNoteRequest(ctx, m, ref, fields, sealer, hashTags)
 	default:
 		return fmt.Errorf("sealed request: unsupported type %T", msg)
 	}

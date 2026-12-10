@@ -55,8 +55,12 @@ func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.Clou
 			continue
 		}
 		gate := c.contentKeysReopened()
-		if gate == reopened && cloudControlProto(c.cloudControl) == advertised && maps.Equal(previous, current) {
+		nextCloudControl := cloudControlProto(c.cloudControl)
+		if gate == reopened && nextCloudControl == advertised && maps.Equal(previous, current) {
 			continue
+		}
+		if nextCloudControl != advertised {
+			c.webhookFullOrgs.clearOrgs()
 		}
 		// The delta orders the per-repo change; the snapshot that follows also
 		// refreshes Session.cloud_control and the content redaction.

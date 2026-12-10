@@ -107,6 +107,7 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"device_roster_changed":            {},
 	"organization_roster_head":         {},
 	"device_join_requested":            {},
+	"sync_session_webhook_full_orgs":   {},
 	"send_back_to_repair":              {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"get_session_timeline":             {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"list_agent_models":                {},

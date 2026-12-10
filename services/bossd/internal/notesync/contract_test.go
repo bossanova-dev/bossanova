@@ -30,10 +30,11 @@ type fakeBosso struct {
 }
 
 type cloudRow struct {
-	version int64
-	body    string
-	origin  string
-	deleted bool
+	version    int64
+	body       string
+	sealedBody *pb.SealedBody
+	origin     string
+	deleted    bool
 }
 
 func (f *fakeBosso) SyncDaemonNotes(_ context.Context, req *connect.Request[pb.SyncDaemonNotesRequest]) (*connect.Response[pb.SyncDaemonNotesResponse], error) {
@@ -60,7 +61,7 @@ func (f *fakeBosso) SyncDaemonNotes(_ context.Context, req *connect.Request[pb.S
 			res.Outcome = pb.NoteSyncOutcome_NOTE_SYNC_OUTCOME_STALE
 		default:
 			f.rows[it.GetSourceNoteId()] = &cloudRow{
-				version: it.GetSourceVersion(), body: it.GetBody(), origin: it.GetRepoOriginUrl(), deleted: it.GetIsDeleted(),
+				version: it.GetSourceVersion(), body: it.GetBody(), sealedBody: it.GetSealedBody(), origin: it.GetRepoOriginUrl(), deleted: it.GetIsDeleted(),
 			}
 			res.Outcome = pb.NoteSyncOutcome_NOTE_SYNC_OUTCOME_SYNCED
 		}
@@ -97,9 +98,10 @@ func TestContract_CreateEditDeleteThroughGeneratedClient(t *testing.T) {
 
 	note := e.mustNote(e.repoID, "first draft", "gotcha")
 	w.Drain(ctx)
-	if r := bosso.row(note.ID); r == nil || r.version != 1 || r.body != "first draft" ||
+	if r := bosso.row(note.ID); r == nil || r.version != 1 || r.body != "" ||
+		openSyncedNote(t, e.keys, "org-1", r.sealedBody).GetBody() != "first draft" ||
 		r.origin != "https://github.com/acme/widgets" || r.deleted {
-		t.Fatalf("cloud row after create = %+v, want v1 with the body and canonical origin", r)
+		t.Fatalf("cloud row after create = %+v, want v1 with the sealed body and canonical origin", r)
 	}
 	if s := e.state(note.ID); s.State != domain.NoteSyncSynced || s.SyncedVersion != 1 {
 		t.Fatalf("local sync after create = %+v, want synced v1", s)
@@ -110,8 +112,9 @@ func TestContract_CreateEditDeleteThroughGeneratedClient(t *testing.T) {
 		t.Fatalf("update: %v", err)
 	}
 	w.Drain(ctx)
-	if r := bosso.row(note.ID); r == nil || r.version != 2 || r.body != body {
-		t.Fatalf("cloud row after edit = %+v, want v2 with the edited body", r)
+	if r := bosso.row(note.ID); r == nil || r.version != 2 || r.body != "" ||
+		openSyncedNote(t, e.keys, "org-1", r.sealedBody).GetBody() != body {
+		t.Fatalf("cloud row after edit = %+v, want v2 with the sealed edited body", r)
 	}
 	if s := e.state(note.ID); s.State != domain.NoteSyncSynced || s.SyncedVersion != 2 {
 		t.Fatalf("local sync after edit = %+v, want synced v2", s)

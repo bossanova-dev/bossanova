@@ -695,6 +695,12 @@ type NoteSyncChange struct {
 	// Note is the note's content (with tags) read in the claiming transaction,
 	// so it is exactly the content of SourceVersion. Nil for a tombstone.
 	Note *domain.Note
+	// SyncedContentDigest, SyncedSealedBody and SyncedTagHashes cache the last
+	// sealed payload accepted by the cloud for this note, so a version bump
+	// with unchanged content and active key resends byte-identical ciphertext.
+	SyncedContentDigest string
+	SyncedSealedBody    []byte
+	SyncedTagHashes     []string
 }
 
 // NoteSyncOutcomeDetails carries the optional parts of a sync outcome.
@@ -709,6 +715,12 @@ type NoteSyncOutcomeDetails struct {
 	// Error is a human-readable reason for a non-synced outcome. Empty clears
 	// last_error; it is ignored for synced.
 	Error string
+	// SyncedContentDigest, SyncedSealedBody and SyncedTagHashes record the
+	// sealed payload accepted by the cloud when a live note settles as synced.
+	// Ignored for non-synced outcomes and left untouched when digest is empty.
+	SyncedContentDigest string
+	SyncedSealedBody    []byte
+	SyncedTagHashes     []string
 }
 
 // NoteSyncStore is the sync worker's view of the note sync outbox

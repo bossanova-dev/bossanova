@@ -471,6 +471,8 @@ func productionCoverageProbes(change VersionChange) []responseProbe {
 				return len(msg.(*pb.ListOrganizationMembersResponse).GetMembers()) == 1
 			},
 		}}
+	case SealedOrganizationNotesChange:
+		return sealedOrganizationNotesProbes()
 	default:
 		return nil
 	}
@@ -1056,5 +1058,57 @@ func syncedAgentAccountResponse(procedure string, acct *pb.SyncedAgentAccount) (
 		}
 	default:
 		panic("unhandled synced agent account procedure: " + procedure)
+	}
+}
+
+func sealedOrganizationNotesProbes() []responseProbe {
+	var probes []responseProbe
+	for _, procedure := range UnaryProceduresContainingCarrier(
+		(&pb.OrganizationNote{}).ProtoReflect().Descriptor().FullName(),
+		"OrchestratorService",
+	) {
+		procedure := procedure
+		probes = append(probes, responseProbe{
+			procedure: procedure,
+			build: func() any {
+				msg, _ := organizationNoteResponse(procedure, &pb.OrganizationNote{
+					Id:         "note-1",
+					Body:       "stray-body",
+					Tags:       []string{"stray-tag"},
+					SealedBody: &pb.SealedBody{Ciphertext: []byte("ct")},
+					TagHashes:  []string{"369eff0889bfc6c6886065d0c3f4ca70b8c5c6eeb6c1a2d2e701dc0ece9fb821"},
+				})
+				return msg
+			},
+			mutated: func(msg any) bool {
+				_, get := organizationNoteResponse(procedure, nil)
+				n := get(msg)
+				return n.GetBody() == "" && len(n.GetTags()) == 0 && n.GetSealedBody() == nil && len(n.GetTagHashes()) == 0
+			},
+		})
+	}
+	return probes
+}
+
+func organizationNoteResponse(procedure string, note *pb.OrganizationNote) (any, func(any) *pb.OrganizationNote) {
+	switch procedure {
+	case bossanovav1connect.OrchestratorServiceCreateOrganizationNoteProcedure:
+		return &pb.CreateOrganizationNoteResponse{Note: note}, func(msg any) *pb.OrganizationNote {
+			return msg.(*pb.CreateOrganizationNoteResponse).GetNote()
+		}
+	case bossanovav1connect.OrchestratorServiceGetOrganizationNoteProcedure:
+		return &pb.GetOrganizationNoteResponse{Note: note}, func(msg any) *pb.OrganizationNote {
+			return msg.(*pb.GetOrganizationNoteResponse).GetNote()
+		}
+	case bossanovav1connect.OrchestratorServiceListOrganizationNotesProcedure:
+		return &pb.ListOrganizationNotesResponse{Notes: []*pb.OrganizationNote{note}}, func(msg any) *pb.OrganizationNote {
+			return msg.(*pb.ListOrganizationNotesResponse).GetNotes()[0]
+		}
+	case bossanovav1connect.OrchestratorServiceUpdateOrganizationNoteProcedure:
+		return &pb.UpdateOrganizationNoteResponse{Note: note}, func(msg any) *pb.OrganizationNote {
+			return msg.(*pb.UpdateOrganizationNoteResponse).GetNote()
+		}
+	default:
+		panic("unhandled organization note procedure: " + procedure)
 	}
 }

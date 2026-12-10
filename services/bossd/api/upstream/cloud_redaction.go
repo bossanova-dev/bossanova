@@ -100,6 +100,9 @@ func (r *cloudRedactor) redactForCloud(ctx context.Context, obj proto.Message) {
 
 func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bool {
 	switch value := obj.(type) {
+	case *pb.SessionDelta:
+		r.redactSessionDeltaWebhookPlaintext(ctx, value)
+		return false
 	case *pb.Session:
 		r.sessions[value.GetId()] = value.GetRepoId()
 		mode := r.mode(ctx, value.GetRepoId())

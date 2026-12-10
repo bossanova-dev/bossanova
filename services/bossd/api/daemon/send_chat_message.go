@@ -442,6 +442,11 @@ func (s *Server) SendChatMessage(ctx context.Context, req *connect.Request[pb.Se
 	if err := s.assertCloudChatMessage(ctx, chat, sess); err != nil {
 		return nil, err
 	}
+	// A question menu would refuse the message; decline it so the message
+	// reaches the agent as its next prompt.
+	if willSubmit && isLive {
+		s.dismissQuestionMenu(ctx, chat, tmuxName)
+	}
 	sentAt := time.Now()
 	sendErr := spawner.SendMessageWithHooks(ctx, tmuxName, message, req.Msg.GetSubmit(), chatReadyMarker(chat.AgentName), s.modalDetectorFor(chat.AgentName),
 		domain.SendHooks{FreshPane: s.isFreshChatSubmit(chat.AgentSessionID, willSubmit, isLive), BeforeSubmit: beforeSubmit, Submitted: submitted, ReceiptRequired: receiptRequired, Prose: len(attachmentPaths) > 0})

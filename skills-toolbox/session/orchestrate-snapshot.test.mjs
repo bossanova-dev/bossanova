@@ -5,6 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
+import { validateQuestions } from './orchestrate-ask.mjs'
 import { FINISH_CHAT_TITLE } from './orchestrate-finish.mjs'
 import {
   AUTOMATION_GRACE,
@@ -1022,4 +1023,161 @@ test('a partial decision waits for the operator without a finish-build chat', ()
   for (const reason of ['partial-decision', 'partial-decision,human-review:ui']) {
     assert.equal(classify({}, [stoppedChat], prState(parked(reason))).action, 'awaiting-operator')
   }
+})
+
+// Two policy-parked PRs on this machine, waiting for the operator's review.
+const parkedDump =
+  (heads = { 21: 'aaaaaaa1111', 22: 'bbbbbbb2222' }) =>
+  () => ({
+    sessions: Object.entries(heads).map(([pr, head]) => ({
+      session: session({ id: `s${pr}` }),
+      chats: [stoppedChat],
+      pr: prState({ pr_number: Number(pr), head_sha: head, ...parked('human-review:asks') }),
+      repo: 'acme/app',
+    })),
+    residuals: [],
+  })
+const asked = (result) => result.asks.unasked.map((item) => item.ref)
+
+test('collect reports exactly the operator items no open question chat asks', (t) => {
+  const root = extensionRoot(t, [])
+  const first = snapshot(root, { dump: parkedDump() })
+  assert.deepEqual(asked(first).sort(), ['app#21', 'app#22'])
+  // The orchestrator asked only PR 21; its question chat is open.
+  const key21 = first.asks.unasked.find((item) => item.ref === 'app#21').key
+  const open = [{ chat: 'q-21', id: key21, status: 'QUESTION' }]
+  const second = snapshot(root, { dump: parkedDump(), listOpenQuestions: () => open })
+  assert.deepEqual(asked(second), ['app#22'])
+  assert.equal(second.asks.open, 1)
+  assert.deepEqual(second.asks.moot, [])
+  // Asking the whole batch covers both.
+  const batch = [{ chat: 'q-all', id: first.asks.batches[0].id, status: 'QUESTION' }]
+  const third = snapshot(root, { dump: parkedDump(), listOpenQuestions: () => batch })
+  assert.deepEqual(asked(third), [])
+})
+
+test('a parked PR whose head changed is asked again and its old question chat is moot', (t) => {
+  const root = extensionRoot(t, [])
+  const before = snapshot(root, { dump: parkedDump({ 21: 'aaaaaaa1111' }) })
+  const open = [{ chat: 'q-old', id: before.asks.batches[0].id, status: 'QUESTION' }]
+  const after = snapshot(root, {
+    dump: parkedDump({ 21: 'ccccccc3333' }),
+    listOpenQuestions: () => open,
+  })
+  assert.deepEqual(asked(after), ['app#21'])
+  assert.deepEqual(
+    after.asks.moot.map((chat) => chat.chat),
+    ['q-old'],
+  )
+})
+
+test('collect writes each unasked batch as a questions file the ask helper accepts', (t) => {
+  const stateDir = tempDir('orchestrate-state-', t)
+  const heads = Object.fromEntries([31, 32, 33, 34, 35].map((pr) => [pr, `${pr}abcdef`]))
+  const result = snapshot(extensionRoot(t, []), { dump: parkedDump(heads), stateDir })
+  assert.equal(result.asks.unasked.length, 5)
+  assert.deepEqual(
+    result.asks.batches.map((batch) => batch.questions.length),
+    [4, 1],
+  )
+  for (const batch of result.asks.batches) {
+    const questions = JSON.parse(fs.readFileSync(batch.file, 'utf8'))
+    assert.deepEqual(validateQuestions(questions), batch.questions)
+    assert.ok(batch.next.includes(`--id ${batch.id} --questions ${batch.file}`), batch.next)
+  }
+})
+
+test('an extension operator item is unasked until a question chat asks it', (t) => {
+  const root = extensionRoot(t, [
+    {
+      name: 'bs-orchestrate-disk',
+      role: 'orchestrate-round',
+      script: 'round.js',
+      source: scriptOf(`(env) => ({ ok: true, extension: env.extension, role: env.role,
+        items: [{ title: 'Disk guard', detail: 'delta disk at ' + Date.now() }] })`),
+    },
+  ])
+  const first = snapshot(root)
+  assert.deepEqual(asked(first), ['Disk guard (bs-orchestrate-disk)'])
+  const open = [{ chat: 'q-disk', id: first.asks.batches[0].id, status: 'QUESTION' }]
+  // Its detail changes from round to round; it is the same item.
+  const second = snapshot(root, { listOpenQuestions: () => open })
+  assert.deepEqual(asked(second), [])
+})
+
+test('when the question chats cannot be listed, collect asks nothing a second time', (t) => {
+  const result = snapshot(extensionRoot(t, []), {
+    dump: parkedDump(),
+    listOpenQuestions: () => {
+      throw new Error('boss chats: daemon unreachable')
+    },
+  })
+  assert.deepEqual(asked(result), [])
+  assert.deepEqual(result.asks.batches, [])
+  assert.deepEqual(result.asks.moot, [])
+  assert.equal(result.asks.held.length, 1)
+  assert.ok(
+    result.errors.some((error) => error.startsWith('question chats:')),
+    result.errors,
+  )
+})
+
+test('a question chat whose PR went unread this round is not moot', (t) => {
+  const root = extensionRoot(t, [])
+  const first = snapshot(root, { dump: parkedDump({ 21: 'aaaaaaa1111' }) })
+  const open = [{ chat: 'q-21', id: first.asks.batches[0].id, status: 'QUESTION' }]
+  // The PR read failed, so the row no longer shows it waiting on the operator.
+  const unreadDump = () => ({
+    sessions: [
+      {
+        session: session({ id: 's21' }),
+        chats: [stoppedChat],
+        pr: null,
+        errors: ['pr state: timed out'],
+        repo: 'acme/app',
+      },
+    ],
+    residuals: [],
+  })
+  const second = snapshot(root, { dump: unreadDump, listOpenQuestions: () => open })
+  assert.deepEqual(second.asks.moot, [])
+  // Once the PR reads again and no longer waits, the chat is moot.
+  const merged = snapshot(root, {
+    dump: () => ({ ...unreadDump(), sessions: [{ ...unreadDump().sessions[0], errors: [] }] }),
+    listOpenQuestions: () => open,
+  })
+  assert.deepEqual(
+    merged.asks.moot.map((chat) => chat.chat),
+    ['q-21'],
+  )
+})
+
+test('a round extension that did not run leaves its items’ question chats open', (t) => {
+  const name = 'bs-orchestrate-disk'
+  const root = extensionRoot(t, [
+    {
+      name,
+      role: 'orchestrate-round',
+      script: 'round.js',
+      source: scriptOf(`(env) => ({ ok: true, extension: env.extension, role: env.role,
+        items: [{ title: 'Disk guard', detail: 'delta disk full' }] })`),
+    },
+  ])
+  const first = snapshot(root)
+  const open = [{ chat: 'q-disk', id: first.asks.batches[0].id, status: 'QUESTION' }]
+  const script = path.join(root, '.claude', 'skills', name, 'round.js')
+  fs.writeFileSync(script, 'process.exit(1)\n')
+  const skipped = snapshot(root, { listOpenQuestions: () => open })
+  assert.deepEqual(skipped.roundExtensions, [])
+  assert.deepEqual(skipped.asks.moot, [])
+  // The extension runs again and no longer reports the item: now its chat is moot.
+  fs.writeFileSync(
+    script,
+    scriptOf(`(env) => ({ ok: true, extension: env.extension, role: env.role, items: [] })`),
+  )
+  const cleared = snapshot(root, { listOpenQuestions: () => open })
+  assert.deepEqual(
+    cleared.asks.moot.map((chat) => chat.chat),
+    ['q-disk'],
+  )
 })

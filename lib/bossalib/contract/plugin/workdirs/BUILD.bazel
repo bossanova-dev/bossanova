@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "workdirs",
+    srcs = ["workdirs.go"],
+    importpath = "github.com/recurser/bossalib/contract/plugin/workdirs",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)
+
+go_test(
+    name = "workdirs_test",
+    srcs = ["workdirs_test.go"],
+    embed = [":workdirs"],
+)

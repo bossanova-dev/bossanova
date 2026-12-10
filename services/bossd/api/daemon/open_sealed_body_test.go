@@ -2,12 +2,16 @@ package server
 
 import (
 	"bytes"
+	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
+	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossalib/notetag"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -193,6 +197,60 @@ func TestSealBody(t *testing.T) {
 	}
 }
 
+func TestSealBodyDeterministicWithIdempotencyKey(t *testing.T) {
+	keys, _, aad, plaintext := sealedBodyFixture(t)
+	srv := New(Config{SealedBodyKeys: keys})
+
+	first, err := srv.SealBody(t.Context(), connect.NewRequest(&pb.SealBodyRequest{
+		OrganizationId: "org-1",
+		HeaderAad:      aad,
+		Plaintext:      plaintext,
+		IdempotencyKey: "idem-1",
+	}))
+	if err != nil {
+		t.Fatalf("first SealBody: %v", err)
+	}
+	second, err := srv.SealBody(t.Context(), connect.NewRequest(&pb.SealBodyRequest{
+		OrganizationId: "org-1",
+		HeaderAad:      aad,
+		Plaintext:      plaintext,
+		IdempotencyKey: " idem-1 ",
+	}))
+	if err != nil {
+		t.Fatalf("second SealBody: %v", err)
+	}
+	if !bytes.Equal(first.Msg.GetBody().GetSalt(), second.Msg.GetBody().GetSalt()) ||
+		!bytes.Equal(first.Msg.GetBody().GetCiphertext(), second.Msg.GetBody().GetCiphertext()) {
+		t.Fatal("identical idempotent SealBody requests produced different sealed bytes")
+	}
+
+	diffPlaintext, err := srv.SealBody(t.Context(), connect.NewRequest(&pb.SealBodyRequest{
+		OrganizationId: "org-1",
+		HeaderAad:      aad,
+		Plaintext:      []byte("different plaintext"),
+		IdempotencyKey: "idem-1",
+	}))
+	if err != nil {
+		t.Fatalf("diffPlaintext SealBody: %v", err)
+	}
+	if bytes.Equal(first.Msg.GetBody().GetSalt(), diffPlaintext.Msg.GetBody().GetSalt()) {
+		t.Fatal("different plaintext with same idempotency key must not reuse salt")
+	}
+
+	diffKey, err := srv.SealBody(t.Context(), connect.NewRequest(&pb.SealBodyRequest{
+		OrganizationId: "org-1",
+		HeaderAad:      aad,
+		Plaintext:      plaintext,
+		IdempotencyKey: "idem-2",
+	}))
+	if err != nil {
+		t.Fatalf("diffKey SealBody: %v", err)
+	}
+	if bytes.Equal(first.Msg.GetBody().GetSalt(), diffKey.Msg.GetBody().GetSalt()) {
+		t.Fatal("different idempotency key must not reuse salt")
+	}
+}
+
 func TestSealBodyIsOperatorOnly(t *testing.T) {
 	for _, kind := range []domain.CallerKind{domain.CallerOperator, domain.CallerAgentChat, domain.CallerDaemonChild, domain.CallerUnattested} {
 		t.Run(string(kind), func(t *testing.T) {
@@ -281,5 +339,156 @@ func TestSealBodyUserScope(t *testing.T) {
 		Plaintext: plaintext,
 	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("SealBody pending user err = %v, want FailedPrecondition", err)
+	}
+}
+
+func TestHashOrganizationNoteTags(t *testing.T) {
+	v1Key, err := contentkey.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2Key, err := contentkey.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1Ref := contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-1", Version: 1}
+	v2Ref := contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-1", Version: 2}
+	v2OnlyRef := contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-no-v1", Version: 2}
+	keys := &heldSealedBodyKeys{
+		keys: map[contentkey.KeyRef][]byte{
+			v1Ref:     v1Key,
+			v2Ref:     v2Key,
+			v2OnlyRef: v2Key,
+		},
+		sealingOrg: map[string]contentkey.KeyRef{
+			"org-1":     v1Ref,
+			"org-no-v1": v2OnlyRef,
+		},
+		legacyOrgs: map[string]bool{"org-legacy": true},
+	}
+	srv := New(Config{SealedBodyKeys: keys})
+
+	wantWrite, err := notetag.HashAll(v1Key, []string{"Gotcha", "  db "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-1",
+		Tags:           []string{"Gotcha", "  db ", "gotcha"},
+	}))
+	if err != nil || resp.Msg.GetIsLegacy() || !slices.Equal(resp.Msg.GetTagHashes(), wantWrite) {
+		t.Fatalf("HashOrganizationNoteTags v1 = (%v, %v), want %v", resp, err, wantWrite)
+	}
+
+	keys.sealingOrg["org-1"] = v2Ref
+	rotatedResp, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-1",
+		Tags:           []string{"Gotcha", "db"},
+	}))
+	if err != nil || !slices.Equal(rotatedResp.Msg.GetTagHashes(), wantWrite) {
+		t.Fatalf("HashOrganizationNoteTags after v2 rotation = (%v, %v), want v1 hashes %v", rotatedResp, err, wantWrite)
+	}
+	v2Hashes, err := notetag.HashAll(v2Key, []string{"Gotcha", "db"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Equal(rotatedResp.Msg.GetTagHashes(), v2Hashes) {
+		t.Fatal("HashOrganizationNoteTags hashed with v2 key instead of v1 key")
+	}
+
+	wantFilter, err := notetag.HashFilter(v1Key, []string{" ", "db", ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	filterResp, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-1",
+		Tags:           []string{" ", "db", ""},
+		IsFilter:       true,
+	}))
+	if err != nil || !slices.Equal(filterResp.Msg.GetTagHashes(), wantFilter) {
+		t.Fatalf("HashOrganizationNoteTags filter = (%v, %v), want %v", filterResp, err, wantFilter)
+	}
+	if _, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-1",
+		Tags:           []string{" ", "db"},
+		IsFilter:       false,
+	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("HashOrganizationNoteTags blank write tag err = %v, want InvalidArgument", err)
+	}
+	if _, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-1",
+		Tags:           []string{strings.Repeat("a", models.NoteMaxTagLength+1)},
+		IsFilter:       true,
+	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("HashOrganizationNoteTags oversized tag err = %v, want InvalidArgument", err)
+	}
+
+	if _, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-no-v1",
+		Tags:           []string{"db"},
+	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("HashOrganizationNoteTags missing v1 err = %v, want FailedPrecondition", err)
+	}
+
+	legacyResp, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-legacy",
+		Tags:           []string{"db"},
+	}))
+	if err != nil || !legacyResp.Msg.GetIsLegacy() || len(legacyResp.Msg.GetTagHashes()) != 0 {
+		t.Fatalf("HashOrganizationNoteTags legacy = (%v, %v)", legacyResp, err)
+	}
+
+	if _, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-pending",
+		Tags:           []string{"db"},
+	})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("HashOrganizationNoteTags pending err = %v, want FailedPrecondition", err)
+	}
+
+	if _, err := srv.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "",
+		Tags:           []string{"db"},
+	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("HashOrganizationNoteTags empty org err = %v, want InvalidArgument", err)
+	}
+
+	unconfigured := New(Config{})
+	if _, err := unconfigured.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+		OrganizationId: "org-1",
+		Tags:           []string{"db"},
+	})); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("HashOrganizationNoteTags unconfigured err = %v, want Unavailable", err)
+	}
+}
+
+func TestHashOrganizationNoteTagsIsOperatorOnly(t *testing.T) {
+	v1Key, err := contentkey.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1Ref := contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-1", Version: 1}
+	for _, kind := range []domain.CallerKind{domain.CallerOperator, domain.CallerAgentChat, domain.CallerDaemonChild, domain.CallerUnattested} {
+		t.Run(string(kind), func(t *testing.T) {
+			keys := &heldSealedBodyKeys{
+				keys:       map[contentkey.KeyRef][]byte{v1Ref: v1Key},
+				sealingOrg: map[string]contentkey.KeyRef{"org-1": v1Ref},
+			}
+			h := newOperatorMergeHarness(t, headPin)
+			h.srv.sealedBodyKeys = keys
+			c := serveGated(t, h, domain.CallerPrincipal{Kind: kind, AgentSessionID: "agent", Role: domain.AgentChatRoleCoordinator}, nil)
+			resp, err := c.HashOrganizationNoteTags(t.Context(), connect.NewRequest(&pb.HashOrganizationNoteTagsRequest{
+				OrganizationId: "org-1",
+				Tags:           []string{"db"},
+			}))
+			if kind != domain.CallerOperator {
+				if connect.CodeOf(err) != connect.CodePermissionDenied || keys.calls != 0 {
+					t.Fatalf("refused caller reached the content keys: %v calls %d", err, keys.calls)
+				}
+				return
+			}
+			if err != nil || len(resp.Msg.GetTagHashes()) != 1 {
+				t.Fatalf("operator hash: (%v, %v)", resp, err)
+			}
+		})
 	}
 }

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // Session webhook tools (BOS-1455): the second family of the hosted-only tool
@@ -95,18 +98,53 @@ type SaveSessionWebhookArgs struct {
 	EventTypes     []string `json:"event_types,omitempty" jsonschema:"catalog event types; required to create, non-empty replaces the set"`
 	IsEnabled      *bool    `json:"is_enabled,omitempty" jsonschema:"create defaults to true"`
 	Format         *string  `json:"format,omitempty" jsonschema:"payload format: raw (default), slack or discord"`
+	ContentMode    *string  `json:"content_mode,omitempty" jsonschema:"metadata only; full withheld from MCP"`
+}
+
+var errFullContentModeMCPExemption = errors.New(
+	`enabling or modifying a full-content session webhook is withheld from MCP (security exemption): full content mode sends session titles and branch names in plaintext outside the encrypted setup; pass content_mode "metadata" to downgrade, is_enabled false to disable, or use the CLI (boss webhook add|edit --content full) or the web UI instead`,
+)
+
+var disableOnlySessionWebhookUpdateFields = map[protoreflect.Name]bool{
+	"organization_id": true,
+	"id":              true,
+	"is_enabled":      true,
+}
+
+func isDisableOnlySessionWebhookUpdate(req *pb.UpdateSessionWebhookRequest) bool {
+	if req == nil || req.IsEnabled == nil || req.GetIsEnabled() {
+		return false
+	}
+	only := true
+	req.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
+		only = disableOnlySessionWebhookUpdateFields[fd.Name()]
+		return only
+	})
+	return only
+}
+
+func parseSessionWebhookContentMode(raw string) (pb.SessionWebhookContentMode, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "metadata", "session_webhook_content_mode_metadata":
+		return pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA, nil
+	case "full", "session_webhook_content_mode_full":
+		return pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_UNSPECIFIED, errFullContentModeMCPExemption
+	default:
+		return pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_UNSPECIFIED,
+			fmt.Errorf("content_mode %q is not valid: pass \"metadata\" (enabling \"full\" is withheld from MCP)", raw)
+	}
 }
 
 // hasUpdateFields reports whether any field an update can send is set. It
 // makes rotate_secret ambiguous, and an id without any of them is an empty
 // update. id, rotate_secret and organization_id are routing, not changes.
 func (a SaveSessionWebhookArgs) hasUpdateFields() bool {
-	return a.URL != nil || a.Description != nil || len(a.EventTypes) > 0 || a.IsEnabled != nil || a.Format != nil
+	return a.URL != nil || a.Description != nil || len(a.EventTypes) > 0 || a.IsEnabled != nil || a.Format != nil || a.ContentMode != nil
 }
 
 // createRequest builds CreateSessionWebhookRequest. is_enabled defaults to
 // true: a webhook created to be used should receive events without a second
-// call.
+// call. content_mode defaults to metadata; full is refused by MCP exemption.
 func (a SaveSessionWebhookArgs) createRequest() (*pb.CreateSessionWebhookRequest, error) {
 	if a.URL == nil || *a.URL == "" {
 		return nil, errors.New("url is required to create a session webhook")
@@ -114,11 +152,20 @@ func (a SaveSessionWebhookArgs) createRequest() (*pb.CreateSessionWebhookRequest
 	if len(a.EventTypes) == 0 {
 		return nil, errors.New("event_types is required to create a session webhook: list_session_webhook_event_types names them")
 	}
+	contentMode := pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA
+	if a.ContentMode != nil {
+		var err error
+		contentMode, err = parseSessionWebhookContentMode(*a.ContentMode)
+		if err != nil {
+			return nil, err
+		}
+	}
 	req := &pb.CreateSessionWebhookRequest{
 		OrganizationId: a.OrganizationID,
 		Url:            *a.URL,
 		EventTypes:     a.EventTypes,
 		IsEnabled:      a.IsEnabled == nil || *a.IsEnabled,
+		ContentMode:    contentMode,
 	}
 	if a.Description != nil {
 		req.Description = *a.Description
@@ -129,10 +176,33 @@ func (a SaveSessionWebhookArgs) createRequest() (*pb.CreateSessionWebhookRequest
 	return req, nil
 }
 
+func guardFullContentWebhookUpdate(ctx context.Context, backend SessionWebhookBackend, req *pb.UpdateSessionWebhookRequest) error {
+	if req.ContentMode != nil && *req.ContentMode != pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_UNSPECIFIED {
+		return nil
+	}
+	if isDisableOnlySessionWebhookUpdate(req) {
+		return nil
+	}
+	listed, err := backend.ListSessionWebhooks(ctx, &pb.ListSessionWebhooksRequest{
+		OrganizationId: req.GetOrganizationId(),
+	})
+	if err != nil {
+		return err
+	}
+	for _, w := range listed.GetWebhooks() {
+		if w.GetId() == req.GetId() && w.GetContentMode() == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL {
+			return errFullContentModeMCPExemption
+		}
+	}
+	mode := pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA
+	req.ContentMode = &mode
+	return nil
+}
+
 // updateRequest builds UpdateSessionWebhookRequest carrying only the fields
 // present. A non-empty event_types replaces the whole set.
-func (a SaveSessionWebhookArgs) updateRequest() *pb.UpdateSessionWebhookRequest {
-	return &pb.UpdateSessionWebhookRequest{
+func (a SaveSessionWebhookArgs) updateRequest() (*pb.UpdateSessionWebhookRequest, error) {
+	req := &pb.UpdateSessionWebhookRequest{
 		OrganizationId:          a.OrganizationID,
 		Id:                      a.ID,
 		Url:                     a.URL,
@@ -142,6 +212,14 @@ func (a SaveSessionWebhookArgs) updateRequest() *pb.UpdateSessionWebhookRequest 
 		IsEnabled:               a.IsEnabled,
 		Format:                  a.Format,
 	}
+	if a.ContentMode != nil {
+		mode, err := parseSessionWebhookContentMode(*a.ContentMode)
+		if err != nil {
+			return nil, err
+		}
+		req.ContentMode = &mode
+	}
+	return req, nil
 }
 
 // savedSessionWebhook is the save_session_webhook result. Secret and SecretNote
@@ -165,7 +243,7 @@ func savedSessionWebhookResult(webhook *pb.SessionWebhook, secret string) (*mcp.
 func registerSessionWebhookReadTools(server *mcp.Server, backend SessionWebhookBackend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name:        "list_session_webhook_event_types",
-		Description: "List the event types a session webhook can subscribe to, each with a sample payload.",
+		Description: "List session webhook event types with sample payloads.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SessionWebhookOrganizationArgs) (*mcp.CallToolResult, any, error) {
 		resp, err := backend.ListSessionWebhookEventTypes(ctx, &pb.ListSessionWebhookEventTypesRequest{OrganizationId: args.OrganizationID})
@@ -178,9 +256,8 @@ func registerSessionWebhookReadTools(server *mcp.Server, backend SessionWebhookB
 
 	addTool(server, opts, &mcp.Tool{
 		Name: "list_session_webhooks",
-		Description: "List the session webhooks you may act on (owner only), without secrets. Unless member sessions are " +
-			"shared: yours, plus orphans (creator no longer an owner) with an empty url that accept only disable or delete " +
-			"(else FAILED_PRECONDITION).",
+		Description: "List session webhooks you may act on (owner only), without secrets. Unless member sessions are " +
+			"shared: yours, plus orphans with empty url (disable or delete only).",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SessionWebhookOrganizationArgs) (*mcp.CallToolResult, any, error) {
 		resp, err := backend.ListSessionWebhooks(ctx, &pb.ListSessionWebhooksRequest{OrganizationId: args.OrganizationID})
@@ -217,7 +294,7 @@ func registerSessionWebhookReadTools(server *mcp.Server, backend SessionWebhookB
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "get_session_webhook_delivery",
-		Description: "Get a session webhook delivery with its attempts, request body and request headers.",
+		Description: "Get a session webhook delivery with attempts, body and headers.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args GetSessionWebhookDeliveryArgs) (*mcp.CallToolResult, any, error) {
 		resp, err := backend.GetSessionWebhookDelivery(ctx, &pb.GetSessionWebhookDeliveryRequest{
@@ -231,6 +308,49 @@ func registerSessionWebhookReadTools(server *mcp.Server, backend SessionWebhookB
 	})
 }
 
+func handleSaveSessionWebhook(ctx context.Context, backend SessionWebhookBackend, args SaveSessionWebhookArgs) (*mcp.CallToolResult, any, error) {
+	switch {
+	case args.RotateSecret && args.ID == "":
+		return errorResult(errors.New("rotate_secret needs the id of the session webhook to rotate")), nil, nil
+	case args.RotateSecret && args.hasUpdateFields():
+		return errorResult(errors.New("rotate_secret cannot be combined with other changes: rotate and update in two calls")), nil, nil
+	case args.RotateSecret:
+		resp, err := backend.RotateSessionWebhookSecret(ctx, &pb.RotateSessionWebhookSecretRequest{
+			OrganizationId: args.OrganizationID,
+			Id:             args.ID,
+		})
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		return savedSessionWebhookResult(resp.GetWebhook(), resp.GetSecret())
+	case args.ID == "":
+		req, err := args.createRequest()
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		resp, err := backend.CreateSessionWebhook(ctx, req)
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		return savedSessionWebhookResult(resp.GetWebhook(), resp.GetSecret())
+	case !args.hasUpdateFields():
+		return errorResult(errors.New("nothing to change: pass url, description, event_types, is_enabled, format or content_mode with id, or rotate_secret alone")), nil, nil
+	default:
+		req, err := args.updateRequest()
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		if err := guardFullContentWebhookUpdate(ctx, backend, req); err != nil {
+			return errorResult(err), nil, nil
+		}
+		webhook, err := backend.UpdateSessionWebhook(ctx, req)
+		if err != nil {
+			return errorResult(err), nil, nil
+		}
+		return savedSessionWebhookResult(webhook, "")
+	}
+}
+
 func registerSessionWebhookWriteTools(server *mcp.Server, backend SessionWebhookBackend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name: "save_session_webhook",
@@ -238,44 +358,12 @@ func registerSessionWebhookWriteTools(server *mcp.Server, backend SessionWebhook
 			"secret (id + rotate_secret alone). Create and rotate return the one-time secret. Owner only.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SaveSessionWebhookArgs) (*mcp.CallToolResult, any, error) {
-		switch {
-		case args.RotateSecret && args.ID == "":
-			return errorResult(errors.New("rotate_secret needs the id of the session webhook to rotate")), nil, nil
-		case args.RotateSecret && args.hasUpdateFields():
-			return errorResult(errors.New("rotate_secret cannot be combined with other changes: rotate and update in two calls")), nil, nil
-		case args.RotateSecret:
-			resp, err := backend.RotateSessionWebhookSecret(ctx, &pb.RotateSessionWebhookSecretRequest{
-				OrganizationId: args.OrganizationID,
-				Id:             args.ID,
-			})
-			if err != nil {
-				return errorResult(err), nil, nil
-			}
-			return savedSessionWebhookResult(resp.GetWebhook(), resp.GetSecret())
-		case args.ID == "":
-			req, err := args.createRequest()
-			if err != nil {
-				return errorResult(err), nil, nil
-			}
-			resp, err := backend.CreateSessionWebhook(ctx, req)
-			if err != nil {
-				return errorResult(err), nil, nil
-			}
-			return savedSessionWebhookResult(resp.GetWebhook(), resp.GetSecret())
-		case !args.hasUpdateFields():
-			return errorResult(errors.New("nothing to change: pass url, description, event_types, is_enabled or format with id, or rotate_secret alone")), nil, nil
-		default:
-			webhook, err := backend.UpdateSessionWebhook(ctx, args.updateRequest())
-			if err != nil {
-				return errorResult(err), nil, nil
-			}
-			return savedSessionWebhookResult(webhook, "")
-		}
+		return handleSaveSessionWebhook(ctx, backend, args)
 	})
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "test_session_webhook",
-		Description: "Send one test delivery of an event type to a session webhook; returns the delivery and its attempt.",
+		Description: "Send a test event to a session webhook; returns delivery and attempt.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args TestSessionWebhookArgs) (*mcp.CallToolResult, any, error) {
 		resp, err := backend.SendSessionWebhookTestEvent(ctx, &pb.SendSessionWebhookTestEventRequest{

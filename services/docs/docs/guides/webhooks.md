@@ -73,10 +73,14 @@ mcp="list_session_webhook_event_types"
 2. Enter the **Endpoint URL**. It has to follow the rules below.
 3. Add a **Description** to help you recognize the webhook later, up to 200
    characters.
-4. Under **Events**, tick the events to subscribe to. Choose at least one. The
-   [event table](#event-types) explains when each one fires, and **View
-   payload** shows a sample request body.
-5. Click **Create webhook**. Bossanova generates the signing secret, and the
+4. Pick a **Format** (`Raw JSON`, `Slack` or `Discord`) and **Content** mode.
+   New webhooks default to **Metadata only**; switching to **Full content**
+   shows a warning and requires checking the confirmation box before saving
+   (see [Content modes](#content-modes)).
+5. Under **Events**, tick the events to subscribe to. Choose at least one. The
+   [event table](#event-types) explains when each one fires, and **Sample**
+   shows a sample request body.
+6. Click **Create webhook**. Bossanova generates the signing secret, and the
    new webhook is enabled straight away.
 
 To register one without the web app, pass the URL and repeat `--event` for
@@ -91,9 +95,12 @@ mcp="save_session_webhook"
 The MCP tool creates a webhook when you pass no `id`. It needs `url` and a
 non-empty `event_types`.
 
-A new webhook sends the raw event envelope. To post straight into a Slack or
-Discord channel instead, choose a [payload format](#payload-formats) with
-`--format`, or the tool's `format` field.
+A new webhook sends the raw event envelope in `metadata` content mode. To post
+straight into a Slack or Discord channel instead, choose a
+[payload format](#payload-formats) with `--format`, or the tool's `format`
+field. To opt in to session titles and branch names, pass `--content full` on
+the CLI (or choose **Full content** in the web app); MCP withholds `full`
+content mode as a security exemption (see [Content modes](#content-modes)).
 
 The endpoint URL must:
 
@@ -159,10 +166,12 @@ mcp="save_session_webhook"
 />
 
 `--event` replaces the whole set of events, so repeat it for each one to
-keep. `--url`, `--description` and `--format` change the other fields. With
-the MCP tool, pass the `id` and only the fields to change: `url`,
-`description`, `event_types`, `is_enabled` or `format`. A non-empty
-`event_types` replaces the set.
+keep. `--url`, `--description`, `--format` and `--content` change the other
+fields (`--content full` warns and asks for confirmation unless `--yes` is
+passed). With the MCP tool, pass the `id` and only the fields to change: `url`,
+`description`, `event_types`, `is_enabled`, `format` or `content_mode`
+(`metadata` only; `full` is withheld from MCP). A non-empty `event_types`
+replaces the set.
 
 The bin button on a webhook's row deletes the webhook and its delivery history
 after you confirm. It cannot be undone.
@@ -186,18 +195,18 @@ commands and MCP tools in the tabs on this page, including
 call takes an `organization_id`. Leave it empty to act on your active
 organization.
 
-| RPC                            | What it does                                                                  |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| `ListSessionWebhookEventTypes` | Lists the event catalog, with a sample payload for each event.                |
-| `ListSessionWebhookFormats`    | Lists the payload formats available to an endpoint.                           |
-| `ListSessionWebhooks`          | Lists the endpoints visible to you, oldest first, without secrets.            |
-| `CreateSessionWebhook`         | Registers an endpoint and returns its signing secret.                         |
-| `UpdateSessionWebhook`         | Changes the URL, description, event types, enabled flag or format.            |
-| `RotateSessionWebhookSecret`   | Replaces the signing secret and returns the new one.                          |
-| `DeleteSessionWebhook`         | Deletes the endpoint together with its delivery history.                      |
-| `SendSessionWebhookTestEvent`  | Sends one test event and returns the result. See [Test events](#test-events). |
-| `ListSessionWebhookDeliveries` | Pages through an endpoint's delivery history, newest first.                   |
-| `GetSessionWebhookDelivery`    | Returns one delivery with its attempts, exact body and headers.               |
+| RPC                            | What it does                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `ListSessionWebhookEventTypes` | Lists the event catalog, with a sample payload for each event.                   |
+| `ListSessionWebhookFormats`    | Lists the payload formats available to an endpoint.                              |
+| `ListSessionWebhooks`          | Lists the endpoints visible to you, oldest first, without secrets.               |
+| `CreateSessionWebhook`         | Registers an endpoint and returns its signing secret.                            |
+| `UpdateSessionWebhook`         | Changes the URL, description, event types, enabled flag, format or content mode. |
+| `RotateSessionWebhookSecret`   | Replaces the signing secret and returns the new one.                             |
+| `DeleteSessionWebhook`         | Deletes the endpoint together with its delivery history.                         |
+| `SendSessionWebhookTestEvent`  | Sends one test event and returns the result. See [Test events](#test-events).    |
+| `ListSessionWebhookDeliveries` | Pages through an endpoint's delivery history, newest first.                      |
+| `GetSessionWebhookDelivery`    | Returns one delivery with its attempts, exact body and headers.                  |
 
 ## Event types
 
@@ -221,12 +230,56 @@ change produces two events, for example a session that passes and becomes
 ready together, they are queued in table order. Archived sessions send
 nothing.
 
+## Content modes
+
+Each webhook has a **content mode** that controls whether session plaintext
+leaves Bossanova's end-to-end encrypted setup:
+
+| Mode       | Label         | Sends                                                                                                                                                                                                                                    |
+| ---------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `metadata` | Metadata only | Default. Sends session and repository ids, repository metadata, pull request number and URL, state, display status, ready flag, event type and a web deep link (`data.session.url`). Never sends `title`, `branch_name` or tracker text. |
+| `full`     | Full content  | Opt-in. Adds `title` and `branch_name` to `data.session` (and includes them in Slack and Discord messages).                                                                                                                              |
+
+When an organization has at least one enabled `full` webhook, `bossd` attaches
+the session title and branch name to transitions it reports for that
+organization while keeping the session body itself sealed. Bossanova strips
+that plaintext before read-model storage, snapshots or delta fan-out, and uses
+it only to queue the separate `full` webhook event. The rendered `full` event
+body is held in Postgres only for the delivery retry window and is cleared as
+soon as every delivery reaches a terminal state (`succeeded`, `failed` or
+`cancelled`). A `metadata` webhook never reads a `full` event row. If an older
+daemon does not attach plaintext for a transition, a `full` webhook falls back
+to the `metadata` payload for that delivery rather than failing.
+
+Configure content mode from any of these surfaces:
+
+- **Web app:** In **Settings → Webhooks**, choose **Content → Metadata only**
+  or **Full content**. Choosing **Full content** shows a warning that session
+  titles and branch names leave the encrypted setup and requires checking the
+  confirmation box before saving. The webhooks list badges each endpoint with
+  its mode.
+- **CLI:** Pass `--content metadata` or `--content full` to `boss webhook add`
+  or `boss webhook edit`. Choosing `full` prints the warning and prompts for
+  confirmation; pass `--yes` (`-y`) for non-interactive runs (a non-TTY without
+  `--yes` is refused). `boss webhook ls` and `--json` include each webhook's
+  content mode.
+- **Project config (`.boss-project.json`):** Set `"contentMode": "metadata"`
+  (default) or `"contentMode": "full"` on an entry under `cloud.webhooks` (see
+  [Project Config](./project-config.md)). Because `.boss-project.json` is
+  committed by the user, `boss project apply` allows `"full"` while printing
+  the plaintext warning and requiring confirmation. Applying a project config
+  through MCP skips webhooks requesting `"full"`.
+- **MCP:** `save_session_webhook` accepts `content_mode: "metadata"` (and
+  defaults to `metadata` on create when omitted) and refuses `content_mode:
+"full"` as a security exemption. Use the CLI or web app to opt in to full
+  content.
+
 ## Payload
 
 Each request body is one JSON object, the **envelope**. Here is the catalog
-sample for `session.passing`. A test event sent without a payload uses this
-body, with Bossanova's own `id`, `organization_id` and `created_at` in place of
-the sample values:
+sample for `session.passing` (in the default `metadata` content mode). A test
+event sent without a payload uses this body, with Bossanova's own `id`,
+`organization_id` and `created_at` in place of the sample values:
 
 ```json
 {
@@ -238,10 +291,10 @@ the sample values:
   "data": {
     "session": {
       "id": "sess_sample",
-      "title": "Add rate limiting to the public API",
+      "repo_id": "repo_sample",
+      "url": "https://app.bossanova.dev/sessions/sess_sample",
       "repo_display_name": "acme/api",
       "repo_origin_url": "https://github.com/acme/api.git",
-      "branch_name": "feat/rate-limiting",
       "base_branch": "main",
       "pr_number": 42,
       "pr_url": "https://github.com/acme/api/pull/42",
@@ -249,8 +302,6 @@ the sample values:
       "display_status": "passing",
       "display_label": "✓ passing",
       "is_ready": false,
-      "tracker_id": "ENG-123",
-      "tracker_url": "https://linear.app/acme/issue/ENG-123",
       "updated_at": "2026-10-06T12:00:00Z"
     },
     "previous": {
@@ -275,26 +326,30 @@ the sample values:
 
 `data.session` holds these fields:
 
-| Field                             | Meaning                                                                               |
-| --------------------------------- | ------------------------------------------------------------------------------------- |
-| `id`, `title`                     | The session id and title.                                                             |
-| `repo_display_name`               | The repository name, such as `acme/api`.                                              |
-| `repo_origin_url`                 | The repository's clone URL.                                                           |
-| `branch_name`, `base_branch`      | The session's branch and the branch it merges into.                                   |
-| `pr_number`, `pr_url`             | The pull request. `0` and an empty string before a pull request exists.               |
-| `state`                           | The session's lifecycle state, in lower case, such as `ready_for_review` or `merged`. |
-| `display_status`, `display_label` | The status and label the web app and `boss` show.                                     |
-| `is_ready`                        | `true` when the session is ready for review hand-off.                                 |
-| `tracker_id`, `tracker_url`       | The linked tracker issue, when there is one.                                          |
-| `updated_at`                      | When the session last changed, RFC 3339 in UTC. Use it to order events.               |
+| Field                               | Meaning                                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `id`, `repo_id`                     | The session id and repository id.                                                                   |
+| `url`                               | Deep link to the session in the web app (`<web base URL>/sessions/<session id>`).                   |
+| `title` _(full content only)_       | The session title. Omitted in `metadata` mode and when an older daemon did not attach plaintext.    |
+| `repo_display_name`                 | The repository name, such as `acme/api`.                                                            |
+| `repo_origin_url`                   | The repository's clone URL.                                                                         |
+| `branch_name` _(full content only)_ | The session's branch. Omitted in `metadata` mode and when an older daemon did not attach plaintext. |
+| `base_branch`                       | The branch the session merges into.                                                                 |
+| `pr_number`, `pr_url`               | The pull request. `0` and an empty string before a pull request exists.                             |
+| `state`                             | The session's lifecycle state, in lower case, such as `ready_for_review` or `merged`.               |
+| `display_status`, `display_label`   | The status and label the web app and `boss` show.                                                   |
+| `is_ready`                          | `true` when the session is ready for review hand-off.                                               |
+| `updated_at`                        | When the session last changed, RFC 3339 in UTC. Use it to order events.                             |
 
 `data.previous` carries `state`, `display_status`, `display_label` and
 `is_ready` as they were before the change.
 
-Every `data.session` field is always present. A value Bossanova does not
-have is sent as an empty string, `0` or `false`. The payload never includes the session's plan
-text, its worktree path or terminal name, account details, chat contents or
-raw error messages.
+Every metadata field in `data.session` is always present. A metadata value
+Bossanova does not have is sent as an empty string, `0` or `false`. `title` and
+`branch_name` are omitted unless the webhook opted into `full` content mode and
+the daemon attached them. The payload never includes tracker issue text, the
+session's plan text, its worktree path or terminal name, account details, chat
+contents or raw error messages.
 
 Do not depend on key order. Test events re-encode the body with its top-level
 keys sorted.
@@ -327,13 +382,11 @@ never supply code of your own.
 
 `raw` is the default, and a webhook created before formats existed uses it.
 `boss webhook formats` lists them, and so does the
-`ListSessionWebhookFormats` API call. Set a format with
-`boss webhook add --format` or `boss webhook edit --format`, the `format`
-field of the `save_session_webhook` tool, or the `format` field of
-`CreateSessionWebhook` and `UpdateSessionWebhook`. An unknown format is
-refused with `INVALID_ARGUMENT`, and the error lists the valid ones. The
-web app does not show the format yet. Saving a webhook there leaves its
-format as it was.
+`ListSessionWebhookFormats` API call. Set a format in the web app's **Format**
+selector, with `boss webhook add --format` or `boss webhook edit --format`, the
+`format` field of the `save_session_webhook` tool, or the `format` field of
+`CreateSessionWebhook` and `UpdateSessionWebhook`. An unknown format is refused
+with `INVALID_ARGUMENT`, and the error lists the valid ones.
 
 ### What a format changes
 
@@ -354,9 +407,11 @@ The `slack` and `discord` messages read like this:
 
 - the pull request as a link labelled `owner/repo#number`, or the
   repository name alone before a pull request exists;
-- the session title; and
+- in `full` content mode, the session title and branch name (omitted in
+  `metadata` mode);
 - the event's label from the [event table](#event-types), such as
-  `⨯ failing`.
+  `⨯ failing`; and
+- a deep link to the session (`Open session`).
 
 A test event's message starts with `[test] `. The `slack` format escapes
 `&`, `<` and `>` in the text, as Slack requires. The `discord` format
@@ -387,12 +442,14 @@ this body:
 
 ```json
 {
-  "text": "[test] <https://github.com/acme/api/pull/42|acme/api#42>: Add rate limiting to the public API ⨯ failing"
+  "text": "[test] <https://github.com/acme/api/pull/42|acme/api#42> ⨯ failing · <https://app.bossanova.dev/sessions/sess_sample|Open session>"
 }
 ```
 
-Slack shows it as a message whose `acme/api#42` links to the pull request.
-A live event sends the same message without `[test] `.
+Slack shows it as a message whose `acme/api#42` links to the pull request and
+whose `Open session` links straight to the session in Bossanova. A `full`
+content webhook includes the session title and branch name between the link and
+the event label. A live event sends the same message without `[test] `.
 
 On the wire, the body is compact JSON with `<`, `>` and `&` written as
 `\u003c`, `\u003e` and `\u0026`. Any JSON parser reads them back as the same

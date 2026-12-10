@@ -13,6 +13,7 @@ import (
 
 	"github.com/recurser/bossalib/contract/cloud/sqlutil"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/notetag"
 	"github.com/recurser/bossd/internal/db/sqlcgen"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/rs/zerolog"
@@ -159,61 +160,11 @@ func pruneTx(ctx context.Context, conn *sql.Conn, prune func(*sqlcgen.Queries) e
 // can never become two rows that a case-sensitive filter would miss. The cap is
 // applied AFTER de-duplication so a caller repeating one tag is not penalised.
 func normalizeTags(tags []string) ([]string, error) {
-	var invalid error
-	out := foldTags(tags, func(tag string) bool {
-		if invalid != nil {
-			return false
-		}
-		switch {
-		case tag == "":
-			invalid = fmt.Errorf("%w: tag must not be empty", ErrNoteInvalid)
-		case len(tag) > NoteMaxTagLength:
-			// len() is bytes, and the caps are documented in bytes (see
-			// models.NoteMaxTagLength and the proto) — say so, rather than
-			// telling a caller with multi-byte tags they exceeded a character
-			// count they did not.
-			invalid = fmt.Errorf("%w: tag %q exceeds %d bytes", ErrNoteInvalid, tag, NoteMaxTagLength)
-		default:
-			return true
-		}
-		return false
-	})
-	if invalid != nil {
-		return nil, invalid
+	out, err := notetag.Normalize(tags)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNoteInvalid, err)
 	}
-	if len(out) > NoteMaxTags {
-		return nil, fmt.Errorf("%w: %d tags exceeds the limit of %d", ErrNoteInvalid, len(out), NoteMaxTags)
-	}
-	slices.Sort(out)
 	return out, nil
-}
-
-// foldTags applies the ONE canonical tag normalisation — trim, lowercase,
-// de-duplicate — and keeps each folded tag that accept returns true for.
-//
-// Both the write path (normalizeTags) and the read path (listFilterTags) go
-// through it so the two can never drift: the whole point of folding case on
-// write is that a filter spelled differently still matches, an invariant that
-// two hand-maintained copies of the same loop cannot guarantee. They differ
-// only in the accept policy — write REJECTS an invalid tag, read DROPS it.
-func foldTags(tags []string, accept func(tag string) bool) []string {
-	if len(tags) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(tags))
-	out := make([]string, 0, len(tags))
-	for _, raw := range tags {
-		tag := strings.ToLower(strings.TrimSpace(raw))
-		if !accept(tag) {
-			continue
-		}
-		if _, dup := seen[tag]; dup {
-			continue
-		}
-		seen[tag] = struct{}{}
-		out = append(out, tag)
-	}
-	return out
 }
 
 // validateNoteBody checks a body is present and within the size cap. The body
@@ -574,7 +525,24 @@ func (s *SQLiteNoteStore) attachSyncBatch(ctx context.Context, byID map[string]*
 // matches nothing. Callers MUST treat an empty result from a non-empty input as
 // "match nothing", not "no filter"; List does.
 func listFilterTags(tags []string) []string {
-	return foldTags(tags, func(tag string) bool { return tag != "" })
+	if len(tags) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(tags))
+	out := make([]string, 0, len(tags))
+	for _, raw := range tags {
+		tag, err := notetag.NormalizeTag(raw)
+		if err != nil {
+			continue
+		}
+		if _, dup := seen[tag]; dup {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func noteFromRow(row sqlcgen.Note) *domain.Note {

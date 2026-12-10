@@ -31,6 +31,7 @@ const (
 	reasonFinishedWaitingOnHuman       = "finishedWaitingOnHuman"
 	reasonTerminalNoTrackerEntry       = "terminalNoTrackerEntry"
 	reasonTerminalChatWorking          = "terminalChatWorking"
+	reasonTerminalOperatorQuestion     = "terminalOperatorQuestion"
 	reasonTerminalWithinGrace          = "terminalWithinGrace"
 	reasonTerminalDeliveryPending      = "terminalDeliveryPending"
 	reasonTerminalDeliveryUnknown      = "terminalDeliveryUnknown"
@@ -55,6 +56,23 @@ const (
 	policyLongIdle     reapPolicy = "longIdle"
 	policyTerminal     reapPolicy = "terminal"
 )
+
+// terminalStatusKeeps names why a terminal session's chat is kept for its
+// status. Such a session may reclaim an agent's parked question or usage
+// banner, but never a chat still doing work, nor a dialog in an operator or
+// coordinator chat: that one waits on the operator by definition (an
+// orchestrator asks from question chats in its own, often closed, session).
+func terminalStatusKeeps(ev *idleReapEvidence) (string, bool) {
+	if ev.entry.Status == pb.ChatStatus_CHAT_STATUS_WORKING {
+		return reasonTerminalChatWorking, true
+	}
+	role := ev.owner.chat.Role
+	operatorFacing := role == domain.AgentChatRoleOperator || role == domain.AgentChatRoleCoordinator
+	if ev.entry.Status == pb.ChatStatus_CHAT_STATUS_QUESTION && operatorFacing {
+		return reasonTerminalOperatorQuestion, true
+	}
+	return "", false
+}
 
 func policyForOwner(owner *chatOwner) reapPolicy {
 	if owner != nil && owner.session != nil && (owner.session.State == machine.Merged || owner.session.State == machine.Closed || owner.session.ArchivedAt != nil) {
@@ -271,11 +289,10 @@ func evaluateIdleReap(ev *idleReapEvidence, now time.Time, threshold time.Durati
 		return false, reasonIdleNoTrackerEntry, 0
 	}
 
-	// Long-idle reaping requires IDLE. Terminal sessions may also reclaim a
-	// parked question or usage banner, but never a chat still doing work.
+	// Long-idle reaping requires IDLE; terminal sessions reclaim more.
 	if policy == policyTerminal {
-		if ev.entry.Status == pb.ChatStatus_CHAT_STATUS_WORKING {
-			return false, reasonTerminalChatWorking, 0
+		if reason, keep := terminalStatusKeeps(ev); keep {
+			return false, reason, 0
 		}
 	} else if ev.entry.Status != pb.ChatStatus_CHAT_STATUS_IDLE {
 		return false, reasonIdleStatusNotIdle, 0

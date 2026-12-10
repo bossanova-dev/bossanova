@@ -26,3 +26,14 @@ func (c *LocalClient) SealBody(ctx context.Context, req *pb.SealBodyRequest) (*p
 	}
 	return response.Msg, nil
 }
+
+// HashOrganizationNoteTags asks the daemon to normalize organization note tags
+// and compute their keyed hashes under the organization's v1 content key; the
+// key never leaves the daemon.
+func (c *LocalClient) HashOrganizationNoteTags(ctx context.Context, req *pb.HashOrganizationNoteTagsRequest) (*pb.HashOrganizationNoteTagsResponse, error) {
+	response, err := c.rpc.HashOrganizationNoteTags(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return response.Msg, nil
+}

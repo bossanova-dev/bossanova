@@ -144,11 +144,9 @@ func TestAnswerChatQuestion_TypesNothingWhenRefused(t *testing.T) {
 		{"the menu cannot take the answer", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{{IsQuestionPending: true, Reason: "several parts"}}}, &fakeChatPane{live: true}, optionAnswer(0), nil, connect.CodeFailedPrecondition},
 		{"the chat is not running", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: false}, optionAnswer(0), nil, connect.CodeFailedPrecondition},
 		{"the agent has no question menu", &fakePlanner{err: grpcstatus.Error(codes.Unimplemented, "no")}, &fakeChatPane{live: true}, optionAnswer(0), nil, connect.CodeFailedPrecondition},
-		{"two lines of words", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, &pb.AnswerChatQuestionCommand{AgentSessionId: "agent-1", QuestionId: "toolu_1", Answer: &pb.AnswerChatQuestionCommand_Text{Text: "a\nb"}}, nil, connect.CodeInvalidArgument},
-		{"an escape byte in the words", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, &pb.AnswerChatQuestionCommand{AgentSessionId: "agent-1", QuestionId: "toolu_1", Answer: &pb.AnswerChatQuestionCommand_Text{Text: "teal\x1b[2J"}}, nil, connect.CodeInvalidArgument},
+		{"blank words", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, textAnswer(" \n\t"), nil, connect.CodeInvalidArgument},
 		{"several choices naming nothing", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, choicesAnswer(""), nil, connect.CodeInvalidArgument},
-		{"several choices with blank words", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, choicesAnswer("  ", 0), nil, connect.CodeInvalidArgument},
-		{"several choices with two lines of words", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, choicesAnswer("a\nb", 0), nil, connect.CodeInvalidArgument},
+		{"several choices with only blank words", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, choicesAnswer(" \n "), nil, connect.CodeInvalidArgument},
 		{"no question named", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, &pb.AnswerChatQuestionCommand{AgentSessionId: "agent-1", Answer: &pb.AnswerChatQuestionCommand_OptionIndex{}}, nil, connect.CodeInvalidArgument},
 		{"cloud control refuses the repository", &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...)}}, &fakeChatPane{live: true}, optionAnswer(0), func(ctx context.Context) context.Context {
 			return domain.WithCloudRepoCheck(domain.WithCloudTarget(ctx, domain.CloudTarget{"repo:r1": "r1"}), func(context.Context, string) bool { return false })
@@ -168,6 +166,41 @@ func TestAnswerChatQuestion_TypesNothingWhenRefused(t *testing.T) {
 			if len(tc.pane.sent) != 0 {
 				t.Fatalf("sent %v, want nothing typed", tc.pane.sent)
 			}
+		})
+	}
+}
+
+func textAnswer(text string) *pb.AnswerChatQuestionCommand {
+	return &pb.AnswerChatQuestionCommand{
+		AgentSessionId: "agent-1", QuestionId: "toolu_1",
+		Answer: &pb.AnswerChatQuestionCommand_Text{Text: text},
+	}
+}
+
+func TestAnswerChatQuestion_PlansTypedWordsAsOneLine(t *testing.T) {
+	cases := []struct {
+		name string
+		cmd  *pb.AnswerChatQuestionCommand
+		want string
+	}{
+		{"pasted lines", textAnswer("Approve #13189,\r\nthen watch\nverify merge it.\n"), "Approve #13189, then watch verify merge it."},
+		{"control characters", textAnswer("te\x1b[2Jal\x00"), "te[2Jal"},
+		{"several choices' words", choicesAnswer("Durian\n\nplease", 0), "Durian please"},
+		{"several choices' blank words", choicesAnswer(" \n ", 0), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				planner := &fakePlanner{plans: []*pb.PlanQuestionAnswerResponse{pendingPlan(answerKeyTwo...), answeredPlan()}}
+				s := newAnswerTestServer(t, planner, &fakeChatPane{live: true, pane: "the menu"})
+				if _, err := s.AnswerChatQuestion(t.Context(), tc.cmd); err != nil {
+					t.Fatalf("AnswerChatQuestion: %v", err)
+				}
+				asked := planner.asked[0]
+				if got := asked.GetText() + asked.GetChoices().GetText(); got != tc.want {
+					t.Fatalf("planned words %q, want %q", got, tc.want)
+				}
+			})
 		})
 	}
 }

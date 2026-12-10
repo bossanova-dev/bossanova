@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/project
+
+
+❯ Call the AskUserQuestion tool exactly once with exactly two questions. First: header "Size", question "Which size?",
+  multiSelect false, options "Small" (description "Small one"), "Large" (description "Large one"). Second: header
+  "Toppings", question "Which toppings?", multiSelect true, options "Cheese" (description "Melted"), "Olives"
+  (description "Black"). Do nothing else.
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which size? (Small / Large)
+     · Which toppings? (Cheese / Olives)
+
+❯ Call the AskUserQuestion tool exactly once with exactly one question: header "Fruit", question "Which fruits do you
+  like?", multiSelect true, options "Apple" (description "Crisp"), "Banana" (description "Soft"), "Cherry" (description
+  "Small"). Do nothing else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruit
+
+  Which fruits do you like?
+  ❯ 1. [ ] Apple
+           Crisp
+    2. [ ] Banana
+           Soft
+    3. [ ] Cherry
+           Small
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

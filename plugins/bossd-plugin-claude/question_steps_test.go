@@ -207,8 +207,7 @@ func TestPlanQuestionAnswer_StepsRefuseWhatTheMenuCannotTake(t *testing.T) {
 	}{
 		{"no option and no words", fruitID, capturedMenu(t, "multi_untouched"), choices("")},
 		{"an option past the end", fruitID, capturedMenu(t, "multi_untouched"), choices("", 3)},
-		{"two lines of words", fruitID, capturedMenu(t, "multi_untouched"), choices("a\nb", 0)},
-		{"blank words with an option", fruitID, capturedMenu(t, "multi_untouched"), choices("   ", 0)},
+		{"blank words and no option", fruitID, capturedMenu(t, "multi_untouched"), choices(" \n ")},
 		{"someone else's words in the free-text row", fruitID, capturedMenu(t, "multi_freetext_typed"), choices("Kiwi", 0, 1)},
 		{"no cursor on screen", fruitID, noCursor, choices("", 0)},
 		{"words on the review tab", reviewID, capturedMenu(t, "two_review"), words("yes")},
@@ -239,6 +238,35 @@ func TestPlanQuestionAnswer_PlansNothingOnceTheMenuMovesOn(t *testing.T) {
 			got := plan(t, planRequest(tc.id, capturedMenu(t, tc.fixture), choices("", 0)))
 			if got.GetIsQuestionPending() || len(got.GetInputs()) != 0 {
 				t.Fatalf("plan = %v, want not pending with no inputs", got)
+			}
+		})
+	}
+}
+
+func TestPlanQuestionAnswer_TypesWordsAsOneLine(t *testing.T) {
+	fruitID := readMenu(t, capturedMenu(t, "multi_untouched")).GetId()
+	onFreeText := moveCursor(t, capturedMenu(t, "multi_space2"), "4. [ ] Type something")
+	cases := []struct {
+		name       string
+		questionID string
+		pane       string
+		answer     func(*bossanovav1.PlanQuestionAnswerRequest)
+		want       *bossanovav1.PlanQuestionAnswerResponse
+	}{
+		{"pasted lines fold to spaces", colourID, colourMenu, words("teal,\r\nor maybe\nblue\n"),
+			wantStep(true, key("4"), typed("teal, or maybe blue"), key("Enter"))},
+		{"control characters drop", colourID, colourMenu, words("te\x1bal\x00"),
+			wantStep(true, key("4"), typed("teal"), key("Enter"))},
+		{"a several-choice row's words", fruitID, onFreeText, choices("Durian\n\nplease", 0, 1),
+			wantStep(false, typed("Durian please"))},
+		{"blank words leave only the option", fruitID, capturedMenu(t, "multi_untouched"), choices(" \n", 0),
+			wantStep(false, key("Space"))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			if got := plan(t, planRequest(tc.questionID, tc.pane, tc.answer)); !proto.Equal(got, tc.want) {
+				t.Fatalf("plan = %v, want %v", got, tc.want)
 			}
 		})
 	}

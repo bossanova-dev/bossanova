@@ -22,8 +22,22 @@ func effectiveWebhook(w Webhook) Webhook {
 	if out.Description == nil {
 		out.Description = ptr("")
 	}
+	if out.ContentMode == nil || *out.ContentMode == "" {
+		out.ContentMode = ptr(WebhookContentModeMetadata)
+	}
 	out.Secret = nil
 	return out
+}
+
+func webhookContentModeProto(mode string) pb.SessionWebhookContentMode {
+	if mode == WebhookContentModeFull {
+		return pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL
+	}
+	return pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA
+}
+
+func webhookFullContentWarning(key string) string {
+	return fmt.Sprintf("webhook %s: full content mode sends session titles and branch names in plaintext outside the encrypted setup", webhookHost(key))
 }
 
 func (p *cloudPlanner) planWebhooks() {
@@ -86,6 +100,10 @@ func (p *cloudPlanner) webhookDiff(w Webhook, live *pb.SessionWebhook) ([]FieldD
 		req.EventTypes = sortedStrings(want.EventTypes)
 		req.ShouldReplaceEventTypes = true
 	}
+	if diff("contentMode", *have.ContentMode, *want.ContentMode) {
+		mode := webhookContentModeProto(*want.ContentMode)
+		req.ContentMode = &mode
+	}
 	if want.Enabled != nil && diff("enabled", strconv.FormatBool(live.GetIsEnabled()), strconv.FormatBool(*want.Enabled)) {
 		req.IsEnabled = ptr(*want.Enabled)
 	}
@@ -96,54 +114,12 @@ func (p *cloudPlanner) mapWebhook(w Webhook, change Change, live *pb.SessionWebh
 	key := webhookKey(w.URL)
 	switch change.Action {
 	case ActionCreate:
-		want := effectiveWebhook(w)
-		req := &pb.CreateSessionWebhookRequest{
-			OrganizationId: p.st.Org,
-			Url:            key,
-			Description:    *want.Description,
-			EventTypes:     sortedStrings(w.EventTypes),
-			IsEnabled:      w.Enabled == nil || *w.Enabled,
-			ManagedBy:      p.marker,
-		}
-		change.Fields = []FieldDiff{
-			{Field: "eventTypes", New: stringSetJSON(req.EventTypes)},
-			{Field: "enabled", New: strconv.FormatBool(req.IsEnabled)},
-		}
-		if req.Description != "" {
-			change.Fields = append(change.Fields, FieldDiff{Field: "description", New: req.Description})
-		}
-		label := ""
-		switch {
-		case w.Secret != nil:
-			value, ok := ResolveSecret(p.opts.Secrets, *w.Secret)
-			if !ok {
-				change.Action, change.Reason, change.Fields = ActionSkip, ReasonSecretUnresolved, nil
-				change.Detail = "$" + w.Secret.Env + " is not set; the webhook is not created with a different secret"
-				if p.opts.Secrets == nil {
-					change.Detail = "resolve via the CLI"
-				}
-				p.add(change)
-				return
-			}
-			req.Secret = &value
-			change.Fields = append(change.Fields, FieldDiff{Field: "secret", Secret: true})
-			change.Detail = "signing secret from $" + w.Secret.Env
-		case !p.opts.CanMintSecrets:
-			change.Action, change.Reason, change.Detail, change.Fields = ActionSkip, ReasonCreateViaCLI, "a webhook created without a secret gets one bosso mints, which only the CLI can show", nil
-			p.add(change)
-			return
-		default:
-			label = webhookSecretLabel(key)
-			change.Detail = "bosso mints the signing secret and it is printed once"
-		}
-		change.NeedsConfirmation = true
-		p.op(cloudOp{change: p.add(change), class: CloudClassWebhooks, rank: rankWrite, name: key, createWebhook: req, marker: p.marker, label: label, wantURL: w.URL})
+		p.planWebhookCreate(w, change, key)
 		return
 	case ActionUpdate, ActionAdopt:
-		if change.Action == ActionAdopt {
-			update.ManagedBy = ptr(p.marker)
+		if !p.planWebhookUpdate(change, key, live, update) {
+			return
 		}
-		p.op(cloudOp{change: p.add(change), class: CloudClassWebhooks, rank: rankWrite, name: key, updateWebhook: update, marker: p.marker})
 	case ActionConflict:
 		if change.Reason == ReasonManagedByOther && ok {
 			change.Detail = fmt.Sprintf("this URL is managed by %q; both projects claim it", live.GetManagedBy())
@@ -156,6 +132,113 @@ func (p *cloudPlanner) mapWebhook(w Webhook, change Change, live *pb.SessionWebh
 	if p.opts.RotateSecrets && ok && live.GetManagedBy() == p.marker {
 		p.planWebhookRotation(w, key, live.GetId())
 	}
+}
+
+func (p *cloudPlanner) planWebhookCreate(w Webhook, change Change, key string) {
+	want := effectiveWebhook(w)
+	wantFull := *want.ContentMode == WebhookContentModeFull
+	if wantFull && p.opts.RefuseFullWebhookContent {
+		change.Action, change.Reason, change.Fields = ActionSkip, ReasonFullContentViaCLI, nil
+		change.Detail = "enabling full webhook content mode is withheld from MCP; apply via the CLI"
+		p.add(change)
+		return
+	}
+	req := &pb.CreateSessionWebhookRequest{
+		OrganizationId: p.st.Org,
+		Url:            key,
+		Description:    *want.Description,
+		EventTypes:     sortedStrings(w.EventTypes),
+		IsEnabled:      w.Enabled == nil || *w.Enabled,
+		ManagedBy:      p.marker,
+	}
+	if wantFull {
+		req.ContentMode = pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL
+	}
+	change.Fields = []FieldDiff{
+		{Field: "eventTypes", New: stringSetJSON(req.EventTypes)},
+		{Field: "enabled", New: strconv.FormatBool(req.IsEnabled)},
+	}
+	if req.Description != "" {
+		change.Fields = append(change.Fields, FieldDiff{Field: "description", New: req.Description})
+	}
+	if wantFull {
+		change.Fields = append(change.Fields, FieldDiff{Field: "contentMode", New: WebhookContentModeFull})
+	}
+	label, ok := p.resolveCreateWebhookSecret(w, key, &change, req)
+	if !ok {
+		return
+	}
+	if wantFull {
+		p.warn(webhookFullContentWarning(key))
+	}
+	change.NeedsConfirmation = true
+	p.op(cloudOp{change: p.add(change), class: CloudClassWebhooks, rank: rankWrite, name: key, createWebhook: req, marker: p.marker, label: label, wantURL: w.URL})
+}
+
+func (p *cloudPlanner) resolveCreateWebhookSecret(w Webhook, key string, change *Change, req *pb.CreateSessionWebhookRequest) (string, bool) {
+	switch {
+	case w.Secret != nil:
+		value, ok := ResolveSecret(p.opts.Secrets, *w.Secret)
+		if !ok {
+			change.Action, change.Reason, change.Fields = ActionSkip, ReasonSecretUnresolved, nil
+			change.Detail = "$" + w.Secret.Env + " is not set; the webhook is not created with a different secret"
+			if p.opts.Secrets == nil {
+				change.Detail = "resolve via the CLI"
+			}
+			p.add(*change)
+			return "", false
+		}
+		req.Secret = &value
+		change.Fields = append(change.Fields, FieldDiff{Field: "secret", Secret: true})
+		change.Detail = "signing secret from $" + w.Secret.Env
+		return "", true
+	case !p.opts.CanMintSecrets:
+		change.Action, change.Reason, change.Detail, change.Fields = ActionSkip, ReasonCreateViaCLI, "a webhook created without a secret gets one bosso mints, which only the CLI can show", nil
+		p.add(*change)
+		return "", false
+	default:
+		change.Detail = "bosso mints the signing secret and it is printed once"
+		return webhookSecretLabel(key), true
+	}
+}
+
+func isDisableOnlyWebhookUpdate(update *pb.UpdateSessionWebhookRequest) bool {
+	return update != nil &&
+		update.IsEnabled != nil && !*update.IsEnabled &&
+		update.Url == nil &&
+		update.Description == nil &&
+		!update.GetShouldReplaceEventTypes() &&
+		len(update.GetEventTypes()) == 0 &&
+		update.Format == nil &&
+		update.ContentMode == nil &&
+		update.ManagedBy == nil
+}
+
+func (p *cloudPlanner) planWebhookUpdate(change Change, key string, live *pb.SessionWebhook, update *pb.UpdateSessionWebhookRequest) bool {
+	resultingFull := live != nil && live.GetContentMode() == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL
+	if update.ContentMode != nil {
+		resultingFull = *update.ContentMode == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL
+	}
+	disableOnly := change.Action != ActionAdopt && isDisableOnlyWebhookUpdate(update)
+	if resultingFull && !disableOnly {
+		if p.opts.RefuseFullWebhookContent {
+			change.Action, change.Reason, change.Fields = ActionSkip, ReasonFullContentViaCLI, nil
+			change.Detail = "enabling or modifying a full-content webhook is withheld from MCP; apply via the CLI"
+			p.add(change)
+			return false
+		}
+		enablingFull := (update.ContentMode != nil && *update.ContentMode == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL) ||
+			(live != nil && !live.GetIsEnabled() && update.IsEnabled != nil && *update.IsEnabled)
+		if enablingFull {
+			change.NeedsConfirmation = true
+			p.warn(webhookFullContentWarning(key))
+		}
+	}
+	if change.Action == ActionAdopt {
+		update.ManagedBy = ptr(p.marker)
+	}
+	p.op(cloudOp{change: p.add(change), class: CloudClassWebhooks, rank: rankWrite, name: key, updateWebhook: update, marker: p.marker})
+	return true
 }
 
 func (p *cloudPlanner) planWebhookRotation(w Webhook, key, id string) {

@@ -46,24 +46,48 @@ const maxDigitMenuRow = 9
 // with several question tabs the shown one cannot be named. Claude Code
 // 2.1.329 to 2.1.332 write the tool call to the transcript only once it is
 // answered, so while the menu waits the pane is the only record of it.
+//
+// Claude Code 2.1.337 draws a long question in a quote block, each line
+// under a "│ " gutter. A pane narrower than the footer wraps it.
+//
+// Claude Code 2.1.339 on draws the "Ask" layout: "Ask · Colour" for the
+// title, "Ask  Size ✔   Toppings   Submit" for the tab bar (✔ marks a tab
+// answered; the shown tab is marked only by colour), "Type something else"
+// for the free-text row and no chat row. A several-choice question's
+// unnumbered row under the free-text row reads "Submit", or "Next" on a tab
+// that is not the last. The review tab lists the answers over "1. Submit
+// answers" and "2. Cancel" and draws a footer. The footer reads
+// "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel", its
+// middle parts varying with the row and shrinking to "enter to select · esc
+// to cancel" in a narrow pane.
 var (
-	menuFooterRe = regexp.MustCompile(`^\s*Enter to select\b.*\bEsc to cancel\b`)
-	menuTitleRe  = regexp.MustCompile(`^\s*☐\s+(\S.*?)\s*$`)
+	menuFooterRe = regexp.MustCompile(`(?i)^\s*(?:enter to|↑/↓ to)\b.*\besc to cancel\s*$`)
+	menuTitleRe  = regexp.MustCompile(`^\s*(☐|Ask ·)\s+(\S.*?)\s*$`)
 	menuTabsRe   = regexp.MustCompile(`^\s*←\s+([☐☒✔]\s.*?)\s+→\s*$`)
 	menuTabRe    = regexp.MustCompile(`[☐☒✔]`)
+	askTabsRe    = regexp.MustCompile(`^\s*Ask {2,}(\S.*?)\s*$`)
+	askTabGapRe  = regexp.MustCompile(`\s{2,}`)
 	menuRowRe    = regexp.MustCompile(`^\s*(?:❯\s*)?(\d+)\.\s+(\S.*?)\s*$`)
 	menuRuleRe   = regexp.MustCompile(`^\s*─+\s*$`)
 	menuBoxRe    = regexp.MustCompile(`^\[(.)\]\s+`)
 )
 
 const (
-	freeTextRowLabel = "Type something."
-	chatRowLabel     = "Chat about this"
-	submitRowLabel   = "Submit"
-	cursorMark       = "❯"
-	tabAnswered      = "☒"
-	tabSubmit        = "✔"
-	chosenMark       = " ✔"
+	freeTextRowLabel    = "Type something."
+	askFreeTextRowLabel = "Type something else"
+	chatRowLabel        = "Chat about this"
+	submitRowLabel      = "Submit"
+	askNextRowLabel     = "Next"
+	reviewSubmitLabel   = "Submit answers"
+	reviewCancelLabel   = "Cancel"
+	askTitleMark        = "Ask ·"
+	cursorMark          = "❯"
+	quoteGutter         = "│"
+	tabAnswered         = "☒"
+	tabSubmit           = "✔"
+	chosenMark          = " ✔"
+	// maxFooterLines is how many lines a narrow pane wraps the footer over.
+	maxFooterLines = 3
 )
 
 // questionMenu is the question menu at the bottom of a pane: the question the
@@ -74,6 +98,8 @@ type questionMenu struct {
 	rows     []menuRow
 	tabs     []*bossanovav1.ChatQuestionTab
 	isReview bool
+	// isAsk is set for the "Ask" layout, which draws no chat row.
+	isAsk bool
 	// cursor is the index into rows of the row "❯" marks; -1 for none.
 	cursor int
 	// submitAfter is how many rows came before an unnumbered Submit row; 0
@@ -150,42 +176,62 @@ func (s *Server) recordedQuestion(req *bossanovav1.PlanQuestionAnswerRequest) (*
 }
 
 // parseQuestionMenu reads the question menu drawn at the bottom of the pane:
-// the ☐-titled menu of one single-choice question, a tabbed menu's question
-// tab, or its review tab. It answers false when the pane ends on anything
-// else.
+// the titled menu of one question, a tabbed menu's question tab, or its
+// review tab. It answers false when the pane ends on anything else.
 func parseQuestionMenu(pane string) (questionMenu, bool) {
 	lines := strings.Split(strings.TrimRight(pane, " \t\r\n"), "\n")
-	end := len(lines)
-	hasFooter := menuFooterRe.MatchString(lines[end-1])
-	if hasFooter {
-		end--
+	end := footerStart(lines)
+	hasFooter := end >= 0
+	if !hasFooter {
+		end = len(lines)
 	}
 	menu, top := questionMenu{cursor: -1}, -1
 	for i := end - 1; i >= 0 && top < 0; i-- {
 		switch {
 		case menuTabsRe.MatchString(lines[i]):
 			menu.tabs, top = parseTabBar(lines[i]), i
+		case hasFooter && askTabsRe.MatchString(lines[i]):
+			menu.tabs, menu.isAsk, top = parseAskTabBar(lines[i]), true, i
 		case !hasFooter && menuRuleRe.MatchString(lines[i]):
 			return questionMenu{}, false
 		case hasFooter:
 			if m := menuTitleRe.FindStringSubmatch(lines[i]); m != nil {
-				menu.title, top = m[1], i
+				menu.title, menu.isAsk, top = m[2], m[1] == askTitleMark, i
 			}
 		}
 	}
 	if top < 0 {
 		return questionMenu{}, false
 	}
-	// Only the review tab draws no footer; it must end the pane on its rows.
+	// The older review tab draws no footer; it must end the pane on its rows.
 	if !hasFooter && !menuRowRe.MatchString(lines[end-1]) {
 		return questionMenu{}, false
 	}
-	menu.isReview = !hasFooter
 	menu.words = menu.readRows(lines[top+1 : end])
+	menu.isReview = !hasFooter || (menu.isAsk && len(menu.tabs) > 0 && menu.isReviewRows())
 	if len(menu.tabs) > 0 {
 		menu.title = menu.markShownTab()
 	}
 	return menu, len(menu.rows) > 0
+}
+
+// footerStart is the index of the line the menu's footer starts on, however
+// many lines up to maxFooterLines a narrow pane wrapped it over; -1 when the
+// lines end on no footer.
+func footerStart(lines []string) int {
+	for n := 1; n <= maxFooterLines && n <= len(lines); n++ {
+		start := len(lines) - n
+		if menuFooterRe.MatchString(strings.Join(lines[start:], " ")) {
+			return start
+		}
+	}
+	return -1
+}
+
+// isReviewRows reports whether the menu's rows are the review tab's: Submit
+// answers, then Cancel.
+func (m questionMenu) isReviewRows() bool {
+	return len(m.rows) == 2 && m.rows[0].first == reviewSubmitLabel && m.rows[1].first == reviewCancelLabel
 }
 
 // readRows reads the menu's numbered rows, the cursor and an unnumbered
@@ -195,6 +241,9 @@ func (m *questionMenu) readRows(lines []string) string {
 	var words []string
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
+		if len(m.rows) == 0 {
+			line = strings.TrimSpace(strings.TrimPrefix(line, quoteGutter))
+		}
 		isAtCursor := strings.HasPrefix(line, cursorMark)
 		if r := menuRowRe.FindStringSubmatch(line); r != nil {
 			if n, err := strconv.Atoi(r[1]); err == nil && n == len(m.rows)+1 {
@@ -206,7 +255,7 @@ func (m *questionMenu) readRows(lines []string) string {
 			}
 		}
 		switch {
-		case len(m.rows) > 0 && strings.TrimSpace(strings.TrimPrefix(line, cursorMark)) == submitRowLabel:
+		case len(m.rows) > 0 && isSubmitRowLabel(strings.TrimSpace(strings.TrimPrefix(line, cursorMark))):
 			m.submitAfter, m.isOnSubmit = len(m.rows), isAtCursor
 		case len(m.rows) == 0 && line != "":
 			words = append(words, line)
@@ -232,6 +281,21 @@ func parseTabBar(line string) []*bossanovav1.ChatQuestionTab {
 			Title:      strings.TrimSpace(inner[mark[1]:next]),
 			IsAnswered: glyph == tabAnswered,
 			IsSubmit:   glyph == tabSubmit,
+		})
+	}
+	return tabs
+}
+
+// parseAskTabBar reads the tabs of an "Ask  A ✔   B   Submit" bar.
+func parseAskTabBar(line string) []*bossanovav1.ChatQuestionTab {
+	titles := askTabGapRe.Split(askTabsRe.FindStringSubmatch(line)[1], -1)
+	tabs := make([]*bossanovav1.ChatQuestionTab, 0, len(titles))
+	for i, title := range titles {
+		title, isAnswered := strings.CutSuffix(title, chosenMark)
+		tabs = append(tabs, &bossanovav1.ChatQuestionTab{
+			Title:      title,
+			IsAnswered: isAnswered,
+			IsSubmit:   i == len(titles)-1 && title == submitRowLabel,
 		})
 	}
 	return tabs
@@ -264,14 +328,11 @@ func (m questionMenu) markShownTab() string {
 // is ticked or typed on screen, and whether the step planner can answer it.
 func (m questionMenu) question() *bossanovav1.ChatQuestion {
 	q := &bossanovav1.ChatQuestion{Kind: questionKindQuestion, Text: m.words, Tabs: m.tabs}
-	optionRows := m.rows
-	if !m.isReview {
-		optionRows = m.rows[:max(len(m.rows)-2, 0)]
-		if len(m.rows) >= 2 && m.rows[len(m.rows)-1].first == chatRowLabel {
-			q.HasFreeText = true
-			if typed, _, _ := optionLabel(m.rows[len(m.rows)-2].first); !isFreeTextPlaceholder(typed) {
-				q.FreeText = typed
-			}
+	optionRows := m.rows[:m.optionCount()]
+	if m.hasFreeTextRow() {
+		q.HasFreeText = true
+		if typed, _, _ := optionLabel(m.rows[m.optionCount()].first); !isFreeTextPlaceholder(typed) {
+			q.FreeText = typed
 		}
 	}
 	for i, row := range optionRows {
@@ -324,20 +385,55 @@ func optionLabel(first string) (label string, isBox, isChosen bool) {
 }
 
 // isFreeTextPlaceholder reports whether a free-text row shows its
-// placeholder: "Type something." for one choice, "Type something" in a box.
+// placeholder: "Type something." for one choice, "Type something" in a box,
+// "Type something else" in the "Ask" layout.
 func isFreeTextPlaceholder(label string) bool {
-	return label == freeTextRowLabel || label == strings.TrimSuffix(freeTextRowLabel, ".")
+	return label == freeTextRowLabel || label == strings.TrimSuffix(freeTextRowLabel, ".") || label == askFreeTextRowLabel
+}
+
+// isSubmitRowLabel reports whether an unnumbered row is a several-choice
+// menu's Submit row, which the "Ask" layout calls Next on a tab before the
+// last.
+func isSubmitRowLabel(label string) bool {
+	return label == submitRowLabel || label == askNextRowLabel
+}
+
+// trailingRows is how many numbered rows follow the options: the free-text
+// row and, before the "Ask" layout, the chat row; none on a review tab.
+func (m questionMenu) trailingRows() int {
+	switch {
+	case m.isReview:
+		return 0
+	case m.isAsk:
+		return 1
+	default:
+		return 2
+	}
+}
+
+// optionCount is how many of the menu's rows are options.
+func (m questionMenu) optionCount() int {
+	return max(len(m.rows)-m.trailingRows(), 0)
+}
+
+// hasFreeTextRow reports whether the menu draws its free-text row after the
+// options: the "Ask" layout always does, an older menu over its chat row.
+func (m questionMenu) hasFreeTextRow() bool {
+	switch {
+	case m.isReview || len(m.rows) < m.trailingRows():
+		return false
+	case m.isAsk:
+		return true
+	default:
+		return m.rows[len(m.rows)-1].first == chatRowLabel
+	}
 }
 
 // offers reports whether the menu offers options: those options in order,
 // then (on a question tab) the free-text row and the chat row. A label may
 // wrap, so each option row's text, past its box, must begin with its label.
 func (m questionMenu) offers(options []string) bool {
-	extra := 2
-	if m.isReview {
-		extra = 0
-	}
-	if len(options) == 0 || len(m.rows) != len(options)+extra {
+	if len(options) == 0 || len(m.rows) != len(options)+m.trailingRows() {
 		return false
 	}
 	for i, label := range options {
@@ -346,13 +442,14 @@ func (m questionMenu) offers(options []string) bool {
 			return false
 		}
 	}
-	return m.isReview || m.rows[len(options)+1].first == chatRowLabel
+	return m.isReview || m.hasFreeTextRow()
 }
 
 // hasSubmitRow reports whether a several-choice menu draws its unnumbered
-// Submit row, between the free-text row and the chat row.
+// Submit row under the free-text row (over the chat row, before the "Ask"
+// layout).
 func (m questionMenu) hasSubmitRow() bool {
-	return m.submitAfter > 0 && m.submitAfter == len(m.rows)-1
+	return m.submitAfter > 0 && m.submitAfter == m.optionCount()+1
 }
 
 // cursorAt is the row the cursor is on, counted as menuPositions counts rows;
@@ -362,9 +459,9 @@ func (m questionMenu) cursorAt() int {
 	case !m.hasSubmitRow():
 		return m.cursor
 	case m.isOnSubmit:
-		return len(m.rows) - 1
-	case m.cursor == len(m.rows)-1:
-		return len(m.rows)
+		return m.optionCount() + 1
+	case m.cursor > m.optionCount():
+		return m.cursor + 1
 	default:
 		return m.cursor
 	}
@@ -373,10 +470,10 @@ func (m questionMenu) cursorAt() int {
 // typedWords is what the free-text row holds, however the pane wrapped it;
 // empty while it shows its placeholder.
 func (m questionMenu) typedWords() string {
-	if len(m.rows) < 2 {
+	if !m.hasFreeTextRow() {
 		return ""
 	}
-	row := m.rows[len(m.rows)-2]
+	row := m.rows[m.optionCount()]
 	if label, _, _ := optionLabel(row.first); isFreeTextPlaceholder(label) {
 		return ""
 	}

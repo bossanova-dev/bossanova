@@ -21,6 +21,7 @@ type webhookJSON struct {
 	EventTypes      []string `json:"event_types"`
 	Enabled         bool     `json:"enabled"`
 	Format          string   `json:"format"`
+	ContentMode     string   `json:"content_mode"`
 	CreatedByUserID string   `json:"created_by_user_id"`
 	CreatedAt       string   `json:"created_at"`
 	UpdatedAt       string   `json:"updated_at"`
@@ -119,6 +120,7 @@ func webhookToJSON(w *pb.SessionWebhook) webhookJSON {
 		EventTypes:      nonNilStrings(w.GetEventTypes()),
 		Enabled:         w.GetIsEnabled(),
 		Format:          w.GetFormat(),
+		ContentMode:     formatContentMode(w.GetContentMode()),
 		CreatedByUserID: w.GetCreatedByUserId(),
 		CreatedAt:       cliutil.Rfc3339OrEmpty(w.GetCreatedAt()),
 		UpdatedAt:       cliutil.Rfc3339OrEmpty(w.GetUpdatedAt()),

@@ -12,7 +12,9 @@ import (
 
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
+	sharedplugin "github.com/recurser/bossalib/contract/plugin/plugin"
 	"github.com/recurser/bossalib/contract/plugin/plugin/hostclient"
+	"github.com/recurser/bossalib/contract/plugin/workdirs"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -290,6 +292,16 @@ func (s *Server) ProbeProgressLiveness(_ context.Context, req *bossanovav1.Probe
 	if !snap.lastAssistantMessageAt.IsZero() {
 		resp.LastAssistantMessageAt = timestamppb.New(snap.lastAssistantMessageAt)
 	}
+	return resp, nil
+}
+
+func (s *Server) ListRecentWorkDirs(ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, sharedplugin.AgentWorkDirScanTimeout)
+	defer cancel()
+	collector := workdirs.NewCollector(req.GetExcludedPathPrefixes())
+	truncated := s.store.recentWorkDirs(ctx, collector)
+	resp := collector.Response(workdirs.Limit(req.GetMaxCount()), truncated)
+	s.logger.Debug().Int("work_dirs", len(resp.GetWorkDirs())).Bool("truncated", resp.GetIsTruncated()).Msg("listed recent antigravity work dirs")
 	return resp, nil
 }
 

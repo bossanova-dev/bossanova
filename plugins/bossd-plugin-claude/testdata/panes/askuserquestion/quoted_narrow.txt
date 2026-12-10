@@ -1,0 +1,50 @@
+
+❯ Call the AskUserQuestion tool exactly
+  once with exactly one question: header
+  "New parks", multiSelect false, question
+  "Three more PRs passed verify and are
+  parked only for human review: bossanova
+  #5009 BOS-2884 seal organization notes on
+  every client, freshclaim #13189 fix
+  concession checks, and bossanova #5011
+  tidy docs. How do you want to handle the
+  new three?", options: "I will review on
+  GitHub (Recommended)" with description
+  "They stay parked until you approve or
+  comment, like the earlier ones.";
+  "Approve #13189 now" with description "It
+  fixes a production failure (9007
+  concession checks); approve it and watch
+  verify merge it. Leave the other two for
+  review."; "Approve all three" with
+  description "The orchestrator runs boss
+  pr approve on each and watches verify
+  merge them." Do nothing else.
+────────────────────────────────────────────
+ ☐ New parks
+
+│ Three more PRs passed verify and are
+│ parked only for human review: bossanova
+│ #5009 BOS-2884 seal organization notes on
+│ every client, freshclaim #13189 fix
+│ concession checks, and bossanova #5011
+│ tidy docs. How do you want to handle the
+│ new three?
+
+❯ 1. I will review on GitHub (Recommended)
+     They stay parked until you approve or
+     comment, like the earlier ones.
+  2. Approve #13189 now
+     It fixes a production failure (9007
+     concession checks); approve it and
+     watch verify merge it. Leave the other
+     two for review.
+  3. Approve all three
+     The orchestrator runs boss pr approve
+     on each and watches verify merge them.
+  4. Type something.
+────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to
+cancel

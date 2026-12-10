@@ -76,11 +76,11 @@ func transcriptPath(worktreePath, agentSessionID string) (string, error) {
 	if !agentsession.IsCanonicalUUID(agentSessionID) {
 		return "", fmt.Errorf("invalid claude session id %q: want a canonical lowercase UUID", agentSessionID)
 	}
-	home, err := os.UserHomeDir()
+	root, err := claudeProjectsRoot()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, ".claude", "projects", pathToProjectKey(worktreePath), agentSessionID+".jsonl"), nil
+	return filepath.Join(root, pathToProjectKey(worktreePath), agentSessionID+".jsonl"), nil
 }
 
 // lastTurnIsUser reports whether the most recent meaningful entry in the

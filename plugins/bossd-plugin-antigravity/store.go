@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/recurser/bossalib/contract/plugin/workdirs"
 )
 
 // agyStore reads agy's on-disk state under ~/.gemini/antigravity-cli. Every
@@ -58,6 +64,46 @@ func (s agyStore) lastConversation(workDir string) string {
 		}
 	}
 	return ""
+}
+
+// recentWorkDirs adds each directory in cache/last_conversations.json to c,
+// last used when its conversation's database (or, failing that, its brain
+// transcript) was last written. agy keeps only the latest conversation per
+// directory, so no session count is reported. It reports whether cancellation
+// left directories unread.
+func (s agyStore) recentWorkDirs(ctx context.Context, c *workdirs.Collector) bool {
+	if s.root == "" {
+		return false
+	}
+	var byDir map[string]string
+	if !readJSON(filepath.Join(s.root, "cache", "last_conversations.json"), &byDir) {
+		return false
+	}
+	dirs := slices.Sorted(maps.Keys(byDir))
+	for _, dir := range dirs {
+		if ctx.Err() != nil {
+			return true
+		}
+		if at, ok := s.conversationModTime(byDir[dir]); ok {
+			c.Add(dir, at, 0)
+		}
+	}
+	return false
+}
+
+func (s agyStore) conversationModTime(id string) (time.Time, bool) {
+	if !canonicalConversationID(id) {
+		return time.Time{}, false
+	}
+	if info, err := os.Stat(filepath.Join(s.conversationsDir(), id+".db")); err == nil {
+		return info.ModTime(), true
+	}
+	if path, ok := s.transcriptPath(id); ok {
+		if info, err := os.Stat(path); err == nil {
+			return info.ModTime(), true
+		}
+	}
+	return time.Time{}, false
 }
 
 // conversationTitle returns the title agy stored for a conversation.

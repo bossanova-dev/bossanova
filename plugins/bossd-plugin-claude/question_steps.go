@@ -2,11 +2,10 @@ package main
 
 import (
 	"slices"
-	"strings"
-	"unicode"
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/recurser/bossalib/contract/plugin/answertext"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -36,27 +35,25 @@ type wantedAnswer struct {
 }
 
 // readAnswer reads req's answer for a question with optionCount options, or
-// says why the answer is malformed.
+// says why the answer is malformed. Typed words are made one line for the
+// free-text row (answertext.OneLine), never refused for their line breaks.
 func readAnswer(req *bossanovav1.PlanQuestionAnswerRequest, optionCount int) (wantedAnswer, string) {
 	var want wantedAnswer
 	switch answer := req.GetAnswer().(type) {
 	case *bossanovav1.PlanQuestionAnswerRequest_OptionIndex:
 		want = wantedAnswer{options: []uint32{answer.OptionIndex}}
 	case *bossanovav1.PlanQuestionAnswerRequest_Text:
-		if strings.TrimSpace(answer.Text) == "" {
-			return want, "a typed answer must be one line of words"
+		want = wantedAnswer{text: answertext.OneLine(answer.Text)}
+		if want.text == "" {
+			return want, "a typed answer needs words"
 		}
-		want = wantedAnswer{text: answer.Text}
 	case *bossanovav1.PlanQuestionAnswerRequest_Choices:
-		want = wantedAnswer{options: answer.Choices.GetOptionIndexes(), text: answer.Choices.GetText()}
-		if len(want.options) == 0 && strings.TrimSpace(want.text) == "" {
+		want = wantedAnswer{options: answer.Choices.GetOptionIndexes(), text: answertext.OneLine(answer.Choices.GetText())}
+		if len(want.options) == 0 && want.text == "" {
 			return want, "choose at least one option or type words"
 		}
 	default:
 		return want, "the answer names neither an option nor words"
-	}
-	if strings.ContainsFunc(want.text, unicode.IsControl) || (want.text != "" && strings.TrimSpace(want.text) == "") {
-		return want, "a typed answer must be one line of words"
 	}
 	for _, i := range want.options {
 		if int(i) >= optionCount {

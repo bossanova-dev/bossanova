@@ -7,6 +7,17 @@ package models
 // rejects the write.
 const NoteMaxBodyBytes = 64 * 1024
 
+// NoteMaxSealedCiphertextBytes caps the ciphertext inside a sealed
+// organization note payload: room for NoteMaxBodyBytes plus up to
+// NoteMaxTags * NoteMaxTagLength plaintext tags, protobuf framing, and the
+// 16-byte AES-GCM authentication tag.
+const NoteMaxSealedCiphertextBytes = NoteMaxBodyBytes + 4*1024
+
+// NoteMaxSealedBodyBytes caps the serialized pb.SealedBody envelope for an
+// organization note: room for NoteMaxSealedCiphertextBytes plus the envelope
+// metadata (key_ref, 32-byte salt, sealed_type, and protobuf framing).
+const NoteMaxSealedBodyBytes = NoteMaxSealedCiphertextBytes + 1024
+
 // NoteMaxTagLength caps a single tag, measured in bytes after trimming.
 const NoteMaxTagLength = 64
 

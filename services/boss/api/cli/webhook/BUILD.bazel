@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "webhook",
     srcs = [
+        "content_mode.go",
         "webhook.go",
         "webhook_json.go",
     ],
@@ -17,7 +18,10 @@ go_library(
 
 go_test(
     name = "webhook_test",
-    srcs = ["webhook_test.go"],
+    srcs = [
+        "content_mode_test.go",
+        "webhook_test.go",
+    ],
     embed = [":webhook"],
     deps = [
         "//lib/bossalib/gen/bossanova/v1:bossanova",

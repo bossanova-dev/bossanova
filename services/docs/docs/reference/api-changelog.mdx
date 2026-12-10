@@ -27,7 +27,7 @@ The resolved version is echoed back on the response.
   version), so it never silently shifts onto newer behavior. This matches the
   Stripe intent of "pin to the version you started on."
 
-The current version is **2026-11-10**. The engineering procedure for adding a new
+The current version is **2026-11-11**. The engineering procedure for adding a new
 version and its transform lives in the repository at `docs/structure/contracts.md`
 ([view on GitHub](https://github.com/bossanova-dev/bossanova/blob/main/docs/structure/contracts.md)).
 
@@ -1097,7 +1097,7 @@ shape. Rotation blocks body publication until a usable key is available.
 users with multiple memberships and no active organization claim. Older version
 pins retain the failed-precondition response; tenant membership is still checked.
 
-### 2026-11-10 — Sealed personal stores and agent-account labels (Current)
+### 2026-11-10 — Sealed personal stores and agent-account labels
 
 Saved views, user preferences and agent-account labels and usage are sealed under
 the caller's user content key. Older clients pinned below `2026-11-10` receive
@@ -1105,3 +1105,14 @@ empty content fields with ciphertext envelopes removed for sealed `SavedView`,
 `UserPreferences`, `SyncedAgentAccount` (including member reported labels) and
 `AgentAccount` responses, while header identifiers and ordering metadata remain
 intact. Legacy unsealed rows retain their existing response shape.
+
+### 2026-11-11 — Sealed organization notes and hashed tag filters (Current)
+
+Organization note bodies and tag names are sealed under the organization's
+content key, and server-side tag filtering matches keyed HMAC-SHA256 tag hashes.
+`ListOrganizationNotesRequest.search` is deprecated and retired; clients pinned
+below `2026-11-11` that send `search` or plaintext `tags` receive
+`FailedPrecondition` instructing them to update boss, rather than unfiltered or
+wrongly filtered results. Sealed `OrganizationNote` responses have `sealed_body`
+and `tag_hashes` stripped for older pins while legacy unsealed rows retain their
+existing response shape.

@@ -106,6 +106,7 @@ var teammateCommandDecisions = map[bool][]protoreflect.Name{
 		"device_roster_changed",
 		"organization_roster_head",
 		"device_join_requested",
+		"sync_session_webhook_full_orgs",
 	},
 }
 

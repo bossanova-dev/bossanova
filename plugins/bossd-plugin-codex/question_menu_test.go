@@ -215,7 +215,6 @@ func TestPlanQuestionAnswer_RefusesWhatTheCardCannotTake(t *testing.T) {
 		{"several options", "single_untouched", choicesAnswer("", 0, 1)},
 		{"no option and no words", "single_untouched", choicesAnswer("")},
 		{"blank words", "single_untouched", textAnswer("  ")},
-		{"words over two lines", "single_untouched", textAnswer("one\ntwo")},
 		{"no answer", "single_untouched", func(*bossanovav1.PlanQuestionAnswerRequest) {}},
 	}
 	for _, tc := range cases {
@@ -241,6 +240,19 @@ func TestPlanQuestionAnswer_RefusesACardItWasNotMeantFor(t *testing.T) {
 			got := planCard(t, colourID, pane, optionAnswer(0))
 			if got.GetIsQuestionPending() || len(got.GetInputs()) != 0 || got.GetReason() == "" {
 				t.Fatalf("plan = %v, want not pending with no inputs", got)
+			}
+		})
+	}
+}
+
+func TestPlanQuestionAnswer_TypesNotesAsOneLine(t *testing.T) {
+	colourID := readCard(t, capturedCard(t, "single_untouched")).GetId()
+	for _, fixture := range []string{"single_untouched", "single_notes_open"} {
+		t.Run(fixture, func(t *testing.T) {
+			pasted := planCard(t, colourID, capturedCard(t, fixture), textAnswer("make it\r\nbold\x1b\n"))
+			oneLine := planCard(t, colourID, capturedCard(t, fixture), textAnswer("make it bold"))
+			if !pasted.GetIsQuestionPending() || len(pasted.GetInputs()) == 0 || !proto.Equal(pasted, oneLine) {
+				t.Fatalf("pasted plan = %v, want the one-line plan %v", pasted, oneLine)
 			}
 		})
 	}

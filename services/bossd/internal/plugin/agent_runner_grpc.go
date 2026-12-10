@@ -58,6 +58,12 @@ type LoginChecker interface {
 	CheckLogin(ctx context.Context, req *bossanovav1.CheckLoginRequest) (*bossanovav1.CheckLoginResponse, error)
 }
 
+// WorkDirLister is the optional runner capability that reports the working
+// directories the agent CLI's own past sessions ran in.
+type WorkDirLister interface {
+	ListRecentWorkDirs(ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error)
+}
+
 type RunUsageTallier interface {
 	TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error)
 }
@@ -310,6 +316,10 @@ func (c *agentRunnerGRPCClient) PlanQuestionAnswer(ctx context.Context, req *bos
 
 func (c *agentRunnerGRPCClient) CheckLogin(ctx context.Context, req *bossanovav1.CheckLoginRequest) (*bossanovav1.CheckLoginResponse, error) {
 	return invokePluginUnaryWithTimeout(ctx, sharedplugin.AgentLoginProbeTimeout+5*time.Second, c.client.CheckLogin, req)
+}
+
+func (c *agentRunnerGRPCClient) ListRecentWorkDirs(ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error) {
+	return invokePluginUnaryWithTimeout(ctx, sharedplugin.AgentWorkDirScanTimeout+5*time.Second, c.client.ListRecentWorkDirs, req)
 }
 
 func (c *agentRunnerGRPCClient) TallyAgentRunUsage(ctx context.Context, req *bossanovav1.TallyAgentRunUsageRequest) (*bossanovav1.TallyAgentRunUsageResponse, error) {

@@ -145,47 +145,109 @@ func TestAgentRunnerRPCDeadlineBudgets(t *testing.T) {
 	}
 }
 
-func TestAgentRunnerGRPCClientCheckLoginDeadline(t *testing.T) {
-	budget := sharedplugin.AgentLoginProbeTimeout + 5*time.Second
-	for _, shorterCaller := range []bool{false, true} {
-		name := "plugin ceiling"
-		if shorterCaller {
-			name = "shorter caller"
-		}
-		t.Run(name, func(t *testing.T) {
-			conn := &deadlineRecordingConn{}
-			runner := NewAgentRunnerClient(bossanovav1.NewAgentRunnerServiceClient(conn))
-			checker, ok := runner.(LoginChecker)
-			if !ok {
-				t.Fatalf("NewAgentRunnerClient(%T) does not implement LoginChecker", runner)
-			}
-
-			ctx := context.Background()
-			var callerDeadline time.Time
-			if shorterCaller {
-				callerDeadline = time.Now().Add(time.Second)
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithDeadline(ctx, callerDeadline)
-				defer cancel()
-			}
-
-			before := time.Now()
-			if _, err := checker.CheckLogin(ctx, &bossanovav1.CheckLoginRequest{}); err != nil {
-				t.Fatalf("CheckLogin returned error: %v", err)
-			}
-			after := time.Now()
-
-			if conn.method != bossanovav1.AgentRunnerService_CheckLogin_FullMethodName {
-				t.Errorf("method = %q, want %q", conn.method, bossanovav1.AgentRunnerService_CheckLogin_FullMethodName)
-			}
-			if shorterCaller {
-				if !conn.deadline.Equal(callerDeadline) {
-					t.Fatalf("deadline = %s, want caller deadline %s", conn.deadline, callerDeadline)
+func TestAgentRunnerGRPCClientCapabilityDeadlines(t *testing.T) {
+	cases := []struct {
+		method string
+		budget time.Duration
+		call   func(ctx context.Context, runner AgentRunner) error
+	}{
+		{
+			method: bossanovav1.AgentRunnerService_CheckLogin_FullMethodName,
+			budget: sharedplugin.AgentLoginProbeTimeout + 5*time.Second,
+			call: func(ctx context.Context, runner AgentRunner) error {
+				checker, ok := runner.(LoginChecker)
+				if !ok {
+					t.Fatalf("NewAgentRunnerClient(%T) does not implement LoginChecker", runner)
 				}
-			} else if conn.deadline.Before(before.Add(budget)) || conn.deadline.After(after.Add(budget)) {
-				t.Fatalf("deadline = %s, want %s budget between %s and %s", conn.deadline, budget, before, after)
+				_, err := checker.CheckLogin(ctx, &bossanovav1.CheckLoginRequest{})
+				return err
+			},
+		},
+		{
+			method: bossanovav1.AgentRunnerService_ListRecentWorkDirs_FullMethodName,
+			budget: sharedplugin.AgentWorkDirScanTimeout + 5*time.Second,
+			call: func(ctx context.Context, runner AgentRunner) error {
+				lister, ok := runner.(WorkDirLister)
+				if !ok {
+					t.Fatalf("NewAgentRunnerClient(%T) does not implement WorkDirLister", runner)
+				}
+				_, err := lister.ListRecentWorkDirs(ctx, &bossanovav1.ListRecentWorkDirsRequest{})
+				return err
+			},
+		},
+	}
+	for _, tc := range cases {
+		for _, shorterCaller := range []bool{false, true} {
+			name := tc.method + "/plugin ceiling"
+			if shorterCaller {
+				name = tc.method + "/shorter caller"
 			}
-		})
+			t.Run(name, func(t *testing.T) {
+				conn := &deadlineRecordingConn{}
+				runner := NewAgentRunnerClient(bossanovav1.NewAgentRunnerServiceClient(conn))
+
+				ctx := context.Background()
+				var callerDeadline time.Time
+				if shorterCaller {
+					callerDeadline = time.Now().Add(time.Second)
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithDeadline(ctx, callerDeadline)
+					defer cancel()
+				}
+
+				before := time.Now()
+				if err := tc.call(ctx, runner); err != nil {
+					t.Fatalf("RPC returned error: %v", err)
+				}
+				after := time.Now()
+
+				if conn.method != tc.method {
+					t.Errorf("method = %q, want %q", conn.method, tc.method)
+				}
+				if shorterCaller {
+					if !conn.deadline.Equal(callerDeadline) {
+						t.Fatalf("deadline = %s, want caller deadline %s", conn.deadline, callerDeadline)
+					}
+				} else if conn.deadline.Before(before.Add(tc.budget)) || conn.deadline.After(after.Add(tc.budget)) {
+					t.Fatalf("deadline = %s, want %s budget between %s and %s", conn.deadline, tc.budget, before, after)
+				}
+			})
+		}
+	}
+}
+
+type workDirListerRunnerStub struct {
+	*stubAgentRunner
+	calls int
+	resp  *bossanovav1.ListRecentWorkDirsResponse
+}
+
+func (s *workDirListerRunnerStub) ListRecentWorkDirs(context.Context, *bossanovav1.ListRecentWorkDirsRequest) (*bossanovav1.ListRecentWorkDirsResponse, error) {
+	s.calls++
+	return s.resp, nil
+}
+
+func TestAgentRunnerProxyListRecentWorkDirs_DaemonLifecycle_AC168901(t *testing.T) {
+	ctx := context.Background()
+	want := &bossanovav1.ListRecentWorkDirsResponse{WorkDirs: []*bossanovav1.RecentWorkDir{{Path: "/src/app"}}}
+	live := &workDirListerRunnerStub{stubAgentRunner: &stubAgentRunner{name: "claude"}, resp: want}
+	h := newHostForTest([]managedPlugin{
+		{cfg: config.PluginConfig{Name: "claude"}, agentRunner: live},
+		{cfg: config.PluginConfig{Name: "legacy"}, agentRunner: &stubAgentRunner{name: "legacy"}},
+	})
+
+	lister, ok := h.AgentRunners()["claude"].(WorkDirLister)
+	if !ok {
+		t.Fatal("AgentRunners proxy does not implement WorkDirLister")
+	}
+	got, err := lister.ListRecentWorkDirs(ctx, &bossanovav1.ListRecentWorkDirsRequest{})
+	if err != nil || got != want || live.calls != 1 {
+		t.Fatalf("forwarded ListRecentWorkDirs = (%v, %v) after %d calls, want the runner's answer after 1", got, err, live.calls)
+	}
+
+	got, err = h.AgentRunners()["legacy"].(WorkDirLister).ListRecentWorkDirs(ctx, &bossanovav1.ListRecentWorkDirsRequest{})
+	if grpcstatus.Code(err) != codes.Unimplemented || got != nil {
+		t.Fatalf("runner without the capability answered (%v, %v), want codes.Unimplemented", got, err)
 	}
 }
 

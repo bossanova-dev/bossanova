@@ -32,6 +32,13 @@ import {
 } from './orchestrate-finish.mjs'
 import { DEFAULT_STATE_DIR, holdRows, readOutage, TERMINAL_STATES } from './orchestrate-outage.mjs'
 import { paneVerb } from './orchestrate-pane.mjs'
+import {
+  answeredFile,
+  bossRunner,
+  listQuestions,
+  operatorAsks,
+  readAnswered,
+} from './orchestrate-ask.mjs'
 import { printTable } from './orchestrate-table.mjs'
 import {
   CHAT_IDLE_AFTER,
@@ -712,6 +719,8 @@ export function collect({
   stateDir = null,
   // How long the whole round may spend reading daemons; the hosts share it in turn.
   deadlineMs = DEFAULT_DUMP_DEADLINE_MS,
+  // The orchestrator's open question chats (orchestrate-ask.mjs ls).
+  listOpenQuestions = () => [],
 }) {
   const until = Date.now() + deadlineMs
   const targets = [
@@ -775,6 +784,7 @@ export function collect({
         display: session.display_status ?? '',
         repo: entry.repo ?? session.repo_display_name ?? session.repo_id,
         pr: pr?.pr_number ?? null,
+        head: pr?.head_sha ?? '',
         chats: chats.map((chat) => ({
           id: chat.agent_session_id,
           title: chat.title,
@@ -835,6 +845,28 @@ export function collect({
     timeoutMs,
     ran: roundExtensions,
   })
+  let open = []
+  let openUnread = false
+  try {
+    open = listOpenQuestions()
+  } catch (error) {
+    openUnread = true
+    errors.push(`question chats: ${String(error.message).split('\n')[0]}`)
+  }
+  // Every operator item must be asked from a question chat this round; `asks` names the ones that are not.
+  const asks = operatorAsks({
+    rows,
+    operatorItems,
+    open,
+    answered: stateDir ? readAnswered(answeredFile(stateDir)) : {},
+    now,
+    unread,
+    skipped: extensions.round
+      .map((extension) => extension.name)
+      .filter((name) => !roundExtensions.includes(name)),
+    openUnread,
+    dir: stateDir ? path.join(stateDir, 'questions') : null,
+  })
   return {
     rows,
     errors,
@@ -844,6 +876,7 @@ export function collect({
     // The orchestrator reads each rules extension's SKILL.md and applies it every round.
     rules: extensions.rules.map(({ name, skillPath }) => ({ name, skillPath })),
     operatorItems,
+    asks,
     // The round extensions that ran: an item one of them stopped reporting has cleared.
     roundExtensions,
     ledger,
@@ -901,6 +934,10 @@ function main(argv) {
     core: values.core,
     seen: readSeen(values.state),
     stateDir: path.dirname(values.state),
+    listOpenQuestions: () =>
+      process.env.BOSS_SESSION_ID
+        ? listQuestions({ session: process.env.BOSS_SESSION_ID, runBoss: bossRunner(values.boss) })
+        : [],
   }
   const saveSeen = (result) => {
     try {

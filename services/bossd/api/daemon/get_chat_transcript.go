@@ -181,10 +181,12 @@ func (s *Server) menuQuestion(ctx context.Context, source transcriptSource) *pb.
 	return read.GetQuestion()
 }
 
-// withMenuQuestion ends resp on the question the chat's terminal menu shows,
-// unless resp already ends on it. Best effort: a chat that is not running, an
-// agent with no question menu, or a pane that cannot be read leaves resp as
-// the transcript has it.
+// withMenuQuestion ends resp on the question the chat's terminal menu shows.
+// When resp already ends on that question, the menu's reading replaces the
+// transcript's: the pane is what an answer is planned against, so it says
+// whether the question can be answered from here and what is ticked or typed.
+// Best effort: a chat that is not running, an agent with no question menu, or
+// a pane that cannot be read leaves resp as the transcript has it.
 func (s *Server) withMenuQuestion(ctx context.Context, resp *pb.GetChatTranscriptResponse, source transcriptSource) {
 	if !resp.GetExists() {
 		return
@@ -194,6 +196,7 @@ func (s *Server) withMenuQuestion(ctx context.Context, resp *pb.GetChatTranscrip
 		return
 	}
 	if n := len(resp.GetMessages()); n > 0 && resp.GetMessages()[n-1].GetQuestion().GetId() == question.GetId() {
+		resp.Messages[n-1].Question = question
 		return
 	}
 	resp.Messages = append(resp.Messages, &pb.ChatMessage{

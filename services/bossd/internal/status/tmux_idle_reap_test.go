@@ -38,6 +38,13 @@ func idleTestOwner() *chatOwner {
 	}
 }
 
+// withRole copies owner with its chat given role, leaving the shared owner untouched.
+func withRole(owner *chatOwner, role domain.AgentChatRole) *chatOwner {
+	chat := *owner.chat
+	chat.Role = role
+	return &chatOwner{chat: &chat, session: owner.session}
+}
+
 func idleTestEntry(status pb.ChatStatus, lastOutputAgo time.Duration) *Entry {
 	return &Entry{Status: status, LastOutputAt: idleTestNow.Add(-lastOutputAgo)}
 }
@@ -704,6 +711,20 @@ func TestEvaluateIdleReap_TerminalPolicies(t *testing.T) {
 				{"pending delivery", func(e *idleReapEvidence) { e.deliveryPending = func() (bool, error) { return true, nil } }, reasonTerminalDeliveryPending},
 				{"idle", func(*idleReapEvidence) {}, reasonTerminalSession},
 				{"question", func(e *idleReapEvidence) { e.entry.Status = pb.ChatStatus_CHAT_STATUS_QUESTION }, reasonTerminalSession},
+				{"agent question", func(e *idleReapEvidence) {
+					e.owner = withRole(e.owner, domain.AgentChatRoleBuild)
+					e.entry.Status = pb.ChatStatus_CHAT_STATUS_QUESTION
+				}, reasonTerminalSession},
+				{"operator question", func(e *idleReapEvidence) {
+					e.owner = withRole(e.owner, domain.AgentChatRoleOperator)
+					e.entry.Status = pb.ChatStatus_CHAT_STATUS_QUESTION
+					e.entry.LastOutputAt = idleTestNow.Add(-30 * 24 * time.Hour)
+				}, reasonTerminalOperatorQuestion},
+				{"coordinator question", func(e *idleReapEvidence) {
+					e.owner = withRole(e.owner, domain.AgentChatRoleCoordinator)
+					e.entry.Status = pb.ChatStatus_CHAT_STATUS_QUESTION
+				}, reasonTerminalOperatorQuestion},
+				{"idle operator chat", func(e *idleReapEvidence) { e.owner = withRole(e.owner, domain.AgentChatRoleOperator) }, reasonTerminalSession},
 				{"limited", func(e *idleReapEvidence) { e.entry.Status = pb.ChatStatus_CHAT_STATUS_LIMITED }, reasonTerminalSession},
 			}
 			for _, tc := range cases {

@@ -30,11 +30,12 @@ const (
 	hpkeEncSize = 32
 	gcmTagSize  = 16
 
-	domainWrapInfo      = "bossanova content key v1\x00"
-	domainWrapStatement = "bossanova content key wrap v1\x00"
-	domainAAD           = "bossanova content aad v1\x00"
-	domainBody          = "bossanova content body v1\x00"
-	domainKeyedHash     = "bossanova keyed hash v1\x00"
+	domainWrapInfo          = "bossanova content key v1\x00"
+	domainWrapStatement     = "bossanova content key wrap v1\x00"
+	domainAAD               = "bossanova content aad v1\x00"
+	domainBody              = "bossanova content body v1\x00"
+	domainKeyedHash         = "bossanova keyed hash v1\x00"
+	domainDeterministicSalt = "bossanova deterministic salt v1\x00"
 )
 
 // ScopeKind identifies whether a content key belongs to a user or an organization.
@@ -100,6 +101,13 @@ func fitsUint32(n int) bool {
 func appendField(data, field []byte) []byte {
 	data = binary.BigEndian.AppendUint32(data, uint32(len(field)))
 	return append(data, field...)
+}
+
+func writeField(w interface{ Write([]byte) (int, error) }, field []byte) {
+	var lenBuf [4]byte
+	binary.BigEndian.PutUint32(lenBuf[:], uint32(len(field)))
+	_, _ = w.Write(lenBuf[:])
+	_, _ = w.Write(field)
 }
 
 func wrapInfo(refBytes []byte, recipientDeviceID string) []byte {
@@ -274,6 +282,33 @@ func Seal(key []byte, ref KeyRef, header, plaintext []byte) (Sealed, error) {
 		return Sealed{}, err
 	}
 	return sealWithSalt(key, ref, header, plaintext, salt)
+}
+
+// SealDeterministic encrypts plaintext with a 32-byte synthetic salt derived via
+// HMAC-SHA256 under an HKDF-SHA256 subkey of key over ref, header, plaintext and
+// idempotencyKey. Identical inputs produce byte-identical ciphertexts for
+// idempotent retries, while any change to plaintext, header, ref or
+// idempotencyKey yields an independent one-time AES-256-GCM key.
+func SealDeterministic(key []byte, ref KeyRef, header, plaintext []byte, idempotencyKey string) (Sealed, error) {
+	if len(key) != KeySize || !fitsUint32(len(header)) || !fitsUint32(len(plaintext)) || idempotencyKey == "" || !fitsUint32(len(idempotencyKey)) {
+		return Sealed{}, errors.New("contentkey: invalid deterministic seal input")
+	}
+	refBytes, err := ref.Encode()
+	if err != nil {
+		return Sealed{}, err
+	}
+	subkey, err := hkdf.Key(sha256.New, key, nil, domainDeterministicSalt, KeySize)
+	if err != nil {
+		return Sealed{}, err
+	}
+	defer clear(subkey)
+	mac := hmac.New(sha256.New, subkey)
+	_, _ = mac.Write([]byte(domainDeterministicSalt))
+	writeField(mac, refBytes)
+	writeField(mac, header)
+	writeField(mac, plaintext)
+	writeField(mac, []byte(idempotencyKey))
+	return sealWithSalt(key, ref, header, plaintext, mac.Sum(nil))
 }
 
 func sealWithSalt(key []byte, ref KeyRef, header, plaintext, salt []byte) (Sealed, error) {

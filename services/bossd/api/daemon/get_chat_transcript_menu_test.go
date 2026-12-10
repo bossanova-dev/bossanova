@@ -84,3 +84,17 @@ func TestGetChatTranscript_LeavesTheTranscriptAloneWithoutAWaitingMenu(t *testin
 		})
 	}
 }
+
+func TestGetChatTranscript_TheMenuDecidesWhetherItsQuestionCanBeAnswered(t *testing.T) {
+	recorded := []*pb.ChatMessage{
+		{Role: "user", Kind: "text", Text: "pick one"},
+		{Role: "assistant", Kind: "question", Text: "Pick a colour", Question: &pb.ChatQuestion{Id: "menu-colour", Text: "Pick a colour", Options: []string{"Red", "Green"}}},
+	}
+	got, _ := readWithMenu(t, recorded, pickColour, &fakeChatPane{live: true, pane: "the menu"}, true)
+	if len(got) != 2 {
+		t.Fatalf("%d messages, want the transcript's two", len(got))
+	}
+	if !got[1].GetQuestion().GetIsAnswerable() {
+		t.Fatalf("last question = %v, want the menu's answerable reading", got[1].GetQuestion())
+	}
+}

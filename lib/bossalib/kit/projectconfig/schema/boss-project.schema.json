@@ -363,6 +363,14 @@
           "type": "array",
           "minItems": 1
         },
+        "contentMode": {
+          "type": "string",
+          "description": "Payload content mode: metadata (default; ids, state and deep link only) or full (adds session title and branch name in plaintext outside the encrypted setup).",
+          "examples": [
+            "metadata",
+            "full"
+          ]
+        },
         "enabled": {
           "type": "boolean",
           "description": "Absent: enablement is not managed."

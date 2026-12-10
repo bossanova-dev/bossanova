@@ -39,6 +39,7 @@ export function finishBuild({ session, chats, why, now }) {
   return {
     action: 'awaiting-operator',
     why: `${why}; finish chat ${id} ended with the park standing (${report})`,
+    finishChat: id,
   }
 }
 

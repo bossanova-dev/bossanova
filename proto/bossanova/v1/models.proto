@@ -1801,64 +1801,69 @@ message QuestionChoices {
 // CreateTriggerResponse or RotateTriggerSecretResponse, so List and Get can
 // never leak it.
 message Trigger {
-  string id = 1;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Organization the trigger belongs to; sessions it launches are filed there.
-  string organization_id = 2;
+  string organization_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // bosso users.id of the creator. The creator and the owners of the
   // trigger's organization can read, disable, delete and rotate it; only the
   // creator can enable or change it.
-  string creator_user_id = 3;
-  string name = 4;
+  string creator_user_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string name = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // A disabled trigger records invocations as SKIPPED and launches nothing.
-  bool is_enabled = 5;
+  bool is_enabled = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Authoritative type name and catalog key: "http" or "github" today.
   // Kept as a string so older clients can read and show a new type's name
   // even when they do not recognize its type_config arm.
-  string trigger_type = 6;
+  string trigger_type = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Version of the type_config schema the stored config was written against.
   // Output-only: bosso stamps the version the catalog advertises for
   // trigger_type (TriggerTypeSpec.config_version) when the config is saved.
-  int32 config_version = 7;
+  int32 config_version = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Type-specific configuration. Exactly one arm is set, and it matches
   // trigger_type. Adding a type adds an arm to this model, which is wire-safe.
   // Create rejects a mismatch with INVALID_ARGUMENT naming type_config;
   // Update rejects a mismatch with INVALID_ARGUMENT naming trigger_type.
   oneof type_config {
-    HTTPTriggerConfig http = 8;
-    GitHubTriggerConfig github = 9;
+    HTTPTriggerConfig http = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+    GitHubTriggerConfig github = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   }
   // Canonical origin URL of the repo the launched session works in
   // (e.g. "https://github.com/owner/repo").
-  string repo_origin_url = 10;
+  string repo_origin_url = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What to launch.
-  TriggerLaunchSettings launch = 11;
+  TriggerLaunchSettings launch = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Which daemon launches it.
-  TriggerPlacement placement = 12;
+  TriggerPlacement placement = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What happens when an invocation arrives while a prior launch is running.
-  TriggerConcurrencyPolicy concurrency_policy = 13;
+  TriggerConcurrencyPolicy concurrency_policy = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Minimum gap between two launches; 0 disables the cooldown. An invocation
   // inside the window is recorded as SKIPPED with decision_reason "cooldown".
-  int32 cooldown_seconds = 14;
+  int32 cooldown_seconds = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Every filter must match (logical AND) for an invocation to launch; an
   // empty list matches everything.
-  repeated TriggerFilter filters = 15;
+  repeated TriggerFilter filters = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Payload field paths (catalog filter-field syntax, e.g. "body.ref") copied
   // into the launch prompt context and TriggerInvocation.payload_excerpt. Only
   // the selected fields are retained; the raw payload is never stored.
-  repeated string payload_fields = 16;
+  repeated string payload_fields = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Output-only. HTTP triggers only: the path to POST to, relative to the bosso
   // public base URL, e.g. "/triggers/http/<public_id>". Empty for other types.
-  string endpoint_path = 17;
+  string endpoint_path = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Output-only. The most recent invocation, absent when none has arrived.
-  TriggerInvocationSummary last_invocation = 18;
-  google.protobuf.Timestamp created_at = 19;
-  google.protobuf.Timestamp updated_at = 20;
+  TriggerInvocationSummary last_invocation = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 20 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Optional gate the launching daemon runs before every launch; absent means
   // the trigger has no gate. An invocation launches only when the gate exits 0.
-  TriggerGate gate = 21;
+  TriggerGate gate = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Config-ownership marker: "boss-project:<project>" for a trigger a project
   // config created or adopted; empty for a hand-made trigger.
-  string managed_by = 22;
+  string managed_by = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Encrypted body fields (name, launch.prompt_template, launch.skill_name,
+  // gate.script_path) under the organization content key. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TriggerGate is a repo-committed script the launching daemon runs in the
@@ -1872,23 +1877,23 @@ message TriggerGate {
   // "scripts/has-work.sh". It must be a clean relative path with no ".."
   // segment and no whitespace, at most 512 bytes. It is executed directly,
   // not through a shell, so it takes no arguments.
-  string script_path = 1;
+  string script_path = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // How long the gate may run, 0-300 seconds; 0 means the daemon's default
   // (60 seconds).
-  int32 timeout_seconds = 2;
+  int32 timeout_seconds = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HTTPTriggerConfig is config version 1 for trigger_type "http". Requests are
 // authenticated with the trigger's signing secret.
 message HTTPTriggerConfig {
   // Accepted HTTP methods (upper case). Empty means POST only.
-  repeated string allowed_methods = 1;
+  repeated string allowed_methods = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Request header carrying the caller's idempotency key. Empty means
   // "Idempotency-Key".
-  string idempotency_header = 2;
+  string idempotency_header = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // How long a seen idempotency key suppresses a repeat as DEDUPLICATED.
   // 0 means 300.
-  int32 dedup_window_seconds = 3;
+  int32 dedup_window_seconds = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // GitHubTriggerConfig is config version 1 for trigger_type "github". Events
@@ -1896,34 +1901,34 @@ message HTTPTriggerConfig {
 message GitHubTriggerConfig {
   // Canonical catalog event ids (TriggerEventTypeSpec.id), e.g.
   // "pull_request.opened". At least one is required.
-  repeated string event_types = 1;
+  repeated string event_types = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TriggerLaunchSettings is what a trigger launches.
 message TriggerLaunchSettings {
   // Prompt sent to the agent. May reference selected payload fields.
-  string prompt_template = 1;
+  string prompt_template = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Optional skill to invoke as a slash command, without the leading "/".
   // Empty means the prompt is sent as-is.
-  string skill_name = 2;
+  string skill_name = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Agent runner plugin name; empty means claude.
-  string agent_name = 3;
+  string agent_name = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Opaque agent model id; absent means the plugin default.
-  optional string model = 4;
+  optional string model = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Opaque agent reasoning-effort level; absent means the plugin default.
-  optional string effort = 5;
+  optional string effort = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Branch the session's worktree is cut from; empty means the repo default.
   // Not used when is_zero_output is true (no worktree is cut).
-  string base_branch = 6;
+  string base_branch = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the session runs the repo's setup command before the agent
   // starts. Absent on CreateTrigger means true; absent inside an
   // UpdateTrigger launch keeps the stored value. Always present on read.
-  optional bool should_run_setup_command = 7;
+  optional bool should_run_setup_command = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the session is a zero-output run: no worktree, branch, or PR.
   // base_branch is not used when this is true. Absent on CreateTrigger means
   // false; absent inside an UpdateTrigger launch keeps the stored value.
   // Always present on read.
-  optional bool is_zero_output = 8;
+  optional bool is_zero_output = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TriggerPlacementMode chooses how a trigger picks its daemon.
@@ -1940,9 +1945,9 @@ enum TriggerPlacementMode {
 
 // TriggerPlacement is where a trigger launches its session.
 message TriggerPlacement {
-  TriggerPlacementMode mode = 1;
+  TriggerPlacementMode mode = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Required for TRIGGER_PLACEMENT_MODE_SPECIFIC_DAEMON; ignored otherwise.
-  string daemon_id = 2;
+  string daemon_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TriggerConcurrencyPolicy decides what happens when an invocation arrives
@@ -1985,10 +1990,10 @@ enum TriggerFilterOperator {
 message TriggerFilter {
   // Field path in catalog syntax: a TriggerFilterFieldSpec.field, or a
   // prefix family plus a name (e.g. "header.X-Env", "body.ref").
-  string field = 1;
-  TriggerFilterOperator operator = 2;
+  string field = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  TriggerFilterOperator operator = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Comparison values. Single-value operators read values[0].
-  repeated string values = 3;
+  repeated string values = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TriggerInvocationStatus is the lifecycle of one received invocation.
@@ -2053,10 +2058,10 @@ message TriggerInvocation {
 // TriggerInvocationSummary is the slice of the latest invocation shown next to
 // a trigger in lists.
 message TriggerInvocationSummary {
-  TriggerInvocationStatus status = 1;
-  string decision_reason = 2;
-  google.protobuf.Timestamp received_at = 3;
-  string session_id = 4;
+  TriggerInvocationStatus status = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string decision_reason = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp received_at = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string session_id = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // TriggerCatalog describes every trigger type bosso accepts, so clients can

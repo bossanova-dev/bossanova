@@ -94,7 +94,7 @@ func (c *StreamClient) forwardEvent(
 		}
 	case ev.Session != nil:
 		out := &pb.DaemonEvent{Event: &pb.DaemonEvent_Session{
-			Session: &pb.SessionDelta{Kind: ev.Session.Kind, Session: c.newCloudRedactor().session(ctx, ev.Session.Session), Seq: c.nextSessionDeltaSeq()},
+			Session: c.buildSessionDelta(ctx, ev.Session),
 		}}
 		select {
 		case outbound <- out:

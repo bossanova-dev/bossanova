@@ -84,3 +84,10 @@ func setOrNil(value string) *string {
 	}
 	return &value
 }
+
+// ChatAttachmentRef names the files a send attaches: the upload ids and the
+// user who must have uploaded them.
+type ChatAttachmentRef struct {
+	UploadIDs    []string
+	ActingUserID string
+}

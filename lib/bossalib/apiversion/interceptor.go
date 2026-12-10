@@ -138,8 +138,14 @@ func (vi *versionInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFun
 				return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("api version error transform returned success without a response"))
 			}
 		}
-		// Apply response transforms for older-version clients (newest→resolved order).
+		// Apply request-compatibility guards and response transforms for
+		// older-version clients (newest→resolved order). Request guards run
+		// after next succeeds so inner authz, entitlement, and handler access
+		// refusals are never masked by version-compatibility errors.
 		if vi.changes != nil {
+			if reqErr := vi.changes.ApplyRequest(req.Spec().Procedure, req.Any(), v); reqErr != nil {
+				return nil, reqErr
+			}
 			vi.changes.Apply(req.Spec().Procedure, resp.Any(), v)
 		}
 		resp.Header().Set(HeaderName, v.String())

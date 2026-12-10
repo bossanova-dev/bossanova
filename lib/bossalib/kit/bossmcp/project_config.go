@@ -380,12 +380,13 @@ func planCloudProjectConfig(ctx context.Context, backend ProjectCloudBackend, cf
 		return nil, err
 	}
 	opts := projectconfig.CloudOptions{
-		Org:            org,
-		CanMintSecrets: false,
-		RotateSecrets:  false,
-		Prune:          false,
-		NoLocalDaemon:  true,
-		RemoteFactory:  projectconfig.HostFreeFactory(projectconfig.DefaultFactoryStages()),
+		Org:                      org,
+		CanMintSecrets:           false,
+		RefuseFullWebhookContent: true,
+		RotateSecrets:            false,
+		Prune:                    false,
+		NoLocalDaemon:            true,
+		RemoteFactory:            projectconfig.HostFreeFactory(projectconfig.DefaultFactoryStages()),
 	}
 	adapter := projectCloudAdapter{ProjectCloudBackend: backend}
 	st, err := projectconfig.ObserveCloud(ctx, cfg, adapter, opts)

@@ -119,6 +119,7 @@ func generateSchema() ([]byte, error) {
 		{reflect.TypeFor[Trigger](), "type", examples(TriggerTypes)},
 		{reflect.TypeFor[Trigger](), "concurrencyPolicy", examples(TriggerConcurrencyPolicy)},
 		{reflect.TypeFor[Placement](), "mode", examples(PlacementModes)},
+		{reflect.TypeFor[Webhook](), "contentMode", examples(WebhookContentModes)},
 	} {
 		target, ok := prop(p.typ, p.key)
 		if !ok {

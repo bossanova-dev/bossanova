@@ -684,6 +684,16 @@ const V20261109 Version = "2026-11-09"
 // under the user content key; older pins receive empty body fields.
 const V20261110 Version = "2026-11-10"
 
+// V20261111 seals organization notes with hashed tags and retires server-side
+// note search; older pins receive FailedPrecondition for search/tags and empty
+// body fields for sealed notes.
+//
+// It also folds a typed question answer's line breaks and control characters
+// into one line for every client version, where ProxyAnswerChatQuestion
+// refused them, with no transform or gate: the change turns a refusal into an
+// acceptance. See TestProxyAnswerChatQuestion_FoldsTypedWordsAtEveryVersion.
+const V20261111 Version = "2026-11-11"
+
 // DefaultRegistry returns a Registry seeded with the known production API
 // versions. The slice is ordered oldest→newest and its last member is Current
 // (the newest behavior). At most one trailing member is unreleased: every
@@ -759,8 +769,9 @@ func DefaultRegistry() *Registry {
 			V20261108,
 			V20261109,
 			V20261110,
+			V20261111,
 		},
-		V20261110,
+		V20261111,
 		Baseline,
 	)
 	if err != nil {
@@ -959,4 +970,10 @@ func IsForeignRepositoryCreateRefused(ctx context.Context) bool {
 // no transform can turn that success back into the former error.
 func IsCrossOrganizationChatCommands(ctx context.Context) bool {
 	return gateAtLeast(ctx, V20261108, "IsCrossOrganizationChatCommands")
+}
+
+// IsSealedOrganizationNotes reports whether the resolved version uses sealed
+// organization notes and hashed tag filters (V20261111 and newer).
+func IsSealedOrganizationNotes(ctx context.Context) bool {
+	return gateAtLeast(ctx, V20261111, "IsSealedOrganizationNotes")
 }

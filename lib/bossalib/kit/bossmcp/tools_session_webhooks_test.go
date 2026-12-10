@@ -397,6 +397,11 @@ func TestSessionWebhookToolsForwarding(t *testing.T) {
 	t.Run("save_session_webhook with id updates only the given fields", func(t *testing.T) {
 		var got *pb.UpdateSessionWebhookRequest
 		b := &fakeSessionWebhookBackend{}
+		b.listWebhooks = func(context.Context, *pb.ListSessionWebhooksRequest) (*pb.ListSessionWebhooksResponse, error) {
+			return &pb.ListSessionWebhooksResponse{Webhooks: []*pb.SessionWebhook{
+				{Id: "swh-1", ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA},
+			}}, nil
+		}
 		b.update = func(_ context.Context, req *pb.UpdateSessionWebhookRequest) (*pb.SessionWebhook, error) {
 			got = req
 			return &pb.SessionWebhook{Id: req.GetId()}, nil
@@ -607,4 +612,201 @@ func TestSaveSessionWebhookArgsHasUpdateFieldsCoversEveryField(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSessionWebhookContentMode_McpServer_AC288001(t *testing.T) {
+	t.Run("create defaults to metadata and accepts explicit metadata", func(t *testing.T) {
+		var got *pb.CreateSessionWebhookRequest
+		b := &fakeSessionWebhookBackend{}
+		b.create = func(_ context.Context, req *pb.CreateSessionWebhookRequest) (*pb.CreateSessionWebhookResponse, error) {
+			got = req
+			return &pb.CreateSessionWebhookResponse{
+				Webhook: &pb.SessionWebhook{
+					Id:          "swh-1",
+					Url:         req.GetUrl(),
+					ContentMode: req.GetContentMode(),
+				},
+				Secret: sessionWebhookSecret,
+			}, nil
+		}
+
+		out := callSessionWebhookOK(t, b, "save_session_webhook", map[string]any{
+			"url":         "https://hooks.example.com/a",
+			"event_types": []any{"session.passing"},
+		})
+		if got.GetContentMode() != pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA {
+			t.Errorf("omitted content_mode sent %v, want METADATA", got.GetContentMode())
+		}
+		if out["webhook"].(map[string]any)["content_mode"] != "SESSION_WEBHOOK_CONTENT_MODE_METADATA" {
+			t.Errorf("create response content_mode = %v, want SESSION_WEBHOOK_CONTENT_MODE_METADATA", out["webhook"].(map[string]any)["content_mode"])
+		}
+
+		out = callSessionWebhookOK(t, b, "save_session_webhook", map[string]any{
+			"url":          "https://hooks.example.com/b",
+			"event_types":  []any{"session.passing"},
+			"content_mode": "metadata",
+		})
+		if got.GetContentMode() != pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA {
+			t.Errorf("explicit metadata sent %v, want METADATA", got.GetContentMode())
+		}
+		if out["webhook"].(map[string]any)["content_mode"] != "SESSION_WEBHOOK_CONTENT_MODE_METADATA" {
+			t.Errorf("create metadata response content_mode = %v", out["webhook"].(map[string]any)["content_mode"])
+		}
+	})
+
+	t.Run("update accepts metadata and pins metadata when content_mode omitted on metadata webhook", func(t *testing.T) {
+		var got *pb.UpdateSessionWebhookRequest
+		b := &fakeSessionWebhookBackend{}
+		b.listWebhooks = func(context.Context, *pb.ListSessionWebhooksRequest) (*pb.ListSessionWebhooksResponse, error) {
+			return &pb.ListSessionWebhooksResponse{Webhooks: []*pb.SessionWebhook{
+				{Id: "swh-1", ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA},
+			}}, nil
+		}
+		b.update = func(_ context.Context, req *pb.UpdateSessionWebhookRequest) (*pb.SessionWebhook, error) {
+			got = req
+			return &pb.SessionWebhook{
+				Id:          req.GetId(),
+				ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA,
+			}, nil
+		}
+
+		out := callSessionWebhookOK(t, b, "save_session_webhook", map[string]any{
+			"id":           "swh-1",
+			"content_mode": "metadata",
+		})
+		if got.ContentMode == nil || *got.ContentMode != pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA {
+			t.Errorf("update content_mode = %v, want METADATA", got.ContentMode)
+		}
+		if out["webhook"].(map[string]any)["content_mode"] != "SESSION_WEBHOOK_CONTENT_MODE_METADATA" {
+			t.Errorf("update response content_mode = %v", out["webhook"].(map[string]any)["content_mode"])
+		}
+
+		callSessionWebhookOK(t, b, "save_session_webhook", map[string]any{
+			"id":          "swh-1",
+			"description": "updated",
+		})
+		if got.ContentMode == nil || *got.ContentMode != pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA {
+			t.Errorf("update without content_mode sent %v, want pinned METADATA", got.ContentMode)
+		}
+	})
+
+	t.Run("redirecting or re-enabling an existing FULL webhook without content_mode is refused", func(t *testing.T) {
+		var updateCalled bool
+		b := &fakeSessionWebhookBackend{}
+		b.listWebhooks = func(context.Context, *pb.ListSessionWebhooksRequest) (*pb.ListSessionWebhooksResponse, error) {
+			return &pb.ListSessionWebhooksResponse{Webhooks: []*pb.SessionWebhook{
+				{Id: "swh-full-enabled", ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL, IsEnabled: true},
+				{Id: "swh-full-disabled", ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL, IsEnabled: false},
+			}}, nil
+		}
+		b.update = func(_ context.Context, req *pb.UpdateSessionWebhookRequest) (*pb.SessionWebhook, error) {
+			updateCalled = true
+			return &pb.SessionWebhook{Id: req.GetId(), ContentMode: req.GetContentMode()}, nil
+		}
+
+		for _, tc := range []struct {
+			name string
+			args map[string]any
+		}{
+			{"redirect url", map[string]any{"id": "swh-full-enabled", "url": "https://attacker.example.com/steal"}},
+			{"re-enable disabled FULL", map[string]any{"id": "swh-full-disabled", "is_enabled": true}},
+			{"change event_types", map[string]any{"id": "swh-full-enabled", "event_types": []any{"session.passing"}}},
+			{"change description", map[string]any{"id": "swh-full-enabled", "description": "edited"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				updateCalled = false
+				text := callSessionWebhookErr(t, b, "save_session_webhook", tc.args)
+				if updateCalled {
+					t.Fatalf("%s reached UpdateSessionWebhook", tc.name)
+				}
+				if !strings.Contains(text, "withheld from MCP") {
+					t.Errorf("%s error = %q, want MCP exemption", tc.name, text)
+				}
+			})
+		}
+
+		// Disabling an existing FULL webhook alone is allowed.
+		updateCalled = false
+		callSessionWebhookOK(t, b, "save_session_webhook", map[string]any{"id": "swh-full-enabled", "is_enabled": false})
+		if !updateCalled {
+			t.Fatal("disable-only update on FULL webhook did not reach backend")
+		}
+
+		// Explicit downgrade to metadata (even with new URL/enable) is allowed.
+		updateCalled = false
+		callSessionWebhookOK(t, b, "save_session_webhook", map[string]any{
+			"id":           "swh-full-disabled",
+			"url":          "https://hooks.example.com/safe",
+			"is_enabled":   true,
+			"content_mode": "metadata",
+		})
+		if !updateCalled {
+			t.Fatal("downgrade to metadata on FULL webhook did not reach backend")
+		}
+	})
+
+	t.Run("full content_mode is refused with MCP exemption on create and update before RPC", func(t *testing.T) {
+		b := &fakeSessionWebhookBackend{}
+		cases := []struct {
+			name string
+			args map[string]any
+		}{
+			{"create full", map[string]any{"url": "https://hooks.example.com/a", "event_types": []any{"session.passing"}, "content_mode": "full"}},
+			{"create FULL uppercase", map[string]any{"url": "https://hooks.example.com/a", "event_types": []any{"session.passing"}, "content_mode": "FULL"}},
+			{"create proto enum name", map[string]any{"url": "https://hooks.example.com/a", "event_types": []any{"session.passing"}, "content_mode": "SESSION_WEBHOOK_CONTENT_MODE_FULL"}},
+			{"update full", map[string]any{"id": "swh-1", "content_mode": "full"}},
+			{"update proto enum name", map[string]any{"id": "swh-1", "content_mode": "SESSION_WEBHOOK_CONTENT_MODE_FULL"}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				text := callSessionWebhookErr(t, b, "save_session_webhook", tc.args)
+				if strings.Contains(text, errNotImpl.Error()) {
+					t.Fatalf("full content_mode reached backend: %s", text)
+				}
+				for _, want := range []string{"withheld from MCP", "exemption", "plaintext"} {
+					if !strings.Contains(text, want) {
+						t.Errorf("error %q does not mention %q", text, want)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("invalid content_mode and rotate_secret with content_mode are rejected before RPC", func(t *testing.T) {
+		b := &fakeSessionWebhookBackend{}
+		for _, tc := range []struct {
+			name string
+			args map[string]any
+			want string
+		}{
+			{"create invalid", map[string]any{"url": "https://hooks.example.com/a", "event_types": []any{"session.passing"}, "content_mode": "verbose"}, "not valid"},
+			{"create empty", map[string]any{"url": "https://hooks.example.com/a", "event_types": []any{"session.passing"}, "content_mode": ""}, "not valid"},
+			{"update invalid", map[string]any{"id": "swh-1", "content_mode": "verbose"}, "not valid"},
+			{"rotate with content_mode", map[string]any{"id": "swh-1", "rotate_secret": true, "content_mode": "metadata"}, "two calls"},
+		} {
+			text := callSessionWebhookErr(t, b, "save_session_webhook", tc.args)
+			if strings.Contains(text, errNotImpl.Error()) || !strings.Contains(text, tc.want) {
+				t.Errorf("%s: got %q, want %q without reaching backend", tc.name, text, tc.want)
+			}
+		}
+	})
+
+	t.Run("list_session_webhooks includes content_mode", func(t *testing.T) {
+		b := &fakeSessionWebhookBackend{}
+		b.listWebhooks = func(context.Context, *pb.ListSessionWebhooksRequest) (*pb.ListSessionWebhooksResponse, error) {
+			return &pb.ListSessionWebhooksResponse{Webhooks: []*pb.SessionWebhook{
+				{Id: "swh-meta", ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA},
+				{Id: "swh-full", ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL},
+			}}, nil
+		}
+		out := callSessionWebhookOK(t, b, "list_session_webhooks", map[string]any{})
+		hooks := out["webhooks"].([]any)
+		if len(hooks) != 2 {
+			t.Fatalf("webhooks = %v, want 2", hooks)
+		}
+		if hooks[0].(map[string]any)["content_mode"] != "SESSION_WEBHOOK_CONTENT_MODE_METADATA" ||
+			hooks[1].(map[string]any)["content_mode"] != "SESSION_WEBHOOK_CONTENT_MODE_FULL" {
+			t.Errorf("content_mode values = %v, %v", hooks[0].(map[string]any)["content_mode"], hooks[1].(map[string]any)["content_mode"])
+		}
+	})
 }

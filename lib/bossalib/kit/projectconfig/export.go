@@ -378,6 +378,9 @@ func ExportWebhook(w *pb.SessionWebhook) (Webhook, []string) {
 	if v := w.GetDescription(); v != "" {
 		out.Description = ptr(v)
 	}
+	if w.GetContentMode() == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_FULL {
+		out.ContentMode = ptr(WebhookContentModeFull)
+	}
 	if !w.GetIsEnabled() {
 		out.Enabled = ptr(false)
 	}

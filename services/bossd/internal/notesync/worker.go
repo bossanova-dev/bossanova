@@ -10,19 +10,27 @@ package notesync
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/rand/v2"
 	"time"
 
+	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/domain"
 
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/envelope"
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/notetag"
 	"github.com/recurser/bossd/internal/db"
 )
 
@@ -56,9 +64,12 @@ const (
 
 // Reasons recorded locally for items the worker never sends.
 const (
-	reasonNoOrigin        = "repository has no origin URL"
-	reasonNoTombstoneMeta = "deleted note has no recorded repository; it was deleted before sync could route deletes"
+	reasonNoOrigin             = "repository has no origin URL"
+	reasonNoTombstoneMeta      = "deleted note has no recorded repository; it was deleted before sync could route deletes"
+	organizationNoteSealedType = "bossanova.v1.OrganizationNote"
 )
+
+var organizationNoteIdentityFields = []string{"organization_id"}
 
 // Store is the worker's view of the note sync outbox. db.NoteSyncStore
 // satisfies it.
@@ -89,13 +100,23 @@ type TokenHolder interface {
 	CompareAndSwap(old, tok string) bool
 }
 
-// Config wires a Worker. Store, Repos, Client and Tokens are required; every
-// other field has a production default.
+// ContentKeys resolves repository-to-organization routing and supplies the
+// content keys used to seal note bodies and hash tags. contentkeys.Manager
+// satisfies it.
+type ContentKeys interface {
+	SessionScope(organizationID, origin string) (contentkeys.SessionScope, bool)
+	OrganizationSealingKey(organizationID string) (key []byte, ref contentkey.KeyRef, legacy, ok bool)
+	Key(ref contentkey.KeyRef) ([]byte, bool)
+}
+
+// Config wires a Worker. Store, Repos, Client, Tokens and ContentKeys are
+// required; every other field has a production default.
 type Config struct {
-	Store  Store
-	Repos  RepoOrigins
-	Client Client
-	Tokens TokenHolder
+	Store       Store
+	Repos       RepoOrigins
+	Client      Client
+	Tokens      TokenHolder
+	ContentKeys ContentKeys
 	// ReRegister is the shared daemon re-register function. On an
 	// Unauthenticated call the worker calls it once, rotates Tokens, and
 	// retries; nil disables the self-heal.
@@ -259,8 +280,17 @@ func (w *Worker) token() string {
 
 // pending is one claimed change that became a request item.
 type pending struct {
-	change db.NoteSyncChange
-	item   *pb.NoteSyncItem
+	change          db.NoteSyncChange
+	item            *pb.NoteSyncItem
+	sealedDigest    string
+	sealedBodyBytes []byte
+	tagHashes       []string
+}
+
+type sealedNotePayload struct {
+	digest          string
+	sealedBodyBytes []byte
+	tagHashes       []string
 }
 
 // syncBatch sends one claimed batch and records every outcome. It reports
@@ -270,19 +300,25 @@ func (w *Worker) syncBatch(ctx context.Context, changes []db.NoteSyncChange, res
 	now := w.cfg.Now()
 	sendable := make([]pending, 0, len(changes))
 	for _, change := range changes {
-		item, reason, err := w.buildItem(ctx, change)
+		item, payload, reason, err := w.buildItem(ctx, change)
 		switch {
 		case err != nil:
 			w.record(ctx, change, domain.NoteSyncFailed, db.NoteSyncOutcomeDetails{
 				NextAttemptAt: w.backoff(now, change.AttemptCount),
-				Error:         "look up repository: " + err.Error(),
+				Error:         err.Error(),
 			}, res)
 		case item == nil:
 			// Recorded locally and never sent: retrying this version cannot
 			// succeed until the note (or its repository) changes.
 			w.record(ctx, change, domain.NoteSyncRejected, db.NoteSyncOutcomeDetails{Error: reason}, res)
 		default:
-			sendable = append(sendable, pending{change: change, item: item})
+			sendable = append(sendable, pending{
+				change:          change,
+				item:            item,
+				sealedDigest:    payload.digest,
+				sealedBodyBytes: payload.sealedBodyBytes,
+				tagHashes:       payload.tagHashes,
+			})
 		}
 	}
 	if len(sendable) == 0 {
@@ -323,6 +359,11 @@ func (w *Worker) syncBatch(ctx context.Context, changes []db.NoteSyncChange, res
 		if state == domain.NoteSyncRateLimited {
 			rateLimited = true
 		}
+		if state == domain.NoteSyncSynced && !p.change.IsDeleted {
+			details.SyncedContentDigest = p.sealedDigest
+			details.SyncedSealedBody = p.sealedBodyBytes
+			details.SyncedTagHashes = p.tagHashes
+		}
 		w.record(ctx, p.change, state, details, res)
 	}
 	return !rateLimited
@@ -330,8 +371,9 @@ func (w *Worker) syncBatch(ctx context.Context, changes []db.NoteSyncChange, res
 
 // buildItem maps one claimed change to a request item. A nil item with a
 // reason means the change is settled locally as rejected; an error means the
-// repository lookup failed and the change should be retried.
-func (w *Worker) buildItem(ctx context.Context, change db.NoteSyncChange) (*pb.NoteSyncItem, string, error) {
+// repository lookup or content-key sealing failed and the change should be
+// retried.
+func (w *Worker) buildItem(ctx context.Context, change db.NoteSyncChange) (*pb.NoteSyncItem, sealedNotePayload, string, error) {
 	item := &pb.NoteSyncItem{
 		SourceNoteId:  change.NoteID,
 		SourceVersion: change.SourceVersion,
@@ -340,7 +382,7 @@ func (w *Worker) buildItem(ctx context.Context, change db.NoteSyncChange) (*pb.N
 	var repoID string
 	if change.IsDeleted {
 		if change.TombstoneRepoID == "" || change.TombstoneNoteCreatedAt == nil {
-			return nil, reasonNoTombstoneMeta, nil
+			return nil, sealedNotePayload{}, reasonNoTombstoneMeta, nil
 		}
 		repoID = change.TombstoneRepoID
 		item.SourceCreatedAt = timestamppb.New(*change.TombstoneNoteCreatedAt)
@@ -349,11 +391,9 @@ func (w *Worker) buildItem(ctx context.Context, change db.NoteSyncChange) (*pb.N
 		if note == nil {
 			// MarkDueClaimed never returns a live change without its note; treat a
 			// broken invariant as a lookup failure rather than send nothing.
-			return nil, "", errors.New("claimed note has no content")
+			return nil, sealedNotePayload{}, "", errors.New("claimed note has no content")
 		}
 		repoID = note.RepoID
-		item.Body = note.Body
-		item.Tags = note.Tags
 		item.SessionId = deref(note.SessionID)
 		item.ChatId = deref(note.ChatID)
 		item.SourceCreatedAt = timestamppb.New(note.CreatedAt)
@@ -361,14 +401,162 @@ func (w *Worker) buildItem(ctx context.Context, change db.NoteSyncChange) (*pb.N
 	}
 	raw, err := w.cfg.Repos.OriginURL(ctx, repoID)
 	if err != nil {
-		return nil, "", err
+		return nil, sealedNotePayload{}, "", fmt.Errorf("look up repository: %w", err)
 	}
 	origin := vcs.NormalizeRepoURL(raw)
 	if origin == "" {
-		return nil, reasonNoOrigin, nil
+		return nil, sealedNotePayload{}, reasonNoOrigin, nil
 	}
 	item.RepoOriginUrl = origin
-	return item, "", nil
+	if change.IsDeleted {
+		return item, sealedNotePayload{}, "", nil
+	}
+	normalizedTags, err := notetag.Normalize(change.Note.Tags)
+	if err != nil {
+		return nil, sealedNotePayload{}, err.Error(), nil
+	}
+	sealedBody, payload, err := w.sealLiveNote(origin, change.Note.Body, normalizedTags, change)
+	if err != nil {
+		return nil, sealedNotePayload{}, "", err
+	}
+	item.SealedBody = sealedBody
+	item.TagHashes = payload.tagHashes
+	return item, payload, "", nil
+}
+
+func (w *Worker) sealLiveNote(origin, body string, normalizedTags []string, change db.NoteSyncChange) (*pb.SealedBody, sealedNotePayload, error) {
+	if w.cfg.ContentKeys == nil {
+		return nil, sealedNotePayload{}, errors.New("content keys unavailable")
+	}
+	scope, ok := w.cfg.ContentKeys.SessionScope("", origin)
+	if !ok || scope.OrganizationID == "" {
+		return nil, sealedNotePayload{}, errors.New("content key scope unavailable for repository")
+	}
+	key, ref, legacy, ready := w.cfg.ContentKeys.OrganizationSealingKey(scope.OrganizationID)
+	defer clear(key)
+	if !ready {
+		if legacy {
+			return nil, sealedNotePayload{}, errors.New("organization has no content key for sealed note sync")
+		}
+		return nil, sealedNotePayload{}, errors.New("organization content key unavailable")
+	}
+	digest := noteContentDigest(scope.OrganizationID, ref, body, normalizedTags)
+	wireRef := &pb.ContentKeyRef{
+		ScopeKind:  pb.ContentKeyScope(ref.ScopeKind),
+		ScopeId:    ref.ScopeID,
+		KeyVersion: ref.Version,
+	}
+	if change.SyncedContentDigest == digest && len(change.SyncedSealedBody) > 0 {
+		cached := &pb.SealedBody{}
+		if err := proto.Unmarshal(change.SyncedSealedBody, cached); err == nil &&
+			cached.GetSealedType() == organizationNoteSealedType &&
+			len(cached.GetCiphertext()) > 0 &&
+			len(cached.GetSalt()) == contentkey.SaltSize &&
+			proto.Equal(cached.GetKeyRef(), wireRef) {
+			var tagHashes []string
+			switch {
+			case len(normalizedTags) == 0:
+			case len(change.SyncedTagHashes) == len(normalizedTags):
+				tagHashes = change.SyncedTagHashes
+			default:
+				var hashErr error
+				tagHashes, hashErr = w.hashNoteTags(ref, normalizedTags)
+				if hashErr != nil {
+					return nil, sealedNotePayload{}, hashErr
+				}
+			}
+			return cached, sealedNotePayload{
+				digest:          digest,
+				sealedBodyBytes: change.SyncedSealedBody,
+				tagHashes:       tagHashes,
+			}, nil
+		}
+	}
+	tagHashes, err := w.hashNoteTags(ref, normalizedTags)
+	if err != nil {
+		return nil, sealedNotePayload{}, err
+	}
+	sealed, err := envelope.Seal(&pb.OrganizationNote{
+		OrganizationId: scope.OrganizationID,
+		Body:           body,
+		Tags:           normalizedTags,
+	}, wireRef, organizationNoteIdentityFields, noteBodySealer{key: key})
+	if err != nil {
+		return nil, sealedNotePayload{}, fmt.Errorf("seal note body: %w", err)
+	}
+	sealedBody := sealed.GetSealedBody()
+	rawSealed, err := (proto.MarshalOptions{Deterministic: true}).Marshal(sealedBody)
+	if err != nil {
+		return nil, sealedNotePayload{}, fmt.Errorf("marshal sealed note body: %w", err)
+	}
+	return sealedBody, sealedNotePayload{
+		digest:          digest,
+		sealedBodyBytes: rawSealed,
+		tagHashes:       tagHashes,
+	}, nil
+}
+
+func (w *Worker) hashNoteTags(ref contentkey.KeyRef, normalizedTags []string) ([]string, error) {
+	if len(normalizedTags) == 0 {
+		return nil, nil
+	}
+	v1Key, ok := w.cfg.ContentKeys.Key(contentkey.KeyRef{
+		ScopeKind: ref.ScopeKind,
+		ScopeID:   ref.ScopeID,
+		Version:   1,
+	})
+	if !ok {
+		return nil, errors.New("organization v1 content key unavailable for tag hashing")
+	}
+	defer clear(v1Key)
+	hashes, err := notetag.HashAll(v1Key, normalizedTags)
+	if err != nil {
+		return nil, fmt.Errorf("hash note tags: %w", err)
+	}
+	return hashes, nil
+}
+
+func noteContentDigest(orgID string, ref contentkey.KeyRef, body string, normalizedTags []string) string {
+	h := sha256.New()
+	writeLenPrefixed := func(s string) {
+		var lenBuf [8]byte
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(s)))
+		_, _ = h.Write(lenBuf[:])
+		_, _ = h.Write([]byte(s))
+	}
+	writeLenPrefixed("bossanova.notesync.digest.v1")
+	writeLenPrefixed(orgID)
+	var refBuf [8]byte
+	binary.BigEndian.PutUint32(refBuf[:4], uint32(ref.ScopeKind))
+	binary.BigEndian.PutUint32(refBuf[4:], ref.Version)
+	_, _ = h.Write(refBuf[:])
+	writeLenPrefixed(ref.ScopeID)
+	writeLenPrefixed(body)
+	var tagCount [8]byte
+	binary.BigEndian.PutUint64(tagCount[:], uint64(len(normalizedTags)))
+	_, _ = h.Write(tagCount[:])
+	for _, tag := range normalizedTags {
+		writeLenPrefixed(tag)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+type noteBodySealer struct{ key []byte }
+
+func (s noteBodySealer) Seal(ref *pb.ContentKeyRef, aad, body []byte) (*pb.SealedBody, error) {
+	sealed, err := contentkey.Seal(s.key, contentkey.KeyRef{
+		ScopeKind: contentkey.ScopeKind(ref.GetScopeKind()),
+		ScopeID:   ref.GetScopeId(),
+		Version:   ref.GetKeyVersion(),
+	}, aad, body)
+	if err != nil {
+		return nil, err
+	}
+	return &pb.SealedBody{
+		KeyRef:     proto.CloneOf(ref),
+		Salt:       sealed.Salt,
+		Ciphertext: sealed.Ciphertext,
+	}, nil
 }
 
 // call sends one batch with the daemon session token. On Unauthenticated it

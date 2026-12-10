@@ -88,3 +88,29 @@ func TestCloudControlSigned(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudControlSyncSessionWebhookFullOrgsRequiresFullOrSigned(t *testing.T) {
+	cmd := &pb.OrchestratorCommand{
+		Cmd: &pb.OrchestratorCommand_SyncSessionWebhookFullOrgs{
+			SyncSessionWebhookFullOrgs: &pb.SyncSessionWebhookFullOrgsCommand{
+				OrganizationIds: []string{"org-1"},
+			},
+		},
+	}
+	access, ok := OrchestratorCommandAccess(cmd)
+	if !ok || access != AccessControl {
+		t.Fatalf("OrchestratorCommandAccess(sync_session_webhook_full_orgs) = (%v, %v), want (AccessControl, true)", access, ok)
+	}
+	if !CloudControlAllows(pb.CloudControl_CLOUD_CONTROL_FULL, cmd) {
+		t.Fatal("full mode must allow sync_session_webhook_full_orgs")
+	}
+	for _, mode := range []pb.CloudControl{
+		pb.CloudControl_CLOUD_CONTROL_READ_ONLY,
+		pb.CloudControl_CLOUD_CONTROL_PRIVATE,
+		pb.CloudControl_CLOUD_CONTROL_SIGNED,
+	} {
+		if CloudControlAllows(mode, cmd) || !CloudControlRefusesControl(mode, cmd) {
+			t.Errorf("mode %s must refuse unsigned sync_session_webhook_full_orgs", mode)
+		}
+	}
+}

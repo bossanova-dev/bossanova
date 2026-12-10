@@ -192,6 +192,9 @@ func (v *validator) cloud(cloud *Cloud, daemons map[string]Daemon) {
 		if len(w.EventTypes) == 0 {
 			v.fail(p+".eventTypes", "must list at least one event type")
 		}
+		if w.ContentMode != nil && *w.ContentMode != WebhookContentModeMetadata && *w.ContentMode != WebhookContentModeFull {
+			v.fail(p+".contentMode", "must be %q or %q", WebhookContentModeMetadata, WebhookContentModeFull)
+		}
 	}
 }
 

@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
-	"unicode"
 
 	"connectrpc.com/connect"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/recurser/bossalib/contract/plugin/answertext"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
 )
@@ -138,7 +137,9 @@ func (s *Server) AnswerChatQuestion(ctx context.Context, cmd *pb.AnswerChatQuest
 }
 
 // planRequestFor validates cmd and turns it into the plugin's planning
-// request, still missing the work dir and pane.
+// request, still missing the work dir and pane. Typed words are made one line
+// for the agent's free-text row (answertext.OneLine), not refused for their
+// line breaks or control characters.
 func planRequestFor(cmd *pb.AnswerChatQuestionCommand) (*pb.PlanQuestionAnswerRequest, error) {
 	if cmd.GetAgentSessionId() == "" || cmd.GetQuestionId() == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("agent_session_id and question_id are required"))
@@ -148,29 +149,22 @@ func planRequestFor(cmd *pb.AnswerChatQuestionCommand) (*pb.PlanQuestionAnswerRe
 	case *pb.AnswerChatQuestionCommand_OptionIndex:
 		req.Answer = &pb.PlanQuestionAnswerRequest_OptionIndex{OptionIndex: answer.OptionIndex}
 	case *pb.AnswerChatQuestionCommand_Text:
-		if !isOneLine(answer.Text) || strings.TrimSpace(answer.Text) == "" {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a typed answer must be one line of words"))
+		text := answertext.OneLine(answer.Text)
+		if text == "" {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a typed answer needs words"))
 		}
-		req.Answer = &pb.PlanQuestionAnswerRequest_Text{Text: answer.Text}
+		req.Answer = &pb.PlanQuestionAnswerRequest_Text{Text: text}
 	case *pb.AnswerChatQuestionCommand_Choices:
 		choices := answer.Choices
-		if !isOneLine(choices.GetText()) || (choices.GetText() != "" && strings.TrimSpace(choices.GetText()) == "") {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a typed answer must be one line of words"))
-		}
-		if len(choices.GetOptionIndexes()) == 0 && strings.TrimSpace(choices.GetText()) == "" {
+		text := answertext.OneLine(choices.GetText())
+		if len(choices.GetOptionIndexes()) == 0 && text == "" {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("a several-choice answer needs an option or words"))
 		}
-		req.Answer = &pb.PlanQuestionAnswerRequest_Choices{Choices: &pb.QuestionChoices{OptionIndexes: choices.GetOptionIndexes(), Text: choices.GetText()}}
+		req.Answer = &pb.PlanQuestionAnswerRequest_Choices{Choices: &pb.QuestionChoices{OptionIndexes: choices.GetOptionIndexes(), Text: text}}
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("an option_index or text answer is required"))
 	}
 	return req, nil
-}
-
-// isOneLine reports whether text holds no line break or other control
-// character, as the agent's one-line free-text row needs.
-func isOneLine(text string) bool {
-	return !strings.ContainsFunc(text, unicode.IsControl)
 }
 
 // enterAnswer sends plan's inputs and, until a step finishes the answer,
@@ -268,6 +262,15 @@ func planAgainst(ctx context.Context, planner questionAnswerPlanner, req *pb.Pla
 // awaitAnswerTaken reports whether the agent stopped waiting on the question
 // within answerConfirmWait.
 func awaitAnswerTaken(ctx context.Context, planner questionAnswerPlanner, pane ChatPane, tmuxName string, req *pb.PlanQuestionAnswerRequest) bool {
+	return pollPane(ctx, func() bool {
+		plan, err := planAnswer(ctx, planner, pane, tmuxName, req)
+		return err == nil && !plan.GetIsQuestionPending()
+	})
+}
+
+// pollPane reports whether done held at one of its looks, every
+// answerConfirmPoll, within answerConfirmWait.
+func pollPane(ctx context.Context, done func() bool) bool {
 	deadline := time.Now().Add(answerConfirmWait)
 	for {
 		select {
@@ -275,8 +278,7 @@ func awaitAnswerTaken(ctx context.Context, planner questionAnswerPlanner, pane C
 			return false
 		case <-time.After(answerConfirmPoll):
 		}
-		plan, err := planAnswer(ctx, planner, pane, tmuxName, req)
-		if err == nil && !plan.GetIsQuestionPending() {
+		if done() {
 			return true
 		}
 		if !time.Now().Before(deadline) {

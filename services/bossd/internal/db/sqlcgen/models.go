@@ -232,21 +232,24 @@ type Note struct {
 }
 
 type NoteSyncState struct {
-	NoteID          string
-	SourceVersion   int64
-	IsDeleted       bool
-	SyncState       string
-	SyncedVersion   int64
-	AttemptCount    int64
-	NextAttemptAt   *string
-	LastAttemptedAt *string
-	SyncedAt        *string
-	OrganizationID  *string
-	LastError       *string
-	CreatedAt       string
-	UpdatedAt       string
-	RepoID          *string
-	NoteCreatedAt   *string
+	NoteID              string
+	SourceVersion       int64
+	IsDeleted           bool
+	SyncState           string
+	SyncedVersion       int64
+	AttemptCount        int64
+	NextAttemptAt       *string
+	LastAttemptedAt     *string
+	SyncedAt            *string
+	OrganizationID      *string
+	LastError           *string
+	CreatedAt           string
+	UpdatedAt           string
+	RepoID              *string
+	NoteCreatedAt       *string
+	SyncedContentDigest *string
+	SyncedSealedBody    []byte
+	SyncedTagHashes     *string
 }
 
 type NoteTag struct {

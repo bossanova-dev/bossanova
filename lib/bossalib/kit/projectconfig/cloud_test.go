@@ -264,8 +264,12 @@ func (f *fakeCloud) CreateSessionWebhook(_ context.Context, req *pb.CreateSessio
 	if err := f.call("create-webhook " + req.GetUrl()); err != nil {
 		return nil, err
 	}
+	mode := req.GetContentMode()
+	if mode == pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_UNSPECIFIED {
+		mode = pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA
+	}
 	w := &pb.SessionWebhook{Id: f.id("wh"), OrganizationId: req.GetOrganizationId(), Url: strings.TrimSpace(req.GetUrl()), Description: req.GetDescription(),
-		EventTypes: sortedStrings(req.GetEventTypes()), IsEnabled: req.GetIsEnabled(), ManagedBy: f.marker(req.GetManagedBy()), Format: "raw"}
+		EventTypes: sortedStrings(req.GetEventTypes()), IsEnabled: req.GetIsEnabled(), ManagedBy: f.marker(req.GetManagedBy()), Format: "raw", ContentMode: mode}
 	f.webhooks = append(f.webhooks, w)
 	secret := req.GetSecret()
 	if req.Secret == nil {
@@ -291,6 +295,9 @@ func (f *fakeCloud) UpdateSessionWebhook(_ context.Context, req *pb.UpdateSessio
 	}
 	if req.IsEnabled != nil {
 		w.IsEnabled = req.GetIsEnabled()
+	}
+	if req.ContentMode != nil {
+		w.ContentMode = req.GetContentMode()
 	}
 	if req.ManagedBy != nil {
 		w.ManagedBy = f.marker(req.GetManagedBy())
@@ -378,7 +385,11 @@ func liveTrigger(name, marker, origin string) *pb.Trigger {
 }
 
 func liveWebhook(url, marker string) *pb.SessionWebhook {
-	return &pb.SessionWebhook{Id: "wh-" + url, OrganizationId: cloudOrg, Url: url, EventTypes: []string{"session.merged"}, IsEnabled: true, ManagedBy: marker, Format: "raw"}
+	return &pb.SessionWebhook{
+		Id: "wh-" + url, OrganizationId: cloudOrg, Url: url, EventTypes: []string{"session.merged"},
+		IsEnabled: true, ManagedBy: marker, Format: "raw",
+		ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA,
+	}
 }
 
 func TestPlanCloud(t *testing.T) {

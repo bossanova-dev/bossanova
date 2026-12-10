@@ -240,6 +240,15 @@ func addTool[In, Out any](s *mcp.Server, opts Options, t *mcp.Tool, h mcp.ToolHa
 	if opts.Only != nil && !opts.Only[t.Name] {
 		return
 	}
+	if suffix := opts.ToolDescriptionSuffix[t.Name]; suffix != "" {
+		cloned := *t
+		if cloned.Description != "" {
+			cloned.Description += " " + suffix
+		} else {
+			cloned.Description = suffix
+		}
+		t = &cloned
+	}
 	mcp.AddTool(s, t, h)
 }
 
@@ -723,26 +732,12 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 func registerOrganizationNoteReadTools(server *mcp.Server, backend Backend, opts Options) {
 	addTool(server, opts, &mcp.Tool{
 		Name: "list_organization_notes",
-		Description: "List one page of an organization's cloud notes (synced from members' daemons or written to the " +
-			"API), not the daemon-local notes list_notes reads. Filters intersect. Pass next_page_token back as " +
-			"page_token; empty means the last page. Each note carries origin, sync provenance and 90-day expires_at.",
+		Description: "List an organization's cloud notes (synced or API-written), not daemon-local notes. " +
+			"Filters intersect; search runs locally across all pages. Pass next_page_token as page_token; " +
+			"empty is last. Notes expire after 90 days.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ListOrganizationNotesArgs) (*mcp.CallToolResult, any, error) {
-		out, err := backend.ListOrganizationNotes(ctx, &pb.ListOrganizationNotesRequest{
-			OrganizationId: args.OrganizationID,
-			AuthorUserId:   optionalString(args.AuthorUserID),
-			RepoOriginUrl:  optionalString(args.RepoOriginURL),
-			SessionId:      optionalString(args.SessionID),
-			Tags:           args.Tags,
-			Search:         optionalString(args.Search),
-			PageSize:       args.PageSize,
-			PageToken:      args.PageToken,
-		})
-		if err != nil {
-			return organizationNoteErrorResult(err), nil, nil
-		}
-		r, err := jsonResult(organizationNotesPageFrom(out))
-		return r, nil, err
+		return listOrganizationNotes(ctx, backend, args)
 	})
 
 	addTool(server, opts, &mcp.Tool{

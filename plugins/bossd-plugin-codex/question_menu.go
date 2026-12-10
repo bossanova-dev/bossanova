@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/recurser/bossalib/contract/plugin/answertext"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -211,18 +212,16 @@ func (c codexCard) readAnswer(req *bossanovav1.PlanQuestionAnswerRequest) (codex
 	case *bossanovav1.PlanQuestionAnswerRequest_OptionIndex:
 		indexes = []uint32{answer.OptionIndex}
 	case *bossanovav1.PlanQuestionAnswerRequest_Text:
-		notes = answer.Text
-		if strings.TrimSpace(notes) == "" {
-			return codexAnswer{}, "a typed answer must be one line of words"
+		notes = answertext.OneLine(answer.Text)
+		if notes == "" {
+			return codexAnswer{}, "a typed answer needs words"
 		}
 	case *bossanovav1.PlanQuestionAnswerRequest_Choices:
-		indexes, notes = answer.Choices.GetOptionIndexes(), answer.Choices.GetText()
+		indexes, notes = answer.Choices.GetOptionIndexes(), answertext.OneLine(answer.Choices.GetText())
 	default:
 		return codexAnswer{}, "the answer names neither an option nor words"
 	}
 	switch {
-	case strings.ContainsFunc(notes, unicode.IsControl) || (notes != "" && strings.TrimSpace(notes) == ""):
-		return codexAnswer{}, "a typed answer must be one line of words"
 	case len(indexes) > 1:
 		return codexAnswer{}, "the question takes one choice"
 	case len(indexes) == 1 && int(indexes[0]) >= len(c.options()):

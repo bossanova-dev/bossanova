@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/notesearch"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -99,7 +100,7 @@ func TestListOrganizationNotesMapsFiltersAndPagination(t *testing.T) {
 		reqs = append(reqs, req)
 		if req.GetPageToken() == "" {
 			return &pb.ListOrganizationNotesResponse{
-				Notes:         []*pb.OrganizationNote{{Id: "on-1", OrganizationId: req.GetOrganizationId(), Body: noteBody}},
+				Notes:         []*pb.OrganizationNote{{Id: "on-1", OrganizationId: req.GetOrganizationId(), Body: noteBody, Tags: []string{"ci"}}},
 				NextPageToken: "tok-page-2",
 			}, nil
 		}
@@ -113,7 +114,6 @@ func TestListOrganizationNotesMapsFiltersAndPagination(t *testing.T) {
 		"repo_origin_url": "https://github.com/acme/widgets",
 		"session_id":      "sess-1",
 		"tags":            []any{"ci", "flake"},
-		"search":          "timeout",
 		"page_size":       25,
 	})
 	var page struct {
@@ -133,8 +133,8 @@ func TestListOrganizationNotesMapsFiltersAndPagination(t *testing.T) {
 	got := reqs[0]
 	if got.GetOrganizationId() != "org-1" || got.GetAuthorUserId() != "user-1" ||
 		got.GetRepoOriginUrl() != "https://github.com/acme/widgets" || got.GetSessionId() != "sess-1" ||
-		got.GetSearch() != "timeout" || got.GetPageSize() != 25 || got.GetPageToken() != "" {
-		t.Errorf("first request = %v, want every filter mapped", got)
+		got.Search != nil || got.GetPageSize() != 25 || got.GetPageToken() != "" { //nolint:staticcheck // Verifies deprecated server search field stays unset.
+		t.Errorf("first request = %v, want every filter mapped without server search", got)
 	}
 	if !slices.Equal(got.GetTags(), []string{"ci", "flake"}) {
 		t.Errorf("tags = %v, want [ci flake]", got.GetTags())
@@ -151,7 +151,7 @@ func TestListOrganizationNotesMapsFiltersAndPagination(t *testing.T) {
 	if second.GetPageToken() != "tok-page-2" {
 		t.Errorf("page_token = %q, want tok-page-2", second.GetPageToken())
 	}
-	if second.AuthorUserId != nil || second.RepoOriginUrl != nil || second.SessionId != nil || second.Search != nil {
+	if second.AuthorUserId != nil || second.RepoOriginUrl != nil || second.SessionId != nil || second.Search != nil { //nolint:staticcheck // Verifies deprecated server search field stays unset.
 		t.Errorf("blank filters were sent as set values: %v", second)
 	}
 	// The last page reports an explicit empty token and an empty (not null)
@@ -345,5 +345,101 @@ func TestOrganizationNoteErrorTextPassesOtherErrorsThrough(t *testing.T) {
 	}
 	if got := OrganizationNoteErrorText(bare); got != bare.Error() {
 		t.Errorf("OrganizationNoteErrorText(no detail) = %q, want %q", got, bare.Error())
+	}
+}
+
+func TestListOrganizationNotesLocalSearch_McpServer_AC288401(t *testing.T) {
+	allNotes := []*pb.OrganizationNote{
+		{Id: "on-1", OrganizationId: "org-1", Body: "Flaky 100%_retry test in CI", Tags: []string{"ci"}},
+		{Id: "on-2", OrganizationId: "org-1", Body: "100xretry should not match literal percent", Tags: []string{"ci"}},
+		{Id: "on-3", OrganizationId: "org-1", Body: "Another 100%_RETRY mention", Tags: []string{"infra"}},
+		{Id: "on-4", OrganizationId: "org-1", Body: "100%_retry in other tag", Tags: []string{"docs"}},
+	}
+	var reqs []*pb.ListOrganizationNotesRequest
+	backend := &fakeBackend{listOrganizationNotes: func(_ context.Context, req *pb.ListOrganizationNotesRequest) (*pb.ListOrganizationNotesResponse, error) {
+		reqs = append(reqs, req)
+		if req.GetPageToken() == "" {
+			return &pb.ListOrganizationNotesResponse{Notes: allNotes[:2], NextPageToken: "tok-2"}, nil
+		}
+		return &pb.ListOrganizationNotesResponse{Notes: allNotes[2:]}, nil
+	}}
+	cs := newConnectedClient(t, backend, Options{})
+
+	res := callNoteToolOK(t, cs, "list_organization_notes", map[string]any{
+		"organization_id": "org-1",
+		"search":          "100%_retry",
+		"tags":            []any{"CI", "infra"},
+		"page_size":       5,
+	})
+	if len(reqs) != 2 {
+		t.Fatalf("backend calls = %d, want 2 pages walked", len(reqs))
+	}
+	for i, req := range reqs {
+		if req.Search != nil { //nolint:staticcheck // Verifies no search term is sent to the backend.
+			t.Errorf("page %d sent search %q to backend", i, req.GetSearch()) //nolint:staticcheck // Verifies no search term is sent to the backend.
+		}
+		if req.GetPageSize() != notesearch.MaxPageSize {
+			t.Errorf("page %d page_size = %d, want %d", i, req.GetPageSize(), notesearch.MaxPageSize)
+		}
+		if !slices.Equal(req.GetTags(), []string{"CI", "infra"}) {
+			t.Errorf("page %d tags = %v, want [CI infra]", i, req.GetTags())
+		}
+	}
+
+	var page struct {
+		Notes         []*pb.OrganizationNote `json:"notes"`
+		NextPageToken string                 `json:"next_page_token"`
+	}
+	if err := json.Unmarshal([]byte(textOf(t, res)), &page); err != nil {
+		t.Fatalf("decode page: %v", err)
+	}
+	if page.NextPageToken != "" {
+		t.Errorf("next_page_token = %q, want empty after full search walk", page.NextPageToken)
+	}
+
+	wantNotes, err := notesearch.Filter(allNotes, "100%_retry", []string{"CI", "infra"})
+	if err != nil {
+		t.Fatalf("notesearch.Filter: %v", err)
+	}
+	var gotIDs, wantIDs []string
+	for _, n := range page.Notes {
+		gotIDs = append(gotIDs, n.GetId())
+	}
+	for _, n := range wantNotes {
+		wantIDs = append(wantIDs, n.GetId())
+	}
+	if !slices.Equal(gotIDs, wantIDs) {
+		t.Fatalf("MCP search ids = %v, want notesearch/CLI ids %v", gotIDs, wantIDs)
+	}
+
+	tools, err := ToolDefinitions(context.Background(), Options{
+		Only: map[string]bool{"list_organization_notes": true},
+		ToolDescriptionSuffix: map[string]string{
+			"list_organization_notes": "Gateway notice.",
+		},
+	})
+	if err != nil || len(tools) != 1 {
+		t.Fatalf("ToolDefinitions: %v (%d tools)", err, len(tools))
+	}
+	if !strings.HasSuffix(tools[0].Description, " Gateway notice.") {
+		t.Errorf("description = %q, want ToolDescriptionSuffix appended", tools[0].Description)
+	}
+	raw, err := json.Marshal(tools[0].InputSchema)
+	if err != nil {
+		t.Fatalf("marshal schema: %v", err)
+	}
+	var schema struct {
+		Properties map[string]struct {
+			Description string `json:"description"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		t.Fatalf("unmarshal schema: %v", err)
+	}
+	searchDesc := strings.ToLower(schema.Properties["search"].Description)
+	for _, want := range []string{"literal", "locally", "wildcard"} {
+		if !strings.Contains(searchDesc, want) {
+			t.Errorf("search field description %q missing %q", searchDesc, want)
+		}
 	}
 }

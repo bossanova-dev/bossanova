@@ -25,6 +25,15 @@ func TestScopeOf(t *testing.T) {
 		(&pb.Session{}).ProtoReflect().Descriptor(),
 		(&pb.CreateSessionCommand{}).ProtoReflect().Descriptor(),
 		(&pb.ChatDelta{}).ProtoReflect().Descriptor(),
+		(&pb.OrganizationNote{}).ProtoReflect().Descriptor(),
+		(&pb.CreateOrganizationNoteRequest{}).ProtoReflect().Descriptor(),
+		(&pb.UpdateOrganizationNoteRequest{}).ProtoReflect().Descriptor(),
+		(&pb.NoteSyncItem{}).ProtoReflect().Descriptor(),
+		(&pb.Trigger{}).ProtoReflect().Descriptor(),
+		(&pb.CreateTriggerRequest{}).ProtoReflect().Descriptor(),
+		(&pb.UpdateTriggerRequest{}).ProtoReflect().Descriptor(),
+		(&pb.LaunchTriggerSessionCommand{}).ProtoReflect().Descriptor(),
+		(&pb.RunTriggerGateCommand{}).ProtoReflect().Descriptor(),
 	}
 	for _, md := range orgMessages {
 		if got := envelope.ScopeOf(md); got != pb.SealScope_SEAL_SCOPE_ORGANIZATION {
@@ -126,15 +135,17 @@ func TestIsSealedRootAndUnmarkedFields(t *testing.T) {
 		"bossanova.v1.AddAgentAccountCommand", "bossanova.v1.AgentAccount", "bossanova.v1.AgentAccountUsageReport",
 		"bossanova.v1.AgentChatMetadata", "bossanova.v1.AnswerChatQuestionCommand", "bossanova.v1.ApplyAgentAccountUsageCommand",
 		"bossanova.v1.BroadcastCommand", "bossanova.v1.BroadcastEgress", "bossanova.v1.ChatDelta", "bossanova.v1.ChatStatusDelta",
-		"bossanova.v1.CreateCronJobCommand", "bossanova.v1.CreateSavedViewRequest", "bossanova.v1.CreateSessionCommand",
-		"bossanova.v1.CredentialAgentAccount", "bossanova.v1.CronJob", "bossanova.v1.GitHubCallback", "bossanova.v1.ProxyAddAgentAccountRequest",
+		"bossanova.v1.CreateCronJobCommand", "bossanova.v1.CreateOrganizationNoteRequest", "bossanova.v1.CreateSavedViewRequest",
+		"bossanova.v1.CreateSessionCommand", "bossanova.v1.CreateTriggerRequest", "bossanova.v1.CredentialAgentAccount", "bossanova.v1.CronJob",
+		"bossanova.v1.GitHubCallback", "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.NoteSyncItem", "bossanova.v1.OrganizationNote",
+		"bossanova.v1.ProxyAddAgentAccountRequest",
 		"bossanova.v1.ProxyAnswerChatQuestionRequest", "bossanova.v1.ProxyCreateCronJobRequest", "bossanova.v1.ProxyCreateSessionRequest",
 		"bossanova.v1.ProxyGetChatTranscriptResponse", "bossanova.v1.ProxySendChatMessageRequest", "bossanova.v1.ProxyUpdateAgentAccountRequest",
-		"bossanova.v1.ProxyUpdateCronJobRequest", "bossanova.v1.SavedView", "bossanova.v1.SealedCommandError",
+		"bossanova.v1.ProxyUpdateCronJobRequest", "bossanova.v1.RunTriggerGateCommand", "bossanova.v1.SavedView", "bossanova.v1.SealedCommandError",
 		"bossanova.v1.SendChatMessageCommand", "bossanova.v1.Session", "bossanova.v1.SyncedAgentAccount",
-		"bossanova.v1.SyncedAgentAccountMember", "bossanova.v1.TrackerIssue", "bossanova.v1.UpdateAgentAccountCommand",
-		"bossanova.v1.UpdateCronJobCommand", "bossanova.v1.UpdateSavedViewRequest", "bossanova.v1.UpdateUserPreferencesRequest",
-		"bossanova.v1.UserPreferences",
+		"bossanova.v1.SyncedAgentAccountMember", "bossanova.v1.TrackerIssue", "bossanova.v1.Trigger", "bossanova.v1.UpdateAgentAccountCommand",
+		"bossanova.v1.UpdateCronJobCommand", "bossanova.v1.UpdateOrganizationNoteRequest", "bossanova.v1.UpdateSavedViewRequest",
+		"bossanova.v1.UpdateTriggerRequest", "bossanova.v1.UpdateUserPreferencesRequest", "bossanova.v1.UserPreferences",
 	}
 	if !slices.Equal(gotNames, wantNames) {
 		t.Fatalf("SealedRoots = %v, want %v", gotNames, wantNames)
@@ -257,5 +268,108 @@ func TestIsSealedRootAndUnmarkedFields(t *testing.T) {
 	}
 	if !slices.Equal(problems, wantProblems) {
 		t.Fatalf("UnmarkedFields(graph) = %v, want %v", problems, wantProblems)
+	}
+}
+
+func TestTriggerSealOpenRoundTrip(t *testing.T) {
+	created := timestamppb.New(timestamppb.Now().AsTime().UTC().Truncate(1))
+	orig := &pb.Trigger{
+		Id:             "trg-1",
+		OrganizationId: "org-1",
+		CreatorUserId:  "user-1",
+		Name:           "Secret Triage Trigger",
+		IsEnabled:      true,
+		TriggerType:    "github",
+		ConfigVersion:  1,
+		TypeConfig: &pb.Trigger_Github{
+			Github: &pb.GitHubTriggerConfig{
+				EventTypes: []string{"pull_request.opened"},
+			},
+		},
+		RepoOriginUrl: "https://github.com/acme/widgets",
+		Launch: &pb.TriggerLaunchSettings{
+			PromptTemplate:        "Triage {{payload.body.title}} with secret runbook",
+			SkillName:             "secret-triage",
+			AgentName:             "claude",
+			Model:                 proto.String("opus"),
+			Effort:                proto.String("high"),
+			BaseBranch:            "main",
+			ShouldRunSetupCommand: proto.Bool(true),
+			IsZeroOutput:          proto.Bool(false),
+		},
+		Placement: &pb.TriggerPlacement{
+			Mode:     pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_SPECIFIC_DAEMON,
+			DaemonId: "daemon-1",
+		},
+		ConcurrencyPolicy: pb.TriggerConcurrencyPolicy_TRIGGER_CONCURRENCY_POLICY_SKIP_IF_RUNNING,
+		CooldownSeconds:   60,
+		Filters: []*pb.TriggerFilter{
+			{
+				Field:    "body.action",
+				Operator: pb.TriggerFilterOperator_TRIGGER_FILTER_OPERATOR_EQUALS,
+				Values:   []string{"opened"},
+			},
+		},
+		PayloadFields: []string{"body.title"},
+		EndpointPath:  "",
+		LastInvocation: &pb.TriggerInvocationSummary{
+			Status:         pb.TriggerInvocationStatus_TRIGGER_INVOCATION_STATUS_LAUNCHED,
+			DecisionReason: "",
+			ReceivedAt:     created,
+			SessionId:      "sess-1",
+		},
+		CreatedAt: created,
+		UpdatedAt: created,
+		Gate: &pb.TriggerGate{
+			ScriptPath:     "scripts/secret-gate.sh",
+			TimeoutSeconds: 0,
+		},
+		ManagedBy: "boss-project:widgets",
+	}
+
+	ref := &pb.ContentKeyRef{
+		ScopeKind:  pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION,
+		ScopeId:    orig.OrganizationId,
+		KeyVersion: 1,
+	}
+	idFields := []string{"id", "organization_id"}
+	crypto := fakeCrypto{salt: []byte("0123456789abcdef0123456789abcdef")}
+
+	sealed, err := envelope.Seal(orig, ref, idFields, crypto)
+	if err != nil {
+		t.Fatalf("Seal(Trigger): %v", err)
+	}
+	if sealed.SealedBody == nil || sealed.SealedBody.SealedType != "bossanova.v1.Trigger" {
+		t.Fatalf("sealed_body = %+v, want bossanova.v1.Trigger", sealed.SealedBody)
+	}
+	if sealed.Name != "" ||
+		sealed.GetLaunch().GetPromptTemplate() != "" ||
+		sealed.GetLaunch().GetSkillName() != "" ||
+		sealed.GetGate().GetScriptPath() != "" {
+		t.Fatalf("body fields leaked into sealed Trigger header: %+v", sealed)
+	}
+	if sealed.Gate == nil {
+		t.Fatal("expected sealed Trigger to preserve non-nil TriggerGate{} header presence")
+	}
+	if sealed.Id != orig.Id ||
+		sealed.OrganizationId != orig.OrganizationId ||
+		sealed.RepoOriginUrl != orig.RepoOriginUrl ||
+		sealed.GetLaunch().GetAgentName() != orig.GetLaunch().GetAgentName() ||
+		sealed.GetLaunch().GetModel() != orig.GetLaunch().GetModel() ||
+		!slices.Equal(sealed.PayloadFields, orig.PayloadFields) ||
+		len(sealed.Filters) != 1 ||
+		sealed.ManagedBy != orig.ManagedBy {
+		t.Fatalf("header fields altered by Seal(Trigger): %+v", sealed)
+	}
+
+	opened, err := envelope.Open(sealed, idFields, crypto)
+	if err != nil {
+		t.Fatalf("Open(Trigger): %v", err)
+	}
+	if opened.SealedBody != nil {
+		t.Fatalf("expected sealed_body cleared after Open, got %+v", opened.SealedBody)
+	}
+	if !proto.Equal(orig, opened) {
+		t.Fatalf("Trigger Seal/Open round-trip mismatch:\nwant: %v\ngot:  %v", orig, opened)
 	}
 }

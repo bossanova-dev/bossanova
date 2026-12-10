@@ -313,6 +313,57 @@ func TestSealOpenRoundTripAndDistinctCiphertexts(t *testing.T) {
 	}
 }
 
+func TestSealDeterministic(t *testing.T) {
+	key := bytes.Repeat([]byte{0x77}, KeySize)
+	ref := KeyRef{ScopeKind: ScopeOrganization, ScopeID: "org_abc", Version: 2}
+	header := []byte("header-aad")
+	plaintext := []byte("idempotent note body")
+
+	first, err := SealDeterministic(key, ref, header, plaintext, "idem-1")
+	if err != nil {
+		t.Fatalf("SealDeterministic first: %v", err)
+	}
+	second, err := SealDeterministic(key, ref, header, plaintext, "idem-1")
+	if err != nil {
+		t.Fatalf("SealDeterministic second: %v", err)
+	}
+	if !bytes.Equal(first.Salt, second.Salt) || !bytes.Equal(first.Ciphertext, second.Ciphertext) {
+		t.Fatalf("identical inputs produced different sealed outputs")
+	}
+	opened, err := Open(key, first, header)
+	if err != nil || !bytes.Equal(opened, plaintext) {
+		t.Fatalf("Open(first) = (%q, %v), want %q", opened, err, plaintext)
+	}
+
+	diffBody, err := SealDeterministic(key, ref, header, []byte("different body"), "idem-1")
+	if err != nil {
+		t.Fatalf("SealDeterministic diffBody: %v", err)
+	}
+	if bytes.Equal(first.Salt, diffBody.Salt) || bytes.Equal(first.Ciphertext, diffBody.Ciphertext) {
+		t.Fatal("different plaintext must produce an independent salt and ciphertext")
+	}
+
+	diffKey, err := SealDeterministic(key, ref, header, plaintext, "idem-2")
+	if err != nil {
+		t.Fatalf("SealDeterministic diffKey: %v", err)
+	}
+	if bytes.Equal(first.Salt, diffKey.Salt) || bytes.Equal(first.Ciphertext, diffKey.Ciphertext) {
+		t.Fatal("different idempotency key must produce an independent salt and ciphertext")
+	}
+
+	diffHeader, err := SealDeterministic(key, ref, []byte("other-aad"), plaintext, "idem-1")
+	if err != nil {
+		t.Fatalf("SealDeterministic diffHeader: %v", err)
+	}
+	if bytes.Equal(first.Salt, diffHeader.Salt) {
+		t.Fatal("different header must produce an independent salt")
+	}
+
+	if _, err := SealDeterministic(key, ref, header, plaintext, ""); err == nil {
+		t.Fatal("expected error for empty idempotency key")
+	}
+}
+
 func TestOpenRejectsTamperedHeader(t *testing.T) {
 	key := bytes.Repeat([]byte{0x88}, KeySize)
 	ref := KeyRef{ScopeKind: ScopeOrganization, ScopeID: "org_seal", Version: 3}

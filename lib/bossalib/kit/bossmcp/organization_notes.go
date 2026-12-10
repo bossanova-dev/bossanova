@@ -1,6 +1,7 @@
 package bossmcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/notesearch"
 )
 
 // Organization notes are the bosso-owned, organization-scoped note store
@@ -88,6 +90,24 @@ func organizationNotesPageFrom(resp *pb.ListOrganizationNotesResponse) organizat
 	return organizationNotesPage{Notes: notes, NextPageToken: resp.GetNextPageToken()}
 }
 
+func listOrganizationNotes(ctx context.Context, backend Backend, args ListOrganizationNotesArgs) (*mcp.CallToolResult, any, error) {
+	req := &pb.ListOrganizationNotesRequest{
+		OrganizationId: args.OrganizationID,
+		AuthorUserId:   optionalString(args.AuthorUserID),
+		RepoOriginUrl:  optionalString(args.RepoOriginURL),
+		SessionId:      optionalString(args.SessionID),
+		Tags:           args.Tags,
+		PageSize:       args.PageSize,
+		PageToken:      args.PageToken,
+	}
+	out, err := notesearch.List(ctx, req, args.Search, args.Tags, backend.ListOrganizationNotes)
+	if err != nil {
+		return organizationNoteErrorResult(err), nil, nil
+	}
+	r, err := jsonResult(organizationNotesPageFrom(out))
+	return r, nil, err
+}
+
 // optionalString returns a pointer to s, or nil when s is empty, so a blank
 // argument leaves an optional proto field unset instead of sending a set-but-
 // blank value.
@@ -107,7 +127,7 @@ type ListOrganizationNotesArgs struct {
 	RepoOriginURL  string   `json:"repo_origin_url,omitempty" jsonschema:"only notes about this repository origin URL (canonicalised server-side)"`
 	SessionID      string   `json:"session_id,omitempty" jsonschema:"only notes recorded by this session id (provenance)"`
 	Tags           []string `json:"tags,omitempty" jsonschema:"only notes carrying ANY of these tags (OR)"`
-	Search         string   `json:"search,omitempty" jsonschema:"substring match on the body; blank means no search"`
+	Search         string   `json:"search,omitempty" jsonschema:"case-insensitive literal substring on body, matched locally (no SQL wildcards); blank means no search"`
 	PageSize       int32    `json:"page_size,omitempty" jsonschema:"notes per page (zero = server default 50, max 200)"`
 	PageToken      string   `json:"page_token,omitempty" jsonschema:"next_page_token from the previous call with the same filters; omit for the first page"`
 }

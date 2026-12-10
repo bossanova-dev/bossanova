@@ -189,4 +189,9 @@ var contracts = []contract{
 		}
 		return c.TallyAgentRunUsage(ctx, q)
 	}},
+	{"ListRecentWorkDirs", func(ctx context.Context, c v1.AgentRunnerServiceClient, e Env, empty bool) (proto.Message, error) {
+		return c.ListRecentWorkDirs(ctx, &v1.ListRecentWorkDirsRequest{MaxCount: listRecentWorkDirsMaxCount})
+	}},
 }
+
+const listRecentWorkDirsMaxCount = 5

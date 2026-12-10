@@ -45,6 +45,9 @@ const (
 	DaemonServiceOpenSealedBodyProcedure = "/bossanova.v1.DaemonService/OpenSealedBody"
 	// DaemonServiceSealBodyProcedure is the fully-qualified name of the DaemonService's SealBody RPC.
 	DaemonServiceSealBodyProcedure = "/bossanova.v1.DaemonService/SealBody"
+	// DaemonServiceHashOrganizationNoteTagsProcedure is the fully-qualified name of the DaemonService's
+	// HashOrganizationNoteTags RPC.
+	DaemonServiceHashOrganizationNoteTagsProcedure = "/bossanova.v1.DaemonService/HashOrganizationNoteTags"
 	// DaemonServiceResolveContextProcedure is the fully-qualified name of the DaemonService's
 	// ResolveContext RPC.
 	DaemonServiceResolveContextProcedure = "/bossanova.v1.DaemonService/ResolveContext"
@@ -510,6 +513,12 @@ type DaemonServiceClient interface {
 	// dated orchestrator version bump is needed (see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	SealBody(context.Context, *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error)
+	// HashOrganizationNoteTags normalizes organization note tags and computes
+	// their keyed hashes under the organization's v1 content key, for the
+	// operator's CLI and TUI. Additive local API; no dated orchestrator version
+	// bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	HashOrganizationNoteTags(context.Context, *connect.Request[v1.HashOrganizationNoteTagsRequest]) (*connect.Response[v1.HashOrganizationNoteTagsResponse], error)
 	// Context resolution
 	ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error)
 	// DescribeCaller returns the principal bossd attributes to this connection
@@ -1039,6 +1048,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceSealBodyProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("SealBody")),
+			connect.WithClientOptions(opts...),
+		),
+		hashOrganizationNoteTags: connect.NewClient[v1.HashOrganizationNoteTagsRequest, v1.HashOrganizationNoteTagsResponse](
+			httpClient,
+			baseURL+DaemonServiceHashOrganizationNoteTagsProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("HashOrganizationNoteTags")),
 			connect.WithClientOptions(opts...),
 		),
 		resolveContext: connect.NewClient[v1.ResolveContextRequest, v1.ResolveContextResponse](
@@ -1950,6 +1965,7 @@ type daemonServiceClient struct {
 	signOrganizationRosterEntry          *connect.Client[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse]
 	openSealedBody                       *connect.Client[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse]
 	sealBody                             *connect.Client[v1.SealBodyRequest, v1.SealBodyResponse]
+	hashOrganizationNoteTags             *connect.Client[v1.HashOrganizationNoteTagsRequest, v1.HashOrganizationNoteTagsResponse]
 	resolveContext                       *connect.Client[v1.ResolveContextRequest, v1.ResolveContextResponse]
 	describeCaller                       *connect.Client[v1.DescribeCallerRequest, v1.DescribeCallerResponse]
 	uploadEvidence                       *connect.Client[v1.UploadEvidenceRequest, v1.UploadEvidenceResponse]
@@ -2120,6 +2136,11 @@ func (c *daemonServiceClient) OpenSealedBody(ctx context.Context, req *connect.R
 // SealBody calls bossanova.v1.DaemonService.SealBody.
 func (c *daemonServiceClient) SealBody(ctx context.Context, req *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error) {
 	return c.sealBody.CallUnary(ctx, req)
+}
+
+// HashOrganizationNoteTags calls bossanova.v1.DaemonService.HashOrganizationNoteTags.
+func (c *daemonServiceClient) HashOrganizationNoteTags(ctx context.Context, req *connect.Request[v1.HashOrganizationNoteTagsRequest]) (*connect.Response[v1.HashOrganizationNoteTagsResponse], error) {
+	return c.hashOrganizationNoteTags.CallUnary(ctx, req)
 }
 
 // ResolveContext calls bossanova.v1.DaemonService.ResolveContext.
@@ -2891,6 +2912,12 @@ type DaemonServiceHandler interface {
 	// dated orchestrator version bump is needed (see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	SealBody(context.Context, *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error)
+	// HashOrganizationNoteTags normalizes organization note tags and computes
+	// their keyed hashes under the organization's v1 content key, for the
+	// operator's CLI and TUI. Additive local API; no dated orchestrator version
+	// bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	HashOrganizationNoteTags(context.Context, *connect.Request[v1.HashOrganizationNoteTagsRequest]) (*connect.Response[v1.HashOrganizationNoteTagsResponse], error)
 	// Context resolution
 	ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error)
 	// DescribeCaller returns the principal bossd attributes to this connection
@@ -3416,6 +3443,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceSealBodyProcedure,
 		svc.SealBody,
 		connect.WithSchema(daemonServiceMethods.ByName("SealBody")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceHashOrganizationNoteTagsHandler := connect.NewUnaryHandler(
+		DaemonServiceHashOrganizationNoteTagsProcedure,
+		svc.HashOrganizationNoteTags,
+		connect.WithSchema(daemonServiceMethods.ByName("HashOrganizationNoteTags")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceResolveContextHandler := connect.NewUnaryHandler(
@@ -4328,6 +4361,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceOpenSealedBodyHandler.ServeHTTP(w, r)
 		case DaemonServiceSealBodyProcedure:
 			daemonServiceSealBodyHandler.ServeHTTP(w, r)
+		case DaemonServiceHashOrganizationNoteTagsProcedure:
+			daemonServiceHashOrganizationNoteTagsHandler.ServeHTTP(w, r)
 		case DaemonServiceResolveContextProcedure:
 			daemonServiceResolveContextHandler.ServeHTTP(w, r)
 		case DaemonServiceDescribeCallerProcedure:
@@ -4651,6 +4686,10 @@ func (UnimplementedDaemonServiceHandler) OpenSealedBody(context.Context, *connec
 
 func (UnimplementedDaemonServiceHandler) SealBody(context.Context, *connect.Request[v1.SealBodyRequest]) (*connect.Response[v1.SealBodyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SealBody is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) HashOrganizationNoteTags(context.Context, *connect.Request[v1.HashOrganizationNoteTagsRequest]) (*connect.Response[v1.HashOrganizationNoteTagsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.HashOrganizationNoteTags is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ResolveContext(context.Context, *connect.Request[v1.ResolveContextRequest]) (*connect.Response[v1.ResolveContextResponse], error) {

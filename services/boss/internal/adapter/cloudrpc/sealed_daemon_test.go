@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,12 +14,14 @@ import (
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
+	"github.com/recurser/bossalib/notetag"
 )
 
 // keyHoldingDaemon stands in for the local bossd: it opens and seals with the
 // key it holds, or refuses every call with refuse.
 type keyHoldingDaemon struct {
 	key        []byte
+	v1Key      []byte
 	ref        contentkey.KeyRef
 	legacyOrgs map[string]bool
 	refuse     connect.Code
@@ -56,7 +59,15 @@ func (d *keyHoldingDaemon) SealBody(_ context.Context, req *pb.SealBodyRequest) 
 	if ref.Version == 0 {
 		ref = contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: req.GetOrganizationId(), Version: 1}
 	}
-	sealed, err := contentkey.Seal(d.key, ref, req.GetHeaderAad(), req.GetPlaintext())
+	var (
+		sealed contentkey.Sealed
+		err    error
+	)
+	if idempKey := strings.TrimSpace(req.GetIdempotencyKey()); idempKey != "" {
+		sealed, err = contentkey.SealDeterministic(d.key, ref, req.GetHeaderAad(), req.GetPlaintext(), idempKey)
+	} else {
+		sealed, err = contentkey.Seal(d.key, ref, req.GetHeaderAad(), req.GetPlaintext())
+	}
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
@@ -67,6 +78,38 @@ func (d *keyHoldingDaemon) SealBody(_ context.Context, req *pb.SealBodyRequest) 
 			Ciphertext: sealed.Ciphertext,
 		},
 	}, nil
+}
+
+func (d *keyHoldingDaemon) HashOrganizationNoteTags(_ context.Context, req *pb.HashOrganizationNoteTagsRequest) (*pb.HashOrganizationNoteTagsResponse, error) {
+	d.mu.Lock()
+	d.calls++
+	d.mu.Unlock()
+	if d.refuse != 0 {
+		return nil, connect.NewError(d.refuse, errors.New("refused"))
+	}
+	if d.legacyOrgs[req.GetOrganizationId()] {
+		return &pb.HashOrganizationNoteTagsResponse{IsLegacy: true}, nil
+	}
+	v1Key := d.v1Key
+	if len(v1Key) == 0 {
+		v1Key = d.key
+	}
+	var (
+		hashes []string
+		err    error
+	)
+	if req.GetIsFilter() {
+		hashes, err = notetag.HashFilter(v1Key, req.GetTags())
+	} else {
+		hashes, err = notetag.HashAll(v1Key, req.GetTags())
+	}
+	if err != nil {
+		if errors.Is(err, notetag.ErrInvalidTag) {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	return &pb.HashOrganizationNoteTagsResponse{TagHashes: hashes}, nil
 }
 
 func (d *keyHoldingDaemon) callCount() int {

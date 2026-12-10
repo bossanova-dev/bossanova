@@ -217,6 +217,11 @@ type Options struct {
 	// session pays for per turn — never carries tools only the hosted gateway
 	// can serve. ReadOnly and Only still apply to the hosted tools.
 	IncludeHostedTools bool
+
+	// ToolDescriptionSuffix, when non-nil, appends a deployment-specific note
+	// (separated by a space) to the named tool's description at registration
+	// time without enlarging the default Options{} tool surface.
+	ToolDescriptionSuffix map[string]string
 }
 
 // TriggerBackend is the optional, hosted-only backend for inbound triggers

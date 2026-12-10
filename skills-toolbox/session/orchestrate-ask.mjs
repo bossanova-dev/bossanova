@@ -13,13 +13,23 @@
 // in every chat pane, so an orchestrator running in boss names neither.
 //   node orchestrate-ask.mjs parse-answer [--message <text>]   (stdin when --message is absent)
 //   node orchestrate-ask.mjs cancel --chat <question-chat-id>
+//   node orchestrate-ask.mjs resolve --message <ANSWER …> [--answered <file>]
 // `ask` and `cancel` take [--host <ssh-host>] [--boss <boss>].
+//
+// The operator watches dozens of chats and sees only the ones showing `? question`, so every item
+// that waits on them is asked from a question chat, never written in the orchestrator's own chat.
+// `operatorAsks` is the check the snapshot runs each round: which operator items no open question
+// chat asks and no recent answer settled, batched into ready-to-ask question files.
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { isMainModule } from '../main-module.mjs'
+import { DEFAULT_STATE_DIR } from './orchestrate-outage.mjs'
 
 /**
  * @typedef {{ label: string, description?: string }} QuestionOption
@@ -147,10 +157,12 @@ export function parseAnswer(message) {
 const onHost = (/** @type {string | undefined} */ host) => (host ? ['--host', host] : [])
 
 /**
- * Opens a question chat in `session`, sends it the relay prompt and confirms the prompt was
- * submitted. A relay that was not submitted is closed, so asking again cannot raise two dialogs.
+ * Opens a question chat in `session`, sends it the relay prompt and confirms the operator can see
+ * it: the prompt was submitted and the chat shows its dialog (`confirmDialog`). A relay that fails
+ * either is closed, so asking again cannot raise two dialogs, and the error says the operator was
+ * not asked.
  * @param {{ session: string, replyTo: string, id: string, questions: unknown, topic?: string,
- *   agent?: string, host?: string, runBoss: BossRunner }} options
+ *   agent?: string, host?: string, runBoss: BossRunner, clock?: Clock }} options
  * @returns {{ chat: string, id: string }}
  */
 export function ask({
@@ -162,6 +174,7 @@ export function ask({
   agent = DEFAULT_AGENT,
   host,
   runBoss,
+  clock = realClock,
 }) {
   validateId(id)
   const asked = validateQuestions(questions)
@@ -196,7 +209,74 @@ export function ask({
     close()
     throw new Error(`relay prompt to question chat ${chat} was ${state}; it is closed, ask again`)
   }
+  try {
+    confirmDialog({ session, chat, host, runBoss, clock })
+  } catch (error) {
+    close()
+    throw new Error(
+      `${/** @type {Error} */ (error).message}; it is closed and the operator was NOT asked`,
+    )
+  }
   return { chat, id }
+}
+
+// How long a question chat may take to show its dialog, and how long the dialog must then stay
+// up. bossd reaps a quiet pane of a closed session after a 30-second grace and a confirming sweep,
+// so a dialog that outlives two such windows is one the operator can answer.
+export const DIALOG_TIMEOUT_MS = 120 * 1000
+export const DIALOG_HOLD_MS = 60 * 1000
+const DIALOG_POLL_MS = 5 * 1000
+// Statuses of a chat whose operator answered and whose relay is now replying.
+const REPLYING = new Set(['WORKING', 'IDLE', 'WAITING'])
+
+/** @typedef {{ now: () => number, sleep: (ms: number) => void }} Clock */
+/** @type {Clock} */
+export const realClock = {
+  now: () => Date.now(),
+  sleep: (ms) => {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  },
+}
+
+/**
+ * Waits until question chat `chat` shows its dialog (status QUESTION) and keeps it up for
+ * DIALOG_HOLD_MS, or until the operator answers it. Throws when the dialog never appears within
+ * DIALOG_TIMEOUT_MS, or when the chat stops or disappears (its pane reaped) before an answer.
+ * @param {{ session: string, chat: string, host?: string, runBoss: BossRunner, clock?: Clock,
+ *   timeoutMs?: number, holdMs?: number }} options
+ */
+export function confirmDialog({
+  session,
+  chat,
+  host,
+  runBoss,
+  clock = realClock,
+  timeoutMs = DIALOG_TIMEOUT_MS,
+  holdMs = DIALOG_HOLD_MS,
+}) {
+  const start = clock.now()
+  /** @type {number | null} */
+  let shownAt = null
+  for (;;) {
+    const listed = JSON.parse(runBoss([...onHost(host), 'chats', '--json', session]))
+    const row = (listed?.chats ?? []).find(
+      (/** @type {{ agent_session_id?: string }} */ c) => c?.agent_session_id === chat,
+    )
+    const status = String(row?.status ?? '')
+    const now = clock.now()
+    if (!row || status === 'STOPPED' || (shownAt !== null && status === 'UNSPECIFIED'))
+      throw new Error(
+        `question chat ${chat} ${row ? 'stopped' : 'disappeared'} before the operator answered`,
+      )
+    if (status === 'QUESTION') shownAt ??= now
+    else if (shownAt !== null && REPLYING.has(status)) return
+    if (shownAt !== null && now - shownAt >= holdMs) return
+    if (shownAt === null && now - start >= timeoutMs)
+      throw new Error(
+        `question chat ${chat} showed no dialog within ${Math.round(timeoutMs / 1000)}s (status ${status || 'unknown'})`,
+      )
+    clock.sleep(DIALOG_POLL_MS)
+  }
 }
 
 export const QUESTION_TITLE_PREFIX = 'question: '
@@ -222,14 +302,270 @@ export function listQuestions({ session, host, runBoss }) {
 /**
  * Reads an ANSWER message and closes the question chat that asked it, so an answered question never
  * leaves its chat open. Returns the answers even when no open chat matches (it may be closed already).
- * @param {{ message: string, session: string, host?: string, runBoss: BossRunner }} options
+ * It records the answered item keys in `answeredFile`, so the snapshot does not ask them again.
+ * @param {{ message: string, session: string, host?: string, runBoss: BossRunner,
+ *   answeredFile?: string | null, now?: number }} options
  */
-export function resolve({ message, session, host, runBoss }) {
+export function resolve({
+  message,
+  session,
+  host,
+  runBoss,
+  answeredFile = null,
+  now = Date.now(),
+}) {
   const answer = parseAnswer(message)
+  if (answeredFile) recordAnswered(answeredFile, itemKeys(answer.id), now)
   const closed = listQuestions({ session, host, runBoss })
     .filter((q) => q.id === answer.id)
     .map((q) => cancel({ chat: q.chat, host, runBoss }))
   return { ...answer, closed: closed.map((c) => c.chat) }
+}
+
+// --- Operator items and whether a question chat asks them -------------------------------------
+
+/** Where `resolve` records answered item keys and the snapshot reads them. */
+export const answeredFile = (dir = DEFAULT_STATE_DIR) => path.join(dir, 'answered.json')
+// An answered item is not asked again for a day. A parked PR whose head changes is a new item, so
+// it is asked again at once.
+export const ANSWER_HOLD = 24 * 60 * 60 * 1000
+// A batch's question id joins its items' keys, so `ls` shows which items an open chat asks.
+const KEY_JOIN = '.'
+const ITEM_KEY = /^(?:park|draft|ext)-[A-Za-z0-9-]+$/
+const ASK_SCRIPT = fileURLToPath(import.meta.url)
+
+/** The item keys a question id carries: one per item of the batch `operatorAsks` built. */
+export const itemKeys = (/** @type {string} */ id) => String(id).split(KEY_JOIN).filter(Boolean)
+
+/**
+ * Answered item keys with when they were answered; empty when the file is missing or unreadable.
+ * @param {string} file
+ * @returns {Record<string, number>}
+ */
+export function readAnswered(file) {
+  try {
+    const parsed = JSON.parse(readFileSync(file, 'utf8'))
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Records `keys` as answered at `now`, dropping answers older than ANSWER_HOLD.
+ * @param {string} file @param {string[]} keys @param {number} now
+ */
+export function recordAnswered(file, keys, now) {
+  const kept = Object.entries(readAnswered(file)).filter(([, at]) => now - at < ANSWER_HOLD)
+  const answered = { ...Object.fromEntries(kept), ...Object.fromEntries(keys.map((k) => [k, now])) }
+  mkdirSync(path.dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify(answered)}\n`)
+}
+
+/**
+ * @typedef {{ action: string, why: string, repo?: string, pr?: number | null, head?: string,
+ *   title?: string, session?: string, finishChat?: string, unread?: boolean }} OperatorRow
+ * @typedef {{ extension: string, title: string, detail: string }} OperatorItem
+ * @typedef {{ key: string, kind: string, ref: string, question: Question }} Ask
+ */
+
+const keyPart = (/** @type {unknown} */ text) =>
+  String(text ?? '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
+const HOLD = {
+  label: 'Hold',
+  description: 'Leave it as it is. Asked again in a day, or at once if it changes.',
+}
+
+/**
+ * The question for one row waiting on the operator, or null when the row needs no operator.
+ * @param {OperatorRow} row
+ * @returns {Ask | null}
+ */
+function rowAsk(row) {
+  const repo = String(row.repo ?? '')
+    .split('/')
+    .pop()
+  const ref = row.pr ? `${repo}#${row.pr}` : `session ${row.session}`
+  const id = [repo, row.pr ?? row.session, String(row.head ?? '').slice(0, 7)].map(keyPart)
+  const about = `${ref}${row.title ? ` (${row.title})` : ''}`
+  const header = row.pr ? `#${row.pr}` : 'Session'
+  if (row.action === 'ask-operator')
+    return {
+      key: ['draft', ...id].filter(Boolean).join('-'),
+      kind: 'draft',
+      ref,
+      question: {
+        question: `${about} is a draft that verify did not hold (${row.why}). Mark it ready for review?`,
+        header,
+        options: [
+          { label: 'Mark ready', description: `The orchestrator runs gh pr ready ${row.pr}.` },
+          { label: 'Keep draft', description: 'Someone holds it on purpose; leave it.' },
+        ],
+      },
+    }
+  if (row.action !== 'awaiting-operator') return null
+  const key = ['park', ...id].filter(Boolean).join('-')
+  if (row.finishChat)
+    return {
+      // Each finish chat's outcome is a new question: a retry that parks again on the same head is
+      // asked again, not settled by the answer that sent it.
+      key: `${key}-fin-${keyPart(String(row.finishChat).slice(0, 8))}`,
+      kind: 'park',
+      ref,
+      question: {
+        question: `${about} is a partial build. Its finish chat ${row.finishChat} ended with the park standing: ${row.why}. What now?`,
+        header,
+        options: [
+          { label: 'Retry finish', description: 'Send one more finish chat, every cap waived.' },
+          { label: 'Approve', description: `Merge it as it is: boss pr approve ${row.pr}.` },
+          HOLD,
+        ],
+      },
+    }
+  return {
+    key,
+    kind: 'park',
+    ref,
+    question: {
+      question: `${about} is verified as far as policy allows and waits for your review: ${row.why}. Approve it?`,
+      header,
+      options: [
+        {
+          label: 'Approve',
+          description: `The orchestrator runs boss pr approve ${row.pr}; verify then merges it.`,
+        },
+        HOLD,
+        {
+          label: 'Send back',
+          description: 'Type what to change; the orchestrator tells its session.',
+        },
+      ],
+    },
+  }
+}
+
+/** @param {OperatorItem} item @returns {Ask} */
+function extensionAsk(item) {
+  const digest = createHash('sha256').update(`${item.extension}\n${item.title}`).digest('hex')
+  return {
+    key: `ext-${digest.slice(0, 12)}`,
+    kind: 'extension',
+    ref: `${item.title} (${item.extension})`,
+    question: {
+      question: `${item.title}: ${item.detail} (from ${item.extension})`,
+      header: item.title.slice(0, MAX_HEADER).trim() || 'Extension',
+      options: [
+        { label: 'Go ahead', description: 'The orchestrator acts on it as its rules say.' },
+        HOLD,
+      ],
+    },
+  }
+}
+
+/** Gives each question of a batch a distinct header within the dialog's limit. */
+function distinctHeaders(/** @type {Question[]} */ questions) {
+  const used = new Set()
+  return questions.map((q, i) => {
+    let header = q.header
+    if (used.has(header)) header = `${header.slice(0, MAX_HEADER - 3).trim()} ${i + 1}`
+    used.add(header)
+    return { ...q, header }
+  })
+}
+
+/**
+ * The round's operator items, from the rows waiting on the operator (`awaiting-operator`,
+ * `ask-operator`) and the round extensions' items, against the open question chats (`ls`) and the
+ * recent answers. `unasked` is every item that no open question chat asks and no answer within
+ * ANSWER_HOLD settled; `batches` asks them, up to the dialog's four questions per chat, each with
+ * the `ask` command that asks it. `moot` lists open question chats that ask only items no longer
+ * waiting, to cancel. An item missing only because its facts went unread may still wait, so
+ * `moot` is empty when a host or a row went unread, and leaves out a chat asking any extension
+ * item while a round extension (`skipped`) did not run. When the open question chats could not
+ * be listed (`openUnread`), nothing is known to be asked: `unasked` and `moot` stay empty
+ * rather than ask a second dialog, and `held` says why.
+ * With `dir`, each batch's questions are written to `<dir>/<id>.json`.
+ * @param {{ rows: OperatorRow[], operatorItems?: OperatorItem[],
+ *   open?: { chat: string, id: string }[], answered?: Record<string, number>, now?: number,
+ *   unread?: string[], skipped?: string[], openUnread?: boolean, dir?: string | null }} input
+ */
+export function operatorAsks({
+  rows,
+  operatorItems = [],
+  open = [],
+  answered = {},
+  now = Date.now(),
+  unread = [],
+  skipped = [],
+  openUnread = false,
+  dir = null,
+}) {
+  if (openUnread)
+    return {
+      open: 0,
+      unasked: [],
+      batches: [],
+      moot: [],
+      held: ['the open question chats could not be listed; asked again next round'],
+    }
+  const items = [
+    .../** @type {Ask[]} */ (rows.map(rowAsk).filter(Boolean)),
+    ...operatorItems.map(extensionAsk),
+  ]
+  const asking = new Set(open.flatMap((q) => itemKeys(q.id)))
+  const settled = (/** @type {string} */ key) => now - (answered[key] ?? -Infinity) < ANSWER_HOLD
+  const seen = new Set()
+  const unasked = items.filter((item) => {
+    const fresh = !asking.has(item.key) && !settled(item.key) && !seen.has(item.key)
+    seen.add(item.key)
+    return fresh
+  })
+  const batches = []
+  for (let i = 0; i < unasked.length; i += MAX_QUESTIONS) {
+    const batch = unasked.slice(i, i + MAX_QUESTIONS)
+    const id = batch.map((item) => item.key).join(KEY_JOIN)
+    const questions = distinctHeaders(batch.map((item) => item.question))
+    const file = dir ? path.join(dir, `${id}.json`) : '<questions.json>'
+    if (dir) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(file, `${JSON.stringify(questions, null, 2)}\n`)
+    }
+    const topic = `${batch.length} for you: ${batch.map((item) => item.ref).join(', ')}`
+    batches.push({
+      id,
+      questions,
+      file,
+      next: `node ${ASK_SCRIPT} ask --id ${id} --questions ${file} --topic '${topic.replace(/'/g, `'\\''`)}'`,
+    })
+  }
+  const waiting = new Set(items.map((item) => item.key))
+  const held = []
+  if (unread.length) held.push(`hosts unread: ${unread.join(', ')}`)
+  const rowUnread = rows.some((row) => row.unread)
+  if (rowUnread) held.push('a session row went unread')
+  if (skipped.length) held.push(`round extensions skipped: ${skipped.join(', ')}`)
+  const moot =
+    unread.length || rowUnread
+      ? []
+      : open.filter((q) => {
+          const keys = itemKeys(q.id)
+          // A skipped extension's items are unknown this round, and an ext- key does not say whose.
+          if (skipped.length && keys.some((key) => key.startsWith('ext-'))) return false
+          return keys.every((key) => ITEM_KEY.test(key)) && !keys.some((key) => waiting.has(key))
+        })
+  return {
+    open: open.length,
+    held,
+    unasked: unasked.map(({ key, kind, ref }) => ({ key, kind, ref })),
+    batches,
+    moot: moot.map((q) => ({
+      ...q,
+      next: `node ${ASK_SCRIPT} cancel --chat ${q.chat}`,
+    })),
+  }
 }
 
 /** @param {unknown} error */
@@ -263,13 +599,14 @@ export function cancel({ chat, host, runBoss }) {
  * @param {string} bossBin
  * @returns {BossRunner}
  */
-function bossRunner(bossBin) {
+export function bossRunner(bossBin) {
   return (args) => execFileSync(bossBin, args, { encoding: 'utf8', maxBuffer: 64 << 20 })
 }
 
 /**
  * @param {string[]} argv
- * @param {{ write: (text: string) => void, runBoss?: BossRunner, env: Record<string, string | undefined> }} io
+ * @param {{ write: (text: string) => void, runBoss?: BossRunner, clock?: Clock,
+ *   env: Record<string, string | undefined> }} io
  */
 function main(argv, io) {
   const { values, positionals } = parseArgs({
@@ -285,6 +622,7 @@ function main(argv, io) {
       agent: { type: 'string', default: DEFAULT_AGENT },
       chat: { type: 'string' },
       message: { type: 'string' },
+      answered: { type: 'string', default: answeredFile() },
       host: { type: 'string' },
       boss: { type: 'string', default: process.env.BOSS_BIN || 'boss' },
     },
@@ -304,6 +642,7 @@ function main(argv, io) {
         agent: values.agent,
         host: values.host,
         runBoss,
+        clock: io.clock,
       }),
     )
     return 0
@@ -329,6 +668,7 @@ function main(argv, io) {
         session: values.session ?? io.env.BOSS_SESSION_ID ?? '',
         host: values.host,
         runBoss,
+        answeredFile: values.answered,
       }),
     )
     return 0
@@ -344,7 +684,7 @@ function main(argv, io) {
 /**
  * Runs one verb and returns its exit code: 0 done, 1 failed, 64 usage.
  * @param {string[]} argv
- * @param {{ write?: (text: string) => void, runBoss?: BossRunner,
+ * @param {{ write?: (text: string) => void, runBoss?: BossRunner, clock?: Clock,
  *   env?: Record<string, string | undefined> }} [io]
  */
 export function run(argv, io = {}) {

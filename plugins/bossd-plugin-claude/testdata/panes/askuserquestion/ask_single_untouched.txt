@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Opus 5.5 · API Usage Billing
+ ▝▝   ▝▝   /scratch/project
+
+
+❯ Call the AskUserQuestion tool exactly once with exactly two questions. First: header "Size", question "Which size?",
+  multiSelect false, options "Small" (description "Small one"), "Large" (description "Large one"). Second: header
+  "Toppings", question "Which toppings?", multiSelect true, options "Cheese" (description "Melted"), "Olives"
+  (description "Black"). Do nothing else.
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which size? (Small / Large)
+     · Which toppings? (Cheese / Olives)
+
+❯ Call the AskUserQuestion tool exactly once with exactly one question: header "Fruit", question "Which fruits do you
+  like?", multiSelect true, options "Apple" (description "Crisp"), "Banana" (description "Soft"), "Cherry" (description
+  "Small"). Do nothing else.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which fruits do you like? → Apple, Durian
+
+⏺ You chose Apple, and typed in Durian, which wasn't one of the options.
+
+✻ Crunched for 4s · done 10:37 AM
+
+❯ Call the AskUserQuestion tool exactly once with exactly one question: header "Colour", question "Pick a colour",
+  multiSelect false, options "Red" (description "Choose Red"), "Green" (description "Choose Green"), "Blue"
+  (description "Choose Blue"). Do nothing else.
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Pick a colour
+  ❯ 1. Red
+       Choose Red
+    2. Green
+       Choose Green
+    3. Blue
+       Choose Blue
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

@@ -162,6 +162,7 @@ func sampleWebhook() *pb.SessionWebhook {
 		Id: "wh-1", OrganizationId: "org-1", Url: "https://hooks.example.test/boss", Description: "ops channel",
 		EventTypes: []string{"session.failing", "session.passing"}, IsEnabled: true, CreatedByUserId: "user-1",
 		CreatedAt: ts, UpdatedAt: ts, Format: "slack",
+		ContentMode: pb.SessionWebhookContentMode_SESSION_WEBHOOK_CONTENT_MODE_METADATA,
 	}
 }
 
@@ -206,7 +207,7 @@ func runWebhookCLI(t *testing.T, fake *fakeWebhookServer, stdin string, args ...
 	url := newFakeWebhookURL(t, fake)
 	factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok", nil), nil }
 
-	cmd := New(factory)
+	cmd := New(factory, func() bool { return false })
 	out := &bytes.Buffer{}
 	cmd.SetOut(out)
 	cmd.SetErr(&bytes.Buffer{})
@@ -219,7 +220,7 @@ func runWebhookCLI(t *testing.T, fake *fakeWebhookServer, stdin string, args ...
 }
 
 var webhookJSONKeys = []string{
-	"created_at", "created_by_user_id", "description", "enabled", "event_types", "format", "id", "organization_id",
+	"content_mode", "created_at", "created_by_user_id", "description", "enabled", "event_types", "format", "id", "organization_id",
 	"retire_only", "secret_rotated_at", "updated_at", "url",
 }
 
@@ -248,7 +249,7 @@ func decodeJSONArray(t *testing.T, raw json.RawMessage) []map[string]json.RawMes
 func TestWebhookCommands(t *testing.T) {
 	t.Run("subcommands", func(t *testing.T) {
 		var names []string
-		for _, sub := range New(nil).Commands() {
+		for _, sub := range New(nil, nil).Commands() {
 			names = append(names, sub.Name())
 			for _, flag := range []string{cliutil.JSONFlagName, "org"} {
 				if sub.Flags().Lookup(flag) == nil {
@@ -728,7 +729,7 @@ func TestWebhookSecretFile(t *testing.T) {
 	}
 
 	// There is no flag that takes the secret on the command line.
-	for _, sub := range New(nil).Commands() {
+	for _, sub := range New(nil, nil).Commands() {
 		if sub.Flags().Lookup("secret") != nil {
 			t.Errorf("boss webhook %s has a --secret flag; secrets come only from --secret-file", sub.Name())
 		}
@@ -796,7 +797,7 @@ func TestWebhookRequiresLogin(t *testing.T) {
 	factory := func(cmd *cobra.Command) (Client, error) {
 		return sessionWebhookRemote(cmd.Context(), mgr, url)
 	}
-	cmd := New(factory)
+	cmd := New(factory, func() bool { return false })
 	out := &bytes.Buffer{}
 	cmd.SetOut(out)
 	cmd.SetErr(&bytes.Buffer{})
@@ -861,7 +862,7 @@ func TestWebhookSecretWriteFailure(t *testing.T) {
 		fake := newSampleWebhookFake()
 		url := newFakeWebhookURL(t, fake)
 		factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok", nil), nil }
-		cmd := New(factory)
+		cmd := New(factory, func() bool { return false })
 		cmd.SetOut(failingWebhookWriter{})
 		cmd.SetErr(&bytes.Buffer{})
 		cmd.SetIn(strings.NewReader(""))

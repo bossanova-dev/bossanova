@@ -121,7 +121,7 @@ List one page of organization notes
 - `--page-size` — Notes per page (0 = server default 50, max 200) (default: 0)
 - `--page-token` — Page token from a previous listing with the same filters
 - `--repo` — Filter by repository origin URL
-- `--search` — Filter to notes whose body contains this substring
+- `--search` — Filter to notes whose opened body contains this case-insensitive literal substring (runs locally on this machine; SQL wildcards do not apply)
 - `--session` — Filter by the session that recorded the note
 - `--tag` — Filter to notes carrying any of these tags; repeat for several
 

@@ -1,7 +1,10 @@
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 exports_files(
-    ["testdata/sealed-session.json"],
+    [
+        "testdata/sealed-session.json",
+        "testdata/sealed-transcript.json",
+    ],
     visibility = ["//visibility:public"],
 )
 

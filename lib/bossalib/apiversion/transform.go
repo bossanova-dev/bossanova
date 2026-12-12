@@ -702,6 +702,7 @@ func ProductionChanges() *Changes {
 		SealedSessionBodiesChange{},
 		SealedPersonalStoresChange{},
 		SealedOrganizationNotesChange{},
+		DeviceJoinOrganizationOwnerChange{},
 	)
 	if err != nil {
 		panic("apiversion: ProductionChanges is invalid: " + err.Error())
@@ -711,7 +712,6 @@ func ProductionChanges() *Changes {
 
 // SupersededCredentialClassChange is the production VersionChange introduced at
 // V20260913.
-//
 // At V20260913 the OrchestratorService began serving AuthCheck.failure_class
 // "credential_superseded" ALONGSIDE outcome "healthy" (BOS-1175): an ambient
 // `codex login` for the same provider account holds a different refresh token,

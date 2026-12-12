@@ -19,3 +19,5 @@ func (p realtimeCloudControl) TerminalPolicy(ctx context.Context, id string) (co
 	mode, _ := p.RepoMode(ctx, id)
 	return mode, config.CloudTerminalsAny
 }
+
+func (realtimeCloudControl) EncryptionRequired() bool { return true }

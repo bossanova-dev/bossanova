@@ -109,6 +109,7 @@ func (a *App) handleWindowSize(msg tea.WindowSizeMsg) {
 	a.sessionSettings.SetWidth(msg.Width)
 	a.login.SetWidth(msg.Width)
 	a.bugReport.SetSize(msg.Width, msg.Height)
+	a.deviceJoin.SetWidth(msg.Width)
 	a.cronList.SetSize(msg.Width, msg.Height)
 	a.cronForm.SetSize(msg.Width, msg.Height)
 	a.accountsList.SetSize(msg.Width, msg.Height)
@@ -154,6 +155,9 @@ func (a *App) handleGlobalKey(msg tea.KeyMsg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if a.activeView == ui.ViewRepoAdd && a.repoAdd.ProjectConfigBusy() {
+			return nil, true
+		}
+		if a.activeView == ui.ViewDeviceJoinPrompt && a.deviceJoin.Busy() {
 			return nil, true
 		}
 		a.bugReport = NewBugReportModel(a.client, a.ctx, a.auth, a.activeView, a.currentSession(), a.currentDaemonStatuses())

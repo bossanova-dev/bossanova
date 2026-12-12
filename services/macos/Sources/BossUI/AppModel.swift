@@ -202,6 +202,8 @@ public final class AppModel {
   public var replyDrafts: [String: String] = [:]
   /// Settings opens on the Scheduler when the command menu asks for it.
   public var opensSchedulerInSettings = false
+  /// Settings opens on this page when another view asks for it (for example, Enrol this Mac).
+  public var requestedSettingsPage: SettingsView.Page?
   /// The filter menu, which `f` opens from the list as on the web.
   public var isFilterMenuShown = false { didSet { if isFilterMenuShown { showsSavedFilter = true } } }
   public var isCommandMenuShown = false
@@ -261,10 +263,34 @@ public final class AppModel {
 
   /// Sign-in state; nil where the app has no account flow, such as screenshot runs.
   public var account: AccountModel?
-  /// This Mac's own bossd, the only place that approves browsers for it: signed in or out, never
-  /// the cloud, which only relays their requests. The app sets bossd's socket; screenshot runs set
-  /// their fake.
-  @ObservationIgnored public var thisMachine: any ViewerApprovals = UnconfiguredBackend()
+  public var pendingDeviceJoin: PendingDeviceJoin?
+  public var pendingDeviceJoins: [PendingDeviceJoin] = []
+  @ObservationIgnored private var deferredDeviceJoinIDs: Set<String> = []
+  @ObservationIgnored private var inProgressDeviceJoinID: String?
+  @ObservationIgnored private var inProgressDeviceJoinOwner: UUID?
+  @ObservationIgnored private var queuedDeviceJoinID: String?
+  @ObservationIgnored var deviceJoinPoll: Task<Void, Never>?
+  @ObservationIgnored public var isApplicationActive: @MainActor () -> Bool = { NSApp?.isActive ?? false }
+
+  public var isDeviceJoinInProgress: Bool { inProgressDeviceJoinID != nil }
+
+  public func setDeviceJoinInProgress(_ inProgress: Bool, for requestID: String, owner: UUID? = nil) {
+    if inProgress {
+      guard pendingDeviceJoin?.id == requestID else { return }
+      inProgressDeviceJoinID = requestID
+      inProgressDeviceJoinOwner = owner
+    } else if inProgressDeviceJoinID == requestID,
+      owner == nil || inProgressDeviceJoinOwner == nil || inProgressDeviceJoinOwner == owner
+    {
+      inProgressDeviceJoinID = nil
+      inProgressDeviceJoinOwner = nil
+    }
+  }
+
+  /// This Mac's own bossd, the only place that approves browsers and new devices for it: signed in
+  /// or out, never the cloud, which only relays their requests. The app sets bossd's socket;
+  /// screenshot runs set their fake.
+  @ObservationIgnored public var thisMachine: any ThisMachine = UnconfiguredBackend()
 
   /// Runs a `boss` command on this Mac and throws its output when it fails.
   public typealias BossRunner = @MainActor ([String]) async throws -> Void
@@ -305,6 +331,122 @@ public final class AppModel {
         self?.adopt(p)
       }
     }
+  }
+
+  public func startPollingDeviceJoins(interval: Duration = .seconds(5)) {
+    guard deviceJoinPoll == nil else { return }
+    deviceJoinPoll = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        await self.refreshDeviceJoins()
+        do {
+          try await Task.sleep(for: interval)
+        } catch {
+          return
+        }
+      }
+    }
+  }
+
+  public func stopPollingDeviceJoins() {
+    deviceJoinPoll?.cancel()
+    deviceJoinPoll = nil
+  }
+
+  public func refreshDeviceJoins() async {
+    guard let requests = try? await thisMachine.pendingDeviceJoins() else { return }
+    let ordered = Self.orderedDeviceJoins(requests)
+    pendingDeviceJoins = ordered
+    let liveIDs = Set(ordered.map(\.id))
+    deferredDeviceJoinIDs.formIntersection(liveIDs)
+    if let current = pendingDeviceJoin {
+      if let updated = ordered.first(where: { $0.id == current.id }), updated != current {
+        pendingDeviceJoin = updated
+      }
+      return
+    }
+    guard queuedDeviceJoinID == nil else { return }
+    guard isApplicationActive() else { return }
+    if let next = ordered.first(where: { !$0.isOtherUser && !deferredDeviceJoinIDs.contains($0.id) }) {
+      pendingDeviceJoin = next
+    }
+  }
+
+  public func deferDeviceJoin(_ request: PendingDeviceJoin) {
+    deferredDeviceJoinIDs.insert(request.id)
+    if queuedDeviceJoinID == request.id {
+      queuedDeviceJoinID = nil
+    }
+    setDeviceJoinInProgress(false, for: request.id)
+    if pendingDeviceJoin?.id == request.id {
+      pendingDeviceJoin = nil
+    }
+  }
+
+  public func completeDeviceJoin(_ request: PendingDeviceJoin) {
+    pendingDeviceJoins.removeAll { $0.id == request.id }
+    // A request handled by another device stays live; keep it from auto-reopening until it leaves.
+    deferredDeviceJoinIDs.insert(request.id)
+    if queuedDeviceJoinID == request.id {
+      queuedDeviceJoinID = nil
+    }
+    setDeviceJoinInProgress(false, for: request.id)
+    if pendingDeviceJoin?.id == request.id {
+      pendingDeviceJoin = nil
+    }
+  }
+
+  public func openDeviceJoin(id: String) {
+    deferredDeviceJoinIDs.remove(id)
+    if pendingDeviceJoin?.id == id {
+      return
+    }
+    if let current = pendingDeviceJoin, inProgressDeviceJoinID == current.id {
+      queuedDeviceJoinID = id
+      return
+    }
+    if let match = pendingDeviceJoins.first(where: { $0.id == id }) {
+      if queuedDeviceJoinID == id { queuedDeviceJoinID = nil }
+      pendingDeviceJoin = match
+      return
+    }
+    Task { [weak self] in
+      guard let self else { return }
+      await self.refreshDeviceJoins()
+      self.deferredDeviceJoinIDs.remove(id)
+      if self.pendingDeviceJoin?.id == id {
+        return
+      }
+      if let current = self.pendingDeviceJoin, self.inProgressDeviceJoinID == current.id {
+        self.queuedDeviceJoinID = id
+        return
+      }
+      if let match = self.pendingDeviceJoins.first(where: { $0.id == id }) {
+        if self.queuedDeviceJoinID == id { self.queuedDeviceJoinID = nil }
+        self.pendingDeviceJoin = match
+      }
+    }
+  }
+
+  public func openQueuedDeviceJoinIfNeeded() {
+    guard pendingDeviceJoin == nil, let queued = queuedDeviceJoinID else { return }
+    queuedDeviceJoinID = nil
+    openDeviceJoin(id: queued)
+  }
+
+  private static func orderedDeviceJoins(_ requests: [PendingDeviceJoin]) -> [PendingDeviceJoin] {
+    requests.enumerated().sorted { lhs, rhs in
+      switch (lhs.element.expiresAt, rhs.element.expiresAt) {
+      case let (a?, b?) where a != b:
+        return a < b
+      case (_?, nil):
+        return true
+      case (nil, _?):
+        return false
+      default:
+        return lhs.offset < rhs.offset
+      }
+    }.map(\.element)
   }
 
   /// Closes what the previous backend opened: its session and chat, its organization or machine
@@ -365,14 +507,28 @@ public final class AppModel {
   /// Whether `action` does anything for `s` here.
   public func applies(_ action: SessionAction, to s: Session) -> Bool {
     switch action {
-    case .proof: s.reviewPageApplies
-    case .chat, .terminal, .details, .resume, .rename, .labels, .orchestrator, .history, .chattrash, .archive: true
-    case .pauserepair: s.archivedAt == nil
-    case .serve: s.hasServeCommand
-    case .sendback, .merge: (s.need == .merge || s.need == .review) && s.prNumber != nil
-    case .github, .copy: s.prLink != nil
-    case .linear: s.trackerLink != nil
-    case .snooze: capabilities.contains(.snooze)
+    case .details:
+      return true
+    case .github, .copy:
+      return s.prLink != nil
+    case .linear:
+      return s.trackerLink != nil
+    case .rename, .orchestrator, .archive, .labels, .resume:
+      return capabilities.contains(.sessionActions)
+    case .pauserepair:
+      return capabilities.contains(.sessionActions) && s.archivedAt == nil
+    case .merge:
+      return capabilities.contains(.sessionActions) && (s.need == .merge || s.need == .review) && s.prNumber != nil
+    case .snooze:
+      return capabilities.contains(.sessionActions) && capabilities.contains(.snooze)
+    case .proof:
+      return capabilities.contains(.machineContent) && s.reviewPageApplies
+    case .chat, .terminal, .history, .chattrash:
+      return capabilities.contains(.machineContent)
+    case .serve:
+      return capabilities.contains(.machineContent) && s.hasServeCommand
+    case .sendback:
+      return capabilities.contains(.machineContent) && (s.need == .merge || s.need == .review) && s.prNumber != nil
     }
   }
 
@@ -443,7 +599,9 @@ public final class AppModel {
 
   /// The review page's replies pane is beside the view, so Details opens over it (the web's
   /// useDetailsPanel) rather than beside it.
-  public var isDetailsOverReview: Bool { detailTab == .proof && openSessionHasProofPage }
+  public var isDetailsOverReview: Bool {
+    capabilities.contains(.machineContent) && detailTab == .proof && openSessionHasProofPage
+  }
 
   public var isDetailsShown: Bool { isDetailsOverReview ? isDetailsOverReviewShown : isInspectorShown }
 
@@ -813,7 +971,7 @@ public final class AppModel {
 
   /// Starts a `verify` chat that runs `/boss-verify` on the session's PR.
   public func verifyAgain(_ s: Session) {
-    guard let pr = s.prNumber else { return }
+    guard capabilities.contains(.machineContent), let pr = s.prNumber else { return }
     let backend = router.current
     Task {
       do {
@@ -928,7 +1086,9 @@ public final class AppModel {
     switch key {
     case "j": moveSelection(.down, in: columns)
     case "k": moveSelection(.up, in: columns)
-    case "n", "c": isNewSessionShown = true
+    case "n", "c":
+      guard capabilities.contains(.machineContent) else { return false }
+      isNewSessionShown = true
     case "f": isFilterMenuShown = true
     case "?": isShortcutsShown = true
     default: return false
@@ -951,10 +1111,14 @@ public final class AppModel {
     }
     switch key {
     case Self.verifyAgainKey:
-      guard s.prNumber != nil else { return false }
+      guard capabilities.contains(.machineContent), s.prNumber != nil else { return false }
       verifyAgain(s)
-    case "n": newChatSessionID = s.id
-    case "c": isNewSessionShown = true
+    case "n":
+      guard capabilities.contains(.machineContent) else { return false }
+      newChatSessionID = s.id
+    case "c":
+      guard capabilities.contains(.machineContent) else { return false }
+      isNewSessionShown = true
     case "?": isShortcutsShown = true
     default: return false
     }

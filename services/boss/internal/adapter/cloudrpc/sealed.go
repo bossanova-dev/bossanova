@@ -110,12 +110,15 @@ var sealedRequestIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.ProxyUpdateAgentAccountRequest": {"id"},
 	"bossanova.v1.CreateOrganizationNoteRequest":  {"organization_id"},
 	"bossanova.v1.UpdateOrganizationNoteRequest":  {"organization_id"},
+	"bossanova.v1.CreateTriggerRequest":           {"organization_id"},
+	"bossanova.v1.UpdateTriggerRequest":           {"organization_id"},
 }
 
 var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.Session":                        {"id", "organization_id", "repo_id", "owner_user_id", "created_at"},
 	"bossanova.v1.AgentChatMetadata":              {"id", "session_id", "agent_session_id", "created_at"},
 	"bossanova.v1.ChatStatusDelta":                {"session_id", "agent_session_id"},
+	"bossanova.v1.GetChatTranscriptResponse":      {},
 	"bossanova.v1.GitHubCallback":                 {"id", "target_chat_id"},
 	"bossanova.v1.SealedCommandError":             {"command_id"},
 	"bossanova.v1.SavedView":                      {},
@@ -124,6 +127,7 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.SyncedAgentAccountMember":       {"local_agent_account_id"},
 	"bossanova.v1.AgentAccount":                   {"id", "provider"},
 	"bossanova.v1.OrganizationNote":               {"organization_id"},
+	"bossanova.v1.Trigger":                        {"organization_id"},
 	"bossanova.v1.ProxyCreateSessionRequest":      {"repo_id"},
 	"bossanova.v1.ProxySendChatMessageRequest":    {"agent_session_id"},
 	"bossanova.v1.ProxyAnswerChatQuestionRequest": {"agent_session_id", "question_id"},
@@ -136,6 +140,8 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.ProxyUpdateAgentAccountRequest": {"id"},
 	"bossanova.v1.CreateOrganizationNoteRequest":  {"organization_id"},
 	"bossanova.v1.UpdateOrganizationNoteRequest":  {"organization_id"},
+	"bossanova.v1.CreateTriggerRequest":           {"organization_id"},
+	"bossanova.v1.UpdateTriggerRequest":           {"organization_id"},
 }
 
 type sealedInterceptor struct {
@@ -283,6 +289,9 @@ func (s *sealedInterceptor) seal(ctx context.Context, message proto.Message) err
 	if listNotes, ok := message.(*pb.ListOrganizationNotesRequest); ok {
 		return s.sealListOrganizationNotesRequest(ctx, listNotes)
 	}
+	if updateTrigger, ok := message.(*pb.UpdateTriggerRequest); ok && !triggerUpdateNeedsSeal(updateTrigger) {
+		return nil
+	}
 	m := message.ProtoReflect()
 	fields, ok := sealedRequestIdentities[m.Descriptor().FullName()]
 	if !ok {
@@ -340,20 +349,22 @@ func (s *sealedInterceptor) sealUserWithKeyCache(ctx context.Context, message pr
 	return s.applyKeyCacheResult(ctx, message, res, "", false, fields)
 }
 
-func isSealedOnlyRequest(message proto.Message) bool {
+func sealedOnlyMissingKeyMessage(message proto.Message) (string, bool) {
 	switch message.(type) {
 	case *pb.CreateOrganizationNoteRequest, *pb.UpdateOrganizationNoteRequest:
-		return true
+		return missingOrganizationNoteKeyMessage, true
+	case *pb.CreateTriggerRequest, *pb.UpdateTriggerRequest:
+		return missingTriggerKeyMessage, true
 	default:
-		return false
+		return "", false
 	}
 }
 
 func (s *sealedInterceptor) applyKeyCacheResult(ctx context.Context, message proto.Message, res sealingKeyResult, orgID string, resolved bool, fields []string) error {
 	switch res.status {
 	case sealingKeyLegacy:
-		if isSealedOnlyRequest(message) {
-			return connect.NewError(connect.CodeFailedPrecondition, errors.New(missingOrganizationNoteKeyMessage))
+		if msg, ok := sealedOnlyMissingKeyMessage(message); ok {
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New(msg))
 		}
 		return nil
 	case sealingKeyRotationPending:
@@ -391,8 +402,8 @@ func (s *sealedInterceptor) sealWithDaemon(ctx context.Context, message proto.Me
 	}
 	err := s.sealRequestProtoWithSealer(ctx, cloned, &pb.ContentKeyRef{}, fields, remoteBodySealer{ctx: ctx, orgID: orgID, sealer: sealer}, daemonTagHasher(ctx, orgID, hasher))
 	if errors.Is(err, errLegacyOrganization) {
-		if isSealedOnlyRequest(message) {
-			return connect.NewError(connect.CodeFailedPrecondition, errors.New(missingOrganizationNoteKeyMessage))
+		if msg, ok := sealedOnlyMissingKeyMessage(message); ok {
+			return connect.NewError(connect.CodeFailedPrecondition, errors.New(msg))
 		}
 		return nil
 	}
@@ -430,6 +441,10 @@ func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg 
 		return sealCreateOrganizationNoteRequest(m, ref, fields, sealer, hashTags)
 	case *pb.UpdateOrganizationNoteRequest:
 		return s.sealUpdateOrganizationNoteRequest(ctx, m, ref, fields, sealer, hashTags)
+	case *pb.CreateTriggerRequest:
+		return sealCreateTriggerRequest(m, ref, fields, sealer)
+	case *pb.UpdateTriggerRequest:
+		return s.sealUpdateTriggerRequest(ctx, m, ref, fields, sealer)
 	default:
 		return fmt.Errorf("sealed request: unsupported type %T", msg)
 	}
@@ -842,15 +857,23 @@ func (s *sealedInterceptor) open(ctx context.Context, message proto.Message) {
 func (s *sealedInterceptor) openRoot(ctx context.Context, message protoreflect.Message) {
 	field := message.Descriptor().Fields().ByName(envelope.SealedBodyFieldName)
 	if !message.Has(field) {
+		if message.Descriptor().FullName() == "bossanova.v1.Trigger" && (s.keys.Load() != nil || s.fallback.Load() != nil) {
+			clearRemoteBody(message)
+		}
 		return
 	}
 	body, ok := message.Get(field).Message().Interface().(*pb.SealedBody)
 	if !ok {
 		return
 	}
-	fields, ok := sealedOpenIdentities[message.Descriptor().FullName()]
+	name := message.Descriptor().FullName()
+	sealedAs := sealedOpenAs[name]
+	if sealedAs != nil {
+		name = sealedAs.Descriptor().FullName()
+	}
+	fields, ok := sealedOpenIdentities[name]
 	clearRemoteBody(message)
-	if ok && s.tryOpen(ctx, message, field, body, fields) {
+	if ok && s.tryOpenRoot(ctx, message, field, body, fields, sealedAs) {
 		return
 	}
 	if title := message.Descriptor().Fields().ByName("title"); title != nil && ok {

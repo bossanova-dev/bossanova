@@ -169,6 +169,12 @@ func applyDaemonScalars(settings *config.Settings, update *pb.DaemonSettingsUpda
 	if update.IsEventTracingEnabled != nil {
 		settings.EventTracingEnabled = update.GetIsEventTracingEnabled()
 	}
+	if update.IsEncryptionRequired != nil {
+		if !update.GetIsEncryptionRequired() {
+			return errors.New("turn encryption off on that computer (TUI, CLI or local MCP)")
+		}
+		config.SetEncryptionRequired(settings, true)
+	}
 	return nil
 }
 
@@ -290,6 +296,7 @@ func (s *Server) daemonSettingsToProto(settings config.Settings) *pb.DaemonSetti
 		IsErrorTrackingEnabled:   settings.ErrorTrackingEnabled,
 		IsEventTracingEnabled:    settings.EventTracingEnabled,
 		CloudControl:             cloudControlToProto(config.MachineCloudControl(settings)),
+		IsEncryptionRequired:     config.ResolveEncryptionRequired(settings),
 	}
 	for _, name := range s.agentRunnerNames() {
 		keys := agentSettingKeysByName[name]

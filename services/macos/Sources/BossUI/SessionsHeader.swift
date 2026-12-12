@@ -46,6 +46,7 @@ struct SessionsHeader: View {
       } else {
         HeaderButton(title: "New session", icon: .plus) { model.isNewSessionShown = true }
           .help("New session (⌘N)")
+          .disabled(!model.capabilities.contains(.machineContent))
       }
     }
   }

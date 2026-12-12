@@ -78,6 +78,7 @@ var ReleasedVersions = []Version{
 	"2026-11-08",
 	"2026-11-09",
 	"2026-11-10",
+	"2026-11-11",
 }
 
 // MissingReleased returns every ReleasedVersions entry that is NOT present in

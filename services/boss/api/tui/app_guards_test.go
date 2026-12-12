@@ -183,8 +183,9 @@ func TestHandleSwitchViewConstructsEveryRoutableView(t *testing.T) {
 	// Views deliberately absent from handleSwitchView's switch, which is why it
 	// carries a waiver. Keep this list and the waiver's reason comment in step.
 	notRoutable := map[ui.View]string{
-		ui.ViewBugReport:  "pushed by ctrl+g in handleGlobalKey, never as a switchViewMsg",
-		ui.ViewOnboarding: "only ever entered via SetInitialView at startup",
+		ui.ViewBugReport:        "pushed by ctrl+g in handleGlobalKey, never as a switchViewMsg",
+		ui.ViewOnboarding:       "only ever entered via SetInitialView at startup",
+		ui.ViewDeviceJoinPrompt: "pushed by the device-join poll, never as a switchViewMsg",
 	}
 
 	// constructed reports whether the arm actually built its sub-model. Every

@@ -30,8 +30,8 @@ func (m SecurityModel) View() tea.View {
 		body = m.confirmView("Allow full access?", config.FullCloudControlWarning)
 	case securityApprove:
 		body = m.approveView()
-	case securityPickTerminals:
-		body = m.terminalsPickerView()
+	case securityPickEncryption:
+		body = m.encryptionPickerView()
 	case securityConfirmPublic:
 		names := make([]string, len(m.edit.repos))
 		for i, index := range m.edit.repos {
@@ -88,7 +88,7 @@ func (m SecurityModel) overviewView() string {
 	b.WriteString("\n")
 	b.WriteString(m.errorLine())
 
-	keyWidth := max(lipgloss.Width("This computer"), lipgloss.Width("Cloud terminals"))
+	keyWidth := max(lipgloss.Width("This computer"), lipgloss.Width("Encryption required"))
 	for _, row := range m.rows {
 		switch row.kind {
 		case securityRowRepo:
@@ -112,16 +112,28 @@ func (m SecurityModel) overviewView() string {
 		focused := i == m.cursor
 		switch row.kind {
 		case securityRowDevice:
-			devices.WriteString(ui.RenderFieldRow(focused, padLabel(m.deviceRows[row.device].name, keyWidth)+m.deviceValue(m.deviceRows[row.device])))
+			rowData := m.deviceRows[row.device]
+			devices.WriteString(ui.RenderFieldRow(focused, padLabel(rowData.name, keyWidth)+m.deviceValue(rowData)))
 			devices.WriteString("\n")
+			if rowData.join != nil {
+				if detail := ui.FormatJoinRowDetail(rowData.join); detail != "" {
+					devices.WriteString(faintLine(valueColumn, detail))
+				}
+			}
 		case securityRowMachine:
 			mode := config.MachineCloudControl(m.settings)
 			b.WriteString(ui.RenderFieldRow(focused, padLabel("This computer", keyWidth)+ui.StyleEmphasis.Render(config.CloudControlLabel(mode))))
 			b.WriteString("\n")
 			b.WriteString(faintLine(valueColumn, config.CloudControlConsequence(mode)))
-		case securityRowTerminals:
-			b.WriteString(ui.RenderFieldRow(focused, padLabel("Cloud terminals", keyWidth)+terminalsChoices[terminalsChoiceFor(m.terminalsMode())].label))
-			b.WriteString("\n")
+		case securityRowEncryption:
+			if m.encryptionRequired() {
+				b.WriteString(ui.RenderFieldRow(focused, padLabel("Encryption required", keyWidth)+ui.StyleEmphasis.Render("On")))
+				b.WriteString("\n")
+			} else {
+				b.WriteString(ui.RenderFieldRow(focused, padLabel("Encryption required", keyWidth)+ui.StyleStatusWarning.Render("Off")))
+				b.WriteString("\n")
+				b.WriteString(lipgloss.NewStyle().PaddingLeft(valueColumn).Render(ui.StyleStatusWarning.Render(encryptionOffWarning)) + "\n")
+			}
 		case securityRowRepo:
 			reposHeading()
 			exceptions++

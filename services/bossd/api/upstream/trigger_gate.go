@@ -14,6 +14,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/gatecmd"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossalib/triggerprompt"
 	"github.com/rs/zerolog"
 )
 
@@ -42,6 +43,8 @@ type ProofResolver interface{ Resolve() map[string]string }
 // command behaves the same whichever kind of gate runs it.
 type TriggerGateRunner struct {
 	Repos TriggerRepoResolver
+	// ContentKeys opens sealed trigger bodies to extract the gate script path.
+	ContentKeys TriggerContentKeys
 	// ProofEnv resolves the proof overlay; a gate of a trusted repo receives
 	// only its Anthropic key (see proofenv.GateEnvFor). Nil means no proof
 	// injection.
@@ -61,9 +64,14 @@ func (r *TriggerGateRunner) Run(ctx context.Context, cmd *pb.RunTriggerGateComma
 	triggerID := strings.TrimSpace(cmd.GetTriggerId())
 	originURL := strings.TrimSpace(cmd.GetRepoOriginUrl())
 	gateCommand := strings.TrimSpace(cmd.GetGateCommand())
-	if invocationID == "" || triggerID == "" || originURL == "" || gateCommand == "" {
+	hasSealed := cmd.GetSealedBody() != nil
+	if invocationID == "" || triggerID == "" || originURL == "" || (!hasSealed && gateCommand == "") {
 		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT,
-			errors.New("run_trigger_gate: invocation_id, trigger_id, repo_origin_url and gate_command are required")
+			errors.New("run_trigger_gate: invocation_id, trigger_id, repo_origin_url and gate_command or sealed_body are required")
+	}
+	if hasSealed && gateCommand != "" {
+		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT,
+			errors.New("run_trigger_gate: sealed_body cannot be combined with a plaintext gate_command")
 	}
 	if r.Repos == nil || r.GateEnv == nil {
 		return nil, pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("run_trigger_gate: runner not wired")
@@ -76,6 +84,18 @@ func (r *TriggerGateRunner) Run(ctx context.Context, cmd *pb.RunTriggerGateComma
 	if strings.TrimSpace(repo.LocalPath) == "" {
 		return nil, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION,
 			fmt.Errorf("run_trigger_gate: repository %s has no local path", originURL)
+	}
+
+	if hasSealed {
+		opened, code, err := openSealedTriggerBody(r.ContentKeys, originURL, cmd.GetSealedBody())
+		if err != nil {
+			return nil, code, fmt.Errorf("run_trigger_gate: %w", err)
+		}
+		scriptPath := opened.GetGate().GetScriptPath()
+		if err := triggerprompt.ValidateGateScriptPath(scriptPath); err != nil {
+			return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT, fmt.Errorf("run_trigger_gate: %w", err)
+		}
+		gateCommand = triggerprompt.GateCommandPrefix + scriptPath
 	}
 
 	logger := r.Logger.With().

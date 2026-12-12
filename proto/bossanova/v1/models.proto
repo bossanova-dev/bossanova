@@ -2238,6 +2238,8 @@ message AgentModel {
 // read-only facts the daemon settings page shows. Keys outside this message
 // (cloud control, subagent dispatch, supervision mode, proof bucket
 // credentials, operator tuning) are never readable or writable from the web.
+// is_encryption_required is on-only from the web: cloud callers may turn it on,
+// while turning it off requires a local surface (TUI, CLI or local MCP).
 message DaemonSettings {
   string daemon_name = 1;
   string worktree_base_dir = 2;
@@ -2258,6 +2260,11 @@ message DaemonSettings {
   // Read-only machine-wide cloud control mode.
   CloudControl cloud_control = 12;
   repeated DaemonAgentSettings agents = 13;
+  // Resolved per-machine "encryption required" switch (on by default). On-only
+  // from the web: turning it off requires a local surface on that computer.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_encryption_required = 14;
 }
 
 // DaemonAgentSettings is the web-editable part of one agent plugin's config.
@@ -2287,6 +2294,11 @@ message DaemonSettingsUpdate {
   optional bool is_error_tracking_enabled = 9;
   optional bool is_event_tracing_enabled = 10;
   repeated DaemonAgentSettingsUpdate agents = 11;
+  // On-only from the web: true turns encryption required on; false is refused
+  // by the daemon (must be turned off locally via TUI, CLI or local MCP).
+  // Additive field: older daemons ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional bool is_encryption_required = 12;
 }
 
 message DaemonAgentSettingsUpdate {

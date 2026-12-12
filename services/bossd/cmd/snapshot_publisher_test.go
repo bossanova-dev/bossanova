@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
+	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/rs/zerolog"
 )
@@ -107,7 +108,7 @@ func TestRunSnapshotPublisherKeepsRepoCloudControl_Sessions_AC238202(t *testing.
 		})),
 	}
 	runSnapshotPublisher(cancelledCtx(), client, upstream.NewSessionTokenHolder("good"), stores,
-		"daemon-1", "host-1", nil, nil, time.Hour, nil, publisherTargets{}, nil, zerolog.Nop())
+		"daemon-1", "host-1", nil, nil, time.Hour, publisherReadOnlyPolicy{}, publisherTargets{}, nil, zerolog.Nop())
 	if len(client.tokens) != 1 {
 		t.Fatalf("publish attempts = %d", len(client.tokens))
 	}
@@ -179,3 +180,14 @@ func (publisherTargets) GetTarget(_ context.Context, kind, id string) (upstream.
 func (publisherTargets) ListTargetRepos(context.Context) ([]upstream.CommandTargetObject, error) {
 	return []upstream.CommandTargetObject{{RepoID: "repo"}}, nil
 }
+
+type publisherReadOnlyPolicy struct{}
+
+func (publisherReadOnlyPolicy) Mode() config.CloudControlMode { return config.CloudControlReadOnly }
+func (publisherReadOnlyPolicy) RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource) {
+	return config.CloudControlReadOnly, config.CloudControlSourceMachine
+}
+func (publisherReadOnlyPolicy) TerminalPolicy(context.Context, string) (config.CloudControlMode, config.CloudTerminalsMode) {
+	return config.CloudControlReadOnly, config.CloudTerminalsApproved
+}
+func (publisherReadOnlyPolicy) EncryptionRequired() bool { return false }

@@ -58,6 +58,7 @@ type Config struct {
 	Logger                  zerolog.Logger
 	CarryOver               func(context.Context) ([]core.Device, error)
 	RegisterBrowser         func(context.Context, core.JoinPayload) (BrowserRegistration, error)
+	OrgAdminSigningKey      func(ctx context.Context, organizationID, approverUserID, deviceID string) (ed25519.PublicKey, error)
 }
 
 type BrowserRegistration struct {
@@ -73,20 +74,21 @@ type Status struct {
 }
 
 type Service struct {
-	cfg         Config
-	joins       joinState
-	id          string
-	syncMu      sync.Mutex
-	loaded      bool
-	scope       Scope
-	snapshot    domain.DeviceRosterSnapshot
-	mu          sync.RWMutex
-	roster      *core.Roster
-	rosterScope Scope
-	status      Status
-	subscribers map[string]map[chan struct{}]struct{}
-	pending     map[string]struct{}
-	refresh     chan struct{}
+	cfg            Config
+	joins          joinState
+	id             string
+	syncMu         sync.Mutex
+	loaded         bool
+	scope          Scope
+	snapshot       domain.DeviceRosterSnapshot
+	mu             sync.RWMutex
+	roster         *core.Roster
+	rosterScope    Scope
+	status         Status
+	subscribers    map[string]map[chan struct{}]struct{}
+	pending        map[string]struct{}
+	refresh        chan struct{}
+	ownerJoinCheck chan struct{}
 }
 
 func New(cfg Config) (*Service, error) {
@@ -98,10 +100,24 @@ func New(cfg Config) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{joins: joinState{requester: make(map[string]joinExchange), approver: make(map[string]joinExchange)}, cfg: cfg, id: id, status: Status{State: Unverified}, subscribers: make(map[string]map[chan struct{}]struct{}), pending: make(map[string]struct{}), refresh: make(chan struct{}, 1)}, nil
+	return &Service{joins: joinState{requester: make(map[string]joinExchange), approver: make(map[string]joinExchange)}, cfg: cfg, id: id, status: Status{State: Unverified}, subscribers: make(map[string]map[chan struct{}]struct{}), pending: make(map[string]struct{}), refresh: make(chan struct{}, 1), ownerJoinCheck: make(chan struct{}, 1)}, nil
 }
 
 func (s *Service) Status() Status { s.mu.RLock(); defer s.mu.RUnlock(); return s.status }
+
+// SetOrganizationAdminSigningKey wires the verified organization-roster admin key lookup
+// after both deviceRoster and organizationRoster are constructed.
+func (s *Service) SetOrganizationAdminSigningKey(fn func(ctx context.Context, organizationID, approverUserID, deviceID string) (ed25519.PublicKey, error)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cfg.OrgAdminSigningKey = fn
+}
+
+func (s *Service) orgAdminSigningKey() func(ctx context.Context, organizationID, approverUserID, deviceID string) (ed25519.PublicKey, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.OrgAdminSigningKey
+}
 
 func (s *Service) RequestSync() {
 	select {
@@ -130,8 +146,12 @@ func (s *Service) RecordJoinRequest(id string) {
 		return
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.pending[id] = struct{}{}
+	s.mu.Unlock()
+	select {
+	case s.ownerJoinCheck <- struct{}{}:
+	default:
+	}
 }
 
 func (s *Service) PendingJoinRequests() []string {
@@ -154,6 +174,9 @@ func (s *Service) Run(ctx context.Context) {
 		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		_ = s.Sync(callCtx)
+		if s.Status().State == Member {
+			s.processOwnerApprovedJoins(callCtx)
+		}
 	}
 	syncRoster()
 	for {
@@ -164,6 +187,12 @@ func (s *Service) Run(ctx context.Context) {
 			syncRoster()
 		case <-s.refresh:
 			syncRoster()
+		case <-s.ownerJoinCheck:
+			if s.Status().State == Member {
+				callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				s.processOwnerApprovedJoins(callCtx)
+				cancel()
+			}
 		case <-joinTicker.C:
 			callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			s.pollJoins(callCtx)

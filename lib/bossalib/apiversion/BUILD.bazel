@@ -8,6 +8,7 @@ go_library(
     srcs = [
         "cloud_control_disabled.go",
         "daemon_lacks_command.go",
+        "device_join_org_owner.go",
         "github_app_unavailable.go",
         "interceptor.go",
         "park_verdict_sentence.go",
@@ -53,6 +54,7 @@ go_test(
         "cloud_control_disabled_test.go",
         "daemon_lacks_command_test.go",
         "dead_bootstrap_attention_test.go",
+        "device_join_org_owner_test.go",
         "ended_block_hint_test.go",
         "export_test.go",
         "factory_review_park_sentence_test.go",

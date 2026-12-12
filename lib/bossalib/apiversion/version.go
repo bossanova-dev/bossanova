@@ -694,6 +694,18 @@ const V20261110 Version = "2026-11-10"
 // acceptance. See TestProxyAnswerChatQuestion_FoldsTypedWordsAtEveryVersion.
 const V20261111 Version = "2026-11-11"
 
+// V20261112 widens device join-request listing, retrieval, and response RPCs
+// so organization owners can view, approve (via signed owner-approval
+// attestation), and deny join requests of members in organizations they own
+// (BOS-2957).
+//
+// Older clients pinned below V20261112 expect every join request to belong to
+// the caller's own personal device roster. DeviceJoinOrganizationOwnerChange filters
+// is_other_user entries out of ListDeviceJoinRequests and
+// ListDaemonDeviceJoinRequests for older pins, while Get* and Respond* are
+// handler-gated via IsOrganizationOwnerDeviceJoinApproval.
+const V20261112 Version = "2026-11-12"
+
 // DefaultRegistry returns a Registry seeded with the known production API
 // versions. The slice is ordered oldest→newest and its last member is Current
 // (the newest behavior). At most one trailing member is unreleased: every
@@ -770,8 +782,9 @@ func DefaultRegistry() *Registry {
 			V20261109,
 			V20261110,
 			V20261111,
+			V20261112,
 		},
-		V20261111,
+		V20261112,
 		Baseline,
 	)
 	if err != nil {
@@ -976,4 +989,11 @@ func IsCrossOrganizationChatCommands(ctx context.Context) bool {
 // organization notes and hashed tag filters (V20261111 and newer).
 func IsSealedOrganizationNotes(ctx context.Context) bool {
 	return gateAtLeast(ctx, V20261111, "IsSealedOrganizationNotes")
+}
+
+// IsOrganizationOwnerDeviceJoinApproval reports whether organization owners may
+// read and respond to join requests of members in organizations they own
+// (V20261112 and newer). Older pins see only their own personal join requests.
+func IsOrganizationOwnerDeviceJoinApproval(ctx context.Context) bool {
+	return gateAtLeast(ctx, V20261112, "IsOrganizationOwnerDeviceJoinApproval")
 }

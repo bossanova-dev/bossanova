@@ -13,6 +13,7 @@ go_library(
         "cloud_access_picker.go",
         "cloudpromo.go",
         "confirm.go",
+        "device_join.go",
         "error.go",
         "filter.go",
         "focus_poll.go",
@@ -42,6 +43,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/bossalib/attention",
+        "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/contract/daemon/alertstate",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -77,6 +79,7 @@ go_test(
         "cloud_access_picker_test.go",
         "cloudpromo_test.go",
         "confirm_test.go",
+        "device_join_test.go",
         "filter_test.go",
         "focus_poll_test.go",
         "form_mouse_test.go",
@@ -106,6 +109,7 @@ go_test(
     embed = [":ui"],
     deps = [
         "//lib/bossalib/attention",
+        "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/config",

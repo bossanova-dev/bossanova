@@ -734,6 +734,8 @@ func (m refreshRequiredChecksPolicy) RequiredChecks(_ context.Context, repoRef s
 	return m[repoRef]
 }
 
+func (refreshRequiredChecksPolicy) ForgetRepoPaths() {}
+
 func TestRefreshSessionPRDraftDispatchedChecks_Sessions_AC279201(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

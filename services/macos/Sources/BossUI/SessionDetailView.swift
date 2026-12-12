@@ -25,10 +25,14 @@ public struct SessionDetailView: View {
       SessionHeader(session: s, model: model)
       HStack(spacing: 0) {
         Group {
-          switch model.detailTab {
-          case .chats: ChatsView(session: s, model: model)
-          case .terminal: ChatsView(session: s, model: model)
-          case .proof: ProofPane(session: s, model: model)
+          if model.capabilities.contains(.machineContent) {
+            switch model.detailTab {
+            case .chats: ChatsView(session: s, model: model)
+            case .terminal: ChatsView(session: s, model: model)
+            case .proof: ProofPane(session: s, model: model)
+            }
+          } else {
+            DeviceNotVerifiedNotice(model: model, session: s)
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -96,14 +100,19 @@ struct SessionHeader: View {
   }
 
   @ViewBuilder var title: some View {
-    if model.renamingSessionID == session.id {
+    if model.applies(.rename, to: session), model.renamingSessionID == session.id {
       RenameField(initial: session.title) { t in
         model.rename(session, to: t)
         model.renamingSessionID = nil
       }
       .font(Typography.crumb)
-    } else {
+    } else if model.applies(.rename, to: session) {
       TitleCrumb(title: session.displayTitle) { model.perform(.rename, on: session) }
+    } else {
+      Text(session.displayTitle)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .help(session.displayTitle)
     }
   }
 
@@ -127,13 +136,13 @@ struct SessionHeader: View {
         .help(action.label(for: session))
         .accessibilityAddTraits(isOn(action) ? .isSelected : [])
       }
-      if session.need == .merge || session.need == .review {
+      if model.applies(.merge, to: session) {
         Button { model.askMerge(session) } label: {
           Image(web: .merge, size: Scale.iconMd)
           Text(session.isMerging ? "Merging" : "Merge")
         }
           .primaryButton()
-          .disabled(session.isMerging || session.prNumber == nil)
+          .disabled(session.isMerging)
           .keyboardShortcut("m", modifiers: [.command, .shift])
           .fixedSize()
           .padding(.leading, 4)
@@ -225,6 +234,20 @@ struct SessionMoreMenu: View {
   let session: Session
   let model: AppModel
   let close: () -> Void
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      SessionMoreMenuWithChats(session: session, model: model, close: close)
+    } else {
+      SessionMoreMenuContent(session: session, model: model, chats: ChatList(), close: close)
+    }
+  }
+}
+
+private struct SessionMoreMenuWithChats: View {
+  let session: Session
+  let model: AppModel
+  let close: () -> Void
   @SharedReader var chats: ChatList
 
   init(session: Session, model: AppModel, close: @escaping () -> Void) {
@@ -233,6 +256,17 @@ struct SessionMoreMenu: View {
     self.close = close
     _chats = SharedReader(.chats(session.id))
   }
+
+  var body: some View {
+    SessionMoreMenuContent(session: session, model: model, chats: chats, close: close)
+  }
+}
+
+private struct SessionMoreMenuContent: View {
+  let session: Session
+  let model: AppModel
+  let chats: ChatList
+  let close: () -> Void
 
   var actions: [SessionAction] { SessionAction.allCases.filter { model.applies($0, to: session) } }
 
@@ -243,6 +277,7 @@ struct SessionMoreMenu: View {
 
   /// The chat on screen, whose actions the menu offers: on Chats or Terminal only.
   var shownChat: Chat? {
+    guard model.capabilities.contains(.machineContent) else { return nil }
     switch onePaneScreen {
     case .chat(let id?), .terminal(let id?): return chats.chats.first { $0.id == id }
     case .some: return nil
@@ -262,13 +297,18 @@ struct SessionMoreMenu: View {
   }
 
   var body: some View {
+    let top = actions.filter { $0.kind != .act }
+    let mid = actions.filter { $0.kind == .act && $0 != .archive }
+    let canVerify = model.capabilities.contains(.machineContent) && session.prNumber != nil
     MenuList(width: 288) {
-      ForEach(actions.filter { $0.kind != .act }) { row($0) }
-      MenuSeparator()
-      ForEach(actions.filter { $0.kind == .act && $0 != .archive }) { row($0) }
-      if session.prNumber != nil {
-        MenuRow(icon: .check, title: "Verify again", key: AppModel.verifyAgainKey, reservesPin: true) {
-          run { model.verifyAgain(session) }
+      ForEach(top) { row($0) }
+      if !mid.isEmpty || canVerify {
+        if !top.isEmpty { MenuSeparator() }
+        ForEach(mid) { row($0) }
+        if canVerify {
+          MenuRow(icon: .check, title: "Verify again", key: AppModel.verifyAgainKey, reservesPin: true) {
+            run { model.verifyAgain(session) }
+          }
         }
       }
       if let chat = shownChat { chatSection(chat) }
@@ -416,26 +456,6 @@ struct SessionMenu: View {
       }
     }
     let views = DetailTab.allCases.map { tab in shown(tab.title, icon: tab.icon) { m.open(sessionID: s.id, tab: tab) } }
-    var actions: [Item] = []
-    if s.need == .merge || s.need == .review {
-      actions.append(shown("Merge…", disabled: s.prNumber == nil) { m.askMerge(s) })
-      actions.append(shown("Send back…") { m.sendBackSession = s })
-    }
-    if s.prNumber != nil { actions.append(Item(title: "Verify again") { m.verifyAgain(s) }) }
-    actions.append(shown("Resume the run…") { m.askResume(s) })
-    if m.capabilities.contains(.snooze) { actions.append(Item(title: "Not now, until it changes") { m.snooze(s) }) }
-    if s.hasServeCommand {
-      actions.append(Item(title: s.isServeRunning ? "Stop serving" : "Start serving") { m.setServing(s, !s.isServeRunning) })
-    }
-    actions += [
-      shown("Labels…") { m.labelSession = s },
-      Item(title: SessionAction.orchestrator.label(for: s)) { m.setOrchestrator(s, !s.isOrchestrator) },
-      shown("History") { m.historySession = s },
-      shown("Rename session") {
-        m.selectedSessionID = s.id
-        m.renamingSessionID = s.id
-      },
-    ]
     var links: [Item] = []
     if let url = s.prLink { links.append(Item(title: SessionAction.github.label(for: s)) { NSWorkspace.shared.open(url) }) }
     if let url = s.trackerLink { links.append(Item(title: SessionAction.linear.label(for: s)) { NSWorkspace.shared.open(url) }) }
@@ -445,8 +465,49 @@ struct SessionMenu: View {
         NSPasteboard.general.setString(link, forType: .string)
       })
     }
-    let archive = shown("Archive session…", role: .destructive, disabled: s.archivePending) { m.askArchive(s) }
-    return [views, actions, links, [archive]]
+    var actions: [Item] = []
+    if m.applies(.merge, to: s) {
+      actions.append(shown("Merge…", disabled: s.prNumber == nil) { m.askMerge(s) })
+    }
+    if m.applies(.sendback, to: s) {
+      actions.append(shown("Send back…") { m.sendBackSession = s })
+    }
+    if m.capabilities.contains(.machineContent), s.prNumber != nil {
+      actions.append(Item(title: "Verify again") { m.verifyAgain(s) })
+    }
+    if m.applies(.resume, to: s) {
+      actions.append(shown("Resume the run…") { m.askResume(s) })
+    }
+    if m.applies(.snooze, to: s) {
+      actions.append(Item(title: "Not now, until it changes") { m.snooze(s) })
+    }
+    if m.applies(.serve, to: s) {
+      actions.append(Item(title: s.isServeRunning ? "Stop serving" : "Start serving") { m.setServing(s, !s.isServeRunning) })
+    }
+    if m.applies(.labels, to: s) {
+      actions.append(shown("Labels…") { m.labelSession = s })
+    }
+    if m.applies(.orchestrator, to: s) {
+      actions.append(Item(title: SessionAction.orchestrator.label(for: s)) { m.setOrchestrator(s, !s.isOrchestrator) })
+    }
+    if m.applies(.history, to: s) {
+      actions.append(shown("History") { m.historySession = s })
+    }
+    if m.applies(.rename, to: s) {
+      actions.append(
+        shown("Rename session") {
+          m.selectedSessionID = s.id
+          m.renamingSessionID = s.id
+        })
+    }
+    var sections: [[Item]] = [views]
+    if !actions.isEmpty { sections.append(actions) }
+    sections.append(links)
+    if m.applies(.archive, to: s) {
+      let archive = shown("Archive session…", role: .destructive, disabled: s.archivePending) { m.askArchive(s) }
+      sections.append([archive])
+    }
+    return sections
   }
 
   var body: some View {

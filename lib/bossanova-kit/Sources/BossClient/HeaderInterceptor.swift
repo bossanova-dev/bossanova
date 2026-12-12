@@ -30,6 +30,8 @@ public final class HeaderInterceptor: UnaryInterceptor, StreamInterceptor, Senda
               trailers: request.trailers, idempotencyLevel: request.idempotencyLevel)))
       } catch let e as ConnectError {
         proceed(.failure(e))
+      } catch let e where EnrolledDeviceCustody.isTransientTransportError(e) {
+        proceed(.failure(ConnectError(code: .unavailable, message: e.localizedDescription, exception: e)))
       } catch {
         proceed(.failure(ConnectError(code: .unauthenticated, message: error.localizedDescription, exception: error)))
       }

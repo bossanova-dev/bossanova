@@ -733,6 +733,7 @@ struct StatusDot: View {
 /// pasteboard.
 struct CopyButton: View {
   let text: String
+  var label = "Copy"
   @State var copied = false
 
   var body: some View {
@@ -745,7 +746,7 @@ struct CopyButton: View {
         copied = false
       }
     } label: {
-      ButtonLabel(title: copied ? "Copied" : "Copy", icon: copied ? .check : .copy)
+      ButtonLabel(title: copied ? "Copied" : label, icon: copied ? .check : .copy)
     }
     .pillButton(small: true)
     .help("Copy \(text)")

@@ -99,9 +99,13 @@ func (c *TerminalStreamClient) handleUploadChunk(ctx context.Context, cmd *pb.Te
 		c.failUpload(ctx, outbound, attachID, uploadID, "upload: not supported by this daemon", false)
 		return
 	}
-	if state := c.lookupAttach(attachID); state == nil || state.closedByPolicy() {
-		// The attach is gone or a local rule closed it, so the upload dies
-		// with it and no ack lets the browser run on.
+	state := c.lookupAttach(attachID)
+	if state == nil {
+		c.uploads.Cancel(attachID, uploadID)
+		c.failUpload(ctx, outbound, attachID, uploadID, "upload: unknown attach", true)
+		return
+	}
+	if state.closedByPolicy() {
 		c.uploads.Cancel(attachID, uploadID)
 		return
 	}
@@ -162,6 +166,10 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 		return
 	}
 	state := c.lookupAttach(attachID)
+	if state == nil {
+		c.failUpload(ctx, outbound, attachID, uploadID, "upload: unknown attach", true)
+		return
+	}
 	if c.refuseStoppedSealedUpload(ctx, outbound, state, uploadID) {
 		return
 	}
@@ -169,7 +177,7 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 		c.sendUploadError(ctx, outbound, attachID, uploadID, err)
 		return
 	}
-	deferred := state != nil && state.uploadOnly
+	deferred := state.uploadOnly
 	uploaderID := ""
 	if deferred {
 		uploaderID = state.actingUserID

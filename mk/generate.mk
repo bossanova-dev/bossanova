@@ -11,11 +11,14 @@ generate: buf-check-version
 	$(MAKE) --no-print-directory $(GEN_STAMP)
 
 ## generate-swift: Regenerate the native app's Swift bindings (lib/bossanova-kit/Sources/BossProto/gen)
+## and proto descriptor set (lib/bossanova-kit/Sources/BossCrypto/Resources/bossanova.binpb)
 ## with the pinned buf and the protoc plugins pinned in tools/swift-protoc-plugins.
 generate-swift: buf-check-version
 	swift build -c release --package-path tools/swift-protoc-plugins --product protoc-gen-swift
 	swift build -c release --package-path tools/swift-protoc-plugins --product protoc-gen-connect-swift
 	"$(BUF)" generate --template buf.gen.swift.yaml
+	mkdir -p lib/bossanova-kit/Sources/BossCrypto/Resources
+	"$(BUF)" build --exclude-source-info --exclude-imports -o lib/bossanova-kit/Sources/BossCrypto/Resources/bossanova.binpb
 
 # Make web deps and buf conditional — public repo has committed gen code and no web/
 GEN_DEPS := $(PROTO_SOURCES) $(OPENAPI_SOURCES)

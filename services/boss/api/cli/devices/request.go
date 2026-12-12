@@ -59,7 +59,10 @@ func waitForJoin(cmd *cobra.Command, c Client, j *pb.LocalDeviceJoinRequest) err
 			}
 			lastCode = j.Code
 		}
-		if j.State == "expired" || j.State == "canceled" || !time.Now().Before(j.ExpiresAt.AsTime()) {
+		if j.State == "canceled" {
+			return errors.New("This request was declined.") //nolint:staticcheck // ST1005: user-facing decline message required by BOS-2957
+		}
+		if j.State == "expired" || !time.Now().Before(j.ExpiresAt.AsTime()) {
 			return errors.New("device join request expired or canceled")
 		}
 		roster, e := c.ListRosterDevices(cmd.Context())

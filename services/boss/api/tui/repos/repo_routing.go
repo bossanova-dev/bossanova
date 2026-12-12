@@ -27,11 +27,20 @@ func (m RepoListModel) HighlightRepoID() string       { return m.highlightRepoID
 func (m *RepoListModel) Table() *ui.Table             { return &m.table }
 func (m RepoListModel) TableHeight() int              { return m.tableHeight() }
 func (m RepoListModel) Repos() []*pb.Repo             { return m.repos }
+func (m RepoListModel) ModalOrBusy() bool             { return m.confirming || m.deletingRepoID != "" }
 func (m *RepoSettingsModel) SetWidth(w int)           { m.width = w }
 func (m RepoSettingsModel) Width() int                { return m.width }
 func (m RepoSettingsModel) Repo() *pb.Repo            { return m.repo }
 func (m RepoSettingsModel) RepoID() string            { return m.repoID }
 func (m RepoSettingsModel) TextEntryActive() bool     { return m.textEntryActive() }
+func (m RepoSettingsModel) ModalOrBusy() bool {
+	return m.trustConfirm ||
+		m.orgPickerOpen ||
+		m.orgSaving ||
+		m.cloud.confirm != "" ||
+		m.cloud.picker.Open ||
+		m.githubAppMode != repoSettingsGitHubModeNone
+}
 
 func (m RepoSettingsModel) HasOrganizationClient() bool { return m.orgClient != nil }
 

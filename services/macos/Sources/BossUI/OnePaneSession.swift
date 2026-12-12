@@ -11,6 +11,19 @@ import SwiftUI
 struct OnePaneSession: View {
   let session: Session
   @Bindable var model: AppModel
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      OnePaneSessionWithChats(session: session, model: model)
+    } else {
+      OnePaneSessionKeyless(session: session, model: model)
+    }
+  }
+}
+
+private struct OnePaneSessionWithChats: View {
+  let session: Session
+  @Bindable var model: AppModel
   @SharedReader var list: ChatList
 
   init(session: Session, model: AppModel) {
@@ -29,6 +42,69 @@ struct OnePaneSession: View {
       OnePaneButtons(session: session, model: model, screen: screen, chatCount: list.chats.count)
       OnePaneBody(session: session, model: model, screen: screen, list: list, isLoading: $list.isLoading, labels: labels)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    .background(Palette.content)
+  }
+}
+
+private struct OnePaneSessionKeyless: View {
+  let session: Session
+  @Bindable var model: AppModel
+
+  var isDetails: Bool { model.onePanePage == .details }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: Scale.sp4) {
+        Button {
+          if isDetails { model.go(.chats) } else { model.go(nil) }
+        } label: { Label("Back", web: .left) }
+          .roundItem()
+          .help("Back")
+        VStack(alignment: .leading, spacing: 0) {
+          if model.applies(.rename, to: session), model.renamingSessionID == session.id {
+            RenameField(initial: session.title) { title in
+              model.rename(session, to: title)
+              model.renamingSessionID = nil
+            }
+            .font(.system(size: Scale.fsRegular, weight: .medium))
+          } else {
+            Text(session.displayTitle).font(.system(size: Scale.fsRegular, weight: .medium)).foregroundStyle(Palette.title)
+          }
+          Text(session.reference).font(.system(size: Scale.fsMini)).foregroundStyle(Palette.secondary)
+        }
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        SessionMoreButton(session: session, model: model)
+      }
+      .padding(.leading, Metrics.trafficLightsWidth)
+      .padding(.trailing, Scale.sp6)
+      .frame(height: Scale.hBar)
+      .overlay(alignment: .bottom) { Rectangle().fill(Token.borderPanel).frame(height: 1) }
+
+      HStack(spacing: Scale.sp6) {
+        OnePaneButton(icon: .info, label: "Details", isOn: isDetails) {
+          if isDetails { model.go(.chats) } else { model.go(.details) }
+        }
+        Spacer(minLength: 0)
+        if model.applies(.merge, to: session) {
+          OnePaneButton(icon: .merge, label: session.isMerging ? "Merging" : "Merge", isAccent: true) { model.askMerge(session) }
+            .disabled(session.isMerging)
+        }
+      }
+      .padding(.vertical, Scale.sp6)
+      .padding(.horizontal, Scale.sp10)
+      .overlay(alignment: .bottom) { Rectangle().fill(Token.border).frame(height: 1) }
+
+      Group {
+        if isDetails {
+          InspectorView(session: session, model: model)
+        } else {
+          DeviceNotVerifiedNotice(model: model, session: session)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .background(Palette.content)
   }

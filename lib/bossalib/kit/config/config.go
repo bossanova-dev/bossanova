@@ -1144,6 +1144,10 @@ type Settings struct {
 	CloudControlRepos []CloudControlRepoGrant `json:"cloud_control_repos,omitempty"`
 	// CloudTerminals is local-operator-only; raw unknown values round-trip and resolve to approved.
 	CloudTerminals string `json:"cloud_terminals,omitempty"`
+	// EncryptionRequired controls whether cloud access to this machine requires
+	// encryption keys. nil (absent) resolves to true so every install defaults
+	// to safe behaviour; only an explicit false turns it off.
+	EncryptionRequired *bool `json:"encryption_required,omitempty"`
 	// SubagentDispatchGrant selects which chats get the bounded subagent-dispatch
 	// prompt grant (empty: "always"). It is a raw string rather than its typed
 	// mode so an unknown value round-trips through settings.json untouched;

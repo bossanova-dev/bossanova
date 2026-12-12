@@ -19,7 +19,9 @@ public struct LocalDaemonBackend: BossBackend {
     client = endpoint.client()
   }
 
-  public var capabilities: BackendCapabilities { [.answerQuestions, .stopChats, .localRepositories, .localFiles] }
+  public var capabilities: BackendCapabilities {
+    [.answerQuestions, .stopChats, .localRepositories, .localFiles, .machineContent, .sessionActions]
+  }
 
   /// Unwraps a unary response, mapping Connect errors to the app's error kinds.
   func call<T>(_ response: ResponseMessage<T>) throws -> T {
@@ -232,7 +234,7 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.restoreChat(request: req, headers: [:]))
   }
   /// A local chat's terminal is its tmux session, which the app attaches to directly.
-  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? { nil }
+  public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? { nil }
 
   /// Restarts the chat's agent in a new tmux session, resuming its transcript, as the web wakes a
   /// chat before attaching to it.

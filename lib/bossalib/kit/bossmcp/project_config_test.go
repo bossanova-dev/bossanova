@@ -1064,6 +1064,29 @@ func TestExportProjectConfigTool(t *testing.T) {
 		}
 	})
 
+	t.Run("gateway: header-only stripped triggers are left out with warnings and pass validation", func(t *testing.T) {
+		c := newProjectCloud()
+		c.triggers = []*pb.Trigger{
+			{Id: "tr-stripped", TriggerType: "http", RepoOriginUrl: projectOrigin, IsEnabled: true,
+				Gate:      &pb.TriggerGate{TimeoutSeconds: 30},
+				Placement: &pb.TriggerPlacement{Mode: pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE}},
+		}
+		out := callProjectOK(t, c, "export_project_config", map[string]any{"repo_origin_url": projectOrigin, "organization_id": projectOrg})
+		cfg, _, err := projectconfig.Decode([]byte(out.Content))
+		if err != nil {
+			t.Fatalf("content does not decode: %v\n%s", err, out.Content)
+		}
+		if err := projectconfig.Validate(cfg); err != nil {
+			t.Fatalf("content does not validate: %v", err)
+		}
+		if cfg.Cloud.Triggers != nil || strings.Contains(out.Content, `"triggers"`) {
+			t.Fatalf("expected cloud.triggers omitted when all triggers were header-only:\n%s", out.Content)
+		}
+		if !slices.ContainsFunc(out.Warnings, func(w string) bool { return strings.Contains(w, "tr-stripped") }) {
+			t.Fatalf("warnings %q", out.Warnings)
+		}
+	})
+
 	t.Run("gateway: the origin and organization are required", func(t *testing.T) {
 		c := newProjectCloud()
 		if msg := callProjectErr(t, c, "export_project_config", map[string]any{"organization_id": projectOrg}); !strings.Contains(msg, "repo_origin_url") {

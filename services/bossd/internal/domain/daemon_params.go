@@ -22,6 +22,7 @@ type CreateRepoParams struct {
 
 type UpdateRepoParams struct {
 	DisplayName            *string
+	LocalPath              *string
 	OriginURL              *string
 	DefaultBaseBranch      *string
 	WorktreeBaseDir        *string
@@ -241,6 +242,10 @@ const (
 )
 
 var ErrStaleRepoUpdate = errors.New("repo update rejected: stale updated_at token")
+
+// ErrRepoLocalPathTaken is returned by a repo update whose new local path
+// another repo is already registered at.
+var ErrRepoLocalPathTaken = errors.New("another repo is registered at this local path")
 
 var ErrGitHubCallbackInvalid = errors.New("invalid github callback")
 

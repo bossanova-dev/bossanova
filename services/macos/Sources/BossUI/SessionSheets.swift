@@ -37,12 +37,30 @@ struct SendBackView: View {
 /// The session's history, as its timeline steps.
 struct HistoryView: View {
   let session: Session
+  let model: AppModel
   @Dependency(\.backend) var router
   @Environment(\.dismiss) var dismiss
   @State var steps: [TimelineStep]?
   @State var error: String?
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      contentBody
+    } else {
+      VStack(spacing: 0) {
+        DeviceNotVerifiedNotice(model: model, session: session)
+        Divider()
+        HStack {
+          Spacer()
+          Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+        }
+        .padding(12)
+      }
+      .frame(width: 520, height: 320)
+    }
+  }
+
+  var contentBody: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text("History of \(session.displayTitle)").font(.title3.bold()).lineLimit(1).padding(20)
       Divider()
@@ -120,6 +138,22 @@ struct ChatTrashView: View {
   @State var restoring: String?
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      contentBody
+    } else {
+      VStack(spacing: 0) {
+        DeviceNotVerifiedNotice(model: model, session: session)
+        HStack {
+          Spacer()
+          Button("Close") { dismiss() }.secondaryButton().keyboardShortcut(.cancelAction)
+        }
+        .padding(Scale.sp20)
+      }
+      .frame(width: 480, height: 300)
+    }
+  }
+
+  var contentBody: some View {
     VStack(alignment: .leading, spacing: Scale.sp12) {
       Text("Deleted chats").font(Typography.crumb).foregroundStyle(Token.text)
       Group {

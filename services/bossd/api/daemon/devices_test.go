@@ -17,7 +17,7 @@ import (
 
 type rosterDeviceCalls struct {
 	RosterDevices
-	began, confirmed, revoked                        int
+	began, confirmed, denied, revoked                int
 	recoverySet, recoveryPrepared, recoverySubmitted int
 }
 
@@ -27,6 +27,10 @@ func (r *rosterDeviceCalls) BeginJoin(context.Context, string) (string, error) {
 }
 func (r *rosterDeviceCalls) ConfirmJoin(context.Context, string, string) error {
 	r.confirmed++
+	return nil
+}
+func (r *rosterDeviceCalls) DenyJoin(context.Context, string) error {
+	r.denied++
 	return nil
 }
 func (r *rosterDeviceCalls) SignRevoke(context.Context, string) error { r.revoked++; return nil }
@@ -74,6 +78,8 @@ func TestCallerGateRosterDeviceTrustGate_DeviceRoster_AC284901_AC285504(t *testi
 				errs := []error{e}
 				_, e = c.ConfirmDeviceJoinApproval(ctx, connect.NewRequest(&pb.ConfirmDeviceJoinApprovalRequest{Id: "join", ScannedPayload: "scan"}))
 				errs = append(errs, e)
+				_, e = c.DenyDeviceJoinRequest(ctx, connect.NewRequest(&pb.DenyDeviceJoinRequestRequest{Id: "join"}))
+				errs = append(errs, e)
 				_, e = c.RevokeRosterDevice(ctx, connect.NewRequest(&pb.RevokeRosterDeviceRequest{DeviceId: "device"}))
 				errs = append(errs, e)
 				_, e = c.SetRecoveryKey(ctx, connect.NewRequest(&pb.SetRecoveryKeyRequest{PublicKey: make([]byte, 32)}))
@@ -105,6 +111,22 @@ func TestRosterDeviceUnavailable(t *testing.T) {
 	_, err := s.ListRosterDevices(context.Background(), connect.NewRequest(&pb.ListRosterDevicesRequest{}))
 	if connect.CodeOf(err) != connect.CodeUnavailable {
 		t.Fatal(err)
+	}
+}
+
+func TestLocalDeviceJoinMapsEmailAndOrganizationName(t *testing.T) {
+	t.Parallel()
+	got := localDeviceJoin(deviceroster.JoinRequest{
+		ID:                   "jr-1",
+		State:                "pending",
+		RequesterDisplayName: "Ada Lovelace",
+		RequesterEmail:       "ada@acme.dev",
+		RequesterDeviceLabel: "Safari on MacBook",
+		IsOtherUser:          true,
+		OrganizationName:     "Acme",
+	})
+	if got.GetRequesterEmail() != "ada@acme.dev" || got.GetOrganizationName() != "Acme" {
+		t.Fatalf("localDeviceJoin = (email=%q, org=%q), want (ada@acme.dev, Acme)", got.GetRequesterEmail(), got.GetOrganizationName())
 	}
 }
 

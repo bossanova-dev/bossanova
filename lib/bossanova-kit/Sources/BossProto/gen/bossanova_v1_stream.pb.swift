@@ -265,71 +265,65 @@ public nonisolated struct Bossanova_V1_DaemonEvent: Sendable {
 /// OrchestratorCommand is the envelope for every command bosso sends down the
 /// stream. command_id is echoed back in the matching CommandResult, WebhookAck,
 /// or SessionAttachChunk.
-public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable {
+public nonisolated struct Bossanova_V1_OrchestratorCommand: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// Correlates with CommandResult/WebhookAck/SessionAttachChunk responses.
-  public var commandID: String {
-    get {_storage._commandID}
-    set {_uniqueStorage()._commandID = newValue}
-  }
+  public var commandID: String = String()
 
-  public var cmd: OneOf_Cmd? {
-    get {return _storage._cmd}
-    set {_uniqueStorage()._cmd = newValue}
-  }
+  public var cmd: Bossanova_V1_OrchestratorCommand.OneOf_Cmd? = nil
 
   public var stop: Bossanova_V1_StopSessionCommand {
     get {
-      if case .stop(let v)? = _storage._cmd {return v}
+      if case .stop(let v)? = cmd {return v}
       return Bossanova_V1_StopSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .stop(newValue)}
+    set {cmd = .stop(newValue)}
   }
 
   public var pause: Bossanova_V1_PauseSessionCommand {
     get {
-      if case .pause(let v)? = _storage._cmd {return v}
+      if case .pause(let v)? = cmd {return v}
       return Bossanova_V1_PauseSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .pause(newValue)}
+    set {cmd = .pause(newValue)}
   }
 
   public var resume: Bossanova_V1_ResumeSessionCommand {
     get {
-      if case .resume(let v)? = _storage._cmd {return v}
+      if case .resume(let v)? = cmd {return v}
       return Bossanova_V1_ResumeSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .resume(newValue)}
+    set {cmd = .resume(newValue)}
   }
 
   /// Coordinated transfer protocol (decision #14 in the design doc).
   public var transfer: Bossanova_V1_TransferSessionCommand {
     get {
-      if case .transfer(let v)? = _storage._cmd {return v}
+      if case .transfer(let v)? = cmd {return v}
       return Bossanova_V1_TransferSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .transfer(newValue)}
+    set {cmd = .transfer(newValue)}
   }
 
   public var webhook: Bossanova_V1_WebhookEvent {
     get {
-      if case .webhook(let v)? = _storage._cmd {return v}
+      if case .webhook(let v)? = cmd {return v}
       return Bossanova_V1_WebhookEvent()
     }
-    set {_uniqueStorage()._cmd = .webhook(newValue)}
+    set {cmd = .webhook(newValue)}
   }
 
   /// bosso → daemon: start streaming stdout for a session. Replies flow as
   /// SessionAttachChunk events on the daemon→orchestrator side.
   public var attach: Bossanova_V1_AttachSessionCommand {
     get {
-      if case .attach(let v)? = _storage._cmd {return v}
+      if case .attach(let v)? = cmd {return v}
       return Bossanova_V1_AttachSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .attach(newValue)}
+    set {cmd = .attach(newValue)}
   }
 
   /// Second half of the coordinated transfer protocol (decision #14). Sent
@@ -340,10 +334,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// to target.
   public var transferConfirmed: Bossanova_V1_TransferConfirmed {
     get {
-      if case .transferConfirmed(let v)? = _storage._cmd {return v}
+      if case .transferConfirmed(let v)? = cmd {return v}
       return Bossanova_V1_TransferConfirmed()
     }
-    set {_uniqueStorage()._cmd = .transferConfirmed(newValue)}
+    set {cmd = .transferConfirmed(newValue)}
   }
 
   /// Rollback leg of the coordinated transfer protocol (decision #14).
@@ -354,56 +348,56 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// no-op.
   public var transferCancel: Bossanova_V1_TransferCancel {
     get {
-      if case .transferCancel(let v)? = _storage._cmd {return v}
+      if case .transferCancel(let v)? = cmd {return v}
       return Bossanova_V1_TransferCancel()
     }
-    set {_uniqueStorage()._cmd = .transferCancel(newValue)}
+    set {cmd = .transferCancel(newValue)}
   }
 
   /// bosso → daemon: bring a chat's tmux+claude back to life. Replies
   /// with CommandResult{WakeChatResult} carrying the Outcome enum.
   public var wakeChat: Bossanova_V1_WakeChatCommand {
     get {
-      if case .wakeChat(let v)? = _storage._cmd {return v}
+      if case .wakeChat(let v)? = cmd {return v}
       return Bossanova_V1_WakeChatCommand()
     }
-    set {_uniqueStorage()._cmd = .wakeChat(newValue)}
+    set {cmd = .wakeChat(newValue)}
   }
 
   /// bosso → daemon: merge a session's PR. Replies CommandResult{Session}.
   public var merge: Bossanova_V1_MergeSessionCommand {
     get {
-      if case .merge(let v)? = _storage._cmd {return v}
+      if case .merge(let v)? = cmd {return v}
       return Bossanova_V1_MergeSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .merge(newValue)}
+    set {cmd = .merge(newValue)}
   }
 
   /// bosso → daemon: archive a session. Replies CommandResult{Session}.
   public var archive: Bossanova_V1_ArchiveSessionCommand {
     get {
-      if case .archive(let v)? = _storage._cmd {return v}
+      if case .archive(let v)? = cmd {return v}
       return Bossanova_V1_ArchiveSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .archive(newValue)}
+    set {cmd = .archive(newValue)}
   }
 
   /// bosso → daemon: record/resume a chat. Replies CommandResult{record_chat}.
   public var recordChat: Bossanova_V1_RecordChatCommand {
     get {
-      if case .recordChat(let v)? = _storage._cmd {return v}
+      if case .recordChat(let v)? = cmd {return v}
       return Bossanova_V1_RecordChatCommand()
     }
-    set {_uniqueStorage()._cmd = .recordChat(newValue)}
+    set {cmd = .recordChat(newValue)}
   }
 
   /// bosso → daemon: delete a chat. Replies CommandResult{Ok} with no payload.
   public var deleteChat: Bossanova_V1_DeleteChatCommand {
     get {
-      if case .deleteChat(let v)? = _storage._cmd {return v}
+      if case .deleteChat(let v)? = cmd {return v}
       return Bossanova_V1_DeleteChatCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteChat(newValue)}
+    set {cmd = .deleteChat(newValue)}
   }
 
   /// bosso → daemon: create a new session. The daemon replies with a STREAM of
@@ -411,411 +405,411 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// created/error) correlated by command_id.
   public var createSession: Bossanova_V1_CreateSessionCommand {
     get {
-      if case .createSession(let v)? = _storage._cmd {return v}
+      if case .createSession(let v)? = cmd {return v}
       return Bossanova_V1_CreateSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .createSession(newValue)}
+    set {cmd = .createSession(newValue)}
   }
 
   /// bosso → daemon: list the daemon's repos. Replies CommandResult{list_repos}.
   public var listRepos: Bossanova_V1_ListReposCommand {
     get {
-      if case .listRepos(let v)? = _storage._cmd {return v}
+      if case .listRepos(let v)? = cmd {return v}
       return Bossanova_V1_ListReposCommand()
     }
-    set {_uniqueStorage()._cmd = .listRepos(newValue)}
+    set {cmd = .listRepos(newValue)}
   }
 
   /// bosso → daemon: list the daemon's agents. Replies CommandResult{list_agents}.
   public var listAgents: Bossanova_V1_ListAgentsCommand {
     get {
-      if case .listAgents(let v)? = _storage._cmd {return v}
+      if case .listAgents(let v)? = cmd {return v}
       return Bossanova_V1_ListAgentsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAgents(newValue)}
+    set {cmd = .listAgents(newValue)}
   }
 
   /// bosso → daemon: list a repo's open PRs. Replies CommandResult{list_repo_prs}.
   public var listRepoPrs: Bossanova_V1_ListRepoPRsCommand {
     get {
-      if case .listRepoPrs(let v)? = _storage._cmd {return v}
+      if case .listRepoPrs(let v)? = cmd {return v}
       return Bossanova_V1_ListRepoPRsCommand()
     }
-    set {_uniqueStorage()._cmd = .listRepoPrs(newValue)}
+    set {cmd = .listRepoPrs(newValue)}
   }
 
   /// bosso → daemon: list a repo's tracker issues. Replies CommandResult{list_tracker_issues}.
   public var listTrackerIssues: Bossanova_V1_ListTrackerIssuesCommand {
     get {
-      if case .listTrackerIssues(let v)? = _storage._cmd {return v}
+      if case .listTrackerIssues(let v)? = cmd {return v}
       return Bossanova_V1_ListTrackerIssuesCommand()
     }
-    set {_uniqueStorage()._cmd = .listTrackerIssues(newValue)}
+    set {cmd = .listTrackerIssues(newValue)}
   }
 
   /// bosso → daemon: read a chat's transcript. Replies CommandResult{get_chat_transcript}.
   public var getChatTranscript: Bossanova_V1_GetChatTranscriptCommand {
     get {
-      if case .getChatTranscript(let v)? = _storage._cmd {return v}
+      if case .getChatTranscript(let v)? = cmd {return v}
       return Bossanova_V1_GetChatTranscriptCommand()
     }
-    set {_uniqueStorage()._cmd = .getChatTranscript(newValue)}
+    set {cmd = .getChatTranscript(newValue)}
   }
 
   /// bosso → daemon: send a user message into a chat. Replies CommandResult{send_chat_message}.
   public var sendChatMessage: Bossanova_V1_SendChatMessageCommand {
     get {
-      if case .sendChatMessage(let v)? = _storage._cmd {return v}
+      if case .sendChatMessage(let v)? = cmd {return v}
       return Bossanova_V1_SendChatMessageCommand()
     }
-    set {_uniqueStorage()._cmd = .sendChatMessage(newValue)}
+    set {cmd = .sendChatMessage(newValue)}
   }
 
   /// bosso → daemon: switch a session's live chat to a different account
   /// (stop+swap+resume). Replies CommandResult{SwitchAgentAccountResult}.
   public var switchAccount: Bossanova_V1_SwitchAgentAccountCommand {
     get {
-      if case .switchAccount(let v)? = _storage._cmd {return v}
+      if case .switchAccount(let v)? = cmd {return v}
       return Bossanova_V1_SwitchAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .switchAccount(newValue)}
+    set {cmd = .switchAccount(newValue)}
   }
 
   /// bosso → daemon: list the daemon's rotation accounts (web account-switch
   /// picker). Optional provider filter. Replies CommandResult{list_accounts}.
   public var listAccounts: Bossanova_V1_ListAgentAccountsCommand {
     get {
-      if case .listAccounts(let v)? = _storage._cmd {return v}
+      if case .listAccounts(let v)? = cmd {return v}
       return Bossanova_V1_ListAgentAccountsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAccounts(newValue)}
+    set {cmd = .listAccounts(newValue)}
   }
 
   /// bosso → daemon: read a repo's web-safe settings. Replies
   /// CommandResult{get_repo}.
   public var getRepo: Bossanova_V1_GetRepoCommand {
     get {
-      if case .getRepo(let v)? = _storage._cmd {return v}
+      if case .getRepo(let v)? = cmd {return v}
       return Bossanova_V1_GetRepoCommand()
     }
-    set {_uniqueStorage()._cmd = .getRepo(newValue)}
+    set {cmd = .getRepo(newValue)}
   }
 
   /// bosso → daemon: update a repo. Replies CommandResult{update_repo}.
   public var updateRepo: Bossanova_V1_UpdateRepoCommand {
     get {
-      if case .updateRepo(let v)? = _storage._cmd {return v}
+      if case .updateRepo(let v)? = cmd {return v}
       return Bossanova_V1_UpdateRepoCommand()
     }
-    set {_uniqueStorage()._cmd = .updateRepo(newValue)}
+    set {cmd = .updateRepo(newValue)}
   }
 
   /// bosso → daemon: remove a repo. Replies CommandResult{Ok}.
   public var removeRepo: Bossanova_V1_RemoveRepoCommand {
     get {
-      if case .removeRepo(let v)? = _storage._cmd {return v}
+      if case .removeRepo(let v)? = cmd {return v}
       return Bossanova_V1_RemoveRepoCommand()
     }
-    set {_uniqueStorage()._cmd = .removeRepo(newValue)}
+    set {cmd = .removeRepo(newValue)}
   }
 
   /// bosso → daemon: list the daemon's cron jobs. Replies CommandResult{list_cron_jobs}.
   public var listCronJobs: Bossanova_V1_ListCronJobsCommand {
     get {
-      if case .listCronJobs(let v)? = _storage._cmd {return v}
+      if case .listCronJobs(let v)? = cmd {return v}
       return Bossanova_V1_ListCronJobsCommand()
     }
-    set {_uniqueStorage()._cmd = .listCronJobs(newValue)}
+    set {cmd = .listCronJobs(newValue)}
   }
 
   /// bosso → daemon: create a cron job. Replies CommandResult{create_cron_job}.
   public var createCronJob: Bossanova_V1_CreateCronJobCommand {
     get {
-      if case .createCronJob(let v)? = _storage._cmd {return v}
+      if case .createCronJob(let v)? = cmd {return v}
       return Bossanova_V1_CreateCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .createCronJob(newValue)}
+    set {cmd = .createCronJob(newValue)}
   }
 
   /// bosso → daemon: update a cron job. Replies CommandResult{update_cron_job}.
   public var updateCronJob: Bossanova_V1_UpdateCronJobCommand {
     get {
-      if case .updateCronJob(let v)? = _storage._cmd {return v}
+      if case .updateCronJob(let v)? = cmd {return v}
       return Bossanova_V1_UpdateCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .updateCronJob(newValue)}
+    set {cmd = .updateCronJob(newValue)}
   }
 
   /// bosso → daemon: delete a cron job. Replies CommandResult{Ok} with no payload.
   public var deleteCronJob: Bossanova_V1_DeleteCronJobCommand {
     get {
-      if case .deleteCronJob(let v)? = _storage._cmd {return v}
+      if case .deleteCronJob(let v)? = cmd {return v}
       return Bossanova_V1_DeleteCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteCronJob(newValue)}
+    set {cmd = .deleteCronJob(newValue)}
   }
 
   /// bosso → daemon: fire a cron job immediately. Replies CommandResult{run_cron_job_now}.
   public var runCronJobNow: Bossanova_V1_RunCronJobNowCommand {
     get {
-      if case .runCronJobNow(let v)? = _storage._cmd {return v}
+      if case .runCronJobNow(let v)? = cmd {return v}
       return Bossanova_V1_RunCronJobNowCommand()
     }
-    set {_uniqueStorage()._cmd = .runCronJobNow(newValue)}
+    set {cmd = .runCronJobNow(newValue)}
   }
 
   /// bosso → daemon: register a new rotation account (web Settings > Accounts).
   /// The credential blob is inbound only. Replies CommandResult{add_account}.
   public var addAccount: Bossanova_V1_AddAgentAccountCommand {
     get {
-      if case .addAccount(let v)? = _storage._cmd {return v}
+      if case .addAccount(let v)? = cmd {return v}
       return Bossanova_V1_AddAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .addAccount(newValue)}
+    set {cmd = .addAccount(newValue)}
   }
 
   /// bosso → daemon: replace an account's stored credential. The credential
   /// blob is inbound only. Replies CommandResult{refresh_account}.
   public var refreshAccount: Bossanova_V1_RefreshAgentAccountCommand {
     get {
-      if case .refreshAccount(let v)? = _storage._cmd {return v}
+      if case .refreshAccount(let v)? = cmd {return v}
       return Bossanova_V1_RefreshAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .refreshAccount(newValue)}
+    set {cmd = .refreshAccount(newValue)}
   }
 
   /// bosso → daemon: edit an account's metadata. Replies CommandResult{update_account}.
   public var updateAccount: Bossanova_V1_UpdateAgentAccountCommand {
     get {
-      if case .updateAccount(let v)? = _storage._cmd {return v}
+      if case .updateAccount(let v)? = cmd {return v}
       return Bossanova_V1_UpdateAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .updateAccount(newValue)}
+    set {cmd = .updateAccount(newValue)}
   }
 
   /// bosso → daemon: remove an account. Replies CommandResult{Ok} with no payload.
   public var removeAccount: Bossanova_V1_RemoveAgentAccountCommand {
     get {
-      if case .removeAccount(let v)? = _storage._cmd {return v}
+      if case .removeAccount(let v)? = cmd {return v}
       return Bossanova_V1_RemoveAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .removeAccount(newValue)}
+    set {cmd = .removeAccount(newValue)}
   }
 
   /// bosso → daemon: run a live account validation. Replies CommandResult{test_account}.
   public var testAccount: Bossanova_V1_TestAgentAccountCommand {
     get {
-      if case .testAccount(let v)? = _storage._cmd {return v}
+      if case .testAccount(let v)? = cmd {return v}
       return Bossanova_V1_TestAgentAccountCommand()
     }
-    set {_uniqueStorage()._cmd = .testAccount(newValue)}
+    set {cmd = .testAccount(newValue)}
   }
 
   /// bosso → daemon: list a session's chats. Replies CommandResult{list_chats}.
   public var listChats: Bossanova_V1_ListChatsCommand {
     get {
-      if case .listChats(let v)? = _storage._cmd {return v}
+      if case .listChats(let v)? = cmd {return v}
       return Bossanova_V1_ListChatsCommand()
     }
-    set {_uniqueStorage()._cmd = .listChats(newValue)}
+    set {cmd = .listChats(newValue)}
   }
 
   /// bosso → daemon: aggregate status for the given sessions. Replies CommandResult{get_session_statuses}.
   public var getSessionStatuses: Bossanova_V1_GetSessionStatusesCommand {
     get {
-      if case .getSessionStatuses(let v)? = _storage._cmd {return v}
+      if case .getSessionStatuses(let v)? = cmd {return v}
       return Bossanova_V1_GetSessionStatusesCommand()
     }
-    set {_uniqueStorage()._cmd = .getSessionStatuses(newValue)}
+    set {cmd = .getSessionStatuses(newValue)}
   }
 
   /// bosso → daemon: list a session's recent CI check snapshots. Replies CommandResult{list_check_snapshots}.
   public var listCheckSnapshots: Bossanova_V1_ListCheckSnapshotsCommand {
     get {
-      if case .listCheckSnapshots(let v)? = _storage._cmd {return v}
+      if case .listCheckSnapshots(let v)? = cmd {return v}
       return Bossanova_V1_ListCheckSnapshotsCommand()
     }
-    set {_uniqueStorage()._cmd = .listCheckSnapshots(newValue)}
+    set {cmd = .listCheckSnapshots(newValue)}
   }
 
   /// bosso → daemon: list the daemon's configured plugins. Replies CommandResult{list_plugins}.
   public var listPlugins: Bossanova_V1_ListPluginsCommand {
     get {
-      if case .listPlugins(let v)? = _storage._cmd {return v}
+      if case .listPlugins(let v)? = cmd {return v}
       return Bossanova_V1_ListPluginsCommand()
     }
-    set {_uniqueStorage()._cmd = .listPlugins(newValue)}
+    set {cmd = .listPlugins(newValue)}
   }
 
   /// bosso → daemon: read a single cron job by id. Replies CommandResult{get_cron_job}.
   public var getCronJob: Bossanova_V1_GetCronJobCommand {
     get {
-      if case .getCronJob(let v)? = _storage._cmd {return v}
+      if case .getCronJob(let v)? = cmd {return v}
       return Bossanova_V1_GetCronJobCommand()
     }
-    set {_uniqueStorage()._cmd = .getCronJob(newValue)}
+    set {cmd = .getCronJob(newValue)}
   }
 
   /// bosso → daemon: run repair-doctor diagnostics. Replies CommandResult{repair_doctor}.
   public var repairDoctor: Bossanova_V1_RepairDoctorCommand {
     get {
-      if case .repairDoctor(let v)? = _storage._cmd {return v}
+      if case .repairDoctor(let v)? = cmd {return v}
       return Bossanova_V1_RepairDoctorCommand()
     }
-    set {_uniqueStorage()._cmd = .repairDoctor(newValue)}
+    set {cmd = .repairDoctor(newValue)}
   }
 
   /// bosso → daemon: close (abandon) a session. Replies CommandResult{session}.
   public var closeSession: Bossanova_V1_CloseSessionCommand {
     get {
-      if case .closeSession(let v)? = _storage._cmd {return v}
+      if case .closeSession(let v)? = cmd {return v}
       return Bossanova_V1_CloseSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .closeSession(newValue)}
+    set {cmd = .closeSession(newValue)}
   }
 
   /// bosso → daemon: resurrect an archived session. Replies CommandResult{session}.
   public var resurrectSession: Bossanova_V1_ResurrectSessionCommand {
     get {
-      if case .resurrectSession(let v)? = _storage._cmd {return v}
+      if case .resurrectSession(let v)? = cmd {return v}
       return Bossanova_V1_ResurrectSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .resurrectSession(newValue)}
+    set {cmd = .resurrectSession(newValue)}
   }
 
   /// bosso → daemon: permanently remove a session and its worktree. Replies CommandResult{Ok} with no payload.
   public var removeSession: Bossanova_V1_RemoveSessionCommand {
     get {
-      if case .removeSession(let v)? = _storage._cmd {return v}
+      if case .removeSession(let v)? = cmd {return v}
       return Bossanova_V1_RemoveSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .removeSession(newValue)}
+    set {cmd = .removeSession(newValue)}
   }
 
   /// bosso → daemon: permanently delete archived sessions. Replies CommandResult{empty_trash}.
   public var emptyTrash: Bossanova_V1_EmptyTrashCommand {
     get {
-      if case .emptyTrash(let v)? = _storage._cmd {return v}
+      if case .emptyTrash(let v)? = cmd {return v}
       return Bossanova_V1_EmptyTrashCommand()
     }
-    set {_uniqueStorage()._cmd = .emptyTrash(newValue)}
+    set {cmd = .emptyTrash(newValue)}
   }
 
   /// bosso → daemon: retry a failed session. Replies CommandResult{Session}.
   public var retrySession: Bossanova_V1_RetrySessionCommand {
     get {
-      if case .retrySession(let v)? = _storage._cmd {return v}
+      if case .retrySession(let v)? = cmd {return v}
       return Bossanova_V1_RetrySessionCommand()
     }
-    set {_uniqueStorage()._cmd = .retrySession(newValue)}
+    set {cmd = .retrySession(newValue)}
   }
 
   /// bosso → daemon: update a session's title/tracker. Replies CommandResult{Session}.
   public var updateSession: Bossanova_V1_UpdateSessionCommand {
     get {
-      if case .updateSession(let v)? = _storage._cmd {return v}
+      if case .updateSession(let v)? = cmd {return v}
       return Bossanova_V1_UpdateSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .updateSession(newValue)}
+    set {cmd = .updateSession(newValue)}
   }
 
   /// bosso → daemon: attach an existing PR to a session. Replies CommandResult{Session}.
   public var linkSessionPr: Bossanova_V1_LinkSessionPRCommand {
     get {
-      if case .linkSessionPr(let v)? = _storage._cmd {return v}
+      if case .linkSessionPr(let v)? = cmd {return v}
       return Bossanova_V1_LinkSessionPRCommand()
     }
-    set {_uniqueStorage()._cmd = .linkSessionPr(newValue)}
+    set {cmd = .linkSessionPr(newValue)}
   }
 
   /// bosso → daemon: update a chat's title. Replies CommandResult{Ok} with no payload.
   public var updateChatTitle: Bossanova_V1_UpdateChatTitleCommand {
     get {
-      if case .updateChatTitle(let v)? = _storage._cmd {return v}
+      if case .updateChatTitle(let v)? = cmd {return v}
       return Bossanova_V1_UpdateChatTitleCommand()
     }
-    set {_uniqueStorage()._cmd = .updateChatTitle(newValue)}
+    set {cmd = .updateChatTitle(newValue)}
   }
 
   /// bosso → daemon: report chat status heartbeats. Replies CommandResult{Ok} with no payload.
   public var reportChatStatus: Bossanova_V1_ReportChatStatusCommand {
     get {
-      if case .reportChatStatus(let v)? = _storage._cmd {return v}
+      if case .reportChatStatus(let v)? = cmd {return v}
       return Bossanova_V1_ReportChatStatusCommand()
     }
-    set {_uniqueStorage()._cmd = .reportChatStatus(newValue)}
+    set {cmd = .reportChatStatus(newValue)}
   }
 
   /// bosso → daemon: register a GitHub callback. Replies CommandResult{create_github_callback}.
   public var createGithubCallback: Bossanova_V1_CreateGitHubCallbackCommand {
     get {
-      if case .createGithubCallback(let v)? = _storage._cmd {return v}
+      if case .createGithubCallback(let v)? = cmd {return v}
       return Bossanova_V1_CreateGitHubCallbackCommand()
     }
-    set {_uniqueStorage()._cmd = .createGithubCallback(newValue)}
+    set {cmd = .createGithubCallback(newValue)}
   }
 
   /// bosso → daemon: list GitHub callbacks. Replies CommandResult{list_github_callbacks}.
   public var listGithubCallbacks: Bossanova_V1_ListGitHubCallbacksCommand {
     get {
-      if case .listGithubCallbacks(let v)? = _storage._cmd {return v}
+      if case .listGithubCallbacks(let v)? = cmd {return v}
       return Bossanova_V1_ListGitHubCallbacksCommand()
     }
-    set {_uniqueStorage()._cmd = .listGithubCallbacks(newValue)}
+    set {cmd = .listGithubCallbacks(newValue)}
   }
 
   /// bosso → daemon: delete a GitHub callback by id. Replies CommandResult{Ok} with no payload.
   public var deleteGithubCallback: Bossanova_V1_DeleteGitHubCallbackCommand {
     get {
-      if case .deleteGithubCallback(let v)? = _storage._cmd {return v}
+      if case .deleteGithubCallback(let v)? = cmd {return v}
       return Bossanova_V1_DeleteGitHubCallbackCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteGithubCallback(newValue)}
+    set {cmd = .deleteGithubCallback(newValue)}
   }
 
   /// bosso → daemon: record a note against a repo. Replies CommandResult{create_note}.
   public var createNote: Bossanova_V1_CreateNoteCommand {
     get {
-      if case .createNote(let v)? = _storage._cmd {return v}
+      if case .createNote(let v)? = cmd {return v}
       return Bossanova_V1_CreateNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .createNote(newValue)}
+    set {cmd = .createNote(newValue)}
   }
 
   /// bosso → daemon: read one note by id. Replies CommandResult{get_note}.
   public var getNote: Bossanova_V1_GetNoteCommand {
     get {
-      if case .getNote(let v)? = _storage._cmd {return v}
+      if case .getNote(let v)? = cmd {return v}
       return Bossanova_V1_GetNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .getNote(newValue)}
+    set {cmd = .getNote(newValue)}
   }
 
   /// bosso → daemon: list notes. Replies CommandResult{list_notes}.
   public var listNotes: Bossanova_V1_ListNotesCommand {
     get {
-      if case .listNotes(let v)? = _storage._cmd {return v}
+      if case .listNotes(let v)? = cmd {return v}
       return Bossanova_V1_ListNotesCommand()
     }
-    set {_uniqueStorage()._cmd = .listNotes(newValue)}
+    set {cmd = .listNotes(newValue)}
   }
 
   /// bosso → daemon: edit a note by id. Replies CommandResult{update_note}.
   public var updateNote: Bossanova_V1_UpdateNoteCommand {
     get {
-      if case .updateNote(let v)? = _storage._cmd {return v}
+      if case .updateNote(let v)? = cmd {return v}
       return Bossanova_V1_UpdateNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .updateNote(newValue)}
+    set {cmd = .updateNote(newValue)}
   }
 
   /// bosso → daemon: delete a note by id. Replies CommandResult{Ok} with no payload.
   public var deleteNote: Bossanova_V1_DeleteNoteCommand {
     get {
-      if case .deleteNote(let v)? = _storage._cmd {return v}
+      if case .deleteNote(let v)? = cmd {return v}
       return Bossanova_V1_DeleteNoteCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteNote(newValue)}
+    set {cmd = .deleteNote(newValue)}
   }
 
   /// bosso → daemon: this daemon is a target for a broadcast that originated
@@ -825,29 +819,29 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// BroadcastCommand.
   public var broadcast: Bossanova_V1_BroadcastCommand {
     get {
-      if case .broadcast(let v)? = _storage._cmd {return v}
+      if case .broadcast(let v)? = cmd {return v}
       return Bossanova_V1_BroadcastCommand()
     }
-    set {_uniqueStorage()._cmd = .broadcast(newValue)}
+    set {cmd = .broadcast(newValue)}
   }
 
   /// bosso → daemon: per-chat status for one session. Replies CommandResult{get_chat_statuses}.
   public var getChatStatuses: Bossanova_V1_GetChatStatusesCommand {
     get {
-      if case .getChatStatuses(let v)? = _storage._cmd {return v}
+      if case .getChatStatuses(let v)? = cmd {return v}
       return Bossanova_V1_GetChatStatusesCommand()
     }
-    set {_uniqueStorage()._cmd = .getChatStatuses(newValue)}
+    set {cmd = .getChatStatuses(newValue)}
   }
 
   /// bosso → daemon: cancel a previously-sent command by command_id. No
   /// CommandResult is emitted for the cancellation command itself.
   public var commandCancel: Bossanova_V1_CommandCancel {
     get {
-      if case .commandCancel(let v)? = _storage._cmd {return v}
+      if case .commandCancel(let v)? = cmd {return v}
       return Bossanova_V1_CommandCancel()
     }
-    set {_uniqueStorage()._cmd = .commandCancel(newValue)}
+    set {cmd = .commandCancel(newValue)}
   }
 
   /// bosso → daemon: move a session up or down the rendered list. The rank
@@ -855,10 +849,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// and never computes a position. Replies CommandResult{move_session}.
   public var moveSession: Bossanova_V1_MoveSessionCommand {
     get {
-      if case .moveSession(let v)? = _storage._cmd {return v}
+      if case .moveSession(let v)? = cmd {return v}
       return Bossanova_V1_MoveSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .moveSession(newValue)}
+    set {cmd = .moveSession(newValue)}
   }
 
   /// bosso → daemon: launch the session for one inbound trigger invocation
@@ -867,10 +861,10 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// LaunchTriggerSessionCommand.
   public var launchTriggerSession: Bossanova_V1_LaunchTriggerSessionCommand {
     get {
-      if case .launchTriggerSession(let v)? = _storage._cmd {return v}
+      if case .launchTriggerSession(let v)? = cmd {return v}
       return Bossanova_V1_LaunchTriggerSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .launchTriggerSession(newValue)}
+    set {cmd = .launchTriggerSession(newValue)}
   }
 
   /// bosso → daemon: run a trigger's gate command before any
@@ -878,233 +872,233 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// CommandResult{run_trigger_gate}; see RunTriggerGateCommand.
   public var runTriggerGate: Bossanova_V1_RunTriggerGateCommand {
     get {
-      if case .runTriggerGate(let v)? = _storage._cmd {return v}
+      if case .runTriggerGate(let v)? = cmd {return v}
       return Bossanova_V1_RunTriggerGateCommand()
     }
-    set {_uniqueStorage()._cmd = .runTriggerGate(newValue)}
+    set {cmd = .runTriggerGate(newValue)}
   }
 
   public var dismissSessionAlert: Bossanova_V1_DismissSessionAlertCommand {
     get {
-      if case .dismissSessionAlert(let v)? = _storage._cmd {return v}
+      if case .dismissSessionAlert(let v)? = cmd {return v}
       return Bossanova_V1_DismissSessionAlertCommand()
     }
-    set {_uniqueStorage()._cmd = .dismissSessionAlert(newValue)}
+    set {cmd = .dismissSessionAlert(newValue)}
   }
 
   public var resumeSessionRun: Bossanova_V1_ResumeSessionRunCommand {
     get {
-      if case .resumeSessionRun(let v)? = _storage._cmd {return v}
+      if case .resumeSessionRun(let v)? = cmd {return v}
       return Bossanova_V1_ResumeSessionRunCommand()
     }
-    set {_uniqueStorage()._cmd = .resumeSessionRun(newValue)}
+    set {cmd = .resumeSessionRun(newValue)}
   }
 
   /// bosso → daemon: the operator's merge. Handled asynchronously. Replies
   /// CommandResult{operator_merge_session}.
   public var operatorMergeSession: Bossanova_V1_OperatorMergeSessionCommand {
     get {
-      if case .operatorMergeSession(let v)? = _storage._cmd {return v}
+      if case .operatorMergeSession(let v)? = cmd {return v}
       return Bossanova_V1_OperatorMergeSessionCommand()
     }
-    set {_uniqueStorage()._cmd = .operatorMergeSession(newValue)}
+    set {cmd = .operatorMergeSession(newValue)}
   }
 
   public var applyAgentAccountSync: Bossanova_V1_ApplyAgentAccountSyncCommand {
     get {
-      if case .applyAgentAccountSync(let v)? = _storage._cmd {return v}
+      if case .applyAgentAccountSync(let v)? = cmd {return v}
       return Bossanova_V1_ApplyAgentAccountSyncCommand()
     }
-    set {_uniqueStorage()._cmd = .applyAgentAccountSync(newValue)}
+    set {cmd = .applyAgentAccountSync(newValue)}
   }
 
   public var applyAgentAccountUsage: Bossanova_V1_ApplyAgentAccountUsageCommand {
     get {
-      if case .applyAgentAccountUsage(let v)? = _storage._cmd {return v}
+      if case .applyAgentAccountUsage(let v)? = cmd {return v}
       return Bossanova_V1_ApplyAgentAccountUsageCommand()
     }
-    set {_uniqueStorage()._cmd = .applyAgentAccountUsage(newValue)}
+    set {cmd = .applyAgentAccountUsage(newValue)}
   }
 
   public var agentCredentialAvailable: Bossanova_V1_AgentCredentialAvailableCommand {
     get {
-      if case .agentCredentialAvailable(let v)? = _storage._cmd {return v}
+      if case .agentCredentialAvailable(let v)? = cmd {return v}
       return Bossanova_V1_AgentCredentialAvailableCommand()
     }
-    set {_uniqueStorage()._cmd = .agentCredentialAvailable(newValue)}
+    set {cmd = .agentCredentialAvailable(newValue)}
   }
 
   public var agentCredentialDevicesChanged: Bossanova_V1_AgentCredentialDevicesChangedCommand {
     get {
-      if case .agentCredentialDevicesChanged(let v)? = _storage._cmd {return v}
+      if case .agentCredentialDevicesChanged(let v)? = cmd {return v}
       return Bossanova_V1_AgentCredentialDevicesChangedCommand()
     }
-    set {_uniqueStorage()._cmd = .agentCredentialDevicesChanged(newValue)}
+    set {cmd = .agentCredentialDevicesChanged(newValue)}
   }
 
   public var sendBackToRepair: Bossanova_V1_SendBackToRepairCommand {
     get {
-      if case .sendBackToRepair(let v)? = _storage._cmd {return v}
+      if case .sendBackToRepair(let v)? = cmd {return v}
       return Bossanova_V1_SendBackToRepairCommand()
     }
-    set {_uniqueStorage()._cmd = .sendBackToRepair(newValue)}
+    set {cmd = .sendBackToRepair(newValue)}
   }
 
   /// bosso → daemon: read a session's timeline. Replies CommandResult{get_session_timeline}.
   public var getSessionTimeline: Bossanova_V1_GetSessionTimelineCommand {
     get {
-      if case .getSessionTimeline(let v)? = _storage._cmd {return v}
+      if case .getSessionTimeline(let v)? = cmd {return v}
       return Bossanova_V1_GetSessionTimelineCommand()
     }
-    set {_uniqueStorage()._cmd = .getSessionTimeline(newValue)}
+    set {cmd = .getSessionTimeline(newValue)}
   }
 
   /// bosso → daemon: read the web-editable settings. Replies CommandResult{daemon_settings}.
   public var getDaemonSettings: Bossanova_V1_GetDaemonSettingsCommand {
     get {
-      if case .getDaemonSettings(let v)? = _storage._cmd {return v}
+      if case .getDaemonSettings(let v)? = cmd {return v}
       return Bossanova_V1_GetDaemonSettingsCommand()
     }
-    set {_uniqueStorage()._cmd = .getDaemonSettings(newValue)}
+    set {cmd = .getDaemonSettings(newValue)}
   }
 
   /// bosso → daemon: change allowlisted settings. Replies CommandResult{daemon_settings}.
   public var updateDaemonSettings: Bossanova_V1_UpdateDaemonSettingsCommand {
     get {
-      if case .updateDaemonSettings(let v)? = _storage._cmd {return v}
+      if case .updateDaemonSettings(let v)? = cmd {return v}
       return Bossanova_V1_UpdateDaemonSettingsCommand()
     }
-    set {_uniqueStorage()._cmd = .updateDaemonSettings(newValue)}
+    set {cmd = .updateDaemonSettings(newValue)}
   }
 
   /// bosso → daemon: list one agent's models. Replies CommandResult{agent_models}.
   public var listAgentModels: Bossanova_V1_ListAgentModelsCommand {
     get {
-      if case .listAgentModels(let v)? = _storage._cmd {return v}
+      if case .listAgentModels(let v)? = cmd {return v}
       return Bossanova_V1_ListAgentModelsCommand()
     }
-    set {_uniqueStorage()._cmd = .listAgentModels(newValue)}
+    set {cmd = .listAgentModels(newValue)}
   }
 
   /// bosso → daemon: answer the question a chat's agent waits on in its
   /// terminal menu. Replies CommandResult{answer_chat_question}.
   public var answerChatQuestion: Bossanova_V1_AnswerChatQuestionCommand {
     get {
-      if case .answerChatQuestion(let v)? = _storage._cmd {return v}
+      if case .answerChatQuestion(let v)? = cmd {return v}
       return Bossanova_V1_AnswerChatQuestionCommand()
     }
-    set {_uniqueStorage()._cmd = .answerChatQuestion(newValue)}
+    set {cmd = .answerChatQuestion(newValue)}
   }
 
   /// bosso → daemon: stop one chat's agent and leave the session's other
   /// chats running. Replies with a bare ok.
   public var stopChat: Bossanova_V1_StopChatCommand {
     get {
-      if case .stopChat(let v)? = _storage._cmd {return v}
+      if case .stopChat(let v)? = cmd {return v}
       return Bossanova_V1_StopChatCommand()
     }
-    set {_uniqueStorage()._cmd = .stopChat(newValue)}
+    set {cmd = .stopChat(newValue)}
   }
 
   /// bosso → daemon: start the session's repository serve command. Replies
   /// CommandResult{session_serve}.
   public var startSessionServe: Bossanova_V1_StartSessionServeCommand {
     get {
-      if case .startSessionServe(let v)? = _storage._cmd {return v}
+      if case .startSessionServe(let v)? = cmd {return v}
       return Bossanova_V1_StartSessionServeCommand()
     }
-    set {_uniqueStorage()._cmd = .startSessionServe(newValue)}
+    set {cmd = .startSessionServe(newValue)}
   }
 
   /// bosso → daemon: stop the session's repository serve command. Replies
   /// CommandResult{session_serve}.
   public var stopSessionServe: Bossanova_V1_StopSessionServeCommand {
     get {
-      if case .stopSessionServe(let v)? = _storage._cmd {return v}
+      if case .stopSessionServe(let v)? = cmd {return v}
       return Bossanova_V1_StopSessionServeCommand()
     }
-    set {_uniqueStorage()._cmd = .stopSessionServe(newValue)}
+    set {cmd = .stopSessionServe(newValue)}
   }
 
   /// bosso → daemon: session label CRUD and assignment.
   public var listSessionLabels: Bossanova_V1_ListSessionLabelsCommand {
     get {
-      if case .listSessionLabels(let v)? = _storage._cmd {return v}
+      if case .listSessionLabels(let v)? = cmd {return v}
       return Bossanova_V1_ListSessionLabelsCommand()
     }
-    set {_uniqueStorage()._cmd = .listSessionLabels(newValue)}
+    set {cmd = .listSessionLabels(newValue)}
   }
 
   public var createSessionLabel: Bossanova_V1_CreateSessionLabelCommand {
     get {
-      if case .createSessionLabel(let v)? = _storage._cmd {return v}
+      if case .createSessionLabel(let v)? = cmd {return v}
       return Bossanova_V1_CreateSessionLabelCommand()
     }
-    set {_uniqueStorage()._cmd = .createSessionLabel(newValue)}
+    set {cmd = .createSessionLabel(newValue)}
   }
 
   public var updateSessionLabel: Bossanova_V1_UpdateSessionLabelCommand {
     get {
-      if case .updateSessionLabel(let v)? = _storage._cmd {return v}
+      if case .updateSessionLabel(let v)? = cmd {return v}
       return Bossanova_V1_UpdateSessionLabelCommand()
     }
-    set {_uniqueStorage()._cmd = .updateSessionLabel(newValue)}
+    set {cmd = .updateSessionLabel(newValue)}
   }
 
   public var deleteSessionLabel: Bossanova_V1_DeleteSessionLabelCommand {
     get {
-      if case .deleteSessionLabel(let v)? = _storage._cmd {return v}
+      if case .deleteSessionLabel(let v)? = cmd {return v}
       return Bossanova_V1_DeleteSessionLabelCommand()
     }
-    set {_uniqueStorage()._cmd = .deleteSessionLabel(newValue)}
+    set {cmd = .deleteSessionLabel(newValue)}
   }
 
   public var setSessionLabels: Bossanova_V1_SetSessionLabelsCommand {
     get {
-      if case .setSessionLabels(let v)? = _storage._cmd {return v}
+      if case .setSessionLabels(let v)? = cmd {return v}
       return Bossanova_V1_SetSessionLabelsCommand()
     }
-    set {_uniqueStorage()._cmd = .setSessionLabels(newValue)}
+    set {cmd = .setSessionLabels(newValue)}
   }
 
   /// bosso → daemon: list a session's trashed chats. Replies
   /// CommandResult{list_trashed_chats}.
   public var listTrashedChats: Bossanova_V1_ListTrashedChatsCommand {
     get {
-      if case .listTrashedChats(let v)? = _storage._cmd {return v}
+      if case .listTrashedChats(let v)? = cmd {return v}
       return Bossanova_V1_ListTrashedChatsCommand()
     }
-    set {_uniqueStorage()._cmd = .listTrashedChats(newValue)}
+    set {cmd = .listTrashedChats(newValue)}
   }
 
   /// bosso → daemon: take a chat out of its session's trash. Replies
   /// CommandResult{restore_chat}.
   public var restoreChat: Bossanova_V1_RestoreChatCommand {
     get {
-      if case .restoreChat(let v)? = _storage._cmd {return v}
+      if case .restoreChat(let v)? = cmd {return v}
       return Bossanova_V1_RestoreChatCommand()
     }
-    set {_uniqueStorage()._cmd = .restoreChat(newValue)}
+    set {cmd = .restoreChat(newValue)}
   }
 
   /// bosso → daemon: the owning user's device roster head advanced. Carries
   /// only head coordinates; the daemon fetches and verifies entries itself.
   public var deviceRosterChanged: Bossanova_V1_DeviceRosterChangedCommand {
     get {
-      if case .deviceRosterChanged(let v)? = _storage._cmd {return v}
+      if case .deviceRosterChanged(let v)? = cmd {return v}
       return Bossanova_V1_DeviceRosterChangedCommand()
     }
-    set {_uniqueStorage()._cmd = .deviceRosterChanged(newValue)}
+    set {cmd = .deviceRosterChanged(newValue)}
   }
 
   /// bosso → daemon: a new device join request was created for the owning
   /// user. Carries only the request id; the daemon fetches and verifies it.
   public var deviceJoinRequested: Bossanova_V1_DeviceJoinRequestedCommand {
     get {
-      if case .deviceJoinRequested(let v)? = _storage._cmd {return v}
+      if case .deviceJoinRequested(let v)? = cmd {return v}
       return Bossanova_V1_DeviceJoinRequestedCommand()
     }
-    set {_uniqueStorage()._cmd = .deviceJoinRequested(newValue)}
+    set {cmd = .deviceJoinRequested(newValue)}
   }
 
   /// bosso → daemon: seal the session's hosted proof page key at one head to
@@ -1112,38 +1106,54 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
   /// is required). Replies CommandResult{get_proof_page_key}.
   public var getProofPageKey: Bossanova_V1_GetProofPageKeyCommand {
     get {
-      if case .getProofPageKey(let v)? = _storage._cmd {return v}
+      if case .getProofPageKey(let v)? = cmd {return v}
       return Bossanova_V1_GetProofPageKeyCommand()
     }
-    set {_uniqueStorage()._cmd = .getProofPageKey(newValue)}
+    set {cmd = .getProofPageKey(newValue)}
   }
 
   /// bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.
   public var getRepoSetup: Bossanova_V1_GetRepoSetupCommand {
     get {
-      if case .getRepoSetup(let v)? = _storage._cmd {return v}
+      if case .getRepoSetup(let v)? = cmd {return v}
       return Bossanova_V1_GetRepoSetupCommand()
     }
-    set {_uniqueStorage()._cmd = .getRepoSetup(newValue)}
+    set {cmd = .getRepoSetup(newValue)}
   }
 
   public var organizationRosterHead: Bossanova_V1_OrganizationRosterHeadCommand {
     get {
-      if case .organizationRosterHead(let v)? = _storage._cmd {return v}
+      if case .organizationRosterHead(let v)? = cmd {return v}
       return Bossanova_V1_OrganizationRosterHeadCommand()
     }
-    set {_uniqueStorage()._cmd = .organizationRosterHead(newValue)}
+    set {cmd = .organizationRosterHead(newValue)}
+  }
+
+  /// bosso → daemon: the complete set of organization IDs that currently have
+  /// at least one enabled FULL session webhook. Sent on stream connect and
+  /// whenever a webhook's content_mode, enablement, or existence changes so
+  /// bossd attaches SessionDelta.webhook_plaintext only for those
+  /// organizations. Additive stream command: older daemons ignore unknown
+  /// oneof arms and omit webhook_plaintext (FULL webhooks fall back to
+  /// metadata); no dated API version bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var syncSessionWebhookFullOrgs: Bossanova_V1_SyncSessionWebhookFullOrgsCommand {
+    get {
+      if case .syncSessionWebhookFullOrgs(let v)? = cmd {return v}
+      return Bossanova_V1_SyncSessionWebhookFullOrgsCommand()
+    }
+    set {cmd = .syncSessionWebhookFullOrgs(newValue)}
   }
 
   /// Signed authorization from a locally approved viewer device (BOS-2511).
   public var viewerSignature: Bossanova_V1_ViewerCommandSignature {
-    get {_storage._viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
-    set {_uniqueStorage()._viewerSignature = newValue}
+    get {_viewerSignature ?? Bossanova_V1_ViewerCommandSignature()}
+    set {_viewerSignature = newValue}
   }
   /// Returns true if `viewerSignature` has been explicitly set.
-  public var hasViewerSignature: Bool {_storage._viewerSignature != nil}
+  public var hasViewerSignature: Bool {self._viewerSignature != nil}
   /// Clears the value of `viewerSignature`. Subsequent reads from it will return its default value.
-  public mutating func clearViewerSignature() {_uniqueStorage()._viewerSignature = nil}
+  public mutating func clearViewerSignature() {self._viewerSignature = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1358,52 +1368,69 @@ public nonisolated struct Bossanova_V1_OrchestratorCommand: @unchecked Sendable 
     /// bosso → daemon: read a repo setup projection. Replies CommandResult{get_repo_setup}.
     case getRepoSetup(Bossanova_V1_GetRepoSetupCommand)
     case organizationRosterHead(Bossanova_V1_OrganizationRosterHeadCommand)
+    /// bosso → daemon: the complete set of organization IDs that currently have
+    /// at least one enabled FULL session webhook. Sent on stream connect and
+    /// whenever a webhook's content_mode, enablement, or existence changes so
+    /// bossd attaches SessionDelta.webhook_plaintext only for those
+    /// organizations. Additive stream command: older daemons ignore unknown
+    /// oneof arms and omit webhook_plaintext (FULL webhooks fall back to
+    /// metadata); no dated API version bump. See
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    case syncSessionWebhookFullOrgs(Bossanova_V1_SyncSessionWebhookFullOrgsCommand)
 
   }
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _viewerSignature: Bossanova_V1_ViewerCommandSignature? = nil
 }
 
 /// A control command authorized by a locally approved viewer device (BOS-2511).
-public nonisolated struct Bossanova_V1_ViewerCommandStatement: Sendable {
+public nonisolated struct Bossanova_V1_ViewerCommandStatement: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var daemonID: String = String()
+  public var daemonID: String {
+    get {_storage._daemonID}
+    set {_uniqueStorage()._daemonID = newValue}
+  }
 
-  public var viewerDeviceID: String = String()
+  public var viewerDeviceID: String {
+    get {_storage._viewerDeviceID}
+    set {_uniqueStorage()._viewerDeviceID = newValue}
+  }
 
   /// 16 random bytes
-  public var nonce: Data = Data()
+  public var nonce: Data {
+    get {_storage._nonce}
+    set {_uniqueStorage()._nonce = newValue}
+  }
 
   public var issuedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_issuedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_issuedAt = newValue}
+    get {_storage._issuedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._issuedAt = newValue}
   }
   /// Returns true if `issuedAt` has been explicitly set.
-  public var hasIssuedAt: Bool {self._issuedAt != nil}
+  public var hasIssuedAt: Bool {_storage._issuedAt != nil}
   /// Clears the value of `issuedAt`. Subsequent reads from it will return its default value.
-  public mutating func clearIssuedAt() {self._issuedAt = nil}
+  public mutating func clearIssuedAt() {_uniqueStorage()._issuedAt = nil}
 
   /// command_id and viewer_signature unset
   public var command: Bossanova_V1_OrchestratorCommand {
-    get {_command ?? Bossanova_V1_OrchestratorCommand()}
-    set {_command = newValue}
+    get {_storage._command ?? Bossanova_V1_OrchestratorCommand()}
+    set {_uniqueStorage()._command = newValue}
   }
   /// Returns true if `command` has been explicitly set.
-  public var hasCommand: Bool {self._command != nil}
+  public var hasCommand: Bool {_storage._command != nil}
   /// Clears the value of `command`. Subsequent reads from it will return its default value.
-  public mutating func clearCommand() {self._command = nil}
+  public mutating func clearCommand() {_uniqueStorage()._command = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _issuedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _command: Bossanova_V1_OrchestratorCommand? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Bossanova_V1_ViewerCommandSignature: Sendable {
@@ -1440,56 +1467,92 @@ public nonisolated struct Bossanova_V1_CommandCancel: Sendable {
 /// DaemonSnapshot is the required first event on every stream connect. It
 /// carries slim metadata only (IDs, state, timestamps, preview strings) — full
 /// chat transcripts are fetched on demand via AttachSessionCommand (decision #5).
-public nonisolated struct Bossanova_V1_DaemonSnapshot: Sendable {
+public nonisolated struct Bossanova_V1_DaemonSnapshot: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var daemonID: String = String()
+  public var daemonID: String {
+    get {_storage._daemonID}
+    set {_uniqueStorage()._daemonID = newValue}
+  }
 
-  public var hostname: String = String()
+  public var hostname: String {
+    get {_storage._hostname}
+    set {_uniqueStorage()._hostname = newValue}
+  }
 
-  public var repoIds: [String] = []
+  public var repoIds: [String] {
+    get {_storage._repoIds}
+    set {_uniqueStorage()._repoIds = newValue}
+  }
 
   /// Slim: no full transcripts, just session state + display fields.
-  public var sessions: [Bossanova_V1_Session] = []
+  public var sessions: [Bossanova_V1_Session] {
+    get {_storage._sessions}
+    set {_uniqueStorage()._sessions = newValue}
+  }
 
   /// Metadata only — see AgentChatMetadata.
-  public var chats: [Bossanova_V1_AgentChatMetadata] = []
+  public var chats: [Bossanova_V1_AgentChatMetadata] {
+    get {_storage._chats}
+    set {_uniqueStorage()._chats = newValue}
+  }
 
   /// Live chat statuses keyed by agent_session_id (reuses ChatStatusEntry from daemon.proto).
-  public var statuses: [Bossanova_V1_ChatStatusEntry] = []
+  public var statuses: [Bossanova_V1_ChatStatusEntry] {
+    get {_storage._statuses}
+    set {_uniqueStorage()._statuses = newValue}
+  }
 
   /// The daemon's GitHub callback interests at connect time (repo + PR). Carried
   /// on the snapshot so a (re)connect reconciles interests atomically with the
   /// rest of the read model; steady-state changes arrive as CallbackInterestSet
   /// deltas (DaemonEvent field 10).
-  public var callbackInterests: [Bossanova_V1_CallbackInterest] = []
+  public var callbackInterests: [Bossanova_V1_CallbackInterest] {
+    get {_storage._callbackInterests}
+    set {_uniqueStorage()._callbackInterests = newValue}
+  }
 
   /// The OrchestratorCommand.cmd field numbers this daemon dispatches. bosso
   /// answers any other command itself with ERROR_CODE_UNIMPLEMENTED instead of
   /// sending it. Empty on daemons built before this field existed, which drop
   /// an unknown command without replying; bosso assumes those dispatch fields up
   /// to 65 (run_trigger_gate) and nothing newer.
-  public var supportedCommandFields: [Int32] = []
+  public var supportedCommandFields: [Int32] {
+    get {_storage._supportedCommandFields}
+    set {_uniqueStorage()._supportedCommandFields = newValue}
+  }
 
-  public var agentAccounts: [Bossanova_V1_AgentAccount] = []
+  public var agentAccounts: [Bossanova_V1_AgentAccount] {
+    get {_storage._agentAccounts}
+    set {_uniqueStorage()._agentAccounts = newValue}
+  }
 
   /// The configured machine-wide default: the mode the daemon applies to
   /// repo-less and account commands. It is never a repository's effective mode;
   /// that is repo_cloud_controls. Presentation only; the daemon enforces its
   /// locally configured mode.
-  public var cloudControl: Bossanova_V1_CloudControl = .unspecified
+  public var cloudControl: Bossanova_V1_CloudControl {
+    get {_storage._cloudControl}
+    set {_uniqueStorage()._cloudControl = newValue}
+  }
 
   /// Presentation hint only; enforcement remains local.
-  public var isTerminalSealingSupported: Bool = false
+  public var isTerminalSealingSupported: Bool {
+    get {_storage._isTerminalSealingSupported}
+    set {_uniqueStorage()._isTerminalSealingSupported = newValue}
+  }
 
   /// True when this daemon re-sends DaemonSnapshot whenever its local
   /// cloud_control mode changes. Only then is cloud_control fresh enough for
   /// bosso to refuse a control command without forwarding it. False on daemons
   /// that advertise the mode only at connect; bosso forwards every command to
   /// those, so a local opt-in still takes effect on the next command.
-  public var hasCloudControlUpdates_p: Bool = false
+  public var hasCloudControlUpdates_p: Bool {
+    get {_storage._hasCloudControlUpdates_p}
+    set {_uniqueStorage()._hasCloudControlUpdates_p = newValue}
+  }
 
   /// True when this daemon decides cloud commands by their resolved target and
   /// publishes repo_cloud_controls and Session.cloud_control. Only then may
@@ -1499,16 +1562,25 @@ public nonisolated struct Bossanova_V1_DaemonSnapshot: Sendable {
   /// Additive stream fields: older bosso builds ignore them and keep the
   /// daemon-wide decision. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var isRepoCloudControlSupported: Bool = false
+  public var isRepoCloudControlSupported: Bool {
+    get {_storage._isRepoCloudControlSupported}
+    set {_uniqueStorage()._isRepoCloudControlSupported = newValue}
+  }
 
   /// Each registered repository's effective mode, after any
   /// cloud_control_repos grant. Replaces bosso's whole per-repo set.
-  public var repoCloudControls: [Bossanova_V1_RepoCloudControlMode] = []
+  public var repoCloudControls: [Bossanova_V1_RepoCloudControlMode] {
+    get {_storage._repoCloudControls}
+    set {_uniqueStorage()._repoCloudControls = newValue}
+  }
 
   /// Orders this set against RepoCloudControlsChanged deltas. Strictly
   /// increasing within one daemon process, seeded from wall-clock time at
   /// start so a restarted daemon does not reuse an older revision.
-  public var repoCloudControlRevision: UInt64 = 0
+  public var repoCloudControlRevision: UInt64 {
+    get {_storage._repoCloudControlRevision}
+    set {_uniqueStorage()._repoCloudControlRevision = newValue}
+  }
 
   /// True when this daemon serves upload-only attaches (TerminalAttachCommand
   /// .is_upload_only) and resolves SendChatMessageCommand
@@ -1516,11 +1588,36 @@ public nonisolated struct Bossanova_V1_DaemonSnapshot: Sendable {
   /// refuses an upload-only socket for a daemon that leaves this false rather
   /// than let it spawn a terminal. Additive stream field; see
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var isChatAttachmentSupported: Bool = false
+  public var isChatAttachmentSupported: Bool {
+    get {_storage._isChatAttachmentSupported}
+    set {_uniqueStorage()._isChatAttachmentSupported = newValue}
+  }
+
+  /// Optional daemon capability names advertised by this daemon (for example
+  /// "sealed_command_bodies"). Additive stream field: older bosso builds ignore
+  /// it and older daemons omit it, so bosso refuses sealed commands for daemons
+  /// that do not list the capability. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var capabilities: [String] {
+    get {_storage._capabilities}
+    set {_uniqueStorage()._capabilities = newValue}
+  }
+
+  /// Resolved per-machine "encryption required" switch advertised by this daemon
+  /// (on by default when unset in settings.json). Presentation only; the daemon
+  /// enforces locally. Additive stream field: older bosso builds ignore it and
+  /// older daemons omit it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var isEncryptionRequired: Bool {
+    get {_storage._isEncryptionRequired}
+    set {_uniqueStorage()._isEncryptionRequired = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// RepoCloudControlMode is one registered repository's effective cloud
@@ -1623,6 +1720,22 @@ public nonisolated struct Bossanova_V1_SessionDelta: Sendable {
   /// the delta, not session state: do not order state across daemons by seq.
   public var seq: UInt64 = 0
 
+  /// Plaintext title and branch attached by bossd only for organizations named
+  /// by SyncSessionWebhookFullOrgsCommand. bosso strips this field in the
+  /// stream registry before anything else sees the delta and uses it only to
+  /// render FULL webhook deliveries. Additive stream field: older bosso builds
+  /// ignore it and older daemons omit it (FULL webhooks fall back to metadata);
+  /// no dated API version bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var webhookPlaintext: Bossanova_V1_SessionWebhookPlaintext {
+    get {_webhookPlaintext ?? Bossanova_V1_SessionWebhookPlaintext()}
+    set {_webhookPlaintext = newValue}
+  }
+  /// Returns true if `webhookPlaintext` has been explicitly set.
+  public var hasWebhookPlaintext: Bool {self._webhookPlaintext != nil}
+  /// Clears the value of `webhookPlaintext`. Subsequent reads from it will return its default value.
+  public mutating func clearWebhookPlaintext() {self._webhookPlaintext = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   /// Kind names are prefixed with KIND_ to satisfy buf STANDARD lint
@@ -1673,6 +1786,27 @@ public nonisolated struct Bossanova_V1_SessionDelta: Sendable {
   public init() {}
 
   fileprivate var _session: Bossanova_V1_Session? = nil
+  fileprivate var _webhookPlaintext: Bossanova_V1_SessionWebhookPlaintext? = nil
+}
+
+/// SessionWebhookPlaintext carries the session fields that bosso needs only to
+/// render FULL-mode outbound webhook deliveries when session bodies are sealed.
+/// bosso strips it from SessionDelta in the stream registry before anything
+/// else sees the delta, so it never reaches session_read_model, snapshots,
+/// published deltas, logs, or Sentry, and travels only on SessionTransition to
+/// the webhook producer.
+public nonisolated struct Bossanova_V1_SessionWebhookPlaintext: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var title: String = String()
+
+  public var branchName: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// ChatDelta is a single AgentChatMetadata lifecycle change.
@@ -2448,6 +2582,20 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     set {_uniqueStorage()._isStreamClosed = newValue}
   }
 
+  /// error, sealed by a daemon that holds the content key of the organization
+  /// owning the result. A daemon that sets it leaves error empty, so bosso
+  /// never holds the text. Additive field: older clients ignore it; no dated
+  /// API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedError: Bossanova_V1_SealedCommandError {
+    get {_storage._sealedError ?? Bossanova_V1_SealedCommandError()}
+    set {_uniqueStorage()._sealedError = newValue}
+  }
+  /// Returns true if `sealedError` has been explicitly set.
+  public var hasSealedError: Bool {_storage._sealedError != nil}
+  /// Clears the value of `sealedError`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedError() {_uniqueStorage()._sealedError = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Payload: Equatable, Sendable {
@@ -2687,6 +2835,34 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// SealedCommandError carries CommandResult.error under a content key.
+/// CommandResult itself is not a sealed root: its payload arms reach dozens of
+/// messages, and nested sealed payloads (a Session) seal themselves.
+public nonisolated struct Bossanova_V1_SealedCommandError: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var commandID: String = String()
+
+  public var error: String = String()
+
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// TokenRefresh carries a freshly-obtained WorkOS JWT. Bosso re-verifies it
@@ -3053,6 +3229,19 @@ public nonisolated struct Bossanova_V1_CreateSessionCommand: @unchecked Sendable
     set {_uniqueStorage()._isVerifyOnly = newValue}
   }
 
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3331,82 +3520,128 @@ public nonisolated struct Bossanova_V1_MoveSessionCommand: Sendable {
 ///     CreateSessionCommand does not.
 /// TestLaunchTriggerSessionClassifiesEveryCreateSessionRequestField guards these
 /// choices against drift in both this command and CreateSessionRequest.
-public nonisolated struct Bossanova_V1_LaunchTriggerSessionCommand: Sendable {
+public nonisolated struct Bossanova_V1_LaunchTriggerSessionCommand: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// TriggerInvocation.id; the idempotency key.
-  public var invocationID: String = String()
+  public var invocationID: String {
+    get {_storage._invocationID}
+    set {_uniqueStorage()._invocationID = newValue}
+  }
 
-  public var triggerID: String = String()
+  public var triggerID: String {
+    get {_storage._triggerID}
+    set {_uniqueStorage()._triggerID = newValue}
+  }
 
   /// Canonical origin URL of the repo to launch in.
-  public var repoOriginURL: String = String()
+  public var repoOriginURL: String {
+    get {_storage._repoOriginURL}
+    set {_uniqueStorage()._repoOriginURL = newValue}
+  }
 
   /// Session title.
-  public var title: String = String()
+  public var title: String {
+    get {_storage._title}
+    set {_uniqueStorage()._title = newValue}
+  }
 
   /// Fully rendered prompt (skill slash command and payload fields applied).
-  public var prompt: String = String()
+  public var prompt: String {
+    get {_storage._prompt}
+    set {_uniqueStorage()._prompt = newValue}
+  }
 
   /// Agent runner plugin name; empty means claude.
-  public var agentName: String = String()
+  public var agentName: String {
+    get {_storage._agentName}
+    set {_uniqueStorage()._agentName = newValue}
+  }
 
   /// Opaque agent model id; absent means the plugin default.
   public var model: String {
-    get {_model ?? String()}
-    set {_model = newValue}
+    get {_storage._model ?? String()}
+    set {_uniqueStorage()._model = newValue}
   }
   /// Returns true if `model` has been explicitly set.
-  public var hasModel: Bool {self._model != nil}
+  public var hasModel: Bool {_storage._model != nil}
   /// Clears the value of `model`. Subsequent reads from it will return its default value.
-  public mutating func clearModel() {self._model = nil}
+  public mutating func clearModel() {_uniqueStorage()._model = nil}
 
   /// Opaque agent reasoning-effort level; absent means the plugin default.
   public var effort: String {
-    get {_effort ?? String()}
-    set {_effort = newValue}
+    get {_storage._effort ?? String()}
+    set {_uniqueStorage()._effort = newValue}
   }
   /// Returns true if `effort` has been explicitly set.
-  public var hasEffort: Bool {self._effort != nil}
+  public var hasEffort: Bool {_storage._effort != nil}
   /// Clears the value of `effort`. Subsequent reads from it will return its default value.
-  public mutating func clearEffort() {self._effort = nil}
+  public mutating func clearEffort() {_uniqueStorage()._effort = nil}
 
   /// Branch to cut the worktree from; empty means the repo default.
-  public var baseBranch: String = String()
+  public var baseBranch: String {
+    get {_storage._baseBranch}
+    set {_uniqueStorage()._baseBranch = newValue}
+  }
 
   /// Whether to run the repo's setup command before the agent starts. Absent
   /// means run it (a bosso that predates the field). Mirrors
   /// CreateCronJobCommand.should_run_setup_command.
   public var shouldRunSetupCommand: Bool {
-    get {_shouldRunSetupCommand ?? false}
-    set {_shouldRunSetupCommand = newValue}
+    get {_storage._shouldRunSetupCommand ?? false}
+    set {_uniqueStorage()._shouldRunSetupCommand = newValue}
   }
   /// Returns true if `shouldRunSetupCommand` has been explicitly set.
-  public var hasShouldRunSetupCommand: Bool {self._shouldRunSetupCommand != nil}
+  public var hasShouldRunSetupCommand: Bool {_storage._shouldRunSetupCommand != nil}
   /// Clears the value of `shouldRunSetupCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearShouldRunSetupCommand() {self._shouldRunSetupCommand = nil}
+  public mutating func clearShouldRunSetupCommand() {_uniqueStorage()._shouldRunSetupCommand = nil}
 
   /// Whether to launch a zero-output session (no worktree, branch, or PR).
   /// Absent means false. Mirrors CreateCronJobCommand.is_zero_output.
   public var isZeroOutput: Bool {
-    get {_isZeroOutput ?? false}
-    set {_isZeroOutput = newValue}
+    get {_storage._isZeroOutput ?? false}
+    set {_uniqueStorage()._isZeroOutput = newValue}
   }
   /// Returns true if `isZeroOutput` has been explicitly set.
-  public var hasIsZeroOutput: Bool {self._isZeroOutput != nil}
+  public var hasIsZeroOutput: Bool {_storage._isZeroOutput != nil}
   /// Clears the value of `isZeroOutput`. Subsequent reads from it will return its default value.
-  public mutating func clearIsZeroOutput() {self._isZeroOutput = nil}
+  public mutating func clearIsZeroOutput() {_uniqueStorage()._isZeroOutput = nil}
+
+  /// Carries the trigger's sealed body unopened for daemon-side rendering in
+  /// trigger-render. Additive field: older daemons ignore it; no dated API bump.
+  /// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
+
+  /// JSON payload excerpt from TriggerInvocation.payload_excerpt for daemon-side
+  /// prompt rendering. Additive field: older daemons ignore it; no dated API
+  /// bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var payloadExcerpt: String {
+    get {_storage._payloadExcerpt}
+    set {_uniqueStorage()._payloadExcerpt = newValue}
+  }
+
+  /// Declared payload_fields so the daemon can validate {{payload.x}}
+  /// placeholders. Additive field: older daemons ignore it; no dated API bump.
+  /// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var payloadFields: [String] {
+    get {_storage._payloadFields}
+    set {_uniqueStorage()._payloadFields = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _model: String? = nil
-  fileprivate var _effort: String? = nil
-  fileprivate var _shouldRunSetupCommand: Bool? = nil
-  fileprivate var _isZeroOutput: Bool? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// LaunchTriggerSessionResult is the reply to LaunchTriggerSessionCommand
@@ -3476,9 +3711,24 @@ public nonisolated struct Bossanova_V1_RunTriggerGateCommand: Sendable {
   /// daemon never logs it.
   public var inputJson: String = String()
 
+  /// Carries the trigger's sealed body unopened so the daemon reads
+  /// gate.script_path from it in trigger-render. Additive field: older daemons
+  /// ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// RunTriggerGateResult is the reply to RunTriggerGateCommand
@@ -3594,208 +3844,254 @@ public nonisolated struct Bossanova_V1_ListCronJobsCommand: Sendable {
 /// CreateCronJobCommand asks the daemon to register a new scheduled prompt for a
 /// repo. Fields mirror daemon.proto's CreateCronJobRequest. Replies with
 /// CommandResult carrying a CreateCronJobResponse (create_cron_job = 20).
-public nonisolated struct Bossanova_V1_CreateCronJobCommand: Sendable {
+public nonisolated struct Bossanova_V1_CreateCronJobCommand: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var repoID: String = String()
+  public var repoID: String {
+    get {_storage._repoID}
+    set {_uniqueStorage()._repoID = newValue}
+  }
 
-  public var name: String = String()
+  public var name: String {
+    get {_storage._name}
+    set {_uniqueStorage()._name = newValue}
+  }
 
-  public var prompt: String = String()
+  public var prompt: String {
+    get {_storage._prompt}
+    set {_uniqueStorage()._prompt = newValue}
+  }
 
-  public var schedule: String = String()
+  public var schedule: String {
+    get {_storage._schedule}
+    set {_uniqueStorage()._schedule = newValue}
+  }
 
-  public var timezone: String = String()
+  public var timezone: String {
+    get {_storage._timezone}
+    set {_uniqueStorage()._timezone = newValue}
+  }
 
-  public var isEnabled: Bool = false
+  public var isEnabled: Bool {
+    get {_storage._isEnabled}
+    set {_uniqueStorage()._isEnabled = newValue}
+  }
 
-  public var agentName: String = String()
+  public var agentName: String {
+    get {_storage._agentName}
+    set {_uniqueStorage()._agentName = newValue}
+  }
 
-  public var model: String = String()
+  public var model: String {
+    get {_storage._model}
+    set {_uniqueStorage()._model = newValue}
+  }
 
-  public var gateCommand: String = String()
+  public var gateCommand: String {
+    get {_storage._gateCommand}
+    set {_uniqueStorage()._gateCommand = newValue}
+  }
 
   public var shouldRunSetupCommand: Bool {
-    get {_shouldRunSetupCommand ?? false}
-    set {_shouldRunSetupCommand = newValue}
+    get {_storage._shouldRunSetupCommand ?? false}
+    set {_uniqueStorage()._shouldRunSetupCommand = newValue}
   }
   /// Returns true if `shouldRunSetupCommand` has been explicitly set.
-  public var hasShouldRunSetupCommand: Bool {self._shouldRunSetupCommand != nil}
+  public var hasShouldRunSetupCommand: Bool {_storage._shouldRunSetupCommand != nil}
   /// Clears the value of `shouldRunSetupCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearShouldRunSetupCommand() {self._shouldRunSetupCommand = nil}
+  public mutating func clearShouldRunSetupCommand() {_uniqueStorage()._shouldRunSetupCommand = nil}
 
   public var isZeroOutput: Bool {
-    get {_isZeroOutput ?? false}
-    set {_isZeroOutput = newValue}
+    get {_storage._isZeroOutput ?? false}
+    set {_uniqueStorage()._isZeroOutput = newValue}
   }
   /// Returns true if `isZeroOutput` has been explicitly set.
-  public var hasIsZeroOutput: Bool {self._isZeroOutput != nil}
+  public var hasIsZeroOutput: Bool {_storage._isZeroOutput != nil}
   /// Clears the value of `isZeroOutput`. Subsequent reads from it will return its default value.
-  public mutating func clearIsZeroOutput() {self._isZeroOutput = nil}
+  public mutating func clearIsZeroOutput() {_uniqueStorage()._isZeroOutput = nil}
 
   /// What a fire does while the job's previous run is still in progress.
   /// Omitted or UNSPECIFIED = SKIP.
   public var concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy {
-    get {_concurrencyPolicy ?? .unspecified}
-    set {_concurrencyPolicy = newValue}
+    get {_storage._concurrencyPolicy ?? .unspecified}
+    set {_uniqueStorage()._concurrencyPolicy = newValue}
   }
   /// Returns true if `concurrencyPolicy` has been explicitly set.
-  public var hasConcurrencyPolicy: Bool {self._concurrencyPolicy != nil}
+  public var hasConcurrencyPolicy: Bool {_storage._concurrencyPolicy != nil}
   /// Clears the value of `concurrencyPolicy`. Subsequent reads from it will return its default value.
-  public mutating func clearConcurrencyPolicy() {self._concurrencyPolicy = nil}
+  public mutating func clearConcurrencyPolicy() {_uniqueStorage()._concurrencyPolicy = nil}
 
   /// Config-ownership marker: empty (unmarked) or "boss-project:<slug>".
-  public var managedBy: String = String()
+  public var managedBy: String {
+    get {_storage._managedBy}
+    set {_uniqueStorage()._managedBy = newValue}
+  }
+
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _shouldRunSetupCommand: Bool? = nil
-  fileprivate var _isZeroOutput: Bool? = nil
-  fileprivate var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
 /// fields are optional. Fields mirror daemon.proto's UpdateCronJobRequest.
 /// Replies with CommandResult carrying an UpdateCronJobResponse (update_cron_job = 21).
-public nonisolated struct Bossanova_V1_UpdateCronJobCommand: Sendable {
+public nonisolated struct Bossanova_V1_UpdateCronJobCommand: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var id: String = String()
+  public var id: String {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
   public var name: String {
-    get {_name ?? String()}
-    set {_name = newValue}
+    get {_storage._name ?? String()}
+    set {_uniqueStorage()._name = newValue}
   }
   /// Returns true if `name` has been explicitly set.
-  public var hasName: Bool {self._name != nil}
+  public var hasName: Bool {_storage._name != nil}
   /// Clears the value of `name`. Subsequent reads from it will return its default value.
-  public mutating func clearName() {self._name = nil}
+  public mutating func clearName() {_uniqueStorage()._name = nil}
 
   public var prompt: String {
-    get {_prompt ?? String()}
-    set {_prompt = newValue}
+    get {_storage._prompt ?? String()}
+    set {_uniqueStorage()._prompt = newValue}
   }
   /// Returns true if `prompt` has been explicitly set.
-  public var hasPrompt: Bool {self._prompt != nil}
+  public var hasPrompt: Bool {_storage._prompt != nil}
   /// Clears the value of `prompt`. Subsequent reads from it will return its default value.
-  public mutating func clearPrompt() {self._prompt = nil}
+  public mutating func clearPrompt() {_uniqueStorage()._prompt = nil}
 
   public var schedule: String {
-    get {_schedule ?? String()}
-    set {_schedule = newValue}
+    get {_storage._schedule ?? String()}
+    set {_uniqueStorage()._schedule = newValue}
   }
   /// Returns true if `schedule` has been explicitly set.
-  public var hasSchedule: Bool {self._schedule != nil}
+  public var hasSchedule: Bool {_storage._schedule != nil}
   /// Clears the value of `schedule`. Subsequent reads from it will return its default value.
-  public mutating func clearSchedule() {self._schedule = nil}
+  public mutating func clearSchedule() {_uniqueStorage()._schedule = nil}
 
   public var timezone: String {
-    get {_timezone ?? String()}
-    set {_timezone = newValue}
+    get {_storage._timezone ?? String()}
+    set {_uniqueStorage()._timezone = newValue}
   }
   /// Returns true if `timezone` has been explicitly set.
-  public var hasTimezone: Bool {self._timezone != nil}
+  public var hasTimezone: Bool {_storage._timezone != nil}
   /// Clears the value of `timezone`. Subsequent reads from it will return its default value.
-  public mutating func clearTimezone() {self._timezone = nil}
+  public mutating func clearTimezone() {_uniqueStorage()._timezone = nil}
 
   public var isEnabled: Bool {
-    get {_isEnabled ?? false}
-    set {_isEnabled = newValue}
+    get {_storage._isEnabled ?? false}
+    set {_uniqueStorage()._isEnabled = newValue}
   }
   /// Returns true if `isEnabled` has been explicitly set.
-  public var hasIsEnabled: Bool {self._isEnabled != nil}
+  public var hasIsEnabled: Bool {_storage._isEnabled != nil}
   /// Clears the value of `isEnabled`. Subsequent reads from it will return its default value.
-  public mutating func clearIsEnabled() {self._isEnabled = nil}
+  public mutating func clearIsEnabled() {_uniqueStorage()._isEnabled = nil}
 
   public var agentName: String {
-    get {_agentName ?? String()}
-    set {_agentName = newValue}
+    get {_storage._agentName ?? String()}
+    set {_uniqueStorage()._agentName = newValue}
   }
   /// Returns true if `agentName` has been explicitly set.
-  public var hasAgentName: Bool {self._agentName != nil}
+  public var hasAgentName: Bool {_storage._agentName != nil}
   /// Clears the value of `agentName`. Subsequent reads from it will return its default value.
-  public mutating func clearAgentName() {self._agentName = nil}
+  public mutating func clearAgentName() {_uniqueStorage()._agentName = nil}
 
   public var model: String {
-    get {_model ?? String()}
-    set {_model = newValue}
+    get {_storage._model ?? String()}
+    set {_uniqueStorage()._model = newValue}
   }
   /// Returns true if `model` has been explicitly set.
-  public var hasModel: Bool {self._model != nil}
+  public var hasModel: Bool {_storage._model != nil}
   /// Clears the value of `model`. Subsequent reads from it will return its default value.
-  public mutating func clearModel() {self._model = nil}
+  public mutating func clearModel() {_uniqueStorage()._model = nil}
 
   public var gateCommand: String {
-    get {_gateCommand ?? String()}
-    set {_gateCommand = newValue}
+    get {_storage._gateCommand ?? String()}
+    set {_uniqueStorage()._gateCommand = newValue}
   }
   /// Returns true if `gateCommand` has been explicitly set.
-  public var hasGateCommand: Bool {self._gateCommand != nil}
+  public var hasGateCommand: Bool {_storage._gateCommand != nil}
   /// Clears the value of `gateCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearGateCommand() {self._gateCommand = nil}
+  public mutating func clearGateCommand() {_uniqueStorage()._gateCommand = nil}
 
   public var shouldRunSetupCommand: Bool {
-    get {_shouldRunSetupCommand ?? false}
-    set {_shouldRunSetupCommand = newValue}
+    get {_storage._shouldRunSetupCommand ?? false}
+    set {_uniqueStorage()._shouldRunSetupCommand = newValue}
   }
   /// Returns true if `shouldRunSetupCommand` has been explicitly set.
-  public var hasShouldRunSetupCommand: Bool {self._shouldRunSetupCommand != nil}
+  public var hasShouldRunSetupCommand: Bool {_storage._shouldRunSetupCommand != nil}
   /// Clears the value of `shouldRunSetupCommand`. Subsequent reads from it will return its default value.
-  public mutating func clearShouldRunSetupCommand() {self._shouldRunSetupCommand = nil}
+  public mutating func clearShouldRunSetupCommand() {_uniqueStorage()._shouldRunSetupCommand = nil}
 
   public var isZeroOutput: Bool {
-    get {_isZeroOutput ?? false}
-    set {_isZeroOutput = newValue}
+    get {_storage._isZeroOutput ?? false}
+    set {_uniqueStorage()._isZeroOutput = newValue}
   }
   /// Returns true if `isZeroOutput` has been explicitly set.
-  public var hasIsZeroOutput: Bool {self._isZeroOutput != nil}
+  public var hasIsZeroOutput: Bool {_storage._isZeroOutput != nil}
   /// Clears the value of `isZeroOutput`. Subsequent reads from it will return its default value.
-  public mutating func clearIsZeroOutput() {self._isZeroOutput = nil}
+  public mutating func clearIsZeroOutput() {_uniqueStorage()._isZeroOutput = nil}
 
   /// What a fire does while the job's previous run is still in progress.
   /// Omitted or UNSPECIFIED = leave unchanged.
   public var concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy {
-    get {_concurrencyPolicy ?? .unspecified}
-    set {_concurrencyPolicy = newValue}
+    get {_storage._concurrencyPolicy ?? .unspecified}
+    set {_uniqueStorage()._concurrencyPolicy = newValue}
   }
   /// Returns true if `concurrencyPolicy` has been explicitly set.
-  public var hasConcurrencyPolicy: Bool {self._concurrencyPolicy != nil}
+  public var hasConcurrencyPolicy: Bool {_storage._concurrencyPolicy != nil}
   /// Clears the value of `concurrencyPolicy`. Subsequent reads from it will return its default value.
-  public mutating func clearConcurrencyPolicy() {self._concurrencyPolicy = nil}
+  public mutating func clearConcurrencyPolicy() {_uniqueStorage()._concurrencyPolicy = nil}
 
   /// Config-ownership marker. Omitted = leave unchanged; "" = clear; otherwise
   /// "boss-project:<slug>".
   public var managedBy: String {
-    get {_managedBy ?? String()}
-    set {_managedBy = newValue}
+    get {_storage._managedBy ?? String()}
+    set {_uniqueStorage()._managedBy = newValue}
   }
   /// Returns true if `managedBy` has been explicitly set.
-  public var hasManagedBy: Bool {self._managedBy != nil}
+  public var hasManagedBy: Bool {_storage._managedBy != nil}
   /// Clears the value of `managedBy`. Subsequent reads from it will return its default value.
-  public mutating func clearManagedBy() {self._managedBy = nil}
+  public mutating func clearManagedBy() {_uniqueStorage()._managedBy = nil}
+
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _name: String? = nil
-  fileprivate var _prompt: String? = nil
-  fileprivate var _schedule: String? = nil
-  fileprivate var _timezone: String? = nil
-  fileprivate var _isEnabled: Bool? = nil
-  fileprivate var _agentName: String? = nil
-  fileprivate var _model: String? = nil
-  fileprivate var _gateCommand: String? = nil
-  fileprivate var _shouldRunSetupCommand: Bool? = nil
-  fileprivate var _isZeroOutput: Bool? = nil
-  fileprivate var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
-  fileprivate var _managedBy: String? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// DeleteCronJobCommand asks the daemon to remove a cron job.
@@ -3845,9 +4141,22 @@ public nonisolated struct Bossanova_V1_AddAgentAccountCommand: Sendable {
   /// inbound only; consumed into the keyring, never echoed
   public var credential: Data = Data()
 
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// RefreshAgentAccountCommand replaces an account's stored credential. Fields mirror
@@ -3910,6 +4219,17 @@ public nonisolated struct Bossanova_V1_UpdateAgentAccountCommand: Sendable {
 
   public var allowedModels: [String] = []
 
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3917,6 +4237,7 @@ public nonisolated struct Bossanova_V1_UpdateAgentAccountCommand: Sendable {
   fileprivate var _label: String? = nil
   fileprivate var _priority: Int32? = nil
   fileprivate var _status: String? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// RemoveAgentAccountCommand removes an account. Replies with CommandResult{ok:true}
@@ -4901,9 +5222,24 @@ public nonisolated struct Bossanova_V1_SendChatMessageCommand: Sendable {
   /// SendChatMessageRequest.acting_user_id.
   public var actingUserID: String = String()
 
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// TransferSessionCommand asks a daemon to take part in a coordinated transfer
@@ -5760,73 +6096,102 @@ public nonisolated struct Bossanova_V1_ApplyAgentAccountSyncCommand: Sendable {
 }
 
 /// AgentAccountUsageReport carries quota metadata from the elected poller only.
-public nonisolated struct Bossanova_V1_AgentAccountUsageReport: Sendable {
+public nonisolated struct Bossanova_V1_AgentAccountUsageReport: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var localAgentAccountID: String = String()
+  public var localAgentAccountID: String {
+    get {_storage._localAgentAccountID}
+    set {_uniqueStorage()._localAgentAccountID = newValue}
+  }
 
   public var usage: Bossanova_V1_UsageSnapshot {
-    get {_usage ?? Bossanova_V1_UsageSnapshot()}
-    set {_usage = newValue}
+    get {_storage._usage ?? Bossanova_V1_UsageSnapshot()}
+    set {_uniqueStorage()._usage = newValue}
   }
   /// Returns true if `usage` has been explicitly set.
-  public var hasUsage: Bool {self._usage != nil}
+  public var hasUsage: Bool {_storage._usage != nil}
   /// Clears the value of `usage`. Subsequent reads from it will return its default value.
-  public mutating func clearUsage() {self._usage = nil}
+  public mutating func clearUsage() {_uniqueStorage()._usage = nil}
 
   public var throttledUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_throttledUntilAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_throttledUntilAt = newValue}
+    get {_storage._throttledUntilAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._throttledUntilAt = newValue}
   }
   /// Returns true if `throttledUntilAt` has been explicitly set.
-  public var hasThrottledUntilAt: Bool {self._throttledUntilAt != nil}
+  public var hasThrottledUntilAt: Bool {_storage._throttledUntilAt != nil}
   /// Clears the value of `throttledUntilAt`. Subsequent reads from it will return its default value.
-  public mutating func clearThrottledUntilAt() {self._throttledUntilAt = nil}
+  public mutating func clearThrottledUntilAt() {_uniqueStorage()._throttledUntilAt = nil}
+
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _usage: Bossanova_V1_UsageSnapshot? = nil
-  fileprivate var _throttledUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// ApplyAgentAccountUsageCommand shares the poller role and the last reading.
-public nonisolated struct Bossanova_V1_ApplyAgentAccountUsageCommand: Sendable {
+public nonisolated struct Bossanova_V1_ApplyAgentAccountUsageCommand: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var localAgentAccountID: String = String()
+  public var localAgentAccountID: String {
+    get {_storage._localAgentAccountID}
+    set {_uniqueStorage()._localAgentAccountID = newValue}
+  }
 
-  public var isUsagePoller: Bool = false
+  public var isUsagePoller: Bool {
+    get {_storage._isUsagePoller}
+    set {_uniqueStorage()._isUsagePoller = newValue}
+  }
 
   public var usage: Bossanova_V1_UsageSnapshot {
-    get {_usage ?? Bossanova_V1_UsageSnapshot()}
-    set {_usage = newValue}
+    get {_storage._usage ?? Bossanova_V1_UsageSnapshot()}
+    set {_uniqueStorage()._usage = newValue}
   }
   /// Returns true if `usage` has been explicitly set.
-  public var hasUsage: Bool {self._usage != nil}
+  public var hasUsage: Bool {_storage._usage != nil}
   /// Clears the value of `usage`. Subsequent reads from it will return its default value.
-  public mutating func clearUsage() {self._usage = nil}
+  public mutating func clearUsage() {_uniqueStorage()._usage = nil}
 
   public var throttledUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_throttledUntilAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_throttledUntilAt = newValue}
+    get {_storage._throttledUntilAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._throttledUntilAt = newValue}
   }
   /// Returns true if `throttledUntilAt` has been explicitly set.
-  public var hasThrottledUntilAt: Bool {self._throttledUntilAt != nil}
+  public var hasThrottledUntilAt: Bool {_storage._throttledUntilAt != nil}
   /// Clears the value of `throttledUntilAt`. Subsequent reads from it will return its default value.
-  public mutating func clearThrottledUntilAt() {self._throttledUntilAt = nil}
+  public mutating func clearThrottledUntilAt() {_uniqueStorage()._throttledUntilAt = nil}
+
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _usage: Bossanova_V1_UsageSnapshot? = nil
-  fileprivate var _throttledUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Bossanova_V1_AgentCredentialAvailableCommand: Sendable {
@@ -6061,6 +6426,19 @@ public nonisolated struct Bossanova_V1_AnswerChatQuestionCommand: Sendable {
     set {answer = .choices(newValue)}
   }
 
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Answer: Equatable, Sendable {
@@ -6075,6 +6453,8 @@ public nonisolated struct Bossanova_V1_AnswerChatQuestionCommand: Sendable {
   }
 
   public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// AnswerChatQuestionResult reports whether the agent took the answer. The
@@ -6275,6 +6655,29 @@ public nonisolated struct Bossanova_V1_OrganizationRosterHeadCommand: Sendable {
   public var seq: UInt64 = 0
 
   public var entryHash: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SyncSessionWebhookFullOrgsCommand replaces the daemon's set of organizations
+/// that currently have at least one enabled FULL session webhook. bosso sends
+/// this command on stream connect and whenever a webhook's content_mode,
+/// enablement, or existence changes so bossd attaches
+/// SessionDelta.webhook_plaintext only for sessions in these organizations; an
+/// empty list withdraws plaintext attachment for all organizations.
+public nonisolated struct Bossanova_V1_SyncSessionWebhookFullOrgsCommand: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var organizationIds: [String] = []
+
+  /// Monotonically increasing sequence number for this daemon's full-org
+  /// snapshots on the current stream. When non-zero, bossd ignores commands
+  /// with a seq older than or equal to the highest seq already applied.
+  public var seq: UInt64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6562,12 +6965,1641 @@ nonisolated extension Bossanova_V1_DaemonEvent: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".OrchestratorCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}stop\0\u{1}pause\0\u{1}resume\0\u{1}transfer\0\u{1}webhook\0\u{1}attach\0\u{3}transfer_confirmed\0\u{3}transfer_cancel\0\u{3}wake_chat\0\u{1}merge\0\u{1}archive\0\u{3}record_chat\0\u{3}delete_chat\0\u{3}create_session\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}remove_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}delete_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}remove_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}close_session\0\u{3}resurrect_session\0\u{3}remove_session\0\u{3}empty_trash\0\u{3}retry_session\0\u{3}update_session\0\u{3}link_session_pr\0\u{3}update_chat_title\0\u{3}report_chat_status\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}delete_github_callback\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}delete_note\0\u{1}broadcast\0\u{3}get_chat_statuses\0\u{3}command_cancel\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{4}\u{3}dismiss_session_alert\0\u{3}resume_session_run\0\u{3}operator_merge_session\0\u{3}apply_agent_account_sync\0\u{3}apply_agent_account_usage\0\u{3}agent_credential_available\0\u{3}agent_credential_devices_changed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}get_daemon_settings\0\u{3}update_daemon_settings\0\u{3}list_agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}stop_chat\0\u{3}start_session_serve\0\u{3}stop_session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}delete_session_label\0\u{3}set_session_labels\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}device_roster_changed\0\u{3}device_join_requested\0\u{3}viewer_signature\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}organization_roster_head\0\u{3}sync_session_webhook_full_orgs\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      case 2: try {
+        var v: Bossanova_V1_StopSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .stop(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .stop(v)
+        }
+      }()
+      case 3: try {
+        var v: Bossanova_V1_PauseSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .pause(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .pause(v)
+        }
+      }()
+      case 4: try {
+        var v: Bossanova_V1_ResumeSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .resume(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .resume(v)
+        }
+      }()
+      case 5: try {
+        var v: Bossanova_V1_TransferSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .transfer(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .transfer(v)
+        }
+      }()
+      case 6: try {
+        var v: Bossanova_V1_WebhookEvent?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .webhook(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .webhook(v)
+        }
+      }()
+      case 7: try {
+        var v: Bossanova_V1_AttachSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .attach(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .attach(v)
+        }
+      }()
+      case 8: try {
+        var v: Bossanova_V1_TransferConfirmed?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .transferConfirmed(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .transferConfirmed(v)
+        }
+      }()
+      case 9: try {
+        var v: Bossanova_V1_TransferCancel?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .transferCancel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .transferCancel(v)
+        }
+      }()
+      case 10: try {
+        var v: Bossanova_V1_WakeChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .wakeChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .wakeChat(v)
+        }
+      }()
+      case 11: try {
+        var v: Bossanova_V1_MergeSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .merge(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .merge(v)
+        }
+      }()
+      case 12: try {
+        var v: Bossanova_V1_ArchiveSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .archive(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .archive(v)
+        }
+      }()
+      case 13: try {
+        var v: Bossanova_V1_RecordChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .recordChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .recordChat(v)
+        }
+      }()
+      case 14: try {
+        var v: Bossanova_V1_DeleteChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteChat(v)
+        }
+      }()
+      case 15: try {
+        var v: Bossanova_V1_CreateSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createSession(v)
+        }
+      }()
+      case 16: try {
+        var v: Bossanova_V1_ListReposCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listRepos(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listRepos(v)
+        }
+      }()
+      case 17: try {
+        var v: Bossanova_V1_ListAgentsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAgents(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAgents(v)
+        }
+      }()
+      case 18: try {
+        var v: Bossanova_V1_ListRepoPRsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listRepoPrs(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listRepoPrs(v)
+        }
+      }()
+      case 19: try {
+        var v: Bossanova_V1_ListTrackerIssuesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listTrackerIssues(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listTrackerIssues(v)
+        }
+      }()
+      case 20: try {
+        var v: Bossanova_V1_GetChatTranscriptCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getChatTranscript(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getChatTranscript(v)
+        }
+      }()
+      case 21: try {
+        var v: Bossanova_V1_SendChatMessageCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .sendChatMessage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .sendChatMessage(v)
+        }
+      }()
+      case 22: try {
+        var v: Bossanova_V1_SwitchAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .switchAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .switchAccount(v)
+        }
+      }()
+      case 23: try {
+        var v: Bossanova_V1_ListAgentAccountsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAccounts(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAccounts(v)
+        }
+      }()
+      case 24: try {
+        var v: Bossanova_V1_GetRepoCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getRepo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getRepo(v)
+        }
+      }()
+      case 25: try {
+        var v: Bossanova_V1_UpdateRepoCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateRepo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateRepo(v)
+        }
+      }()
+      case 26: try {
+        var v: Bossanova_V1_RemoveRepoCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeRepo(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeRepo(v)
+        }
+      }()
+      case 27: try {
+        var v: Bossanova_V1_ListCronJobsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listCronJobs(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listCronJobs(v)
+        }
+      }()
+      case 28: try {
+        var v: Bossanova_V1_CreateCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createCronJob(v)
+        }
+      }()
+      case 29: try {
+        var v: Bossanova_V1_UpdateCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateCronJob(v)
+        }
+      }()
+      case 30: try {
+        var v: Bossanova_V1_DeleteCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteCronJob(v)
+        }
+      }()
+      case 31: try {
+        var v: Bossanova_V1_RunCronJobNowCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .runCronJobNow(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .runCronJobNow(v)
+        }
+      }()
+      case 32: try {
+        var v: Bossanova_V1_AddAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .addAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .addAccount(v)
+        }
+      }()
+      case 33: try {
+        var v: Bossanova_V1_RefreshAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .refreshAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .refreshAccount(v)
+        }
+      }()
+      case 34: try {
+        var v: Bossanova_V1_UpdateAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateAccount(v)
+        }
+      }()
+      case 35: try {
+        var v: Bossanova_V1_RemoveAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeAccount(v)
+        }
+      }()
+      case 36: try {
+        var v: Bossanova_V1_TestAgentAccountCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .testAccount(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .testAccount(v)
+        }
+      }()
+      case 37: try {
+        var v: Bossanova_V1_ListChatsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listChats(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listChats(v)
+        }
+      }()
+      case 38: try {
+        var v: Bossanova_V1_GetSessionStatusesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getSessionStatuses(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getSessionStatuses(v)
+        }
+      }()
+      case 39: try {
+        var v: Bossanova_V1_ListCheckSnapshotsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listCheckSnapshots(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listCheckSnapshots(v)
+        }
+      }()
+      case 40: try {
+        var v: Bossanova_V1_ListPluginsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listPlugins(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listPlugins(v)
+        }
+      }()
+      case 41: try {
+        var v: Bossanova_V1_GetCronJobCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getCronJob(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getCronJob(v)
+        }
+      }()
+      case 42: try {
+        var v: Bossanova_V1_RepairDoctorCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .repairDoctor(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .repairDoctor(v)
+        }
+      }()
+      case 43: try {
+        var v: Bossanova_V1_CloseSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .closeSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .closeSession(v)
+        }
+      }()
+      case 44: try {
+        var v: Bossanova_V1_ResurrectSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .resurrectSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .resurrectSession(v)
+        }
+      }()
+      case 45: try {
+        var v: Bossanova_V1_RemoveSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .removeSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .removeSession(v)
+        }
+      }()
+      case 46: try {
+        var v: Bossanova_V1_EmptyTrashCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .emptyTrash(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .emptyTrash(v)
+        }
+      }()
+      case 47: try {
+        var v: Bossanova_V1_RetrySessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .retrySession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .retrySession(v)
+        }
+      }()
+      case 48: try {
+        var v: Bossanova_V1_UpdateSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateSession(v)
+        }
+      }()
+      case 49: try {
+        var v: Bossanova_V1_LinkSessionPRCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .linkSessionPr(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .linkSessionPr(v)
+        }
+      }()
+      case 50: try {
+        var v: Bossanova_V1_UpdateChatTitleCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateChatTitle(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateChatTitle(v)
+        }
+      }()
+      case 51: try {
+        var v: Bossanova_V1_ReportChatStatusCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .reportChatStatus(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .reportChatStatus(v)
+        }
+      }()
+      case 52: try {
+        var v: Bossanova_V1_CreateGitHubCallbackCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createGithubCallback(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createGithubCallback(v)
+        }
+      }()
+      case 53: try {
+        var v: Bossanova_V1_ListGitHubCallbacksCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listGithubCallbacks(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listGithubCallbacks(v)
+        }
+      }()
+      case 54: try {
+        var v: Bossanova_V1_DeleteGitHubCallbackCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteGithubCallback(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteGithubCallback(v)
+        }
+      }()
+      case 55: try {
+        var v: Bossanova_V1_CreateNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createNote(v)
+        }
+      }()
+      case 56: try {
+        var v: Bossanova_V1_GetNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getNote(v)
+        }
+      }()
+      case 57: try {
+        var v: Bossanova_V1_ListNotesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listNotes(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listNotes(v)
+        }
+      }()
+      case 58: try {
+        var v: Bossanova_V1_UpdateNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateNote(v)
+        }
+      }()
+      case 59: try {
+        var v: Bossanova_V1_DeleteNoteCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteNote(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteNote(v)
+        }
+      }()
+      case 60: try {
+        var v: Bossanova_V1_BroadcastCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .broadcast(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .broadcast(v)
+        }
+      }()
+      case 61: try {
+        var v: Bossanova_V1_GetChatStatusesCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getChatStatuses(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getChatStatuses(v)
+        }
+      }()
+      case 62: try {
+        var v: Bossanova_V1_CommandCancel?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .commandCancel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .commandCancel(v)
+        }
+      }()
+      case 63: try {
+        var v: Bossanova_V1_MoveSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .moveSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .moveSession(v)
+        }
+      }()
+      case 64: try {
+        var v: Bossanova_V1_LaunchTriggerSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .launchTriggerSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .launchTriggerSession(v)
+        }
+      }()
+      case 65: try {
+        var v: Bossanova_V1_RunTriggerGateCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .runTriggerGate(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .runTriggerGate(v)
+        }
+      }()
+      case 68: try {
+        var v: Bossanova_V1_DismissSessionAlertCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .dismissSessionAlert(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .dismissSessionAlert(v)
+        }
+      }()
+      case 69: try {
+        var v: Bossanova_V1_ResumeSessionRunCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .resumeSessionRun(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .resumeSessionRun(v)
+        }
+      }()
+      case 70: try {
+        var v: Bossanova_V1_OperatorMergeSessionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .operatorMergeSession(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .operatorMergeSession(v)
+        }
+      }()
+      case 71: try {
+        var v: Bossanova_V1_ApplyAgentAccountSyncCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .applyAgentAccountSync(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .applyAgentAccountSync(v)
+        }
+      }()
+      case 72: try {
+        var v: Bossanova_V1_ApplyAgentAccountUsageCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .applyAgentAccountUsage(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .applyAgentAccountUsage(v)
+        }
+      }()
+      case 73: try {
+        var v: Bossanova_V1_AgentCredentialAvailableCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .agentCredentialAvailable(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .agentCredentialAvailable(v)
+        }
+      }()
+      case 74: try {
+        var v: Bossanova_V1_AgentCredentialDevicesChangedCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .agentCredentialDevicesChanged(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .agentCredentialDevicesChanged(v)
+        }
+      }()
+      case 75: try {
+        var v: Bossanova_V1_SendBackToRepairCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .sendBackToRepair(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .sendBackToRepair(v)
+        }
+      }()
+      case 76: try {
+        var v: Bossanova_V1_GetSessionTimelineCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getSessionTimeline(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getSessionTimeline(v)
+        }
+      }()
+      case 77: try {
+        var v: Bossanova_V1_GetDaemonSettingsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getDaemonSettings(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getDaemonSettings(v)
+        }
+      }()
+      case 78: try {
+        var v: Bossanova_V1_UpdateDaemonSettingsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateDaemonSettings(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateDaemonSettings(v)
+        }
+      }()
+      case 79: try {
+        var v: Bossanova_V1_ListAgentModelsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listAgentModels(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listAgentModels(v)
+        }
+      }()
+      case 90: try {
+        var v: Bossanova_V1_AnswerChatQuestionCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .answerChatQuestion(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .answerChatQuestion(v)
+        }
+      }()
+      case 91: try {
+        var v: Bossanova_V1_StopChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .stopChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .stopChat(v)
+        }
+      }()
+      case 92: try {
+        var v: Bossanova_V1_StartSessionServeCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .startSessionServe(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .startSessionServe(v)
+        }
+      }()
+      case 93: try {
+        var v: Bossanova_V1_StopSessionServeCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .stopSessionServe(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .stopSessionServe(v)
+        }
+      }()
+      case 94: try {
+        var v: Bossanova_V1_ListSessionLabelsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listSessionLabels(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listSessionLabels(v)
+        }
+      }()
+      case 95: try {
+        var v: Bossanova_V1_CreateSessionLabelCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .createSessionLabel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .createSessionLabel(v)
+        }
+      }()
+      case 96: try {
+        var v: Bossanova_V1_UpdateSessionLabelCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .updateSessionLabel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .updateSessionLabel(v)
+        }
+      }()
+      case 97: try {
+        var v: Bossanova_V1_DeleteSessionLabelCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deleteSessionLabel(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deleteSessionLabel(v)
+        }
+      }()
+      case 98: try {
+        var v: Bossanova_V1_SetSessionLabelsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .setSessionLabels(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .setSessionLabels(v)
+        }
+      }()
+      case 99: try {
+        var v: Bossanova_V1_ListTrashedChatsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .listTrashedChats(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .listTrashedChats(v)
+        }
+      }()
+      case 100: try {
+        var v: Bossanova_V1_RestoreChatCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .restoreChat(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .restoreChat(v)
+        }
+      }()
+      case 101: try {
+        var v: Bossanova_V1_DeviceRosterChangedCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deviceRosterChanged(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deviceRosterChanged(v)
+        }
+      }()
+      case 102: try {
+        var v: Bossanova_V1_DeviceJoinRequestedCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .deviceJoinRequested(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .deviceJoinRequested(v)
+        }
+      }()
+      case 103: try { try decoder.decodeSingularMessageField(value: &self._viewerSignature) }()
+      case 104: try {
+        var v: Bossanova_V1_GetProofPageKeyCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getProofPageKey(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getProofPageKey(v)
+        }
+      }()
+      case 105: try {
+        var v: Bossanova_V1_GetRepoSetupCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .getRepoSetup(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .getRepoSetup(v)
+        }
+      }()
+      case 106: try {
+        var v: Bossanova_V1_OrganizationRosterHeadCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .organizationRosterHead(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .organizationRosterHead(v)
+        }
+      }()
+      case 107: try {
+        var v: Bossanova_V1_SyncSessionWebhookFullOrgsCommand?
+        var hadOneofValue = false
+        if let current = self.cmd {
+          hadOneofValue = true
+          if case .syncSessionWebhookFullOrgs(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.cmd = .syncSessionWebhookFullOrgs(v)
+        }
+      }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.commandID.isEmpty {
+      try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 1)
+    }
+    switch self.cmd {
+    case .stop?: try {
+      guard case .stop(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    }()
+    case .pause?: try {
+      guard case .pause(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    }()
+    case .resume?: try {
+      guard case .resume(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    }()
+    case .transfer?: try {
+      guard case .transfer(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    }()
+    case .webhook?: try {
+      guard case .webhook(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    }()
+    case .attach?: try {
+      guard case .attach(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    }()
+    case .transferConfirmed?: try {
+      guard case .transferConfirmed(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    }()
+    case .transferCancel?: try {
+      guard case .transferCancel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+    }()
+    case .wakeChat?: try {
+      guard case .wakeChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+    }()
+    case .merge?: try {
+      guard case .merge(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+    }()
+    case .archive?: try {
+      guard case .archive(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+    }()
+    case .recordChat?: try {
+      guard case .recordChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+    }()
+    case .deleteChat?: try {
+      guard case .deleteChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+    }()
+    case .createSession?: try {
+      guard case .createSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
+    }()
+    case .listRepos?: try {
+      guard case .listRepos(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+    }()
+    case .listAgents?: try {
+      guard case .listAgents(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
+    }()
+    case .listRepoPrs?: try {
+      guard case .listRepoPrs(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
+    }()
+    case .listTrackerIssues?: try {
+      guard case .listTrackerIssues(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 19)
+    }()
+    case .getChatTranscript?: try {
+      guard case .getChatTranscript(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
+    }()
+    case .sendChatMessage?: try {
+      guard case .sendChatMessage(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
+    }()
+    case .switchAccount?: try {
+      guard case .switchAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+    }()
+    case .listAccounts?: try {
+      guard case .listAccounts(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
+    }()
+    case .getRepo?: try {
+      guard case .getRepo(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
+    }()
+    case .updateRepo?: try {
+      guard case .updateRepo(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+    }()
+    case .removeRepo?: try {
+      guard case .removeRepo(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
+    }()
+    case .listCronJobs?: try {
+      guard case .listCronJobs(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+    }()
+    case .createCronJob?: try {
+      guard case .createCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
+    }()
+    case .updateCronJob?: try {
+      guard case .updateCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
+    }()
+    case .deleteCronJob?: try {
+      guard case .deleteCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
+    }()
+    case .runCronJobNow?: try {
+      guard case .runCronJobNow(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
+    }()
+    case .addAccount?: try {
+      guard case .addAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
+    }()
+    case .refreshAccount?: try {
+      guard case .refreshAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
+    }()
+    case .updateAccount?: try {
+      guard case .updateAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
+    }()
+    case .removeAccount?: try {
+      guard case .removeAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
+    }()
+    case .testAccount?: try {
+      guard case .testAccount(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
+    }()
+    case .listChats?: try {
+      guard case .listChats(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
+    }()
+    case .getSessionStatuses?: try {
+      guard case .getSessionStatuses(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 38)
+    }()
+    case .listCheckSnapshots?: try {
+      guard case .listCheckSnapshots(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
+    }()
+    case .listPlugins?: try {
+      guard case .listPlugins(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 40)
+    }()
+    case .getCronJob?: try {
+      guard case .getCronJob(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
+    }()
+    case .repairDoctor?: try {
+      guard case .repairDoctor(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 42)
+    }()
+    case .closeSession?: try {
+      guard case .closeSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 43)
+    }()
+    case .resurrectSession?: try {
+      guard case .resurrectSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 44)
+    }()
+    case .removeSession?: try {
+      guard case .removeSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 45)
+    }()
+    case .emptyTrash?: try {
+      guard case .emptyTrash(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 46)
+    }()
+    case .retrySession?: try {
+      guard case .retrySession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 47)
+    }()
+    case .updateSession?: try {
+      guard case .updateSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 48)
+    }()
+    case .linkSessionPr?: try {
+      guard case .linkSessionPr(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 49)
+    }()
+    case .updateChatTitle?: try {
+      guard case .updateChatTitle(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 50)
+    }()
+    case .reportChatStatus?: try {
+      guard case .reportChatStatus(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 51)
+    }()
+    case .createGithubCallback?: try {
+      guard case .createGithubCallback(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 52)
+    }()
+    case .listGithubCallbacks?: try {
+      guard case .listGithubCallbacks(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 53)
+    }()
+    case .deleteGithubCallback?: try {
+      guard case .deleteGithubCallback(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 54)
+    }()
+    case .createNote?: try {
+      guard case .createNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 55)
+    }()
+    case .getNote?: try {
+      guard case .getNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 56)
+    }()
+    case .listNotes?: try {
+      guard case .listNotes(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 57)
+    }()
+    case .updateNote?: try {
+      guard case .updateNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 58)
+    }()
+    case .deleteNote?: try {
+      guard case .deleteNote(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 59)
+    }()
+    case .broadcast?: try {
+      guard case .broadcast(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 60)
+    }()
+    case .getChatStatuses?: try {
+      guard case .getChatStatuses(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 61)
+    }()
+    case .commandCancel?: try {
+      guard case .commandCancel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 62)
+    }()
+    case .moveSession?: try {
+      guard case .moveSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 63)
+    }()
+    case .launchTriggerSession?: try {
+      guard case .launchTriggerSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 64)
+    }()
+    case .runTriggerGate?: try {
+      guard case .runTriggerGate(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 65)
+    }()
+    case .dismissSessionAlert?: try {
+      guard case .dismissSessionAlert(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 68)
+    }()
+    case .resumeSessionRun?: try {
+      guard case .resumeSessionRun(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 69)
+    }()
+    case .operatorMergeSession?: try {
+      guard case .operatorMergeSession(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 70)
+    }()
+    case .applyAgentAccountSync?: try {
+      guard case .applyAgentAccountSync(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 71)
+    }()
+    case .applyAgentAccountUsage?: try {
+      guard case .applyAgentAccountUsage(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 72)
+    }()
+    case .agentCredentialAvailable?: try {
+      guard case .agentCredentialAvailable(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 73)
+    }()
+    case .agentCredentialDevicesChanged?: try {
+      guard case .agentCredentialDevicesChanged(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 74)
+    }()
+    case .sendBackToRepair?: try {
+      guard case .sendBackToRepair(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 75)
+    }()
+    case .getSessionTimeline?: try {
+      guard case .getSessionTimeline(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 76)
+    }()
+    case .getDaemonSettings?: try {
+      guard case .getDaemonSettings(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 77)
+    }()
+    case .updateDaemonSettings?: try {
+      guard case .updateDaemonSettings(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 78)
+    }()
+    case .listAgentModels?: try {
+      guard case .listAgentModels(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 79)
+    }()
+    case .answerChatQuestion?: try {
+      guard case .answerChatQuestion(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 90)
+    }()
+    case .stopChat?: try {
+      guard case .stopChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 91)
+    }()
+    case .startSessionServe?: try {
+      guard case .startSessionServe(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 92)
+    }()
+    case .stopSessionServe?: try {
+      guard case .stopSessionServe(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 93)
+    }()
+    case .listSessionLabels?: try {
+      guard case .listSessionLabels(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 94)
+    }()
+    case .createSessionLabel?: try {
+      guard case .createSessionLabel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 95)
+    }()
+    case .updateSessionLabel?: try {
+      guard case .updateSessionLabel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 96)
+    }()
+    case .deleteSessionLabel?: try {
+      guard case .deleteSessionLabel(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 97)
+    }()
+    case .setSessionLabels?: try {
+      guard case .setSessionLabels(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 98)
+    }()
+    case .listTrashedChats?: try {
+      guard case .listTrashedChats(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 99)
+    }()
+    case .restoreChat?: try {
+      guard case .restoreChat(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 100)
+    }()
+    case .deviceRosterChanged?: try {
+      guard case .deviceRosterChanged(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 101)
+    }()
+    case .deviceJoinRequested?: try {
+      guard case .deviceJoinRequested(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 102)
+    }()
+    default: break
+    }
+    try { if let v = self._viewerSignature {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 103)
+    } }()
+    switch self.cmd {
+    case .getProofPageKey?: try {
+      guard case .getProofPageKey(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 104)
+    }()
+    case .getRepoSetup?: try {
+      guard case .getRepoSetup(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 105)
+    }()
+    case .organizationRosterHead?: try {
+      guard case .organizationRosterHead(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 106)
+    }()
+    case .syncSessionWebhookFullOrgs?: try {
+      guard case .syncSessionWebhookFullOrgs(let v)? = self.cmd else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 107)
+    }()
+    default: break
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_OrchestratorCommand, rhs: Bossanova_V1_OrchestratorCommand) -> Bool {
+    if lhs.commandID != rhs.commandID {return false}
+    if lhs.cmd != rhs.cmd {return false}
+    if lhs._viewerSignature != rhs._viewerSignature {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_ViewerCommandStatement: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ViewerCommandStatement"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}viewer_device_id\0\u{1}nonce\0\u{3}issued_at\0\u{1}command\0")
 
   fileprivate class _StorageClass {
-    var _commandID: String = String()
-    var _cmd: Bossanova_V1_OrchestratorCommand.OneOf_Cmd?
-    var _viewerSignature: Bossanova_V1_ViewerCommandSignature? = nil
+    var _daemonID: String = String()
+    var _viewerDeviceID: String = String()
+    var _nonce: Data = Data()
+    var _issuedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _command: Bossanova_V1_OrchestratorCommand? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -6578,9 +8610,11 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
     private init() {}
 
     init(copying source: _StorageClass) {
-      _commandID = source._commandID
-      _cmd = source._cmd
-      _viewerSignature = source._viewerSignature
+      _daemonID = source._daemonID
+      _viewerDeviceID = source._viewerDeviceID
+      _nonce = source._nonce
+      _issuedAt = source._issuedAt
+      _command = source._command
     }
   }
 
@@ -6599,1204 +8633,11 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
         // allocates stack space for every case branch when no optimizations are
         // enabled. https://github.com/apple/swift-protobuf/issues/1034
         switch fieldNumber {
-        case 1: try { try decoder.decodeSingularStringField(value: &_storage._commandID) }()
-        case 2: try {
-          var v: Bossanova_V1_StopSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .stop(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .stop(v)
-          }
-        }()
-        case 3: try {
-          var v: Bossanova_V1_PauseSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .pause(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .pause(v)
-          }
-        }()
-        case 4: try {
-          var v: Bossanova_V1_ResumeSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .resume(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .resume(v)
-          }
-        }()
-        case 5: try {
-          var v: Bossanova_V1_TransferSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .transfer(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .transfer(v)
-          }
-        }()
-        case 6: try {
-          var v: Bossanova_V1_WebhookEvent?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .webhook(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .webhook(v)
-          }
-        }()
-        case 7: try {
-          var v: Bossanova_V1_AttachSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .attach(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .attach(v)
-          }
-        }()
-        case 8: try {
-          var v: Bossanova_V1_TransferConfirmed?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .transferConfirmed(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .transferConfirmed(v)
-          }
-        }()
-        case 9: try {
-          var v: Bossanova_V1_TransferCancel?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .transferCancel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .transferCancel(v)
-          }
-        }()
-        case 10: try {
-          var v: Bossanova_V1_WakeChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .wakeChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .wakeChat(v)
-          }
-        }()
-        case 11: try {
-          var v: Bossanova_V1_MergeSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .merge(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .merge(v)
-          }
-        }()
-        case 12: try {
-          var v: Bossanova_V1_ArchiveSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .archive(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .archive(v)
-          }
-        }()
-        case 13: try {
-          var v: Bossanova_V1_RecordChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .recordChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .recordChat(v)
-          }
-        }()
-        case 14: try {
-          var v: Bossanova_V1_DeleteChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteChat(v)
-          }
-        }()
-        case 15: try {
-          var v: Bossanova_V1_CreateSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createSession(v)
-          }
-        }()
-        case 16: try {
-          var v: Bossanova_V1_ListReposCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listRepos(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listRepos(v)
-          }
-        }()
-        case 17: try {
-          var v: Bossanova_V1_ListAgentsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAgents(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAgents(v)
-          }
-        }()
-        case 18: try {
-          var v: Bossanova_V1_ListRepoPRsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listRepoPrs(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listRepoPrs(v)
-          }
-        }()
-        case 19: try {
-          var v: Bossanova_V1_ListTrackerIssuesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listTrackerIssues(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listTrackerIssues(v)
-          }
-        }()
-        case 20: try {
-          var v: Bossanova_V1_GetChatTranscriptCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getChatTranscript(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getChatTranscript(v)
-          }
-        }()
-        case 21: try {
-          var v: Bossanova_V1_SendChatMessageCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .sendChatMessage(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .sendChatMessage(v)
-          }
-        }()
-        case 22: try {
-          var v: Bossanova_V1_SwitchAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .switchAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .switchAccount(v)
-          }
-        }()
-        case 23: try {
-          var v: Bossanova_V1_ListAgentAccountsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAccounts(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAccounts(v)
-          }
-        }()
-        case 24: try {
-          var v: Bossanova_V1_GetRepoCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getRepo(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getRepo(v)
-          }
-        }()
-        case 25: try {
-          var v: Bossanova_V1_UpdateRepoCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateRepo(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateRepo(v)
-          }
-        }()
-        case 26: try {
-          var v: Bossanova_V1_RemoveRepoCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeRepo(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeRepo(v)
-          }
-        }()
-        case 27: try {
-          var v: Bossanova_V1_ListCronJobsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listCronJobs(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listCronJobs(v)
-          }
-        }()
-        case 28: try {
-          var v: Bossanova_V1_CreateCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createCronJob(v)
-          }
-        }()
-        case 29: try {
-          var v: Bossanova_V1_UpdateCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateCronJob(v)
-          }
-        }()
-        case 30: try {
-          var v: Bossanova_V1_DeleteCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteCronJob(v)
-          }
-        }()
-        case 31: try {
-          var v: Bossanova_V1_RunCronJobNowCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .runCronJobNow(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .runCronJobNow(v)
-          }
-        }()
-        case 32: try {
-          var v: Bossanova_V1_AddAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .addAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .addAccount(v)
-          }
-        }()
-        case 33: try {
-          var v: Bossanova_V1_RefreshAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .refreshAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .refreshAccount(v)
-          }
-        }()
-        case 34: try {
-          var v: Bossanova_V1_UpdateAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateAccount(v)
-          }
-        }()
-        case 35: try {
-          var v: Bossanova_V1_RemoveAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeAccount(v)
-          }
-        }()
-        case 36: try {
-          var v: Bossanova_V1_TestAgentAccountCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .testAccount(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .testAccount(v)
-          }
-        }()
-        case 37: try {
-          var v: Bossanova_V1_ListChatsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listChats(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listChats(v)
-          }
-        }()
-        case 38: try {
-          var v: Bossanova_V1_GetSessionStatusesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getSessionStatuses(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getSessionStatuses(v)
-          }
-        }()
-        case 39: try {
-          var v: Bossanova_V1_ListCheckSnapshotsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listCheckSnapshots(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listCheckSnapshots(v)
-          }
-        }()
-        case 40: try {
-          var v: Bossanova_V1_ListPluginsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listPlugins(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listPlugins(v)
-          }
-        }()
-        case 41: try {
-          var v: Bossanova_V1_GetCronJobCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getCronJob(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getCronJob(v)
-          }
-        }()
-        case 42: try {
-          var v: Bossanova_V1_RepairDoctorCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .repairDoctor(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .repairDoctor(v)
-          }
-        }()
-        case 43: try {
-          var v: Bossanova_V1_CloseSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .closeSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .closeSession(v)
-          }
-        }()
-        case 44: try {
-          var v: Bossanova_V1_ResurrectSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .resurrectSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .resurrectSession(v)
-          }
-        }()
-        case 45: try {
-          var v: Bossanova_V1_RemoveSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .removeSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .removeSession(v)
-          }
-        }()
-        case 46: try {
-          var v: Bossanova_V1_EmptyTrashCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .emptyTrash(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .emptyTrash(v)
-          }
-        }()
-        case 47: try {
-          var v: Bossanova_V1_RetrySessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .retrySession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .retrySession(v)
-          }
-        }()
-        case 48: try {
-          var v: Bossanova_V1_UpdateSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateSession(v)
-          }
-        }()
-        case 49: try {
-          var v: Bossanova_V1_LinkSessionPRCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .linkSessionPr(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .linkSessionPr(v)
-          }
-        }()
-        case 50: try {
-          var v: Bossanova_V1_UpdateChatTitleCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateChatTitle(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateChatTitle(v)
-          }
-        }()
-        case 51: try {
-          var v: Bossanova_V1_ReportChatStatusCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .reportChatStatus(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .reportChatStatus(v)
-          }
-        }()
-        case 52: try {
-          var v: Bossanova_V1_CreateGitHubCallbackCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createGithubCallback(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createGithubCallback(v)
-          }
-        }()
-        case 53: try {
-          var v: Bossanova_V1_ListGitHubCallbacksCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listGithubCallbacks(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listGithubCallbacks(v)
-          }
-        }()
-        case 54: try {
-          var v: Bossanova_V1_DeleteGitHubCallbackCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteGithubCallback(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteGithubCallback(v)
-          }
-        }()
-        case 55: try {
-          var v: Bossanova_V1_CreateNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createNote(v)
-          }
-        }()
-        case 56: try {
-          var v: Bossanova_V1_GetNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getNote(v)
-          }
-        }()
-        case 57: try {
-          var v: Bossanova_V1_ListNotesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listNotes(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listNotes(v)
-          }
-        }()
-        case 58: try {
-          var v: Bossanova_V1_UpdateNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateNote(v)
-          }
-        }()
-        case 59: try {
-          var v: Bossanova_V1_DeleteNoteCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteNote(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteNote(v)
-          }
-        }()
-        case 60: try {
-          var v: Bossanova_V1_BroadcastCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .broadcast(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .broadcast(v)
-          }
-        }()
-        case 61: try {
-          var v: Bossanova_V1_GetChatStatusesCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getChatStatuses(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getChatStatuses(v)
-          }
-        }()
-        case 62: try {
-          var v: Bossanova_V1_CommandCancel?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .commandCancel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .commandCancel(v)
-          }
-        }()
-        case 63: try {
-          var v: Bossanova_V1_MoveSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .moveSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .moveSession(v)
-          }
-        }()
-        case 64: try {
-          var v: Bossanova_V1_LaunchTriggerSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .launchTriggerSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .launchTriggerSession(v)
-          }
-        }()
-        case 65: try {
-          var v: Bossanova_V1_RunTriggerGateCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .runTriggerGate(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .runTriggerGate(v)
-          }
-        }()
-        case 68: try {
-          var v: Bossanova_V1_DismissSessionAlertCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .dismissSessionAlert(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .dismissSessionAlert(v)
-          }
-        }()
-        case 69: try {
-          var v: Bossanova_V1_ResumeSessionRunCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .resumeSessionRun(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .resumeSessionRun(v)
-          }
-        }()
-        case 70: try {
-          var v: Bossanova_V1_OperatorMergeSessionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .operatorMergeSession(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .operatorMergeSession(v)
-          }
-        }()
-        case 71: try {
-          var v: Bossanova_V1_ApplyAgentAccountSyncCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .applyAgentAccountSync(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .applyAgentAccountSync(v)
-          }
-        }()
-        case 72: try {
-          var v: Bossanova_V1_ApplyAgentAccountUsageCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .applyAgentAccountUsage(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .applyAgentAccountUsage(v)
-          }
-        }()
-        case 73: try {
-          var v: Bossanova_V1_AgentCredentialAvailableCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .agentCredentialAvailable(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .agentCredentialAvailable(v)
-          }
-        }()
-        case 74: try {
-          var v: Bossanova_V1_AgentCredentialDevicesChangedCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .agentCredentialDevicesChanged(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .agentCredentialDevicesChanged(v)
-          }
-        }()
-        case 75: try {
-          var v: Bossanova_V1_SendBackToRepairCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .sendBackToRepair(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .sendBackToRepair(v)
-          }
-        }()
-        case 76: try {
-          var v: Bossanova_V1_GetSessionTimelineCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getSessionTimeline(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getSessionTimeline(v)
-          }
-        }()
-        case 77: try {
-          var v: Bossanova_V1_GetDaemonSettingsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getDaemonSettings(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getDaemonSettings(v)
-          }
-        }()
-        case 78: try {
-          var v: Bossanova_V1_UpdateDaemonSettingsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateDaemonSettings(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateDaemonSettings(v)
-          }
-        }()
-        case 79: try {
-          var v: Bossanova_V1_ListAgentModelsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listAgentModels(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listAgentModels(v)
-          }
-        }()
-        case 90: try {
-          var v: Bossanova_V1_AnswerChatQuestionCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .answerChatQuestion(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .answerChatQuestion(v)
-          }
-        }()
-        case 91: try {
-          var v: Bossanova_V1_StopChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .stopChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .stopChat(v)
-          }
-        }()
-        case 92: try {
-          var v: Bossanova_V1_StartSessionServeCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .startSessionServe(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .startSessionServe(v)
-          }
-        }()
-        case 93: try {
-          var v: Bossanova_V1_StopSessionServeCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .stopSessionServe(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .stopSessionServe(v)
-          }
-        }()
-        case 94: try {
-          var v: Bossanova_V1_ListSessionLabelsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listSessionLabels(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listSessionLabels(v)
-          }
-        }()
-        case 95: try {
-          var v: Bossanova_V1_CreateSessionLabelCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .createSessionLabel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .createSessionLabel(v)
-          }
-        }()
-        case 96: try {
-          var v: Bossanova_V1_UpdateSessionLabelCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .updateSessionLabel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .updateSessionLabel(v)
-          }
-        }()
-        case 97: try {
-          var v: Bossanova_V1_DeleteSessionLabelCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deleteSessionLabel(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deleteSessionLabel(v)
-          }
-        }()
-        case 98: try {
-          var v: Bossanova_V1_SetSessionLabelsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .setSessionLabels(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .setSessionLabels(v)
-          }
-        }()
-        case 99: try {
-          var v: Bossanova_V1_ListTrashedChatsCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .listTrashedChats(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .listTrashedChats(v)
-          }
-        }()
-        case 100: try {
-          var v: Bossanova_V1_RestoreChatCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .restoreChat(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .restoreChat(v)
-          }
-        }()
-        case 101: try {
-          var v: Bossanova_V1_DeviceRosterChangedCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deviceRosterChanged(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deviceRosterChanged(v)
-          }
-        }()
-        case 102: try {
-          var v: Bossanova_V1_DeviceJoinRequestedCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .deviceJoinRequested(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .deviceJoinRequested(v)
-          }
-        }()
-        case 103: try { try decoder.decodeSingularMessageField(value: &_storage._viewerSignature) }()
-        case 104: try {
-          var v: Bossanova_V1_GetProofPageKeyCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getProofPageKey(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getProofPageKey(v)
-          }
-        }()
-        case 105: try {
-          var v: Bossanova_V1_GetRepoSetupCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .getRepoSetup(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .getRepoSetup(v)
-          }
-        }()
-        case 106: try {
-          var v: Bossanova_V1_OrganizationRosterHeadCommand?
-          var hadOneofValue = false
-          if let current = _storage._cmd {
-            hadOneofValue = true
-            if case .organizationRosterHead(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._cmd = .organizationRosterHead(v)
-          }
-        }()
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._daemonID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._viewerDeviceID) }()
+        case 3: try { try decoder.decodeSingularBytesField(value: &_storage._nonce) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._issuedAt) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._command) }()
         default: break
         }
       }
@@ -7809,456 +8650,39 @@ nonisolated extension Bossanova_V1_OrchestratorCommand: SwiftProtobuf.Message, S
       // allocates stack space for every if/case branch local when no optimizations
       // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
       // https://github.com/apple/swift-protobuf/issues/1182
-      if !_storage._commandID.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._commandID, fieldNumber: 1)
+      if !_storage._daemonID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._daemonID, fieldNumber: 1)
       }
-      switch _storage._cmd {
-      case .stop?: try {
-        guard case .stop(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-      }()
-      case .pause?: try {
-        guard case .pause(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-      }()
-      case .resume?: try {
-        guard case .resume(let v)? = _storage._cmd else { preconditionFailure() }
+      if !_storage._viewerDeviceID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._viewerDeviceID, fieldNumber: 2)
+      }
+      if !_storage._nonce.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._nonce, fieldNumber: 3)
+      }
+      try { if let v = _storage._issuedAt {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-      }()
-      case .transfer?: try {
-        guard case .transfer(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-      }()
-      case .webhook?: try {
-        guard case .webhook(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-      }()
-      case .attach?: try {
-        guard case .attach(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
-      }()
-      case .transferConfirmed?: try {
-        guard case .transferConfirmed(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
-      }()
-      case .transferCancel?: try {
-        guard case .transferCancel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
-      }()
-      case .wakeChat?: try {
-        guard case .wakeChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-      }()
-      case .merge?: try {
-        guard case .merge(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
-      }()
-      case .archive?: try {
-        guard case .archive(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
-      }()
-      case .recordChat?: try {
-        guard case .recordChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
-      }()
-      case .deleteChat?: try {
-        guard case .deleteChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
-      }()
-      case .createSession?: try {
-        guard case .createSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
-      }()
-      case .listRepos?: try {
-        guard case .listRepos(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
-      }()
-      case .listAgents?: try {
-        guard case .listAgents(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 17)
-      }()
-      case .listRepoPrs?: try {
-        guard case .listRepoPrs(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
-      }()
-      case .listTrackerIssues?: try {
-        guard case .listTrackerIssues(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 19)
-      }()
-      case .getChatTranscript?: try {
-        guard case .getChatTranscript(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 20)
-      }()
-      case .sendChatMessage?: try {
-        guard case .sendChatMessage(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
-      }()
-      case .switchAccount?: try {
-        guard case .switchAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
-      }()
-      case .listAccounts?: try {
-        guard case .listAccounts(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 23)
-      }()
-      case .getRepo?: try {
-        guard case .getRepo(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 24)
-      }()
-      case .updateRepo?: try {
-        guard case .updateRepo(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
-      }()
-      case .removeRepo?: try {
-        guard case .removeRepo(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
-      }()
-      case .listCronJobs?: try {
-        guard case .listCronJobs(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
-      }()
-      case .createCronJob?: try {
-        guard case .createCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 28)
-      }()
-      case .updateCronJob?: try {
-        guard case .updateCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 29)
-      }()
-      case .deleteCronJob?: try {
-        guard case .deleteCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 30)
-      }()
-      case .runCronJobNow?: try {
-        guard case .runCronJobNow(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
-      }()
-      case .addAccount?: try {
-        guard case .addAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 32)
-      }()
-      case .refreshAccount?: try {
-        guard case .refreshAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 33)
-      }()
-      case .updateAccount?: try {
-        guard case .updateAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 34)
-      }()
-      case .removeAccount?: try {
-        guard case .removeAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 35)
-      }()
-      case .testAccount?: try {
-        guard case .testAccount(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 36)
-      }()
-      case .listChats?: try {
-        guard case .listChats(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 37)
-      }()
-      case .getSessionStatuses?: try {
-        guard case .getSessionStatuses(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 38)
-      }()
-      case .listCheckSnapshots?: try {
-        guard case .listCheckSnapshots(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 39)
-      }()
-      case .listPlugins?: try {
-        guard case .listPlugins(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 40)
-      }()
-      case .getCronJob?: try {
-        guard case .getCronJob(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 41)
-      }()
-      case .repairDoctor?: try {
-        guard case .repairDoctor(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 42)
-      }()
-      case .closeSession?: try {
-        guard case .closeSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 43)
-      }()
-      case .resurrectSession?: try {
-        guard case .resurrectSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 44)
-      }()
-      case .removeSession?: try {
-        guard case .removeSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 45)
-      }()
-      case .emptyTrash?: try {
-        guard case .emptyTrash(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 46)
-      }()
-      case .retrySession?: try {
-        guard case .retrySession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 47)
-      }()
-      case .updateSession?: try {
-        guard case .updateSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 48)
-      }()
-      case .linkSessionPr?: try {
-        guard case .linkSessionPr(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 49)
-      }()
-      case .updateChatTitle?: try {
-        guard case .updateChatTitle(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 50)
-      }()
-      case .reportChatStatus?: try {
-        guard case .reportChatStatus(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 51)
-      }()
-      case .createGithubCallback?: try {
-        guard case .createGithubCallback(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 52)
-      }()
-      case .listGithubCallbacks?: try {
-        guard case .listGithubCallbacks(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 53)
-      }()
-      case .deleteGithubCallback?: try {
-        guard case .deleteGithubCallback(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 54)
-      }()
-      case .createNote?: try {
-        guard case .createNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 55)
-      }()
-      case .getNote?: try {
-        guard case .getNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 56)
-      }()
-      case .listNotes?: try {
-        guard case .listNotes(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 57)
-      }()
-      case .updateNote?: try {
-        guard case .updateNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 58)
-      }()
-      case .deleteNote?: try {
-        guard case .deleteNote(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 59)
-      }()
-      case .broadcast?: try {
-        guard case .broadcast(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 60)
-      }()
-      case .getChatStatuses?: try {
-        guard case .getChatStatuses(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 61)
-      }()
-      case .commandCancel?: try {
-        guard case .commandCancel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 62)
-      }()
-      case .moveSession?: try {
-        guard case .moveSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 63)
-      }()
-      case .launchTriggerSession?: try {
-        guard case .launchTriggerSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 64)
-      }()
-      case .runTriggerGate?: try {
-        guard case .runTriggerGate(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 65)
-      }()
-      case .dismissSessionAlert?: try {
-        guard case .dismissSessionAlert(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 68)
-      }()
-      case .resumeSessionRun?: try {
-        guard case .resumeSessionRun(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 69)
-      }()
-      case .operatorMergeSession?: try {
-        guard case .operatorMergeSession(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 70)
-      }()
-      case .applyAgentAccountSync?: try {
-        guard case .applyAgentAccountSync(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 71)
-      }()
-      case .applyAgentAccountUsage?: try {
-        guard case .applyAgentAccountUsage(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 72)
-      }()
-      case .agentCredentialAvailable?: try {
-        guard case .agentCredentialAvailable(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 73)
-      }()
-      case .agentCredentialDevicesChanged?: try {
-        guard case .agentCredentialDevicesChanged(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 74)
-      }()
-      case .sendBackToRepair?: try {
-        guard case .sendBackToRepair(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 75)
-      }()
-      case .getSessionTimeline?: try {
-        guard case .getSessionTimeline(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 76)
-      }()
-      case .getDaemonSettings?: try {
-        guard case .getDaemonSettings(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 77)
-      }()
-      case .updateDaemonSettings?: try {
-        guard case .updateDaemonSettings(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 78)
-      }()
-      case .listAgentModels?: try {
-        guard case .listAgentModels(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 79)
-      }()
-      case .answerChatQuestion?: try {
-        guard case .answerChatQuestion(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 90)
-      }()
-      case .stopChat?: try {
-        guard case .stopChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 91)
-      }()
-      case .startSessionServe?: try {
-        guard case .startSessionServe(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 92)
-      }()
-      case .stopSessionServe?: try {
-        guard case .stopSessionServe(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 93)
-      }()
-      case .listSessionLabels?: try {
-        guard case .listSessionLabels(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 94)
-      }()
-      case .createSessionLabel?: try {
-        guard case .createSessionLabel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 95)
-      }()
-      case .updateSessionLabel?: try {
-        guard case .updateSessionLabel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 96)
-      }()
-      case .deleteSessionLabel?: try {
-        guard case .deleteSessionLabel(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 97)
-      }()
-      case .setSessionLabels?: try {
-        guard case .setSessionLabels(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 98)
-      }()
-      case .listTrashedChats?: try {
-        guard case .listTrashedChats(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 99)
-      }()
-      case .restoreChat?: try {
-        guard case .restoreChat(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 100)
-      }()
-      case .deviceRosterChanged?: try {
-        guard case .deviceRosterChanged(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 101)
-      }()
-      case .deviceJoinRequested?: try {
-        guard case .deviceJoinRequested(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 102)
-      }()
-      default: break
-      }
-      try { if let v = _storage._viewerSignature {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 103)
       } }()
-      switch _storage._cmd {
-      case .getProofPageKey?: try {
-        guard case .getProofPageKey(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 104)
-      }()
-      case .getRepoSetup?: try {
-        guard case .getRepoSetup(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 105)
-      }()
-      case .organizationRosterHead?: try {
-        guard case .organizationRosterHead(let v)? = _storage._cmd else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 106)
-      }()
-      default: break
-      }
+      try { if let v = _storage._command {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
     }
-    try unknownFields.traverse(visitor: &visitor)
-  }
-
-  public static func ==(lhs: Bossanova_V1_OrchestratorCommand, rhs: Bossanova_V1_OrchestratorCommand) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._commandID != rhs_storage._commandID {return false}
-        if _storage._cmd != rhs_storage._cmd {return false}
-        if _storage._viewerSignature != rhs_storage._viewerSignature {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
-    if lhs.unknownFields != rhs.unknownFields {return false}
-    return true
-  }
-}
-
-nonisolated extension Bossanova_V1_ViewerCommandStatement: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
-  public static let protoMessageName: String = _protobuf_package + ".ViewerCommandStatement"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}viewer_device_id\0\u{1}nonce\0\u{3}issued_at\0\u{1}command\0")
-
-  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.viewerDeviceID) }()
-      case 3: try { try decoder.decodeSingularBytesField(value: &self.nonce) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._issuedAt) }()
-      case 5: try { try decoder.decodeSingularMessageField(value: &self._command) }()
-      default: break
-      }
-    }
-  }
-
-  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.daemonID.isEmpty {
-      try visitor.visitSingularStringField(value: self.daemonID, fieldNumber: 1)
-    }
-    if !self.viewerDeviceID.isEmpty {
-      try visitor.visitSingularStringField(value: self.viewerDeviceID, fieldNumber: 2)
-    }
-    if !self.nonce.isEmpty {
-      try visitor.visitSingularBytesField(value: self.nonce, fieldNumber: 3)
-    }
-    try { if let v = self._issuedAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    try { if let v = self._command {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ViewerCommandStatement, rhs: Bossanova_V1_ViewerCommandStatement) -> Bool {
-    if lhs.daemonID != rhs.daemonID {return false}
-    if lhs.viewerDeviceID != rhs.viewerDeviceID {return false}
-    if lhs.nonce != rhs.nonce {return false}
-    if lhs._issuedAt != rhs._issuedAt {return false}
-    if lhs._command != rhs._command {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._daemonID != rhs_storage._daemonID {return false}
+        if _storage._viewerDeviceID != rhs_storage._viewerDeviceID {return false}
+        if _storage._nonce != rhs_storage._nonce {return false}
+        if _storage._issuedAt != rhs_storage._issuedAt {return false}
+        if _storage._command != rhs_storage._command {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -8331,104 +8755,184 @@ nonisolated extension Bossanova_V1_CommandCancel: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_DaemonSnapshot: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DaemonSnapshot"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{1}hostname\0\u{3}repo_ids\0\u{1}sessions\0\u{1}chats\0\u{1}statuses\0\u{3}callback_interests\0\u{3}supported_command_fields\0\u{3}agent_accounts\0\u{3}cloud_control\0\u{3}is_terminal_sealing_supported\0\u{3}has_cloud_control_updates\0\u{3}is_repo_cloud_control_supported\0\u{3}repo_cloud_controls\0\u{3}repo_cloud_control_revision\0\u{3}is_chat_attachment_supported\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{1}hostname\0\u{3}repo_ids\0\u{1}sessions\0\u{1}chats\0\u{1}statuses\0\u{3}callback_interests\0\u{3}supported_command_fields\0\u{3}agent_accounts\0\u{3}cloud_control\0\u{3}is_terminal_sealing_supported\0\u{3}has_cloud_control_updates\0\u{3}is_repo_cloud_control_supported\0\u{3}repo_cloud_controls\0\u{3}repo_cloud_control_revision\0\u{3}is_chat_attachment_supported\0\u{1}capabilities\0\u{3}is_encryption_required\0")
+
+  fileprivate class _StorageClass {
+    var _daemonID: String = String()
+    var _hostname: String = String()
+    var _repoIds: [String] = []
+    var _sessions: [Bossanova_V1_Session] = []
+    var _chats: [Bossanova_V1_AgentChatMetadata] = []
+    var _statuses: [Bossanova_V1_ChatStatusEntry] = []
+    var _callbackInterests: [Bossanova_V1_CallbackInterest] = []
+    var _supportedCommandFields: [Int32] = []
+    var _agentAccounts: [Bossanova_V1_AgentAccount] = []
+    var _cloudControl: Bossanova_V1_CloudControl = .unspecified
+    var _isTerminalSealingSupported: Bool = false
+    var _hasCloudControlUpdates_p: Bool = false
+    var _isRepoCloudControlSupported: Bool = false
+    var _repoCloudControls: [Bossanova_V1_RepoCloudControlMode] = []
+    var _repoCloudControlRevision: UInt64 = 0
+    var _isChatAttachmentSupported: Bool = false
+    var _capabilities: [String] = []
+    var _isEncryptionRequired: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _daemonID = source._daemonID
+      _hostname = source._hostname
+      _repoIds = source._repoIds
+      _sessions = source._sessions
+      _chats = source._chats
+      _statuses = source._statuses
+      _callbackInterests = source._callbackInterests
+      _supportedCommandFields = source._supportedCommandFields
+      _agentAccounts = source._agentAccounts
+      _cloudControl = source._cloudControl
+      _isTerminalSealingSupported = source._isTerminalSealingSupported
+      _hasCloudControlUpdates_p = source._hasCloudControlUpdates_p
+      _isRepoCloudControlSupported = source._isRepoCloudControlSupported
+      _repoCloudControls = source._repoCloudControls
+      _repoCloudControlRevision = source._repoCloudControlRevision
+      _isChatAttachmentSupported = source._isChatAttachmentSupported
+      _capabilities = source._capabilities
+      _isEncryptionRequired = source._isEncryptionRequired
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.hostname) }()
-      case 3: try { try decoder.decodeRepeatedStringField(value: &self.repoIds) }()
-      case 4: try { try decoder.decodeRepeatedMessageField(value: &self.sessions) }()
-      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.chats) }()
-      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.statuses) }()
-      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.callbackInterests) }()
-      case 8: try { try decoder.decodeRepeatedInt32Field(value: &self.supportedCommandFields) }()
-      case 9: try { try decoder.decodeRepeatedMessageField(value: &self.agentAccounts) }()
-      case 10: try { try decoder.decodeSingularEnumField(value: &self.cloudControl) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self.isTerminalSealingSupported) }()
-      case 12: try { try decoder.decodeSingularBoolField(value: &self.hasCloudControlUpdates_p) }()
-      case 13: try { try decoder.decodeSingularBoolField(value: &self.isRepoCloudControlSupported) }()
-      case 14: try { try decoder.decodeRepeatedMessageField(value: &self.repoCloudControls) }()
-      case 15: try { try decoder.decodeSingularUInt64Field(value: &self.repoCloudControlRevision) }()
-      case 16: try { try decoder.decodeSingularBoolField(value: &self.isChatAttachmentSupported) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._daemonID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._hostname) }()
+        case 3: try { try decoder.decodeRepeatedStringField(value: &_storage._repoIds) }()
+        case 4: try { try decoder.decodeRepeatedMessageField(value: &_storage._sessions) }()
+        case 5: try { try decoder.decodeRepeatedMessageField(value: &_storage._chats) }()
+        case 6: try { try decoder.decodeRepeatedMessageField(value: &_storage._statuses) }()
+        case 7: try { try decoder.decodeRepeatedMessageField(value: &_storage._callbackInterests) }()
+        case 8: try { try decoder.decodeRepeatedInt32Field(value: &_storage._supportedCommandFields) }()
+        case 9: try { try decoder.decodeRepeatedMessageField(value: &_storage._agentAccounts) }()
+        case 10: try { try decoder.decodeSingularEnumField(value: &_storage._cloudControl) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._isTerminalSealingSupported) }()
+        case 12: try { try decoder.decodeSingularBoolField(value: &_storage._hasCloudControlUpdates_p) }()
+        case 13: try { try decoder.decodeSingularBoolField(value: &_storage._isRepoCloudControlSupported) }()
+        case 14: try { try decoder.decodeRepeatedMessageField(value: &_storage._repoCloudControls) }()
+        case 15: try { try decoder.decodeSingularUInt64Field(value: &_storage._repoCloudControlRevision) }()
+        case 16: try { try decoder.decodeSingularBoolField(value: &_storage._isChatAttachmentSupported) }()
+        case 17: try { try decoder.decodeRepeatedStringField(value: &_storage._capabilities) }()
+        case 18: try { try decoder.decodeSingularBoolField(value: &_storage._isEncryptionRequired) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    if !self.daemonID.isEmpty {
-      try visitor.visitSingularStringField(value: self.daemonID, fieldNumber: 1)
-    }
-    if !self.hostname.isEmpty {
-      try visitor.visitSingularStringField(value: self.hostname, fieldNumber: 2)
-    }
-    if !self.repoIds.isEmpty {
-      try visitor.visitRepeatedStringField(value: self.repoIds, fieldNumber: 3)
-    }
-    if !self.sessions.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.sessions, fieldNumber: 4)
-    }
-    if !self.chats.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.chats, fieldNumber: 5)
-    }
-    if !self.statuses.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.statuses, fieldNumber: 6)
-    }
-    if !self.callbackInterests.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.callbackInterests, fieldNumber: 7)
-    }
-    if !self.supportedCommandFields.isEmpty {
-      try visitor.visitPackedInt32Field(value: self.supportedCommandFields, fieldNumber: 8)
-    }
-    if !self.agentAccounts.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.agentAccounts, fieldNumber: 9)
-    }
-    if self.cloudControl != .unspecified {
-      try visitor.visitSingularEnumField(value: self.cloudControl, fieldNumber: 10)
-    }
-    if self.isTerminalSealingSupported != false {
-      try visitor.visitSingularBoolField(value: self.isTerminalSealingSupported, fieldNumber: 11)
-    }
-    if self.hasCloudControlUpdates_p != false {
-      try visitor.visitSingularBoolField(value: self.hasCloudControlUpdates_p, fieldNumber: 12)
-    }
-    if self.isRepoCloudControlSupported != false {
-      try visitor.visitSingularBoolField(value: self.isRepoCloudControlSupported, fieldNumber: 13)
-    }
-    if !self.repoCloudControls.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.repoCloudControls, fieldNumber: 14)
-    }
-    if self.repoCloudControlRevision != 0 {
-      try visitor.visitSingularUInt64Field(value: self.repoCloudControlRevision, fieldNumber: 15)
-    }
-    if self.isChatAttachmentSupported != false {
-      try visitor.visitSingularBoolField(value: self.isChatAttachmentSupported, fieldNumber: 16)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      if !_storage._daemonID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._daemonID, fieldNumber: 1)
+      }
+      if !_storage._hostname.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._hostname, fieldNumber: 2)
+      }
+      if !_storage._repoIds.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._repoIds, fieldNumber: 3)
+      }
+      if !_storage._sessions.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._sessions, fieldNumber: 4)
+      }
+      if !_storage._chats.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._chats, fieldNumber: 5)
+      }
+      if !_storage._statuses.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._statuses, fieldNumber: 6)
+      }
+      if !_storage._callbackInterests.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._callbackInterests, fieldNumber: 7)
+      }
+      if !_storage._supportedCommandFields.isEmpty {
+        try visitor.visitPackedInt32Field(value: _storage._supportedCommandFields, fieldNumber: 8)
+      }
+      if !_storage._agentAccounts.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._agentAccounts, fieldNumber: 9)
+      }
+      if _storage._cloudControl != .unspecified {
+        try visitor.visitSingularEnumField(value: _storage._cloudControl, fieldNumber: 10)
+      }
+      if _storage._isTerminalSealingSupported != false {
+        try visitor.visitSingularBoolField(value: _storage._isTerminalSealingSupported, fieldNumber: 11)
+      }
+      if _storage._hasCloudControlUpdates_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasCloudControlUpdates_p, fieldNumber: 12)
+      }
+      if _storage._isRepoCloudControlSupported != false {
+        try visitor.visitSingularBoolField(value: _storage._isRepoCloudControlSupported, fieldNumber: 13)
+      }
+      if !_storage._repoCloudControls.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._repoCloudControls, fieldNumber: 14)
+      }
+      if _storage._repoCloudControlRevision != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._repoCloudControlRevision, fieldNumber: 15)
+      }
+      if _storage._isChatAttachmentSupported != false {
+        try visitor.visitSingularBoolField(value: _storage._isChatAttachmentSupported, fieldNumber: 16)
+      }
+      if !_storage._capabilities.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._capabilities, fieldNumber: 17)
+      }
+      if _storage._isEncryptionRequired != false {
+        try visitor.visitSingularBoolField(value: _storage._isEncryptionRequired, fieldNumber: 18)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_DaemonSnapshot, rhs: Bossanova_V1_DaemonSnapshot) -> Bool {
-    if lhs.daemonID != rhs.daemonID {return false}
-    if lhs.hostname != rhs.hostname {return false}
-    if lhs.repoIds != rhs.repoIds {return false}
-    if lhs.sessions != rhs.sessions {return false}
-    if lhs.chats != rhs.chats {return false}
-    if lhs.statuses != rhs.statuses {return false}
-    if lhs.callbackInterests != rhs.callbackInterests {return false}
-    if lhs.supportedCommandFields != rhs.supportedCommandFields {return false}
-    if lhs.agentAccounts != rhs.agentAccounts {return false}
-    if lhs.cloudControl != rhs.cloudControl {return false}
-    if lhs.isTerminalSealingSupported != rhs.isTerminalSealingSupported {return false}
-    if lhs.hasCloudControlUpdates_p != rhs.hasCloudControlUpdates_p {return false}
-    if lhs.isRepoCloudControlSupported != rhs.isRepoCloudControlSupported {return false}
-    if lhs.repoCloudControls != rhs.repoCloudControls {return false}
-    if lhs.repoCloudControlRevision != rhs.repoCloudControlRevision {return false}
-    if lhs.isChatAttachmentSupported != rhs.isChatAttachmentSupported {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._daemonID != rhs_storage._daemonID {return false}
+        if _storage._hostname != rhs_storage._hostname {return false}
+        if _storage._repoIds != rhs_storage._repoIds {return false}
+        if _storage._sessions != rhs_storage._sessions {return false}
+        if _storage._chats != rhs_storage._chats {return false}
+        if _storage._statuses != rhs_storage._statuses {return false}
+        if _storage._callbackInterests != rhs_storage._callbackInterests {return false}
+        if _storage._supportedCommandFields != rhs_storage._supportedCommandFields {return false}
+        if _storage._agentAccounts != rhs_storage._agentAccounts {return false}
+        if _storage._cloudControl != rhs_storage._cloudControl {return false}
+        if _storage._isTerminalSealingSupported != rhs_storage._isTerminalSealingSupported {return false}
+        if _storage._hasCloudControlUpdates_p != rhs_storage._hasCloudControlUpdates_p {return false}
+        if _storage._isRepoCloudControlSupported != rhs_storage._isRepoCloudControlSupported {return false}
+        if _storage._repoCloudControls != rhs_storage._repoCloudControls {return false}
+        if _storage._repoCloudControlRevision != rhs_storage._repoCloudControlRevision {return false}
+        if _storage._isChatAttachmentSupported != rhs_storage._isChatAttachmentSupported {return false}
+        if _storage._capabilities != rhs_storage._capabilities {return false}
+        if _storage._isEncryptionRequired != rhs_storage._isEncryptionRequired {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -8576,7 +9080,7 @@ nonisolated extension Bossanova_V1_CallbackInterestSet: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SessionDelta"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}session\0\u{1}seq\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}session\0\u{1}seq\0\u{3}webhook_plaintext\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8587,6 +9091,7 @@ nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftPro
       case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
       case 2: try { try decoder.decodeSingularMessageField(value: &self._session) }()
       case 3: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._webhookPlaintext) }()
       default: break
       }
     }
@@ -8606,6 +9111,9 @@ nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftPro
     if self.seq != 0 {
       try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 3)
     }
+    try { if let v = self._webhookPlaintext {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -8613,6 +9121,7 @@ nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftPro
     if lhs.kind != rhs.kind {return false}
     if lhs._session != rhs._session {return false}
     if lhs.seq != rhs.seq {return false}
+    if lhs._webhookPlaintext != rhs._webhookPlaintext {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -8620,6 +9129,41 @@ nonisolated extension Bossanova_V1_SessionDelta: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_SessionDelta.Kind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0KIND_UNSPECIFIED\0\u{1}KIND_CREATED\0\u{1}KIND_UPDATED\0\u{1}KIND_DELETED\0")
+}
+
+nonisolated extension Bossanova_V1_SessionWebhookPlaintext: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SessionWebhookPlaintext"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}title\0\u{3}branch_name\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.branchName) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 1)
+    }
+    if !self.branchName.isEmpty {
+      try visitor.visitSingularStringField(value: self.branchName, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SessionWebhookPlaintext, rhs: Bossanova_V1_SessionWebhookPlaintext) -> Bool {
+    if lhs.title != rhs.title {return false}
+    if lhs.branchName != rhs.branchName {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
 }
 
 nonisolated extension Bossanova_V1_ChatDelta: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -8911,7 +9455,7 @@ nonisolated extension Bossanova_V1_WebhookAck: SwiftProtobuf.Message, SwiftProto
 
 nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CommandResult"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}ok\0\u{1}error\0\u{1}session\0\u{3}transfer_confirmed\0\u{3}wake_chat\0\u{3}error_code\0\u{3}record_chat\0\u{3}list_repos\0\u{3}list_agents\0\u{3}list_repo_prs\0\u{3}list_tracker_issues\0\u{3}get_chat_transcript\0\u{3}send_chat_message\0\u{3}switch_account\0\u{3}list_accounts\0\u{3}get_repo\0\u{3}update_repo\0\u{3}list_cron_jobs\0\u{3}create_cron_job\0\u{3}update_cron_job\0\u{3}run_cron_job_now\0\u{3}add_account\0\u{3}refresh_account\0\u{3}update_account\0\u{3}test_account\0\u{3}list_chats\0\u{3}get_session_statuses\0\u{3}list_check_snapshots\0\u{3}list_plugins\0\u{3}get_cron_job\0\u{3}repair_doctor\0\u{3}empty_trash\0\u{3}create_github_callback\0\u{3}list_github_callbacks\0\u{3}create_note\0\u{3}get_note\0\u{3}list_notes\0\u{3}update_note\0\u{3}get_chat_statuses\0\u{3}move_session\0\u{3}launch_trigger_session\0\u{3}run_trigger_gate\0\u{3}operator_merge_session\0\u{3}is_stream_closed\0\u{3}send_back_to_repair\0\u{3}get_session_timeline\0\u{3}daemon_settings\0\u{3}agent_models\0\u{4}\u{b}answer_chat_question\0\u{3}session_serve\0\u{3}list_session_labels\0\u{3}create_session_label\0\u{3}update_session_label\0\u{3}list_trashed_chats\0\u{3}restore_chat\0\u{3}get_proof_page_key\0\u{3}get_repo_setup\0\u{3}sealed_error\0")
 
   fileprivate class _StorageClass {
     var _commandID: String = String()
@@ -8920,6 +9464,7 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
     var _payload: Bossanova_V1_CommandResult.OneOf_Payload?
     var _errorCode: Bossanova_V1_CommandResult.ErrorCode = .unspecified
     var _isStreamClosed: Bool = false
+    var _sealedError: Bossanova_V1_SealedCommandError? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8936,6 +9481,7 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       _payload = source._payload
       _errorCode = source._errorCode
       _isStreamClosed = source._isStreamClosed
+      _sealedError = source._sealedError
     }
   }
 
@@ -9648,6 +10194,7 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
             _storage._payload = .getRepoSetup(v)
           }
         }()
+        case 69: try { try decoder.decodeSingularMessageField(value: &_storage._sealedError) }()
         default: break
         }
       }
@@ -9896,6 +10443,9 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
       }()
       default: break
       }
+      try { if let v = _storage._sealedError {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 69)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -9911,6 +10461,7 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
         if _storage._payload != rhs_storage._payload {return false}
         if _storage._errorCode != rhs_storage._errorCode {return false}
         if _storage._isStreamClosed != rhs_storage._isStreamClosed {return false}
+        if _storage._sealedError != rhs_storage._sealedError {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -9922,6 +10473,50 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_CommandResult.ErrorCode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_NOT_FOUND\0\u{1}ERROR_CODE_FAILED_PRECONDITION\0\u{1}ERROR_CODE_INVALID_ARGUMENT\0\u{1}ERROR_CODE_DEADLINE_EXCEEDED\0\u{1}ERROR_CODE_CANCELED\0\u{1}ERROR_CODE_UNIMPLEMENTED\0\u{1}ERROR_CODE_CLOUD_CONTROL_DISABLED\0")
+}
+
+nonisolated extension Bossanova_V1_SealedCommandError: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SealedCommandError"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}command_id\0\u{1}error\0\u{3}sealed_body\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.commandID.isEmpty {
+      try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 1)
+    }
+    if !self.error.isEmpty {
+      try visitor.visitSingularStringField(value: self.error, fieldNumber: 2)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SealedCommandError, rhs: Bossanova_V1_SealedCommandError) -> Bool {
+    if lhs.commandID != rhs.commandID {return false}
+    if lhs.error != rhs.error {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
 }
 
 nonisolated extension Bossanova_V1_TokenRefresh: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -10289,7 +10884,7 @@ nonisolated extension Bossanova_V1_AttachSessionCommand: SwiftProtobuf.Message, 
 
 nonisolated extension Bossanova_V1_CreateSessionCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateSessionCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}base_branch\0\u{3}is_quick_chat\0\u{3}agent_name\0\u{3}pr_number\0\u{3}branch_name\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tracker_issue\0\u{3}tracker_source\0\u{1}force\0\u{1}detach\0\u{1}model\0\u{3}is_tmux_unattended\0\u{3}account_id\0\u{3}force_branch\0\u{3}defer_pr\0\u{1}effort\0\u{3}is_verify_only\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}base_branch\0\u{3}is_quick_chat\0\u{3}agent_name\0\u{3}pr_number\0\u{3}branch_name\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tracker_issue\0\u{3}tracker_source\0\u{1}force\0\u{1}detach\0\u{1}model\0\u{3}is_tmux_unattended\0\u{3}account_id\0\u{3}force_branch\0\u{3}defer_pr\0\u{1}effort\0\u{3}is_verify_only\0\u{3}sealed_body\0")
 
   fileprivate class _StorageClass {
     var _repoID: String = String()
@@ -10313,6 +10908,7 @@ nonisolated extension Bossanova_V1_CreateSessionCommand: SwiftProtobuf.Message, 
     var _forceBranch: Bool = false
     var _deferPr: Bool = false
     var _isVerifyOnly: Bool = false
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10344,6 +10940,7 @@ nonisolated extension Bossanova_V1_CreateSessionCommand: SwiftProtobuf.Message, 
       _forceBranch = source._forceBranch
       _deferPr = source._deferPr
       _isVerifyOnly = source._isVerifyOnly
+      _sealedBody = source._sealedBody
     }
   }
 
@@ -10383,6 +10980,7 @@ nonisolated extension Bossanova_V1_CreateSessionCommand: SwiftProtobuf.Message, 
         case 19: try { try decoder.decodeSingularBoolField(value: &_storage._deferPr) }()
         case 20: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._isVerifyOnly) }()
+        case 22: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         default: break
         }
       }
@@ -10458,6 +11056,9 @@ nonisolated extension Bossanova_V1_CreateSessionCommand: SwiftProtobuf.Message, 
       if _storage._isVerifyOnly != false {
         try visitor.visitSingularBoolField(value: _storage._isVerifyOnly, fieldNumber: 21)
       }
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 22)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10488,6 +11089,7 @@ nonisolated extension Bossanova_V1_CreateSessionCommand: SwiftProtobuf.Message, 
         if _storage._forceBranch != rhs_storage._forceBranch {return false}
         if _storage._deferPr != rhs_storage._deferPr {return false}
         if _storage._isVerifyOnly != rhs_storage._isVerifyOnly {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -10862,83 +11464,160 @@ nonisolated extension Bossanova_V1_MoveSessionCommand: SwiftProtobuf.Message, Sw
 
 nonisolated extension Bossanova_V1_LaunchTriggerSessionCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".LaunchTriggerSessionCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invocation_id\0\u{3}trigger_id\0\u{3}repo_origin_url\0\u{1}title\0\u{1}prompt\0\u{3}agent_name\0\u{1}model\0\u{1}effort\0\u{3}base_branch\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invocation_id\0\u{3}trigger_id\0\u{3}repo_origin_url\0\u{1}title\0\u{1}prompt\0\u{3}agent_name\0\u{1}model\0\u{1}effort\0\u{3}base_branch\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}sealed_body\0\u{3}payload_excerpt\0\u{3}payload_fields\0")
+
+  fileprivate class _StorageClass {
+    var _invocationID: String = String()
+    var _triggerID: String = String()
+    var _repoOriginURL: String = String()
+    var _title: String = String()
+    var _prompt: String = String()
+    var _agentName: String = String()
+    var _model: String? = nil
+    var _effort: String? = nil
+    var _baseBranch: String = String()
+    var _shouldRunSetupCommand: Bool? = nil
+    var _isZeroOutput: Bool? = nil
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _payloadExcerpt: String = String()
+    var _payloadFields: [String] = []
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _invocationID = source._invocationID
+      _triggerID = source._triggerID
+      _repoOriginURL = source._repoOriginURL
+      _title = source._title
+      _prompt = source._prompt
+      _agentName = source._agentName
+      _model = source._model
+      _effort = source._effort
+      _baseBranch = source._baseBranch
+      _shouldRunSetupCommand = source._shouldRunSetupCommand
+      _isZeroOutput = source._isZeroOutput
+      _sealedBody = source._sealedBody
+      _payloadExcerpt = source._payloadExcerpt
+      _payloadFields = source._payloadFields
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.invocationID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.triggerID) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.repoOriginURL) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.title) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.prompt) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.agentName) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self._model) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self._effort) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self.baseBranch) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self._shouldRunSetupCommand) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self._isZeroOutput) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._invocationID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._triggerID) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._repoOriginURL) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._title) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._prompt) }()
+        case 6: try { try decoder.decodeSingularStringField(value: &_storage._agentName) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._model) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._baseBranch) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRunSetupCommand) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._isZeroOutput) }()
+        case 12: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._payloadExcerpt) }()
+        case 14: try { try decoder.decodeRepeatedStringField(value: &_storage._payloadFields) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.invocationID.isEmpty {
-      try visitor.visitSingularStringField(value: self.invocationID, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._invocationID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._invocationID, fieldNumber: 1)
+      }
+      if !_storage._triggerID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._triggerID, fieldNumber: 2)
+      }
+      if !_storage._repoOriginURL.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._repoOriginURL, fieldNumber: 3)
+      }
+      if !_storage._title.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._title, fieldNumber: 4)
+      }
+      if !_storage._prompt.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._prompt, fieldNumber: 5)
+      }
+      if !_storage._agentName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._agentName, fieldNumber: 6)
+      }
+      try { if let v = _storage._model {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 7)
+      } }()
+      try { if let v = _storage._effort {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 8)
+      } }()
+      if !_storage._baseBranch.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._baseBranch, fieldNumber: 9)
+      }
+      try { if let v = _storage._shouldRunSetupCommand {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
+      } }()
+      try { if let v = _storage._isZeroOutput {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      } }()
+      if !_storage._payloadExcerpt.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._payloadExcerpt, fieldNumber: 13)
+      }
+      if !_storage._payloadFields.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._payloadFields, fieldNumber: 14)
+      }
     }
-    if !self.triggerID.isEmpty {
-      try visitor.visitSingularStringField(value: self.triggerID, fieldNumber: 2)
-    }
-    if !self.repoOriginURL.isEmpty {
-      try visitor.visitSingularStringField(value: self.repoOriginURL, fieldNumber: 3)
-    }
-    if !self.title.isEmpty {
-      try visitor.visitSingularStringField(value: self.title, fieldNumber: 4)
-    }
-    if !self.prompt.isEmpty {
-      try visitor.visitSingularStringField(value: self.prompt, fieldNumber: 5)
-    }
-    if !self.agentName.isEmpty {
-      try visitor.visitSingularStringField(value: self.agentName, fieldNumber: 6)
-    }
-    try { if let v = self._model {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 7)
-    } }()
-    try { if let v = self._effort {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 8)
-    } }()
-    if !self.baseBranch.isEmpty {
-      try visitor.visitSingularStringField(value: self.baseBranch, fieldNumber: 9)
-    }
-    try { if let v = self._shouldRunSetupCommand {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
-    } }()
-    try { if let v = self._isZeroOutput {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_LaunchTriggerSessionCommand, rhs: Bossanova_V1_LaunchTriggerSessionCommand) -> Bool {
-    if lhs.invocationID != rhs.invocationID {return false}
-    if lhs.triggerID != rhs.triggerID {return false}
-    if lhs.repoOriginURL != rhs.repoOriginURL {return false}
-    if lhs.title != rhs.title {return false}
-    if lhs.prompt != rhs.prompt {return false}
-    if lhs.agentName != rhs.agentName {return false}
-    if lhs._model != rhs._model {return false}
-    if lhs._effort != rhs._effort {return false}
-    if lhs.baseBranch != rhs.baseBranch {return false}
-    if lhs._shouldRunSetupCommand != rhs._shouldRunSetupCommand {return false}
-    if lhs._isZeroOutput != rhs._isZeroOutput {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._invocationID != rhs_storage._invocationID {return false}
+        if _storage._triggerID != rhs_storage._triggerID {return false}
+        if _storage._repoOriginURL != rhs_storage._repoOriginURL {return false}
+        if _storage._title != rhs_storage._title {return false}
+        if _storage._prompt != rhs_storage._prompt {return false}
+        if _storage._agentName != rhs_storage._agentName {return false}
+        if _storage._model != rhs_storage._model {return false}
+        if _storage._effort != rhs_storage._effort {return false}
+        if _storage._baseBranch != rhs_storage._baseBranch {return false}
+        if _storage._shouldRunSetupCommand != rhs_storage._shouldRunSetupCommand {return false}
+        if _storage._isZeroOutput != rhs_storage._isZeroOutput {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._payloadExcerpt != rhs_storage._payloadExcerpt {return false}
+        if _storage._payloadFields != rhs_storage._payloadFields {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -10981,7 +11660,7 @@ nonisolated extension Bossanova_V1_LaunchTriggerSessionResult: SwiftProtobuf.Mes
 
 nonisolated extension Bossanova_V1_RunTriggerGateCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RunTriggerGateCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invocation_id\0\u{3}trigger_id\0\u{3}repo_origin_url\0\u{3}gate_command\0\u{3}timeout_seconds\0\u{3}input_json\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}invocation_id\0\u{3}trigger_id\0\u{3}repo_origin_url\0\u{3}gate_command\0\u{3}timeout_seconds\0\u{3}input_json\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10995,12 +11674,17 @@ nonisolated extension Bossanova_V1_RunTriggerGateCommand: SwiftProtobuf.Message,
       case 4: try { try decoder.decodeSingularStringField(value: &self.gateCommand) }()
       case 5: try { try decoder.decodeSingularInt32Field(value: &self.timeoutSeconds) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.inputJson) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.invocationID.isEmpty {
       try visitor.visitSingularStringField(value: self.invocationID, fieldNumber: 1)
     }
@@ -11019,6 +11703,9 @@ nonisolated extension Bossanova_V1_RunTriggerGateCommand: SwiftProtobuf.Message,
     if !self.inputJson.isEmpty {
       try visitor.visitSingularStringField(value: self.inputJson, fieldNumber: 6)
     }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11029,6 +11716,7 @@ nonisolated extension Bossanova_V1_RunTriggerGateCommand: SwiftProtobuf.Message,
     if lhs.gateCommand != rhs.gateCommand {return false}
     if lhs.timeoutSeconds != rhs.timeoutSeconds {return false}
     if lhs.inputJson != rhs.inputJson {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -11233,93 +11921,160 @@ nonisolated extension Bossanova_V1_ListCronJobsCommand: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_CreateCronJobCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateCronJobCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}sealed_body\0")
+
+  fileprivate class _StorageClass {
+    var _repoID: String = String()
+    var _name: String = String()
+    var _prompt: String = String()
+    var _schedule: String = String()
+    var _timezone: String = String()
+    var _isEnabled: Bool = false
+    var _agentName: String = String()
+    var _model: String = String()
+    var _gateCommand: String = String()
+    var _shouldRunSetupCommand: Bool? = nil
+    var _isZeroOutput: Bool? = nil
+    var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
+    var _managedBy: String = String()
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _repoID = source._repoID
+      _name = source._name
+      _prompt = source._prompt
+      _schedule = source._schedule
+      _timezone = source._timezone
+      _isEnabled = source._isEnabled
+      _agentName = source._agentName
+      _model = source._model
+      _gateCommand = source._gateCommand
+      _shouldRunSetupCommand = source._shouldRunSetupCommand
+      _isZeroOutput = source._isZeroOutput
+      _concurrencyPolicy = source._concurrencyPolicy
+      _managedBy = source._managedBy
+      _sealedBody = source._sealedBody
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.repoID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.prompt) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.schedule) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.timezone) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self.isEnabled) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self.agentName) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.model) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self.gateCommand) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self._shouldRunSetupCommand) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self._isZeroOutput) }()
-      case 12: try { try decoder.decodeSingularEnumField(value: &self._concurrencyPolicy) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self.managedBy) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._repoID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._prompt) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._schedule) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._timezone) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._isEnabled) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._agentName) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._model) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._gateCommand) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRunSetupCommand) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._isZeroOutput) }()
+        case 12: try { try decoder.decodeSingularEnumField(value: &_storage._concurrencyPolicy) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._managedBy) }()
+        case 14: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.repoID.isEmpty {
-      try visitor.visitSingularStringField(value: self.repoID, fieldNumber: 1)
-    }
-    if !self.name.isEmpty {
-      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
-    }
-    if !self.prompt.isEmpty {
-      try visitor.visitSingularStringField(value: self.prompt, fieldNumber: 3)
-    }
-    if !self.schedule.isEmpty {
-      try visitor.visitSingularStringField(value: self.schedule, fieldNumber: 4)
-    }
-    if !self.timezone.isEmpty {
-      try visitor.visitSingularStringField(value: self.timezone, fieldNumber: 5)
-    }
-    if self.isEnabled != false {
-      try visitor.visitSingularBoolField(value: self.isEnabled, fieldNumber: 6)
-    }
-    if !self.agentName.isEmpty {
-      try visitor.visitSingularStringField(value: self.agentName, fieldNumber: 7)
-    }
-    if !self.model.isEmpty {
-      try visitor.visitSingularStringField(value: self.model, fieldNumber: 8)
-    }
-    if !self.gateCommand.isEmpty {
-      try visitor.visitSingularStringField(value: self.gateCommand, fieldNumber: 9)
-    }
-    try { if let v = self._shouldRunSetupCommand {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
-    } }()
-    try { if let v = self._isZeroOutput {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
-    } }()
-    try { if let v = self._concurrencyPolicy {
-      try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
-    } }()
-    if !self.managedBy.isEmpty {
-      try visitor.visitSingularStringField(value: self.managedBy, fieldNumber: 13)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._repoID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._repoID, fieldNumber: 1)
+      }
+      if !_storage._name.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._name, fieldNumber: 2)
+      }
+      if !_storage._prompt.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._prompt, fieldNumber: 3)
+      }
+      if !_storage._schedule.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._schedule, fieldNumber: 4)
+      }
+      if !_storage._timezone.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._timezone, fieldNumber: 5)
+      }
+      if _storage._isEnabled != false {
+        try visitor.visitSingularBoolField(value: _storage._isEnabled, fieldNumber: 6)
+      }
+      if !_storage._agentName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._agentName, fieldNumber: 7)
+      }
+      if !_storage._model.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._model, fieldNumber: 8)
+      }
+      if !_storage._gateCommand.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._gateCommand, fieldNumber: 9)
+      }
+      try { if let v = _storage._shouldRunSetupCommand {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
+      } }()
+      try { if let v = _storage._isZeroOutput {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._concurrencyPolicy {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
+      } }()
+      if !_storage._managedBy.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._managedBy, fieldNumber: 13)
+      }
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_CreateCronJobCommand, rhs: Bossanova_V1_CreateCronJobCommand) -> Bool {
-    if lhs.repoID != rhs.repoID {return false}
-    if lhs.name != rhs.name {return false}
-    if lhs.prompt != rhs.prompt {return false}
-    if lhs.schedule != rhs.schedule {return false}
-    if lhs.timezone != rhs.timezone {return false}
-    if lhs.isEnabled != rhs.isEnabled {return false}
-    if lhs.agentName != rhs.agentName {return false}
-    if lhs.model != rhs.model {return false}
-    if lhs.gateCommand != rhs.gateCommand {return false}
-    if lhs._shouldRunSetupCommand != rhs._shouldRunSetupCommand {return false}
-    if lhs._isZeroOutput != rhs._isZeroOutput {return false}
-    if lhs._concurrencyPolicy != rhs._concurrencyPolicy {return false}
-    if lhs.managedBy != rhs.managedBy {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._repoID != rhs_storage._repoID {return false}
+        if _storage._name != rhs_storage._name {return false}
+        if _storage._prompt != rhs_storage._prompt {return false}
+        if _storage._schedule != rhs_storage._schedule {return false}
+        if _storage._timezone != rhs_storage._timezone {return false}
+        if _storage._isEnabled != rhs_storage._isEnabled {return false}
+        if _storage._agentName != rhs_storage._agentName {return false}
+        if _storage._model != rhs_storage._model {return false}
+        if _storage._gateCommand != rhs_storage._gateCommand {return false}
+        if _storage._shouldRunSetupCommand != rhs_storage._shouldRunSetupCommand {return false}
+        if _storage._isZeroOutput != rhs_storage._isZeroOutput {return false}
+        if _storage._concurrencyPolicy != rhs_storage._concurrencyPolicy {return false}
+        if _storage._managedBy != rhs_storage._managedBy {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -11327,93 +12082,160 @@ nonisolated extension Bossanova_V1_CreateCronJobCommand: SwiftProtobuf.Message, 
 
 nonisolated extension Bossanova_V1_UpdateCronJobCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateCronJobCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}sealed_body\0")
+
+  fileprivate class _StorageClass {
+    var _id: String = String()
+    var _name: String? = nil
+    var _prompt: String? = nil
+    var _schedule: String? = nil
+    var _timezone: String? = nil
+    var _isEnabled: Bool? = nil
+    var _agentName: String? = nil
+    var _model: String? = nil
+    var _gateCommand: String? = nil
+    var _shouldRunSetupCommand: Bool? = nil
+    var _isZeroOutput: Bool? = nil
+    var _concurrencyPolicy: Bossanova_V1_CronJobConcurrencyPolicy? = nil
+    var _managedBy: String? = nil
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _name = source._name
+      _prompt = source._prompt
+      _schedule = source._schedule
+      _timezone = source._timezone
+      _isEnabled = source._isEnabled
+      _agentName = source._agentName
+      _model = source._model
+      _gateCommand = source._gateCommand
+      _shouldRunSetupCommand = source._shouldRunSetupCommand
+      _isZeroOutput = source._isZeroOutput
+      _concurrencyPolicy = source._concurrencyPolicy
+      _managedBy = source._managedBy
+      _sealedBody = source._sealedBody
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self._name) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self._prompt) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self._schedule) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self._timezone) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self._isEnabled) }()
-      case 7: try { try decoder.decodeSingularStringField(value: &self._agentName) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self._model) }()
-      case 9: try { try decoder.decodeSingularStringField(value: &self._gateCommand) }()
-      case 10: try { try decoder.decodeSingularBoolField(value: &self._shouldRunSetupCommand) }()
-      case 11: try { try decoder.decodeSingularBoolField(value: &self._isZeroOutput) }()
-      case 12: try { try decoder.decodeSingularEnumField(value: &self._concurrencyPolicy) }()
-      case 13: try { try decoder.decodeSingularStringField(value: &self._managedBy) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._name) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._prompt) }()
+        case 4: try { try decoder.decodeSingularStringField(value: &_storage._schedule) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._timezone) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._isEnabled) }()
+        case 7: try { try decoder.decodeSingularStringField(value: &_storage._agentName) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._model) }()
+        case 9: try { try decoder.decodeSingularStringField(value: &_storage._gateCommand) }()
+        case 10: try { try decoder.decodeSingularBoolField(value: &_storage._shouldRunSetupCommand) }()
+        case 11: try { try decoder.decodeSingularBoolField(value: &_storage._isZeroOutput) }()
+        case 12: try { try decoder.decodeSingularEnumField(value: &_storage._concurrencyPolicy) }()
+        case 13: try { try decoder.decodeSingularStringField(value: &_storage._managedBy) }()
+        case 14: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.id.isEmpty {
-      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._id.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._id, fieldNumber: 1)
+      }
+      try { if let v = _storage._name {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._prompt {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._schedule {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._timezone {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 5)
+      } }()
+      try { if let v = _storage._isEnabled {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
+      } }()
+      try { if let v = _storage._agentName {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 7)
+      } }()
+      try { if let v = _storage._model {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 8)
+      } }()
+      try { if let v = _storage._gateCommand {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 9)
+      } }()
+      try { if let v = _storage._shouldRunSetupCommand {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
+      } }()
+      try { if let v = _storage._isZeroOutput {
+        try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
+      } }()
+      try { if let v = _storage._concurrencyPolicy {
+        try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
+      } }()
+      try { if let v = _storage._managedBy {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 13)
+      } }()
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+      } }()
     }
-    try { if let v = self._name {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
-    } }()
-    try { if let v = self._prompt {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
-    } }()
-    try { if let v = self._schedule {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
-    } }()
-    try { if let v = self._timezone {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 5)
-    } }()
-    try { if let v = self._isEnabled {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 6)
-    } }()
-    try { if let v = self._agentName {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 7)
-    } }()
-    try { if let v = self._model {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 8)
-    } }()
-    try { if let v = self._gateCommand {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 9)
-    } }()
-    try { if let v = self._shouldRunSetupCommand {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 10)
-    } }()
-    try { if let v = self._isZeroOutput {
-      try visitor.visitSingularBoolField(value: v, fieldNumber: 11)
-    } }()
-    try { if let v = self._concurrencyPolicy {
-      try visitor.visitSingularEnumField(value: v, fieldNumber: 12)
-    } }()
-    try { if let v = self._managedBy {
-      try visitor.visitSingularStringField(value: v, fieldNumber: 13)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_UpdateCronJobCommand, rhs: Bossanova_V1_UpdateCronJobCommand) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs._name != rhs._name {return false}
-    if lhs._prompt != rhs._prompt {return false}
-    if lhs._schedule != rhs._schedule {return false}
-    if lhs._timezone != rhs._timezone {return false}
-    if lhs._isEnabled != rhs._isEnabled {return false}
-    if lhs._agentName != rhs._agentName {return false}
-    if lhs._model != rhs._model {return false}
-    if lhs._gateCommand != rhs._gateCommand {return false}
-    if lhs._shouldRunSetupCommand != rhs._shouldRunSetupCommand {return false}
-    if lhs._isZeroOutput != rhs._isZeroOutput {return false}
-    if lhs._concurrencyPolicy != rhs._concurrencyPolicy {return false}
-    if lhs._managedBy != rhs._managedBy {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._name != rhs_storage._name {return false}
+        if _storage._prompt != rhs_storage._prompt {return false}
+        if _storage._schedule != rhs_storage._schedule {return false}
+        if _storage._timezone != rhs_storage._timezone {return false}
+        if _storage._isEnabled != rhs_storage._isEnabled {return false}
+        if _storage._agentName != rhs_storage._agentName {return false}
+        if _storage._model != rhs_storage._model {return false}
+        if _storage._gateCommand != rhs_storage._gateCommand {return false}
+        if _storage._shouldRunSetupCommand != rhs_storage._shouldRunSetupCommand {return false}
+        if _storage._isZeroOutput != rhs_storage._isZeroOutput {return false}
+        if _storage._concurrencyPolicy != rhs_storage._concurrencyPolicy {return false}
+        if _storage._managedBy != rhs_storage._managedBy {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -11481,7 +12303,7 @@ nonisolated extension Bossanova_V1_RunCronJobNowCommand: SwiftProtobuf.Message, 
 
 nonisolated extension Bossanova_V1_AddAgentAccountCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AddAgentAccountCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}label\0\u{1}priority\0\u{1}credential\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}label\0\u{1}priority\0\u{1}credential\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11493,12 +12315,17 @@ nonisolated extension Bossanova_V1_AddAgentAccountCommand: SwiftProtobuf.Message
       case 2: try { try decoder.decodeSingularStringField(value: &self.label) }()
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.priority) }()
       case 4: try { try decoder.decodeSingularBytesField(value: &self.credential) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.provider.isEmpty {
       try visitor.visitSingularStringField(value: self.provider, fieldNumber: 1)
     }
@@ -11511,6 +12338,9 @@ nonisolated extension Bossanova_V1_AddAgentAccountCommand: SwiftProtobuf.Message
     if !self.credential.isEmpty {
       try visitor.visitSingularBytesField(value: self.credential, fieldNumber: 4)
     }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11519,6 +12349,7 @@ nonisolated extension Bossanova_V1_AddAgentAccountCommand: SwiftProtobuf.Message
     if lhs.label != rhs.label {return false}
     if lhs.priority != rhs.priority {return false}
     if lhs.credential != rhs.credential {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -11566,7 +12397,7 @@ nonisolated extension Bossanova_V1_RefreshAgentAccountCommand: SwiftProtobuf.Mes
 
 nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateAgentAccountCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}label\0\u{1}priority\0\u{1}status\0\u{3}allowed_models\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}label\0\u{1}priority\0\u{1}status\0\u{3}allowed_models\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -11579,6 +12410,7 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Mess
       case 3: try { try decoder.decodeSingularInt32Field(value: &self._priority) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self._status) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.allowedModels) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -11604,6 +12436,9 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Mess
     if !self.allowedModels.isEmpty {
       try visitor.visitRepeatedStringField(value: self.allowedModels, fieldNumber: 5)
     }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11613,6 +12448,7 @@ nonisolated extension Bossanova_V1_UpdateAgentAccountCommand: SwiftProtobuf.Mess
     if lhs._priority != rhs._priority {return false}
     if lhs._status != rhs._status {return false}
     if lhs.allowedModels != rhs.allowedModels {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -13013,7 +13849,7 @@ nonisolated extension Bossanova_V1_DeleteNoteCommand: SwiftProtobuf.Message, Swi
 
 nonisolated extension Bossanova_V1_SendChatMessageCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendChatMessageCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{1}message\0\u{3}wake_if_asleep\0\u{1}submit\0\u{3}attachment_upload_ids\0\u{3}acting_user_id\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13027,12 +13863,17 @@ nonisolated extension Bossanova_V1_SendChatMessageCommand: SwiftProtobuf.Message
       case 4: try { try decoder.decodeSingularBoolField(value: &self.submit) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.attachmentUploadIds) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.agentSessionID.isEmpty {
       try visitor.visitSingularStringField(value: self.agentSessionID, fieldNumber: 1)
     }
@@ -13051,6 +13892,9 @@ nonisolated extension Bossanova_V1_SendChatMessageCommand: SwiftProtobuf.Message
     if !self.actingUserID.isEmpty {
       try visitor.visitSingularStringField(value: self.actingUserID, fieldNumber: 6)
     }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -13061,6 +13905,7 @@ nonisolated extension Bossanova_V1_SendChatMessageCommand: SwiftProtobuf.Message
     if lhs.submit != rhs.submit {return false}
     if lhs.attachmentUploadIds != rhs.attachmentUploadIds {return false}
     if lhs.actingUserID != rhs.actingUserID {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -14553,43 +15398,90 @@ nonisolated extension Bossanova_V1_ApplyAgentAccountSyncCommand: SwiftProtobuf.M
 
 nonisolated extension Bossanova_V1_AgentAccountUsageReport: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentAccountUsageReport"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}local_agent_account_id\0\u{1}usage\0\u{3}throttled_until_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}local_agent_account_id\0\u{1}usage\0\u{3}throttled_until_at\0\u{3}sealed_body\0")
+
+  fileprivate class _StorageClass {
+    var _localAgentAccountID: String = String()
+    var _usage: Bossanova_V1_UsageSnapshot? = nil
+    var _throttledUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _localAgentAccountID = source._localAgentAccountID
+      _usage = source._usage
+      _throttledUntilAt = source._throttledUntilAt
+      _sealedBody = source._sealedBody
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.localAgentAccountID) }()
-      case 2: try { try decoder.decodeSingularMessageField(value: &self._usage) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._throttledUntilAt) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._localAgentAccountID) }()
+        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._usage) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._throttledUntilAt) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.localAgentAccountID.isEmpty {
-      try visitor.visitSingularStringField(value: self.localAgentAccountID, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._localAgentAccountID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._localAgentAccountID, fieldNumber: 1)
+      }
+      try { if let v = _storage._usage {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+      } }()
+      try { if let v = _storage._throttledUntilAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
     }
-    try { if let v = self._usage {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-    } }()
-    try { if let v = self._throttledUntilAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_AgentAccountUsageReport, rhs: Bossanova_V1_AgentAccountUsageReport) -> Bool {
-    if lhs.localAgentAccountID != rhs.localAgentAccountID {return false}
-    if lhs._usage != rhs._usage {return false}
-    if lhs._throttledUntilAt != rhs._throttledUntilAt {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._localAgentAccountID != rhs_storage._localAgentAccountID {return false}
+        if _storage._usage != rhs_storage._usage {return false}
+        if _storage._throttledUntilAt != rhs_storage._throttledUntilAt {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -14597,48 +15489,97 @@ nonisolated extension Bossanova_V1_AgentAccountUsageReport: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_ApplyAgentAccountUsageCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ApplyAgentAccountUsageCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}local_agent_account_id\0\u{3}is_usage_poller\0\u{1}usage\0\u{3}throttled_until_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}local_agent_account_id\0\u{3}is_usage_poller\0\u{1}usage\0\u{3}throttled_until_at\0\u{3}sealed_body\0")
+
+  fileprivate class _StorageClass {
+    var _localAgentAccountID: String = String()
+    var _isUsagePoller: Bool = false
+    var _usage: Bossanova_V1_UsageSnapshot? = nil
+    var _throttledUntilAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _localAgentAccountID = source._localAgentAccountID
+      _isUsagePoller = source._isUsagePoller
+      _usage = source._usage
+      _throttledUntilAt = source._throttledUntilAt
+      _sealedBody = source._sealedBody
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.localAgentAccountID) }()
-      case 2: try { try decoder.decodeSingularBoolField(value: &self.isUsagePoller) }()
-      case 3: try { try decoder.decodeSingularMessageField(value: &self._usage) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._throttledUntilAt) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._localAgentAccountID) }()
+        case 2: try { try decoder.decodeSingularBoolField(value: &_storage._isUsagePoller) }()
+        case 3: try { try decoder.decodeSingularMessageField(value: &_storage._usage) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._throttledUntilAt) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.localAgentAccountID.isEmpty {
-      try visitor.visitSingularStringField(value: self.localAgentAccountID, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._localAgentAccountID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._localAgentAccountID, fieldNumber: 1)
+      }
+      if _storage._isUsagePoller != false {
+        try visitor.visitSingularBoolField(value: _storage._isUsagePoller, fieldNumber: 2)
+      }
+      try { if let v = _storage._usage {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+      } }()
+      try { if let v = _storage._throttledUntilAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
     }
-    if self.isUsagePoller != false {
-      try visitor.visitSingularBoolField(value: self.isUsagePoller, fieldNumber: 2)
-    }
-    try { if let v = self._usage {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
-    } }()
-    try { if let v = self._throttledUntilAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ApplyAgentAccountUsageCommand, rhs: Bossanova_V1_ApplyAgentAccountUsageCommand) -> Bool {
-    if lhs.localAgentAccountID != rhs.localAgentAccountID {return false}
-    if lhs.isUsagePoller != rhs.isUsagePoller {return false}
-    if lhs._usage != rhs._usage {return false}
-    if lhs._throttledUntilAt != rhs._throttledUntilAt {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._localAgentAccountID != rhs_storage._localAgentAccountID {return false}
+        if _storage._isUsagePoller != rhs_storage._isUsagePoller {return false}
+        if _storage._usage != rhs_storage._usage {return false}
+        if _storage._throttledUntilAt != rhs_storage._throttledUntilAt {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15028,7 +15969,7 @@ nonisolated extension Bossanova_V1_AgentModelsResult: SwiftProtobuf.Message, Swi
 
 nonisolated extension Bossanova_V1_AnswerChatQuestionCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AnswerChatQuestionCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}question_id\0\u{3}option_index\0\u{1}text\0\u{1}choices\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}agent_session_id\0\u{3}question_id\0\u{3}option_index\0\u{1}text\0\u{1}choices\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -15067,6 +16008,7 @@ nonisolated extension Bossanova_V1_AnswerChatQuestionCommand: SwiftProtobuf.Mess
           self.answer = .choices(v)
         }
       }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -15098,6 +16040,9 @@ nonisolated extension Bossanova_V1_AnswerChatQuestionCommand: SwiftProtobuf.Mess
     }()
     case nil: break
     }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -15105,6 +16050,7 @@ nonisolated extension Bossanova_V1_AnswerChatQuestionCommand: SwiftProtobuf.Mess
     if lhs.agentSessionID != rhs.agentSessionID {return false}
     if lhs.questionID != rhs.questionID {return false}
     if lhs.answer != rhs.answer {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -15508,6 +16454,41 @@ nonisolated extension Bossanova_V1_OrganizationRosterHeadCommand: SwiftProtobuf.
     if lhs.organizationID != rhs.organizationID {return false}
     if lhs.seq != rhs.seq {return false}
     if lhs.entryHash != rhs.entryHash {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_SyncSessionWebhookFullOrgsCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncSessionWebhookFullOrgsCommand"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}organization_ids\0\u{1}seq\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedStringField(value: &self.organizationIds) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.organizationIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.organizationIds, fieldNumber: 1)
+    }
+    if self.seq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_SyncSessionWebhookFullOrgsCommand, rhs: Bossanova_V1_SyncSessionWebhookFullOrgsCommand) -> Bool {
+    if lhs.organizationIds != rhs.organizationIds {return false}
+    if lhs.seq != rhs.seq {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

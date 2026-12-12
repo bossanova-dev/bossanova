@@ -13,6 +13,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossd/api/upstream"
 	bcastsvc "github.com/recurser/bossd/internal/broadcast"
 	"github.com/rs/zerolog"
@@ -45,6 +46,7 @@ type DaemonConfig struct {
 	Hostname       string
 	RepoID         string
 	RepoOriginURL  string
+	RepoLocalPath  string
 	OrganizationID string
 	OwnerUserID    string
 	KeyManager     *KeyManager // nil disables sealing (unsealed control run)
@@ -58,9 +60,10 @@ type DaemonConfig struct {
 	ExtraSessions map[string]string
 	ExtraChats    map[string]ChatTarget
 
-	OnGetChatTranscript func(ctx context.Context, sessionID, agentSessionID string, maxMessages int32, withActivity bool) (*pb.GetChatTranscriptResponse, error)
-	OnSendChatMessage   func(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool) (*pb.SendChatMessageResponse, error)
-	OnDeliverBroadcast  func(ctx context.Context, cmd *pb.BroadcastCommand) error
+	OnGetChatTranscript    func(ctx context.Context, sessionID, agentSessionID string, maxMessages int32, withActivity bool) (*pb.GetChatTranscriptResponse, error)
+	OnSendChatMessage      func(ctx context.Context, agentSessionID, message string, wakeIfAsleep, submit bool) (*pb.SendChatMessageResponse, error)
+	OnDeliverBroadcast     func(ctx context.Context, cmd *pb.BroadcastCommand) error
+	OnTriggerCreateSession func(ctx context.Context, req *pb.CreateSessionRequest) (string, error)
 }
 
 // Daemon runs bossd's real upstream.StreamClient with real egress redaction,
@@ -153,11 +156,11 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 		DaemonID:       cfg.DaemonID,
 		Hostname:       hostname,
 		TargetObjects:  targets,
-		CloudControl:   fullCloudControlPolicy{},
+		CloudControl:   fullCloudControlPolicy{encryptionRequired: cfg.KeyManager != nil},
 		ContentKeys:    keys,
 		Stores:         snapshots.streamStores(),
 		Events:         events,
-		CommandHandler: &daemonCommandHandler{CommandHandlerAdapter: &upstream.CommandHandlerAdapter{}, cfg: cfg},
+		CommandHandler: &daemonCommandHandler{CommandHandlerAdapter: buildTriggerCommandAdapter(cfg, logger), cfg: cfg},
 		Logger:         logger,
 		CoalesceWindow: coalesceWindow,
 	}
@@ -293,6 +296,12 @@ func (d *Daemon) PublishAgentAccountUsage(report *pb.AgentAccountUsageReport) {
 	})
 }
 
+// HasSessionWebhookFullOrganization reports whether the daemon has applied a
+// SyncSessionWebhookFullOrgsCommand that includes organizationID.
+func (d *Daemon) HasSessionWebhookFullOrganization(organizationID string) bool {
+	return d.client.HasSessionWebhookFullOrganization(organizationID)
+}
+
 type readyEventSource struct {
 	bus         *upstream.StreamBus
 	onSubscribe func()
@@ -306,7 +315,9 @@ func (e *readyEventSource) Subscribe(ctx context.Context) <-chan upstream.Stream
 	return ch
 }
 
-type fullCloudControlPolicy struct{}
+type fullCloudControlPolicy struct {
+	encryptionRequired bool
+}
 
 func (fullCloudControlPolicy) Mode() config.CloudControlMode {
 	return config.CloudControlFull
@@ -322,6 +333,10 @@ func (fullCloudControlPolicy) TerminalPolicy(_ context.Context, _ string) (confi
 
 func (fullCloudControlPolicy) UnscopedMode() config.CloudControlMode {
 	return config.CloudControlFull
+}
+
+func (p fullCloudControlPolicy) EncryptionRequired() bool {
+	return p.encryptionRequired
 }
 
 type targetKey struct {
@@ -349,6 +364,14 @@ func newTargetStore(repoID, originURL string) *targetStore {
 		}
 		s.repos = append(s.repos, repoObj)
 		s.objects[targetKey{"repo", repoID}] = repoObj
+		if originURL != "" {
+			s.objects[targetKey{"origin", originURL}] = repoObj
+			s.objects[targetKey{"trigger", originURL}] = repoObj
+			if canon := vcs.CanonicalRepoURL(originURL); canon != "" {
+				s.objects[targetKey{"origin", canon}] = repoObj
+				s.objects[targetKey{"trigger", canon}] = repoObj
+			}
+		}
 	}
 	return s
 }
@@ -399,6 +422,11 @@ func (s *targetStore) GetTarget(_ context.Context, kind, id string) (upstream.Co
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	obj, ok := s.objects[targetKey{kind, id}]
+	if !ok && (kind == "origin" || kind == "trigger") {
+		if canon := vcs.CanonicalRepoURL(id); canon != "" {
+			obj, ok = s.objects[targetKey{kind, canon}]
+		}
+	}
 	if !ok {
 		return upstream.CommandTargetObject{}, errors.New("target not found")
 	}

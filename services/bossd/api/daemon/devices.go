@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"fmt"
 
@@ -20,10 +19,8 @@ type RosterDevices interface {
 	JoinStatus(context.Context, string) (deviceroster.JoinRequest, error)
 	BeginJoin(context.Context, string) (string, error)
 	ConfirmJoin(context.Context, string, string) error
+	DenyJoin(context.Context, string) error
 	SignRevoke(context.Context, string) error
-	SetRecoveryKey(context.Context, ed25519.PublicKey) error
-	PrepareRecoveryAdd(context.Context, string) ([]byte, error)
-	SubmitRecoveryAdd(context.Context, core.Record) error
 }
 
 func (s *Server) requireRoster() error {
@@ -60,7 +57,29 @@ func (s *Server) ListRosterDevices(ctx context.Context, _ *connect.Request[pb.Li
 	return connect.NewResponse(out), nil
 }
 func localDeviceJoin(v deviceroster.JoinRequest) *pb.LocalDeviceJoinRequest {
-	return &pb.LocalDeviceJoinRequest{Id: v.ID, RequesterPayload: v.Payload, State: v.State, ExpiresAt: timestamppb.New(v.ExpiresAt), Code: v.Code}
+	out := &pb.LocalDeviceJoinRequest{
+		Id:                   v.ID,
+		RequesterPayload:     v.Payload,
+		State:                v.State,
+		ExpiresAt:            timestamppb.New(v.ExpiresAt),
+		Code:                 v.Code,
+		RequesterDisplayName: v.RequesterDisplayName,
+		RequesterEmail:       v.RequesterEmail,
+		RequesterDeviceLabel: v.RequesterDeviceLabel,
+		IsOtherUser:          v.IsOtherUser,
+		OrganizationName:     v.OrganizationName,
+	}
+	if v.RequesterLocation != nil {
+		out.RequesterLocation = &pb.ApproximateLocation{
+			City:             v.RequesterLocation.City,
+			Region:           v.RequesterLocation.Region,
+			CountryCode:      v.RequesterLocation.CountryCode,
+			LatitudeDegrees:  v.RequesterLocation.LatitudeDegrees,
+			LongitudeDegrees: v.RequesterLocation.LongitudeDegrees,
+			NetworkPrefix:    v.RequesterLocation.NetworkPrefix,
+		}
+	}
+	return out
 }
 func (s *Server) ListDeviceJoinRequests(ctx context.Context, _ *connect.Request[pb.ListLocalDeviceJoinRequestsRequest]) (*connect.Response[pb.ListLocalDeviceJoinRequestsResponse], error) {
 	svc := s.rosterDevices
@@ -124,6 +143,17 @@ func (s *Server) ConfirmDeviceJoinApproval(ctx context.Context, req *connect.Req
 		return nil, deviceError(e)
 	}
 	return connect.NewResponse(&pb.ConfirmDeviceJoinApprovalResponse{}), nil
+}
+func (s *Server) DenyDeviceJoinRequest(ctx context.Context, req *connect.Request[pb.DenyDeviceJoinRequestRequest]) (*connect.Response[pb.DenyDeviceJoinRequestResponse], error) {
+	svc := s.rosterDevices
+	e := s.requireRoster()
+	if e != nil {
+		return nil, e
+	}
+	if e = svc.DenyJoin(ctx, req.Msg.Id); e != nil {
+		return nil, deviceError(e)
+	}
+	return connect.NewResponse(&pb.DenyDeviceJoinRequestResponse{}), nil
 }
 func (s *Server) RevokeRosterDevice(ctx context.Context, req *connect.Request[pb.RevokeRosterDeviceRequest]) (*connect.Response[pb.RevokeRosterDeviceResponse], error) {
 	svc := s.rosterDevices

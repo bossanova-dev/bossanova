@@ -3,6 +3,7 @@ package upstream
 import (
 	"bytes"
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
@@ -54,7 +55,7 @@ func (unownedRoster) Snapshot(context.Context) (contentkeys.Snapshot, error) {
 func sealedClient(keys egressKeys) *StreamClient {
 	c := newTestClient(StreamStores{})
 	c.contentKeys = keys
-	c.cloudControl = fixedCloudControl("full")
+	c.cloudControl = switchOffPolicy(fixedCloudControl("full"))
 	c.targetObjects = &targetFixture{objects: map[targetKey]CommandTargetObject{{"repo", "repo"}: {RepoID: "repo", OriginURL: "https://github.com/acme/repo"}, {"session", "session"}: {RepoID: "repo"}}}
 	return c
 }
@@ -135,7 +136,7 @@ func TestSessionSealingLegacyAndFailClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := sealedClient(tc.keys)
 			if tc.private {
-				c.cloudControl = fixedCloudControl("private")
+				c.cloudControl = switchOffPolicy(fixedCloudControl("private"))
 			}
 			got := c.newCloudRedactor().session(t.Context(), &pb.Session{Id: "session", RepoId: "repo", Title: "title", Plan: "plan"})
 			if got.Title != tc.wantTitle || got.Plan != tc.wantPlan || got.SealedBody != nil {
@@ -144,7 +145,7 @@ func TestSessionSealingLegacyAndFailClosed(t *testing.T) {
 		})
 	}
 	c := sealedClient(egressKeys{key: bytes.Repeat([]byte{2}, 32), held: true})
-	c.cloudControl = fixedCloudControl("private")
+	c.cloudControl = switchOffPolicy(fixedCloudControl("private"))
 	got := c.newCloudRedactor().session(t.Context(), &pb.Session{Id: "session", RepoId: "repo", Title: "title", Plan: "private-plan"})
 	openEgress(t, got, got.SealedBody, sessionIdentityFields, bytes.Repeat([]byte{2}, 32))
 	if got.Plan != "" || got.Title != "title" {
@@ -266,4 +267,183 @@ func TestChatSealingRepeatedPrivatePolicy(t *testing.T) {
 			t.Fatal("repeated private chat redaction lost title or retained preview")
 		}
 	}
+}
+
+func TestTranscriptSealedUnderSwitch_TerminalEncryption_AC295902(t *testing.T) {
+	key := bytes.Repeat([]byte{0x33}, 32)
+	newTranscript := func() *pb.GetChatTranscriptResponse {
+		return &pb.GetChatTranscriptResponse{
+			Exists:             true,
+			Messages:           []*pb.ChatMessage{{Text: "secret message"}},
+			FinalAssistantText: "secret final",
+			Reason:             "secret reason",
+		}
+	}
+
+	t.Run("key_held_seals_transcript", func(t *testing.T) {
+		c := sealedClient(egressKeys{key: key, held: true})
+		c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
+		tr := newTranscript()
+		r := c.newCloudRedactor()
+		r.scope = []string{"repo"}
+		r.redactForCloud(t.Context(), tr)
+		if !tr.GetExists() || len(tr.GetMessages()) != 0 || tr.GetFinalAssistantText() != "" || tr.GetReason() != "" || tr.GetSealedBody() == nil {
+			t.Fatalf("transcript not sealed under switch: %v", tr)
+		}
+		openEgress(t, tr, tr.GetSealedBody(), transcriptIdentityFields, key)
+		if tr.GetFinalAssistantText() != "secret final" || tr.GetReason() != "secret reason" || len(tr.GetMessages()) != 1 || tr.GetMessages()[0].GetText() != "secret message" {
+			t.Fatalf("opened transcript mismatch: %v", tr)
+		}
+	})
+
+	for _, tc := range []struct {
+		name   string
+		policy CloudControlPolicy
+		keys   SessionContentKeys
+		scope  []string
+	}{
+		{"no_key_manager", switchOnPolicy(fixedCloudControl("full")), nil, []string{"repo"}},
+		{"unknown_scope", switchOnPolicy(fixedCloudControl("full")), egressKeys{key: key, held: true}, []string{"unknown-repo"}},
+		{"empty_scope", switchOnPolicy(fixedCloudControl("full")), egressKeys{key: key, held: true}, nil},
+		{"legacy_keyless_org", switchOnPolicy(fixedCloudControl("full")), egressKeys{}, []string{"repo"}},
+		{"rotation_closed", switchOnPolicy(fixedCloudControl("full")), egressKeys{held: true, closed: true}, []string{"repo"}},
+		{"private_with_key", switchOnPolicy(fixedCloudControl("private")), egressKeys{key: key, held: true}, []string{"repo"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := sealedClient(egressKeys{})
+			c.cloudControl = tc.policy
+			c.contentKeys = tc.keys
+			tr := newTranscript()
+			r := c.newCloudRedactor()
+			r.scope = tc.scope
+			r.redactForCloud(t.Context(), tr)
+			if !tr.GetExists() || len(tr.GetMessages()) != 0 || tr.GetFinalAssistantText() != "" || tr.GetReason() != "" || tr.GetSealedBody() != nil {
+				t.Fatalf("%s leaked or sealed transcript: %v", tc.name, tr)
+			}
+		})
+	}
+}
+
+func TestResultErrorUnderSwitch_TerminalEncryption_AC295903(t *testing.T) {
+	key := bytes.Repeat([]byte{0x44}, 32)
+	const secretErr = "handler failed: /Users/dave/secret/path"
+
+	t.Run("seals_unsealed_and_sealed_command_errors_when_key_held", func(t *testing.T) {
+		for _, sealedCmd := range []bool{false, true} {
+			c := sealedClient(egressKeys{key: key, held: true})
+			c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
+			res := &pb.CommandResult{
+				CommandId: "cmd-1",
+				Error:     secretErr,
+				ErrorCode: pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION,
+			}
+			r := c.newCloudRedactor()
+			r.scope = []string{"repo"}
+			r.sealedCommand = sealedCmd
+			r.redactForCloud(t.Context(), res)
+			if res.GetError() != "" || res.GetSealedError().GetSealedBody() == nil {
+				t.Fatalf("sealedCommand=%v: error not sealed: %v", sealedCmd, res)
+			}
+			if res.GetErrorCode() != pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION {
+				t.Fatalf("error code changed: %v", res.GetErrorCode())
+			}
+			openEgress(t, res.GetSealedError(), res.GetSealedError().GetSealedBody(), commandErrorIdentityFields, key)
+			if res.GetSealedError().GetError() != secretErr {
+				t.Fatalf("opened error = %q, want %q", res.GetSealedError().GetError(), secretErr)
+			}
+		}
+	})
+
+	t.Run("seals_user_scoped_command_error_when_key_held", func(t *testing.T) {
+		c := sealedClient(egressKeys{key: key, userID: "user-1", held: true})
+		c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
+		res := &pb.CommandResult{CommandId: "cmd-user", Error: secretErr}
+		r := c.newCloudRedactor()
+		r.sealedScope = contentkeys.Scope{Kind: contentkey.ScopeUser, ID: "user-1"}
+		r.redactForCloud(t.Context(), res)
+		if res.GetError() != "" || res.GetSealedError().GetSealedBody() == nil {
+			t.Fatalf("user-scoped error not sealed: %v", res)
+		}
+		openEgress(t, res.GetSealedError(), res.GetSealedError().GetSealedBody(), commandErrorIdentityFields, key)
+		if res.GetSealedError().GetError() != secretErr {
+			t.Fatalf("opened error = %q, want %q", res.GetSealedError().GetError(), secretErr)
+		}
+	})
+
+	t.Run("replaces_error_with_fixed_text_when_unsealable", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			hostname string
+			keys     SessionContentKeys
+			scope    []string
+			want     string
+		}{
+			{"no_key_manager", "mac-mini", nil, []string{"repo"}, "the command failed on mac-mini; details stay on that computer"},
+			{"unknown_scope", "mac-mini", egressKeys{key: key, held: true}, nil, "the command failed on mac-mini; details stay on that computer"},
+			{"legacy_keyless", "mac-mini", egressKeys{}, []string{"repo"}, "the command failed on mac-mini; details stay on that computer"},
+			{"rotation_closed", "mac-mini", egressKeys{held: true, closed: true}, []string{"repo"}, "the command failed on mac-mini; details stay on that computer"},
+			{"empty_hostname", "", nil, []string{"repo"}, "the command failed on this computer; details stay on that computer"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c := sealedClient(egressKeys{})
+				c.hostname = tc.hostname
+				c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
+				c.contentKeys = tc.keys
+				res := &pb.CommandResult{
+					CommandId: "cmd-fail",
+					Error:     secretErr,
+					ErrorCode: pb.CommandResult_ERROR_CODE_NOT_FOUND,
+				}
+				r := c.newCloudRedactor()
+				r.scope = tc.scope
+				r.redactForCloud(t.Context(), res)
+				if res.GetError() != tc.want || res.GetSealedError() != nil || res.GetErrorCode() != pb.CommandResult_ERROR_CODE_NOT_FOUND {
+					t.Fatalf("got (err=%q sealed=%v code=%v), want (%q, nil, NOT_FOUND)", res.GetError(), res.GetSealedError(), res.GetErrorCode(), tc.want)
+				}
+				if strings.Contains(res.String(), secretErr) {
+					t.Fatalf("original error leaked: %v", res)
+				}
+			})
+		}
+	})
+
+	t.Run("preserves_refusal_and_unimplemented_errors", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			code pb.CommandResult_ErrorCode
+			text string
+		}{
+			{"cloud_control_disabled", pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED, "cloud control is read-only on mac-mini"},
+			{"unimplemented", pb.CommandResult_ERROR_CODE_UNIMPLEMENTED, "boss on mac-mini is too old to do this from here"},
+		} {
+			for _, withKey := range []bool{false, true} {
+				c := sealedClient(egressKeys{})
+				c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
+				if withKey {
+					c.contentKeys = egressKeys{key: key, held: true}
+				} else {
+					c.contentKeys = nil
+				}
+				res := &pb.CommandResult{CommandId: "cmd-refuse", Error: tc.text, ErrorCode: tc.code}
+				r := c.newCloudRedactor()
+				r.scope = []string{"repo"}
+				r.redactForCloud(t.Context(), res)
+				if res.GetError() != tc.text || res.GetErrorCode() != tc.code || res.GetSealedError() != nil {
+					t.Fatalf("%s (withKey=%v): got %v, want preserved text and code", tc.name, withKey, res)
+				}
+			}
+		}
+	})
+
+	t.Run("switch_off_keeps_unsealed_error_plaintext", func(t *testing.T) {
+		c := sealedClient(egressKeys{key: key, held: true})
+		c.cloudControl = switchOffPolicy(fixedCloudControl("full"))
+		res := &pb.CommandResult{CommandId: "cmd-plain", Error: secretErr}
+		r := c.newCloudRedactor()
+		r.scope = []string{"repo"}
+		r.redactForCloud(t.Context(), res)
+		if res.GetError() != secretErr || res.GetSealedError() != nil {
+			t.Fatalf("switch-off altered unsealed command error: %v", res)
+		}
+	})
 }

@@ -699,6 +699,7 @@ func (m FormModel) Form() *huh.Form           { return m.form }
 func (m ListModel) Status() string            { return m.status }
 func (m ListModel) IsRunning(id string) bool  { return m.running[id] }
 func (m ListModel) IsDeleting(id string) bool { return m.deleting[id] }
+func (m ListModel) ConfirmActive() bool       { return m.confirm.Active }
 
 func (m FormModel) FormFields() ui.FormFields { return m.formFields }
 func (m FormModel) FormPrefix() string        { return m.formPrefix() }

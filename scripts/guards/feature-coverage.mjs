@@ -140,19 +140,36 @@ export function playwrightTests(file, source) {
   visit(tree)
   return tests
 }
-/** Non-e2e Go name segments and JavaScript test title tokens. @returns {Proof[]} */
+const TITLE_TAG = /(?:^|\s)@([a-z][a-z0-9-]*\.AC\d+)\b/g
+function swiftTests(file, source) {
+  const tests = []
+  for (const match of source.matchAll(/@Test\(\s*"((?:[^"\\]|\\.)*)"/g)) {
+    const title = match[1]
+    const ids = [...title.matchAll(TITLE_TAG)].map((tag) => tag[1])
+    if (ids.length)
+      tests.push({
+        file,
+        name: title,
+        ids: [...new Set(ids)],
+        surface: 'macos',
+        level: 'swift',
+        layout: false,
+      })
+  }
+  return tests
+}
+/** Non-e2e Go name segments, Swift Testing titles and JavaScript test title tokens. @returns {Proof[]} */
 export function lowerLevelProofs(file, source, features) {
   if (file.endsWith('_test.go'))
     return goTests(file, source, features, false).filter((proof) => proof.ids.length)
+  if (file.endsWith('.swift')) return swiftTests(file, source)
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const tests = []
   function visit(node) {
     if (ts.isCallExpression(node) && callKind(node.expression) === 'test') {
       const title = literal(node.arguments[0])
       if (title !== null) {
-        const ids = [...title.matchAll(/(?:^|\s)@([a-z][a-z0-9-]*\.AC\d+)\b/g)].map(
-          (match) => match[1],
-        )
+        const ids = [...title.matchAll(TITLE_TAG)].map((match) => match[1])
         if (ids.length)
           tests.push({
             file,
@@ -231,29 +248,36 @@ export function renderCoveragePage(features, proofs) {
     lines.push(
       `## ${feature.title}`,
       '',
-      '| Criterion | Out of stack | e2e-cli | e2e-tui | e2e-web | e2e-web-real | go | vitest | node |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+      '| Criterion | Out of stack | e2e-cli | e2e-tui | e2e-web | e2e-web-real | go | vitest | node | swift |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     )
     for (const criterion of feature.criteria) {
-      const cells = ['e2e-cli', 'e2e-tui', 'e2e-web', 'e2e-web-real', 'go', 'vitest', 'node'].map(
-        (level) => {
-          const matches = proofs.filter(
-            (proof) => proof.level === level && proof.ids.includes(criterion.id),
-          )
-          return (
-            [
-              ...new Set(
-                matches.map((proof) =>
-                  level === 'go' ? path.posix.dirname(proof.file) : proof.file,
-                ),
+      const cells = [
+        'e2e-cli',
+        'e2e-tui',
+        'e2e-web',
+        'e2e-web-real',
+        'go',
+        'vitest',
+        'node',
+        'swift',
+      ].map((level) => {
+        const matches = proofs.filter(
+          (proof) => proof.level === level && proof.ids.includes(criterion.id),
+        )
+        return (
+          [
+            ...new Set(
+              matches.map((proof) =>
+                level === 'go' ? path.posix.dirname(proof.file) : proof.file,
               ),
-            ]
-              .sort()
-              .map((value) => `\`${value}\``)
-              .join('<br>') || '—'
-          )
-        },
-      )
+            ),
+          ]
+            .sort()
+            .map((value) => `\`${value}\``)
+            .join('<br>') || '—'
+        )
+      })
       lines.push(
         `| ${criterion.id} | ${criterion.outOfStack ? 'yes' : '—'} | ${cells.join(' | ')} |`,
       )
@@ -275,7 +299,8 @@ function collect(root, record, features, files) {
     else if (
       /^(services|lib|plugins)\/.*_test\.go$/.test(file) ||
       /^services\/web\/src\/.*\.test\.tsx?$/.test(file) ||
-      /^(skills-toolbox|scripts)\/.*\.test\.mjs$/.test(file)
+      /^(skills-toolbox|scripts)\/.*\.test\.mjs$/.test(file) ||
+      /^(services\/macos|lib\/bossanova-kit)\/Tests\/.*\.swift$/.test(file)
     )
       proofs.push(...lowerLevelProofs(file, source, features))
   }

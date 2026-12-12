@@ -53,6 +53,7 @@ func TestSnapshotPublishesRepoCloudControl_Sessions_AC238202(t *testing.T) {
 // and bosso's command targets name repositories by their database ids.
 func originURLSnapshotClient() (*StreamClient, []string) {
 	client, _, _ := targetClient()
+	client.cloudControl = switchOffPolicy(client.cloudControl)
 	urls := []string{"https://github.com/acme/granted", "https://github.com/acme/protected"}
 	client.stores = StreamStores{
 		Repos:    &fakeRepoReader{ids: urls},
@@ -166,7 +167,7 @@ func TestWatchCloudControlPublishesRepoDelta(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, snap.GetCloudControl(), 0, out, initial)
+			client.watchCloudControl(ctx, snap.GetCloudControl(), snap.GetIsEncryptionRequired(), 0, out, initial)
 		}()
 		time.Sleep(2 * defaultCloudControlPollInterval)
 		synctest.Wait()
@@ -225,6 +226,8 @@ func (p *grantPolicy) RepoMode(_ context.Context, id string) (config.CloudContro
 	}
 	return config.CloudControlReadOnly, config.CloudControlSourceMachine
 }
+
+func (*grantPolicy) EncryptionRequired() bool { return true }
 func (p *grantPolicy) set(id string, mode config.CloudControlMode) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

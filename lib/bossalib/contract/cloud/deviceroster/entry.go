@@ -33,10 +33,11 @@ const (
 type DeviceKind string
 
 const (
-	DeviceKindDaemon  DeviceKind = "daemon"
-	DeviceKindBrowser DeviceKind = "browser"
-	DeviceKindCLI     DeviceKind = "cli"
-	DeviceKindMac     DeviceKind = "mac"
+	DeviceKindDaemon        DeviceKind = "daemon"
+	DeviceKindBrowser       DeviceKind = "browser"
+	DeviceKindCLI           DeviceKind = "cli"
+	DeviceKindMac           DeviceKind = "mac"
+	DeviceKindHostedService DeviceKind = "hosted-service"
 )
 
 // Entry is the decoded form of a single roster log entry.
@@ -199,11 +200,26 @@ func unframe(raw []byte, domain string, fieldCount int) ([][]byte, error) {
 
 func isValidDeviceKind(kind DeviceKind) bool {
 	switch kind {
-	case DeviceKindDaemon, DeviceKindBrowser, DeviceKindCLI, DeviceKindMac:
+	case DeviceKindDaemon, DeviceKindBrowser, DeviceKindCLI, DeviceKindMac, DeviceKindHostedService:
 		return true
 	default:
 		return false
 	}
+}
+
+// CanSign reports whether devices of this kind are permitted to hold signing
+// authority for user/organization roster mutations, content-key wraps, and
+// bosso device authentication. Hosted services never hold this authority; see
+// CanSignCommands for daemon-command signing.
+func (k DeviceKind) CanSign() bool {
+	return isValidDeviceKind(k) && k != DeviceKindHostedService
+}
+
+// CanSignCommands reports whether devices of this kind are permitted to sign
+// daemon commands verified against the owner's roster. Every valid device kind,
+// including hosted services, may sign daemon commands.
+func (k DeviceKind) CanSignCommands() bool {
+	return isValidDeviceKind(k)
 }
 
 func validateEntry(e Entry) error {
@@ -263,8 +279,8 @@ func validateGenesisFields(e Entry) error {
 	if e.Seq != 0 {
 		return fmt.Errorf("%w: genesis must have seq 0", ErrInvalidEntry)
 	}
-	if e.DeviceID == "" || !isValidDeviceKind(e.DeviceKind) {
-		return fmt.Errorf("%w: genesis requires device_id and valid device_kind", ErrInvalidEntry)
+	if e.DeviceID == "" || !e.DeviceKind.CanSign() {
+		return fmt.Errorf("%w: genesis requires device_id and signing-capable device_kind", ErrInvalidEntry)
 	}
 	if len(e.SigningPub) != ed25519.PublicKeySize {
 		return fmt.Errorf("%w: genesis requires 32-byte signing_pub", ErrInvalidEntry)

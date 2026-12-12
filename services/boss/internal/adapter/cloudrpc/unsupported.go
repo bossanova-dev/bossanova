@@ -23,6 +23,12 @@ func (c *RemoteClient) RefreshRepoOrigin(context.Context, string) (*pb.RefreshRe
 	return nil, errLocalOnly("refreshing a repo origin")
 }
 
+// MoveRepo addresses the daemon's local filesystem, which the orchestrator
+// deliberately cannot reach.
+func (c *RemoteClient) MoveRepo(context.Context, string, string) (*pb.MoveRepoResponse, error) {
+	return nil, errLocalOnly("moving a repo")
+}
+
 func (c *RemoteClient) GetRepoFactory(context.Context, string) (*pb.GetRepoFactoryResponse, error) {
 	return nil, errLocalOnly("repository factory view")
 }

@@ -19,6 +19,8 @@ go_library(
         "sealed.go",
         "sealed_daemon.go",
         "sealed_notes.go",
+        "sealed_relay.go",
+        "sealed_triggers.go",
         "sealed_user.go",
         "session_labels.go",
         "session_tracker_rank.go",
@@ -42,6 +44,7 @@ go_library(
         "//lib/bossalib/models",
         "//lib/bossalib/notesearch",
         "//lib/bossalib/notetag",
+        "//lib/bossalib/triggerprompt",
         "//services/boss/internal/adapter/daemonrpc",
         "//services/boss/internal/adapter/rpcerror",
         "//services/boss/internal/auth",
@@ -77,6 +80,7 @@ go_test(
         "sealed_daemon_test.go",
         "sealed_lookup_test.go",
         "sealed_test.go",
+        "sealed_triggers_test.go",
         "sealed_user_test.go",
         "setup_check_apply_test.go",
         "setup_check_decision_test.go",
@@ -89,6 +93,7 @@ go_test(
     data = [
         "//lib/bossalib/contract/cloud/contentkey:testdata/vectors.json",
         "//lib/bossalib/kit/envelope:testdata/sealed-session.json",
+        "//lib/bossalib/kit/envelope:testdata/sealed-transcript.json",
     ],
     embed = [":cloudrpc"],
     deps = [

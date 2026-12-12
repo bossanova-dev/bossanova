@@ -51,10 +51,17 @@ func (a *uploadOnlyAttach) Close() error {
 // whether or not the agent is running.
 func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *pb.TerminalAttachCommand, outbound chan<- *pb.TerminalServerMessage) {
 	attachID, chatID := cmd.GetAttachId(), cmd.GetChatId()
-	if cmd.GetViewerDeviceId() != "" {
-		c.sendExited(ctx, outbound, attachID, "upload attach: viewer devices are not supported")
+	seal, sealedKey, sealReason := c.prepareSeal(ctx, cmd)
+	if sealReason != "" {
+		c.sendExited(ctx, outbound, attachID, sealReason)
 		return
 	}
+	sealOwned := seal != nil
+	defer func() {
+		if sealOwned {
+			seal.destroy()
+		}
+	}()
 	if c.uploads == nil {
 		c.sendExited(ctx, outbound, attachID, "upload: not supported by this daemon")
 		return
@@ -78,7 +85,7 @@ func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *
 		c.sendExited(ctx, outbound, attachID, uploadOnlyReadOnlyReason)
 		return
 	}
-	if !terminalsAllowed(terminals, false) {
+	if !terminalsAllowed(terminals, seal != nil) {
 		c.sendExited(ctx, outbound, attachID, terminalApprovedOnlyReason)
 		return
 	}
@@ -86,6 +93,7 @@ func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *
 	state := &activeAttach{
 		repoID:        repoID,
 		writable:      true,
+		seal:          seal,
 		uploadOnly:    true,
 		actingUserID:  cmd.GetActingUserId(),
 		id:            attachID,
@@ -94,8 +102,17 @@ func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *
 		attach:        newUploadOnlyAttach(attachID),
 		cancel:        cancel,
 	}
-	if start, ok := c.registerAttach(attachCtx, state, outbound); ok {
-		start()
+	sealOwned = false
+	start, ok := c.registerAttach(attachCtx, state, outbound)
+	if !ok {
+		return
 	}
+	if !c.publishSealedKey(ctx, state, outbound, sealedKey) {
+		start()
+		<-state.done
+		c.sendExited(ctx, outbound, attachID, state.seal.failureReason())
+		return
+	}
+	start()
 	c.logger.Debug().Str("attach_id", attachID).Str("chat_id", chatID).Msg("terminal stream: upload-only attach opened")
 }

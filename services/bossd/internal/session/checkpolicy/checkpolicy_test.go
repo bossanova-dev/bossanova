@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -131,5 +133,48 @@ func bumpModTime(t *testing.T, dir string) {
 	future := time.Now().Add(time.Hour)
 	if err := os.Chtimes(filepath.Join(dir, configFile), future, future); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// movingRepoTable serves one repo whose path a test changes while the first
+// List call is held open.
+type movingRepoTable struct {
+	policyRepoTable
+	listing chan struct{}
+	release chan struct{}
+	once    sync.Once
+	path    atomic.Value
+}
+
+func (s *movingRepoTable) List(context.Context) ([]*domain.Repo, error) {
+	repo := &domain.Repo{ID: "r1", LocalPath: s.path.Load().(string), OriginURL: "git@github.com:acme/widget.git"}
+	s.once.Do(func() {
+		close(s.listing)
+		<-s.release
+	})
+	return []*domain.Repo{repo}, nil
+}
+
+func TestResolverForgetRepoPathsDropsInFlightLookup(t *testing.T) {
+	oldDir, newDir := t.TempDir(), t.TempDir()
+	writeConfig(t, oldDir, `{"ci":{"required":{"checks":["old"]}}}`)
+	writeConfig(t, newDir, `{"ci":{"required":{"checks":["new"]}}}`)
+	repos := &movingRepoTable{listing: make(chan struct{}), release: make(chan struct{})}
+	repos.path.Store(oldDir)
+	r := New(repos, zerolog.Nop())
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		r.RequiredChecks(context.Background(), "acme/widget")
+	}()
+	<-repos.listing
+	repos.path.Store(newDir)
+	r.ForgetRepoPaths()
+	close(repos.release)
+	<-done
+
+	if got := r.RequiredChecks(context.Background(), "acme/widget").Names; !reflect.DeepEqual(got, []string{"new"}) {
+		t.Fatalf("after ForgetRepoPaths: required checks = %v, want [new]", got)
 	}
 }

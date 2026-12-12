@@ -58,6 +58,18 @@ type Device struct {
 	RevokedSeq *uint64
 }
 
+// CanSign reports whether this device is active, holds an Ed25519 signing key,
+// and has a device kind permitted to sign.
+func (d Device) CanSign() bool {
+	return d.Active && d.Kind.CanSign() && len(d.SigningPub) == ed25519.PublicKeySize
+}
+
+// CanSignCommands reports whether this device is active, holds an Ed25519
+// signing key, and has a device kind permitted to sign daemon commands.
+func (d Device) CanSignCommands() bool {
+	return d.Active && d.Kind.CanSignCommands() && len(d.SigningPub) == ed25519.PublicKeySize
+}
+
 // Roster is the verified projection of a user's signed device roster chain.
 type Roster struct {
 	userScope     string
@@ -365,6 +377,9 @@ func (s *verifyState) resolveActiveDeviceSigner(signer string) (ed25519.PublicKe
 	}
 	if !dev.Active {
 		return nil, fmt.Errorf("%w: %q", ErrSignerRevoked, signer)
+	}
+	if !dev.Kind.CanSign() {
+		return nil, fmt.Errorf("%w: device kind %q cannot sign", ErrUnauthorizedSigner, dev.Kind)
 	}
 	if len(dev.SigningPub) != ed25519.PublicKeySize {
 		return nil, fmt.Errorf("%w: legacy device %q cannot sign", ErrUnauthorizedSigner, signer)

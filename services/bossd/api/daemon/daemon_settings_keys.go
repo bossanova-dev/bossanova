@@ -47,6 +47,7 @@ var daemonSettingKeys = []daemonSettingKey{
 	{[]string{"error_tracking_enabled"}, func(s config.Settings) any { return nonZero(s.ErrorTrackingEnabled) }, needsRestart},
 	// The telemetry client takes the new value through Update.
 	{[]string{"event_tracing_enabled"}, func(s config.Settings) any { return nonZero(s.EventTracingEnabled) }, appliesLive},
+	{[]string{"encryption_required"}, func(s config.Settings) any { return deref(s.EncryptionRequired) }, appliesLive},
 }
 
 // agentSettingKeys names the plugin config keys the web may edit for one

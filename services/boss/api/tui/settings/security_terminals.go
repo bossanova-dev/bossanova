@@ -8,82 +8,90 @@ import (
 	"github.com/recurser/bossalib/kit/config"
 )
 
-// terminalsChoice is one cloud_terminals option. stored is what settings.json
-// keeps; any is the default, so choosing it clears the key.
-type terminalsChoice struct {
-	mode   config.CloudTerminalsMode
-	stored string
-	label  string
-	detail string
+const encryptionOffWarning = "Cloud clients without encryption keys can read and type into this computer's terminals."
+
+type encryptionChoice struct {
+	required bool
+	label    string
+	detail   string
+	warning  bool
 }
 
-var terminalsChoices = []terminalsChoice{
+var encryptionChoices = []encryptionChoice{
 	{
-		mode: config.CloudTerminalsAny, stored: "", label: "Any signed-in browser",
-		detail: "Browsers signed in as you can watch plaintext terminals under Full access and View only.",
+		required: true,
+		label:    "On",
+		detail:   "Cloud clients need encryption keys to read or type into this computer's terminals and sessions.",
 	},
 	{
-		mode: config.CloudTerminalsApproved, stored: string(config.CloudTerminalsApproved), label: "Approved devices only",
-		detail: "This computer refuses plaintext terminals; only encrypted terminals from your approved devices open.",
+		required: false,
+		label:    "Off",
+		detail:   encryptionOffWarning,
+		warning:  true,
 	},
 }
 
-func (m SecurityModel) terminalsMode() config.CloudTerminalsMode {
-	return config.ResolveCloudTerminals(m.settings.CloudTerminals)
+func (m SecurityModel) encryptionRequired() bool {
+	return config.ResolveEncryptionRequired(m.settings)
 }
 
-func terminalsChoiceFor(mode config.CloudTerminalsMode) int {
-	for i, choice := range terminalsChoices {
-		if choice.mode == mode {
+func encryptionChoiceFor(required bool) int {
+	for i, choice := range encryptionChoices {
+		if choice.required == required {
 			return i
 		}
 	}
 	return 0
 }
 
-func (m SecurityModel) openTerminalsPicker() SecurityModel {
-	m.terminalsCursor = terminalsChoiceFor(m.terminalsMode())
-	m.state = securityPickTerminals
+func (m SecurityModel) openEncryptionPicker() SecurityModel {
+	m.encryptionCursor = encryptionChoiceFor(m.encryptionRequired())
+	m.state = securityPickEncryption
 	return m
 }
 
-func (m SecurityModel) updatePickTerminals(msg tea.KeyMsg) SecurityModel {
+func (m SecurityModel) updatePickEncryption(msg tea.KeyMsg) SecurityModel {
 	switch msg.String() {
 	case "esc":
 		m.state = securityOverview
 	case "up", "k":
-		m.terminalsCursor = max(0, m.terminalsCursor-1)
+		m.encryptionCursor = max(0, m.encryptionCursor-1)
 	case "down", "j":
-		m.terminalsCursor = min(len(terminalsChoices)-1, m.terminalsCursor+1)
+		m.encryptionCursor = min(len(encryptionChoices)-1, m.encryptionCursor+1)
 	case "enter":
-		stored := terminalsChoices[m.terminalsCursor].stored
+		required := encryptionChoices[m.encryptionCursor].required
 		return m.persist(securityOverview, func(s *config.Settings) error {
-			s.CloudTerminals = stored
+			config.SetEncryptionRequired(s, required)
 			return nil
 		})
 	}
 	return m
 }
 
-func (m SecurityModel) terminalsPickerView() string {
-	current := m.terminalsMode()
+func (m SecurityModel) encryptionPickerView() string {
+	current := m.encryptionRequired()
 	var b strings.Builder
-	b.WriteString(ui.StyleTitle.Render("Which browsers can open terminals on this computer?"))
+	b.WriteString(ui.StyleTitle.Render("Encryption required"))
 	b.WriteString("\n\n")
-	for i, choice := range terminalsChoices {
+	for i, choice := range encryptionChoices {
 		label := choice.label
-		if choice.mode == current {
+		if choice.required == current {
 			label += ui.StyleSubtle.Render("  current")
 		}
 		line := "  " + label
-		if i == m.terminalsCursor {
+		if i == m.encryptionCursor {
 			line = ui.StyleSelected.Render(ui.CursorChevron+" "+choice.label) + strings.TrimPrefix(label, choice.label)
 		}
 		b.WriteString(securityText.Render(line))
 		b.WriteString("\n")
 	}
 	b.WriteString("\n")
-	b.WriteString(m.block().Render(ui.StyleSubtle.Render(terminalsChoices[m.terminalsCursor].detail)))
+	focused := encryptionChoices[m.encryptionCursor]
+	detailStyle := ui.StyleSubtle
+	if focused.warning {
+		detailStyle = ui.StyleStatusWarning
+	}
+	b.WriteString(m.block().Render(detailStyle.Render(focused.detail)))
 	b.WriteString("\n")
 	b.WriteString(ui.ActionBarWidth(m.width, []string{"[enter] choose", "[esc] cancel"}))
 	return b.String()

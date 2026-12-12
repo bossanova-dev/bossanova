@@ -441,30 +441,32 @@ func (q *Queries) SetRepoCronJobsLastRunSessionNull(ctx context.Context, repoID 
 const updateRepo = `-- name: UpdateRepo :one
 UPDATE repos SET
 display_name = COALESCE(?1, display_name),
-origin_url = COALESCE(?2, origin_url),
-default_base_branch = COALESCE(?3, default_base_branch),
-worktree_base_dir = COALESCE(?4, worktree_base_dir),
-setup_script = CASE WHEN CAST(?5 AS BOOLEAN) THEN ?6 ELSE setup_script END,
-serve_script = CASE WHEN CAST(?7 AS BOOLEAN) THEN ?8 ELSE serve_script END,
-can_auto_merge = COALESCE(CAST(?9 AS BOOLEAN), can_auto_merge),
-can_auto_merge_dependabot = COALESCE(CAST(?10 AS BOOLEAN), can_auto_merge_dependabot),
-can_auto_repair = COALESCE(CAST(?11 AS BOOLEAN), can_auto_repair),
-can_auto_rotate = COALESCE(CAST(?12 AS BOOLEAN), can_auto_rotate),
-should_archive_sessions_after_merge = COALESCE(CAST(?13 AS BOOLEAN), should_archive_sessions_after_merge),
-can_auto_delete_branches = COALESCE(CAST(?14 AS BOOLEAN), can_auto_delete_branches),
-should_keep_branches_current = COALESCE(CAST(?15 AS BOOLEAN), should_keep_branches_current),
-merge_strategy = COALESCE(?16, merge_strategy),
-sentry_org = COALESCE(?17, sentry_org),
-is_trusted = COALESCE(CAST(?18 AS BOOLEAN), is_trusted),
-linear_api_key = CASE WHEN CAST(?19 AS BOOLEAN) THEN ?20 ELSE linear_api_key END,
-sentry_api_key = CASE WHEN CAST(?19 AS BOOLEAN) THEN ?21 ELSE sentry_api_key END,
-has_keyring_secrets = CASE WHEN CAST(?19 AS BOOLEAN) THEN CAST(?22 AS BOOLEAN) ELSE has_keyring_secrets END,
-updated_at = ?23
-WHERE id = ?24 RETURNING id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script
+local_path = COALESCE(?2, local_path),
+origin_url = COALESCE(?3, origin_url),
+default_base_branch = COALESCE(?4, default_base_branch),
+worktree_base_dir = COALESCE(?5, worktree_base_dir),
+setup_script = CASE WHEN CAST(?6 AS BOOLEAN) THEN ?7 ELSE setup_script END,
+serve_script = CASE WHEN CAST(?8 AS BOOLEAN) THEN ?9 ELSE serve_script END,
+can_auto_merge = COALESCE(CAST(?10 AS BOOLEAN), can_auto_merge),
+can_auto_merge_dependabot = COALESCE(CAST(?11 AS BOOLEAN), can_auto_merge_dependabot),
+can_auto_repair = COALESCE(CAST(?12 AS BOOLEAN), can_auto_repair),
+can_auto_rotate = COALESCE(CAST(?13 AS BOOLEAN), can_auto_rotate),
+should_archive_sessions_after_merge = COALESCE(CAST(?14 AS BOOLEAN), should_archive_sessions_after_merge),
+can_auto_delete_branches = COALESCE(CAST(?15 AS BOOLEAN), can_auto_delete_branches),
+should_keep_branches_current = COALESCE(CAST(?16 AS BOOLEAN), should_keep_branches_current),
+merge_strategy = COALESCE(?17, merge_strategy),
+sentry_org = COALESCE(?18, sentry_org),
+is_trusted = COALESCE(CAST(?19 AS BOOLEAN), is_trusted),
+linear_api_key = CASE WHEN CAST(?20 AS BOOLEAN) THEN ?21 ELSE linear_api_key END,
+sentry_api_key = CASE WHEN CAST(?20 AS BOOLEAN) THEN ?22 ELSE sentry_api_key END,
+has_keyring_secrets = CASE WHEN CAST(?20 AS BOOLEAN) THEN CAST(?23 AS BOOLEAN) ELSE has_keyring_secrets END,
+updated_at = ?24
+WHERE id = ?25 RETURNING id, display_name, local_path, origin_url, default_base_branch, worktree_base_dir, setup_script, created_at, updated_at, can_auto_merge, can_auto_merge_dependabot, merge_strategy, linear_api_key, sentry_api_key, sentry_org, can_auto_repair, can_auto_rotate, should_archive_sessions_after_merge, can_auto_delete_branches, should_keep_branches_current, is_trusted, has_keyring_secrets, serve_script
 `
 
 type UpdateRepoParams struct {
 	DisplayName                     *string
+	LocalPath                       *string
 	OriginUrl                       *string
 	DefaultBaseBranch               *string
 	WorktreeBaseDir                 *string
@@ -493,6 +495,7 @@ type UpdateRepoParams struct {
 func (q *Queries) UpdateRepo(ctx context.Context, arg UpdateRepoParams) (Repo, error) {
 	row := q.db.QueryRowContext(ctx, updateRepo,
 		arg.DisplayName,
+		arg.LocalPath,
 		arg.OriginUrl,
 		arg.DefaultBaseBranch,
 		arg.WorktreeBaseDir,

@@ -212,7 +212,7 @@ type Model struct {
 	upgradeChecking   bool
 	upgradeError      string
 	upgradeDone       bool
-	restartPrompt     bool
+	RestartPrompt     bool
 	Upgrading         bool
 	Restarting        bool
 	daemonRemediation string

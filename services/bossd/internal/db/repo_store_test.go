@@ -396,3 +396,41 @@ func TestRepoStore_NotFound(t *testing.T) {
 		})
 	}
 }
+
+func TestRepoStore_LocalPathUpdate(t *testing.T) {
+	store := NewRepoStore(setupTestDB(t))
+	ctx := context.Background()
+	repo := createTestRepo(t, store)
+	other, err := store.Create(ctx, CreateRepoParams{
+		DisplayName: "other", LocalPath: "/tmp/other-repo", OriginURL: "https://github.com/test/other.git",
+		DefaultBaseBranch: "main", WorktreeBaseDir: "/tmp/worktrees",
+	})
+	if err != nil {
+		t.Fatalf("create other repo: %v", err)
+	}
+
+	moved := "/srv/test-repo"
+	if _, err := store.Update(ctx, repo.ID, UpdateRepoParams{LocalPath: &moved}); err != nil {
+		t.Fatalf("update local_path: %v", err)
+	}
+	got, err := store.Get(ctx, repo.ID)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if got.LocalPath != moved {
+		t.Fatalf("stored local_path = %q, want %q", got.LocalPath, moved)
+	}
+
+	name := "unchanged"
+	if _, err := store.Update(ctx, repo.ID, UpdateRepoParams{DisplayName: &name}); err != nil {
+		t.Fatalf("update display name: %v", err)
+	}
+	if got, _ := store.Get(ctx, repo.ID); got.LocalPath != moved {
+		t.Fatalf("an update without LocalPath changed it to %q", got.LocalPath)
+	}
+
+	taken := other.LocalPath
+	if _, err := store.Update(ctx, repo.ID, UpdateRepoParams{LocalPath: &taken}); !errors.Is(err, domain.ErrRepoLocalPathTaken) {
+		t.Fatalf("update onto another repo's path: err = %v, want ErrRepoLocalPathTaken", err)
+	}
+}

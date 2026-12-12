@@ -47,6 +47,7 @@ const (
 	// ViewSecurityAccess is Settings › Security & access, reached from the
 	// Settings hub.
 	ViewSecurityAccess
+	ViewDeviceJoinPrompt
 )
 
 // switchViewMsg requests the app to switch to a different view.
@@ -69,6 +70,9 @@ type SwitchViewMsg struct {
 	// reauth flow (e.g. "codex", "antigravity").
 	ReauthAccountID string
 	ReauthProvider  string
+	// JoinRequestID selects a pending join request on ViewSecurityAccess when
+	// opened from the device-join approval pop-up.
+	JoinRequestID string
 }
 
 type RepoAddCompletedMsg struct {

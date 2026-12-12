@@ -3,6 +3,8 @@ import BossClient
 import Foundation
 import BossCore
 import Dependencies
+import Observation
+import Synchronization
 import Testing
 
 @testable import BossUI
@@ -91,6 +93,283 @@ import Testing
     m.quick = QuickSelection(organization: "org-acme", machine: "d-studio")
     let w = FakeBackend.World.preview
     #expect(m.title(repositories: w.repositories, machines: w.machines, organizations: w.organizations) == "Acme · studio")
+  }
+
+  private func keylessBackend() -> FakeBackend {
+    FakeBackend(
+      FakeBackend.World.preview,
+      capabilities: BackendCapabilities.all.subtracting([.machineContent, .sessionActions]))
+  }
+
+  private func enrolledSessionActionsBackend(includingSnooze: Bool = true) -> FakeBackend {
+    var capabilities = BackendCapabilities.all.subtracting(.machineContent)
+    if !includingSnooze { capabilities.remove(.snooze) }
+    return FakeBackend(FakeBackend.World.preview, capabilities: capabilities)
+  }
+
+  private func isolatedModel() -> AppModel {
+    AppModel(preferences: UserDefaults(suiteName: "keyless-\(UUID())")!)
+  }
+
+  @Test func keylessBackendHidesAllMachineActionsAndKeepsLinksAndDetails() throws {
+    let keyless = keylessBackend()
+    let full = FakeBackend.preview()
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+    var rich = merge
+    rich.hasServeCommand = true
+    rich.trackerID = "BOS-1"
+    rich.trackerURL = "https://linear.app/bossanova/issue/BOS-1"
+
+    withDependencies { $0.backend = BackendRouter(keyless) } operation: {
+      let m = isolatedModel()
+      #expect(!m.applies(.rename, to: rich))
+      #expect(!m.applies(.archive, to: rich))
+      #expect(!m.applies(.chat, to: rich))
+      #expect(!m.applies(.terminal, to: rich))
+      #expect(!m.applies(.merge, to: rich))
+      #expect(!m.applies(.sendback, to: rich))
+      #expect(!m.applies(.resume, to: rich))
+      #expect(!m.applies(.pauserepair, to: rich))
+      #expect(!m.applies(.serve, to: rich))
+      #expect(!m.applies(.labels, to: rich))
+      #expect(!m.applies(.orchestrator, to: rich))
+      #expect(!m.applies(.history, to: rich))
+      #expect(!m.applies(.chattrash, to: rich))
+      #expect(!m.applies(.snooze, to: rich))
+      #expect(!m.applies(.proof, to: rich))
+
+      #expect(m.applies(.github, to: rich))
+      #expect(m.applies(.copy, to: rich))
+      #expect(m.applies(.linear, to: rich))
+      #expect(m.applies(.details, to: rich))
+    }
+
+    withDependencies { $0.backend = BackendRouter(full) } operation: {
+      let m = isolatedModel()
+      #expect(m.applies(.rename, to: rich))
+      #expect(m.applies(.archive, to: rich))
+      #expect(m.applies(.chat, to: rich))
+      #expect(m.applies(.terminal, to: rich))
+      #expect(m.applies(.merge, to: rich))
+      #expect(m.applies(.github, to: rich))
+    }
+  }
+
+  @Test func keylessSessionMenuOffersOnlyViewsAndLinks() throws {
+    let keyless = keylessBackend()
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+
+    withDependencies { $0.backend = BackendRouter(keyless) } operation: {
+      let m = isolatedModel()
+      let sections = SessionMenu(session: merge, model: m).sections
+      #expect(sections.count == 2)
+      #expect(sections[0].map(\.title) == DetailTab.allCases.map(\.title))
+      let linkTitles = sections[1].map(\.title)
+      #expect(linkTitles.contains(SessionAction.github.label(for: merge)))
+      #expect(linkTitles.contains("Copy link"))
+      let allTitles = sections.flatMap { $0 }.map(\.title)
+      #expect(!allTitles.contains("Merge…"))
+      #expect(!allTitles.contains("Send back…"))
+      #expect(!allTitles.contains("Verify again"))
+      #expect(!allTitles.contains("Resume the run…"))
+      #expect(!allTitles.contains("Labels…"))
+      #expect(!allTitles.contains("History"))
+      #expect(!allTitles.contains("Rename session"))
+      #expect(!allTitles.contains("Archive session…"))
+    }
+  }
+
+  @Test func enrolledSessionActionsAppliesOnlySessionActionsAndLinks() throws {
+    let enrolled = enrolledSessionActionsBackend()
+    let enrolledWithoutSnooze = enrolledSessionActionsBackend(includingSnooze: false)
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+    let working = try #require(sessions.first { $0.need == nil && $0.prNumber == nil })
+    var rich = merge
+    rich.hasServeCommand = true
+    rich.trackerID = "BOS-1"
+    rich.trackerURL = "https://linear.app/bossanova/issue/BOS-1"
+    var archived = rich
+    archived.archivedAt = .now
+
+    withDependencies { $0.backend = BackendRouter(enrolled) } operation: {
+      let m = isolatedModel()
+      #expect(m.applies(.rename, to: rich))
+      #expect(m.applies(.archive, to: rich))
+      #expect(m.applies(.labels, to: rich))
+      #expect(m.applies(.orchestrator, to: rich))
+      #expect(m.applies(.pauserepair, to: rich))
+      #expect(!m.applies(.pauserepair, to: archived))
+      #expect(m.applies(.resume, to: rich))
+      #expect(m.applies(.snooze, to: rich))
+      #expect(m.applies(.merge, to: rich))
+      #expect(!m.applies(.merge, to: working))
+
+      #expect(!m.applies(.chat, to: rich))
+      #expect(!m.applies(.terminal, to: rich))
+      #expect(!m.applies(.history, to: rich))
+      #expect(!m.applies(.chattrash, to: rich))
+      #expect(!m.applies(.sendback, to: rich))
+      #expect(!m.applies(.serve, to: rich))
+      #expect(!m.applies(.proof, to: rich))
+
+      #expect(m.applies(.github, to: rich))
+      #expect(m.applies(.copy, to: rich))
+      #expect(m.applies(.linear, to: rich))
+      #expect(m.applies(.details, to: rich))
+    }
+
+    withDependencies { $0.backend = BackendRouter(enrolledWithoutSnooze) } operation: {
+      let m = isolatedModel()
+      #expect(m.applies(.rename, to: rich))
+      #expect(!m.applies(.snooze, to: rich))
+    }
+  }
+
+  @Test func enrolledSessionActionsMenuOffersSessionActionsAndArchiveWithoutChatDerivedItems() throws {
+    let enrolled = enrolledSessionActionsBackend()
+    let enrolledWithoutSnooze = enrolledSessionActionsBackend(includingSnooze: false)
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+    let working = try #require(sessions.first { $0.need == nil && $0.prNumber == nil })
+    var rich = merge
+    rich.hasServeCommand = true
+    rich.trackerID = "BOS-1"
+    rich.trackerURL = "https://linear.app/bossanova/issue/BOS-1"
+
+    withDependencies { $0.backend = BackendRouter(enrolled) } operation: {
+      let m = isolatedModel()
+      let sections = SessionMenu(session: rich, model: m).sections
+      #expect(sections.count == 4)
+      #expect(sections[0].map(\.title) == DetailTab.allCases.map(\.title))
+      let actionTitles = sections[1].map(\.title)
+      #expect(actionTitles.contains("Merge…"))
+      #expect(actionTitles.contains("Resume the run…"))
+      #expect(actionTitles.contains("Not now, until it changes"))
+      #expect(actionTitles.contains("Labels…"))
+      #expect(actionTitles.contains(SessionAction.orchestrator.label(for: rich)))
+      #expect(actionTitles.contains("Rename session"))
+      #expect(!actionTitles.contains("Send back…"))
+      #expect(!actionTitles.contains("Verify again"))
+      #expect(!actionTitles.contains("Start serving"))
+      #expect(!actionTitles.contains("Stop serving"))
+      #expect(!actionTitles.contains("History"))
+      #expect(sections[3].map(\.title) == ["Archive session…"])
+
+      let workingTitles = SessionMenu(session: working, model: m).sections.flatMap { $0 }.map(\.title)
+      #expect(!workingTitles.contains("Merge…"))
+      #expect(workingTitles.contains("Rename session"))
+      #expect(workingTitles.contains("Labels…"))
+      #expect(workingTitles.contains("Archive session…"))
+    }
+
+    withDependencies { $0.backend = BackendRouter(enrolledWithoutSnooze) } operation: {
+      let m = isolatedModel()
+      let allTitles = SessionMenu(session: rich, model: m).sections.flatMap { $0 }.map(\.title)
+      #expect(!allTitles.contains("Not now, until it changes"))
+      #expect(allTitles.contains("Rename session"))
+      #expect(allTitles.contains("Labels…"))
+      #expect(allTitles.contains("Archive session…"))
+    }
+  }
+
+  @Test func keylessVerifyAndNewChatKeysSendNothingToTheBackend() async throws {
+    let keyless = keylessBackend()
+    let open = try #require(sessions.first { $0.prNumber != nil })
+
+    try await withDependencies { $0.backend = BackendRouter(keyless) } operation: {
+      let m = isolatedModel()
+      #expect(!m.handleSessionKey(AppModel.verifyAgainKey, session: open))
+      #expect(!m.handleSessionKey("n", session: open))
+      #expect(m.newChatSessionID == nil)
+      #expect(!m.handleSessionKey("c", session: open))
+      #expect(!m.isNewSessionShown)
+      #expect(!m.handleListKey("n", columns: [sessions.map(\.id)]))
+      #expect(!m.handleListKey("c", columns: [sessions.map(\.id)]))
+      #expect(!m.isNewSessionShown)
+      #expect(!m.handleSessionKey("m", session: open))
+      #expect(!m.handleSessionKey("a", session: open))
+      #expect(!m.handleSessionKey("e", session: open))
+      #expect(m.handleSessionKey("d", session: open))
+      let panel = MenuBarPanel(model: m)
+      #expect(!panel.handle(.character("n"), rows: sessions))
+      #expect(!panel.handle(.character("c"), rows: sessions))
+      #expect(!m.isNewSessionShown)
+      try await Task.sleep(for: .milliseconds(50))
+      #expect(keyless.calls.isEmpty, "no newChat or other backend call is sent while keyless")
+    }
+  }
+
+  @Test func swappingBackendNotifiesCapabilitiesObservers() {
+    let router = BackendRouter(FakeBackend.preview())
+    withDependencies { $0.backend = router } operation: {
+      let m = isolatedModel()
+
+      let signedInNotified = Mutex(false)
+      let initial = withObservationTracking {
+        m.capabilities
+      } onChange: {
+        signedInNotified.withLock { $0 = true }
+      }
+      #expect(initial.contains(.machineContent))
+      #expect(!signedInNotified.withLock { $0 })
+
+      router.set(keylessBackend())
+      #expect(signedInNotified.withLock { $0 })
+      #expect(!m.capabilities.contains(.machineContent))
+
+      let signedOutNotified = Mutex(false)
+      let whileKeyless = withObservationTracking {
+        m.capabilities
+      } onChange: {
+        signedOutNotified.withLock { $0 = true }
+      }
+      #expect(!whileKeyless.contains(.machineContent))
+      #expect(!signedOutNotified.withLock { $0 })
+
+      router.set(FakeBackend.preview())
+      #expect(signedOutNotified.withLock { $0 })
+      #expect(m.capabilities.contains(.machineContent))
+    }
+  }
+
+  @Test func repositoriesKeylessNoticeUsesValidWebRoutes() {
+    let keyless = keylessBackend()
+    withDependencies { $0.backend = BackendRouter(keyless) } operation: {
+      let m = isolatedModel()
+      let unscoped = RepositoriesPage.webPath(organizationID: nil)
+      #expect(unscoped == "settings/repos")
+      #expect(DeviceNotVerifiedNotice(model: m, webPath: unscoped).destination == m.webURL("settings/repos"))
+      let scoped = RepositoriesPage.webPath(organizationID: "org-acme")
+      #expect(scoped == "org-acme/settings/repositories")
+      #expect(DeviceNotVerifiedNotice(model: m, webPath: scoped).destination == m.webURL("org-acme/settings/repositories"))
+    }
+  }
+
+  @Test func schedulerKeylessNoticeUsesValidWebRoutes() {
+    let keyless = keylessBackend()
+    withDependencies { $0.backend = BackendRouter(keyless) } operation: {
+      let m = isolatedModel()
+      let unscoped = SchedulerPage.webPath(organizationID: nil)
+      #expect(unscoped == "scheduler")
+      #expect(DeviceNotVerifiedNotice(model: m, webPath: unscoped).destination == m.webURL("scheduler"))
+      let scoped = SchedulerPage.webPath(organizationID: "org-acme")
+      #expect(scoped == "org-acme/settings/scheduler")
+      #expect(DeviceNotVerifiedNotice(model: m, webPath: scoped).destination == m.webURL("org-acme/settings/scheduler"))
+    }
+  }
+
+  @Test func deviceNotVerifiedNoticeLinksToSessionOrWebApp() throws {
+    let keyless = keylessBackend()
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+
+    withDependencies { $0.backend = BackendRouter(keyless) } operation: {
+      let m = isolatedModel()
+      let sessionNotice = DeviceNotVerifiedNotice(model: m, session: merge)
+      #expect(sessionNotice.destination == KeylessPage.Links(merge, model: m).inBrowser)
+      let pathNotice = DeviceNotVerifiedNotice(model: m, webPath: "scheduler")
+      #expect(pathNotice.destination == m.webURL("scheduler"))
+      let rootNotice = DeviceNotVerifiedNotice(model: m)
+      #expect(rootNotice.destination == CloudEnvironment.production.webURL)
+    }
   }
 }
 
@@ -335,7 +614,13 @@ import Testing
     let store = MemoryTokenStore(
       CloudTokens(accessToken: "a", refreshToken: "r", email: "d@acme.dev", environment: .production, name: "Old Name"))
     try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
-      let account = AccountModel(auth: CloudAuth(store: store), local: { fake })
+      let account = AccountModel(
+        auth: CloudAuth(store: store),
+        local: { fake },
+        enrolmentStore: MemoryDeviceEnrolmentStore(),
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       #expect(account.name == "Old Name")
       try await account.rename("  New Name ")
@@ -356,7 +641,11 @@ import Testing
         moveViews: { _ in
           didStart.yield()
           for await _ in release { break }
-        })
+        },
+        enrolmentStore: MemoryDeviceEnrolmentStore(),
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in .empty })
       let flow = Task { await account.adopt(CloudTokens(accessToken: "a", refreshToken: "r", email: "d@acme.dev", environment: .production)) }
       account.flow = flow
       for await _ in started { break }

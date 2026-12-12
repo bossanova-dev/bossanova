@@ -50,7 +50,7 @@ import (
 // above as already holding everywhere.
 func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 	a.activeView = msg.View
-	switch msg.View { //nolint:exhaustive // ViewBugReport is pushed via ctrl+g, not switchViewMsg
+	switch msg.View { //nolint:exhaustive // ViewBugReport (ctrl+g), ViewOnboarding (SetInitialView), and ViewDeviceJoinPrompt (device-join poll) are never routed via switchViewMsg
 	case ui.ViewNewSession:
 		if msg.SessionID != "" {
 			cmd := a.enterSessionSetup(msg)
@@ -106,6 +106,9 @@ func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 	case ui.ViewSecurityAccess:
 		repoCloud, _ := a.client.(settings.RepoCloudClient)
 		a.securityAccess = settings.NewSecurityModel(repoCloud, a.ctx)
+		if msg.JoinRequestID != "" {
+			a.securityAccess.SelectJoinRequest(msg.JoinRequestID)
+		}
 		a.securityAccess.SetWidth(a.width)
 		return a, a.securityAccess.Init()
 	case ui.ViewAttach:

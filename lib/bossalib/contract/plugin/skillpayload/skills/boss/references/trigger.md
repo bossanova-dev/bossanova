@@ -176,6 +176,7 @@ Change only the settings whose flags are given; everything else is kept, includi
 - `--model` — Agent model id (empty = plugin default)
 - `--name` — Trigger name
 - `--no-gate` — Remove the gate
+- `--org` — Organization id (default: your only organization; required when you belong to several)
 - `--payload-field` — Payload field copied into the prompt context, e.g. body.ref; repeat for several
 - `--prompt` — Prompt sent to the agent
 - `--prompt-file` — Read the prompt from a file (or '-' for stdin)

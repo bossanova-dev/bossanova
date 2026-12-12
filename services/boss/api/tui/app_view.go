@@ -56,6 +56,8 @@ func (a App) renderActiveView() tea.View {
 		v = a.login.View()
 	case ui.ViewBugReport:
 		v = a.bugReport.View()
+	case ui.ViewDeviceJoinPrompt:
+		v = a.deviceJoin.View()
 	case ui.ViewCron:
 		v = a.cronList.View()
 	case ui.ViewCronForm:
@@ -109,6 +111,8 @@ func (a App) bannerOpts() bannerOpts {
 		opts.line1 = "Login"
 	case ui.ViewBugReport:
 		opts.line1 = "Report a bug"
+	case ui.ViewDeviceJoinPrompt:
+		opts.line1 = "Approve a new device"
 	case ui.ViewCron:
 		opts.line1 = "Scheduled Jobs"
 	case ui.ViewAgentAccounts:

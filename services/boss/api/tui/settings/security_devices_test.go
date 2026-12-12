@@ -387,3 +387,230 @@ func TestSecurityDevices_HostileLabelsCannotRestyleTheScreen(t *testing.T) {
 		t.Fatal("the overview rendered the label's escape sequence")
 	}
 }
+
+func TestSecurityDevices_HostedServiceShowsPlaintextLabel_Settings_AC288601(t *testing.T) {
+	hostedPayload, err := deviceroster.EncodeJoinPayload(deviceroster.JoinPayload{
+		RequestID:  "req-gw",
+		DeviceKind: deviceroster.DeviceKindHostedService,
+		SigningPub: make(ed25519.PublicKey, ed25519.PublicKeySize),
+		Label:      "Bossanova hosted MCP gateway",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &fakeDevicesClient{
+		roster: rosterWith(
+			&pb.RosterDevice{DeviceId: "own", Kind: string(deviceroster.DeviceKindDaemon), Label: "my-laptop", IsActive: true},
+			&pb.RosterDevice{DeviceId: "gw-active", Kind: string(deviceroster.DeviceKindHostedService), Label: "MCP gateway", IsActive: true},
+			&pb.RosterDevice{DeviceId: "gw-unlabelled", Kind: string(deviceroster.DeviceKindHostedService), IsActive: true},
+		),
+		joins: &pb.ListLocalDeviceJoinRequestsResponse{JoinRequests: []*pb.LocalDeviceJoinRequest{
+			{Id: "join-1", RequesterPayload: hostedPayload, State: joinStatePending, ExpiresAt: timestamppb.New(time.Now().Add(5 * time.Minute))},
+		}},
+		code: "482913",
+	}
+	m, _ := openDevicesModel(t, client)
+	rows := deviceRowsOf(m)
+	if len(rows) != 4 {
+		t.Fatalf("device rows = %+v, want 4 rows", rows)
+	}
+	if rows[2].name != hostedServiceFallbackName {
+		t.Fatalf("unlabelled hosted-service name = %q, want %q", rows[2].name, hostedServiceFallbackName)
+	}
+	ownValue := m.deviceValue(rows[0])
+	if strings.Contains(ownValue, deviceroster.HostedServiceListLabel) {
+		t.Fatalf("daemon row unexpectedly carried hosted-service label: %q", ownValue)
+	}
+	activeValue := m.deviceValue(rows[1])
+	if !strings.Contains(activeValue, deviceroster.HostedServiceListLabel) {
+		t.Fatalf("active hosted-service row = %q, want %q", activeValue, deviceroster.HostedServiceListLabel)
+	}
+	pendingValue := m.deviceValue(rows[3])
+	if !strings.Contains(pendingValue, deviceroster.HostedServiceListLabel) {
+		t.Fatalf("pending hosted-service row = %q, want %q", pendingValue, deviceroster.HostedServiceListLabel)
+	}
+	m = focusJoin(t, m)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(SecurityModel)
+	if len(client.began) != 0 {
+		t.Fatalf("BeginDeviceJoinApproval called for hosted service: %v", client.began)
+	}
+	if m.approval.phase != approvalCompare {
+		t.Fatalf("hosted service approval phase = %d, want approvalCompare", m.approval.phase)
+	}
+	approveContent := m.View().Content
+	if !strings.Contains(approveContent, deviceroster.HostedServiceListLabel) {
+		t.Fatalf("approval view for hosted service did not mention %q: %q", deviceroster.HostedServiceListLabel, approveContent)
+	}
+	if !strings.Contains(approveContent, "boss devices approve join-1 --scan") {
+		t.Fatalf("approval view missing out-of-band --scan guidance: %q", approveContent)
+	}
+	if strings.Contains(approveContent, "Approve hosted service") {
+		t.Fatalf("approval view unexpectedly offered blind hosted-service approval: %q", approveContent)
+	}
+	// Moving up cannot reach approveCodesMatch; TUI must never echo bosso's payload to ConfirmDeviceJoinApproval.
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	m = press(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(SecurityModel)
+	if cmd != nil || len(client.confirmed) != 0 {
+		t.Fatalf("hosted service TUI approval called ConfirmDeviceJoinApproval without out-of-band scan: cmd=%v confirmed=%+v", cmd != nil, client.confirmed)
+	}
+	if !m.dismissed["join-1"] {
+		t.Fatalf("expected Deny to be the topmost reachable action for hosted-service join")
+	}
+
+	// Unsafe relay request IDs (flags or shell metacharacters) must never be interpolated into a shell command.
+	for _, badID := range []string{"--yes --scan evil #", "join-1; id", "$(whoami)"} {
+		badPayload, err := deviceroster.EncodeJoinPayload(deviceroster.JoinPayload{
+			RequestID:  badID,
+			DeviceKind: deviceroster.DeviceKindHostedService,
+			Label:      "MCP gateway",
+			SigningPub: make(ed25519.PublicKey, ed25519.PublicKeySize),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		badClient := &fakeDevicesClient{
+			roster: rosterWith(&pb.RosterDevice{DeviceId: "own", Kind: string(deviceroster.DeviceKindDaemon), Label: "my-laptop", IsActive: true}),
+			joins: &pb.ListLocalDeviceJoinRequestsResponse{JoinRequests: []*pb.LocalDeviceJoinRequest{
+				{Id: badID, RequesterPayload: badPayload, State: joinStatePending, ExpiresAt: timestamppb.New(time.Now().Add(5 * time.Minute))},
+			}},
+		}
+		bm, _ := openDevicesModel(t, badClient)
+		bm = press(bm, tea.KeyPressMsg{Code: tea.KeyDown})
+		u, _ := bm.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		view := u.(SecurityModel).View().Content
+		if strings.Contains(view, "boss devices approve ") || strings.Contains(view, badID) {
+			t.Fatalf("approval view interpolated unsafe request ID %q: %q", badID, view)
+		}
+	}
+}
+
+func TestSecurityDevices_PendingJoinRowShowsRequesterAndLocation_Settings_AC296101(t *testing.T) {
+	join := pendingJoin(t, "join-meta", "Chrome on Linux", 5*time.Minute)
+	join.RequesterDisplayName = "Ada Lovelace (ada@example.com)"
+	join.IsOtherUser = true
+	join.RequesterLocation = &pb.ApproximateLocation{
+		City:          "Sydney",
+		Region:        "NSW",
+		CountryCode:   "AU",
+		NetworkPrefix: "203.0.113.0/24",
+	}
+	client := &fakeDevicesClient{
+		roster: rosterWith(&pb.RosterDevice{DeviceId: "own", IsActive: true}),
+		joins:  &pb.ListLocalDeviceJoinRequestsResponse{JoinRequests: []*pb.LocalDeviceJoinRequest{join}},
+		code:   "482913",
+	}
+	m, _ := openDevicesModel(t, client)
+	m.SetWidth(120)
+
+	overview := m.View().Content
+	for _, want := range []string{
+		"Ada Lovelace (ada@example.com)",
+		"Near Sydney, NSW, AU (approximate, from the network address)",
+		"203.0.113.0/24",
+	} {
+		if !strings.Contains(overview, want) {
+			t.Fatalf("overview missing %q:\n%s", want, overview)
+		}
+	}
+
+	if m.InSubScreen() {
+		t.Fatal("InSubScreen() = true on overview, want false")
+	}
+
+	m.SelectJoinRequest("join-meta")
+	updated, cmd := m.Update(keyEnter)
+	m = updated.(SecurityModel)
+	if !m.InSubScreen() {
+		t.Fatal("InSubScreen() = false while approving, want true")
+	}
+	m, _ = deliver(t, m, cmd)
+
+	approve := m.View().Content
+	for _, want := range []string{
+		"Ada Lovelace (ada@example.com)",
+		"Near Sydney, NSW, AU (approximate, from the network address)",
+		"203.0.113.0/24",
+		"You can approve this as an organization owner.",
+		"482 913",
+	} {
+		if !strings.Contains(approve, want) {
+			t.Fatalf("approve view missing %q:\n%s", want, approve)
+		}
+	}
+}
+
+func TestSecurityDevices_SelectJoinRequestFocusesRowAfterLoad(t *testing.T) {
+	withTempConfigHome(t)
+	if err := config.Save(config.Settings{DaemonName: "my-machine"}); err != nil {
+		t.Fatal(err)
+	}
+	client := &fakeDevicesClient{
+		roster: rosterWith(&pb.RosterDevice{DeviceId: "own", IsActive: true}),
+		joins: &pb.ListLocalDeviceJoinRequestsResponse{JoinRequests: []*pb.LocalDeviceJoinRequest{
+			pendingJoin(t, "join-1", "Safari on macOS", 5*time.Minute),
+			pendingJoin(t, "join-2", "Firefox on Linux", 5*time.Minute),
+		}},
+	}
+	m := NewSecurityModel(client, context.Background())
+	m.SelectJoinRequest("join-2")
+	m, _ = deliver(t, m, m.Init())
+
+	row := m.rows[m.cursor]
+	if row.kind != securityRowDevice || m.deviceRows[row.device].id != "join-2" {
+		t.Fatalf("cursor landed on %+v, want join-2", row)
+	}
+	if m.pendingJoinSelectID != "" {
+		t.Fatalf("pendingJoinSelectID = %q after load, want cleared", m.pendingJoinSelectID)
+	}
+}
+
+func TestSecurityDevices_ShowsCommittedAndRevealedLiveJoins(t *testing.T) {
+	committed := pendingJoin(t, "join-committed", "Safari on macOS", 5*time.Minute)
+	committed.State = joinStateCommitted
+	revealed := pendingJoin(t, "join-revealed", "Chrome on Linux", 4*time.Minute)
+	revealed.State = joinStateRevealed
+	canceled := pendingJoin(t, "join-canceled", "Edge", 5*time.Minute)
+	canceled.State = "canceled"
+	completed := pendingJoin(t, "join-completed", "Opera", 5*time.Minute)
+	completed.State = "completed"
+	expiredCommitted := pendingJoin(t, "join-expired-committed", "Old Safari", -time.Second)
+	expiredCommitted.State = joinStateCommitted
+
+	client := &fakeDevicesClient{
+		roster: rosterWith(&pb.RosterDevice{DeviceId: "own", IsActive: true}),
+		joins: &pb.ListLocalDeviceJoinRequestsResponse{JoinRequests: []*pb.LocalDeviceJoinRequest{
+			committed,
+			revealed,
+			canceled,
+			completed,
+			expiredCommitted,
+		}},
+		code: "482913",
+	}
+	m, tick := openDevicesModel(t, client)
+	if tick == nil {
+		t.Fatal("expected countdown tick for committed/revealed live join requests")
+	}
+	var joins []string
+	for _, row := range deviceRowsOf(m) {
+		if row.join != nil {
+			joins = append(joins, row.join.GetId())
+		}
+	}
+	want := []string{"join-committed", "join-revealed"}
+	if !reflect.DeepEqual(joins, want) {
+		t.Fatalf("live join rows = %v, want %v", joins, want)
+	}
+
+	m.SelectJoinRequest("join-committed")
+	m = beginApproval(t, m)
+	if !reflect.DeepEqual(client.began, []string{"join-committed"}) {
+		t.Fatalf("BeginDeviceJoinApproval calls = %v, want [join-committed]", client.began)
+	}
+	if m.approval.phase != approvalCompare || m.approval.code != "482913" {
+		t.Fatalf("approval phase=%d code=%q, want compare with 482913", m.approval.phase, m.approval.code)
+	}
+}

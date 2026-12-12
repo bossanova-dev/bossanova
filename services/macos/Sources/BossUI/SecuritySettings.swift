@@ -30,6 +30,10 @@ struct SecurityPage: View {
 
   var body: some View {
     SettingsPage("Security & access") {
+      if let cloud = router.current as? CloudBackend, let account = model.account {
+        CloudDeviceEnrolSection(model: model, account: account, cloud: cloud)
+          .id(CloudDeviceEnrolSection.Identity(account: account, cloud: cloud))
+      }
       ViewerDevicesSection(model: model, pairURL: webURL("settings/security"))
       SettingsSection("Credential devices") {
         ForEach(Self.credentialCommands, id: \.command) { row in

@@ -176,3 +176,46 @@ func TestUpdateSettingsSchemaExcludesCloudControl(t *testing.T) {
 	}
 	t.Fatal("update_settings tool missing")
 }
+
+func TestUpdateSettingsEncryptionRequired_Settings_AC295603(t *testing.T) {
+	var captured *pb.UpdateSettingsRequest
+	backend := &fakeBackend{
+		updateSettings: func(_ context.Context, req *pb.UpdateSettingsRequest) (*pb.GlobalSettings, error) {
+			captured = req
+			return &pb.GlobalSettings{IsEncryptionRequired: req.GetIsEncryptionRequired()}, nil
+		},
+	}
+	cs := newConnectedClient(t, backend, Options{})
+
+	for _, want := range []bool{false, true} {
+		captured = nil
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+			Name:      "update_settings",
+			Arguments: map[string]any{"encryption_required": want},
+		})
+		if err != nil {
+			t.Fatalf("call tool (want=%v): %v", want, err)
+		}
+		if res.IsError {
+			t.Fatalf("tool returned error result (want=%v): %s", want, textOf(t, res))
+		}
+		if captured == nil || captured.IsEncryptionRequired == nil {
+			t.Fatalf("encryption_required=%v was not forwarded to backend: %+v", want, captured)
+		}
+		if captured.GetIsEncryptionRequired() != want {
+			t.Fatalf("forwarded is_encryption_required = %v, want %v", captured.GetIsEncryptionRequired(), want)
+		}
+	}
+
+	captured = nil
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "update_settings",
+		Arguments: map[string]any{"poll_interval_seconds": float64(30)},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("call tool without encryption_required: err=%v res=%+v", err, res)
+	}
+	if captured == nil || captured.IsEncryptionRequired != nil {
+		t.Fatalf("omitted encryption_required should remain nil, got %+v", captured.IsEncryptionRequired)
+	}
+}

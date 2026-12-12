@@ -10,6 +10,7 @@ import (
 
 var (
 	_ bossmcp.RepoFactoryBackend = (*Backend)(nil)
+	_ bossmcp.RepoMoveBackend    = (*Backend)(nil)
 	_ bossmcp.RepoSetupBackend   = (*Backend)(nil)
 )
 
@@ -66,6 +67,14 @@ func (b *Backend) UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest) (*p
 		return nil, err
 	}
 	return resp.Msg.GetRepo(), nil
+}
+
+func (b *Backend) MoveRepo(ctx context.Context, id, localPath string) (*pb.MoveRepoResponse, error) {
+	resp, err := b.rpc.MoveRepo(ctx, connect.NewRequest(&pb.MoveRepoRequest{Id: id, LocalPath: localPath}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
 }
 
 func (b *Backend) ListRepoPRs(ctx context.Context, req *pb.ListRepoPRsRequest) ([]*pb.PRSummary, error) {

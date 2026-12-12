@@ -626,6 +626,57 @@ func TestOrgRosterVerifyErrors(t *testing.T) {
 		_, err = Verify("org_err", []Record{rec0, badRec}, nil, legacyRosters)
 		assertVerifyErr(t, err, ErrUnauthorizedSigner, 1)
 	})
+	t.Run("signer_hosted_service_rejected", func(t *testing.T) {
+		gwPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x78}, ed25519.SeedSize))
+		gwPub := gwPriv.Public().(ed25519.PublicKey)
+		gwID, err := deviceroster.DeviceID(gwPub)
+		if err != nil {
+			t.Fatalf("DeviceID: %v", err)
+		}
+		lastHash := deviceroster.EntryHash(alice.records[len(alice.records)-1].Entry)
+		gwAdd, err := deviceroster.Sign(deviceroster.Entry{
+			Version:    deviceroster.EntryVersion,
+			UserScope:  alice.userID,
+			Seq:        uint64(len(alice.records)),
+			PrevHash:   lastHash[:],
+			Kind:       deviceroster.KindAdd,
+			DeviceID:   gwID,
+			DeviceKind: deviceroster.DeviceKindHostedService,
+			Label:      "Gateway",
+			SigningPub: gwPub,
+			SealingPub: bytes.Repeat([]byte{0x79}, deviceroster.SealingKeySize),
+			CreatedAt:  1700000006000,
+			Signer:     alice.dev1.id,
+		}, alice.dev1.priv)
+		if err != nil {
+			t.Fatalf("Sign hosted-service add: %v", err)
+		}
+		drWithGW, err := deviceroster.Verify(alice.userID, append(append([]deviceroster.Record(nil), alice.records...), gwAdd), &deviceroster.Head{Seq: 0, Hash: alice.root})
+		if err != nil {
+			t.Fatalf("Verify roster with hosted service: %v", err)
+		}
+		gwRosters := UserRostersFunc(func(userID string, root [32]byte) (*deviceroster.Roster, error) {
+			if userID == alice.userID && root == alice.root {
+				return drWithGW, nil
+			}
+			return nil, errors.New("not found")
+		})
+		badRec, err := Sign(Entry{
+			OrganizationID: "org_err",
+			Seq:            1,
+			PrevHash:       h0[:],
+			Kind:           KindAddMember,
+			Subject:        Subject{UserID: carol.userID, Role: RoleMember, RosterRoot: carol.root[:]},
+			CreatedAt:      1700100001000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: gwID,
+		}, gwPriv)
+		if err != nil {
+			t.Fatalf("Sign org entry with hosted service: %v", err)
+		}
+		_, err = Verify("org_err", []Record{rec0, badRec}, nil, gwRosters)
+		assertVerifyErr(t, err, ErrUnauthorizedSigner, 1)
+	})
 	t.Run("signer_not_admin", func(t *testing.T) {
 		badRec, _ := Sign(Entry{
 			OrganizationID: "org_err",

@@ -92,6 +92,32 @@ final class TrashModel {
 /// it, its chats and its local branch for good.
 struct SessionTrashView: View {
   @Bindable var model: AppModel
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      SessionTrashContentView(model: model)
+    } else {
+      VStack(spacing: 0) {
+        FrameHeader {
+          SidebarToggle(model: model)
+          CrumbRoot(title: "Trash", icon: .trash) {}
+          Spacer(minLength: Scale.sp12)
+        }
+        DeviceNotVerifiedNotice(model: model, webPath: "trash")
+      }
+      .background(Palette.content)
+      .focusable()
+      .focusEffectDisabled()
+      .onKeyPress("?") {
+        model.isShortcutsShown = true
+        return .handled
+      }
+    }
+  }
+}
+
+private struct SessionTrashContentView: View {
+  @Bindable var model: AppModel
   @State var trash: TrashModel
   @Dependency(\.date.now) var now
 

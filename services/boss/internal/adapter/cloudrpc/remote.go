@@ -662,6 +662,9 @@ func (c *RemoteClient) GetChatTranscript(ctx context.Context, req *pb.GetChatTra
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
+	if resp.Msg.GetSealedBody() != nil {
+		return nil, rpcerror.WrapError(connect.NewError(connect.CodeFailedPrecondition, errors.New(sealedTranscriptErrorMessage)))
+	}
 	return &pb.GetChatTranscriptResponse{
 		Messages:           resp.Msg.GetMessages(),
 		FinalAssistantText: resp.Msg.GetFinalAssistantText(),

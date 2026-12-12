@@ -209,6 +209,34 @@ test('criterion proofs track repository script tests', (t) => {
   assert.match(run(root, 'proofs', '--check').stderr, /scheduled-jobs.AC1/)
 })
 
+test('criterion proofs track Swift Testing titles and reject removing their annotation', (t) => {
+  const root = fixture(t)
+  assert.equal(run(root, 'proofs', '--update').status, 0)
+  writeFileSync(path.join(root, file), "test('unrelated', () => {})")
+  const swiftFile = 'lib/bossanova-kit/Tests/BossClientTests/JobsTests.swift'
+  mkdirSync(path.dirname(path.join(root, swiftFile)), { recursive: true })
+  writeFileSync(
+    path.join(root, swiftFile),
+    '@Test("maps jobs @scheduled-jobs.AC1") func mapsJobs() {}\n',
+  )
+  spawnSync('git', ['add', swiftFile], { cwd: root })
+  const swift = lowerLevelProofs(
+    swiftFile,
+    '@Test("maps jobs @scheduled-jobs.AC1") func mapsJobs() {}',
+    features,
+  )
+  assert.equal(swift[0].level, 'swift')
+  assert.equal(run(root, 'proofs', '--check').status, 0)
+  assert.match(
+    run(root, 'page').stdout,
+    /`lib\/bossanova-kit\/Tests\/BossClientTests\/JobsTests\.swift`/,
+  )
+  writeFileSync(path.join(root, swiftFile), '@Test func mapsJobs() {}\n')
+  const result = run(root, 'proofs', '--check')
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /scheduled-jobs.AC1/)
+})
+
 test('a criteria-file criterion is on the coverage page and proven by its Go test name', (t) => {
   const root = fixture(t)
   mkdirSync(path.join(root, 'docs/features/criteria/scheduled-jobs'), { recursive: true })

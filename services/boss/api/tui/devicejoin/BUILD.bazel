@@ -1,0 +1,34 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "devicejoin",
+    srcs = [
+        "model.go",
+        "view.go",
+    ],
+    importpath = "github.com/recurser/boss/api/tui/devicejoin",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//services/boss/api/tui/ui",
+        "//services/boss/internal/domain/rpcerr",
+        "@land_charm_bubbletea_v2//:bubbletea",
+        "@land_charm_lipgloss_v2//:lipgloss",
+    ],
+)
+
+go_test(
+    name = "devicejoin_test",
+    srcs = ["model_test.go"],
+    embed = [":devicejoin"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//services/boss/api/tui/ui",
+        "//services/boss/internal/domain/rpcerr",
+        "@com_github_charmbracelet_x_ansi//:ansi",
+        "@land_charm_bubbletea_v2//:bubbletea",
+        "@org_golang_google_protobuf//types/known/timestamppb",
+    ],
+)

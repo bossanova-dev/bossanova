@@ -529,10 +529,20 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 				transcriptResult = res
 			}
 		}
-		if !transcriptResult.GetOk() || len(transcriptResult.GetGetChatTranscript().GetMessages()) != 1 {
-			t.Fatalf("unexpected transcript result: %+v", transcriptResult)
+		tr := transcriptResult.GetGetChatTranscript()
+		if !transcriptResult.GetOk() || !tr.GetExists() || len(tr.GetMessages()) != 0 || tr.GetFinalAssistantText() != "" || tr.GetReason() != "" || tr.GetSealedBody() == nil {
+			t.Fatalf("expected sealed transcript result, got %+v", transcriptResult)
 		}
-		if gotText := transcriptResult.GetGetChatTranscript().GetMessages()[0].GetText(); gotText != "transcript-"+marker {
+		if strings.Contains(tr.String(), marker) {
+			t.Fatalf("marker leaked in sealed transcript: %s", tr.String())
+		}
+		if err := km.OpenEnvelope(tr, nil); err != nil {
+			t.Fatalf("OpenEnvelope(transcript): %v", err)
+		}
+		if len(tr.GetMessages()) != 1 {
+			t.Fatalf("opened transcript messages = %+v, want 1", tr.GetMessages())
+		}
+		if gotText := tr.GetMessages()[0].GetText(); gotText != "transcript-"+marker {
 			t.Fatalf("transcript text = %q, want %q", gotText, "transcript-"+marker)
 		}
 	})
@@ -558,6 +568,17 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 				Title:          "title-" + marker,
 				Plan:           "plan-" + marker,
 			}},
+			Chats: []*pb.AgentChatMetadata{{
+				Id:             chatID,
+				SessionId:      sessionID,
+				AgentSessionId: chatID,
+			}},
+			OnGetChatTranscript: func(_ context.Context, _, _ string, _ int32, _ bool) (*pb.GetChatTranscriptResponse, error) {
+				return &pb.GetChatTranscriptResponse{
+					Exists:   true,
+					Messages: []*pb.ChatMessage{{Role: "assistant", Text: "transcript-" + marker}},
+				}, nil
+			},
 		})
 		if err != nil {
 			t.Fatalf("NewDaemon unsealed: %v", err)
@@ -578,6 +599,30 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 		}
 		if snap.GetSessions()[0].GetSealedBody() != nil {
 			t.Fatal("unsealed session unexpectedly carried sealed_body")
+		}
+
+		srv.outboundCmds <- &pb.OrchestratorCommand{
+			CommandId: "cmd-transcript-plain",
+			Cmd: &pb.OrchestratorCommand_GetChatTranscript{
+				GetChatTranscript: &pb.GetChatTranscriptCommand{
+					SessionId:      sessionID,
+					AgentSessionId: chatID,
+				},
+			},
+		}
+		var transcriptResult *pb.CommandResult
+		for transcriptResult == nil {
+			ev := recvEvent(t, ctx, srv.events)
+			if res := ev.GetResult(); res != nil && res.GetCommandId() == "cmd-transcript-plain" {
+				transcriptResult = res
+			}
+		}
+		tr := transcriptResult.GetGetChatTranscript()
+		if !transcriptResult.GetOk() || !tr.GetExists() || tr.GetSealedBody() != nil || len(tr.GetMessages()) != 1 {
+			t.Fatalf("unexpected unsealed transcript result: %+v", transcriptResult)
+		}
+		if gotText := tr.GetMessages()[0].GetText(); gotText != "transcript-"+marker {
+			t.Fatalf("unsealed transcript text = %q, want %q", gotText, "transcript-"+marker)
 		}
 	})
 }

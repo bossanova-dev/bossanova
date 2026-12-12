@@ -159,12 +159,117 @@ func (r *ContentKeyRoster) loadPins(account string) error {
 	}
 	return nil
 }
+
+type orgDeviceKey struct {
+	signingPub []byte
+	sealingPub []byte
+}
+
+func (k orgDeviceKey) equal(other orgDeviceKey) bool {
+	return len(k.signingPub) > 0 && len(k.sealingPub) > 0 &&
+		bytes.Equal(k.signingPub, other.signingPub) &&
+		bytes.Equal(k.sealingPub, other.sealingPub)
+}
+
+type activeOrgDevice struct {
+	kind core.DeviceKind
+	key  orgDeviceKey
+}
+
+type orgDeviceCollector struct {
+	active        map[string]activeOrgDevice
+	revokedHosted map[string][]orgDeviceKey
+	revokedOther  map[string]bool
+	revokedOrder  []string
+	revokedSeen   map[string]bool
+}
+
+func newOrgDeviceCollector() *orgDeviceCollector {
+	return &orgDeviceCollector{
+		active:        make(map[string]activeOrgDevice),
+		revokedHosted: make(map[string][]orgDeviceKey),
+		revokedOther:  make(map[string]bool),
+		revokedSeen:   make(map[string]bool),
+	}
+}
+
+func (c *orgDeviceCollector) add(scope *contentkeys.ScopeRoster, d core.Device, canWrap bool) error {
+	key := orgDeviceKey{signingPub: d.SigningPub, sealingPub: d.SealingPub}
+	if !d.Active {
+		if d.Kind == core.DeviceKindHostedService {
+			c.revokedHosted[d.ID] = append(c.revokedHosted[d.ID], key)
+		} else {
+			c.revokedOther[d.ID] = true
+		}
+		if !c.revokedSeen[d.ID] {
+			c.revokedSeen[d.ID] = true
+			c.revokedOrder = append(c.revokedOrder, d.ID)
+		}
+		return nil
+	}
+	if prev, ok := c.active[d.ID]; ok {
+		if prev.kind != core.DeviceKindHostedService || d.Kind != core.DeviceKindHostedService || !prev.key.equal(key) {
+			return fmt.Errorf("conflicting active org device %s across member rosters", d.ID)
+		}
+		return nil
+	}
+	c.active[d.ID] = activeOrgDevice{
+		kind: d.Kind,
+		key:  key,
+	}
+	var signingKey ed25519.PublicKey
+	if d.CanSign() {
+		signingKey = d.SigningPub
+	}
+	scope.Devices = append(scope.Devices, contentkeys.Device{
+		ID:         d.ID,
+		SigningKey: signingKey,
+		SealingKey: d.SealingPub,
+		CanWrap:    canWrap && d.CanSign(),
+	})
+	return nil
+}
+
+func (c *orgDeviceCollector) hostedRevocationSuppressed(id string) bool {
+	active, ok := c.active[id]
+	if !ok || active.kind != core.DeviceKindHostedService {
+		return false
+	}
+	for _, rk := range c.revokedHosted[id] {
+		if !active.key.equal(rk) {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *orgDeviceCollector) finalize(scope *contentkeys.ScopeRoster) error {
+	for id, active := range c.active {
+		if active.kind == core.DeviceKindHostedService && c.revokedOther[id] {
+			return fmt.Errorf("conflicting org device %s: active hosted-service collides with revoked device", id)
+		}
+		if active.kind != core.DeviceKindHostedService && len(c.revokedHosted[id]) > 0 {
+			return fmt.Errorf("conflicting org device %s: active device collides with revoked hosted-service", id)
+		}
+	}
+	for _, id := range c.revokedOrder {
+		if c.revokedOther[id] || (len(c.revokedHosted[id]) > 0 && !c.hostedRevocationSuppressed(id)) {
+			scope.Revoked = append(scope.Revoked, id)
+		}
+	}
+	return nil
+}
+
 func addContentDevice(scope *contentkeys.ScopeRoster, d core.Device, canWrap bool) {
 	if !d.Active {
 		scope.Revoked = append(scope.Revoked, d.ID)
 		return
 	}
-	scope.Devices = append(scope.Devices, contentkeys.Device{ID: d.ID, SigningKey: d.SigningPub, SealingKey: d.SealingPub, CanWrap: canWrap})
+	var signingKey ed25519.PublicKey
+	if d.CanSign() {
+		signingKey = d.SigningPub
+	}
+	scope.Devices = append(scope.Devices, contentkeys.Device{ID: d.ID, SigningKey: signingKey, SealingKey: d.SealingPub, CanWrap: canWrap && d.CanSign()})
 }
 func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID string, own *core.Roster) (contentkeys.ScopeRoster, error) {
 	out := contentkeys.ScopeRoster{Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: orgID}}
@@ -207,6 +312,7 @@ func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID strin
 	if remote == nil || remote.OrganizationId != orgID || head.Seq != remote.Seq || !bytes.Equal(head.Hash[:], remote.EntryHash) {
 		return out, errors.New("organization roster head mismatch")
 	}
+	collector := newOrgDeviceCollector()
 	for _, member := range roster.Members() {
 		user := users[member.UserID]
 		if user == nil || user.GenesisHash() != member.RosterRoot {
@@ -217,8 +323,13 @@ func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID strin
 			out.CanMint = admin
 		}
 		for _, d := range user.Devices() {
-			addContentDevice(&out, d, admin)
+			if err := collector.add(&out, d, admin); err != nil {
+				return out, err
+			}
 		}
+	}
+	if err := collector.finalize(&out); err != nil {
+		return out, err
 	}
 	r.heads[orgID] = head
 	for id, user := range users {

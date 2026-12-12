@@ -139,6 +139,35 @@ func TestCloudTerminals_TerminalEncryption_AC291901_ApprovedRefusesUploadOnlyAtt
 	}
 }
 
+func TestCloudTerminals_Chat_AC294002_ApprovedAllowsSealedUploadOnlyAttach(t *testing.T) {
+	t.Parallel()
+	sender := &recordingChatSender{}
+	mgr, dir := newRealManager(t, sender)
+	h := newUploadHarness(t, mgr)
+	h.client.cloudControl = newTerminalsPolicy(config.CloudControlFull, config.CloudTerminalsApproved)
+	viewer, pub, _ := setupSealedUploadClient(t, h, true)
+	stop := runClient(t, h.client)
+	defer stop()
+	stream := waitForStream(t, h.opener)
+
+	attachSealedUploadOnly(stream)
+	sealer := openSealedUploadOnlySealer(t, stream, viewer, pub)
+	result := uploadWholeSealed(t, stream, sealer, "up-approved", []byte("approved sealed bytes"))
+	if !result.GetIsOk() {
+		t.Fatalf("sealed upload-only attach under approved failed: %q", result.GetErrorMessage())
+	}
+	if h.factory.get(uploadAttachID) != nil {
+		t.Fatal("sealed upload-only attach under approved spawned a terminal attach")
+	}
+	paths, err := mgr.Attachments("claude-1", "user-alice", []string{"up-approved"})
+	if err != nil {
+		t.Fatalf("held file does not resolve: %v", err)
+	}
+	if body, err := os.ReadFile(paths[0]); err != nil || string(body) != "approved sealed bytes" {
+		t.Fatalf("held file = %q, %v (dir %s)", body, err, dir)
+	}
+}
+
 // The local policy re-reads settings.json on the idle recheck, so a switch to
 // approved closes an open plaintext attach within one interval.
 func TestCloudTerminals_TerminalEncryption_AC291901_SwitchClosesOpenPlaintextAttach(t *testing.T) {
@@ -260,9 +289,16 @@ func TestCloudTerminals_SwitchToApprovedRefusesNewUploadsAndDropsChunks(t *testi
 		t.Fatalf("upload_start after the switch to approved = %v, want a refusal", result)
 	}
 	h.client.handleUploadChunk(t.Context(), &pb.TerminalUploadChunk{AttachId: "a", UploadId: "open", Data: []byte("x")}, out)
-	h.client.handleUploadChunk(t.Context(), &pb.TerminalUploadChunk{AttachId: "ghost", UploadId: "open", Data: []byte("x")}, out)
 	if len(out) != 0 {
-		t.Fatalf("chunks for a closed or unknown attach produced %d frames, want none", len(out))
+		t.Fatalf("chunk for a policy-closed attach produced %d frames, want none", len(out))
+	}
+	h.client.handleUploadChunk(t.Context(), &pb.TerminalUploadChunk{AttachId: "ghost", UploadId: "open", Data: []byte("x")}, out)
+	if len(out) != 1 {
+		t.Fatalf("chunk for an unknown attach produced %d frames, want 1", len(out))
+	}
+	result := (<-out).GetUploadResult()
+	if result == nil || result.GetIsOk() || !result.GetCanRetry() || result.GetAttachId() != "ghost" || result.GetUploadId() != "open" || result.GetErrorMessage() != "upload: unknown attach" {
+		t.Fatalf("chunk for an unknown attach = %+v, want retryable upload: unknown attach", result)
 	}
 	if n := stagedFiles(t, dir); n != 0 {
 		t.Fatalf("%d staged files retained for the dropped upload", n)

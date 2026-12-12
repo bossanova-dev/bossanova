@@ -1,29 +1,36 @@
 import BossCore
 import Dependencies
 import Foundation
+import Observation
 import Sharing
 import Synchronization
 
 /// Holds the backend every key reads through and announces changes, so signing in or out swaps
 /// the data source under live views without them knowing.
-public final class BackendRouter: Sendable {
+public final class BackendRouter: Observable, Sendable {
   private struct State {
     var backend: any BossBackend
     var listeners: [UUID: AsyncStream<any BossBackend>.Continuation] = [:]
   }
 
+  private let observationRegistrar = ObservationRegistrar()
   private let state: Mutex<State>
 
   public init(_ backend: any BossBackend) {
     state = Mutex(State(backend: backend))
   }
 
-  public var current: any BossBackend { state.withLock { $0.backend } }
+  public var current: any BossBackend {
+    observationRegistrar.access(self, keyPath: \.current)
+    return state.withLock { $0.backend }
+  }
 
   public func set(_ backend: any BossBackend) {
-    let listeners = state.withLock { s in
-      s.backend = backend
-      return Array(s.listeners.values)
+    let listeners = observationRegistrar.withMutation(of: self, keyPath: \.current) {
+      state.withLock { s in
+        s.backend = backend
+        return Array(s.listeners.values)
+      }
     }
     for l in listeners { l.yield(backend) }
   }

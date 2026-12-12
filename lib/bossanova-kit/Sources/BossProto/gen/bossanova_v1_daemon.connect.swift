@@ -12,6 +12,38 @@ import SwiftProtobuf
 /// DaemonService exposes the daemon's RPCs over a Unix socket for the boss CLI.
 public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
 
+    /// SignCloudRequest signs for this daemon's cloud origin. Additive local API;
+    /// no dated orchestrator version bump is needed (see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+    @available(iOS 13, *)
+    func `signCloudRequest`(request: Bossanova_V1_SignCloudRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SignCloudRequestResponse>
+
+    /// Additive local trust API; existing orchestrator responses are unchanged.
+    @available(iOS 13, *)
+    func `signOrganizationRosterEntry`(request: Bossanova_V1_SignOrganizationRosterEntryRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SignOrganizationRosterEntryResponse>
+
+    /// OpenSealedBody opens a sealed body with this daemon's content keys for the
+    /// operator's CLI and TUI. Additive local API; no dated orchestrator version
+    /// bump is needed (see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+    @available(iOS 13, *)
+    func `openSealedBody`(request: Bossanova_V1_OpenSealedBodyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_OpenSealedBodyResponse>
+
+    /// SealBody seals a plaintext body with this daemon's active content key for
+    /// an organization, for the operator's CLI and TUI. Additive local API; no
+    /// dated orchestrator version bump is needed (see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+    @available(iOS 13, *)
+    func `sealBody`(request: Bossanova_V1_SealBodyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SealBodyResponse>
+
+    /// HashOrganizationNoteTags normalizes organization note tags and computes
+    /// their keyed hashes under the organization's v1 content key, for the
+    /// operator's CLI and TUI. Additive local API; no dated orchestrator version
+    /// bump is needed (see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+    @available(iOS 13, *)
+    func `hashOrganizationNoteTags`(request: Bossanova_V1_HashOrganizationNoteTagsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_HashOrganizationNoteTagsResponse>
+
     /// Context resolution
     @available(iOS 13, *)
     func `resolveContext`(request: Bossanova_V1_ResolveContextRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ResolveContextResponse>
@@ -114,6 +146,13 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `refreshRepoOrigin`(request: Bossanova_V1_RefreshRepoOriginRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RefreshRepoOriginResponse>
 
+    /// MoveRepo re-points a repo at a checkout of the same origin that now lives
+    /// at a new local path, and repairs its linked worktrees' links to it.
+    /// Additive bossd-local RPC with no stream command: local paths stay out of
+    /// the orchestrator's reach.
+    @available(iOS 13, *)
+    func `moveRepo`(request: Bossanova_V1_MoveRepoRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_MoveRepoResponse>
+
     /// GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
     @available(iOS 13, *)
     func `getRepoSettings`(request: Bossanova_V1_GetRepoSettingsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetRepoSettingsResponse>
@@ -124,6 +163,9 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     /// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
     @available(iOS 13, *)
     func `getRepoSetup`(request: Bossanova_V1_GetRepoSetupRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetRepoSetupResponse>
+
+    @available(iOS 13, *)
+    func `openSetupPr`(request: Bossanova_V1_OpenSetupPRRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_OpenSetupPRResponse>
 
     @available(iOS 13, *)
     func `listRepoPrs`(request: Bossanova_V1_ListRepoPRsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListRepoPRsResponse>
@@ -608,7 +650,19 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     func `confirmDeviceJoinApproval`(request: Bossanova_V1_ConfirmDeviceJoinApprovalRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ConfirmDeviceJoinApprovalResponse>
 
     @available(iOS 13, *)
+    func `denyDeviceJoinRequest`(request: Bossanova_V1_DenyDeviceJoinRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_DenyDeviceJoinRequestResponse>
+
+    @available(iOS 13, *)
     func `revokeRosterDevice`(request: Bossanova_V1_RevokeRosterDeviceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RevokeRosterDeviceResponse>
+
+    @available(iOS 13, *)
+    func `setRecoveryKey`(request: Bossanova_V1_SetRecoveryKeyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SetRecoveryKeyResponse>
+
+    @available(iOS 13, *)
+    func `prepareRecoveryAdd`(request: Bossanova_V1_PrepareRecoveryAddRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_PrepareRecoveryAddResponse>
+
+    @available(iOS 13, *)
+    func `submitRecoveryAdd`(request: Bossanova_V1_SubmitRecoveryAddRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SubmitRecoveryAddResponse>
 
     /// Viewer approvals are local-socket only and never part of OrchestratorCommand.
     @available(iOS 13, *)
@@ -804,6 +858,31 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `signCloudRequest`(request: Bossanova_V1_SignCloudRequestRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SignCloudRequestResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SignCloudRequest", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `signOrganizationRosterEntry`(request: Bossanova_V1_SignOrganizationRosterEntryRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SignOrganizationRosterEntryResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SignOrganizationRosterEntry", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `openSealedBody`(request: Bossanova_V1_OpenSealedBodyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_OpenSealedBodyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/OpenSealedBody", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `sealBody`(request: Bossanova_V1_SealBodyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SealBodyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SealBody", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `hashOrganizationNoteTags`(request: Bossanova_V1_HashOrganizationNoteTagsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_HashOrganizationNoteTagsResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/HashOrganizationNoteTags", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `resolveContext`(request: Bossanova_V1_ResolveContextRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ResolveContextResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/ResolveContext", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -909,6 +988,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `moveRepo`(request: Bossanova_V1_MoveRepoRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_MoveRepoResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/MoveRepo", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `getRepoSettings`(request: Bossanova_V1_GetRepoSettingsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetRepoSettingsResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/GetRepoSettings", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -916,6 +1000,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     @available(iOS 13, *)
     public func `getRepoSetup`(request: Bossanova_V1_GetRepoSetupRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetRepoSetupResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/GetRepoSetup", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `openSetupPr`(request: Bossanova_V1_OpenSetupPRRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_OpenSetupPRResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/OpenSetupPR", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1374,8 +1463,28 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `denyDeviceJoinRequest`(request: Bossanova_V1_DenyDeviceJoinRequestRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_DenyDeviceJoinRequestResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/DenyDeviceJoinRequest", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `revokeRosterDevice`(request: Bossanova_V1_RevokeRosterDeviceRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RevokeRosterDeviceResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/RevokeRosterDevice", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `setRecoveryKey`(request: Bossanova_V1_SetRecoveryKeyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SetRecoveryKeyResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SetRecoveryKey", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `prepareRecoveryAdd`(request: Bossanova_V1_PrepareRecoveryAddRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_PrepareRecoveryAddResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/PrepareRecoveryAdd", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `submitRecoveryAdd`(request: Bossanova_V1_SubmitRecoveryAddRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SubmitRecoveryAddResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SubmitRecoveryAdd", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1535,6 +1644,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
 
     public enum Metadata {
         public enum Methods {
+            public static let signCloudRequest = Connect.MethodSpec(name: "SignCloudRequest", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let signOrganizationRosterEntry = Connect.MethodSpec(name: "SignOrganizationRosterEntry", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let openSealedBody = Connect.MethodSpec(name: "OpenSealedBody", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let sealBody = Connect.MethodSpec(name: "SealBody", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let hashOrganizationNoteTags = Connect.MethodSpec(name: "HashOrganizationNoteTags", service: "bossanova.v1.DaemonService", type: .unary)
             public static let resolveContext = Connect.MethodSpec(name: "ResolveContext", service: "bossanova.v1.DaemonService", type: .unary)
             public static let describeCaller = Connect.MethodSpec(name: "DescribeCaller", service: "bossanova.v1.DaemonService", type: .unary)
             public static let uploadEvidence = Connect.MethodSpec(name: "UploadEvidence", service: "bossanova.v1.DaemonService", type: .unary)
@@ -1556,8 +1670,10 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let removeRepo = Connect.MethodSpec(name: "RemoveRepo", service: "bossanova.v1.DaemonService", type: .unary)
             public static let updateRepo = Connect.MethodSpec(name: "UpdateRepo", service: "bossanova.v1.DaemonService", type: .unary)
             public static let refreshRepoOrigin = Connect.MethodSpec(name: "RefreshRepoOrigin", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let moveRepo = Connect.MethodSpec(name: "MoveRepo", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getRepoSettings = Connect.MethodSpec(name: "GetRepoSettings", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getRepoSetup = Connect.MethodSpec(name: "GetRepoSetup", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let openSetupPr = Connect.MethodSpec(name: "OpenSetupPR", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listRepoPrs = Connect.MethodSpec(name: "ListRepoPRs", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listTrackerIssues = Connect.MethodSpec(name: "ListTrackerIssues", service: "bossanova.v1.DaemonService", type: .unary)
             public static let createSession = Connect.MethodSpec(name: "CreateSession", service: "bossanova.v1.DaemonService", type: .serverStream)
@@ -1649,7 +1765,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let getDeviceJoinRequest = Connect.MethodSpec(name: "GetDeviceJoinRequest", service: "bossanova.v1.DaemonService", type: .unary)
             public static let beginDeviceJoinApproval = Connect.MethodSpec(name: "BeginDeviceJoinApproval", service: "bossanova.v1.DaemonService", type: .unary)
             public static let confirmDeviceJoinApproval = Connect.MethodSpec(name: "ConfirmDeviceJoinApproval", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let denyDeviceJoinRequest = Connect.MethodSpec(name: "DenyDeviceJoinRequest", service: "bossanova.v1.DaemonService", type: .unary)
             public static let revokeRosterDevice = Connect.MethodSpec(name: "RevokeRosterDevice", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let setRecoveryKey = Connect.MethodSpec(name: "SetRecoveryKey", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let prepareRecoveryAdd = Connect.MethodSpec(name: "PrepareRecoveryAdd", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let submitRecoveryAdd = Connect.MethodSpec(name: "SubmitRecoveryAdd", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getViewerDeviceStatus = Connect.MethodSpec(name: "GetViewerDeviceStatus", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listViewerDevices = Connect.MethodSpec(name: "ListViewerDevices", service: "bossanova.v1.DaemonService", type: .unary)
             public static let approveViewerDevice = Connect.MethodSpec(name: "ApproveViewerDevice", service: "bossanova.v1.DaemonService", type: .unary)

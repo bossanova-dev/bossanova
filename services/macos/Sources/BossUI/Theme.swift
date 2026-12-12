@@ -259,9 +259,11 @@ extension View {
   }
 
   public func tokenSheet<Item: Identifiable, Content: View>(
-    item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Content
+    item: Binding<Item?>,
+    onDismiss: (() -> Void)? = nil,
+    @ViewBuilder content: @escaping (Item) -> Content
   ) -> some View {
-    sheet(item: item) { content($0).presentationBackground(Palette.content) }
+    sheet(item: item, onDismiss: onDismiss) { content($0).presentationBackground(Palette.content) }
   }
 
   /// A grouped form drawn in the web's tokens: the pane's `--bg` behind it rather than the

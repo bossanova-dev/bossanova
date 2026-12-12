@@ -37,7 +37,9 @@ View or update global settings
 - `--cloud-control-repo` — Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|signed|full> (repeatable)
 - `--daemon-name` — Set the daemon display name (blank resets to the machine hostname; restart the daemon to apply)
 - `--default-agent` — Set the default agent plugin (e.g. claude, codex, antigravity)
+- `--encryption-required` — Require encryption keys for cloud access to this computer (default)
 - `--managed-accounts` — Enable managed accounts (bossd credential rotation)
+- `--no-encryption-required` — Allow cloud clients without encryption keys to access this computer
 - `--no-managed-accounts` — Disable managed accounts (use the terminal's own login)
 - `--no-skip-permissions` — Disable Claude --dangerously-skip-permissions
 - `--owner` — Limit public-repo restriction to <host/owner>

@@ -337,6 +337,7 @@ type UpdateSettingsArgs struct {
 	ErrorTrackingEnabled *bool                     `json:"error_tracking_enabled,omitempty" jsonschema:"enable Sentry error tracking"`
 	PostHogProjectToken  *string                   `json:"posthog_project_token,omitempty" jsonschema:"PostHog project (ingestion) token"`
 	PostHogHost          *string                   `json:"posthog_host,omitempty" jsonschema:"PostHog host; empty falls back to the first-party default when tracing is enabled"`
+	EncryptionRequired   *bool                     `json:"encryption_required,omitempty" jsonschema:"require encryption keys for cloud access (on by default)"`
 	Agents               []AgentSettingsUpdateArgs `json:"agents,omitempty" jsonschema:"per-agent partial updates"`
 }
 

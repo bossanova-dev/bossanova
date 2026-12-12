@@ -255,6 +255,53 @@ func (s *OrganizationRosterSync) Get(ctx context.Context, id string) (*domain.Vi
 	return nil, domain.ErrNotFound
 }
 
+// AdminSigningKey returns the verified Ed25519 signing public key for deviceID
+// on approverUserID's device roster iff organizationID's verified roster lists
+// approverUserID as an active admin and pins that device roster's root.
+func (s *OrganizationRosterSync) AdminSigningKey(ctx context.Context, organizationID, approverUserID, deviceID string) (ed25519.PublicKey, error) {
+	if s == nil || organizationID == "" || approverUserID == "" || deviceID == "" {
+		return nil, errors.New("organization admin verifier unavailable")
+	}
+	lookup := func() (ed25519.PublicKey, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		scope, err := s.currentScope()
+		if err != nil {
+			return nil, err
+		}
+		vo, ok := s.verified[organizationID]
+		if !ok || vo.roster == nil {
+			return nil, errors.New("verified organization roster unavailable")
+		}
+		if _, _, active := vo.roster.Role(scope.UserID); !active {
+			return nil, errors.New("local user is not an active organization member")
+		}
+		role, root, active := vo.roster.Role(approverUserID)
+		if !active || role != org.RoleAdmin {
+			return nil, errors.New("approver is not an active organization admin")
+		}
+		memberRoster := vo.members[approverUserID]
+		if memberRoster == nil || memberRoster.GenesisHash() != root {
+			return nil, errors.New("approver device roster unavailable or root mismatch")
+		}
+		dev, ok := memberRoster.Active(deviceID)
+		if !ok || !dev.CanSign() {
+			return nil, errors.New("approver device is not an active signing device")
+		}
+		if s.revocations[approverUserID][string(dev.SigningPub)] {
+			return nil, errors.New("approver device signing key is revoked")
+		}
+		return append(ed25519.PublicKey(nil), dev.SigningPub...), nil
+	}
+	if pub, err := lookup(); err == nil {
+		return pub, nil
+	}
+	if err := s.SyncOrganization(ctx, organizationID); err != nil {
+		return nil, err
+	}
+	return lookup()
+}
+
 func verifyMemberRoster(user string, snapshot, previous domain.DeviceRosterSnapshot, own *device.Roster) (*device.Roster, error) {
 	var pinned *device.Head
 	if old := previous.Head; old != nil {
@@ -292,7 +339,7 @@ func ownerEndorsedOrganization(records []org.Record, own *device.Roster, pinned 
 		for _, signer := range own.Devices() {
 			// A previously authenticated prefix keeps its endorsement after key rotation.
 			trustedPrefix := pinned != nil && entry.Seq <= pinned.Seq
-			if signer.ID == entry.SignerDeviceID && (signer.Active || trustedPrefix) && len(signer.SigningPub) == ed25519.PublicKeySize && ed25519.Verify(signer.SigningPub, record.Entry, record.Signature) {
+			if signer.ID == entry.SignerDeviceID && signer.Kind.CanSign() && (signer.Active || trustedPrefix) && len(signer.SigningPub) == ed25519.PublicKeySize && ed25519.Verify(signer.SigningPub, record.Entry, record.Signature) {
 				return true
 			}
 		}

@@ -57,9 +57,16 @@ public struct NewChatWindow: View {
 
   @ViewBuilder var content: some View {
     if let session = list.sessions.first(where: { $0.id == sessionID }) {
-      NewChatView(session: session, start: { message, agent in model.newChat(session, message: message, agent: agent) }, isInWindow: true)
-        .navigationTitle("New Chat")
-        .navigationSubtitle(session.displayTitle)
+      if model.capabilities.contains(.machineContent) {
+        NewChatView(session: session, start: { message, agent in model.newChat(session, message: message, agent: agent) }, isInWindow: true)
+          .navigationTitle("New Chat")
+          .navigationSubtitle(session.displayTitle)
+      } else {
+        DeviceNotVerifiedNotice(model: model, session: session)
+          .frame(width: 480, height: 280)
+          .navigationTitle("New Chat")
+          .navigationSubtitle(session.displayTitle)
+      }
     } else {
       EmptyState(title: "This session is gone")
         .frame(width: 400, height: 200)

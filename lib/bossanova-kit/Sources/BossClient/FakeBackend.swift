@@ -46,6 +46,9 @@ public final class FakeBackend: BossBackend, Sendable {
     /// lists.
     public var viewerStatus = ViewerDeviceStatus()
     public var localViewerDevices: [LocalViewerDevice] = []
+    public var pendingDeviceJoins: [PendingDeviceJoin] = []
+    public var deviceJoinCodes: [String: String] = [:]
+    public var deviceJoinClaims: [String: String] = [:]
     public var proofHosting: [String: ProofHosting] = [:]
     public var billing: [String: OrgBilling] = [:]
     public var webhooks: [OrgWebhook] = []
@@ -95,6 +98,13 @@ public final class FakeBackend: BossBackend, Sendable {
     try state.withLock { s in
       if let f = s.failure { throw f }
       return try body(s.world)
+    }
+  }
+
+  func mutate<T>(_ body: (inout World) throws -> T) throws -> T {
+    try state.withLock { s in
+      if let f = s.failure { throw f }
+      return try body(&s.world)
     }
   }
 
@@ -251,7 +261,7 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   /// A terminal that shows the chat's last words and echoes what is typed.
-  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? {
+  public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? {
     let preview = world.chats[sessionID]?.first { $0.id == chatID }?.preview ?? ""
     return FakeTerminalChannel(greeting: "$ claude\r\n\(preview)\r\n> ")
   }
@@ -722,7 +732,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func unsnoozeSession(id: String) async throws { throw Self.error }
   public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome { throw Self.error }
   public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? { nil }
-  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? { nil }
+  public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? { nil }
   public func trashedChats(sessionID: String) async throws -> [Chat] { throw Self.error }
   public func restoreChat(sessionID: String, chatID: String) async throws { throw Self.error }
   public func trashedSessions() async throws -> TrashedSessions { throw Self.error }

@@ -90,7 +90,7 @@ func (c *TerminalStreamClient) refuseTerminalControl(ctx context.Context, msg *p
 		}
 	}
 	state := c.lookupAttach(attachID)
-	if state == nil && msg.GetUploadStart() != nil {
+	if state == nil && (msg.GetUploadStart() != nil || msg.GetUploadChunk() != nil || msg.GetUploadFinish() != nil) {
 		return false
 	}
 	if msg.GetInput() != nil && state != nil && state.seal != nil {

@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -36,6 +37,7 @@ var chatStatusIdentityFields = []string{"session_id", "agent_session_id"}
 var broadcastIdentityFields = []string{"broadcast_id", "origin_chat_id", "selector", "expires_at"}
 var callbackIdentityFields = []string{"id", "target_chat_id"}
 var commandErrorIdentityFields = []string{"command_id"}
+var transcriptIdentityFields []string
 
 func (r *cloudRedactor) resultScope(ctx context.Context) (contentkeys.Scope, bool) {
 	var scope contentkeys.Scope
@@ -50,25 +52,62 @@ func (r *cloudRedactor) resultScope(ctx context.Context) (contentkeys.Scope, boo
 }
 
 func sealContent[T any, M envelope.Message[T]](r *cloudRedactor, msg M, scope contentkeys.Scope, known bool, fields []string) {
-	if r.client.contentKeys == nil {
-		return
-	}
 	key, ref, ready, redact := r.sealingKey(scope, known)
 	if redact {
 		replaceProto(msg, M(sealEgress(msg, fields, key, ref, ready)))
 	}
 }
 
-// sealResultError seals only a sealed command's error: no client opens
-// sealed_error until the sealing clients ship, so any other error keeps its text.
-func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandResult) {
-	if result.GetError() == "" || !r.sealedCommand {
-		return
-	}
+func (r *cloudRedactor) errorScope(ctx context.Context) (contentkeys.Scope, bool) {
 	scope, known := r.resultScope(ctx)
 	if !known && len(r.scope) == 0 && r.sealedScope.ID != "" {
-		scope, known = r.sealedScope, true
+		return r.sealedScope, true
 	}
+	return scope, known
+}
+
+func preservePlaintextError(code pb.CommandResult_ErrorCode) bool {
+	switch code {
+	case pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED,
+		pb.CommandResult_ERROR_CODE_UNIMPLEMENTED:
+		return true
+	default:
+		// BOS-2958 adds ERROR_CODE_DEVICE_VERIFICATION_REQUIRED to stream.proto.
+		return code.String() == "ERROR_CODE_DEVICE_VERIFICATION_REQUIRED"
+	}
+}
+
+func redactedCommandErrorText(hostname string) string {
+	if hostname == "" {
+		return "the command failed on this computer; details stay on that computer"
+	}
+	return fmt.Sprintf("the command failed on %s; details stay on that computer", hostname)
+}
+
+func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandResult) {
+	if result.GetError() == "" {
+		return
+	}
+	if r.encryptionRequired {
+		if preservePlaintextError(result.GetErrorCode()) {
+			return
+		}
+		scope, known := r.errorScope(ctx)
+		sealed := &pb.SealedCommandError{CommandId: result.GetCommandId(), Error: result.GetError()}
+		sealContent(r, sealed, scope, known, commandErrorIdentityFields)
+		if sealed.GetSealedBody() != nil {
+			result.Error = ""
+			result.SealedError = sealed
+			return
+		}
+		result.Error = redactedCommandErrorText(r.client.hostname)
+		result.SealedError = nil
+		return
+	}
+	if !r.sealedCommand {
+		return
+	}
+	scope, known := r.errorScope(ctx)
 	if !known && len(r.scope) == 0 {
 		return
 	}
@@ -81,6 +120,11 @@ func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandR
 	if sealed.GetSealedBody() != nil {
 		result.SealedError = sealed
 	}
+}
+
+func (r *cloudRedactor) sealTranscript(ctx context.Context, value *pb.GetChatTranscriptResponse) {
+	scope, known := r.resultScope(ctx)
+	sealContent(r, value, scope, known, transcriptIdentityFields)
 }
 
 func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID string) (contentkeys.SessionScope, bool) {
@@ -110,17 +154,19 @@ func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID stri
 
 func (r *cloudRedactor) sealingKey(scope contentkeys.Scope, resolved bool) ([]byte, contentkey.KeyRef, bool, bool) {
 	keys := r.client.contentKeys
+	if keys == nil {
+		return nil, contentkey.KeyRef{}, false, r.encryptionRequired
+	}
 	if !resolved {
-		return nil, contentkey.KeyRef{}, false, !keys.AllowsUnscopedPlaintext()
+		allowsUnscoped := !r.encryptionRequired && keys.AllowsUnscopedPlaintext()
+		return nil, contentkey.KeyRef{}, false, !allowsUnscoped
 	}
 	key, ref, ready := keys.SealingKey(scope)
-	return key, ref, ready, ready || !keys.AllowsPlaintext(scope)
+	allowsPlaintext := !r.encryptionRequired && keys.AllowsPlaintext(scope)
+	return key, ref, ready, ready || !allowsPlaintext
 }
 
 func (r *cloudRedactor) sealSession(ctx context.Context, session *pb.Session) {
-	if r.client.contentKeys == nil {
-		return
-	}
 	scope, known := r.contentScope(ctx, session.Id, session.RepoId, session.OrganizationId)
 	key, ref, ready, redact := r.sealingKey(scope.Scope, known)
 	if !redact {
@@ -136,9 +182,6 @@ func (r *cloudRedactor) sealSession(ctx context.Context, session *pb.Session) {
 	replaceProto(session, sealEgress(session, sessionIdentityFields, key, ref, ready))
 }
 func (r *cloudRedactor) sealChat(ctx context.Context, chat *pb.AgentChatMetadata) {
-	if r.client.contentKeys == nil {
-		return
-	}
 	scope, known := r.contentScope(ctx, chat.SessionId, "", "")
 	key, ref, ready, redact := r.sealingKey(scope.Scope, known)
 	if !redact {
@@ -157,9 +200,6 @@ func (r *cloudRedactor) sealChat(ctx context.Context, chat *pb.AgentChatMetadata
 }
 
 func (r *cloudRedactor) sealChatStatus(ctx context.Context, status *pb.ChatStatusDelta) {
-	if r.client.contentKeys == nil {
-		return
-	}
 	var scope contentkeys.SessionScope
 	var known bool
 	if status.GetSessionId() != "" {
@@ -169,6 +209,9 @@ func (r *cloudRedactor) sealChatStatus(ctx context.Context, status *pb.ChatStatu
 }
 
 func (r *cloudRedactor) broadcastScope(ctx context.Context, originChatID, repo string) (contentkeys.Scope, bool) {
+	if r.client.contentKeys == nil {
+		return contentkeys.Scope{}, false
+	}
 	if originChatID == "" {
 		return r.client.contentKeys.UserScope()
 	}
@@ -185,9 +228,6 @@ func (r *cloudRedactor) broadcastScope(ctx context.Context, originChatID, repo s
 }
 
 func (r *cloudRedactor) sealBroadcast(ctx context.Context, broadcast *pb.BroadcastEgress, repo string, private bool) {
-	if r.client.contentKeys == nil {
-		return
-	}
 	scope, known := r.broadcastScope(ctx, broadcast.GetOriginChatId(), repo)
 	key, ref, ready, redact := r.sealingKey(scope, known)
 	if !redact {

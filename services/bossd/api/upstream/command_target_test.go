@@ -34,6 +34,8 @@ func (p targetPolicy) RepoMode(_ context.Context, id string) (config.CloudContro
 	return p.machine, config.CloudControlSourceMachine
 }
 
+func (targetPolicy) EncryptionRequired() bool { return true }
+
 type targetFixture struct {
 	objects map[targetKey]CommandTargetObject
 }

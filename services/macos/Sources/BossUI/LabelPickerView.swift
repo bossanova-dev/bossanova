@@ -24,6 +24,15 @@ struct LabelPickerView: View {
   var rows: [LabelPicker.Row] { LabelPicker.rows(all: all, attached: attached, first: first, query: query) }
 
   var body: some View {
+    if model.applies(.labels, to: session) {
+      pickerBody
+    } else {
+      DeviceNotVerifiedNotice(model: model, session: session)
+        .frame(width: 280, height: 260)
+    }
+  }
+
+  var pickerBody: some View {
     VStack(alignment: .leading, spacing: 0) {
       FilterSearchField(
         placeholder: naming == nil ? "Change or add labels…" : "Pick a color for label", label: "Change or add labels",

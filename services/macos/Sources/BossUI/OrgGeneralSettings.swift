@@ -15,7 +15,7 @@ struct OrgGeneralPage: View {
   @SharedReader(.organizations) var organizations
   @SharedReader(.machines) var machines
   @SharedReader(.repositories) var repositories
-  @SharedReader(.scheduledJobs) var jobs
+  @SharedReader var jobs: [ScheduledJob]
   @Environment(\.openSettingsPage) var openPage
   @Dependency(\.backend) var router
   @State var draft = ""
@@ -23,6 +23,13 @@ struct OrgGeneralPage: View {
   @State var exit: Exit?
   @State var typed = ""
   @FocusState var isNameFocused: Bool
+
+  init(model: AppModel, organizationID: String, exited: @escaping () -> Void) {
+    self.model = model
+    self.organizationID = organizationID
+    self.exited = exited
+    _jobs = model.capabilities.contains(.machineContent) ? SharedReader(.scheduledJobs) : SharedReader(value: [])
+  }
 
   enum Exit: Identifiable { case leave, delete; var id: Self { self } }
 
@@ -101,7 +108,7 @@ struct OrgGeneralPage: View {
       ) { openPage(.org(org.id, "daemons")) }
       SettingsNavRow(
         icon: .clock, title: "Scheduler", description: "Runs that start on a schedule",
-        value: Self.counted(schedules, "schedule", "schedules")
+        value: model.capabilities.contains(.machineContent) ? Self.counted(schedules, "schedule", "schedules") : ""
       ) { openPage(.org(org.id, "scheduler")) }
     }
   }

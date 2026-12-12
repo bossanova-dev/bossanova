@@ -57,7 +57,7 @@ var writeToolNames = []string{
 	"request_device_approval",
 	"open_setup_pr",
 	// mutating
-	"register_repo", "clone_and_register_repo", "update_repo", "create_session",
+	"register_repo", "clone_and_register_repo", "update_repo", "move_repo", "create_session",
 	"stop_session", "pause_session", "resume_session", "retry_session",
 	"update_session", "link_session_pr", "refresh_session_pr", "start_chat", "record_chat",
 	"update_chat_title", "wake_chat", "report_chat_status", "create_cron_job", "update_cron_job",

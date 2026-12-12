@@ -1,0 +1,275 @@
+package tui
+
+import (
+	"context"
+	"maps"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/recurser/boss/api/tui/devicejoin"
+	"github.com/recurser/boss/api/tui/ui"
+	"github.com/recurser/boss/internal/domain/rpcerr"
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+)
+
+const (
+	deviceJoinPollInterval = 5 * time.Second
+	deviceJoinPollTimeout  = 5 * time.Second
+	deviceJoinStatePending = "pending"
+)
+
+type deviceJoinPollTickMsg struct{}
+
+type deviceJoinPollResultMsg struct {
+	requests []*pb.LocalDeviceJoinRequest
+	err      error
+}
+
+func (a App) startDeviceJoinPoll() tea.Cmd {
+	if a.deviceJoinPollStopped {
+		return nil
+	}
+	if _, ok := a.client.(devicejoin.Client); !ok {
+		return nil
+	}
+	return a.deviceJoinTickCmd()
+}
+
+func (a App) deviceJoinTickCmd() tea.Cmd {
+	return tea.Tick(deviceJoinPollInterval, func(time.Time) tea.Msg {
+		return deviceJoinPollTickMsg{}
+	})
+}
+
+func fetchDeviceJoinRequestsCmd(baseCtx context.Context, client devicejoin.Client) tea.Cmd {
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(baseCtx, deviceJoinPollTimeout)
+		defer cancel()
+		res, err := client.ListDeviceJoinRequests(ctx)
+		return deviceJoinPollResultMsg{
+			requests: res.GetJoinRequests(),
+			err:      err,
+		}
+	}
+}
+
+func (a App) handleDeviceJoinPollTick() (App, tea.Cmd) {
+	if a.deviceJoinPollStopped {
+		return a, nil
+	}
+	client, ok := a.client.(devicejoin.Client)
+	if !ok || client == nil {
+		return a, nil
+	}
+	if a.activeView == ui.ViewAttach || a.activeView == ui.ViewDeviceJoinPrompt {
+		return a, a.deviceJoinTickCmd()
+	}
+	return a, fetchDeviceJoinRequestsCmd(a.ctx, client)
+}
+
+func (a App) handleDeviceJoinPollResult(msg deviceJoinPollResultMsg) (App, tea.Cmd) {
+	if rpcerr.KindOf(msg.err) == rpcerr.Unimplemented {
+		a.deviceJoinPollStopped = true
+		return a, nil
+	}
+	nextTick := a.deviceJoinTickCmd()
+	if msg.err != nil {
+		return a, nextTick
+	}
+	client, ok := a.client.(devicejoin.Client)
+	if !ok || client == nil || !a.canOpenDeviceJoinPrompt() {
+		return a, nextTick
+	}
+	req := pickNextDeviceJoinRequest(msg.requests, a.shownDeviceJoins, time.Now())
+	if req == nil {
+		return a, nextTick
+	}
+	shown := make(map[string]bool, len(a.shownDeviceJoins)+1)
+	maps.Copy(shown, a.shownDeviceJoins)
+	shown[req.GetId()] = true
+	a.shownDeviceJoins = shown
+
+	a.deviceJoin = devicejoin.NewModel(client, a.ctx, req, a.activeView)
+	a.deviceJoin.SetWidth(a.width)
+	a.activeView = ui.ViewDeviceJoinPrompt
+	return a, tea.Batch(a.deviceJoin.Init(), nextTick)
+}
+
+func (a App) handleDeviceJoinClosed(msg ui.DeviceJoinClosedMsg) (App, tea.Cmd) {
+	if a.activeView != ui.ViewDeviceJoinPrompt {
+		return a, nil
+	}
+	returnView := msg.ReturnView
+	if returnView == 0 && a.deviceJoin.PreviousView() != 0 {
+		returnView = a.deviceJoin.PreviousView()
+	}
+	if returnView == ui.ViewChatPicker && (a.chatPicker.Cancelled() || a.chatPicker.Archived()) {
+		return a.finishChatPicker()
+	}
+	if returnView == ui.ViewTrash {
+		if sessionID := a.trash.RestoredSessionID(); sessionID != "" {
+			a.chatPicker = a.newChatPickerModel(sessionID, "")
+			a.activeView = ui.ViewChatPicker
+			return a, a.chatPicker.Init()
+		}
+	}
+	if returnView == ui.ViewChatTrash {
+		if chatID := a.chatTrash.RestoredChatID(); chatID != "" {
+			a.chatPicker = a.newChatPickerModel(a.chatTrash.SessionID(), chatID)
+			a.activeView = ui.ViewChatPicker
+			return a, a.chatPicker.Init()
+		}
+	}
+	a.activeView = returnView
+	if a.activeView == ui.ViewSecurityAccess {
+		return a, a.securityAccess.RefreshDevices()
+	}
+	return a, resumeTickCmd(a.activeView)
+}
+
+func (a App) updateDeviceJoin(msg tea.Msg) (App, tea.Cmd) {
+	if isDeviceJoinForegroundMsg(msg) {
+		var cmd tea.Cmd
+		a.deviceJoin, cmd = a.deviceJoin.Update(msg)
+		return a, cmd
+	}
+	return a.updateDeviceJoinBackground(msg)
+}
+
+func isDeviceJoinForegroundMsg(msg tea.Msg) bool {
+	if devicejoin.IsAsyncMsg(msg) {
+		return true
+	}
+	switch msg.(type) {
+	case tea.KeyMsg, tea.MouseMsg, tea.PasteMsg, tea.WindowSizeMsg, tea.FocusMsg, tea.BlurMsg:
+		return true
+	}
+	return false
+}
+
+func (a App) updateDeviceJoinBackground(msg tea.Msg) (App, tea.Cmd) {
+	switch a.deviceJoin.PreviousView() {
+	case ui.ViewHome:
+		if _, isHomeTick := msg.(tickMsg); isHomeTick {
+			return a, nil
+		}
+		cmd := updateSub(&a.home, msg)
+		a.userSettings = a.home.Settings
+		return a, cmd
+	case ui.ViewChatPicker:
+		return a, updateSub(&a.chatPicker, msg)
+	case ui.ViewReviewQueue:
+		var cmd tea.Cmd
+		a.reviewQueue, cmd = a.reviewQueue.Update(msg)
+		return a, cmd
+	case ui.ViewTrash:
+		return a, updateSub(&a.trash, msg)
+	case ui.ViewChatTrash:
+		return a, updateSub(&a.chatTrash, msg)
+	case ui.ViewRepoList:
+		return a, updateSub(&a.repoList, msg)
+	case ui.ViewRepoSettings:
+		return a, updateSub(&a.repoSettings, msg)
+	case ui.ViewSessionSettings:
+		return a, updateSub(&a.sessionSettings, msg)
+	case ui.ViewSettings:
+		return a, updateSub(&a.settings, msg)
+	case ui.ViewGeneralSettings:
+		return a, updateSub(&a.generalSettings, msg)
+	case ui.ViewSecurityAccess:
+		return a, updateSub(&a.securityAccess, msg)
+	case ui.ViewCron:
+		return a, updateSub(&a.cronList, msg)
+	case ui.ViewAgentAccounts:
+		return a, updateSub(&a.accountsList, msg)
+	case ui.ViewAttach,
+		ui.ViewDeviceJoinPrompt,
+		ui.ViewBugReport,
+		ui.ViewOnboarding,
+		ui.ViewLogin,
+		ui.ViewNewSession,
+		ui.ViewRepoAdd,
+		ui.ViewRepoSetup,
+		ui.ViewCronForm,
+		ui.ViewAgentAccountEdit,
+		ui.ViewAgentAccountRegister:
+		return a, nil
+	}
+	return a, nil
+}
+
+func (a *App) canOpenDeviceJoinPrompt() bool {
+	switch a.activeView {
+	case ui.ViewAttach,
+		ui.ViewDeviceJoinPrompt,
+		ui.ViewBugReport,
+		ui.ViewOnboarding,
+		ui.ViewLogin,
+		ui.ViewNewSession,
+		ui.ViewRepoAdd,
+		ui.ViewRepoSetup,
+		ui.ViewCronForm,
+		ui.ViewAgentAccountEdit,
+		ui.ViewAgentAccountRegister:
+		return false
+	case ui.ViewHome:
+		return !a.home.TextEntryActive() &&
+			!a.home.Upgrading &&
+			!a.home.Restarting &&
+			!a.home.RestartPrompt &&
+			!a.home.Confirm.Active &&
+			!a.home.AttentionAction.Active()
+	case ui.ViewChatPicker:
+		return !a.chatPicker.TextEntryActive() && !a.chatPicker.ModalOrBusy()
+	case ui.ViewReviewQueue:
+		return !a.reviewQueue.TextEntryActive() && !a.reviewQueue.ModalOrBusy()
+	case ui.ViewTrash:
+		return !a.trash.TextEntryActive() && !a.trash.ModalOrBusy()
+	case ui.ViewRepoSettings:
+		return !a.repoSettings.TextEntryActive() && !a.repoSettings.ModalOrBusy()
+	case ui.ViewSessionSettings:
+		return !a.sessionSettings.TextEntryActive()
+	case ui.ViewGeneralSettings:
+		return !a.generalSettings.TextEntryActive() && !a.generalSettings.ModalOrBusy()
+	case ui.ViewSecurityAccess:
+		return !a.securityAccess.InSubScreen() && !a.securityAccess.DevicesLoading()
+	case ui.ViewRepoList:
+		return !a.repoList.ModalOrBusy()
+	case ui.ViewChatTrash:
+		return !a.chatTrash.ModalOrBusy()
+	case ui.ViewCron:
+		return !a.cronList.ConfirmActive()
+	case ui.ViewAgentAccounts:
+		return !a.accountsList.ConfirmActive()
+	case ui.ViewSettings:
+		return true
+	}
+	return false
+}
+
+func pickNextDeviceJoinRequest(requests []*pb.LocalDeviceJoinRequest, shown map[string]bool, now time.Time) *pb.LocalDeviceJoinRequest {
+	var best *pb.LocalDeviceJoinRequest
+	var bestExpiry time.Time
+	for _, req := range requests {
+		id := req.GetId()
+		if id == "" || req.GetState() != deviceJoinStatePending || shown[id] {
+			continue
+		}
+		expiresAt := req.GetExpiresAt()
+		if expiresAt == nil {
+			continue
+		}
+		expiry := expiresAt.AsTime()
+		if !expiry.After(now) {
+			continue
+		}
+		if best == nil || expiry.Before(bestExpiry) {
+			best = req
+			bestExpiry = expiry
+		}
+	}
+	return best
+}

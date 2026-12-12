@@ -614,6 +614,85 @@ func TestTerminalUpload_UnknownAttachIsRetryable(t *testing.T) {
 	}
 }
 
+func TestTerminalUpload_Chat_AC294003_RetiredAttachChunkAndFinishAreRetryable(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		frame    string
+		viaClose bool
+	}{
+		{name: "chunk after pump done", frame: "chunk", viaClose: true},
+		{name: "finish after pump done", frame: "finish", viaClose: true},
+		{name: "chunk for missing attach", frame: "chunk", viaClose: false},
+		{name: "finish for missing attach", frame: "finish", viaClose: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			stub := &stubUploadManager{}
+			h := newUploadHarness(t, stub)
+			out := make(chan *pb.TerminalServerMessage, 16)
+			sess := newTerminalStreamSession()
+
+			attachID := "ghost"
+			if tc.viaClose {
+				attachID = uploadAttachID
+				h.client.handleClientMessage(ctx, &pb.TerminalClientMessage{
+					Msg: &pb.TerminalClientMessage_Attach{Attach: &pb.TerminalAttachCommand{
+						AttachId: attachID, ChatId: "claude-1", IsUploadOnly: true, ActingUserId: "user-alice",
+					}},
+				}, out, sess)
+				state := h.client.lookupAttach(attachID)
+				if state == nil {
+					t.Fatal("upload-only attach was not registered")
+				}
+				h.client.handleClientMessage(ctx, &pb.TerminalClientMessage{
+					Msg: &pb.TerminalClientMessage_Close{Close: &pb.TerminalCloseCommand{AttachId: attachID}},
+				}, out, sess)
+				<-state.done
+				if h.client.lookupOutputAttach(attachID) == nil {
+					t.Fatal("expected retired attach to remain in draining map until writer retires it")
+				}
+				if h.client.lookupAttach(attachID) != nil {
+					t.Fatal("expected lookupAttach to return nil once pump done closed")
+				}
+				if exit := (<-out).GetExited(); exit == nil {
+					t.Fatal("expected attach exit frame before retired upload frame")
+				}
+			}
+
+			var msg *pb.TerminalClientMessage
+			switch tc.frame {
+			case "chunk":
+				msg = &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_UploadChunk{UploadChunk: &pb.TerminalUploadChunk{
+					AttachId: attachID, UploadId: "up-1", Seq: 0, Data: []byte("abcd"),
+				}}}
+			case "finish":
+				msg = &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_UploadFinish{UploadFinish: &pb.TerminalUploadFinish{
+					AttachId: attachID, UploadId: "up-1",
+				}}}
+			}
+			h.client.handleClientMessage(ctx, msg, out, sess)
+			h.client.waitUploads(sess)
+
+			if len(out) != 1 {
+				t.Fatalf("retired %s produced %d frames, want 1", tc.frame, len(out))
+			}
+			result := (<-out).GetUploadResult()
+			if result == nil || result.GetIsOk() || !result.GetCanRetry() || result.GetErrorMessage() != "upload: unknown attach" {
+				t.Fatalf("retired %s result = %+v, want retryable upload: unknown attach", tc.frame, result)
+			}
+			stub.mu.Lock()
+			received, claims, finishes, deferred := stub.received, stub.claimCalls, stub.finishCalls, stub.deferredCalls
+			stub.mu.Unlock()
+			if received != 0 || claims != 0 || finishes != 0 || deferred != 0 {
+				t.Fatalf("retired %s touched upload manager: received=%d claims=%d finishes=%d deferred=%d", tc.frame, received, claims, finishes, deferred)
+			}
+		})
+	}
+}
+
 // TestTerminalUpload_ChatIDComesFromTheAttachRegistry proves the daemon
 // resolves the target chat from the live attach rather than from anything
 // the client can name on the wire.

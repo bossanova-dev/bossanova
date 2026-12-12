@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/recurser/boss/internal/domain/rpcerr"
+	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -27,6 +28,7 @@ type deviceCommandStub struct {
 	recoverySubmit                                    *pb.SubmitRecoveryAddRequest
 	prepares                                          int
 	recoveryErr                                       error
+	pendingErr                                        error
 	beginErr                                          error
 }
 
@@ -42,6 +44,9 @@ func (s *deviceCommandStub) ListRosterDevices(context.Context) (*pb.ListRosterDe
 }
 func (s *deviceCommandStub) ListDeviceJoinRequests(context.Context) (*pb.ListLocalDeviceJoinRequestsResponse, error) {
 	s.pendingCalls++
+	if s.pendingErr != nil {
+		return nil, s.pendingErr
+	}
 	return s.pending, nil
 }
 func (s *deviceCommandStub) RequestDeviceJoin(context.Context, *pb.RequestDeviceJoinRequest) (*pb.RequestDeviceJoinResponse, error) {
@@ -171,5 +176,137 @@ func TestDeviceCommands_HostileLabelsCannotRestyleTheTerminal(t *testing.T) {
 	}
 	if !strings.Contains(out, "laptop") {
 		t.Fatalf("list lost the label's text: %q", out)
+	}
+}
+
+func TestDeviceListHostedServiceLabel_DeviceRoster_AC288601(t *testing.T) {
+	s := &deviceCommandStub{
+		list: &pb.ListRosterDevicesResponse{
+			OwnDeviceId:      "self",
+			MembershipStatus: "member",
+			HasRecoveryKey:   true,
+			Devices: []*pb.RosterDevice{
+				{DeviceId: "self", Kind: string(deviceroster.DeviceKindDaemon), Label: "laptop", Fingerprint: "AAAA-BBBB-CCCC-DDDD", IsActive: true},
+				{DeviceId: "web-1", Kind: string(deviceroster.DeviceKindBrowser), Label: "Chrome", Fingerprint: "EEEE-FFFF-2222-3333", IsActive: true},
+				{DeviceId: "gw-1", Kind: string(deviceroster.DeviceKindHostedService), Label: "Bossanova hosted MCP gateway", Fingerprint: "WXYZ-2345-6789-ABCD", IsActive: true},
+			},
+		},
+	}
+
+	out, err := executeDevices(s, "", "list")
+	if err != nil {
+		t.Fatalf("list failed: %v", err)
+	}
+	var sawDaemon, sawBrowser, sawGateway bool
+	for line := range strings.SplitSeq(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "self "):
+			sawDaemon = true
+			if !strings.Contains(line, "daemon") || strings.Contains(line, deviceroster.HostedServiceListLabel) {
+				t.Fatalf("daemon row unexpected: %q", line)
+			}
+		case strings.HasPrefix(line, "web-1 "):
+			sawBrowser = true
+			if !strings.Contains(line, "browser") || strings.Contains(line, deviceroster.HostedServiceListLabel) {
+				t.Fatalf("browser row unexpected: %q", line)
+			}
+		case strings.HasPrefix(line, "gw-1 "):
+			sawGateway = true
+			if !strings.Contains(line, deviceroster.HostedServiceListLabel) {
+				t.Fatalf("hosted-service row missing %q: %q", deviceroster.HostedServiceListLabel, line)
+			}
+		}
+	}
+	if !sawDaemon || !sawBrowser || !sawGateway {
+		t.Fatalf("missing rows (daemon=%t browser=%t gateway=%t) in:\n%s", sawDaemon, sawBrowser, sawGateway, out)
+	}
+
+	jsonOut, err := executeDevices(s, "", "list", "--json")
+	if err != nil {
+		t.Fatalf("list --json failed: %v", err)
+	}
+	var payload struct {
+		Devices []struct {
+			DeviceID string `json:"device_id"`
+			Kind     string `json:"kind"`
+		} `json:"devices"`
+	}
+	if err := json.Unmarshal([]byte(jsonOut), &payload); err != nil {
+		t.Fatalf("unmarshal json: %v (%q)", err, jsonOut)
+	}
+	if len(payload.Devices) != 3 || payload.Devices[2].Kind != string(deviceroster.DeviceKindHostedService) {
+		t.Fatalf("list --json altered hosted-service kind: %+v", payload.Devices)
+	}
+}
+
+func TestDeviceApproveHostedServiceRequiresOutOfBandScan(t *testing.T) {
+	encoded, err := deviceroster.EncodeJoinPayload(deviceroster.JoinPayload{
+		RequestID:  "req-gw",
+		DeviceKind: deviceroster.DeviceKindHostedService,
+		SigningPub: bytes.Repeat([]byte{0x11}, 32),
+		SealingPub: bytes.Repeat([]byte{0x22}, 32),
+		Label:      "Bossanova hosted MCP gateway",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending := &pb.ListLocalDeviceJoinRequestsResponse{
+		JoinRequests: []*pb.LocalDeviceJoinRequest{{Id: "req-gw", RequesterPayload: encoded}},
+	}
+
+	// Approving a hosted service without --scan must fail and never echo bosso's payload.
+	sNoScan := &deviceCommandStub{pending: pending}
+	out, err := executeDevices(sNoScan, "y\n", "approve", "req-gw")
+	if err == nil {
+		t.Fatalf("approve hosted service without --scan succeeded (out=%q), want error", out)
+	}
+	if sNoScan.beginCalls != 0 || sNoScan.confirm != nil {
+		t.Fatalf("approve without --scan called begin=%d confirm=%+v, want neither", sNoScan.beginCalls, sNoScan.confirm)
+	}
+
+	// --yes without --scan is rejected before contacting the relay.
+	sYes := &deviceCommandStub{pending: pending}
+	if _, err := executeDevices(sYes, "", "approve", "req-gw", "--yes"); err == nil {
+		t.Fatal("approve hosted service --yes without --scan succeeded, want error")
+	}
+	if sYes.pendingCalls != 0 || sYes.confirm != nil {
+		t.Fatalf("approve --yes without --scan contacted relay or confirmed: pendingCalls=%d confirm=%+v", sYes.pendingCalls, sYes.confirm)
+	}
+
+	// --scan interactively displays the hosted-service plaintext warning and fingerprint, then confirms with the user's scanned payload.
+	sScanInteractive := &deviceCommandStub{pending: pending}
+	out, err = executeDevices(sScanInteractive, "y\n", "approve", "req-gw", "--scan", encoded)
+	if err != nil {
+		t.Fatalf("approve hosted service --scan interactive: %v (out=%q)", err, out)
+	}
+	if sScanInteractive.beginCalls != 0 || sScanInteractive.pendingCalls != 0 {
+		t.Fatalf("approve --scan contacted relay or began SAS: pendingCalls=%d beginCalls=%d", sScanInteractive.pendingCalls, sScanInteractive.beginCalls)
+	}
+	if sScanInteractive.confirm == nil || sScanInteractive.confirm.GetId() != "req-gw" || sScanInteractive.confirm.GetScannedPayload() != encoded {
+		t.Fatalf("confirm = %+v, want req-gw with user-supplied scanned payload", sScanInteractive.confirm)
+	}
+	if !strings.Contains(out, deviceroster.HostedServiceListLabel) || !strings.Contains(out, "Fingerprint: ") {
+		t.Fatalf("output missing hosted-service label or fingerprint: %q", out)
+	}
+
+	// Declining the plaintext confirmation on --scan aborts approval.
+	sDecline := &deviceCommandStub{pending: pending}
+	if _, err := executeDevices(sDecline, "n\n", "approve", "req-gw", "--scan", encoded); err == nil || sDecline.confirm != nil {
+		t.Fatalf("declined hosted service --scan approval: err=%v confirm=%+v", err, sDecline.confirm)
+	}
+
+	// --scan --yes approves non-interactively with the user-supplied scanned payload.
+	sScanYes := &deviceCommandStub{pending: pending}
+	if _, err := executeDevices(sScanYes, "", "approve", "req-gw", "--scan", encoded, "--yes"); err != nil {
+		t.Fatalf("approve hosted service --scan --yes: %v", err)
+	}
+	if sScanYes.pendingCalls != 0 || sScanYes.confirm == nil || sScanYes.confirm.GetScannedPayload() != encoded {
+		t.Fatalf("confirm --scan --yes = %+v (pendingCalls=%d), want scanned payload without relay lookup", sScanYes.confirm, sScanYes.pendingCalls)
+	}
+
+	daemonDown := rpcerr.New(rpcerr.Unavailable, errors.New("daemon unreachable"))
+	sErr := &deviceCommandStub{pendingErr: daemonDown}
+	if _, err := executeDevices(sErr, "y\n", "approve", "req-gw"); !errors.Is(err, daemonDown) {
+		t.Fatalf("interactive approve on daemon failure = %v, want %v", err, daemonDown)
 	}
 }

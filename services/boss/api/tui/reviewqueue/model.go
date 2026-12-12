@@ -82,7 +82,10 @@ func (m *Model) Table() *ui.Table                { return &m.table }
 func (m Model) TableHeight() int                 { return m.tableHeight() }
 func (m *Model) SetReturnView(v ui.View)         { m.returnView = v }
 func (m Model) TextEntryActive() bool            { return m.accept.TextEntryActive() }
-func (m Model) Order() pb.ReviewQueueSort        { return m.order }
+func (m Model) ModalOrBusy() bool {
+	return m.action.Active() || m.accept.Active() || m.mergePending != nil
+}
+func (m Model) Order() pb.ReviewQueueSort { return m.order }
 func (m *Model) SetOrder(o pb.ReviewQueueSort) {
 	if o != 0 {
 		m.order = o

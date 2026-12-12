@@ -33,7 +33,17 @@ func (g *Group) RepoCommand() *cobra.Command {
 	update := &cobra.Command{
 		Use:   "update <repo-id>",
 		Short: "Update repository settings",
-		Args:  cobra.ExactArgs(1),
+		Long: `Update repository settings.
+
+--path moves the repository to the checkout at a new local path, keeping its
+ID, settings and sessions. Move the checkout there first; it must keep the
+same origin remote and still register the worktrees of the repository's live
+sessions. A different clone is refused while the checkout at the old path
+still has linked worktrees. The command repairs the links between the checkout and its
+worktrees, also when the path is unchanged, so it can be run again after a
+symlink at the old path is removed. It runs before --refresh-origin and the
+other flags.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return g.runRepoUpdate(cmd, args[0])
 		},
@@ -53,6 +63,7 @@ func (g *Group) RepoCommand() *cobra.Command {
 	update.Flags().Bool("no-delete-branches", false, "Disable deleting local branches after archiving")
 	update.Flags().Bool("keep-branches-current", false, "Enable proactively rebasing in-flight session branches when the base advances")
 	update.Flags().Bool("no-keep-branches-current", false, "Disable proactively rebasing in-flight session branches when the base advances")
+	update.Flags().String(movePathFlag, "", "Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)")
 	update.Flags().Bool("refresh-origin", false, "Re-read the checkout's origin remote and store it as the repository's origin (after a rename or transfer)")
 	update.Flags().Bool("trusted", false, "Trust this repository's own configuration: Codex project trust, Claude project configuration, and proof secrets for its sessions (--trusted=false revokes)")
 

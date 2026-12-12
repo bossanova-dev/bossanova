@@ -21,6 +21,7 @@ func (c *StreamClient) buildSnapshot(ctx context.Context) (*pb.DaemonSnapshot, e
 		IsTerminalSealingSupported: c.terminalSealingSupported,
 		IsChatAttachmentSupported:  c.chatAttachmentSupported,
 		CloudControl:               cloudControlProto(c.cloudControl),
+		IsEncryptionRequired:       encryptionRequired(c.cloudControl),
 		HasCloudControlUpdates:     true,
 		// Commands are decided by their resolved target; see command_target.go.
 		IsRepoCloudControlSupported: true,

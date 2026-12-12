@@ -12,23 +12,65 @@ public struct CloudBackend: BossBackend {
 
   let client: Bossanova_V1_OrchestratorServiceClient
   let orchestrator: URL
+  public let contentGate: CloudContentGate
+  let sealedAttachCustody: (any SealedAttachCustody)?
 
-  public init(environment: CloudEnvironment, auth: CloudAuth) {
+  public init(
+    environment: CloudEnvironment,
+    auth: CloudAuth,
+    contentGate: CloudContentGate = .keyless,
+    sealedAttachCustody: (any SealedAttachCustody)? = nil
+  ) {
+    self.init(
+      environment: environment,
+      auth: auth,
+      contentGate: contentGate,
+      sealedAttachCustody: sealedAttachCustody,
+      httpClient: URLSessionHTTPClient()
+    )
+  }
+
+  init(
+    environment: CloudEnvironment,
+    auth: CloudAuth,
+    contentGate: CloudContentGate = .keyless,
+    sealedAttachCustody: (any SealedAttachCustody)? = nil,
+    httpClient: any HTTPClientInterface
+  ) {
     orchestrator = environment.orchestratorURL
+    self.contentGate = contentGate
+    self.sealedAttachCustody = sealedAttachCustody
+    var interceptors: [InterceptorFactory] = [
+      CloudContentGate.Interceptor.factory(contentGate),
+      HeaderInterceptor.factory {
+        ["Authorization": "Bearer \(try await auth.accessToken())", "Bossanova-Version": CloudBackend.apiVersion]
+      },
+    ]
+    if let keys = contentGate.deviceKeys {
+      interceptors.append(RequestSigner.factory(orchestratorURL: environment.orchestratorURL, keys: keys))
+    }
     let config = ProtocolClientConfig(
       host: environment.orchestratorURL.absoluteString,
       networkProtocol: .connect,
       codec: ProtoCodec(),
-      interceptors: [
-        HeaderInterceptor.factory {
-          ["Authorization": "Bearer \(try await auth.accessToken())", "Bossanova-Version": CloudBackend.apiVersion]
-        }
-      ])
+      interceptors: interceptors)
     client = Bossanova_V1_OrchestratorServiceClient(
-      client: ProtocolClient(httpClient: URLSessionHTTPClient(), config: config))
+      client: ProtocolClient(httpClient: httpClient, config: config))
   }
 
-  public var capabilities: BackendCapabilities { BackendCapabilities.all.subtracting(.localRepositories) }
+  public var capabilities: BackendCapabilities {
+    var caps = BackendCapabilities.all.subtracting(.localRepositories)
+    if !contentGate.admits(procedure: "ProxySendChatMessage") {
+      caps.remove(.machineContent)
+    }
+    if !contentGate.admits(procedure: "IssueAttachToken") {
+      caps.remove(.chatUploads)
+    }
+    if !contentGate.admitsSessionActions {
+      caps.remove(.sessionActions)
+    }
+    return caps
+  }
 
   func call<T>(_ r: ResponseMessage<T>) throws -> T { try Self.result(r) }
 
@@ -41,11 +83,20 @@ public struct CloudBackend: BossBackend {
 
   static func map(_ e: ConnectError) -> BackendError {
     let message = e.message ?? e.localizedDescription
+    if let exception = e.exception {
+      if EnrolledDeviceCustody.isTransientTransportError(exception) {
+        return BackendError(.offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message)
+      }
+      if EnrolledDeviceCustody.isURLError(exception) {
+        return BackendError(.failed, message)
+      }
+    }
     switch e.code {
     case .notFound: return BackendError(.notFound, message)
     case .unauthenticated: return BackendError(.unauthenticated, message)
     case .permissionDenied: return BackendError(.forbidden, message)
-    case .unavailable: return BackendError(.offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message)
+    case .unavailable, .deadlineExceeded:
+      return BackendError(.offline, message.isEmpty ? "Bossanova Cloud is unreachable" : message)
     default: return BackendError(.failed, message)
     }
   }
@@ -146,6 +197,15 @@ public struct CloudBackend: BossBackend {
     req.agentSessionID = chatID
     req.shouldIncludeActivity = true
     let r = try call(await client.proxyGetChatTranscript(request: req, headers: [:]))
+    return Self.transcript(from: r)
+  }
+
+  static func transcript(from r: Bossanova_V1_ProxyGetChatTranscriptResponse) -> Transcript {
+    if r.hasSealedBody {
+      return Transcript(
+        messages: [], exists: false,
+        reason: "This transcript is end-to-end encrypted. This Mac can read it once it is a verified device.")
+    }
     return Transcript(
       messages: r.messages.enumerated().map { ChatMessage(index: $0.offset, $0.element) }, exists: r.exists,
       reason: r.reason)
@@ -164,24 +224,62 @@ public struct CloudBackend: BossBackend {
     try call(await client.listOrganizations(request: .init(), headers: [:])).organizations.map(Organization.init)
   }
 
+  private func viewerCommandHeaders(
+    sessionID: String,
+    command: Bossanova_V1_OrchestratorCommand,
+    allowMissingDaemon: Bool = false
+  ) async throws -> Headers {
+    guard let keys = contentGate.deviceKeys else {
+      throw BackendError.deviceNotVerified
+    }
+    var req = Bossanova_V1_ProxyGetSessionRequest()
+    req.id = sessionID
+    let daemonID: String
+    do {
+      daemonID = try call(await client.proxyGetSession(request: req, headers: [:])).session.daemonID
+    } catch let error as BackendError where allowMissingDaemon && error.kind == .notFound {
+      return [:]
+    }
+    guard !daemonID.isEmpty else {
+      if allowMissingDaemon {
+        return [:]
+      }
+      throw BackendError(.notFound, "Session has no target daemon")
+    }
+    return try viewerCommandHeaders(daemonID: daemonID, command: command, keys: keys)
+  }
+
+  private func viewerCommandHeaders(
+    daemonID: String,
+    command: Bossanova_V1_OrchestratorCommand,
+    keys: DeviceKeys
+  ) throws -> Headers {
+    let value = try ViewerCommand.header(daemonID: daemonID, command: command, keys: keys)
+    return [ViewerCommand.headerName: [value]]
+  }
+
   public func renameSession(id: String, title: String) async throws {
     var req = Bossanova_V1_ProxyUpdateSessionRequest()
     req.id = id
     req.title = title
-    _ = try call(await client.proxyUpdateSession(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(sessionID: id, command: ViewerCommand.updateSession(req))
+    _ = try call(await client.proxyUpdateSession(request: req, headers: headers))
   }
 
   public func setOrchestrator(id: String, on: Bool) async throws {
     var req = Bossanova_V1_ProxyUpdateSessionRequest()
     req.id = id
     req.isOrchestrator = on
-    _ = try call(await client.proxyUpdateSession(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(sessionID: id, command: ViewerCommand.updateSession(req))
+    _ = try call(await client.proxyUpdateSession(request: req, headers: headers))
   }
 
   public func archiveSession(id: String) async throws {
     var req = Bossanova_V1_ProxyArchiveSessionRequest()
     req.id = id
-    _ = try call(await client.proxyArchiveSession(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(
+      sessionID: id, command: ViewerCommand.archiveSession(req), allowMissingDaemon: true)
+    _ = try call(await client.proxyArchiveSession(request: req, headers: headers))
   }
 
   /// The web's Trash read (useSessionTrash): every session with the archived ones, kept to the
@@ -227,25 +325,30 @@ public struct CloudBackend: BossBackend {
     req.expectedHeadSha = request.expectedHeadSHA
     req.shouldApprove = request.shouldApprove
     req.waives = request.waives
-    return MergeOutcome(pr: request.pr, try call(await client.proxyOperatorMergeSession(request: req, headers: [:])))
+    let headers = try await viewerCommandHeaders(
+      sessionID: request.sessionID, command: ViewerCommand.operatorMergeSession(req))
+    return MergeOutcome(pr: request.pr, try call(await client.proxyOperatorMergeSession(request: req, headers: headers)))
   }
 
   public func pauseSession(id: String) async throws {
     var req = Bossanova_V1_ProxyPauseSessionRequest()
     req.id = id
-    _ = try call(await client.proxyPauseSession(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(sessionID: id, command: ViewerCommand.pauseSession(req))
+    _ = try call(await client.proxyPauseSession(request: req, headers: headers))
   }
 
   public func resumeSession(id: String) async throws {
     var req = Bossanova_V1_ProxyResumeSessionRequest()
     req.id = id
-    _ = try call(await client.proxyResumeSession(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(sessionID: id, command: ViewerCommand.resumeSession(req))
+    _ = try call(await client.proxyResumeSession(request: req, headers: headers))
   }
 
   public func resumeSessionRun(id: String) async throws {
     var req = Bossanova_V1_ProxyResumeSessionRunRequest()
     req.id = id
-    _ = try call(await client.proxyResumeSessionRun(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(sessionID: id, command: ViewerCommand.resumeSessionRun(req))
+    _ = try call(await client.proxyResumeSessionRun(request: req, headers: headers))
   }
 
   public func snoozeSession(id: String) async throws {
@@ -273,6 +376,7 @@ public struct CloudBackend: BossBackend {
 
   /// An upload-only attach to the chat, authorised by a token minted for each connection.
   public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? {
+    guard contentGate.admits(procedure: "IssueAttachToken") else { return nil }
     let client = self.client
     return AttachUploadChannel(orchestrator: orchestrator) {
       var req = Bossanova_V1_IssueAttachTokenRequest()
@@ -296,17 +400,40 @@ public struct CloudBackend: BossBackend {
     _ = try call(await client.proxyRestoreChat(request: req, headers: [:]))
   }
 
-  /// An editor attach to the chat's terminal; the machine itself makes it read-only unless its
-  /// cloud control is full.
-  public func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)? {
+  /// A sealed editor attach to the chat's terminal; the machine itself makes it read-only unless
+  /// its cloud control is full.
+  public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? {
+    guard
+      let enrolment = contentGate.enrolment,
+      let custody = sealedAttachCustody,
+      !enrolment.deviceID.isEmpty,
+      custody.viewerDeviceID == enrolment.deviceID
+    else { return nil }
     let client = self.client
-    return AttachTerminalChannel(orchestrator: orchestrator) {
-      var req = Bossanova_V1_IssueAttachTokenRequest()
-      req.sessionID = sessionID
-      req.chatID = chatID
-      req.scope = .editor
-      return try CloudBackend.result(await client.issueAttachToken(request: req, headers: [:])).token
-    }
+    let viewerDeviceID = custody.viewerDeviceID
+    return AttachTerminalChannel(
+      orchestrator: orchestrator,
+      token: {
+        var req = Bossanova_V1_IssueAttachTokenRequest()
+        req.sessionID = sessionID
+        req.chatID = chatID
+        req.scope = .editor
+        req.viewerDeviceID = viewerDeviceID
+        return try CloudBackend.result(await client.issueAttachToken(request: req, headers: [:])).token
+      },
+      seal: { nonce in
+        let viewerKey = try custody.viewerKey()
+        let daemonIdentity = try await custody.daemonIdentity(daemonID: daemonID)
+        return SealedAttach(
+          daemonID: daemonID,
+          chatID: chatID,
+          viewerDeviceID: viewerDeviceID,
+          viewerKey: viewerKey,
+          daemonIdentity: daemonIdentity,
+          nonce: nonce
+        )
+      }
+    )
   }
 
   public func answerQuestion(sessionID: String, chatID: String, questionID: String, answer: QuestionAnswer) async throws {
@@ -465,15 +592,25 @@ public struct CloudBackend: BossBackend {
     var req = Bossanova_V1_ProxySetSessionLabelsRequest()
     req.sessionID = sessionID
     req.labelIds = labelIDs
-    _ = try call(await client.proxySetSessionLabels(request: req, headers: [:]))
+    let headers = try await viewerCommandHeaders(
+      sessionID: sessionID, command: ViewerCommand.setSessionLabels(req))
+    _ = try call(await client.proxySetSessionLabels(request: req, headers: headers))
   }
 
   public func createLabel(machineID: String, name: String, color: String) async throws -> SessionLabel {
+    guard let keys = contentGate.deviceKeys else {
+      throw BackendError.deviceNotVerified
+    }
+    guard !machineID.isEmpty else {
+      throw BackendError(.notFound, "Machine ID is required to create a label")
+    }
     var req = Bossanova_V1_ProxyCreateSessionLabelRequest()
     req.daemonID = machineID
     req.name = name
     req.color = color
-    let l = try call(await client.proxyCreateSessionLabel(request: req, headers: [:])).label
+    let headers = try viewerCommandHeaders(
+      daemonID: machineID, command: ViewerCommand.createSessionLabel(req), keys: keys)
+    let l = try call(await client.proxyCreateSessionLabel(request: req, headers: headers)).label
     return SessionLabel(id: l.id, name: l.name, color: l.color)
   }
 

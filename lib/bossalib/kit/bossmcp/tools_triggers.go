@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/triggerprompt"
 )
 
 // Inbound-trigger tools (BOS-1422): the hosted-only tool tier. Triggers are
@@ -310,6 +311,16 @@ func (a SaveTriggerArgs) createRequest() (*pb.CreateTriggerRequest, error) {
 	case a.Github != nil:
 		req.TypeConfig = &pb.CreateTriggerRequest_Github{Github: a.githubConfig()}
 	}
+	if err := triggerprompt.ValidateSealedFields(triggerprompt.Fields{
+		Name:               req.GetName(),
+		PromptTemplate:     req.GetLaunch().GetPromptTemplate(),
+		SkillName:          req.GetLaunch().GetSkillName(),
+		GateScriptPath:     req.GetGate().GetScriptPath(),
+		GateTimeoutSeconds: req.GetGate().GetTimeoutSeconds(),
+		PayloadFields:      req.GetPayloadFields(),
+	}); err != nil {
+		return nil, err
+	}
 	return req, nil
 }
 
@@ -343,7 +354,22 @@ func (a SaveTriggerArgs) updateRequest() (*pb.UpdateTriggerRequest, error) {
 		ShouldClearFilters:       a.ShouldClearFilters,
 		PayloadFields:            a.PayloadFields,
 		ShouldClearPayloadFields: a.ShouldClearPayloadFields,
-		Gate:                     a.gate(),
+	}
+	if a.Gate != nil {
+		if a.Gate.ScriptPath == "" && a.Gate.TimeoutSeconds == 0 {
+			req.ShouldClearGate = true
+		} else {
+			if a.Gate.ScriptPath == "" {
+				return nil, errors.New("gate.timeout_seconds: requires gate.script_path")
+			}
+			if err := triggerprompt.ValidateGateScriptPath(a.Gate.ScriptPath); err != nil {
+				return nil, err
+			}
+			if a.Gate.TimeoutSeconds < 0 || a.Gate.TimeoutSeconds > triggerprompt.MaxGateTimeoutSeconds {
+				return nil, fmt.Errorf("gate.timeout_seconds: must be between 0 and %d", triggerprompt.MaxGateTimeoutSeconds)
+			}
+			req.Gate = a.gate()
+		}
 	}
 	switch {
 	case a.HTTP != nil && a.Github != nil:

@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -55,10 +54,13 @@ const (
 )
 
 const (
-	joinStatePending  = "pending"
-	joinFallbackName  = "A browser"
-	ownDeviceName     = "This computer"
-	devicesRPCTimeout = 5 * time.Second
+	joinStatePending          = "pending"
+	joinStateCommitted        = "committed"
+	joinStateRevealed         = "revealed"
+	joinFallbackName          = "A browser"
+	hostedServiceFallbackName = "Hosted service"
+	ownDeviceName             = "This computer"
+	devicesRPCTimeout         = 5 * time.Second
 	// joinApprovalTimeout outlasts the daemon's 90-second wait for the browser.
 	joinApprovalTimeout = 2 * time.Minute
 )
@@ -67,6 +69,7 @@ const (
 // when join is non-nil. id is the roster device id or the join request id.
 type deviceRow struct {
 	id   string
+	kind deviceroster.DeviceKind
 	name string
 	join *pb.LocalDeviceJoinRequest
 }
@@ -74,6 +77,7 @@ type deviceRow struct {
 // joinApproval is the approval screen's subject and progress.
 type joinApproval struct {
 	join   *pb.LocalDeviceJoinRequest
+	kind   deviceroster.DeviceKind
 	name   string
 	phase  approvalPhase
 	code   string
@@ -163,6 +167,8 @@ func (m SecurityModel) applyDevices(msg devicesLoadedMsg) SecurityModel {
 		m.joins = msg.joins.GetJoinRequests()
 	}
 	m.rebuildRows()
+	m.applyPendingJoinSelection()
+	m.pendingJoinSelectID = ""
 	return m
 }
 
@@ -194,15 +200,24 @@ func (m SecurityModel) buildDeviceRows(now time.Time) []deviceRow {
 	var rows []deviceRow
 	for _, device := range m.roster {
 		if device.GetIsActive() {
-			rows = append(rows, deviceRow{id: device.GetDeviceId(), name: m.deviceName(device)})
+			rows = append(rows, deviceRow{
+				id:   device.GetDeviceId(),
+				kind: deviceroster.DeviceKind(device.GetKind()),
+				name: m.deviceName(device),
+			})
 		}
 	}
 	for _, join := range m.joins {
-		if join.GetState() == joinStatePending && join.GetExpiresAt().AsTime().After(now) && !m.dismissed[join.GetId()] {
-			rows = append(rows, deviceRow{id: join.GetId(), name: joinRequesterName(join), join: join})
+		if isLiveJoinState(join.GetState()) && join.GetExpiresAt().AsTime().After(now) && !m.dismissed[join.GetId()] {
+			name, kind := ui.JoinDeviceInfo(join)
+			rows = append(rows, deviceRow{id: join.GetId(), kind: kind, name: name, join: join})
 		}
 	}
 	return rows
+}
+
+func isLiveJoinState(state string) bool {
+	return state == joinStatePending || state == joinStateCommitted || state == joinStateRevealed
 }
 
 func (m SecurityModel) deviceName(device *pb.RosterDevice) string {
@@ -211,6 +226,8 @@ func (m SecurityModel) deviceName(device *pb.RosterDevice) string {
 		return ownDeviceName
 	case deviceroster.DisplayText(device.GetLabel()) != "":
 		return deviceroster.DisplayText(device.GetLabel())
+	case device.GetKind() == string(deviceroster.DeviceKindHostedService):
+		return hostedServiceFallbackName
 	case deviceroster.DisplayText(device.GetKind()) != "":
 		return deviceroster.DisplayText(device.GetKind())
 	}
@@ -218,31 +235,17 @@ func (m SecurityModel) deviceName(device *pb.RosterDevice) string {
 	return id[:min(len(id), ui.ShortIDLen)]
 }
 
-// joinRequesterName is the label the requesting browser put in its signed
-// join payload, made safe for the screen.
-func joinRequesterName(join *pb.LocalDeviceJoinRequest) string {
-	payload, err := deviceroster.DecodeJoinPayload(join.GetRequesterPayload())
-	if err != nil {
-		return joinFallbackName
-	}
-	if label := deviceroster.DisplayText(payload.Label); label != "" {
-		return label
-	}
-	return joinFallbackName
-}
-
-// countdown is the time left on a join request as M:SS.
-func countdown(join *pb.LocalDeviceJoinRequest, now time.Time) string {
-	left := max(0, int(join.GetExpiresAt().AsTime().Sub(now).Seconds()))
-	return fmt.Sprintf("%d:%02d", left/60, left%60)
-}
-
 // openApproval starts approving a join request: the daemon waits for the
 // browser and then returns the code both screens must show. The cursor starts
 // on Decide later, so approving takes a deliberate move after comparing.
 func (m SecurityModel) openApproval(row deviceRow) (SecurityModel, tea.Cmd) {
+	if row.kind == deviceroster.DeviceKindHostedService {
+		m.approval = joinApproval{join: row.join, kind: row.kind, name: row.name, phase: approvalCompare, cursor: int(approveDecideLater)}
+		m.state = securityApprove
+		return m, m.startTicking()
+	}
 	ctx, cancel := context.WithTimeout(m.ctx, joinApprovalTimeout)
-	m.approval = joinApproval{join: row.join, name: row.name, phase: approvalWaiting, cursor: int(approveDecideLater), cancel: cancel}
+	m.approval = joinApproval{join: row.join, kind: row.kind, name: row.name, phase: approvalWaiting, cursor: int(approveDecideLater), cancel: cancel}
 	m.state = securityApprove
 	client, id := m.devices, row.join.GetId()
 	begin := func() tea.Msg {
@@ -267,24 +270,12 @@ func (m SecurityModel) applyJoinBegan(msg joinBeganMsg) SecurityModel {
 		m.approval.phase, m.approval.err = approvalFailed, errors.New("the browser did not respond in time; keep its Approve this browser page open and try again")
 	case msg.err != nil:
 		m.approval.phase, m.approval.err = approvalFailed, msg.err
-	case !validJoinCode(msg.code):
+	case !ui.ValidJoinCode(msg.code):
 		m.approval.phase, m.approval.err = approvalFailed, errors.New("the daemon returned an invalid comparison code")
 	default:
 		m.approval.phase, m.approval.code, m.approval.cursor = approvalCompare, msg.code, int(approveDecideLater)
 	}
 	return m
-}
-
-func validJoinCode(code string) bool {
-	if len(code) != 6 {
-		return false
-	}
-	for _, r := range code {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 func (m SecurityModel) applyJoinConfirmed(msg joinConfirmedMsg) (SecurityModel, tea.Cmd) {
@@ -301,11 +292,15 @@ func (m SecurityModel) applyJoinConfirmed(msg joinConfirmedMsg) (SecurityModel, 
 }
 
 func (m SecurityModel) updateApprove(msg tea.KeyMsg) (SecurityModel, tea.Cmd) {
+	minCursor := 0
+	if m.approval.kind == deviceroster.DeviceKindHostedService {
+		minCursor = int(approveDeny)
+	}
 	switch msg.String() {
 	case "esc":
 		return m.leaveApproval(), nil
 	case "up", "k":
-		m.approval.cursor = max(0, m.approval.cursor-1)
+		m.approval.cursor = max(minCursor, m.approval.cursor-1)
 	case "down", "j":
 		m.approval.cursor = min(int(approveOptionCount)-1, m.approval.cursor+1)
 	case "enter":
@@ -320,12 +315,15 @@ func (m SecurityModel) updateApprove(msg tea.KeyMsg) (SecurityModel, tea.Cmd) {
 func (m SecurityModel) chooseApproveOption(option approveOption) (SecurityModel, tea.Cmd) {
 	switch option {
 	case approveCodesMatch:
+		if m.approval.kind == deviceroster.DeviceKindHostedService {
+			return m, nil
+		}
 		m.approval.phase = approvalConfirming
 		client, ctx, id := m.devices, m.ctx, m.approval.join.GetId()
 		return m, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(ctx, devicesRPCTimeout)
 			defer cancel()
-			return joinConfirmedMsg{id: id, err: client.ConfirmDeviceJoinApproval(ctx, &pb.ConfirmDeviceJoinApprovalRequest{Id: id, ScannedPayload: ""})}
+			return joinConfirmedMsg{id: id, err: client.ConfirmDeviceJoinApproval(ctx, &pb.ConfirmDeviceJoinApprovalRequest{Id: id})}
 		}
 	case approveDeny:
 		// The daemon has no deny RPC; the request stays pending there until it
@@ -348,6 +346,8 @@ func (m SecurityModel) leaveApproval() SecurityModel {
 	m.approval = joinApproval{}
 	m.state = securityOverview
 	m.rebuildRows()
+	m.applyPendingJoinSelection()
+	m.pendingJoinSelectID = ""
 	return m
 }
 

@@ -76,6 +76,7 @@ public struct FirstRunView: View {
             model.isNewSessionShown = true
           }
           .keyboardShortcut(.defaultAction)
+          .disabled(!model.capabilities.contains(.machineContent))
         } else {
           Button("Skip setup") { finish() }
           switch step {

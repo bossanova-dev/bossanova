@@ -69,6 +69,12 @@ func (f *fakeDaemonRPC) RefreshRepoOrigin(_ context.Context, req *connect.Reques
 	})
 }
 
+func (f *fakeDaemonRPC) MoveRepo(_ context.Context, req *connect.Request[pb.MoveRepoRequest]) (*connect.Response[pb.MoveRepoResponse], error) {
+	return sessionResp(f, func() *pb.MoveRepoResponse {
+		return &pb.MoveRepoResponse{Repo: &pb.Repo{Id: req.Msg.GetId(), LocalPath: req.Msg.GetLocalPath()}, PreviousLocalPath: "/old/r"}
+	})
+}
+
 func (f *fakeDaemonRPC) ListRepoPRs(_ context.Context, _ *connect.Request[pb.ListRepoPRsRequest]) (*connect.Response[pb.ListRepoPRsResponse], error) {
 	return sessionResp(f, func() *pb.ListRepoPRsResponse {
 		return &pb.ListRepoPRsResponse{PullRequests: []*pb.PRSummary{{Number: 7}}}
@@ -278,6 +284,10 @@ func TestLocalClientValueWrappers(t *testing.T) {
 		{"RefreshRepoOrigin", func(_ *testing.T, c *LocalClient) (bool, bool, error) {
 			got, err := c.RefreshRepoOrigin(ctx, "repo-1")
 			return err == nil && got.GetRepo().GetId() == "repo-1" && got.GetPreviousOriginUrl() == "https://github.com/old/r.git", got == nil, err
+		}},
+		{"MoveRepo", func(_ *testing.T, c *LocalClient) (bool, bool, error) {
+			got, err := c.MoveRepo(ctx, "repo-1", "/new/r")
+			return err == nil && got.GetRepo().GetId() == "repo-1" && got.GetRepo().GetLocalPath() == "/new/r" && got.GetPreviousLocalPath() == "/old/r", got == nil, err
 		}},
 		{"ListRepoPRs", func(_ *testing.T, c *LocalClient) (bool, bool, error) {
 			got, err := c.ListRepoPRs(ctx, "repo")

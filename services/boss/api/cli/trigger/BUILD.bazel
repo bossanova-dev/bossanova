@@ -11,6 +11,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "//lib/bossalib/triggerprompt",
         "//services/boss/api/cli/cliutil",
         "@com_github_spf13_cobra//:cobra",
         "@org_golang_google_protobuf//proto",
@@ -19,9 +20,15 @@ go_library(
 
 go_test(
     name = "trigger_test",
-    srcs = ["trigger_test.go"],
+    srcs = [
+        "trigger_sealed_test.go",
+        "trigger_test.go",
+    ],
     embed = [":trigger"],
     deps = [
+        "//lib/bossalib/contract/cloud/contentkey",
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/orgroster",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/gen/bossanova/v1/bossanovav1connect",
         "//services/boss/api/cli/cliutil",

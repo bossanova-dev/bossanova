@@ -19,6 +19,8 @@ export default {
     'services/web/src/**/*.test.ts*',
     'skills-toolbox/**/*.test.mjs',
     'scripts/**/*.test.mjs',
+    'lib/bossanova-kit/Tests/**/*.swift',
+    'services/macos/Tests/**/*.swift',
   ],
   baseline: 'scripts/guards/criterion-proofs-kept-baseline.json',
   proof: {

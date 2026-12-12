@@ -5,9 +5,15 @@ import (
 	"unicode/utf8"
 )
 
-// DisplayTextMaxRunes caps a device or join label printed on a terminal, so a
-// hostile requester cannot flood the screen.
-const DisplayTextMaxRunes = 80
+const (
+	// DisplayTextMaxRunes caps a device or join label printed on a terminal, so a
+	// hostile requester cannot flood the screen.
+	DisplayTextMaxRunes = 80
+
+	// HostedServiceListLabel is the list label clients show for a hosted-service
+	// roster device so users know it receives plaintext and runs commands.
+	HostedServiceListLabel = "Hosted service: receives plaintext and runs commands"
+)
 
 // DisplayText makes a requester-supplied label safe to print on a terminal.
 // Control and format characters, line and paragraph separators and invalid

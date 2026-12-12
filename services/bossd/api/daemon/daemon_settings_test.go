@@ -369,3 +369,76 @@ func TestSignedDaemonSettingsBypass(t *testing.T) {
 		t.Fatalf("settings=%v", got)
 	}
 }
+
+func TestUpdateDaemonSettingsEncryptionRequiredOnOnly(t *testing.T) {
+	t.Run("defaults to on when absent", func(t *testing.T) {
+		writeRawSettings(t, `{}`)
+		got, err := daemonSettingsServer().GetDaemonSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.GetSettings().GetIsEncryptionRequired() {
+			t.Fatal("absent encryption_required must report is_encryption_required=true")
+		}
+	})
+
+	t.Run("refuses turning off and leaves settings.json unchanged", func(t *testing.T) {
+		path := writeRawSettings(t, `{"daemon_name": "studio"}`)
+		seeded, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = daemonSettingsServer().UpdateDaemonSettings(context.Background(), &pb.DaemonSettingsUpdate{
+			DaemonName:           proto.String("changed"),
+			IsEncryptionRequired: proto.Bool(false),
+		})
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("err = %v, want InvalidArgument", err)
+		}
+		const wantMsg = "turn encryption off on that computer (TUI, CLI or local MCP)"
+		if !strings.Contains(err.Error(), wantMsg) {
+			t.Fatalf("err = %q, want substring %q", err.Error(), wantMsg)
+		}
+		if now, _ := os.ReadFile(path); !bytes.Equal(now, seeded) {
+			t.Fatalf("refused update wrote the file: %s", now)
+		}
+	})
+
+	t.Run("turning on clears explicit false and applies live", func(t *testing.T) {
+		path := writeRawSettings(t, `{"encryption_required": false, "daemon_name": "studio"}`)
+		before, err := daemonSettingsServer().GetDaemonSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if before.GetSettings().GetIsEncryptionRequired() {
+			t.Fatal("explicit encryption_required=false must report is_encryption_required=false")
+		}
+
+		got, err := daemonSettingsServer().UpdateDaemonSettings(context.Background(), &pb.DaemonSettingsUpdate{
+			IsEncryptionRequired: proto.Bool(true),
+		})
+		if err != nil {
+			t.Fatalf("UpdateDaemonSettings(true): %v", err)
+		}
+		if !got.GetSettings().GetIsEncryptionRequired() {
+			t.Fatal("reply is_encryption_required = false, want true")
+		}
+		if got.GetIsRestartNeeded() {
+			t.Fatal("is_restart_needed = true, want false (applies live)")
+		}
+		raw := readRawSettings(t, path)
+		if _, present := raw["encryption_required"]; present {
+			t.Fatalf("encryption_required key still present after turning on: %v", raw)
+		}
+		if raw["daemon_name"] != "studio" {
+			t.Fatalf("unrelated key changed: %v", raw)
+		}
+		after, err := daemonSettingsServer().GetDaemonSettings(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !after.GetSettings().GetIsEncryptionRequired() {
+			t.Fatal("subsequent GetDaemonSettings reported is_encryption_required=false")
+		}
+	})
+}

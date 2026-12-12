@@ -2,8 +2,11 @@ package repo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"strings"
 
 	"github.com/recurser/boss/api/cli/cliutil"
 	"github.com/recurser/boss/internal/adapter/cloudrpc"
@@ -104,6 +107,17 @@ func (g *Group) runRepoUpdate(cmd *cobra.Command, repoID string) error {
 	}
 
 	ctx := context.Background()
+	if cmd.Flags().Changed(movePathFlag) {
+		path, err := resolveMovePath(cmd)
+		if err != nil {
+			return err
+		}
+		resp, err := c.MoveRepo(ctx, repoID, path)
+		if err != nil {
+			return fmt.Errorf("move repo: %w", err)
+		}
+		printMovedRepo(cmd.OutOrStdout(), resp)
+	}
 	if refresh, _ := cmd.Flags().GetBool(refreshOriginFlag); refresh {
 		resp, err := c.RefreshRepoOrigin(ctx, repoID)
 		if err != nil {
@@ -123,7 +137,42 @@ func (g *Group) runRepoUpdate(cmd *cobra.Command, repoID string) error {
 	return nil
 }
 
-const refreshOriginFlag = "refresh-origin"
+const (
+	refreshOriginFlag = "refresh-origin"
+	movePathFlag      = "path"
+)
+
+// resolveMovePath expands ~ and makes --path absolute against the working
+// directory, since the daemon resolves nothing relative to the caller.
+func resolveMovePath(cmd *cobra.Command) (string, error) {
+	raw, _ := cmd.Flags().GetString(movePathFlag)
+	if strings.TrimSpace(raw) == "" {
+		return "", errors.New("--path must not be empty")
+	}
+	expanded, err := expandTilde(raw)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(expanded)
+}
+
+func printMovedRepo(w io.Writer, resp *pb.MoveRepoResponse) {
+	previous, current := resp.GetPreviousLocalPath(), resp.GetRepo().GetLocalPath()
+	if previous == current {
+		_, _ = fmt.Fprintf(w, "Path unchanged: %s\n", current)
+	} else {
+		_, _ = fmt.Fprintf(w, "Repository moved.\n  Old path: %s\n  New path: %s\n", previous, current)
+	}
+	if n := len(resp.GetRepointedSessionIds()); n > 0 {
+		_, _ = fmt.Fprintf(w, "  Sessions that run in the checkout now use the new path: %d\n", n)
+	}
+	for _, path := range resp.GetRepairedWorktreePaths() {
+		_, _ = fmt.Fprintf(w, "  Repaired worktree link: %s\n", path)
+	}
+	for _, f := range resp.GetFailedWorktreeRepairs() {
+		_, _ = fmt.Fprintf(w, "  Could not repair worktree %s: %s\n", f.GetWorktreePath(), f.GetReason())
+	}
+}
 
 func printRefreshedOrigin(w io.Writer, resp *pb.RefreshRepoOriginResponse) {
 	previous, current := resp.GetPreviousOriginUrl(), resp.GetRepo().GetOriginUrl()
@@ -193,7 +242,7 @@ func printRepoSettings(w io.Writer, c Client, repo *pb.Repo) {
 
 // buildRepoUpdateRequest maps the `boss repo update` flags that were actually
 // set onto an UpdateRepoRequest, so the mapping is testable without a daemon.
-// It returns a nil request when --refresh-origin is the only flag, and errors
+// It returns a nil request when --path or --refresh-origin are the only flags, and errors
 // when no flag was set or when a flag pair conflicts. Path validation
 // for --worktree-base-dir is the daemon's (it must be absolute).
 func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRequest, error) {
@@ -264,10 +313,10 @@ func buildRepoUpdateRequest(cmd *cobra.Command, repoID string) (*pb.UpdateRepoRe
 	}
 
 	if !anyChanged {
-		if refresh, _ := cmd.Flags().GetBool(refreshOriginFlag); refresh {
+		if refresh, _ := cmd.Flags().GetBool(refreshOriginFlag); refresh || cmd.Flags().Changed(movePathFlag) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --trusted, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
+		return nil, fmt.Errorf("no flags provided — use --name, --setup-script, --serve-script, --merge-strategy, --worktree-base-dir, --trusted, --path, --refresh-origin, or boolean flags; run \"boss repo show %s\" to see the current settings", repoID)
 	}
 	return req, nil
 }

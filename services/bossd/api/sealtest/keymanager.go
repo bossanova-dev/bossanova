@@ -16,14 +16,16 @@ import (
 )
 
 var (
-	sessionIdentityFields         = []string{"id", "organization_id", "repo_id", "owner_user_id", "created_at"}
-	chatIdentityFields            = []string{"id", "session_id", "agent_session_id", "created_at"}
-	chatStatusIdentityFields      = []string{"session_id", "agent_session_id"}
-	broadcastIdentityFields       = []string{"broadcast_id", "origin_chat_id", "selector", "expires_at"}
-	commandErrorIdentityFields    = []string{"command_id"}
-	agentAccountIdentityFields    = []string{"id", "provider"}
-	sendChatMessageIdentityFields = []string{"agent_session_id"}
-	savedViewIdentityFields       = []string(nil)
+	sessionIdentityFields          = []string{"id", "organization_id", "repo_id", "owner_user_id", "created_at"}
+	chatIdentityFields             = []string{"id", "session_id", "agent_session_id", "created_at"}
+	chatStatusIdentityFields       = []string{"session_id", "agent_session_id"}
+	broadcastIdentityFields        = []string{"broadcast_id", "origin_chat_id", "selector", "expires_at"}
+	commandErrorIdentityFields     = []string{"command_id"}
+	agentAccountIdentityFields     = []string{"id", "provider"}
+	sendChatMessageIdentityFields  = []string{"agent_session_id"}
+	savedViewIdentityFields        = []string(nil)
+	organizationNoteIdentityFields = []string{"organization_id"}
+	triggerIdentityFields          = []string{"organization_id"}
 )
 
 type KeyManagerConfig struct {
@@ -178,6 +180,22 @@ func (k *KeyManager) SealSavedView(v *pb.SavedView, userID string) (*pb.SavedVie
 
 func (k *KeyManager) SealSendChatMessageRequest(req *pb.ProxySendChatMessageRequest, kind pb.ContentKeyScope, scopeID string) (*pb.ProxySendChatMessageRequest, error) {
 	return SealMessage(k, req, kind, scopeID, sendChatMessageIdentityFields)
+}
+
+func (k *KeyManager) SealOrganizationNote(n *pb.OrganizationNote, kind pb.ContentKeyScope, scopeID string) (*pb.OrganizationNote, error) {
+	return SealMessage(k, n, kind, scopeID, organizationNoteIdentityFields)
+}
+
+func (k *KeyManager) OpenOrganizationNote(n *pb.OrganizationNote) (*pb.OrganizationNote, error) {
+	return OpenMessage(k, n, organizationNoteIdentityFields)
+}
+
+func (k *KeyManager) SealTrigger(tr *pb.Trigger, kind pb.ContentKeyScope, scopeID string) (*pb.Trigger, error) {
+	return SealMessage(k, tr, kind, scopeID, triggerIdentityFields)
+}
+
+func (k *KeyManager) OpenTrigger(tr *pb.Trigger) (*pb.Trigger, error) {
+	return OpenMessage(k, tr, triggerIdentityFields)
 }
 
 func (k *KeyManager) openerForMessage(msg proto.Message) (bodyKeyCipher, error) {

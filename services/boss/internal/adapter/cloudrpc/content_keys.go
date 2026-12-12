@@ -66,7 +66,7 @@ type ContentKeyRosters struct {
 
 func (r ContentKeyRosters) authorize(signer string, ref contentkey.KeyRef) (ed25519.PublicKey, error) {
 	if ref.ScopeKind == contentkey.ScopeUser && r.User != nil && r.User.UserScope() == ref.ScopeID {
-		if device, ok := r.User.Active(signer); ok {
+		if device, ok := r.User.Active(signer); ok && device.CanSign() {
 			return device.SigningPub, nil
 		}
 	}
@@ -78,7 +78,7 @@ func (r ContentKeyRosters) authorize(signer string, ref contentkey.KeyRef) (ed25
 				if member.Role != orgroster.RoleAdmin || roster == nil || roster.UserScope() != member.UserID || roster.GenesisHash() != member.RosterRoot {
 					continue
 				}
-				if device, ok := roster.Active(signer); ok {
+				if device, ok := roster.Active(signer); ok && device.CanSign() {
 					return device.SigningPub, nil
 				}
 			}
@@ -495,6 +495,22 @@ func (c *RemoteContentKeys) teamSealingKey(ctx context.Context, organizationID s
 	return sealingKeyResult{status: sealingKeyReady, key: key, ref: ref}, nil
 }
 
+type hostedDeviceKey struct {
+	signingPub []byte
+	sealingPub []byte
+}
+
+func (k hostedDeviceKey) equal(other hostedDeviceKey) bool {
+	return len(k.signingPub) > 0 && len(k.sealingPub) > 0 &&
+		bytes.Equal(k.signingPub, other.signingPub) &&
+		bytes.Equal(k.sealingPub, other.sealingPub)
+}
+
+type activeHostedDevice struct {
+	key      hostedDeviceKey
+	conflict bool
+}
+
 func (c *RemoteContentKeys) revokedOrgDevices(organizationID string) ([]string, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
@@ -503,32 +519,89 @@ func (c *RemoteContentKeys) revokedOrgDevices(organizationID string) ([]string, 
 		return nil, false
 	}
 	activeMembers := make(map[string]struct{}, len(org.Members()))
-	revokedSet := make(map[string]struct{})
+	activeHosted := make(map[string]activeHostedDevice)
+	revokedHosted := make(map[string][]hostedDeviceKey)
+	revokedOther := make(map[string]struct{})
 	for _, member := range org.Members() {
 		activeMembers[member.UserID] = struct{}{}
 		roster := c.rosters.Members[member.UserID]
 		if roster == nil || roster.UserScope() != member.UserID || roster.GenesisHash() != member.RosterRoot {
 			return nil, false
 		}
-		for _, d := range roster.Devices() {
-			if !d.Active {
-				revokedSet[d.ID] = struct{}{}
-			}
-		}
+		recordOrgMemberDevices(roster.Devices(), true, activeHosted, revokedHosted, revokedOther)
 	}
 	for userID, roster := range c.rosters.Members {
 		if _, active := activeMembers[userID]; active || roster == nil {
 			continue
 		}
-		for _, d := range roster.Devices() {
-			revokedSet[d.ID] = struct{}{}
+		recordOrgMemberDevices(roster.Devices(), false, activeHosted, revokedHosted, revokedOther)
+	}
+	return finalizeRevokedOrgDevices(activeHosted, revokedHosted, revokedOther), true
+}
+
+func recordOrgMemberDevices(
+	devices []deviceroster.Device,
+	memberActive bool,
+	activeHosted map[string]activeHostedDevice,
+	revokedHosted map[string][]hostedDeviceKey,
+	revokedOther map[string]struct{},
+) {
+	for _, d := range devices {
+		isHosted := d.Kind == deviceroster.DeviceKindHostedService
+		key := hostedDeviceKey{signingPub: d.SigningPub, sealingPub: d.SealingPub}
+		if memberActive && d.Active {
+			if isHosted {
+				recordActiveHostedDevice(activeHosted, d.ID, key)
+			}
+			continue
+		}
+		if isHosted {
+			revokedHosted[d.ID] = append(revokedHosted[d.ID], key)
+		} else {
+			revokedOther[d.ID] = struct{}{}
 		}
 	}
-	revoked := make([]string, 0, len(revokedSet))
-	for id := range revokedSet {
+}
+
+func recordActiveHostedDevice(activeHosted map[string]activeHostedDevice, id string, key hostedDeviceKey) {
+	if prev, ok := activeHosted[id]; !ok {
+		activeHosted[id] = activeHostedDevice{key: key}
+	} else if prev.conflict || !prev.key.equal(key) {
+		activeHosted[id] = activeHostedDevice{conflict: true}
+	}
+}
+
+func finalizeRevokedOrgDevices(
+	activeHosted map[string]activeHostedDevice,
+	revokedHosted map[string][]hostedDeviceKey,
+	revokedOther map[string]struct{},
+) []string {
+	revoked := make([]string, 0, len(revokedOther)+len(revokedHosted))
+	for id := range revokedOther {
 		revoked = append(revoked, id)
 	}
-	return revoked, true
+	for id, revokedKeys := range revokedHosted {
+		if _, dup := revokedOther[id]; dup {
+			continue
+		}
+		if !hostedStillActiveWithSameKey(activeHosted, id, revokedKeys) {
+			revoked = append(revoked, id)
+		}
+	}
+	return revoked
+}
+
+func hostedStillActiveWithSameKey(activeHosted map[string]activeHostedDevice, id string, revokedKeys []hostedDeviceKey) bool {
+	active, ok := activeHosted[id]
+	if !ok || active.conflict {
+		return false
+	}
+	for _, rk := range revokedKeys {
+		if !active.key.equal(rk) {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *RemoteContentKeys) anyRevokedHoldsVersion(ctx context.Context, scope contentkey.KeyRef, revoked []string, version uint32) (bool, error) {

@@ -37,6 +37,17 @@ func TestJoinPayloadRoundTrip(t *testing.T) {
 				Label:      "",
 			},
 		},
+		{
+			name: "hosted_service_with_sealing",
+			payload: JoinPayload{
+				Version:    JoinPayloadVersion,
+				RequestID:  "req_gateway",
+				DeviceKind: DeviceKindHostedService,
+				SigningPub: pub,
+				SealingPub: seal,
+				Label:      "Bossanova hosted MCP gateway",
+			},
+		},
 	}
 
 	for _, tc := range cases {

@@ -46,6 +46,10 @@ const (
 	// ReasonFullContentViaCLI: enabling full webhook content mode is withheld
 	// from agent-driven MCP callers (BOS-2682) and must be applied via the CLI.
 	ReasonFullContentViaCLI = "full-content-via-cli"
+	// ReasonTriggersUnreadable: one or more existing encrypted triggers could
+	// not be opened, so trigger reconciliation is skipped rather than
+	// duplicating, disabling, or deleting them.
+	ReasonTriggersUnreadable = "triggers-unreadable"
 )
 
 // CloudApplyReader is the read surface the cloud leg needs: export's

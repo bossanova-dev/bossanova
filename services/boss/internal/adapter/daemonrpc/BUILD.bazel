@@ -12,6 +12,7 @@ go_library(
         "github_usage.go",
         "local.go",
         "local_chat_trash.go",
+        "local_repo_move.go",
         "local_repo_origin.go",
         "local_serve.go",
         "local_setup_check_apply.go",

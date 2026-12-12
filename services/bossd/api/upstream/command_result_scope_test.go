@@ -16,7 +16,7 @@ func TestCommandResultScopeDuplicateIDs(t *testing.T) {
 			defer cancel()
 			c, handler, _ := targetClient()
 			modes := map[string]config.CloudControlMode{"a": config.CloudControlFull, "b": config.CloudControlFull}
-			c.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: modes}
+			c.cloudControl = switchOffPolicy(targetPolicy{machine: config.CloudControlFull, repos: modes})
 			handler.transcript = &pb.GetChatTranscriptResponse{FinalAssistantText: "body", Messages: []*pb.ChatMessage{{Text: "body"}}}
 			out := make(chan *pb.DaemonEvent, 2)
 			var results []*pb.DaemonEvent

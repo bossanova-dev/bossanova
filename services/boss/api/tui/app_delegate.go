@@ -7,6 +7,7 @@ import (
 
 	"github.com/recurser/boss/api/tui/accounts"
 	"github.com/recurser/boss/api/tui/attach"
+	"github.com/recurser/boss/api/tui/devicejoin"
 	"github.com/recurser/boss/api/tui/repos"
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/boss/internal/attachprocess"
@@ -85,6 +86,8 @@ func (a App) delegateToActiveView(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateLogin(msg)
 	case ui.ViewBugReport:
 		return a.updateBugReport(msg)
+	case ui.ViewDeviceJoinPrompt:
+		return a.updateDeviceJoin(msg)
 	case ui.ViewCron:
 		return a.updateCron(msg)
 	case ui.ViewCronForm:
@@ -147,33 +150,37 @@ func (a App) updateChatPicker(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// A successful merge keeps the user on the session-detail view so they can
 	// archive in place; only cancel/archive return to the session list.
 	if a.chatPicker.Cancelled() || a.chatPicker.Archived() {
-		sessionID := a.chatPicker.SessionID()
-		merged := a.chatPicker.Merged()
-		// On archive the session disappears from the list, so highlight the
-		// session that fills its place (the next one down, or the previous
-		// one if it was last) to keep the cursor where it was instead of
-		// jumping back to the top. Cancel keeps highlighting the
-		// session itself since it remains in the list. Computed against the
-		// pre-archive list still held by a.home before it is rebuilt.
-		highlightID := sessionID
-		if a.chatPicker.Archived() {
-			highlightID = a.home.NeighborSessionID(sessionID)
-		}
-		a.activeView = ui.ViewHome
-		a.home = a.newHomeModel()
-		a.home.HighlightSessionID = highlightID
-		if merged {
-			a.home.MergedOptimisticID = sessionID
-		}
-		if archivingID := a.chatPicker.ArchivingSessionID(); archivingID != "" {
-			a.home.MarkArchiving(archivingID)
-		}
-		if merge, ok := a.chatPicker.MergeInFlight(); ok {
-			a.home.MarkMerging(merge)
-		}
-		return a, a.home.Init()
+		return a.finishChatPicker()
 	}
 	return a, cmd
+}
+
+func (a App) finishChatPicker() (App, tea.Cmd) {
+	sessionID := a.chatPicker.SessionID()
+	merged := a.chatPicker.Merged()
+	// On archive the session disappears from the list, so highlight the
+	// session that fills its place (the next one down, or the previous
+	// one if it was last) to keep the cursor where it was instead of
+	// jumping back to the top. Cancel keeps highlighting the
+	// session itself since it remains in the list. Computed against the
+	// pre-archive list still held by a.home before it is rebuilt.
+	highlightID := sessionID
+	if a.chatPicker.Archived() {
+		highlightID = a.home.NeighborSessionID(sessionID)
+	}
+	a.activeView = ui.ViewHome
+	a.home = a.newHomeModel()
+	a.home.HighlightSessionID = highlightID
+	if merged {
+		a.home.MergedOptimisticID = sessionID
+	}
+	if archivingID := a.chatPicker.ArchivingSessionID(); archivingID != "" {
+		a.home.MarkArchiving(archivingID)
+	}
+	if merge, ok := a.chatPicker.MergeInFlight(); ok {
+		a.home.MarkMerging(merge)
+	}
+	return a, a.home.Init()
 }
 
 func (a App) updateRepoAdd(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -358,6 +365,11 @@ func (a App) updateBugReport(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.bugReport.PreviousView() == ui.ViewReviewQueue && reviewqueue.IsAsyncMsg(msg) {
 		var cmd tea.Cmd
 		a.reviewQueue, cmd = a.reviewQueue.Update(msg)
+		return a, cmd
+	}
+	if a.bugReport.PreviousView() == ui.ViewDeviceJoinPrompt && devicejoin.IsAsyncMsg(msg) {
+		var cmd tea.Cmd
+		a.deviceJoin, cmd = a.deviceJoin.Update(msg)
 		return a, cmd
 	}
 	cmd := updateSub(&a.bugReport, msg)

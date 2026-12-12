@@ -102,6 +102,11 @@ service DaemonService {
   // stored origin. Additive bossd-local RPC with no stream command: the
   // orchestrator cannot repoint a repo.
   rpc RefreshRepoOrigin(RefreshRepoOriginRequest) returns (RefreshRepoOriginResponse);
+  // MoveRepo re-points a repo at a checkout of the same origin that now lives
+  // at a new local path, and repairs its linked worktrees' links to it.
+  // Additive bossd-local RPC with no stream command: local paths stay out of
+  // the orchestrator's reach.
+  rpc MoveRepo(MoveRepoRequest) returns (MoveRepoResponse);
   // GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
   rpc GetRepoSettings(GetRepoSettingsRequest) returns (GetRepoSettingsResponse);
   // GetRepoSetup returns the effective setup projection for a repo (skill config,
@@ -463,6 +468,7 @@ service DaemonService {
   rpc GetDeviceJoinRequest(GetLocalDeviceJoinRequestRequest) returns (GetLocalDeviceJoinRequestResponse);
   rpc BeginDeviceJoinApproval(BeginDeviceJoinApprovalRequest) returns (BeginDeviceJoinApprovalResponse);
   rpc ConfirmDeviceJoinApproval(ConfirmDeviceJoinApprovalRequest) returns (ConfirmDeviceJoinApprovalResponse);
+  rpc DenyDeviceJoinRequest(DenyDeviceJoinRequestRequest) returns (DenyDeviceJoinRequestResponse);
   rpc RevokeRosterDevice(RevokeRosterDeviceRequest) returns (RevokeRosterDeviceResponse);
   rpc SetRecoveryKey(SetRecoveryKeyRequest) returns (SetRecoveryKeyResponse);
   rpc PrepareRecoveryAdd(PrepareRecoveryAddRequest) returns (PrepareRecoveryAddResponse);
@@ -786,6 +792,33 @@ message RefreshRepoOriginResponse {
   // The stored origin before the refresh. Equal to repo.origin_url when the
   // remote already matched.
   string previous_origin_url = 2;
+}
+
+message MoveRepoRequest {
+  string id = 1;
+  // Absolute path of the checkout's top level. Stored as given, after
+  // lexical cleaning; symlinks are not resolved.
+  string local_path = 2;
+}
+
+message MoveRepoResponse {
+  Repo repo = 1;
+  // The stored local path before the move. Equal to repo.local_path when the
+  // path was unchanged and only the worktree repair ran.
+  string previous_local_path = 2;
+  // Linked worktrees whose .git link was rewritten to the new path.
+  repeated string repaired_worktree_paths = 3;
+  // Linked worktrees whose link could not be checked or rewritten. They do
+  // not fail the move.
+  repeated WorktreeRepairFailure failed_worktree_repairs = 4;
+  // Sessions that ran in the checkout itself (quick chats, zero-output runs)
+  // and now name the new path.
+  repeated string repointed_session_ids = 5;
+}
+
+message WorktreeRepairFailure {
+  string worktree_path = 1;
+  string reason = 2;
 }
 
 message GetRepoSettingsRequest { string id = 1; }
@@ -3124,6 +3157,8 @@ message GlobalSettings {
   string posthog_project_token  = 6;
   string posthog_host           = 7;
   repeated AgentSettings agents = 8;
+  // Resolved per-machine "encryption required" switch (on by default).
+  bool   is_encryption_required = 9;
 }
 
 // AgentSettings mirrors a PluginConfig entry: the agent's enabled flag plus its
@@ -3144,6 +3179,9 @@ message UpdateSettingsRequest {
   optional string posthog_project_token  = 6;
   optional string posthog_host           = 7;
   repeated AgentSettingsUpdate agents    = 8;   // per-agent partial updates
+  // Sets the per-machine "encryption required" switch (local socket only; both
+  // true and false are allowed).
+  optional bool   is_encryption_required = 9;
 }
 
 // AgentSettingsUpdate carries a per-agent partial update. enabled is applied
@@ -3712,12 +3750,31 @@ message ListRosterDevicesResponse {
   bool has_recovery_key = 6;
   bytes recovery_public_key = 7;
 }
+// ApproximateLocation is a coarse, privacy-preserving geographic summary
+// derived from a client IP address via an offline city database (DB-IP IP to
+// City Lite, CC BY 4.0). Full addresses are never stored or transmitted.
+message ApproximateLocation {
+  string city = 1;
+  string region = 2;
+  string country_code = 3;
+  double latitude_degrees = 4;
+  double longitude_degrees = 5;
+  string network_prefix = 6;
+}
 message LocalDeviceJoinRequest {
   string id = 1;
   string requester_payload = 2;
   string state = 3;
   google.protobuf.Timestamp expires_at = 4;
   string code = 5;
+  // Additive requester and location display fields; no dated bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  string requester_display_name = 6;
+  string requester_device_label = 7;
+  ApproximateLocation requester_location = 8;
+  bool is_other_user = 9;
+  string requester_email = 10;
+  string organization_name = 11;
 }
 message ListLocalDeviceJoinRequestsRequest {}
 message ListLocalDeviceJoinRequestsResponse { repeated LocalDeviceJoinRequest join_requests = 1; }
@@ -3732,6 +3789,8 @@ message ConfirmDeviceJoinApprovalRequest {
   string scanned_payload = 2;
 }
 message ConfirmDeviceJoinApprovalResponse {}
+message DenyDeviceJoinRequestRequest { string id = 1; }
+message DenyDeviceJoinRequestResponse {}
 message RevokeRosterDeviceRequest { string device_id = 1; }
 message RevokeRosterDeviceResponse {}
 

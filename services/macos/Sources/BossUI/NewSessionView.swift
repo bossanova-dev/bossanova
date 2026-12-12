@@ -8,12 +8,45 @@ import SwiftUI
 /// the agent, then the session's settings as pills, then Create more and Create session.
 struct NewSessionView: View {
   let model: AppModel
+  /// In its own window the title bar names it and closes it, so the dialog's heading goes.
+  var isInWindow = false
+  @Environment(\.dismiss) var dismiss
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      NewSessionComposer(model: model, isInWindow: isInWindow)
+    } else {
+      VStack(alignment: .leading, spacing: 0) {
+        if isInWindow {
+          CloseOnEscape { dismiss() }
+        } else {
+          HStack {
+            Text("New session").font(Typography.crumb).foregroundStyle(Palette.body)
+            Spacer()
+            Button { dismiss() } label: { Label("Close", web: .x) }
+              .roundItem()
+              .keyboardShortcut(.cancelAction)
+              .help("Close")
+          }
+          .padding(.leading, 20)
+          .padding(.trailing, 12)
+          .padding(.top, 12)
+        }
+        DeviceNotVerifiedNotice(model: model)
+      }
+      .frame(width: 640, height: 320)
+      .background(Palette.content)
+    }
+  }
+}
+
+private struct NewSessionComposer: View {
+  let model: AppModel
   @SharedReader(.repositories) var repositories
   @SharedReader(.machines) var machines
   @SharedReader(.sessions) var list
   @Dependency(\.backend) var router
   @Environment(\.dismiss) var dismiss
-  /// In its own window the title bar names it and closes it, so the dialog's heading goes.
   var isInWindow = false
 
   /// A new session starts as a quick chat, as on the web and in the TUI.
@@ -288,8 +321,11 @@ struct CommandPalette: View {
 
   /// The web's groups (app/frame/commands.ts), narrowed to those whose words hold the query.
   var groups: [(String, [Command])] {
-    let navigation = [
-      Command(id: "new", title: "New session", icon: .plus) { model.isNewSessionShown = true },
+    var navigation: [Command] = []
+    if model.capabilities.contains(.machineContent) {
+      navigation.append(Command(id: "new", title: "New session", icon: .plus) { model.isNewSessionShown = true })
+    }
+    navigation += [
       Command(id: "sessions", title: "Go to Sessions", icon: .sessions) { model.show(.view(.all)) },
       Command(id: "needs", title: "Sessions that need you", icon: .bolt) { model.show(.view(.needs)) },
       Command(id: "settings", title: "Open settings", icon: .gear) { openSettings() },

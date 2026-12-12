@@ -466,3 +466,362 @@ func TestRemoteContentKeysRefusesListOrganizationsDowngrade(t *testing.T) {
 		}
 	})
 }
+
+func TestContentKeyRostersRejectsHostedServiceSigner(t *testing.T) {
+	rootPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x11}, ed25519.SeedSize))
+	rootPub := rootPriv.Public().(ed25519.PublicKey)
+	rootID, _ := deviceroster.DeviceID(rootPub)
+	gwPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x22}, ed25519.SeedSize))
+	gwPub := gwPriv.Public().(ed25519.PublicKey)
+	gwID, _ := deviceroster.DeviceID(gwPub)
+
+	rec0, err := deviceroster.Sign(deviceroster.Entry{
+		UserScope:  "user-1",
+		Seq:        0,
+		Kind:       deviceroster.KindGenesis,
+		DeviceID:   rootID,
+		DeviceKind: deviceroster.DeviceKindDaemon,
+		SigningPub: rootPub,
+		CreatedAt:  1,
+		Signer:     rootID,
+	}, rootPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h0 := deviceroster.EntryHash(rec0.Entry)
+	rec1, err := deviceroster.Sign(deviceroster.Entry{
+		UserScope:  "user-1",
+		Seq:        1,
+		PrevHash:   h0[:],
+		Kind:       deviceroster.KindAdd,
+		DeviceID:   gwID,
+		DeviceKind: deviceroster.DeviceKindHostedService,
+		SigningPub: gwPub,
+		SealingPub: bytes.Repeat([]byte{0x33}, deviceroster.SealingKeySize),
+		CreatedAt:  2,
+		Signer:     rootID,
+	}, rootPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	userRoster, err := deviceroster.Verify("user-1", []deviceroster.Record{rec0, rec1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rosters := ContentKeyRosters{User: userRoster}
+	ref := contentkey.KeyRef{ScopeKind: contentkey.ScopeUser, ScopeID: "user-1", Version: 1}
+	if _, err := rosters.authorize(rootID, ref); err != nil {
+		t.Fatalf("daemon signer rejected: %v", err)
+	}
+	if _, err := rosters.authorize(gwID, ref); err == nil {
+		t.Fatal("hosted-service signer unexpectedly authorized")
+	}
+}
+
+func TestRevokedOrgDevicesSharedHostedService(t *testing.T) {
+	gwPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x77}, ed25519.SeedSize))
+	gwPub := gwPriv.Public().(ed25519.PublicKey)
+	gwID, err := deviceroster.DeviceID(gwPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gwSeal := bytes.Repeat([]byte{0x78}, deviceroster.SealingKeySize)
+
+	buildRoster := func(userID string, seed byte, revokeGW bool) (*deviceroster.Roster, ed25519.PrivateKey, string) {
+		priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
+		pub := priv.Public().(ed25519.PublicKey)
+		devID, err := deviceroster.DeviceID(pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec0, err := deviceroster.Sign(deviceroster.Entry{
+			UserScope: userID, Seq: 0, Kind: deviceroster.KindGenesis,
+			DeviceID: devID, DeviceKind: deviceroster.DeviceKindDaemon,
+			SigningPub: pub, SealingPub: bytes.Repeat([]byte{seed}, deviceroster.SealingKeySize),
+			CreatedAt: 1, Signer: devID,
+		}, priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h0 := deviceroster.EntryHash(rec0.Entry)
+		rec1, err := deviceroster.Sign(deviceroster.Entry{
+			UserScope: userID, Seq: 1, PrevHash: h0[:], Kind: deviceroster.KindAdd,
+			DeviceID: gwID, DeviceKind: deviceroster.DeviceKindHostedService,
+			SigningPub: gwPub, SealingPub: gwSeal, CreatedAt: 2, Signer: devID,
+		}, priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recs := []deviceroster.Record{rec0, rec1}
+		if revokeGW {
+			h1 := deviceroster.EntryHash(rec1.Entry)
+			rec2, err := deviceroster.Sign(deviceroster.Entry{
+				UserScope: userID, Seq: 2, PrevHash: h1[:], Kind: deviceroster.KindRevoke,
+				DeviceID: gwID, CreatedAt: 3, Signer: devID,
+			}, priv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recs = append(recs, rec2)
+		}
+		r, err := deviceroster.Verify(userID, recs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, priv, devID
+	}
+
+	aliceRoster, alicePriv, aliceDevID := buildRoster("alice", 0x31, false)
+	bobRoster, _, _ := buildRoster("bob", 0x32, true)
+	carolRoster, _, carolDevID := buildRoster("carol", 0x33, false)
+
+	aliceRoot := aliceRoster.GenesisHash()
+	bobRoot := bobRoster.GenesisHash()
+	carolRoot := carolRoster.GenesisHash()
+	r0, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org-1", Seq: 0, Kind: orgroster.KindFound,
+		Subject:   orgroster.Subject{UserID: "alice", Role: orgroster.RoleAdmin, RosterRoot: aliceRoot[:]},
+		CreatedAt: 1, SignerUserID: "alice", SignerDeviceID: aliceDevID,
+	}, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h0 := orgroster.EntryHash(r0.Entry)
+	r1, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org-1", Seq: 1, PrevHash: h0[:], Kind: orgroster.KindAddMember,
+		Subject:   orgroster.Subject{UserID: "bob", Role: orgroster.RoleMember, RosterRoot: bobRoot[:]},
+		CreatedAt: 2, SignerUserID: "alice", SignerDeviceID: aliceDevID,
+	}, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h1 := orgroster.EntryHash(r1.Entry)
+	r2, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org-1", Seq: 2, PrevHash: h1[:], Kind: orgroster.KindAddMember,
+		Subject:   orgroster.Subject{UserID: "carol", Role: orgroster.RoleMember, RosterRoot: carolRoot[:]},
+		CreatedAt: 3, SignerUserID: "alice", SignerDeviceID: aliceDevID,
+	}, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2 := orgroster.EntryHash(r2.Entry)
+	r3, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org-1", Seq: 3, PrevHash: h2[:], Kind: orgroster.KindRemoveMember,
+		Subject:   orgroster.Subject{UserID: "carol"},
+		CreatedAt: 4, SignerUserID: "alice", SignerDeviceID: aliceDevID,
+	}, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	members := map[string]*deviceroster.Roster{
+		"alice": aliceRoster,
+		"bob":   bobRoster,
+		"carol": carolRoster,
+	}
+	org, err := orgroster.Verify("org-1", []orgroster.Record{r0, r1, r2, r3}, nil, orgroster.UserRostersFunc(func(uid string, root [32]byte) (*deviceroster.Roster, error) {
+		return members[uid], nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rc := &RemoteContentKeys{
+		rosters: ContentKeyRosters{
+			Organizations: map[string]*orgroster.Roster{"org-1": org},
+			Members:       members,
+		},
+	}
+	revoked, ok := rc.revokedOrgDevices("org-1")
+	if !ok {
+		t.Fatal("revokedOrgDevices invalid")
+	}
+	if len(revoked) != 1 || revoked[0] != carolDevID {
+		t.Fatalf("revokedOrgDevices = %v, want [%s] (excluding active shared gateway %s)", revoked, carolDevID, gwID)
+	}
+
+	// When alice also revokes gwID, no active member keeps gwID active, so gwID must be revoked.
+	aliceRevoked, _, _ := buildRoster("alice", 0x31, true)
+	rc.rosters.Members["alice"] = aliceRevoked
+	revokedAll, ok := rc.revokedOrgDevices("org-1")
+	if !ok {
+		t.Fatal("revokedOrgDevices invalid after all revoked")
+	}
+	seenGW, seenCarol := false, false
+	for _, id := range revokedAll {
+		if id == gwID {
+			seenGW = true
+		}
+		if id == carolDevID {
+			seenCarol = true
+		}
+	}
+	if !seenGW || !seenCarol || len(revokedAll) != 2 {
+		t.Fatalf("revokedOrgDevices after all revoked = %v, want [%s, %s]", revokedAll, carolDevID, gwID)
+	}
+}
+
+func TestRevokedOrgDevicesKeepsHostedServiceWithMismatchedSealingKey(t *testing.T) {
+	gwPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x77}, ed25519.SeedSize))
+	gwPub := gwPriv.Public().(ed25519.PublicKey)
+	gwID, err := deviceroster.DeviceID(gwPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genuineSeal := bytes.Repeat([]byte{0x78}, deviceroster.SealingKeySize)
+	rogueSeal := bytes.Repeat([]byte{0x79}, deviceroster.SealingKeySize)
+
+	aliceSeal, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{0x41}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildRoster := func(userID string, seed byte, ownSeal, gwSeal []byte, revokeGW bool) (*deviceroster.Roster, ed25519.PrivateKey, string) {
+		priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
+		pub := priv.Public().(ed25519.PublicKey)
+		devID, err := deviceroster.DeviceID(pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec0, err := deviceroster.Sign(deviceroster.Entry{
+			UserScope: userID, Seq: 0, Kind: deviceroster.KindGenesis,
+			DeviceID: devID, DeviceKind: deviceroster.DeviceKindDaemon,
+			SigningPub: pub, SealingPub: ownSeal, CreatedAt: 1, Signer: devID,
+		}, priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h0 := deviceroster.EntryHash(rec0.Entry)
+		rec1, err := deviceroster.Sign(deviceroster.Entry{
+			UserScope: userID, Seq: 1, PrevHash: h0[:], Kind: deviceroster.KindAdd,
+			DeviceID: gwID, DeviceKind: deviceroster.DeviceKindHostedService,
+			SigningPub: gwPub, SealingPub: gwSeal, CreatedAt: 2, Signer: devID,
+		}, priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recs := []deviceroster.Record{rec0, rec1}
+		if revokeGW {
+			h1 := deviceroster.EntryHash(rec1.Entry)
+			rec2, err := deviceroster.Sign(deviceroster.Entry{
+				UserScope: userID, Seq: 2, PrevHash: h1[:], Kind: deviceroster.KindRevoke,
+				DeviceID: gwID, CreatedAt: 3, Signer: devID,
+			}, priv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			recs = append(recs, rec2)
+		}
+		r, err := deviceroster.Verify(userID, recs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, priv, devID
+	}
+
+	aliceRoster, alicePriv, aliceDevID := buildRoster("alice", 0x41, aliceSeal.PublicKey().Bytes(), genuineSeal, false)
+	bobRoster, _, _ := buildRoster("bob", 0x42, bytes.Repeat([]byte{0x42}, deviceroster.SealingKeySize), rogueSeal, true)
+
+	aliceRoot := aliceRoster.GenesisHash()
+	bobRoot := bobRoster.GenesisHash()
+	r0, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org-1", Seq: 0, Kind: orgroster.KindFound,
+		Subject:   orgroster.Subject{UserID: "alice", Role: orgroster.RoleAdmin, RosterRoot: aliceRoot[:]},
+		CreatedAt: 1, SignerUserID: "alice", SignerDeviceID: aliceDevID,
+	}, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h0 := orgroster.EntryHash(r0.Entry)
+	r1, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org-1", Seq: 1, PrevHash: h0[:], Kind: orgroster.KindAddMember,
+		Subject:   orgroster.Subject{UserID: "bob", Role: orgroster.RoleMember, RosterRoot: bobRoot[:]},
+		CreatedAt: 2, SignerUserID: "alice", SignerDeviceID: aliceDevID,
+	}, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := map[string]*deviceroster.Roster{"alice": aliceRoster, "bob": bobRoster}
+	org, err := orgroster.Verify("org-1", []orgroster.Record{r0, r1}, nil, orgroster.UserRostersFunc(func(uid string, root [32]byte) (*deviceroster.Roster, error) {
+		return members[uid], nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	orgKey := bytes.Repeat([]byte{0xaa}, contentkey.KeySize)
+	orgRef := contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-1", Version: 1}
+	aliceWrap, err := contentkey.Wrap(orgKey, orgRef, aliceDevID, aliceSeal.PublicKey().Bytes(), aliceDevID, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rogueWrap, err := contentkey.Wrap(orgKey, orgRef, gwID, rogueSeal, aliceDevID, alicePriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := &sealingKeyMismatchServer{
+		wrapsByDevice: map[string][]*pb.ContentKeyWrap{
+			aliceDevID: {wireWrapFromWrappedKey(aliceWrap)},
+			gwID:       {wireWrapFromWrappedKey(rogueWrap)},
+		},
+	}
+	path, handler := bossanovav1connect.NewOrchestratorServiceHandler(server)
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	host := httptest.NewServer(mux)
+	defer host.Close()
+
+	client := NewRemote(host.URL, "token", nil)
+	rc, err := client.NewContentKeys(ContentKeyDevice{ID: aliceDevID, SealingKey: aliceSeal}, ContentKeyRosters{
+		User:          aliceRoster,
+		Organizations: map[string]*orgroster.Roster{"org-1": org},
+		Members:       members,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rc.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	revoked, ok := rc.revokedOrgDevices("org-1")
+	if !ok || len(revoked) != 1 || revoked[0] != gwID {
+		t.Fatalf("revokedOrgDevices = (%v, %t), want [%s]", revoked, ok, gwID)
+	}
+	res, err := rc.teamSealingKey(t.Context(), "org-1")
+	if err != nil {
+		t.Fatalf("teamSealingKey: %v", err)
+	}
+	if res.status != sealingKeyRotationPending {
+		t.Fatalf("teamSealingKey status = %v, want sealingKeyRotationPending when revoked hosted-service sealing key mismatches", res.status)
+	}
+}
+
+type sealingKeyMismatchServer struct {
+	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	wrapsByDevice map[string][]*pb.ContentKeyWrap
+}
+
+func (s *sealingKeyMismatchServer) ListContentKeyWraps(_ context.Context, req *connect.Request[pb.ListContentKeyWrapsRequest]) (*connect.Response[pb.ListContentKeyWrapsResponse], error) {
+	return connect.NewResponse(&pb.ListContentKeyWrapsResponse{
+		Wraps: s.wrapsByDevice[req.Msg.GetRecipientDeviceId()],
+	}), nil
+}
+
+func (s *sealingKeyMismatchServer) GetContentKeyRotationState(context.Context, *connect.Request[pb.GetContentKeyRotationStateRequest]) (*connect.Response[pb.GetContentKeyRotationStateResponse], error) {
+	return connect.NewResponse(&pb.GetContentKeyRotationStateResponse{LatestKeyVersion: 1, IsRotationDue: false}), nil
+}
+
+func wireWrapFromWrappedKey(w contentkey.WrappedKey) *pb.ContentKeyWrap {
+	return &pb.ContentKeyWrap{
+		KeyRef: &pb.ContentKeyRef{
+			ScopeKind:  pb.ContentKeyScope(w.Ref.ScopeKind),
+			ScopeId:    w.Ref.ScopeID,
+			KeyVersion: w.Ref.Version,
+		},
+		RecipientDeviceId: w.RecipientDeviceID,
+		SignerDeviceId:    w.SignerDeviceID,
+		WrapBox:           w.Box,
+		Signature:         w.Signature,
+	}
+}

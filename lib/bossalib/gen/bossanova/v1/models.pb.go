@@ -10659,6 +10659,8 @@ func (x *AgentModel) GetIsDefault() bool {
 // read-only facts the daemon settings page shows. Keys outside this message
 // (cloud control, subagent dispatch, supervision mode, proof bucket
 // credentials, operator tuning) are never readable or writable from the web.
+// is_encryption_required is on-only from the web: cloud callers may turn it on,
+// while turning it off requires a local surface (TUI, CLI or local MCP).
 type DaemonSettings struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	DaemonName      string                 `protobuf:"bytes,1,opt,name=daemon_name,json=daemonName,proto3" json:"daemon_name,omitempty"`
@@ -10678,10 +10680,15 @@ type DaemonSettings struct {
 	IsErrorTrackingEnabled bool `protobuf:"varint,10,opt,name=is_error_tracking_enabled,json=isErrorTrackingEnabled,proto3" json:"is_error_tracking_enabled,omitempty"`
 	IsEventTracingEnabled  bool `protobuf:"varint,11,opt,name=is_event_tracing_enabled,json=isEventTracingEnabled,proto3" json:"is_event_tracing_enabled,omitempty"`
 	// Read-only machine-wide cloud control mode.
-	CloudControl  CloudControl           `protobuf:"varint,12,opt,name=cloud_control,json=cloudControl,proto3,enum=bossanova.v1.CloudControl" json:"cloud_control,omitempty"`
-	Agents        []*DaemonAgentSettings `protobuf:"bytes,13,rep,name=agents,proto3" json:"agents,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CloudControl CloudControl           `protobuf:"varint,12,opt,name=cloud_control,json=cloudControl,proto3,enum=bossanova.v1.CloudControl" json:"cloud_control,omitempty"`
+	Agents       []*DaemonAgentSettings `protobuf:"bytes,13,rep,name=agents,proto3" json:"agents,omitempty"`
+	// Resolved per-machine "encryption required" switch (on by default). On-only
+	// from the web: turning it off requires a local surface on that computer.
+	// Additive field: older clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	IsEncryptionRequired bool `protobuf:"varint,14,opt,name=is_encryption_required,json=isEncryptionRequired,proto3" json:"is_encryption_required,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DaemonSettings) Reset() {
@@ -10805,6 +10812,13 @@ func (x *DaemonSettings) GetAgents() []*DaemonAgentSettings {
 	return nil
 }
 
+func (x *DaemonSettings) GetIsEncryptionRequired() bool {
+	if x != nil {
+		return x.IsEncryptionRequired
+	}
+	return false
+}
+
 // DaemonAgentSettings is the web-editable part of one agent plugin's config.
 type DaemonAgentSettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -10901,8 +10915,13 @@ type DaemonSettingsUpdate struct {
 	IsErrorTrackingEnabled   *bool                        `protobuf:"varint,9,opt,name=is_error_tracking_enabled,json=isErrorTrackingEnabled,proto3,oneof" json:"is_error_tracking_enabled,omitempty"`
 	IsEventTracingEnabled    *bool                        `protobuf:"varint,10,opt,name=is_event_tracing_enabled,json=isEventTracingEnabled,proto3,oneof" json:"is_event_tracing_enabled,omitempty"`
 	Agents                   []*DaemonAgentSettingsUpdate `protobuf:"bytes,11,rep,name=agents,proto3" json:"agents,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// On-only from the web: true turns encryption required on; false is refused
+	// by the daemon (must be turned off locally via TUI, CLI or local MCP).
+	// Additive field: older daemons ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	IsEncryptionRequired *bool `protobuf:"varint,12,opt,name=is_encryption_required,json=isEncryptionRequired,proto3,oneof" json:"is_encryption_required,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DaemonSettingsUpdate) Reset() {
@@ -11010,6 +11029,13 @@ func (x *DaemonSettingsUpdate) GetAgents() []*DaemonAgentSettingsUpdate {
 		return x.Agents
 	}
 	return nil
+}
+
+func (x *DaemonSettingsUpdate) GetIsEncryptionRequired() bool {
+	if x != nil && x.IsEncryptionRequired != nil {
+		return *x.IsEncryptionRequired
+	}
+	return false
 }
 
 type DaemonAgentSettingsUpdate struct {
@@ -11931,7 +11957,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x11supported_efforts\x18\x04 \x03(\tR\x10supportedEfforts\x12%\n" +
 	"\x0edefault_effort\x18\x05 \x01(\tR\rdefaultEffort\x12\x1d\n" +
 	"\n" +
-	"is_default\x18\x06 \x01(\bR\tisDefault\"\xc0\x05\n" +
+	"is_default\x18\x06 \x01(\bR\tisDefault\"\xf6\x05\n" +
 	"\x0eDaemonSettings\x12\x1f\n" +
 	"\vdaemon_name\x18\x01 \x01(\tR\n" +
 	"daemonName\x12*\n" +
@@ -11947,13 +11973,14 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\bR\x16isErrorTrackingEnabled\x127\n" +
 	"\x18is_event_tracing_enabled\x18\v \x01(\bR\x15isEventTracingEnabled\x12?\n" +
 	"\rcloud_control\x18\f \x01(\x0e2\x1a.bossanova.v1.CloudControlR\fcloudControl\x129\n" +
-	"\x06agents\x18\r \x03(\v2!.bossanova.v1.DaemonAgentSettingsR\x06agents\"\xb6\x01\n" +
+	"\x06agents\x18\r \x03(\v2!.bossanova.v1.DaemonAgentSettingsR\x06agents\x124\n" +
+	"\x16is_encryption_required\x18\x0e \x01(\bR\x14isEncryptionRequired\"\xb6\x01\n" +
 	"\x13DaemonAgentSettings\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x18\n" +
 	"\asandbox\x18\x03 \x01(\tR\asandbox\x12\x1a\n" +
 	"\bapproval\x18\x04 \x01(\tR\bapproval\x12?\n" +
-	"\x1cis_permission_bypass_enabled\x18\x05 \x01(\bR\x19isPermissionBypassEnabled\"\x8f\a\n" +
+	"\x1cis_permission_bypass_enabled\x18\x05 \x01(\bR\x19isPermissionBypassEnabled\"\xe5\a\n" +
 	"\x14DaemonSettingsUpdate\x12$\n" +
 	"\vdaemon_name\x18\x01 \x01(\tH\x00R\n" +
 	"daemonName\x88\x01\x01\x12/\n" +
@@ -11967,7 +11994,9 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x19is_error_tracking_enabled\x18\t \x01(\bH\bR\x16isErrorTrackingEnabled\x88\x01\x01\x12<\n" +
 	"\x18is_event_tracing_enabled\x18\n" +
 	" \x01(\bH\tR\x15isEventTracingEnabled\x88\x01\x01\x12?\n" +
-	"\x06agents\x18\v \x03(\v2'.bossanova.v1.DaemonAgentSettingsUpdateR\x06agentsB\x0e\n" +
+	"\x06agents\x18\v \x03(\v2'.bossanova.v1.DaemonAgentSettingsUpdateR\x06agents\x129\n" +
+	"\x16is_encryption_required\x18\f \x01(\bH\n" +
+	"R\x14isEncryptionRequired\x88\x01\x01B\x0e\n" +
 	"\f_daemon_nameB\x14\n" +
 	"\x12_worktree_base_dirB\x18\n" +
 	"\x16_poll_interval_secondsB\x1c\n" +
@@ -11977,7 +12006,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x1c_is_account_rotation_enabledB\x19\n" +
 	"\x17_is_proof_pages_enabledB\x1c\n" +
 	"\x1a_is_error_tracking_enabledB\x1b\n" +
-	"\x19_is_event_tracing_enabled\"\x94\x02\n" +
+	"\x19_is_event_tracing_enabledB\x19\n" +
+	"\x17_is_encryption_required\"\x94\x02\n" +
 	"\x19DaemonAgentSettingsUpdate\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
 	"\x05model\x18\x02 \x01(\tH\x00R\x05model\x88\x01\x01\x12\x1d\n" +

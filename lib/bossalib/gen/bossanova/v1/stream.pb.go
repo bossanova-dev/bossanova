@@ -2578,9 +2578,15 @@ type DaemonSnapshot struct {
 	// it and older daemons omit it, so bosso refuses sealed commands for daemons
 	// that do not list the capability. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	Capabilities  []string `protobuf:"bytes,17,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Capabilities []string `protobuf:"bytes,17,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	// Resolved per-machine "encryption required" switch advertised by this daemon
+	// (on by default when unset in settings.json). Presentation only; the daemon
+	// enforces locally. Additive stream field: older bosso builds ignore it and
+	// older daemons omit it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	IsEncryptionRequired bool `protobuf:"varint,18,opt,name=is_encryption_required,json=isEncryptionRequired,proto3" json:"is_encryption_required,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *DaemonSnapshot) Reset() {
@@ -2730,6 +2736,13 @@ func (x *DaemonSnapshot) GetCapabilities() []string {
 		return x.Capabilities
 	}
 	return nil
+}
+
+func (x *DaemonSnapshot) GetIsEncryptionRequired() bool {
+	if x != nil {
+		return x.IsEncryptionRequired
+	}
+	return false
 }
 
 // RepoCloudControlMode is one registered repository's effective cloud
@@ -13333,7 +13346,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\tsignature\x18\x02 \x01(\fR\tsignature\".\n" +
 	"\rCommandCancel\x12\x1d\n" +
 	"\n" +
-	"command_id\x18\x01 \x01(\tR\tcommandId\"\xd2\a\n" +
+	"command_id\x18\x01 \x01(\tR\tcommandId\"\x88\b\n" +
 	"\x0eDaemonSnapshot\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1a\n" +
 	"\bhostname\x18\x02 \x01(\tR\bhostname\x12\x19\n" +
@@ -13352,7 +13365,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x13repo_cloud_controls\x18\x0e \x03(\v2\".bossanova.v1.RepoCloudControlModeR\x11repoCloudControls\x12=\n" +
 	"\x1brepo_cloud_control_revision\x18\x0f \x01(\x04R\x18repoCloudControlRevision\x12?\n" +
 	"\x1cis_chat_attachment_supported\x18\x10 \x01(\bR\x19isChatAttachmentSupported\x12\"\n" +
-	"\fcapabilities\x18\x11 \x03(\tR\fcapabilities\"p\n" +
+	"\fcapabilities\x18\x11 \x03(\tR\fcapabilities\x124\n" +
+	"\x16is_encryption_required\x18\x12 \x01(\bR\x14isEncryptionRequired\"p\n" +
 	"\x14RepoCloudControlMode\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12?\n" +
 	"\rcloud_control\x18\x02 \x01(\x0e2\x1a.bossanova.v1.CloudControlR\fcloudControl\"\xa0\x01\n" +

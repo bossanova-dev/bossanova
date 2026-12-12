@@ -46,7 +46,7 @@ func TestWatchCloudControlResnapshotsOnLocalChange(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, connect.GetCloudControl(), 0, out)
+			client.watchCloudControl(ctx, connect.GetCloudControl(), connect.GetIsEncryptionRequired(), 0, out)
 		}()
 
 		time.Sleep(3 * defaultCloudControlPollInterval)
@@ -89,6 +89,8 @@ func (p *switchableCloudControl) RepoMode(context.Context, string) (config.Cloud
 	return p.Mode(), config.CloudControlSourceMachine
 }
 
+func (*switchableCloudControl) EncryptionRequired() bool { return true }
+
 func TestWatchCloudControlRepoDowngrade(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		policy := &switchableCloudControl{}
@@ -107,7 +109,7 @@ func TestWatchCloudControlRepoDowngrade(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, 0, out, initial)
+			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, true, 0, out, initial)
 		}()
 		synctest.Wait()
 		// Keep the advertised machine value fixed while only the repo authority changes.
@@ -138,6 +140,8 @@ func (p *repoSwitchPolicy) RepoMode(ctx context.Context, id string) (config.Clou
 	return p.repo.RepoMode(ctx, id)
 }
 
+func (p *repoSwitchPolicy) EncryptionRequired() bool { return p.repo.EncryptionRequired() }
+
 type reopeningKeys struct {
 	egressKeys
 	reopened atomic.Uint64
@@ -159,7 +163,7 @@ func TestWatchCloudControlResnapshotsWhenContentKeyGateReopens(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, keys.Reopened(), out)
+			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, true, keys.Reopened(), out)
 		}()
 		time.Sleep(3 * defaultCloudControlPollInterval)
 		synctest.Wait()

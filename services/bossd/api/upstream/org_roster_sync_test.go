@@ -409,3 +409,27 @@ func TestOrgRosterSyncPinnedEndorsementSurvivesOwnerRotation(t *testing.T) {
 		t.Fatal("revoked owner key established first-contact trust")
 	}
 }
+
+func TestOrgRosterSyncExcludesTeammateHostedServiceDevices(t *testing.T) {
+	roster, cloud, _, teammateKey, _ := organizationSyncFixture(t)
+	gwPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x66}, ed25519.SeedSize))
+	gwPub := gwPriv.Public().(ed25519.PublicKey)
+	gwID, err := device.DeviceID(gwPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendOrganizationMemberDevice(t, cloud.members[1], teammateKey, device.Entry{
+		Kind:       device.KindAdd,
+		DeviceID:   gwID,
+		DeviceKind: device.DeviceKindHostedService,
+		Label:      "Bossanova hosted MCP gateway",
+		SigningPub: gwPub,
+		SealingPub: bytes.Repeat([]byte{0x77}, device.SealingKeySize),
+	})
+	if err := roster.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := roster.Get(t.Context(), gwID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("teammate hosted-service Get(%q) = %v, want ErrNotFound", gwID, err)
+	}
+}

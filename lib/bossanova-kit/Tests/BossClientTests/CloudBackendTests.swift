@@ -187,14 +187,25 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
 
 @Suite struct CloudBackendTests {
   @Test func routesPauseAndResumeToTheirDistinctCloudRPCs() async throws {
+    var sessionResponse = Bossanova_V1_ProxyGetSessionResponse()
+    sessionResponse.session.daemonID = "dmn_test"
+    let sessionResponseBase64 = try sessionResponse.serializedData().base64EncodedString()
     let server = Process()
     server.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     server.arguments = ["python3", "-u", "-c", #"""
-      import base64, http.server, json
+      import base64, http.server, json, sys
+      session_body = base64.b64decode(sys.argv[1])
       requests = []
       class Handler(http.server.BaseHTTPRequestHandler):
           def do_POST(self):
               body = self.rfile.read(int(self.headers['Content-Length']))
+              if self.path == '/bossanova.v1.OrchestratorService/ProxyGetSession':
+                  self.send_response(200)
+                  self.send_header('Content-Type', 'application/proto')
+                  self.send_header('Content-Length', str(len(session_body)))
+                  self.end_headers()
+                  self.wfile.write(session_body)
+                  return
               requests.append([self.path, base64.b64encode(body).decode()])
               self.send_response(200)
               self.send_header('Content-Type', 'application/proto')
@@ -205,11 +216,11 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
       server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
       server.timeout = 30
       print(server.server_port, flush=True)
-      for _ in range(3):
+      for _ in range(6):
           server.handle_request()
       print(json.dumps(requests), flush=True)
       server.server_close()
-      """#]
+      """#, sessionResponseBase64]
     let output = Pipe()
     server.standardOutput = output
     try server.run()
@@ -224,7 +235,10 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
     env.orchestratorURL = URL(string: "http://127.0.0.1:\(port)")!
     let payload = Data(#"{"exp":4102444800}"#.utf8).base64EncodedString()
     let tokens = CloudTokens(accessToken: "h.\(payload).s", refreshToken: "r", email: "", environment: env)
-    let backend = CloudBackend(environment: env, auth: CloudAuth(store: MemoryTokenStore(tokens)))
+    let keys = try MemoryDeviceKeyStore().loadOrCreate()
+    let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
+    let backend = CloudBackend(
+      environment: env, auth: CloudAuth(store: MemoryTokenStore(tokens)), contentGate: .enrolled(enrolment, keys: keys))
     try await backend.pauseSession(id: "s-pause")
     try await backend.resumeSession(id: "s-resume")
     try await backend.resumeSessionRun(id: "s-run")

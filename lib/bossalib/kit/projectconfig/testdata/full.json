@@ -90,7 +90,7 @@
           "effort": "high",
           "isZeroOutput": false,
           "model": "opus",
-          "promptTemplate": "Investigate the deploy of {{body.ref}}.",
+          "promptTemplate": "Investigate the deploy of {{payload.body.ref}}.",
           "shouldRunSetupCommand": true,
           "skillName": "triage"
         },

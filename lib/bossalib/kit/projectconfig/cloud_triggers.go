@@ -23,6 +23,78 @@ type triggerSpec struct {
 	blockReason, blockDetail string
 }
 
+// triggerMigratedUnsealed reports a trigger cleared and disabled by the
+// plaintext-retirement migration (sealed_body IS NULL, name == "",
+// is_enabled == false, gate == nil). On the hosted MCP gateway
+// (NoLocalDaemon), sealed_body is stripped from every trigger regardless of
+// enablement, so a disabled nameless trigger there is still treated as
+// unopened.
+func (p *cloudPlanner) triggerMigratedUnsealed(t *pb.Trigger) bool {
+	if p.opts.NoLocalDaemon {
+		return false
+	}
+	return t.GetSealedBody() == nil &&
+		strings.TrimSpace(t.GetName()) == "" &&
+		!t.GetIsEnabled() &&
+		t.GetGate() == nil
+}
+
+func triggerUnopened(t *pb.Trigger) bool {
+	return t.GetSealedBody() != nil || strings.TrimSpace(t.GetName()) == ""
+}
+
+func (p *cloudPlanner) planMigratedTriggers(migrated []*pb.Trigger) {
+	for _, t := range migrated {
+		id := t.GetId()
+		if id == "" {
+			id = "(unsealed)"
+		}
+		if p.opts.Prune && t.GetId() != "" {
+			change := Change{
+				Resource: ResourceTrigger,
+				Identity: id,
+				Action:   ActionDelete,
+				Detail:   "disabled unsealed trigger cleared before trigger encryption",
+			}
+			p.op(cloudOp{
+				change:        p.add(change),
+				class:         CloudClassTriggers,
+				rank:          rankDelete,
+				name:          id,
+				deleteTrigger: t.GetId(),
+			})
+			continue
+		}
+		p.warn(fmt.Sprintf("trigger %s is a disabled unsealed trigger from before trigger encryption; apply with --prune to delete it", id))
+	}
+}
+
+func (p *cloudPlanner) skipUnopenedTriggers(desired []Trigger, unopened []*pb.Trigger) bool {
+	if len(unopened) == 0 {
+		return false
+	}
+	const detail = "one or more existing encrypted triggers could not be opened; skipping trigger reconciliation to avoid duplicating, disabling, or deleting them"
+	if len(desired) > 0 {
+		for _, t := range desired {
+			p.add(Change{Resource: ResourceTrigger, Identity: t.Name, Action: ActionSkip, Reason: ReasonTriggersUnreadable, Detail: detail})
+		}
+		return true
+	}
+	skipped := false
+	for _, t := range unopened {
+		if t.GetManagedBy() != p.marker {
+			continue
+		}
+		id := t.GetId()
+		if id == "" {
+			id = "(encrypted)"
+		}
+		p.add(Change{Resource: ResourceTrigger, Identity: id, Action: ActionSkip, Reason: ReasonTriggersUnreadable, Detail: detail})
+		skipped = true
+	}
+	return skipped
+}
+
 func (p *cloudPlanner) planTriggers() {
 	desired := p.cfg.Cloud.Triggers
 	specs := make([]*triggerSpec, len(desired))
@@ -34,11 +106,26 @@ func (p *cloudPlanner) planTriggers() {
 	// repository. An unmarked trigger for another repository is never
 	// adopted.
 	var rows []*pb.Trigger
+	var unopened []*pb.Trigger
+	var migrated []*pb.Trigger
 	for _, t := range p.st.Triggers {
 		if t.GetManagedBy() == "" && vcs.CanonicalRepoURL(t.GetRepoOriginUrl()) != p.origin {
 			continue
 		}
+		if p.triggerMigratedUnsealed(t) {
+			if t.GetManagedBy() == p.marker {
+				migrated = append(migrated, t)
+			}
+			continue
+		}
+		if triggerUnopened(t) {
+			unopened = append(unopened, t)
+			continue
+		}
 		rows = append(rows, t)
+	}
+	if p.skipUnopenedTriggers(desired, unopened) {
+		return
 	}
 	planCloudClass(p, cloudClassPlan[*pb.Trigger, *triggerSpec, *pb.UpdateTriggerRequest]{
 		resource: ResourceTrigger, class: CloudClassTriggers, rows: rows,
@@ -57,10 +144,11 @@ func (p *cloudPlanner) planTriggers() {
 		noun: func(identity string) string { return fmt.Sprintf("trigger %q", identity) },
 		diff: p.triggerDiff, mapDesired: p.mapTrigger,
 		disable: func(t *pb.Trigger) cloudOp {
-			return cloudOp{updateTrigger: &pb.UpdateTriggerRequest{Id: t.GetId(), IsEnabled: ptr(false)}}
+			return cloudOp{updateTrigger: &pb.UpdateTriggerRequest{Id: t.GetId(), OrganizationId: p.st.Org, IsEnabled: ptr(false)}}
 		},
 		remove: func(t *pb.Trigger) cloudOp { return cloudOp{deleteTrigger: t.GetId()} },
 	})
+	p.planMigratedTriggers(migrated)
 }
 
 // triggerSpec resolves one desired trigger's placement, or why it cannot be
@@ -201,15 +289,16 @@ func placementJSON(p *pb.TriggerPlacement) string {
 // triggerDiff compares a desired trigger with its live row through the export
 // conversion, field by field, and builds the update request that applies the
 // differences: whole messages for message fields, explicit clear flags for
-// removed filters and payload fields, an empty-script_path gate for a removed
-// gate.
+// removed filters, payload fields and gates. Live rows are already opened by
+// the cloud client, so sealed_body bytes are never compared and an unchanged
+// trigger produces zero writes.
 func (p *cloudPlanner) triggerDiff(s *triggerSpec, live *pb.Trigger) ([]FieldDiff, *pb.UpdateTriggerRequest) {
 	if s.blockAction != "" {
 		return nil, nil
 	}
 	exported, _ := ExportTrigger(live, p.cfg.Daemons)
 	have, want := effectiveTrigger(exported), effectiveTrigger(s.t)
-	req := &pb.UpdateTriggerRequest{Id: live.GetId()}
+	req := &pb.UpdateTriggerRequest{Id: live.GetId(), OrganizationId: p.st.Org}
 	var fields []FieldDiff
 	diff := func(field, old, new string) bool {
 		if old == new {
@@ -253,7 +342,7 @@ func (p *cloudPlanner) triggerDiff(s *triggerSpec, live *pb.Trigger) ([]FieldDif
 	}
 	if diff("gate", canonicalJSON(have.Gate), canonicalJSON(want.Gate)) {
 		if want.Gate == nil {
-			req.Gate = &pb.TriggerGate{}
+			req.ShouldClearGate = true
 		} else {
 			req.Gate = proto.CloneOf(want.Gate.Msg)
 		}

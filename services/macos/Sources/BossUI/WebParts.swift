@@ -346,23 +346,26 @@ struct HeaderButton: View {
   let title: String
   let icon: WebIconName
   let action: () -> Void
+  @Environment(\.isEnabled) var isEnabled
   @State var isHovered = false
 
   var body: some View {
+    let lit = isEnabled && isHovered
     Button(action: action) {
       HStack(spacing: Scale.sp6) {
         Image(web: icon, size: Scale.iconMd)
         Text(title)
       }
       .font(.system(size: Scale.fsMini, weight: .medium))
-      .foregroundStyle(isHovered ? Palette.body : Palette.secondary)
+      .foregroundStyle(lit ? Palette.body : Palette.secondary)
       .padding(.leading, Scale.sp8)
       .padding(.trailing, Scale.sp10)
       .frame(height: Scale.hCtl)
-      .background(RoundedRectangle(cornerRadius: Scale.hCtl / 2 - 1).fill(isHovered ? Token.hover : Color.clear))
+      .background(RoundedRectangle(cornerRadius: Scale.hCtl / 2 - 1).fill(lit ? Token.hover : Color.clear))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .opacity(isEnabled ? 1 : 0.45)
     .onHover { isHovered = $0 }
     .fixedSize()
   }

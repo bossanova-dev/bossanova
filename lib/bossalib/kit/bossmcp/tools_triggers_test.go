@@ -311,7 +311,7 @@ func TestTriggerToolsForwarding(t *testing.T) {
 			"trigger_type":       "http",
 			"http":               map[string]any{"allowed_methods": []any{"POST", "PUT"}, "dedup_window_seconds": 60},
 			"repo_origin_url":    "https://github.com/acme/widgets",
-			"launch":             map[string]any{"prompt_template": "ship {{body.ref}}", "skill_name": "boss-build", "model": "opus"},
+			"launch":             map[string]any{"prompt_template": "ship {{payload.body.ref}}", "skill_name": "boss-build", "model": "opus"},
 			"placement":          map[string]any{"mode": "first_available"},
 			"concurrency_policy": "CANCEL_IN_PROGRESS",
 			"cooldown_seconds":   30,
@@ -328,7 +328,7 @@ func TestTriggerToolsForwarding(t *testing.T) {
 		if h := got.GetHttp(); h == nil || !slices.Equal(h.GetAllowedMethods(), []string{"POST", "PUT"}) || h.GetDedupWindowSeconds() != 60 {
 			t.Errorf("http config = %v", got.GetHttp())
 		}
-		if l := got.GetLaunch(); l.GetPromptTemplate() != "ship {{body.ref}}" || l.GetSkillName() != "boss-build" || l.GetModel() != "opus" || l.Effort != nil {
+		if l := got.GetLaunch(); l.GetPromptTemplate() != "ship {{payload.body.ref}}" || l.GetSkillName() != "boss-build" || l.GetModel() != "opus" || l.Effort != nil {
 			t.Errorf("launch = %v", got.GetLaunch())
 		}
 		if got.GetPlacement().GetMode() != pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE {
@@ -347,7 +347,7 @@ func TestTriggerToolsForwarding(t *testing.T) {
 			t.Errorf("create result = %v, want the secret and its note", out)
 		}
 
-		callTriggerOK(t, b, "save_trigger", map[string]any{"organization_id": "org-1", "is_enabled": false, "github": map[string]any{"event_types": []any{"push"}}})
+		callTriggerOK(t, b, "save_trigger", map[string]any{"organization_id": "org-1", "name": "gh-push", "launch": map[string]any{"prompt_template": "run"}, "is_enabled": false, "github": map[string]any{"event_types": []any{"push"}}})
 		if got.GetIsEnabled() || got.GetGithub() == nil {
 			t.Errorf("explicit is_enabled:false / github config lost: %v", got)
 		}
@@ -357,7 +357,7 @@ func TestTriggerToolsForwarding(t *testing.T) {
 		b := &fakeTriggerBackend{createTrigger: func(context.Context, *pb.CreateTriggerRequest) (*pb.CreateTriggerResponse, error) {
 			return &pb.CreateTriggerResponse{Trigger: &pb.Trigger{Id: "trg-gh"}}, nil
 		}}
-		out := callTriggerOK(t, b, "save_trigger", map[string]any{"organization_id": "org-1", "trigger_type": "github"})
+		out := callTriggerOK(t, b, "save_trigger", map[string]any{"organization_id": "org-1", "name": "gh-trigger", "launch": map[string]any{"prompt_template": "run"}, "trigger_type": "github"})
 		if _, ok := out["secret"]; ok {
 			t.Errorf("result = %v, want no secret key when none was issued", out)
 		}
@@ -442,9 +442,15 @@ func TestTriggerToolsForwarding(t *testing.T) {
 
 	t.Run("server validation errors pass through verbatim", func(t *testing.T) {
 		b := &fakeTriggerBackend{createTrigger: func(context.Context, *pb.CreateTriggerRequest) (*pb.CreateTriggerResponse, error) {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("launch.prompt_template is required"))
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("trigger_type \"ftp\" is not in the catalog"))
 		}}
-		if text := callTriggerErr(t, b, "save_trigger", map[string]any{"organization_id": "o"}); text != "invalid_argument: launch.prompt_template is required" {
+		args := map[string]any{
+			"organization_id": "o",
+			"name":            "deploys",
+			"trigger_type":    "ftp",
+			"launch":          map[string]any{"prompt_template": "run"},
+		}
+		if text := callTriggerErr(t, b, "save_trigger", args); text != `invalid_argument: trigger_type "ftp" is not in the catalog` {
 			t.Errorf("error = %q, want the server's message verbatim", text)
 		}
 	})
@@ -572,8 +578,8 @@ func TestTriggerToolsGate(t *testing.T) {
 		},
 		updateTrigger: func(_ context.Context, req *pb.UpdateTriggerRequest) (*pb.Trigger, error) {
 			updated = req
-			if req.GetGate().GetScriptPath() == "" {
-				return &pb.Trigger{Id: req.GetId()}, nil // the server removes an empty gate
+			if req.GetShouldClearGate() || req.GetGate().GetScriptPath() == "" {
+				return &pb.Trigger{Id: req.GetId()}, nil
 			}
 			return &pb.Trigger{Id: req.GetId(), Gate: req.GetGate()}, nil
 		},
@@ -592,7 +598,8 @@ func TestTriggerToolsGate(t *testing.T) {
 
 	out := callTriggerOK(t, b, "save_trigger", map[string]any{
 		"organization_id": "org-1", "trigger_type": "http", "name": "gated",
-		"gate": map[string]any{"script_path": "scripts/has-work.sh", "timeout_seconds": 30},
+		"launch": map[string]any{"prompt_template": "run"},
+		"gate":   map[string]any{"script_path": "scripts/has-work.sh", "timeout_seconds": 30},
 	})
 	if !proto.Equal(created.GetGate(), gate) {
 		t.Errorf("create gate = %v, want %v", created.GetGate(), gate)
@@ -606,8 +613,8 @@ func TestTriggerToolsGate(t *testing.T) {
 		t.Errorf("an update without gate sent %v", updated.Gate)
 	}
 	out = callTriggerOK(t, b, "save_trigger", map[string]any{"id": "trg-1", "gate": map[string]any{"script_path": ""}})
-	if updated.Gate == nil || updated.GetGate().GetScriptPath() != "" {
-		t.Errorf("clearing update gate = %v, want a present empty gate", updated.Gate)
+	if !updated.GetShouldClearGate() || updated.Gate != nil {
+		t.Errorf("clearing update gate = %v (should_clear_gate=%v), want should_clear_gate without gate message", updated.Gate, updated.GetShouldClearGate())
 	}
 	if got, ok := out["trigger"].(map[string]any)["gate"]; ok {
 		t.Errorf("cleared result still carries gate %v", got)

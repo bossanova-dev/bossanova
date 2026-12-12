@@ -105,6 +105,18 @@ func (s *Server) UpdateSettings(ctx context.Context, req *connect.Request[pb.Upd
 		settings.DefaultAgent = agent
 	}
 
+	applyOptionalSettingsFields(msg, &settings)
+
+	if err := config.Save(settings); err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save settings: %w", err))
+	}
+	if client, ok := s.telemetry.(interface{ Update(config.Settings) }); ok {
+		client.Update(settings)
+	}
+	return connect.NewResponse(&pb.UpdateSettingsResponse{Settings: settingsToProto(settings)}), nil
+}
+
+func applyOptionalSettingsFields(msg *pb.UpdateSettingsRequest, settings *config.Settings) {
 	if msg.EventTracingEnabled != nil {
 		settings.EventTracingEnabled = *msg.EventTracingEnabled
 	}
@@ -124,14 +136,9 @@ func (s *Server) UpdateSettings(ctx context.Context, req *connect.Request[pb.Upd
 		}
 		settings.PostHogHost = host
 	}
-
-	if err := config.Save(settings); err != nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("save settings: %w", err))
+	if msg.IsEncryptionRequired != nil {
+		config.SetEncryptionRequired(settings, msg.GetIsEncryptionRequired())
 	}
-	if client, ok := s.telemetry.(interface{ Update(config.Settings) }); ok {
-		client.Update(settings)
-	}
-	return connect.NewResponse(&pb.UpdateSettingsResponse{Settings: settingsToProto(settings)}), nil
 }
 
 // settingsToProto maps the editable subset of config.Settings plus every
@@ -145,6 +152,7 @@ func settingsToProto(s config.Settings) *pb.GlobalSettings {
 		ErrorTrackingEnabled: s.ErrorTrackingEnabled,
 		PosthogProjectToken:  s.PostHogProjectToken,
 		PosthogHost:          s.PostHogHost,
+		IsEncryptionRequired: config.ResolveEncryptionRequired(s),
 	}
 	for _, p := range s.Plugins {
 		as := &pb.AgentSettings{Name: p.Name, Enabled: p.Enabled}

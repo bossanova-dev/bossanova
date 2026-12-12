@@ -28,6 +28,7 @@ let package = Package(
       dependencies: [
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
+        .product(name: "BossCrypto", package: "bossanova-kit"),
         .product(name: "BossProto", package: "bossanova-kit"),
         .product(name: "Connect", package: "connect-swift"),
       ]
@@ -37,6 +38,7 @@ let package = Package(
       dependencies: [
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
+        .product(name: "BossCrypto", package: "bossanova-kit"),
         .product(name: "Sharing", package: "swift-sharing"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "SwiftTerm", package: "SwiftTerm"),
@@ -56,6 +58,7 @@ let package = Package(
         "BossUI",
         .product(name: "BossClient", package: "bossanova-kit"),
         .product(name: "BossCore", package: "bossanova-kit"),
+        .product(name: "BossCrypto", package: "bossanova-kit"),
         .product(name: "Dependencies", package: "swift-dependencies"),
       ]
     ),
@@ -63,6 +66,10 @@ let package = Package(
       name: "BossDaemonTests",
       dependencies: [
         "BossDaemon",
+        .product(name: "BossClient", package: "bossanova-kit"),
+        .product(name: "BossCore", package: "bossanova-kit"),
+        .product(name: "BossCrypto", package: "bossanova-kit"),
+        .product(name: "BossProto", package: "bossanova-kit"),
         .product(name: "Connect", package: "connect-swift"),
         .product(name: "Sharing", package: "swift-sharing"),
         .product(name: "Dependencies", package: "swift-dependencies"),

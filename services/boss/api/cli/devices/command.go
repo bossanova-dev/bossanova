@@ -79,11 +79,18 @@ func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
 		return e
 	}
 	for _, d := range v.Devices {
-		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\t%s\t%s\n", deviceroster.DisplayText(d.DeviceId), deviceroster.DisplayText(d.Kind), deviceroster.DisplayText(d.Label), deviceroster.DisplayText(d.Fingerprint), d.IsActive, timestamp(d.AddedAt), timestamp(d.RevokedAt)); e != nil {
+		if _, e = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\t%s\t%s\n", deviceroster.DisplayText(d.DeviceId), deviceKindLabel(d.Kind), deviceroster.DisplayText(d.Label), deviceroster.DisplayText(d.Fingerprint), d.IsActive, timestamp(d.AddedAt), timestamp(d.RevokedAt)); e != nil {
 			return e
 		}
 	}
 	return w.Flush()
+}
+
+func deviceKindLabel(kind string) string {
+	if kind == string(deviceroster.DeviceKindHostedService) {
+		return deviceroster.HostedServiceListLabel
+	}
+	return deviceroster.DisplayText(kind)
 }
 func (g *group) pending(cmd *cobra.Command, _ []string) error {
 	c, e := g.newClient(cmd)
@@ -122,22 +129,17 @@ func (g *group) approve(cmd *cobra.Command, args []string) error {
 	if e != nil {
 		return e
 	}
-	if scanned == "" {
-		if _, e = fmt.Fprintln(cmd.ErrOrStderr(), "Waiting for the browser to respond. Keep its Approve this browser page open…"); e != nil {
-			return e
+	if scanned != "" {
+		if !yes {
+			if p, err := deviceroster.DecodeJoinPayload(scanned); err == nil && p.DeviceKind == deviceroster.DeviceKindHostedService {
+				if err := confirmHostedServiceJoin(cmd, p); err != nil {
+					return err
+				}
+			}
 		}
-		res, e := c.BeginDeviceJoinApproval(cmd.Context(), &pb.BeginDeviceJoinApprovalRequest{Id: args[0]})
-		if e != nil {
-			return approvalError(e)
-		}
-		if !validCode(res.Code) {
-			return errors.New("daemon returned an invalid comparison code")
-		}
-		if _, e = fmt.Fprintf(cmd.OutOrStdout(), "Comparison code: %s\n", res.Code); e != nil {
-			return e
-		}
-		if e = confirm(cmd, "Do both screens show this code? [y/N] "); e != nil {
-			return e
+	} else {
+		if err := confirmJoinApproval(cmd, c, args[0]); err != nil {
+			return err
 		}
 	}
 	if e = c.ConfirmDeviceJoinApproval(cmd.Context(), &pb.ConfirmDeviceJoinApprovalRequest{Id: args[0], ScannedPayload: scanned}); e != nil {
@@ -145,6 +147,64 @@ func (g *group) approve(cmd *cobra.Command, args []string) error {
 	}
 	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Approved device request %s\n", deviceroster.DisplayText(args[0]))
 	return e
+}
+
+func confirmJoinApproval(cmd *cobra.Command, c Client, id string) error {
+	hosted, err := isHostedServiceJoin(cmd.Context(), c, id)
+	if err != nil {
+		return err
+	}
+	if hosted {
+		return errors.New("hosted-service join requests require out-of-band verification; rerun with --scan <payload> from the hosted service")
+	}
+	return confirmComparisonCode(cmd, c, id)
+}
+
+func confirmHostedServiceJoin(cmd *cobra.Command, p deviceroster.JoinPayload) error {
+	label := deviceroster.DisplayText(p.Label)
+	if label == "" {
+		label = "Hosted service"
+	}
+	fp, err := deviceroster.Fingerprint(p.SigningPub, p.SealingPub)
+	if err != nil {
+		return err
+	}
+	if _, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s)\nFingerprint: %s\n", label, deviceroster.HostedServiceListLabel, fp); err != nil {
+		return err
+	}
+	return confirm(cmd, "Approve this hosted service to receive plaintext? [y/N] ")
+}
+
+func confirmComparisonCode(cmd *cobra.Command, c Client, id string) error {
+	if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "Waiting for the browser to respond. Keep its Approve this browser page open…"); err != nil {
+		return err
+	}
+	res, err := c.BeginDeviceJoinApproval(cmd.Context(), &pb.BeginDeviceJoinApprovalRequest{Id: id})
+	if err != nil {
+		return approvalError(err)
+	}
+	if !validCode(res.Code) {
+		return errors.New("daemon returned an invalid comparison code")
+	}
+	if _, err = fmt.Fprintf(cmd.OutOrStdout(), "Comparison code: %s\n", res.Code); err != nil {
+		return err
+	}
+	return confirm(cmd, "Do both screens show this code? [y/N] ")
+}
+
+func isHostedServiceJoin(ctx context.Context, c Client, id string) (bool, error) {
+	res, err := c.ListDeviceJoinRequests(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, req := range res.GetJoinRequests() {
+		if req.GetId() != id {
+			continue
+		}
+		p, decErr := deviceroster.DecodeJoinPayload(req.GetRequesterPayload())
+		return decErr == nil && p.RequestID == id && p.DeviceKind == deviceroster.DeviceKindHostedService, nil
+	}
+	return false, nil
 }
 
 var errRequesterSilent = errors.New("the browser did not respond within 90 seconds; make sure its Approve this browser page is open, then run boss devices pending and try again with the new request ID")

@@ -395,6 +395,12 @@ message DaemonSnapshot {
   // that do not list the capability. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   repeated string capabilities = 17;
+  // Resolved per-machine "encryption required" switch advertised by this daemon
+  // (on by default when unset in settings.json). Presentation only; the daemon
+  // enforces locally. Additive stream field: older bosso builds ignore it and
+  // older daemons omit it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_encryption_required = 18;
 }
 
 // RepoCloudControlMode is one registered repository's effective cloud

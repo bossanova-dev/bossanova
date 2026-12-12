@@ -16,8 +16,24 @@ import (
 
 var ErrJoin = errors.New("device join verification failed")
 
+type ApproximateLocation struct {
+	City             string
+	Region           string
+	CountryCode      string
+	LatitudeDegrees  float64
+	LongitudeDegrees float64
+	NetworkPrefix    string
+}
+
 type JoinRequest struct {
 	ID, Payload, DaemonID, State                              string
+	RequesterUserID, RequesterDisplayName, RequesterEmail     string
+	RequesterDeviceLabel, RequesterDeviceKind                 string
+	RequesterLocation                                         *ApproximateLocation
+	IsOtherUser                                               bool
+	OrganizationID, OrganizationName                          string
+	OwnerApprovalSignature                                    []byte
+	OwnerApproverDeviceID, OwnerApproverUserID                string
 	Commit, ApproverSigningPub, RequesterNonce, ApproverNonce []byte
 	ExpiresAt                                                 time.Time
 	Code                                                      string
@@ -25,6 +41,7 @@ type JoinRequest struct {
 type JoinStep struct {
 	Kind              string
 	Value, SigningPub []byte
+	DeviceID          string
 }
 type JoinRemote interface {
 	Create(context.Context, string) (JoinRequest, error)
@@ -196,6 +213,9 @@ func (s *Service) BeginJoin(ctx context.Context, id string) (string, error) {
 	if err != nil || payload.RequestID != id {
 		return "", ErrJoin
 	}
+	if payload.DeviceKind == core.DeviceKindHostedService {
+		return "", fmt.Errorf("%w: hosted-service join requests do not use comparison codes", ErrJoin)
+	}
 	own, ok := s.ownJoin(id, true)
 	if !ok {
 		nonce := make([]byte, core.NonceSize)
@@ -263,8 +283,7 @@ func checkApproverRequest(req JoinRequest, own joinExchange, pub []byte) error {
 
 func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
 	remote := s.cfg.JoinRemote
-	err := s.joinRemote()
-	if err != nil {
+	if err := s.joinRemote(); err != nil {
 		return err
 	}
 	scope := s.currentScope()
@@ -282,25 +301,11 @@ func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
 	if err != nil || p.RequestID != id {
 		return ErrJoin
 	}
-	if scanned != "" {
-		if scanned != req.Payload {
-			return fmt.Errorf("%w: scanned payload differs from request", ErrJoin)
-		}
-	} else {
-		own, ok := s.ownJoin(id, true)
-		if !ok || own.code == "" {
-			return fmt.Errorf("%w: compare codes before confirming", ErrJoin)
-		}
-		if err = checkApproverRequest(req, own, s.cfg.IdentityKey[ed25519.SeedSize:]); err != nil {
-			return err
-		}
-		if !bytes.Equal(req.RequesterNonce, own.requesterNonce) || !bytes.Equal(req.ApproverNonce, own.nonce) {
-			return ErrJoin
-		}
-		code, e := core.SAS(id, req.ApproverSigningPub, p.SigningPub, p.SealingPub, req.ApproverNonce, req.RequesterNonce)
-		if e != nil || code != own.code {
-			return ErrJoin
-		}
+	if err = s.verifyConfirmJoin(id, scanned, req, p); err != nil {
+		return err
+	}
+	if req.IsOtherUser {
+		return s.confirmOwnerApprovalJoin(ctx, remote, id, req)
 	}
 	deviceID, err := core.DeviceID(p.SigningPub)
 	if err != nil {
@@ -317,5 +322,69 @@ func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
 		return err
 	}
 	_, err = remote.Complete(ctx, id)
+	return err
+}
+
+func (s *Service) verifyConfirmJoin(id, scanned string, req JoinRequest, p core.JoinPayload) error {
+	if scanned != "" {
+		if scanned != req.Payload {
+			return fmt.Errorf("%w: scanned payload differs from request", ErrJoin)
+		}
+		return nil
+	}
+	if p.DeviceKind == core.DeviceKindHostedService {
+		return fmt.Errorf("%w: hosted-service join requests require a scanned payload", ErrJoin)
+	}
+	own, ok := s.ownJoin(id, true)
+	if !ok || own.code == "" {
+		return fmt.Errorf("%w: compare codes before confirming", ErrJoin)
+	}
+	if err := checkApproverRequest(req, own, s.cfg.IdentityKey[ed25519.SeedSize:]); err != nil {
+		return err
+	}
+	if !bytes.Equal(req.RequesterNonce, own.requesterNonce) || !bytes.Equal(req.ApproverNonce, own.nonce) {
+		return ErrJoin
+	}
+	code, err := core.SAS(id, req.ApproverSigningPub, p.SigningPub, p.SealingPub, req.ApproverNonce, req.RequesterNonce)
+	if err != nil || code != own.code {
+		return ErrJoin
+	}
+	return nil
+}
+
+func (s *Service) confirmOwnerApprovalJoin(ctx context.Context, remote JoinRemote, id string, req JoinRequest) error {
+	if req.OrganizationID == "" || req.RequesterUserID == "" || len(req.RequesterNonce) != core.NonceSize || len(req.ApproverNonce) != core.NonceSize {
+		return fmt.Errorf("%w: owner approval requires organization, requester user, and revealed nonces", ErrJoin)
+	}
+	sig, err := core.SignOwnerApproval(core.OwnerApproval{
+		OrganizationID:   req.OrganizationID,
+		RequesterUserID:  req.RequesterUserID,
+		RequestID:        id,
+		RequesterPayload: []byte(req.Payload),
+		RequesterNonce:   req.RequesterNonce,
+		ApproverNonce:    req.ApproverNonce,
+		ApproverDeviceID: s.id,
+	}, s.cfg.IdentityKey)
+	if err != nil {
+		return err
+	}
+	_, err = remote.Respond(ctx, id, JoinStep{
+		Kind:     "owner_approval",
+		Value:    sig,
+		DeviceID: s.id,
+	})
+	return err
+}
+
+// DenyJoin cancels a live join request (own or organization member's).
+func (s *Service) DenyJoin(ctx context.Context, id string) error {
+	remote := s.cfg.JoinRemote
+	if err := s.joinRemote(); err != nil {
+		return err
+	}
+	if id == "" {
+		return ErrJoin
+	}
+	_, err := remote.Respond(ctx, id, JoinStep{Kind: "deny"})
 	return err
 }

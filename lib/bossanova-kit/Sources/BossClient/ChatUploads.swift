@@ -30,6 +30,7 @@ enum AttachFrame {
   enum Kind: UInt8 {
     case data = 0, resize = 1, exit = 3, attachedClients = 4, resync = 5
     case start = 6, chunk, finish, cancel, ack, result
+    case sealedKey = 12, sealedData = 13
   }
 
   enum Inbound: Equatable {
@@ -46,9 +47,18 @@ enum AttachFrame {
 
   /// bosso's `/ws/attach` beside its API.
   static func socketURL(_ orchestrator: URL) -> URL {
+    socketURL(orchestrator, nonce: nil)
+  }
+
+  static func socketURL(_ orchestrator: URL, nonce: String?) -> URL {
     let url = orchestrator.appending(path: "ws/attach")
     guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
     parts.scheme = parts.scheme == "http" ? "ws" : "wss"
+    if let nonce, !nonce.isEmpty {
+      var items = (parts.queryItems ?? []).filter { $0.name != "attach_nonce" }
+      items.append(URLQueryItem(name: "attach_nonce", value: nonce))
+      parts.queryItems = items
+    }
     return parts.url ?? url
   }
 
@@ -78,19 +88,26 @@ enum AttachFrame {
   static func chunk(id: String, seq: UInt64, _ data: Data) -> Data { frame(.chunk, idPrefix(id) + u64(seq) + data) }
   static func finish(id: String) -> Data { frame(.finish, idPrefix(id)) }
   static func cancel(id: String, reason: String) -> Data { frame(.cancel, idPrefix(id) + Data(reason.utf8)) }
+  static func sealedData(_ payload: Data) -> Data { frame(.sealedData, payload) }
+
+  static func header(_ data: Data) -> (kind: UInt8, payload: Data)? {
+    guard data.count >= 4 else { return nil }
+    let start = data.startIndex
+    let length = Int(data[start + 1]) << 16 | Int(data[start + 2]) << 8 | Int(data[start + 3])
+    guard length <= maxPayload, data.count >= 4 + length else { return nil }
+    let payloadStart = start + 4
+    return (data[start], Data(data[payloadStart..<(payloadStart + length)]))
+  }
 
   static func decode(_ data: Data) -> Inbound? {
-    let b = [UInt8](data)
-    guard b.count >= 4 else { return nil }
-    let length = Int(b[1]) << 16 | Int(b[2]) << 8 | Int(b[3])
-    guard length <= maxPayload, b.count >= 4 + length else { return nil }
-    let payload = Array(b[4..<4 + length])
-    switch Kind(rawValue: b[0]) {
-    case .data: return .data(Data(payload))
+    guard let (rawKind, payloadData) = header(data) else { return nil }
+    let payload = [UInt8](payloadData)
+    switch Kind(rawValue: rawKind) {
+    case .data: return .data(payloadData)
     case .resync: return .resync
     case .exit:
       struct Exit: Decodable { var reason: String? }
-      return .exit((try? JSONDecoder().decode(Exit.self, from: Data(payload)))?.reason ?? "")
+      return .exit((try? JSONDecoder().decode(Exit.self, from: payloadData))?.reason ?? "")
     case .ack, .result: break
     default: return .other
     }
@@ -99,7 +116,7 @@ enum AttachFrame {
     else { return nil }
     let rest = Array(payload[(1 + n)...])
     func read(_ at: Int) -> UInt64 { rest[at..<at + 8].reduce(0) { $0 << 8 | UInt64($1) } }
-    if b[0] == Kind.ack.rawValue {
+    if rawKind == Kind.ack.rawValue {
       guard rest.count == 16 else { return nil }
       return .ack(id: id, seq: read(0), bytes: read(8))
     }

@@ -147,7 +147,7 @@ func (h Model) handleUpgradeRun(msg upgradeRunMsg) (tea.Model, tea.Cmd) {
 	}
 	h.upgradeError = ""
 	h.upgradeDone = true
-	h.restartPrompt = true
+	h.RestartPrompt = true
 	return h, nil
 }
 
@@ -155,14 +155,14 @@ func (h Model) handleUpgradeRun(msg upgradeRunMsg) (tea.Model, tea.Cmd) {
 // and the upgrade banner's [u]pgrade/[d]ismiss keys. It returns handled=false
 // when the key belongs to a later stage, leaving the model untouched.
 func (h Model) handleUpgradeKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
-	if h.restartPrompt {
+	if h.RestartPrompt {
 		switch msg.String() {
 		case "r", "enter":
 			h.Restarting = true
 			h.upgradeError = ""
 			return h, restartDaemonCmd(h.runtime), true
 		case "esc":
-			h.restartPrompt = false
+			h.RestartPrompt = false
 			return h, nil, true
 		}
 	}
@@ -214,7 +214,7 @@ func (h Model) upgradeStatusView() string {
 		lines = append(lines, h.statusLine(nil, h.Spinner.View()+statusUpgrading))
 	case h.Restarting:
 		lines = append(lines, h.statusLine(nil, h.Spinner.View()+statusRestartingDaemon))
-	case h.restartPrompt:
+	case h.RestartPrompt:
 		lines = append(lines, h.statusLine(ui.ColorWarning, statusUpgradeRestartPrompt))
 	case h.upgradeDone:
 		lines = append(lines, h.statusLine(nil, statusUpgradeDone))

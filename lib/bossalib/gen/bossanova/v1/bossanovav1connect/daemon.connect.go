@@ -110,6 +110,8 @@ const (
 	// DaemonServiceRefreshRepoOriginProcedure is the fully-qualified name of the DaemonService's
 	// RefreshRepoOrigin RPC.
 	DaemonServiceRefreshRepoOriginProcedure = "/bossanova.v1.DaemonService/RefreshRepoOrigin"
+	// DaemonServiceMoveRepoProcedure is the fully-qualified name of the DaemonService's MoveRepo RPC.
+	DaemonServiceMoveRepoProcedure = "/bossanova.v1.DaemonService/MoveRepo"
 	// DaemonServiceGetRepoSettingsProcedure is the fully-qualified name of the DaemonService's
 	// GetRepoSettings RPC.
 	DaemonServiceGetRepoSettingsProcedure = "/bossanova.v1.DaemonService/GetRepoSettings"
@@ -388,6 +390,9 @@ const (
 	// DaemonServiceConfirmDeviceJoinApprovalProcedure is the fully-qualified name of the
 	// DaemonService's ConfirmDeviceJoinApproval RPC.
 	DaemonServiceConfirmDeviceJoinApprovalProcedure = "/bossanova.v1.DaemonService/ConfirmDeviceJoinApproval"
+	// DaemonServiceDenyDeviceJoinRequestProcedure is the fully-qualified name of the DaemonService's
+	// DenyDeviceJoinRequest RPC.
+	DaemonServiceDenyDeviceJoinRequestProcedure = "/bossanova.v1.DaemonService/DenyDeviceJoinRequest"
 	// DaemonServiceRevokeRosterDeviceProcedure is the fully-qualified name of the DaemonService's
 	// RevokeRosterDevice RPC.
 	DaemonServiceRevokeRosterDeviceProcedure = "/bossanova.v1.DaemonService/RevokeRosterDevice"
@@ -579,6 +584,11 @@ type DaemonServiceClient interface {
 	// stored origin. Additive bossd-local RPC with no stream command: the
 	// orchestrator cannot repoint a repo.
 	RefreshRepoOrigin(context.Context, *connect.Request[v1.RefreshRepoOriginRequest]) (*connect.Response[v1.RefreshRepoOriginResponse], error)
+	// MoveRepo re-points a repo at a checkout of the same origin that now lives
+	// at a new local path, and repairs its linked worktrees' links to it.
+	// Additive bossd-local RPC with no stream command: local paths stay out of
+	// the orchestrator's reach.
+	MoveRepo(context.Context, *connect.Request[v1.MoveRepoRequest]) (*connect.Response[v1.MoveRepoResponse], error)
 	// GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
 	GetRepoSettings(context.Context, *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error)
 	// GetRepoSetup returns the effective setup projection for a repo (skill config,
@@ -887,6 +897,7 @@ type DaemonServiceClient interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error)
 	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
 	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
+	DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
 	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
 	PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error)
@@ -1180,6 +1191,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceRefreshRepoOriginProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("RefreshRepoOrigin")),
+			connect.WithClientOptions(opts...),
+		),
+		moveRepo: connect.NewClient[v1.MoveRepoRequest, v1.MoveRepoResponse](
+			httpClient,
+			baseURL+DaemonServiceMoveRepoProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("MoveRepo")),
 			connect.WithClientOptions(opts...),
 		),
 		getRepoSettings: connect.NewClient[v1.GetRepoSettingsRequest, v1.GetRepoSettingsResponse](
@@ -1746,6 +1763,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ConfirmDeviceJoinApproval")),
 			connect.WithClientOptions(opts...),
 		),
+		denyDeviceJoinRequest: connect.NewClient[v1.DenyDeviceJoinRequestRequest, v1.DenyDeviceJoinRequestResponse](
+			httpClient,
+			baseURL+DaemonServiceDenyDeviceJoinRequestProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("DenyDeviceJoinRequest")),
+			connect.WithClientOptions(opts...),
+		),
 		revokeRosterDevice: connect.NewClient[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse](
 			httpClient,
 			baseURL+DaemonServiceRevokeRosterDeviceProcedure,
@@ -1987,6 +2010,7 @@ type daemonServiceClient struct {
 	removeRepo                           *connect.Client[v1.RemoveRepoRequest, v1.RemoveRepoResponse]
 	updateRepo                           *connect.Client[v1.UpdateRepoRequest, v1.UpdateRepoResponse]
 	refreshRepoOrigin                    *connect.Client[v1.RefreshRepoOriginRequest, v1.RefreshRepoOriginResponse]
+	moveRepo                             *connect.Client[v1.MoveRepoRequest, v1.MoveRepoResponse]
 	getRepoSettings                      *connect.Client[v1.GetRepoSettingsRequest, v1.GetRepoSettingsResponse]
 	getRepoSetup                         *connect.Client[v1.GetRepoSetupRequest, v1.GetRepoSetupResponse]
 	openSetupPR                          *connect.Client[v1.OpenSetupPRRequest, v1.OpenSetupPRResponse]
@@ -2081,6 +2105,7 @@ type daemonServiceClient struct {
 	getDeviceJoinRequest                 *connect.Client[v1.GetLocalDeviceJoinRequestRequest, v1.GetLocalDeviceJoinRequestResponse]
 	beginDeviceJoinApproval              *connect.Client[v1.BeginDeviceJoinApprovalRequest, v1.BeginDeviceJoinApprovalResponse]
 	confirmDeviceJoinApproval            *connect.Client[v1.ConfirmDeviceJoinApprovalRequest, v1.ConfirmDeviceJoinApprovalResponse]
+	denyDeviceJoinRequest                *connect.Client[v1.DenyDeviceJoinRequestRequest, v1.DenyDeviceJoinRequestResponse]
 	revokeRosterDevice                   *connect.Client[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse]
 	setRecoveryKey                       *connect.Client[v1.SetRecoveryKeyRequest, v1.SetRecoveryKeyResponse]
 	prepareRecoveryAdd                   *connect.Client[v1.PrepareRecoveryAddRequest, v1.PrepareRecoveryAddResponse]
@@ -2246,6 +2271,11 @@ func (c *daemonServiceClient) UpdateRepo(ctx context.Context, req *connect.Reque
 // RefreshRepoOrigin calls bossanova.v1.DaemonService.RefreshRepoOrigin.
 func (c *daemonServiceClient) RefreshRepoOrigin(ctx context.Context, req *connect.Request[v1.RefreshRepoOriginRequest]) (*connect.Response[v1.RefreshRepoOriginResponse], error) {
 	return c.refreshRepoOrigin.CallUnary(ctx, req)
+}
+
+// MoveRepo calls bossanova.v1.DaemonService.MoveRepo.
+func (c *daemonServiceClient) MoveRepo(ctx context.Context, req *connect.Request[v1.MoveRepoRequest]) (*connect.Response[v1.MoveRepoResponse], error) {
+	return c.moveRepo.CallUnary(ctx, req)
 }
 
 // GetRepoSettings calls bossanova.v1.DaemonService.GetRepoSettings.
@@ -2718,6 +2748,11 @@ func (c *daemonServiceClient) ConfirmDeviceJoinApproval(ctx context.Context, req
 	return c.confirmDeviceJoinApproval.CallUnary(ctx, req)
 }
 
+// DenyDeviceJoinRequest calls bossanova.v1.DaemonService.DenyDeviceJoinRequest.
+func (c *daemonServiceClient) DenyDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error) {
+	return c.denyDeviceJoinRequest.CallUnary(ctx, req)
+}
+
 // RevokeRosterDevice calls bossanova.v1.DaemonService.RevokeRosterDevice.
 func (c *daemonServiceClient) RevokeRosterDevice(ctx context.Context, req *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error) {
 	return c.revokeRosterDevice.CallUnary(ctx, req)
@@ -2978,6 +3013,11 @@ type DaemonServiceHandler interface {
 	// stored origin. Additive bossd-local RPC with no stream command: the
 	// orchestrator cannot repoint a repo.
 	RefreshRepoOrigin(context.Context, *connect.Request[v1.RefreshRepoOriginRequest]) (*connect.Response[v1.RefreshRepoOriginResponse], error)
+	// MoveRepo re-points a repo at a checkout of the same origin that now lives
+	// at a new local path, and repairs its linked worktrees' links to it.
+	// Additive bossd-local RPC with no stream command: local paths stay out of
+	// the orchestrator's reach.
+	MoveRepo(context.Context, *connect.Request[v1.MoveRepoRequest]) (*connect.Response[v1.MoveRepoResponse], error)
 	// GetRepoSettings returns the web-safe (secret-masked) settings for a repo.
 	GetRepoSettings(context.Context, *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error)
 	// GetRepoSetup returns the effective setup projection for a repo (skill config,
@@ -3286,6 +3326,7 @@ type DaemonServiceHandler interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error)
 	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
 	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
+	DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
 	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
 	PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error)
@@ -3575,6 +3616,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceRefreshRepoOriginProcedure,
 		svc.RefreshRepoOrigin,
 		connect.WithSchema(daemonServiceMethods.ByName("RefreshRepoOrigin")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceMoveRepoHandler := connect.NewUnaryHandler(
+		DaemonServiceMoveRepoProcedure,
+		svc.MoveRepo,
+		connect.WithSchema(daemonServiceMethods.ByName("MoveRepo")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceGetRepoSettingsHandler := connect.NewUnaryHandler(
@@ -4141,6 +4188,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("ConfirmDeviceJoinApproval")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceDenyDeviceJoinRequestHandler := connect.NewUnaryHandler(
+		DaemonServiceDenyDeviceJoinRequestProcedure,
+		svc.DenyDeviceJoinRequest,
+		connect.WithSchema(daemonServiceMethods.ByName("DenyDeviceJoinRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceRevokeRosterDeviceHandler := connect.NewUnaryHandler(
 		DaemonServiceRevokeRosterDeviceProcedure,
 		svc.RevokeRosterDevice,
@@ -4405,6 +4458,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceUpdateRepoHandler.ServeHTTP(w, r)
 		case DaemonServiceRefreshRepoOriginProcedure:
 			daemonServiceRefreshRepoOriginHandler.ServeHTTP(w, r)
+		case DaemonServiceMoveRepoProcedure:
+			daemonServiceMoveRepoHandler.ServeHTTP(w, r)
 		case DaemonServiceGetRepoSettingsProcedure:
 			daemonServiceGetRepoSettingsHandler.ServeHTTP(w, r)
 		case DaemonServiceGetRepoSetupProcedure:
@@ -4593,6 +4648,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceBeginDeviceJoinApprovalHandler.ServeHTTP(w, r)
 		case DaemonServiceConfirmDeviceJoinApprovalProcedure:
 			daemonServiceConfirmDeviceJoinApprovalHandler.ServeHTTP(w, r)
+		case DaemonServiceDenyDeviceJoinRequestProcedure:
+			daemonServiceDenyDeviceJoinRequestHandler.ServeHTTP(w, r)
 		case DaemonServiceRevokeRosterDeviceProcedure:
 			daemonServiceRevokeRosterDeviceHandler.ServeHTTP(w, r)
 		case DaemonServiceSetRecoveryKeyProcedure:
@@ -4774,6 +4831,10 @@ func (UnimplementedDaemonServiceHandler) UpdateRepo(context.Context, *connect.Re
 
 func (UnimplementedDaemonServiceHandler) RefreshRepoOrigin(context.Context, *connect.Request[v1.RefreshRepoOriginRequest]) (*connect.Response[v1.RefreshRepoOriginResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RefreshRepoOrigin is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) MoveRepo(context.Context, *connect.Request[v1.MoveRepoRequest]) (*connect.Response[v1.MoveRepoResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.MoveRepo is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) GetRepoSettings(context.Context, *connect.Request[v1.GetRepoSettingsRequest]) (*connect.Response[v1.GetRepoSettingsResponse], error) {
@@ -5150,6 +5211,10 @@ func (UnimplementedDaemonServiceHandler) BeginDeviceJoinApproval(context.Context
 
 func (UnimplementedDaemonServiceHandler) ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ConfirmDeviceJoinApproval is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.DenyDeviceJoinRequest is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error) {

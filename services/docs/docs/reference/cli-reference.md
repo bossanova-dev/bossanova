@@ -77,6 +77,19 @@ cli="boss repo update <repo-id> ..."
 mcp="update_repo"
 />
 
+Move a repository to a checkout of the same origin at a new local path, keeping
+its ID, settings and sessions:
+
+<CommandTabs
+chat='"the widget repo now lives in ~/Code/widget"'
+cli="boss repo update <repo-id> --path ~/Code/widget"
+mcp="move_repo"
+/>
+
+The checkout must already be at the new path. The command repairs the links
+that the repository's worktrees hold to it and reports each one. It can be run
+again after you remove a symlink left at the old path.
+
 Merge a session's pull request:
 
 <CommandTabs

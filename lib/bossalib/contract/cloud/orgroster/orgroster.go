@@ -670,11 +670,11 @@ func verifySignerDevice(seq uint64, rosters UserRosters, userID string, rosterRo
 			Detail: fmt.Sprintf("device %q not found on roster of user %q", deviceID, userID),
 		}
 	}
-	if len(dev.SigningPub) != ed25519.PublicKeySize {
+	if !dev.CanSign() {
 		return &VerificationError{
 			Seq:    seq,
 			Err:    ErrUnauthorizedSigner,
-			Detail: fmt.Sprintf("device %q of user %q has no Ed25519 signing key", deviceID, userID),
+			Detail: fmt.Sprintf("device %q of user %q cannot sign organization roster entries", deviceID, userID),
 		}
 	}
 	if !ed25519.Verify(dev.SigningPub, rec.Entry, rec.Signature) {

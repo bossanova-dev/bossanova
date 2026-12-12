@@ -10,6 +10,7 @@ struct SessionsFoot: View {
   let snoozed: [Session]
   let clear: () -> Void
   let unsnooze: ([Session]) async -> Void
+  var canUnsnooze = true
   var isBoxed = false
   @State var isUnsnoozing = false
 
@@ -69,7 +70,7 @@ struct SessionsFoot: View {
       }
     }
     .buttonStyle(FootButtonStyle())
-    .disabled(isUnsnoozing)
+    .disabled(isUnsnoozing || !canUnsnooze)
   }
 }
 
@@ -109,13 +110,14 @@ struct NoSessions: View {
   let snoozed: [Session]
   let clear: () -> Void
   let unsnooze: ([Session]) async -> Void
+  var canUnsnooze = true
 
   var body: some View {
     VStack(spacing: Scale.sp20) {
       Text("No sessions match the selected filters")
         .font(.system(size: Scale.fsRegular, weight: .semibold))
         .foregroundStyle(Palette.secondary)
-      SessionsFoot(hidden: hidden, snoozed: snoozed, clear: clear, unsnooze: unsnooze, isBoxed: true)
+      SessionsFoot(hidden: hidden, snoozed: snoozed, clear: clear, unsnooze: unsnooze, canUnsnooze: canUnsnooze, isBoxed: true)
     }
     .padding(Scale.sp24)
     .frame(maxWidth: .infinity, maxHeight: .infinity)

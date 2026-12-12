@@ -129,6 +129,13 @@ func runTriggerList(cmd *cobra.Command, c Client) error {
 	return nil
 }
 
+func triggerDisplayName(t *pb.Trigger) string {
+	if t.GetName() == "" && t.GetSealedBody() != nil {
+		return "(encrypted)"
+	}
+	return t.GetName()
+}
+
 func renderTriggerTable(cmd *cobra.Command, triggers []*pb.Trigger) {
 	rows := make([][]string, len(triggers))
 	for i, t := range triggers {
@@ -138,7 +145,7 @@ func renderTriggerTable(cmd *cobra.Command, triggers []*pb.Trigger) {
 			lastStatus = triggerInvocationStatus(last.GetStatus())
 		}
 		rows[i] = []string{
-			t.GetId(), t.GetName(), t.GetTriggerType(), fmt.Sprintf("%t", t.GetIsEnabled()),
+			t.GetId(), triggerDisplayName(t), t.GetTriggerType(), fmt.Sprintf("%t", t.GetIsEnabled()),
 			cliutil.OrDash(t.GetRepoOriginUrl()), triggerPlacementName(t.GetPlacement()), lastStatus,
 			cliutil.OrDash(cliutil.Rfc3339OrEmpty(last.GetReceivedAt())),
 		}
@@ -148,7 +155,7 @@ func renderTriggerTable(cmd *cobra.Command, triggers []*pb.Trigger) {
 
 func writeTriggerDetail(b *strings.Builder, t *pb.Trigger, baseURL string) {
 	fmt.Fprintf(b, "ID:          %s\n", t.GetId())
-	fmt.Fprintf(b, "Name:        %s\n", t.GetName())
+	fmt.Fprintf(b, "Name:        %s\n", triggerDisplayName(t))
 	fmt.Fprintf(b, "Type:        %s\n", t.GetTriggerType())
 	fmt.Fprintf(b, "Enabled:     %t\n", t.GetIsEnabled())
 	fmt.Fprintf(b, "Org:         %s\n", cliutil.OrDash(t.GetOrganizationId()))
@@ -184,21 +191,32 @@ func writeTriggerDetail(b *strings.Builder, t *pb.Trigger, baseURL string) {
 		}
 	}
 	fmt.Fprintf(b, "Payload:     %s\n", cliutil.OrDash(strings.Join(t.GetPayloadFields(), ", ")))
-	fmt.Fprintf(b, "Gate:        %s\n", triggerGateSummary(t.GetGate()))
+	fmt.Fprintf(b, "Gate:        %s\n", triggerGateSummary(t.GetGate(), t.GetSealedBody() != nil))
 	fmt.Fprintf(b, "Created:     %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(t.GetCreatedAt())))
 	fmt.Fprintf(b, "Updated:     %s\n", cliutil.OrDash(cliutil.Rfc3339OrEmpty(t.GetUpdatedAt())))
-	fmt.Fprintf(b, "\nPrompt:\n%s\n", l.GetPromptTemplate())
+	prompt := l.GetPromptTemplate()
+	if prompt == "" && t.GetSealedBody() != nil {
+		prompt = "(encrypted)"
+	}
+	fmt.Fprintf(b, "\nPrompt:\n%s\n", prompt)
 }
 
 // triggerGateSummary is the `show` line for a gate: "-" when there is none.
-func triggerGateSummary(g *pb.TriggerGate) string {
-	if g.GetScriptPath() == "" {
+func triggerGateSummary(g *pb.TriggerGate, sealed bool) string {
+	if g == nil {
 		return "-"
 	}
-	if g.GetTimeoutSeconds() == 0 {
-		return g.GetScriptPath() + " (default timeout)"
+	path := g.GetScriptPath()
+	if path == "" {
+		if !sealed {
+			return "-"
+		}
+		path = "(encrypted)"
 	}
-	return fmt.Sprintf("%s (timeout %ds)", g.GetScriptPath(), g.GetTimeoutSeconds())
+	if g.GetTimeoutSeconds() == 0 {
+		return path + " (default timeout)"
+	}
+	return fmt.Sprintf("%s (timeout %ds)", path, g.GetTimeoutSeconds())
 }
 
 func writeTriggerInvocations(b *strings.Builder, invs []*pb.TriggerInvocation) {
@@ -261,7 +279,7 @@ func runTriggerAdd(cmd *cobra.Command, c Client) error {
 		return cliutil.EmitJSON(cmd, triggerSecretJSON{Trigger: triggerToJSON(resp.GetTrigger(), base), Secret: resp.GetSecret()})
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Created trigger %s (%s)\n", resp.GetTrigger().GetId(), resp.GetTrigger().GetName())
+	fmt.Fprintf(&b, "Created trigger %s (%s)\n", resp.GetTrigger().GetId(), triggerDisplayName(resp.GetTrigger()))
 	if url := triggerEndpointURL(base, resp.GetTrigger().GetEndpointPath()); url != "" {
 		fmt.Fprintf(&b, "Endpoint: %s\n", url)
 	}
@@ -277,12 +295,23 @@ func runTriggerUpdate(cmd *cobra.Command, c Client, id string) error {
 	if err != nil {
 		return invalidTriggerArg(err)
 	}
+	orgID, err := cliutil.ResolveOrganizationID(cmd, c)
+	if err != nil {
+		return err
+	}
+	req.OrganizationId = orgID
 	if needsCurrent {
 		current, err := c.GetTrigger(cmd.Context(), id)
 		if err != nil {
 			return fmt.Errorf("read trigger %s: %w", id, err)
 		}
+		if current.GetOrganizationId() != "" && current.GetOrganizationId() != orgID {
+			return fmt.Errorf("read trigger %s: trigger belongs to organization %q, not %q", id, current.GetOrganizationId(), orgID)
+		}
 		if err := mergeTriggerUpdate(cmd, req, current); err != nil {
+			if errors.Is(err, errUnopenedTrigger) {
+				return err
+			}
 			return invalidTriggerArg(err)
 		}
 	}
@@ -523,6 +552,7 @@ func New(factory cliutil.ClientFactory[Client], stdinIsTerminal func() bool) *co
 			return runTriggerUpdate(cmd, c, args[0])
 		}),
 	}
+	update.Flags().String("org", "", "Organization id (default: your only organization; required when you belong to several)")
 	addTriggerConfigFlags(update, true)
 
 	enable := &cobra.Command{

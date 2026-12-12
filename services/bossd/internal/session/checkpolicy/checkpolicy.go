@@ -64,10 +64,13 @@ type Resolver struct {
 	logger zerolog.Logger
 	now    func() time.Time
 
-	mu     sync.Mutex
-	files  map[string]fileEntry
-	refs   map[string]refEntry
-	warned map[string]fileVersion
+	mu    sync.Mutex
+	files map[string]fileEntry
+	refs  map[string]refEntry
+	// refsGen counts ForgetRepoPaths calls, so a lookup that read the old
+	// path before one is not cached after it.
+	refsGen uint64
+	warned  map[string]fileVersion
 }
 
 // New constructs a Resolver over repos.
@@ -96,12 +99,25 @@ func (r *Resolver) RequiredChecks(ctx context.Context, repoRef string) vcs.Requi
 	return r.forPath(path).required
 }
 
+// ForgetRepoPaths drops every resolved reference, so a repo moved to a new
+// path is read there at once rather than after refTTL.
+func (r *Resolver) ForgetRepoPaths() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clear(r.refs)
+	r.refsGen++
+}
+
 // resolvePath maps repoRef to a repo's local checkout, or "" when no repo
 // matches.
 func (r *Resolver) resolvePath(ctx context.Context, repoRef string) string {
 	now := r.now()
 	r.mu.Lock()
 	cached, ok := r.refs[repoRef]
+	gen := r.refsGen
 	r.mu.Unlock()
 	if ok && now.Sub(cached.resolved) < refTTL {
 		return cached.path
@@ -110,7 +126,9 @@ func (r *Resolver) resolvePath(ctx context.Context, repoRef string) string {
 	path := r.lookup(ctx, repoRef)
 	if path != "" {
 		r.mu.Lock()
-		r.refs[repoRef] = refEntry{path: path, resolved: now}
+		if r.refsGen == gen {
+			r.refs[repoRef] = refEntry{path: path, resolved: now}
+		}
 		r.mu.Unlock()
 	}
 	return path

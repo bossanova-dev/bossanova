@@ -33,6 +33,8 @@ func (g *Group) SettingsCmd() *cobra.Command {
 	cmd.Flags().Int("poll-interval", 0, "Set poll interval in seconds (0 = default)")
 	cmd.Flags().String("daemon-name", "", "Set the daemon display name (blank resets to the machine hostname; restart the daemon to apply)")
 	cmd.Flags().String("cloud-control", "", "Cloud control: full (Full access), signed (Approved devices only), read-only (View only), private (Status only); default removes the explicit setting (takes effect immediately; no restart needed)")
+	cmd.Flags().Bool("encryption-required", false, "Require encryption keys for cloud access to this computer (default)")
+	cmd.Flags().Bool("no-encryption-required", false, "Allow cloud clients without encryption keys to access this computer")
 	cmd.Flags().StringArray("cloud-control-repo", nil, "Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|signed|full> (repeatable)")
 	cmd.Flags().StringArray("cloud-control-owner", nil, "Set each registered repo under <host/owner>=<default|private|read-only|signed|full> (repeatable)")
 	cmd.Flags().Bool("restrict-public-repos", false, "Suggest public repos and restrict them to View only after confirmation")
@@ -57,6 +59,33 @@ func settingsCloudControlLine(raw string) string {
 	}
 	return label
 }
+
+const encryptionOffWarning = "Warning: cloud clients without encryption keys can read and type into this computer's terminals."
+
+func settingsEncryptionRequiredLine(s config.Settings) string {
+	if config.ResolveEncryptionRequired(s) {
+		return "On"
+	}
+	return "Off"
+}
+
+func applyEncryptionRequiredFlag(cmd *cobra.Command, s *config.Settings) error {
+	enableSet := cmd.Flags().Changed("encryption-required")
+	disableSet := cmd.Flags().Changed("no-encryption-required")
+	if enableSet && disableSet {
+		return fmt.Errorf("cannot use both --encryption-required and --no-encryption-required")
+	}
+	if enableSet {
+		v, _ := cmd.Flags().GetBool("encryption-required")
+		config.SetEncryptionRequired(s, v)
+	}
+	if disableSet {
+		v, _ := cmd.Flags().GetBool("no-encryption-required")
+		config.SetEncryptionRequired(s, !v)
+	}
+	return nil
+}
+
 func applyCloudControlFlag(cmd *cobra.Command, s *config.Settings) error {
 	if cmd.Flags().Changed("cloud-control") {
 		v, _ := cmd.Flags().GetString("cloud-control")
@@ -131,23 +160,12 @@ func (g *Group) runSettings(cmd *cobra.Command) error {
 		cmd.Flags().Changed("poll-interval") ||
 		cmd.Flags().Changed("daemon-name") ||
 		cmd.Flags().Changed("cloud-control") ||
+		cmd.Flags().Changed("encryption-required") ||
+		cmd.Flags().Changed("no-encryption-required") ||
 		cmd.Flags().Changed("cloud-control-repo") || cmd.Flags().Changed("cloud-control-owner")
 
 	if !anyChanged {
-		fmt.Printf("  Skip permissions: %v\n", config.PluginConfigBool(&s, "claude", "dangerously_skip_permissions"))
-		fmt.Printf("  Managed accounts: %v\n", s.ManagedAccounts.ManagedAgentAccountsEnabled())
-		fmt.Printf("  Failover proxy:   %v\n", s.ManagedAccounts.FailoverProxyEnabled())
-		fmt.Printf("  Worktree dir:     %s\n", s.WorktreeBaseDir)
-		fmt.Printf("  Default agent:    %s\n", s.DefaultAgent)
-		interval := "30 (default)"
-		if s.PollIntervalSeconds > 0 {
-			interval = strconv.Itoa(s.PollIntervalSeconds)
-		}
-		fmt.Printf("  Poll interval:    %s seconds\n", interval)
-		hostname, _ := os.Hostname()
-		fmt.Printf("  Daemon name:      %s\n", settingsDaemonNameLine(s, hostname))
-		fmt.Printf("  Cloud control:    %s\n", settingsCloudControlLine(s.CloudControl))
-		g.printRepoCloudControls(cmd)
+		g.printSettingsSummary(cmd, s)
 		return nil
 	}
 
@@ -208,6 +226,9 @@ func (g *Group) runSettings(cmd *cobra.Command) error {
 	if err := applyCloudControlFlag(cmd, &s); err != nil {
 		return err
 	}
+	if err := applyEncryptionRequiredFlag(cmd, &s); err != nil {
+		return err
+	}
 
 	repoFull, err := g.applyRepoCloudControlFlags(cmd, &s)
 	if err != nil {
@@ -218,11 +239,36 @@ func (g *Group) runSettings(cmd *cobra.Command) error {
 	}
 
 	fmt.Println("Settings updated.")
+	printSettingsUpdateNotices(cmd, s, repoFull, daemonNameChanged)
+	return nil
+}
+
+func (g *Group) printSettingsSummary(cmd *cobra.Command, s config.Settings) {
+	fmt.Printf("  Skip permissions: %v\n", config.PluginConfigBool(&s, "claude", "dangerously_skip_permissions"))
+	fmt.Printf("  Managed accounts: %v\n", s.ManagedAccounts.ManagedAgentAccountsEnabled())
+	fmt.Printf("  Failover proxy:   %v\n", s.ManagedAccounts.FailoverProxyEnabled())
+	fmt.Printf("  Worktree dir:     %s\n", s.WorktreeBaseDir)
+	fmt.Printf("  Default agent:    %s\n", s.DefaultAgent)
+	interval := "30 (default)"
+	if s.PollIntervalSeconds > 0 {
+		interval = strconv.Itoa(s.PollIntervalSeconds)
+	}
+	fmt.Printf("  Poll interval:    %s seconds\n", interval)
+	hostname, _ := os.Hostname()
+	fmt.Printf("  Daemon name:      %s\n", settingsDaemonNameLine(s, hostname))
+	fmt.Printf("  Cloud control:    %s\n", settingsCloudControlLine(s.CloudControl))
+	fmt.Printf("  Encryption required: %s\n", settingsEncryptionRequiredLine(s))
+	g.printRepoCloudControls(cmd)
+}
+
+func printSettingsUpdateNotices(cmd *cobra.Command, s config.Settings, repoFull, daemonNameChanged bool) {
 	printSettingsCloudControlWarnings(cmd, s, repoFull)
+	if (cmd.Flags().Changed("encryption-required") || cmd.Flags().Changed("no-encryption-required")) && !config.ResolveEncryptionRequired(s) {
+		fmt.Println(encryptionOffWarning)
+	}
 	if daemonNameChanged {
 		// bossd reads daemon_name only at startup, which is why the TUI row
 		// carries a restart hint on every render.
 		fmt.Println("Restart the daemon for the new name to take effect: 'boss daemon restart'.")
 	}
-	return nil
 }

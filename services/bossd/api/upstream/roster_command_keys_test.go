@@ -173,3 +173,52 @@ func TestAuthorizeCommandRosterSignedCeiling_DeviceRoster_AC285802(t *testing.T)
 		})
 	}
 }
+
+func TestHostedServiceViewerCommandVerification_DeviceRoster_AC294301(t *testing.T) {
+	ctx := t.Context()
+	_, remote := terminalRosterFixture(t)
+	roster := terminalRosterService(t, remote, 1)
+	if err := roster.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	gwPub, gwPriv := viewerCommandTestKeyPair(0x5a)
+	gwID, err := core.DeviceID(gwPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hosted := core.Device{
+		ID:         gwID,
+		Kind:       core.DeviceKindHostedService,
+		Label:      "Bossanova hosted MCP gateway",
+		SigningPub: gwPub,
+		SealingPub: bytes.Repeat([]byte{0x5b}, core.SealingKeySize),
+	}
+	if err := roster.SignAdd(ctx, hosted); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Date(2026, 12, 10, 16, 0, 0, 0, time.UTC)
+	verifier := NewViewerCommandVerifier(RosterCommandKeys{Roster: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
+	arm := &pb.OrchestratorCommand{
+		Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sess-1"}},
+	}
+	relayed := &pb.OrchestratorCommand{
+		CommandId: "cmd-hosted-1",
+		Cmd:       &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sess-1"}},
+	}
+	cmd := signTestViewerCommand(t, gwPriv, "daemon", hosted.ID, bytes.Repeat([]byte{0x11}, streamseal.ViewerCommandNonceSize), now, arm, relayed)
+
+	if err := verifier.Verify(ctx, cmd); err != nil {
+		t.Fatalf("active hosted-service signed stop command rejected: %v", err)
+	}
+
+	if err := roster.SignRevoke(ctx, hosted.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	afterRevoke := signTestViewerCommand(t, gwPriv, "daemon", hosted.ID, bytes.Repeat([]byte{0x12}, streamseal.ViewerCommandNonceSize), now, arm, relayed)
+	if err := verifier.Verify(ctx, afterRevoke); !errors.Is(err, streamseal.ErrViewerSignatureUnknownDevice) {
+		t.Fatalf("revoked hosted-service signed stop command err = %v, want ErrViewerSignatureUnknownDevice", err)
+	}
+}

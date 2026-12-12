@@ -215,4 +215,5 @@ include mk/debt.mk
 include mk/architecture.mk
 include mk/mutate.mk
 include mk/release.mk
+include mk/terraform.mk
 include mk/dev.mk

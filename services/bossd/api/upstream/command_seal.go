@@ -53,6 +53,10 @@ func (c *StreamClient) openSealedCommand(ctx context.Context, cmd *pb.Orchestrat
 	if !msg.Get(field).Message().Has(field.Message().Fields().ByName(envelope.SealedBodyFieldName)) {
 		return ctx, cmd, nil
 	}
+	switch field.Message().FullName() {
+	case "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.RunTriggerGateCommand":
+		return ctx, cmd, nil
+	}
 	opened := proto.CloneOf(cmd)
 	nextCtx, err := c.openArm(ctx, opened.ProtoReflect().Mutable(field).Message().Interface())
 	if err != nil {

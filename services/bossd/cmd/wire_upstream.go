@@ -451,6 +451,8 @@ func (w *daemonWiring) wireUpstream() {
 		var sessionKeys upstream.SessionContentKeys
 		if w.contentKeys != nil {
 			sessionKeys = w.contentKeys
+			cmdHandler.Triggers.ContentKeys = w.contentKeys
+			cmdHandler.TriggerGates.ContentKeys = w.contentKeys
 		}
 		redialer, _ := httpClient.Transport.(interface{ Redial() })
 		w.streamClient = upstream.NewStreamClient(upstream.StreamClientConfig{

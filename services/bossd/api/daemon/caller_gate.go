@@ -28,6 +28,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceSubmitRecoveryAddProcedure:            domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceBeginDeviceJoinApprovalProcedure:      domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceConfirmDeviceJoinApprovalProcedure:    domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceDenyDeviceJoinRequestProcedure:        domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceRevokeRosterDeviceProcedure:           domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceAcceptSessionPRBlockerProcedure:       domain.CapabilityVerifyAccept,
 	bossanovav1connect.DaemonServiceFollowUpSessionPRNotesProcedure:       domain.CapabilityVerifyFollowUp,

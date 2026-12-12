@@ -23,7 +23,7 @@ public struct SettingsView: View {
     self.model = model
   }
 
-  enum Page: Hashable {
+  public enum Page: Hashable, Sendable {
     case preferences, profile, security, notifications, account, views, sessionActions, machines, repositories, scheduler, agentAccounts
     case newOrganization
     case org(String, String)
@@ -71,6 +71,11 @@ public struct SettingsView: View {
         guard model.opensSchedulerInSettings else { return }
         model.opensSchedulerInSettings = false
         open(.scheduler)
+      }
+      .onChange(of: model.requestedSettingsPage, initial: true) {
+        guard let target = model.requestedSettingsPage else { return }
+        model.requestedSettingsPage = nil
+        open(target)
       }
   }
 

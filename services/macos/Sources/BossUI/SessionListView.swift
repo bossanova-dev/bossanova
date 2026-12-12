@@ -58,7 +58,9 @@ public struct SessionListView: View {
       content.frame(maxWidth: .infinity, maxHeight: .infinity)
       // Under the board or the list; filters that leave nothing box it in the empty state instead.
       if !list.sessions.isEmpty, !(model.isFiltered && onPage.isEmpty) {
-        SessionsFoot(hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze)
+        SessionsFoot(
+          hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze,
+          canUnsnooze: model.capabilities.contains([.sessionActions, .snooze]))
       }
     }
       .background(Palette.content)
@@ -128,7 +130,9 @@ public struct SessionListView: View {
       // Filters that leave nothing say so, with the way back boxed under the title, as the web's
       // NoSessions; with nothing filtered, every session is snoozed or idle and hidden.
       if model.isFiltered {
-        NoSessions(hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze)
+        NoSessions(
+          hidden: hiddenCount, snoozed: snoozed, clear: model.clearFilters, unsnooze: model.unsnooze,
+          canUnsnooze: model.capabilities.contains([.sessionActions, .snooze]))
       } else {
         EmptyState(title: "No sessions")
       }

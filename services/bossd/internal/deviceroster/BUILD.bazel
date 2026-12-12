@@ -12,6 +12,7 @@ go_test(
         "join_scope_test.go",
         "join_test.go",
         "org_sign_test.go",
+        "owner_approval_test.go",
         "recovery_test.go",
         "service_test.go",
     ],

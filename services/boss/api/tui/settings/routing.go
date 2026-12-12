@@ -12,6 +12,7 @@ func (m *Model) RestoreSection(key string)               { m.restoreSection(key)
 func (m *GeneralSettingsModel) SetWidth(width int)       { m.width = width }
 func (m GeneralSettingsModel) Width() int                { return m.width }
 func (m GeneralSettingsModel) TextEntryActive() bool     { return m.editingRow >= 0 }
+func (m GeneralSettingsModel) ModalOrBusy() bool         { return m.confirmMCPRotate || m.rotatingMCPToken }
 func (m GeneralSettingsModel) Err() error                { return m.err }
 func (m GeneralSettingsModel) Settings() config.Settings { return m.settings }
 func (m *SessionSettingsModel) SetWidth(width int)       { m.width = width }

@@ -1,0 +1,19 @@
+{
+  "description": "Canonical owner-approval statement and Ed25519 signature test vectors.",
+  "vectors": [
+    {
+      "name": "standard-owner-approval",
+      "seed_hex": "0707070707070707070707070707070707070707070707070707070707070707",
+      "public_key_hex": "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c",
+      "organization_id": "org_01J00000000000000000000001",
+      "requester_user_id": "usr_01J00000000000000000000003",
+      "request_id": "jr_01J00000000000000000000002",
+      "requester_payload_hex": "626f7373616e6f76612d746573742d7265717565737465722d7061796c6f6164",
+      "requester_nonce_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "approver_nonce_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "approver_device_id": "dev_oylrgopjhgbctamqiwmkgwlytq",
+      "statement_hex": "626f7373616e6f766120646576696365206a6f696e206f776e657220617070726f76616c207631000000001e6f72675f30314a30303030303030303030303030303030303030303030310000001e7573725f30314a30303030303030303030303030303030303030303030330000001d6a725f30314a30303030303030303030303030303030303030303030320000002097f5109f76c1f7cb0b3ff44ed639a9e9ab856b9fe1e7470d610a8ac6d2a4470000000020aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000020bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0000001e6465765f6f796c72676f706a6867626374616d7169776d6b67776c797471",
+      "signature_hex": "c70df9388b8ad3fbf9b2ae558a15e291a1eb0b3d01fbc7a5bf13ada9c6c45b78c0f4412d871e5e6a62ac61f49bffa3a4d50e1705054d3c4f0654a76c76b3b508"
+    }
+  ]
+}

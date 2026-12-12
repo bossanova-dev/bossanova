@@ -102,10 +102,27 @@ public struct RootView: View {
     .tokenSheet(isPresented: $model.isCommandMenuShown) { CommandPalette(model: model) }
     .tokenSheet(isPresented: $model.isShortcutsShown) { ShortcutsView() }
     .tokenSheet(item: $model.sendBackSession) { s in SendBackView(session: s, model: model) }
-    .tokenSheet(item: $model.historySession) { s in HistoryView(session: s) }
+    .tokenSheet(item: $model.historySession) { s in HistoryView(session: s, model: model) }
     .tokenSheet(item: $model.chatTrashSession) { s in ChatTrashView(session: s, model: model) }
     // A context menu's Labels… has nothing to hang a popover from, so the picker opens as a sheet.
     .tokenSheet(item: $model.labelSession) { s in LabelPickerView(session: s, model: model) }
+    .tokenSheet(
+      item: Binding(
+        get: { model.pendingDeviceJoin },
+        set: { next in
+          if next == nil, let current = model.pendingDeviceJoin {
+            model.deferDeviceJoin(current)
+          } else {
+            model.pendingDeviceJoin = next
+          }
+        }
+      ),
+      onDismiss: {
+        model.openQueuedDeviceJoinIfNeeded()
+      }
+    ) { request in
+      DeviceJoinSheet(request: request, model: model).id(request.id)
+    }
     .tokenSheet(isPresented: Binding(get: { showsFirstRun && !model.hasCompletedFirstRun }, set: { if !$0 { model.hasCompletedFirstRun = true } })) {
       FirstRunView(model: model)
     }
@@ -197,7 +214,7 @@ public struct BossCommands: Commands {
     CommandGroup(replacing: .newItem) {
       Button("New Session") { model?.isNewSessionShown = true }
         .keyboardShortcut("n")
-        .disabled(model == nil)
+        .disabled(model?.capabilities.contains(.machineContent) != true)
     }
     CommandGroup(before: .sidebar) {
       Button(model?.isSidebarShown == false ? "Show Sidebar" : "Hide Sidebar") { model?.isSidebarShown.toggle() }
@@ -212,16 +229,22 @@ public struct BossCommands: Commands {
       Button("Command Menu…") { model?.isCommandMenuShown = true }.keyboardShortcut("k")
     }
     CommandMenu("Session") {
-      Button("Review Page") { model?.detailTab = .proof }.keyboardShortcut("1", modifiers: [.command, .option])
-      Button("Chats") { model?.detailTab = .chats }.keyboardShortcut("2", modifiers: [.command, .option])
-      Button("Terminal") { model?.detailTab = .terminal }.keyboardShortcut("3", modifiers: [.command, .option])
+      Button("Review Page") { model?.detailTab = .proof }
+        .keyboardShortcut("1", modifiers: [.command, .option])
+        .disabled(model?.capabilities.contains(.machineContent) != true)
+      Button("Chats") { model?.detailTab = .chats }
+        .keyboardShortcut("2", modifiers: [.command, .option])
+        .disabled(model?.capabilities.contains(.machineContent) != true)
+      Button("Terminal") { model?.detailTab = .terminal }
+        .keyboardShortcut("3", modifiers: [.command, .option])
+        .disabled(model?.capabilities.contains(.machineContent) != true)
       Divider()
       Button("Show or Hide Details") { model?.toggleDetails() }.keyboardShortcut("i", modifiers: [.command, .option])
       Button("Rename Session") {
         if let id = model?.selectedSessionID { model?.renamingSessionID = id }
       }
       .keyboardShortcut("e", modifiers: [.command, .shift])
-      .disabled(model?.selectedSessionID == nil)
+      .disabled(model?.selectedSessionID == nil || model?.capabilities.contains(.sessionActions) != true)
     }
     CommandGroup(replacing: .help) {
       Button("Keyboard Shortcuts") { model?.isShortcutsShown = true }.keyboardShortcut("/", modifiers: [.command, .shift])

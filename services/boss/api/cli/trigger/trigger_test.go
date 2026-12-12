@@ -485,7 +485,7 @@ func TestTriggerCommands(t *testing.T) {
 		}
 		name, cooldown := "renamed", int32(60)
 		allow := pb.TriggerConcurrencyPolicy_TRIGGER_CONCURRENCY_POLICY_ALLOW_PARALLEL
-		want := &pb.UpdateTriggerRequest{Id: "tr-1", Name: &name, CooldownSeconds: &cooldown, ConcurrencyPolicy: &allow, ShouldClearFilters: true}
+		want := &pb.UpdateTriggerRequest{Id: "tr-1", OrganizationId: "org-1", Name: &name, CooldownSeconds: &cooldown, ConcurrencyPolicy: &allow, ShouldClearFilters: true}
 		if !proto.Equal(fake.updateReq, want) {
 			t.Errorf("update request =\n%v\nwant\n%v", fake.updateReq, want)
 		}
@@ -904,12 +904,12 @@ func TestTriggerGateCommands(t *testing.T) {
 		if _, err := runTriggerCLI(t, fake, "", "edit", "tr-1", "--no-gate"); err != nil {
 			t.Fatalf("edit --no-gate: %v", err)
 		}
-		want := &pb.UpdateTriggerRequest{Id: "tr-1", Gate: &pb.TriggerGate{}}
+		want := &pb.UpdateTriggerRequest{Id: "tr-1", OrganizationId: "org-1", ShouldClearGate: true}
 		if !proto.Equal(fake.updateReq, want) {
 			t.Errorf("update request = %v, want %v", fake.updateReq, want)
 		}
-		if fake.updateReq.Gate == nil {
-			t.Error("update request has no gate; an absent gate would leave it unchanged")
+		if !fake.updateReq.GetShouldClearGate() || fake.updateReq.Gate != nil {
+			t.Error("update request should clear gate via should_clear_gate without a gate message")
 		}
 		if fake.getReq != nil {
 			t.Error("--no-gate read the trigger although it replaces the whole gate")

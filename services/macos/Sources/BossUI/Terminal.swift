@@ -281,9 +281,9 @@ struct TerminalPane: View {
       }
     } else if chat == nil {
       EmptyState(title: "No chats yet", message: "Start a chat to open its terminal.")
-    } else if let chat, let first = model.router.current.terminalChannel(sessionID: session.id, chatID: chat.id) {
+    } else if let chat, let first = model.router.current.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) {
       let backend = model.router.current
-      RemoteTerminalPane(open: { backend.terminalChannel(sessionID: session.id, chatID: chat.id) ?? first })
+      RemoteTerminalPane(open: { backend.terminalChannel(sessionID: session.id, chatID: chat.id, daemonID: session.daemonID) ?? first })
         .id(chat.id)
     } else if let chat {
       // A chat on this Mac whose terminal ended, stopped or reaped while idle, is woken before

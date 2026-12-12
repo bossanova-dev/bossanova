@@ -39,6 +39,7 @@ INSERT OR IGNORE INTO pending_secret_scrubs (id) VALUES (1);
 -- name: UpdateRepo :one
 UPDATE repos SET
 display_name = COALESCE(sqlc.narg(display_name), display_name),
+local_path = COALESCE(sqlc.narg(local_path), local_path),
 origin_url = COALESCE(sqlc.narg(origin_url), origin_url),
 default_base_branch = COALESCE(sqlc.narg(default_base_branch), default_base_branch),
 worktree_base_dir = COALESCE(sqlc.narg(worktree_base_dir), worktree_base_dir),

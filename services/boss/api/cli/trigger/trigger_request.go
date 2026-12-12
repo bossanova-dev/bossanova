@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/triggerprompt"
 )
 
 // --- Enum spellings -------------------------------------------------------
@@ -221,10 +222,20 @@ func readTriggerPlacement(cmd *cobra.Command) (*pb.TriggerPlacement, bool, error
 }
 
 var (
-	triggerLaunchFlags = []string{"prompt", "prompt-file", "skill", "agent", "model", "effort", "base-branch", "run-setup", "zero-output"}
-	triggerHTTPFlags   = []string{"methods", "idempotency-header", "dedup-window"}
-	triggerGateFlags   = []string{"gate-script", "gate-timeout"}
+	triggerLaunchFlags     = []string{"prompt", "prompt-file", "skill", "agent", "model", "effort", "base-branch", "run-setup", "zero-output"}
+	triggerSealedBodyFlags = []string{"name", "prompt", "prompt-file", "skill", "gate-script", "no-gate", "payload-field", "clear-payload-fields"}
+	triggerHTTPFlags       = []string{"methods", "idempotency-header", "dedup-window"}
+	triggerGateFlags       = []string{"gate-script", "gate-timeout"}
 )
+
+var errUnopenedTrigger = cliutil.CodedError("FAILED_PRECONDITION", errors.New("existing encrypted trigger could not be opened before updating"))
+
+func triggerUpdateTouchesSealedBody(cmd *cobra.Command, current *pb.Trigger) bool {
+	if anyFlagChanged(cmd, triggerSealedBodyFlags) {
+		return true
+	}
+	return cmd.Flags().Changed("gate-timeout") && current.GetGate() != nil
+}
 
 func anyFlagChanged(cmd *cobra.Command, names []string) bool {
 	for _, n := range names {
@@ -396,7 +407,43 @@ func buildCreateTriggerRequest(cmd *cobra.Command) (*pb.CreateTriggerRequest, er
 		}
 		req.TypeConfig = &pb.CreateTriggerRequest_Github{Github: &pb.GitHubTriggerConfig{EventTypes: events}}
 	}
+	if err := triggerprompt.ValidateSealedFields(triggerprompt.Fields{
+		Name:               req.GetName(),
+		PromptTemplate:     req.GetLaunch().GetPromptTemplate(),
+		SkillName:          req.GetLaunch().GetSkillName(),
+		GateScriptPath:     req.GetGate().GetScriptPath(),
+		GateTimeoutSeconds: req.GetGate().GetTimeoutSeconds(),
+		PayloadFields:      req.GetPayloadFields(),
+	}); err != nil {
+		return nil, err
+	}
 	return req, nil
+}
+
+func applyUpdateGateFlags(cmd *cobra.Command, req *pb.UpdateTriggerRequest) (changed, needsCurrent bool, err error) {
+	noGate, _ := cmd.Flags().GetBool("no-gate")
+	gate, gateGiven, err := readTriggerGate(cmd)
+	if err != nil {
+		return false, false, err
+	}
+	switch {
+	case noGate && gateGiven:
+		return false, false, errors.New("pass --gate-script / --gate-timeout or --no-gate, not both")
+	case noGate:
+		req.ShouldClearGate = true
+		return true, false, nil
+	case gateGiven && cmd.Flags().Changed("gate-script") && cmd.Flags().Changed("gate-timeout"):
+		if err := triggerprompt.ValidateGateScriptPath(gate.GetScriptPath()); err != nil {
+			return false, false, err
+		}
+		if gate.GetTimeoutSeconds() > triggerprompt.MaxGateTimeoutSeconds {
+			return false, false, fmt.Errorf("gate.timeout_seconds: exceeds %d", triggerprompt.MaxGateTimeoutSeconds)
+		}
+		req.Gate = gate
+		return true, false, nil
+	default:
+		return false, gateGiven, nil
+	}
 }
 
 // buildUpdateTriggerRequest builds an update carrying only the flags given.
@@ -466,24 +513,15 @@ func buildUpdateTriggerRequest(cmd *cobra.Command, id string) (req *pb.UpdateTri
 		req.ShouldClearPayloadFields, changed = true, true
 	}
 
-	noGate, _ := cmd.Flags().GetBool("no-gate")
-	gate, gateGiven, err := readTriggerGate(cmd)
+	gateChanged, gateNeedsCurrent, err := applyUpdateGateFlags(cmd, req)
 	if err != nil {
 		return nil, false, err
 	}
-	switch {
-	case noGate && gateGiven:
-		return nil, false, errors.New("pass --gate-script / --gate-timeout or --no-gate, not both")
-	case noGate:
-		req.Gate, changed = &pb.TriggerGate{}, true
-	case gateGiven && cmd.Flags().Changed("gate-script") && cmd.Flags().Changed("gate-timeout"):
-		req.Gate, changed = gate, true
-	}
+	changed = changed || gateChanged
 
 	// A lone --gate-script or --gate-timeout keeps the other half of the
 	// stored gate, which mergeTriggerUpdate reads.
-	needsCurrent = anyFlagChanged(cmd, triggerLaunchFlags) || anyFlagChanged(cmd, triggerHTTPFlags) || cmd.Flags().Changed("event") ||
-		(gateGiven && req.Gate == nil)
+	needsCurrent = anyFlagChanged(cmd, triggerLaunchFlags) || anyFlagChanged(cmd, triggerHTTPFlags) || cmd.Flags().Changed("event") || gateNeedsCurrent
 	if !changed && !needsCurrent {
 		return nil, false, errors.New("nothing to change: pass at least one flag (see `boss trigger update --help`)")
 	}
@@ -496,6 +534,9 @@ func buildUpdateTriggerRequest(cmd *cobra.Command, id string) (req *pb.UpdateTri
 func mergeTriggerUpdate(cmd *cobra.Command, req *pb.UpdateTriggerRequest, current *pb.Trigger) error {
 	if err := checkTriggerTypeFlags(cmd, current.GetTriggerType()); err != nil {
 		return err
+	}
+	if current.GetSealedBody() != nil && triggerUpdateTouchesSealedBody(cmd, current) {
+		return errUnopenedTrigger
 	}
 	if anyFlagChanged(cmd, triggerLaunchFlags) {
 		launch, _ := proto.Clone(current.GetLaunch()).(*pb.TriggerLaunchSettings)
@@ -536,7 +577,41 @@ func mergeTriggerUpdate(cmd *cobra.Command, req *pb.UpdateTriggerRequest, curren
 		}
 		req.Gate = gate
 	}
+	if current.GetSealedBody() == nil {
+		return validateMergedTriggerUpdate(req, current)
+	}
 	return nil
+}
+
+func validateMergedTriggerUpdate(req *pb.UpdateTriggerRequest, current *pb.Trigger) error {
+	fields := triggerprompt.Fields{
+		Name:               current.GetName(),
+		PromptTemplate:     current.GetLaunch().GetPromptTemplate(),
+		SkillName:          current.GetLaunch().GetSkillName(),
+		GateScriptPath:     current.GetGate().GetScriptPath(),
+		GateTimeoutSeconds: current.GetGate().GetTimeoutSeconds(),
+		PayloadFields:      current.GetPayloadFields(),
+	}
+	if req.Name != nil {
+		fields.Name = req.GetName()
+	}
+	if req.Launch != nil {
+		fields.PromptTemplate = req.Launch.GetPromptTemplate()
+		fields.SkillName = req.Launch.GetSkillName()
+	}
+	if req.ShouldClearPayloadFields {
+		fields.PayloadFields = nil
+	} else if len(req.PayloadFields) > 0 {
+		fields.PayloadFields = req.PayloadFields
+	}
+	if req.ShouldClearGate {
+		fields.GateScriptPath = ""
+		fields.GateTimeoutSeconds = 0
+	} else if req.Gate != nil {
+		fields.GateScriptPath = req.Gate.GetScriptPath()
+		fields.GateTimeoutSeconds = req.Gate.GetTimeoutSeconds()
+	}
+	return triggerprompt.ValidateSealedFields(fields)
 }
 
 // readTriggerPayload reads --payload-file (a path, or "-" for stdin). With no

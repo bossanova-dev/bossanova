@@ -510,15 +510,9 @@ func exportCloudProjectConfig(ctx context.Context, backend ProjectCloudBackend, 
 		return nil, nil, fmt.Errorf("list triggers: %w", err)
 	}
 	var warnings []string
-	cloud := &projectconfig.Cloud{Organization: &org, Triggers: []projectconfig.Trigger{}}
-	for _, t := range triggers {
-		if vcs.CanonicalRepoURL(t.GetRepoOriginUrl()) != origin {
-			continue
-		}
-		tr, w := projectconfig.ExportTrigger(t, nil)
-		cloud.Triggers = append(cloud.Triggers, tr)
-		warnings = append(warnings, w...)
-	}
+	exportedTriggers, tw := projectconfig.ExportTriggers(triggers, origin, nil)
+	cloud := &projectconfig.Cloud{Organization: &org, Triggers: exportedTriggers}
+	warnings = append(warnings, tw...)
 	webhooks, err := adapter.ListSessionWebhooks(ctx, org)
 	switch {
 	case connect.CodeOf(err) == connect.CodePermissionDenied:

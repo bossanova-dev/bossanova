@@ -356,6 +356,13 @@ type RepoFactoryBackend interface {
 	GetRepoFactory(ctx context.Context, repoID string) (*pb.GetRepoFactoryResponse, error)
 }
 
+// RepoMoveBackend is the optional backend that re-points a repo at a checkout
+// at a new local path. Local paths are out of the orchestrator's reach, so
+// only the local socket backend implements it.
+type RepoMoveBackend interface {
+	MoveRepo(ctx context.Context, id, localPath string) (*pb.MoveRepoResponse, error)
+}
+
 // RepoSetupBackend is the optional backend interface for read-only
 // repository setup projection. Discovered via type assertion on Backend
 // so Backend stays within its method-width budget.

@@ -7,6 +7,11 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
+// Session webhook plaintext (`SessionDelta.webhook_plaintext`) is a stated
+// threat-model exception kept unchanged even when encryption is required:
+// full-content webhooks are explicitly opted into per organization and gated
+// on `cloud_control: full`. See docs/security/threat-model.md ("Session
+// webhooks").
 type webhookFullOrgs struct {
 	mu      sync.RWMutex
 	orgs    map[string]struct{}
@@ -66,6 +71,13 @@ func (w *webhookFullOrgs) has(orgID string) bool {
 func (c *StreamClient) dispatchSyncSessionWebhookFullOrgs(cmdID string, req *pb.SyncSessionWebhookFullOrgsCommand) *pb.DaemonEvent {
 	c.webhookFullOrgs.replace(req.GetOrganizationIds(), req.GetSeq())
 	return commandOK(cmdID, nil)
+}
+
+// HasSessionWebhookFullOrganization reports whether this stream client
+// currently holds organizationID in its synced FULL-content session-webhook
+// organization set.
+func (c *StreamClient) HasSessionWebhookFullOrganization(organizationID string) bool {
+	return c.webhookFullOrgs.has(organizationID)
 }
 
 func (c *StreamClient) buildSessionDelta(ctx context.Context, ev *SessionEvent) *pb.SessionDelta {

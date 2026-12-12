@@ -31,7 +31,7 @@ func TestPrivateModeFieldsAreBodyMarked(t *testing.T) {
 	broadcast.OriginChatId = "chat-private"
 
 	client := newTestClient(StreamStores{})
-	client.cloudControl = fixedCloudControl("private")
+	client.cloudControl = switchOffPolicy(fixedCloudControl("private"))
 	client.targetObjects = &targetFixture{
 		objects: map[targetKey]CommandTargetObject{
 			{"repo", "repo-private"}:    {RepoID: "repo-private"},

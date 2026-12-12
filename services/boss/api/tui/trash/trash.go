@@ -818,6 +818,7 @@ func (m *Model) SetHeight(height int) { m.height = height }
 
 func (m Model) HasTelemetry() bool { return m.telemetry != nil }
 
-func (m Model) Busy() bool { return m.restoring || m.deleting || m.deletingAll }
+func (m Model) Busy() bool        { return m.restoring || m.deleting || m.deletingAll }
+func (m Model) ModalOrBusy() bool { return m.confirm.Active || m.Busy() || m.restoredID != "" }
 
 func (m Model) FilterQuery() string { return m.filter.Query() }

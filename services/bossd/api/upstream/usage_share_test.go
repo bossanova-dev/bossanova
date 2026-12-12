@@ -74,7 +74,7 @@ func TestApplySharedUsageRoleOnlyAndStoreFailure_Accounts_AC15(t *testing.T) {
 func TestForwardSharedUsageReport_Accounts_AC15(t *testing.T) {
 	report := &pb.AgentAccountUsageReport{LocalAgentAccountId: "local", Usage: &pb.UsageSnapshot{FetchedAt: timestamppb.New(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))}, ThrottledUntilAt: timestamppb.New(time.Date(2026, 1, 2, 1, 0, 0, 0, time.UTC))}
 	client := NewStreamClient(StreamClientConfig{
-		CloudControl: fixedCloudControl("full"), Logger: zerolog.Nop()})
+		CloudControl: switchOffPolicy(fixedCloudControl("full")), Logger: zerolog.Nop()})
 	outbound := make(chan *pb.DaemonEvent, 1)
 	client.forwardEvent(context.Background(), StreamEvent{AgentAccountUsageReport: report}, outbound, nil)
 	select {

@@ -42,6 +42,24 @@ struct JobEditor: View {
   }
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      editorBody
+    } else {
+      VStack(spacing: 0) {
+        DeviceNotVerifiedNotice(model: model, webPath: SchedulerPage.webPath(organizationID: nil))
+        HStack {
+          Spacer()
+          Button("Close") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, Scale.sp24)
+        .padding(.bottom, Scale.sp20)
+      }
+      .background(Palette.content)
+      .frame(width: SettingsMetrics.column + 2 * Scale.sp24, height: 320)
+    }
+  }
+
+  var editorBody: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Scale.sp16) {
         Text(isNew ? "New schedule" : job.name)

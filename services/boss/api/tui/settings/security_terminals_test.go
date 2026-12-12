@@ -1,73 +1,124 @@
 package settings
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/recurser/bossalib/kit/config"
 )
 
-// chooseTerminals opens the Cloud terminals picker from the overview and
-// chooses mode.
-func chooseTerminals(t *testing.T, m SecurityModel, mode config.CloudTerminalsMode) SecurityModel {
+func boolPtr(v bool) *bool { return &v }
+
+func plainView(m SecurityModel) string {
+	return ansi.Strip(m.View().Content)
+}
+
+func openEncryptionRow(t *testing.T, m SecurityModel) SecurityModel {
 	t.Helper()
-	for m.rows[m.cursor].kind != securityRowTerminals {
-		if m.cursor == len(m.rows)-1 {
-			t.Fatal("the overview has no Cloud terminals row")
-		}
-		m = press(m, keyDown)
+	if len(m.rows) < 2 {
+		t.Fatalf("overview has %d rows, want at least 2", len(m.rows))
 	}
-	m = press(m, keyEnter)
-	if m.state != securityPickTerminals {
-		t.Fatalf("enter on Cloud terminals opened state %d, want its picker", m.state)
-	}
-	for range terminalsChoices {
+	for m.cursor > 0 {
 		m = press(m, keyUp)
 	}
-	for terminalsChoices[m.terminalsCursor].mode != mode {
+	m = press(m, keyDown, keyEnter)
+	return m
+}
+
+func TestSecurityEncryptionRequiredPicker_Settings_AC295601(t *testing.T) {
+	t.Run("overview shows On by default without warning", func(t *testing.T) {
+		m := newSecurityModel(t, config.Settings{})
+		view := plainView(m)
+		if !strings.Contains(view, "Encryption required") {
+			t.Fatalf("overview missing Encryption required row:\n%s", view)
+		}
+		if strings.Contains(view, "Cloud terminals") {
+			t.Fatalf("overview still shows Cloud terminals:\n%s", view)
+		}
+		if !strings.Contains(view, "On") {
+			t.Fatalf("overview missing On value:\n%s", view)
+		}
+		if strings.Contains(view, "cloud clients without") {
+			t.Fatalf("overview should not show off-warning when On:\n%s", view)
+		}
+	})
+
+	t.Run("choosing Off writes explicit false and shows warning", func(t *testing.T) {
+		m := newSecurityModel(t, config.Settings{})
+		m = openEncryptionRow(t, m)
+		pickerTitle := plainView(m)
+		if !strings.Contains(pickerTitle, "Encryption required") {
+			t.Fatalf("picker missing Encryption required title:\n%s", pickerTitle)
+		}
 		m = press(m, keyDown)
-	}
-	return press(m, keyEnter)
-}
+		pickerOffView := plainView(m)
+		if !strings.Contains(strings.ToLower(pickerOffView), "cloud clients without") || !strings.Contains(strings.ToLower(pickerOffView), "terminals") {
+			t.Fatalf("picker on Off missing warning:\n%s", pickerOffView)
+		}
+		m = press(m, keyEnter)
+		if m.state != securityOverview || m.err != nil {
+			t.Fatalf("after choosing Off: state %d err %v, want overview", m.state, m.err)
+		}
+		saved := savedSettings(t)
+		if m.settings.EncryptionRequired == nil || *m.settings.EncryptionRequired {
+			t.Fatalf("in-memory EncryptionRequired = %v, want explicit false", m.settings.EncryptionRequired)
+		}
+		if saved.EncryptionRequired == nil || *saved.EncryptionRequired {
+			t.Fatalf("saved EncryptionRequired = %v, want explicit false", saved.EncryptionRequired)
+		}
+		if saved.CloudTerminals != "" {
+			t.Fatalf("TUI wrote cloud_terminals = %q, want untouched empty", saved.CloudTerminals)
+		}
+		overview := plainView(m)
+		if !strings.Contains(overview, "Off") {
+			t.Fatalf("overview missing Off value:\n%s", overview)
+		}
+		if !strings.Contains(strings.ToLower(overview), "cloud clients without") || !strings.Contains(strings.ToLower(overview), "terminals") {
+			t.Fatalf("overview missing off-warning:\n%s", overview)
+		}
+	})
 
-func Test_Settings_AC291903_CloudTerminalsChoiceWritesTheStoredValue(t *testing.T) {
-	for _, tc := range []struct {
-		name, seed string
-		choose     config.CloudTerminalsMode
-		want       string
-	}{
-		{"approved from unset", "", config.CloudTerminalsApproved, "approved"},
-		{"any clears approved", "approved", config.CloudTerminalsAny, ""},
-		{"any clears an unrecognised value", "anyone", config.CloudTerminalsAny, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := newSecurityModel(t, config.Settings{CloudTerminals: tc.seed})
-			m = chooseTerminals(t, m, tc.choose)
-			if m.state != securityOverview || m.err != nil {
-				t.Fatalf("after choosing: state %d err %v, want the overview", m.state, m.err)
-			}
-			if m.settings.CloudTerminals != tc.want || savedSettings(t).CloudTerminals != tc.want {
-				t.Fatalf("cloud_terminals in memory %q on disk %q, want %q", m.settings.CloudTerminals, savedSettings(t).CloudTerminals, tc.want)
-			}
-		})
-	}
-}
+	t.Run("choosing On from Off clears key and hides warning", func(t *testing.T) {
+		m := newSecurityModel(t, config.Settings{EncryptionRequired: boolPtr(false)})
+		m = openEncryptionRow(t, m)
+		m = press(m, keyUp, keyEnter)
+		if m.state != securityOverview || m.err != nil {
+			t.Fatalf("after choosing On: state %d err %v, want overview", m.state, m.err)
+		}
+		saved := savedSettings(t)
+		if m.settings.EncryptionRequired != nil || saved.EncryptionRequired != nil {
+			t.Fatalf("EncryptionRequired in memory %v on disk %v, want nil", m.settings.EncryptionRequired, saved.EncryptionRequired)
+		}
+		overview := plainView(m)
+		if !strings.Contains(overview, "On") {
+			t.Fatalf("overview missing On value:\n%s", overview)
+		}
+		if strings.Contains(strings.ToLower(overview), "cloud clients without") {
+			t.Fatalf("overview still shows off-warning after turning On:\n%s", overview)
+		}
+	})
 
-func Test_Settings_AC291903_CloudTerminalsFailedSaveKeepsTheOldValue(t *testing.T) {
-	m := newSecurityModel(t, config.Settings{CloudTerminals: "approved"})
-	breakSettingsPath(t)
-	m = chooseTerminals(t, m, config.CloudTerminalsAny)
-	if m.err == nil || m.settings.CloudTerminals != "approved" {
-		t.Fatalf("failed save left cloud_terminals %q err %v, want approved kept and the error shown", m.settings.CloudTerminals, m.err)
-	}
-}
+	t.Run("failed save keeps old value", func(t *testing.T) {
+		m := newSecurityModel(t, config.Settings{EncryptionRequired: boolPtr(false)})
+		breakSettingsPath(t)
+		m = openEncryptionRow(t, m)
+		m = press(m, keyUp, keyEnter)
+		if m.err == nil || m.settings.EncryptionRequired == nil || *m.settings.EncryptionRequired {
+			t.Fatalf("failed save left EncryptionRequired=%v err=%v, want false kept and error shown", m.settings.EncryptionRequired, m.err)
+		}
+	})
 
-func Test_Settings_AC291903_CloudTerminalsEscChangesNothing(t *testing.T) {
-	m := newSecurityModel(t, config.Settings{CloudTerminals: "approved"})
-	for m.rows[m.cursor].kind != securityRowTerminals {
-		m = press(m, keyDown)
-	}
-	m = press(m, keyEnter, keyUp, keyEsc)
-	if m.state != securityOverview || savedSettings(t).CloudTerminals != "approved" {
-		t.Fatalf("esc left state %d and cloud_terminals %q", m.state, savedSettings(t).CloudTerminals)
-	}
+	t.Run("esc changes nothing", func(t *testing.T) {
+		m := newSecurityModel(t, config.Settings{EncryptionRequired: boolPtr(false)})
+		m = openEncryptionRow(t, m)
+		m = press(m, keyUp, keyEsc)
+		if m.state != securityOverview {
+			t.Fatalf("esc left state %d, want overview", m.state)
+		}
+		saved := savedSettings(t)
+		if saved.EncryptionRequired == nil || *saved.EncryptionRequired {
+			t.Fatalf("esc changed saved EncryptionRequired to %v", saved.EncryptionRequired)
+		}
+	})
 }

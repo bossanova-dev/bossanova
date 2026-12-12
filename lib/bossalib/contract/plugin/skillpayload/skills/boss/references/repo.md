@@ -117,6 +117,7 @@ Update repository settings
 - `--no-auto-repair` — Disable automatic repair
 - `--no-delete-branches` — Disable deleting local branches after archiving
 - `--no-keep-branches-current` — Disable proactively rebasing in-flight session branches when the base advances
+- `--path` — Move the repository to the checkout of the same origin at this path and repair its worktrees' links (~ and relative paths are expanded)
 - `--refresh-origin` — Re-read the checkout's origin remote and store it as the repository's origin (after a rename or transfer)
 - `--serve-script` — Set serve script (empty string to clear)
 - `--setup-script` — Set setup script (empty string to clear)

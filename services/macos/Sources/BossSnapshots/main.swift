@@ -21,6 +21,7 @@ struct Shot {
   /// A part of a page alone, as the web's scoped screens are: no title bar, whose buttons the web's
   /// part never has and under which an offscreen scroll view draws blank.
   var isBorderless = false
+  var capabilities: BackendCapabilities = .all
   /// Prepares the world and the window model, then returns the view to draw.
   var make: @MainActor (FakeBackend, AppModel) -> AnyView
 
@@ -111,6 +112,10 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: CGSize(width: 560, height: 520)) { _, m in AnyView(FilterMenuPreview(model: m)) }
   case .empty: return window { fake, _ in fake.update { $0.sessions = [] } }
   case .offline: return window { fake, _ in fake.fail(with: BackendError(.offline, "bossd is not responding. Is the daemon running?")) }
+  case .keylessSession:
+    var s = window { fake, m in open("fc-plans", fake, m) }
+    s.capabilities = BackendCapabilities.all.subtracting([.machineContent, .sessionActions])
+    return s
   case .narrowWindow:
     var s = window { fake, m in open("s12644", fake, m) }
     s.size = CGSize(width: 820, height: 720)
@@ -169,7 +174,13 @@ func shot(_ screen: NativeScreen) -> Shot {
     return Shot(screen: screen, size: Shot.settingsPage) { fake, m in
       fake.update { $0.githubLogin = "dave-acme" }
       let tokens = CloudTokens(accessToken: "a", refreshToken: "r", email: "dave@acme.dev", environment: .production, name: "Dave Example")
-      let account = AccountModel(auth: CloudAuth(store: MemoryTokenStore(tokens)), local: { fake })
+      let account = AccountModel(
+        auth: CloudAuth(store: MemoryTokenStore(tokens)),
+        local: { fake },
+        enrolmentStore: MemoryDeviceEnrolmentStore(),
+        deviceKeyStore: { _ in MemoryDeviceKeyStore() },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in .empty })
       _ = account.initialBackend()
       m.account = account
       return AnyView(ProfilePreview(model: m))
@@ -200,6 +211,10 @@ func shot(_ screen: NativeScreen) -> Shot {
     }
   case .security:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(SecurityPreview(model: m)) }
+  case .deviceEnrol:
+    return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(DeviceEnrolPreview(model: m)) }
+  case .deviceJoin:
+    return Shot(screen: screen, size: CGSize(width: 1200, height: 740)) { _, m in AnyView(DeviceJoinPreview(model: m)) }
   case .newToken:
     return Shot(screen: screen, size: Shot.settingsPage) { _, m in AnyView(NewTokenPreview(model: m)) }
   case .viewerDevices:
@@ -324,7 +339,7 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
   }
 
   func render(_ shot: Shot, dark: Bool, highContrast: Bool = false, to url: URL) async throws {
-    let fake = FakeBackend.designed()
+    let fake = FakeBackend(FakeBackend.design.world, capabilities: shot.capabilities)
     // The fixture's review host does not resolve here; the web's frame stays blank for it, so the
     // Mac's loads a blank page rather than saying it could not load.
     fake.update { $0.proofPageStandIn = URL(string: "about:blank") }

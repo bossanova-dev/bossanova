@@ -364,9 +364,12 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// RAISED 2026-12-08 (BOS-2684): 96 tools / 74,398 bytes (+121 bytes): open_setup_pr's
 	// include_paths argument for parity with `boss init --setup-pr --include`; the tool
 	// description was shortened to offset part of it.
+	// RAISED 2026-12-11 (BOS-2984): 97 tools / 74,638 bytes (+1 tool, +469 bytes), same
+	// method. Adds the local-only move_repo tool, the agent surface for
+	// `boss repo update --path`; it takes only the two arguments its RPC needs.
 	const (
-		maxToolCount   = 96
-		maxSchemaBytes = 74371
+		maxToolCount   = 97
+		maxSchemaBytes = 74638
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

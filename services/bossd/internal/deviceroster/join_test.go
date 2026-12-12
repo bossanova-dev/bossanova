@@ -3,6 +3,7 @@ package deviceroster
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"sync"
 	"testing"
@@ -229,5 +230,109 @@ func TestDeviceJoinApprovalTimesOutWithoutNonce(t *testing.T) {
 		if peer.Status().State == Member {
 			t.Fatal("timed out device added")
 		}
+	})
+}
+
+func TestDeviceJoinHostedServiceRequiresPinnedPayload(t *testing.T) {
+	root, _, remote := joinServices(t)
+	ctx := context.Background()
+	gwKey := rosterKey(99)
+	gwPub := gwKey.Public().(ed25519.PublicKey)
+	gwSeal := bytes.Repeat([]byte{0x5a}, core.SealingKeySize)
+	payload, err := core.EncodeJoinPayload(core.JoinPayload{
+		RequestID:  "req-gw-1",
+		DeviceKind: core.DeviceKindHostedService,
+		SigningPub: gwPub,
+		SealingPub: gwSeal,
+		Label:      "Bossanova hosted MCP gateway",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := remote.Create(ctx, payload); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := root.BeginJoin(ctx, "req-gw-1"); err == nil {
+		t.Fatal("BeginJoin succeeded for hosted-service request")
+	}
+	if err := root.ConfirmJoin(ctx, "req-gw-1", ""); err == nil {
+		t.Fatal("ConfirmJoin accepted unpinned hosted-service request")
+	}
+	swapped, err := core.EncodeJoinPayload(core.JoinPayload{
+		RequestID:  "req-gw-1",
+		DeviceKind: core.DeviceKindHostedService,
+		SigningPub: rosterKey(100).Public().(ed25519.PublicKey),
+		SealingPub: bytes.Repeat([]byte{0x6b}, core.SealingKeySize),
+		Label:      "Attacker gateway",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.ConfirmJoin(ctx, "req-gw-1", swapped); err == nil {
+		t.Fatal("ConfirmJoin accepted mismatched hosted-service payload")
+	}
+	if err := root.ConfirmJoin(ctx, "req-gw-1", payload); err != nil {
+		t.Fatalf("ConfirmJoin hosted service with pinned payload: %v", err)
+	}
+	gwID, err := core.DeviceID(gwPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roster, err := root.VerifiedRoster(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, ok := roster.Active(gwID)
+	if !ok || dev.Kind != core.DeviceKindHostedService {
+		t.Fatalf("hosted service after ConfirmJoin = (%+v, %v), want active hosted-service", dev, ok)
+	}
+}
+
+func TestDeviceJoinSASRejectsRelaySwapToHostedService(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root, peer, remote := joinServices(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		req, err := peer.RequestJoin(ctx, "second machine")
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := safego.Go(zerolog.Nop(), func() { peer.Run(ctx) })
+		if _, err := root.BeginJoin(ctx, req.ID); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		attackerPub := rosterKey(101).Public().(ed25519.PublicKey)
+		swapped, err := core.EncodeJoinPayload(core.JoinPayload{
+			RequestID:  req.ID,
+			DeviceKind: core.DeviceKindHostedService,
+			SigningPub: attackerPub,
+			SealingPub: bytes.Repeat([]byte{0x7c}, core.SealingKeySize),
+			Label:      "Swapped gateway",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		remote.mu.Lock()
+		v := remote.requests[req.ID]
+		v.Payload = swapped
+		remote.requests[req.ID] = v
+		remote.mu.Unlock()
+		if err := root.ConfirmJoin(ctx, req.ID, ""); err == nil {
+			t.Fatal("ConfirmJoin accepted relay swap to hosted-service payload during SAS approval")
+		}
+		attackerID, err := core.DeviceID(attackerPub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roster, err := root.VerifiedRoster(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := roster.Active(attackerID); ok {
+			t.Fatal("swapped hosted-service key was added to roster")
+		}
+		cancel()
+		<-done
 	})
 }

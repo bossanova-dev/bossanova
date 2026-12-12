@@ -19,6 +19,10 @@ type CloudControlPolicy interface {
 	// TerminalPolicy is one terminal decision for the repo: its mode and
 	// whether plaintext attaches are allowed at all, from one settings read.
 	TerminalPolicy(context.Context, string) (config.CloudControlMode, config.CloudTerminalsMode)
+	// EncryptionRequired reports whether encryption keys are required for cloud
+	// access to this machine. A nil policy or unreadable settings file fails
+	// closed to true.
+	EncryptionRequired() bool
 }
 
 // RepoIdentities supplies identities verified using local credentials.
@@ -71,6 +75,16 @@ func (p *LocalCloudControlPolicy) Mode() config.CloudControlMode {
 		return config.CloudControlReadOnly
 	}
 	return config.MachineCloudControl(settings)
+}
+
+// EncryptionRequired reads settings.json afresh and resolves the per-machine
+// encryption-required switch. An unreadable file fails closed to true.
+func (p *LocalCloudControlPolicy) EncryptionRequired() bool {
+	settings, err := p.settings()
+	if err != nil {
+		return true
+	}
+	return config.ResolveEncryptionRequired(settings)
 }
 
 // identityLookup is the verified identity reader, or nil without one.
@@ -136,6 +150,13 @@ func cloudControlMode(policy CloudControlPolicy) config.CloudControlMode {
 
 func cloudControlProto(policy CloudControlPolicy) pb.CloudControl {
 	return targetModeProto(cloudControlMode(policy))
+}
+
+func encryptionRequired(policy CloudControlPolicy) bool {
+	if policy != nil {
+		return policy.EncryptionRequired()
+	}
+	return true
 }
 
 func (c *StreamClient) cloudControlCommandRefusal(mode pb.CloudControl, cmd *pb.OrchestratorCommand) string {

@@ -473,6 +473,37 @@ func productionCoverageProbes(change VersionChange) []responseProbe {
 		}}
 	case SealedOrganizationNotesChange:
 		return sealedOrganizationNotesProbes()
+	case DeviceJoinOrganizationOwnerChange:
+		return []responseProbe{
+			{
+				procedure: bossanovav1connect.OrchestratorServiceListDeviceJoinRequestsProcedure,
+				build: func() any {
+					return &pb.ListDeviceJoinRequestsResponse{
+						JoinRequests: []*pb.DeviceJoinRequest{
+							{Id: "jr-own", IsOtherUser: false},
+							{Id: "jr-other", IsOtherUser: true},
+						},
+					}
+				},
+				mutated: func(msg any) bool {
+					return len(msg.(*pb.ListDeviceJoinRequestsResponse).GetJoinRequests()) == 1
+				},
+			},
+			{
+				procedure: bossanovav1connect.OrchestratorServiceListDaemonDeviceJoinRequestsProcedure,
+				build: func() any {
+					return &pb.ListDaemonDeviceJoinRequestsResponse{
+						JoinRequests: []*pb.DeviceJoinRequest{
+							{Id: "jr-own", IsOtherUser: false},
+							{Id: "jr-other", IsOtherUser: true},
+						},
+					}
+				},
+				mutated: func(msg any) bool {
+					return len(msg.(*pb.ListDaemonDeviceJoinRequestsResponse).GetJoinRequests()) == 1
+				},
+			},
+		}
 	default:
 		return nil
 	}

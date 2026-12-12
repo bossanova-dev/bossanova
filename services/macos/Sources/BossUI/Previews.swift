@@ -1,4 +1,5 @@
 import BossClient
+import BossCrypto
 import Dependencies
 import SwiftUI
 
@@ -288,6 +289,63 @@ public struct SecurityPreview: View {
   let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View { SettingsPreviewFrame { SecurityPage(model: model) } }
+}
+
+public struct DeviceEnrolPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+  public var body: some View {
+    let payload = DeviceJoinPayload(
+      requestID: "01234567-89ab-cdef-0123-456789abcdef",
+      deviceKind: .browser,
+      signingPub: Data(repeating: 0x33, count: 32),
+      sealingPub: Data(repeating: 0x44, count: 32),
+      label: "Bossanova for Mac on Studio"
+    )
+    let encoded = (try? DeviceRoster.encodeJoinPayload(payload)) ?? ""
+    let fingerprint = (try? Fingerprint.device(signingPublicKey: payload.signingPub, sealingPublicKey: payload.sealingPub)) ?? ""
+    let approvalURL = DeviceEnrolModel.approvalURL(base: model.webURL("devices/approve"), encodedPayload: encoded)
+    let comparing = DeviceEnrolModel.preview(
+      phase: .comparing(requestID: payload.requestID, approvalURL: approvalURL, code: "482917", confirmedMatches: false),
+      fingerprint: fingerprint,
+      remaining: .seconds(582)
+    )
+    let waiting = DeviceEnrolModel.preview(
+      phase: .waiting(requestID: payload.requestID, approvalURL: approvalURL),
+      fingerprint: fingerprint,
+      remaining: .seconds(582)
+    )
+    SettingsPreviewFrame {
+      SettingsPage("Security & access") {
+        DeviceEnrolSection(enrol: comparing)
+        DeviceEnrolSection(enrol: waiting)
+      }
+    }
+  }
+}
+
+public struct DeviceJoinPreview: View {
+  let model: AppModel
+  public init(model: AppModel) { self.model = model }
+
+  public var body: some View {
+    let world = FakeBackend.World.preview
+    let requests = world.pendingDeviceJoins
+    HStack(alignment: .top, spacing: Scale.sp24) {
+      ForEach(requests) { request in
+        let code = world.deviceJoinCodes[request.id] ?? "482917"
+        let sheet = DeviceJoinSheetModel.preview(request: request, code: code)
+        let shape = RoundedRectangle(cornerRadius: Scale.rPanel)
+        DeviceJoinSheet(sheetModel: sheet, autoBegin: false)
+          .clipShape(shape)
+          .overlay(shape.strokeBorder(Token.ring, lineWidth: Scale.strokeHair))
+          .shadow(color: Palette.cardShadow, radius: 10, y: 4)
+      }
+    }
+    .padding(Scale.sp24)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .background(Palette.content)
+  }
 }
 
 public struct NewTokenPreview: View {

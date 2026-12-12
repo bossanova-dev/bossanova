@@ -176,6 +176,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 		r, err := jsonResult(redactRepo(out))
 		return r, nil, err
 	})
+	registerRepoMoveTool(server, backend, opts)
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "create_session",
@@ -613,7 +614,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_settings",
-		Description: "Update the daemon's global settings (settings.json) with a partial update: only the fields you supply are changed. Scalars (worktree_base_dir, poll_interval_seconds, default_agent, event/error tracing, PostHog token/host) are validated exactly as the boss settings TUI validates them; per-agent updates upsert config keys (an empty value deletes the key) and toggle the agent's enabled flag. Invalid input returns an error and does not modify the file. Discover an agent's settable keys, types, and allowed values via list_agents. Some changes (poll interval, plugin enable/disable) persist immediately but only take effect on daemon restart.",
+		Description: "Partially update settings.json (only supplied fields change). Validated like the settings TUI; invalid input leaves the file untouched. Per-agent updates toggle enabled and upsert config keys (empty deletes); see list_agents for keys and allowed values. Poll interval and plugin changes take effect on daemon restart.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args UpdateSettingsArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.UpdateSettingsRequest{
@@ -625,6 +626,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			ErrorTrackingEnabled: args.ErrorTrackingEnabled,
 			PosthogProjectToken:  args.PostHogProjectToken,
 			PosthogHost:          args.PostHogHost,
+			IsEncryptionRequired: args.EncryptionRequired,
 		}
 		for _, a := range args.Agents {
 			req.Agents = append(req.Agents, &pb.AgentSettingsUpdate{

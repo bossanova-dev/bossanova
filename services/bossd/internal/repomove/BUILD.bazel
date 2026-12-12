@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "repomove",
+    srcs = [
+        "checkout.go",
+        "repair.go",
+    ],
+    importpath = "github.com/recurser/bossd/internal/repomove",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/kit/vcs",
+        "//services/bossd/internal/domain",
+    ],
+)
+
+go_test(
+    name = "repomove_test",
+    srcs = ["repomove_test.go"],
+    embed = [":repomove"],
+)

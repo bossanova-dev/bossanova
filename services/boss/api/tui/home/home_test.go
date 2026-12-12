@@ -2008,7 +2008,7 @@ func TestHomeRestartKeyShowsBusySpinnerAndHidesActions(t *testing.T) {
 	h.Width = 100
 	h.Loading = false
 	h.RepoCount = 1
-	h.restartPrompt = true
+	h.RestartPrompt = true
 
 	model, cmd := h.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
 	if cmd == nil {

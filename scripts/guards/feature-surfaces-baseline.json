@@ -34,8 +34,6 @@
   "repo-settings needs mcp",
   "scheduled-jobs needs cli",
   "scheduled-jobs needs mcp",
-  "settings needs cli",
-  "settings needs mcp",
   "terminal-encryption needs mcp",
   "upgrade needs cli",
   "upgrade needs mcp",

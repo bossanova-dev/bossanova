@@ -391,6 +391,12 @@ func generateVectors(t *testing.T) vectorFile {
 	macPub := macPriv.Public().(ed25519.PublicKey)
 	macID, _ := DeviceID(macPub)
 
+	gatewaySeed := bytes.Repeat([]byte{0x77}, ed25519.SeedSize)
+	gatewayPriv := ed25519.NewKeyFromSeed(gatewaySeed)
+	gatewayPub := gatewayPriv.Public().(ed25519.PublicKey)
+	gatewayID, _ := DeviceID(gatewayPub)
+	gatewaySeal := deterministicX25519Pub(t, 0x7a)
+
 	recoverySeed := bytes.Repeat([]byte{0x66}, ed25519.SeedSize)
 	recoveryPriv := ed25519.NewKeyFromSeed(recoverySeed)
 	recoveryPub := recoveryPriv.Public().(ed25519.PublicKey)
@@ -496,6 +502,17 @@ func generateVectors(t *testing.T) vectorFile {
 		Signer:     cliID,
 	}, cliSeed, cliPriv)
 
+	addEntry("add_hosted_service", Entry{
+		Kind:       KindAdd,
+		DeviceID:   gatewayID,
+		DeviceKind: DeviceKindHostedService,
+		Label:      "Bossanova hosted MCP gateway",
+		SigningPub: gatewayPub,
+		SealingPub: gatewaySeal,
+		CreatedAt:  1700000007000,
+		Signer:     daemonID,
+	}, daemonSeed, daemonPriv)
+
 	toRecordVectors := func(recs []Record) []recordVector {
 		out := make([]recordVector, 0, len(recs))
 		for _, r := range recs {
@@ -557,6 +574,15 @@ func generateVectors(t *testing.T) vectorFile {
 		Label:      "boss cli",
 	}
 	jpCLIEnc, _ := EncodeJoinPayload(jpCLI)
+	jpHostedService := JoinPayload{
+		Version:    JoinPayloadVersion,
+		RequestID:  "req_vec_03",
+		DeviceKind: DeviceKindHostedService,
+		SigningPub: gatewayPub,
+		SealingPub: gatewaySeal,
+		Label:      "Bossanova hosted MCP gateway",
+	}
+	jpHostedServiceEnc, _ := EncodeJoinPayload(jpHostedService)
 
 	revokeLastSelfRec, _ := Sign(Entry{
 		Version:   EntryVersion,
@@ -659,8 +685,8 @@ func generateVectors(t *testing.T) vectorFile {
 			Records:             toRecordVectors(fullRecords),
 			Pinned:              &headVector{Seq: 1, Hash: h(built[1].hash[:])},
 			ExpectValid:         true,
-			ExpectedHead:        &headVector{Seq: 6, Hash: h(built[6].hash[:])},
-			ExpectedActiveIDs:   []string{daemonID, legacyID, cliID, macID},
+			ExpectedHead:        &headVector{Seq: 7, Hash: h(built[7].hash[:])},
+			ExpectedActiveIDs:   []string{daemonID, legacyID, cliID, macID, gatewayID},
 			ExpectedRevokedIDs:  []string{browserID},
 			ExpectedRecoveryPub: h(recoveryPub),
 		},
@@ -821,6 +847,18 @@ func generateVectors(t *testing.T) vectorFile {
 					Label:      jpCLI.Label,
 				},
 				Encoded: jpCLIEnc,
+			},
+			{
+				Name: "hosted_service_with_sealing",
+				Payload: joinPayloadFieldsVector{
+					Version:    jpHostedService.Version,
+					RequestID:  jpHostedService.RequestID,
+					DeviceKind: jpHostedService.DeviceKind,
+					SigningPub: h(jpHostedService.SigningPub),
+					SealingPub: h(jpHostedService.SealingPub),
+					Label:      jpHostedService.Label,
+				},
+				Encoded: jpHostedServiceEnc,
 			},
 		},
 		VerifyCases: verifyCases,

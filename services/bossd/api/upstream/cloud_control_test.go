@@ -433,6 +433,8 @@ func (p fixedCloudControl) RepoMode(context.Context, string) (config.CloudContro
 	return p.Mode(), config.CloudControlSourceMachine
 }
 
+func (fixedCloudControl) EncryptionRequired() bool { return true }
+
 func TestCloudControl_RepoPrivateTerminalAttach(t *testing.T) {
 	h := newTestHarness(t)
 	h.client.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{"fixture": config.CloudControlPrivate}}

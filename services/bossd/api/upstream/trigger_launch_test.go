@@ -281,6 +281,8 @@ func TestLaunchTriggerSessionClassifiesEveryCreateSessionRequestField(t *testing
 		}
 	}
 
+	cmd.SealedBody = nil
+
 	fx := newTriggerFixture(t, &fakeTriggerCreator{sessionID: "sess-field-guard"})
 	if _, _, err := fx.launcher.Launch(context.Background(), cmd); err != nil {
 		t.Fatalf("Launch: %v", err)

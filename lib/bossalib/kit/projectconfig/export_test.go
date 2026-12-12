@@ -247,6 +247,85 @@ func TestExport(t *testing.T) {
 		}
 	})
 
+	t.Run("unopened and migrated triggers are skipped with warnings", func(t *testing.T) {
+		in := baseExportInput()
+		in.Cloud = &CloudInput{
+			OrganizationID: "org-1",
+			Triggers: []*pb.Trigger{
+				{
+					Id:            "t-open",
+					Name:          "opened",
+					TriggerType:   "github",
+					RepoOriginUrl: "https://github.com/acme/example",
+					TypeConfig:    &pb.Trigger_Github{Github: &pb.GitHubTriggerConfig{EventTypes: []string{"push"}}},
+					Launch:        &pb.TriggerLaunchSettings{PromptTemplate: "Run it"},
+					Placement:     &pb.TriggerPlacement{Mode: pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE},
+					IsEnabled:     true,
+				},
+				{
+					Id:            "t-sealed",
+					TriggerType:   "http",
+					RepoOriginUrl: "https://github.com/acme/example",
+					Gate:          &pb.TriggerGate{TimeoutSeconds: 30},
+					Placement:     &pb.TriggerPlacement{Mode: pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE},
+					SealedBody:    &pb.SealedBody{SealedType: "bossanova.v1.Trigger", Ciphertext: []byte("opaque")},
+					IsEnabled:     true,
+				},
+				{
+					Id:            "t-migrated",
+					TriggerType:   "github",
+					RepoOriginUrl: "https://github.com/acme/example",
+					Placement:     &pb.TriggerPlacement{Mode: pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE},
+					IsEnabled:     false,
+				},
+				{
+					Id:            "t-other-repo",
+					TriggerType:   "http",
+					RepoOriginUrl: "https://github.com/acme/other",
+					SealedBody:    &pb.SealedBody{SealedType: "bossanova.v1.Trigger", Ciphertext: []byte("opaque")},
+				},
+			},
+		}
+		cfg, warnings, _ := mustExport(t, in)
+		if len(cfg.Cloud.Triggers) != 1 || cfg.Cloud.Triggers[0].Name != "opened" {
+			t.Fatalf("exported triggers = %+v, want only opened", cfg.Cloud.Triggers)
+		}
+		for _, wantID := range []string{"t-sealed", "t-migrated"} {
+			if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, wantID) }) {
+				t.Errorf("warnings missing %s: %v", wantID, warnings)
+			}
+		}
+		if slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, "t-other-repo") }) {
+			t.Errorf("other-repo trigger warned unexpectedly: %v", warnings)
+		}
+	})
+
+	t.Run("all-unopened triggers omit cloud.triggers instead of writing empty list", func(t *testing.T) {
+		in := baseExportInput()
+		in.Cloud = &CloudInput{
+			OrganizationID: "org-1",
+			Triggers: []*pb.Trigger{
+				{
+					Id:            "t-stripped",
+					TriggerType:   "http",
+					RepoOriginUrl: "https://github.com/acme/example",
+					Placement:     &pb.TriggerPlacement{Mode: pb.TriggerPlacementMode_TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE},
+					IsEnabled:     true,
+				},
+			},
+		}
+		cfg, warnings, out := mustExport(t, in)
+		if cfg.Cloud.Triggers != nil {
+			t.Fatalf("Cloud.Triggers = %#v, want nil (unmanaged)", cfg.Cloud.Triggers)
+		}
+		if bytes.Contains(out, []byte(`"triggers"`)) {
+			t.Fatalf("exported JSON should omit triggers when all were unexportable:\n%s", out)
+		}
+		if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, "t-stripped") }) {
+			t.Fatalf("warnings missing t-stripped: %v", warnings)
+		}
+	})
+
 	t.Run("project slug", func(t *testing.T) {
 		cfg, _, _ := mustExport(t, baseExportInput())
 		if cfg.Project != "example" {

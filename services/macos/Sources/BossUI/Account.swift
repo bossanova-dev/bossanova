@@ -1,5 +1,6 @@
 import AppKit
 import BossClient
+import BossCrypto
 import Dependencies
 import Observation
 import SwiftUI
@@ -15,30 +16,117 @@ public final class AccountModel {
     case signedIn(email: String)
   }
 
+  public typealias DeviceKeyStoreFactory = @Sendable (CloudEnvironment) -> any DeviceKeyStore
+  public typealias EnrolmentRefresher = @Sendable (CloudBackend, CloudTokens) async throws -> RosterRead
+
   public private(set) var state: State = .signedOut
   public var isSignedIn: Bool {
     if case .signedIn = state { true } else { false }
   }
   /// The signed-in person's name, empty when the provider gave none.
   public private(set) var name = ""
+  public private(set) var enrolment: DeviceEnrolment?
   /// The cloud the stored sign-in belongs to.
-  public var environment: CloudEnvironment? { auth.tokens?.environment }
+  public var environment: CloudEnvironment? { activeTokens?.environment ?? auth.tokens?.environment }
+  /// The account scope used for enrolment and anchor persistence.
+  public var accountScope: String? { (activeTokens ?? auth.tokens).flatMap(Self.accountScope(for:)) }
   public var error: String?
   @ObservationIgnored let auth: CloudAuth
   @ObservationIgnored let local: @Sendable () -> any BossBackend
   /// Moves the views saved here while signed out into the account just signed in to.
   @ObservationIgnored let moveViews: @Sendable (any BossBackend) async -> Void
+  @ObservationIgnored let enrolmentStore: any DeviceEnrolmentStore
+  @ObservationIgnored let deviceKeyStore: DeviceKeyStoreFactory
+  @ObservationIgnored let joinAnchorStore: any DeviceJoinAnchorStore
+  @ObservationIgnored let enrolmentRefresher: EnrolmentRefresher
+  @ObservationIgnored var activeTokens: CloudTokens?
   @ObservationIgnored var flow: Task<Void, Never>?
+  @ObservationIgnored var refreshTask: Task<Void, Never>?
   @ObservationIgnored @Dependency(\.backend) var router
 
   /// `local` builds the signed-out backend; the Mac app passes its daemon backend.
   public init(
-    auth: CloudAuth = CloudAuth(), local: @escaping @Sendable () -> any BossBackend,
-    moveViews: @escaping @Sendable (any BossBackend) async -> Void = { await LocalSavedViews().moveAll(to: $0) }
+    auth: CloudAuth = CloudAuth(),
+    local: @escaping @Sendable () -> any BossBackend,
+    moveViews: @escaping @Sendable (any BossBackend) async -> Void = { await LocalSavedViews().moveAll(to: $0) },
+    enrolmentStore: any DeviceEnrolmentStore = KeychainDeviceEnrolmentStore(),
+    deviceKeyStore: @escaping DeviceKeyStoreFactory = { KeychainDeviceKeyStore(environment: $0) },
+    joinAnchorStore: any DeviceJoinAnchorStore = KeychainDeviceJoinAnchorStore(),
+    enrolmentRefresher: @escaping EnrolmentRefresher = AccountModel.defaultEnrolmentRefresher
   ) {
     self.auth = auth
     self.local = local
     self.moveViews = moveViews
+    self.enrolmentStore = enrolmentStore
+    self.deviceKeyStore = deviceKeyStore
+    self.joinAnchorStore = joinAnchorStore
+    self.enrolmentRefresher = enrolmentRefresher
+  }
+
+  public static func accountScope(for tokens: CloudTokens) -> String? {
+    if let subject = tokens.subject, !subject.isEmpty { return subject }
+    let email = tokens.email.trimmingCharacters(in: .whitespacesAndNewlines)
+    return email.isEmpty ? nil : email
+  }
+
+  public static func defaultEnrolmentRefresher(cloud: CloudBackend, tokens: CloudTokens) async throws -> RosterRead {
+    guard let scope = accountScope(for: tokens) else { return .empty }
+    let store = RosterStore(environment: tokens.environment)
+    return try await cloud.verifiedRoster(store: store, userSubject: scope)
+  }
+
+  public func keyStore(for environment: CloudEnvironment) -> any DeviceKeyStore {
+    deviceKeyStore(environment)
+  }
+
+  public func readVerifiedRoster(
+    using cloud: CloudBackend,
+    environment: CloudEnvironment,
+    accountScope: String
+  ) async throws -> RosterRead {
+    guard isSignedIn,
+      let tokens = activeTokens,
+      tokens.environment == environment,
+      Self.accountScope(for: tokens) == accountScope
+    else { return .empty }
+    return try await enrolmentRefresher(cloud, tokens)
+  }
+
+  private func resolvedGate(
+    for candidate: DeviceEnrolment?,
+    environment: CloudEnvironment
+  ) throws -> (enrolment: DeviceEnrolment?, gate: CloudContentGate) {
+    guard let candidate,
+      let keys = try deviceKeyStore(environment).load(),
+      keys.deviceID == candidate.deviceID
+    else {
+      return (nil, .keyless)
+    }
+    return (candidate, .enrolled(candidate, keys: keys))
+  }
+
+  private func makeCloudBackend(tokens: CloudTokens, gate: CloudContentGate) -> CloudBackend {
+    guard let enrolment = gate.enrolment, let scope = Self.accountScope(for: tokens), !scope.isEmpty else {
+      return CloudBackend(environment: tokens.environment, auth: auth, contentGate: gate)
+    }
+    let baseCloud = CloudBackend(environment: tokens.environment, auth: auth, contentGate: gate)
+    let refresher = enrolmentRefresher
+    let custody = EnrolledDeviceCustody(
+      enrolment: enrolment,
+      keyStore: deviceKeyStore(tokens.environment),
+      joinAnchorStore: joinAnchorStore,
+      environment: tokens.environment,
+      accountScope: scope,
+      readRoster: {
+        try await refresher(baseCloud, tokens)
+      }
+    )
+    return CloudBackend(
+      environment: tokens.environment,
+      auth: auth,
+      contentGate: gate,
+      sealedAttachCustody: custody
+    )
   }
 
   /// The backend to start with: the cloud when a sign-in is stored, else the local daemon.
@@ -46,11 +134,18 @@ public final class AccountModel {
     if let t = auth.tokens {
       state = .signedIn(email: t.email)
       name = t.name ?? ""
-      let cloud = CloudBackend(environment: t.environment, auth: auth)
+      activeTokens = t
+      let stored = Self.accountScope(for: t).flatMap { enrolmentStore.load(environment: t.environment, accountScope: $0) }
+      let resolved = (try? resolvedGate(for: stored, environment: t.environment)) ?? (nil, .keyless)
+      enrolment = resolved.enrolment
+      let cloud = makeCloudBackend(tokens: t, gate: resolved.gate)
       // Views saved here while signed out, before this Mac moved them on sign-in, go now.
       Task { [moveViews] in await moveViews(cloud) }
+      scheduleEnrolmentRefresh(cloud: cloud, tokens: t)
       return cloud
     }
+    activeTokens = nil
+    enrolment = nil
     return local()
   }
 
@@ -78,12 +173,102 @@ public final class AccountModel {
   func adopt(_ t: CloudTokens) async {
     state = .signedIn(email: t.email)
     name = t.name ?? ""
+    activeTokens = t
     SessionSnapshot.clear()
-    let cloud = CloudBackend(environment: t.environment, auth: auth)
+    let stored = Self.accountScope(for: t).flatMap { enrolmentStore.load(environment: t.environment, accountScope: $0) }
+    let resolved = (try? resolvedGate(for: stored, environment: t.environment)) ?? (nil, .keyless)
+    enrolment = resolved.enrolment
+    let cloud = makeCloudBackend(tokens: t, gate: resolved.gate)
     // Views saved here while signed out join the account before the list reads it.
     await moveViews(cloud)
     guard !Task.isCancelled else { return }
     router.set(cloud)
+    scheduleEnrolmentRefresh(cloud: cloud, tokens: t)
+  }
+
+  func scheduleEnrolmentRefresh(cloud: CloudBackend, tokens: CloudTokens) {
+    refreshTask?.cancel()
+    refreshTask = Task { [weak self] in
+      await self?.refreshEnrolment(cloud: cloud, tokens: tokens)
+    }
+  }
+
+  func refreshEnrolment(cloud: CloudBackend, tokens: CloudTokens) async {
+    guard let scope = Self.accountScope(for: tokens) else { return }
+    let read: RosterRead
+    do {
+      read = try await enrolmentRefresher(cloud, tokens)
+    } catch {
+      return
+    }
+    guard !Task.isCancelled, isSignedIn,
+      activeTokens?.environment == tokens.environment,
+      activeTokens.flatMap(Self.accountScope(for:)) == scope
+    else { return }
+    let keys: DeviceKeys?
+    do {
+      keys = try deviceKeyStore(tokens.environment).load()
+    } catch {
+      return
+    }
+    let adopted: DeviceEnrolment?
+    switch read {
+    case .empty:
+      adopted = nil
+    case .verified(let roster):
+      guard let keys else {
+        adopted = nil
+        break
+      }
+      do {
+        adopted = try DeviceEnrolment.adopt(
+          roster: roster,
+          signingPub: keys.signingPublicKey,
+          sealingPub: keys.sealingPublicKey
+        )
+      } catch {
+        return
+      }
+    }
+    guard adopted != enrolment else { return }
+    if let adopted, let keys {
+      try? enrolmentStore.save(adopted, environment: tokens.environment, accountScope: scope)
+      enrolment = adopted
+      router.set(makeCloudBackend(tokens: tokens, gate: .enrolled(adopted, keys: keys)))
+    } else {
+      try? enrolmentStore.clear(environment: tokens.environment, accountScope: scope)
+      enrolment = nil
+      router.set(makeCloudBackend(tokens: tokens, gate: .keyless))
+    }
+  }
+
+  /// Stores a verified roster enrolment and installs an enrolled cloud gate on the active router
+  /// when the signed-in account still matches `(environment, accountScope)`.
+  public func enrolled(
+    _ enrolment: DeviceEnrolment,
+    environment: CloudEnvironment,
+    accountScope: String
+  ) {
+    guard isSignedIn,
+      let tokens = activeTokens,
+      tokens.environment == environment,
+      Self.accountScope(for: tokens) == accountScope
+    else { return }
+    let resolved: (enrolment: DeviceEnrolment?, gate: CloudContentGate)
+    do {
+      resolved = try resolvedGate(for: enrolment, environment: environment)
+    } catch {
+      return
+    }
+    refreshTask?.cancel()
+    refreshTask = nil
+    if let valid = resolved.enrolment {
+      try? enrolmentStore.save(valid, environment: environment, accountScope: accountScope)
+    } else {
+      try? enrolmentStore.clear(environment: environment, accountScope: accountScope)
+    }
+    self.enrolment = resolved.enrolment
+    router.set(makeCloudBackend(tokens: tokens, gate: resolved.gate))
   }
 
   public func cancel() {
@@ -101,7 +286,16 @@ public final class AccountModel {
   public func signOut() {
     flow?.cancel()
     flow = nil
+    refreshTask?.cancel()
+    refreshTask = nil
+    if let tokens = activeTokens ?? auth.tokens,
+      let scope = Self.accountScope(for: tokens)
+    {
+      try? enrolmentStore.clear(environment: tokens.environment, accountScope: scope)
+    }
     try? auth.signOut()
+    activeTokens = nil
+    enrolment = nil
     name = ""
     SessionSnapshot.clear()
     state = .signedOut

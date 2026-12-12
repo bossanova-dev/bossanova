@@ -239,6 +239,7 @@
   "part-guides": {
     "default": 4096,
     "subjects": {
+      "infra/AGENTS.md": 4096,
       "lib/bossalib/AGENTS.md": 4096,
       "plugins/AGENTS.md": 4096,
       "scripts/AGENTS.md": 4096,
@@ -342,7 +343,7 @@
       "services/bosso/internal/stream/registry_test.go": 2021,
       "services/bosso/internal/triggers/triggerlaunch/worker_test.go": 1561,
       "services/web/src/features/accounts/pages/AccountsSettings.reconnect.test.tsx": 1542,
-      "services/web/src/features/chat/pages/ChatTerminal.test.tsx": 1763
+      "services/web/src/features/chat/pages/ChatTerminal.test.tsx": 1543
     }
   },
   "ts-cognitive-complexity": {

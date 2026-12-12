@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "triggerprompt",
+    srcs = [
+        "render.go",
+        "validate.go",
+    ],
+    importpath = "github.com/recurser/bossalib/triggerprompt",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "triggerprompt_test",
+    srcs = [
+        "render_test.go",
+        "validate_test.go",
+    ],
+    deps = [":triggerprompt"],
+)

@@ -1492,7 +1492,7 @@ func (c *StreamClient) openStream(ctx context.Context) error {
 		c.subscribeDeltas(streamCtx, outbound)
 	})
 	cloudControlDone := safego.Go(c.logger, func() {
-		c.watchCloudControl(streamCtx, snap.GetCloudControl(), initialReopened, outbound, initialRepoModes)
+		c.watchCloudControl(streamCtx, snap.GetCloudControl(), snap.GetIsEncryptionRequired(), initialReopened, outbound, initialRepoModes)
 	})
 
 	// 4. Token refresher. Drives outbound on refresh; returning an error

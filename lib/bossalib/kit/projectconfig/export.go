@@ -95,18 +95,13 @@ func Export(in ExportInput) (*Config, []string, error) {
 	}
 
 	if in.Cloud != nil {
-		cloud := &Cloud{Triggers: []Trigger{}, Webhooks: []Webhook{}}
+		cloud := &Cloud{Webhooks: []Webhook{}}
 		if org := strings.TrimSpace(in.Cloud.OrganizationID); org != "" {
 			cloud.Organization = ptr(org)
 		}
-		for _, t := range in.Cloud.Triggers {
-			if vcs.CanonicalRepoURL(t.GetRepoOriginUrl()) != origin {
-				continue
-			}
-			tr, w := ExportTrigger(t, cfg.Daemons)
-			cloud.Triggers = append(cloud.Triggers, tr)
-			warnings = append(warnings, w...)
-		}
+		triggers, tw := ExportTriggers(in.Cloud.Triggers, origin, cfg.Daemons)
+		cloud.Triggers = triggers
+		warnings = append(warnings, tw...)
 		webhooks, w := ExportWebhooks(in.Cloud.Webhooks)
 		cloud.Webhooks = append(cloud.Webhooks, webhooks...)
 		warnings = append(warnings, w...)
@@ -274,6 +269,53 @@ func ExportCron(job *pb.CronJob, classifier FactoryClassifier) (Cron, []string) 
 		out.Enabled = ptr(false)
 	}
 	return out, warnings
+}
+
+// ExportTriggers converts the live triggers for origin with ExportTrigger,
+// leaving out, with a warning, each trigger whose sealed body could not be
+// read (unopened encrypted triggers, header-only triggers on the hosted MCP
+// gateway, or migrated triggers whose plaintext was cleared). When every
+// trigger for origin was omitted, it returns nil so the exported config leaves
+// cloud.triggers unmanaged rather than writing an empty desired set.
+func ExportTriggers(triggers []*pb.Trigger, origin string, daemons []Daemon) ([]Trigger, []string) {
+	out := []Trigger{}
+	var warnings []string
+	omitted := 0
+	for _, t := range triggers {
+		if vcs.CanonicalRepoURL(t.GetRepoOriginUrl()) != origin {
+			continue
+		}
+		if triggerUnexportable(t) {
+			warnings = append(warnings, unexportableTriggerNote(t))
+			omitted++
+			continue
+		}
+		tr, w := ExportTrigger(t, daemons)
+		out = append(out, tr)
+		warnings = append(warnings, w...)
+	}
+	if len(out) == 0 && omitted > 0 {
+		return nil, warnings
+	}
+	return out, warnings
+}
+
+func triggerUnexportable(t *pb.Trigger) bool {
+	if t.GetSealedBody() != nil {
+		return true
+	}
+	if strings.TrimSpace(t.GetName()) == "" || strings.TrimSpace(t.GetLaunch().GetPromptTemplate()) == "" {
+		return true
+	}
+	return t.GetGate() != nil && strings.TrimSpace(t.GetGate().GetScriptPath()) == ""
+}
+
+func unexportableTriggerNote(t *pb.Trigger) string {
+	id := t.GetId()
+	if id == "" {
+		id = "(unknown)"
+	}
+	return fmt.Sprintf("cloud.triggers: not exported; trigger %s has no readable body (encrypted body could not be opened or was cleared before sealing)", id)
 }
 
 // ExportTrigger converts one live trigger. A trigger pinned to a daemon that

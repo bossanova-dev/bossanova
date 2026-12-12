@@ -35,7 +35,7 @@ func (c *StreamClient) cloudControlPollInterval() time.Duration {
 // It ticks on wall time, not c.clock: tests that drive the reconnect backoff
 // on the injected fake clock wait for a timer of at least that backoff, and a
 // poll timer on the same clock would satisfy that wait early.
-func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.CloudControl, reopened uint64, outbound chan<- *pb.DaemonEvent, initial ...map[string]pb.CloudControl) {
+func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.CloudControl, advertisedEncryption bool, reopened uint64, outbound chan<- *pb.DaemonEvent, initial ...map[string]pb.CloudControl) {
 	var previous map[string]pb.CloudControl
 	if len(initial) > 0 {
 		previous = initial[0]
@@ -56,7 +56,8 @@ func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.Clou
 		}
 		gate := c.contentKeysReopened()
 		nextCloudControl := cloudControlProto(c.cloudControl)
-		if gate == reopened && nextCloudControl == advertised && maps.Equal(previous, current) {
+		nextEncryption := encryptionRequired(c.cloudControl)
+		if gate == reopened && nextCloudControl == advertised && nextEncryption == advertisedEncryption && maps.Equal(previous, current) {
 			continue
 		}
 		if nextCloudControl != advertised {
@@ -74,8 +75,12 @@ func (c *StreamClient) watchCloudControl(ctx context.Context, advertised pb.Clou
 		}
 		select {
 		case outbound <- &pb.DaemonEvent{Event: &pb.DaemonEvent_Snapshot{Snapshot: snap}}:
-			c.logger.Info().Str("cloud_control", snap.GetCloudControl().String()).Msg("cloud control changed; snapshot re-sent")
+			c.logger.Info().
+				Str("cloud_control", snap.GetCloudControl().String()).
+				Bool("encryption_required", snap.GetIsEncryptionRequired()).
+				Msg("cloud control changed; snapshot re-sent")
 			advertised = snap.GetCloudControl()
+			advertisedEncryption = snap.GetIsEncryptionRequired()
 			previous = current
 			reopened = gate
 		case <-ctx.Done():

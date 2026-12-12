@@ -11,18 +11,25 @@ import (
 )
 
 type cloudRedactor struct {
-	client        *StreamClient
-	modes         map[string]pb.CloudControl
-	sessions      map[string]string
-	sessionScopes map[string]contentkeys.SessionScope
-	scope         []string
-	sealedCommand bool
-	sealedScope   contentkeys.Scope
-	registered    map[string]struct{}
+	client             *StreamClient
+	encryptionRequired bool
+	modes              map[string]pb.CloudControl
+	sessions           map[string]string
+	sessionScopes      map[string]contentkeys.SessionScope
+	scope              []string
+	sealedCommand      bool
+	sealedScope        contentkeys.Scope
+	registered         map[string]struct{}
 }
 
 func (c *StreamClient) newCloudRedactor() *cloudRedactor {
-	return &cloudRedactor{client: c, modes: make(map[string]pb.CloudControl), sessions: make(map[string]string), sessionScopes: make(map[string]contentkeys.SessionScope)}
+	return &cloudRedactor{
+		client:             c,
+		encryptionRequired: encryptionRequired(c.cloudControl),
+		modes:              make(map[string]pb.CloudControl),
+		sessions:           make(map[string]string),
+		sessionScopes:      make(map[string]contentkeys.SessionScope),
+	}
 }
 
 func (r *cloudRedactor) mode(ctx context.Context, repoID string) pb.CloudControl {
@@ -104,28 +111,7 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		r.redactSessionDeltaWebhookPlaintext(ctx, value)
 		return false
 	case *pb.Session:
-		r.sessions[value.GetId()] = value.GetRepoId()
-		mode := r.mode(ctx, value.GetRepoId())
-		if value.GetSealedBody() != nil && value.GetCloudControl() != mode {
-			value.SealedBody = nil
-		}
-		// A repo-less session (a delete delta) has no effective mode to publish.
-		if value.GetRepoId() != "" {
-			value.CloudControl = mode
-		}
-		// A sealed proof page's key rides in the URL fragment and never reaches bosso.
-		value.PrProofUrl = withoutFragment(value.GetPrProofUrl())
-		for _, att := range []*pb.SessionAttention{value.GetAttention(), value.GetVerifyPark()} {
-			if att != nil {
-				att.ProofUrl = withoutFragment(att.GetProofUrl())
-			}
-		}
-		if mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
-			value.Plan = ""
-			value.ServiceLinks = nil
-			value.ServeError = ""
-		}
-		r.sealSession(ctx, value)
+		r.redactSession(ctx, value)
 		return true
 	case *pb.AgentChatMetadata:
 		if r.mode(ctx, r.sessionRepo(ctx, value.GetSessionId())) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
@@ -139,17 +125,31 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 	case *pb.CommandResult:
 		r.sealResultError(ctx, value)
 		return false
+	case *pb.SealedCommandError:
+		scope, known := r.errorScope(ctx)
+		sealContent(r, value, scope, known, commandErrorIdentityFields)
+		return true
 	case *pb.GetChatTranscriptResponse:
 		if r.scopePrivate(ctx) {
 			value.Messages = nil
 			value.FinalAssistantText = ""
 			value.Reason = ""
+			value.SealedBody = nil
+			return true
 		}
-		// No client opens a sealed transcript yet, so outside private scope it stays readable.
+		// No dated apiversion bump: ProxyGetChatTranscript's bosso handler is
+		// unchanged; bossd decides to seal and no transform or handler gate can
+		// restore plaintext bosso cannot read. Web and the hosted MCP gateway
+		// are co-deployed with bosso; the CLI and Mac app are version-skewed,
+		// so older CLI and Mac app releases see an empty transcript, which is
+		// the intended fail-closed result.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		r.sealTranscript(ctx, value)
 		return true
 	case *pb.TrackerIssue:
-		if r.scopePrivate(ctx) {
+		if r.encryptionRequired || r.scopePrivate(ctx) {
 			value.Description = ""
+			value.SealedBody = nil
 		}
 		// No client opens a sealed issue, and a create sends the listed issue back
 		// as is, so a sealed description would vanish from the session's plan.
@@ -163,27 +163,18 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		sealContent(r, value, scope, known, callbackIdentityFields)
 		return true
 	case *pb.BroadcastEgress:
-		mode := cloudControlProto(r.client.cloudControl)
-		var repo string
-		if value.GetOriginChatId() != "" {
-			repo = r.chatRepo(ctx, value.GetOriginChatId())
-			mode = r.mode(ctx, repo)
-		}
-		private := mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE
-		if private {
-			value.Message = ""
-		}
-		r.sealBroadcast(ctx, value, repo, private)
+		r.redactBroadcast(ctx, value)
 		return true
 	case *pb.CronJob:
-		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		if r.encryptionRequired || r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.Prompt = ""
 			value.GateCommand = ""
+			value.SealedBody = nil
 		}
 		// No client opens a sealed cron job yet, and an edit needs the prompt it shows.
 		return true
 	case *pb.Note:
-		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		if r.encryptionRequired || r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.Body = ""
 		}
 		return true
@@ -195,6 +186,45 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		return true
 	}
 	return false
+}
+
+func (r *cloudRedactor) redactSession(ctx context.Context, value *pb.Session) {
+	r.sessions[value.GetId()] = value.GetRepoId()
+	mode := r.mode(ctx, value.GetRepoId())
+	if value.GetSealedBody() != nil && value.GetCloudControl() != mode {
+		value.SealedBody = nil
+	}
+	// A repo-less session (a delete delta) has no effective mode to publish.
+	if value.GetRepoId() != "" {
+		value.CloudControl = mode
+	}
+	// A sealed proof page's key rides in the URL fragment and never reaches bosso.
+	value.PrProofUrl = withoutFragment(value.GetPrProofUrl())
+	for _, att := range []*pb.SessionAttention{value.GetAttention(), value.GetVerifyPark()} {
+		if att != nil {
+			att.ProofUrl = withoutFragment(att.GetProofUrl())
+		}
+	}
+	if mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		value.Plan = ""
+		value.ServiceLinks = nil
+		value.ServeError = ""
+	}
+	r.sealSession(ctx, value)
+}
+
+func (r *cloudRedactor) redactBroadcast(ctx context.Context, value *pb.BroadcastEgress) {
+	mode := cloudControlProto(r.client.cloudControl)
+	var repo string
+	if value.GetOriginChatId() != "" {
+		repo = r.chatRepo(ctx, value.GetOriginChatId())
+		mode = r.mode(ctx, repo)
+	}
+	private := mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE
+	if private {
+		value.Message = ""
+	}
+	r.sealBroadcast(ctx, value, repo, private)
 }
 
 func (r *cloudRedactor) scopePrivate(ctx context.Context) bool {

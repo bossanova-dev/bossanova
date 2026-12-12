@@ -60,6 +60,7 @@ function writeToolSources(repoRoot, names, hostedNames = []) {
   fs.writeFileSync(path.join(bossmcp, 'tools_setup_check_apply.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_proof.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_factory.go'), '')
+  fs.writeFileSync(path.join(bossmcp, 'tools_repo_move.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_setup.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_setup_pr.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_triggers.go'), '')
@@ -180,7 +181,7 @@ test('parseToolNames over the real bossmcp sources equals the contract test tool
   assert.ok(block, 'expectedTools declaration not found in contract_test.go')
   const expected = [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
 
-  assert.equal(expected.length, 96, 'contract_test.go should list 96 tools')
+  assert.equal(expected.length, 97, 'contract_test.go should list 97 tools')
   assert.deepEqual([...parsed].sort(), [...expected].sort())
 })
 
@@ -212,7 +213,7 @@ test('the hosted parse over the real bossmcp sources equals manifest.go hostedTo
   // default read stays the local catalog alone.
   const withHosted = readRegisteredToolNames(REPO_ROOT, [], { includeHosted: true })
   const local = readRegisteredToolNames(REPO_ROOT, [])
-  assert.equal(local.size, 96, 'the default read should stay the 96-tool local catalog')
+  assert.equal(local.size, 97, 'the default read should stay the 97-tool local catalog')
   assert.equal(withHosted.size, local.size + expected.length)
   for (const name of expected) assert.ok(!local.has(name), `${name} leaked into the default set`)
 })
@@ -235,11 +236,11 @@ test('checkDocsMcpProps accepts a hosted tool while checkDocsToolCounts counts o
   assert.match(counts.out.join('\n'), /against 2 registered tools/)
 })
 
-test('the real repository tool-count claims still count only the 96-tool local catalog', () => {
+test('the real repository tool-count claims still count only the 97-tool local catalog', () => {
   const { result, out, err } = captureConsole(() => checkDocsToolCounts(REPO_ROOT))
 
   assert.equal(result, true, err.join('\n'))
-  assert.match(out.join('\n'), /against 96 registered tools/)
+  assert.match(out.join('\n'), /against 97 registered tools/)
 })
 
 test('checkDocsMcpProps fails loudly when a hosted tool source file is missing', () => {

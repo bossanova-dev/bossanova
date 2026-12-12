@@ -102,4 +102,5 @@ func (w *daemonWiring) wireOrganizationRoster(cfg *upstream.Config, client bossa
 	}, Owner: owner, OwnerRoster: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
 		return w.organizationRosterStore(cfg.OrchestratorURL + "\x00" + account)
 	}}
+	w.deviceRoster.SetOrganizationAdminSigningKey(w.organizationRoster.AdminSigningKey)
 }

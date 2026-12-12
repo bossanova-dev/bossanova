@@ -20,9 +20,14 @@ public struct BackendCapabilities: OptionSet, Sendable, Hashable {
   public static let localFiles = BackendCapabilities(rawValue: 1 << 8)
   /// Uploading a file to a chat wherever its agent runs, for a send to name.
   public static let chatUploads = BackendCapabilities(rawValue: 1 << 9)
+  /// Reading and acting on a machine's chats, transcripts, terminals and session actions.
+  public static let machineContent = BackendCapabilities(rawValue: 1 << 10)
+  /// Acting on sessions (rename, archive, merge, pause, resume, labels and snooze) on an enrolled device.
+  public static let sessionActions = BackendCapabilities(rawValue: 1 << 11)
 
   public static let all: BackendCapabilities = [
     .organizations, .multipleMachines, .snooze, .proofLinks, .accountSettings, .answerQuestions, .stopChats, .chatUploads,
+    .machineContent, .sessionActions,
   ]
 }
 
@@ -106,7 +111,7 @@ public protocol BossBackend: Sendable {
   func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)?
   /// The chat's terminal through the cloud, for a chat on another machine; nil where a terminal
   /// opens only on its own machine.
-  func terminalChannel(sessionID: String, chatID: String) -> (any ChatTerminalChannel)?
+  func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)?
   /// Brings back a chat on this machine whose terminal ended (stopped, or reaped while idle) and
   /// names the tmux session it now runs in; nil where the backend cannot wake a chat here.
   func wakeChat(sessionID: String, chatID: String) async throws -> String?
@@ -318,6 +323,10 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
 
   public static let questionStillShown = BackendError(
     .failed, "The answer was sent, but the agent still shows the question. Check its terminal.")
+
+  public static let deviceNotVerified = BackendError(
+    .forbidden,
+    "This Mac cannot open chats, terminals or transcripts on cloud machines until it is enrolled as a device. Open Settings → Security & access → Enrol this Mac.")
 }
 
 extension BossBackend {

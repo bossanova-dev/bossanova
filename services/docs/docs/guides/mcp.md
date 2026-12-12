@@ -10,12 +10,12 @@ import CommandTabs from '@site/src/components/CommandTabs';
 
 Bossanova ships a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that lets AI coding agents (Claude Code, Claude Desktop, and any MCP-capable host) drive Bossanova directly: list and create sessions, manage repositories, inspect CI, and schedule cron jobs. The tool reference below describes the supported operations.
 
-The server exposes **96 tools** in three tiers:
+The server exposes **97 tools** in three tiers:
 
 | Tier        | Count | Behaviour                          |
 | ----------- | ----- | ---------------------------------- |
 | Read-only   | 37    | Always available                   |
-| Mutating    | 43    | Non-destructive writes             |
+| Mutating    | 44    | Non-destructive writes             |
 | Destructive | 16    | Require `confirm: true` to execute |
 
 ## Install
@@ -330,11 +330,11 @@ the machine that published the page, so only the local server answers it. A page
 another machine published is `not_found`; `boss proof open` then falls back to
 the PR's proof note.
 
-### Mutating (42)
+### Mutating (44)
 
 `open_setup_pr` takes `repo_id` and opens or reuses one `bossanova/setup` PR containing the repository’s live `.boss-project.json` and available `.boss-skills.json`. When given, `include_paths` adds repository-relative files from the checkout; the branch is rebuilt on every call, so pass every extra file each time. If the open setup branch carries a file the call does not name and that is still in the checkout, the tool pushes nothing and returns outcome `SETUP_PR_OUTCOME_NEEDS_INCLUDES` with `carried_paths`; name each to keep it, or remove it from the checkout to drop it. It leaves the checkout unchanged, reports the outcome and PR URL as JSON, and is unavailable through the hosted gateway.
 
-`open_setup_pr`, `register_repo`, `clone_and_register_repo`, `update_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
+`open_setup_pr`, `register_repo`, `clone_and_register_repo`, `update_repo`, `move_repo`, `create_session`, `stop_session`, `pause_session`, `resume_session`, `retry_session`, `update_session`, `link_session_pr`, `refresh_session_pr`, `start_chat`, `record_chat`, `update_chat_title`, `wake_chat`, `report_chat_status`, `create_cron_job`, `update_cron_job`, `run_cron_job_now`, `add_account`, `refresh_account`, `update_account`, `test_account`, `send_chat_message`, `switch_account`, `update_settings`, `start_repair_workflow`, `register_github_callback`, `send_broadcast`, `register_broadcast_subscription`, `create_note`, `update_note`, `create_organization_note`, `update_organization_note`, `apply_project_config`, `decline_setup_check`, `mark_setup_checks_reviewed`, `apply_setup_check`, `save_session_label`, `set_session_labels`, `set_proof_hosting`
 
 `decline_setup_check` records or clears a remembered setup-check decline (matching `boss init decline`). Machine-area checks are stored in `settings.json`; all other checks are stored in the registered repository's `.boss-project.json`. Pass `check_id` and `reason` to decline, or `undo: true` to clear, supplying `repo_id` or `workspace_path` to target a specific repository. It is idempotent, non-destructive, and local-only (not listed by the hosted MCP gateway).
 
@@ -400,6 +400,16 @@ or an absolute local path. Option-shaped values (leading `-`) and
 `<transport>::` forms such as `ext::` are rejected with `InvalidArgument`
 before anything touches disk, and `git clone` always receives `--` before the
 URL.
+
+`move_repo` takes `id` and an absolute `local_path` and re-points the repo at
+the checkout already at that path, keeping its ID, settings and sessions
+(matching `boss repo update --path`). The checkout must be the top level of a
+main checkout whose origin remote names the same repository. The tool rewrites
+the `.git` link of every linked worktree that still names the old path, and
+reports the previous path, each repaired worktree and each worktree it could
+not repair. Moving to the current path changes nothing but still repairs, so
+re-run it after removing a symlink left at the old path. It is unavailable
+through the hosted gateway.
 
 `register_repo` and `clone_and_register_repo` store the global
 `settings.worktree_base_dir` as the repo's worktree base, and `update_repo`
@@ -663,9 +673,9 @@ destructive ones (which still require `confirm: true`), the cron-job mutators, a
 the GitHub-callback, note, organization-note, proof-hosting and project-config tools. Organization-note and proof-hosting tools call the cloud API directly. `switch_account` is proxiable too: it acts on a
 session's live chat, so it routes like any other session operation. `get_repo_setup` resolves a registered repo id to its owning daemon and returns the same setup fields as the local tool; it requires `repos:read`.
 
-The other 27 tools stay local-only, because they have no session/daemon-routed
+The other 28 tools stay local-only, because they have no session/daemon-routed
 backing RPC: repo bootstrap (`resolve_context`, `validate_repo_path`,
-`register_repo`, `clone_and_register_repo`), the six account tools
+`register_repo`, `clone_and_register_repo`, `move_repo`), the six account tools
 (`list_accounts`, `add_account`, `refresh_account`, `update_account`,
 `remove_account`, `test_account`), whose credentials never leave your daemon;
 the six broadcast tools; the daemon settings tools (`get_settings`,

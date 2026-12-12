@@ -61,7 +61,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 }
 
 // writeScript writes an executable (mode 0o755) or plain file under dir.
-func writeScript(t *testing.T, dir, rel, body string, mode os.FileMode) string {
+func writeScript(t *testing.T, dir, rel, body string, mode os.FileMode) {
 	t.Helper()
 	path := filepath.Join(dir, rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -70,7 +70,6 @@ func writeScript(t *testing.T, dir, rel, body string, mode os.FileMode) string {
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), mode); err != nil {
 		t.Fatal(err)
 	}
-	return path
 }
 
 // ranMarker is the script body that records it ran; ran reports whether it did.

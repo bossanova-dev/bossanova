@@ -8,6 +8,7 @@ import (
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/envelope"
+	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/domain"
 	"google.golang.org/protobuf/proto"
 )
@@ -68,10 +69,11 @@ func (r *cloudRedactor) agentAccountUsageReport(ctx context.Context, report *pb.
 }
 
 func (r *cloudRedactor) sealAgentAccount(account *pb.AgentAccount) {
-	if r.client.contentKeys == nil {
-		return
+	var scope contentkeys.Scope
+	var known bool
+	if r.client.contentKeys != nil {
+		scope, known = r.client.contentKeys.UserScope()
 	}
-	scope, known := r.client.contentKeys.UserScope()
 	key, ref, ready, redact := r.sealingKey(scope, known)
 	defer clear(key)
 	if !redact {
@@ -156,13 +158,14 @@ func stripAgentAccountFailClosed(account *pb.AgentAccount) {
 }
 
 func (r *cloudRedactor) sealAgentAccountUsageReport(report *pb.AgentAccountUsageReport) {
-	if r.client.contentKeys == nil {
-		return
-	}
 	if report.GetUsage() == nil && report.GetSealedBody() == nil {
 		return
 	}
-	scope, known := r.client.contentKeys.UserScope()
+	var scope contentkeys.Scope
+	var known bool
+	if r.client.contentKeys != nil {
+		scope, known = r.client.contentKeys.UserScope()
+	}
 	key, ref, ready, redact := r.sealingKey(scope, known)
 	defer clear(key)
 	if !redact {

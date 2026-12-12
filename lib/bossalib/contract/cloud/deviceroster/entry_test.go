@@ -17,6 +17,9 @@ func TestEntryEncodeDecodeRoundTrip(t *testing.T) {
 	browserSeal := testSealingKey(0x12)
 	legacySeal := testSealingKey(0x13)
 	legacyID, _ := LegacyDeviceID(legacySeal)
+	_, gatewayPub := testSigningKey(0x07)
+	gatewayID, _ := DeviceID(gatewayPub)
+	gatewaySeal := testSealingKey(0x17)
 	_, recoveryPub := testSigningKey(0x09)
 	prevHash := bytes.Repeat([]byte{0xab}, 32)
 
@@ -72,6 +75,23 @@ func TestEntryEncodeDecodeRoundTrip(t *testing.T) {
 				SealingPub: legacySeal,
 				CloudID:    "vwr_legacy",
 				CreatedAt:  1700000002000,
+				Signer:     daemonID,
+			},
+		},
+		{
+			name: "add_hosted_service",
+			entry: Entry{
+				Version:    EntryVersion,
+				UserScope:  "user_1",
+				Seq:        3,
+				PrevHash:   prevHash,
+				Kind:       KindAdd,
+				DeviceID:   gatewayID,
+				DeviceKind: DeviceKindHostedService,
+				Label:      "Bossanova hosted MCP gateway",
+				SigningPub: gatewayPub,
+				SealingPub: gatewaySeal,
+				CreatedAt:  1700000002500,
 				Signer:     daemonID,
 			},
 		},
@@ -278,6 +298,10 @@ func TestValidateEntryRejectsDisallowedKindFields(t *testing.T) {
 			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindAdd, DeviceID: id, DeviceKind: DeviceKindDaemon, SealingPub: seal, Signer: id},
 		},
 		{
+			name:  "add_hosted_service_sealing_only",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindAdd, DeviceID: id, DeviceKind: DeviceKindHostedService, SealingPub: seal, Signer: id},
+		},
+		{
 			name:  "add_no_keys",
 			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindAdd, DeviceID: id, DeviceKind: DeviceKindBrowser, Signer: id},
 		},
@@ -340,5 +364,102 @@ func TestSignRejectsInvalidPrivateKey(t *testing.T) {
 	}
 	if _, err := Sign(e, ed25519.PrivateKey{1, 2, 3}); err == nil {
 		t.Fatal("Sign with invalid private key succeeded, want error")
+	}
+}
+
+func TestDeviceKindCanSignAndCanSignCommands(t *testing.T) {
+	cases := []struct {
+		kind            DeviceKind
+		wantCanSign     bool
+		wantCanSignCmds bool
+	}{
+		{kind: DeviceKindDaemon, wantCanSign: true, wantCanSignCmds: true},
+		{kind: DeviceKindBrowser, wantCanSign: true, wantCanSignCmds: true},
+		{kind: DeviceKindCLI, wantCanSign: true, wantCanSignCmds: true},
+		{kind: DeviceKindMac, wantCanSign: true, wantCanSignCmds: true},
+		{kind: DeviceKindHostedService, wantCanSign: false, wantCanSignCmds: true},
+		{kind: DeviceKind(""), wantCanSign: false, wantCanSignCmds: false},
+		{kind: DeviceKind("unknown"), wantCanSign: false, wantCanSignCmds: false},
+	}
+
+	for _, tc := range cases {
+		if got := tc.kind.CanSign(); got != tc.wantCanSign {
+			t.Errorf("DeviceKind(%q).CanSign() = %v, want %v", tc.kind, got, tc.wantCanSign)
+		}
+		if got := tc.kind.CanSignCommands(); got != tc.wantCanSignCmds {
+			t.Errorf("DeviceKind(%q).CanSignCommands() = %v, want %v", tc.kind, got, tc.wantCanSignCmds)
+		}
+	}
+}
+
+func TestDeviceCanSignAndCanSignCommands(t *testing.T) {
+	_, pub := testSigningKey(0x21)
+	shortKey := ed25519.PublicKey(bytes.Repeat([]byte{0x22}, ed25519.PublicKeySize-1))
+
+	cases := []struct {
+		name            string
+		device          Device
+		wantCanSign     bool
+		wantCanSignCmds bool
+	}{
+		{
+			name:            "active_daemon_with_key",
+			device:          Device{Kind: DeviceKindDaemon, Active: true, SigningPub: pub},
+			wantCanSign:     true,
+			wantCanSignCmds: true,
+		},
+		{
+			name:            "active_hosted_service_with_key",
+			device:          Device{Kind: DeviceKindHostedService, Active: true, SigningPub: pub},
+			wantCanSign:     false,
+			wantCanSignCmds: true,
+		},
+		{
+			name:            "inactive_hosted_service_with_key",
+			device:          Device{Kind: DeviceKindHostedService, Active: false, SigningPub: pub},
+			wantCanSign:     false,
+			wantCanSignCmds: false,
+		},
+		{
+			name:            "inactive_daemon_with_key",
+			device:          Device{Kind: DeviceKindDaemon, Active: false, SigningPub: pub},
+			wantCanSign:     false,
+			wantCanSignCmds: false,
+		},
+		{
+			name:            "active_hosted_service_missing_key",
+			device:          Device{Kind: DeviceKindHostedService, Active: true},
+			wantCanSign:     false,
+			wantCanSignCmds: false,
+		},
+		{
+			name:            "active_hosted_service_short_key",
+			device:          Device{Kind: DeviceKindHostedService, Active: true, SigningPub: shortKey},
+			wantCanSign:     false,
+			wantCanSignCmds: false,
+		},
+		{
+			name:            "active_browser_missing_key",
+			device:          Device{Kind: DeviceKindBrowser, Active: true},
+			wantCanSign:     false,
+			wantCanSignCmds: false,
+		},
+		{
+			name:            "active_unknown_kind_with_key",
+			device:          Device{Kind: DeviceKind("fridge"), Active: true, SigningPub: pub},
+			wantCanSign:     false,
+			wantCanSignCmds: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.device.CanSign(); got != tc.wantCanSign {
+				t.Errorf("Device.CanSign() = %v, want %v", got, tc.wantCanSign)
+			}
+			if got := tc.device.CanSignCommands(); got != tc.wantCanSignCmds {
+				t.Errorf("Device.CanSignCommands() = %v, want %v", got, tc.wantCanSignCmds)
+			}
+		})
 	}
 }

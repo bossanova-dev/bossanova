@@ -11,6 +11,9 @@ import (
 // checkpolicy.Resolver implements it.
 type requiredChecksSource interface {
 	RequiredChecks(ctx context.Context, repoRef string) vcs.RequiredChecks
+	// ForgetRepoPaths drops cached reference-to-path resolutions after a repo
+	// moves.
+	ForgetRepoPaths()
 }
 
 // SetRequiredChecks wires the repo required-check policy into the display

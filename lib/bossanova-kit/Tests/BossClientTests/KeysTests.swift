@@ -2,7 +2,9 @@ import BossCore
 import Dependencies
 import DependenciesTestSupport
 import Foundation
+import Observation
 import Sharing
+import Synchronization
 import Testing
 
 @testable import BossClient
@@ -82,6 +84,22 @@ import Testing
       // Until the new backend answers the list reads as loading, never as an empty account.
       #expect(list.isAwaitingAnswer)
     }
+  }
+
+  @Test func swappingTheBackendNotifiesObserversOfCurrent() {
+    let router = BackendRouter(FakeBackend(.preview, capabilities: .all))
+    let changed = Mutex(false)
+    let before = withObservationTracking {
+      router.current.capabilities
+    } onChange: {
+      changed.withLock { $0 = true }
+    }
+    #expect(before.contains(.machineContent))
+    #expect(!changed.withLock { $0 })
+
+    router.set(FakeBackend(.preview, capabilities: BackendCapabilities.all.subtracting(.machineContent)))
+    #expect(changed.withLock { $0 })
+    #expect(!router.current.capabilities.contains(.machineContent))
   }
 
   @Test func aFailingReadReportsAndRecovers() async throws {

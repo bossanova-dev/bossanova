@@ -23,14 +23,14 @@ const (
 	securityConfirmFull
 	securityConfirmPublic
 	securityApprove
-	securityPickTerminals
+	securityPickEncryption
 )
 
 type securityRowKind int
 
 const (
 	securityRowMachine securityRowKind = iota
-	securityRowTerminals
+	securityRowEncryption
 	securityRowRepo
 	securityRowDevice
 )
@@ -69,21 +69,22 @@ type SecurityModel struct {
 	repoCursor int
 	fixCursor  int
 	fixRepo    int
-	// terminalsCursor is the focused option in the cloud terminals picker.
-	terminalsCursor int
-	picker          ui.CloudAccessPicker
-	edit            securityEdit
+	// encryptionCursor is the focused option in the encryption required picker.
+	encryptionCursor int
+	picker           ui.CloudAccessPicker
+	edit             securityEdit
 
-	devicesStatus devicesStatus
-	devicesErr    error
-	roster        []*pb.RosterDevice
-	ownDeviceID   string
-	joins         []*pb.LocalDeviceJoinRequest
-	dismissed     map[string]bool
-	deviceRows    []deviceRow
-	approval      joinApproval
-	ticking       bool
-	notice        string
+	devicesStatus       devicesStatus
+	devicesErr          error
+	roster              []*pb.RosterDevice
+	ownDeviceID         string
+	joins               []*pb.LocalDeviceJoinRequest
+	dismissed           map[string]bool
+	deviceRows          []deviceRow
+	pendingJoinSelectID string
+	approval            joinApproval
+	ticking             bool
+	notice              string
 
 	cancel bool
 	err    error
@@ -105,6 +106,12 @@ func NewSecurityModel(c RepoCloudClient, ctx context.Context) SecurityModel {
 }
 
 func (m SecurityModel) Init() tea.Cmd {
+	return m.RefreshDevices()
+}
+
+// RefreshDevices reloads the device roster and pending join requests from the
+// daemon without clearing the current overview rows while the load runs.
+func (m SecurityModel) RefreshDevices() tea.Cmd {
 	if m.devices == nil {
 		return nil
 	}
@@ -113,6 +120,34 @@ func (m SecurityModel) Init() tea.Cmd {
 
 // Cancelled reports whether the user left Security & access.
 func (m SecurityModel) Cancelled() bool { return m.cancel }
+
+// InSubScreen reports whether Security & access is currently inside a picker,
+// confirmation, approval, or sub-list rather than its overview screen.
+func (m SecurityModel) InSubScreen() bool { return m.state != securityOverview }
+
+// DevicesLoading reports whether the initial or refresh Devices load is still
+// in flight.
+func (m SecurityModel) DevicesLoading() bool { return m.devicesStatus == devicesLoading }
+
+// SelectJoinRequest focuses the pending join request with the given ID once
+// the device list has loaded (or immediately if it is already loaded).
+func (m *SecurityModel) SelectJoinRequest(id string) {
+	m.pendingJoinSelectID = id
+	m.applyPendingJoinSelection()
+}
+
+func (m *SecurityModel) applyPendingJoinSelection() {
+	if m.pendingJoinSelectID == "" {
+		return
+	}
+	for i, row := range m.rows {
+		if row.kind == securityRowDevice && m.deviceRows[row.device].id == m.pendingJoinSelectID {
+			m.cursor = i
+			m.pendingJoinSelectID = ""
+			return
+		}
+	}
+}
 
 // securityRowKey identifies an overview row across rebuilds: a fixed row by
 // kind, a repo by its index, a device by its roster or join id.
@@ -140,7 +175,7 @@ func (m *SecurityModel) rebuildRows() {
 	if hadFocus {
 		focused = m.rowKey(m.rows[m.cursor])
 	}
-	m.rows = []securityRow{{kind: securityRowMachine}, {kind: securityRowTerminals}}
+	m.rows = []securityRow{{kind: securityRowMachine}, {kind: securityRowEncryption}}
 	for i := range m.repos {
 		if m.hasOwnAccess(i) {
 			m.rows = append(m.rows, securityRow{kind: securityRowRepo, repo: i})
@@ -172,8 +207,8 @@ func (m SecurityModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateOverview(msg)
 		case securityApprove:
 			return m.updateApprove(msg)
-		case securityPickTerminals:
-			m = m.updatePickTerminals(msg)
+		case securityPickEncryption:
+			m = m.updatePickEncryption(msg)
 		case securityPickMachine, securityPickRepo:
 			m = m.updatePicker(msg)
 		case securityRepos:
@@ -219,8 +254,8 @@ func (m SecurityModel) activateRow(row securityRow) (SecurityModel, tea.Cmd) {
 		m.picker.Note = m.machinePickerNote()
 		m.edit = securityEdit{back: securityOverview}
 		m.state = securityPickMachine
-	case securityRowTerminals:
-		return m.openTerminalsPicker(), nil
+	case securityRowEncryption:
+		return m.openEncryptionPicker(), nil
 	case securityRowRepo:
 		if config.HasUnverifiedRepoGrant(m.settings, repoCloudIdentity(m.repos[row.repo])) {
 			return m.openFix(row.repo), nil

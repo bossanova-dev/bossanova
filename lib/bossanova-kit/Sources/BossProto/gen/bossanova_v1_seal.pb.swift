@@ -74,6 +74,47 @@ public nonisolated enum Bossanova_V1_SealPart: SwiftProtobuf.Enum, Swift.CaseIte
 
 }
 
+/// SealScope identifies which content-key scope seals a root message.
+/// Unset or UNSPECIFIED defaults to SEAL_SCOPE_ORGANIZATION so existing
+/// sealed roots keep using the session organization's key.
+public nonisolated enum Bossanova_V1_SealScope: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case organization // = 1
+  case user // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .organization
+    case 2: self = .user
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .organization: return 1
+    case .user: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_SealScope] = [
+    .unspecified,
+    .organization,
+    .user,
+  ]
+
+}
+
 /// ContentKeyScope identifies whether a content key belongs to one user or one
 /// organization. A personal organization uses its owner's user key.
 public nonisolated enum Bossanova_V1_ContentKeyScope: SwiftProtobuf.Enum, Swift.CaseIterable {
@@ -152,6 +193,13 @@ public nonisolated struct Bossanova_V1_SealedBody: Sendable {
 
   public var ciphertext: Data = Data()
 
+  /// Full proto name of the message whose body fields the ciphertext holds.
+  /// The AAD binds that name, so a body opens only as the type it was sealed
+  /// as. A sealed proxy request names the request; the receiver decodes it as
+  /// that type and copies its body fields by name into the command arm.
+  /// Empty on bodies sealed before the field existed.
+  public var sealedType: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -187,6 +235,27 @@ nonisolated extension SwiftProtobuf.Google_Protobuf_FieldOptions {
   public mutating func clearBossanova_V1_seal() {
     clearExtensionValue(ext: Bossanova_V1_Extensions_seal)
   }
+}
+
+nonisolated extension SwiftProtobuf.Google_Protobuf_MessageOptions {
+
+  /// seal_scope declares whether a sealed root uses an organization content key
+  /// or the caller's user content key. Field number from the 50000-99999 private
+  /// option range, next to seal (51010).
+  public var Bossanova_V1_sealScope: Bossanova_V1_SealScope {
+    get {return getExtensionValue(ext: Bossanova_V1_Extensions_seal_scope) ?? .unspecified}
+    set {setExtensionValue(ext: Bossanova_V1_Extensions_seal_scope, value: newValue)}
+  }
+  /// Returns true if extension `Bossanova_V1_Extensions_seal_scope`
+  /// has been explicitly set.
+  public var hasBossanova_V1_sealScope: Bool {
+    return hasExtensionValue(ext: Bossanova_V1_Extensions_seal_scope)
+  }
+  /// Clears the value of extension `Bossanova_V1_Extensions_seal_scope`.
+  /// Subsequent reads from it will return its default value.
+  public mutating func clearBossanova_V1_sealScope() {
+    clearExtensionValue(ext: Bossanova_V1_Extensions_seal_scope)
+  }
 
 }
 
@@ -197,7 +266,8 @@ nonisolated extension SwiftProtobuf.Google_Protobuf_FieldOptions {
 /// in parsing, or it can be combined with other `SwiftProtobuf.SimpleExtensionMap`s to create
 /// a larger `SwiftProtobuf.SimpleExtensionMap`.
 public nonisolated let Bossanova_V1_Seal_Extensions: SwiftProtobuf.SimpleExtensionMap = [
-  Bossanova_V1_Extensions_seal
+  Bossanova_V1_Extensions_seal,
+  Bossanova_V1_Extensions_seal_scope
 ]
 
 // Extension Objects - The only reason these might be needed is when manually
@@ -212,12 +282,24 @@ public nonisolated let Bossanova_V1_Extensions_seal = SwiftProtobuf.MessageExten
   fieldName: "bossanova.v1.seal"
 )
 
+/// seal_scope declares whether a sealed root uses an organization content key
+/// or the caller's user content key. Field number from the 50000-99999 private
+/// option range, next to seal (51010).
+public nonisolated let Bossanova_V1_Extensions_seal_scope = SwiftProtobuf.MessageExtension<SwiftProtobuf.OptionalEnumExtensionField<Bossanova_V1_SealScope>, SwiftProtobuf.Google_Protobuf_MessageOptions>(
+  _protobuf_fieldNumber: 51011,
+  fieldName: "bossanova.v1.seal_scope"
+)
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "bossanova.v1"
 
 nonisolated extension Bossanova_V1_SealPart: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SEAL_PART_UNSPECIFIED\0\u{1}SEAL_PART_HEADER\0\u{1}SEAL_PART_BODY\0")
+}
+
+nonisolated extension Bossanova_V1_SealScope: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SEAL_SCOPE_UNSPECIFIED\0\u{1}SEAL_SCOPE_ORGANIZATION\0\u{1}SEAL_SCOPE_USER\0")
 }
 
 nonisolated extension Bossanova_V1_ContentKeyScope: SwiftProtobuf._ProtoNameProviding {
@@ -266,7 +348,7 @@ nonisolated extension Bossanova_V1_ContentKeyRef: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_SealedBody: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SealedBody"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}key_ref\0\u{1}salt\0\u{1}ciphertext\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}key_ref\0\u{1}salt\0\u{1}ciphertext\0\u{3}sealed_type\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -277,6 +359,7 @@ nonisolated extension Bossanova_V1_SealedBody: SwiftProtobuf.Message, SwiftProto
       case 1: try { try decoder.decodeSingularMessageField(value: &self._keyRef) }()
       case 2: try { try decoder.decodeSingularBytesField(value: &self.salt) }()
       case 3: try { try decoder.decodeSingularBytesField(value: &self.ciphertext) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.sealedType) }()
       default: break
       }
     }
@@ -296,6 +379,9 @@ nonisolated extension Bossanova_V1_SealedBody: SwiftProtobuf.Message, SwiftProto
     if !self.ciphertext.isEmpty {
       try visitor.visitSingularBytesField(value: self.ciphertext, fieldNumber: 3)
     }
+    if !self.sealedType.isEmpty {
+      try visitor.visitSingularStringField(value: self.sealedType, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -303,6 +389,7 @@ nonisolated extension Bossanova_V1_SealedBody: SwiftProtobuf.Message, SwiftProto
     if lhs._keyRef != rhs._keyRef {return false}
     if lhs.salt != rhs.salt {return false}
     if lhs.ciphertext != rhs.ciphertext {return false}
+    if lhs.sealedType != rhs.sealedType {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

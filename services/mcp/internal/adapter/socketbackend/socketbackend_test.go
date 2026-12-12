@@ -58,6 +58,7 @@ type fakeDaemon struct {
 	repoFactoryReq    *pb.GetRepoFactoryRequest
 	repoFactoryResp   *pb.GetRepoFactoryResponse
 	repoSetupReq      *pb.GetRepoSetupRequest
+	moveRepoReq       *pb.MoveRepoRequest
 	repoSetupResp     *pb.GetRepoSetupResponse
 	// omitPolicyRefCapability models a daemon that predates trial policy refs.
 	omitPolicyRefCapability bool

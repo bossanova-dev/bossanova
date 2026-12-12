@@ -11,6 +11,45 @@ import SwiftUI
 struct SchedulerPage: View {
   let model: AppModel
   var organizationID: String?
+
+  static func webPath(organizationID: String?) -> String {
+    organizationID.map { "\($0)/settings/scheduler" } ?? "scheduler"
+  }
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      SchedulerContentPage(model: model, organizationID: organizationID)
+    } else {
+      DeviceNotVerifiedNotice(
+        model: model,
+        webPath: Self.webPath(organizationID: organizationID)
+      )
+      .navigationTitle("Scheduler")
+    }
+  }
+
+  /// The jobs an organization's page lists, as the web's: those that run one of its repositories
+  /// on a daemon that checks it out; every job outside one.
+  static func jobs(_ all: [ScheduledJob], in organizationID: String?, repositories: [Repository]) -> [ScheduledJob] {
+    guard let organizationID else { return all }
+    let owned = repositories.filter { $0.organizationID == organizationID }
+    return all.filter { job in owned.contains { $0.machineRepoIDs[job.machineID] == job.repoID } }
+  }
+
+  /// The jobs whose name, skill or repository holds the search, in the chosen repository, by name.
+  static func shown(_ jobs: [ScheduledJob], query: String, repository: String?, repoName: (ScheduledJob) -> String) -> [ScheduledJob] {
+    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+    return jobs
+      .filter { j in
+        (q.isEmpty || "\(j.name) \(j.skill) \(repoName(j))".lowercased().contains(q)) && (repository == nil || repoName(j) == repository)
+      }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+}
+
+private struct SchedulerContentPage: View {
+  let model: AppModel
+  var organizationID: String?
   @SharedReader(.scheduledJobs) var allJobs
   @SharedReader(.repositories) var repositories
   @Dependency(\.date.now) var now
@@ -34,27 +73,9 @@ struct SchedulerPage: View {
     SettingsColumn(title: "Repository"), SettingsColumn(title: "Daemon"), SettingsColumn(title: "", width: 150),
   ]
 
-  var jobs: [ScheduledJob] { Self.jobs(allJobs, in: organizationID, repositories: repositories) }
+  var jobs: [ScheduledJob] { SchedulerPage.jobs(allJobs, in: organizationID, repositories: repositories) }
 
-  var shown: [ScheduledJob] { Self.shown(jobs, query: query, repository: repository, repoName: repoName) }
-
-  /// The jobs an organization's page lists, as the web's: those that run one of its repositories
-  /// on a daemon that checks it out; every job outside one.
-  static func jobs(_ all: [ScheduledJob], in organizationID: String?, repositories: [Repository]) -> [ScheduledJob] {
-    guard let organizationID else { return all }
-    let owned = repositories.filter { $0.organizationID == organizationID }
-    return all.filter { job in owned.contains { $0.machineRepoIDs[job.machineID] == job.repoID } }
-  }
-
-  /// The jobs whose name, skill or repository holds the search, in the chosen repository, by name.
-  static func shown(_ jobs: [ScheduledJob], query: String, repository: String?, repoName: (ScheduledJob) -> String) -> [ScheduledJob] {
-    let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-    return jobs
-      .filter { j in
-        (q.isEmpty || "\(j.name) \(j.skill) \(repoName(j))".lowercased().contains(q)) && (repository == nil || repoName(j) == repository)
-      }
-      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-  }
+  var shown: [ScheduledJob] { SchedulerPage.shown(jobs, query: query, repository: repository, repoName: repoName) }
 
   var body: some View {
     SettingsListPage("Scheduler") {

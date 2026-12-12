@@ -557,7 +557,7 @@ func TestWebhookPlaintextOnlyForFullOrgs(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, 0, out)
+				client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, true, 0, out)
 			}()
 
 			// Switch full -> read-only: watchCloudControl clears cached FULL orgs and re-snapshots.

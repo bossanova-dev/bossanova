@@ -149,7 +149,7 @@ func (h Model) handleDaemonRestart(msg daemonRestartMsg) (tea.Model, tea.Cmd) {
 		return h, probe
 	}
 	h.upgradeError = ""
-	h.restartPrompt = false
+	h.RestartPrompt = false
 	h.upgradeAvailable = false
 	h.PollFailures = 0
 	h.Err = nil

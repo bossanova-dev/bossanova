@@ -23,7 +23,7 @@ let portableProducts: [Product] = [
 
 let portableTargets: [Target] = [
   .target(name: "BossCore", dependencies: crypto),
-  .target(name: "BossCrypto", dependencies: crypto),
+  .target(name: "BossCrypto", dependencies: crypto, resources: [.copy("Resources/bossanova.binpb")]),
   .testTarget(name: "BossCoreTests", dependencies: ["BossCore"] + crypto, resources: [.copy("Fixtures")]),
   .testTarget(name: "BossCryptoTests", dependencies: ["BossCrypto"] + crypto),
 ]
@@ -62,7 +62,7 @@ let package = Package(
     .target(
       name: "BossClient",
       dependencies: [
-        "BossCore", "BossProto",
+        "BossCore", "BossCrypto", "BossProto",
         .product(name: "Sharing", package: "swift-sharing"),
         .product(name: "Dependencies", package: "swift-dependencies"),
         .product(name: "DependenciesMacros", package: "swift-dependencies"),
@@ -73,7 +73,7 @@ let package = Package(
     .testTarget(
       name: "BossClientTests",
       dependencies: [
-        "BossClient", "BossCore", "BossProto",
+        "BossClient", "BossCore", "BossCrypto", "BossProto",
         .product(name: "Connect", package: "connect-swift"),
         .product(name: "DependenciesTestSupport", package: "swift-dependencies"),
       ]

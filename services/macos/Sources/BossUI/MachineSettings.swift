@@ -25,6 +25,18 @@ struct MachinesPage: View {
   }
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      contentBody
+    } else {
+      DeviceNotVerifiedNotice(
+        model: model,
+        webPath: organizationID.map { "\($0)/settings/daemons" } ?? "settings/daemons"
+      )
+      .navigationTitle("Daemons")
+    }
+  }
+
+  var contentBody: some View {
     SettingsListPage("Daemons") {
       SettingsTools(placeholder: "Filter by name…", query: $query) { EmptyView() }
     } content: {
@@ -80,7 +92,23 @@ struct RepositoriesPage: View {
     return repositories.filter { q.isEmpty || "\($0.displayName) \($0.id)".lowercased().contains(q) }
   }
 
+  static func webPath(organizationID: String?) -> String {
+    organizationID.map { "\($0)/settings/repositories" } ?? "settings/repos"
+  }
+
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      contentBody
+    } else {
+      DeviceNotVerifiedNotice(
+        model: model,
+        webPath: Self.webPath(organizationID: organizationID)
+      )
+      .navigationTitle("Repositories")
+    }
+  }
+
+  var contentBody: some View {
     SettingsListPage("Repositories") {
       SettingsTools(placeholder: "Filter by name…", query: $query) { EmptyView() }
     } content: {
@@ -124,6 +152,18 @@ struct RepoSettingsPage: View {
   var currentMachine: String? { machineID ?? machines.first?.id ?? repo.machineRepoIDs.keys.sorted().first }
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      contentBody
+    } else {
+      DeviceNotVerifiedNotice(
+        model: model,
+        webPath: RepositoriesPage.webPath(organizationID: repo.organizationID.isEmpty ? nil : repo.organizationID)
+      )
+      .settingsDrill(repo.displayName)
+    }
+  }
+
+  var contentBody: some View {
     SettingsPage(repo.displayName) {
       if machines.count > 1 {
         SettingsGroup {
@@ -236,6 +276,15 @@ struct MachineSettingsPage: View {
   @State var isSaving = false
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      contentBody
+    } else {
+      DeviceNotVerifiedNotice(model: model, webPath: "settings/daemons")
+        .settingsDrill(machine.hostname)
+    }
+  }
+
+  var contentBody: some View {
     SettingsPage(machine.hostname) {
       if let b = Binding($settings) {
         MachineSettingsSections(settings: b)

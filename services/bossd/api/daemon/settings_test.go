@@ -540,3 +540,51 @@ func TestUpdateSettings_LegacyEnabledExperimentalDefaultAgentRejected(t *testing
 		t.Fatalf("expected InvalidArgument for a legacy-enabled experimental default_agent, got %v", err)
 	}
 }
+
+func TestUpdateSettings_EncryptionRequired(t *testing.T) {
+	path := seedSettings(t, config.Settings{
+		WorktreeBaseDir: t.TempDir(),
+		DefaultAgent:    "claude",
+		Plugins:         []config.PluginConfig{{Name: "claude", Enabled: true}},
+	})
+	srv := newSettingsServer(nil)
+
+	if got := mustGetSettings(t, srv); !got.GetIsEncryptionRequired() {
+		t.Fatalf("default is_encryption_required = false, want true")
+	}
+
+	got := mustUpdateSettings(t, srv, &pb.UpdateSettingsRequest{
+		IsEncryptionRequired: boolptr(false),
+	})
+	if got.GetIsEncryptionRequired() {
+		t.Fatalf("after turning off: is_encryption_required = true, want false")
+	}
+	loaded, err := config.LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if loaded.EncryptionRequired == nil || *loaded.EncryptionRequired {
+		t.Fatalf("persisted EncryptionRequired = %v, want explicit false", loaded.EncryptionRequired)
+	}
+
+	got = mustUpdateSettings(t, srv, &pb.UpdateSettingsRequest{
+		PollIntervalSeconds: i32ptr(60),
+	})
+	if got.GetIsEncryptionRequired() {
+		t.Fatalf("partial update flipped is_encryption_required back to true")
+	}
+
+	got = mustUpdateSettings(t, srv, &pb.UpdateSettingsRequest{
+		IsEncryptionRequired: boolptr(true),
+	})
+	if !got.GetIsEncryptionRequired() {
+		t.Fatalf("after turning on: is_encryption_required = false, want true")
+	}
+	loaded, err = config.LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if loaded.EncryptionRequired != nil {
+		t.Fatalf("persisted EncryptionRequired = %v, want nil (cleared to default)", *loaded.EncryptionRequired)
+	}
+}

@@ -39,17 +39,25 @@ public struct CloudTokens: Sendable, Equatable, Codable {
     self.name = name
   }
 
-  /// The access token's `exp` claim, read without verifying the signature (bosso verifies it).
-  public var expiresAt: Date? {
+  private var jwtClaims: [String: Any]? {
     let parts = accessToken.split(separator: ".")
     guard parts.count >= 2 else { return nil }
     var b64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
     while b64.count % 4 != 0 { b64 += "=" }
-    guard let data = Data(base64Encoded: b64),
-      let claims = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let exp = claims["exp"] as? Double
-    else { return nil }
+    guard let data = Data(base64Encoded: b64) else { return nil }
+    return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+  }
+
+  /// The access token's `exp` claim, read without verifying the signature (bosso verifies it).
+  public var expiresAt: Date? {
+    guard let exp = jwtClaims?["exp"] as? Double else { return nil }
     return Date(timeIntervalSince1970: exp)
+  }
+
+  /// The access token's `sub` claim, read without verifying the signature (bosso verifies it).
+  public var subject: String? {
+    guard let sub = jwtClaims?["sub"] as? String, !sub.isEmpty else { return nil }
+    return sub
   }
 }
 

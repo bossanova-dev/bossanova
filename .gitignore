@@ -1,5 +1,7 @@
 # Go
 bin/
+# The Terraform wrapper (infra/bin/tf) is source, not a build artifact.
+!infra/bin/
 # The verify skill's control CLI is source, not a build artifact.
 !.claude/skills/verify/bin/
 !.codex/skills/verify/bin/
@@ -35,6 +37,10 @@ node_modules/
 .terraform/
 *.tfstate
 *.tfstate.backup
+# infra/bin/tf plan files
+infra/environments/tfplan
+infra/environments/tfplan.pending
+infra/environments/tfplan.meta
 *.tfvars
 !*.tfvars.example
 

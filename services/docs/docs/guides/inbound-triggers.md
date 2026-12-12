@@ -194,12 +194,11 @@ boss trigger update <trigger-id> --gate-script scripts/pr-still-open.sh --gate-t
 
 `--no-gate` removes it, and `boss trigger show` prints it on its `Gate:`
 line. The `save_trigger` MCP tool takes the same settings as
-`gate: {script_path, timeout_seconds}`, and the API as the trigger's `gate`
-field. In an update, a `gate` with an empty `script_path` removes the gate,
-and a timeout sent without a path is refused, so a client that meant to
-change only the timeout never removes the gate by accident. The web app
-does not show the gate yet. Saving a trigger there leaves its gate as it
-was.
+`gate: {script_path, timeout_seconds}`, the web form lets you set or clear
+the gate directly, and the API clears a gate on update with
+`should_clear_gate: true`. A timeout sent without a path is refused so a
+client that meant to change only the timeout never removes the gate by
+accident.
 
 The path is not a command line. Bossanova runs the file directly, without a
 shell, so it takes no arguments and shell syntax in it has no effect. The
@@ -334,12 +333,25 @@ missing fails every operator except `NOT_EQUALS` and `NOT_IN`.
 
 ## Prompt templates
 
+A trigger's name, prompt template, skill name and gate script path are
+validated and sealed on your client under the organization's content key
+before upload. Bossanova Cloud stores only the sealed body and hands it
+unopened to your daemon together with the event's bounded payload excerpt.
+Your daemon opens the sealed body and renders the prompt at launch (so keep
+`bossd` up to date). If the daemon cannot open the sealed body or render
+the template, it rejects the launch and the invocation history records
+`failed` / `launch_rejected` with the daemon's reason. Triggers created
+before sealing have their plaintext cleared and are disabled with a
+`skipped` / `trigger_requires_resave` invocation until you re-save them
+from the CLI or web app.
+
 The prompt template accepts these placeholders:
 
 - `{{trigger.name}}`
 - `{{event.type}}` (`http.request` for HTTP), `{{event.source}}`,
   `{{event.repo}}`, `{{event.pr_number}}`, `{{event.branch}}`,
   `{{event.actor}}`, `{{event.delivery_id}}`
+- `{{payload.<path>}}` for each path declared in `payload_fields`
 
 ### The untrusted-data block
 
@@ -390,11 +402,13 @@ script and creating a worktree. In the CLI the flags are `--run-setup` and
 Click **Test** on a trigger in **Settings → Triggers** to run a sample
 JSON payload (at most 64 KiB) through the same checks without sending a
 real request. Pick an **Event** and paste the **Sample payload (JSON)**.
-By default the test is a dry run: Bossanova records the outcome in the
-trigger's history, records a match as `skipped` / `test_dry_run`, and
-launches nothing. Tick **Launch a real session** to record a match as
-`accepted` instead, so the launch worker starts a real session, as it
-would for a real event.
+By default the test is a dry run: Bossanova evaluates filters, policies and
+builds the payload excerpt, records a match as `skipped` / `test_dry_run`,
+and launches nothing. Because templates are sealed and rendered on the
+daemon at launch, a dry run reports matching and excerpts rather than the
+rendered prompt. Tick **Launch a real session** to record a match as
+`accepted` instead, so the launch worker dispatches the sealed trigger to a
+daemon and starts a real session, as it would for a real event.
 
 ## GitHub triggers
 

@@ -7,11 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/domain"
 
+	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	"github.com/recurser/bossalib/contract/cloud/createframe"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/envelope"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossalib/triggerprompt"
 	"github.com/rs/zerolog"
 )
 
@@ -62,6 +66,56 @@ type TriggerLaunchStore interface {
 	MarkFinished(ctx context.Context, invocationID string, staleBefore time.Time) (bool, error)
 }
 
+// TriggerContentKeys resolves a repository's organization content scope and
+// supplies decryption keys for sealed trigger bodies.
+type TriggerContentKeys interface {
+	SessionScope(organizationID, origin string) (contentkeys.SessionScope, bool)
+	Key(ref contentkey.KeyRef) ([]byte, bool)
+}
+
+var triggerIdentityFields = []string{"organization_id"}
+
+func openSealedTriggerBody(keys TriggerContentKeys, originURL string, sb *pb.SealedBody) (*pb.Trigger, pb.CommandResult_ErrorCode, error) {
+	if sb == nil {
+		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT, errors.New("sealed trigger body is required")
+	}
+	wireRef := sb.GetKeyRef()
+	ref := contentkey.KeyRef{
+		ScopeKind: contentkey.ScopeKind(wireRef.GetScopeKind()),
+		ScopeID:   wireRef.GetScopeId(),
+		Version:   wireRef.GetKeyVersion(),
+	}
+	if !ref.Valid() {
+		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT, errors.New("sealed trigger body has invalid key reference")
+	}
+	if keys == nil {
+		return nil, pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("content keys unavailable to open sealed trigger body")
+	}
+	scope, ok := keys.SessionScope("", originURL)
+	if !ok || scope.OrganizationID == "" {
+		return nil, pb.CommandResult_ERROR_CODE_UNSPECIFIED, fmt.Errorf("cannot resolve organization scope for %s", originURL)
+	}
+	if ref.ScopeKind != scope.Scope.Kind || ref.ScopeID != scope.Scope.ID {
+		return nil, pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("sealed trigger body key scope does not match repository organization")
+	}
+	key, ok := keys.Key(ref)
+	if !ok {
+		return nil, pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("content key unavailable to open sealed trigger body")
+	}
+	defer clear(key)
+	carrier := &pb.Trigger{
+		OrganizationId: scope.OrganizationID,
+		Launch:         &pb.TriggerLaunchSettings{},
+		Gate:           &pb.TriggerGate{},
+		SealedBody:     sb,
+	}
+	opened, err := envelope.Open(carrier, triggerIdentityFields, cloudBodySealer{key: key})
+	if err != nil {
+		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT, fmt.Errorf("open sealed trigger body: %w", err)
+	}
+	return opened, pb.CommandResult_ERROR_CODE_UNSPECIFIED, nil
+}
+
 // TriggerSessionLauncher answers LaunchTriggerSessionCommand (BOS-1418): it
 // starts one unattended, detached, defer_pr session for an inbound trigger
 // invocation and is idempotent on the invocation id, so a bosso retry after a
@@ -74,6 +128,8 @@ type TriggerLaunchStore interface {
 type TriggerSessionLauncher struct {
 	Launches TriggerLaunchStore
 	Repos    TriggerRepoResolver
+	// ContentKeys opens sealed trigger bodies so the daemon renders prompts locally.
+	ContentKeys TriggerContentKeys
 	// Creator is the daemon's StreamCreateSession core — the same one
 	// SessionCreatorAdapter drives. Wired post-hoc in cmd/main.go once the
 	// server exists.
@@ -111,9 +167,15 @@ func (l *TriggerSessionLauncher) pollInterval() time.Duration {
 func (l *TriggerSessionLauncher) Launch(ctx context.Context, cmd *pb.LaunchTriggerSessionCommand) (*pb.LaunchTriggerSessionResult, pb.CommandResult_ErrorCode, error) {
 	invocationID := strings.TrimSpace(cmd.GetInvocationId())
 	originURL := strings.TrimSpace(cmd.GetRepoOriginUrl())
-	if invocationID == "" || originURL == "" || strings.TrimSpace(cmd.GetPrompt()) == "" {
+	hasSealed := cmd.GetSealedBody() != nil
+	hasPrompt := strings.TrimSpace(cmd.GetPrompt()) != ""
+	if invocationID == "" || originURL == "" || (!hasSealed && !hasPrompt) {
 		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT,
-			errors.New("launch_trigger_session: invocation_id, repo_origin_url and prompt are required")
+			errors.New("launch_trigger_session: invocation_id, repo_origin_url and prompt or sealed_body are required")
+	}
+	if hasSealed && hasPrompt {
+		return nil, pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT,
+			errors.New("launch_trigger_session: sealed_body cannot be combined with a plaintext prompt")
 	}
 	if l.Launches == nil || l.Repos == nil || l.Creator == nil {
 		return nil, pb.CommandResult_ERROR_CODE_UNSPECIFIED, errors.New("launch_trigger_session: launcher not wired")
@@ -138,12 +200,22 @@ func (l *TriggerSessionLauncher) Launch(ctx context.Context, cmd *pb.LaunchTrigg
 		return nil, code, fmt.Errorf("launch_trigger_session: %w", err)
 	}
 
+	title := strings.TrimSpace(cmd.GetTitle())
+	prompt := cmd.GetPrompt()
+	if hasSealed {
+		var err error
+		title, prompt, code, err = l.renderSealedLaunch(originURL, cmd)
+		if err != nil {
+			return nil, code, fmt.Errorf("launch_trigger_session: %w", err)
+		}
+	}
+
 	token, replay, code, err := l.claim(ctx, invocationID, cmd.GetTriggerId())
 	if err != nil || replay != nil {
 		return replay, code, err
 	}
 
-	sessionID, runningID, err := l.create(ctx, repo.ID, token, cmd)
+	sessionID, runningID, err := l.create(ctx, repo.ID, token, cmd, title, prompt)
 	// From here on the command context may already be gone; the bookkeeping
 	// must still land or a retry would wedge on (or relaunch past) the claim.
 	bookkeeping := context.WithoutCancel(ctx)
@@ -232,11 +304,32 @@ func (l *TriggerSessionLauncher) claim(ctx context.Context, invocationID, trigge
 // On error, runningID is the accepted session's id when the create ran out of
 // budget after the accepted frame — the daemon keeps bootstrapping that session
 // in the background — and empty otherwise.
-func (l *TriggerSessionLauncher) create(ctx context.Context, repoID, token string, cmd *pb.LaunchTriggerSessionCommand) (settledID, runningID string, err error) {
-	title := strings.TrimSpace(cmd.GetTitle())
+func (l *TriggerSessionLauncher) renderSealedLaunch(originURL string, cmd *pb.LaunchTriggerSessionCommand) (string, string, pb.CommandResult_ErrorCode, error) {
+	opened, code, err := openSealedTriggerBody(l.ContentKeys, originURL, cmd.GetSealedBody())
+	if err != nil {
+		return "", "", code, err
+	}
+	fields := triggerprompt.Fields{
+		Name:           opened.GetName(),
+		PromptTemplate: opened.GetLaunch().GetPromptTemplate(),
+		SkillName:      opened.GetLaunch().GetSkillName(),
+		PayloadFields:  cmd.GetPayloadFields(),
+	}
+	if err := triggerprompt.ValidateSealedFields(fields); err != nil {
+		return "", "", pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT, err
+	}
+	rendered, err := triggerprompt.RenderPrompt(fields, []byte(cmd.GetPayloadExcerpt()))
+	if err != nil {
+		return "", "", pb.CommandResult_ERROR_CODE_INVALID_ARGUMENT, err
+	}
+	return strings.TrimSpace(opened.GetName()), rendered, pb.CommandResult_ERROR_CODE_UNSPECIFIED, nil
+}
+
+func (l *TriggerSessionLauncher) create(ctx context.Context, repoID, token string, cmd *pb.LaunchTriggerSessionCommand, title, prompt string) (settledID, runningID string, err error) {
+	title = strings.TrimSpace(title)
 	if title == "" {
-		// bosso sends the trigger's name; without one the daemon only knows
-		// the id, and StreamCreateSession rejects an empty title.
+		// Without a trigger name the daemon only knows the id, and
+		// StreamCreateSession rejects an empty title.
 		title = "Trigger: " + cmd.GetTriggerId()
 	}
 	zeroOutput := cmd.GetIsZeroOutput()
@@ -249,7 +342,7 @@ func (l *TriggerSessionLauncher) create(ctx context.Context, repoID, token strin
 	req := &pb.CreateSessionRequest{
 		RepoId:           repoID,
 		Title:            title,
-		Plan:             cmd.GetPrompt(),
+		Plan:             prompt,
 		BaseBranch:       baseBranch,
 		IsZeroOutput:     zeroOutput,
 		Model:            cmd.Model,

@@ -21,6 +21,7 @@ type Client interface {
 	projectconfig.LocalWriter
 	RemoveRepo(context.Context, string) error
 	RefreshRepoOrigin(context.Context, string) (*pb.RefreshRepoOriginResponse, error)
+	MoveRepo(context.Context, string, string) (*pb.MoveRepoResponse, error)
 	GetRepoFactory(context.Context, string) (*pb.GetRepoFactoryResponse, error)
 }
 

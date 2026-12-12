@@ -9,6 +9,7 @@ import SwiftUI
 struct BossanovaApp: App {
   @State private var model: AppModel
   @State private var notifier: NeedsYouNotifier
+  @State private var deviceJoinNotifier: DeviceJoinNotifier
   @State private var supervisor = DaemonSupervisor()
   /// The preview world never touches this Mac: no saved snapshot, Spotlight index, dock badge,
   /// notifications or daemon, so a later real launch shows only real sessions.
@@ -37,6 +38,7 @@ struct BossanovaApp: App {
     model.thisMachine = preview ?? LocalDaemonBackend()
     _model = State(initialValue: model)
     _notifier = State(initialValue: NeedsYouNotifier(model: model))
+    _deviceJoinNotifier = State(initialValue: DeviceJoinNotifier(model: model))
   }
 
   var body: some Scene {
@@ -50,7 +52,9 @@ struct BossanovaApp: App {
           AppIcon.apply(.current)
           if !isFake {
             notifier.start()
+            deviceJoinNotifier.start()
             supervisor.start()
+            model.startPollingDeviceJoins()
           }
           if !isFake, supervisor.boss != nil {
             model.runBoss = { [supervisor] args in try await supervisor.runBoss(args) }

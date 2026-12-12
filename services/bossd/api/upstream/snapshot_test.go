@@ -64,7 +64,7 @@ func (f *fakeInterestReader) SnapshotCallbackInterests(_ context.Context) ([]*pb
 // the stream / event / token plumbing.
 func newTestClient(stores StreamStores) *StreamClient {
 	return NewStreamClient(StreamClientConfig{
-		CloudControl: fixedCloudControl("full"),
+		CloudControl: switchOffPolicy(fixedCloudControl("full")),
 		DaemonID:     "daemon-1",
 		Hostname:     "test-host",
 		Stores:       stores,

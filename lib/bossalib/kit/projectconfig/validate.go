@@ -11,6 +11,7 @@ import (
 
 	"github.com/recurser/bossalib/kit/cronutil"
 	"github.com/recurser/bossalib/kit/vcs"
+	"github.com/recurser/bossalib/triggerprompt"
 )
 
 // Validate checks every rule of the v1 contract and returns all problems
@@ -235,6 +236,21 @@ func (v *validator) trigger(p string, t Trigger, daemons map[string]Daemon) {
 	if t.Gate != nil {
 		if t.Gate.Msg == nil || !cleanRelativePath(t.Gate.Msg.GetScriptPath()) {
 			v.fail(p+".gate.scriptPath", "must be a clean relative path with no .. segment and no whitespace")
+		}
+	}
+	if t.Name != "" && t.Launch != nil && t.Launch.Msg != nil {
+		fields := triggerprompt.Fields{
+			Name:           t.Name,
+			PromptTemplate: t.Launch.Msg.GetPromptTemplate(),
+			SkillName:      t.Launch.Msg.GetSkillName(),
+			PayloadFields:  t.PayloadFields,
+		}
+		if t.Gate != nil && t.Gate.Msg != nil && cleanRelativePath(t.Gate.Msg.GetScriptPath()) {
+			fields.GateScriptPath = t.Gate.Msg.GetScriptPath()
+			fields.GateTimeoutSeconds = t.Gate.Msg.GetTimeoutSeconds()
+		}
+		if err := triggerprompt.ValidateSealedFields(fields); err != nil {
+			v.fail(p, "%v", err)
 		}
 	}
 	if t.CooldownSeconds != nil && *t.CooldownSeconds < 0 {

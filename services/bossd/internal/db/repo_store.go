@@ -397,7 +397,7 @@ func (s *SQLiteRepoStore) checkExpectedUpdatedAt(ctx context.Context, q sqlcgen.
 func (s *SQLiteRepoStore) update(ctx context.Context, q sqlcgen.DBTX, id string, params UpdateRepoParams, keys keyClauses) (*domain.Repo, bool, error) {
 	arg := sqlcgen.UpdateRepoParams{
 		ID: id, UpdatedAt: nextUpdatedAt(sqlutil.TimeNow(), keys.updatedAfter),
-		DisplayName: params.DisplayName, OriginUrl: params.OriginURL, DefaultBaseBranch: params.DefaultBaseBranch,
+		DisplayName: params.DisplayName, LocalPath: params.LocalPath, OriginUrl: params.OriginURL, DefaultBaseBranch: params.DefaultBaseBranch,
 		WorktreeBaseDir: params.WorktreeBaseDir, SetSetupScript: params.SetupScript != nil, SetServeScript: params.ServeScript != nil,
 		CanAutoMerge: params.CanAutoMerge, CanAutoMergeDependabot: params.CanAutoMergeDependabot,
 		CanAutoRepair: params.CanAutoRepair, CanAutoRotate: params.CanAutoRotate,
@@ -417,6 +417,9 @@ func (s *SQLiteRepoStore) update(ctx context.Context, q sqlcgen.DBTX, id string,
 		arg.MergeStrategy = &value
 	}
 	row, err := sqlcgen.New(q).UpdateRepo(ctx, arg)
+	if err != nil && params.LocalPath != nil && isUniqueConstraintErr(err) {
+		return nil, false, fmt.Errorf("update repo: %w", domain.ErrRepoLocalPathTaken)
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("update repo: %w", notFound(err))
 	}

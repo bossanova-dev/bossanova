@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Bossanova Orchestrator API
-  version: '2026-11-11'
+  version: '2026-11-12'
   description: >-
     OpenAPI reference for the bossanova.v1 OrchestratorService, the Connect API served by bosso. Callers select a date-based API version with the Bossanova-Version request header; see the API changelog for version history.
   license:
@@ -9604,6 +9604,35 @@ components:
       type: object
       title: ApproveViewerDeviceResponse
       additionalProperties: false
+    bossanova.v1.ApproximateLocation:
+      type: object
+      properties:
+        city:
+          type: string
+          title: city
+        region:
+          type: string
+          title: region
+        countryCode:
+          type: string
+          title: country_code
+        latitudeDegrees:
+          type: number
+          title: latitude_degrees
+          format: double
+        longitudeDegrees:
+          type: number
+          title: longitude_degrees
+          format: double
+        networkPrefix:
+          type: string
+          title: network_prefix
+      title: ApproximateLocation
+      additionalProperties: false
+      description: |-
+        ApproximateLocation is a coarse, privacy-preserving geographic summary
+         derived from a client IP address via an offline city database (DB-IP IP to
+         City Lite, CC BY 4.0). Full addresses are never stored or transmitted.
     bossanova.v1.ArchiveSessionCommand:
       type: object
       properties:
@@ -13779,6 +13808,14 @@ components:
             $ref: '#/components/schemas/bossanova.v1.RepoCloudControlMode'
           title: repo_cloud_controls
           description: Each registered repository's effective mode, when supported.
+        isEncryptionRequired:
+          type: boolean
+          title: is_encryption_required
+          description: |-
+            Resolved per-machine "encryption required" switch advertised by the daemon.
+             Presentation only; the daemon enforces locally. Additive field: older
+             clients ignore it and no dated API bump is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonInfo
       additionalProperties: false
     bossanova.v1.DaemonOffline:
@@ -13914,6 +13951,14 @@ components:
           items:
             $ref: '#/components/schemas/bossanova.v1.DaemonAgentSettings'
           title: agents
+        isEncryptionRequired:
+          type: boolean
+          title: is_encryption_required
+          description: |-
+            Resolved per-machine "encryption required" switch (on by default). On-only
+             from the web: turning it off requires a local surface on that computer.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonSettings
       additionalProperties: false
       description: |-
@@ -13921,6 +13966,8 @@ components:
          read-only facts the daemon settings page shows. Keys outside this message
          (cloud control, subagent dispatch, supervision mode, proof bucket
          credentials, operator tuning) are never readable or writable from the web.
+         is_encryption_required is on-only from the web: cloud callers may turn it on,
+         while turning it off requires a local surface (TUI, CLI or local MCP).
     bossanova.v1.DaemonSettingsResult:
       type: object
       properties:
@@ -13992,6 +14039,16 @@ components:
           items:
             $ref: '#/components/schemas/bossanova.v1.DaemonAgentSettingsUpdate'
           title: agents
+        isEncryptionRequired:
+          type:
+            - boolean
+            - "null"
+          title: is_encryption_required
+          description: |-
+            On-only from the web: true turns encryption required on; false is refused
+             by the daemon (must be turned off locally via TUI, CLI or local MCP).
+             Additive field: older daemons ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonSettingsUpdate
       additionalProperties: false
       description: DaemonSettingsUpdate changes only the fields that are present.
@@ -14125,6 +14182,15 @@ components:
              "sealed_command_bodies"). Additive stream field: older bosso builds ignore
              it and older daemons omit it, so bosso refuses sealed commands for daemons
              that do not list the capability. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        isEncryptionRequired:
+          type: boolean
+          title: is_encryption_required
+          description: |-
+            Resolved per-machine "encryption required" switch advertised by this daemon
+             (on by default when unset in settings.json). Presentation only; the daemon
+             enforces locally. Additive stream field: older bosso builds ignore it and
+             older daemons omit it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonSnapshot
       additionalProperties: false
@@ -14446,6 +14512,18 @@ components:
       type: object
       title: DeliverVCSEventResponse
       additionalProperties: false
+    bossanova.v1.DenyDeviceJoinRequestRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+      title: DenyDeviceJoinRequestRequest
+      additionalProperties: false
+    bossanova.v1.DenyDeviceJoinRequestResponse:
+      type: object
+      title: DenyDeviceJoinRequestResponse
+      additionalProperties: false
     bossanova.v1.DescribeCallerRequest:
       type: object
       title: DescribeCallerRequest
@@ -14724,6 +14802,22 @@ components:
           format: byte
       title: DeviceJoinApproverNonce
       additionalProperties: false
+    bossanova.v1.DeviceJoinDenial:
+      type: object
+      title: DeviceJoinDenial
+      additionalProperties: false
+    bossanova.v1.DeviceJoinOwnerApproval:
+      type: object
+      properties:
+        signature:
+          type: string
+          title: signature
+          format: byte
+        approverDeviceId:
+          type: string
+          title: approver_device_id
+      title: DeviceJoinOwnerApproval
+      additionalProperties: false
     bossanova.v1.DeviceJoinRequest:
       type: object
       properties:
@@ -14765,6 +14859,46 @@ components:
         completedAt:
           title: completed_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        requesterUserId:
+          type: string
+          title: requester_user_id
+          description: |-
+            Additive requester, location and owner-approval fields; no dated bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+        requesterDisplayName:
+          type: string
+          title: requester_display_name
+        requesterEmail:
+          type: string
+          title: requester_email
+        requesterDeviceLabel:
+          type: string
+          title: requester_device_label
+        requesterDeviceKind:
+          type: string
+          title: requester_device_kind
+        requesterLocation:
+          title: requester_location
+          $ref: '#/components/schemas/bossanova.v1.ApproximateLocation'
+        isOtherUser:
+          type: boolean
+          title: is_other_user
+        organizationId:
+          type: string
+          title: organization_id
+        ownerApprovalSignature:
+          type: string
+          title: owner_approval_signature
+          format: byte
+        ownerApproverDeviceId:
+          type: string
+          title: owner_approver_device_id
+        ownerApproverUserId:
+          type: string
+          title: owner_approver_user_id
+        organizationName:
+          type: string
+          title: organization_name
       title: DeviceJoinRequest
       additionalProperties: false
     bossanova.v1.DeviceJoinRequestState:
@@ -17043,6 +17177,10 @@ components:
           items:
             $ref: '#/components/schemas/bossanova.v1.AgentSettings'
           title: agents
+        isEncryptionRequired:
+          type: boolean
+          title: is_encryption_required
+          description: Resolved per-machine "encryption required" switch (on by default).
       title: GlobalSettings
       additionalProperties: false
       description: |-
@@ -17150,6 +17288,46 @@ components:
           type: boolean
           title: is_working
       title: HasWorkingIndicatorResponse
+      additionalProperties: false
+    bossanova.v1.HashOrganizationNoteTagsRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+          description: organization_id selects the content key scope to hash tags under.
+        tags:
+          type: array
+          items:
+            type: string
+          title: tags
+          description: tags are raw tag names to normalize and hash.
+        isFilter:
+          type: boolean
+          title: is_filter
+          description: |-
+            is_filter skips blank entries (filter semantics) when true, and rejects
+             blank entries (write semantics) when false.
+      title: HashOrganizationNoteTagsRequest
+      additionalProperties: false
+    bossanova.v1.HashOrganizationNoteTagsResponse:
+      type: object
+      properties:
+        tagHashes:
+          type: array
+          items:
+            type: string
+          title: tag_hashes
+          description: |-
+            tag_hashes are sorted unique lowercase hex digests under the scope's v1
+             content key. Omitted when is_legacy is true.
+        isLegacy:
+          type: boolean
+          title: is_legacy
+          description: |-
+            is_legacy reports that the daemon confirmed the organization has never
+             had a content key.
+      title: HashOrganizationNoteTagsResponse
       additionalProperties: false
     bossanova.v1.HeadlessCapabilityProfile:
       type: string
@@ -19352,6 +19530,27 @@ components:
         code:
           type: string
           title: code
+        requesterDisplayName:
+          type: string
+          title: requester_display_name
+          description: |-
+            Additive requester and location display fields; no dated bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+        requesterDeviceLabel:
+          type: string
+          title: requester_device_label
+        requesterLocation:
+          title: requester_location
+          $ref: '#/components/schemas/bossanova.v1.ApproximateLocation'
+        isOtherUser:
+          type: boolean
+          title: is_other_user
+        requesterEmail:
+          type: string
+          title: requester_email
+        organizationName:
+          type: string
+          title: organization_name
       title: LocalDeviceJoinRequest
       additionalProperties: false
     bossanova.v1.LocalViewerDevice:
@@ -19768,6 +19967,56 @@ components:
         MoveDirection is the direction a MoveSession request moves a session in the
          rendered list. UNSPECIFIED is rejected rather than defaulted, so a client
          that forgets to set it gets an error instead of an arbitrary move.
+    bossanova.v1.MoveRepoRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        localPath:
+          type: string
+          title: local_path
+          description: |-
+            Absolute path of the checkout's top level. Stored as given, after
+             lexical cleaning; symlinks are not resolved.
+      title: MoveRepoRequest
+      additionalProperties: false
+    bossanova.v1.MoveRepoResponse:
+      type: object
+      properties:
+        repo:
+          title: repo
+          $ref: '#/components/schemas/bossanova.v1.Repo'
+        previousLocalPath:
+          type: string
+          title: previous_local_path
+          description: |-
+            The stored local path before the move. Equal to repo.local_path when the
+             path was unchanged and only the worktree repair ran.
+        repairedWorktreePaths:
+          type: array
+          items:
+            type: string
+          title: repaired_worktree_paths
+          description: Linked worktrees whose .git link was rewritten to the new path.
+        failedWorktreeRepairs:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.WorktreeRepairFailure'
+          title: failed_worktree_repairs
+          description: |-
+            Linked worktrees whose link could not be checked or rewritten. They do
+             not fail the move.
+        repointedSessionIds:
+          type: array
+          items:
+            type: string
+          title: repointed_session_ids
+          description: |-
+            Sessions that ran in the checkout itself (quick chats, zero-output runs)
+             and now name the new path.
+      title: MoveRepoResponse
+      additionalProperties: false
     bossanova.v1.MoveSessionCommand:
       type: object
       properties:
@@ -27575,6 +27824,22 @@ components:
                 - approverNonce
             - type: object
               properties:
+                deny:
+                  title: deny
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinDenial'
+              title: deny
+              required:
+                - deny
+            - type: object
+              properties:
+                ownerApproval:
+                  title: owner_approval
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinOwnerApproval'
+              title: owner_approval
+              required:
+                - ownerApproval
+            - type: object
+              properties:
                 requesterNonce:
                   title: requester_nonce
                   $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequesterNonce'
@@ -27615,6 +27880,22 @@ components:
               title: approver_nonce
               required:
                 - approverNonce
+            - type: object
+              properties:
+                deny:
+                  title: deny
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinDenial'
+              title: deny
+              required:
+                - deny
+            - type: object
+              properties:
+                ownerApproval:
+                  title: owner_approval
+                  $ref: '#/components/schemas/bossanova.v1.DeviceJoinOwnerApproval'
+              title: owner_approval
+              required:
+                - ownerApproval
             - type: object
               properties:
                 requesterNonce:
@@ -28481,6 +28762,13 @@ components:
           title: plaintext
           format: byte
           description: plaintext is the deterministic marshaled body bytes to seal.
+        idempotencyKey:
+          type: string
+          title: idempotency_key
+          description: |-
+            idempotency_key, when non-empty, derives a deterministic per-message keyed
+             salt from the content key, key ref, header_aad, plaintext and key so
+             idempotent retries of identical content produce byte-identical ciphertexts.
       title: SealBodyRequest
       additionalProperties: false
     bossanova.v1.SealBodyResponse:
@@ -34427,6 +34715,14 @@ components:
             $ref: '#/components/schemas/bossanova.v1.AgentSettingsUpdate'
           title: agents
           description: per-agent partial updates
+        isEncryptionRequired:
+          type:
+            - boolean
+            - "null"
+          title: is_encryption_required
+          description: |-
+            Sets the per-machine "encryption required" switch (local socket only; both
+             true and false are allowed).
       title: UpdateSettingsRequest
       additionalProperties: false
     bossanova.v1.UpdateSettingsResponse:
@@ -34594,6 +34890,15 @@ components:
                  INVALID_ARGUMENT. Matches should_clear_filters and
                  should_clear_payload_fields. Additive field: older clients ignore it; no
                  dated API bump. See
+                 docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+            organizationId:
+              type: string
+              title: organization_id
+              description: |-
+                Expected organization the trigger belongs to. Required on sealed updates
+                 so the client pins the organization key before re-encrypting trigger
+                 fields; bosso rejects a mismatch with FAILED_PRECONDITION. Additive field:
+                 older clients omit it; no dated API bump. See
                  docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
         - oneOf:
             - type: object
@@ -35791,6 +36096,17 @@ components:
         - WORKFLOW_STEP_VERIFY
         - WORKFLOW_STEP_LAND
       description: WorkflowStep represents the current step in the autopilot skill sequence.
+    bossanova.v1.WorktreeRepairFailure:
+      type: object
+      properties:
+        worktreePath:
+          type: string
+          title: worktree_path
+        reason:
+          type: string
+          title: reason
+      title: WorktreeRepairFailure
+      additionalProperties: false
     connect-protocol-version:
       type: number
       title: Connect-Protocol-Version

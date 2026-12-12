@@ -137,6 +137,7 @@ public struct MenuBarContent: View {
         Text("New session")
       }
       .primaryButton()
+      .disabled(!model.capabilities.contains(.machineContent))
     }
     .padding(Scale.sp12)
     .overlay(alignment: .top) { Rectangle().fill(Token.borderPanel).frame(height: 1) }
@@ -204,6 +205,7 @@ final class MenuBarPanel {
       open(s)
     case .close: close()
     case .character("n"), .character("c"):
+      guard model.capabilities.contains(.machineContent) else { return false }
       model.isNewSessionShown = true
       showMain()
     case .character("?"):

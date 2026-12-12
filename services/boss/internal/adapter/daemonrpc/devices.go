@@ -27,6 +27,10 @@ func (c *LocalClient) ConfirmDeviceJoinApproval(ctx context.Context, r *pb.Confi
 	_, e := c.rpc.ConfirmDeviceJoinApproval(ctx, connect.NewRequest(r))
 	return rpcerror.WrapError(e)
 }
+func (c *LocalClient) DenyDeviceJoinRequest(ctx context.Context, r *pb.DenyDeviceJoinRequestRequest) error {
+	_, e := c.rpc.DenyDeviceJoinRequest(ctx, connect.NewRequest(r))
+	return rpcerror.WrapError(e)
+}
 func (c *LocalClient) RevokeRosterDevice(ctx context.Context, r *pb.RevokeRosterDeviceRequest) error {
 	_, e := c.rpc.RevokeRosterDevice(ctx, connect.NewRequest(r))
 	return rpcerror.WrapError(e)

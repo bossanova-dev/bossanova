@@ -53,6 +53,19 @@ struct AddAgentAccountView: View {
   var machine: String { machineID.isEmpty ? machines.first?.id ?? "" : machineID }
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      formBody
+    } else {
+      AccountFormSheet {
+        DeviceNotVerifiedNotice(model: model, webPath: "settings/accounts")
+        SettingsFormButtons(error: nil) {
+          Button("Close") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+        }
+      }
+    }
+  }
+
+  var formBody: some View {
     AccountFormSheet {
       SettingsSection("Account") {
         SettingsRow("Provider", description: "Which agent the account signs in to") {
@@ -176,6 +189,19 @@ struct EditAgentAccountView: View {
   }
 
   var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      formBody
+    } else {
+      AccountFormSheet {
+        DeviceNotVerifiedNotice(model: model, webPath: "settings/accounts")
+        SettingsFormButtons(error: nil) {
+          Button("Close") { dismiss() }.pillButton().keyboardShortcut(.cancelAction)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder var formBody: some View {
     let isSynced = synced != nil
     AccountFormSheet {
       Text(lede).font(.system(size: Scale.fsSmall)).foregroundStyle(Palette.secondary).padding(.horizontal, Scale.sp16)

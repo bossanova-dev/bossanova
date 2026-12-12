@@ -266,6 +266,9 @@ func (m Model) Cancelled() bool { return m.cancel }
 // RestoredChatID is the chat the latest successful restore brought back.
 func (m Model) RestoredChatID() string { return m.restoredID }
 
+// ModalOrBusy reports whether a chat restore is in flight or awaiting transition.
+func (m Model) ModalOrBusy() bool { return m.restoring || m.restoredID != "" }
+
 // SessionID is the session whose trash this screen shows.
 func (m Model) SessionID() string { return m.sessionID }
 

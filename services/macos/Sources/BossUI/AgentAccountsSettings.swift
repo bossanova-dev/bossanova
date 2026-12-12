@@ -12,6 +12,19 @@ import SwiftUI
 /// Signed out, bossd keeps no registry, so every account is this Mac's own.
 struct AgentAccountsPage: View {
   let model: AppModel
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      AgentAccountsContentPage(model: model)
+    } else {
+      DeviceNotVerifiedNotice(model: model, webPath: "settings/accounts")
+        .navigationTitle("Agent accounts")
+    }
+  }
+}
+
+private struct AgentAccountsContentPage: View {
+  let model: AppModel
   @SharedReader(.machines) var machines
   @SharedReader(.sessions) var sessions
   @State var rows: [AccountRow] = []

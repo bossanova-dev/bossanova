@@ -27,7 +27,7 @@ The resolved version is echoed back on the response.
   version), so it never silently shifts onto newer behavior. This matches the
   Stripe intent of "pin to the version you started on."
 
-The current version is **2026-11-11**. The engineering procedure for adding a new
+The current version is **2026-11-12**. The engineering procedure for adding a new
 version and its transform lives in the repository at `docs/structure/contracts.md`
 ([view on GitHub](https://github.com/bossanova-dev/bossanova/blob/main/docs/structure/contracts.md)).
 
@@ -1106,7 +1106,7 @@ empty content fields with ciphertext envelopes removed for sealed `SavedView`,
 `AgentAccount` responses, while header identifiers and ordering metadata remain
 intact. Legacy unsealed rows retain their existing response shape.
 
-### 2026-11-11 — Sealed organization notes and hashed tag filters (Current)
+### 2026-11-11 — Sealed organization notes and hashed tag filters
 
 Organization note bodies and tag names are sealed under the organization's
 content key, and server-side tag filtering matches keyed HMAC-SHA256 tag hashes.
@@ -1116,3 +1116,14 @@ below `2026-11-11` that send `search` or plaintext `tags` receive
 wrongly filtered results. Sealed `OrganizationNote` responses have `sealed_body`
 and `tag_hashes` stripped for older pins while legacy unsealed rows retain their
 existing response shape.
+
+### 2026-11-12 — Organization-owner device join visibility and approval (Current)
+
+`ListDeviceJoinRequests`, `ListDaemonDeviceJoinRequests`, `GetDeviceJoinRequest`,
+`GetDaemonDeviceJoinRequest`, `RespondDeviceJoinRequest`, and
+`RespondDaemonDeviceJoinRequest` now include live join requests of members in
+organizations owned by the caller (marked with `is_other_user = true`), allowing
+organization owners to verify and sign owner-approval attestations or deny member
+requests. Clients pinned below `2026-11-12` have `is_other_user` entries filtered
+out of list responses and receive `NotFound` when reading or responding to
+another user's join request.

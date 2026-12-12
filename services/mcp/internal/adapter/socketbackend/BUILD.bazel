@@ -37,6 +37,7 @@ go_test(
     name = "socketbackend_test",
     srcs = [
         "devices_test.go",
+        "repo_move_test.go",
         "socketbackend_notes_test.go",
         "socketbackend_organization_notes_test.go",
         "socketbackend_project_test.go",

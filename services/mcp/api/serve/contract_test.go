@@ -58,6 +58,7 @@ var expectedTools = []string{
 	"register_repo",
 	"clone_and_register_repo",
 	"update_repo",
+	"move_repo",
 	"create_session",
 	"stop_session",
 	"pause_session",

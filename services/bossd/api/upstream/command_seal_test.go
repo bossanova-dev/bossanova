@@ -77,7 +77,7 @@ func sealingClient() (*StreamClient, *fakeCommandHandler, commandKeys) {
 		{"cron", "ja"}: {RepoID: "a"}, {"repo-name", "acme/a"}: {RepoID: "a"},
 	}}
 	client := NewStreamClient(StreamClientConfig{Logger: zerolog.Nop(), CommandHandler: handler, TargetObjects: targets,
-		CloudControl: targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}}})
+		CloudControl: switchOffPolicy(targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}})})
 	keys := commandKeys{
 		userID: "user-1",
 		orgs:   map[string]string{"https://github.com/acme/a": "org-a", "https://github.com/acme/b": "org-b"},
@@ -196,15 +196,26 @@ func openResult[T any, M envelope.Message[T]](t *testing.T, msg M, fields []stri
 
 func TestSealsContentResults(t *testing.T) {
 	c, handler, _ := sealingClient()
-	handler.transcript = &pb.GetChatTranscriptResponse{Exists: true, FinalAssistantText: "transcript secret", Messages: []*pb.ChatMessage{{Text: "message secret"}}}
+	handler.transcript = &pb.GetChatTranscriptResponse{Exists: true, FinalAssistantText: "transcript secret", Messages: []*pb.ChatMessage{{Text: "message secret"}}, Reason: "reason secret"}
 	handler.issues = &pb.ListTrackerIssuesResponse{Issues: []*pb.TrackerIssue{{ExternalId: "ENG-1", Url: "https://t/ENG-1", Title: "Issue", Description: "issue secret"}}}
 	handler.getCronJobResult = &pb.GetCronJobResponse{CronJob: &pb.CronJob{Id: "ja", RepoId: "a", Name: "nightly", Prompt: "cron secret", GateCommand: "gate secret"}}
 	handler.createGithubCallbackResult = &pb.CreateGitHubCallbackResponse{GithubCallback: &pb.GitHubCallback{Id: "cb-1", TargetChatId: "ca", Message: "callback secret"}}
 
-	// No client opens a sealed transcript yet, so a keyed daemon still returns it readable.
 	transcript := dispatchResult(t, c, &pb.OrchestratorCommand{CommandId: "tr", Cmd: &pb.OrchestratorCommand_GetChatTranscript{GetChatTranscript: &pb.GetChatTranscriptCommand{SessionId: "sa", AgentSessionId: "ca"}}}).GetGetChatTranscript()
-	if transcript.GetFinalAssistantText() != "transcript secret" || transcript.GetMessages()[0].GetText() != "message secret" || transcript.GetSealedBody() != nil {
-		t.Fatalf("transcript = %v, want it readable", transcript)
+	if !transcript.GetExists() || len(transcript.GetMessages()) != 0 || transcript.GetFinalAssistantText() != "" || transcript.GetReason() != "" || transcript.GetSealedBody() == nil {
+		t.Fatalf("transcript left bossd in plaintext or dropped header: %v", transcript)
+	}
+	if got := openResult(t, transcript, transcriptIdentityFields); got.GetFinalAssistantText() != "transcript secret" || len(got.GetMessages()) != 1 || got.GetMessages()[0].GetText() != "message secret" || got.GetReason() != "reason secret" {
+		t.Fatalf("opened transcript = %v", got)
+	}
+	privClient, _, _ := sealingClient()
+	privClient.cloudControl = fixedCloudControl("private")
+	privRedactor := privClient.newCloudRedactor()
+	privRedactor.scope = []string{"a"}
+	privTranscript := &pb.GetChatTranscriptResponse{Exists: true, FinalAssistantText: "private secret", Messages: []*pb.ChatMessage{{Text: "private message"}}, Reason: "private reason"}
+	privRedactor.redactForCloud(t.Context(), privTranscript)
+	if !privTranscript.GetExists() || len(privTranscript.GetMessages()) != 0 || privTranscript.GetFinalAssistantText() != "" || privTranscript.GetReason() != "" || privTranscript.GetSealedBody() != nil {
+		t.Fatalf("private transcript leaked or sealed: %v", privTranscript)
 	}
 
 	issue := dispatchResult(t, c, &pb.OrchestratorCommand{CommandId: "issues", Cmd: &pb.OrchestratorCommand_ListTrackerIssues{ListTrackerIssues: &pb.ListTrackerIssuesCommand{RepoId: "a"}}}).GetListTrackerIssues().GetIssues()[0]

@@ -37,10 +37,13 @@ func (s *Service) Get(_ context.Context, id string) (*domain.ViewerDeviceApprova
 		return nil, core.ErrWrongUserScope
 	}
 	device, known := s.device(id)
-	if known && !device.Active {
+	if !known || device.Kind == core.DeviceKindHostedService {
+		return nil, domain.ErrNotFound
+	}
+	if !device.Active {
 		return nil, ErrRevoked
 	}
-	if !known || len(device.SealingPub) != core.SealingKeySize {
+	if len(device.SealingPub) != core.SealingKeySize {
 		return nil, domain.ErrNotFound
 	}
 	return &domain.ViewerDeviceApproval{ViewerDeviceID: id, PublicKey: device.SealingPub, SigningPublicKey: device.SigningPub, Label: device.Label}, nil
@@ -53,7 +56,7 @@ func (s *Service) SigningKey(_ context.Context, id string) (ed25519.PublicKey, e
 		return nil, core.ErrWrongUserScope
 	}
 	device, known := s.device(id)
-	if !known || !device.Active || len(device.SigningPub) != ed25519.PublicKeySize {
+	if !known || !device.CanSignCommands() {
 		return nil, domain.ErrNotFound
 	}
 	return device.SigningPub, nil

@@ -1760,6 +1760,11 @@ message DaemonInfo {
   bool is_repo_cloud_control_supported = 10;
   // Each registered repository's effective mode, when supported.
   repeated RepoCloudControlMode repo_cloud_controls = 11;
+  // Resolved per-machine "encryption required" switch advertised by the daemon.
+  // Presentation only; the daemon enforces locally. Additive field: older
+  // clients ignore it and no dated API bump is needed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_encryption_required = 12;
 }
 
 // DaemonRef is the minimal identity needed to filter sessions served by a
@@ -4412,6 +4417,12 @@ message UpdateTriggerRequest {
   // dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool should_clear_gate = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Expected organization the trigger belongs to. Required on sealed updates
+  // so the client pins the organization key before re-encrypting trigger
+  // fields; bosso rejects a mismatch with FAILED_PRECONDITION. Additive field:
+  // older clients omit it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string organization_id = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message UpdateTriggerResponse {
@@ -5310,7 +5321,28 @@ message DeviceJoinRequest {
   google.protobuf.Timestamp created_at = 9;
   google.protobuf.Timestamp expires_at = 10;
   google.protobuf.Timestamp completed_at = 11;
+  // Additive requester, location and owner-approval fields; no dated bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  string requester_user_id = 12;
+  string requester_display_name = 13;
+  string requester_email = 14;
+  string requester_device_label = 15;
+  string requester_device_kind = 16;
+  ApproximateLocation requester_location = 17;
+  bool is_other_user = 18;
+  string organization_id = 19;
+  bytes owner_approval_signature = 20;
+  string owner_approver_device_id = 21;
+  string owner_approver_user_id = 22;
+  string organization_name = 23;
 }
+
+message DeviceJoinOwnerApproval {
+  bytes signature = 1;
+  string approver_device_id = 2;
+}
+
+message DeviceJoinDenial {}
 
 message DeviceJoinApproverCommit {
   bytes approver_commit = 1;
@@ -5405,6 +5437,8 @@ message RespondDeviceJoinRequestRequest {
     DeviceJoinApproverCommit approver_commit = 2;
     DeviceJoinRequesterNonce requester_nonce = 3;
     DeviceJoinApproverNonce approver_nonce = 4;
+    DeviceJoinOwnerApproval owner_approval = 5;
+    DeviceJoinDenial deny = 6;
   }
 }
 message RespondDeviceJoinRequestResponse {
@@ -5417,6 +5451,8 @@ message RespondDaemonDeviceJoinRequestRequest {
     DeviceJoinApproverCommit approver_commit = 2;
     DeviceJoinRequesterNonce requester_nonce = 3;
     DeviceJoinApproverNonce approver_nonce = 4;
+    DeviceJoinOwnerApproval owner_approval = 5;
+    DeviceJoinDenial deny = 6;
   }
 }
 message RespondDaemonDeviceJoinRequestResponse {

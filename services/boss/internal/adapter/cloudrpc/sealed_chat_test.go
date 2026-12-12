@@ -3,12 +3,16 @@ package cloudrpc
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/boss/internal/domain/rpcerr"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
@@ -216,4 +220,180 @@ func TestRemoteOpensSealedChats(t *testing.T) {
 
 	client.sealed.keys.Store(nil)
 	assertClosedChatEvents(t, collectChatStream(t, client, "sess-1"))
+}
+
+type sealedTranscriptOrchestrator struct {
+	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	transcript *pb.ProxyGetChatTranscriptResponse
+}
+
+func (s sealedTranscriptOrchestrator) ProxyGetChatTranscript(
+	_ context.Context,
+	_ *connect.Request[pb.ProxyGetChatTranscriptRequest],
+) (*connect.Response[pb.ProxyGetChatTranscriptResponse], error) {
+	return connect.NewResponse(proto.CloneOf(s.transcript)), nil
+}
+
+type sealedTranscriptFixture struct {
+	Key                []byte
+	Transcript         []byte
+	FinalAssistantText string
+	Messages           []string
+}
+
+func loadSealedTranscriptFixture(t *testing.T) (sealedTranscriptFixture, *pb.ProxyGetChatTranscriptResponse) {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../lib/bossalib/kit/envelope/testdata/sealed-transcript.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture sealedTranscriptFixture
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	transcript := new(pb.ProxyGetChatTranscriptResponse)
+	if err := proto.Unmarshal(fixture.Transcript, transcript); err != nil {
+		t.Fatal(err)
+	}
+	if transcript.GetSealedBody() == nil || len(transcript.GetMessages()) != 0 || transcript.GetFinalAssistantText() != "" {
+		t.Fatalf("wire transcript fixture not sealed: %v", transcript)
+	}
+	return fixture, transcript
+}
+
+func serveSealedTranscriptResponse(t *testing.T, transcript *pb.ProxyGetChatTranscriptResponse) string {
+	t.Helper()
+	path, handler := bossanovav1connect.NewOrchestratorServiceHandler(sealedTranscriptOrchestrator{transcript: transcript})
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	return server.URL
+}
+
+func assertOpenedTranscript(t *testing.T, fixture sealedTranscriptFixture, got *pb.GetChatTranscriptResponse) {
+	t.Helper()
+	if !got.GetExists() {
+		t.Fatalf("opened transcript exists = false, want true")
+	}
+	if got.GetSealedBody() != nil {
+		t.Fatalf("opened transcript kept sealed_body: %v", got.GetSealedBody())
+	}
+	if got.GetFinalAssistantText() != fixture.FinalAssistantText {
+		t.Fatalf("final_assistant_text = %q, want %q", got.GetFinalAssistantText(), fixture.FinalAssistantText)
+	}
+	if len(got.GetMessages()) != len(fixture.Messages) {
+		t.Fatalf("messages len = %d, want %d", len(got.GetMessages()), len(fixture.Messages))
+	}
+	for i, want := range fixture.Messages {
+		if got.GetMessages()[i].GetText() != want {
+			t.Fatalf("message[%d].text = %q, want %q", i, got.GetMessages()[i].GetText(), want)
+		}
+	}
+}
+
+func TestRemoteOpensSealedTranscript(t *testing.T) {
+	fixture, transcript := loadSealedTranscriptFixture(t)
+	url := serveSealedTranscriptResponse(t, transcript)
+
+	t.Run("key cache opener", func(t *testing.T) {
+		client := NewRemote(url, "token", nil)
+		var reader contentKeyReader = fixtureContentKey{key: fixture.Key}
+		client.sealed.keys.Store(&reader)
+
+		got, err := client.GetChatTranscript(t.Context(), &pb.GetChatTranscriptRequest{
+			SessionId:      "sess-1",
+			AgentSessionId: "agent-1",
+		})
+		if err != nil {
+			t.Fatalf("GetChatTranscript: %v", err)
+		}
+		assertOpenedTranscript(t, fixture, got)
+	})
+
+	t.Run("fallback daemon opener", func(t *testing.T) {
+		client := NewRemote(url, "token", nil)
+		daemon := &keyHoldingDaemon{key: fixture.Key}
+		client.sealed.useFallback(newDaemonSealedOpener(func() sealedBodyOpener { return daemon }))
+
+		got, err := client.GetChatTranscript(t.Context(), &pb.GetChatTranscriptRequest{
+			SessionId:      "sess-1",
+			AgentSessionId: "agent-1",
+		})
+		if err != nil {
+			t.Fatalf("GetChatTranscript via fallback: %v", err)
+		}
+		assertOpenedTranscript(t, fixture, got)
+	})
+
+	t.Run("rejects mismatched sealed_type", func(t *testing.T) {
+		tampered := proto.CloneOf(transcript)
+		tampered.SealedBody.SealedType = "bossanova.v1.Session"
+		tamperedURL := serveSealedTranscriptResponse(t, tampered)
+
+		client := NewRemote(tamperedURL, "token", nil)
+		var reader contentKeyReader = fixtureContentKey{key: fixture.Key}
+		client.sealed.keys.Store(&reader)
+
+		got, err := client.GetChatTranscript(t.Context(), &pb.GetChatTranscriptRequest{
+			SessionId:      "sess-1",
+			AgentSessionId: "agent-1",
+		})
+		if got != nil {
+			t.Fatalf("tampered sealed_type returned transcript %+v, want nil", got)
+		}
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || rpcerr.KindOf(err) != rpcerr.FailedPrecondition {
+			t.Fatalf("tampered sealed_type err = %v (code %v), want FailedPrecondition", err, connect.CodeOf(err))
+		}
+	})
+}
+
+func TestRemoteSealedTranscriptWithoutKey(t *testing.T) {
+	fixture, transcript := loadSealedTranscriptFixture(t)
+	url := serveSealedTranscriptResponse(t, transcript)
+	const wantErr = "this transcript is end-to-end encrypted; verify this device in Security settings to read it"
+
+	assertFailedClosed := func(t *testing.T, client *RemoteClient) {
+		t.Helper()
+		got, err := client.GetChatTranscript(t.Context(), &pb.GetChatTranscriptRequest{
+			SessionId:      "sess-1",
+			AgentSessionId: "agent-1",
+		})
+		if got != nil {
+			t.Fatalf("unopenable transcript returned %+v, want nil", got)
+		}
+		if err == nil {
+			t.Fatal("GetChatTranscript returned nil error, want FailedPrecondition")
+		}
+		if connect.CodeOf(err) != connect.CodeFailedPrecondition || rpcerr.KindOf(err) != rpcerr.FailedPrecondition {
+			t.Fatalf("err = %v (code %v, kind %v), want FailedPrecondition", err, connect.CodeOf(err), rpcerr.KindOf(err))
+		}
+		if !strings.Contains(err.Error(), wantErr) {
+			t.Fatalf("err = %q, want substring %q", err.Error(), wantErr)
+		}
+		if strings.Contains(err.Error(), fixture.FinalAssistantText) {
+			t.Fatalf("error leaked final assistant text: %q", err.Error())
+		}
+		for _, msg := range fixture.Messages {
+			if strings.Contains(err.Error(), msg) {
+				t.Fatalf("error leaked transcript message %q: %q", msg, err.Error())
+			}
+		}
+	}
+
+	t.Run("no key configured", func(t *testing.T) {
+		assertFailedClosed(t, NewRemote(url, "token", nil))
+	})
+
+	t.Run("wrong key", func(t *testing.T) {
+		client := NewRemote(url, "token", nil)
+		var reader contentKeyReader = fixtureContentKey{key: bytes.Repeat([]byte{0x99}, 32)}
+		client.sealed.keys.Store(&reader)
+		assertFailedClosed(t, client)
+	})
+}
+
+func TestRemoteSealedTranscript_Chat_AC293602(t *testing.T) {
+	t.Run("with key", TestRemoteOpensSealedTranscript)
+	t.Run("without key", TestRemoteSealedTranscriptWithoutKey)
 }

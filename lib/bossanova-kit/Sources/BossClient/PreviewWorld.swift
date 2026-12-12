@@ -148,6 +148,48 @@ extension FakeBackend.World {
         id: "viewer-chrome", label: "Chrome on macOS", fingerprint: "H6WD-PN4F-X2JS-7QBA", isApproved: true,
         approvedAt: now.addingTimeInterval(-12 * 86_400)),
     ]
+    w.pendingDeviceJoins = [
+      PendingDeviceJoin(
+        id: "join-own-ipad",
+        requesterName: "Dana Whitlock",
+        requesterEmail: "dana@acme.dev",
+        deviceLabel: "Safari on iPad",
+        deviceKind: "browser",
+        location: ApproximateLocation(
+          city: "San Francisco",
+          region: "California",
+          countryCode: "US",
+          latitude: 37.77,
+          longitude: -122.42,
+          networkPrefix: "198.51.100.0/24"
+        ),
+        isOtherUser: false,
+        organizationName: org.name,
+        expiresAt: now.addingTimeInterval(10 * 60)
+      ),
+      PendingDeviceJoin(
+        id: "join-member-macbook",
+        requesterName: "Sam Ortiz",
+        requesterEmail: "sam@acme.dev",
+        deviceLabel: "MacBook Pro",
+        deviceKind: "daemon",
+        location: ApproximateLocation(
+          city: "Austin",
+          region: "Texas",
+          countryCode: "US",
+          latitude: 30.27,
+          longitude: -97.74,
+          networkPrefix: "203.0.113.0/24"
+        ),
+        isOtherUser: true,
+        organizationName: org.name,
+        expiresAt: now.addingTimeInterval(8 * 60)
+      ),
+    ]
+    w.deviceJoinCodes = [
+      "join-own-ipad": "482917",
+      "join-member-macbook": "731054",
+    ]
     w.webhooks = [
       OrgWebhook(
         id: "wh-slack", url: "https://hooks.slack.com/services/T0/B0/x", description: "Team channel",

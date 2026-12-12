@@ -4,6 +4,8 @@ import BossCore
 import Combine
 import CoreSpotlight
 import Dependencies
+import Observation
+import os
 import Sharing
 import SwiftUI
 import UserNotifications
@@ -66,7 +68,14 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
   public nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
   ) async {
-    guard let id = response.notification.request.content.userInfo["sessionID"] as? String else { return }
+    let userInfo = response.notification.request.content.userInfo
+    if let deviceJoinID = userInfo[DeviceJoinNotifier.requestIDKey] as? String, !deviceJoinID.isEmpty {
+      await MainActor.run {
+        _ = DeviceJoinNotifier.handleNotification(userInfo: [DeviceJoinNotifier.requestIDKey: deviceJoinID], model: model)
+      }
+      return
+    }
+    guard let id = userInfo["sessionID"] as? String else { return }
     await MainActor.run {
       model.sidebarSelection = .view(.all)
       model.selectedSessionID = id
@@ -78,6 +87,155 @@ public final class NeedsYouNotifier: NSObject, UNUserNotificationCenterDelegate 
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification
   ) async -> UNNotificationPresentationOptions {
     [.banner, .sound]
+  }
+}
+
+@MainActor
+public final class DeviceJoinNotifier {
+  public nonisolated static let requestIDKey = "deviceJoinID"
+
+  public struct Delivery: Equatable, Sendable {
+    public var identifier: String
+    public var title: String
+    public var body: String
+    public var requestID: String
+
+    public init(identifier: String, title: String, body: String, requestID: String) {
+      self.identifier = identifier
+      self.title = title
+      self.body = body
+      self.requestID = requestID
+    }
+  }
+
+  private final class WakeBox: Sendable {
+    private let state = OSAllocatedUnfairLock<(continuation: CheckedContinuation<Void, Never>?, done: Bool)>(
+      initialState: (nil, false)
+    )
+
+    func store(_ continuation: CheckedContinuation<Void, Never>) -> Bool {
+      state.withLock { box in
+        if box.done { return true }
+        box.continuation = continuation
+        return false
+      }
+    }
+
+    func wake() {
+      let continuation = state.withLock { box -> CheckedContinuation<Void, Never>? in
+        if box.done { return nil }
+        box.done = true
+        let c = box.continuation
+        box.continuation = nil
+        return c
+      }
+      continuation?.resume()
+    }
+  }
+
+  let model: AppModel
+  let deliver: @MainActor (Delivery) -> Void
+  let requestAuthorization: @MainActor () -> Void
+  var notifiedIDs: Set<String> = []
+  var observerTask: Task<Void, Never>?
+
+  public init(
+    model: AppModel,
+    deliver: (@MainActor (Delivery) -> Void)? = nil,
+    requestAuthorization: (@MainActor () -> Void)? = nil
+  ) {
+    self.model = model
+    self.deliver = deliver ?? Self.defaultDeliver
+    self.requestAuthorization = requestAuthorization ?? Self.defaultRequestAuthorization
+  }
+
+  public static func notificationTitle(for request: PendingDeviceJoin) -> String {
+    let name = DeviceJoinSheetModel.sanitizeDisplayText(request.requesterName)
+    let label = DeviceJoinSheetModel.sanitizeDisplayText(request.deviceLabel)
+    let who = name.isEmpty ? "Someone" : name
+    let device = label.isEmpty ? "a new device" : label
+    return "\(who) wants to add \(device)"
+  }
+
+  public static func notificationBody(for request: PendingDeviceJoin) -> String {
+    request.location?.nearLabel ?? "Open Bossanova to review this request."
+  }
+
+  public func start() {
+    guard observerTask == nil else { return }
+    requestAuthorization()
+    handle(model.pendingDeviceJoins)
+    observerTask = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        await self.waitForChange()
+        guard !Task.isCancelled else { return }
+        self.handle(self.model.pendingDeviceJoins)
+      }
+    }
+  }
+
+  public func stop() {
+    observerTask?.cancel()
+    observerTask = nil
+  }
+
+  public func handle(_ requests: [PendingDeviceJoin]) {
+    for request in requests {
+      guard notifiedIDs.insert(request.id).inserted else { continue }
+      let delivery = Delivery(
+        identifier: "device-join-\(request.id)",
+        title: Self.notificationTitle(for: request),
+        body: Self.notificationBody(for: request),
+        requestID: request.id
+      )
+      deliver(delivery)
+    }
+  }
+
+  @discardableResult
+  public static func handleNotification(
+    userInfo: [AnyHashable: Any],
+    model: AppModel,
+    activate: @MainActor () -> Void = { NSApp?.activate() }
+  ) -> Bool {
+    guard let id = userInfo[requestIDKey] as? String, !id.isEmpty else { return false }
+    model.openDeviceJoin(id: id)
+    activate()
+    return true
+  }
+
+  private func waitForChange() async {
+    let box = WakeBox()
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { continuation in
+        if box.store(continuation) {
+          continuation.resume()
+          return
+        }
+        withObservationTracking {
+          _ = model.pendingDeviceJoins
+        } onChange: {
+          box.wake()
+        }
+      }
+    } onCancel: {
+      box.wake()
+    }
+  }
+
+  private static func defaultRequestAuthorization() {
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+  }
+
+  private static func defaultDeliver(_ delivery: Delivery) {
+    let content = UNMutableNotificationContent()
+    content.title = delivery.title
+    content.body = delivery.body
+    content.userInfo = [requestIDKey: delivery.requestID]
+    content.sound = .default
+    let request = UNNotificationRequest(identifier: delivery.identifier, content: content, trigger: nil)
+    UNUserNotificationCenter.current().add(request)
   }
 }
 

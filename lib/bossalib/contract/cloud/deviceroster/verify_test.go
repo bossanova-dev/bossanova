@@ -234,6 +234,60 @@ func TestVerifyRevokeLastActiveDeviceAllowed(t *testing.T) {
 	}
 }
 
+func TestVerifyHostedServiceAddAndRevoke(t *testing.T) {
+	daemonPriv, daemonPub := testSigningKey(0x01)
+	daemonID, _ := DeviceID(daemonPub)
+	_, gatewayPub := testSigningKey(0x07)
+	gatewayID, _ := DeviceID(gatewayPub)
+	gatewaySeal := testSealingKey(0x17)
+
+	cb := newChainBuilder(t, "user_hosted")
+	cb.appendSigned(Entry{
+		Kind:       KindGenesis,
+		DeviceID:   daemonID,
+		DeviceKind: DeviceKindDaemon,
+		Label:      "Work Mac",
+		SigningPub: daemonPub,
+		CloudID:    "dmn_1",
+		Signer:     daemonID,
+	}, daemonPriv)
+	cb.appendSigned(Entry{
+		Kind:       KindAdd,
+		DeviceID:   gatewayID,
+		DeviceKind: DeviceKindHostedService,
+		Label:      "Bossanova hosted MCP gateway",
+		SigningPub: gatewayPub,
+		SealingPub: gatewaySeal,
+		Signer:     daemonID,
+	}, daemonPriv)
+
+	roster, err := Verify("user_hosted", cb.records, nil)
+	if err != nil {
+		t.Fatalf("Verify hosted-service add failed: %v", err)
+	}
+	got, ok := roster.Active(gatewayID)
+	if !ok {
+		t.Fatal("hosted-service device not active after add")
+	}
+	if got.Kind != DeviceKindHostedService || got.Label != "Bossanova hosted MCP gateway" || !bytes.Equal(got.SealingPub, gatewaySeal) {
+		t.Fatalf("hosted-service device mismatch: %+v", got)
+	}
+
+	cb.appendSigned(Entry{
+		Kind:     KindRevoke,
+		DeviceID: gatewayID,
+		Signer:   daemonID,
+	}, daemonPriv)
+
+	revokedRoster, err := Verify("user_hosted", cb.records, nil)
+	if err != nil {
+		t.Fatalf("Verify hosted-service revoke failed: %v", err)
+	}
+	if _, ok := revokedRoster.Active(gatewayID); ok {
+		t.Fatal("revoked hosted-service device still active")
+	}
+}
+
 func TestVerifyRejectsAllTamperAndPolicyViolations(t *testing.T) {
 	daemonPriv, daemonPub := testSigningKey(0x01)
 	daemonID, _ := DeviceID(daemonPub)
@@ -718,5 +772,105 @@ func TestCheckNext(t *testing.T) {
 	}
 	if _, _, err := CheckNext("user_chk", nil, Record{Entry: []byte("junk"), Signature: make([]byte, 64)}); !errors.Is(err, ErrInvalidEntry) {
 		t.Fatalf("corrupt entry err = %v, want ErrInvalidEntry", err)
+	}
+}
+
+func TestHostedServiceCannotSignOrBeGenesis(t *testing.T) {
+	daemonPriv, daemonPub := testSigningKey(0x61)
+	daemonID, _ := DeviceID(daemonPub)
+	gwPriv, gwPub := testSigningKey(0x62)
+	gwID, _ := DeviceID(gwPub)
+	gwSeal := testSealingKey(0x63)
+	_, extraPub := testSigningKey(0x64)
+	extraID, _ := DeviceID(extraPub)
+	_, recPub := testSigningKey(0x65)
+
+	if _, err := Encode(Entry{
+		Version:    EntryVersion,
+		UserScope:  "user_hs",
+		Seq:        0,
+		Kind:       KindGenesis,
+		DeviceID:   gwID,
+		DeviceKind: DeviceKindHostedService,
+		Label:      "Gateway",
+		SigningPub: gwPub,
+		SealingPub: gwSeal,
+		CreatedAt:  1700000000,
+		Signer:     gwID,
+	}); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("hosted-service genesis Encode err = %v, want ErrInvalidEntry", err)
+	}
+
+	makeWithHosted := func(t *testing.T) *chainBuilder {
+		t.Helper()
+		cb := newChainBuilder(t, "user_hs")
+		cb.appendSigned(Entry{
+			Kind:       KindGenesis,
+			DeviceID:   daemonID,
+			DeviceKind: DeviceKindDaemon,
+			SigningPub: daemonPub,
+			Signer:     daemonID,
+		}, daemonPriv)
+		cb.appendSigned(Entry{
+			Kind:       KindAdd,
+			DeviceID:   gwID,
+			DeviceKind: DeviceKindHostedService,
+			Label:      "Gateway",
+			SigningPub: gwPub,
+			SealingPub: gwSeal,
+			Signer:     daemonID,
+		}, daemonPriv)
+		return cb
+	}
+
+	roster, err := Verify("user_hs", makeWithHosted(t).records, nil)
+	if err != nil {
+		t.Fatalf("Verify baseline with hosted service: %v", err)
+	}
+	if dev, ok := roster.Active(gwID); !ok || dev.CanSign() {
+		t.Fatalf("hosted service Active=%v CanSign=%v, want active and CanSign=false", ok, dev.CanSign())
+	}
+	if dev, ok := roster.Active(daemonID); !ok || !dev.CanSign() {
+		t.Fatalf("daemon Active=%v CanSign=%v, want active and CanSign=true", ok, dev.CanSign())
+	}
+
+	for _, tc := range []struct {
+		name  string
+		entry Entry
+	}{
+		{
+			name: "hosted_service_signed_add",
+			entry: Entry{
+				Kind:       KindAdd,
+				DeviceID:   extraID,
+				DeviceKind: DeviceKindCLI,
+				SigningPub: extraPub,
+				Signer:     gwID,
+			},
+		},
+		{
+			name: "hosted_service_signed_revoke",
+			entry: Entry{
+				Kind:     KindRevoke,
+				DeviceID: daemonID,
+				Signer:   gwID,
+			},
+		},
+		{
+			name: "hosted_service_signed_set_recovery",
+			entry: Entry{
+				Kind:        KindSetRecovery,
+				RecoveryPub: recPub,
+				Signer:      gwID,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cb := makeWithHosted(t)
+			cb.appendSigned(tc.entry, gwPriv)
+			if _, err := Verify("user_hs", cb.records, nil); !errors.Is(err, ErrUnauthorizedSigner) {
+				t.Fatalf("Verify err = %v, want ErrUnauthorizedSigner", err)
+			}
+		})
 	}
 }

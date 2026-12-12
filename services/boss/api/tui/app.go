@@ -13,6 +13,7 @@ import (
 
 	"github.com/recurser/boss/api/tui/chatpicker"
 	"github.com/recurser/boss/api/tui/chattrash"
+	"github.com/recurser/boss/api/tui/devicejoin"
 
 	"github.com/recurser/boss/api/tui/newsession"
 
@@ -53,34 +54,37 @@ type App struct {
 	// supervisionProbe is copied into every rebuilt Home (newHomeModel).
 	supervisionProbe DaemonSupervisionProbe
 	// committedConfig is copied into every RepoAddModel (newRepoAddModel).
-	committedConfig   repos.CommittedConfigApplier
-	localLinearLabels bool
-	activeView        ui.View
-	home              HomeModel
-	newSession        newsession.Model
-	chatPicker        chatpicker.Model
-	repoAdd           repos.RepoAddModel
-	repoAddCompleting bool
-	repoList          repos.RepoListModel
-	repoSetup         repos.RepoSetupModel
-	repoSettings      repos.RepoSettingsModel
-	sessionSettings   settings.SessionSettingsModel
-	reviewQueue       ReviewQueueModel
-	reviewQueueSort   pb.ReviewQueueSort
-	trash             TrashModel
-	chatTrash         chattrash.Model
-	settings          settings.Model
-	generalSettings   settings.GeneralSettingsModel
-	securityAccess    settings.SecurityModel
-	attach            attach.Model
-	login             LoginModel
-	bugReport         BugReportModel
-	cronList          CronListModel
-	cronForm          CronFormModel
-	accountsList      accounts.AgentAccountsListModel
-	accountEdit       accounts.AgentAccountEditModel
-	accountRegister   accounts.AgentAccountRegisterModel
-	onboarding        OnboardingModel
+	committedConfig       repos.CommittedConfigApplier
+	localLinearLabels     bool
+	activeView            ui.View
+	home                  HomeModel
+	newSession            newsession.Model
+	chatPicker            chatpicker.Model
+	repoAdd               repos.RepoAddModel
+	repoAddCompleting     bool
+	repoList              repos.RepoListModel
+	repoSetup             repos.RepoSetupModel
+	repoSettings          repos.RepoSettingsModel
+	sessionSettings       settings.SessionSettingsModel
+	reviewQueue           ReviewQueueModel
+	reviewQueueSort       pb.ReviewQueueSort
+	trash                 TrashModel
+	chatTrash             chattrash.Model
+	settings              settings.Model
+	generalSettings       settings.GeneralSettingsModel
+	securityAccess        settings.SecurityModel
+	attach                attach.Model
+	login                 LoginModel
+	bugReport             BugReportModel
+	deviceJoin            devicejoin.Model
+	shownDeviceJoins      map[string]bool
+	deviceJoinPollStopped bool
+	cronList              CronListModel
+	cronForm              CronFormModel
+	accountsList          accounts.AgentAccountsListModel
+	accountEdit           accounts.AgentAccountEditModel
+	accountRegister       accounts.AgentAccountRegisterModel
+	onboarding            OnboardingModel
 	// toast is a single-slot, non-blocking notice line rendered under the
 	// banner (currently: automatic account rotations, BOS-176).
 	toast ui.ToastModel
@@ -250,7 +254,11 @@ func (a App) Init() tea.Cmd {
 	default:
 		viewCmd = a.home.Init()
 	}
-	return tea.Batch(viewCmd, heartbeatTickCmd())
+	cmds := []tea.Cmd{viewCmd, heartbeatTickCmd()}
+	if pollCmd := a.startDeviceJoinPoll(); pollCmd != nil {
+		cmds = append(cmds, pollCmd)
+	}
+	return tea.Batch(cmds...)
 }
 
 // Update is the root dispatcher's entry point: it runs updateRouted below and
@@ -411,6 +419,12 @@ func (a App) updateRouted(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case heartbeatTickMsg:
 		return a, a.handleHeartbeat()
+	case deviceJoinPollTickMsg:
+		return a.handleDeviceJoinPollTick()
+	case deviceJoinPollResultMsg:
+		return a.handleDeviceJoinPollResult(msg)
+	case ui.DeviceJoinClosedMsg:
+		return a.handleDeviceJoinClosed(msg)
 	case ui.RepoAddCompletedMsg:
 		return a.handleRepoAddCompleted(msg)
 	case chatpicker.MergeResultMsg:
@@ -555,6 +569,8 @@ func (a *App) backKeyAliasEligible() bool {
 		// The session board is likewise a pure list screen except while the
 		// hidden rename prompt, attention note, or slash filter is accepting text.
 		return !a.home.TextEntryActive()
+	case ui.ViewDeviceJoinPrompt:
+		return true
 	case ui.ViewRepoList, ui.ViewSettings, ui.ViewSecurityAccess, ui.ViewLogin,
 		ui.ViewCron, ui.ViewAgentAccounts:
 		// Pure list/hub screens: no text input, and Esc already means "back one

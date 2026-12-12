@@ -55,6 +55,10 @@ func (r *DeviceJoinRemote) Respond(ctx context.Context, id string, step devicero
 		msg.Step = &pb.RespondDaemonDeviceJoinRequestRequest_RequesterNonce{RequesterNonce: &pb.DeviceJoinRequesterNonce{RequesterNonce: step.Value}}
 	case "approver":
 		msg.Step = &pb.RespondDaemonDeviceJoinRequestRequest_ApproverNonce{ApproverNonce: &pb.DeviceJoinApproverNonce{ApproverNonce: step.Value}}
+	case "owner_approval":
+		msg.Step = &pb.RespondDaemonDeviceJoinRequestRequest_OwnerApproval{OwnerApproval: &pb.DeviceJoinOwnerApproval{Signature: step.Value, ApproverDeviceId: step.DeviceID}}
+	case "deny":
+		msg.Step = &pb.RespondDaemonDeviceJoinRequestRequest_Deny{Deny: &pb.DeviceJoinDenial{}}
 	default:
 		return deviceroster.JoinRequest{}, errors.New("unknown device join step")
 	}
@@ -83,6 +87,39 @@ func localJoin(v *pb.DeviceJoinRequest) (deviceroster.JoinRequest, error) {
 	if state == "" || v.ExpiresAt == nil || v.ExpiresAt.CheckValid() != nil {
 		return deviceroster.JoinRequest{}, errors.New("invalid device join metadata")
 	}
-	out := deviceroster.JoinRequest{ID: v.Id, Payload: string(v.RequesterPayload), DaemonID: v.RequesterDaemonId, State: state, Commit: v.ApproverCommit, ApproverSigningPub: v.ApproverSigningPublicKey, RequesterNonce: v.RequesterNonce, ApproverNonce: v.ApproverNonce, ExpiresAt: v.ExpiresAt.AsTime()}
+	var loc *deviceroster.ApproximateLocation
+	if v.RequesterLocation != nil {
+		loc = &deviceroster.ApproximateLocation{
+			City:             v.RequesterLocation.City,
+			Region:           v.RequesterLocation.Region,
+			CountryCode:      v.RequesterLocation.CountryCode,
+			LatitudeDegrees:  v.RequesterLocation.LatitudeDegrees,
+			LongitudeDegrees: v.RequesterLocation.LongitudeDegrees,
+			NetworkPrefix:    v.RequesterLocation.NetworkPrefix,
+		}
+	}
+	out := deviceroster.JoinRequest{
+		ID:                     v.Id,
+		Payload:                string(v.RequesterPayload),
+		DaemonID:               v.RequesterDaemonId,
+		RequesterUserID:        v.RequesterUserId,
+		RequesterDisplayName:   v.RequesterDisplayName,
+		RequesterEmail:         v.RequesterEmail,
+		RequesterDeviceLabel:   v.RequesterDeviceLabel,
+		RequesterDeviceKind:    v.RequesterDeviceKind,
+		RequesterLocation:      loc,
+		IsOtherUser:            v.IsOtherUser,
+		OrganizationID:         v.OrganizationId,
+		OrganizationName:       v.OrganizationName,
+		OwnerApprovalSignature: v.OwnerApprovalSignature,
+		OwnerApproverDeviceID:  v.OwnerApproverDeviceId,
+		OwnerApproverUserID:    v.OwnerApproverUserId,
+		State:                  state,
+		Commit:                 v.ApproverCommit,
+		ApproverSigningPub:     v.ApproverSigningPublicKey,
+		RequesterNonce:         v.RequesterNonce,
+		ApproverNonce:          v.ApproverNonce,
+		ExpiresAt:              v.ExpiresAt.AsTime(),
+	}
 	return out, nil
 }

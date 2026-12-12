@@ -12,9 +12,20 @@ import SwiftUI
 struct InspectorView: View {
   let session: Session
   let model: AppModel
+
+  var body: some View {
+    if model.capabilities.contains(.machineContent) {
+      InspectorWithChatsView(session: session, model: model)
+    } else {
+      InspectorContent(session: session, model: model, details: SessionDetails(session, running: 0, activity: ""))
+    }
+  }
+}
+
+private struct InspectorWithChatsView: View {
+  let session: Session
+  let model: AppModel
   @SharedReader var chats: ChatList
-  @Dependency(\.date.now) var now
-  @State var isLabelPickerShown = false
 
   init(session: Session, model: AppModel) {
     self.session = session
@@ -29,7 +40,18 @@ struct InspectorView: View {
   }
 
   var body: some View {
-    let details = details
+    InspectorContent(session: session, model: model, details: details)
+  }
+}
+
+private struct InspectorContent: View {
+  let session: Session
+  let model: AppModel
+  let details: SessionDetails
+  @Dependency(\.date.now) var now
+  @State var isLabelPickerShown = false
+
+  var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(details.groups, id: \.title) { group in
@@ -39,8 +61,10 @@ struct InspectorView: View {
             }
           }
         }
-        if session.hasServeCommand { services }
-        DetailsGroup(title: "Labels") { labels }
+        if model.applies(.serve, to: session) || !session.safeServiceLinks.isEmpty { services }
+        if !session.labels.isEmpty || model.applies(.labels, to: session) {
+          DetailsGroup(title: "Labels") { labels }
+        }
         if !details.why.isEmpty {
           DetailsGroup(title: "Why it's here") {
             ForEach(details.why, id: \.self) { line in
@@ -67,16 +91,18 @@ struct InspectorView: View {
       ForEach(session.safeServiceLinks, id: \.url) { link in
         DetailsRow(label: link.label) { DetailsLink(text: link.url.host() ?? link.url.absoluteString, url: link.url) }
       }
-      Button { model.setServing(session, !session.isServeRunning) } label: {
-        HStack(spacing: Scale.sp10) {
-          Image(web: session.isServeRunning ? .stop : .play, size: Scale.iconMd)
-          Text(session.isServeRunning ? "Stop serving" : "Start serving")
+      if model.applies(.serve, to: session) {
+        Button { model.setServing(session, !session.isServeRunning) } label: {
+          HStack(spacing: Scale.sp10) {
+            Image(web: session.isServeRunning ? .stop : .play, size: Scale.iconMd)
+            Text(session.isServeRunning ? "Stop serving" : "Start serving")
+          }
+          .foregroundStyle(Palette.secondary)
+          .frame(maxWidth: .infinity, minHeight: Scale.hCtl, alignment: .leading)
+          .contentShape(Rectangle())
         }
-        .foregroundStyle(Palette.secondary)
-        .frame(maxWidth: .infinity, minHeight: Scale.hCtl, alignment: .leading)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
       }
-      .buttonStyle(.plain)
     }
   }
 
@@ -94,23 +120,25 @@ struct InspectorView: View {
         .frame(height: Scale.hCtlSm)
         .overlay(Capsule().strokeBorder(Token.chipBorder))
       }
-      Button { isLabelPickerShown = true } label: {
-        HStack(spacing: Scale.sp4) {
-          Image(web: session.labels.isEmpty ? .tag : .plus, size: Scale.iconSm)
-          if session.labels.isEmpty { Text("Add label") }
+      if model.applies(.labels, to: session) {
+        Button { isLabelPickerShown = true } label: {
+          HStack(spacing: Scale.sp4) {
+            Image(web: session.labels.isEmpty ? .tag : .plus, size: Scale.iconSm)
+            if session.labels.isEmpty { Text("Add label") }
+          }
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.secondary)
+          .padding(.horizontal, session.labels.isEmpty ? Scale.sp8 : 0)
+          .frame(minWidth: Scale.hCtlSm, minHeight: Scale.hCtlSm)
+          .overlay {
+            if session.labels.isEmpty { Capsule().strokeBorder(Token.border, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
+          }
+          .contentShape(Capsule())
         }
-        .font(.system(size: Scale.fsMini))
-        .foregroundStyle(Palette.secondary)
-        .padding(.horizontal, session.labels.isEmpty ? Scale.sp8 : 0)
-        .frame(minWidth: Scale.hCtlSm, minHeight: Scale.hCtlSm)
-        .overlay {
-          if session.labels.isEmpty { Capsule().strokeBorder(Token.border, style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
-        }
-        .contentShape(Capsule())
+        .buttonStyle(.plain)
+        .accessibilityLabel(session.labels.isEmpty ? "Add label" : "Change labels")
+        .menuPanel(isPresented: $isLabelPickerShown) { LabelPickerView(session: session, model: model) }
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(session.labels.isEmpty ? "Add label" : "Change labels")
-      .menuPanel(isPresented: $isLabelPickerShown) { LabelPickerView(session: session, model: model) }
     }
   }
 }

@@ -334,3 +334,34 @@ func TestRosterOnlyBrowserResolvesByRosterIDAndRevokes(t *testing.T) {
 		t.Fatalf("revoked roster-only browser SigningKey = %v, want %v", err, domain.ErrNotFound)
 	}
 }
+
+func TestHostedServiceCommandSigningAndApprovalExclusion_DeviceRoster_AC294301(t *testing.T) {
+	ctx := context.Background()
+	s := newRosterTestService(t, rosterKey(1), &rosterRelay{}, &rosterMemoryStore{})
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	subject := rosterSubject()
+	subject.Kind = core.DeviceKindHostedService
+	subject.Label = "Bossanova hosted MCP gateway"
+	subject.CloudID = ""
+	if err := s.SignAdd(ctx, subject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, subject.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("hosted-service Get(%q) = %v, want ErrNotFound", subject.ID, err)
+	}
+	signingKey, err := s.SigningKey(ctx, subject.ID)
+	if err != nil || !bytes.Equal(signingKey, subject.SigningPub) {
+		t.Fatalf("active hosted-service SigningKey(%q) = (%x, %v), want %x", subject.ID, signingKey, err, subject.SigningPub)
+	}
+	if err := s.SignRevoke(ctx, subject.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(ctx, subject.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("revoked hosted-service Get(%q) = %v, want ErrNotFound", subject.ID, err)
+	}
+	if _, err := s.SigningKey(ctx, subject.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("revoked hosted-service SigningKey(%q) = %v, want ErrNotFound", subject.ID, err)
+	}
+}

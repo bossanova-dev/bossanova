@@ -17,8 +17,12 @@ extension FakeBackend.World {
     func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
     let org = Organization(id: "org-acme", name: "Acme", isPersonal: false)
     let personal = Organization(id: "org-me", name: "Personal", isPersonal: true)
-    let studio = Machine(id: "d-studio", hostname: "studio", isOnline: true, organizationID: org.id, activeSessions: 4)
-    let laptop = Machine(id: "d-laptop", hostname: "laptop", isOnline: false, organizationID: org.id, activeSessions: 0)
+    let studio = Machine(
+      id: "d-studio", hostname: "studio", isOnline: true, organizationID: org.id, activeSessions: 4,
+      isEncryptionRequired: true)
+    let laptop = Machine(
+      id: "d-laptop", hostname: "laptop", isOnline: false, organizationID: org.id, activeSessions: 0,
+      isEncryptionRequired: false)
     let web = Repository(
       id: "github.com/acme/web", displayName: "web", originURL: "https://github.com/acme/web",
       organizationID: org.id, machineRepoIDs: [studio.id: "r-web"])

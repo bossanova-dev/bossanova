@@ -71,6 +71,39 @@ func TestApplySharedUsageRoleOnlyAndStoreFailure_Accounts_AC15(t *testing.T) {
 	}
 }
 
+func TestApplySharedUsageDropsPlaintextSnapshotUnderEncryption(t *testing.T) {
+	until := time.Date(2026, 1, 2, 3, 10, 0, 0, time.UTC)
+	capture := &sharedUsageCapture{}
+	client := NewStreamClient(StreamClientConfig{
+		CloudControl: switchOnPolicy(fixedCloudControl("full")), UsageShare: capture, UsageRecorder: capture, Logger: zerolog.Nop()})
+	req := &pb.ApplyAgentAccountUsageCommand{
+		LocalAgentAccountId: "local", IsUsagePoller: true, ThrottledUntilAt: timestamppb.New(until),
+		Usage: &pb.UsageSnapshot{Util_5H: 1, Status: "rejected"},
+	}
+	if !client.dispatchApplyAgentAccountUsage(context.Background(), "forged", req).GetResult().GetOk() {
+		t.Fatal("role update refused")
+	}
+	if capture.calls != 0 {
+		t.Fatalf("plaintext snapshot recorded under encryption required: %#v", capture.snapshot)
+	}
+	if capture.accountID != "local" || !capture.poller || !capture.until.Equal(until) {
+		t.Fatalf("role/hint = %#v", capture)
+	}
+
+	dispatched := &sharedUsageCapture{}
+	client.usageShare, client.usageRecorder = dispatched, dispatched
+	result := client.dispatchCommand(context.Background(), &pb.OrchestratorCommand{
+		CommandId: "forged-dispatch",
+		Cmd:       &pb.OrchestratorCommand_ApplyAgentAccountUsage{ApplyAgentAccountUsage: proto.CloneOf(req)},
+	}, nil).GetResult()
+	if !result.GetOk() || dispatched.calls != 0 {
+		t.Fatalf("dispatched plaintext snapshot = (%v, calls=%d), want dropped", result, dispatched.calls)
+	}
+	if dispatched.accountID != "local" || !dispatched.poller || !dispatched.until.Equal(until) {
+		t.Fatalf("dispatched role/hint = %#v", dispatched)
+	}
+}
+
 func TestForwardSharedUsageReport_Accounts_AC15(t *testing.T) {
 	report := &pb.AgentAccountUsageReport{LocalAgentAccountId: "local", Usage: &pb.UsageSnapshot{FetchedAt: timestamppb.New(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))}, ThrottledUntilAt: timestamppb.New(time.Date(2026, 1, 2, 1, 0, 0, 0, time.UTC))}
 	client := NewStreamClient(StreamClientConfig{

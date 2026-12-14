@@ -47,13 +47,17 @@ func TestMain(m *testing.M) {
 	prev := trackerMCPDefaultDir
 	prevPolicy := policySettingsDefaultDir
 	prevHookAuth := hookAuthDefaultDir
+	prevLegacyHookAuth := hookAuthLegacyDir
 	trackerMCPDefaultDir = func() (string, error) { return dir, nil }
 	policySettingsDefaultDir = func() (string, error) { return policyDir, nil }
 	hookAuthDefaultDir = func() (string, error) { return hookAuthDir, nil }
+	legacyHookAuthDir := filepath.Join(hookAuthDir, "absent-legacy")
+	hookAuthLegacyDir = func() (string, error) { return legacyHookAuthDir, nil }
 	code := m.Run()
 	trackerMCPDefaultDir = prev
 	policySettingsDefaultDir = prevPolicy
 	hookAuthDefaultDir = prevHookAuth
+	hookAuthLegacyDir = prevLegacyHookAuth
 	_ = os.RemoveAll(dir)
 	_ = os.RemoveAll(policyDir)
 	_ = os.RemoveAll(hookAuthDir)

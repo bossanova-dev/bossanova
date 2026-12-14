@@ -1,0 +1,6 @@
+{
+  "Key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+  "Response": "CrkBCgxjcm9uLWZpeHR1cmUSDHJlcG8tZml4dHVyZRoNTmlnaHRseSBzd2VlcNIBigEKEQgCEgtvcmctZml4dHVyZRgBEiAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCRo9V6b0LWTiqbvuag98/MMnfSbG2x5yK5QOBrF0uGS3x0HNs9HcH2gDMFGyeIDeB5v7yVETrM74QZWobQcYPiIUYm9zc2Fub3ZhLnYxLkNyb25Kb2I=",
+  "Prompt": "The private cron prompt",
+  "GateCommand": "make private-gate"
+}

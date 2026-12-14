@@ -187,3 +187,173 @@ func TestSealedTranscriptFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestSealedCronJobFixture(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 32)
+	fields := []string{"id", "repo_id"}
+	job := &pb.CronJob{Id: "cron-fixture", RepoId: "repo-fixture", Name: "Nightly sweep", Prompt: "The private cron prompt", GateCommand: "make private-gate"}
+	sealed, err := envelope.Seal(job, &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION, ScopeId: "org-fixture", KeyVersion: 1}, fields, sessionFixtureSealer{key: key, salt: bytes.Repeat([]byte{9}, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sealed.GetPrompt() != "" || sealed.GetGateCommand() != "" || sealed.GetName() != job.Name {
+		t.Fatalf("sealed cron job = %v, want body fields cleared and header kept", sealed)
+	}
+	wire, err := proto.Marshal(&pb.ProxyGetCronJobResponse{CronJob: sealed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := struct {
+		Key, Response       []byte
+		Prompt, GateCommand string
+	}{key, wire, job.Prompt, job.GateCommand}
+	encoded, err := json.MarshalIndent(fixture, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded = append(encoded, '\n')
+	const path = "testdata/sealed-cron-job.json"
+	if os.Getenv("UPDATE_SEALED_FIXTURE") == "1" {
+		if err := os.MkdirAll("testdata", 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, encoded, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(actual, encoded) {
+		t.Fatal("sealed cron job fixture is stale; run UPDATE_SEALED_FIXTURE=1 go test ./kit/envelope -run TestSealedCronJobFixture")
+	}
+	var response pb.ProxyGetCronJobResponse
+	if err := proto.Unmarshal(wire, &response); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := envelope.Open(response.GetCronJob(), fields, sessionFixtureOpener{key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.GetPrompt() != job.Prompt || opened.GetGateCommand() != job.GateCommand || opened.GetSealedBody() != nil {
+		t.Fatalf("opened cron job = %v", opened)
+	}
+}
+
+func TestSealedTrackerIssueFixture(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 32)
+	fields := []string{"external_id"}
+	issue := &pb.TrackerIssue{
+		ExternalId:  "ENG-42",
+		Title:       "Seal tracker issue descriptions",
+		Description: "The private tracker issue description",
+		Url:         "https://tracker.example/ENG-42",
+	}
+	sealed, err := envelope.Seal(issue, &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION, ScopeId: "org-fixture", KeyVersion: 1}, fields, sessionFixtureSealer{key: key, salt: bytes.Repeat([]byte{9}, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sealed.GetDescription() != "" || sealed.GetTitle() != issue.Title || sealed.GetExternalId() != issue.ExternalId || sealed.GetSealedBody() == nil {
+		t.Fatalf("sealed tracker issue = %v, want body field cleared and headers kept", sealed)
+	}
+	wire, err := proto.Marshal(&pb.ProxyListTrackerIssuesResponse{Issues: []*pb.TrackerIssue{sealed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := struct {
+		Key, Response      []byte
+		Title, Description string
+	}{key, wire, issue.Title, issue.Description}
+	encoded, err := json.MarshalIndent(fixture, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded = append(encoded, '\n')
+	const path = "testdata/sealed-tracker-issue.json"
+	if os.Getenv("UPDATE_SEALED_FIXTURE") == "1" {
+		if err := os.MkdirAll("testdata", 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, encoded, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(actual, encoded) {
+		t.Fatal("sealed tracker issue fixture is stale; run UPDATE_SEALED_FIXTURE=1 go test ./kit/envelope -run TestSealedTrackerIssueFixture")
+	}
+	aad, err := envelope.HeaderAAD(sealed, fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := contentkey.Open(key, contentkey.Sealed{
+		Ref:        contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-fixture", Version: 1},
+		Salt:       sealed.GetSealedBody().GetSalt(),
+		Ciphertext: sealed.GetSealedBody().GetCiphertext(),
+	}, aad); err != nil {
+		t.Fatal(err)
+	}
+	var response pb.ProxyListTrackerIssuesResponse
+	if err := proto.Unmarshal(wire, &response); err != nil {
+		t.Fatal(err)
+	}
+	opened, err := envelope.Open(response.GetIssues()[0], fields, sessionFixtureOpener{key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.GetDescription() != issue.Description || opened.GetTitle() != issue.Title || opened.GetSealedBody() != nil {
+		t.Fatalf("opened tracker issue = %v", opened)
+	}
+}
+
+func TestSealedRepoSettingsFixture(t *testing.T) {
+	key := bytes.Repeat([]byte{7}, 32)
+	fields := []string{"id"}
+	repo := &pb.Repo{Id: "repo-fixture", SetupScript: proto.String("make private-setup"), ServeScript: proto.String("make private-serve")}
+	sealed, err := envelope.Seal(repo, &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION, ScopeId: "org-fixture", KeyVersion: 1}, fields, sessionFixtureSealer{key: key, salt: bytes.Repeat([]byte{9}, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := &pb.RepoSettings{Id: repo.GetId(), DisplayName: "fixture", SealedBody: sealed.GetSealedBody()}
+	wire, err := proto.Marshal(&pb.ProxyGetRepoResponse{Settings: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := struct {
+		Key, Response            []byte
+		SetupScript, ServeScript string
+	}{key, wire, repo.GetSetupScript(), repo.GetServeScript()}
+	encoded, err := json.MarshalIndent(fixture, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded = append(encoded, '\n')
+	const path = "testdata/sealed-repo-settings.json"
+	if os.Getenv("UPDATE_SEALED_FIXTURE") == "1" {
+		if err := os.WriteFile(path, encoded, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	actual, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(actual, encoded) {
+		t.Fatal("sealed repo settings fixture is stale; run UPDATE_SEALED_FIXTURE=1 go test ./kit/envelope -run TestSealedRepoSettingsFixture")
+	}
+	var response pb.ProxyGetRepoResponse
+	if err := proto.Unmarshal(wire, &response); err != nil {
+		t.Fatal(err)
+	}
+	opened := response.GetSettings()
+	if err := envelope.OpenAs(opened, (&pb.Repo{}).ProtoReflect().Type(), fields, sessionFixtureOpener{key: key}); err != nil {
+		t.Fatal(err)
+	}
+	if opened.GetSetupScript() != repo.GetSetupScript() || opened.GetServeScript() != repo.GetServeScript() || opened.GetSealedBody() != nil {
+		t.Fatalf("opened repo settings = %v", opened)
+	}
+}

@@ -244,10 +244,10 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
     #expect(cloud.contentGate.enrolment == stored)
     #expect(account.enrolment == stored)
     #expect(cloud.capabilities.contains(.sessionActions))
-    #expect(!cloud.capabilities.contains(.machineContent))
-    #expect(!cloud.capabilities.contains(.chatUploads))
+    #expect(cloud.capabilities.contains(.machineContent))
+    #expect(cloud.capabilities.contains(.chatUploads))
     #expect(cloud.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") != nil)
-    #expect(cloud.uploadChannel(sessionID: "s1", chatID: "c1") == nil)
+    #expect(cloud.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") != nil)
   }
 
   @Test func storedEnrolmentWithoutKeysFallsBackToKeylessGate() async throws {

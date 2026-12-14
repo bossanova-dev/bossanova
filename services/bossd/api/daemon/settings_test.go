@@ -392,7 +392,6 @@ func TestUpdateSettings_RoundTripPersistsAndMatchesSaveTo(t *testing.T) {
 	path := seedSettings(t, config.Settings{
 		CloudControl:        "full",
 		CloudControlRepos:   []config.CloudControlRepoGrant{{Host: "github.com", RepoID: 42, Name: "acme/repo", Checkout: worktree, Mode: "future-mode"}},
-		CloudTerminals:      "approved",
 		WorktreeBaseDir:     worktree,
 		PollIntervalSeconds: 30,
 		DefaultAgent:        "claude",
@@ -418,18 +417,12 @@ func TestUpdateSettings_RoundTripPersistsAndMatchesSaveTo(t *testing.T) {
 	if len(loaded.CloudControlRepos) != 1 || loaded.CloudControlRepos[0] != (config.CloudControlRepoGrant{Host: "github.com", RepoID: 42, Name: "acme/repo", Checkout: worktree, Mode: "future-mode"}) {
 		t.Fatalf("cloud_control_repos lost: %+v", loaded.CloudControlRepos)
 	}
-	if loaded.CloudTerminals != "approved" {
-		t.Fatalf("cloud_terminals lost: %q", loaded.CloudTerminals)
-	}
 	for _, msg := range []interface{ ProtoReflect() protoreflect.Message }{&pb.GlobalSettings{}, &pb.UpdateSettingsRequest{}} {
 		if msg.ProtoReflect().Descriptor().Fields().ByName("cloud_control_repos") != nil {
 			t.Fatal("cloud_control_repos exposed remotely")
 		}
 		if msg.ProtoReflect().Descriptor().Fields().ByName("cloud_control") != nil {
 			t.Fatal("cloud_control exposed remotely")
-		}
-		if msg.ProtoReflect().Descriptor().Fields().ByName("cloud_terminals") != nil {
-			t.Fatal("cloud_terminals exposed remotely")
 		}
 	}
 	golden := filepath.Join(t.TempDir(), "golden.json")
@@ -586,5 +579,33 @@ func TestUpdateSettings_EncryptionRequired(t *testing.T) {
 	}
 	if loaded.EncryptionRequired != nil {
 		t.Fatalf("persisted EncryptionRequired = %v, want nil (cleared to default)", *loaded.EncryptionRequired)
+	}
+}
+
+func TestUpdateSettings_EncryptionRequiredOffRetiresStoredSigned(t *testing.T) {
+	path := seedSettings(t, config.Settings{
+		WorktreeBaseDir:   t.TempDir(),
+		DefaultAgent:      "claude",
+		Plugins:           []config.PluginConfig{{Name: "claude", Enabled: true}},
+		CloudControl:      "signed",
+		CloudControlRepos: []config.CloudControlRepoGrant{{Mode: "signed"}},
+	})
+	srv := newSettingsServer(nil)
+
+	got := mustUpdateSettings(t, srv, &pb.UpdateSettingsRequest{
+		IsEncryptionRequired: boolptr(false),
+	})
+	if got.GetIsEncryptionRequired() {
+		t.Fatalf("turning encryption required off with a stored signed mode: is_encryption_required = true, want false")
+	}
+	loaded, err := config.LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if config.ResolveEncryptionRequired(loaded) {
+		t.Fatal("persisted settings still resolve encryption required on")
+	}
+	if loaded.CloudControl != string(config.CloudControlFull) || loaded.CloudControlRepos[0].Mode != string(config.CloudControlFull) {
+		t.Fatalf("stored signed modes not retired to full: cloud_control=%q repo=%q", loaded.CloudControl, loaded.CloudControlRepos[0].Mode)
 	}
 }

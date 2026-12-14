@@ -186,22 +186,8 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 	params := domain.UpdateCronJobParams{}
 	nextAgentName := existing.AgentName
 	nextIsEnabled := existing.IsEnabled
-	if msg.Name != nil {
-		v := strings.TrimSpace(*msg.Name)
-		if v == "" {
-			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("name cannot be empty"))
-		}
-		params.Name = &v
-	}
-	if msg.Prompt != nil {
-		params.Prompt = msg.Prompt
-	}
-	if msg.Schedule != nil {
-		v := strings.TrimSpace(*msg.Schedule)
-		if v == "" {
-			return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("schedule cannot be empty"))
-		}
-		params.Schedule = &v
+	if err := applyCronUpdateText(msg, &params); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
 	if msg.Timezone != nil {
 		// Empty timezone clears the field (uses daemon-local). UpdateCronJobParams
@@ -281,6 +267,30 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 	}
 
 	return connect.NewResponse(&pb.UpdateCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.gatingJobIDs())}), nil
+}
+
+func applyCronUpdateText(msg *pb.UpdateCronJobRequest, params *domain.UpdateCronJobParams) error {
+	if msg.Name != nil {
+		v := strings.TrimSpace(*msg.Name)
+		if v == "" {
+			return errors.New("name cannot be empty")
+		}
+		params.Name = &v
+	}
+	if msg.Prompt != nil {
+		if strings.TrimSpace(*msg.Prompt) == "" {
+			return errors.New("prompt cannot be empty")
+		}
+		params.Prompt = msg.Prompt
+	}
+	if msg.Schedule != nil {
+		v := strings.TrimSpace(*msg.Schedule)
+		if v == "" {
+			return errors.New("schedule cannot be empty")
+		}
+		params.Schedule = &v
+	}
+	return nil
 }
 
 // DeleteCronJob removes a cron job from the scheduler and the database.

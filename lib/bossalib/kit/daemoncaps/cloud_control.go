@@ -82,11 +82,23 @@ func messageCarriesContent(msg protoreflect.Message, oneof protoreflect.OneofDes
 	return !ok || content
 }
 
+// IsSealedPeerBroadcast reports whether cmd is a daemon-to-daemon broadcast
+// forwarded from BroadcastEgress with a sealed body (no browser viewer exists
+// to attach a ViewerSignature; bossd still verifies the AEAD sealed envelope).
+// An operator's shell broadcast carries no origin chat and still qualifies.
+func IsSealedPeerBroadcast(cmd *pb.OrchestratorCommand) bool {
+	bc := cmd.GetBroadcast()
+	return bc != nil && bc.GetOriginDaemonId() != "" && bc.GetSealedBody() != nil
+}
+
 // CloudControlAllows is the shared daemon/cloud command decision. Unspecified
 // preserves compatibility with old daemons; restricted modes fail closed.
 func CloudControlAllows(mode pb.CloudControl, cmd *pb.OrchestratorCommand) bool {
 	access, ok := OrchestratorCommandAccess(cmd)
 	if mode == pb.CloudControl_CLOUD_CONTROL_SIGNED && (!ok || access == AccessControl) {
+		if AdmissionOf(cmd) == AdmitSystem || IsSealedPeerBroadcast(cmd) {
+			return true
+		}
 		return cmd.GetViewerSignature() != nil
 	}
 	return cloudControlAllows(mode, access, ok, OrchestratorCommandCarriesContent(cmd))
@@ -101,7 +113,7 @@ func CloudControlRefusesControl(mode pb.CloudControl, cmd *pb.OrchestratorComman
 		return false
 	}
 	access, ok := OrchestratorCommandAccess(cmd)
-	return (!ok || access == AccessControl) && (mode != pb.CloudControl_CLOUD_CONTROL_SIGNED || cmd.GetViewerSignature() == nil)
+	return (!ok || access == AccessControl) && (mode != pb.CloudControl_CLOUD_CONTROL_SIGNED || (cmd.GetViewerSignature() == nil && AdmissionOf(cmd) != AdmitSystem && !IsSealedPeerBroadcast(cmd)))
 }
 
 // CloudControlAllowsTerminal is the terminal equivalent of CloudControlAllows.
@@ -128,7 +140,8 @@ func CloudControlPrivateText(hostname string) string {
 	return fmt.Sprintf("boss on %s keeps agent content on the machine (cloud control is private); set `cloud_control` to `%s` in that machine's local settings.json to share content without allowing remote changes", hostname, privateRemedySetting)
 }
 
-// CloudControlSignedText explains how to authorize cloud changes on a signed machine.
-func CloudControlSignedText(hostname string) string {
-	return fmt.Sprintf("boss on %s runs cloud control commands only when an approved viewer device signs them (cloud control is signed); pair this browser with `boss viewer approve`, or set `cloud_control` to `full` in that machine's local settings.json", hostname)
+// DeviceVerificationRequiredText explains that the caller must verify its
+// device before the daemon will run cloud commands under encryption-required mode.
+func DeviceVerificationRequiredText(hostname string) string {
+	return fmt.Sprintf("Verify this device in Security settings to use %s from the cloud.", hostname)
 }

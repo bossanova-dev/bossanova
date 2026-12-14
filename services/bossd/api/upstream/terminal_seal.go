@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/streamseal"
 )
@@ -37,6 +38,8 @@ func (s TerminalSealingConfig) IsAvailable() bool {
 
 type terminalSeal struct {
 	mu           sync.Mutex
+	access       deviceAccess
+	isTeammate   bool
 	key          []byte
 	sealer       *streamseal.FrameSealer
 	opener       *streamseal.FrameOpener
@@ -66,7 +69,7 @@ func (c *TerminalStreamClient) prepareSeal(ctx context.Context, cmd *pb.Terminal
 		unsubscribe()
 		return nil, nil, terminalSealUnavailable
 	}
-	s := &terminalSeal{key: key, revoked: revoked, unsubscribe: unsubscribe, failed: make(chan struct{})}
+	s := &terminalSeal{access: signerAccess(approval), isTeammate: approval.IsTeammate, key: key, revoked: revoked, unsubscribe: unsubscribe, failed: make(chan struct{})}
 	ac := streamseal.AttachContext{DaemonID: c.sealing.DaemonID, ViewerDeviceID: cmd.ViewerDeviceId, AttachID: cmd.AttachId, ChatID: cmd.ChatId}
 	box, err := streamseal.SealAttachKey(approval.PublicKey, key, ac, c.sealing.IdentityKey)
 	if err != nil {
@@ -91,6 +94,20 @@ func (c *TerminalStreamClient) prepareSeal(ctx context.Context, cmd *pb.Terminal
 	default:
 	}
 	return s, &pb.TerminalSealedKey{AttachId: cmd.AttachId, Box: box.Box, Signature: box.Signature}, ""
+}
+
+func (c *TerminalStreamClient) prepareAttachSeal(ctx context.Context, cmd *pb.TerminalAttachCommand) (*terminalSeal, *pb.TerminalSealedKey, string) {
+	seal, sealedKey, sealReason := c.prepareSeal(ctx, cmd)
+	if sealReason != "" {
+		if encryptionRequired(c.cloudControl) {
+			sealReason = daemoncaps.DeviceVerificationRequiredReason
+		}
+		return nil, nil, sealReason
+	}
+	if seal == nil && encryptionRequired(c.cloudControl) {
+		return nil, nil, daemoncaps.DeviceVerificationRequiredReason
+	}
+	return seal, sealedKey, ""
 }
 
 func (s *terminalSeal) destroy() {
@@ -156,8 +173,14 @@ func (s *terminalSeal) failureReason() string {
 	case <-s.revoked:
 		return viewerNotApproved
 	default:
-		return terminalFrameInvalid
 	}
+	s.mu.Lock()
+	reason := s.reason
+	s.mu.Unlock()
+	if reason != "" {
+		return reason
+	}
+	return terminalFrameInvalid
 }
 
 func (s *terminalSeal) stopReason() string {
@@ -168,6 +191,12 @@ func (s *terminalSeal) stopReason() string {
 	}
 	select {
 	case <-s.failed:
+		s.mu.Lock()
+		reason := s.reason
+		s.mu.Unlock()
+		if reason != "" {
+			return reason
+		}
 		return terminalFrameInvalid
 	default:
 		return ""

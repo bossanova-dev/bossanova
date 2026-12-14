@@ -6,11 +6,16 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 )
 
-// uploadOnlyReadOnlyReason is the exit an upload-only attach reports when the
-// repository's cloud control cannot accept a file.
-const uploadOnlyReadOnlyReason = "cloud control is read-only on this machine"
+const (
+	// uploadOnlyReadOnlyReason is the exit an upload-only attach reports when
+	// the repository's cloud control cannot accept a file.
+	uploadOnlyReadOnlyReason = "cloud control is read-only on this machine"
+	// uploadOnlyViewerReason is the exit when the sealed-to device has viewer access.
+	uploadOnlyViewerReason = "upload: this device has view-only access"
+)
 
 // uploadOnlyAttach stands in for the PTY on a chat reply box's upload
 // channel. It spawns nothing, so the agent's tmux window keeps its size and
@@ -51,7 +56,7 @@ func (a *uploadOnlyAttach) Close() error {
 // whether or not the agent is running.
 func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *pb.TerminalAttachCommand, outbound chan<- *pb.TerminalServerMessage) {
 	attachID, chatID := cmd.GetAttachId(), cmd.GetChatId()
-	seal, sealedKey, sealReason := c.prepareSeal(ctx, cmd)
+	seal, sealedKey, sealReason := c.prepareAttachSeal(ctx, cmd)
 	if sealReason != "" {
 		c.sendExited(ctx, outbound, attachID, sealReason)
 		return
@@ -75,18 +80,23 @@ func (c *TerminalStreamClient) handleUploadOnlyAttach(ctx context.Context, cmd *
 		c.sendExited(ctx, outbound, attachID, reason)
 		return
 	}
-	mode, terminals := terminalPolicyFor(ctx, c.cloudControl, repoID)
-	switch mode {
-	case config.CloudControlFull:
-	case config.CloudControlPrivate:
-		c.sendExited(ctx, outbound, attachID, terminalPrivateReason)
+	mode, encRequired := terminalPolicyFor(ctx, c.cloudControl, repoID)
+	if encRequired && seal == nil {
+		c.sendExited(ctx, outbound, attachID, daemoncaps.DeviceVerificationRequiredReason)
 		return
-	default:
+	}
+	if !terminalInputAllowed(mode, seal != nil, encRequired) {
+		if mode == config.CloudControlPrivate {
+			c.sendExited(ctx, outbound, attachID, terminalPrivateReason)
+			return
+		}
 		c.sendExited(ctx, outbound, attachID, uploadOnlyReadOnlyReason)
 		return
 	}
-	if !terminalsAllowed(terminals, seal != nil) {
-		c.sendExited(ctx, outbound, attachID, terminalApprovedOnlyReason)
+	// bosso sets the read-only hint on every non-editor scope, upload included,
+	// so an upload-only attach is narrowed by the sealed-to device alone.
+	if !terminalAttachWritable(mode, seal, encRequired, false) {
+		c.sendExited(ctx, outbound, attachID, uploadOnlyViewerReason)
 		return
 	}
 	attachCtx, cancel := context.WithCancel(ctx)

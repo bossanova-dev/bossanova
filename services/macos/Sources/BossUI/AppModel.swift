@@ -522,13 +522,15 @@ public final class AppModel {
     case .snooze:
       return capabilities.contains(.sessionActions) && capabilities.contains(.snooze)
     case .proof:
-      return capabilities.contains(.machineContent) && s.reviewPageApplies
-    case .chat, .terminal, .history, .chattrash:
+      return hasFullMachineContent && s.reviewPageApplies
+    case .chat, .terminal, .chattrash:
       return capabilities.contains(.machineContent)
+    case .history:
+      return hasFullMachineContent
     case .serve:
-      return capabilities.contains(.machineContent) && s.hasServeCommand
+      return hasFullMachineContent && s.hasServeCommand
     case .sendback:
-      return capabilities.contains(.machineContent) && (s.need == .merge || s.need == .review) && s.prNumber != nil
+      return hasFullMachineContent && (s.need == .merge || s.need == .review) && s.prNumber != nil
     }
   }
 
@@ -600,7 +602,7 @@ public final class AppModel {
   /// The review page's replies pane is beside the view, so Details opens over it (the web's
   /// useDetailsPanel) rather than beside it.
   public var isDetailsOverReview: Bool {
-    capabilities.contains(.machineContent) && detailTab == .proof && openSessionHasProofPage
+    hasFullMachineContent && detailTab == .proof && openSessionHasProofPage
   }
 
   public var isDetailsShown: Bool { isDetailsOverReview ? isDetailsOverReviewShown : isInspectorShown }
@@ -681,11 +683,14 @@ public final class AppModel {
   /// The tab a session opens on: its review page where that applies, unless this Mac opens
   /// sessions on their chats.
   public func openingTab(for s: Session?) -> DetailTab {
-    guard opensOnReviewPage, let s, s.opensOnReviewPage else { return .chats }
+    guard opensOnReviewPage, hasFullMachineContent, let s, s.opensOnReviewPage else { return .chats }
     return .proof
   }
 
   public var capabilities: BackendCapabilities { router.current.capabilities }
+
+  /// Whether every machine view works here, not only those an enrolled device's gate admits.
+  public var hasFullMachineContent: Bool { capabilities.isSuperset(of: [.machineContent, .fullMachineContent]) }
 
   // MARK: Filtering
 

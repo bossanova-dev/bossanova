@@ -17,8 +17,8 @@ type CloudControlPolicy interface {
 	Mode() config.CloudControlMode
 	RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource)
 	// TerminalPolicy is one terminal decision for the repo: its mode and
-	// whether plaintext attaches are allowed at all, from one settings read.
-	TerminalPolicy(context.Context, string) (config.CloudControlMode, config.CloudTerminalsMode)
+	// whether encryption is required on this machine, from one settings read.
+	TerminalPolicy(context.Context, string) (config.CloudControlMode, bool)
 	// EncryptionRequired reports whether encryption keys are required for cloud
 	// access to this machine. A nil policy or unreadable settings file fails
 	// closed to true.
@@ -99,14 +99,14 @@ func (p *LocalCloudControlPolicy) RepoMode(ctx context.Context, repoID string) (
 }
 
 // TerminalPolicy reads settings.json once for one attach decision. An
-// unreadable file fails closed: read-only and approved.
-func (p *LocalCloudControlPolicy) TerminalPolicy(ctx context.Context, repoID string) (config.CloudControlMode, config.CloudTerminalsMode) {
+// unreadable file fails closed: read-only and encryption required.
+func (p *LocalCloudControlPolicy) TerminalPolicy(ctx context.Context, repoID string) (config.CloudControlMode, bool) {
 	return p.terminalPolicy(ctx, repoID, p.verifiedLookup())
 }
 
 // idleTerminalPolicy is TerminalPolicy for the idle recheck, which matches
 // the last verified identity instead of verifying again.
-func (p *LocalCloudControlPolicy) idleTerminalPolicy(ctx context.Context, repoID string) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p *LocalCloudControlPolicy) idleTerminalPolicy(ctx context.Context, repoID string) (config.CloudControlMode, bool) {
 	var lookup identityLookup
 	if identities, ok := p.RepoIdentities.(lastVerifiedRepoIdentities); ok {
 		lookup = identities.LastVerifiedIdentity
@@ -121,13 +121,13 @@ func (p *LocalCloudControlPolicy) verifiedLookup() identityLookup {
 	return p.RepoIdentities.Identity
 }
 
-func (p *LocalCloudControlPolicy) terminalPolicy(ctx context.Context, repoID string, lookup identityLookup) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p *LocalCloudControlPolicy) terminalPolicy(ctx context.Context, repoID string, lookup identityLookup) (config.CloudControlMode, bool) {
 	settings, err := p.settings()
 	if err != nil {
-		return config.CloudControlReadOnly, config.CloudTerminalsApproved
+		return config.CloudControlReadOnly, true
 	}
 	mode, _ := repoCloudControl(ctx, settings, repoID, lookup)
-	return mode, config.ResolveCloudTerminals(settings.CloudTerminals)
+	return mode, config.ResolveEncryptionRequired(settings)
 }
 
 func repoCloudControl(ctx context.Context, settings config.Settings, repoID string, lookup identityLookup) (config.CloudControlMode, config.CloudControlSource) {
@@ -149,7 +149,7 @@ func cloudControlMode(policy CloudControlPolicy) config.CloudControlMode {
 }
 
 func cloudControlProto(policy CloudControlPolicy) pb.CloudControl {
-	return targetModeProto(cloudControlMode(policy))
+	return targetModeProto(cloudControlMode(policy), encryptionRequired(policy))
 }
 
 func encryptionRequired(policy CloudControlPolicy) bool {
@@ -161,7 +161,7 @@ func encryptionRequired(policy CloudControlPolicy) bool {
 
 func (c *StreamClient) cloudControlCommandRefusal(mode pb.CloudControl, cmd *pb.OrchestratorCommand) string {
 	if mode == pb.CloudControl_CLOUD_CONTROL_SIGNED {
-		return daemoncaps.CloudControlSignedText(c.hostname)
+		return daemoncaps.DeviceVerificationRequiredText(c.hostname)
 	}
 	access, classified := daemoncaps.OrchestratorCommandAccess(cmd)
 	if mode == pb.CloudControl_CLOUD_CONTROL_PRIVATE && classified && access == daemoncaps.AccessObserve && daemoncaps.OrchestratorCommandCarriesContent(cmd) {

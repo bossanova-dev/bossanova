@@ -12,6 +12,7 @@ import (
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/rs/zerolog"
 
+	org "github.com/recurser/bossalib/contract/cloud/orgroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/streamseal"
@@ -20,13 +21,15 @@ import (
 type terminalViewerApprovals struct {
 	public  []byte
 	revoked chan struct{}
+	// teammateRole, when set, approves the viewer as an organization teammate with that role.
+	teammateRole org.Role
 }
 
 func (v *terminalViewerApprovals) Get(context.Context, string) (*domain.ViewerDeviceApproval, error) {
 	if v.public == nil {
 		return nil, domain.ErrNotFound
 	}
-	return &domain.ViewerDeviceApproval{PublicKey: v.public}, nil
+	return &domain.ViewerDeviceApproval{PublicKey: v.public, IsTeammate: v.teammateRole != "", TeammateRole: string(v.teammateRole)}, nil
 }
 func (v *terminalViewerApprovals) Subscribe(string) (<-chan struct{}, func()) {
 	return v.revoked, func() {}
@@ -67,16 +70,6 @@ func testTerminalSealedRoundTrip(t *testing.T, mode config.CloudControlMode) {
 		t.Fatal(err)
 	}
 	a := h.factory.get("sealed")
-	if mode == "signed" {
-		cfg := h.factory.lastConfig()
-		if cfg.ReadOnly || !cfg.IgnoreSize || cfg.Cols != 0 || cfg.Rows != 0 {
-			t.Fatalf("signed attach config=%+v", cfg)
-		}
-		h.client.handleClientMessage(ctx, &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_Resize{Resize: &pb.TerminalResizeCommand{AttachId: "sealed", Cols: 200, Rows: 100}}}, out, nil)
-		if len(a.resizes) != 0 {
-			t.Fatal("signed terminal resized")
-		}
-	}
 	a.output <- &pb.TerminalDataChunk{AttachId: "sealed", Data: []byte("secret PTY marker"), Seq: 9, Lost: true}
 	msg := <-out
 	chunk := msg.GetData()

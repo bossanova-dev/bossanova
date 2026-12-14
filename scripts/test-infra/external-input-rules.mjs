@@ -185,4 +185,16 @@ export const externalInputRules = [
     patterns: ['//lib/bossalib/kit/envelope/...'],
     ledgerModules: [],
   },
+  {
+    // //services/boss/internal/adapter/cloudrpc:cloudrpc_test declares
+    // //services/bosso/api/orchestrator:testdata/web-command-arms.json as a `data` dep;
+    // services/boss/internal/adapter/cloudrpc/viewer_command_control_arms_test.go reads it.
+    match: (f) =>
+      f.startsWith('services/bosso/api/orchestrator/') &&
+      (!f.slice('services/bosso/api/orchestrator/'.length).includes('/') ||
+        f.startsWith('services/bosso/api/orchestrator/testdata/')),
+    samplePath: 'services/bosso/api/orchestrator/testdata/web-command-arms.json',
+    patterns: ['//services/boss/internal/adapter/cloudrpc/...'],
+    ledgerModules: [],
+  },
 ]

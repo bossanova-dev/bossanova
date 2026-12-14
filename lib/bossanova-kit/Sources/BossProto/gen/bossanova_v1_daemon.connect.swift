@@ -18,6 +18,13 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `signCloudRequest`(request: Bossanova_V1_SignCloudRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SignCloudRequestResponse>
 
+    /// SignViewerCommand signs a ViewerCommandStatement with this daemon's roster
+    /// identity for the operator's CLI and TUI. Additive local API; no dated
+    /// orchestrator version bump is needed (see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+    @available(iOS 13, *)
+    func `signViewerCommand`(request: Bossanova_V1_SignViewerCommandRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SignViewerCommandResponse>
+
     /// Additive local trust API; existing orchestrator responses are unchanged.
     @available(iOS 13, *)
     func `signOrganizationRosterEntry`(request: Bossanova_V1_SignOrganizationRosterEntryRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SignOrganizationRosterEntryResponse>
@@ -863,6 +870,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `signViewerCommand`(request: Bossanova_V1_SignViewerCommandRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SignViewerCommandResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/SignViewerCommand", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `signOrganizationRosterEntry`(request: Bossanova_V1_SignOrganizationRosterEntryRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SignOrganizationRosterEntryResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/SignOrganizationRosterEntry", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1645,6 +1657,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     public enum Metadata {
         public enum Methods {
             public static let signCloudRequest = Connect.MethodSpec(name: "SignCloudRequest", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let signViewerCommand = Connect.MethodSpec(name: "SignViewerCommand", service: "bossanova.v1.DaemonService", type: .unary)
             public static let signOrganizationRosterEntry = Connect.MethodSpec(name: "SignOrganizationRosterEntry", service: "bossanova.v1.DaemonService", type: .unary)
             public static let openSealedBody = Connect.MethodSpec(name: "OpenSealedBody", service: "bossanova.v1.DaemonService", type: .unary)
             public static let sealBody = Connect.MethodSpec(name: "SealBody", service: "bossanova.v1.DaemonService", type: .unary)

@@ -11,7 +11,6 @@ import (
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/daemoncaps"
 	"github.com/recurser/bossalib/kit/safego"
-	"github.com/recurser/bossd/internal/domain"
 )
 
 // listAccountsRefreshDeadline is deliberately daemon-local: bosso's command
@@ -46,17 +45,15 @@ func (c *StreamClient) dispatchCommand(
 	}
 	cmdID := cmd.GetCommandId()
 	var refused *pb.DaemonEvent
-	ctx, refused = c.authorizeCommand(ctx, cmd)
+	ctx, cmd, refused = c.admitCommand(ctx, cmd)
 	if refused != nil {
 		if cmd.GetSyncSessionWebhookFullOrgs() != nil {
 			c.webhookFullOrgs.clearOrgs()
 		}
 		return refused
 	}
-	if ctx, cmd, refused = c.openSealedCommand(ctx, cmd); refused != nil {
-		return refused
-	}
 
+	ctx = markTriggerErrors(ctx, cmd)
 	defer func() { c.bindResultScope(ctx, result) }()
 	switch cmd.GetCmd().(type) {
 	case *pb.OrchestratorCommand_ApplyAgentAccountUsage:
@@ -461,8 +458,8 @@ func (c *StreamClient) dispatchAttach(
 	if sessionID == "" {
 		return commandErr(cmdID, "attach: session_id required")
 	}
-	if reason := c.sessionAttachRefusal(ctx, sessionID); reason != "" {
-		return commandErrCode(cmdID, reason, pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
+	if reason, code := c.sessionAttachRefusal(ctx, sessionID); reason != "" {
+		return commandErrCode(cmdID, reason, code)
 	}
 
 	attachCtx, cancel := context.WithCancel(ctx)
@@ -1036,7 +1033,7 @@ func (c *StreamClient) dispatchListAccounts(ctx context.Context, cmdID string, r
 	if c.commandHandler == nil {
 		return commandErr(cmdID, "command handler not wired")
 	}
-	shouldRefresh := req.GetShouldRefresh() && (cloudControlMode(c.cloudControl) == config.CloudControlFull || domain.HasVerifiedViewerCommand(ctx))
+	shouldRefresh := req.GetShouldRefresh() && (cloudControlMode(c.cloudControl) == config.CloudControlFull || signerIsEditor(ctx))
 	handlerCtx := ctx
 	cancel := func() {}
 	if shouldRefresh {
@@ -1093,6 +1090,23 @@ func (c *StreamClient) dispatchRemoveRepo(ctx context.Context, cmdID string, req
 func (c *StreamClient) dispatchListRepoPRs(ctx context.Context, cmdID string, req *pb.ListRepoPRsCommand, outbound chan<- *pb.DaemonEvent) *pb.DaemonEvent {
 	if c.commandHandler == nil {
 		return commandErr(cmdID, "command handler not wired")
+	}
+	// No dated apiversion bump: ProxyListRepoPRs is consumed by the web UI and
+	// hosted MCP gateway (co-deployed with bosso, stamping Current), the
+	// version-skewed Mac app, and any direct OrchestratorService callers. Web
+	// and the Mac app do not set query.author, and the updated hosted MCP
+	// gateway strips query.author and filters locally after opening sealed
+	// summaries; an un-updated gateway or direct caller passing query.author
+	// now receives ERROR_CODE_CLOUD_CONTROL_DISABLED (CodeFailedPrecondition,
+	// already down-converted to CodeAborted for pre-V20261103 clients by
+	// CloudControlDisabledCodeChange). No transform or handler gate can carry
+	// this refusal without either re-opening a plaintext author-filter oracle
+	// for clients pinning an older version or requiring bosso to hold repo
+	// content keys it does not have; this is a security refusal, so no
+	// compatibility behaviour is owed.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if req.GetQuery().GetAuthor() != "" && c.prSummaryAuthorProtected(ctx, req.GetRepoId()) {
+		return commandErrCode(cmdID, "author filter is unavailable while pull request authors are private or sealed", pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
 		out, err := c.commandHandler.ListRepoPRs(ctx, req.GetRepoId(), req.GetQuery())

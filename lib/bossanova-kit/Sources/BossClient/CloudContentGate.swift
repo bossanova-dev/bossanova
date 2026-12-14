@@ -56,6 +56,30 @@ public struct CloudContentGate: Sendable, Equatable {
     "UnsnoozeSession",
   ]
 
+  public static let enrolledContentProcedures: Set<String> = [
+    "ProxyStreamChats",
+    "ProxyGetChatTranscript",
+    "ProxySendChatMessage",
+    "ProxyAnswerChatQuestion",
+    "ProxyRecordChat",
+    "ProxyCreateSession",
+    "ProxyStopChat",
+    "ProxyUpdateChatTitle",
+    "ProxyDeleteChat",
+    "ProxyListTrashedChats",
+    "ProxyRestoreChat",
+    "ProxyListCronJobs",
+    "ProxyCreateCronJob",
+    "ProxyUpdateCronJob",
+    "ProxyDeleteCronJob",
+    "ProxyRunCronJobNow",
+    "ProxyManageListAgentAccounts",
+    "ProxyAddAgentAccount",
+    "ProxyUpdateAgentAccount",
+    "ProxyRemoveAgentAccount",
+    "ProxyTestAgentAccount",
+  ]
+
   private let mode: Mode
 
   private init(mode: Mode) {
@@ -67,8 +91,8 @@ public struct CloudContentGate: Sendable, Equatable {
   public static let keyless = CloudContentGate(mode: .keyless)
 
   /// Gate carrying an enrolled device identity and its signing/sealing keys. Admits session
-  /// actions and sealed `EDITOR`/`VIEWER` attach tokens bound to this device on top of
-  /// `.keyless`, while chats, transcripts and unknown `Proxy*` procedures stay refused.
+  /// actions, `enrolledContentProcedures` and sealed `EDITOR`/`VIEWER`/`UPLOAD` attach tokens bound
+  /// to this device on top of `.keyless`, while unknown `Proxy*` procedures stay refused.
   public static func enrolled(_ enrolment: DeviceEnrolment, keys: DeviceKeys) -> CloudContentGate {
     guard keys.deviceID == enrolment.deviceID else { return .keyless }
     return CloudContentGate(mode: .enrolled(enrolment, keys))
@@ -113,9 +137,9 @@ public struct CloudContentGate: Sendable, Equatable {
         }
         return !enrolment.deviceID.isEmpty
           && request.viewerDeviceID == enrolment.deviceID
-          && (request.scope == .editor || request.scope == .viewer)
+          && (request.scope == .editor || request.scope == .viewer || request.scope == .upload)
       }
-      if Self.sessionActionProcedures.contains(procedure) {
+      if Self.sessionActionProcedures.contains(procedure) || Self.enrolledContentProcedures.contains(procedure) {
         return true
       }
       return admitsKeyless(procedure: procedure)

@@ -356,7 +356,6 @@ func TestUploadOnlyAttach_SealedRefusedWithoutFullCloudControl(t *testing.T) {
 	t.Parallel()
 	for mode, reason := range map[config.CloudControlMode]string{
 		config.CloudControlReadOnly: uploadOnlyReadOnlyReason,
-		config.CloudControlSigned:   uploadOnlyReadOnlyReason,
 		config.CloudControlPrivate:  terminalPrivateReason,
 	} {
 		t.Run(string(mode), func(t *testing.T) {

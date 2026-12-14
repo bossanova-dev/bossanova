@@ -2,6 +2,7 @@ package upstream
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -607,4 +608,62 @@ func TestOpensSealedBroadcast(t *testing.T) {
 			t.Fatal("read-only-refused broadcast reached DeliverBroadcast")
 		}
 	})
+}
+
+func TestAgentChatResultsAreSealed(t *testing.T) {
+	createdAt := timestamppb.New(time.Unix(1_700_000_000, 0))
+	chat := func(sessionID string) *pb.AgentChat {
+		return &pb.AgentChat{
+			Id: "row-1", SessionId: sessionID, AgentSessionId: "ca", AgentName: "claude", CreatedAt: createdAt,
+			Title: "title secret", StartError: "start secret", ReclaimReason: "reclaim secret",
+		}
+	}
+	assertHeaderOnly := func(t *testing.T, got *pb.AgentChat, sessionID string) {
+		t.Helper()
+		if got.GetTitle() != "" || got.GetStartError() != "" || got.GetReclaimReason() != "" {
+			t.Fatalf("chat body left bossd in plaintext: %v", got)
+		}
+		if got.GetId() != "row-1" || got.GetSessionId() != sessionID || got.GetAgentSessionId() != "ca" || got.GetAgentName() != "claude" || !proto.Equal(got.GetCreatedAt(), createdAt) {
+			t.Fatalf("chat header changed: %v", got)
+		}
+	}
+
+	t.Run("list_chats seals under the session's organization key", func(t *testing.T) {
+		c, handler, _ := sealingClient()
+		handler.listChatsResult = &pb.ListChatsResponse{Chats: []*pb.AgentChat{chat("sa")}}
+		result := dispatchResult(t, c, &pb.OrchestratorCommand{CommandId: "chats", Cmd: &pb.OrchestratorCommand_ListChats{ListChats: &pb.ListChatsCommand{SessionId: "sa"}}})
+		if !result.GetOk() || len(result.GetListChats().GetChats()) != 1 {
+			t.Fatalf("list_chats result = %v", result)
+		}
+		got := result.GetListChats().GetChats()[0]
+		assertHeaderOnly(t, got, "sa")
+		body := got.GetSealedBody()
+		if body.GetSealedType() != "bossanova.v1.AgentChat" || body.GetKeyRef().GetScopeId() != "org-a" {
+			t.Fatalf("sealed_body = %v, want org-a bossanova.v1.AgentChat", body)
+		}
+		opened := openResult(t, got, agentChatIdentityFields)
+		if opened.GetTitle() != "title secret" || opened.GetStartError() != "start secret" || opened.GetReclaimReason() != "reclaim secret" {
+			t.Fatalf("opened chat = %v", opened)
+		}
+		moved := proto.CloneOf(got)
+		moved.AgentSessionId = "ca2"
+		if _, err := envelope.Open(moved, agentChatIdentityFields, cloudBodySealer{key: sealKeyA}); err == nil {
+			t.Fatal("sealed chat opened under another agent session")
+		}
+	})
+
+	for _, required := range []bool{false, true} {
+		t.Run(fmt.Sprintf("no content scope leaves the header only (encryption required %v)", required), func(t *testing.T) {
+			c, _, _ := sealingClient()
+			if required {
+				c.cloudControl = switchOnPolicy(targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}})
+			}
+			got := chat("unmapped")
+			c.newCloudRedactor().redactForCloud(t.Context(), got)
+			assertHeaderOnly(t, got, "unmapped")
+			if got.GetSealedBody() != nil {
+				t.Fatalf("unscoped chat carries a sealed body: %v", got)
+			}
+		})
+	}
 }

@@ -69,8 +69,8 @@ func Test_Settings_AC237902_RepoAndOwnerEditing(t *testing.T) {
 	if m.picker.Current != "" {
 		t.Fatalf("owner picker with mixed levels marks %q current", m.picker.Current)
 	}
-	m = pickMode(t, m, "signed")
-	assertChoices(t, m, "signed", "signed", "default")
+	m = pickMode(t, m, "read-only")
+	assertChoices(t, m, "read-only", "read-only", "default")
 
 	before := slices.Clone(m.settings.CloudControlRepos)
 	m = pickMode(t, press(m, keyOwner), "full")
@@ -149,9 +149,9 @@ func Test_Settings_AC243003_RenamedAndSymlinkedGrantsStartThePicker(t *testing.T
 			if opened.picker.Current != "full" {
 				t.Fatalf("picker current = %q, want the stored full", opened.picker.Current)
 			}
-			narrowed := pickMode(t, opened, "signed")
+			narrowed := pickMode(t, opened, "read-only")
 			for _, index := range narrowed.edit.repos {
-				if got := narrowed.repoChoice(index); got != "signed" {
+				if got := narrowed.repoChoice(index); got != "read-only" {
 					t.Fatalf("narrowed choice = %q", got)
 				}
 			}
@@ -225,13 +225,13 @@ func TestSecurityRepos_InheritingAFullComputerNeedsConfirmation(t *testing.T) {
 
 func TestSecurityRepos_InheritingANarrowerComputerSavesDirectly(t *testing.T) {
 	repos := testRepos(t)
-	seed := config.Settings{CloudControl: "signed", CloudControlRepos: []config.CloudControlRepoGrant{
+	seed := config.Settings{CloudControl: "read-only", CloudControlRepos: []config.CloudControlRepoGrant{
 		{Host: "github.com", Name: "acme/oss", Checkout: repos[0].Checkout, RepoID: 11, Mode: "private"},
 	}}
 	m := newSecurityModel(t, seed, repos...)
 	m = pickMode(t, press(m, keyAllRepos, keyEnter), ui.CloudAccessInherit)
 	if m.state != securityRepos {
-		t.Fatalf("inheriting a signed computer opened state %d, want a direct save", m.state)
+		t.Fatalf("inheriting a read-only computer opened state %d, want a direct save", m.state)
 	}
 	assertChoices(t, m, "default", "default", "default")
 }

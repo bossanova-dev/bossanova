@@ -220,13 +220,19 @@ public struct Machine: Sendable, Equatable, Identifiable, Codable {
   public var isOnline: Bool
   public var organizationID: String
   public var activeSessions: Int
+  /// Whether unverified cloud clients are refused; nil when the backend does not report it.
+  public var isEncryptionRequired: Bool?
 
-  public init(id: String, hostname: String, isOnline: Bool, organizationID: String = "", activeSessions: Int = 0) {
+  public init(
+    id: String, hostname: String, isOnline: Bool, organizationID: String = "", activeSessions: Int = 0,
+    isEncryptionRequired: Bool? = nil
+  ) {
     self.id = id
     self.hostname = hostname
     self.isOnline = isOnline
     self.organizationID = organizationID
     self.activeSessions = activeSessions
+    self.isEncryptionRequired = isEncryptionRequired
   }
 }
 
@@ -539,6 +545,9 @@ public struct RepoSettings: Sendable, Equatable, Codable {
   public var isTrusted: Bool
   public var setupScript: String
   public var serveScript: String
+  /// The daemon sent the scripts sealed and this client cannot open them, so the empty
+  /// `setupScript` and `serveScript` are not their values and a save must leave them alone.
+  public var hasSealedScripts: Bool
   /// The version the server holds; a save names it so a concurrent edit is refused, not lost.
   public var updatedAt: Date?
 
@@ -546,7 +555,8 @@ public struct RepoSettings: Sendable, Equatable, Codable {
     displayName: String, mergeStrategy: MergeStrategy = .merge, canAutoMerge: Bool = false,
     canAutoMergeDependabot: Bool = false, canAutoRepair: Bool = false, shouldKeepBranchesCurrent: Bool = false,
     shouldArchiveSessionsAfterMerge: Bool = false, canAutoDeleteBranches: Bool = false, canAutoRotate: Bool = false,
-    isTrusted: Bool = false, setupScript: String = "", serveScript: String = "", updatedAt: Date? = nil
+    isTrusted: Bool = false, setupScript: String = "", serveScript: String = "", hasSealedScripts: Bool = false,
+    updatedAt: Date? = nil
   ) {
     self.displayName = displayName
     self.mergeStrategy = mergeStrategy
@@ -560,6 +570,7 @@ public struct RepoSettings: Sendable, Equatable, Codable {
     self.isTrusted = isTrusted
     self.setupScript = setupScript
     self.serveScript = serveScript
+    self.hasSealedScripts = hasSealedScripts
     self.updatedAt = updatedAt
   }
 }
@@ -599,12 +610,14 @@ public struct MachineSettings: Sendable, Equatable, Codable {
   public var cloudControl: String?
   /// It publishes review pages to a bucket of its own rather than Bossanova's hosting.
   public var hasOwnProofBucket: Bool?
+  /// Whether unverified cloud clients are refused; nil when the daemon does not report it.
+  public var isEncryptionRequired: Bool?
 
   public init(
     name: String? = nil, worktreeBaseDir: String = "", pollIntervalSeconds: Int = 0, defaultAgent: String = "",
     isNotificationsEnabled: Bool? = nil, isAccountRotationEnabled: Bool? = nil, isProofPagesEnabled: Bool? = nil,
     isErrorTrackingEnabled: Bool = false, isEventTracingEnabled: Bool = false, cloudControl: String? = nil,
-    hasOwnProofBucket: Bool? = nil
+    hasOwnProofBucket: Bool? = nil, isEncryptionRequired: Bool? = nil
   ) {
     self.name = name
     self.worktreeBaseDir = worktreeBaseDir
@@ -617,6 +630,7 @@ public struct MachineSettings: Sendable, Equatable, Codable {
     self.isEventTracingEnabled = isEventTracingEnabled
     self.cloudControl = cloudControl
     self.hasOwnProofBucket = hasOwnProofBucket
+    self.isEncryptionRequired = isEncryptionRequired
   }
 }
 

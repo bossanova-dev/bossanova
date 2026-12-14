@@ -16,7 +16,17 @@ struct MachinesPage: View {
   @State var query = ""
   @State var opened: String?
 
-  static let columns = [SettingsColumn(title: "Name", weight: 3), SettingsColumn(title: "Sessions"), SettingsColumn(title: "Status")]
+  static let columns = [
+    SettingsColumn(title: "Name", weight: 3),
+    SettingsColumn(title: "Sessions"),
+    SettingsColumn(title: "Encryption"),
+    SettingsColumn(title: "Status"),
+  ]
+
+  static func encryptionLabel(_ on: Bool?) -> String {
+    guard let on else { return "" }
+    return on ? "On" : "Off"
+  }
 
   var machines: [Machine] { allMachines.filter { organizationID == nil || $0.organizationID == organizationID } }
   var shown: [Machine] {
@@ -61,6 +71,7 @@ struct MachinesPage: View {
         ) { m in
           SettingsNameCell(avatar: .icon(.device), title: m.hostname, sub: m.id)
           SettingsCell(text: m.activeSessions == 1 ? "1 active session" : "\(m.activeSessions) active sessions")
+          SettingsCell(text: Self.encryptionLabel(m.isEncryptionRequired))
           StatusDot(text: m.isOnline ? "Online" : "Offline", intent: m.isOnline ? .success : .muted)
         }
       }
@@ -152,7 +163,7 @@ struct RepoSettingsPage: View {
   var currentMachine: String? { machineID ?? machines.first?.id ?? repo.machineRepoIDs.keys.sorted().first }
 
   var body: some View {
-    if model.capabilities.contains(.machineContent) {
+    if model.hasFullMachineContent {
       contentBody
     } else {
       DeviceNotVerifiedNotice(
@@ -235,10 +246,12 @@ struct RepoSettingsSections: View {
     }
     SettingsSection("Commands") {
       SettingsRow("Setup", description: "Runs in each new worktree") {
-        TextField("Setup", text: $settings.setupScript).labelsHidden().accessibilityLabel("Setup").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
+        TextField(settings.hasSealedScripts ? "Encrypted" : "Setup", text: $settings.setupScript).labelsHidden().accessibilityLabel("Setup").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
+          .disabled(settings.hasSealedScripts)
       }
       SettingsRow("Serve", description: "Starts the app for a session") {
-        TextField("Serve", text: $settings.serveScript).labelsHidden().accessibilityLabel("Serve").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
+        TextField(settings.hasSealedScripts ? "Encrypted" : "Serve", text: $settings.serveScript).labelsHidden().accessibilityLabel("Serve").font(.system(size: Scale.fsSmall, design: .monospaced)).settingsField()
+          .disabled(settings.hasSealedScripts)
       }
     }
     SettingsSection("Pull requests") {
@@ -276,7 +289,7 @@ struct MachineSettingsPage: View {
   @State var isSaving = false
 
   var body: some View {
-    if model.capabilities.contains(.machineContent) {
+    if model.hasFullMachineContent {
       contentBody
     } else {
       DeviceNotVerifiedNotice(model: model, webPath: "settings/daemons")
@@ -287,7 +300,16 @@ struct MachineSettingsPage: View {
   var contentBody: some View {
     SettingsPage(machine.hostname) {
       if let b = Binding($settings) {
-        MachineSettingsSections(settings: b)
+        MachineSettingsSections(
+          settings: b,
+          capabilities: model.capabilities,
+          machineName: machine.hostname,
+          setEncryptionRequired: { on in
+            try await model.router.current.setEncryptionRequired(machineID: machine.id, on)
+          },
+          saved: $saved,
+          error: $error
+        )
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
           Button(isSaving ? "Saving…" : "Save", action: save)
@@ -336,6 +358,11 @@ struct MachineSettingsPage: View {
 /// A machine's settings, card by card; a setting its daemon does not report is left out.
 struct MachineSettingsSections: View {
   @Binding var settings: MachineSettings
+  let capabilities: BackendCapabilities
+  let machineName: String
+  let setEncryptionRequired: (Bool) async throws -> MachineSettings
+  @Binding var saved: MachineSettings?
+  @Binding var error: String?
 
   static let agents = ["antigravity", "claude", "codex", "opencode"]
 
@@ -360,6 +387,16 @@ struct MachineSettingsSections: View {
       }
       if let c = settings.cloudControl {
         SettingsRow("Cloud control", description: "Set on the machine itself") { SettingsValue(text: c) }
+      }
+      if settings.isEncryptionRequired != nil {
+        MachineEncryptionRow(
+          settings: $settings,
+          capabilities: capabilities,
+          machineName: machineName,
+          setEncryptionRequired: setEncryptionRequired,
+          saved: $saved,
+          error: $error
+        )
       }
     }
     SettingsSection("Agents") {
@@ -390,5 +427,186 @@ struct MachineSettingsSections: View {
 
   func optional(_ title: String, _ on: Bool, set: @escaping (Bool) -> Void) -> some View {
     SettingsRow(title) { SettingsToggle(label: title, isOn: Binding(get: { on }, set: set)) }
+  }
+}
+
+struct MachineEncryptionState: Equatable, Sendable {
+  struct Confirmation: Equatable, Sendable {
+    let title: String
+    let message: String
+    let confirmLabel: String
+    let isDestructive: Bool
+    let targetValue: Bool
+  }
+
+  enum Control: Equatable, Sendable {
+    case toggle(isOn: Bool)
+    case turnOnButton(label: String)
+    case readOnly(text: String)
+  }
+
+  enum ToggleAction: Equatable, Sendable {
+    case apply(Bool)
+    case confirm(Confirmation)
+  }
+
+  let control: Control
+  let description: String?
+  let confirmation: Confirmation?
+
+  static let localOffConfirmationMessage =
+    "Cloud browsers and apps without keys can then read and type into this Mac's terminals."
+  static let cloudOnDescription = "Turn it off on that computer (TUI, CLI or local MCP)"
+  static let cloudTurnOnButtonLabel = "Turn on…"
+  static let cloudConfirmActionLabel = "Require encryption"
+  static let cloudConfirmMessage =
+    "Browsers and apps that haven't been verified lose access to this machine's sessions, terminals and transcripts. You can't turn this off from the web; only someone at the machine can."
+
+  static func resolve(
+    capabilities: BackendCapabilities,
+    isEncryptionRequired: Bool?,
+    machineName: String
+  ) -> Self? {
+    guard let isOn = isEncryptionRequired else { return nil }
+    if capabilities.contains(.localSurface) {
+      let offConfirm = Confirmation(
+        title: "Turn off encryption on this Mac?",
+        message: localOffConfirmationMessage,
+        confirmLabel: "Turn off",
+        isDestructive: true,
+        targetValue: false
+      )
+      return Self(control: .toggle(isOn: isOn), description: nil, confirmation: offConfirm)
+    }
+    if isOn {
+      return Self(control: .readOnly(text: "On"), description: cloudOnDescription, confirmation: nil)
+    }
+    let onConfirm = Confirmation(
+      title: "Require encryption on \(machineName)?",
+      message: cloudConfirmMessage,
+      confirmLabel: cloudConfirmActionLabel,
+      isDestructive: false,
+      targetValue: true
+    )
+    return Self(
+      control: .turnOnButton(label: cloudTurnOnButtonLabel),
+      description: nil,
+      confirmation: onConfirm
+    )
+  }
+
+  func toggleAction(requestedOn: Bool) -> ToggleAction {
+    if !requestedOn, let confirmation {
+      return .confirm(confirmation)
+    }
+    return .apply(requestedOn)
+  }
+
+  static func applyResponse(
+    requestedOn: Bool,
+    returned: MachineSettings,
+    machineName: String,
+    settings: inout MachineSettings,
+    saved: inout MachineSettings?
+  ) -> String? {
+    settings.isEncryptionRequired = returned.isEncryptionRequired
+    saved?.isEncryptionRequired = returned.isEncryptionRequired
+    if requestedOn && returned.isEncryptionRequired == false {
+      return olderDaemonMessage(machineName: machineName)
+    }
+    return nil
+  }
+
+  static func olderDaemonMessage(machineName: String) -> String {
+    "\(machineName) runs a Boss version that can't turn on encryption from the web. Update Boss on that machine."
+  }
+
+  static func errorMessage(for error: Error) -> String {
+    if let backendError = error as? BackendError, backendError == .deviceNotVerified {
+      return BackendError.deviceNotVerified.message
+    }
+    return error.localizedDescription
+  }
+}
+
+struct MachineEncryptionRow: View {
+  @Binding var settings: MachineSettings
+  let capabilities: BackendCapabilities
+  let machineName: String
+  let setEncryptionRequired: (Bool) async throws -> MachineSettings
+  @Binding var saved: MachineSettings?
+  @Binding var error: String?
+  @State var pendingConfirmation: MachineEncryptionState.Confirmation?
+  @State var isBusy = false
+
+  var body: some View {
+    if let state = MachineEncryptionState.resolve(
+      capabilities: capabilities,
+      isEncryptionRequired: settings.isEncryptionRequired,
+      machineName: machineName
+    ) {
+      SettingsRow("Encryption required", description: state.description) {
+        switch state.control {
+        case .toggle(let isOn):
+          SettingsToggle(
+            label: "Encryption required",
+            isOn: Binding(
+              get: { isOn },
+              set: { next in
+                guard !isBusy, next != isOn else { return }
+                switch state.toggleAction(requestedOn: next) {
+                case .apply(let value): apply(value)
+                case .confirm(let confirm): pendingConfirmation = confirm
+                }
+              }
+            )
+          )
+          .disabled(isBusy)
+        case .turnOnButton(let label):
+          Button(label) {
+            pendingConfirmation = state.confirmation
+          }
+          .pillButton(small: true)
+          .disabled(isBusy)
+        case .readOnly(let text):
+          SettingsValue(text: text)
+        }
+      }
+      .alert(
+        pendingConfirmation?.title ?? "",
+        isPresented: Binding(
+          get: { pendingConfirmation != nil },
+          set: { if !$0 { pendingConfirmation = nil } }
+        ),
+        presenting: pendingConfirmation
+      ) { confirm in
+        Button(confirm.confirmLabel, role: confirm.isDestructive ? .destructive : nil) {
+          apply(confirm.targetValue)
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: { confirm in
+        Text(confirm.message)
+      }
+    }
+  }
+
+  func apply(_ target: Bool) {
+    isBusy = true
+    error = nil
+    Task {
+      do {
+        let returned = try await setEncryptionRequired(target)
+        error = MachineEncryptionState.applyResponse(
+          requestedOn: target,
+          returned: returned,
+          machineName: machineName,
+          settings: &settings,
+          saved: &saved
+        )
+      } catch let thrown {
+        error = MachineEncryptionState.errorMessage(for: thrown)
+      }
+      isBusy = false
+    }
   }
 }

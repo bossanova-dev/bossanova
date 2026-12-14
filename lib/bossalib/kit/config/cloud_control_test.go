@@ -10,14 +10,11 @@ func TestResolveCloudControl(t *testing.T) {
 	for _, raw := range []string{"", "read-only", "full", " full ", "FULL", "yes", "private", " private ", "PRIVATE", "privat", "signed", " signed ", "SIGNED"} {
 		t.Run(raw, func(t *testing.T) {
 			want := CloudControlReadOnly
-			if raw == "" || raw == "full" || raw == " full " {
+			if raw == "" || raw == "full" || raw == " full " || raw == "signed" || raw == " signed " {
 				want = CloudControlFull
 			}
 			if raw == "private" || raw == " private " {
-				want = CloudControlMode("private")
-			}
-			if raw == "signed" || raw == " signed " {
-				want = CloudControlMode("signed")
+				want = CloudControlPrivate
 			}
 			if got := ResolveCloudControl(raw); got != want {
 				t.Fatalf("mode = %v, want %v", got, want)
@@ -179,8 +176,8 @@ func TestResolveRepoCloudControlStrictGrantModes(t *testing.T) {
 	}
 }
 
-func TestCloudControlSignedOrdering(t *testing.T) {
-	modes := []CloudControlMode{CloudControlPrivate, CloudControlReadOnly, "signed", CloudControlFull}
+func TestCloudControlOrderingAndSignedAlias(t *testing.T) {
+	modes := []CloudControlMode{CloudControlPrivate, CloudControlReadOnly, CloudControlFull}
 	for i, a := range modes {
 		for j, b := range modes {
 			want := modes[min(i, j)]
@@ -191,11 +188,20 @@ func TestCloudControlSignedOrdering(t *testing.T) {
 	}
 	checkout := t.TempDir()
 	id := RepoIdentity{Host: "github.com", ProviderRepoID: 42, IsIDVerified: true, LocalPath: checkout}
-	s := Settings{CloudControl: "full"}
+	s := Settings{CloudControl: "read-only"}
 	if err := SetRepoCloudControl(&s, id, "signed"); err != nil {
 		t.Fatal(err)
 	}
-	if mode, source := ResolveRepoCloudControl(s, id); mode != "signed" || source != CloudControlSourceGrant {
-		t.Fatalf("grant=%s/%s", mode, source)
+	if mode, source := ResolveRepoCloudControl(s, id); mode != CloudControlFull || source != CloudControlSourceGrant {
+		t.Fatalf("grant=%s/%s want full/grant", mode, source)
+	}
+	legacy := Settings{
+		CloudControl: "read-only",
+		CloudControlRepos: []CloudControlRepoGrant{
+			{Host: id.Host, RepoID: id.ProviderRepoID, Checkout: checkout, Mode: "signed"},
+		},
+	}
+	if mode, source := ResolveRepoCloudControl(legacy, id); mode != CloudControlFull || source != CloudControlSourceGrant {
+		t.Fatalf("legacy signed grant=%s/%s want full/grant", mode, source)
 	}
 }

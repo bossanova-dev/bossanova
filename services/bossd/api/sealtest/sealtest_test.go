@@ -489,7 +489,7 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 		if err != nil {
 			t.Fatalf("SealSendChatMessageRequest: %v", err)
 		}
-		srv.outboundCmds <- &pb.OrchestratorCommand{
+		sendCmd, err := daemon.SignCommand(&pb.OrchestratorCommand{
 			CommandId: "cmd-send-err",
 			Cmd: &pb.OrchestratorCommand_SendChatMessage{
 				SendChatMessage: &pb.SendChatMessageCommand{
@@ -497,7 +497,11 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 					SealedBody:     sealedReq.GetSealedBody(),
 				},
 			},
+		})
+		if err != nil {
+			t.Fatalf("SignCommand(send): %v", err)
 		}
+		srv.outboundCmds <- sendCmd
 		var errResult *pb.CommandResult
 		for errResult == nil {
 			ev := recvEvent(t, ctx, srv.events)
@@ -513,7 +517,7 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 			t.Fatalf("OpenCommandError = (%+v, %v)", openedErr, err)
 		}
 
-		srv.outboundCmds <- &pb.OrchestratorCommand{
+		transcriptCmd, err := daemon.SignCommand(&pb.OrchestratorCommand{
 			CommandId: "cmd-transcript",
 			Cmd: &pb.OrchestratorCommand_GetChatTranscript{
 				GetChatTranscript: &pb.GetChatTranscriptCommand{
@@ -521,7 +525,11 @@ func TestDaemonStreamSealedAndUnsealed(t *testing.T) {
 					AgentSessionId: chatID,
 				},
 			},
+		})
+		if err != nil {
+			t.Fatalf("SignCommand(transcript): %v", err)
 		}
+		srv.outboundCmds <- transcriptCmd
 		var transcriptResult *pb.CommandResult
 		for transcriptResult == nil {
 			ev := recvEvent(t, ctx, srv.events)

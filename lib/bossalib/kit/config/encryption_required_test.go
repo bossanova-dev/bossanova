@@ -28,6 +28,21 @@ func TestResolveEncryptionRequired(t *testing.T) {
 		}
 	})
 
+	t.Run("stored signed mode keeps encryption required on", func(t *testing.T) {
+		off := false
+		for name, s := range map[string]Settings{
+			"machine":    {EncryptionRequired: &off, CloudControl: " signed "},
+			"repo grant": {EncryptionRequired: &off, CloudControlRepos: []CloudControlRepoGrant{{Mode: "read-only"}, {Mode: "signed"}}},
+		} {
+			if !ResolveEncryptionRequired(s) {
+				t.Errorf("%s: ResolveEncryptionRequired(off, signed) = false, want true", name)
+			}
+		}
+		if ResolveEncryptionRequired(Settings{EncryptionRequired: &off, CloudControl: "full", CloudControlRepos: []CloudControlRepoGrant{{Mode: "full"}}}) {
+			t.Error("full mode with the switch off resolved encryption required on")
+		}
+	})
+
 	t.Run("settings.json without key round-trips unchanged", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "settings.json")
 		if err := SaveTo(path, Settings{DefaultAgent: "claude"}); err != nil {
@@ -109,8 +124,61 @@ func TestResolveEncryptionRequired(t *testing.T) {
 		}
 	})
 
+	t.Run("SetEncryptionRequired false retires a stored signed mode so off takes effect", func(t *testing.T) {
+		s := Settings{
+			CloudControl: " signed ",
+			CloudControlRepos: []CloudControlRepoGrant{
+				{Mode: "signed"},
+				{Mode: "read-only"},
+				{Mode: "private"},
+			},
+		}
+		SetEncryptionRequired(&s, false)
+		if ResolveEncryptionRequired(s) {
+			t.Fatal("after SetEncryptionRequired(false) with a stored signed mode, ResolveEncryptionRequired = true, want false")
+		}
+		if s.CloudControl != string(CloudControlFull) {
+			t.Errorf("CloudControl = %q, want %q", s.CloudControl, CloudControlFull)
+		}
+		want := []string{string(CloudControlFull), "read-only", "private"}
+		for i, g := range s.CloudControlRepos {
+			if g.Mode != want[i] {
+				t.Errorf("CloudControlRepos[%d].Mode = %q, want %q", i, g.Mode, want[i])
+			}
+		}
+	})
+
+	t.Run("SetEncryptionRequired true keeps a stored signed mode", func(t *testing.T) {
+		s := Settings{CloudControl: "signed", CloudControlRepos: []CloudControlRepoGrant{{Mode: "signed"}}}
+		SetEncryptionRequired(&s, true)
+		if s.CloudControl != "signed" || s.CloudControlRepos[0].Mode != "signed" {
+			t.Fatalf("SetEncryptionRequired(true) rewrote stored signed modes: %+v", s)
+		}
+	})
+
 	t.Run("SetEncryptionRequired nil receiver is safe", func(t *testing.T) {
 		SetEncryptionRequired(nil, true)
 		SetEncryptionRequired(nil, false)
 	})
+}
+
+func TestLegacyTerminalsKeyIgnoredAndDropped(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte("{\n  \"default_agent\": \"claude\",\n  \"cloud_terminals\": \"approved\"\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadFrom(path)
+	if err != nil {
+		t.Fatalf("LoadFrom with legacy cloud_terminals failed: %v", err)
+	}
+	if err := SaveTo(path, loaded); err != nil {
+		t.Fatalf("SaveTo after loading legacy cloud_terminals failed: %v", err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "cloud_terminals") {
+		t.Fatalf("legacy cloud_terminals survived save:\n%s", raw)
+	}
 }

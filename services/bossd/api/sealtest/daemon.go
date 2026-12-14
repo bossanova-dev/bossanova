@@ -76,6 +76,7 @@ type Daemon struct {
 	broadcastPub *upstream.BroadcastEgressPublisher
 	targets      *targetStore
 	snapshots    *snapshotStore
+	viewer       *harnessViewer
 
 	readyCh   chan struct{}
 	readyOnce sync.Once
@@ -119,6 +120,10 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 	}
 
 	snapshots := newSnapshotStore(cfg.RepoID, cfg.RepoOriginURL, cfg.Sessions, cfg.Chats, cfg.AgentAccounts)
+	viewer, err := newHarnessViewer()
+	if err != nil {
+		return nil, err
+	}
 	bus := upstream.NewStreamBus(logger)
 
 	d := &Daemon{
@@ -128,6 +133,7 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 		broadcastPub: upstream.NewBroadcastEgressPublisher(bus),
 		targets:      targets,
 		snapshots:    snapshots,
+		viewer:       viewer,
 		readyCh:      make(chan struct{}),
 		doneCh:       make(chan struct{}),
 	}
@@ -158,6 +164,8 @@ func NewDaemon(cfg DaemonConfig) (*Daemon, error) {
 		TargetObjects:  targets,
 		CloudControl:   fullCloudControlPolicy{encryptionRequired: cfg.KeyManager != nil},
 		ContentKeys:    keys,
+		ViewerCommands: viewer.verifier(cfg.DaemonID),
+		DeviceRoster:   viewer,
 		Stores:         snapshots.streamStores(),
 		Events:         events,
 		CommandHandler: &daemonCommandHandler{CommandHandlerAdapter: buildTriggerCommandAdapter(cfg, logger), cfg: cfg},
@@ -327,8 +335,8 @@ func (fullCloudControlPolicy) RepoMode(_ context.Context, _ string) (config.Clou
 	return config.CloudControlFull, config.CloudControlSourceGrant
 }
 
-func (fullCloudControlPolicy) TerminalPolicy(_ context.Context, _ string) (config.CloudControlMode, config.CloudTerminalsMode) {
-	return config.CloudControlFull, config.CloudTerminalsApproved
+func (p fullCloudControlPolicy) TerminalPolicy(_ context.Context, _ string) (config.CloudControlMode, bool) {
+	return config.CloudControlFull, p.encryptionRequired
 }
 
 func (fullCloudControlPolicy) UnscopedMode() config.CloudControlMode {

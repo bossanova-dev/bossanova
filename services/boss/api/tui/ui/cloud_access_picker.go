@@ -33,16 +33,6 @@ var cloudAccessExplainers = map[config.CloudControlMode]cloudAccessExplainer{
 	config.CloudControlFull: {
 		detail: "The cloud can start sessions, type into terminals, run crons and hosted MCP tools here. Anyone who can sign in as you can do the same.",
 	},
-	config.CloudControlSigned: {
-		detail:      "The cloud can do everything Full access allows, but this computer runs a command only if one of your approved devices signed it. A stolen login or a compromised bossanova.dev can't drive agents here.",
-		stopsHeader: "Stops working, unless a repo has Full access of its own:",
-		stops: []string{
-			"cloud crons and triggers",
-			"hosted MCP tools that change things",
-			"broadcasts and account sync from your other computers",
-			"boss commands from computers that aren't approved",
-		},
-	},
 	config.CloudControlReadOnly: {
 		detail:      "The cloud can watch sessions, terminals and transcripts but can't change anything on this computer.",
 		stopsHeader: "Stops working:",

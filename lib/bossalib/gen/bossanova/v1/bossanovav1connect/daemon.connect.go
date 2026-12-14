@@ -37,6 +37,9 @@ const (
 	// DaemonServiceSignCloudRequestProcedure is the fully-qualified name of the DaemonService's
 	// SignCloudRequest RPC.
 	DaemonServiceSignCloudRequestProcedure = "/bossanova.v1.DaemonService/SignCloudRequest"
+	// DaemonServiceSignViewerCommandProcedure is the fully-qualified name of the DaemonService's
+	// SignViewerCommand RPC.
+	DaemonServiceSignViewerCommandProcedure = "/bossanova.v1.DaemonService/SignViewerCommand"
 	// DaemonServiceSignOrganizationRosterEntryProcedure is the fully-qualified name of the
 	// DaemonService's SignOrganizationRosterEntry RPC.
 	DaemonServiceSignOrganizationRosterEntryProcedure = "/bossanova.v1.DaemonService/SignOrganizationRosterEntry"
@@ -506,6 +509,11 @@ type DaemonServiceClient interface {
 	// no dated orchestrator version bump is needed (see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	SignCloudRequest(context.Context, *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error)
+	// SignViewerCommand signs a ViewerCommandStatement with this daemon's roster
+	// identity for the operator's CLI and TUI. Additive local API; no dated
+	// orchestrator version bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	SignViewerCommand(context.Context, *connect.Request[v1.SignViewerCommandRequest]) (*connect.Response[v1.SignViewerCommandResponse], error)
 	// Additive local trust API; existing orchestrator responses are unchanged.
 	SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error)
 	// OpenSealedBody opens a sealed body with this daemon's content keys for the
@@ -1041,6 +1049,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceSignCloudRequestProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("SignCloudRequest")),
+			connect.WithClientOptions(opts...),
+		),
+		signViewerCommand: connect.NewClient[v1.SignViewerCommandRequest, v1.SignViewerCommandResponse](
+			httpClient,
+			baseURL+DaemonServiceSignViewerCommandProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("SignViewerCommand")),
 			connect.WithClientOptions(opts...),
 		),
 		signOrganizationRosterEntry: connect.NewClient[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse](
@@ -1985,6 +1999,7 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 // daemonServiceClient implements DaemonServiceClient.
 type daemonServiceClient struct {
 	signCloudRequest                     *connect.Client[v1.SignCloudRequestRequest, v1.SignCloudRequestResponse]
+	signViewerCommand                    *connect.Client[v1.SignViewerCommandRequest, v1.SignViewerCommandResponse]
 	signOrganizationRosterEntry          *connect.Client[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse]
 	openSealedBody                       *connect.Client[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse]
 	sealBody                             *connect.Client[v1.SealBodyRequest, v1.SealBodyResponse]
@@ -2146,6 +2161,11 @@ type daemonServiceClient struct {
 // SignCloudRequest calls bossanova.v1.DaemonService.SignCloudRequest.
 func (c *daemonServiceClient) SignCloudRequest(ctx context.Context, req *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error) {
 	return c.signCloudRequest.CallUnary(ctx, req)
+}
+
+// SignViewerCommand calls bossanova.v1.DaemonService.SignViewerCommand.
+func (c *daemonServiceClient) SignViewerCommand(ctx context.Context, req *connect.Request[v1.SignViewerCommandRequest]) (*connect.Response[v1.SignViewerCommandResponse], error) {
+	return c.signViewerCommand.CallUnary(ctx, req)
 }
 
 // SignOrganizationRosterEntry calls bossanova.v1.DaemonService.SignOrganizationRosterEntry.
@@ -2935,6 +2955,11 @@ type DaemonServiceHandler interface {
 	// no dated orchestrator version bump is needed (see
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
 	SignCloudRequest(context.Context, *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error)
+	// SignViewerCommand signs a ViewerCommandStatement with this daemon's roster
+	// identity for the operator's CLI and TUI. Additive local API; no dated
+	// orchestrator version bump is needed (see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	SignViewerCommand(context.Context, *connect.Request[v1.SignViewerCommandRequest]) (*connect.Response[v1.SignViewerCommandResponse], error)
 	// Additive local trust API; existing orchestrator responses are unchanged.
 	SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error)
 	// OpenSealedBody opens a sealed body with this daemon's content keys for the
@@ -3466,6 +3491,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceSignCloudRequestProcedure,
 		svc.SignCloudRequest,
 		connect.WithSchema(daemonServiceMethods.ByName("SignCloudRequest")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceSignViewerCommandHandler := connect.NewUnaryHandler(
+		DaemonServiceSignViewerCommandProcedure,
+		svc.SignViewerCommand,
+		connect.WithSchema(daemonServiceMethods.ByName("SignViewerCommand")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceSignOrganizationRosterEntryHandler := connect.NewUnaryHandler(
@@ -4408,6 +4439,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		switch r.URL.Path {
 		case DaemonServiceSignCloudRequestProcedure:
 			daemonServiceSignCloudRequestHandler.ServeHTTP(w, r)
+		case DaemonServiceSignViewerCommandProcedure:
+			daemonServiceSignViewerCommandHandler.ServeHTTP(w, r)
 		case DaemonServiceSignOrganizationRosterEntryProcedure:
 			daemonServiceSignOrganizationRosterEntryHandler.ServeHTTP(w, r)
 		case DaemonServiceOpenSealedBodyProcedure:
@@ -4731,6 +4764,10 @@ type UnimplementedDaemonServiceHandler struct{}
 
 func (UnimplementedDaemonServiceHandler) SignCloudRequest(context.Context, *connect.Request[v1.SignCloudRequestRequest]) (*connect.Response[v1.SignCloudRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SignCloudRequest is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) SignViewerCommand(context.Context, *connect.Request[v1.SignViewerCommandRequest]) (*connect.Response[v1.SignViewerCommandResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SignViewerCommand is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error) {

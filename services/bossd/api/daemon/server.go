@@ -76,7 +76,7 @@ type Server struct {
 	freshChatPanes             freshChatPanes
 	viewerApprovals            *ViewerApprovals
 	rosterDevices              RosterDevices
-	organizationRosterSigner   OrganizationRosterSigner
+	rosterSigner               RosterSigner
 	sealedBodyKeys             SealedBodyKeys
 	rosterViewerRevoker        RosterViewerRevoker
 	credentialDevices          *CredentialDeviceService
@@ -396,12 +396,12 @@ type Config struct {
 	CloudRequestSigner *CloudRequestSigner
 	Callers            CallerAuthority
 
-	ViewerApprovals          *ViewerApprovals
-	RosterDevices            RosterDevices
-	OrganizationRosterSigner OrganizationRosterSigner
-	SealedBodyKeys           SealedBodyKeys
-	RosterViewerRevoker      RosterViewerRevoker
-	CredentialDevices        *CredentialDeviceService
+	ViewerApprovals     *ViewerApprovals
+	RosterDevices       RosterDevices
+	RosterSigner        RosterSigner
+	SealedBodyKeys      SealedBodyKeys
+	RosterViewerRevoker RosterViewerRevoker
+	CredentialDevices   *CredentialDeviceService
 	// TrackerIssueLeaseUpstream and its rotating daemon token are nil in local-only mode.
 	TrackerIssueLeaseUpstream     TrackerIssueLeaseUpstream
 	TrackerIssueLeaseSessionToken func() string
@@ -719,23 +719,23 @@ func New(cfg Config) *Server {
 		noteSyncWorker:            cfg.NoteSyncWorker,
 		broadcastSubscriptions:    cfg.BroadcastSubscriptions,
 
-		accounts:                 cfg.Accounts,
-		rotationEngine:           cfg.RotationEngine,
-		resolver:                 cfg.Resolver,
-		accountCreds:             cfg.AccountCredentials,
-		claudeOrganizations:      cfg.ClaudeOrganizations,
-		agentAccountsChanged:     cfg.AgentAccountsChanged,
-		credentialPublisher:      cfg.CredentialPublisher,
-		credentialDevices:        cfg.CredentialDevices,
-		viewerApprovals:          cfg.ViewerApprovals,
-		rosterDevices:            cfg.RosterDevices,
-		organizationRosterSigner: cfg.OrganizationRosterSigner,
-		sealedBodyKeys:           cfg.SealedBodyKeys,
-		rosterViewerRevoker:      cfg.RosterViewerRevoker,
-		trackerIssueLeases:       trackerIssueLeases{entries: make(map[trackerIssueLeaseKey]trackerIssueLeaseEntry), now: cfg.TrackerIssueLeaseNow, upstream: cfg.TrackerIssueLeaseUpstream, sessionToken: cfg.TrackerIssueLeaseSessionToken, keys: cfg.TrackerIssueLeaseKeys, keyScope: cfg.TrackerIssueLeaseKeyScope},
-		accountSmoke:             cfg.AccountSmokeRunner,
-		usageProbe:               cfg.UsageProbe,
-		accountMaterializations:  cfg.AccountMaterializations,
+		accounts:                cfg.Accounts,
+		rotationEngine:          cfg.RotationEngine,
+		resolver:                cfg.Resolver,
+		accountCreds:            cfg.AccountCredentials,
+		claudeOrganizations:     cfg.ClaudeOrganizations,
+		agentAccountsChanged:    cfg.AgentAccountsChanged,
+		credentialPublisher:     cfg.CredentialPublisher,
+		credentialDevices:       cfg.CredentialDevices,
+		viewerApprovals:         cfg.ViewerApprovals,
+		rosterDevices:           cfg.RosterDevices,
+		rosterSigner:            cfg.RosterSigner,
+		sealedBodyKeys:          cfg.SealedBodyKeys,
+		rosterViewerRevoker:     cfg.RosterViewerRevoker,
+		trackerIssueLeases:      trackerIssueLeases{entries: make(map[trackerIssueLeaseKey]trackerIssueLeaseEntry), now: cfg.TrackerIssueLeaseNow, upstream: cfg.TrackerIssueLeaseUpstream, sessionToken: cfg.TrackerIssueLeaseSessionToken, keys: cfg.TrackerIssueLeaseKeys, keyScope: cfg.TrackerIssueLeaseKeyScope},
+		accountSmoke:            cfg.AccountSmokeRunner,
+		usageProbe:              cfg.UsageProbe,
+		accountMaterializations: cfg.AccountMaterializations,
 
 		checkSnapshots:       cfg.CheckSnapshots,
 		agentRuns:            cfg.AgentRuns,

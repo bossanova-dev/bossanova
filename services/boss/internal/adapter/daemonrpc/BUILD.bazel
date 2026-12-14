@@ -38,6 +38,7 @@ go_library(
         "setup_check_decision.go",
         "setup_check_review.go",
         "sign_cloud_request.go",
+        "sign_viewer_command.go",
         "tracker_issue_lease.go",
         "unsupported.go",
         "verify_blockers.go",

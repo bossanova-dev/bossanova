@@ -11,11 +11,15 @@ import (
 
 	"connectrpc.com/connect"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	org "github.com/recurser/bossalib/contract/cloud/orgroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 
+	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/contentkeys"
+	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/dbtest"
 	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
 )
@@ -180,4 +184,231 @@ func (s *wiredEnrollmentSnapshot) Get(context.Context) (domain.DeviceRosterSnaps
 func (s *wiredEnrollmentSnapshot) Set(_ context.Context, value domain.DeviceRosterSnapshot) error {
 	s.snapshot = value
 	return nil
+}
+
+type wiredOrgRosterStore struct {
+	snapshots map[string]domain.OrganizationRosterSnapshot
+}
+
+func (s *wiredOrgRosterStore) List(context.Context) ([]domain.OrganizationRosterSnapshot, error) {
+	out := make([]domain.OrganizationRosterSnapshot, 0, len(s.snapshots))
+	for _, snap := range s.snapshots {
+		out = append(out, snap)
+	}
+	return out, nil
+}
+
+func (s *wiredOrgRosterStore) Get(_ context.Context, id string) (domain.OrganizationRosterSnapshot, error) {
+	return s.snapshots[id], nil
+}
+
+func (s *wiredOrgRosterStore) Set(_ context.Context, id string, snap domain.OrganizationRosterSnapshot) error {
+	s.snapshots[id] = snap
+	return nil
+}
+
+type wiredOrgRosterClient struct {
+	rosterKeyFailureClient
+	orgID   string
+	records []org.Record
+	members []*pb.OrganizationMemberRoster
+}
+
+func (c *wiredOrgRosterClient) ListOrganizations(context.Context, *connect.Request[pb.ListOrganizationsRequest]) (*connect.Response[pb.ListOrganizationsResponse], error) {
+	return connect.NewResponse(&pb.ListOrganizationsResponse{Organizations: []*pb.Organization{{Id: c.orgID}}}), nil
+}
+
+func (c *wiredOrgRosterClient) ListOrganizationRosterEntries(context.Context, *connect.Request[pb.ListOrganizationRosterEntriesRequest]) (*connect.Response[pb.ListOrganizationRosterEntriesResponse], error) {
+	out := &pb.ListOrganizationRosterEntriesResponse{}
+	for _, r := range c.records {
+		out.Entries = append(out.Entries, &pb.OrganizationRosterEntry{Entry: r.Entry, Signature: r.Signature})
+	}
+	if len(c.records) > 0 {
+		h := org.EntryHash(c.records[len(c.records)-1].Entry)
+		out.Head = &pb.OrganizationRosterHead{OrganizationId: c.orgID, Seq: uint64(len(c.records) - 1), EntryHash: h[:]}
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (c *wiredOrgRosterClient) ListOrganizationMemberRosters(context.Context, *connect.Request[pb.ListOrganizationMemberRostersRequest]) (*connect.Response[pb.ListOrganizationMemberRostersResponse], error) {
+	resp := connect.NewResponse(&pb.ListOrganizationMemberRostersResponse{Rosters: c.members})
+	resp.Header().Set(org.MemberDeviceRevocationHeader, "1")
+	return resp, nil
+}
+
+func TestTerminalApprovalsIncludesOrganizationRoster(t *testing.T) {
+	database := dbtest.New(t)
+	ownerIdentity := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{11}, ed25519.SeedSize))
+	ownerBox, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{12}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &wiredOrgRosterClient{orgID: "org-1"}
+	orgStore := &wiredOrgRosterStore{snapshots: make(map[string]domain.OrganizationRosterSnapshot)}
+	w := &daemonWiring{
+		viewerApprovals:         server.NewViewerApprovals(db.NewViewerDeviceApprovalStore(database), nil, nil, nil),
+		deviceRosterStore:       func(string) deviceroster.Store { return &wiredEnrollmentSnapshot{} },
+		organizationRosterStore: func(string) upstream.OrganizationRosterStore { return orgStore },
+	}
+	cfg := &upstream.Config{DaemonID: "daemon", OrchestratorURL: "https://cloud.example"}
+	ownerScope := func() deviceroster.Scope { return deviceroster.Scope{UserID: "owner", AccountScope: "acct"} }
+	token := func() string { return "daemon-token" }
+
+	rosterApprovals := w.wireDeviceRosterWithKeyLoader(cfg, client, token, nil, ownerIdentity, ownerScope, func(string) (*ecdh.PrivateKey, error) {
+		return ownerBox, nil
+	})
+	w.wireOrganizationRoster(cfg, client, token, nil, "user-token", ownerScope)
+	sealing := w.terminalSealingConfig(cfg.DaemonID, ownerIdentity, rosterApprovals)
+	approvals := sealing.Approvals
+	if !sealing.IsAvailable() || approvals == nil || w.organizationRoster == nil {
+		t.Fatal("terminal sealing or organization roster not wired")
+	}
+
+	ownerRoster, _, err := w.deviceRoster.SyncVerifiedRoster(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerDeviceID := ownerRoster.Devices()[0].ID
+
+	makeTeammate := func(user string, seed byte) (*core.Roster, *pb.OrganizationMemberRoster, string, []byte) {
+		key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
+		pub := key.Public().(ed25519.PublicKey)
+		devID, err := core.DeviceID(pub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		box, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{seed}, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := core.Sign(core.Entry{
+			UserScope:  user,
+			Kind:       core.KindGenesis,
+			DeviceID:   devID,
+			DeviceKind: core.DeviceKindBrowser,
+			SigningPub: pub,
+			SealingPub: box.PublicKey().Bytes(),
+			Signer:     devID,
+			CreatedAt:  1,
+		}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roster, err := core.Verify(user, []core.Record{rec}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		head := roster.Head()
+		wire := &pb.OrganizationMemberRoster{
+			UserId:  user,
+			Entries: []*pb.DeviceRosterEntry{{Seq: 0, Entry: rec.Entry, Signature: rec.Signature, EntryHash: head.Hash[:]}},
+			Head:    &pb.DeviceRosterHead{Seq: head.Seq, EntryHash: head.Hash[:]},
+		}
+		return roster, wire, devID, box.PublicKey().Bytes()
+	}
+
+	memberRoster, memberWire, memberDeviceID, memberPub := makeTeammate("teammate-member", 21)
+	adminRoster, adminWire, adminDeviceID, adminPub := makeTeammate("teammate-admin", 22)
+
+	ownerHead := ownerRoster.Head()
+	ownerWire := &pb.OrganizationMemberRoster{
+		UserId:  "owner",
+		Entries: client.entries,
+		Head:    &pb.DeviceRosterHead{Seq: ownerHead.Seq, EntryHash: ownerHead.Hash[:]},
+	}
+	ownerRoot := ownerRoster.GenesisHash()
+	found, err := org.Sign(org.Entry{
+		OrganizationID: "org-1",
+		Kind:           org.KindFound,
+		Subject:        org.Subject{UserID: "owner", Role: org.RoleAdmin, RosterRoot: ownerRoot[:]},
+		CreatedAt:      1,
+		SignerUserID:   "owner",
+		SignerDeviceID: ownerDeviceID,
+	}, ownerIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := org.EntryHash(found.Entry)
+	memberRoot := memberRoster.GenesisHash()
+	addMember, err := org.Sign(org.Entry{
+		OrganizationID: "org-1",
+		Seq:            1,
+		PrevHash:       prev[:],
+		Kind:           org.KindAddMember,
+		Subject:        org.Subject{UserID: "teammate-member", Role: org.RoleMember, RosterRoot: memberRoot[:]},
+		CreatedAt:      2,
+		SignerUserID:   "owner",
+		SignerDeviceID: ownerDeviceID,
+	}, ownerIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev = org.EntryHash(addMember.Entry)
+	adminRoot := adminRoster.GenesisHash()
+	addAdmin, err := org.Sign(org.Entry{
+		OrganizationID: "org-1",
+		Seq:            2,
+		PrevHash:       prev[:],
+		Kind:           org.KindAddMember,
+		Subject:        org.Subject{UserID: "teammate-admin", Role: org.RoleAdmin, RosterRoot: adminRoot[:]},
+		CreatedAt:      3,
+		SignerUserID:   "owner",
+		SignerDeviceID: ownerDeviceID,
+	}, ownerIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.records = []org.Record{found, addMember, addAdmin}
+	client.members = []*pb.OrganizationMemberRoster{ownerWire, memberWire, adminWire}
+
+	if err := w.organizationRoster.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	gotOwner, err := approvals.Get(t.Context(), ownerDeviceID)
+	if err != nil || gotOwner.IsTeammate {
+		t.Fatalf("owner approval = %+v err=%v, want non-teammate", gotOwner, err)
+	}
+	gotMember, err := approvals.Get(t.Context(), memberDeviceID)
+	if err != nil || !gotMember.IsTeammate || gotMember.TeammateRole != string(org.RoleMember) || !bytes.Equal(gotMember.PublicKey, memberPub) {
+		t.Fatalf("member approval = %+v err=%v, want teammate member", gotMember, err)
+	}
+	gotAdmin, err := approvals.Get(t.Context(), adminDeviceID)
+	if err != nil || !gotAdmin.IsTeammate || gotAdmin.TeammateRole != string(org.RoleAdmin) || !bytes.Equal(gotAdmin.PublicKey, adminPub) {
+		t.Fatalf("admin approval = %+v err=%v, want teammate admin", gotAdmin, err)
+	}
+
+	memberRevoked, unsubMember := approvals.Subscribe(memberDeviceID)
+	defer unsubMember()
+	ownerRevoked, unsubOwner := approvals.Subscribe(ownerDeviceID)
+	defer unsubOwner()
+
+	// Removing the member teammate and re-syncing closes the member subscription without affecting the owner.
+	prev = org.EntryHash(addAdmin.Entry)
+	removeMember, err := org.Sign(org.Entry{
+		OrganizationID: "org-1",
+		Seq:            3,
+		PrevHash:       prev[:],
+		Kind:           org.KindRemoveMember,
+		Subject:        org.Subject{UserID: "teammate-member"},
+		CreatedAt:      4,
+		SignerUserID:   "owner",
+		SignerDeviceID: ownerDeviceID,
+	}, ownerIdentity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.records = append(client.records, removeMember)
+	if err := w.organizationRoster.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	<-memberRevoked
+	select {
+	case <-ownerRevoked:
+		t.Fatal("owner terminal subscription closed when organization roster synced")
+	default:
+	}
+	if _, err := approvals.Get(t.Context(), memberDeviceID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("removed member still approved: %v", err)
+	}
 }

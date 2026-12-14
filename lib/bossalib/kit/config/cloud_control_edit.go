@@ -11,8 +11,11 @@ const FullCloudControlWarning = "Anyone who can sign in as you can drive agents 
 // SetRepoCloudControl replaces a registered repo's local grants. Callers obtain
 // identity from the local daemon, never from a cloud-provided repository label.
 func SetRepoCloudControl(s *Settings, id RepoIdentity, mode string) error {
-	if mode != "default" && mode != "private" && mode != "read-only" && mode != "full" && mode != "signed" {
-		return fmt.Errorf("cloud control must be default, private, read-only, signed or full")
+	if mode == "signed" {
+		mode = string(CloudControlFull)
+	}
+	if mode != "default" && mode != "private" && mode != "read-only" && mode != "full" {
+		return fmt.Errorf("cloud control must be default, private, read-only or full")
 	}
 	if mode == "full" && id.Host == "github.com" && !id.IsIDVerified {
 		return fmt.Errorf("can't verify this repo's identity with GitHub; try again")
@@ -85,7 +88,7 @@ func UnverifiedRepoGrants(s Settings, id RepoIdentity) []CloudControlRepoGrant {
 		}
 		providerMatches := g.RepoID > 0 && id.IsIDVerified && g.RepoID == id.ProviderRepoID
 		noProvider := g.RepoID == 0 && id.ProviderRepoID == 0 && id.Host != "github.com"
-		if g.Host != id.Host || !sameCheckout(g.Checkout, id.LocalPath) || !providerMatches && !noProvider || g.Mode != string(grantCloudControl(g.Mode)) {
+		if g.Host != id.Host || !sameCheckout(g.Checkout, id.LocalPath) || !providerMatches && !noProvider || !isValidGrantMode(g.Mode) {
 			loose = append(loose, g)
 		}
 	}

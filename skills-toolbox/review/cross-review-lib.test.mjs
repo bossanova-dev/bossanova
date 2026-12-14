@@ -7,10 +7,13 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {
+  agyTrustSettings,
   assemblePrompt,
   boundedStderrTail,
   buildExecArgv,
   classifyProbe,
+  encodeAgyTurn,
+  lastAgyResult,
   runProbeStage,
   withProbeRetry,
   matchesAuthFailure,
@@ -28,7 +31,11 @@ import {
   sanitizeOutput,
   sliceLenUtf8Safe,
 } from './cross-review-lib.mjs'
-import { resolveAgentBin } from '../agent-cli.mjs'
+import {
+  ANTIGRAVITY_AUTH_SIGNATURES,
+  resolveAgentBin,
+  resolveAntigravityBin,
+} from '../agent-cli.mjs'
 
 const LOAD_TOLERANT_WAIT_MS = 30_000
 
@@ -634,4 +641,204 @@ test('probe stage reports timeout and numeric exit details', async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
+})
+
+test('resolveAntigravityBin: uses BOSS_ANTIGRAVITY_BIN override or agy on PATH', (t) => {
+  const dir = tempDir('agy-bin-test-', t)
+  const overrideBin = writeFakeBin(dir, 'custom-agy', 'exit 0')
+  const pathBin = writeFakeBin(dir, 'agy', 'exit 0')
+
+  assert.equal(resolveAntigravityBin({ BOSS_ANTIGRAVITY_BIN: overrideBin, PATH: dir }), overrideBin)
+  assert.equal(resolveAntigravityBin({ PATH: dir }), pathBin)
+  assert.equal(resolveAntigravityBin({ BOSS_ANTIGRAVITY_BIN: 'agy', PATH: dir }), null)
+  assert.equal(resolveAntigravityBin({ BOSS_ANTIGRAVITY_BIN: '/nonexistent/agy', PATH: dir }), null)
+  assert.equal(resolveAntigravityBin({ PATH: '/nonexistent-dir-without-agy' }), null)
+})
+
+test('ANTIGRAVITY_AUTH_SIGNATURES: matches auth failure markers case-insensitively', () => {
+  for (const output of [
+    'Error: Authentication required to run this command',
+    'authentication failed or timed out while refreshing credentials',
+    'AUTHENTICATION REQUIRED',
+  ]) {
+    assert.equal(matchesAuthFailure(output, ANTIGRAVITY_AUTH_SIGNATURES), true)
+  }
+  for (const output of ['network timeout', 'model_capacity_exhausted', 'OK', '']) {
+    assert.equal(matchesAuthFailure(output, ANTIGRAVITY_AUTH_SIGNATURES), false)
+  }
+})
+
+test('agyTrustSettings: returns trustedWorkspaces JSON with realpath for symlinks', (t) => {
+  assert.equal(agyTrustSettings(''), '')
+  assert.equal(agyTrustSettings(null), '')
+  assert.equal(agyTrustSettings(undefined), '')
+  assert.equal(agyTrustSettings(123), '')
+
+  const base = tempDir('agy-trust-test-', t)
+  const realBase = fs.realpathSync(base)
+  const target = path.join(realBase, 'real-dir')
+  const link = path.join(realBase, 'link-dir')
+  fs.mkdirSync(target)
+  fs.symlinkSync(target, link)
+
+  assert.deepEqual(JSON.parse(agyTrustSettings(target)), { trustedWorkspaces: [target] })
+  assert.deepEqual(JSON.parse(agyTrustSettings(link)), { trustedWorkspaces: [link, target] })
+
+  const missing = path.join(realBase, 'does-not-exist')
+  assert.deepEqual(JSON.parse(agyTrustSettings(missing)), { trustedWorkspaces: [missing] })
+})
+
+test('encodeAgyTurn: encodes non-empty prompts as NDJSON user turn and rejects empty input', () => {
+  assert.equal(encodeAgyTurn(''), '')
+  assert.equal(encodeAgyTurn(null), '')
+  assert.equal(encodeAgyTurn(undefined), '')
+
+  const encoded = encodeAgyTurn('Reply with exactly: OK\nSecond line')
+  assert.ok(encoded.endsWith('\n'))
+  assert.equal(encoded.split('\n').length, 2)
+  assert.deepEqual(JSON.parse(encoded.trim()), {
+    event: 'user',
+    message: { content: 'Reply with exactly: OK\nSecond line' },
+  })
+})
+
+test('lastAgyResult: extracts the last valid result event object and ignores noise', () => {
+  assert.equal(lastAgyResult(''), null)
+  assert.equal(lastAgyResult(null), null)
+  assert.equal(lastAgyResult(undefined), null)
+  assert.equal(lastAgyResult('not json\n{"event":"init","conversation_id":"c1"}\n'), null)
+  assert.equal(lastAgyResult('{"event":"result","result":null}\n'), null)
+  assert.equal(lastAgyResult('{"event":"result","result":["bad"]}\n'), null)
+  assert.equal(lastAgyResult('{"event":"result","result":"bad"}\n'), null)
+
+  const stream = [
+    'some startup log line',
+    '  {"event":"init","conversation_id":"c1"}  ',
+    '{broken json',
+    '{"event":"result","result":{"status":"ERROR","error":"first"}}',
+    '{"event":"assistant","message":{"content":"working"}}',
+    '{"event":"result","result":{"status":"SUCCESS","response":"OK"}}',
+    'trailing log line',
+  ].join('\n')
+  assert.deepEqual(lastAgyResult(stream), { status: 'SUCCESS', response: 'OK' })
+})
+
+test('runProbeStage: stdinText pipes input instead of /dev/null and handles early child exit', async (t) => {
+  const dir = tempDir('probe-stdin-test-', t)
+  const expectedTurn = encodeAgyTurn('Reply with exactly: OK')
+
+  const echoScript = [
+    'const fs = require("node:fs");',
+    'const st = fs.fstatSync(0);',
+    'if (!(st.isFIFO() || st.isSocket())) { process.stderr.write("not a pipe\\n"); process.exit(2); }',
+    'const data = fs.readFileSync(0, "utf8");',
+    'if (data !== process.env.EXPECTED_TURN) { process.stderr.write("wrong stdin\\n"); process.exit(3); }',
+    'process.stdout.write(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "OK" } }) + "\\n");',
+  ].join(' ')
+
+  const ok = await runProbeStage(process.execPath, ['-e', echoScript], {
+    env: { ...process.env, EXPECTED_TURN: expectedTurn },
+    repo: dir,
+    timeoutMs: LOAD_TOLERANT_WAIT_MS,
+    nonZeroStatus: 'error',
+    authSignatures: ANTIGRAVITY_AUTH_SIGNATURES,
+    stdinText: expectedTurn,
+    validateOutput: (out) => lastAgyResult(out)?.status === 'SUCCESS',
+  })
+  assert.deepEqual(ok, { classification: 'ready', detail: null })
+
+  const noPipe = await runProbeStage(process.execPath, ['-e', echoScript], {
+    env: { ...process.env, EXPECTED_TURN: expectedTurn },
+    repo: dir,
+    timeoutMs: LOAD_TOLERANT_WAIT_MS,
+    nonZeroStatus: 'error',
+  })
+  assert.deepEqual(noPipe, { classification: 'error', detail: { kind: 'exit', status: 2 } })
+
+  const largeStdin = encodeAgyTurn('x'.repeat(256 * 1024))
+  const earlyExit = await runProbeStage(process.execPath, ['-e', 'process.exit(1)'], {
+    env: process.env,
+    repo: dir,
+    timeoutMs: LOAD_TOLERANT_WAIT_MS,
+    nonZeroStatus: 'error',
+    stdinText: largeStdin,
+  })
+  assert.deepEqual(earlyExit, { classification: 'error', detail: { kind: 'exit', status: 1 } })
+})
+
+test('runProbeStage: validateOutput downgrades exit-0 without valid result and retains large stdout tails', async (t) => {
+  const dir = tempDir('probe-validate-test-', t)
+
+  const missingResult = await runProbeStage(
+    process.execPath,
+    ['-e', 'process.stdout.write("{\\"event\\":\\"init\\"}\\n")'],
+    {
+      env: process.env,
+      repo: dir,
+      timeoutMs: LOAD_TOLERANT_WAIT_MS,
+      nonZeroStatus: 'error',
+      authSignatures: ANTIGRAVITY_AUTH_SIGNATURES,
+      stdinText: encodeAgyTurn('OK'),
+      validateOutput: (out) => lastAgyResult(out)?.status === 'SUCCESS',
+    },
+  )
+  assert.deepEqual(missingResult, {
+    classification: 'error',
+    detail: { kind: 'invalid_output' },
+  })
+
+  const largeScript = [
+    'process.stdout.write(JSON.stringify({ event: "init", pad: "a".repeat(8000) }) + "\\n");',
+    'process.stdout.write(JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "OK" } }) + "\\n");',
+  ].join(' ')
+  const largeOk = await runProbeStage(process.execPath, ['-e', largeScript], {
+    env: process.env,
+    repo: dir,
+    timeoutMs: LOAD_TOLERANT_WAIT_MS,
+    nonZeroStatus: 'error',
+    authSignatures: ANTIGRAVITY_AUTH_SIGNATURES,
+    stdinText: encodeAgyTurn('OK'),
+    validateOutput: (out) => lastAgyResult(out)?.status === 'SUCCESS',
+  })
+  assert.deepEqual(largeOk, { classification: 'ready', detail: null })
+
+  const authFail = await runProbeStage(
+    process.execPath,
+    ['-e', 'process.stderr.write("Authentication required\\n")'],
+    {
+      env: process.env,
+      repo: dir,
+      timeoutMs: LOAD_TOLERANT_WAIT_MS,
+      nonZeroStatus: 'error',
+      authSignatures: ANTIGRAVITY_AUTH_SIGNATURES,
+      stdinText: encodeAgyTurn('OK'),
+      validateOutput: (out) => lastAgyResult(out)?.status === 'SUCCESS',
+    },
+  )
+  assert.deepEqual(authFail, {
+    classification: 'not_authed',
+    detail: { kind: 'exit', status: 0 },
+  })
+})
+
+test('describeProbe: formats antigravity not_authed, not_installed, and invalid_output', () => {
+  const notAuthed = describeProbe('antigravity', 'not_authed')
+  assert.match(notAuthed, /^not_authed:/)
+  assert.match(notAuthed, /agy/)
+  assert.match(notAuthed, /sign in/i)
+  assert.equal(notAuthed.includes('\n'), false)
+
+  const notInstalled = describeProbe('antigravity', 'not_installed')
+  assert.match(notInstalled, /^not_installed:/)
+  assert.match(notInstalled, /BOSS_ANTIGRAVITY_BIN/)
+  assert.equal(notInstalled.includes('\n'), false)
+
+  const invalidOut = describeProbe('antigravity', 'error', {
+    detail: { kind: 'invalid_output' },
+    attempts: 2,
+  })
+  assert.match(invalidOut, /^error:/)
+  assert.doesNotMatch(invalidOut, /undefined/)
+  assert.match(invalidOut, /2 attempts/)
+  assert.equal(invalidOut.includes('\n'), false)
 })

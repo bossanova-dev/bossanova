@@ -1035,7 +1035,7 @@ func (c *TerminalStreamClient) runReader(ctx context.Context, stream terminalBid
 // attach_ids on input/resize/close are logged and dropped (forward-compat
 // with future commands).
 func (c *TerminalStreamClient) handleClientMessage(ctx context.Context, msg *pb.TerminalClientMessage, outbound chan<- *pb.TerminalServerMessage, sess *terminalStreamSession) {
-	if c.refuseTerminalControl(ctx, msg, outbound) {
+	if c.rejectUnadmittedTerminalMessage(ctx, msg, outbound) {
 		return
 	}
 	switch m := msg.GetMsg().(type) {
@@ -1104,7 +1104,7 @@ func (c *TerminalStreamClient) handleAttach(ctx context.Context, cmd *pb.Termina
 		return
 	}
 
-	seal, sealedKey, sealReason := c.prepareSeal(ctx, cmd)
+	seal, sealedKey, sealReason := c.prepareAttachSeal(ctx, cmd)
 	if sealReason != "" {
 		c.sendExited(ctx, outbound, attachID, sealReason)
 		return
@@ -1136,19 +1136,19 @@ func (c *TerminalStreamClient) handleAttach(ctx context.Context, cmd *pb.Termina
 		c.sendExited(ctx, outbound, attachID, reason)
 		return
 	}
-	mode, terminals := terminalPolicyFor(ctx, c.cloudControl, repoID)
-	if !terminalAttachAllowed(mode, terminals, seal != nil) {
-		c.sendExited(ctx, outbound, attachID, terminalRefusalReason(mode))
+	mode, encRequired := terminalPolicyFor(ctx, c.cloudControl, repoID)
+	if reason := attachRefusal(mode, encRequired, seal); reason != "" {
+		c.sendExited(ctx, outbound, attachID, reason)
 		return
 	}
 	sessionName := ""
 	if row.TmuxSessionName != nil {
 		sessionName = *row.TmuxSessionName
 	}
-	readOnly := !terminalInputAllowed(mode, seal != nil)
-	ignoreSize := readOnly || mode == config.CloudControlSigned
+	writable := terminalAttachWritable(mode, seal, encRequired, cmd.GetIsReadOnlyRequested())
+	readOnly, ignoreSize := !writable, !writable
 	wakeNotice := ""
-	if sessionName == "" && mode != config.CloudControlFull {
+	if sessionName == "" && !terminalInputAllowed(mode, seal != nil, encRequired) {
 		c.sendExited(ctx, outbound, attachID, "cloud control is read-only; cannot wake chat")
 		return
 	}
@@ -1193,8 +1193,8 @@ func (c *TerminalStreamClient) handleAttach(ctx context.Context, cmd *pb.Termina
 
 	state := &activeAttach{
 		repoID:        repoID,
-		writable:      !readOnly,
-		privateSealed: seal != nil && mode == config.CloudControlPrivate,
+		writable:      writable,
+		privateSealed: ownerSealed(seal) && mode == config.CloudControlPrivate,
 		seal:          seal,
 		wakeNotice:    wakeNotice,
 		id:            attachID,

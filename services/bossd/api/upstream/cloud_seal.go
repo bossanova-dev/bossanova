@@ -3,6 +3,7 @@ package upstream
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -33,11 +34,23 @@ func (c *StreamClient) contentKeysReopened() uint64 {
 
 var sessionIdentityFields = []string{"id", "organization_id", "repo_id", "owner_user_id", "created_at"}
 var chatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
+var agentChatIdentityFields = []string{"id", "session_id", "agent_session_id", "created_at"}
 var chatStatusIdentityFields = []string{"session_id", "agent_session_id"}
 var broadcastIdentityFields = []string{"broadcast_id", "origin_chat_id", "selector", "expires_at"}
 var callbackIdentityFields = []string{"id", "target_chat_id"}
+var noteIdentityFields = []string{"id", "repo_id"}
 var commandErrorIdentityFields = []string{"command_id"}
+var cronJobIdentityFields = []string{"id", "repo_id"}
+var prSummaryIdentityFields = []string{"number"}
+var trackerIssueIdentityFields = []string{"external_id"}
+var repoIdentityFields = []string{"id"}
+var repoSetupFieldIdentityFields = []string{"key"}
 var transcriptIdentityFields []string
+var timelineStepIdentityFields []string
+var sessionServeIdentityFields []string
+var checkSnapshotIdentityFields = []string{"head_sha"}
+var repairDoctorCheckIdentityFields []string
+var repairLogSnapshotIdentityFields []string
 
 func (r *cloudRedactor) resultScope(ctx context.Context) (contentkeys.Scope, bool) {
 	var scope contentkeys.Scope
@@ -66,14 +79,26 @@ func (r *cloudRedactor) errorScope(ctx context.Context) (contentkeys.Scope, bool
 	return scope, known
 }
 
-func preservePlaintextError(code pb.CommandResult_ErrorCode) bool {
-	switch code {
+func preservePlaintextError(result *pb.CommandResult) bool {
+	switch result.GetErrorCode() {
 	case pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED,
-		pb.CommandResult_ERROR_CODE_UNIMPLEMENTED:
+		pb.CommandResult_ERROR_CODE_UNIMPLEMENTED,
+		pb.CommandResult_ERROR_CODE_DEVICE_VERIFICATION_REQUIRED:
 		return true
+	case pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION:
+		switch result.GetError() {
+		case sealedCommandRefusal, proofPageKeyNotSigned:
+			return true
+		}
+		return false
 	default:
-		// BOS-2958 adds ERROR_CODE_DEVICE_VERIFICATION_REQUIRED to stream.proto.
-		return code.String() == "ERROR_CODE_DEVICE_VERIFICATION_REQUIRED"
+		return false
+	}
+}
+
+func promoteNotFoundCode(result *pb.CommandResult, rawError string) {
+	if result.GetErrorCode() == pb.CommandResult_ERROR_CODE_UNSPECIFIED && strings.HasPrefix(rawError, "not found: ") {
+		result.ErrorCode = pb.CommandResult_ERROR_CODE_NOT_FOUND
 	}
 }
 
@@ -85,46 +110,50 @@ func redactedCommandErrorText(hostname string) string {
 }
 
 func (r *cloudRedactor) sealResultError(ctx context.Context, result *pb.CommandResult) {
-	if result.GetError() == "" {
-		return
-	}
-	if r.encryptionRequired {
-		if preservePlaintextError(result.GetErrorCode()) {
-			return
-		}
-		scope, known := r.errorScope(ctx)
-		sealed := &pb.SealedCommandError{CommandId: result.GetCommandId(), Error: result.GetError()}
-		sealContent(r, sealed, scope, known, commandErrorIdentityFields)
-		if sealed.GetSealedBody() != nil {
-			result.Error = ""
-			result.SealedError = sealed
-			return
-		}
-		result.Error = redactedCommandErrorText(r.client.hostname)
-		result.SealedError = nil
-		return
-	}
-	if !r.sealedCommand {
+	rawErr := result.GetError()
+	if rawErr == "" || r.keepErrorText || preservePlaintextError(result) {
 		return
 	}
 	scope, known := r.errorScope(ctx)
-	if !known && len(r.scope) == 0 {
+	if !r.encryptionRequired && !known && len(r.scope) == 0 {
 		return
 	}
-	sealed := &pb.SealedCommandError{CommandId: result.GetCommandId(), Error: result.GetError()}
+	sealed := &pb.SealedCommandError{CommandId: result.GetCommandId(), Error: rawErr}
 	sealContent(r, sealed, scope, known, commandErrorIdentityFields)
-	if sealed.GetError() != "" {
+	if sealed.GetSealedBody() != nil {
+		promoteNotFoundCode(result, rawErr)
+		result.Error = ""
+		result.SealedError = sealed
 		return
 	}
-	result.Error = ""
-	if sealed.GetSealedBody() != nil {
-		result.SealedError = sealed
+	if !r.encryptionRequired && sealed.GetError() != "" {
+		return
 	}
+	promoteNotFoundCode(result, rawErr)
+	result.Error = redactedCommandErrorText(r.client.hostname)
+	result.SealedError = nil
 }
 
-func (r *cloudRedactor) sealTranscript(ctx context.Context, value *pb.GetChatTranscriptResponse) {
+func sealResultContent[T any, M envelope.Message[T]](ctx context.Context, r *cloudRedactor, msg M, fields []string) {
 	scope, known := r.resultScope(ctx)
-	sealContent(r, value, scope, known, transcriptIdentityFields)
+	sealContent(r, msg, scope, known, fields)
+}
+
+func (r *cloudRedactor) userScope() (contentkeys.Scope, bool) {
+	if r.client.contentKeys == nil {
+		return contentkeys.Scope{}, false
+	}
+	return r.client.contentKeys.UserScope()
+}
+
+func (r *cloudRedactor) sealRepairDoctorCheck(value *pb.RepairDoctorCheck) {
+	scope, known := r.userScope()
+	sealContent(r, value, scope, known, repairDoctorCheckIdentityFields)
+}
+
+func (r *cloudRedactor) sealRepairLogSnapshot(value *pb.RepairLogSnapshot) {
+	scope, known := r.userScope()
+	sealContent(r, value, scope, known, repairLogSnapshotIdentityFields)
 }
 
 func (r *cloudRedactor) contentScope(ctx context.Context, id, repoID, orgID string) (contentkeys.SessionScope, bool) {
@@ -197,6 +226,11 @@ func (r *cloudRedactor) sealChat(ctx context.Context, chat *pb.AgentChatMetadata
 		}
 	}
 	replaceProto(chat, sealEgress(chat, chatIdentityFields, key, ref, ready))
+}
+
+func (r *cloudRedactor) sealAgentChat(ctx context.Context, chat *pb.AgentChat) {
+	scope, known := r.contentScope(ctx, chat.GetSessionId(), "", "")
+	sealContent(r, chat, scope.Scope, known, agentChatIdentityFields)
 }
 
 func (r *cloudRedactor) sealChatStatus(ctx context.Context, status *pb.ChatStatusDelta) {

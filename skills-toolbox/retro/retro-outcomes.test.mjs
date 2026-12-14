@@ -242,6 +242,22 @@ test('second-model health counts review outcomes and ranks skip reasons', () => 
   )
 })
 
+test('second-model health parses agent from ran lines with or without trailing fallback notes', () => {
+  const result = secondModelHealth([
+    reviewed(1, true, '', 'codex'),
+    reviewed(2, true, 'unavailable', 'other'),
+    reviewed(3, true, 'skipped codex (codex-review: not authed)', 'antigravity'),
+    reviewed(
+      4,
+      true,
+      'skipped codex (codex-review: not authed); skipped claude (claude-review: rate limited)',
+      'antigravity',
+    ),
+  ])
+  assert.deepEqual([result.ran, result.skipped, result.error, result.absent], [4, 0, 0, 0])
+  assert.deepEqual(result.byAgent, { codex: 1, other: 1, antigravity: 2 })
+})
+
 test('report renderer includes failures, future sections, row limits and counts-only summary', () => {
   const report = buildReport({
     window,

@@ -208,7 +208,8 @@ func TestAuthorizeCommandTeammateSigned_DeviceRoster_AC286501__MultiSurfaceJourn
 				t.Fatal(err)
 			}
 			c, handler, _ := targetClient()
-			c.cloudControl = targetPolicy{machine: config.CloudControlSigned}
+			c.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
+			c.deviceRoster = stubEnrolledRoster{hasOther: true}
 			now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 			c.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: sync}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
 			arm := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sa"}}}
@@ -218,7 +219,7 @@ func TestAuthorizeCommandTeammateSigned_DeviceRoster_AC286501__MultiSurfaceJourn
 			case "switch":
 				arm = &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{AgentSessionId: "ca", Submit: true, Message: "/boss switch"}}}
 			case "ceiling":
-				c.cloudControl = targetPolicy{machine: config.CloudControlSigned, repos: map[string]config.CloudControlMode{"a": config.CloudControlReadOnly}}
+				c.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{"a": config.CloudControlReadOnly}, encryptionRequired: true}
 			}
 			cmd := signTestViewerCommand(t, key, "daemon", teammate.Devices()[0].ID, bytes.Repeat([]byte{4}, streamseal.ViewerCommandNonceSize), now, arm, arm)
 			result := c.dispatchCommand(t.Context(), cmd, nil).GetResult()
@@ -238,7 +239,7 @@ func TestOrgRosterSyncTeammateProofPageKey(t *testing.T) {
 	if err := sync.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f := newProofKeyFixture(t, config.CloudControlSigned)
+	f := newProofKeyFixture(t, config.CloudControlFull)
 	f.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: sync}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(f.now))
 	id := teammate.Devices()[0].ID
 	nonce := proofKeyNonce(21)

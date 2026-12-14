@@ -274,18 +274,17 @@ func TestRemoteSealsCommandsThroughTheLocalDaemon(t *testing.T) {
 		t.Fatalf("opened message = %q", cmd.GetMessage())
 	}
 
-	if _, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
+	_, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
 		AgentSessionId: chatLegacy,
 		Message:        "Confirmed legacy plaintext",
 		Submit:         true,
-	}); err != nil {
-		t.Fatalf("legacy SendChatMessage: %v", err)
-	}
+	})
+	assertCannotSeal(t, err, errLegacyOrganization)
 	server.mu.Lock()
-	legacyWire := server.sentChats[1]
+	legacySent := len(server.sentChats)
 	server.mu.Unlock()
-	if legacyWire.GetMessage() != "Confirmed legacy plaintext" || legacyWire.GetSealedBody() != nil {
-		t.Fatalf("legacy wire = %v", legacyWire)
+	if legacySent != 1 {
+		t.Fatalf("legacy SendChatMessage reached the server: %d sends, want only the sealed one", legacySent)
 	}
 
 	for _, code := range []connect.Code{connect.CodeFailedPrecondition, connect.CodePermissionDenied, connect.CodeUnavailable} {

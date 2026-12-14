@@ -17,14 +17,15 @@ import (
 )
 
 type targetPolicy struct {
-	machine config.CloudControlMode
-	repos   map[string]config.CloudControlMode
+	machine            config.CloudControlMode
+	repos              map[string]config.CloudControlMode
+	encryptionRequired bool
 }
 
 func (p targetPolicy) Mode() config.CloudControlMode { return p.machine }
-func (p targetPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p targetPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, bool) {
 	mode, _ := p.RepoMode(ctx, id)
-	return mode, config.CloudTerminalsAny
+	return mode, p.encryptionRequired
 }
 
 func (p targetPolicy) RepoMode(_ context.Context, id string) (config.CloudControlMode, config.CloudControlSource) {
@@ -34,7 +35,7 @@ func (p targetPolicy) RepoMode(_ context.Context, id string) (config.CloudContro
 	return p.machine, config.CloudControlSourceMachine
 }
 
-func (targetPolicy) EncryptionRequired() bool { return true }
+func (p targetPolicy) EncryptionRequired() bool { return p.encryptionRequired }
 
 type targetFixture struct {
 	objects map[targetKey]CommandTargetObject
@@ -227,12 +228,12 @@ func TestRepoTargetMachineAccountsAndFanout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if name != "broadcast" && name != "empty_trash" && daemoncaps.CloudControlAllows(targetModeProto(target.mode), cmd) {
+			if name != "broadcast" && name != "empty_trash" && daemoncaps.CloudControlAllows(localModeProto(target.mode), cmd) {
 				t.Fatal("repo grant enabled machine action")
 			}
 			client.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{}}
 			target, err = client.resolveTarget(context.Background(), cmd)
-			if err != nil || !daemoncaps.CloudControlAllows(targetModeProto(target.mode), cmd) {
+			if err != nil || !daemoncaps.CloudControlAllows(localModeProto(target.mode), cmd) {
 				t.Fatalf("machine full did not enable command: target=%v err=%v", target, err)
 			}
 			client.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{"b": config.CloudControlReadOnly}}
@@ -240,7 +241,7 @@ func TestRepoTargetMachineAccountsAndFanout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if (name == "broadcast" || name == "empty_trash") && !daemoncaps.CloudControlAllows(targetModeProto(target.mode), cmd) {
+			if (name == "broadcast" || name == "empty_trash") && !daemoncaps.CloudControlAllows(localModeProto(target.mode), cmd) {
 				t.Fatal("fanout rejected instead of filtering targets")
 			}
 		})
@@ -255,7 +256,7 @@ func TestRepoTargetPrivateLists(t *testing.T) {
 		{Cmd: &pb.OrchestratorCommand_ListCronJobs{ListCronJobs: &pb.ListCronJobsCommand{}}},
 		{Cmd: &pb.OrchestratorCommand_ListGithubCallbacks{ListGithubCallbacks: &pb.ListGitHubCallbacksCommand{}}},
 	} {
-		_, event := client.authorizeCommand(context.Background(), cmd)
+		_, _, event := client.admitCommand(context.Background(), cmd)
 		if event != nil {
 			t.Fatalf("mixed list rejected before per-entry redaction: %v", event)
 		}
@@ -338,7 +339,7 @@ func TestRepoTargetSwitchAccountNeedsBothAuthorities(t *testing.T) {
 	} {
 		client.cloudControl = targetPolicy{machine: tc.machine, repos: map[string]config.CloudControlMode{"a": tc.repo}}
 		target, err := client.resolveTarget(context.Background(), cmd)
-		if err != nil || daemoncaps.CloudControlAllows(targetModeProto(target.mode), cmd) != tc.allowed {
+		if err != nil || daemoncaps.CloudControlAllows(localModeProto(target.mode), cmd) != tc.allowed {
 			t.Fatalf("%+v: target=%v err=%v", tc, target, err)
 		}
 	}
@@ -350,6 +351,7 @@ func TestRepoTargetDispatchWithStrictLocalGrant(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	t.Setenv("BOSS_SETTINGS_PATH", path)
 	settings := config.Settings{CloudControl: "read-only", CloudControlRepos: []config.CloudControlRepoGrant{{Host: "github.com", RepoID: 42, Checkout: checkout, Mode: "full"}}}
+	config.SetEncryptionRequired(&settings, false)
 	if err := config.SaveTo(path, settings); err != nil {
 		t.Fatal(err)
 	}
@@ -369,6 +371,11 @@ func TestRepoTargetDispatchWithStrictLocalGrant(t *testing.T) {
 
 func TestSuggestedRepoRestrictionAndResetHint(t *testing.T) {
 	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
+	initial := config.Settings{}
+	config.SetEncryptionRequired(&initial, false)
+	if err := config.Save(initial); err != nil {
+		t.Fatal(err)
+	}
 	id := config.RepoIdentity{Host: "github.com", Name: "acme/granted", LocalPath: t.TempDir(), ProviderRepoID: 42, IsIDVerified: true, Visibility: "public"}
 	policy := NewCloudControlPolicy(zerolog.Nop())
 	policy.RepoIdentities = targetIdentityFixture{identity: id}
@@ -379,6 +386,7 @@ func TestSuggestedRepoRestrictionAndResetHint(t *testing.T) {
 		t.Fatalf("suggested repo refused: %v", got)
 	}
 	settings := config.Settings{}
+	config.SetEncryptionRequired(&settings, false)
 	if err := config.SetRepoCloudControl(&settings, id, "read-only"); err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +429,9 @@ func TestRepoResetHintPreservesShellArgument(t *testing.T) {
 func TestPublicVisibilityNeverDecidesAuthority(t *testing.T) {
 	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
 	for _, raw := range []string{"", "full", "read-only", "private"} {
-		if err := config.Save(config.Settings{CloudControl: raw}); err != nil {
+		settings := config.Settings{CloudControl: raw}
+		config.SetEncryptionRequired(&settings, false)
+		if err := config.Save(settings); err != nil {
 			t.Fatal(err)
 		}
 		policy := NewCloudControlPolicy(zerolog.Nop())
@@ -435,7 +445,7 @@ func TestPublicVisibilityNeverDecidesAuthority(t *testing.T) {
 		if got, _ := terminalPolicyFor(t.Context(), policy, "a"); got != want {
 			t.Fatalf("terminal mode: %s != %s", got, want)
 		}
-		if got := client.newCloudRedactor().mode(t.Context(), "a"); got != targetModeProto(want) {
+		if got := client.newCloudRedactor().mode(t.Context(), "a"); got != localModeProto(want) {
 			t.Fatalf("egress mode: %s", got)
 		}
 		command := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sa"}}}

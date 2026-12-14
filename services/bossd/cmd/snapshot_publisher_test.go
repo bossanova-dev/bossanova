@@ -187,7 +187,7 @@ func (publisherReadOnlyPolicy) Mode() config.CloudControlMode { return config.Cl
 func (publisherReadOnlyPolicy) RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource) {
 	return config.CloudControlReadOnly, config.CloudControlSourceMachine
 }
-func (publisherReadOnlyPolicy) TerminalPolicy(context.Context, string) (config.CloudControlMode, config.CloudTerminalsMode) {
-	return config.CloudControlReadOnly, config.CloudTerminalsApproved
+func (publisherReadOnlyPolicy) TerminalPolicy(context.Context, string) (config.CloudControlMode, bool) {
+	return config.CloudControlReadOnly, false
 }
 func (publisherReadOnlyPolicy) EncryptionRequired() bool { return false }

@@ -264,4 +264,241 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
     proto.isAutomationEnabled = true
     #expect(!Session(proto).isRepairPaused)
   }
+
+  @Test func machineInitMapsEncryptionRequiredFromDaemonInfo() {
+    var off = Bossanova_V1_DaemonInfo()
+    off.daemonID = "d-off"
+    off.hostname = "laptop"
+    off.online = false
+    off.isEncryptionRequired = false
+    #expect(Machine(off).isEncryptionRequired == false)
+
+    var on = Bossanova_V1_DaemonInfo()
+    on.daemonID = "d-on"
+    on.hostname = "studio"
+    on.online = true
+    on.isEncryptionRequired = true
+    #expect(Machine(on).isEncryptionRequired == true)
+  }
+
+  @Test func localSurfaceIsExcludedFromAllCloudAndFakeCapabilities() throws {
+    let recorder = RecordingHTTPClient()
+    let auth = CloudAuth(store: MemoryTokenStore(nil))
+    let keyless = CloudBackend(environment: .production, auth: auth, httpClient: recorder)
+    let open = CloudBackend(environment: .production, auth: auth, contentGate: .admitsAll, httpClient: recorder)
+    let keys = try MemoryDeviceKeyStore().loadOrCreate()
+    let enrolled = CloudBackend(
+      environment: .production,
+      auth: auth,
+      contentGate: .enrolled(DeviceEnrolment(deviceID: keys.deviceID, registryID: "reg-1"), keys: keys),
+      httpClient: recorder)
+
+    #expect(!BackendCapabilities.all.contains(.localSurface))
+    #expect(!keyless.capabilities.contains(.localSurface))
+    #expect(!open.capabilities.contains(.localSurface))
+    #expect(!enrolled.capabilities.contains(.localSurface))
+    #expect(!FakeBackend().capabilities.contains(.localSurface))
+  }
+
+  @Test func machineSettingsMapsEncryptionRequired() async throws {
+    var respOn = Bossanova_V1_ProxyGetDaemonSettingsResponse()
+    respOn.settings.daemonName = "studio"
+    respOn.settings.cloudControl = .full
+    respOn.settings.isEncryptionRequired = true
+    let onData = try respOn.serializedData()
+
+    var respOff = Bossanova_V1_ProxyGetDaemonSettingsResponse()
+    respOff.settings.daemonName = "laptop"
+    respOff.settings.cloudControl = .readOnly
+    respOff.settings.isEncryptionRequired = false
+    let offData = try respOff.serializedData()
+
+    let recorder = RecordingHTTPClient { req in
+      let body = req.message.flatMap { try? Bossanova_V1_ProxyGetDaemonSettingsRequest(serializedBytes: $0) }
+      let data = body?.daemonID == "d-on" ? onData : offData
+      return HTTPResponse(
+        code: .ok, headers: ["content-type": ["application/proto"]], message: data, trailers: [:], error: nil,
+        tracingInfo: nil)
+    }
+    let backend = Self.openCloudBackend(httpClient: recorder)
+
+    let onSettings = try await backend.machineSettings(machineID: "d-on")
+    #expect(onSettings.isEncryptionRequired == true)
+    #expect(onSettings.cloudControl == "Full control")
+
+    let offSettings = try await backend.machineSettings(machineID: "d-off")
+    #expect(offSettings.isEncryptionRequired == false)
+    #expect(offSettings.cloudControl == "View only")
+  }
+
+  @Test func setEncryptionRequiredTrueSendsOnlyTheSwitchAndMapsResponse() async throws {
+    var replyOn = Bossanova_V1_ProxyUpdateDaemonSettingsResponse()
+    replyOn.settings.daemonName = "studio"
+    replyOn.settings.isEncryptionRequired = true
+    let onData = try replyOn.serializedData()
+
+    var replyOlderDaemon = Bossanova_V1_ProxyUpdateDaemonSettingsResponse()
+    replyOlderDaemon.settings.daemonName = "legacy"
+    replyOlderDaemon.settings.isEncryptionRequired = false
+    let olderData = try replyOlderDaemon.serializedData()
+
+    let recorder = RecordingHTTPClient { req in
+      let body = req.message.flatMap { try? Bossanova_V1_ProxyUpdateDaemonSettingsRequest(serializedBytes: $0) }
+      let data = body?.daemonID == "d-legacy" ? olderData : onData
+      return HTTPResponse(
+        code: .ok, headers: ["content-type": ["application/proto"]], message: data, trailers: [:], error: nil,
+        tracingInfo: nil)
+    }
+    let backend = Self.openCloudBackend(httpClient: recorder)
+
+    let updated = try await backend.setEncryptionRequired(machineID: "d-studio", true)
+    #expect(updated.isEncryptionRequired == true)
+    #expect(updated.name == "studio")
+
+    let older = try await backend.setEncryptionRequired(machineID: "d-legacy", true)
+    #expect(older.isEncryptionRequired == false)
+    #expect(older.name == "legacy")
+
+    #expect(recorder.paths == [
+      "/bossanova.v1.OrchestratorService/ProxyUpdateDaemonSettings",
+      "/bossanova.v1.OrchestratorService/ProxyUpdateDaemonSettings",
+    ])
+
+    let rawBody = try #require(recorder.bodies.first.flatMap { $0 })
+    let sent = try Bossanova_V1_ProxyUpdateDaemonSettingsRequest(serializedBytes: rawBody)
+    #expect(sent.daemonID == "d-studio")
+    #expect(sent.hasUpdate)
+    let u = sent.update
+    #expect(u.hasIsEncryptionRequired)
+    #expect(u.isEncryptionRequired == true)
+    #expect(!u.hasDaemonName)
+    #expect(!u.hasWorktreeBaseDir)
+    #expect(!u.hasPollIntervalSeconds)
+    #expect(!u.hasShouldDisplayOpenPorts)
+    #expect(!u.hasIsNotificationsEnabled)
+    #expect(!u.hasDefaultAgent)
+    #expect(!u.hasIsAccountRotationEnabled)
+    #expect(!u.hasIsProofPagesEnabled)
+    #expect(!u.hasIsErrorTrackingEnabled)
+    #expect(!u.hasIsEventTracingEnabled)
+    #expect(u.agents.isEmpty)
+  }
+
+  @Test func setEncryptionRequiredFalseThrowsLocallyWithoutNetwork() async throws {
+    let recorder = RecordingHTTPClient()
+    let store = CountingTokenStore(Self.validTokens())
+    let backend = CloudBackend(
+      environment: .production, auth: CloudAuth(store: store), contentGate: .admitsAll, httpClient: recorder)
+
+    do {
+      _ = try await backend.setEncryptionRequired(machineID: "d-studio", false)
+      Issue.record("expected setEncryptionRequired(false) to throw")
+    } catch let error as BackendError {
+      #expect(error.message == "Turn encryption off on that computer.")
+    }
+    #expect(recorder.paths.isEmpty)
+    #expect(store.loads == 0)
+  }
+
+  @Test func updateMachineSettingsNeverSendsEncryptionRequired() async throws {
+    let recorder = RecordingHTTPClient()
+    let backend = Self.openCloudBackend(httpClient: recorder)
+    let form = MachineSettings(
+      name: "studio",
+      worktreeBaseDir: "/tmp/wt",
+      pollIntervalSeconds: 30,
+      defaultAgent: "claude",
+      isNotificationsEnabled: true,
+      isAccountRotationEnabled: false,
+      isProofPagesEnabled: true,
+      isErrorTrackingEnabled: true,
+      isEventTracingEnabled: false,
+      isEncryptionRequired: true)
+
+    try await backend.updateMachineSettings(machineID: "d-studio", form)
+
+    #expect(recorder.paths == ["/bossanova.v1.OrchestratorService/ProxyUpdateDaemonSettings"])
+    let rawBody = try #require(recorder.bodies.first.flatMap { $0 })
+    let sent = try Bossanova_V1_ProxyUpdateDaemonSettingsRequest(serializedBytes: rawBody)
+    #expect(sent.daemonID == "d-studio")
+    #expect(!sent.update.hasIsEncryptionRequired)
+  }
+
+  @Test func fakeBackendUpdatesAndCustomizesEncryptionRequired() async throws {
+    let fake = FakeBackend(.preview)
+    let initial = try await fake.machineSettings(machineID: "d-studio")
+    #expect(initial.isEncryptionRequired == true)
+    let laptopInitial = try await fake.machineSettings(machineID: "d-laptop")
+    #expect(laptopInitial.isEncryptionRequired == false)
+
+    let turnedOn = try await fake.setEncryptionRequired(machineID: "d-laptop", true)
+    #expect(turnedOn.isEncryptionRequired == true)
+    #expect(fake.world.machines.first { $0.id == "d-laptop" }?.isEncryptionRequired == true)
+    #expect(fake.calls.contains("encryption d-laptop on"))
+
+    fake.onSetEncryptionRequired { _, _ in
+      MachineSettings(name: "legacy", isEncryptionRequired: false)
+    }
+    let olderReply = try await fake.setEncryptionRequired(machineID: "d-laptop", true)
+    #expect(olderReply.isEncryptionRequired == false)
+  }
+
+  /// A daemon that seals its scripts sends them empty; saving the other settings must not send
+  /// those empty values back, which bossd would store as cleared scripts.
+  @Test func savingSealedRepoSettingsLeavesTheScriptsUntouched() async throws {
+    func reply(sealed: Bool) throws -> Data {
+      var resp = Bossanova_V1_ProxyGetRepoResponse()
+      resp.settings.displayName = "web"
+      if sealed {
+        resp.settings.sealedBody.ciphertext = Data([1, 2, 3])
+      } else {
+        resp.settings.setupScript = "make setup"
+        resp.settings.serveScript = "make serve"
+      }
+      return try resp.serializedData()
+    }
+    let sealedData = try reply(sealed: true)
+    let plainData = try reply(sealed: false)
+    let recorder = RecordingHTTPClient { req in
+      guard req.url.lastPathComponent == "ProxyGetRepo" else { return RecordingHTTPClient.ok() }
+      let body = req.message.flatMap { try? Bossanova_V1_ProxyGetRepoRequest(serializedBytes: $0) }
+      return RecordingHTTPClient.ok(body?.daemonID == "d-sealed" ? sealedData : plainData)
+    }
+    let backend = Self.openCloudBackend(httpClient: recorder)
+    let repo = Repository(
+      id: "r", displayName: "web", originURL: "", machineRepoIDs: ["d-sealed": "r1", "d-plain": "r2"])
+
+    var sealed = try await backend.repoSettings(repo, machineID: "d-sealed")
+    #expect(sealed.hasSealedScripts)
+    sealed.canAutoMerge = true
+    try await backend.updateRepoSettings(repo, machineID: "d-sealed", sealed)
+
+    var plain = try await backend.repoSettings(repo, machineID: "d-plain")
+    #expect(!plain.hasSealedScripts)
+    plain.serveScript = ""
+    try await backend.updateRepoSettings(repo, machineID: "d-plain", plain)
+
+    let updates = try recorder.bodies(for: "ProxyUpdateRepo").map {
+      try Bossanova_V1_ProxyUpdateRepoRequest(serializedBytes: $0)
+    }
+    try #require(updates.count == 2)
+    #expect(updates[0].canAutoMerge)
+    #expect(!updates[0].hasSetupScript)
+    #expect(!updates[0].hasServeScript)
+    #expect(updates[1].setupScript == "make setup")
+    #expect(updates[1].hasServeScript && updates[1].serveScript == "")
+  }
+
+  private static func validTokens() -> CloudTokens {
+    let payload = Data(#"{"exp":4102444800}"#.utf8).base64EncodedString()
+    return CloudTokens(accessToken: "h.\(payload).s", refreshToken: "r", email: "", environment: .production)
+  }
+
+  private static func openCloudBackend(httpClient: any HTTPClientInterface) -> CloudBackend {
+    CloudBackend(
+      environment: .production,
+      auth: CloudAuth(store: CountingTokenStore(validTokens())),
+      contentGate: .admitsAll,
+      httpClient: httpClient)
+  }
 }

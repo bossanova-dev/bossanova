@@ -57,7 +57,7 @@ func TestOrgRosterRevocationRejectsSignedCommands_DeviceRoster_AC286501(t *testi
 				if alias {
 					id = "teammate-viewer"
 				}
-				fixture := newProofKeyFixture(t, config.CloudControlSigned)
+				fixture := newProofKeyFixture(t, config.CloudControlFull)
 				fixture.client.organizationRoster = roster
 				fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
 				signed := func(n byte) *pb.OrchestratorCommand {
@@ -67,7 +67,8 @@ func TestOrgRosterRevocationRejectsSignedCommands_DeviceRoster_AC286501(t *testi
 					t.Fatalf("active teammate refused: %v", result)
 				}
 				controls, handler, _ := targetClient()
-				controls.cloudControl = targetPolicy{machine: config.CloudControlSigned}
+				controls.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
+				controls.deviceRoster = stubEnrolledRoster{hasOther: true}
 				controls.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(fixture.now))
 				control := func(n byte) *pb.OrchestratorCommand {
 					arm := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sa"}}}
@@ -145,8 +146,9 @@ func TestOrgRosterRevocationPendingRefreshRefusesWithoutNetworkWait(t *testing.T
 			}
 		}()
 		c, _, _ := targetClient()
-		c.cloudControl = targetPolicy{machine: config.CloudControlSigned}
-		fixture := newProofKeyFixture(t, config.CloudControlSigned)
+		c.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
+		c.deviceRoster = stubEnrolledRoster{hasOther: true}
+		fixture := newProofKeyFixture(t, config.CloudControlFull)
 		c.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(fixture.now))
 		arm := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sa"}}}
 		command := signTestViewerCommand(t, key, "daemon", teammate.Devices()[0].ID, bytes.Repeat([]byte{51}, streamseal.ViewerCommandNonceSize), fixture.now, arm, arm)
@@ -177,7 +179,7 @@ func TestOrgRosterRevocationFailedMembershipListRefusesSignedCommand(t *testing.
 	if err := roster.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	fixture := newProofKeyFixture(t, config.CloudControlSigned)
+	fixture := newProofKeyFixture(t, config.CloudControlFull)
 	fixture.client.organizationRoster = roster
 	fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
 	signed := func(n byte) *pb.OrchestratorCommand {
@@ -204,7 +206,7 @@ func TestOrgRosterRevocationMissingMemberRefusesSignedCommand(t *testing.T) {
 	if err := roster.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	fixture := newProofKeyFixture(t, config.CloudControlSigned)
+	fixture := newProofKeyFixture(t, config.CloudControlFull)
 	fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
 	signed := func(n byte) *pb.OrchestratorCommand {
 		return fixture.signed(t, key, proofKeyDaemon, teammate.Devices()[0].ID, proofKeyNonce(n), proofKeyHead)
@@ -239,7 +241,7 @@ func TestOrgRosterRevocationLegacyServerRefusesTeammate(t *testing.T) {
 			if err := roster.Sync(t.Context()); err == nil {
 				t.Fatal("legacy server granted teammate authority")
 			}
-			fixture := newProofKeyFixture(t, config.CloudControlSigned)
+			fixture := newProofKeyFixture(t, config.CloudControlFull)
 			fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
 			command := fixture.signed(t, key, proofKeyDaemon, teammate.Devices()[0].ID, proofKeyNonce(91), proofKeyHead)
 			if result := fixture.dispatch(t, command); result.GetOk() {

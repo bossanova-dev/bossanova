@@ -20,11 +20,27 @@ const (
 	hookAuthKindPromptSubmitted = "prompt-submitted"
 	hookAuthKindTurnEnded       = "turn-ended"
 
+	hookAuthHeaderPrefix = "Authorization: Bearer "
+
 	hookAuthParentDirName = "bossd-plugin-claude"
 	hookAuthLeafDirName   = "hook-auth"
 )
 
+// hookAuthDefaultDir holds the live bearer tokens Claude's hook commands read.
+// It sits in the per-user config area (~/Library/Application Support on
+// macOS), never the cache area: macOS and cleaner apps purge caches at will,
+// which silently broke every installed hook.
 var hookAuthDefaultDir = func() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, hookAuthParentDirName, hookAuthLeafDirName), nil
+}
+
+// hookAuthLegacyDir is where older plugins wrote the files. It is only read,
+// to carry a surviving token over when its hook is healed.
+var hookAuthLegacyDir = func() (string, error) {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
@@ -48,13 +64,9 @@ func writeHookAuthFile(worktreePath, hookKind, identity, token string) (string, 
 	if err := validateHookAuthKey(worktreePath, hookKind, identity); err != nil {
 		return "", err
 	}
-	if token == "" {
-		return "", errors.New("hook auth: token is required")
+	if err := validateHookAuthToken(token); err != nil {
+		return "", err
 	}
-	if strings.ContainsAny(token, "\r\n\x00") {
-		return "", errors.New("hook auth: token contains forbidden control character")
-	}
-
 	dir, root, err := openHookAuthDir(true)
 	if err != nil {
 		return "", err
@@ -62,6 +74,27 @@ func writeHookAuthFile(worktreePath, hookKind, identity, token string) (string, 
 	defer func() { _ = root.Close() }()
 
 	name := hookAuthFileName(worktreePath, hookKind, identity)
+	fullPath, err := writeHookAuthFileIn(dir, root, name, token)
+	if err != nil {
+		return "", err
+	}
+	rememberHookAuth(name, worktreePath, token)
+	return fullPath, nil
+}
+
+func validateHookAuthToken(token string) error {
+	if token == "" {
+		return errors.New("hook auth: token is required")
+	}
+	if strings.ContainsAny(token, "\r\n\x00") {
+		return errors.New("hook auth: token contains forbidden control character")
+	}
+	return nil
+}
+
+// writeHookAuthFileIn atomically writes the header file name inside the
+// opened auth directory and returns its absolute path.
+func writeHookAuthFileIn(dir string, root *os.Root, name, token string) (string, error) {
 	fullPath := filepath.Join(dir, name)
 	if err := validateHookAuthPath(fullPath); err != nil {
 		return "", err
@@ -81,7 +114,7 @@ func writeHookAuthFile(worktreePath, hookKind, identity, token string) (string, 
 		_ = tmp.Close()
 		return "", fmt.Errorf("chmod hook auth temp file: %w", err)
 	}
-	if _, err := tmp.Write([]byte("Authorization: Bearer " + token + "\n")); err != nil {
+	if _, err := tmp.Write([]byte(hookAuthHeaderPrefix + token + "\n")); err != nil {
 		_ = tmp.Close()
 		return "", fmt.Errorf("write hook auth temp file: %w", err)
 	}
@@ -114,6 +147,7 @@ func removeHookAuthFile(worktreePath, hookKind, identity string) error {
 	if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove hook auth file: %w", err)
 	}
+	forgetHookAuth(name)
 	return nil
 }
 
@@ -141,7 +175,13 @@ func validateHookAuthPath(path string) error {
 }
 
 func openHookAuthDir(create bool) (string, *os.Root, error) {
-	rawDir, err := hookAuthDefaultDir()
+	return openHookAuthDirAt(hookAuthDefaultDir, create)
+}
+
+// openHookAuthDirAt opens the directory resolve names, creating it when asked.
+// A missing directory with create=false returns a nil root and no error.
+func openHookAuthDirAt(resolve func() (string, error), create bool) (string, *os.Root, error) {
+	rawDir, err := resolve()
 	if err != nil {
 		return "", nil, fmt.Errorf("resolve hook auth directory: %w", err)
 	}

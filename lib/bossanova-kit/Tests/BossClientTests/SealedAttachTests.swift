@@ -719,9 +719,12 @@ import Testing
     let second = try sealer.seal(Data("after-latch".utf8))
 
     var seal = daemon.makeSeal(nonce: nonce)
+    #expect(!seal.isKeyOpen)
     try seal.context(attachID: attachID)
+    #expect(!seal.isKeyOpen)
     #expect(try seal.receive(kind: AttachFrame.Kind.sealedKey.rawValue, payload: validKeyPayload) == nil)
     #expect(seal.isReady)
+    #expect(seal.isKeyOpen)
     #expect(!seal.failed)
     #expect(
       try seal.receive(
@@ -741,6 +744,7 @@ import Testing
 
     #expect(seal.failed)
     #expect(!seal.isReady)
+    #expect(!seal.isKeyOpen)
 
     #expect(throws: SealedAttachError.encryptionFailed) {
       try seal.context(attachID: attachID)
@@ -760,6 +764,172 @@ import Testing
     #expect(throws: SealedAttachError.encryptionFailed) {
       _ = try seal.sealInput(Data("never-sealed".utf8))
     }
+    #expect(throws: SealedAttachError.encryptionFailed) {
+      _ = try seal.sealUpload(uploadID: "up-1", seq: 0, totalSize: 4, bytes: Data("data".utf8))
+    }
+  }
+
+  @Test func uploadPlaintextFramesBigEndianFieldsAndRejectsInvalidUploadID() throws {
+    let uploadID = "upload-42"
+    let seq: UInt64 = 0x0102_0304_0506_0708
+    let totalSize: UInt64 = 0x1112_1314_1516_1718
+    let bytes = Data([0xde, 0xad, 0xbe, 0xef])
+
+    let actual = try SealedAttach.uploadPlaintext(
+      uploadID: uploadID,
+      seq: seq,
+      totalSize: totalSize,
+      bytes: bytes
+    )
+    let expected =
+      Data([0x09])
+      + Data("upload-42".utf8)
+      + Data([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])
+      + Data([0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18])
+      + Data([0xde, 0xad, 0xbe, 0xef])
+    #expect(actual == expected)
+
+    let utf8ID = "u-é"
+    let utf8Plain = try SealedAttach.uploadPlaintext(
+      uploadID: utf8ID,
+      seq: 0,
+      totalSize: 1,
+      bytes: Data([0x2a])
+    )
+    #expect(utf8Plain.first == UInt8(utf8ID.utf8.count))
+    #expect(utf8Plain.count == 1 + utf8ID.utf8.count + 8 + 8 + 1)
+
+    let maxID = String(repeating: "a", count: Int(UInt8.max))
+    let maxPlain = try SealedAttach.uploadPlaintext(
+      uploadID: maxID,
+      seq: 1,
+      totalSize: 1,
+      bytes: Data([0x01])
+    )
+    #expect(maxPlain.first == UInt8.max)
+
+    #expect(throws: SealedAttachError.encryptionFailed) {
+      _ = try SealedAttach.uploadPlaintext(uploadID: "", seq: 0, totalSize: 1, bytes: Data([0x01]))
+    }
+    #expect(throws: SealedAttachError.encryptionFailed) {
+      _ = try SealedAttach.uploadPlaintext(
+        uploadID: String(repeating: "a", count: Int(UInt8.max) + 1),
+        seq: 0,
+        totalSize: 1,
+        bytes: Data([0x01])
+      )
+    }
+  }
+
+  @Test func sealedChunkOverheadMatchesBossoFrameBudget() {
+    #expect(SealedAttach.sealedChunkOverhead(uploadID: "up-1") == 8 + 16 + 1 + 4 + 8 + 8)
+    let uuid = "12345678-1234-4abc-9def-0123456789ab"
+    #expect(SealedAttach.sealedChunkOverhead(uploadID: uuid) == 8 + 16 + 1 + 36 + 8 + 8)
+    let utf8ID = "u-é"
+    #expect(SealedAttach.sealedChunkOverhead(uploadID: utf8ID) == 8 + 16 + 1 + utf8ID.utf8.count + 8 + 8)
+  }
+
+  @Test func sealUploadThrowsBeforeKeyOpensAndLatchesFailed() throws {
+    let daemon = FakeDaemon()
+    let nonce = "12345678-1234-4abc-9def-0123456789ab"
+    let attachID = "att-early-upload.\(nonce)"
+    let attachKey = SymmetricKey(size: .bits256)
+    let validKeyPayload = try daemon.sealedKeyPayload(attachID: attachID, attachKey: attachKey)
+
+    var seal = daemon.makeSeal(nonce: nonce)
+    #expect(!seal.isKeyOpen)
+    #expect(!seal.isReady)
+    try seal.context(attachID: attachID)
+    #expect(!seal.isKeyOpen)
+    #expect(!seal.isReady)
+
+    #expect(throws: SealedAttachError.encryptionFailed) {
+      _ = try seal.sealUpload(uploadID: "up-early", seq: 0, totalSize: 5, bytes: Data("hello".utf8))
+    }
+    #expect(seal.failed)
+    #expect(!seal.isKeyOpen)
+    #expect(!seal.isReady)
+
+    #expect(throws: SealedAttachError.encryptionFailed) {
+      _ = try seal.receive(kind: AttachFrame.Kind.sealedKey.rawValue, payload: validKeyPayload)
+    }
+  }
+
+  @Test func sealUploadSealsOnDirectionThreeWithMonotonicCountersAndLatchesOnInvalidInput() throws {
+    let daemon = FakeDaemon()
+    let nonce = "12345678-1234-4abc-9def-0123456789ab"
+    let attachID = "att-upload.\(nonce)"
+    let attachKey = SymmetricKey(size: .bits256)
+    let validKeyPayload = try daemon.sealedKeyPayload(attachID: attachID, attachKey: attachKey)
+
+    var seal = daemon.makeSeal(nonce: nonce)
+    try seal.context(attachID: attachID)
+    #expect(try seal.receive(kind: AttachFrame.Kind.sealedKey.rawValue, payload: validKeyPayload) == nil)
+    #expect(seal.isKeyOpen)
+    #expect(seal.isReady)
+
+    let chunk1 = Data("first-chunk".utf8)
+    let chunk2 = Data("second-chunk".utf8)
+    let sealed1 = try seal.sealUpload(uploadID: "up-1", seq: 0, totalSize: 23, bytes: chunk1)
+    let sealed2 = try seal.sealUpload(uploadID: "up-2", seq: 3, totalSize: 100, bytes: chunk2)
+
+    func split(_ payload: Data) throws -> (counter: UInt64, ciphertext: Data) {
+      #expect(payload.count >= 24)
+      var counter: UInt64 = 0
+      for offset in 0..<8 {
+        counter = (counter << 8) | UInt64(payload[payload.startIndex + offset])
+      }
+      return (counter, Data(payload[(payload.startIndex + 8)...]))
+    }
+
+    let part1 = try split(sealed1)
+    let part2 = try split(sealed2)
+    #expect(part1.counter == 1)
+    #expect(part2.counter == 2)
+    #expect(sealed1.count == chunk1.count + SealedAttach.sealedChunkOverhead(uploadID: "up-1"))
+    #expect(sealed2.count == chunk2.count + SealedAttach.sealedChunkOverhead(uploadID: "up-2"))
+
+    var wrongDirOpener = try FrameOpener(
+      attachKey: attachKey,
+      direction: .viewerToDaemon,
+      attachID: attachID
+    )
+    #expect(throws: (any Error).self) {
+      _ = try wrongDirOpener.open(counter: part1.counter, ciphertext: part1.ciphertext)
+    }
+
+    var uploadOpener = try FrameOpener(
+      attachKey: attachKey,
+      direction: .viewerUploadToDaemon,
+      attachID: attachID
+    )
+    let opened1 = try uploadOpener.open(counter: part1.counter, ciphertext: part1.ciphertext)
+    let opened2 = try uploadOpener.open(counter: part2.counter, ciphertext: part2.ciphertext)
+    #expect(
+      opened1
+        == (try SealedAttach.uploadPlaintext(
+          uploadID: "up-1",
+          seq: 0,
+          totalSize: 23,
+          bytes: chunk1
+        ))
+    )
+    #expect(
+      opened2
+        == (try SealedAttach.uploadPlaintext(
+          uploadID: "up-2",
+          seq: 3,
+          totalSize: 100,
+          bytes: chunk2
+        ))
+    )
+
+    #expect(throws: SealedAttachError.encryptionFailed) {
+      _ = try seal.sealUpload(uploadID: "", seq: 0, totalSize: 1, bytes: Data([0x01]))
+    }
+    #expect(seal.failed)
+    #expect(!seal.isKeyOpen)
+    #expect(!seal.isReady)
   }
 
   @Test func plaintextKindZeroOutputFailsClosedWithoutOutputOrReconnect() async throws {

@@ -87,7 +87,9 @@ func newTestTriggerRemote(t *testing.T, fake *fakeTriggerOrchestrator) *RemoteCl
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok", nil)
+	c := NewRemote(srv.URL, "tok", nil)
+	readySealing{}.install(c)
+	return c
 }
 
 // TestRemoteClient_Triggers proves each trigger method calls its own RPC with
@@ -122,12 +124,13 @@ func TestRemoteClient_Triggers(t *testing.T) {
 		t.Errorf("get request = %v", fake.getReq)
 	}
 
-	created, err := c.CreateTrigger(ctx, &pb.CreateTriggerRequest{OrganizationId: "org-1", Name: "n", TriggerType: "http"})
+	created, err := c.CreateTrigger(ctx, &pb.CreateTriggerRequest{OrganizationId: "org-1", Name: "n", TriggerType: "http", Launch: &pb.TriggerLaunchSettings{PromptTemplate: "p"}})
 	if err != nil {
 		t.Fatalf("CreateTrigger: %v", err)
 	}
-	if fake.createReq.GetName() != "n" || created.GetSecret() != "s3cret" || created.GetTrigger().GetId() != "tr-new" {
-		t.Errorf("create request = %v, response = %v", fake.createReq, created)
+	sealedName := openedSealed(&pb.Trigger{OrganizationId: "org-1", Launch: &pb.TriggerLaunchSettings{}, SealedBody: fake.createReq.GetSealedBody()}).GetName()
+	if fake.createReq.GetName() != "" || sealedName != "n" || created.GetSecret() != "s3cret" || created.GetTrigger().GetId() != "tr-new" {
+		t.Errorf("create request = %v (sealed name %q), response = %v", fake.createReq, sealedName, created)
 	}
 
 	enabled := false

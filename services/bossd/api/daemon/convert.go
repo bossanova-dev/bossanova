@@ -148,6 +148,8 @@ func repoToProto(r *models.Repo) *pb.Repo {
 		MergeStrategy:                   protoString(string(r.MergeStrategy)),
 		LinearApiKey:                    protoString(r.LinearAPIKey),
 		SentryApiKey:                    protoString(r.SentryAPIKey),
+		HasLinearApiKey:                 r.LinearAPIKey != "",
+		HasSentryApiKey:                 r.SentryAPIKey != "",
 		SentryOrg:                       protoString(r.SentryOrg),
 		IsTrusted:                       r.IsTrusted,
 		CreatedAt:                       timestamppb.New(r.CreatedAt),

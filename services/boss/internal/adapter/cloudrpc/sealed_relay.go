@@ -14,6 +14,8 @@ const sealedTranscriptErrorMessage = "this transcript is end-to-end encrypted; v
 
 var sealedOpenAs = map[protoreflect.FullName]protoreflect.MessageType{
 	"bossanova.v1.ProxyGetChatTranscriptResponse": (&pb.GetChatTranscriptResponse{}).ProtoReflect().Type(),
+	// bossd seals a repository's scripts as a Repo; bosso relays that body onto RepoSettings.
+	"bossanova.v1.RepoSettings": (&pb.Repo{}).ProtoReflect().Type(),
 }
 
 var errSealedBodyUnopened = errors.New("sealed body could not be opened")

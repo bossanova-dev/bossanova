@@ -44,12 +44,30 @@ type OrganizationRosterSync struct {
 	syncMu            sync.Mutex
 	scope             deviceroster.Scope
 	verified          map[string]verifiedOrganization
+	pendingOrgs       map[string]struct{}
+	persisted         map[string]*org.Roster
 	revision          uint64
 	generations       map[string]uint64
 	epoch             uint64
 	requests          chan struct{}
 	revocations       map[string]map[string]bool
 	loadedRevocations bool
+	subscribers       map[string]map[chan struct{}]struct{}
+	// held keeps each teammate subscriber's authorization from before the last
+	// invalidation until no sync owns it any more.
+	held map[string]heldSubscriber
+	// refreshOwed is set from an epoch invalidation until that epoch's refresh
+	// ends or no refresh loop remains to run it.
+	refreshOwed bool
+	// syncing counts the epoch refreshes and single-org syncs in flight.
+	syncing int
+	// runners counts the refresh loops that run requested epochs.
+	runners int
+	// listed is set once the current epoch has recorded its organization list;
+	// until then a teammate role cannot account for every organization.
+	listed bool
+	// listedOrgs is the current epoch's recorded organization list.
+	listedOrgs map[string]struct{}
 }
 
 func (s *OrganizationRosterSync) currentScope() (deviceroster.Scope, error) {
@@ -61,9 +79,16 @@ func (s *OrganizationRosterSync) currentScope() (deviceroster.Scope, error) {
 		return scope, errors.New("organization roster owner unavailable")
 	}
 	if s.scope != scope {
+		s.revokeActiveSubscribersLocked()
+		s.revokeHeldSubscribersLocked()
+		s.refreshOwed = false
+		s.listed = false
+		s.listedOrgs = nil
 		s.epoch++
 		s.scope = scope
 		s.verified = make(map[string]verifiedOrganization)
+		s.pendingOrgs = make(map[string]struct{})
+		s.persisted = make(map[string]*org.Roster)
 		s.generations = make(map[string]uint64)
 		s.revocations = make(map[string]map[string]bool)
 		s.loadedRevocations = false
@@ -82,7 +107,9 @@ func (s *OrganizationRosterSync) Sync(ctx context.Context) error {
 	return s.syncOrganizations(ctx, epoch)
 }
 
-func (s *OrganizationRosterSync) syncOrganizations(ctx context.Context, epoch uint64) error {
+func (s *OrganizationRosterSync) syncOrganizations(ctx context.Context, epoch uint64) (err error) {
+	s.beginSync()
+	defer s.endRefresh(epoch)
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if s.Client == nil || s.UserToken == nil {
@@ -91,6 +118,15 @@ func (s *OrganizationRosterSync) syncOrganizations(ctx context.Context, epoch ui
 	req := authenticatedRequest(&pb.ListOrganizationsRequest{}, s.UserToken())
 	response, err := s.Client.ListOrganizations(ctx, req)
 	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(response.Msg.Organizations))
+	for _, organization := range response.Msg.Organizations {
+		if id := organization.GetId(); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if err := s.recordEpochOrganizations(epoch, ids); err != nil {
 		return err
 	}
 	var failures []error
@@ -124,6 +160,14 @@ func (s *OrganizationRosterSync) syncOrganization(ctx context.Context, id string
 	scope, revision, err := s.invalidateOrganization(id, epoch)
 	if err != nil {
 		return err
+	}
+	if epoch == nil {
+		defer s.endSync()
+		defer func() {
+			if err != nil {
+				s.retryPendingOrganization(id)
+			}
+		}()
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
@@ -243,16 +287,40 @@ func (s *OrganizationRosterSync) Get(ctx context.Context, id string) (*domain.Vi
 	if _, err := s.OwnerRoster.VerifiedRoster(ctx); err != nil {
 		return nil, domain.ErrNotFound
 	}
-	for _, alias := range []bool{false, true} {
-		d, found, valid := s.findTeammateDevice(scope.UserID, id, alias)
-		if found {
-			if valid {
-				return &domain.ViewerDeviceApproval{ViewerDeviceID: id, PublicKey: d.SealingPub, SigningPublicKey: d.SigningPub, IsTeammate: true}, nil
-			}
-			return nil, domain.ErrNotFound
-		}
+	if state, ok := s.lookupTeammateLocked(scope.UserID, id); ok {
+		return &domain.ViewerDeviceApproval{
+			ViewerDeviceID:   id,
+			PublicKey:        state.device.SealingPub,
+			SigningPublicKey: state.device.SigningPub,
+			IsTeammate:       true,
+			TeammateRole:     string(state.role),
+		}, nil
 	}
 	return nil, domain.ErrNotFound
+}
+
+func (s *OrganizationRosterSync) Subscribe(id string) (<-chan struct{}, func()) {
+	if s == nil {
+		return make(chan struct{}), func() {}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ch := make(chan struct{})
+	if s.subscribers == nil {
+		s.subscribers = make(map[string]map[chan struct{}]struct{})
+	}
+	if s.subscribers[id] == nil {
+		s.subscribers[id] = make(map[chan struct{}]struct{})
+	}
+	s.subscribers[id][ch] = struct{}{}
+	return ch, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.subscribers[id], ch)
+		if len(s.subscribers[id]) == 0 {
+			delete(s.subscribers, id)
+		}
+	}
 }
 
 // AdminSigningKey returns the verified Ed25519 signing public key for deviceID

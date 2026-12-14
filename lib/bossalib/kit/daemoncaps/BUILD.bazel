@@ -3,6 +3,8 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "daemoncaps",
     srcs = [
+        "admission.go",
+        "admission_coverage.go",
         "capabilities.go",
         "cloud_control.go",
         "command_access.go",
@@ -23,6 +25,8 @@ go_library(
 go_test(
     name = "daemoncaps_test",
     srcs = [
+        "admission_coverage_test.go",
+        "admission_test.go",
         "capabilities_test.go",
         "cloud_control_refusal_test.go",
         "command_access_test.go",

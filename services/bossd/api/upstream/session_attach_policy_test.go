@@ -41,7 +41,9 @@ func TestCloudControl_ExistingSessionAttachRespectsPrivate(t *testing.T) {
 					t.Setenv("BOSS_SETTINGS_PATH", path)
 					setMode := func(mode string) {
 						t.Helper()
-						if err := config.SaveTo(path, config.Settings{CloudControl: mode}); err != nil {
+						s := config.Settings{CloudControl: mode}
+						config.SetEncryptionRequired(&s, false)
+						if err := config.SaveTo(path, s); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -124,69 +126,132 @@ func sessionAttachClient(policy CloudControlPolicy) (*StreamClient, *policySessi
 	return client, attacher
 }
 
-func attachSession(ctx context.Context, client *StreamClient, id string, out chan *pb.DaemonEvent) *pb.CommandResult {
-	return client.dispatchCommand(ctx, &pb.OrchestratorCommand{CommandId: id, Cmd: &pb.OrchestratorCommand_Attach{Attach: &pb.AttachSessionCommand{SessionId: "session"}}}, out).GetResult()
+func attachSession(ctx context.Context, client *StreamClient, out chan *pb.DaemonEvent) *pb.CommandResult {
+	return client.dispatchCommand(ctx, &pb.OrchestratorCommand{CommandId: "cmd", Cmd: &pb.OrchestratorCommand_Attach{Attach: &pb.AttachSessionCommand{SessionId: "session"}}}, out).GetResult()
 }
 
-func TestCloudTerminals_TerminalEncryption_AC291901_ApprovedRefusesTheSessionAttachStream(t *testing.T) {
-	for _, mode := range []config.CloudControlMode{config.CloudControlFull, config.CloudControlReadOnly} {
-		t.Run(string(mode), func(t *testing.T) {
-			client, attacher := sessionAttachClient(newTerminalsPolicy(mode, config.CloudTerminalsApproved))
+func TestSessionAttachRefusal_TerminalEncryption_AC296302(t *testing.T) {
+	t.Run("unresolvable session answers not found", func(t *testing.T) {
+		for name, targets := range map[string]CommandTargetObjects{
+			"nil targets":     nil,
+			"missing session": &targetFixture{objects: map[targetKey]CommandTargetObject{}},
+			"empty repo":      &targetFixture{objects: map[targetKey]CommandTargetObject{{"session", "missing"}: {RepoID: ""}}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				attacher := &policySessionAttacher{}
+				client := NewStreamClient(StreamClientConfig{
+					TargetObjects: targets,
+					Logger:        zerolog.Nop(),
+					Attacher:      attacher,
+					CloudControl:  newEncryptionSwitchPolicy(config.CloudControlFull, false),
+				})
+				defer client.cancelAndWaitSessionAttaches()
+
+				reason, code := client.sessionAttachRefusal(t.Context(), "missing")
+				if reason != sessionNotFoundReason || code != pb.CommandResult_ERROR_CODE_NOT_FOUND {
+					t.Fatalf("sessionAttachRefusal = (%q, %v), want (%q, ERROR_CODE_NOT_FOUND)", reason, code, sessionNotFoundReason)
+				}
+
+				res := client.dispatchCommand(t.Context(), &pb.OrchestratorCommand{
+					CommandId: "cmd-missing",
+					Cmd:       &pb.OrchestratorCommand_Attach{Attach: &pb.AttachSessionCommand{SessionId: "missing"}},
+				}, make(chan *pb.DaemonEvent, 4)).GetResult()
+				if res.GetOk() || res.GetError() != sessionNotFoundReason || res.GetErrorCode() != pb.CommandResult_ERROR_CODE_NOT_FOUND {
+					t.Fatalf("dispatchCommand(missing) = %+v, want %q / ERROR_CODE_NOT_FOUND", res, sessionNotFoundReason)
+				}
+				if attacher.chunks != nil {
+					t.Fatal("refused session attach subscribed to attacher")
+				}
+			})
+		}
+	})
+
+	t.Run("switch on refuses session attach stream in every mode", func(t *testing.T) {
+		for _, mode := range []config.CloudControlMode{config.CloudControlFull, config.CloudControlReadOnly, config.CloudControlPrivate} {
+			t.Run(string(mode), func(t *testing.T) {
+				client, attacher := sessionAttachClient(newEncryptionSwitchPolicy(mode, true))
+				defer client.cancelAndWaitSessionAttaches()
+
+				result := attachSession(t.Context(), client, make(chan *pb.DaemonEvent, 8))
+				if result.GetOk() || result.GetError() != sessionAttachEncryptionRequiredReason || result.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+					t.Fatalf("session attach with switch on = %+v, want %q / ERROR_CODE_CLOUD_CONTROL_DISABLED", result, sessionAttachEncryptionRequiredReason)
+				}
+				if attacher.chunks != nil {
+					t.Fatal("a refused session attach subscribed to the session")
+				}
+
+				reason, code := client.sessionAttachRefusal(t.Context(), "session")
+				if reason != sessionAttachEncryptionRequiredReason || code != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+					t.Fatalf("sessionAttachRefusal = (%q, %v), want (%q, ERROR_CODE_CLOUD_CONTROL_DISABLED)", reason, code, sessionAttachEncryptionRequiredReason)
+				}
+			})
+		}
+	})
+
+	t.Run("switch off private keeps private refusal", func(t *testing.T) {
+		client, attacher := sessionAttachClient(newEncryptionSwitchPolicy(config.CloudControlPrivate, false))
+		defer client.cancelAndWaitSessionAttaches()
+		reason, code := client.sessionAttachRefusal(t.Context(), "session")
+		if reason != terminalPrivateReason || code != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+			t.Fatalf("sessionAttachRefusal(private) = (%q, %v), want (%q, ERROR_CODE_CLOUD_CONTROL_DISABLED)", reason, code, terminalPrivateReason)
+		}
+		res := attachSession(t.Context(), client, make(chan *pb.DaemonEvent, 4))
+		if res.GetOk() || res.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+			t.Fatalf("dispatchCommand(private) = %+v, want CLOUD_CONTROL_DISABLED", res)
+		}
+		if attacher.chunks != nil {
+			t.Fatal("private session attach subscribed to attacher")
+		}
+	})
+
+	t.Run("switch off allows read-only and full session attach streams", func(t *testing.T) {
+		for _, mode := range []config.CloudControlMode{config.CloudControlReadOnly, config.CloudControlFull} {
+			t.Run(string(mode), func(t *testing.T) {
+				client, attacher := sessionAttachClient(newEncryptionSwitchPolicy(mode, false))
+				defer client.cancelAndWaitSessionAttaches()
+				out := make(chan *pb.DaemonEvent, 8)
+				if result := attachSession(t.Context(), client, out); !result.GetOk() {
+					t.Fatalf("session attach with switch off = %+v, want ok", result)
+				}
+				attacher.chunks <- &pb.SessionAttachChunk{SessionId: "session", CommandId: "cmd", Event: &pb.SessionAttachChunk_OutputLine{OutputLine: &pb.OutputLine{Text: "line"}}}
+				if ev := <-out; ev.GetAttachChunk().GetCommandId() != "cmd" {
+					t.Fatalf("forwarded event = %v, want the attach chunk", ev)
+				}
+			})
+		}
+	})
+
+	t.Run("switch turning on revokes an open session attach stream", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			policy := newEncryptionSwitchPolicy(config.CloudControlFull, false)
+			client, attacher := sessionAttachClient(policy)
 			defer client.cancelAndWaitSessionAttaches()
-			result := attachSession(t.Context(), client, "cmd", make(chan *pb.DaemonEvent, 8))
-			if result.GetOk() || result.GetError() != terminalApprovedOnlyReason || result.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
-				t.Fatalf("session attach under approved = %v, want the approved-devices refusal", result)
+			out := make(chan *pb.DaemonEvent, 8)
+			if result := attachSession(t.Context(), client, out); !result.GetOk() {
+				t.Fatalf("session attach with switch off = %+v, want ok", result)
 			}
-			if attacher.chunks != nil {
-				t.Fatal("a refused session attach subscribed to the session")
+			chunk := func() *pb.SessionAttachChunk {
+				return &pb.SessionAttachChunk{SessionId: "session", CommandId: "cmd", Event: &pb.SessionAttachChunk_OutputLine{OutputLine: &pb.OutputLine{Text: "agent output"}}}
+			}
+			attacher.chunks <- chunk()
+			synctest.Wait()
+			if len(out) != 1 {
+				t.Fatalf("forwarded %d events with switch off, want 1", len(out))
+			}
+			policy.encryptionRequired.Store(true)
+			attacher.chunks <- chunk()
+			synctest.Wait()
+			if len(out) != 1 {
+				t.Fatalf("forwarded %d events after switch turned on, want only the one from before", len(out))
+			}
+			if attacher.ctx.Err() == nil {
+				t.Fatal("turning encryption_required on left the session subscription open")
+			}
+			select {
+			case <-client.sessionAttaches["cmd"].done:
+			default:
+				t.Fatal("the closed session attach pump did not finish")
 			}
 		})
-	}
-}
-
-func TestCloudTerminals_TerminalEncryption_AC291901_AnyAllowsTheSessionAttachStream(t *testing.T) {
-	client, attacher := sessionAttachClient(newTerminalsPolicy(config.CloudControlReadOnly, config.CloudTerminalsAny))
-	defer client.cancelAndWaitSessionAttaches()
-	out := make(chan *pb.DaemonEvent, 8)
-	if result := attachSession(t.Context(), client, "cmd", out); !result.GetOk() {
-		t.Fatalf("session attach under any = %v, want ok", result)
-	}
-	attacher.chunks <- &pb.SessionAttachChunk{SessionId: "session", CommandId: "cmd", Event: &pb.SessionAttachChunk_OutputLine{OutputLine: &pb.OutputLine{Text: "line"}}}
-	if ev := <-out; ev.GetAttachChunk().GetCommandId() != "cmd" {
-		t.Fatalf("forwarded event = %v, want the attach chunk", ev)
-	}
-}
-
-func TestCloudTerminals_TerminalEncryption_AC291901_SwitchClosesTheOpenSessionAttachStream(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		policy := newTerminalsPolicy(config.CloudControlFull, config.CloudTerminalsAny)
-		client, attacher := sessionAttachClient(policy)
-		defer client.cancelAndWaitSessionAttaches()
-		out := make(chan *pb.DaemonEvent, 8)
-		if result := attachSession(t.Context(), client, "cmd", out); !result.GetOk() {
-			t.Fatalf("session attach under any = %v, want ok", result)
-		}
-		chunk := func() *pb.SessionAttachChunk {
-			return &pb.SessionAttachChunk{SessionId: "session", CommandId: "cmd", Event: &pb.SessionAttachChunk_OutputLine{OutputLine: &pb.OutputLine{Text: "agent output"}}}
-		}
-		attacher.chunks <- chunk()
-		synctest.Wait()
-		if len(out) != 1 {
-			t.Fatalf("forwarded %d events under any, want 1", len(out))
-		}
-		policy.terminals.Store(config.CloudTerminalsApproved)
-		attacher.chunks <- chunk()
-		synctest.Wait()
-		if len(out) != 1 {
-			t.Fatalf("forwarded %d events after the switch to approved, want the one from before", len(out))
-		}
-		if attacher.ctx.Err() == nil {
-			t.Fatal("the switch to approved left the session subscription open")
-		}
-		select {
-		case <-client.sessionAttaches["cmd"].done:
-		default:
-			t.Fatal("the closed session attach pump did not finish")
-		}
 	})
 }

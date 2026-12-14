@@ -9,15 +9,23 @@ import (
 
 type resultScopeKey struct{}
 
-// sealedCommandKey marks a command that arrived sealed: only a sealing client
-// can open a sealed result, so only its results seal their content.
 type sealedCommandKey struct{}
 type sealedCommandScopeKey struct{}
+type keepErrorTextKey struct{}
 type commandResultScope struct {
-	repos       []string
-	sealed      bool
-	sealedScope contentkeys.Scope
-	stop        func() bool
+	repos         []string
+	sealedScope   contentkeys.Scope
+	keepErrorText bool
+	stop          func() bool
+}
+
+func markTriggerErrors(ctx context.Context, cmd *pb.OrchestratorCommand) context.Context {
+	switch cmd.GetCmd().(type) {
+	case *pb.OrchestratorCommand_LaunchTriggerSession, *pb.OrchestratorCommand_RunTriggerGate:
+		return context.WithValue(ctx, keepErrorTextKey{}, true)
+	default:
+		return ctx
+	}
 }
 
 // Bind the actual result, never the caller-supplied correlation ID: IDs can be
@@ -25,12 +33,12 @@ type commandResultScope struct {
 func (c *StreamClient) bindResultScope(ctx context.Context, ev *pb.DaemonEvent) {
 	result := ev.GetResult()
 	repos, ok := ctx.Value(resultScopeKey{}).([]string)
-	sealed, _ := ctx.Value(sealedCommandKey{}).(bool)
-	if result == nil || (!ok && !sealed) {
+	sealedScope, hasSealedScope := ctx.Value(sealedCommandScopeKey{}).(contentkeys.Scope)
+	keepErrorText, _ := ctx.Value(keepErrorTextKey{}).(bool)
+	if result == nil || (!ok && !hasSealedScope && !keepErrorText) {
 		return
 	}
-	sealedScope, _ := ctx.Value(sealedCommandScopeKey{}).(contentkeys.Scope)
-	scope := &commandResultScope{repos: repos, sealed: sealed, sealedScope: sealedScope}
+	scope := &commandResultScope{repos: repos, sealedScope: sealedScope, keepErrorText: keepErrorText}
 	scope.stop = context.AfterFunc(ctx, func() { c.resultRepos.Delete(result) })
 	c.resultRepos.Store(result, scope)
 	// Cancellation may have run the cleanup before Store.
@@ -40,14 +48,14 @@ func (c *StreamClient) bindResultScope(ctx context.Context, ev *pb.DaemonEvent) 
 	}
 }
 
-func (c *StreamClient) takeResultScope(ev *pb.DaemonEvent) ([]string, bool, contentkeys.Scope) {
+func (c *StreamClient) takeResultScope(ev *pb.DaemonEvent) ([]string, contentkeys.Scope, bool) {
 	value, _ := c.resultRepos.LoadAndDelete(ev.GetResult())
 	scope, ok := value.(*commandResultScope)
 	if !ok {
-		return nil, false, contentkeys.Scope{}
+		return nil, contentkeys.Scope{}, false
 	}
 	scope.stop()
-	return scope.repos, scope.sealed, scope.sealedScope
+	return scope.repos, scope.sealedScope, scope.keepErrorText
 }
 
 func (c *StreamClient) sendCommandResult(ctx context.Context, outbound chan<- *pb.DaemonEvent, ev *pb.DaemonEvent) {

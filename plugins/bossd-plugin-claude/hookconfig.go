@@ -107,13 +107,15 @@ func WriteHookConfig(worktreePath, sessionID, agentSessionID, token string, port
 		return fmt.Errorf("port must be positive, got %d", port)
 	}
 
+	hookConfigMu.Lock()
+	defer hookConfigMu.Unlock()
 	worktree, err := openClaudeDir(worktreePath, true)
 	if err != nil {
 		return err
 	}
 
 	defer func() { _ = worktree.Close() }()
-	root, err := loadHookConfig(worktree)
+	root, err := loadHookAndHealConfig(worktree, worktreePath)
 	if err != nil {
 		return err
 	}
@@ -357,6 +359,8 @@ func RemoveRunHookConfig(worktreePath, agentSessionID string) error {
 	if agentSessionID == "" {
 		return errors.New("agentSessionID is required")
 	}
+	hookConfigMu.Lock()
+	defer hookConfigMu.Unlock()
 	worktree, err := openClaudeDir(worktreePath, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		return removeRunHookAuthFiles(worktreePath, agentSessionID)
@@ -434,12 +438,14 @@ func WritePromptSubmitHookConfig(worktreePath, agentSessionID string, port int, 
 	if !receiptTokenPattern.MatchString(receiptToken) {
 		return errors.New("receipt token contains characters that are unsafe in a shell command")
 	}
+	hookConfigMu.Lock()
+	defer hookConfigMu.Unlock()
 	worktree, err := openClaudeDir(worktreePath, true)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = worktree.Close() }()
-	root, err := loadHookConfig(worktree)
+	root, err := loadHookAndHealConfig(worktree, worktreePath)
 	if err != nil {
 		return err
 	}
@@ -729,6 +735,21 @@ func loadHookConfig(root *os.Root) (map[string]any, error) {
 		return nil, fmt.Errorf("parse %s: top-level JSON must be an object", hookConfigPath)
 	}
 	return config, nil
+}
+
+// loadHookAndHealConfig loads the settings and heals every bossd hook's auth
+// header reference in them (see healHookAuthRefs), so any write bossd makes,
+// such as the re-arm it issues for every surviving chat at startup, also
+// restores the other hooks of that worktree. Healing is best effort: a hook it
+// cannot restore must not fail the write, and the background healer retries
+// and logs it.
+func loadHookAndHealConfig(worktree *os.Root, worktreePath string) (map[string]any, error) {
+	root, err := loadHookConfig(worktree)
+	if err != nil {
+		return nil, err
+	}
+	_, _ = healHookAuthRefs(worktreePath, root)
+	return root, nil
 }
 
 // atomicWrite writes only inside the worktree, refusing symlinked settings.

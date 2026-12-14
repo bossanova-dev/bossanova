@@ -213,9 +213,9 @@ type grantPolicy struct {
 }
 
 func (p *grantPolicy) Mode() config.CloudControlMode { return config.CloudControlReadOnly }
-func (p *grantPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p *grantPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, bool) {
 	mode, _ := p.RepoMode(ctx, id)
-	return mode, config.CloudTerminalsAny
+	return mode, false
 }
 
 func (p *grantPolicy) RepoMode(_ context.Context, id string) (config.CloudControlMode, config.CloudControlSource) {
@@ -227,7 +227,7 @@ func (p *grantPolicy) RepoMode(_ context.Context, id string) (config.CloudContro
 	return config.CloudControlReadOnly, config.CloudControlSourceMachine
 }
 
-func (*grantPolicy) EncryptionRequired() bool { return true }
+func (*grantPolicy) EncryptionRequired() bool { return false }
 func (p *grantPolicy) set(id string, mode config.CloudControlMode) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

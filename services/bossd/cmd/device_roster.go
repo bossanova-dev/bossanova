@@ -62,6 +62,23 @@ func (w *daemonWiring) commandSigningKeys() upstream.RosterCommandKeys {
 	return keys
 }
 
+func (w *daemonWiring) terminalSealingConfig(daemonID string, identityKey ed25519.PrivateKey, rosterApprovals *deviceroster.CombinedApprovals) upstream.TerminalSealingConfig {
+	var approvals upstream.ViewerApprovalReader
+	if rosterApprovals != nil {
+		approvals = rosterApprovals
+	} else if w.viewerApprovals != nil {
+		approvals = w.viewerApprovals
+	}
+	if w.deviceRoster != nil && w.organizationRoster != nil && approvals != nil {
+		approvals = deviceroster.CombineApprovals(approvals, w.organizationRoster)
+	}
+	return upstream.TerminalSealingConfig{
+		DaemonID:    daemonID,
+		IdentityKey: identityKey,
+		Approvals:   approvals,
+	}
+}
+
 type rosterRegistrationOwner struct {
 	identity       atomic.Pointer[deviceroster.Scope]
 	onRegistration func(bool)

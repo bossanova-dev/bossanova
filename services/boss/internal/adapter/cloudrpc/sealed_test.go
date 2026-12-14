@@ -24,6 +24,7 @@ import (
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/envelope"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type sealedSessionOrchestrator struct {
@@ -510,22 +511,20 @@ func TestRemoteLegacyAndRotationPendingSealing(t *testing.T) {
 		"org-pending": {status: sealingKeyRotationPending},
 	}})
 
-	if _, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
+	_, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
 		AgentSessionId: chatLegacy,
 		Message:        "Legacy plaintext",
 		Submit:         true,
-	}); err != nil {
-		t.Fatalf("legacy SendChatMessage: %v", err)
-	}
+	})
+	assertCannotSeal(t, err, errLegacyOrganization)
 	server.mu.Lock()
 	legacyCount := len(server.sentChats)
-	legacyWire := proto.CloneOf(server.sentChats[0])
 	server.mu.Unlock()
-	if legacyCount != 1 || legacyWire.GetMessage() != "Legacy plaintext" || legacyWire.GetSealedBody() != nil {
-		t.Fatalf("legacy wire = %v", legacyWire)
+	if legacyCount != 0 {
+		t.Fatalf("legacy SendChatMessage reached the server %d times, want 0", legacyCount)
 	}
 
-	_, err := client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
+	_, err = client.SendChatMessage(t.Context(), &pb.SendChatMessageRequest{
 		AgentSessionId: chatPending,
 		Message:        "Must not send",
 		Submit:         true,
@@ -546,7 +545,7 @@ func TestRemoteLegacyAndRotationPendingSealing(t *testing.T) {
 	gotChats := len(server.sentChats)
 	gotCreates := len(server.sentCreates)
 	server.mu.Unlock()
-	if gotChats != 1 || gotCreates != 0 {
+	if gotChats != 0 || gotCreates != 0 {
 		t.Fatalf("rotation-pending requests reached server: chats=%d creates=%d", gotChats, gotCreates)
 	}
 
@@ -869,5 +868,256 @@ func TestRemoteSealsCronAndQuestionCommands(t *testing.T) {
 	}
 	if answerCmd.GetText() != "Secret answer" {
 		t.Fatalf("opened answer = %v", answerCmd)
+	}
+}
+
+type sealedRepairDoctorOrchestrator struct {
+	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	mu   sync.Mutex
+	resp *pb.ProxyRepairDoctorResponse
+}
+
+func (s *sealedRepairDoctorOrchestrator) ProxyRepairDoctor(context.Context, *connect.Request[pb.ProxyRepairDoctorRequest]) (*connect.Response[pb.ProxyRepairDoctorResponse], error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return connect.NewResponse(proto.CloneOf(s.resp)), nil
+}
+
+func TestOpensSealedRepairDoctor(t *testing.T) {
+	userKey := bytes.Repeat([]byte{0x88}, contentkey.KeySize)
+	userRef := &pb.ContentKeyRef{
+		ScopeKind:  pb.ContentKeyScope_CONTENT_KEY_SCOPE_USER,
+		ScopeId:    "user-repair",
+		KeyVersion: 1,
+	}
+	sealer := bodyKeySealer{key: userKey}
+	modTime := timestamppb.New(timestamppb.Now().AsTime().UTC().Truncate(1))
+
+	sealedCheck, err := envelope.Seal(&pb.RepairDoctorCheck{
+		Name:   "[box-a] claude",
+		Ok:     true,
+		Detail: "claude v1.2.3 ready",
+	}, userRef, nil, sealer)
+	if err != nil {
+		t.Fatalf("seal check: %v", err)
+	}
+	sealedMultiLog, err := envelope.Seal(&pb.RepairLogSnapshot{
+		Path:       "/var/log/bossd/repair-1.log",
+		SizeBytes:  512,
+		ModifiedAt: modTime,
+		HeadLine:   "repair started for PR #42",
+		Hostname:   "box-a",
+	}, userRef, nil, sealer)
+	if err != nil {
+		t.Fatalf("seal multi log: %v", err)
+	}
+	sealedSingleLog, err := envelope.Seal(&pb.RepairLogSnapshot{
+		Path:       "/var/log/bossd/repair-2.log",
+		SizeBytes:  128,
+		ModifiedAt: modTime,
+		HeadLine:   "single daemon log line",
+	}, userRef, nil, sealer)
+	if err != nil {
+		t.Fatalf("seal single log: %v", err)
+	}
+
+	orch := &sealedRepairDoctorOrchestrator{
+		resp: &pb.ProxyRepairDoctorResponse{
+			Checks:     []*pb.RepairDoctorCheck{sealedCheck},
+			RecentLogs: []*pb.RepairLogSnapshot{sealedMultiLog, sealedSingleLog},
+		},
+	}
+	path, h := bossanovav1connect.NewOrchestratorServiceHandler(orch)
+	mux := http.NewServeMux()
+	mux.Handle(path, h)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	client := NewRemote(srv.URL, "token", nil)
+	client.useSealedKeys(stubSealingKeys{
+		userResult: &sealingKeyResult{
+			status: sealingKeyReady,
+			key:    userKey,
+			ref:    contentkey.KeyRef{ScopeKind: contentkey.ScopeUser, ScopeID: "user-repair", Version: 1},
+		},
+	})
+
+	got, err := client.RepairDoctor(t.Context())
+	if err != nil {
+		t.Fatalf("RepairDoctor(opened): %v", err)
+	}
+	if len(got.GetChecks()) != 1 {
+		t.Fatalf("checks count = %d, want 1", len(got.GetChecks()))
+	}
+	ck := got.GetChecks()[0]
+	if ck.GetName() != "[box-a] claude" || !ck.GetOk() || ck.GetDetail() != "claude v1.2.3 ready" || ck.GetSealedBody() != nil {
+		t.Fatalf("opened check = %+v", ck)
+	}
+	if len(got.GetRecentLogs()) != 2 {
+		t.Fatalf("recent logs count = %d, want 2", len(got.GetRecentLogs()))
+	}
+	multi := got.GetRecentLogs()[0]
+	if multi.GetPath() != "[box-a] /var/log/bossd/repair-1.log" || multi.GetHeadLine() != "repair started for PR #42" ||
+		multi.GetSizeBytes() != 512 || multi.GetHostname() != "box-a" || multi.GetSealedBody() != nil {
+		t.Fatalf("opened multi log = %+v", multi)
+	}
+	single := got.GetRecentLogs()[1]
+	if single.GetPath() != "/var/log/bossd/repair-2.log" || single.GetHeadLine() != "single daemon log line" ||
+		single.GetSizeBytes() != 128 || single.GetHostname() != "" || single.GetSealedBody() != nil {
+		t.Fatalf("opened single log = %+v", single)
+	}
+
+	untrustedCheck := proto.CloneOf(sealedCheck)
+	untrustedCheck.Detail = "untrusted plaintext detail"
+	untrustedMulti := proto.CloneOf(sealedMultiLog)
+	untrustedMulti.Path = "/untrusted/path"
+	untrustedMulti.HeadLine = "untrusted head"
+	orch.mu.Lock()
+	orch.resp = &pb.ProxyRepairDoctorResponse{
+		Checks:     []*pb.RepairDoctorCheck{untrustedCheck},
+		RecentLogs: []*pb.RepairLogSnapshot{untrustedMulti},
+	}
+	orch.mu.Unlock()
+
+	client.useSealedKeys(nil)
+	locked, err := client.RepairDoctor(t.Context())
+	if err != nil {
+		t.Fatalf("RepairDoctor(locked): %v", err)
+	}
+	if len(locked.GetChecks()) != 1 || locked.GetChecks()[0].GetDetail() != "" ||
+		locked.GetChecks()[0].GetName() != "[box-a] claude" || !locked.GetChecks()[0].GetOk() ||
+		locked.GetChecks()[0].GetSealedBody() == nil {
+		t.Fatalf("locked check = %+v, want empty detail and preserved headers", locked.GetChecks())
+	}
+	if len(locked.GetRecentLogs()) != 1 || locked.GetRecentLogs()[0].GetPath() != "" ||
+		locked.GetRecentLogs()[0].GetHeadLine() != "" || locked.GetRecentLogs()[0].GetSizeBytes() != 512 ||
+		locked.GetRecentLogs()[0].GetHostname() != "box-a" || locked.GetRecentLogs()[0].GetSealedBody() == nil {
+		t.Fatalf("locked log = %+v, want empty path/head_line and preserved headers", locked.GetRecentLogs())
+	}
+}
+
+type sealedPROrchestrator struct {
+	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	prs []*pb.PRSummary
+}
+
+func (s sealedPROrchestrator) ProxyListRepoPRs(context.Context, *connect.Request[pb.ProxyListRepoPRsRequest]) (*connect.Response[pb.ProxyListRepoPRsResponse], error) {
+	out := make([]*pb.PRSummary, len(s.prs))
+	for i, pr := range s.prs {
+		out[i] = proto.CloneOf(pr)
+	}
+	return connect.NewResponse(&pb.ProxyListRepoPRsResponse{PullRequests: out}), nil
+}
+
+func TestOpensSealedPRSummary(t *testing.T) {
+	key := bytes.Repeat([]byte{0x44}, contentkey.KeySize)
+	wrongKey := bytes.Repeat([]byte{0x99}, contentkey.KeySize)
+	ref := &pb.ContentKeyRef{
+		ScopeKind:  pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION,
+		ScopeId:    "org-pr",
+		KeyVersion: 1,
+	}
+	plain := &pb.PRSummary{
+		Number:     42,
+		Title:      "Seal pull-request titles",
+		HeadBranch: "feat/seal-pr",
+		State:      pb.PRState_PR_STATE_OPEN,
+		Author:     "alice",
+		HeadSha:    "deadbeef0123456789",
+		CommitAuthors: []*pb.PRCommitAuthor{
+			{Login: "alice", Email: "alice@secret.example"},
+			{Login: "bob", Email: "bob@secret.example"},
+		},
+		HasAllCommitAuthors:  true,
+		IsConflicted:         true,
+		IsDraft:              true,
+		BaseBranch:           "main",
+		SessionId:            "sess-pr",
+		SessionDisplayStatus: pb.DisplayStatus_DISPLAY_STATUS_REVIEW,
+	}
+	sealedPR, err := envelope.Seal(plain, ref, []string{"number"}, bodyKeySealer{key: key})
+	if err != nil {
+		t.Fatalf("seal PRSummary: %v", err)
+	}
+	if sealedPR.GetTitle() != "" || sealedPR.GetAuthor() != "" || len(sealedPR.GetCommitAuthors()) != 0 || sealedPR.GetSealedBody() == nil {
+		t.Fatalf("wire PRSummary not sealed: %v", sealedPR)
+	}
+
+	assertHeaders := func(t *testing.T, got *pb.PRSummary) {
+		t.Helper()
+		if got.GetNumber() != 42 ||
+			got.GetHeadBranch() != "feat/seal-pr" ||
+			got.GetState() != pb.PRState_PR_STATE_OPEN ||
+			got.GetHeadSha() != "deadbeef0123456789" ||
+			!got.GetHasAllCommitAuthors() ||
+			!got.GetIsConflicted() ||
+			!got.GetIsDraft() ||
+			got.GetBaseBranch() != "main" ||
+			got.GetSessionId() != "sess-pr" ||
+			got.GetSessionDisplayStatus() != pb.DisplayStatus_DISPLAY_STATUS_REVIEW {
+			t.Fatalf("PRSummary headers changed: %v", got)
+		}
+	}
+
+	path, handler := bossanovav1connect.NewOrchestratorServiceHandler(sealedPROrchestrator{prs: []*pb.PRSummary{sealedPR}})
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	t.Run("opens sealed summary with key", func(t *testing.T) {
+		client := NewRemote(server.URL, "token", nil)
+		client.useSealedKeys(stubSealingKeys{openKey: key})
+
+		resp, err := client.rpc.ProxyListRepoPRs(t.Context(), connect.NewRequest(&pb.ProxyListRepoPRsRequest{RepoId: "repo-1"}))
+		if err != nil {
+			t.Fatalf("ProxyListRepoPRs: %v", err)
+		}
+		if len(resp.Msg.GetPullRequests()) != 1 {
+			t.Fatalf("pull_requests count = %d, want 1", len(resp.Msg.GetPullRequests()))
+		}
+		got := resp.Msg.GetPullRequests()[0]
+		assertHeaders(t, got)
+		if got.GetSealedBody() != nil {
+			t.Fatalf("sealed_body was not cleared: %v", got.GetSealedBody())
+		}
+		if got.GetTitle() != plain.Title || got.GetAuthor() != plain.Author {
+			t.Fatalf("opened PRSummary = %v, want title %q and author %q", got, plain.Title, plain.Author)
+		}
+		authors := got.GetCommitAuthors()
+		if len(authors) != 2 ||
+			authors[0].GetLogin() != "alice" || authors[0].GetEmail() != "alice@secret.example" ||
+			authors[1].GetLogin() != "bob" || authors[1].GetEmail() != "bob@secret.example" {
+			t.Fatalf("opened commit_authors = %v, want alice and bob", authors)
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		keys contentKeyReader
+	}{
+		{name: "wrong key leaves title empty", keys: stubSealingKeys{openKey: wrongKey}},
+		{name: "missing key leaves title empty", keys: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := NewRemote(server.URL, "token", nil)
+			client.useSealedKeys(tc.keys)
+
+			resp, err := client.rpc.ProxyListRepoPRs(t.Context(), connect.NewRequest(&pb.ProxyListRepoPRsRequest{RepoId: "repo-1"}))
+			if err != nil {
+				t.Fatalf("ProxyListRepoPRs: %v", err)
+			}
+			got := resp.Msg.GetPullRequests()[0]
+			assertHeaders(t, got)
+			if got.GetTitle() != "" {
+				t.Fatalf("unopenable PRSummary title = %q, want empty (not %q)", got.GetTitle(), encryptedSessionTitle)
+			}
+			if got.GetAuthor() != "" || len(got.GetCommitAuthors()) != 0 {
+				t.Fatalf("unopenable PRSummary leaked body: %v", got)
+			}
+			if got.GetSealedBody() == nil {
+				t.Fatal("unopenable PRSummary cleared sealed_body")
+			}
+		})
 	}
 }

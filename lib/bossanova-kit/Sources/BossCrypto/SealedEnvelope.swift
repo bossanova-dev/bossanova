@@ -47,10 +47,16 @@ public enum SealedEnvelope {
     "bossanova.v1.UpdateOrganizationNoteRequest",
   ]
 
+  static let encryptedTitleRoots: Set<String> = [
+    "bossanova.v1.Session",
+    "bossanova.v1.AgentChatMetadata",
+  ]
+
   /// Identity header fields bound into the envelope AAD for each sealed message type.
   public static let identities: [String: [String]] = [
     "bossanova.v1.Session": ["id", "organization_id", "repo_id", "owner_user_id", "created_at"],
     "bossanova.v1.AgentChatMetadata": ["id", "session_id", "agent_session_id", "created_at"],
+    "bossanova.v1.AgentChat": ["id", "session_id", "agent_session_id", "created_at"],
     "bossanova.v1.ChatStatusDelta": ["session_id", "agent_session_id"],
     "bossanova.v1.GitHubCallback": ["id", "target_chat_id"],
     "bossanova.v1.SealedCommandError": ["command_id"],
@@ -847,7 +853,7 @@ public enum SealedEnvelope {
       opened.fields.removeValue(forKey: sealedBodyField.number)
       msg = opened
     } catch {
-      if identities[desc.fullName] != nil,
+      if encryptedTitleRoots.contains(desc.fullName),
         let titleField = desc.field(named: "title"),
         titleField.type == .string,
         !titleField.isRepeated,

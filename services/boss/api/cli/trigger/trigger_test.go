@@ -18,6 +18,7 @@ import (
 
 	"github.com/recurser/boss/internal/adapter/cloudrpc"
 	"github.com/recurser/boss/internal/adapter/rpcerror"
+	"github.com/recurser/boss/internal/adapter/sealingtest"
 
 	"github.com/recurser/boss/api/cli/cliutil"
 
@@ -42,7 +43,7 @@ const (
 // assertion for the RPC it should have called. calls counts every request that
 // reached the server, which is what "nothing is sent" is measured against.
 type fakeTriggerServer struct {
-	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	sealingtest.KeyServer
 
 	calls atomic.Int32
 
@@ -82,15 +83,13 @@ func (f *fakeTriggerServer) ListTriggers(_ context.Context, req *connect.Request
 	return connect.NewResponse(&pb.ListTriggersResponse{Triggers: f.triggers}), nil
 }
 
-func (f *fakeTriggerServer) GetTrigger(_ context.Context, req *connect.Request[pb.GetTriggerRequest]) (*connect.Response[pb.GetTriggerResponse], error) {
+func (f *fakeTriggerServer) GetTrigger(context.Context, *connect.Request[pb.GetTriggerRequest]) (*connect.Response[pb.GetTriggerResponse], error) {
 	f.calls.Add(1)
-	f.getReq = req.Msg
 	return connect.NewResponse(&pb.GetTriggerResponse{Trigger: f.trigger}), nil
 }
 
 func (f *fakeTriggerServer) CreateTrigger(_ context.Context, req *connect.Request[pb.CreateTriggerRequest]) (*connect.Response[pb.CreateTriggerResponse], error) {
 	f.calls.Add(1)
-	f.createReq = req.Msg
 	if f.createErr != nil {
 		return nil, f.createErr
 	}
@@ -101,9 +100,8 @@ func (f *fakeTriggerServer) CreateTrigger(_ context.Context, req *connect.Reques
 	return connect.NewResponse(resp), nil
 }
 
-func (f *fakeTriggerServer) UpdateTrigger(_ context.Context, req *connect.Request[pb.UpdateTriggerRequest]) (*connect.Response[pb.UpdateTriggerResponse], error) {
+func (f *fakeTriggerServer) UpdateTrigger(context.Context, *connect.Request[pb.UpdateTriggerRequest]) (*connect.Response[pb.UpdateTriggerResponse], error) {
 	f.calls.Add(1)
-	f.updateReq = req.Msg
 	return connect.NewResponse(&pb.UpdateTriggerResponse{Trigger: f.trigger}), nil
 }
 
@@ -210,9 +208,16 @@ func runTriggerCLI(t *testing.T, fake *fakeTriggerServer, stdin string, args ...
 
 func runTriggerCLIWithTerminal(t *testing.T, fake *fakeTriggerServer, stdin string, terminal bool, args ...string) (string, error) {
 	t.Helper()
+	device := sealingtest.NewDevice(t, "org-1", "org-2", "org-7")
+	fake.Wraps = device.Wraps()
+	fake.trigger = sealedAsStored(t, device, fake.trigger)
+	for i, tr := range fake.triggers {
+		fake.triggers[i] = sealedAsStored(t, device, tr)
+	}
 	url := newFakeTriggerServer(t, fake)
 	t.Setenv("BOSS_CLOUD_URL", testTriggerCloudURL)
-	factory := func(*cobra.Command) (Client, error) { return cloudrpc.NewRemote(url, "tok", nil), nil }
+	remote := device.Remote(t, url)
+	factory := func(*cobra.Command) (Client, error) { return recordingClient{RemoteClient: remote, fake: fake}, nil }
 
 	cmd := New(factory, func() bool { return terminal })
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
@@ -224,6 +229,49 @@ func runTriggerCLIWithTerminal(t *testing.T, fake *fakeTriggerServer, stdin stri
 	cmd.SilenceErrors = true
 	err := cmd.ExecuteContext(context.Background())
 	return out.String(), err
+}
+
+func sealedAsStored(t *testing.T, device *sealingtest.Device, tr *pb.Trigger) *pb.Trigger {
+	t.Helper()
+	if tr == nil || tr.GetSealedBody() != nil {
+		return tr
+	}
+	sealed, err := device.SealTrigger(tr)
+	if err != nil {
+		t.Fatalf("seal stored trigger: %v", err)
+	}
+	return sealed
+}
+
+type recordingClient struct {
+	*cloudrpc.RemoteClient
+	fake *fakeTriggerServer
+}
+
+func (c recordingClient) GetTrigger(ctx context.Context, id string) (*pb.Trigger, error) {
+	tr, err := c.RemoteClient.GetTrigger(ctx, id)
+	if err == nil {
+		c.fake.getReq = &pb.GetTriggerRequest{Id: id}
+	}
+	return tr, err
+}
+
+func (c recordingClient) CreateTrigger(ctx context.Context, req *pb.CreateTriggerRequest) (*pb.CreateTriggerResponse, error) {
+	sent := proto.CloneOf(req)
+	resp, err := c.RemoteClient.CreateTrigger(ctx, req)
+	if err == nil {
+		c.fake.createReq = sent
+	}
+	return resp, err
+}
+
+func (c recordingClient) UpdateTrigger(ctx context.Context, req *pb.UpdateTriggerRequest) (*pb.Trigger, error) {
+	sent := proto.CloneOf(req)
+	tr, err := c.RemoteClient.UpdateTrigger(ctx, req)
+	if err == nil {
+		c.fake.updateReq = sent
+	}
+	return tr, err
 }
 
 func decodeJSONObject(t *testing.T, out string) map[string]json.RawMessage {

@@ -411,6 +411,141 @@ import Testing
     #expect(await store.key(for: Self.vector.ref) == nil)
   }
 
+  @Test func enrolledKeysOpenAKeyWrappedAfterTheFirstLoadAndThrottleMissRefreshes() async throws {
+    let service = MockContentKeyService()
+    let store = try Self.makeStore(service: service)
+    let keys = EnrolledContentKeys {
+      try await store.refresh()
+      return store
+    }
+    await keys.prepare()
+    service.setWrapsHandler { _ in ([Self.vectorWireWrap()], "") }
+
+    #expect(await keys.key(for: Self.vector.ref) == Self.hex(Self.vector.contentKey))
+
+    let requests = service.wrapRequests.count
+    let unknown = KeyRef(scopeKind: .organization, scopeID: "org-unknown", version: 1)
+    #expect(await keys.key(for: unknown) == nil)
+    #expect(await keys.key(for: unknown) == nil)
+    #expect(service.wrapRequests.count == requests)
+  }
+
+  @Test func enrolledKeysKeepLoadedKeysWhenAMissReloadFails() async throws {
+    struct Unavailable: Error {}
+    let service = MockContentKeyService(wraps: { _ in ([Self.vectorWireWrap()], "") })
+    let keys = EnrolledContentKeys {
+      let store = try Self.makeStore(service: service)
+      try await store.refresh()
+      return store
+    }
+    await keys.prepare()
+    service.setWrapsHandler { _ in throw Unavailable() }
+
+    let unknown = KeyRef(scopeKind: .organization, scopeID: "org-unknown", version: 1)
+    #expect(await keys.key(for: unknown) == nil)
+    #expect(await keys.key(for: Self.vector.ref) == Self.hex(Self.vector.contentKey))
+  }
+
+  @Test func enrolledKeysDropLoadedKeysWhenAMissReloadFindsTheDeviceInactive() async throws {
+    let service = MockContentKeyService(wraps: { _ in ([Self.vectorWireWrap()], "") })
+    let loads = Mutex(0)
+    let keys = EnrolledContentKeys {
+      let isFirstLoad = loads.withLock { count in
+        count += 1
+        return count == 1
+      }
+      guard isFirstLoad else { throw ContentKeyError.recipientNotActive }
+      let store = try Self.makeStore(service: service)
+      try await store.refresh()
+      return store
+    }
+    await keys.prepare()
+    #expect(await keys.key(for: Self.vector.ref) == Self.hex(Self.vector.contentKey))
+
+    let unknown = KeyRef(scopeKind: .organization, scopeID: "org-unknown", version: 1)
+    #expect(await keys.key(for: unknown) == nil)
+    #expect(await keys.key(for: Self.vector.ref) == nil)
+  }
+
+  @Test func enrolledKeysMissReloadReadsARosterWithASignerEnrolledAfterLaunch() async throws {
+    let service = MockContentKeyService()
+    let loads = Mutex(0)
+    let keys = EnrolledContentKeys {
+      let isFirstLoad = loads.withLock { count in
+        count += 1
+        return count == 1
+      }
+      let roster = isFirstLoad
+        ? Self.testRoster { $0.removeAll { $0.id == Self.vector.signerDeviceID } }
+        : Self.testRoster()
+      let store = try Self.makeStore(service: service, roster: roster)
+      try await store.refresh()
+      return store
+    }
+    await keys.prepare()
+    service.setWrapsHandler { _ in ([Self.vectorWireWrap()], "") }
+
+    #expect(await keys.key(for: Self.vector.ref) == Self.hex(Self.vector.contentKey))
+    #expect(loads.withLock { $0 } == 2)
+  }
+
+  private final class LoadCount: Sendable {
+    let value = Mutex(0)
+  }
+
+  private static func enrolledKeys(
+    rosterMaxAge: Duration,
+    later: @escaping @Sendable () throws -> VerifiedRoster
+  ) -> (keys: EnrolledContentKeys, loads: LoadCount) {
+    let service = MockContentKeyService(wraps: { _ in ([Self.vectorWireWrap()], "") })
+    let loads = LoadCount()
+    let keys = EnrolledContentKeys(rosterMaxAge: rosterMaxAge) {
+      let isFirstLoad = loads.value.withLock { count in
+        count += 1
+        return count == 1
+      }
+      let roster = isFirstLoad ? Self.testRoster(extraDevices: [Self.makeDevice(id: "other-dev")]) : try later()
+      let store = try Self.makeStore(service: service, roster: roster)
+      try await store.refresh()
+      return store
+    }
+    return (keys, loads)
+  }
+
+  @Test func enrolledKeysRereadAStaleRosterBeforeSealingSoARevokedHolderBlocksItsKey() async throws {
+    let revoked: @Sendable () -> VerifiedRoster = {
+      Self.testRoster(extraDevices: [Self.makeDevice(id: "other-dev", isActive: false)])
+    }
+    let loaded = SealingKey.ready(key: SymmetricKey(data: Self.hex(Self.vector.contentKey)), ref: Self.vector.ref)
+
+    let fresh = Self.enrolledKeys(rosterMaxAge: EnrolledContentKeys.defaultRosterMaxAge, later: revoked)
+    await fresh.keys.prepare()
+    #expect(try await fresh.keys.userSealingKey() == loaded)
+    #expect(fresh.loads.value.withLock { $0 } == 1)
+
+    let stale = Self.enrolledKeys(rosterMaxAge: .zero, later: revoked)
+    await stale.keys.prepare()
+    #expect(try await stale.keys.userSealingKey() == .rotationPending)
+    #expect(stale.loads.value.withLock { $0 } == 2)
+  }
+
+  @Test func enrolledKeysSealWithLoadedKeysWhenAStaleRosterRereadFails() async throws {
+    struct Unavailable: Error {}
+    let loaded = SealingKey.ready(key: SymmetricKey(data: Self.hex(Self.vector.contentKey)), ref: Self.vector.ref)
+    let stale = Self.enrolledKeys(rosterMaxAge: .zero) { throw Unavailable() }
+    await stale.keys.prepare()
+
+    #expect(try await stale.keys.userSealingKey() == loaded)
+    #expect(stale.loads.value.withLock { $0 } == 2)
+  }
+
+  @Test func enrolledKeysRefuseToSealWhenAStaleRosterRereadFindsTheDeviceInactive() async throws {
+    let stale = Self.enrolledKeys(rosterMaxAge: .zero) { throw ContentKeyError.recipientNotActive }
+    await stale.keys.prepare()
+
+    await #expect(throws: ContentKeyError.recipientNotActive) { _ = try await stale.keys.userSealingKey() }
+  }
+
   @Test func convenienceInitUsesDeviceKeysIdentity() async throws {
     let deviceKeys = try DeviceKeys.generate()
     let signerKey = Curve25519.Signing.PrivateKey()

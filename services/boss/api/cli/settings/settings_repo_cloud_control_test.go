@@ -330,7 +330,7 @@ func TestSignedRepoCloudControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.CloudControlRepos) != 1 || s.CloudControlRepos[0].Mode != "signed" {
+	if len(s.CloudControlRepos) != 1 || s.CloudControlRepos[0].Mode != string(config.CloudControlFull) {
 		t.Fatalf("grants=%+v", s.CloudControlRepos)
 	}
 }

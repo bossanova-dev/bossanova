@@ -27,7 +27,7 @@ import (
 	"time"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
-	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/recurser/bossd/internal/chatupload"
 )
@@ -76,7 +76,7 @@ func (c *TerminalStreamClient) handleUploadStart(ctx context.Context, cmd *pb.Te
 		return
 	}
 	if !c.uploadAllowed(ctx, state) {
-		c.refuseCloudUpload(ctx, outbound, attachID, uploadID)
+		c.refuseCloudUploadWithReason(ctx, outbound, attachID, uploadID, c.uploadRefusalReason(state))
 		return
 	}
 	if err := c.uploads.Start(attachID, uploadID, state.chatID, cmd.GetFilename(), cmd.GetSizeBytes()); err != nil {
@@ -213,8 +213,9 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 		defer cancelDeliver()
 		// The returned path is deliberately discarded: it is the one
 		// value on this path that must never reach a log line.
-		if !c.uploadAllowed(deliverCtx, c.lookupAttach(attachID)) {
-			c.refuseCloudUpload(ctx, outbound, attachID, uploadID)
+		live := c.lookupAttach(attachID)
+		if !c.uploadAllowed(deliverCtx, live) {
+			c.refuseCloudUploadWithReason(ctx, outbound, attachID, uploadID, c.uploadRefusalReason(live))
 			return
 		}
 		if c.refuseStoppedSealedUpload(ctx, outbound, state, uploadID) {
@@ -250,7 +251,18 @@ func (c *TerminalStreamClient) handleUploadFinish(ctx context.Context, cmd *pb.T
 // full control and no local rule has closed it. Input and resize apply the
 // same closed check.
 func (c *TerminalStreamClient) uploadAllowed(ctx context.Context, state *activeAttach) bool {
-	return state != nil && c.attachMode(ctx, state) == config.CloudControlFull && !state.closedByPolicy()
+	if state == nil || !state.writable {
+		return false
+	}
+	mode, encRequired := c.attachPolicy(ctx, state)
+	return terminalInputAllowed(mode, state.seal != nil, encRequired) && !state.closedByPolicy()
+}
+
+func (c *TerminalStreamClient) uploadRefusalReason(state *activeAttach) string {
+	if state != nil && attachPolicyExit(state.policyExit.Load()) == policyExitEncryptionRequired {
+		return daemoncaps.DeviceVerificationRequiredReason
+	}
+	return uploadReadOnlyReason
 }
 
 // handleUploadCancel abandons an upload and removes its partial file. No

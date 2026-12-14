@@ -328,6 +328,7 @@ func TestDeviceJoinActions_DeviceRoster_AC296102(t *testing.T) {
 		client := &fakeDeviceJoinClient{code: "482913"}
 		req := testJoinRequest(t, deviceroster.DeviceKindBrowser, "Safari on macOS")
 		m := NewModel(client, context.Background(), req, ui.ViewChatPicker)
+		m.now = func() time.Time { return time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC) }
 
 		if m.PreviousView() != ui.ViewChatPicker {
 			t.Fatalf("PreviousView() = %v, want %v", m.PreviousView(), ui.ViewChatPicker)

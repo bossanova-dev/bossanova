@@ -3,9 +3,6 @@ package trigger
 import (
 	"bytes"
 	"context"
-	"crypto/ecdh"
-	"crypto/ed25519"
-	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,10 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/recurser/boss/api/cli/cliutil"
-	"github.com/recurser/boss/internal/adapter/cloudrpc"
-	"github.com/recurser/bossalib/contract/cloud/contentkey"
-	"github.com/recurser/bossalib/contract/cloud/deviceroster"
-	"github.com/recurser/bossalib/contract/cloud/orgroster"
+	"github.com/recurser/boss/internal/adapter/sealingtest"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/spf13/cobra"
@@ -86,9 +80,8 @@ func TestTriggerCLI_DisplaysUnopenedSealedTrigger(t *testing.T) {
 }
 
 type sealedCLIOrchestrator struct {
-	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	sealingtest.KeyServer
 
-	wraps     []*pb.ContentKeyWrap
 	createReq *pb.CreateTriggerRequest
 	stored    *pb.Trigger
 }
@@ -97,14 +90,6 @@ func (s *sealedCLIOrchestrator) ListOrganizations(context.Context, *connect.Requ
 	return connect.NewResponse(&pb.ListOrganizationsResponse{
 		Organizations: []*pb.Organization{{Id: "org-1", Name: "Acme"}},
 	}), nil
-}
-
-func (s *sealedCLIOrchestrator) ListContentKeyWraps(context.Context, *connect.Request[pb.ListContentKeyWrapsRequest]) (*connect.Response[pb.ListContentKeyWrapsResponse], error) {
-	return connect.NewResponse(&pb.ListContentKeyWrapsResponse{Wraps: s.wraps}), nil
-}
-
-func (s *sealedCLIOrchestrator) GetContentKeyRotationState(context.Context, *connect.Request[pb.GetContentKeyRotationStateRequest]) (*connect.Response[pb.GetContentKeyRotationStateResponse], error) {
-	return connect.NewResponse(&pb.GetContentKeyRotationStateResponse{LatestKeyVersion: 1}), nil
 }
 
 func (s *sealedCLIOrchestrator) CreateTrigger(_ context.Context, req *connect.Request[pb.CreateTriggerRequest]) (*connect.Response[pb.CreateTriggerResponse], error) {
@@ -134,80 +119,14 @@ func (s *sealedCLIOrchestrator) ListTriggerInvocations(context.Context, *connect
 }
 
 func TestTriggerCLI_AddSealsAndShowOpens(t *testing.T) {
-	signing := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{9}, ed25519.SeedSize))
-	sealing, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub := signing.Public().(ed25519.PublicKey)
-	deviceID, err := deviceroster.DeviceID(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	userRec, err := deviceroster.Sign(deviceroster.Entry{
-		UserScope: "user-1", Kind: deviceroster.KindGenesis,
-		DeviceID: deviceID, DeviceKind: deviceroster.DeviceKindCLI,
-		SigningPub: pub, SealingPub: sealing.PublicKey().Bytes(), Signer: deviceID,
-	}, signing)
-	if err != nil {
-		t.Fatal(err)
-	}
-	userRoster, err := deviceroster.Verify("user-1", []deviceroster.Record{userRec}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	userRoot := userRoster.GenesisHash()
-	orgRec, err := orgroster.Sign(orgroster.Entry{
-		OrganizationID: "org-1", Kind: orgroster.KindFound,
-		Subject:      orgroster.Subject{UserID: "user-1", Role: orgroster.RoleAdmin, RosterRoot: userRoot[:]},
-		SignerUserID: "user-1", SignerDeviceID: deviceID,
-	}, signing)
-	if err != nil {
-		t.Fatal(err)
-	}
-	orgRoster, err := orgroster.Verify("org-1", []orgroster.Record{orgRec}, nil, orgroster.UserRostersFunc(func(string, [32]byte) (*deviceroster.Roster, error) {
-		return userRoster, nil
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	orgKey := bytes.Repeat([]byte{5}, contentkey.KeySize)
-	ref := contentkey.KeyRef{ScopeKind: contentkey.ScopeOrganization, ScopeID: "org-1", Version: 1}
-	wrap, err := contentkey.Wrap(orgKey, ref, deviceID, sealing.PublicKey().Bytes(), deviceID, signing)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	server := &sealedCLIOrchestrator{
-		wraps: []*pb.ContentKeyWrap{{
-			KeyRef:            &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope(wrap.Ref.ScopeKind), ScopeId: wrap.Ref.ScopeID, KeyVersion: wrap.Ref.Version},
-			RecipientDeviceId: wrap.RecipientDeviceID,
-			SignerDeviceId:    wrap.SignerDeviceID,
-			WrapBox:           bytes.Clone(wrap.Box),
-			Signature:         bytes.Clone(wrap.Signature),
-		}},
-	}
+	device := sealingtest.NewDevice(t, "org-1")
+	server := &sealedCLIOrchestrator{KeyServer: sealingtest.KeyServer{Wraps: device.Wraps()}}
 	path, handler := bossanovav1connect.NewOrchestratorServiceHandler(server)
 	mux := http.NewServeMux()
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-
-	remote := cloudrpc.NewRemote(srv.URL, "tok", nil)
-	cache, err := remote.NewContentKeys(
-		cloudrpc.ContentKeyDevice{ID: deviceID, SealingKey: sealing},
-		cloudrpc.ContentKeyRosters{
-			User:          userRoster,
-			Organizations: map[string]*orgroster.Roster{"org-1": orgRoster},
-			Members:       map[string]*deviceroster.Roster{"user-1": userRoster},
-		},
-	)
-	if err != nil {
-		t.Fatalf("NewContentKeys: %v", err)
-	}
-	if err := cache.Refresh(context.Background()); err != nil {
-		t.Fatalf("cache.Refresh: %v", err)
-	}
+	remote := device.Remote(t, srv.URL)
 
 	run := func(args ...string) string {
 		t.Helper()

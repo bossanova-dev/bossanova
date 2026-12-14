@@ -619,6 +619,11 @@ message CommandResult {
     // The operator turned cloud control off on this machine. Re-sending fails
     // identically until they turn it on locally, so the sender must NOT retry.
     ERROR_CODE_CLOUD_CONTROL_DISABLED = 7;
+    // The daemon requires an approved device signature (and a sealed body for
+    // content commands), or has no enrolled device. Re-sending fails
+    // identically until the caller verifies their device, so the sender must
+    // NOT retry.
+    ERROR_CODE_DEVICE_VERIFICATION_REQUIRED = 8;
   }
 
   string command_id = 1;
@@ -1523,12 +1528,17 @@ message DeleteGitHubCallbackCommand {
 // CreateNoteRequest. Replies with CommandResult carrying a CreateNoteResponse
 // (create_note = 36).
 message CreateNoteCommand {
-  string repo_id = 1;
-  optional string session_id = 2;
-  optional string chat_id    = 3;
-  string body = 4;
-  repeated string tags = 5;
-  optional string idempotency_key = 6;
+  string repo_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string chat_id    = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string body = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  repeated string tags = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string idempotency_key = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // GetNoteCommand reads one note by id. Mirrors daemon.proto's GetNoteRequest.
@@ -1554,9 +1564,14 @@ message ListNotesCommand {
 // the entire tag set (including clearing it when empty). Replies with
 // CommandResult carrying an UpdateNoteResponse (update_note = 39).
 message UpdateNoteCommand {
-  string id = 1;
-  optional string body = 2;
-  optional NoteTagSet tags = 3;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string body = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional NoteTagSet tags = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // DeleteNoteCommand deletes a note by id. Mirrors daemon.proto's
@@ -1764,6 +1779,12 @@ message TerminalAttachCommand {
   // holds each finished file for that user alone, so only their own send can
   // name it. Additive; older daemons ignore it.
   string acting_user_id = 7;
+  // Read-only hint derived by bosso from the attach token scope. This hint
+  // can only narrow access to read-only; bossd derives edit authority from
+  // the locally verified signing device. Additive: older daemons ignore it
+  // while bosso continues dropping viewer input itself.
+  // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_read_only_requested = 8;
 }
 
 // TerminalInputCommand: bosso → daemon. Payloads on sealed attaches are

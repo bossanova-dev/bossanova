@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	missingOrganizationNoteKeyMessage = "organization has no content key to seal organization notes"
 	missingNoteTagV1KeyMessage        = "organization v1 content key unavailable for tag hashing"
 	unreadableOrganizationNoteMessage = "existing encrypted organization note could not be opened before updating"
 	mismatchedOrganizationNoteMessage = "existing organization note did not match requested organization or id"
@@ -78,14 +77,14 @@ func daemonTagHasher(ctx context.Context, orgID string, hasher noteTagHasher) no
 			return nil, nil
 		}
 		if hasher == nil {
-			return nil, connect.NewError(connect.CodeUnavailable, errors.New("local daemon unavailable to hash organization note tags"))
+			return nil, errCannotSeal(errDaemonUnavailable)
 		}
 		hashes, legacy, err := hasher.hashOrganizationNoteTags(ctx, orgID, tags, false)
 		if err != nil {
 			return nil, err
 		}
 		if legacy {
-			return nil, errLegacyOrganization
+			return nil, errCannotSeal(errLegacyOrganization)
 		}
 		return hashes, nil
 	}
@@ -118,7 +117,7 @@ func (s *sealedInterceptor) sealListOrganizationNotesRequest(ctx context.Context
 	}
 	src := s.loadNoteTagSource()
 	if src.keySealer == nil && src.daemonHasher == nil {
-		return nil
+		return errCannotSeal(errNoKeySource)
 	}
 	orgID := strings.TrimSpace(req.GetOrganizationId())
 	if orgID == "" {
@@ -129,7 +128,7 @@ func (s *sealedInterceptor) sealListOrganizationNotesRequest(ctx context.Context
 		return err
 	}
 	if legacy {
-		return connect.NewError(connect.CodeFailedPrecondition, errors.New(missingOrganizationNoteKeyMessage))
+		return errCannotSeal(errLegacyOrganization)
 	}
 	if len(hashes) == 0 {
 		req.Tags = []string{""}

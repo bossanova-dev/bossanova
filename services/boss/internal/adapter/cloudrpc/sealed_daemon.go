@@ -23,17 +23,24 @@ const (
 
 // NewLocalRemote is NewRemote for the boss CLI and TUI: its cloud requests are
 // signed by, and its sealed bodies opened and sealed by, the daemon this CLI's
-// profile selects. Without a reachable daemon, requests go unsigned, sealed
-// responses read as the placeholder, and outbound sealed commands fail closed.
+// profile selects. Without a reachable daemon, sealed responses read as the
+// placeholder and outbound sealed commands are refused before they are sent.
 func NewLocalRemote(baseURL, token string) *RemoteClient {
 	client := NewRemote(baseURL, token, LocalDeviceSigningTransport(baseURL))
 	client.sealed.useSessionClient(client.rpc)
+	local := sync.OnceValue(localDaemonClient)
 	client.sealed.useFallback(newDaemonSealedOpener(func() sealedBodyOpener {
-		if local := localDaemonClient(); local != nil {
-			return local
+		if d := local(); d != nil {
+			return d
 		}
 		return nil
 	}))
+	client.useViewerCommandSigner(&lazyViewerCommandSigner{dial: func() localViewerCommandSigner {
+		if d := local(); d != nil {
+			return d
+		}
+		return nil
+	}})
 	return client
 }
 
@@ -96,7 +103,7 @@ func (d *daemonSealedOpener) openSealed(ctx context.Context, body *pb.SealedBody
 func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, plaintext []byte, idempotencyKey string) (*pb.SealedBody, bool, error) {
 	client := d.client()
 	if client == nil {
-		return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("local daemon unavailable to seal request"))
+		return nil, false, errCannotSeal(errDaemonUnavailable)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()
@@ -107,7 +114,7 @@ func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, pl
 		IdempotencyKey: idempotencyKey,
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, false, daemonCannotSeal(ctx, err)
 	}
 	if response.GetIsLegacy() {
 		return nil, true, nil
@@ -121,7 +128,7 @@ func (d *daemonSealedOpener) sealBody(ctx context.Context, orgID string, aad, pl
 func (d *daemonSealedOpener) hashOrganizationNoteTags(ctx context.Context, orgID string, tags []string, isFilter bool) ([]string, bool, error) {
 	client := d.client()
 	if client == nil {
-		return nil, false, connect.NewError(connect.CodeUnavailable, errors.New("local daemon unavailable to hash organization note tags"))
+		return nil, false, errCannotSeal(errDaemonUnavailable)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, d.timeout)
 	defer cancel()
@@ -131,7 +138,7 @@ func (d *daemonSealedOpener) hashOrganizationNoteTags(ctx context.Context, orgID
 		IsFilter:       isFilter,
 	})
 	if err != nil {
-		return nil, false, err
+		return nil, false, daemonCannotSeal(ctx, err)
 	}
 	if response.GetIsLegacy() {
 		return nil, true, nil

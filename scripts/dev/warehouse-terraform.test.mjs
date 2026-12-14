@@ -1,8 +1,9 @@
 // BOS-1317: pin the shape of the dbt warehouse's Terraform. `terraform validate`
 // proves the configuration parses; it cannot prove the warehouse login sits on the
 // EXISTING shared instance (Bossanova must never create or alter that instance), nor
-// that the Kestra secret output stays sensitive and base64-encoded, which is the
-// strict form madverts-core's Kestra secret validator accepts.
+// that no plan can change a live login's password: since the Terraform Cloud exit the
+// passwords come from Secret Manager variables, Terraform sets one only when it creates
+// the login, and no password leaves Terraform as an output (infra/README.md).
 
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -12,10 +13,7 @@ const moduleURL = new URL('../../infra/modules/gcp-sql/main.tf', import.meta.url
 const moduleOutputsURL = new URL('../../infra/modules/gcp-sql/outputs.tf', import.meta.url)
 const rootOutputsURL = new URL('../../infra/environments/outputs.tf', import.meta.url)
 const rootMainURL = new URL('../../infra/environments/main.tf', import.meta.url)
-
-const SECRET_KEYS = ['HOST', 'DATABASE', 'USERNAME', 'PASSWORD'].map(
-  (suffix) => `SECRET_BOSSANOVA_WAREHOUSE_${suffix}`,
-)
+const rootVariablesURL = new URL('../../infra/environments/variables.tf', import.meta.url)
 
 // Returns the body of the first top-level `<kind> "<a>" ["<b>"] {` block, matched by
 // brace depth so nested blocks stay inside it.
@@ -39,31 +37,40 @@ test('the warehouse user is created on the existing instance data source', async
   assert.doesNotMatch(source, /resource\s+"google_sql_database_instance"/)
 })
 
-test('the warehouse password has no special characters', async () => {
+test('every login takes its password from a variable and never has it changed by a plan', async () => {
   const source = await readFile(moduleURL, 'utf8')
-  const password = terraformBlock(source, 'resource "random_password" "warehouse"')
-  assert.match(password, /special\s*=\s*false/)
-  assert.match(password, /length\s*=\s*40/)
-})
-
-test('the module exposes the warehouse password only as a sensitive output', async () => {
-  const source = await readFile(moduleOutputsURL, 'utf8')
-  const output = terraformBlock(source, 'output "warehouse_database_password"')
-  assert.match(output, /sensitive\s*=\s*true/)
-})
-
-test('the Kestra secret output is sensitive and base64-encodes each warehouse key once', async () => {
-  const source = await readFile(rootOutputsURL, 'utf8')
-  const output = terraformBlock(source, 'output "kestra_secret_bossanova_warehouse"')
-  assert.match(output, /sensitive\s*=\s*true/)
-  assert.match(output, /local\.gcp_sql_enabled \?/)
-  for (const key of SECRET_KEYS) {
-    const lines = output.split('\n').filter((line) => line.includes(`${key}=`))
-    assert.equal(lines.length, 1, `${key} must appear exactly once`)
-    assert.match(lines[0], new RegExp(`"${key}=\\$\\{base64encode\\(`), `${key} must be base64`)
+  const logins = {
+    bosso: 'var.database_password',
+    posthog_export: 'var.posthog_export_database_password',
+    warehouse: 'var.warehouse_database_password',
   }
-  // No fifth key may slip in unencoded: every assignment is one of the four above.
-  assert.equal(output.match(/SECRET_BOSSANOVA_WAREHOUSE_[A-Z_]+=/g).length, SECRET_KEYS.length)
+  for (const [name, variable] of Object.entries(logins)) {
+    const user = terraformBlock(source, `resource "google_sql_user" "${name}"`)
+    assert.match(user, new RegExp(`password\\s*=\\s*${variable.replace('.', '\\.')}\\n`), name)
+    assert.match(user, /ignore_changes\s*=\s*\[password\]/, name)
+    assert.match(user, /prevent_destroy\s*=\s*true/, name)
+  }
+  assert.doesNotMatch(source, /random_password|random_id/)
+})
+
+test('the warehouse and export passwords are long, sensitive and free of special characters', async () => {
+  const source = await readFile(rootVariablesURL, 'utf8')
+  for (const name of ['warehouse_database_password', 'posthog_export_database_password']) {
+    const variable = terraformBlock(source, `variable "${name}"`)
+    assert.match(variable, /sensitive\s*=\s*true/, name)
+    assert.match(variable, /\^\[A-Za-z0-9\]\{32,\}\$/, name)
+    assert.doesNotMatch(variable, /default\s*=/, name)
+  }
+})
+
+test('no password, token or admin URL is a Terraform output', async () => {
+  for (const url of [moduleOutputsURL, rootOutputsURL]) {
+    const source = await readFile(url, 'utf8')
+    const names = [...source.matchAll(/^output "([a-z0-9_]+)"/gm)].map((m) => m[1])
+    assert.ok(names.length > 0, url.pathname)
+    for (const name of names)
+      assert.doesNotMatch(name, /password|token|admin_url|kestra_secret/, name)
+  }
 })
 
 // BOS-1319: the PostHog batch-export user. It must sit on the existing instance,
@@ -76,10 +83,6 @@ test('the PostHog export user is created on the existing instance, gated by its 
   assert.match(user, /instance\s*=\s*data\.google_sql_database_instance\.bosso_existing\[0\]\.name/)
   assert.match(user, /name\s*=\s*var\.posthog_export_database_user/)
   assert.match(user, /count\s*=\s*var\.enabled && var\.posthog_export_enabled \? 1 : 0/)
-  const password = terraformBlock(source, 'resource "random_password" "posthog_export"')
-  assert.match(password, /count\s*=\s*var\.enabled && var\.posthog_export_enabled \? 1 : 0/)
-  assert.match(password, /special\s*=\s*false/)
-  assert.match(password, /length\s*=\s*40/)
 })
 
 test('the PostHog export is enabled only in production', async () => {
@@ -91,20 +94,16 @@ test('the PostHog export is enabled only in production', async () => {
   assert.match(lines[1], /=\s*local\.posthog_export_enabled$/)
 })
 
-test('the module exposes the PostHog export password and the public IP only as sensitive outputs', async () => {
+test('the module exposes the public IP only as a sensitive output', async () => {
   const source = await readFile(moduleOutputsURL, 'utf8')
-  for (const name of ['posthog_export_database_password', 'database_public_ip']) {
-    assert.match(terraformBlock(source, `output "${name}"`), /sensitive\s*=\s*true/, name)
-  }
+  assert.match(terraformBlock(source, 'output "database_public_ip"'), /sensitive\s*=\s*true/)
 })
 
-test('the PostHog batch-export host and password outputs are sensitive', async () => {
+test('the PostHog batch-export host output is sensitive', async () => {
   const source = await readFile(rootOutputsURL, 'utf8')
-  for (const name of ['posthog_batch_export_host', 'posthog_batch_export_password']) {
-    const output = terraformBlock(source, `output "${name}"`)
-    assert.match(output, /sensitive\s*=\s*true/, name)
-    assert.match(output, /local\.posthog_export_enabled \?/, name)
-  }
+  const output = terraformBlock(source, 'output "posthog_batch_export_host"')
+  assert.match(output, /sensitive\s*=\s*true/)
+  assert.match(output, /local\.posthog_export_enabled \?/)
 })
 
 test('the PostHog batch-export configuration names the raw_posthog landing tables', async () => {

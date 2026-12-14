@@ -17,7 +17,7 @@ import (
 const sealedCommandRefusal = "this machine could not open the command's sealed content"
 
 func advertisedCapabilities() []string {
-	return []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands}
+	return []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands, daemoncaps.SealedNoteCommands}
 }
 
 var errSealedCommand = errors.New("sealed command body cannot be opened")
@@ -39,18 +39,35 @@ var sealedArms = map[protoreflect.FullName]sealedArm{
 	"bossanova.v1.AnswerChatQuestionCommand":     {as: (&pb.ProxyAnswerChatQuestionRequest{}).ProtoReflect().Type(), fields: []string{"agent_session_id", "question_id"}},
 	"bossanova.v1.CreateCronJobCommand":          {as: (&pb.ProxyCreateCronJobRequest{}).ProtoReflect().Type(), fields: []string{"repo_id"}},
 	"bossanova.v1.UpdateCronJobCommand":          {as: (&pb.ProxyUpdateCronJobRequest{}).ProtoReflect().Type(), fields: []string{"id"}},
+	"bossanova.v1.CreateNoteCommand":             {as: (&pb.ProxyCreateNoteRequest{}).ProtoReflect().Type(), fields: []string{"repo_id"}},
+	"bossanova.v1.UpdateNoteCommand":             {as: (&pb.ProxyUpdateNoteRequest{}).ProtoReflect().Type(), fields: []string{"id"}},
 	"bossanova.v1.AddAgentAccountCommand":        {as: (&pb.ProxyAddAgentAccountRequest{}).ProtoReflect().Type(), fields: []string{"provider"}, userScoped: true},
 	"bossanova.v1.UpdateAgentAccountCommand":     {as: (&pb.ProxyUpdateAgentAccountRequest{}).ProtoReflect().Type(), fields: []string{"id"}, userScoped: true},
 	"bossanova.v1.ApplyAgentAccountUsageCommand": {as: (&pb.AgentAccountUsageReport{}).ProtoReflect().Type(), fields: nil, userScoped: true, allowUnopenedHeaders: true},
 }
 
-func (c *StreamClient) openSealedCommand(ctx context.Context, cmd *pb.OrchestratorCommand) (context.Context, *pb.OrchestratorCommand, *pb.DaemonEvent) {
+func hasSealedBody(cmd *pb.OrchestratorCommand) bool {
+	if cmd == nil {
+		return false
+	}
+	msg := cmd.ProtoReflect()
+	field := msg.WhichOneof(msg.Descriptor().Oneofs().ByName("cmd"))
+	if field == nil || field.Message() == nil || !envelope.IsSealedRoot(field.Message()) {
+		return false
+	}
+	return msg.Get(field).Message().Has(field.Message().Fields().ByName(envelope.SealedBodyFieldName))
+}
+
+func (c *StreamClient) openSealedCommand(ctx context.Context, cmd *pb.OrchestratorCommand, encRequired bool) (context.Context, *pb.OrchestratorCommand, *pb.DaemonEvent) {
 	msg := cmd.ProtoReflect()
 	field := msg.WhichOneof(msg.Descriptor().Oneofs().ByName("cmd"))
 	if field == nil || field.Message() == nil || !envelope.IsSealedRoot(field.Message()) {
 		return ctx, cmd, nil
 	}
 	if !msg.Get(field).Message().Has(field.Message().Fields().ByName(envelope.SealedBodyFieldName)) {
+		if create := cmd.GetCreateSession(); create != nil && create.GetTrackerIssue().GetSealedBody() != nil {
+			return c.openNestedTrackerIssue(ctx, cmd)
+		}
 		return ctx, cmd, nil
 	}
 	switch field.Message().FullName() {
@@ -63,13 +80,61 @@ func (c *StreamClient) openSealedCommand(ctx context.Context, cmd *pb.Orchestrat
 		if spec, ok := sealedArms[field.Message().FullName()]; ok && spec.allowUnopenedHeaders {
 			return context.WithValue(ctx, unopenedSealedCommandKey{}, true), cmd, nil
 		}
-		c.logger.Warn().Str("command_id", cmd.GetCommandId()).Str("command_type", string(field.Name())).Msg("sealed command body refused")
+		c.logger.Warn().Err(err).Str("command_id", cmd.GetCommandId()).Str("command_type", string(field.Name())).Msg("sealed command body refused")
+		if encRequired {
+			return ctx, cmd, c.deviceVerificationRefusal(cmd.GetCommandId())
+		}
 		return ctx, cmd, commandErrCode(cmd.GetCommandId(), sealedCommandRefusal, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
 	}
-	if teammate, _ := nextCtx.Value(teammateCommandKey{}).(bool); teammate && !daemoncaps.TeammateMayRun(opened) {
-		return ctx, cmd, teammateRefusal(cmd)
+	if d, ok := signerDecisionFromContext(nextCtx); ok && !signerMayRunCommand(d, opened) {
+		return ctx, cmd, signerAccessRefusal(cmd, d)
 	}
 	return context.WithValue(nextCtx, sealedCommandKey{}, true), opened, nil
+}
+
+func sealedBodyKeyRef(wire *pb.SealedBody) contentkey.KeyRef {
+	return contentkey.KeyRef{
+		ScopeKind: contentkey.ScopeKind(wire.GetKeyRef().GetScopeKind()),
+		ScopeID:   wire.GetKeyRef().GetScopeId(),
+		Version:   wire.GetKeyRef().GetKeyVersion(),
+	}
+}
+
+func (c *StreamClient) resultRepoScopeKey(ctx context.Context, wire *pb.SealedBody) ([]byte, contentkey.KeyRef, error) {
+	if c.contentKeys == nil {
+		return nil, contentkey.KeyRef{}, errSealedCommand
+	}
+	ref := sealedBodyKeyRef(wire)
+	repos, _ := ctx.Value(resultScopeKey{}).([]string)
+	if len(repos) != 1 {
+		return nil, contentkey.KeyRef{}, errSealedCommand
+	}
+	scope, ok := c.repoContentScope(ctx, repos[0])
+	if !ok || !ref.Valid() || ref.ScopeKind != scope.Kind || ref.ScopeID != scope.ID {
+		return nil, contentkey.KeyRef{}, errSealedCommand
+	}
+	key, ok := c.contentKeys.Key(ref)
+	if !ok {
+		return nil, contentkey.KeyRef{}, errSealedCommand
+	}
+	return key, ref, nil
+}
+
+func (c *StreamClient) openNestedTrackerIssue(ctx context.Context, cmd *pb.OrchestratorCommand) (context.Context, *pb.OrchestratorCommand, *pb.DaemonEvent) {
+	issue := cmd.GetCreateSession().GetTrackerIssue()
+	key, _, err := c.resultRepoScopeKey(ctx, issue.GetSealedBody())
+	if err == nil {
+		defer clear(key)
+		var openedIssue *pb.TrackerIssue
+		openedIssue, err = envelope.Open(issue, trackerIssueIdentityFields, cloudBodySealer{key: key})
+		if err == nil {
+			opened := proto.CloneOf(cmd)
+			opened.GetCreateSession().TrackerIssue = openedIssue
+			return ctx, opened, nil
+		}
+	}
+	c.logger.Warn().Err(err).Str("command_id", cmd.GetCommandId()).Str("command_type", "create_session").Msg("nested sealed tracker issue refused")
+	return ctx, cmd, commandErrCode(cmd.GetCommandId(), sealedCommandRefusal, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
 }
 
 func (c *StreamClient) openArm(ctx context.Context, arm proto.Message) (context.Context, error) {
@@ -79,29 +144,31 @@ func (c *StreamClient) openArm(ctx context.Context, arm proto.Message) (context.
 	}
 	body := arm.ProtoReflect().Get(arm.ProtoReflect().Descriptor().Fields().ByName(envelope.SealedBodyFieldName)).Message().Interface()
 	wire, _ := body.(*pb.SealedBody)
-	ref := contentkey.KeyRef{ScopeKind: contentkey.ScopeKind(wire.GetKeyRef().GetScopeKind()), ScopeID: wire.GetKeyRef().GetScopeId(), Version: wire.GetKeyRef().GetKeyVersion()}
-	if spec.fanout {
+	var (
+		key []byte
+		ref contentkey.KeyRef
+		err error
+	)
+	if spec.fanout || spec.userScoped || envelope.ScopeOf(arm.ProtoReflect().Descriptor()) == pb.SealScope_SEAL_SCOPE_USER {
+		ref = sealedBodyKeyRef(wire)
 		if !ref.Valid() {
 			return ctx, errSealedCommand
 		}
-	} else if spec.userScoped || envelope.ScopeOf(arm.ProtoReflect().Descriptor()) == pb.SealScope_SEAL_SCOPE_USER {
-		userScope, ok := c.contentKeys.UserScope()
-		if !ok || !ref.Valid() || ref.ScopeKind != contentkey.ScopeUser || ref.ScopeID != userScope.ID {
+		if !spec.fanout {
+			userScope, ok := c.contentKeys.UserScope()
+			if !ok || ref.ScopeKind != contentkey.ScopeUser || ref.ScopeID != userScope.ID {
+				return ctx, errSealedCommand
+			}
+		}
+		key, ok = c.contentKeys.Key(ref)
+		if !ok {
 			return ctx, errSealedCommand
 		}
 	} else {
-		repos, _ := ctx.Value(resultScopeKey{}).([]string)
-		if len(repos) != 1 {
-			return ctx, errSealedCommand
+		key, ref, err = c.resultRepoScopeKey(ctx, wire)
+		if err != nil {
+			return ctx, err
 		}
-		scope, ok := c.repoContentScope(ctx, repos[0])
-		if !ok || ref.ScopeKind != scope.Kind || ref.ScopeID != scope.ID {
-			return ctx, errSealedCommand
-		}
-	}
-	key, ok := c.contentKeys.Key(ref)
-	if !ok {
-		return ctx, errSealedCommand
 	}
 	defer clear(key)
 	if err := envelope.OpenAs(arm, spec.as, spec.fields, cloudBodySealer{key: key}); err != nil {
@@ -129,9 +196,8 @@ func (c *StreamClient) allowsUnscopedFanout(arm proto.Message, scope contentkeys
 }
 
 func (c *StreamClient) narrowCloudRepoScope(ctx context.Context, scope contentkeys.Scope) context.Context {
-	baseCtx := ctx
 	return domain.WithCloudRepoCheck(ctx, func(checkCtx context.Context, repoID string) bool {
-		if !c.cloudRepoAllowed(baseCtx, checkCtx, repoID) {
+		if !c.cloudRepoAllowed(checkCtx, repoID) {
 			return false
 		}
 		repoScope, ok := c.repoContentScope(checkCtx, repoID)

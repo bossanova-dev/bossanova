@@ -204,7 +204,7 @@ extension Machine {
   public init(_ d: Bossanova_V1_DaemonInfo) {
     self.init(
       id: d.daemonID, hostname: d.hostname, isOnline: d.online, organizationID: d.organizationID,
-      activeSessions: Int(d.activeSessions))
+      activeSessions: Int(d.activeSessions), isEncryptionRequired: d.isEncryptionRequired)
   }
 }
 
@@ -284,7 +284,8 @@ extension RepoSettings {
       shouldKeepBranchesCurrent: r.shouldKeepBranchesCurrent,
       shouldArchiveSessionsAfterMerge: r.shouldArchiveSessionsAfterMerge, canAutoDeleteBranches: r.canAutoDeleteBranches,
       canAutoRotate: r.canAutoRotate, isTrusted: r.isTrusted, setupScript: r.hasSetupScript ? r.setupScript : "",
-      serveScript: r.hasServeScript ? r.serveScript : "", updatedAt: r.hasUpdatedAt ? r.updatedAt.dateValue : nil)
+      serveScript: r.hasServeScript ? r.serveScript : "", hasSealedScripts: r.hasSealedBody,
+      updatedAt: r.hasUpdatedAt ? r.updatedAt.dateValue : nil)
   }
 }
 

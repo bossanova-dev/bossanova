@@ -2784,6 +2784,12 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
     /// The operator turned cloud control off on this machine. Re-sending fails
     /// identically until they turn it on locally, so the sender must NOT retry.
     case cloudControlDisabled // = 7
+
+    /// The daemon requires an approved device signature (and a sealed body for
+    /// content commands), or has no enrolled device. Re-sending fails
+    /// identically until the caller verifies their device, so the sender must
+    /// NOT retry.
+    case deviceVerificationRequired // = 8
     case UNRECOGNIZED(Int)
 
     public init() {
@@ -2800,6 +2806,7 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
       case 5: self = .canceled
       case 6: self = .unimplemented
       case 7: self = .cloudControlDisabled
+      case 8: self = .deviceVerificationRequired
       default: self = .UNRECOGNIZED(rawValue)
       }
     }
@@ -2814,6 +2821,7 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
       case .canceled: return 5
       case .unimplemented: return 6
       case .cloudControlDisabled: return 7
+      case .deviceVerificationRequired: return 8
       case .UNRECOGNIZED(let i): return i
       }
     }
@@ -2828,6 +2836,7 @@ public nonisolated struct Bossanova_V1_CommandResult: @unchecked Sendable {
       .canceled,
       .unimplemented,
       .cloudControlDisabled,
+      .deviceVerificationRequired,
     ]
 
   }
@@ -5063,6 +5072,19 @@ public nonisolated struct Bossanova_V1_CreateNoteCommand: Sendable {
   /// Clears the value of `idempotencyKey`. Subsequent reads from it will return its default value.
   public mutating func clearIdempotencyKey() {self._idempotencyKey = nil}
 
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5070,6 +5092,7 @@ public nonisolated struct Bossanova_V1_CreateNoteCommand: Sendable {
   fileprivate var _sessionID: String? = nil
   fileprivate var _chatID: String? = nil
   fileprivate var _idempotencyKey: String? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// GetNoteCommand reads one note by id. Mirrors daemon.proto's GetNoteRequest.
@@ -5175,12 +5198,26 @@ public nonisolated struct Bossanova_V1_UpdateNoteCommand: Sendable {
   /// Clears the value of `tags`. Subsequent reads from it will return its default value.
   public mutating func clearTags() {self._tags = nil}
 
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _body: String? = nil
   fileprivate var _tags: Bossanova_V1_NoteTagSet? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 /// DeleteNoteCommand deletes a note by id. Mirrors daemon.proto's
@@ -10472,7 +10509,7 @@ nonisolated extension Bossanova_V1_CommandResult: SwiftProtobuf.Message, SwiftPr
 }
 
 nonisolated extension Bossanova_V1_CommandResult.ErrorCode: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_NOT_FOUND\0\u{1}ERROR_CODE_FAILED_PRECONDITION\0\u{1}ERROR_CODE_INVALID_ARGUMENT\0\u{1}ERROR_CODE_DEADLINE_EXCEEDED\0\u{1}ERROR_CODE_CANCELED\0\u{1}ERROR_CODE_UNIMPLEMENTED\0\u{1}ERROR_CODE_CLOUD_CONTROL_DISABLED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0ERROR_CODE_UNSPECIFIED\0\u{1}ERROR_CODE_NOT_FOUND\0\u{1}ERROR_CODE_FAILED_PRECONDITION\0\u{1}ERROR_CODE_INVALID_ARGUMENT\0\u{1}ERROR_CODE_DEADLINE_EXCEEDED\0\u{1}ERROR_CODE_CANCELED\0\u{1}ERROR_CODE_UNIMPLEMENTED\0\u{1}ERROR_CODE_CLOUD_CONTROL_DISABLED\0\u{1}ERROR_CODE_DEVICE_VERIFICATION_REQUIRED\0")
 }
 
 nonisolated extension Bossanova_V1_SealedCommandError: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -13627,7 +13664,7 @@ nonisolated extension Bossanova_V1_DeleteGitHubCallbackCommand: SwiftProtobuf.Me
 
 nonisolated extension Bossanova_V1_CreateNoteCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateNoteCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}session_id\0\u{3}chat_id\0\u{1}body\0\u{1}tags\0\u{3}idempotency_key\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}session_id\0\u{3}chat_id\0\u{1}body\0\u{1}tags\0\u{3}idempotency_key\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13641,6 +13678,7 @@ nonisolated extension Bossanova_V1_CreateNoteCommand: SwiftProtobuf.Message, Swi
       case 4: try { try decoder.decodeSingularStringField(value: &self.body) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.tags) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self._idempotencyKey) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -13669,6 +13707,9 @@ nonisolated extension Bossanova_V1_CreateNoteCommand: SwiftProtobuf.Message, Swi
     try { if let v = self._idempotencyKey {
       try visitor.visitSingularStringField(value: v, fieldNumber: 6)
     } }()
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -13679,6 +13720,7 @@ nonisolated extension Bossanova_V1_CreateNoteCommand: SwiftProtobuf.Message, Swi
     if lhs.body != rhs.body {return false}
     if lhs.tags != rhs.tags {return false}
     if lhs._idempotencyKey != rhs._idempotencyKey {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -13775,7 +13817,7 @@ nonisolated extension Bossanova_V1_ListNotesCommand: SwiftProtobuf.Message, Swif
 
 nonisolated extension Bossanova_V1_UpdateNoteCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateNoteCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}body\0\u{1}tags\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}body\0\u{1}tags\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13786,6 +13828,7 @@ nonisolated extension Bossanova_V1_UpdateNoteCommand: SwiftProtobuf.Message, Swi
       case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self._body) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._tags) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -13805,6 +13848,9 @@ nonisolated extension Bossanova_V1_UpdateNoteCommand: SwiftProtobuf.Message, Swi
     try { if let v = self._tags {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     } }()
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -13812,6 +13858,7 @@ nonisolated extension Bossanova_V1_UpdateNoteCommand: SwiftProtobuf.Message, Swi
     if lhs.id != rhs.id {return false}
     if lhs._body != rhs._body {return false}
     if lhs._tags != rhs._tags {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

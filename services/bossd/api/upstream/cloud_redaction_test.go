@@ -717,6 +717,9 @@ func TestRedactUnderSwitch_TerminalEncryption_AC295901(t *testing.T) {
 			}
 
 			cron := &pb.CronJob{Id: "c1", RepoId: "repo", Name: "nightly", Prompt: "secret prompt", GateCommand: "secret gate"}
+			if sc.name == "unknown_scope" {
+				cron.RepoId = "unknown-repo"
+			}
 			redact(cron)
 			if cron.GetName() != "nightly" || cron.GetPrompt() != "" || cron.GetGateCommand() != "" || cron.GetSealedBody() != nil {
 				t.Fatalf("cron job leaked under switch: %v", cron)

@@ -38,7 +38,9 @@ func main() {
 		logger.Info().Int("removed", n).Msg("removed stale claude policy settings files")
 	}
 
+	stopHealer := startHookAuthHealer(logger, hookAuthHealInterval)
 	sharedplugin.ServePlugin(logger, sharedplugin.PluginTypeAgentRunner, newAgentRunnerPlugin(logger, runnerOptsFromEnv()...))
+	stopHealer()
 }
 
 // runnerOptsFromEnv translates the bossd daemon's per-plugin settings (which

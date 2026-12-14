@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
-	"strings"
 	"testing"
 	"time"
 
@@ -98,7 +97,8 @@ func TestAuthorizeCommandRosterSigned_DeviceRoster_AC285801(t *testing.T) {
 				t.Fatal(err)
 			}
 			c, handler, _ := targetClient()
-			c.cloudControl = targetPolicy{machine: config.CloudControlSigned}
+			c.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
+			c.deviceRoster = stubEnrolledRoster{hasOther: true}
 			now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 			c.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Roster: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
 			arm := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sa"}}}
@@ -121,7 +121,7 @@ func TestAuthorizeCommandRosterSigned_DeviceRoster_AC285801(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "replay", "revoke-next-command":
-				if _, refusal := c.authorizeCommand(ctx, command); refusal != nil {
+				if _, _, refusal := c.admitCommand(ctx, command); refusal != nil {
 					t.Fatalf("active signer refused: %v", refusal)
 				}
 				if kind == "revoke-next-command" {
@@ -136,11 +136,8 @@ func TestAuthorizeCommandRosterSigned_DeviceRoster_AC285801(t *testing.T) {
 			if result.GetOk() != allowed || (handler.stopCalls.Load() == 1) != allowed {
 				t.Fatalf("allowed=%v result=%v handler calls=%d", allowed, result, handler.stopCalls.Load())
 			}
-			if !allowed && result.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+			if !allowed && result.GetErrorCode() != pb.CommandResult_ERROR_CODE_DEVICE_VERIFICATION_REQUIRED {
 				t.Fatalf("unexpected refusal: %v", result)
-			}
-			if (kind == "unknown" || kind == "revoked" || kind == "revoke-next-command" || kind == "sealing-only") && !strings.Contains(result.GetError(), streamseal.ErrViewerSignatureUnknownDevice.Error()) {
-				t.Fatalf("wrong device refusal: %v", result)
 			}
 		})
 	}
@@ -162,7 +159,8 @@ func TestAuthorizeCommandRosterSignedCeiling_DeviceRoster_AC285802(t *testing.T)
 	for _, mode := range []config.CloudControlMode{config.CloudControlReadOnly, config.CloudControlPrivate} {
 		t.Run(string(mode), func(t *testing.T) {
 			c, handler, _ := targetClient()
-			c.cloudControl = targetPolicy{machine: config.CloudControlSigned, repos: map[string]config.CloudControlMode{"a": mode}}
+			c.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{"a": mode}, encryptionRequired: true}
+			c.deviceRoster = stubEnrolledRoster{hasOther: true}
 			c.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Roster: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
 			arm := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "sa"}}}
 			command := signTestViewerCommand(t, private, "daemon", browser.ID, bytes.Repeat([]byte{3}, streamseal.ViewerCommandNonceSize), now, arm, arm)

@@ -17,10 +17,10 @@ func (s *Server) SignOrganizationRosterEntry(ctx context.Context, req *connect.R
 	if _, err := orgroster.Decode(req.Msg.UnsignedEntry); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("invalid organization roster entry"))
 	}
-	if s.organizationRosterSigner == nil {
+	if s.rosterSigner == nil {
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("device roster signing unavailable"))
 	}
-	record, err := s.organizationRosterSigner.SignOrganizationEntry(ctx, req.Msg.UnsignedEntry)
+	record, err := s.rosterSigner.SignOrganizationEntry(ctx, req.Msg.UnsignedEntry)
 	if err != nil {
 		return nil, deviceError(err)
 	}

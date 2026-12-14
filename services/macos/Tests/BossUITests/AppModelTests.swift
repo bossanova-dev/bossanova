@@ -155,6 +155,42 @@ import Testing
     }
   }
 
+  /// An enrolled Mac: the gate admits chats, new sessions, schedules and agent accounts, and still
+  /// refuses history, send back, serve, session trash and review pages.
+  @Test func enrolledBackendHidesTheViewsWhoseCallsTheGateStillRefuses() throws {
+    let enrolled = FakeBackend(
+      FakeBackend.World.preview, capabilities: BackendCapabilities.all.subtracting(.fullMachineContent))
+    let merge = try #require(sessions.first { $0.id == "s-merge" })
+    var rich = merge
+    rich.hasServeCommand = true
+
+    withDependencies { $0.backend = BackendRouter(enrolled) } operation: {
+      let m = isolatedModel()
+      #expect(!m.hasFullMachineContent)
+      #expect(m.applies(.chat, to: rich))
+      #expect(m.applies(.terminal, to: rich))
+      #expect(m.applies(.chattrash, to: rich))
+      #expect(!m.applies(.history, to: rich))
+      #expect(!m.applies(.serve, to: rich))
+      #expect(!m.applies(.sendback, to: rich))
+      #expect(!m.applies(.proof, to: rich))
+      m.opensOnReviewPage = true
+      #expect(m.openingTab(for: merge) == .chats)
+      m.detailTab = .proof
+      #expect(!m.isDetailsOverReview)
+    }
+
+    withDependencies { $0.backend = BackendRouter(FakeBackend.preview()) } operation: {
+      let m = isolatedModel()
+      #expect(m.hasFullMachineContent)
+      #expect(m.applies(.history, to: rich))
+      #expect(m.applies(.serve, to: rich))
+      #expect(m.applies(.sendback, to: rich))
+      m.opensOnReviewPage = true
+      #expect(m.openingTab(for: merge) == .proof)
+    }
+  }
+
   @Test func keylessSessionMenuOffersOnlyViewsAndLinks() throws {
     let keyless = keylessBackend()
     let merge = try #require(sessions.first { $0.id == "s-merge" })

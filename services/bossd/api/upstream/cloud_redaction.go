@@ -17,8 +17,8 @@ type cloudRedactor struct {
 	sessions           map[string]string
 	sessionScopes      map[string]contentkeys.SessionScope
 	scope              []string
-	sealedCommand      bool
 	sealedScope        contentkeys.Scope
+	keepErrorText      bool
 	registered         map[string]struct{}
 }
 
@@ -46,7 +46,7 @@ func (r *cloudRedactor) mode(ctx context.Context, repoID string) pb.CloudControl
 	mode := pb.CloudControl_CLOUD_CONTROL_READ_ONLY
 	if r.client.cloudControl != nil {
 		resolved, _ := r.client.cloudControl.RepoMode(ctx, repoID)
-		mode = targetModeProto(resolved)
+		mode = targetModeProto(resolved, encryptionRequired(r.client.cloudControl))
 	}
 	r.modes[repoID] = mode
 	return mode
@@ -119,6 +119,9 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		}
 		r.sealChat(ctx, value)
 		return true
+	case *pb.AgentChat:
+		r.sealAgentChat(ctx, value)
+		return true
 	case *pb.ChatStatusDelta:
 		r.sealChatStatus(ctx, value)
 		return true
@@ -144,15 +147,63 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		// so older CLI and Mac app releases see an empty transcript, which is
 		// the intended fail-closed result.
 		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-		r.sealTranscript(ctx, value)
+		sealResultContent(ctx, r, value, transcriptIdentityFields)
 		return true
 	case *pb.TrackerIssue:
-		if r.encryptionRequired || r.scopePrivate(ctx) {
+		if r.scopePrivate(ctx) {
 			value.Description = ""
 			value.SealedBody = nil
+			return true
 		}
-		// No client opens a sealed issue, and a create sends the listed issue back
-		// as is, so a sealed description would vanish from the session's plan.
+		// No dated apiversion bump: ProxyListTrackerIssues serves the web and
+		// hosted MCP gateway (which deploy with bosso and open sealed issues)
+		// and the Mac app's cloud backend (which does not). bossd installs
+		// separately, so an older bossd keeps sending plaintext that new
+		// clients pass through untouched. bosso holds no content key, so no
+		// transform can re-open a sealed body for an older client. sealed_body
+		// is additive, so older clients see an empty description.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		sealResultContent(ctx, r, value, trackerIssueIdentityFields)
+		return true
+	// No dated apiversion bump for timeline steps, serve results and check
+	// snapshots: the bosso proxy handlers relay them unchanged and hold no
+	// content key, so no transform can restore plaintext. Web and the hosted
+	// MCP gateway deploy with bosso and open them; older CLI and Mac app
+	// releases show empty step text, serve links and check details, which is
+	// the intended fail-closed result.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	case *pb.TimelineStep:
+		sealResultContent(ctx, r, value, timelineStepIdentityFields)
+		return true
+	case *pb.CheckSnapshot:
+		sealResultContent(ctx, r, value, checkSnapshotIdentityFields)
+		return true
+	case *pb.SessionServe:
+		if r.scopePrivate(ctx) {
+			value.ServiceLinks = nil
+			value.LastError = ""
+			value.SealedBody = nil
+			return true
+		}
+		sealResultContent(ctx, r, value, sessionServeIdentityFields)
+		return true
+	case *pb.PRSummary:
+		if r.scopePrivate(ctx) {
+			value.Title = ""
+			value.Author = ""
+			value.CommitAuthors = nil
+			value.SealedBody = nil
+			return true
+		}
+		// No dated apiversion bump: ProxyListRepoPRs relays PRSummary items
+		// unchanged to the web and hosted MCP gateway (co-deployed with bosso)
+		// and the version-skewed CLI. bosso holds no content key, so no server
+		// transform can re-open a sealed body for an older client. sealed_body
+		// is additive, so older clients show empty titles, authors, and commit
+		// authors until upgraded, which is the intended fail-closed behavior.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		scope, known := r.resultScope(ctx)
+		sealContent(r, value, scope, known, prSummaryIdentityFields)
 		return true
 	case *pb.GitHubCallback:
 		repo := r.chatRepo(ctx, value.GetTargetChatId())
@@ -166,23 +217,77 @@ func (r *cloudRedactor) redactContent(ctx context.Context, obj proto.Message) bo
 		r.redactBroadcast(ctx, value)
 		return true
 	case *pb.CronJob:
-		if r.encryptionRequired || r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.Prompt = ""
 			value.GateCommand = ""
 			value.SealedBody = nil
+			return true
 		}
-		// No client opens a sealed cron job yet, and an edit needs the prompt it shows.
+		// No dated apiversion bump: the bosso cron handlers are unchanged; bossd
+		// decides to seal and no transform can restore plaintext bosso cannot
+		// read. Web and the hosted MCP gateway are co-deployed with bosso; the
+		// CLI and Mac app are version-skewed, so older releases see an empty
+		// prompt, and bossd refuses an empty prompt on update so a stale edit
+		// cannot wipe it.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		scope, known := r.client.repoContentScope(ctx, value.GetRepoId())
+		sealContent(r, value, scope, known, cronJobIdentityFields)
 		return true
 	case *pb.Note:
-		if r.encryptionRequired || r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
+		if r.mode(ctx, value.GetRepoId()) == pb.CloudControl_CLOUD_CONTROL_PRIVATE {
 			value.Body = ""
+			value.SealedBody = nil
+			return true
 		}
+		scope, known := r.client.repoContentScope(ctx, value.GetRepoId())
+		sealContent(r, value, scope, known, noteIdentityFields)
 		return true
 	case *pb.AgentAccount:
 		r.sealAgentAccount(value)
 		return true
 	case *pb.AgentAccountUsageReport:
 		r.sealAgentAccountUsageReport(value)
+		return true
+	case *pb.UpdateRepoResponse:
+		if repo := value.GetRepo(); repo != nil {
+			repo.LocalPath = ""
+			repo.WorktreeBaseDir = ""
+		}
+		return false
+	case *pb.RepairDoctorCheck:
+		// No dated apiversion bump: ProxyRepairDoctor forwards sealed_body
+		// unchanged; bosso holds no content key, so no transform can restore
+		// plaintext for older clients. Web and the hosted MCP gateway deploy
+		// with bosso; older CLI releases ignore sealed_body and see empty
+		// details, which is the intended fail-closed result.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		r.sealRepairDoctorCheck(value)
+		return true
+	case *pb.RepairLogSnapshot:
+		// No dated apiversion bump: ProxyRepairDoctor forwards sealed_body
+		// unchanged and labels multi-daemon logs with the additive hostname
+		// header; bosso holds no content key, so older CLI releases see empty
+		// paths and head lines, which is the intended fail-closed result.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		r.sealRepairLogSnapshot(value)
+		return true
+	case *pb.Repo:
+		redactRepo(value)
+		// No dated apiversion bump: the bosso repo handlers are unchanged; bossd
+		// decides to seal and bosso holds no content key, so no transform can
+		// restore plaintext scripts for an older client. Web and the hosted MCP
+		// gateway are co-deployed with bosso and open the body; older CLI and Mac
+		// app releases see empty scripts.
+		// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+		scope, known := r.client.repoContentScope(ctx, value.GetId())
+		sealContent(r, value, scope, known, repoIdentityFields)
+		return true
+	case *pb.RepoSettings:
+		r.sealRepoSettings(ctx, value)
+		return true
+	case *pb.RepoSetupField:
+		scope, known := r.resultScope(ctx)
+		sealContent(r, value, scope, known, repoSetupFieldIdentityFields)
 		return true
 	}
 	return false
@@ -239,6 +344,20 @@ func (r *cloudRedactor) scopePrivate(ctx context.Context) bool {
 	return false
 }
 
+// prSummaryAuthorProtected reports whether PRSummary.author leaves bossd
+// blanked or sealed for repoID, so an upstream query.author filter would act
+// as an oracle against plaintext authors.
+func (c *StreamClient) prSummaryAuthorProtected(ctx context.Context, repoID string) bool {
+	r := c.newCloudRedactor()
+	r.scope = []string{repoID}
+	if r.scopePrivate(ctx) {
+		return true
+	}
+	scope, known := r.resultScope(ctx)
+	_, _, _, redact := r.sealingKey(scope, known)
+	return redact
+}
+
 func (r *cloudRedactor) chatRepo(ctx context.Context, id string) string {
 	if r.client.targetObjects != nil {
 		object, err := r.client.targetObjects.GetTarget(ctx, "chat", id)
@@ -278,6 +397,26 @@ func (r *cloudRedactor) repoRegistered(ctx context.Context, id string) bool {
 		return err == nil && object.RepoID == id
 	}
 	return true
+}
+
+func redactRepo(value *pb.Repo) {
+	value.HasLinearApiKey = value.HasLinearApiKey || value.LinearApiKey != ""
+	value.HasSentryApiKey = value.HasSentryApiKey || value.SentryApiKey != ""
+	value.LinearApiKey = ""
+	value.SentryApiKey = ""
+}
+
+func (r *cloudRedactor) sealRepoSettings(ctx context.Context, settings *pb.RepoSettings) {
+	scope, known := r.client.repoContentScope(ctx, settings.GetId())
+	key, ref, ready, redact := r.sealingKey(scope, known)
+	if !redact {
+		return
+	}
+	projection := &pb.Repo{Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript, SealedBody: settings.GetSealedBody()}
+	sealed := sealEgress(projection, repoIdentityFields, key, ref, ready)
+	settings.SetupScript = nil
+	settings.ServeScript = nil
+	settings.SealedBody = sealed.GetSealedBody()
 }
 
 func withoutFragment(rawURL string) string {

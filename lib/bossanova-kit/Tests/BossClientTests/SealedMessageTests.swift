@@ -187,4 +187,40 @@ import Testing
     #expect(opened.sessions[1].plan.isEmpty)
     #expect(opened.sessions[1].hasSealedBody)
   }
+
+  @Test func opensSealedChatResultsAndLeavesAnUnopenableTitleEmpty() throws {
+    var chat = Bossanova_V1_AgentChat()
+    chat.id = "chat-1"
+    chat.sessionID = "sess-1"
+    chat.agentSessionID = "agent-1"
+    chat.agentName = "claude"
+    chat.createdAt = Google_Protobuf_Timestamp(seconds: 1_700_000_000)
+    chat.title = "Sealed chat title"
+    chat.startError = "send plan failed: secret"
+    chat.reclaimReason = "repair reclaimed: secret"
+
+    let key = Data(repeating: 0x42, count: 32)
+    let ref = KeyRef(scopeKind: .organization, scopeID: "org-1", version: 1)
+    let sealed = try chat.sealed(key: key, ref: ref)
+    #expect(sealed.title.isEmpty)
+    #expect(sealed.startError.isEmpty)
+    #expect(sealed.reclaimReason.isEmpty)
+    #expect(sealed.sealedBody.sealedType == Bossanova_V1_AgentChat.protoMessageName)
+
+    var list = Bossanova_V1_ProxyListChatsResponse()
+    list.chats = [sealed]
+
+    let opened = list.openedSealed { requestedRef in requestedRef == ref ? key : nil }
+    #expect(opened.chats[0].title == "Sealed chat title")
+    #expect(opened.chats[0].startError == "send plan failed: secret")
+    #expect(opened.chats[0].reclaimReason == "repair reclaimed: secret")
+    #expect(opened.chats[0].agentName == "claude")
+    #expect(!opened.chats[0].hasSealedBody)
+
+    let locked = list.openedSealed { _ in nil }
+    #expect(locked.chats[0].title.isEmpty)
+    #expect(locked.chats[0].startError.isEmpty)
+    #expect(locked.chats[0].reclaimReason.isEmpty)
+    #expect(locked.chats[0].agentSessionID == "agent-1")
+  }
 }

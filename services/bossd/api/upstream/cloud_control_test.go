@@ -111,6 +111,7 @@ func TestCloudControl_TerminalRevocationAndUploads_Sessions_AC210203(t *testing.
 			t.Fatalf("upload result = %v", result)
 		}
 	}
+	h.client.attaches["a"] = &activeAttach{id: "a", writable: true, attach: a}
 	h.client.cloudControl = fixedCloudControl(config.CloudControlFull)
 	for _, frame := range frames {
 		h.client.handleClientMessage(context.Background(), frame, out, nil)
@@ -159,7 +160,9 @@ func TestCloudControl_ExistingTerminalOutputRespectsPrivate(t *testing.T) {
 					t.Setenv("BOSS_SETTINGS_PATH", path)
 					setMode := func(mode string) {
 						t.Helper()
-						if err := config.SaveTo(path, config.Settings{CloudControl: mode}); err != nil {
+						s := config.Settings{CloudControl: mode}
+						config.SetEncryptionRequired(&s, false)
+						if err := config.SaveTo(path, s); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -289,7 +292,7 @@ func TestCloudControl_RevocationCleansActiveUpload(t *testing.T) {
 			manager, dir := newRealManager(t, &recordingChatSender{})
 			t.Cleanup(manager.CancelAll)
 			h := newUploadHarness(t, manager)
-			h.client.attaches["a"] = &activeAttach{id: "a", chatID: "claude-1", attach: newFakeAttach("a")}
+			h.client.attaches["a"] = &activeAttach{id: "a", chatID: "claude-1", writable: true, attach: newFakeAttach("a")}
 			out := make(chan *pb.TerminalServerMessage, 4)
 			ctx := context.Background()
 			h.client.handleClientMessage(ctx, &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_UploadStart{UploadStart: &pb.TerminalUploadStart{
@@ -342,7 +345,7 @@ func TestCloudControl_TerminalAttachObservesWithoutWaking(t *testing.T) {
 func TestCloudControl_ReadOnlyObserveAndHousekeeping(t *testing.T) {
 	handler := &fakeCommandHandler{transcript: &pb.GetChatTranscriptResponse{}}
 	client := newDispatcherClient(handler, nil, nil)
-	client.cloudControl = nil
+	client.cloudControl = fixedCloudControl(config.CloudControlReadOnly)
 	out := make(chan *pb.DaemonEvent, 4)
 	commands := []*pb.OrchestratorCommand{
 		{Cmd: &pb.OrchestratorCommand_ListRepos{ListRepos: &pb.ListReposCommand{}}},
@@ -424,16 +427,16 @@ func TestCloudControl_PrivateTerminalAttachAfterLookup(t *testing.T) {
 	}
 }
 
-func (p fixedCloudControl) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p fixedCloudControl) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, bool) {
 	mode, _ := p.RepoMode(ctx, id)
-	return mode, config.CloudTerminalsAny
+	return mode, false
 }
 
 func (p fixedCloudControl) RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource) {
 	return p.Mode(), config.CloudControlSourceMachine
 }
 
-func (fixedCloudControl) EncryptionRequired() bool { return true }
+func (fixedCloudControl) EncryptionRequired() bool { return false }
 
 func TestCloudControl_RepoPrivateTerminalAttach(t *testing.T) {
 	h := newTestHarness(t)

@@ -205,13 +205,33 @@ In a chat's terminal, keys typed into the terminal go to the agent, so the
 keys above work only while focus is outside it; `Ctrl X` inside it leaves the
 terminal.
 
-## Encrypt the web terminal
+## Link a phone or browser
 
-Open **Settings → Security & access**, then **Approve this browser** to request a place on your
-device roster. The page shows a `boss devices approve <request>` command to run on any of your
-computers, and a QR code to scan from a phone or browser you already approved. Either way, compare
-the six-digit code on both screens before you approve. Computers join the same way with
-`boss devices request`.
+Link each phone or browser you use with Bossanova once. Until then it does not open encrypted
+sessions and terminals. Linking puts the browser on your device roster. A computer or browser that
+is already on the roster must approve it.
+
+The first time you sign in on a new browser, Bossanova asks you to link it. If you choose
+**Not now**, use **Link this browser** at the top of the sidebar, or open
+**Settings → Security & access** and select **Approve this browser**.
+
+To link a browser:
+
+1. On the new phone or browser, select **Link this browser**. Keep the page open. It shows a
+   `boss devices approve <request>` command, a QR code and a link. The request expires after 10
+   minutes.
+2. Approve the request from a device that is already linked. Do one of these:
+   - On a computer that runs Bossanova, run the `boss devices approve <request>` command that the
+     page shows.
+   - On a computer or browser that is already linked, wait for the approval pop-up. Bossanova
+     shows it within a few seconds while that app is open. It shows the
+     requesting browser's name and its approximate location.
+   - With a linked phone, scan the QR code. Or open the link in a linked browser.
+3. Both screens show a six-digit code. Approve only if the codes are the same. Then confirm the
+   code on the new browser.
+4. The new browser shows **This browser is approved**.
+
+Computers join the same way with `boss devices request`.
 
 The browser keeps its private signing and encryption keys in its profile. **Settings → Devices**
 lists your computers and browsers with their fingerprints. Before an approved browser opens a
@@ -220,7 +240,20 @@ with the computer's row, and choose **It matches**. A roster delivered by the re
 a computer on its own. If a computer's key later differs from the one you confirmed, its row warns
 you; check the machine, choose **Forget old**, then confirm again.
 
-A browser without IndexedDB, X25519 or Ed25519 support cannot be approved. To retire a browser,
-remove it from **Settings → Devices** on another device or run `boss devices revoke <device>`.
-Clearing browser storage loses the keys, so approve the replacement browser and remove its old
-entry.
+To retire a browser, remove it from **Settings → Devices** on another device or run
+`boss devices revoke <device>`. Clearing browser storage loses the keys, so link the browser again
+and remove its old entry.
+
+### If linking fails
+
+The **Link this browser** page names the step that failed:
+
+| Message                                               | What to do                                                                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Couldn't load your device list                        | The browser could not reach Bossanova. Check the connection, then select **Try again**.                                                                      |
+| Your device list didn't verify                        | The device list failed its signature checks. Select **Try again**. If it fails again, open **Settings → Devices** on a linked device and check your devices. |
+| This browser couldn't create or read its keys         | The browser could not store its private keys. Turn off private browsing and allow website data for app.bossanova.dev, or use another browser.                |
+| This browser doesn't support the keys Bossanova needs | The browser does not support IndexedDB, X25519 or Ed25519. Update it, or use a current Safari, Chrome, Edge or Firefox.                                      |
+| Couldn't create the link request                      | Bossanova did not accept the request. Check the connection, then select **Try again**.                                                                       |
+
+The **Details** line under the message helps support find the cause.

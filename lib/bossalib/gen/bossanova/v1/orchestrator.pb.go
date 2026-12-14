@@ -33323,7 +33323,7 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"!DEVICE_JOIN_REQUEST_STATE_EXPIRED\x10\x05\x12&\n" +
 	"\"DEVICE_JOIN_REQUEST_STATE_CANCELED\x10\x062\xbe\xef\x01\n" +
 	"\x13OrchestratorService\x12v\n" +
-	"\x0eRegisterDaemon\x12#.bossanova.v1.RegisterDaemonRequest\x1a$.bossanova.v1.RegisterDaemonResponse\"\x19\xc8\xf3\x18\x02\xd0\xf3\x18\x02\xda\xf3\x18\rdaemons:write\x12\x82\x01\n" +
+	"\x0eRegisterDaemon\x12#.bossanova.v1.RegisterDaemonRequest\x1a$.bossanova.v1.RegisterDaemonResponse\"\x19\xc8\xf3\x18\a\xd0\xf3\x18\x02\xda\xf3\x18\rdaemons:write\x12\x82\x01\n" +
 	"\x15PublishDaemonSnapshot\x12*.bossanova.v1.PublishDaemonSnapshotRequest\x1a+.bossanova.v1.PublishDaemonSnapshotResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12k\n" +
 	"\fDaemonStream\x12\x19.bossanova.v1.DaemonEvent\x1a!.bossanova.v1.OrchestratorCommand\"\x19\xc8\xf3\x18\x02\xd0\xf3\x18\x02\xda\xf3\x18\rdaemons:write(\x010\x01\x12l\n" +
 	"\vListDaemons\x12 .bossanova.v1.ListDaemonsRequest\x1a!.bossanova.v1.ListDaemonsResponse\"\x18\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\fdaemons:read\x12q\n" +
@@ -33448,12 +33448,12 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x14GetDeviceJoinRequest\x12).bossanova.v1.GetDeviceJoinRequestRequest\x1a*.bossanova.v1.GetDeviceJoinRequestResponse\"\x18\xc8\xf3\x18\a\xd0\xf3\x18\x01\xda\xf3\x18\faccount:read\x12\x94\x01\n" +
 	"\x18RespondDeviceJoinRequest\x12-.bossanova.v1.RespondDeviceJoinRequestRequest\x1a..bossanova.v1.RespondDeviceJoinRequestResponse\"\x19\xc8\xf3\x18\a\xd0\xf3\x18\x01\xda\xf3\x18\raccount:write\x12\x97\x01\n" +
 	"\x19CompleteDeviceJoinRequest\x12..bossanova.v1.CompleteDeviceJoinRequestRequest\x1a/.bossanova.v1.CompleteDeviceJoinRequestResponse\"\x19\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\raccount:write\x12\x85\x01\n" +
-	"\x16ListDaemonDeviceRoster\x12+.bossanova.v1.ListDaemonDeviceRosterRequest\x1a,.bossanova.v1.ListDaemonDeviceRosterResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x9a\x01\n" +
-	"\x1dAppendDaemonDeviceRosterEntry\x122.bossanova.v1.AppendDaemonDeviceRosterEntryRequest\x1a3.bossanova.v1.AppendDaemonDeviceRosterEntryResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x9a\x01\n" +
-	"\x1dCreateDaemonDeviceJoinRequest\x122.bossanova.v1.CreateDaemonDeviceJoinRequestRequest\x1a3.bossanova.v1.CreateDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x97\x01\n" +
+	"\x16ListDaemonDeviceRoster\x12+.bossanova.v1.ListDaemonDeviceRosterRequest\x1a,.bossanova.v1.ListDaemonDeviceRosterResponse\"\x10\xc8\xf3\x18\b\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x9a\x01\n" +
+	"\x1dAppendDaemonDeviceRosterEntry\x122.bossanova.v1.AppendDaemonDeviceRosterEntryRequest\x1a3.bossanova.v1.AppendDaemonDeviceRosterEntryResponse\"\x10\xc8\xf3\x18\b\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x9a\x01\n" +
+	"\x1dCreateDaemonDeviceJoinRequest\x122.bossanova.v1.CreateDaemonDeviceJoinRequestRequest\x1a3.bossanova.v1.CreateDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\b\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x97\x01\n" +
 	"\x1cListDaemonDeviceJoinRequests\x121.bossanova.v1.ListDaemonDeviceJoinRequestsRequest\x1a2.bossanova.v1.ListDaemonDeviceJoinRequestsResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x91\x01\n" +
-	"\x1aGetDaemonDeviceJoinRequest\x12/.bossanova.v1.GetDaemonDeviceJoinRequestRequest\x1a0.bossanova.v1.GetDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x9d\x01\n" +
-	"\x1eRespondDaemonDeviceJoinRequest\x123.bossanova.v1.RespondDaemonDeviceJoinRequestRequest\x1a4.bossanova.v1.RespondDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\xa0\x01\n" +
+	"\x1aGetDaemonDeviceJoinRequest\x12/.bossanova.v1.GetDaemonDeviceJoinRequestRequest\x1a0.bossanova.v1.GetDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\b\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x9d\x01\n" +
+	"\x1eRespondDaemonDeviceJoinRequest\x123.bossanova.v1.RespondDaemonDeviceJoinRequestRequest\x1a4.bossanova.v1.RespondDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\b\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\xa0\x01\n" +
 	"\x1fCompleteDaemonDeviceJoinRequest\x124.bossanova.v1.CompleteDaemonDeviceJoinRequestRequest\x1a5.bossanova.v1.CompleteDaemonDeviceJoinRequestResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\xb5\x01\n" +
 	"&RequestAgentCredentialDeviceEnrollment\x12;.bossanova.v1.RequestAgentCredentialDeviceEnrollmentRequest\x1a<.bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x91\x01\n" +
 	"\x1aListAgentCredentialDevices\x12/.bossanova.v1.ListAgentCredentialDevicesRequest\x1a0.bossanova.v1.ListAgentCredentialDevicesResponse\"\x10\xc8\xf3\x18\x03\xd0\xf3\x18\x01\xda\xf3\x18\x04none\x12\x97\x01\n" +

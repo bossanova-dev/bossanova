@@ -2289,6 +2289,13 @@ paths:
       tags:
         - bossanova.v1.OrchestratorService
       summary: ListDaemonDeviceRoster
+      description: |-
+        No API version bump: moving the five daemon enrollment procedures to
+         AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
+         successes for unapproved daemons; approved callers and all verify/off
+         callers see no change, and refusing non-enrollment daemon RPCs under
+         require is a security refusal that no down-convert may restore; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       operationId: bossanova.v1.OrchestratorService.ListDaemonDeviceRoster
       parameters:
         - name: Connect-Protocol-Version
@@ -6527,7 +6534,13 @@ paths:
       tags:
         - bossanova.v1.OrchestratorService
       summary: RegisterDaemon
-      description: Daemon registry
+      description: |-
+        Daemon registry
+         No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
+         only turns require-mode refusals into successes for unapproved callers;
+         approved callers and all verify/off callers see no change, and no response
+         transform can carry an admission change; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       operationId: bossanova.v1.OrchestratorService.RegisterDaemon
       parameters:
         - name: Connect-Protocol-Version
@@ -9919,6 +9932,7 @@ components:
         - AUTHZ_LEVEL_ORG_MEMBER
         - AUTHZ_LEVEL_ORG_OWNER
         - AUTHZ_LEVEL_DEVICE_ENROLLMENT
+        - AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT
       description: |-
         AuthzLevel is the coarse identity an RPC requires before its handler runs.
          bosso's authorization interceptor reads it from each OrchestratorService
@@ -9926,7 +9940,8 @@ components:
          meet it. Handlers keep their own record- and organization-level checks; the
          level only states the floor every call must clear.
 
-         A daemon-token identity satisfies only DAEMON and USER_OR_DAEMON.
+         A daemon-token identity satisfies only DAEMON, DAEMON_DEVICE_ENROLLMENT and
+         USER_OR_DAEMON.
     bossanova.v1.BeginDeviceJoinApprovalRequest:
       type: object
       properties:

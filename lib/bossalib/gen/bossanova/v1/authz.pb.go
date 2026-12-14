@@ -29,7 +29,8 @@ const (
 // meet it. Handlers keep their own record- and organization-level checks; the
 // level only states the floor every call must clear.
 //
-// A daemon-token identity satisfies only DAEMON and USER_OR_DAEMON.
+// A daemon-token identity satisfies only DAEMON, DAEMON_DEVICE_ENROLLMENT and
+// USER_OR_DAEMON.
 type AuthzLevel int32
 
 const (
@@ -50,6 +51,8 @@ const (
 	AuthzLevel_AUTHZ_LEVEL_ORG_OWNER AuthzLevel = 6
 	// A user whose device may still be waiting for roster approval.
 	AuthzLevel_AUTHZ_LEVEL_DEVICE_ENROLLMENT AuthzLevel = 7
+	// A daemon session token whose device may still be waiting for roster approval.
+	AuthzLevel_AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT AuthzLevel = 8
 )
 
 // Enum value maps for AuthzLevel.
@@ -63,16 +66,18 @@ var (
 		5: "AUTHZ_LEVEL_ORG_MEMBER",
 		6: "AUTHZ_LEVEL_ORG_OWNER",
 		7: "AUTHZ_LEVEL_DEVICE_ENROLLMENT",
+		8: "AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT",
 	}
 	AuthzLevel_value = map[string]int32{
-		"AUTHZ_LEVEL_UNSPECIFIED":       0,
-		"AUTHZ_LEVEL_PUBLIC":            1,
-		"AUTHZ_LEVEL_USER":              2,
-		"AUTHZ_LEVEL_DAEMON":            3,
-		"AUTHZ_LEVEL_USER_OR_DAEMON":    4,
-		"AUTHZ_LEVEL_ORG_MEMBER":        5,
-		"AUTHZ_LEVEL_ORG_OWNER":         6,
-		"AUTHZ_LEVEL_DEVICE_ENROLLMENT": 7,
+		"AUTHZ_LEVEL_UNSPECIFIED":              0,
+		"AUTHZ_LEVEL_PUBLIC":                   1,
+		"AUTHZ_LEVEL_USER":                     2,
+		"AUTHZ_LEVEL_DAEMON":                   3,
+		"AUTHZ_LEVEL_USER_OR_DAEMON":           4,
+		"AUTHZ_LEVEL_ORG_MEMBER":               5,
+		"AUTHZ_LEVEL_ORG_OWNER":                6,
+		"AUTHZ_LEVEL_DEVICE_ENROLLMENT":        7,
+		"AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT": 8,
 	}
 )
 
@@ -227,7 +232,7 @@ var File_bossanova_v1_authz_proto protoreflect.FileDescriptor
 
 const file_bossanova_v1_authz_proto_rawDesc = "" +
 	"\n" +
-	"\x18bossanova/v1/authz.proto\x12\fbossanova.v1\x1a google/protobuf/descriptor.proto*\xe9\x01\n" +
+	"\x18bossanova/v1/authz.proto\x12\fbossanova.v1\x1a google/protobuf/descriptor.proto*\x93\x02\n" +
 	"\n" +
 	"AuthzLevel\x12\x1b\n" +
 	"\x17AUTHZ_LEVEL_UNSPECIFIED\x10\x00\x12\x16\n" +
@@ -237,7 +242,8 @@ const file_bossanova_v1_authz_proto_rawDesc = "" +
 	"\x1aAUTHZ_LEVEL_USER_OR_DAEMON\x10\x04\x12\x1a\n" +
 	"\x16AUTHZ_LEVEL_ORG_MEMBER\x10\x05\x12\x19\n" +
 	"\x15AUTHZ_LEVEL_ORG_OWNER\x10\x06\x12!\n" +
-	"\x1dAUTHZ_LEVEL_DEVICE_ENROLLMENT\x10\a*\xd3\x01\n" +
+	"\x1dAUTHZ_LEVEL_DEVICE_ENROLLMENT\x10\a\x12(\n" +
+	"$AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT\x10\b*\xd3\x01\n" +
 	"\vEntitlement\x12\x1b\n" +
 	"\x17ENTITLEMENT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10ENTITLEMENT_NONE\x10\x01\x12\x15\n" +

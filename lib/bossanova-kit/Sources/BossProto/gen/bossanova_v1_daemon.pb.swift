@@ -6809,9 +6809,26 @@ public nonisolated struct Bossanova_V1_RepairDoctorCheck: Sendable {
 
   public var detail: String = String()
 
+  /// Set when bossd sealed the body fields under the caller's user content key.
+  /// No dated apiversion bump: additive field consumed by CLI, web and MCP
+  /// gateway clients; older version-skewed clients ignore it and see empty
+  /// details until upgraded, which is the intended fail-closed behavior and
+  /// cannot be down-converted without exposing sealed content. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 public nonisolated struct Bossanova_V1_StartRepairWorkflowRequest: Sendable {
@@ -6881,11 +6898,33 @@ public nonisolated struct Bossanova_V1_RepairLogSnapshot: Sendable {
   /// Phase 1a this should always start with "[runner] spawning claude".
   public var headLine: String = String()
 
+  /// Set by bosso when aggregating across more than one daemon so clients can
+  /// prefix "[hostname] " without bosso rewriting the sealed path.
+  /// No dated apiversion bump: additive field; older clients ignore it. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var hostname: String = String()
+
+  /// Set when bossd sealed the body fields under the caller's user content key.
+  /// No dated apiversion bump: additive field consumed by CLI, web and MCP
+  /// gateway clients; older version-skewed clients ignore it and see empty
+  /// paths and head lines until upgraded, which is the intended fail-closed
+  /// behavior and cannot be down-converted without exposing sealed content. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _modifiedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 public nonisolated struct Bossanova_V1_ListCheckSnapshotsRequest: Sendable {
@@ -19295,7 +19334,7 @@ nonisolated extension Bossanova_V1_RepairDoctorRequest: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_RepairDoctorCheck: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RepairDoctorCheck"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}ok\0\u{1}detail\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}ok\0\u{1}detail\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -19306,12 +19345,17 @@ nonisolated extension Bossanova_V1_RepairDoctorCheck: SwiftProtobuf.Message, Swi
       case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
       case 2: try { try decoder.decodeSingularBoolField(value: &self.ok) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.detail) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.name.isEmpty {
       try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
     }
@@ -19321,6 +19365,9 @@ nonisolated extension Bossanova_V1_RepairDoctorCheck: SwiftProtobuf.Message, Swi
     if !self.detail.isEmpty {
       try visitor.visitSingularStringField(value: self.detail, fieldNumber: 3)
     }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -19328,6 +19375,7 @@ nonisolated extension Bossanova_V1_RepairDoctorCheck: SwiftProtobuf.Message, Swi
     if lhs.name != rhs.name {return false}
     if lhs.ok != rhs.ok {return false}
     if lhs.detail != rhs.detail {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -19424,7 +19472,7 @@ nonisolated extension Bossanova_V1_RepairDoctorResponse: SwiftProtobuf.Message, 
 
 nonisolated extension Bossanova_V1_RepairLogSnapshot: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RepairLogSnapshot"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{3}size_bytes\0\u{3}modified_at\0\u{3}head_line\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{3}size_bytes\0\u{3}modified_at\0\u{3}head_line\0\u{1}hostname\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -19436,6 +19484,8 @@ nonisolated extension Bossanova_V1_RepairLogSnapshot: SwiftProtobuf.Message, Swi
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.sizeBytes) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._modifiedAt) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.headLine) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.hostname) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -19458,6 +19508,12 @@ nonisolated extension Bossanova_V1_RepairLogSnapshot: SwiftProtobuf.Message, Swi
     if !self.headLine.isEmpty {
       try visitor.visitSingularStringField(value: self.headLine, fieldNumber: 4)
     }
+    if !self.hostname.isEmpty {
+      try visitor.visitSingularStringField(value: self.hostname, fieldNumber: 5)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -19466,6 +19522,8 @@ nonisolated extension Bossanova_V1_RepairLogSnapshot: SwiftProtobuf.Message, Swi
     if lhs.sizeBytes != rhs.sizeBytes {return false}
     if lhs._modifiedAt != rhs._modifiedAt {return false}
     if lhs.headLine != rhs.headLine {return false}
+    if lhs.hostname != rhs.hostname {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

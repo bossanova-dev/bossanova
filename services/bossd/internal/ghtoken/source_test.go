@@ -14,6 +14,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
 	"github.com/recurser/bossalib/models"
 )
@@ -234,6 +235,20 @@ func TestCredentialMintsCachesAndRefreshes(t *testing.T) {
 	if !got.ExpiresAt.Equal(epoch.Add(2 * time.Hour)) {
 		t.Fatalf("refreshed ExpiresAt = %s, want the new mint's", got.ExpiresAt)
 	}
+	t.Run("device_not_approved", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, Config{}, func(context.Context, int, issuedCall) (MintedToken, error) {
+			ce := connect.NewError(connect.CodePermissionDenied, errors.New("device approval required"))
+			if detail, err := connect.NewErrorDetail(&errdetails.ErrorInfo{Reason: "DEVICE_NOT_APPROVED", Domain: "bossanova.dev"}); err == nil {
+				ce.AddDetail(detail)
+			}
+			return MintedToken{}, ce
+		})
+		got := h.src.Credential(context.Background(), sshOrigin)
+		if got.Identity != IdentityUser || got.Reason != ReasonDeviceNotApproved || got.Token() != "" {
+			t.Fatalf("Credential = %v, want user/%s", got, ReasonDeviceNotApproved)
+		}
+	})
 }
 
 func TestCredentialRefusalsWaitMaxRetryInterval(t *testing.T) {

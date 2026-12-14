@@ -5549,6 +5549,13 @@ public nonisolated struct Bossanova_V1_TerminalAttachCommand: Sendable {
   /// name it. Additive; older daemons ignore it.
   public var actingUserID: String = String()
 
+  /// Read-only hint derived by bosso from the attach token scope. This hint
+  /// can only narrow access to read-only; bossd derives edit authority from
+  /// the locally verified signing device. Additive: older daemons ignore it
+  /// while bosso continues dropping viewer input itself.
+  /// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var isReadOnlyRequested: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -14258,7 +14265,7 @@ nonisolated extension Bossanova_V1_BroadcastCommand: SwiftProtobuf.Message, Swif
 
 nonisolated extension Bossanova_V1_TerminalAttachCommand: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TerminalAttachCommand"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}attach_id\0\u{3}chat_id\0\u{1}cols\0\u{1}rows\0\u{3}viewer_device_id\0\u{3}is_upload_only\0\u{3}acting_user_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}attach_id\0\u{3}chat_id\0\u{1}cols\0\u{1}rows\0\u{3}viewer_device_id\0\u{3}is_upload_only\0\u{3}acting_user_id\0\u{3}is_read_only_requested\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -14273,6 +14280,7 @@ nonisolated extension Bossanova_V1_TerminalAttachCommand: SwiftProtobuf.Message,
       case 5: try { try decoder.decodeSingularStringField(value: &self.viewerDeviceID) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.isUploadOnly) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.actingUserID) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.isReadOnlyRequested) }()
       default: break
       }
     }
@@ -14300,6 +14308,9 @@ nonisolated extension Bossanova_V1_TerminalAttachCommand: SwiftProtobuf.Message,
     if !self.actingUserID.isEmpty {
       try visitor.visitSingularStringField(value: self.actingUserID, fieldNumber: 7)
     }
+    if self.isReadOnlyRequested != false {
+      try visitor.visitSingularBoolField(value: self.isReadOnlyRequested, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -14311,6 +14322,7 @@ nonisolated extension Bossanova_V1_TerminalAttachCommand: SwiftProtobuf.Message,
     if lhs.viewerDeviceID != rhs.viewerDeviceID {return false}
     if lhs.isUploadOnly != rhs.isUploadOnly {return false}
     if lhs.actingUserID != rhs.actingUserID {return false}
+    if lhs.isReadOnlyRequested != rhs.isReadOnlyRequested {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -23,7 +23,7 @@ func TestClassifyCaller(t *testing.T) {
 
 func TestCallerCapabilities(t *testing.T) {
 	approveAndMerge := []CallerCapability{CapabilityVerifyApprove, CapabilityOperatorMerge}
-	operatorOnly := []CallerCapability{CapabilityVerifyAccept, CapabilityVerifyFollowUp, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityContentOpen, CapabilityContentSeal}
+	operatorOnly := []CallerCapability{CapabilityVerifyAccept, CapabilityVerifyFollowUp, CapabilityDeviceTrust, CapabilityChatAnswer, CapabilityContentOpen, CapabilityContentSeal, CapabilityCommandSign}
 	roles := []AgentChatRole{AgentChatRoleBuild, AgentChatRoleRepair, AgentChatRoleVerify, AgentChatRoleOperator, AgentChatRoleCoordinator, AgentChatRoleUnknown}
 	for _, role := range roles {
 		chat := CallerPrincipal{Kind: CallerAgentChat, Role: role}
@@ -82,5 +82,18 @@ func TestCapToOriginOnlyLowers(t *testing.T) {
 	}
 	if got := operator.CapToOrigin(nil); got != operator {
 		t.Fatalf("no assertion changed the operator: %+v", got)
+	}
+}
+
+func TestCapabilityCommandSignIsOperatorOnly_TerminalEncryption_AC296802(t *testing.T) {
+	if !(CallerPrincipal{Kind: CallerOperator}).HasCapability(CapabilityCommandSign) {
+		t.Fatal("operator lacks CapabilityCommandSign")
+	}
+	for _, kind := range []CallerKind{CallerAgentChat, CallerDaemonChild, CallerUnattested} {
+		for _, role := range []AgentChatRole{AgentChatRoleBuild, AgentChatRoleCoordinator, AgentChatRoleOperator, AgentChatRoleUnknown} {
+			if (CallerPrincipal{Kind: kind, Role: role}).HasCapability(CapabilityCommandSign) {
+				t.Fatalf("%s (role %q) holds CapabilityCommandSign", kind, role)
+			}
+		}
 	}
 }

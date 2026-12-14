@@ -203,6 +203,25 @@ func TestUpdateCronJobRejectsBlankNameAndSchedule(t *testing.T) {
 	}
 }
 
+func TestUpdateCronJobRejectsBlankPrompt_ScheduledJobs_AC293704(t *testing.T) {
+	srv, repoID, ctx := newCronTestServer(t)
+	id := mustCreateDisabledCronJob(t, srv, ctx, repoID)
+
+	for _, prompt := range []string{"", "  \n"} {
+		_, err := srv.UpdateCronJob(ctx, connect.NewRequest(&pb.UpdateCronJobRequest{Id: id, Prompt: &prompt}))
+		if connect.CodeOf(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), "prompt cannot be empty") {
+			t.Fatalf("blank prompt %q err = %v, want InvalidArgument prompt cannot be empty", prompt, err)
+		}
+	}
+	got, err := srv.GetCronJob(ctx, connect.NewRequest(&pb.GetCronJobRequest{Id: id}))
+	if err != nil {
+		t.Fatalf("GetCronJob: %v", err)
+	}
+	if got.Msg.GetCronJob().GetPrompt() != "do it" {
+		t.Fatalf("stored prompt = %q, want it unchanged", got.Msg.GetCronJob().GetPrompt())
+	}
+}
+
 // TestUpdateCronJobSetsTimezone covers the non-empty timezone branch
 // (cron.go:152): a non-blank timezone is persisted and echoed back, where the
 // blank case would clear it to daemon-local.

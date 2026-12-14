@@ -58,6 +58,7 @@ type sealedOrgLookupClient interface {
 	ProxyListReposAggregated(context.Context, *connect.Request[pb.ProxyListReposAggregatedRequest]) (*connect.Response[pb.ProxyListReposAggregatedResponse], error)
 	ProxyListCronJobs(context.Context, *connect.Request[pb.ProxyListCronJobsRequest]) (*connect.Response[pb.ProxyListCronJobsResponse], error)
 	ListOrganizations(context.Context, *connect.Request[pb.ListOrganizationsRequest]) (*connect.Response[pb.ListOrganizationsResponse], error)
+	ListDaemons(context.Context, *connect.Request[pb.ListDaemonsRequest]) (*connect.Response[pb.ListDaemonsResponse], error)
 }
 
 // sealedOpener opens one sealed body for the identity-header AAD of the
@@ -103,6 +104,8 @@ var sealedRequestIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.ProxyAnswerChatQuestionRequest": {"agent_session_id", "question_id"},
 	"bossanova.v1.ProxyCreateCronJobRequest":      {"repo_id"},
 	"bossanova.v1.ProxyUpdateCronJobRequest":      {"id"},
+	"bossanova.v1.ProxyCreateNoteRequest":         {"repo_id"},
+	"bossanova.v1.ProxyUpdateNoteRequest":         {"id"},
 	"bossanova.v1.CreateSavedViewRequest":         {},
 	"bossanova.v1.UpdateSavedViewRequest":         {"id"},
 	"bossanova.v1.UpdateUserPreferencesRequest":   {},
@@ -117,9 +120,14 @@ var sealedRequestIdentities = map[protoreflect.FullName][]string{
 var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.Session":                        {"id", "organization_id", "repo_id", "owner_user_id", "created_at"},
 	"bossanova.v1.AgentChatMetadata":              {"id", "session_id", "agent_session_id", "created_at"},
+	"bossanova.v1.AgentChat":                      {"id", "session_id", "agent_session_id", "created_at"},
 	"bossanova.v1.ChatStatusDelta":                {"session_id", "agent_session_id"},
 	"bossanova.v1.GetChatTranscriptResponse":      {},
+	"bossanova.v1.TimelineStep":                   {},
+	"bossanova.v1.SessionServe":                   {},
+	"bossanova.v1.CheckSnapshot":                  {"head_sha"},
 	"bossanova.v1.GitHubCallback":                 {"id", "target_chat_id"},
+	"bossanova.v1.CronJob":                        {"id", "repo_id"},
 	"bossanova.v1.SealedCommandError":             {"command_id"},
 	"bossanova.v1.SavedView":                      {},
 	"bossanova.v1.UserPreferences":                {},
@@ -128,11 +136,19 @@ var sealedOpenIdentities = map[protoreflect.FullName][]string{
 	"bossanova.v1.AgentAccount":                   {"id", "provider"},
 	"bossanova.v1.OrganizationNote":               {"organization_id"},
 	"bossanova.v1.Trigger":                        {"organization_id"},
+	"bossanova.v1.Note":                           {"id", "repo_id"},
+	"bossanova.v1.Repo":                           {"id"},
+	"bossanova.v1.RepoSetupField":                 {"key"},
+	"bossanova.v1.RepairDoctorCheck":              {},
+	"bossanova.v1.RepairLogSnapshot":              {},
+	"bossanova.v1.PRSummary":                      {"number"},
 	"bossanova.v1.ProxyCreateSessionRequest":      {"repo_id"},
 	"bossanova.v1.ProxySendChatMessageRequest":    {"agent_session_id"},
 	"bossanova.v1.ProxyAnswerChatQuestionRequest": {"agent_session_id", "question_id"},
 	"bossanova.v1.ProxyCreateCronJobRequest":      {"repo_id"},
 	"bossanova.v1.ProxyUpdateCronJobRequest":      {"id"},
+	"bossanova.v1.ProxyCreateNoteRequest":         {"repo_id"},
+	"bossanova.v1.ProxyUpdateNoteRequest":         {"id"},
 	"bossanova.v1.CreateSavedViewRequest":         {},
 	"bossanova.v1.UpdateSavedViewRequest":         {"id"},
 	"bossanova.v1.UpdateUserPreferencesRequest":   {},
@@ -161,6 +177,7 @@ type sealedInterceptor struct {
 	personalOrgID string
 	cronRepos     map[string]string
 	cronOrgs      map[string]string
+	targets       viewerTargetCache
 }
 
 func (s *sealedInterceptor) useSessionClient(client sealedOrgLookupClient) {
@@ -241,12 +258,15 @@ func (s *sealedInterceptor) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc 
 			}
 		}
 		response, err := next(ctx, request)
-		if err == nil && response != nil {
+		if err != nil {
+			return response, s.openCommandError(ctx, err)
+		}
+		if response != nil {
 			if message, ok := response.Any().(proto.Message); ok {
 				s.open(ctx, message)
 			}
 		}
-		return response, err
+		return response, nil
 	}
 }
 
@@ -262,22 +282,26 @@ func (*sealedInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc
 
 type sealedClientConn struct {
 	connect.StreamingClientConn
-	ctx    context.Context
-	opener *sealedInterceptor
+	ctx     context.Context
+	opener  *sealedInterceptor
+	sent    bool
+	refused bool
 }
 
 func (c *sealedClientConn) Send(value any) error {
 	if message, ok := value.(proto.Message); ok {
 		if err := c.opener.seal(c.ctx, message); err != nil {
+			c.refused = !c.sent
 			return err
 		}
 	}
+	c.sent = true
 	return c.StreamingClientConn.Send(value)
 }
 
 func (c *sealedClientConn) Receive(value any) error {
 	if err := c.StreamingClientConn.Receive(value); err != nil {
-		return err
+		return c.opener.openCommandError(c.ctx, err)
 	}
 	if message, ok := value.(proto.Message); ok {
 		c.opener.open(c.ctx, message)
@@ -307,12 +331,12 @@ func (s *sealedInterceptor) seal(ctx context.Context, message proto.Message) err
 			daemonSealer, _ = (*fb).(bodySealer)
 		}
 	}
-	if keySealer == nil && daemonSealer == nil {
-		return nil
-	}
 	sealedField := m.Descriptor().Fields().ByName(envelope.SealedBodyFieldName)
 	if sealedField == nil || m.Has(sealedField) {
 		return nil
+	}
+	if keySealer == nil && daemonSealer == nil {
+		return errCannotSeal(errNoKeySource)
 	}
 	if envelope.ScopeOf(m.Descriptor()) == pb.SealScope_SEAL_SCOPE_USER {
 		if keySealer != nil {
@@ -349,24 +373,10 @@ func (s *sealedInterceptor) sealUserWithKeyCache(ctx context.Context, message pr
 	return s.applyKeyCacheResult(ctx, message, res, "", false, fields)
 }
 
-func sealedOnlyMissingKeyMessage(message proto.Message) (string, bool) {
-	switch message.(type) {
-	case *pb.CreateOrganizationNoteRequest, *pb.UpdateOrganizationNoteRequest:
-		return missingOrganizationNoteKeyMessage, true
-	case *pb.CreateTriggerRequest, *pb.UpdateTriggerRequest:
-		return missingTriggerKeyMessage, true
-	default:
-		return "", false
-	}
-}
-
 func (s *sealedInterceptor) applyKeyCacheResult(ctx context.Context, message proto.Message, res sealingKeyResult, orgID string, resolved bool, fields []string) error {
 	switch res.status {
 	case sealingKeyLegacy:
-		if msg, ok := sealedOnlyMissingKeyMessage(message); ok {
-			return connect.NewError(connect.CodeFailedPrecondition, errors.New(msg))
-		}
-		return nil
+		return errCannotSeal(errLegacyOrganization)
 	case sealingKeyRotationPending:
 		return connect.NewError(connect.CodeFailedPrecondition, rotationPendingError{})
 	case sealingKeyReady:
@@ -402,13 +412,10 @@ func (s *sealedInterceptor) sealWithDaemon(ctx context.Context, message proto.Me
 	}
 	err := s.sealRequestProtoWithSealer(ctx, cloned, &pb.ContentKeyRef{}, fields, remoteBodySealer{ctx: ctx, orgID: orgID, sealer: sealer}, daemonTagHasher(ctx, orgID, hasher))
 	if errors.Is(err, errLegacyOrganization) {
-		if msg, ok := sealedOnlyMissingKeyMessage(message); ok {
-			return connect.NewError(connect.CodeFailedPrecondition, errors.New(msg))
-		}
-		return nil
+		return errCannotSeal(errLegacyOrganization)
 	}
 	if err != nil {
-		return err
+		return surfaceCannotSeal(err)
 	}
 	proto.Reset(message)
 	proto.Merge(message, cloned)
@@ -426,6 +433,10 @@ func (s *sealedInterceptor) sealRequestProtoWithSealer(ctx context.Context, msg 
 	case *pb.ProxyCreateCronJobRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
 	case *pb.ProxyUpdateCronJobRequest:
+		return sealTypedMessage(m, ref, fields, sealer)
+	case *pb.ProxyCreateNoteRequest:
+		return sealTypedMessage(m, ref, fields, sealer)
+	case *pb.ProxyUpdateNoteRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
 	case *pb.ProxyAddAgentAccountRequest:
 		return sealTypedMessage(m, ref, fields, sealer)
@@ -475,6 +486,9 @@ func (s *sealedInterceptor) resolveRequestOrg(ctx context.Context, m protoreflec
 		if err != nil || orgID != "" {
 			return orgID, orgID != "", err
 		}
+	}
+	if orgID, handled, err := s.resolveNoteUpdateOrg(ctx, m); handled {
+		return orgID, orgID != "", err
 	}
 	if repoID := stringField(m, "repo_id"); repoID != "" {
 		orgID, err := s.lookupRepoOrg(ctx, repoID)
@@ -712,10 +726,13 @@ func (s *sealedInterceptor) recordOrgHints(message proto.Message) {
 		s.recordAggregatedRepoOrg(v)
 	case *pb.CronJobWithDaemon:
 		s.recordCronJobOrg(v)
+	case *pb.ListDaemonsResponse:
+		s.mergeOwnDaemons(v.GetDaemons())
 	}
 }
 
 func (s *sealedInterceptor) recordSessionOrg(sess *pb.Session) {
+	s.recordSessionDaemon(sess)
 	orgID := sess.GetOrganizationId()
 	if orgID == "" {
 		return
@@ -782,6 +799,7 @@ func (s *sealedInterceptor) cacheChatOrg(chatID, orgID string) {
 }
 
 func (s *sealedInterceptor) recordAggregatedRepoOrg(repo *pb.AggregatedRepo) {
+	s.recordAggregatedRepoDaemons(repo)
 	orgID := repo.GetOrganizationId()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -807,6 +825,7 @@ func (s *sealedInterceptor) recordAggregatedRepoOrg(repo *pb.AggregatedRepo) {
 }
 
 func (s *sealedInterceptor) recordCronJobOrg(entry *pb.CronJobWithDaemon) {
+	s.recordCronJobDaemon(entry)
 	job := entry.GetJob()
 	if job == nil || job.GetId() == "" {
 		return
@@ -876,8 +895,12 @@ func (s *sealedInterceptor) openRoot(ctx context.Context, message protoreflect.M
 	if ok && s.tryOpenRoot(ctx, message, field, body, fields, sealedAs) {
 		return
 	}
-	if title := message.Descriptor().Fields().ByName("title"); title != nil && ok {
-		message.Set(title, protoreflect.ValueOfString(encryptedSessionTitle))
+	if !ok {
+		return
+	}
+	switch message.Descriptor().FullName() {
+	case "bossanova.v1.Session", "bossanova.v1.AgentChatMetadata":
+		message.Set(message.Descriptor().Fields().ByName("title"), protoreflect.ValueOfString(encryptedSessionTitle))
 	}
 }
 
@@ -955,4 +978,19 @@ func walkRemoteChildren(message protoreflect.Message, visit func(protoreflect.Me
 		}
 		return true
 	})
+}
+
+func formatRepairLogPaths(logs []*pb.RepairLogSnapshot) []*pb.RepairLogSnapshot {
+	out := make([]*pb.RepairLogSnapshot, len(logs))
+	for i, l := range logs {
+		if l == nil {
+			continue
+		}
+		cloned := proto.CloneOf(l)
+		if h := cloned.GetHostname(); h != "" && cloned.GetPath() != "" {
+			cloned.Path = "[" + h + "] " + cloned.GetPath()
+		}
+		out[i] = cloned
+	}
+	return out
 }

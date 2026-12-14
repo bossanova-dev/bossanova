@@ -43,6 +43,11 @@ func (c *StreamClient) dispatchApplyAgentAccountUsage(ctx context.Context, cmdID
 			return commandErrCode(cmdID, sealedCommandRefusal, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
 		}
 		req = cloned
+	} else if opened, _ := ctx.Value(sealedCommandKey{}).(bool); !opened && req.GetUsage() != nil && encryptionRequired(c.cloudControl) {
+		// Only a sealed body authenticates a snapshot; the dispatcher may already have opened it.
+		// The poller role and throttle hint still apply.
+		c.logger.Warn().Str("command_id", cmdID).Str("command_type", "apply_agent_account_usage").Msg("plaintext usage snapshot dropped under encryption required")
+		return commandOK(cmdID, nil)
 	}
 	if usage := req.GetUsage(); usage != nil {
 		snapshot := domain.UsageSnapshot{

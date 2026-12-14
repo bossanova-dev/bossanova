@@ -177,7 +177,7 @@ func TestUpdateDaemonSettings_WritesOnlyAllowlistedKeys(t *testing.T) {
 }
 
 func TestUpdateDaemonSettings_PermissionBypassNeedsFullCloudControl(t *testing.T) {
-	for _, mode := range []string{"read-only", "private", "signed", "typo"} {
+	for _, mode := range []string{"read-only", "private", "typo"} {
 		for _, name := range []string{"claude", "codex"} {
 			t.Run(mode+"/"+name, func(t *testing.T) {
 				path := writeRawSettings(t, `{"cloud_control": "`+mode+`", "plugins": [{"name": "claude"}, {"name": "codex"}]}`)
@@ -365,7 +365,7 @@ func TestSignedDaemonSettingsBypass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.GetSettings().GetAgents()[0].GetIsPermissionBypassEnabled() || got.GetSettings().GetCloudControl() != pb.CloudControl_CLOUD_CONTROL_SIGNED {
+	if !got.GetSettings().GetAgents()[0].GetIsPermissionBypassEnabled() || got.GetSettings().GetCloudControl() != pb.CloudControl_CLOUD_CONTROL_FULL {
 		t.Fatalf("settings=%v", got)
 	}
 }

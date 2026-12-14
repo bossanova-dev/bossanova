@@ -21,7 +21,7 @@ func TestOpensSealedUploadChunks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			h.client.attaches["sealed"] = &activeAttach{id: "sealed", chatID: "claude-1", seal: &terminalSeal{uploadOpener: opener, revoked: make(chan struct{}), failed: make(chan struct{})}}
+			h.client.attaches["sealed"] = &activeAttach{id: "sealed", chatID: "claude-1", writable: true, seal: &terminalSeal{uploadOpener: opener, revoked: make(chan struct{}), failed: make(chan struct{})}}
 			out := make(chan *pb.TerminalServerMessage, 8)
 			declared := uint64(6)
 			if bad == "forged size" {
@@ -111,7 +111,7 @@ func TestSealedUploadFinishRechecksRevocation(t *testing.T) {
 				mgr.revoke = func() { close(revoked) }
 			}
 			h := newUploadHarness(t, mgr)
-			h.client.attaches["sealed"] = &activeAttach{id: "sealed", seal: &terminalSeal{revoked: revoked, failed: make(chan struct{})}}
+			h.client.attaches["sealed"] = &activeAttach{id: "sealed", writable: true, seal: &terminalSeal{revoked: revoked, failed: make(chan struct{})}}
 			out := make(chan *pb.TerminalServerMessage, 8)
 			sess := &terminalStreamSession{}
 			h.client.handleUploadFinish(context.Background(), &pb.TerminalUploadFinish{AttachId: "sealed", UploadId: "up"}, out, sess)

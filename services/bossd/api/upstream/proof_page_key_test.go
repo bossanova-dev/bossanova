@@ -243,7 +243,9 @@ func TestDispatchGetProofPageKeyWithoutIdentityKeyIsUnavailable(t *testing.T) {
 
 func TestDispatchGetProofPageKeySignedModeConsumesNonceOnce(t *testing.T) {
 	viewer := newProofKeyViewer(t, "viewer-signed", 0x31)
-	f := newProofKeyFixture(t, config.CloudControlSigned, viewer)
+	f := newProofKeyFixture(t, config.CloudControlFull, viewer)
+	f.client.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
+	f.client.deviceRoster = stubEnrolledRoster{hasOther: true}
 	command := f.signed(t, viewer.signing, proofKeyDaemon, viewer.id, proofKeyNonce(0x51), proofKeyHead)
 	if result := f.dispatch(t, command); !result.GetOk() {
 		t.Fatalf("signed proof-page key refused: %v", result)

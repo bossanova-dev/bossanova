@@ -2,6 +2,13 @@ package upstream
 
 import (
 	"context"
+
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+)
+
+const (
+	sessionNotFoundReason                 = "session not found"
+	sessionAttachEncryptionRequiredReason = "this machine requires encryption; session output streams are not encrypted yet"
 )
 
 // Retain revocation until the stream ends: the writer may still have queued
@@ -15,23 +22,23 @@ type sessionAttachState struct {
 
 // sessionAttachRefusal names the local rule that refuses the plaintext session
 // attach stream for sessionID, or "" while it may flow. The stream is never
-// sealed, so private and cloud_terminals approved both refuse it.
-func (c *StreamClient) sessionAttachRefusal(ctx context.Context, sessionID string) string {
+// sealed, so encryption_required and private both refuse it.
+func (c *StreamClient) sessionAttachRefusal(ctx context.Context, sessionID string) (string, pb.CommandResult_ErrorCode) {
 	object, err := CommandTargetObject{}, errCommandTarget
 	if c.targetObjects != nil {
 		object, err = c.targetObjects.GetTarget(ctx, "session", sessionID)
 	}
 	if err != nil || object.RepoID == "" {
-		return terminalPrivateReason
+		return sessionNotFoundReason, pb.CommandResult_ERROR_CODE_NOT_FOUND
 	}
-	mode, terminals := terminalPolicyFor(ctx, c.cloudControl, object.RepoID)
+	mode, encRequired := terminalPolicyFor(ctx, c.cloudControl, object.RepoID)
 	switch {
+	case encRequired:
+		return sessionAttachEncryptionRequiredReason, pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED
 	case !privateAllowed(mode, false):
-		return terminalPrivateReason
-	case !terminalsAllowed(terminals, false):
-		return terminalApprovedOnlyReason
+		return terminalPrivateReason, pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED
 	}
-	return ""
+	return "", pb.CommandResult_ERROR_CODE_UNSPECIFIED
 }
 
 func (c *StreamClient) allowSessionAttach(ctx context.Context, commandID, sessionID string) bool {
@@ -41,7 +48,8 @@ func (c *StreamClient) allowSessionAttach(ctx context.Context, commandID, sessio
 		sessionID = registered.sessionID
 	}
 	c.sessionAttachMu.Unlock()
-	refused := c.sessionAttachRefusal(ctx, sessionID) != ""
+	reason, _ := c.sessionAttachRefusal(ctx, sessionID)
+	refused := reason != ""
 	c.sessionAttachMu.Lock()
 	defer c.sessionAttachMu.Unlock()
 	state := c.sessionAttaches[commandID]

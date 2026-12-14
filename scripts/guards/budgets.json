@@ -1,7 +1,7 @@
 {
   "agents-index-size": {
     "subjects": {
-      "AGENTS.md": 25539
+      "AGENTS.md": 25904
     }
   },
   "go-cognitive-complexity": {
@@ -135,7 +135,6 @@
       "services/bossd/internal/status:evaluateIdleReap": 55,
       "services/bossd/internal/taskorchestrator:defaultLivenessChecker.SessionLiveness": 51,
       "services/bossd/internal/verifyevent:Trigger.execute": 35,
-      "services/bosso/api/orchestrator/attach:Service.ProxyAttachSession": 40,
       "services/bosso/api/orchestrator/attach:Service.ServeWSAttach": 124,
       "services/bosso/api/orchestrator/attach:Service.TerminalStream": 64,
       "services/bosso/api/orchestrator/billing:Service.CompleteGitHubAppSetup": 48,

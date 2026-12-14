@@ -100,7 +100,7 @@ func TestTerminalRepoUploadDowngrade(t *testing.T) {
 	h := newUploadHarness(t, manager)
 	policy := targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}}
 	h.client.cloudControl = policy
-	h.client.attaches["a"] = &activeAttach{id: "a", repoID: "a", chatID: "claude-1", attach: newFakeAttach("a")}
+	h.client.attaches["a"] = &activeAttach{id: "a", repoID: "a", chatID: "claude-1", writable: true, attach: newFakeAttach("a")}
 	out := make(chan *pb.TerminalServerMessage, 8)
 	h.client.handleUploadStart(t.Context(), &pb.TerminalUploadStart{AttachId: "a", UploadId: "u", Filename: "file.txt", SizeBytes: 1}, out)
 	h.client.handleUploadChunk(t.Context(), &pb.TerminalUploadChunk{AttachId: "a", UploadId: "u", Data: []byte("x")}, out)
@@ -160,7 +160,8 @@ func TestTerminalRepoStrictGrantWithMachineReadOnly(t *testing.T) {
 	checkout := t.TempDir()
 	path := filepath.Join(t.TempDir(), "settings.json")
 	t.Setenv("BOSS_SETTINGS_PATH", path)
-	if err := config.SaveTo(path, config.Settings{CloudControl: "read-only", CloudControlRepos: []config.CloudControlRepoGrant{{Host: "github.com", RepoID: 42, Checkout: checkout, Mode: "full"}}}); err != nil {
+	encOff := false
+	if err := config.SaveTo(path, config.Settings{CloudControl: "read-only", EncryptionRequired: &encOff, CloudControlRepos: []config.CloudControlRepoGrant{{Host: "github.com", RepoID: 42, Checkout: checkout, Mode: "full"}}}); err != nil {
 		t.Fatal(err)
 	}
 	policy := NewCloudControlPolicy(zerolog.Nop())
@@ -202,6 +203,7 @@ func TestTerminalIdlePolicyUsesCachedIdentity(t *testing.T) {
 			{Host: "github.com", RepoID: 42, Checkout: checkout, Mode: "read-only"},
 		},
 	}
+	config.SetEncryptionRequired(&settings, false)
 	if err := config.SaveTo(path, settings); err != nil {
 		t.Fatal(err)
 	}

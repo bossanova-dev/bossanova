@@ -15,6 +15,7 @@ go_test(
         "owner_approval_test.go",
         "recovery_test.go",
         "service_test.go",
+        "viewer_command_sign_test.go",
     ],
     data = ["//lib/bossalib/contract/cloud/deviceroster:testdata/vectors.json"],  # keep
     embed = [":deviceroster"],
@@ -23,6 +24,7 @@ go_test(
         "//lib/bossalib/contract/cloud/orgroster",
         "//lib/bossalib/kit/safego",
         "//services/bossd/internal/domain",
+        "//services/bossd/internal/streamseal",
         "@com_github_rs_zerolog//:zerolog",
     ],
 )
@@ -42,6 +44,7 @@ go_library(
         "service.go",
         "sign.go",
         "sync.go",
+        "viewer_command_sign.go",
     ],
     importpath = "github.com/recurser/bossd/internal/deviceroster",
     visibility = ["//services/bossd:__subpackages__"],
@@ -51,6 +54,7 @@ go_library(
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/kit/safego",
         "//services/bossd/internal/domain",
+        "//services/bossd/internal/streamseal",
         "@com_github_rs_zerolog//:zerolog",
     ],
 )

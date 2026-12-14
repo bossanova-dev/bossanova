@@ -59,7 +59,7 @@ func (f *fakeChatOrchestrator) ProxyGetChatTranscript(_ context.Context, req *co
 }
 
 func (f *fakeChatOrchestrator) ProxySendChatMessage(_ context.Context, req *connect.Request[pb.ProxySendChatMessageRequest]) (*connect.Response[pb.ProxySendChatMessageResponse], error) {
-	f.sendReq = req.Msg
+	f.sendReq = openedSealed(req.Msg)
 	if f.sendResp != nil {
 		return connect.NewResponse(f.sendResp), nil
 	}
@@ -100,7 +100,9 @@ func newTestRemote(t *testing.T) (*RemoteClient, *fakeChatOrchestrator) {
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok", nil), fake
+	c := NewRemote(srv.URL, "tok", nil)
+	readySealing{chats: []string{"agent-9"}, repos: []string{"repo-1"}, crons: []string{"cj-1"}}.install(c)
+	return c, fake
 }
 
 func TestRemoteClient_GetChatTranscript(t *testing.T) {
@@ -375,12 +377,12 @@ func TestRemoteClient_SendChatMessage_PropagatesSubmit(t *testing.T) {
 }
 
 func (f *fakeChatOrchestrator) ProxyCreateCronJob(_ context.Context, req *connect.Request[pb.ProxyCreateCronJobRequest]) (*connect.Response[pb.ProxyCreateCronJobResponse], error) {
-	f.createCronReq = req.Msg
+	f.createCronReq = openedSealed(req.Msg)
 	return connect.NewResponse(&pb.ProxyCreateCronJobResponse{Job: &pb.CronJob{Id: "cj-new", Name: req.Msg.GetName()}}), nil
 }
 
 func (f *fakeChatOrchestrator) ProxyUpdateCronJob(_ context.Context, req *connect.Request[pb.ProxyUpdateCronJobRequest]) (*connect.Response[pb.ProxyUpdateCronJobResponse], error) {
-	f.updateCronReq = req.Msg
+	f.updateCronReq = openedSealed(req.Msg)
 	return connect.NewResponse(&pb.ProxyUpdateCronJobResponse{Job: &pb.CronJob{Id: req.Msg.GetId()}}), nil
 }
 
@@ -828,6 +830,7 @@ func TestRemoteCronDaemonTargeting(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	c := NewRemote(srv.URL, "tok", nil)
+	readySealing{repos: []string{"value-repo_id"}, crons: []string{"value-id", "cj-1"}}.install(c)
 
 	create := &pb.CreateCronJobRequest{}
 	setEveryRemoteCronField(t, create.ProtoReflect())

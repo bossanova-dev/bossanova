@@ -20,7 +20,10 @@ public struct LocalDaemonBackend: BossBackend {
   }
 
   public var capabilities: BackendCapabilities {
-    [.answerQuestions, .stopChats, .localRepositories, .localFiles, .machineContent, .sessionActions]
+    [
+      .answerQuestions, .stopChats, .localRepositories, .localFiles, .machineContent, .fullMachineContent, .sessionActions,
+      .localSurface,
+    ]
   }
 
   /// Unwraps a unary response, mapping Connect errors to the app's error kinds.
@@ -104,8 +107,9 @@ public struct LocalDaemonBackend: BossBackend {
 
   public func machines() async throws -> [Machine] {
     let online = (try? await sessions()) != nil
+    let settings = try? call(await client.getSettings(request: .init(), headers: [:])).settings
     let host = ProcessInfo.processInfo.hostName.components(separatedBy: ".").first ?? "This Mac"
-    return [Machine(id: Self.machineID, hostname: host, isOnline: online)]
+    return [Machine(id: Self.machineID, hostname: host, isOnline: online, isEncryptionRequired: settings?.isEncryptionRequired)]
   }
 
   public func repositories() async throws -> [Repository] {
@@ -219,7 +223,7 @@ public struct LocalDaemonBackend: BossBackend {
     return SendOutcome(try call(await client.sendChatMessage(request: req, headers: [:])))
   }
 
-  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? { nil }
+  public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
 
   public func trashedChats(sessionID: String) async throws -> [Chat] {
     var req = Bossanova_V1_ListTrashedChatsRequest()
@@ -595,23 +599,42 @@ public struct LocalDaemonBackend: BossBackend {
     _ = try call(await client.updateRepo(request: req, headers: [:]))
   }
 
-  /// This Mac's daemon settings; its name, notifications, rotation and review pages are set
-  /// with `boss settings` and stay out of this view.
-  public func machineSettings(machineID: String) async throws -> MachineSettings {
-    let g = try call(await client.getSettings(request: .init(), headers: [:])).settings
-    return MachineSettings(
+  static func machineSettings(from g: Bossanova_V1_GlobalSettings) -> MachineSettings {
+    MachineSettings(
       worktreeBaseDir: g.worktreeBaseDir, pollIntervalSeconds: Int(g.pollIntervalSeconds), defaultAgent: g.defaultAgent,
-      isErrorTrackingEnabled: g.errorTrackingEnabled, isEventTracingEnabled: g.eventTracingEnabled)
+      isErrorTrackingEnabled: g.errorTrackingEnabled, isEventTracingEnabled: g.eventTracingEnabled,
+      isEncryptionRequired: g.isEncryptionRequired)
   }
 
-  public func updateMachineSettings(machineID: String, _ s: MachineSettings) async throws {
+  static func settingsUpdateRequest(_ s: MachineSettings) -> Bossanova_V1_UpdateSettingsRequest {
     var req = Bossanova_V1_UpdateSettingsRequest()
     req.worktreeBaseDir = s.worktreeBaseDir
     req.pollIntervalSeconds = Int32(s.pollIntervalSeconds)
     req.defaultAgent = s.defaultAgent
     req.errorTrackingEnabled = s.isErrorTrackingEnabled
     req.eventTracingEnabled = s.isEventTracingEnabled
-    _ = try call(await client.updateSettings(request: req, headers: [:]))
+    return req
+  }
+
+  static func encryptionUpdateRequest(_ on: Bool) -> Bossanova_V1_UpdateSettingsRequest {
+    var req = Bossanova_V1_UpdateSettingsRequest()
+    req.isEncryptionRequired = on
+    return req
+  }
+
+  /// This Mac's daemon settings; its name, notifications, rotation and review pages are set
+  /// with `boss settings` and stay out of this view.
+  public func machineSettings(machineID: String) async throws -> MachineSettings {
+    Self.machineSettings(from: try call(await client.getSettings(request: .init(), headers: [:])).settings)
+  }
+
+  public func updateMachineSettings(machineID: String, _ s: MachineSettings) async throws {
+    _ = try call(await client.updateSettings(request: Self.settingsUpdateRequest(s), headers: [:]))
+  }
+
+  public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings {
+    let g = try call(await client.updateSettings(request: Self.encryptionUpdateRequest(on), headers: [:])).settings
+    return Self.machineSettings(from: g)
   }
 
   public func pullRequests(_ repo: Repository, machineID: String) async throws -> [PullRequestOption] {

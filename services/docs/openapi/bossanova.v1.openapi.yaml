@@ -8625,6 +8625,19 @@ components:
             Set when a human or agent moved the chat to its session's trash. Only the
              trash reads (ListTrashedChats) return such a chat; the live reads skip it.
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed title, start_error and reclaim_reason under the
+             content key of the organization that owns the chat's session.
+             No dated apiversion bump: bosso relays the chat unchanged and holds no
+             content key, so no transform can re-open a sealed body for an older
+             client. Web and the hosted MCP gateway deploy with bosso and open it; the
+             CLI and Mac app are version-skewed, so older releases show an empty
+             title, which is the intended fail-closed result. sealed_body is additive,
+             so older clients ignore it.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: AgentChat
       additionalProperties: false
       description: AgentChat represents an agent conversation associated with a session.
@@ -11004,6 +11017,14 @@ components:
           title: computed_status
           description: The DisplayStatus enum int the poller resolved for this snapshot.
           $ref: '#/components/schemas/bossanova.v1.DisplayStatus'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed raw_json under the content key of the organization
+             that owns the session's repository. Additive field: older clients ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CheckSnapshot
       additionalProperties: false
     bossanova.v1.CheckStatus:
@@ -11797,6 +11818,7 @@ components:
         - ERROR_CODE_CANCELED
         - ERROR_CODE_UNIMPLEMENTED
         - ERROR_CODE_CLOUD_CONTROL_DISABLED
+        - ERROR_CODE_DEVICE_VERIFICATION_REQUIRED
       description: |-
         ErrorCode is a typed channel for failure-mode signalling so bosso can
          map daemon errors back to ConnectRPC codes without parsing the human-
@@ -12485,6 +12507,14 @@ components:
             - string
             - "null"
           title: idempotency_key
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: CreateNoteCommand
       additionalProperties: false
       description: |-
@@ -20172,6 +20202,14 @@ components:
           type: string
           title: sync_last_error
           description: Reason recorded by the last non-synced sync outcome; empty if none.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the content key of the
+             organization that owns the note's repository. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: Note
       additionalProperties: false
       description: |-
@@ -20183,8 +20221,10 @@ components:
          wrote the note and are deliberately not foreign keys, so archiving or
          deleting that session leaves the note — and this provenance — intact.
 
-         Unlike GitHubCallback.message and Broadcast.message, a note's body is NOT a
-         secret: it exists to be read back, so it is populated on every read surface.
+         The body is sealed content (BOS-2974): outside private mode bossd moves it
+         into sealed_body under the content key of the organization that owns the
+         note's repository, so bosso relays ciphertext and only a device holding that
+         key reads it back. Tags, provenance and sync state stay in the header.
     bossanova.v1.NoteSyncItem:
       type: object
       properties:
@@ -22336,6 +22376,19 @@ components:
             The owning session's display status. UNSPECIFIED when session_id is empty
              or the daemon has no display status for that session.
           $ref: '#/components/schemas/bossanova.v1.DisplayStatus'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Encrypted body fields (title, author, commit_authors) sealed under the
+             organization content key of the repository that owns the result.
+             No dated apiversion bump: consumed by the CLI (version-skewed), web, and
+             hosted MCP gateway (co-deployed). Older clients ignore the additive
+             sealed_body field and show empty titles, authors, and commit authors on
+             sealed summaries until upgraded, which is the intended fail-closed
+             behavior; no server transform can carry end-to-end encryption without
+             re-exposing the sealed fields. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: PRSummary
       additionalProperties: false
       description: PRSummary is a lightweight representation of a PR for listing.
@@ -23481,6 +23534,20 @@ components:
           description: |-
             Optional repo-scoped key for an atomic idempotent create. A retry with the
              same key returns the original note without changing it.
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyCreateNoteRequest
       additionalProperties: false
       description: |-
@@ -25839,6 +25906,20 @@ components:
           description: |-
             Unset = leave the tags alone. SET = REPLACE the entire tag set with this
              list, including replacing it with nothing when the list is empty.
+        organizationId:
+          type: string
+          title: organization_id
+          description: |-
+            The organization whose content key sealed sealed_body. Required with
+             sealed_body; bosso refuses one that differs from the resolved target.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: ProxyUpdateNoteRequest
       additionalProperties: false
     bossanova.v1.ProxyUpdateNoteResponse:
@@ -27105,6 +27186,16 @@ components:
         detail:
           type: string
           title: detail
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the caller's user content key.
+             No dated apiversion bump: additive field consumed by CLI, web and MCP
+             gateway clients; older version-skewed clients ignore it and see empty
+             details until upgraded, which is the intended fail-closed behavior and
+             cannot be down-converted without exposing sealed content. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: RepairDoctorCheck
       additionalProperties: false
       description: |-
@@ -27164,6 +27255,24 @@ components:
           description: |-
             First text line of the file, or empty if the file is 0 bytes. With
              Phase 1a this should always start with "[runner] spawning claude".
+        hostname:
+          type: string
+          title: hostname
+          description: |-
+            Set by bosso when aggregating across more than one daemon so clients can
+             prefix "[hostname] " without bosso rewriting the sealed path.
+             No dated apiversion bump: additive field; older clients ignore it. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields under the caller's user content key.
+             No dated apiversion bump: additive field consumed by CLI, web and MCP
+             gateway clients; older version-skewed clients ignore it and see empty
+             paths and head lines until upgraded, which is the intended fail-closed
+             behavior and cannot be down-converted without exposing sealed content. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: RepairLogSnapshot
       additionalProperties: false
     bossanova.v1.Repo:
@@ -27236,6 +27345,9 @@ components:
         linearApiKey:
           type: string
           title: linear_api_key
+          description: |-
+            Raw Linear API key. Carried on local daemon RPCs over the socket; cleared
+             at cloud egress (use has_linear_api_key on the cloud path).
         sentryApiKey:
           type: string
           title: sentry_api_key
@@ -27243,6 +27355,8 @@ components:
             Sentry credentials. Mirrors linear_api_key: a Sentry auth token alone can't
              address an organization, so the org slug is stored alongside it. Issues are
              listed org-wide (across every project), so no project slug is needed.
+             Carried on local daemon RPCs over the socket; cleared at cloud egress (use
+             has_sentry_api_key on the cloud path).
         sentryOrg:
           type: string
           title: sentry_org
@@ -27283,6 +27397,34 @@ components:
           description: |-
             Whether the daemon may rotate this repository's sessions to another agent
              account when one hits its usage limit. Defaults on.
+        hasLinearApiKey:
+          type: boolean
+          title: has_linear_api_key
+          description: |-
+            Whether the repository has a Linear or Sentry API key configured.
+             Cloud egress clears the raw linear_api_key and sentry_api_key fields in
+             every cloud-control and encryption mode while local daemon RPCs over the
+             socket still carry them; bosso reads these presence flags (falling back to
+             legacy non-empty raw keys from older daemons).
+             No dated apiversion bump: consumed by bosso and version-skewed daemons;
+             these booleans are additive so older clients ignore them, and bosso's
+             public RepoSettings.has_linear_key / has_sentry_key contract does not
+             change. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        hasSentryApiKey:
+          type: boolean
+          title: has_sentry_api_key
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the body fields (scripts and local paths) under the
+             content key of the organization that owns the repository. Additive field:
+             older clients ignore it and show empty scripts.
+             No dated apiversion bump: bosso's repo handlers are unchanged; bossd
+             decides to seal and bosso holds no content key, so no transform can
+             restore plaintext for an older client. Web and the hosted MCP gateway are
+             co-deployed with bosso; older CLI and Mac app releases see empty scripts.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -27529,6 +27671,15 @@ components:
           description: |-
             Read-only here: trust changes only on the machine (boss repo update
              --trusted), never through the orchestrator.
+        sealedBody:
+          title: sealed_body
+          description: |-
+            A body sealed as a bossanova.v1.Repo (id plus scripts): bossd seals its
+             get_repo result as a Repo projection, and bosso relays a daemon Repo's
+             sealed body here unchanged. Clients open it as Repo. Additive field; no
+             dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: RepoSettings
       additionalProperties: false
       description: |-
@@ -27550,6 +27701,13 @@ components:
         errorMessage:
           type: string
           title: error_message
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed value and error_message under the content key of
+             the organization that owns the repository. Additive field; no dated API
+             bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: RepoSetupField
       additionalProperties: false
       description: |-
@@ -30480,6 +30638,14 @@ components:
         tmuxSessionName:
           type: string
           title: tmux_session_name
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed the service links and last error under the content
+             key of the organization that owns the session's repository. Additive
+             field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: SessionServe
       additionalProperties: false
       description: SessionServe is the latest snapshot of the repository serve command.
@@ -31374,6 +31540,44 @@ components:
           title: signature
           format: byte
       title: SignOrganizationRosterEntryResponse
+      additionalProperties: false
+    bossanova.v1.SignViewerCommandRequest:
+      type: object
+      properties:
+        daemonId:
+          type: string
+          title: daemon_id
+          description: The target daemon the statement binds.
+        command:
+          type: string
+          title: command
+          format: byte
+          description: Serialized OrchestratorCommand.
+        cloudOrigin:
+          type: string
+          title: cloud_origin
+          description: |-
+            Origin of the cloud the caller will send the signed command to. The daemon
+             signs only for its own configured cloud and otherwise refuses with
+             FAILED_PRECONDITION and reason VIEWER_COMMAND_ORIGIN_MISMATCH. Additive
+             field on a local-only daemon RPC, so no dated API bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+      title: SignViewerCommandRequest
+      additionalProperties: false
+    bossanova.v1.SignViewerCommandResponse:
+      type: object
+      properties:
+        statement:
+          type: string
+          title: statement
+          format: byte
+          description: Serialized ViewerCommandStatement.
+        signature:
+          type: string
+          title: signature
+          format: byte
+          description: Ed25519 over the viewer-command domain and statement.
+      title: SignViewerCommandResponse
       additionalProperties: false
     bossanova.v1.SnoozeSessionRequest:
       type: object
@@ -32488,6 +32692,15 @@ components:
             The user bosso authenticated for this attach. An upload-only attach
              holds each finished file for that user alone, so only their own send can
              name it. Additive; older daemons ignore it.
+        isReadOnlyRequested:
+          type: boolean
+          title: is_read_only_requested
+          description: |-
+            Read-only hint derived by bosso from the attach token scope. This hint
+             can only narrow access to read-only; bossd derives edit authority from
+             the locally verified signing device. Additive: older daemons ignore it
+             while bosso continues dropping viewer input itself.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: TerminalAttachCommand
       additionalProperties: false
       description: |-
@@ -33064,6 +33277,14 @@ components:
         state:
           title: state
           $ref: '#/components/schemas/bossanova.v1.TimelineStepState'
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when bossd sealed title and detail under the content key of the
+             organization that owns the session's repository. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: TimelineStep
       additionalProperties: false
     bossanova.v1.TimelineStepState:
@@ -34139,6 +34360,14 @@ components:
             - $ref: '#/components/schemas/bossanova.v1.NoteTagSet'
             - type: "null"
           title: tags
+        sealedBody:
+          title: sealed_body
+          description: |-
+            Set when the sender sealed this message's body fields; bossd opens it
+             under the content key of the organization it records for the target.
+             Additive field: older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: UpdateNoteCommand
       additionalProperties: false
       description: |-

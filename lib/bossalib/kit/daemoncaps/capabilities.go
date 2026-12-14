@@ -30,12 +30,20 @@ const SealedCommandBodies = "sealed_command_bodies"
 // would act on empty plaintext fields instead.
 const SealedUserCommands = "sealed_user_commands"
 
+// SealedNoteCommands identifies support for opening sealed_body on repository
+// note arms (CreateNoteCommand and UpdateNoteCommand). Older daemons
+// advertising only SealedCommandBodies do not know those sealed_body fields:
+// a sealed create would fail with an empty body and a sealed update would
+// report success without changing the body.
+const SealedNoteCommands = "sealed_note_commands"
+
 // requiredFeatures names each capability's feature and the call a refusal skips.
 var requiredFeatures = map[string][2]string{
 	MergeExpectedHeadSHA:   {"the merge head pin", "merge"},
 	CreateSessionPolicyRef: {"trial verify policy refs", "session create"},
 	SealedCommandBodies:    {"sealed command bodies", "sealed command"},
 	SealedUserCommands:     {"sealed user-scoped command bodies", "sealed command"},
+	SealedNoteCommands:     {"sealed repository note bodies", "sealed command"},
 }
 
 // Prober is the capability RPC implemented by a daemon client.

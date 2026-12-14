@@ -12,7 +12,10 @@ import (
 	"github.com/rs/zerolog"
 )
 
-type switchableCloudControl struct{ mode atomic.Value }
+type switchableCloudControl struct {
+	mode               atomic.Value
+	encryptionRequired atomic.Bool
+}
 
 func (p *switchableCloudControl) Mode() config.CloudControlMode {
 	return p.mode.Load().(config.CloudControlMode)
@@ -55,24 +58,26 @@ func TestWatchCloudControlResnapshotsOnLocalChange(t *testing.T) {
 			t.Fatalf("unchanged mode re-sent %v", ev)
 		}
 		for _, step := range []struct {
-			mode config.CloudControlMode
-			want pb.CloudControl
+			mode               config.CloudControlMode
+			encryptionRequired bool
+			want               pb.CloudControl
 		}{
-			{config.CloudControlFull, pb.CloudControl_CLOUD_CONTROL_FULL},
-			{config.CloudControlSigned, pb.CloudControl_CLOUD_CONTROL_SIGNED},
-			{config.CloudControlReadOnly, pb.CloudControl_CLOUD_CONTROL_READ_ONLY},
+			{config.CloudControlFull, false, pb.CloudControl_CLOUD_CONTROL_FULL},
+			{config.CloudControlFull, true, pb.CloudControl_CLOUD_CONTROL_SIGNED},
+			{config.CloudControlReadOnly, true, pb.CloudControl_CLOUD_CONTROL_READ_ONLY},
 		} {
+			policy.encryptionRequired.Store(step.encryptionRequired)
 			policy.mode.Store(step.mode)
 			time.Sleep(defaultCloudControlPollInterval)
 			synctest.Wait()
 			snap := pendingEvent(out).GetSnapshot()
 			if snap.GetCloudControl() != step.want || !snap.GetHasCloudControlUpdates() || snap.GetHostname() != "mac-mini" {
-				t.Fatalf("after %s: snapshot = %v", step.mode, snap)
+				t.Fatalf("after %s (enc=%v): snapshot = %v", step.mode, step.encryptionRequired, snap)
 			}
 			time.Sleep(3 * defaultCloudControlPollInterval)
 			synctest.Wait()
 			if ev := pendingEvent(out); ev != nil {
-				t.Fatalf("after %s: repeated %v", step.mode, ev)
+				t.Fatalf("after %s (enc=%v): repeated %v", step.mode, step.encryptionRequired, ev)
 			}
 		}
 		cancel()
@@ -80,16 +85,16 @@ func TestWatchCloudControlResnapshotsOnLocalChange(t *testing.T) {
 	})
 }
 
-func (p *switchableCloudControl) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p *switchableCloudControl) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, bool) {
 	mode, _ := p.RepoMode(ctx, id)
-	return mode, config.CloudTerminalsAny
+	return mode, p.EncryptionRequired()
 }
 
 func (p *switchableCloudControl) RepoMode(context.Context, string) (config.CloudControlMode, config.CloudControlSource) {
 	return p.Mode(), config.CloudControlSourceMachine
 }
 
-func (*switchableCloudControl) EncryptionRequired() bool { return true }
+func (p *switchableCloudControl) EncryptionRequired() bool { return p.encryptionRequired.Load() }
 
 func TestWatchCloudControlRepoDowngrade(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -130,9 +135,9 @@ func TestWatchCloudControlRepoDowngrade(t *testing.T) {
 
 type repoSwitchPolicy struct{ repo *switchableCloudControl }
 
-func (p *repoSwitchPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, config.CloudTerminalsMode) {
+func (p *repoSwitchPolicy) TerminalPolicy(ctx context.Context, id string) (config.CloudControlMode, bool) {
 	mode, _ := p.RepoMode(ctx, id)
-	return mode, config.CloudTerminalsAny
+	return mode, p.EncryptionRequired()
 }
 
 func (p *repoSwitchPolicy) Mode() config.CloudControlMode { return config.CloudControlFull }
@@ -163,7 +168,7 @@ func TestWatchCloudControlResnapshotsWhenContentKeyGateReopens(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, true, keys.Reopened(), out)
+			client.watchCloudControl(ctx, pb.CloudControl_CLOUD_CONTROL_FULL, policy.EncryptionRequired(), keys.Reopened(), out)
 		}()
 		time.Sleep(3 * defaultCloudControlPollInterval)
 		synctest.Wait()

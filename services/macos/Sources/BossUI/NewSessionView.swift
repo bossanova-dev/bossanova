@@ -175,7 +175,7 @@ private struct NewSessionComposer: View {
     PillMenu(
       title: kind.label, icon: kind.icon, placeholder: "Session type…", selected: kind.rawValue,
       groups: { q in
-        PickGroups.menu(NewSession.Kind.allCases.map { PickRow(value: $0.rawValue, label: $0.label, icon: $0.icon.rawValue) }, query: q)
+        PickGroups.menu(kinds.map { PickRow(value: $0.rawValue, label: $0.label, icon: $0.icon.rawValue) }, query: q)
       },
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PillMenu(
@@ -219,6 +219,11 @@ private struct NewSessionComposer: View {
         }
     }
     AgentPills(choice: $agent, agents: agents, models: models, fallbackAgent: defaultAgent)
+  }
+
+  /// The session types this backend can start: a pull request or issue needs its picker's list.
+  var kinds: [NewSession.Kind] {
+    NewSession.Kind.allCases.filter { model.hasFullMachineContent || ($0 != .existingPullRequest && $0 != .issue) }
   }
 
   var missingPick: Bool {

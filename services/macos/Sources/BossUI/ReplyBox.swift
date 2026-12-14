@@ -38,11 +38,11 @@ final class ReplyFiles {
   init(route: Route?) { self.route = route }
 
   /// The route the backend offers a chat: paths to a local agent, uploads through the cloud.
-  convenience init(model: AppModel, sessionID: String, chatID: String) {
+  convenience init(model: AppModel, sessionID: String, chatID: String, daemonID: String) {
     if model.capabilities.contains(.localFiles) {
       self.init(route: .paths)
     } else if model.capabilities.contains(.chatUploads),
-      let channel = model.router.current.uploadChannel(sessionID: sessionID, chatID: chatID)
+      let channel = model.router.current.uploadChannel(sessionID: sessionID, chatID: chatID, daemonID: daemonID)
     {
       self.init(route: .uploads(channel))
     } else {

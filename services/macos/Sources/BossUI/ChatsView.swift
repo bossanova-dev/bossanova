@@ -338,7 +338,7 @@ struct TranscriptView: View {
     _transcript =
       compose?.start == nil
       ? SharedReader(.transcript(session.id, chat.id)) : SharedReader(value: Transcript(messages: [], exists: false))
-    _files = State(initialValue: ReplyFiles(model: model, sessionID: session.id, chatID: chat.id))
+    _files = State(initialValue: ReplyFiles(model: model, sessionID: session.id, chatID: chat.id, daemonID: session.daemonID))
   }
 
   var isOnePane: Bool { model.windowLayout == .compact }

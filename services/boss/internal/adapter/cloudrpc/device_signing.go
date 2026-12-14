@@ -46,7 +46,8 @@ func NewDeviceSigningTransport(cloudURL string, signer cloudRequestSigner, base 
 }
 
 // LocalDeviceSigningTransport uses the daemon selected by this CLI's profile.
-// Failure to resolve or reach that daemon keeps the cloud request unsigned.
+// Failure to resolve or reach that daemon keeps a cloud request unsigned, and
+// refuses one that carries a sealed body.
 func LocalDeviceSigningTransport(cloudURL string) *DeviceSigningTransport {
 	socket, err := daemonrpc.DefaultSocketPath()
 	if err != nil {
@@ -73,48 +74,80 @@ func (t *DeviceSigningTransport) RoundTrip(req *http.Request) (*http.Response, e
 	for _, name := range []string{devicesig.HeaderDeviceID, devicesig.HeaderSignedAt, devicesig.HeaderNonce, devicesig.HeaderSignature} {
 		signed.Header.Del(name)
 	}
-	if t.signer == nil {
-		return t.base.RoundTrip(signed)
+	if err := t.signOrRefuse(req, signed); err != nil {
+		return nil, err
 	}
-	origin, err := devicesig.CanonicalOrigin(req.URL.Scheme + "://" + req.URL.Host)
-	if err != nil {
-		return t.base.RoundTrip(signed)
-	}
+	return t.base.RoundTrip(signed)
+}
+
+func (t *DeviceSigningTransport) signOrRefuse(req, signed *http.Request) error {
 	procedure := req.URL.EscapedPath()
 	if strings.HasPrefix(procedure, t.basePath+"/") {
 		procedure = strings.TrimPrefix(procedure, t.basePath)
+	}
+	headers, err := t.sign(req, signed, procedure)
+	if err != nil {
+		return err
+	}
+	if headers == nil {
+		if sealedRequestProcedures()[procedure] {
+			return errCannotSeal(errUnsigned)
+		}
+		return nil
+	}
+	for name, values := range headers {
+		signed.Header[name] = values
+	}
+	return nil
+}
+
+func (t *DeviceSigningTransport) sign(req, signed *http.Request, procedure string) (http.Header, error) {
+	if t.signer == nil {
+		return nil, nil
+	}
+	origin, err := devicesig.CanonicalOrigin(req.URL.Scheme + "://" + req.URL.Host)
+	if err != nil {
+		return nil, nil
 	}
 	signing := &pb.SignCloudRequestRequest{Method: req.Method, Procedure: procedure}
 	if req.URL.RawQuery != "" {
 		signing.Procedure += "?" + req.URL.RawQuery
 	}
 	if !cloudStreamingProcedures()[procedure] {
-		var body []byte
-		if req.Body != nil {
-			body, err = io.ReadAll(io.LimitReader(req.Body, deviceSigningReadMaxBytes+1))
-			_ = req.Body.Close()
-			if err != nil {
-				return nil, fmt.Errorf("read cloud request for signing: %w", err)
-			}
+		hash, bindErr := bindUnaryBody(req, signed)
+		if bindErr != nil {
+			return nil, bindErr
 		}
-		if len(body) > deviceSigningReadMaxBytes {
-			return nil, errors.New("cloud request exceeds device signing read limit")
-		}
-		signed.Body = io.NopCloser(bytes.NewReader(body))
-		hash := sha256.Sum256(body)
-		signing.BodySha256 = hash[:]
+		signing.BodySha256 = hash
 	}
 	response, err := t.signer.SignCloudRequest(req.Context(), signing)
-	if err == nil && response != nil {
-		daemonOrigin, originErr := devicesig.CanonicalOrigin(response.Origin)
-		if originErr == nil && daemonOrigin == origin {
-			statement := devicesig.Request{DeviceID: response.DeviceId, SignedAt: response.SignedAtUnix, Nonce: response.Nonce}
-			for name, values := range devicesig.Headers(statement, response.Signature) {
-				signed.Header[name] = values
-			}
+	if err != nil || response == nil {
+		return nil, nil
+	}
+	daemonOrigin, err := devicesig.CanonicalOrigin(response.Origin)
+	if err != nil || daemonOrigin != origin {
+		return nil, nil
+	}
+	statement := devicesig.Request{DeviceID: response.DeviceId, SignedAt: response.SignedAtUnix, Nonce: response.Nonce}
+	return devicesig.Headers(statement, response.Signature), nil
+}
+
+func bindUnaryBody(req, signed *http.Request) ([]byte, error) {
+	var body []byte
+	if req.Body != nil {
+		var err error
+		body, err = io.ReadAll(io.LimitReader(req.Body, deviceSigningReadMaxBytes+1))
+		_ = req.Body.Close()
+		if err != nil {
+			return nil, fmt.Errorf("read cloud request for signing: %w", err)
 		}
 	}
-	return t.base.RoundTrip(signed)
+	if len(body) > deviceSigningReadMaxBytes {
+		return nil, errors.New("cloud request exceeds device signing read limit")
+	}
+	signed.Body = io.NopCloser(bytes.NewReader(body))
+	hash := sha256.Sum256(body)
+	return hash[:], nil
 }
 
 func deviceApprovalGuidance(err error) error {

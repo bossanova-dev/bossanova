@@ -113,7 +113,7 @@ func breakSettingsPath(t *testing.T) {
 	t.Setenv("BOSS_SETTINGS_PATH", dir)
 }
 
-func Test_Settings_AC210502_FullAccessNeedsConfirmation(t *testing.T) {
+func Test_Settings_AC295807_FullAccessNeedsConfirmation(t *testing.T) {
 	for _, confirm := range []tea.KeyPressMsg{{Code: 'y', Text: "y"}, {Code: 'Y', Text: "Y"}, keyEnter} {
 		t.Run(confirm.String(), func(t *testing.T) {
 			m := newSecurityModel(t, config.Settings{CloudControl: "signed"})
@@ -131,7 +131,7 @@ func Test_Settings_AC210502_FullAccessNeedsConfirmation(t *testing.T) {
 	}
 }
 
-func Test_Settings_AC210502_CancelPreservesTheFile(t *testing.T) {
+func Test_Settings_AC295807_CancelPreservesTheFile(t *testing.T) {
 	for _, cancel := range []tea.KeyPressMsg{{Code: 'n', Text: "n"}, {Code: 'N', Text: "N"}, keyEsc} {
 		t.Run(cancel.String(), func(t *testing.T) {
 			m := newSecurityModel(t, config.Settings{CloudControl: "signed"})
@@ -158,8 +158,8 @@ func Test_Settings_AC210502_CancelPreservesTheFile(t *testing.T) {
 	}
 }
 
-func Test_Settings_AC210502_NarrowerLevelsSaveImmediatelyAndRollBack(t *testing.T) {
-	for _, mode := range []string{"private", "read-only", "signed"} {
+func Test_Settings_AC295807_NarrowerLevelsSaveImmediatelyAndRollBack(t *testing.T) {
+	for _, mode := range []string{"private", "read-only"} {
 		t.Run(mode, func(t *testing.T) {
 			m := newSecurityModel(t, config.Settings{CloudControl: "full"})
 			breakSettingsPath(t)
@@ -180,14 +180,14 @@ func Test_Settings_AC210502_NarrowerLevelsSaveImmediatelyAndRollBack(t *testing.
 	}
 }
 
-func Test_Settings_AC218602_PickerOrderAndDirectNarrowing(t *testing.T) {
+func Test_Settings_AC295805_PickerOrderAndDirectNarrowing(t *testing.T) {
 	m := newSecurityModel(t, config.Settings{CloudControl: "read-only"})
 	m = openMachinePicker(t, m)
 	var modes []string
 	for _, c := range m.picker.Choices {
 		modes = append(modes, c.Mode)
 	}
-	want := []string{"full", "signed", "read-only", "private"}
+	want := []string{"full", "read-only", "private"}
 	if len(modes) != len(want) {
 		t.Fatalf("machine picker modes = %v, want %v", modes, want)
 	}
@@ -211,18 +211,18 @@ func Test_Settings_AC218602_PickerOrderAndDirectNarrowing(t *testing.T) {
 	assertMachineMode(t, m, "full")
 }
 
-func Test_Settings_AC263301_SignedSavesWithoutConfirmation(t *testing.T) {
+func Test_Settings_AC295806_NarrowingSavesAndFullConfirms(t *testing.T) {
 	m := newSecurityModel(t, config.Settings{CloudControl: "private"})
-	m = pickMode(t, openMachinePicker(t, m), "signed")
-	assertMachineMode(t, m, "signed")
+	m = pickMode(t, openMachinePicker(t, m), "read-only")
+	assertMachineMode(t, m, "read-only")
 	if m.state != securityOverview {
-		t.Fatalf("signed opened state %d, want a direct save", m.state)
+		t.Fatalf("read-only opened state %d, want a direct save", m.state)
 	}
 	m = pickMode(t, openMachinePicker(t, m), "full")
 	if m.state != securityConfirmFull {
 		t.Fatal("full did not ask for confirmation")
 	}
-	assertMachineMode(t, m, "signed")
+	assertMachineMode(t, m, "read-only")
 }
 
 func Test_Settings_AC237903_UnsetLevelIsFullAccess(t *testing.T) {
@@ -365,17 +365,17 @@ func TestSecurity_UnreadableSettingsFileRefusesEverySave(t *testing.T) {
 func TestSecurity_SaveKeepsAChangeMadeElsewhereSinceOpening(t *testing.T) {
 	m := newSecurityModel(t, config.Settings{CloudControl: "full"}, testRepos(t)...)
 	elsewhere := savedSettings(t)
-	elsewhere.CloudTerminals = "approved"
+	elsewhere.EncryptionRequired = boolPtr(false)
 	elsewhere.CloudControlRepos = []config.CloudControlRepoGrant{{Host: "github.com", Name: "acme/secret", Checkout: m.repos[1].Checkout, RepoID: 12, Mode: "private"}}
 	if err := config.Save(elsewhere); err != nil {
 		t.Fatal(err)
 	}
 	m = pickMode(t, openMachinePicker(t, m), "read-only")
 	saved := savedSettings(t)
-	if saved.CloudControl != "read-only" || saved.CloudTerminals != "approved" || !reflect.DeepEqual(saved.CloudControlRepos, elsewhere.CloudControlRepos) {
+	if saved.CloudControl != "read-only" || saved.EncryptionRequired == nil || *saved.EncryptionRequired || !reflect.DeepEqual(saved.CloudControlRepos, elsewhere.CloudControlRepos) {
 		t.Fatalf("saved settings %+v reverted the change made elsewhere", saved)
 	}
-	if m.settings.CloudTerminals != "approved" {
+	if m.settings.EncryptionRequired == nil || *m.settings.EncryptionRequired {
 		t.Fatal("the screen did not pick up the settings it just wrote")
 	}
 }

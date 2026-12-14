@@ -5,12 +5,15 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/envelope"
 	"github.com/recurser/bossd/internal/contentkeys"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type egressKeys struct {
@@ -328,29 +331,26 @@ func TestResultErrorUnderSwitch_TerminalEncryption_AC295903(t *testing.T) {
 	key := bytes.Repeat([]byte{0x44}, 32)
 	const secretErr = "handler failed: /Users/dave/secret/path"
 
-	t.Run("seals_unsealed_and_sealed_command_errors_when_key_held", func(t *testing.T) {
-		for _, sealedCmd := range []bool{false, true} {
-			c := sealedClient(egressKeys{key: key, held: true})
-			c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
-			res := &pb.CommandResult{
-				CommandId: "cmd-1",
-				Error:     secretErr,
-				ErrorCode: pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION,
-			}
-			r := c.newCloudRedactor()
-			r.scope = []string{"repo"}
-			r.sealedCommand = sealedCmd
-			r.redactForCloud(t.Context(), res)
-			if res.GetError() != "" || res.GetSealedError().GetSealedBody() == nil {
-				t.Fatalf("sealedCommand=%v: error not sealed: %v", sealedCmd, res)
-			}
-			if res.GetErrorCode() != pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION {
-				t.Fatalf("error code changed: %v", res.GetErrorCode())
-			}
-			openEgress(t, res.GetSealedError(), res.GetSealedError().GetSealedBody(), commandErrorIdentityFields, key)
-			if res.GetSealedError().GetError() != secretErr {
-				t.Fatalf("opened error = %q, want %q", res.GetSealedError().GetError(), secretErr)
-			}
+	t.Run("seals_command_errors_when_key_held", func(t *testing.T) {
+		c := sealedClient(egressKeys{key: key, held: true})
+		c.cloudControl = switchOnPolicy(fixedCloudControl("full"))
+		res := &pb.CommandResult{
+			CommandId: "cmd-1",
+			Error:     secretErr,
+			ErrorCode: pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION,
+		}
+		r := c.newCloudRedactor()
+		r.scope = []string{"repo"}
+		r.redactForCloud(t.Context(), res)
+		if res.GetError() != "" || res.GetSealedError().GetSealedBody() == nil {
+			t.Fatalf("error not sealed: %v", res)
+		}
+		if res.GetErrorCode() != pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION {
+			t.Fatalf("error code changed: %v", res.GetErrorCode())
+		}
+		openEgress(t, res.GetSealedError(), res.GetSealedError().GetSealedBody(), commandErrorIdentityFields, key)
+		if res.GetSealedError().GetError() != secretErr {
+			t.Fatalf("opened error = %q, want %q", res.GetSealedError().GetError(), secretErr)
 		}
 	})
 
@@ -435,15 +435,196 @@ func TestResultErrorUnderSwitch_TerminalEncryption_AC295903(t *testing.T) {
 		}
 	})
 
-	t.Run("switch_off_keeps_unsealed_error_plaintext", func(t *testing.T) {
+	t.Run("switch_off_keeps_unbound_error_plaintext", func(t *testing.T) {
 		c := sealedClient(egressKeys{key: key, held: true})
 		c.cloudControl = switchOffPolicy(fixedCloudControl("full"))
 		res := &pb.CommandResult{CommandId: "cmd-plain", Error: secretErr}
 		r := c.newCloudRedactor()
-		r.scope = []string{"repo"}
 		r.redactForCloud(t.Context(), res)
 		if res.GetError() != secretErr || res.GetSealedError() != nil {
-			t.Fatalf("switch-off altered unsealed command error: %v", res)
+			t.Fatalf("switch-off altered unbound command error: %v", res)
+		}
+	})
+}
+
+func TestRepairDoctorIsSealed(t *testing.T) {
+	const (
+		secretDetail   = "repair runner stderr: /Users/dave/private/project failed"
+		secretPath     = "/Users/dave/.bossanova/agent-logs/repair-2026-12-13.log"
+		secretHeadLine = "[runner] spawning claude --prompt secret-token"
+	)
+	modifiedAt := time.Date(2026, 12, 13, 18, 30, 0, 0, time.UTC)
+
+	newReport := func() *pb.RepairDoctorResponse {
+		return &pb.RepairDoctorResponse{
+			Checks: []*pb.RepairDoctorCheck{{
+				Name:   "agent_logs",
+				Ok:     true,
+				Detail: secretDetail,
+			}},
+			RecentLogs: []*pb.RepairLogSnapshot{{
+				Path:       secretPath,
+				SizeBytes:  4096,
+				ModifiedAt: timestamppb.New(modifiedAt),
+				HeadLine:   secretHeadLine,
+				Hostname:   "mac-mini",
+			}},
+		}
+	}
+
+	dispatchDoctor := func(t *testing.T, c *StreamClient) *pb.CommandResult {
+		t.Helper()
+		res := dispatchResult(t, c, &pb.OrchestratorCommand{
+			CommandId: "cmd-repair-doctor",
+			Cmd:       &pb.OrchestratorCommand_RepairDoctor{RepairDoctor: &pb.RepairDoctorCommand{}},
+		})
+		if !res.GetOk() {
+			t.Fatalf("repair_doctor command failed: %v", res)
+		}
+		return res
+	}
+
+	for _, tc := range []struct {
+		name   string
+		policy CloudControlPolicy
+	}{
+		{
+			name:   "encryption_required_seals_under_user_key",
+			policy: switchOnPolicy(targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}}),
+		},
+		{
+			name:   "switch_off_with_ready_user_key_seals",
+			policy: switchOffPolicy(targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}}),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, handler, _ := sealingClient()
+			c.cloudControl = tc.policy
+			c.deviceRoster = stubEnrolledRoster{hasOther: true}
+			handler.repairDoctorResult = newReport()
+
+			res := dispatchDoctor(t, c)
+			raw, err := proto.Marshal(res)
+			if err != nil {
+				t.Fatalf("marshal result: %v", err)
+			}
+			for _, secret := range []string{secretDetail, secretPath, secretHeadLine} {
+				if bytes.Contains(raw, []byte(secret)) {
+					t.Fatalf("serialized egress bytes leaked plaintext %q", secret)
+				}
+			}
+
+			got := res.GetRepairDoctor()
+			if len(got.GetChecks()) != 1 || len(got.GetRecentLogs()) != 1 {
+				t.Fatalf("unexpected counts: checks=%d logs=%d", len(got.GetChecks()), len(got.GetRecentLogs()))
+			}
+
+			check := got.GetChecks()[0]
+			if check.GetName() != "agent_logs" || !check.GetOk() {
+				t.Fatalf("check headers altered: %v", check)
+			}
+			if check.GetDetail() != "" {
+				t.Fatalf("check detail left bossd in plaintext: %q", check.GetDetail())
+			}
+			checkBody := check.GetSealedBody()
+			if checkBody == nil || checkBody.GetSealedType() != "bossanova.v1.RepairDoctorCheck" ||
+				checkBody.GetKeyRef().GetScopeKind() != pb.ContentKeyScope_CONTENT_KEY_SCOPE_USER ||
+				checkBody.GetKeyRef().GetScopeId() != "user-1" || checkBody.GetKeyRef().GetKeyVersion() != 1 {
+				t.Fatalf("check sealed_body = %v, want user-1 v1 RepairDoctorCheck", checkBody)
+			}
+			checkPrefixed := proto.CloneOf(check)
+			checkPrefixed.Name = "[mac-mini] " + checkPrefixed.Name
+			openedCheck, err := envelope.Open(checkPrefixed, nil, cloudBodySealer{key: sealKeyUser})
+			if err != nil {
+				t.Fatalf("open RepairDoctorCheck: %v", err)
+			}
+			if openedCheck.GetDetail() != secretDetail || openedCheck.GetName() != "[mac-mini] agent_logs" || !openedCheck.GetOk() {
+				t.Fatalf("opened check = %v, want detail=%q", openedCheck, secretDetail)
+			}
+
+			logEntry := got.GetRecentLogs()[0]
+			if logEntry.GetSizeBytes() != 4096 || !logEntry.GetModifiedAt().AsTime().Equal(modifiedAt) || logEntry.GetHostname() != "mac-mini" {
+				t.Fatalf("log headers altered: %v", logEntry)
+			}
+			if logEntry.GetPath() != "" || logEntry.GetHeadLine() != "" {
+				t.Fatalf("log body left bossd in plaintext: path=%q head_line=%q", logEntry.GetPath(), logEntry.GetHeadLine())
+			}
+			logBody := logEntry.GetSealedBody()
+			if logBody == nil || logBody.GetSealedType() != "bossanova.v1.RepairLogSnapshot" ||
+				logBody.GetKeyRef().GetScopeKind() != pb.ContentKeyScope_CONTENT_KEY_SCOPE_USER ||
+				logBody.GetKeyRef().GetScopeId() != "user-1" || logBody.GetKeyRef().GetKeyVersion() != 1 {
+				t.Fatalf("log sealed_body = %v, want user-1 v1 RepairLogSnapshot", logBody)
+			}
+			logRelabeled := proto.CloneOf(logEntry)
+			logRelabeled.Hostname = "studio"
+			openedLog, err := envelope.Open(logRelabeled, nil, cloudBodySealer{key: sealKeyUser})
+			if err != nil {
+				t.Fatalf("open RepairLogSnapshot: %v", err)
+			}
+			if openedLog.GetPath() != secretPath || openedLog.GetHeadLine() != secretHeadLine ||
+				openedLog.GetSizeBytes() != 4096 || !openedLog.GetModifiedAt().AsTime().Equal(modifiedAt) || openedLog.GetHostname() != "studio" {
+				t.Fatalf("opened log = %v, want path=%q head_line=%q", openedLog, secretPath, secretHeadLine)
+			}
+		})
+	}
+
+	t.Run("encryption_required_fails_closed_without_ready_user_key", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			keys SessionContentKeys
+		}{
+			{name: "no_key_manager", keys: nil},
+			{name: "missing_user_scope", keys: egressKeys{key: sealKeyUser, held: true}},
+			{name: "missing_user_key", keys: egressKeys{userID: "user-1"}},
+			{name: "rotation_closed", keys: egressKeys{userID: "user-1", key: sealKeyUser, held: true, closed: true}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c, handler, _ := sealingClient()
+				c.cloudControl = switchOnPolicy(targetPolicy{machine: config.CloudControlReadOnly})
+				c.deviceRoster = stubEnrolledRoster{hasOther: true}
+				c.contentKeys = tc.keys
+				handler.repairDoctorResult = newReport()
+
+				got := dispatchDoctor(t, c).GetRepairDoctor()
+				check := got.GetChecks()[0]
+				if check.GetName() != "agent_logs" || !check.GetOk() || check.GetDetail() != "" || check.GetSealedBody() != nil {
+					t.Fatalf("%s check = %v, want header-only without sealed_body", tc.name, check)
+				}
+				logEntry := got.GetRecentLogs()[0]
+				if logEntry.GetSizeBytes() != 4096 || !logEntry.GetModifiedAt().AsTime().Equal(modifiedAt) || logEntry.GetHostname() != "mac-mini" ||
+					logEntry.GetPath() != "" || logEntry.GetHeadLine() != "" || logEntry.GetSealedBody() != nil {
+					t.Fatalf("%s log = %v, want header-only without sealed_body", tc.name, logEntry)
+				}
+			})
+		}
+	})
+
+	t.Run("plaintext_allowed_passes_through_untouched", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			keys SessionContentKeys
+		}{
+			{name: "legacy_allows_plaintext", keys: egressKeys{userID: "user-1"}},
+			{name: "no_key_manager", keys: nil},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c, handler, _ := sealingClient()
+				c.cloudControl = switchOffPolicy(targetPolicy{machine: config.CloudControlReadOnly})
+				c.contentKeys = tc.keys
+				handler.repairDoctorResult = newReport()
+
+				got := dispatchDoctor(t, c).GetRepairDoctor()
+				check := got.GetChecks()[0]
+				if check.GetName() != "agent_logs" || !check.GetOk() || check.GetDetail() != secretDetail || check.GetSealedBody() != nil {
+					t.Fatalf("%s check = %v, want plaintext untouched", tc.name, check)
+				}
+				logEntry := got.GetRecentLogs()[0]
+				if logEntry.GetPath() != secretPath || logEntry.GetHeadLine() != secretHeadLine ||
+					logEntry.GetSizeBytes() != 4096 || !logEntry.GetModifiedAt().AsTime().Equal(modifiedAt) ||
+					logEntry.GetHostname() != "mac-mini" || logEntry.GetSealedBody() != nil {
+					t.Fatalf("%s log = %v, want plaintext untouched", tc.name, logEntry)
+				}
+			})
 		}
 	})
 }

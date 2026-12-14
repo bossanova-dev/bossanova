@@ -133,18 +133,19 @@ func TestIsSealedRootAndUnmarkedFields(t *testing.T) {
 	}
 	wantNames := []string{
 		"bossanova.v1.AddAgentAccountCommand", "bossanova.v1.AgentAccount", "bossanova.v1.AgentAccountUsageReport",
-		"bossanova.v1.AgentChatMetadata", "bossanova.v1.AnswerChatQuestionCommand", "bossanova.v1.ApplyAgentAccountUsageCommand",
+		"bossanova.v1.AgentChat", "bossanova.v1.AgentChatMetadata", "bossanova.v1.AnswerChatQuestionCommand", "bossanova.v1.ApplyAgentAccountUsageCommand",
 		"bossanova.v1.BroadcastCommand", "bossanova.v1.BroadcastEgress", "bossanova.v1.ChatDelta", "bossanova.v1.ChatStatusDelta",
-		"bossanova.v1.CreateCronJobCommand", "bossanova.v1.CreateOrganizationNoteRequest", "bossanova.v1.CreateSavedViewRequest",
+		"bossanova.v1.CreateCronJobCommand", "bossanova.v1.CreateNoteCommand", "bossanova.v1.CreateOrganizationNoteRequest", "bossanova.v1.CreateSavedViewRequest",
 		"bossanova.v1.CreateSessionCommand", "bossanova.v1.CreateTriggerRequest", "bossanova.v1.CredentialAgentAccount", "bossanova.v1.CronJob",
 		"bossanova.v1.GitHubCallback", "bossanova.v1.LaunchTriggerSessionCommand", "bossanova.v1.NoteSyncItem", "bossanova.v1.OrganizationNote",
-		"bossanova.v1.ProxyAddAgentAccountRequest",
-		"bossanova.v1.ProxyAnswerChatQuestionRequest", "bossanova.v1.ProxyCreateCronJobRequest", "bossanova.v1.ProxyCreateSessionRequest",
+		"bossanova.v1.PRSummary", "bossanova.v1.ProxyAddAgentAccountRequest",
+		"bossanova.v1.ProxyAnswerChatQuestionRequest", "bossanova.v1.ProxyCreateCronJobRequest", "bossanova.v1.ProxyCreateNoteRequest", "bossanova.v1.ProxyCreateSessionRequest",
 		"bossanova.v1.ProxyGetChatTranscriptResponse", "bossanova.v1.ProxySendChatMessageRequest", "bossanova.v1.ProxyUpdateAgentAccountRequest",
-		"bossanova.v1.ProxyUpdateCronJobRequest", "bossanova.v1.RunTriggerGateCommand", "bossanova.v1.SavedView", "bossanova.v1.SealedCommandError",
+		"bossanova.v1.ProxyUpdateCronJobRequest", "bossanova.v1.ProxyUpdateNoteRequest", "bossanova.v1.Repo", "bossanova.v1.RepoSettings",
+		"bossanova.v1.RepoSetupField", "bossanova.v1.RunTriggerGateCommand", "bossanova.v1.SavedView", "bossanova.v1.SealedCommandError",
 		"bossanova.v1.SendChatMessageCommand", "bossanova.v1.Session", "bossanova.v1.SyncedAgentAccount",
 		"bossanova.v1.SyncedAgentAccountMember", "bossanova.v1.TrackerIssue", "bossanova.v1.Trigger", "bossanova.v1.UpdateAgentAccountCommand",
-		"bossanova.v1.UpdateCronJobCommand", "bossanova.v1.UpdateOrganizationNoteRequest", "bossanova.v1.UpdateSavedViewRequest",
+		"bossanova.v1.UpdateCronJobCommand", "bossanova.v1.UpdateNoteCommand", "bossanova.v1.UpdateOrganizationNoteRequest", "bossanova.v1.UpdateSavedViewRequest",
 		"bossanova.v1.UpdateTriggerRequest", "bossanova.v1.UpdateUserPreferencesRequest", "bossanova.v1.UserPreferences",
 	}
 	if !slices.Equal(gotNames, wantNames) {

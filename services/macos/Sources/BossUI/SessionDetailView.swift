@@ -29,7 +29,12 @@ public struct SessionDetailView: View {
             switch model.detailTab {
             case .chats: ChatsView(session: s, model: model)
             case .terminal: ChatsView(session: s, model: model)
-            case .proof: ProofPane(session: s, model: model)
+            case .proof:
+              if model.hasFullMachineContent {
+                ProofPane(session: s, model: model)
+              } else {
+                DeviceNotVerifiedNotice(model: model, session: s)
+              }
             }
           } else {
             DeviceNotVerifiedNotice(model: model, session: s)

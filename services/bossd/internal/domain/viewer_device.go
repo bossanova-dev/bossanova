@@ -5,6 +5,7 @@ import "time"
 // ViewerDeviceApproval binds a locally approved viewer device to its public keys.
 type ViewerDeviceApproval struct {
 	IsTeammate       bool
+	TeammateRole     string
 	ViewerDeviceID   string
 	PublicKey        []byte
 	SigningPublicKey []byte

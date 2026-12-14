@@ -58,7 +58,7 @@ func TestCloudControlAllowsProofPageKeyInEveryMode(t *testing.T) {
 	}
 }
 
-func TestCloudControlSigned(t *testing.T) {
+func TestCloudControlSignedWirePresentation(t *testing.T) {
 	commands := []*pb.OrchestratorCommand{{},
 		{Cmd: &pb.OrchestratorCommand_ListRepos{ListRepos: &pb.ListReposCommand{}}},
 		{Cmd: &pb.OrchestratorCommand_CommandCancel{CommandCancel: &pb.CommandCancel{}}},
@@ -101,16 +101,28 @@ func TestCloudControlSyncSessionWebhookFullOrgsRequiresFullOrSigned(t *testing.T
 	if !ok || access != AccessControl {
 		t.Fatalf("OrchestratorCommandAccess(sync_session_webhook_full_orgs) = (%v, %v), want (AccessControl, true)", access, ok)
 	}
-	if !CloudControlAllows(pb.CloudControl_CLOUD_CONTROL_FULL, cmd) {
-		t.Fatal("full mode must allow sync_session_webhook_full_orgs")
+	for _, mode := range []pb.CloudControl{
+		pb.CloudControl_CLOUD_CONTROL_FULL,
+		pb.CloudControl_CLOUD_CONTROL_SIGNED,
+	} {
+		if !CloudControlAllows(mode, cmd) || CloudControlRefusesControl(mode, cmd) {
+			t.Errorf("mode %s must allow system arm sync_session_webhook_full_orgs", mode)
+		}
 	}
 	for _, mode := range []pb.CloudControl{
 		pb.CloudControl_CLOUD_CONTROL_READ_ONLY,
 		pb.CloudControl_CLOUD_CONTROL_PRIVATE,
-		pb.CloudControl_CLOUD_CONTROL_SIGNED,
 	} {
 		if CloudControlAllows(mode, cmd) || !CloudControlRefusesControl(mode, cmd) {
-			t.Errorf("mode %s must refuse unsigned sync_session_webhook_full_orgs", mode)
+			t.Errorf("mode %s must refuse sync_session_webhook_full_orgs", mode)
 		}
+	}
+}
+
+func TestDeviceVerificationRequiredText(t *testing.T) {
+	got := DeviceVerificationRequiredText("mac-mini")
+	want := "Verify this device in Security settings to use mac-mini from the cloud."
+	if got != want {
+		t.Fatalf("DeviceVerificationRequiredText = %q, want %q", got, want)
 	}
 }

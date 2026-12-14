@@ -66,6 +66,7 @@ public final class FakeBackend: BossBackend, Sendable {
     var chatSubscriptions = 0
     var calls: [String] = []
     var failure: BackendError?
+    var onSetEncryptionRequired: (@Sendable (String, Bool) throws -> MachineSettings)?
   }
 
   private let state: Mutex<State>
@@ -84,6 +85,10 @@ public final class FakeBackend: BossBackend, Sendable {
 
   /// Makes every read fail with `error` until cleared.
   public func fail(with error: BackendError?) { state.withLock { $0.failure = error } }
+
+  public func onSetEncryptionRequired(_ handler: (@Sendable (String, Bool) throws -> MachineSettings)?) {
+    state.withLock { $0.onSetEncryptionRequired = handler }
+  }
 
   public func update(_ change: (inout World) -> Void) {
     let notify = state.withLock { s -> [(AsyncThrowingStream<ChatList, Error>.Continuation, ChatList)] in
@@ -277,7 +282,7 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   /// Takes every file at once and names it by its file name.
-  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? {
+  public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? {
     capabilities.contains(.chatUploads) ? FakeUploadChannel() : nil
   }
 
@@ -552,18 +557,38 @@ public final class FakeBackend: BossBackend, Sendable {
     return query.isEmpty ? all : all.filter { ($0.id + " " + $0.title).localizedCaseInsensitiveContains(query) }
   }
 
+  private static func defaultMachineSettings(for machineID: String, in world: World) -> MachineSettings {
+    let machine = world.machines.first { $0.id == machineID }
+    return MachineSettings(
+      name: machine?.hostname, worktreeBaseDir: "~/.bossanova/worktrees", pollIntervalSeconds: 60,
+      defaultAgent: "claude", isNotificationsEnabled: true, isAccountRotationEnabled: true,
+      isProofPagesEnabled: true, isErrorTrackingEnabled: true, cloudControl: "Full",
+      isEncryptionRequired: machine?.isEncryptionRequired)
+  }
+
   public func machineSettings(machineID: String) async throws -> MachineSettings {
-    try read {
-      $0.machineSettings[machineID] ?? MachineSettings(
-        name: $0.machines.first { $0.id == machineID }?.hostname, worktreeBaseDir: "~/.bossanova/worktrees",
-        pollIntervalSeconds: 60, defaultAgent: "claude", isNotificationsEnabled: true, isAccountRotationEnabled: true,
-        isProofPagesEnabled: true, isErrorTrackingEnabled: true, cloudControl: "Full")
-    }
+    try read { $0.machineSettings[machineID] ?? Self.defaultMachineSettings(for: machineID, in: $0) }
   }
 
   public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws {
     record("machineSettings \(machineID)")
     update { $0.machineSettings[machineID] = settings }
+  }
+
+  public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings {
+    record("encryption \(machineID) \(on ? "on" : "off")")
+    let (failure, handler) = state.withLock { ($0.failure, $0.onSetEncryptionRequired) }
+    if let failure { throw failure }
+    if let handler { return try handler(machineID, on) }
+    return try mutate { w in
+      var current = w.machineSettings[machineID] ?? Self.defaultMachineSettings(for: machineID, in: w)
+      current.isEncryptionRequired = on
+      w.machineSettings[machineID] = current
+      if let i = w.machines.firstIndex(where: { $0.id == machineID }) {
+        w.machines[i].isEncryptionRequired = on
+      }
+      return current
+    }
   }
 
   public func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings {
@@ -731,7 +756,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func snoozeSession(id: String) async throws { throw Self.error }
   public func unsnoozeSession(id: String) async throws { throw Self.error }
   public func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome { throw Self.error }
-  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? { nil }
+  public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? { nil }
   public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? { nil }
   public func trashedChats(sessionID: String) async throws -> [Chat] { throw Self.error }
   public func restoreChat(sessionID: String, chatID: String) async throws { throw Self.error }
@@ -757,6 +782,7 @@ public struct UnconfiguredBackend: BossBackend {
   public func agents(machineID: String) async throws -> [String] { throw Self.error }
   public func issues(_ repo: Repository, machineID: String, query: String) async throws -> [IssueOption] { throw Self.error }
   public func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws { throw Self.error }
+  public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings { throw Self.error }
   public func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws { throw Self.error }
   public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws { throw Self.error }
   public func runJobNow(_ job: ScheduledJob) async throws -> String? { throw Self.error }

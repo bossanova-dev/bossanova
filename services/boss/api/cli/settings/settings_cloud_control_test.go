@@ -8,7 +8,7 @@ import (
 	"github.com/recurser/bossalib/kit/config"
 )
 
-func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
+func Test_Settings_AC218601_AC295804_AC295806_CloudControlFlag(t *testing.T) {
 	for _, mode := range []string{"private", "full", "read-only", "signed", "secret", ""} {
 		t.Run(mode, func(t *testing.T) {
 			seedDaemonNameSettings(t)
@@ -46,10 +46,14 @@ func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
 			if executeErr != nil {
 				t.Fatal(executeErr)
 			}
-			if stored.CloudControl != mode {
-				t.Fatalf("stored %q, want %q", stored.CloudControl, mode)
+			wantStored := mode
+			if mode == "signed" {
+				wantStored = string(config.CloudControlFull)
 			}
-			if strings.Contains(out, config.FullCloudControlWarning) != (mode == "full") {
+			if stored.CloudControl != wantStored {
+				t.Fatalf("stored %q, want %q", stored.CloudControl, wantStored)
+			}
+			if strings.Contains(out, config.FullCloudControlWarning) != (wantStored == "full") {
 				t.Fatalf("unexpected warning output: %s", out)
 			}
 			if mode == "private" && !strings.Contains(out, "not their transcripts, terminals, notes, cron prompts or callback prompts") {
@@ -62,7 +66,7 @@ func Test_Settings_AC210501_AC218601_AC263301_CloudControlFlag(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if !strings.Contains(summary, "Cloud control:    "+config.CloudControlLabel(config.CloudControlMode(mode))) {
+			if !strings.Contains(summary, "Cloud control:    "+config.CloudControlLabel(config.CloudControlMode(wantStored))) {
 				t.Fatalf("missing mode summary: %s", summary)
 			}
 		})
@@ -75,6 +79,7 @@ func TestSettingsCloudControlSummary(t *testing.T) {
 		{"read-only", config.CloudControlLabel(config.CloudControlReadOnly)},
 		{"private", config.CloudControlLabel(config.CloudControlPrivate)},
 		{"full", config.CloudControlLabel(config.CloudControlFull)},
+		{"signed", config.CloudControlLabel(config.CloudControlFull)},
 		{"future", config.CloudControlLabel(config.CloudControlReadOnly) + ` (unrecognised value "future")`},
 		{" full ", config.CloudControlLabel(config.CloudControlFull)},
 	} {

@@ -32,9 +32,9 @@ View or update global settings
 
 **Flags:**
 
-- `--cloud-control` — Cloud control: full (Full access), signed (Approved devices only), read-only (View only), private (Status only); default removes the explicit setting (takes effect immediately; no restart needed)
-- `--cloud-control-owner` — Set each registered repo under <host/owner>=<default|private|read-only|signed|full> (repeatable)
-- `--cloud-control-repo` — Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|signed|full> (repeatable)
+- `--cloud-control` — Cloud control: full (Full access), read-only (View only), private (Status only); default removes the explicit setting (takes effect immediately; no restart needed)
+- `--cloud-control-owner` — Set each registered repo under <host/owner>=<default|private|read-only|full> (repeatable)
+- `--cloud-control-repo` — Set a registered repo grant: <origin, display name or checkout>=<default|private|read-only|full> (repeatable)
 - `--daemon-name` — Set the daemon display name (blank resets to the machine hostname; restart the daemon to apply)
 - `--default-agent` — Set the default agent plugin (e.g. claude, codex, antigravity)
 - `--encryption-required` — Require encryption keys for cloud access to this computer (default)

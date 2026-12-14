@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	missingTriggerKeyMessage = "organization has no content key to seal triggers"
 	unreadableTriggerMessage = "existing encrypted trigger could not be opened before updating"
 	mismatchedTriggerMessage = "existing trigger did not match requested organization or id"
 )

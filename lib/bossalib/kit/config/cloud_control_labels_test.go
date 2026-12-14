@@ -16,8 +16,8 @@ func TestCloudControlModesByAccessRunsFromMostToLeastAccess(t *testing.T) {
 			t.Fatalf("%q is listed after %q but is not narrower", mode, CloudControlModesByAccess[i-1])
 		}
 	}
-	if len(seen) != 4 {
-		t.Fatalf("modes = %v, want all four stored modes", CloudControlModesByAccess)
+	if len(seen) != 3 {
+		t.Fatalf("modes = %v, want all three stored modes", CloudControlModesByAccess)
 	}
 }
 

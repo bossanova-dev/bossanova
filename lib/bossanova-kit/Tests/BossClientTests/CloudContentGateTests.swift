@@ -104,6 +104,9 @@ import Testing
     await #expect(throws: BackendError.deviceNotVerified) {
       try await backend.separateSyncedAgentAccounts(firstID: "sa1", secondID: "sa2")
     }
+    await #expect(throws: BackendError.deviceNotVerified) {
+      _ = try await backend.setEncryptionRequired(machineID: "d1", true)
+    }
 
     #expect(recorder.paths.isEmpty)
     #expect(store.loads == 0)
@@ -148,19 +151,19 @@ import Testing
     #expect(!backend.capabilities.contains(.chatUploads))
     #expect(!backend.capabilities.contains(.sessionActions))
     #expect(backend.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
-    #expect(backend.uploadChannel(sessionID: "s1", chatID: "c1") == nil)
+    #expect(backend.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
 
     let open = CloudBackend(
       environment: .production, auth: CloudAuth(store: MemoryTokenStore(nil)), contentGate: .admitsAll,
       httpClient: recorder)
     #expect(open.capabilities.contains(.machineContent))
-    #expect(open.capabilities.contains(.chatUploads))
+    #expect(!open.capabilities.contains(.chatUploads))
     #expect(open.capabilities.contains(.sessionActions))
     #expect(open.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
-    #expect(open.uploadChannel(sessionID: "s1", chatID: "c1") != nil)
+    #expect(open.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
   }
 
-  @Test func bothKeylessAndEnrolledGatesAdmitJoinAndRosterProceduresAndRefuseContent() async throws {
+  @Test func bothKeylessAndEnrolledGatesAdmitJoinAndRosterProceduresAndRefuseBareAttachTokens() async throws {
     let keys = try MemoryDeviceKeyStore().loadOrCreate()
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
@@ -177,7 +180,6 @@ import Testing
       "ListDeviceRoster",
     ]
     let refusedProcedures = [
-      "ProxyGetChatTranscript",
       "IssueAttachToken",
     ]
 
@@ -197,10 +199,10 @@ import Testing
 
     #expect(backend.contentGate == enrolled)
     #expect(backend.capabilities.contains(.sessionActions))
-    #expect(!backend.capabilities.contains(.machineContent))
+    #expect(backend.capabilities.contains(.machineContent))
     #expect(!backend.capabilities.contains(.chatUploads))
     #expect(backend.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
-    #expect(backend.uploadChannel(sessionID: "s1", chatID: "c1") == nil)
+    #expect(backend.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
 
     _ = try await backend.createDeviceJoinRequest(requesterPayload: Data("payload".utf8))
     _ = try await backend.getDeviceJoinRequest(id: "req-1")
@@ -213,13 +215,6 @@ import Testing
       "/bossanova.v1.OrchestratorService/RespondDeviceJoinRequest",
       "/bossanova.v1.OrchestratorService/ListDeviceRoster",
     ])
-
-    await #expect(throws: BackendError.deviceNotVerified) {
-      _ = try await backend.transcript(sessionID: "s1", chatID: "c1")
-    }
-    await #expect(throws: BackendError.deviceNotVerified) {
-      _ = try await backend.sendMessage(sessionID: "s1", chatID: "c1", text: "hi")
-    }
   }
 
   @Test func enrolledGateAdmitsExactlySessionActionsAndKeylessRefusesThem() throws {
@@ -247,9 +242,6 @@ import Testing
     }
 
     let stillRefused = [
-      "ProxySendChatMessage",
-      "ProxyGetChatTranscript",
-      "ProxyStreamChats",
       "IssueAttachToken",
       "MintProofViewLink",
       "GetProofPageKey",
@@ -257,8 +249,6 @@ import Testing
       "UpdateSyncedAgentAccount",
       "LinkSyncedAgentAccounts",
       "SeparateSyncedAgentAccounts",
-      "ProxyAnswerChatQuestion",
-      "ProxyCreateSession",
       "ProxySomethingNew",
     ]
     for procedure in stillRefused {
@@ -441,7 +431,7 @@ import Testing
     ])
   }
 
-  @Test func enrolledBackendCapabilitiesIncludeSessionActionsWithoutMachineContent() throws {
+  @Test func enrolledBackendCapabilitiesIncludeSessionActionsAndMachineContent() throws {
     let keys = try MemoryDeviceKeyStore().loadOrCreate()
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
     let recorder = RecordingHTTPClient()
@@ -453,8 +443,50 @@ import Testing
     )
 
     #expect(backend.capabilities.contains(.sessionActions))
-    #expect(!backend.capabilities.contains(.machineContent))
+    #expect(backend.capabilities.contains(.machineContent))
     #expect(!backend.capabilities.contains(.chatUploads))
+    #expect(!backend.capabilities.contains(.fullMachineContent))
+  }
+
+  /// `.fullMachineContent` hides the views whose calls the enrolled gate refuses, so every call
+  /// behind those views is refused before any bytes leave, and an open gate shows them.
+  @Test func enrolledBackendRefusesEveryCallBehindTheFullMachineContentViews() async throws {
+    let keys = try MemoryDeviceKeyStore().loadOrCreate()
+    let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
+    let recorder = RecordingHTTPClient()
+    let backend = CloudBackend(
+      environment: .production, auth: CloudAuth(store: MemoryTokenStore(validTokens())),
+      contentGate: .enrolled(enrolment, keys: keys), httpClient: recorder)
+    let session = Session(id: "s1", title: "t", daemonID: "d1")
+    let repo = Repository(
+      id: "r1", displayName: "repo", originURL: "git@example.com:repo.git", machineRepoIDs: ["d1": "rd1"])
+    let calls: [(String, () async throws -> Void)] = [
+      ("timeline", { _ = try await backend.timeline(sessionID: "s1") }),
+      ("sendBack", { try await backend.sendBack(session, note: "n") }),
+      ("setServing", { try await backend.setServing(sessionID: "s1", on: true) }),
+      ("emptyTrash", { _ = try await backend.emptyTrash() }),
+      ("restoreSession", { _ = try await backend.restoreSession(id: "s1") }),
+      ("deleteSession", { try await backend.deleteSession(id: "s1") }),
+      ("agents", { _ = try await backend.agents(machineID: "d1") }),
+      ("agentModels", { _ = try await backend.agentModels(machineID: "d1", agent: "claude") }),
+      ("pullRequests", { _ = try await backend.pullRequests(repo, machineID: "d1") }),
+      ("issues", { _ = try await backend.issues(repo, machineID: "d1", query: "") }),
+      ("machineSettings", { _ = try await backend.machineSettings(machineID: "d1") }),
+      ("repoSettings", { _ = try await backend.repoSettings(repo, machineID: "d1") }),
+    ]
+    for (name, call) in calls {
+      await #expect(throws: BackendError.self, "\(name) reached the network") { try await call() }
+    }
+    let sent = Set(recorder.paths.map { String($0.split(separator: "/").last ?? "") })
+    #expect(sent.isDisjoint(with: CloudBackend.fullMachineContentProcedures))
+    for procedure in CloudBackend.fullMachineContentProcedures {
+      #expect(!backend.contentGate.admits(procedure: procedure), "expected \(procedure) to be refused")
+    }
+
+    let open = CloudBackend(
+      environment: .production, auth: CloudAuth(store: MemoryTokenStore(nil)), contentGate: .admitsAll,
+      httpClient: recorder)
+    #expect(open.capabilities.contains(.fullMachineContent))
   }
 
   @Test func enrolledGateWithMismatchedDeviceKeysFallsBackToKeyless() throws {
@@ -474,7 +506,7 @@ import Testing
     #expect(BackendError.deviceNotVerified.message.contains("Settings → Security & access → Enrol this Mac"))
   }
 
-  @Test func enrolledGateAdmitsOnlyEnrolledEditorAndViewerAttachTokens() throws {
+  @Test func enrolledGateAdmitsOnlyEnrolledEditorViewerAndUploadAttachTokens() throws {
     let keys = try MemoryDeviceKeyStore().loadOrCreate()
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "reg-1")
     let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
@@ -482,23 +514,26 @@ import Testing
     #expect(!enrolled.admits(procedure: "IssueAttachToken"))
     #expect(enrolled.admits(attachToken: attachTokenRequest(scope: .editor, viewerDeviceID: keys.deviceID)))
     #expect(enrolled.admits(attachToken: attachTokenRequest(scope: .viewer, viewerDeviceID: keys.deviceID)))
+    #expect(enrolled.admits(attachToken: attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID)))
 
     #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .editor, viewerDeviceID: "")))
     #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .editor, viewerDeviceID: "dev_other")))
     #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .viewer, viewerDeviceID: "")))
     #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .viewer, viewerDeviceID: "dev_other")))
-    #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID)))
     #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .upload, viewerDeviceID: "")))
+    #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .upload, viewerDeviceID: "dev_other")))
     #expect(!enrolled.admits(attachToken: attachTokenRequest(scope: .unspecified, viewerDeviceID: keys.deviceID)))
 
     let emptyEnrolled = CloudContentGate.enrolled(DeviceEnrolment(deviceID: "", registryID: "reg-1"), keys: keys)
     #expect(!emptyEnrolled.admits(attachToken: attachTokenRequest(scope: .editor, viewerDeviceID: "")))
+    #expect(!emptyEnrolled.admits(attachToken: attachTokenRequest(scope: .upload, viewerDeviceID: "")))
 
     #expect(!CloudContentGate.keyless.admits(attachToken: attachTokenRequest(scope: .editor, viewerDeviceID: keys.deviceID)))
     #expect(!CloudContentGate.keyless.admits(attachToken: attachTokenRequest(scope: .viewer, viewerDeviceID: keys.deviceID)))
+    #expect(!CloudContentGate.keyless.admits(attachToken: attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID)))
   }
 
-  @Test func enrolledInterceptorAdmitsEnrolledEditorAndViewerAttachTokensToNetwork() async throws {
+  @Test func enrolledInterceptorAdmitsEnrolledEditorViewerAndUploadAttachTokensToNetwork() async throws {
     let keys = try MemoryDeviceKeyStore().loadOrCreate()
     let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "reg-1")
     let recorder = RecordingHTTPClient()
@@ -508,21 +543,27 @@ import Testing
 
     let editorReq = attachTokenRequest(scope: .editor, viewerDeviceID: keys.deviceID)
     let viewerReq = attachTokenRequest(scope: .viewer, viewerDeviceID: keys.deviceID)
+    let uploadReq = attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID)
 
     _ = try CloudBackend.result(await backend.client.issueAttachToken(request: editorReq, headers: [:]))
     _ = try CloudBackend.result(await backend.client.issueAttachToken(request: viewerReq, headers: [:]))
+    _ = try CloudBackend.result(await backend.client.issueAttachToken(request: uploadReq, headers: [:]))
 
     #expect(recorder.paths == [
       "/bossanova.v1.OrchestratorService/IssueAttachToken",
       "/bossanova.v1.OrchestratorService/IssueAttachToken",
+      "/bossanova.v1.OrchestratorService/IssueAttachToken",
     ])
-    #expect(store.loads == 2)
+    #expect(store.loads == 3)
     let editorBody = try #require(recorder.bodies.first.flatMap { $0 })
     let decodedEditor = try Bossanova_V1_IssueAttachTokenRequest(serializedBytes: editorBody)
     #expect(decodedEditor == editorReq)
     let viewerBody = try #require(recorder.bodies.dropFirst().first.flatMap { $0 })
     let decodedViewer = try Bossanova_V1_IssueAttachTokenRequest(serializedBytes: viewerBody)
     #expect(decodedViewer == viewerReq)
+    let uploadBody = try #require(recorder.bodies.dropFirst(2).first.flatMap { $0 })
+    let decodedUpload = try Bossanova_V1_IssueAttachTokenRequest(serializedBytes: uploadBody)
+    #expect(decodedUpload == uploadReq)
   }
 
   @Test func interceptorRefusesDisallowedAttachTokensBeforeAuthOrNetwork() async throws {
@@ -541,7 +582,7 @@ import Testing
       attachTokenRequest(scope: .editor, viewerDeviceID: ""),
       attachTokenRequest(scope: .editor, viewerDeviceID: "dev_other"),
       attachTokenRequest(scope: .upload, viewerDeviceID: ""),
-      attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID),
+      attachTokenRequest(scope: .upload, viewerDeviceID: "dev_other"),
       attachTokenRequest(scope: .unspecified, viewerDeviceID: keys.deviceID),
     ]
     for req in refusedForEnrolled {
@@ -551,7 +592,7 @@ import Testing
     }
     #expect(enrolledRecorder.paths.isEmpty)
     #expect(enrolledStore.loads == 0)
-    #expect(enrolledBackend.uploadChannel(sessionID: "s1", chatID: "c1") == nil)
+    #expect(enrolledBackend.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
     #expect(!enrolledBackend.capabilities.contains(.chatUploads))
 
     let emptyDeviceRecorder = RecordingHTTPClient()
@@ -562,10 +603,13 @@ import Testing
       contentGate: .enrolled(DeviceEnrolment(deviceID: "", registryID: "reg-1"), keys: keys),
       httpClient: emptyDeviceRecorder
     )
-    await #expect(throws: BackendError.deviceNotVerified) {
-      _ = try CloudBackend.result(
-        await emptyDeviceBackend.client.issueAttachToken(
-          request: attachTokenRequest(scope: .editor, viewerDeviceID: ""), headers: [:]))
+    for req in [
+      attachTokenRequest(scope: .editor, viewerDeviceID: ""),
+      attachTokenRequest(scope: .upload, viewerDeviceID: ""),
+    ] {
+      await #expect(throws: BackendError.deviceNotVerified) {
+        _ = try CloudBackend.result(await emptyDeviceBackend.client.issueAttachToken(request: req, headers: [:]))
+      }
     }
     #expect(emptyDeviceRecorder.paths.isEmpty)
     #expect(emptyDeviceStore.loads == 0)
@@ -578,16 +622,19 @@ import Testing
       contentGate: .keyless,
       httpClient: keylessRecorder
     )
-    await #expect(throws: BackendError.deviceNotVerified) {
-      _ = try CloudBackend.result(
-        await keylessBackend.client.issueAttachToken(
-          request: attachTokenRequest(scope: .editor, viewerDeviceID: keys.deviceID), headers: [:]))
+    for req in [
+      attachTokenRequest(scope: .editor, viewerDeviceID: keys.deviceID),
+      attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID),
+    ] {
+      await #expect(throws: BackendError.deviceNotVerified) {
+        _ = try CloudBackend.result(await keylessBackend.client.issueAttachToken(request: req, headers: [:]))
+      }
     }
     #expect(keylessRecorder.paths.isEmpty)
     #expect(keylessStore.loads == 0)
   }
 
-  @Test func cloudBackendTerminalChannelRequiresEnrolledGateAndMatchingCustody() throws {
+  @Test func cloudBackendAttachChannelsRequireEnrolledGateAndMatchingCustody() throws {
     let recorder = RecordingHTTPClient()
     let auth = CloudAuth(store: MemoryTokenStore(nil))
     let keys = try MemoryDeviceKeyStore().loadOrCreate()
@@ -599,20 +646,28 @@ import Testing
       environment: .production, auth: auth, contentGate: .keyless,
       sealedAttachCustody: matchingCustody, httpClient: recorder)
     #expect(keylessWithCustody.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(keylessWithCustody.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(!keylessWithCustody.capabilities.contains(.chatUploads))
 
     let admitsAllWithCustody = CloudBackend(
       environment: .production, auth: auth, contentGate: .admitsAll,
       sealedAttachCustody: matchingCustody, httpClient: recorder)
     #expect(admitsAllWithCustody.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(admitsAllWithCustody.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(!admitsAllWithCustody.capabilities.contains(.chatUploads))
 
     let enrolledNoCustody = CloudBackend(
       environment: .production, auth: auth, contentGate: .enrolled(enrolment, keys: keys), httpClient: recorder)
     #expect(enrolledNoCustody.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(enrolledNoCustody.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(!enrolledNoCustody.capabilities.contains(.chatUploads))
 
     let enrolledWrongCustody = CloudBackend(
       environment: .production, auth: auth, contentGate: .enrolled(enrolment, keys: keys),
       sealedAttachCustody: otherCustody, httpClient: recorder)
     #expect(enrolledWrongCustody.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(enrolledWrongCustody.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(!enrolledWrongCustody.capabilities.contains(.chatUploads))
 
     let emptyDevice = CloudBackend(
       environment: .production, auth: auth,
@@ -620,13 +675,89 @@ import Testing
       sealedAttachCustody: StubSealedAttachCustody(viewerDeviceID: ""),
       httpClient: recorder)
     #expect(emptyDevice.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(emptyDevice.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") == nil)
+    #expect(!emptyDevice.capabilities.contains(.chatUploads))
 
     let enrolledMatching = CloudBackend(
       environment: .production, auth: auth, contentGate: .enrolled(enrolment, keys: keys),
       sealedAttachCustody: matchingCustody, httpClient: recorder)
     #expect(enrolledMatching.terminalChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") != nil)
-    #expect(enrolledMatching.uploadChannel(sessionID: "s1", chatID: "c1") == nil)
-    #expect(!enrolledMatching.capabilities.contains(.chatUploads))
+    #expect(enrolledMatching.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") != nil)
+    #expect(enrolledMatching.capabilities.contains(.chatUploads))
+  }
+
+  @Test func cloudBackendUploadChannelBuildsSealedChannelAndMintsUploadTokenWithViewerDevice() async throws {
+    let keys = try MemoryDeviceKeyStore().loadOrCreate()
+    let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "reg-1")
+    let custody = StubSealedAttachCustody(viewerDeviceID: keys.deviceID)
+    let recorder = RecordingHTTPClient { _ in
+      HTTPResponse(
+        code: .unavailable, headers: [:], message: nil, trailers: [:],
+        error: ConnectError(code: .unavailable, message: "stop before socket"), tracingInfo: nil)
+    }
+    let backend = CloudBackend(
+      environment: .production,
+      auth: CloudAuth(store: CountingTokenStore(validTokens())),
+      contentGate: .enrolled(enrolment, keys: keys),
+      sealedAttachCustody: custody,
+      httpClient: recorder
+    )
+
+    let channel = try #require(
+      backend.uploadChannel(sessionID: "s1", chatID: "c1", daemonID: "d1") as? AttachUploadChannel)
+    let makeSealFactory = await channel.makeSeal
+    let makeSeal = try #require(makeSealFactory)
+    let seal = try await makeSeal("11111111-2222-4333-8444-555555555555")
+    #expect(!seal.isKeyOpen)
+    #expect(custody.recordedDaemonIDs == ["d1"])
+    #expect(custody.viewerKeyCalls == 1)
+
+    let connect = await channel.connect
+    await #expect(throws: BackendError(.offline, "stop before socket")) {
+      _ = try await connect("11111111-2222-4333-8444-555555555555")
+    }
+    #expect(recorder.paths == ["/bossanova.v1.OrchestratorService/IssueAttachToken"])
+    let request = try #require(recorder.requests.first)
+    Self.expectDeviceHeadersPresent(request)
+    let body = try #require(request.message)
+    let decoded = try Bossanova_V1_IssueAttachTokenRequest(serializedBytes: body)
+    #expect(decoded == attachTokenRequest(scope: .upload, viewerDeviceID: keys.deviceID))
+  }
+
+  @Test func enrolledGateAdmitsSealedContentProceduresThatKeylessRefuses() throws {
+    let keys = try MemoryDeviceKeyStore().loadOrCreate()
+    let enrolment = DeviceEnrolment(deviceID: keys.deviceID, registryID: "11111111-2222-3333-4444-555555555555")
+    let enrolled = CloudContentGate.enrolled(enrolment, keys: keys)
+
+    #expect(CloudContentGate.enrolledContentProcedures.count == 21)
+    for procedure in CloudContentGate.enrolledContentProcedures {
+      #expect(enrolled.admits(procedure: procedure), "expected enrolled gate to admit \(procedure)")
+      #expect(!CloudContentGate.keyless.admits(procedure: procedure), "expected keyless gate to refuse \(procedure)")
+    }
+    for procedure in ["IssueAttachToken", "ListSyncedAgentAccounts", "ProxySomethingNew"] {
+      #expect(!enrolled.admits(procedure: procedure), "expected enrolled gate to refuse \(procedure)")
+    }
+  }
+
+  @Test func keylessBackendInstallsNoSealerAndPassesSealedResponsesThrough() async throws {
+    var session = Bossanova_V1_Session()
+    session.id = "s1"
+    session.organizationID = "org-1"
+    session.title = "Secret title"
+    let sealedSession = try session.sealed(
+      key: Data(repeating: 0x42, count: 32), ref: KeyRef(scopeKind: .organization, scopeID: "org-1", version: 1))
+    var response = Bossanova_V1_ProxyGetSessionResponse()
+    response.session = sealedSession
+    let body = try response.serializedData()
+    let recorder = RecordingHTTPClient { _ in RecordingHTTPClient.ok(body) }
+    let backend = CloudBackend(
+      environment: .production, auth: CloudAuth(store: CountingTokenStore(validTokens())), httpClient: recorder)
+
+    #expect(backend.sealer == nil)
+    let received = try CloudBackend.result(
+      await backend.client.proxyGetSession(request: .init(), headers: [:]))
+    #expect(try received.serializedData() == body)
+    #expect(received.session.hasSealedBody)
   }
 
   private func attachTokenRequest(
@@ -687,58 +818,34 @@ import Testing
   }
 }
 
-private struct StubSealedAttachCustody: SealedAttachCustody {
+private final class StubSealedAttachCustody: SealedAttachCustody, Sendable {
+  private struct State {
+    var viewerKeyCalls = 0
+    var daemonIDs: [String] = []
+  }
+
   let viewerDeviceID: String
+  private let state = Mutex(State())
+
+  init(viewerDeviceID: String) {
+    self.viewerDeviceID = viewerDeviceID
+  }
+
+  var viewerKeyCalls: Int { state.withLock { $0.viewerKeyCalls } }
+  var recordedDaemonIDs: [String] { state.withLock { $0.daemonIDs } }
 
   func viewerKey() throws -> Curve25519.KeyAgreement.PrivateKey {
-    Curve25519.KeyAgreement.PrivateKey()
+    state.withLock { $0.viewerKeyCalls += 1 }
+    return Curve25519.KeyAgreement.PrivateKey()
   }
 
   func daemonIdentity(daemonID: String) async throws -> Curve25519.Signing.PublicKey {
-    Curve25519.Signing.PrivateKey().publicKey
+    state.withLock { $0.daemonIDs.append(daemonID) }
+    return Curve25519.Signing.PrivateKey().publicKey
   }
 }
 
-private final class RecordingHTTPClient: HTTPClientInterface, Sendable {
-  private let recorded = Mutex<[HTTPRequest<Data?>]>([])
-  private let responder: @Sendable (HTTPRequest<Data?>) -> HTTPResponse
-
-  init(
-    responder: @escaping @Sendable (HTTPRequest<Data?>) -> HTTPResponse = { _ in
-      HTTPResponse(
-        code: .ok, headers: ["content-type": ["application/proto"]], message: Data(), trailers: [:], error: nil,
-        tracingInfo: nil)
-    }
-  ) {
-    self.responder = responder
-  }
-
-  var requests: [HTTPRequest<Data?>] { recorded.withLock { $0 } }
-  var paths: [String] { recorded.withLock { $0.map(\.url.path) } }
-  var bodies: [Data?] { recorded.withLock { $0.map(\.message) } }
-
-  @discardableResult
-  func unary(
-    request: HTTPRequest<Data?>,
-    onMetrics: @escaping @Sendable (HTTPMetrics) -> Void,
-    onResponse: @escaping @Sendable (HTTPResponse) -> Void
-  ) -> Cancelable {
-    recorded.withLock { $0.append(request) }
-    onResponse(responder(request))
-    return Cancelable {}
-  }
-
-  func stream(
-    request: HTTPRequest<Data?>,
-    responseCallbacks: ResponseCallbacks
-  ) -> RequestCallbacks<Data> {
-    recorded.withLock { $0.append(request) }
-    responseCallbacks.receiveClose(.ok, [:], nil)
-    return RequestCallbacks(cancel: {}, sendData: { _ in }, sendClose: {})
-  }
-}
-
-private final class CountingTokenStore: TokenStore, Sendable {
+final class CountingTokenStore: TokenStore, Sendable {
   private struct State {
     var tokens: CloudTokens?
     var loads = 0

@@ -52,7 +52,7 @@ define db_proxy
 		fi; \
 		echo "Human operators only: production SQL applies and grants. Agents never use this socket."; \
 		echo "psql 'postgresql:///$(1)?host=$$REAL_SOCKET_DIR/$(DB_CONNECTION_NAME)&user=<app user>'"; \
-		echo "  (app user and password: the pgbouncer_auth_user and pgbouncer_auth_password outputs of the bossanova-$(2) Terraform workspace)"; \
+		echo "  (app user: the pgbouncer_auth_user output of the bossanova-$(2) workspace; password: make tf-secret-get SECRET=bossanova-$(2)-tf-vars KEY=bosso_database_password)"; \
 		echo "Starting the Cloud SQL Auth Proxy on a private socket (Ctrl+C to close)..."; \
 		cloud-sql-proxy --unix-socket "$$REAL_SOCKET_DIR" $(DB_CONNECTION_NAME)
 endef

@@ -3,10 +3,36 @@ package diagnostics
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 )
+
+const encryptedRepairLogLabel = "(encrypted)"
+
+func repairLogDisplay(l *pb.RepairLogSnapshot) (path, head string) {
+	path = l.GetPath()
+	head = l.GetHeadLine()
+	if l.GetSealedBody() != nil || path == "" {
+		if path == "" {
+			path = encryptedRepairLogLabel
+		}
+		if head == "" {
+			head = encryptedRepairLogLabel
+		}
+	} else if head == "" {
+		head = "(empty file — runner crashed before opening log)"
+	}
+	if h := l.GetHostname(); h != "" {
+		prefix := "[" + h + "] "
+		if !strings.HasPrefix(path, prefix) {
+			path = prefix + path
+		}
+	}
+	return path, head
+}
 
 // runRepairDoctor calls the daemon's RepairDoctor RPC and renders the
 // returned checklist plus the recent-logs table. The point is to give
@@ -48,15 +74,12 @@ func (deps *Group) runRepairDoctor(cmd *cobra.Command) error {
 		_, _ = fmt.Fprintln(out)
 		_, _ = fmt.Fprintln(out, "Recent repair logs (newest first):")
 		for _, l := range logs {
-			head := l.GetHeadLine()
-			if head == "" {
-				head = "(empty file — runner crashed before opening log)"
-			}
+			path, head := repairLogDisplay(l)
 			ts := ""
 			if t := l.GetModifiedAt(); t != nil {
 				ts = t.AsTime().Local().Format(time.RFC3339)
 			}
-			_, _ = fmt.Fprintf(out, "  %s  %6d bytes  %s\n", ts, l.GetSizeBytes(), l.GetPath())
+			_, _ = fmt.Fprintf(out, "  %s  %6d bytes  %s\n", ts, l.GetSizeBytes(), path)
 			_, _ = fmt.Fprintf(out, "       %s\n", head)
 		}
 	}

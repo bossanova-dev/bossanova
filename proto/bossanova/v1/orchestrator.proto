@@ -2771,19 +2771,27 @@ message ProxyDeleteGitHubCallbackResponse {
 // must not present repo_id to a user as a safety check.
 message ProxyCreateNoteRequest {
   // Owning repository (daemon-local repos.id). Required — also the routing key.
-  string repo_id = 1;
+  string repo_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Optional provenance: which run recorded this note.
-  optional string session_id = 2;
-  optional string chat_id    = 3;
+  optional string session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string chat_id    = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Stored verbatim. Must be non-empty after trimming and within the 64 KiB
   // cap, else InvalidArgument.
-  string body = 4;
+  string body = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Trimmed, lowercased and de-duplicated before storage. At most 32 tags of
   // at most 64 bytes each (measured after trimming), else InvalidArgument.
-  repeated string tags = 5;
+  repeated string tags = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Optional repo-scoped key for an atomic idempotent create. A retry with the
   // same key returns the original note without changing it.
-  optional string idempotency_key = 6;
+  optional string idempotency_key = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyCreateNoteResponse { Note note = 1; }
 
@@ -2839,13 +2847,21 @@ message ProxyListNotesResponse {
 }
 
 message ProxyUpdateNoteRequest {
-  string repo_id = 1; // routing key only; the daemon resolves by id alone
-  string id      = 2;
+  string repo_id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // routing key only; the daemon resolves by id alone
+  string id      = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Unset = leave the body alone.
-  optional string body = 3;
+  optional string body = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Unset = leave the tags alone. SET = REPLACE the entire tag set with this
   // list, including replacing it with nothing when the list is empty.
-  optional NoteTagSet tags = 4;
+  optional NoteTagSet tags = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The organization whose content key sealed sealed_body. Required with
+  // sealed_body; bosso refuses one that differs from the resolved target.
+  string organization_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when the sender sealed this message's body fields; bossd opens it
+  // under the content key of the organization it records for the target.
+  // Additive field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message ProxyUpdateNoteResponse { Note note = 1; }
 

@@ -1142,8 +1142,6 @@ type Settings struct {
 	// CloudControl and CloudControlRepos are local-operator-only; raw unknown modes round-trip.
 	CloudControl      string                  `json:"cloud_control,omitempty"`
 	CloudControlRepos []CloudControlRepoGrant `json:"cloud_control_repos,omitempty"`
-	// CloudTerminals is local-operator-only; raw unknown values round-trip and resolve to approved.
-	CloudTerminals string `json:"cloud_terminals,omitempty"`
 	// EncryptionRequired controls whether cloud access to this machine requires
 	// encryption keys. nil (absent) resolves to true so every install defaults
 	// to safe behaviour; only an explicit false turns it off.

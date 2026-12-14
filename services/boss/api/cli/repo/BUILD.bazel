@@ -66,6 +66,7 @@ go_test(
         "//services/boss/internal/adapter/daemonrpc",
         "//services/boss/internal/adapter/repotest",
         "//services/boss/internal/adapter/rpcerror",
+        "//services/boss/internal/adapter/sealingtest",
         "//services/boss/internal/auth",
         "@com_connectrpc_connect//:connect",
         "@com_github_spf13_cobra//:cobra",

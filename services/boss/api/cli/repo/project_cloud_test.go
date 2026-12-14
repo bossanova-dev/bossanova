@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/recurser/boss/internal/adapter/cloudrpc"
 	"github.com/recurser/boss/internal/adapter/rpcerror"
+	"github.com/recurser/boss/internal/adapter/sealingtest"
 
 	"github.com/recurser/boss/api/cli/cliutil"
 
@@ -32,7 +32,9 @@ import (
 // it stores triggers and webhooks with the server's defaults and echoes the
 // marker. requests counts every request; writes lists each write in order.
 type fakeProjectOrchestrator struct {
-	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	sealingtest.KeyServer
+
+	device *sealingtest.Device
 
 	mu          sync.Mutex
 	requests    atomic.Int32
@@ -130,7 +132,10 @@ func (f *fakeProjectOrchestrator) ProxyCreateCronJob(_ context.Context, req *con
 	if err := f.paidGate(); err != nil {
 		return nil, err
 	}
-	m := req.Msg
+	m, err := sealingtest.Open(f.device, req.Msg, "repo_id")
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("cron job arrived unsealed or unreadable: %w", err))
+	}
 	f.write("create-cron " + m.GetDaemonId() + " " + m.GetName() + " " + m.GetManagedBy())
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -167,17 +172,22 @@ func (f *fakeProjectOrchestrator) CreateTrigger(_ context.Context, req *connect.
 		return nil, err
 	}
 	m := req.Msg
-	f.write("create-trigger " + m.GetName())
+	opened, err := f.device.OpenTrigger(m.GetOrganizationId(), m.GetSealedBody())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("trigger arrived unsealed or unreadable: %w", err))
+	}
+	f.write("create-trigger " + opened.GetName())
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	t := &pb.Trigger{Id: f.id("tr"), OrganizationId: m.GetOrganizationId(), Name: m.GetName(), IsEnabled: m.GetIsEnabled(), TriggerType: m.GetTriggerType(),
 		RepoOriginUrl: m.GetRepoOriginUrl(), Launch: m.GetLaunch(), Placement: m.GetPlacement(), ConcurrencyPolicy: m.GetConcurrencyPolicy(),
-		CooldownSeconds: m.GetCooldownSeconds(), Filters: m.GetFilters(), PayloadFields: m.GetPayloadFields(), Gate: m.GetGate(), ManagedBy: m.GetManagedBy()}
+		CooldownSeconds: m.GetCooldownSeconds(), Filters: m.GetFilters(), PayloadFields: m.GetPayloadFields(), Gate: m.GetGate(), ManagedBy: m.GetManagedBy(),
+		SealedBody: m.GetSealedBody()}
 	resp := &pb.CreateTriggerResponse{}
 	switch cfg := m.GetTypeConfig().(type) {
 	case *pb.CreateTriggerRequest_Http:
 		t.TypeConfig = &pb.Trigger_Http{Http: cfg.Http}
-		resp.Secret = "bstrg_minted_" + m.GetName()
+		resp.Secret = "bstrg_minted_" + opened.GetName()
 	case *pb.CreateTriggerRequest_Github:
 		t.TypeConfig = &pb.Trigger_Github{Github: cfg.Github}
 	}
@@ -249,10 +259,31 @@ func (f *applyFixture) withFakeCloud(t *testing.T, fake *fakeProjectOrchestrator
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
+	fake.device = sealingtest.NewDevice(t, "org-1")
+	fake.Wraps = fake.device.Wraps()
+	remote := fake.device.Remote(t, srv.URL)
 	f.env.cloudApply = func(*cobra.Command) (projectCloudApplyClient, error) {
-		return cloudrpc.NewRemote(srv.URL, "tok", nil), nil
+		return remote, nil
 	}
 	return fake
+}
+
+func (f *fakeProjectOrchestrator) openedTriggers(t *testing.T) []*pb.Trigger {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]*pb.Trigger, 0, len(f.triggers))
+	for _, stored := range f.triggers {
+		opened, err := f.device.OpenTrigger(stored.GetOrganizationId(), stored.GetSealedBody())
+		if err != nil {
+			t.Fatalf("open stored trigger %s: %v", stored.GetId(), err)
+		}
+		tr := proto.CloneOf(stored)
+		tr.Name = opened.GetName()
+		tr.SealedBody = nil
+		out = append(out, tr)
+	}
+	return out
 }
 
 // runSplit runs `boss project <args>` with stdout and stderr kept apart.
@@ -283,7 +314,7 @@ func TestProjectApplyCloudConverges(t *testing.T) {
 	if got := fake.writeLog(); !slices.Equal(got, want) {
 		t.Fatalf("cloud writes %q, want %q", got, want)
 	}
-	for _, tr := range fake.triggers {
+	for _, tr := range fake.openedTriggers(t) {
 		if tr.GetManagedBy() != projectApplyMarker || tr.GetRepoOriginUrl() != "https://github.com/acme/widget" {
 			t.Fatalf("trigger %q stored as %+v", tr.GetName(), tr)
 		}
@@ -436,7 +467,7 @@ func TestProjectApplyCloudFanOut(t *testing.T) {
 			{DaemonId: "d-b", Hostname: "host-b", Online: false},
 		},
 		peers: []*pb.DaemonRef{{DaemonId: "d-c", Hostname: "host-c", IsOnline: true}},
-		repos: []*pb.AggregatedRepo{{OriginUrl: "https://github.com/acme/widget", Daemons: []*pb.DaemonRepoRef{
+		repos: []*pb.AggregatedRepo{{OriginUrl: "https://github.com/acme/widget", OrganizationId: "org-1", Daemons: []*pb.DaemonRepoRef{
 			{DaemonId: "d-test", RepoId: "repo-local"}, {DaemonId: "d-a", RepoId: "repo-a"}, {DaemonId: "d-b", RepoId: "repo-b"},
 		}}},
 	})

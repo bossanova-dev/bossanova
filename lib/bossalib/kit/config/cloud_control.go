@@ -13,22 +13,21 @@ const (
 	CloudControlReadOnly CloudControlMode = "read-only"
 	// CloudControlPrivate allows metadata observation only.
 	CloudControlPrivate CloudControlMode = "private"
-	// CloudControlSigned requires approved viewer signatures for cloud changes.
-	CloudControlSigned CloudControlMode = "signed"
 	// CloudControlFull also allows commands that change local state.
 	CloudControlFull CloudControlMode = "full"
 )
 
 // ResolveCloudControl maps the local setting to a mode. An absent or blank value
-// is full, the default for every install. Any other value that is not exactly
-// "private", "read-only", "signed" or "full" after trimming whitespace fails closed to
-// read-only, so a typo never widens authority; unknown raw values survive
-// settings round trips.
+// is full, the default for every install. The retired "signed" value maps to
+// full as a deprecated alias so existing settings files keep working. Any other
+// value that is not exactly "private", "read-only" or "full" after trimming
+// whitespace fails closed to read-only, so a typo never widens authority;
+// unknown raw values survive settings round trips.
 func ResolveCloudControl(raw string) CloudControlMode {
 	switch mode := CloudControlMode(strings.TrimSpace(raw)); mode {
-	case "":
+	case "", "signed":
 		return CloudControlFull
-	case CloudControlFull, CloudControlPrivate, CloudControlReadOnly, CloudControlSigned:
+	case CloudControlFull, CloudControlPrivate, CloudControlReadOnly:
 		return mode
 	}
 	return CloudControlReadOnly
@@ -108,7 +107,7 @@ func isStrictRepoGrant(g CloudControlRepoGrant, id RepoIdentity) bool {
 	idMatch := g.RepoID > 0 && id.IsIDVerified && g.RepoID == id.ProviderRepoID
 	noProvider := g.RepoID == 0 && id.ProviderRepoID == 0 && id.Host != "github.com"
 	// Unknown modes can only narrow, even when the identity strictly matches.
-	return g.Host == id.Host && pathMatch && (idMatch || noProvider) && g.Mode == string(grantCloudControl(g.Mode))
+	return g.Host == id.Host && pathMatch && (idMatch || noProvider) && isValidGrantMode(g.Mode)
 }
 
 func sameCheckout(a, b string) bool {
@@ -123,9 +122,19 @@ func sameCheckout(a, b string) bool {
 	return err == nil && left == right
 }
 
+func isValidGrantMode(raw string) bool {
+	switch raw {
+	case string(CloudControlFull), string(CloudControlPrivate), string(CloudControlReadOnly), "signed":
+		return true
+	}
+	return false
+}
+
 func grantCloudControl(raw string) CloudControlMode {
 	switch CloudControlMode(raw) {
-	case CloudControlFull, CloudControlPrivate, CloudControlReadOnly, CloudControlSigned:
+	case CloudControlFull, "signed":
+		return CloudControlFull
+	case CloudControlPrivate, CloudControlReadOnly:
 		return CloudControlMode(raw)
 	}
 	return CloudControlReadOnly
@@ -137,9 +146,6 @@ func restrictCloudControl(a, b CloudControlMode) CloudControlMode {
 	}
 	if a == CloudControlReadOnly || b == CloudControlReadOnly {
 		return CloudControlReadOnly
-	}
-	if a == CloudControlSigned || b == CloudControlSigned {
-		return CloudControlSigned
 	}
 	return CloudControlFull
 }

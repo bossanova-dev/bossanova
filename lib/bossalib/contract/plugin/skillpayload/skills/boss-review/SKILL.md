@@ -30,7 +30,7 @@ are in [references/briefs.md](references/briefs.md).
   (status, PR sections, follow-ups) belong to `toolbox/review-verdict.mjs`; nothing else is part of
   the contract. `status` is `pass`, `blocked` or `error`; each finding carries `id`, `severity`
   (`P0`–`P3`), `introduced`, `file`, `line`, `title`, `evidence`, `source`, `verified`, `fixed` and,
-  once fixed, `fixCommit`; plus `fixPass {ran, deltaBase?}`, `secondModel {ran, agent?, reason?}`
+  once fixed, `fixCommit`; plus `fixPass {ran, deltaBase?}`, `secondModel {ran, agent?, reason?, skipped?}`
   and optional `coverage: {gaps: [{worker, reason}]}` for unavailable workers
   and top-level `acceptance` (head/tree-bound criterion certification, owned by the helper)
   and `resolves` (earlier finding refs confirmed gone). Pooling adds each
@@ -64,7 +64,7 @@ BOSS_REVIEW_TOOLBOX="$BOSS_REVIEW_PIN/toolbox"
 | What do the findings decide?                    | `node review-verdict.mjs status <file>` → `pass` \| `blocked` \| `error`                    |
 | Which earlier findings can be resolved?         | `node review-verdict.mjs resolvable <file>` → JSON candidates (exit 0 / 2)                  |
 | Report / PR sections                            | `node review-verdict.mjs render <file> --report` \| `--pr-section`                          |
-| Is the other agent's CLI usable?                | `node review/codex-review.mjs probe` / `node review/claude-review.mjs probe` → `ready`      |
+| Which second model runs?                        | `node review/second-model.mjs pick --self <agent>`                                          |
 | Run the second model over a range               | `node review/<agent>-review.mjs run --base <sha> --head <sha>`                              |
 | Is the second model on? Hang guard, soft budget | `reviewSecondModel`, `reviewTimeDefaults` in `skill-config.mjs`                             |
 
@@ -141,14 +141,21 @@ and `--jobs`), then dispatch each returned wave over `BASE_SHA...HEAD_SHA` with 
 whole repo: **correctness**, **guidelines** (the files collected above), and **security**. Each returns
 candidates in the shape the briefs define, quoting the line it is about.
 
-**Second model** (on unless `review.secondModel` is `false`): the other agent reviews the same range —
-Codex when you are Claude, Claude when you are Codex. The probe already retries a transient failure once (two 60 s attempts plus a 3 s backoff, about 2 minutes worst case), so do not re-probe; copy its stderr reason into `secondModel.reason` verbatim. Probe it; on anything but `ready`, record
-`secondModel: {ran: false, reason: "<helper stderr line>"}` and continue; for a non-ready probe or failed run, use the helper’s stderr reason, which carries the cause and recovery action. Otherwise start
-`node "$BOSS_REVIEW_TOOLBOX/review/codex-review.mjs" run --base "$BASE_SHA" --head "$HEAD_SHA"` for Codex or
-`node "$BOSS_REVIEW_TOOLBOX/review/claude-review.mjs" run --base "$BASE_SHA" --head "$HEAD_SHA"` for Claude in the
-background alongside the first finder wave and await it; this CLI process uses no agent slot; its own timeout already sits inside the hang guard.
-Turn its prose into candidates with `source: "second-model"` — they are verified like any other. A
-failed or timed-out run is `ran: false` with the reason, never an error and never findings.
+**Second model** (on unless `review.secondModel` is `false`): run
+`node "$BOSS_REVIEW_TOOLBOX/review/second-model.mjs" pick --self <your agent>` to probe the
+configured candidates in order and pick the first ready agent. Each candidate probe already retries
+a transient failure once (two 60 s attempts plus a 3 s backoff), so do not re-probe. With
+`agent: null`, record `secondModel: {ran: false, reason, skipped}` from the picker's JSON and
+continue. Otherwise start that agent's runner (`$BOSS_REVIEW_TOOLBOX/review/codex-review.mjs`,
+`$BOSS_REVIEW_TOOLBOX/review/claude-review.mjs`, or `$BOSS_REVIEW_TOOLBOX/review/antigravity-review.mjs`)
+with `run --base "$BASE_SHA" --head "$HEAD_SHA"` in the background alongside the first finder wave
+and await it; this CLI process uses no agent slot; its own timeout already sits inside the hang
+guard. Turn its prose into candidates with
+`source: "second-model"` — they are verified like any other, and record
+`secondModel: {ran: true, agent, skipped, reason}` (keeping any non-empty `skipped` and `reason`
+from the picker). A failed or timed-out run records
+`secondModel: {ran: false, agent, skipped, reason: "<helper stderr line>"}` using the helper's
+stderr reason (or `"soft budget spent"` past the soft budget) — never an error and never findings.
 
 ## 3. Verify
 

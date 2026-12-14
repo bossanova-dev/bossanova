@@ -87,10 +87,11 @@ func TestOrgRosterRevocationAcrossOrganizationsRejectsEveryIdentity(t *testing.T
 	if err := roster.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	proof := newProofKeyFixture(t, config.CloudControlSigned)
+	proof := newProofKeyFixture(t, config.CloudControlFull)
 	proof.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(proof.now))
 	controls, handler, _ := targetClient()
-	controls.cloudControl = targetPolicy{machine: config.CloudControlSigned}
+	controls.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
+	controls.deviceRoster = stubEnrolledRoster{hasOther: true}
 	controls.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(proof.now))
 	check := func(want bool, nonce byte) {
 		t.Helper()

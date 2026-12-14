@@ -1,0 +1,6 @@
+{
+  "Key": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+  "Response": "Cp4BCgxyZXBvLWZpeHR1cmUSB2ZpeHR1cmWSAYMBChEIAhILb3JnLWZpeHR1cmUYARIgCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkaOU+jzSRqp/m59XUYae2GaXws3I4e2kXrExNQEIl5pMVSjLfGmBpsBSMZfoSEBzDPE6yQ6nQ2ckjVCiIRYm9zc2Fub3ZhLnYxLlJlcG8=",
+  "SetupScript": "make private-setup",
+  "ServeScript": "make private-serve"
+}

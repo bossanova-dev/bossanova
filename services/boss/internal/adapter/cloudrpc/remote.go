@@ -22,23 +22,26 @@ import (
 // RemoteClient communicates with the orchestrator service, proxying
 // session operations to the appropriate daemon.
 type RemoteClient struct {
-	rpc    bossanovav1connect.OrchestratorServiceClient
-	sealed *sealedInterceptor
+	rpc          bossanovav1connect.OrchestratorServiceClient
+	sealed       *sealedInterceptor
+	viewerSigner *viewerCommandSigner
 }
 
 // NewRemote creates a RemoteClient connected to the orchestrator at the given URL.
 func NewRemote(baseURL, token string, transport http.RoundTripper) *RemoteClient {
 	sealed := new(sealedInterceptor)
+	viewerSigner := newViewerCommandSigner(sealed, baseURL)
 	rpc := bossanovav1connect.NewOrchestratorServiceClient(
 		&http.Client{Transport: transport},
 		baseURL,
 		connect.WithInterceptors(
 			newAuthInterceptor(token),
 			sealed,
+			viewerSigner,
 			apiversion.ClientInterceptor(apiversion.DefaultRegistry().Current()),
 		),
 	)
-	return &RemoteClient{rpc: rpc, sealed: sealed}
+	return &RemoteClient{rpc: rpc, sealed: sealed, viewerSigner: viewerSigner}
 }
 
 // errBroadcastLocalOnly is returned for the broadcast RPCs, which have no
@@ -522,16 +525,8 @@ func (s *singleFrameResurrectStream) Close() error {
 	return nil
 }
 
-// EmptyTrash proxies the daemon-wide trash purge through the orchestrator, which
-// aggregates across the caller's Ready daemons and sums the deleted counts.
 func (c *RemoteClient) EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest) (int32, error) {
-	resp, err := c.rpc.ProxyEmptyTrash(ctx, connect.NewRequest(&pb.ProxyEmptyTrashRequest{
-		OlderThan: req.GetOlderThan(),
-	}))
-	if err != nil {
-		return 0, rpcerror.WrapError(err)
-	}
-	return resp.Msg.GetDeletedCount(), nil
+	return c.emptyTrash(ctx, req)
 }
 
 // --- Claude Chat Tracking (local only) ---
@@ -1221,7 +1216,7 @@ func canonicalRepoOriginURL(originURL string) string {
 func (c *RemoteClient) CreateCronJob(ctx context.Context, req *pb.CreateCronJobRequest) (result0 *pb.CronJob, resultErr error) {
 	defer func() { resultErr = rpcerror.WrapError(resultErr) }()
 
-	return c.CreateCronJobOn(ctx, "", req)
+	return c.CreateCronJobOn(ctx, c.cronCreateDaemon(ctx, req.GetRepoId()), req)
 }
 
 // CreateCronJobOn proxies a cron-job create to the named daemon, carrying every
@@ -1254,6 +1249,9 @@ func (c *RemoteClient) CreateCronJobOn(ctx context.Context, daemonID string, req
 // returns the first daemon whose registry holds the id (NotFound if none).
 func (c *RemoteClient) GetCronJob(ctx context.Context, id string) (*pb.CronJob, error) {
 	resp, err := c.rpc.ProxyGetCronJob(ctx, connect.NewRequest(&pb.ProxyGetCronJobRequest{Id: id}))
+	if err == nil {
+		err = requireOpenedCronJobs(resp.Msg.GetCronJob())
+	}
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
@@ -1276,6 +1274,9 @@ func (c *RemoteClient) ListCronJobs(ctx context.Context, repoID string) ([]*pb.C
 			continue
 		}
 		jobs = append(jobs, job)
+	}
+	if err := requireOpenedCronJobs(jobs...); err != nil {
+		return nil, rpcerror.WrapError(err)
 	}
 	return jobs, nil
 }
@@ -1334,6 +1335,9 @@ func (c *RemoteClient) DeleteCronJobOn(ctx context.Context, daemonID, id string)
 // to that organization, so it fails whole rather than serving a partial union.
 func (c *RemoteClient) ListCronJobsWithDaemon(ctx context.Context, organizationID string) ([]*pb.CronJobWithDaemon, error) {
 	resp, err := c.rpc.ProxyListCronJobs(ctx, connect.NewRequest(&pb.ProxyListCronJobsRequest{OrganizationId: &organizationID}))
+	if err == nil {
+		err = requireOpenedCronJobs(cronJobsOf(resp.Msg.GetJobs())...)
+	}
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
@@ -1441,7 +1445,7 @@ func (c *RemoteClient) CreateNote(ctx context.Context, req *pb.CreateNoteRequest
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
-	return resp.Msg.GetNote(), nil
+	return committedNote(resp.Msg.GetNote()), nil
 }
 
 // GetNote proxies a note read through the orchestrator, routing to the
@@ -1454,7 +1458,7 @@ func (c *RemoteClient) GetNote(ctx context.Context, repoID, id string) (*pb.Note
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
-	return resp.Msg.GetNote(), nil
+	return requireOpenedNote(resp.Msg.GetNote())
 }
 
 // ListNotes proxies the note list through the orchestrator. When req carries
@@ -1474,7 +1478,7 @@ func (c *RemoteClient) ListNotes(ctx context.Context, req *pb.ListNotesRequest) 
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
-	return resp.Msg.GetNotes(), nil
+	return requireOpenedNotes(resp.Msg.GetNotes())
 }
 
 // UpdateNote proxies a note mutation through the orchestrator, routing to the
@@ -1492,7 +1496,7 @@ func (c *RemoteClient) UpdateNote(ctx context.Context, repoID string, req *pb.Up
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
 	}
-	return resp.Msg.GetNote(), nil
+	return committedNote(resp.Msg.GetNote()), nil
 }
 
 // DeleteNote proxies a note delete through the orchestrator, routing to the
@@ -1596,7 +1600,7 @@ func (c *RemoteClient) RepairDoctor(ctx context.Context) (*pb.RepairDoctorRespon
 	}
 	return &pb.RepairDoctorResponse{
 		Checks:     resp.Msg.GetChecks(),
-		RecentLogs: resp.Msg.GetRecentLogs(),
+		RecentLogs: formatRepairLogPaths(resp.Msg.GetRecentLogs()),
 	}, nil
 }
 

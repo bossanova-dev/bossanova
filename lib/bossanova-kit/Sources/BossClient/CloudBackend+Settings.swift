@@ -265,11 +265,26 @@ extension CloudBackend {
     }
   }
 
+  /// The organization bosso checks a sealed cron body against: the job's repository organization,
+  /// the personal organization for a repository no organization claims, or the machine's claim
+  /// organization for a job with no repository. Empty when it cannot be read, so the sealer refuses.
+  func organizationID(for job: ScheduledJob) async -> String {
+    if job.repoID.isEmpty {
+      return ((try? await machines()) ?? []).first { $0.id == job.machineID }?.organizationID ?? ""
+    }
+    let repositories = (try? await repositories()) ?? []
+    guard let repository = repositories.first(where: { $0.machineRepoIDs[job.machineID] == job.repoID }) else {
+      return ""
+    }
+    return repository.organizationID.isEmpty ? await personalOrganizationID() : repository.organizationID
+  }
+
   public func setJobEnabled(_ job: ScheduledJob, _ enabled: Bool) async throws {
     var req = Bossanova_V1_ProxyUpdateCronJobRequest()
     req.daemonID = job.machineID
     req.id = job.id
     req.isEnabled = enabled
+    req.organizationID = await organizationID(for: job)
     _ = try call(await client.proxyUpdateCronJob(request: req, headers: [:]))
   }
 
@@ -283,8 +298,10 @@ extension CloudBackend {
 
   public func saveJob(_ job: ScheduledJob) async throws -> ScheduledJob {
     let stored: Bossanova_V1_CronJob
+    let organizationID = await organizationID(for: job)
     if job.id.isEmpty {
       var req = Bossanova_V1_ProxyCreateCronJobRequest()
+      req.organizationID = organizationID
       req.daemonID = job.machineID
       req.repoID = job.repoID
       req.name = job.name
@@ -295,6 +312,7 @@ extension CloudBackend {
       stored = try call(await client.proxyCreateCronJob(request: req, headers: [:])).job
     } else {
       var req = Bossanova_V1_ProxyUpdateCronJobRequest()
+      req.organizationID = organizationID
       req.daemonID = job.machineID
       req.id = job.id
       req.name = job.name
@@ -400,16 +418,15 @@ extension CloudBackend {
     req.shouldArchiveSessionsAfterMerge = s.shouldArchiveSessionsAfterMerge
     req.canAutoDeleteBranches = s.canAutoDeleteBranches
     req.canAutoRotate = s.canAutoRotate
-    req.setupScript = s.setupScript
-    req.serveScript = s.serveScript
+    if !s.hasSealedScripts {
+      req.setupScript = s.setupScript
+      req.serveScript = s.serveScript
+    }
     if let u = s.updatedAt { req.expectedUpdatedAt = Google_Protobuf_Timestamp(millisecondsOf: u) }
     _ = try call(await client.proxyUpdateRepo(request: req, headers: [:]))
   }
 
-  public func machineSettings(machineID: String) async throws -> MachineSettings {
-    var req = Bossanova_V1_ProxyGetDaemonSettingsRequest()
-    req.daemonID = machineID
-    let d = try call(await client.proxyGetDaemonSettings(request: req, headers: [:])).settings
+  static func machineSettings(_ d: Bossanova_V1_DaemonSettings) -> MachineSettings {
     let control: String
     switch d.cloudControl {
     case .full: control = "Full control"
@@ -422,7 +439,13 @@ extension CloudBackend {
       defaultAgent: d.defaultAgent, isNotificationsEnabled: d.isNotificationsEnabled,
       isAccountRotationEnabled: d.isAccountRotationEnabled, isProofPagesEnabled: d.isProofPagesEnabled,
       isErrorTrackingEnabled: d.isErrorTrackingEnabled, isEventTracingEnabled: d.isEventTracingEnabled,
-      cloudControl: control, hasOwnProofBucket: d.hasOwnProofBucket_p)
+      cloudControl: control, hasOwnProofBucket: d.hasOwnProofBucket_p, isEncryptionRequired: d.isEncryptionRequired)
+  }
+
+  public func machineSettings(machineID: String) async throws -> MachineSettings {
+    var req = Bossanova_V1_ProxyGetDaemonSettingsRequest()
+    req.daemonID = machineID
+    return Self.machineSettings(try call(await client.proxyGetDaemonSettings(request: req, headers: [:])).settings)
   }
 
   public func updateMachineSettings(machineID: String, _ s: MachineSettings) async throws {
@@ -440,5 +463,15 @@ extension CloudBackend {
     req.daemonID = machineID
     req.update = u
     _ = try call(await client.proxyUpdateDaemonSettings(request: req, headers: [:]))
+  }
+
+  public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings {
+    guard on else { throw BackendError(.failed, "Turn encryption off on that computer.") }
+    var u = Bossanova_V1_DaemonSettingsUpdate()
+    u.isEncryptionRequired = true
+    var req = Bossanova_V1_ProxyUpdateDaemonSettingsRequest()
+    req.daemonID = machineID
+    req.update = u
+    return Self.machineSettings(try call(await client.proxyUpdateDaemonSettings(request: req, headers: [:])).settings)
   }
 }

@@ -340,6 +340,24 @@ func TestAccountUsageReportSealAndApplyRoundTrip(t *testing.T) {
 		t.Fatalf("direct dispatchApplyAgentAccountUsage = (%v, %#v)", directRes, directCapture.snapshot)
 	}
 
+	t.Run("records_sealed_snapshot_under_encryption_required", func(t *testing.T) {
+		requiredCapture := &sharedUsageCapture{}
+		requiredReceiver := NewStreamClient(StreamClientConfig{
+			CloudControl:  switchOnPolicy(fixedCloudControl("full")),
+			ContentKeys:   keys,
+			UsageShare:    requiredCapture,
+			UsageRecorder: requiredCapture,
+			Logger:        zerolog.Nop(),
+		})
+		got := requiredReceiver.dispatchCommand(t.Context(), &pb.OrchestratorCommand{
+			CommandId: "apply-sealed-required",
+			Cmd:       &pb.OrchestratorCommand_ApplyAgentAccountUsage{ApplyAgentAccountUsage: proto.CloneOf(applyCmd)},
+		}, nil).GetResult()
+		if !got.GetOk() || requiredCapture.calls != 1 || !reflect.DeepEqual(requiredCapture.snapshot, want) {
+			t.Fatalf("sealed snapshot under encryption required = (%v, calls=%d, %#v), want recorded %#v", got, requiredCapture.calls, requiredCapture.snapshot, want)
+		}
+	})
+
 	orgSealed, err := envelope.Seal(report, &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION, ScopeId: "org-a", KeyVersion: 1}, nil, cloudBodySealer{key: keys.orgKeys["org-a"]})
 	if err != nil {
 		t.Fatal(err)

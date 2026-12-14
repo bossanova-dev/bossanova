@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { sections } from './epic/merge-eligibility.mjs'
 import { renderFollowUpSections, routeFollowUps } from './build/followup-route.mjs'
 import { describeClaudeFailure, describeProbe } from './review/cross-review-lib.mjs'
+import { SECOND_MODEL_AGENTS } from './second-model-order.mjs'
 import * as reviewVerdict from './review-verdict.mjs'
 import { REPORT_MARKER, main, verdictStatus } from './review-verdict.mjs'
 
@@ -163,6 +164,11 @@ test('PR sections always carry the coverage and cross-model tokens the review ea
   const ok = sections(run(['render', '/v.json', '--pr-section'], withVerdict(ran)).out)
   assert.deepEqual(ok.get('review coverage').filter(Boolean), ['full'])
   assert.deepEqual(ok.get('cross-model review').filter(Boolean), ['ran (codex)'])
+  const agy = reviewVerdict.validateVerdict(
+    verdict([], { secondModel: { ran: true, agent: 'antigravity' } }),
+  )
+  assert.equal(agy.ok, true)
+  assert.deepEqual(agy.warnings, [])
   const skipped = sections(run(['render', '/v.json', '--pr-section'], withVerdict(verdict())).out)
   assert.match(skipped.get('cross-model review').find(Boolean), /^skipped: codex not installed/)
   const broken = sections(run(['render', '/v.json', '--pr-section'], {}).out)
@@ -217,7 +223,7 @@ test('followups emit only serious pre-existing findings, routed to ## Review fol
   assert.ok(sections(body).has('review follow-ups'))
 })
 
-for (const agent of ['claude', 'codex']) {
+for (const agent of ['claude', 'codex', 'antigravity']) {
   for (const condition of ['not_authed', 'not_installed']) {
     test(`followups route ${agent} ${condition} as one canonical host note`, () => {
       const reason = `${agent}-review: ${describeProbe(agent, condition)}`
@@ -1016,4 +1022,78 @@ test('validated findings partition cleanly across blocking, serious pre-existing
               ]
             assert.equal(note, wantNote, label)
           }
+})
+
+test('SECOND_MODEL_AGENTS is re-exported from second-model-order', () => {
+  assert.equal(reviewVerdict.SECOND_MODEL_AGENTS, SECOND_MODEL_AGENTS)
+})
+
+test('secondModel.skipped validates cleanly and renders skip reason alongside ran agent', () => {
+  const skipReason = 'codex-review: not_installed: codex is not installed'
+  const joined = `skipped codex (${skipReason})`
+  const secondModel = {
+    ran: true,
+    agent: 'antigravity',
+    skipped: [{ agent: 'codex', reason: skipReason }],
+    reason: joined,
+  }
+  const checked = reviewVerdict.validateVerdict(verdict([], { secondModel }))
+  assert.equal(checked.ok, true)
+  assert.deepEqual(checked.warnings, [])
+
+  const result = verdictStatus(verdict([], { secondModel }))
+  const report = reviewVerdict.renderReport(result)
+  assert.ok(report.includes(`Second model: ran (antigravity); ${joined}.`), report)
+  const pr = sections(reviewVerdict.renderPrSection(result))
+  assert.deepEqual(pr.get('cross-model review').filter(Boolean), [`ran (antigravity); ${joined}`])
+
+  const noReason = verdictStatus(
+    verdict([], { secondModel: { ran: true, agent: 'antigravity', skipped: [], reason: '' } }),
+  )
+  assert.ok(reviewVerdict.renderReport(noReason).includes('Second model: ran (antigravity).'))
+  assert.deepEqual(
+    sections(reviewVerdict.renderPrSection(noReason)).get('cross-model review').filter(Boolean),
+    ['ran (antigravity)'],
+  )
+
+  const merged = reviewVerdict.mergeVerdicts([
+    verdictStatus(verdict([], { secondModel: { ran: false, reason: 'codex not installed' } })),
+    result,
+  ])
+  assert.deepEqual(merged.secondModel, secondModel)
+})
+
+test('malformed secondModel.skipped entries warn without invalidating the verdict', () => {
+  const cases = [
+    ['non-array string', 'codex', /secondModel\.skipped/],
+    ['non-array object', { agent: 'codex', reason: 'not_installed' }, /secondModel\.skipped/],
+    ['non-array null', null, /secondModel\.skipped/],
+    ['non-object entry', ['codex'], /secondModel\.skipped\[0\]/],
+    ['null entry', [null], /secondModel\.skipped\[0\]/],
+    [
+      'unknown agent',
+      [{ agent: 'bogus', reason: 'not_installed' }],
+      /secondModel\.skipped\[0\]\.agent/,
+    ],
+    ['missing agent', [{ reason: 'not_installed' }], /secondModel\.skipped\[0\]\.agent/],
+    ['empty reason', [{ agent: 'codex', reason: '' }], /secondModel\.skipped\[0\]\.reason/],
+    ['whitespace reason', [{ agent: 'codex', reason: '   ' }], /secondModel\.skipped\[0\]\.reason/],
+    ['missing reason', [{ agent: 'codex' }], /secondModel\.skipped\[0\]\.reason/],
+  ]
+  for (const [label, skipped, pattern] of cases) {
+    const checked = reviewVerdict.validateVerdict(
+      verdict([], {
+        secondModel: {
+          ran: true,
+          agent: 'antigravity',
+          skipped,
+        },
+      }),
+    )
+    assert.equal(checked.ok, true, label)
+    assert.ok(
+      checked.warnings.some((w) => pattern.test(w)),
+      `${label}: expected warning matching ${pattern}, got ${JSON.stringify(checked.warnings)}`,
+    )
+  }
 })

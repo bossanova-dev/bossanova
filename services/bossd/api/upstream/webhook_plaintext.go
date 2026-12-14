@@ -95,7 +95,7 @@ func (c *StreamClient) sessionWebhookPlaintext(ctx context.Context, redactor *cl
 	if session == nil || (kind != pb.SessionDelta_KIND_CREATED && kind != pb.SessionDelta_KIND_UPDATED) {
 		return nil
 	}
-	if redactor.mode(ctx, session.GetRepoId()) != pb.CloudControl_CLOUD_CONTROL_FULL {
+	if !fullControlMode(redactor.mode(ctx, session.GetRepoId())) {
 		return nil
 	}
 	if !c.webhookFullOrgs.has(redactor.sessionOrganizationID(ctx, session)) {
@@ -124,8 +124,14 @@ func (r *cloudRedactor) redactSessionDeltaWebhookPlaintext(ctx context.Context, 
 	}
 	kind := delta.GetKind()
 	if (kind != pb.SessionDelta_KIND_CREATED && kind != pb.SessionDelta_KIND_UPDATED) ||
-		r.mode(ctx, delta.GetSession().GetRepoId()) != pb.CloudControl_CLOUD_CONTROL_FULL ||
+		!fullControlMode(r.mode(ctx, delta.GetSession().GetRepoId())) ||
 		!r.client.webhookFullOrgs.has(r.sessionOrganizationID(ctx, delta.GetSession())) {
 		delta.WebhookPlaintext = nil
 	}
+}
+
+// fullControlMode reports whether a wire mode is full control. While
+// encryption is required, full control is advertised as CLOUD_CONTROL_SIGNED.
+func fullControlMode(mode pb.CloudControl) bool {
+	return mode == pb.CloudControl_CLOUD_CONTROL_FULL || mode == pb.CloudControl_CLOUD_CONTROL_SIGNED
 }

@@ -24,10 +24,17 @@ public struct BackendCapabilities: OptionSet, Sendable, Hashable {
   public static let machineContent = BackendCapabilities(rawValue: 1 << 10)
   /// Acting on sessions (rename, archive, merge, pause, resume, labels and snooze) on an enrolled device.
   public static let sessionActions = BackendCapabilities(rawValue: 1 << 11)
+  /// This backend is the machine's own bossd over its local socket.
+  public static let localSurface = BackendCapabilities(rawValue: 1 << 12)
+  /// Machine reads and actions beyond the chats, new sessions, schedules and agent accounts an
+  /// enrolled device's content gate admits: session history, send back, serve, session trash,
+  /// review pages, agent and model lists, pull request and issue pickers, and daemon and
+  /// repository settings.
+  public static let fullMachineContent = BackendCapabilities(rawValue: 1 << 13)
 
   public static let all: BackendCapabilities = [
     .organizations, .multipleMachines, .snooze, .proofLinks, .accountSettings, .answerQuestions, .stopChats, .chatUploads,
-    .machineContent, .sessionActions,
+    .machineContent, .fullMachineContent, .sessionActions,
   ]
 }
 
@@ -108,7 +115,7 @@ public protocol BossBackend: Sendable {
   /// it.
   func sendMessage(sessionID: String, chatID: String, text: String, uploadIDs: [String]) async throws -> SendOutcome
   /// Where the chat's reply box uploads files, when the backend has `.chatUploads`.
-  func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)?
+  func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)?
   /// The chat's terminal through the cloud, for a chat on another machine; nil where a terminal
   /// opens only on its own machine.
   func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)?
@@ -200,6 +207,9 @@ public protocol BossBackend: Sendable {
 
   func machineSettings(machineID: String) async throws -> MachineSettings
   func updateMachineSettings(machineID: String, _ settings: MachineSettings) async throws
+  /// Changes the machine's "encryption required" switch outside the settings form; returns the
+  /// stored settings so callers can detect an older daemon that ignored the field.
+  func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings
 
   func repoSettings(_ repo: Repository, machineID: String) async throws -> RepoSettings
   func updateRepoSettings(_ repo: Repository, machineID: String, _ settings: RepoSettings) async throws

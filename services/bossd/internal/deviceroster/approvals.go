@@ -133,3 +133,19 @@ func (s *Service) VerifiedRoster(_ context.Context) (*core.Roster, error) {
 	}
 	return s.roster, nil
 }
+
+// HasOtherActiveDevice reports whether the locally verified device roster has
+// at least one active device other than this daemon itself.
+func (s *Service) HasOtherActiveDevice() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.roster == nil || (s.cfg.ResolveScope != nil && s.cfg.ResolveScope() != s.rosterScope) {
+		return false
+	}
+	for _, d := range s.roster.Devices() {
+		if d.Active && d.ID != s.id {
+			return true
+		}
+	}
+	return false
+}

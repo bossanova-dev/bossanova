@@ -153,51 +153,55 @@ enum FixAttemptResult {
 
 // Repo represents a registered Git repository.
 message Repo {
-  string id = 1;
-  string display_name = 2;
-  string local_path = 3;
-  string origin_url = 4;
-  string default_base_branch = 5;
-  string worktree_base_dir = 6;
-  optional string setup_script = 7;
-  google.protobuf.Timestamp created_at = 8;
-  google.protobuf.Timestamp updated_at = 9;
-  bool can_auto_merge = 10;
-  bool can_auto_merge_dependabot = 11;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string display_name = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string local_path = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string origin_url = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string default_base_branch = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string worktree_base_dir = 6 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  optional string setup_script = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  google.protobuf.Timestamp created_at = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_merge = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_merge_dependabot = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // 12 (can_auto_address_reviews), 13 (can_auto_resolve_conflicts), and 20
   // (can_auto_fix_checks) were per-behavior repair toggles. They gated the
   // removed in-process FixLoop and never reached the repair plugin, so they were
   // collapsed into the single can_auto_repair flag below.
   reserved 12, 13, 20;
-  string merge_strategy = 14;
+  string merge_strategy = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the daemon's repair plugin may automatically repair this repo's PRs
   // (failing checks, merge conflicts, review feedback). Honored by the plugin.
   // Defaults on.
-  bool can_auto_repair = 21;
+  bool can_auto_repair = 21 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the daemon automatically archives a session once its PR is merged.
   // Honored by the session dispatcher on the PR-merged transition. Defaults on.
-  bool should_archive_sessions_after_merge = 22;
+  bool should_archive_sessions_after_merge = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the daemon automatically deletes a session's git branch once its
   // session is archived. Honored by the session dispatcher. Defaults on.
-  bool can_auto_delete_branches = 23;
+  bool can_auto_delete_branches = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the daemon proactively rebases this repo's other in-flight session
   // branches onto the base branch whenever a merge advances it, force-pushing
   // with lease. Opt-in (every rebase re-runs CI), so it defaults OFF.
-  bool should_keep_branches_current = 24;
-  string linear_api_key = 15;
+  bool should_keep_branches_current = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Raw Linear API key. Carried on local daemon RPCs over the socket; cleared
+  // at cloud egress (use has_linear_api_key on the cloud path).
+  string linear_api_key = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   reserved 16;
   // Sentry credentials. Mirrors linear_api_key: a Sentry auth token alone can't
   // address an organization, so the org slug is stored alongside it. Issues are
   // listed org-wide (across every project), so no project slug is needed.
-  string sentry_api_key = 17;
-  string sentry_org = 18;
+  // Carried on local daemon RPCs over the socket; cleared at cloud egress (use
+  // has_sentry_api_key on the cloud path).
+  string sentry_api_key = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string sentry_org = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   reserved 19; // was sentry_project (removed: issues are listed org-wide)
   // Whether the local user trusts this repository's own configuration. Gates
   // repo-supplied agent configuration (Codex project trust) and the global
   // proof secrets. Local-only: set through the daemon's RegisterRepo /
   // UpdateRepo, never through the orchestrator stream. Existing repos were
   // backfilled trusted; newly registered repos default untrusted.
-  bool is_trusted = 25;
+  bool is_trusted = 25 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether GitHub webhooks are evidently not reaching this daemon for the
   // repo, so its PR state arrives only by polling (typically the GitHub App is
   // not installed on it). Set only by the daemon's ListRepos and UpdateRepo,
@@ -207,14 +211,34 @@ message Repo {
   // other repos. False for an origin that is not a github.com owner/name. Live
   // state, never persisted; false everywhere else, including without an
   // upstream.
-  bool is_missing_webhooks = 26;
+  bool is_missing_webhooks = 26 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Long-running command that boss session serve starts. Additive optional
   // field: older clients ignore it; no version transform is needed.
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
-  optional string serve_script = 27;
+  optional string serve_script = 27 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Whether the daemon may rotate this repository's sessions to another agent
   // account when one hits its usage limit. Defaults on.
-  bool can_auto_rotate = 28;
+  bool can_auto_rotate = 28 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Whether the repository has a Linear or Sentry API key configured.
+  // Cloud egress clears the raw linear_api_key and sentry_api_key fields in
+  // every cloud-control and encryption mode while local daemon RPCs over the
+  // socket still carry them; bosso reads these presence flags (falling back to
+  // legacy non-empty raw keys from older daemons).
+  // No dated apiversion bump: consumed by bosso and version-skewed daemons;
+  // these booleans are additive so older clients ignore them, and bosso's
+  // public RepoSettings.has_linear_key / has_sentry_key contract does not
+  // change. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool has_linear_api_key = 29 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool has_sentry_api_key = 30 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed the body fields (scripts and local paths) under the
+  // content key of the organization that owns the repository. Additive field:
+  // older clients ignore it and show empty scripts.
+  // No dated apiversion bump: bosso's repo handlers are unchanged; bossd
+  // decides to seal and bosso holds no content key, so no transform can
+  // restore plaintext for an older client. Web and the hosted MCP gateway are
+  // co-deployed with bosso; older CLI and Mac app releases see empty scripts.
+  // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 31 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
@@ -247,32 +271,38 @@ message SecretUpdate {
 // has_* booleans that report whether a secret is present. It NEVER carries a
 // plaintext key. Mirrors the masking done by DaemonRepoRef.
 message RepoSettings {
-  string id = 1;
-  string display_name = 2;
-  optional string setup_script = 3;
-  MergeStrategy merge_strategy = 4;
-  bool can_auto_merge = 5;
-  bool can_auto_merge_dependabot = 6;
-  bool can_auto_repair = 7;
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string display_name = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string setup_script = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  MergeStrategy merge_strategy = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_merge = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_merge_dependabot = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_repair = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Whether the daemon auto-archives a session once its PR is merged (BOS-46).
   // Projected here so web/cloud repo settings can see and toggle it, matching the
   // local daemon UpdateRepo surface. Defaults on.
-  bool should_archive_sessions_after_merge = 12;
-  string sentry_org = 8;
-  bool has_linear_key = 9;
-  bool has_sentry_key = 10;
-  google.protobuf.Timestamp updated_at = 11; // echoed for optimistic concurrency
+  bool should_archive_sessions_after_merge = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string sentry_org = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool has_linear_key = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool has_sentry_key = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // echoed for optimistic concurrency
   // Long-running command that starts the repository services.
-  optional string serve_script = 13;
+  optional string serve_script = 13 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Projections of the matching Repo flags so the web can show and toggle
   // them. Additive output fields older clients ignore; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  bool should_keep_branches_current = 14;
-  bool can_auto_delete_branches = 15;
-  bool can_auto_rotate = 16;
+  bool should_keep_branches_current = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_delete_branches = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool can_auto_rotate = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Read-only here: trust changes only on the machine (boss repo update
   // --trusted), never through the orchestrator.
-  bool is_trusted = 17;
+  bool is_trusted = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // A body sealed as a bossanova.v1.Repo (id plus scripts): bossd seals its
+  // get_repo result as a Repo projection, and bosso relays a daemon Repo's
+  // sealed body here unchanged. Clients open it as Repo. Additive field; no
+  // dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // RepoSetupSource identifies where a RepoSetupField's effective value came from.
@@ -288,10 +318,14 @@ enum RepoSetupSource {
 // RepoSetupField is one entry in the daemon's read-only projection of a
 // repository's effective setup. It never carries secret material.
 message RepoSetupField {
-  string key = 1;
-  string value = 2;
-  RepoSetupSource source = 3;
-  string error_message = 4;
+  string key = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string value = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  RepoSetupSource source = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string error_message = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when bossd sealed value and error_message under the content key of
+  // the organization that owns the repository. Additive field; no dated API
+  // bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // HTTPEndpoint is a single verified, machine-local web endpoint for a session:
@@ -921,30 +955,40 @@ message PRCommitAuthor {
 
 // PRSummary is a lightweight representation of a PR for listing.
 message PRSummary {
-  int32 number = 1;
-  string title = 2;
-  string head_branch = 3;
-  PRState state = 4;
-  string author = 5;
-  string head_sha = 6;
-  repeated PRCommitAuthor commit_authors = 7;
-  bool has_all_commit_authors = 8;
+  int32 number = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string title = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string head_branch = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  PRState state = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string author = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string head_sha = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated PRCommitAuthor commit_authors = 7 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  bool has_all_commit_authors = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // True only when the open-PR snapshot conclusively reports a conflict.
-  bool is_conflicted = 9;
+  bool is_conflicted = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // True when the PR is a draft on the hosting provider.
-  bool is_draft = 10;
+  bool is_draft = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The PR's target branch, the branch it merges into.
-  string base_branch = 11;
+  string base_branch = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // When the provider created the PR. Unset when the provider reported none.
-  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp created_at = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // When the provider last updated the PR. Unset when the provider reported none.
-  google.protobuf.Timestamp updated_at = 13;
+  google.protobuf.Timestamp updated_at = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The non-archived boss session that owns the PR by PR number or head
   // branch. Empty when no session owns it. Set only by ListRepoPRs.
-  string session_id = 14;
+  string session_id = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The owning session's display status. UNSPECIFIED when session_id is empty
   // or the daemon has no display status for that session.
-  DisplayStatus session_display_status = 15;
+  DisplayStatus session_display_status = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Encrypted body fields (title, author, commit_authors) sealed under the
+  // organization content key of the repository that owns the result.
+  // No dated apiversion bump: consumed by the CLI (version-skewed), web, and
+  // hosted MCP gateway (co-deployed). Older clients ignore the additive
+  // sealed_body field and show empty titles, authors, and commit authors on
+  // sealed summaries until upgraded, which is the intended fail-closed
+  // behavior; no server transform can carry end-to-end encryption without
+  // re-exposing the sealed fields. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // PRListOrder orders a ListRepoPRs result.
@@ -1351,38 +1395,48 @@ enum ChatStatus {
 
 // AgentChat represents an agent conversation associated with a session.
 message AgentChat {
-  string id = 1;
-  string session_id = 2;
-  string agent_session_id = 3;   // Agent session UUID
-  string title = 4;              // First user prompt or "New chat"
-  string daemon_id = 5;          // Originating daemon (empty = local)
-  google.protobuf.Timestamp created_at = 6;
-  string tmux_session_name = 7;  // Empty if no tmux session is hosting this chat
+  string id = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string session_id = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string agent_session_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];  // Agent session UUID
+  string title = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];               // First user prompt or "New chat"
+  string daemon_id = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];         // Originating daemon (empty = local)
+  google.protobuf.Timestamp created_at = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string tmux_session_name = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER]; // Empty if no tmux session is hosting this chat
   // Agent plugin name (e.g. "claude", "opencode"). Empty in legacy data.
-  string agent_name = 8;
+  string agent_name = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Provider-owned resume/session UUID. Empty when provider uses agent_session_id
   // directly or the value has not been discovered yet.
-  string provider_session_id = 9;
+  string provider_session_id = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Short human-readable reason the agent never came up for this chat
   // (e.g. "send plan failed: ready marker ❯ not seen within 5s").
   // Empty on the happy path; non-empty rows are preserved as
   // "attempted but never came up" entries so the chat list can show a
   // (failed to start) badge instead of silently swallowing the
   // attempt.
-  string start_error = 10;
-  string owner_user_id = 11;
+  string start_error = 10 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string owner_user_id = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // The purpose the chat was created for. UNSPECIFIED is a legacy chat created
   // before roles existed. Unlike title, which agents and operators rename, the
   // role is set once at creation and is what automation keys on.
-  ChatRole role = 12;
+  ChatRole role = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Set when automation replaced this chat (repair reclaiming an idle build,
   // repair or verify chat). A replaced chat did run, so start_error stays
   // empty; reclaim_reason says why it was replaced.
-  google.protobuf.Timestamp reclaimed_at = 13;
-  string reclaim_reason = 14;
+  google.protobuf.Timestamp reclaimed_at = 13 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string reclaim_reason = 14 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Set when a human or agent moved the chat to its session's trash. Only the
   // trash reads (ListTrashedChats) return such a chat; the live reads skip it.
-  google.protobuf.Timestamp trashed_at = 15;
+  google.protobuf.Timestamp trashed_at = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed title, start_error and reclaim_reason under the
+  // content key of the organization that owns the chat's session.
+  // No dated apiversion bump: bosso relays the chat unchanged and holds no
+  // content key, so no transform can re-open a sealed body for an older
+  // client. Web and the hosted MCP gateway deploy with bosso and open it; the
+  // CLI and Mac app are version-skewed, so older releases show an empty
+  // title, which is the intended fail-closed result. sealed_body is additive,
+  // so older clients ignore it.
+  // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ChatRole is the purpose a chat was created for. Automation may replace an
@@ -2216,7 +2270,7 @@ enum CloudControl {
   CLOUD_CONTROL_FULL = 2;
   // Metadata observe commands only; content-bearing observe commands and terminal attach are refused.
   CLOUD_CONTROL_PRIVATE = 3;
-  // Control requires an approved viewer signature; plaintext terminals remain read-only.
+  // Control requires an approved device signature.
   CLOUD_CONTROL_SIGNED = 4;
 }
 

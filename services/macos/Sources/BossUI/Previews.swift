@@ -1,4 +1,5 @@
 import BossClient
+import BossCore
 import BossCrypto
 import Dependencies
 import SwiftUI
@@ -175,9 +176,21 @@ public struct RepoSettingsPreview: View {
 
 public struct MachineSettingsPreview: View {
   let model: AppModel
+  let machine: Machine
+  public init(model: AppModel, machine: Machine = FakeBackend.design.world.machines[0]) {
+    self.model = model
+    self.machine = machine
+  }
+  public var body: some View {
+    SettingsPreviewFrame { MachineSettingsPage(model: model, machine: machine) }
+  }
+}
+
+public struct MachinesListPreview: View {
+  let model: AppModel
   public init(model: AppModel) { self.model = model }
   public var body: some View {
-    SettingsPreviewFrame { MachineSettingsPage(model: model, machine: FakeBackend.design.world.machines[0]) }
+    SettingsPreviewFrame { MachinesPage(model: model) }
   }
 }
 

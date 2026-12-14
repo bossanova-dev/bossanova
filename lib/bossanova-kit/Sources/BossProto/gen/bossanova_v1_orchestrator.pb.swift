@@ -4434,6 +4434,23 @@ public nonisolated struct Bossanova_V1_ProxyCreateNoteRequest: Sendable {
   /// Clears the value of `idempotencyKey`. Subsequent reads from it will return its default value.
   public mutating func clearIdempotencyKey() {self._idempotencyKey = nil}
 
+  /// The organization whose content key sealed sealed_body. Required with
+  /// sealed_body; bosso refuses one that differs from the resolved target.
+  public var organizationID: String = String()
+
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4441,6 +4458,7 @@ public nonisolated struct Bossanova_V1_ProxyCreateNoteRequest: Sendable {
   fileprivate var _sessionID: String? = nil
   fileprivate var _chatID: String? = nil
   fileprivate var _idempotencyKey: String? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 public nonisolated struct Bossanova_V1_ProxyCreateNoteResponse: Sendable {
@@ -4641,12 +4659,30 @@ public nonisolated struct Bossanova_V1_ProxyUpdateNoteRequest: Sendable {
   /// Clears the value of `tags`. Subsequent reads from it will return its default value.
   public mutating func clearTags() {self._tags = nil}
 
+  /// The organization whose content key sealed sealed_body. Required with
+  /// sealed_body; bosso refuses one that differs from the resolved target.
+  public var organizationID: String = String()
+
+  /// Set when the sender sealed this message's body fields; bossd opens it
+  /// under the content key of the organization it records for the target.
+  /// Additive field: older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {self._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {self._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _body: String? = nil
   fileprivate var _tags: Bossanova_V1_NoteTagSet? = nil
+  fileprivate var _sealedBody: Bossanova_V1_SealedBody? = nil
 }
 
 public nonisolated struct Bossanova_V1_ProxyUpdateNoteResponse: Sendable {
@@ -18832,7 +18868,7 @@ nonisolated extension Bossanova_V1_ProxyDeleteGitHubCallbackResponse: SwiftProto
 
 nonisolated extension Bossanova_V1_ProxyCreateNoteRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyCreateNoteRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}session_id\0\u{3}chat_id\0\u{1}body\0\u{1}tags\0\u{3}idempotency_key\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{3}session_id\0\u{3}chat_id\0\u{1}body\0\u{1}tags\0\u{3}idempotency_key\0\u{3}organization_id\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -18846,6 +18882,8 @@ nonisolated extension Bossanova_V1_ProxyCreateNoteRequest: SwiftProtobuf.Message
       case 4: try { try decoder.decodeSingularStringField(value: &self.body) }()
       case 5: try { try decoder.decodeRepeatedStringField(value: &self.tags) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self._idempotencyKey) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.organizationID) }()
+      case 8: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -18874,6 +18912,12 @@ nonisolated extension Bossanova_V1_ProxyCreateNoteRequest: SwiftProtobuf.Message
     try { if let v = self._idempotencyKey {
       try visitor.visitSingularStringField(value: v, fieldNumber: 6)
     } }()
+    if !self.organizationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.organizationID, fieldNumber: 7)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -18884,6 +18928,8 @@ nonisolated extension Bossanova_V1_ProxyCreateNoteRequest: SwiftProtobuf.Message
     if lhs.body != rhs.body {return false}
     if lhs.tags != rhs.tags {return false}
     if lhs._idempotencyKey != rhs._idempotencyKey {return false}
+    if lhs.organizationID != rhs.organizationID {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -19093,7 +19139,7 @@ nonisolated extension Bossanova_V1_ProxyListNotesResponse: SwiftProtobuf.Message
 
 nonisolated extension Bossanova_V1_ProxyUpdateNoteRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyUpdateNoteRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}id\0\u{1}body\0\u{1}tags\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}repo_id\0\u{1}id\0\u{1}body\0\u{1}tags\0\u{3}organization_id\0\u{3}sealed_body\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -19105,6 +19151,8 @@ nonisolated extension Bossanova_V1_ProxyUpdateNoteRequest: SwiftProtobuf.Message
       case 2: try { try decoder.decodeSingularStringField(value: &self.id) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self._body) }()
       case 4: try { try decoder.decodeSingularMessageField(value: &self._tags) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.organizationID) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._sealedBody) }()
       default: break
       }
     }
@@ -19127,6 +19175,12 @@ nonisolated extension Bossanova_V1_ProxyUpdateNoteRequest: SwiftProtobuf.Message
     try { if let v = self._tags {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
     } }()
+    if !self.organizationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.organizationID, fieldNumber: 5)
+    }
+    try { if let v = self._sealedBody {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -19135,6 +19189,8 @@ nonisolated extension Bossanova_V1_ProxyUpdateNoteRequest: SwiftProtobuf.Message
     if lhs.id != rhs.id {return false}
     if lhs._body != rhs._body {return false}
     if lhs._tags != rhs._tags {return false}
+    if lhs.organizationID != rhs.organizationID {return false}
+    if lhs._sealedBody != rhs._sealedBody {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

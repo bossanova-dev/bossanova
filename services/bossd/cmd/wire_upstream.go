@@ -434,16 +434,13 @@ func (w *daemonWiring) wireUpstream() {
 		targets := upstreamTargets{repos: w.repos, sessions: w.sessions, chats: w.agentChats, cronJobs: w.cronJobs, notes: w.notes, callbacks: w.githubCallbacks, identities: repoidentity.New(w.ghProvider, log.Logger)}
 		cloudControl := upstream.NewCloudControlPolicy(log.Logger)
 		cloudControl.RepoIdentities = targets
-		terminalApprovals := upstream.ViewerApprovalReader(w.viewerApprovals)
-		if rosterApprovals := w.wireDeviceRoster(cfg, client, sessionTokenHolder.Get, tokens.userToken, identityKey, rosterOwner.Get); rosterApprovals != nil {
-			terminalApprovals = rosterApprovals
-		}
+		rosterApprovals := w.wireDeviceRoster(cfg, client, sessionTokenHolder.Get, tokens.userToken, identityKey, rosterOwner.Get)
 		w.wireOrganizationRoster(cfg, client, sessionTokenHolder.Get, tokens.provider, authToken, rosterOwner.Get)
 		w.wireContentKeys(client, sessionTokenHolder.Get, tokens.userToken, rosterOwner.Get, identityKey, cfg.DaemonID, cfg.OrchestratorURL)
 		if w.credentialSync != nil && w.contentKeys != nil {
 			w.credentialSync.remote.ContentKeys = w.contentKeys
 		}
-		terminalSealing := upstream.TerminalSealingConfig{DaemonID: cfg.DaemonID, IdentityKey: identityKey, Approvals: terminalApprovals}
+		terminalSealing := w.terminalSealingConfig(cfg.DaemonID, identityKey, rosterApprovals)
 		var rosterNotifications upstream.DeviceRosterNotifications
 		if w.deviceRoster != nil {
 			rosterNotifications = w.deviceRoster

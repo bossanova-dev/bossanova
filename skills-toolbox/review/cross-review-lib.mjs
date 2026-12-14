@@ -127,13 +127,23 @@ export const PROBE_TIMEOUT_MS = 60_000
 export function runProbeStage(
   bin,
   args,
-  { env, repo, timeoutMs, nonZeroStatus, authSignatures, stage },
+  {
+    env,
+    repo,
+    timeoutMs,
+    nonZeroStatus,
+    authSignatures = undefined,
+    stage = undefined,
+    stdinText = undefined,
+    validateOutput = undefined,
+  },
 ) {
   return new Promise((resolve) => {
     let settled = false
     let timer = null
-    const stdout = boundedStderrTail(4096)
+    const stdout = boundedStderrTail(65536)
     const stderr = boundedStderrTail(4096)
+    const pipeStdin = typeof stdinText === 'string'
     const settle = (result) => {
       if (settled) return
       settled = true
@@ -149,32 +159,44 @@ export function runProbeStage(
       child = spawn(bin, args, {
         env,
         cwd: repo,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: pipeStdin ? ['pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
         detached: true,
       })
     } catch (spawnError) {
       settle(result(classifyProbe({ spawnError }), { kind: 'spawn', code: spawnError.code }))
       return
     }
+    if (pipeStdin && child.stdin) {
+      child.stdin.on('error', () => {})
+      child.stdin.end(stdinText)
+    }
     child.stdout.on('data', (chunk) => stdout.push(chunk))
     child.stderr.on('data', (chunk) => stderr.push(chunk))
     child.on('error', (spawnError) =>
       settle(result(classifyProbe({ spawnError }), { kind: 'spawn', code: spawnError.code })),
     )
-    child.on('close', (status, signal) =>
-      settle(
-        result(
-          classifyProbe({
-            status,
-            signal,
-            nonZeroStatus,
-            authSignatures,
-            output: `${stdout.tail()}\n${stderr.tail()}`,
-          }),
-          signal ? { kind: 'signal', signal } : { kind: 'exit', status },
-        ),
-      ),
-    )
+    child.on('close', (status, signal) => {
+      const stdoutTail = stdout.tail()
+      const stderrTail = stderr.tail()
+      let classification = classifyProbe({
+        status,
+        signal,
+        nonZeroStatus,
+        authSignatures,
+        output: `${stdoutTail}\n${stderrTail}`,
+      })
+      let detail = signal ? { kind: 'signal', signal } : { kind: 'exit', status }
+      if (
+        status === 0 &&
+        classification === 'ready' &&
+        typeof validateOutput === 'function' &&
+        !validateOutput(stdoutTail)
+      ) {
+        classification = 'error'
+        detail = { kind: 'invalid_output' }
+      }
+      settle(result(classification, detail))
+    })
     timer = setTimeout(() => {
       try {
         process.kill(-child.pid, 'SIGKILL')
@@ -237,7 +259,9 @@ export function describeProbe(agent, classification, { detail, attempts } = {}) 
     const recovery =
       agent === 'codex'
         ? 'the codex CLI login is expired or its refresh token was rejected — run `codex login`'
-        : 'the Claude Code session is expired or was rejected — run `claude auth login` (or /login in an interactive claude)'
+        : agent === 'antigravity'
+          ? 'the Antigravity CLI login is missing or expired — run `agy` and sign in'
+          : 'the Claude Code session is expired or was rejected — run `claude auth login` (or /login in an interactive claude)'
     return `not_authed: ${recovery} on this host, then re-run the review`
   }
   if (classification === 'not_installed')
@@ -249,11 +273,71 @@ export function describeProbe(agent, classification, { detail, attempts } = {}) 
       exit: `exited with status ${detail.status}`,
       signal: `was killed by ${detail.signal}`,
       spawn: `could not start (${detail.code})`,
+      invalid_output: 'returned no successful result',
     }
     const count = attempts ? ` (${attempts} ${attempts === 1 ? 'attempt' : 'attempts'})` : ''
-    return `error: ${check} ${causes[detail.kind]}${count}; check the CLI on this host, then re-run the review`
+    return `error: ${check} ${causes[detail.kind] ?? 'failed'}${count}; check the CLI on this host, then re-run the review`
   }
   return 'error: the readiness check failed or timed out; check the CLI on this host, then re-run the review'
+}
+
+/**
+ * JSON string for `--settings` trusting `dir` (and its canonical realpath when
+ * symlinked, such as macOS /tmp) for this process only.
+ * @param {string} dir
+ * @returns {string}
+ */
+export function agyTrustSettings(dir) {
+  if (typeof dir !== 'string' || dir === '') return ''
+  const dirs = [dir]
+  try {
+    const real = fs.realpathSync(dir)
+    if (real !== dir) dirs.push(real)
+  } catch {
+  }
+  return JSON.stringify({ trustedWorkspaces: dirs })
+}
+
+/**
+ * One NDJSON user turn for `--input-format stream-json`.
+ * @param {string} prompt
+ * @returns {string}
+ */
+export function encodeAgyTurn(prompt) {
+  if (typeof prompt !== 'string' || prompt === '') return ''
+  return `${JSON.stringify({ event: 'user', message: { content: prompt } })}\n`
+}
+
+/**
+ * The `.result` object of the last parseable `{"event":"result"}` line in
+ * stream-json stdout, or null.
+ * @param {string} stdout
+ * @returns {{ status?: string, response?: string, error?: string, conversation_id?: string } | null}
+ */
+export function lastAgyResult(stdout) {
+  if (typeof stdout !== 'string' || stdout === '') return null
+  let last = null
+  for (const rawLine of stdout.split('\n')) {
+    const line = rawLine.trim()
+    if (!line.startsWith('{')) continue
+    let ev
+    try {
+      ev = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (
+      ev !== null &&
+      typeof ev === 'object' &&
+      ev.event === 'result' &&
+      ev.result !== null &&
+      typeof ev.result === 'object' &&
+      !Array.isArray(ev.result)
+    ) {
+      last = ev.result
+    }
+  }
+  return last
 }
 
 // ---------------------------------------------------------------------------

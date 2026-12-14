@@ -20,9 +20,9 @@ func TestRemoteClientSyncNotesNowIsLocalOnly(t *testing.T) {
 }
 
 func (f *fakeChatOrchestrator) ProxyCreateNote(_ context.Context, req *connect.Request[pb.ProxyCreateNoteRequest]) (*connect.Response[pb.ProxyCreateNoteResponse], error) {
-	f.createNoteReq = req.Msg
+	f.createNoteReq = openedSealed(req.Msg)
 	return connect.NewResponse(&pb.ProxyCreateNoteResponse{
-		Note: &pb.Note{Id: "note-1", RepoId: req.Msg.GetRepoId(), Body: req.Msg.GetBody()},
+		Note: &pb.Note{Id: "note-1", RepoId: req.Msg.GetRepoId(), Body: f.createNoteReq.GetBody()},
 	}), nil
 }
 
@@ -41,9 +41,9 @@ func (f *fakeChatOrchestrator) ProxyListNotes(_ context.Context, req *connect.Re
 }
 
 func (f *fakeChatOrchestrator) ProxyUpdateNote(_ context.Context, req *connect.Request[pb.ProxyUpdateNoteRequest]) (*connect.Response[pb.ProxyUpdateNoteResponse], error) {
-	f.updateNoteReq = req.Msg
+	f.updateNoteReq = openedSealed(req.Msg)
 	return connect.NewResponse(&pb.ProxyUpdateNoteResponse{
-		Note: &pb.Note{Id: req.Msg.GetId(), RepoId: req.Msg.GetRepoId(), Body: req.Msg.GetBody()},
+		Note: &pb.Note{Id: req.Msg.GetId(), RepoId: req.Msg.GetRepoId(), Body: f.updateNoteReq.GetBody()},
 	}), nil
 }
 

@@ -340,6 +340,7 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
 
   func render(_ shot: Shot, dark: Bool, highContrast: Bool = false, to url: URL) async throws {
     let fake = FakeBackend(FakeBackend.design.world, capabilities: shot.capabilities)
+    fake.update(setMachineEncryptionFixture)
     // The fixture's review host does not resolve here; the web's frame stays blank for it, so the
     // Mac's loads a blank page rather than saying it could not load.
     fake.update { $0.proofPageStandIn = URL(string: "about:blank") }
@@ -544,4 +545,14 @@ func askForApproval(_ w: inout FakeBackend.World) {
   let preview = FakeBackend.World.preview
   w.viewerDevices = preview.viewerDevices
   w.localViewerDevices = preview.localViewerDevices
+}
+
+func setMachineEncryptionFixture(_ w: inout FakeBackend.World) {
+  for i in w.machines.indices {
+    if w.machines[i].id == "delta" {
+      w.machines[i].isEncryptionRequired = true
+    } else if w.machines[i].id == "macbook" {
+      w.machines[i].isEncryptionRequired = false
+    }
+  }
 }

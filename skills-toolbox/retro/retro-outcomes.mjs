@@ -379,7 +379,7 @@ export function secondModelHealth(prs) {
   const skipReasons = {}
   for (const pr of prs.filter(factory)) {
     const line = /^## Cross-model review\s*\r?\n([^\r\n]+)/m.exec(pr.body ?? '')?.[1]?.trim()
-    const agent = /^ran \((.+)\)$/.exec(line ?? '')?.[1]
+    const agent = /^ran \(([^)]+)\)(?:;.*)?$/.exec(line ?? '')?.[1]
     if (agent) {
       ran++
       byAgent[agent] = (byAgent[agent] ?? 0) + 1

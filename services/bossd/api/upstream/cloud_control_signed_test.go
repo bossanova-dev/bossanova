@@ -2,17 +2,17 @@ package upstream
 
 import (
 	"bytes"
-	"context"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/clocktest"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/streamseal"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestSignedControl_Sessions_AC263301(t *testing.T) {
@@ -20,10 +20,11 @@ func TestSignedControl_Sessions_AC263301(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			handler := &fakeCommandHandler{session: &pb.Session{Id: "s"}}
 			c := newDispatcherClient(handler, nil, nil)
-			c.cloudControl = fixedCloudControl(config.CloudControlMode("signed"))
+			c.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
 			public, private := viewerCommandTestKeyPair(0x27)
 			now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 			approvals := &viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{"viewer": {ViewerDeviceID: "viewer", SigningPublicKey: public}}}
+			c.deviceRoster = stubEnrolledRoster{hasOther: true}
 			c.viewerCommands = NewViewerCommandVerifier(approvals, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
 			command := &pb.OrchestratorCommand{CommandId: "signed-control", Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "s"}}}
 			signed := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{SessionId: "s"}}}
@@ -57,52 +58,10 @@ func TestSignedControl_Sessions_AC263301(t *testing.T) {
 				}
 				return
 			}
-			if result.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED || handler.stopCalls.Load() != 0 || !strings.Contains(result.GetError(), "approved viewer device") {
+			if result.GetErrorCode() != pb.CommandResult_ERROR_CODE_DEVICE_VERIFICATION_REQUIRED || handler.stopCalls.Load() != 0 || result.GetError() != daemoncaps.DeviceVerificationRequiredText(c.hostname) {
 				t.Fatalf("refusal=%v calls=%d", result, handler.stopCalls.Load())
 			}
 		})
-	}
-}
-
-func TestSignedObserveAndRefresh(t *testing.T) {
-	handler := &fakeCommandHandler{}
-	c := newDispatcherClient(handler, nil, nil)
-	c.cloudControl = fixedCloudControl(config.CloudControlMode("signed"))
-	out := make(chan *pb.DaemonEvent, 4)
-	cmd := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_ListAccounts{ListAccounts: &pb.ListAgentAccountsCommand{ShouldRefresh: true}}}
-	c.dispatchCommand(t.Context(), cmd, out)
-	if result := recvEvent(t, out).GetResult(); !result.GetOk() || handler.listAccountsRefresh {
-		t.Fatalf("observe=%v refresh=%v", result, handler.listAccountsRefresh)
-	}
-	public, private := viewerCommandTestKeyPair(0x29)
-	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	c.viewerCommands = NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{"viewer": {SigningPublicKey: public}}}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
-	signed := signTestViewerCommand(t, private, "daemon", "viewer", bytes.Repeat([]byte{2}, streamseal.ViewerCommandNonceSize), now, cmd, cmd)
-	c.dispatchCommand(context.Background(), signed, out)
-	if result := recvEvent(t, out).GetResult(); !result.GetOk() || !handler.listAccountsRefresh {
-		t.Fatalf("signed observe=%v refresh=%v", result, handler.listAccountsRefresh)
-	}
-}
-
-func TestSignedTerminalPlaintextAndNoWake(t *testing.T) {
-	h := newTestHarness(t)
-	h.client.cloudControl = fixedCloudControl(config.CloudControlSigned)
-	out := make(chan *pb.TerminalServerMessage, 8)
-	h.client.handleAttach(t.Context(), &pb.TerminalAttachCommand{AttachId: "plain", ChatId: "claude-1", Cols: 200, Rows: 100}, out)
-	defer h.client.closeAllAttaches()
-	cfg := h.factory.lastConfig()
-	if !cfg.ReadOnly || !cfg.IgnoreSize || cfg.Cols != 0 || cfg.Rows != 0 {
-		t.Fatalf("plaintext config=%+v", cfg)
-	}
-	a := h.factory.get("plain")
-	h.client.handleClientMessage(t.Context(), &pb.TerminalClientMessage{Msg: &pb.TerminalClientMessage_Input{Input: &pb.TerminalInputCommand{AttachId: "plain", Data: []byte("no")}}}, out, nil)
-	if len(a.inputs) != 0 {
-		t.Fatal("plaintext input delivered")
-	}
-	h.chats.rows["claude-1"] = chatRow{}
-	h.client.handleAttach(t.Context(), &pb.TerminalAttachCommand{AttachId: "sleeping", ChatId: "claude-1"}, out)
-	if got := (<-out).GetExited(); got.GetReason() != "cloud control is read-only; cannot wake chat" {
-		t.Fatalf("wake refusal=%v", got)
 	}
 }
 
@@ -110,10 +69,10 @@ func TestSignedMachineFullRepoTrigger(t *testing.T) {
 	c, handler, stores := targetClient()
 	stores.objects[targetKey{"trigger", "a"}] = CommandTargetObject{RepoID: "a"}
 	stores.objects[targetKey{"trigger", "b"}] = CommandTargetObject{RepoID: "b"}
-	c.cloudControl = targetPolicy{machine: config.CloudControlSigned, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}}
+	c.cloudControl = targetPolicy{machine: config.CloudControlReadOnly, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull}, encryptionRequired: true}
 	handler.launchResult = &pb.LaunchTriggerSessionResult{}
 	out := make(chan *pb.DaemonEvent, 2)
-	command := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_LaunchTriggerSession{LaunchTriggerSession: &pb.LaunchTriggerSessionCommand{RepoOriginUrl: "a"}}}
+	command := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_LaunchTriggerSession{LaunchTriggerSession: &pb.LaunchTriggerSessionCommand{RepoOriginUrl: "a", SealedBody: &pb.SealedBody{}}}}
 	if result := c.dispatchCommand(t.Context(), command, out); result != nil {
 		t.Fatalf("full repo refused trigger: %v", result)
 	}
@@ -122,7 +81,7 @@ func TestSignedMachineFullRepoTrigger(t *testing.T) {
 	}
 	command.GetLaunchTriggerSession().RepoOriginUrl = "b"
 	if result := c.dispatchCommand(t.Context(), command, out).GetResult(); result.GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
-		t.Fatalf("unsigned trigger accepted: %v", result)
+		t.Fatalf("read-only trigger accepted: %v", result)
 	}
 }
 
@@ -136,51 +95,46 @@ func TestSignedPerEntryControl(t *testing.T) {
 		},
 	}
 	for name, command := range commands {
-		for _, machine := range []config.CloudControlMode{config.CloudControlFull, config.CloudControlSigned} {
-			for _, signature := range []string{"valid", "missing", "invalid", "replay"} {
-				t.Run(name+"/"+string(machine)+"/"+signature, func(t *testing.T) {
-					c, _, stores := targetClient()
-					c.cloudControl = targetPolicy{machine: machine, repos: map[string]config.CloudControlMode{"a": config.CloudControlSigned, "b": config.CloudControlFull, "private": config.CloudControlPrivate, "read-only": config.CloudControlReadOnly}}
-					stores.objects[targetKey{"repo", "private"}] = CommandTargetObject{RepoID: "private"}
-					stores.objects[targetKey{"repo", "read-only"}] = CommandTargetObject{RepoID: "read-only"}
-					public, private := viewerCommandTestKeyPair(0x31)
-					now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-					c.viewerCommands = NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{"viewer": {SigningPublicKey: public}}}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
-					cmd := command()
-					if signature != "missing" {
-						cmd = signTestViewerCommand(t, private, "daemon", "viewer", bytes.Repeat([]byte{3}, streamseal.ViewerCommandNonceSize), now, cmd, cmd)
+		for _, signature := range []string{"valid", "missing", "invalid", "replay"} {
+			t.Run(name+"/"+signature, func(t *testing.T) {
+				c, _, stores := targetClient()
+				c.cloudControl = targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{"b": config.CloudControlFull, "private": config.CloudControlPrivate, "read-only": config.CloudControlReadOnly}}
+				stores.objects[targetKey{"repo", "private"}] = CommandTargetObject{RepoID: "private"}
+				stores.objects[targetKey{"repo", "read-only"}] = CommandTargetObject{RepoID: "read-only"}
+				public, private := viewerCommandTestKeyPair(0x31)
+				now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+				c.viewerCommands = NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{"viewer": {SigningPublicKey: public}}}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
+				cmd := command()
+				if signature != "missing" {
+					cmd = signTestViewerCommand(t, private, "daemon", "viewer", bytes.Repeat([]byte{3}, streamseal.ViewerCommandNonceSize), now, cmd, cmd)
+				}
+				if signature == "invalid" {
+					cmd.ViewerSignature.Signature = []byte("invalid")
+				}
+				if signature == "replay" {
+					if _, _, refusal := c.admitCommand(t.Context(), cmd); refusal != nil {
+						t.Fatalf("first use refused: %v", refusal)
 					}
-					if signature == "invalid" {
-						cmd.ViewerSignature.Signature = []byte("invalid")
+				}
+				ctx, _, refusal := c.admitCommand(t.Context(), cmd)
+				if signature == "invalid" || signature == "replay" {
+					if refusal.GetResult().GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
+						t.Fatalf("invalid signed authority accepted: %v", refusal)
 					}
-					if signature == "replay" {
-						if _, refusal := c.authorizeCommand(t.Context(), cmd); refusal != nil {
-							t.Fatalf("first use refused: %v", refusal)
-						}
+					return
+				}
+				if refusal != nil {
+					t.Fatalf("per-entry command refused: %v", refusal)
+				}
+				if !domain.CloudRepoAllowed(ctx, "b") {
+					t.Fatal("full repository grant refused")
+				}
+				for _, repo := range []string{"private", "read-only", "unknown"} {
+					if domain.CloudRepoAllowed(ctx, repo) {
+						t.Fatalf("restricted repository %s allowed", repo)
 					}
-					ctx, refusal := c.authorizeCommand(t.Context(), cmd)
-					if signature == "invalid" || signature == "replay" {
-						if refusal.GetResult().GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED {
-							t.Fatalf("invalid signed authority accepted: %v", refusal)
-						}
-						return
-					}
-					if refusal != nil {
-						t.Fatalf("per-entry command refused: %v", refusal)
-					}
-					if got := domain.CloudRepoAllowed(ctx, "a"); got != (signature == "valid") {
-						t.Fatalf("signed repository allowed=%v with %s signature", got, signature)
-					}
-					if !domain.CloudRepoAllowed(ctx, "b") {
-						t.Fatal("full repository grant refused")
-					}
-					for _, repo := range []string{"private", "read-only", "unknown"} {
-						if domain.CloudRepoAllowed(ctx, repo) {
-							t.Fatalf("restricted repository %s allowed", repo)
-						}
-					}
-				})
-			}
+				}
+			})
 		}
 	}
 }
@@ -188,14 +142,16 @@ func TestSignedPerEntryControl(t *testing.T) {
 func TestSignedControl_AttachmentSend_TerminalEncryption_AC290601(t *testing.T) {
 	for _, kind := range []string{"valid", "owner-swapped", "owner-unsigned", "uploads-swapped"} {
 		t.Run(kind, func(t *testing.T) {
-			handler := &fakeCommandHandler{sendResult: &pb.SendChatMessageResponse{Delivered: true}}
-			client := newDispatcherClient(handler, nil, nil)
-			client.cloudControl = fixedCloudControl(config.CloudControlSigned)
+			client, handler, _ := sealingClient()
+			handler.sendResult = &pb.SendChatMessageResponse{Delivered: true}
+			client.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
 			public, private := viewerCommandTestKeyPair(0x47)
 			now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+			client.deviceRoster = stubEnrolledRoster{hasOther: true}
 			client.viewerCommands = NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{"viewer": {SigningPublicKey: public}}}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
+			body := sealRequest(t, &pb.ProxySendChatMessageRequest{AgentSessionId: "ca", Message: "hi", Submit: proto.Bool(true)}, "org-a", sealKeyA, []string{"agent_session_id"})
 			arm := func() *pb.OrchestratorCommand {
-				return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{AgentSessionId: "agent-1", AttachmentUploadIds: []string{"up-1", "up-2"}, ActingUserId: "user-1", Submit: true}}}
+				return &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{AgentSessionId: "ca", AttachmentUploadIds: []string{"up-1", "up-2"}, ActingUserId: "user-1", SealedBody: proto.CloneOf(body)}}}
 			}
 			signed, relayed := arm(), arm()
 			relayed.CommandId = "attachment-send"
@@ -217,12 +173,12 @@ func TestSignedControl_AttachmentSend_TerminalEncryption_AC290601(t *testing.T) 
 				if event := recvEvent(t, out).GetResult(); !event.GetOk() || !event.GetSendChatMessage().GetDelivered() {
 					t.Fatalf("send failed: %v", event)
 				}
-				if handler.sendAgentID != "agent-1" || handler.sendAttachments.ActingUserID != "user-1" || !slices.Equal(handler.sendAttachments.UploadIDs, []string{"up-1", "up-2"}) {
+				if handler.sendAgentID != "ca" || handler.sendAttachments.ActingUserID != "user-1" || !slices.Equal(handler.sendAttachments.UploadIDs, []string{"up-1", "up-2"}) {
 					t.Fatalf("send fields: agent=%q attachments=%v", handler.sendAgentID, handler.sendAttachments)
 				}
 				return
 			}
-			if result.GetResult().GetErrorCode() != pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED || !strings.Contains(result.GetResult().GetError(), "command mismatch") || handler.sendAgentID != "" {
+			if result.GetResult().GetErrorCode() != pb.CommandResult_ERROR_CODE_DEVICE_VERIFICATION_REQUIRED || result.GetResult().GetError() != daemoncaps.DeviceVerificationRequiredText(client.hostname) || handler.sendAgentID != "" {
 				t.Fatalf("refusal=%v handler agent=%q", result, handler.sendAgentID)
 			}
 		})

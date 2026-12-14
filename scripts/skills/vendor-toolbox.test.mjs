@@ -709,6 +709,7 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       // rank-work.mjs orders tracker/linear.mjs and tracker/github.mjs candidates.
       'rank-work.mjs',
       'epic/epic-cli.mjs',
+      'second-model-order.mjs',
       // selection.mjs (BOS-1378) is imported by skill-config.mjs, linear-gate-lib.mjs and
       // tracker/cli.mjs, so it ships wherever they do or the installed toolbox cannot load.
       'selection.mjs',
@@ -822,6 +823,10 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       assert.ok(
         files.includes('label-identity.mjs'),
         `${core} must vendor label-identity.mjs beside skill-config.mjs`,
+      )
+      assert.ok(
+        files.includes('second-model-order.mjs'),
+        `${core} must vendor second-model-order.mjs beside skill-config.mjs`,
       )
       assert.ok(
         files.includes('tracker/detect-tracker.mjs'),
@@ -1028,8 +1033,10 @@ test('each notes-consuming core vendors the extension helper', () => {
 
 test('the review-specific helpers route only to their intended consumers (BOS-196, BOS-2804)', () => {
   const consumersByHelper = {
+    'review/antigravity-review.mjs': new Set(['boss-review']),
     'review/codex-review.mjs': new Set(['boss-review']),
     'review/claude-review.mjs': new Set(['boss-review']),
+    'review/second-model.mjs': new Set(['boss-review']),
     'review/cross-review-lib.mjs': new Set(['boss-review', 'boss-verify']),
   }
   for (const [helper, consumers] of Object.entries(consumersByHelper)) {
@@ -1066,8 +1073,16 @@ test('the review-specific helpers route only to their intended consumers (BOS-19
   for (const [skill, files] of Object.entries(VENDORED_FILES)) {
     if (skillConfigConsumers.has(skill)) {
       assert.ok(files.includes('skill-config.mjs'), `${skill} must vendor skill-config.mjs`)
+      assert.ok(
+        files.includes('second-model-order.mjs'),
+        `${skill} must vendor second-model-order.mjs alongside skill-config.mjs`,
+      )
     } else {
       assert.ok(!files.includes('skill-config.mjs'), `skill-config.mjs must not leak into ${skill}`)
+      assert.ok(
+        !files.includes('second-model-order.mjs'),
+        `second-model-order.mjs must not leak into ${skill}`,
+      )
     }
   }
   // All load-bearing review helpers are present in boss-review's toolbox, and boss-build reads

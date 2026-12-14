@@ -720,7 +720,6 @@ credentials. An unrecognised value resolves to `read-only`. Change the mode loca
 
 ```sh
 boss settings --cloud-control private
-boss settings --cloud-control signed
 boss settings --cloud-control full
 boss settings --cloud-control read-only
 boss settings --cloud-control default
@@ -732,19 +731,24 @@ boss settings
 
 The summary reports the resolved mode, including the default or an unrecognised stored value.
 In the TUI, open Settings → General → **Cloud control**. The selector cycles through `default`, `private`,
-`read-only`, `signed` and `full` with Enter or Space; Left and Right choose the previous or next value.
+`read-only` and `full` with Enter or Space; Left and Right choose the previous or next value.
 Selecting `full`, or `default`, which is also full, requires confirmation: anyone acting as you in
-Boss Cloud has permission to drive agents on this machine. Cancelling keeps the previous value. Choosing `private`, `read-only` or `signed`
+Boss Cloud has permission to drive agents on this machine. Cancelling keeps the previous value. Choosing `private` or `read-only`
 saves immediately. Both controls persist your explicit choice in `settings.json`; no restart is needed.
 The web keeps a chat preview it already has until that chat next changes.
 
-Choose `signed` to require a signature from a locally approved viewer device for every cloud
-control command. Pair a browser with `boss viewer approve`. Observation and housekeeping remain
-available. Terminal input requires an encrypted attach, while resize, uploads and waking a chat
-through attach are refused. Triggers, hosted MCP, cloud CLI, broadcasts and account sync have no
-browser signature and are refused; grant a specific repository `full` locally when it needs
-unsigned automation, for example `boss settings --cloud-control-repo acme/automation=full`.
-The default remains `full`.
+The former `signed` level is retired. `--cloud-control signed`, `--cloud-control-repo <repo>=signed`
+and a stored `"cloud_control": "signed"` are accepted as deprecated aliases for `full`. A stored
+`signed`, machine-wide or for a repository, keeps **Encryption required** on, so it never admits
+unsigned commands. Turning the switch off rewrites every stored `signed` to `full`, so the change
+takes effect. Device
+signatures are now required by the **Encryption required** switch instead
+(`boss settings --encryption-required`, on by default): while it is on, bossd refuses every cloud
+command that is not signed by one of your verified devices, except header-only status reads,
+bosso's own housekeeping, and the trigger and session-webhook exception. Content commands must
+also arrive sealed. A machine with no other enrolled device refuses every cloud command except
+bosso's housekeeping and that exception until a device is enrolled. A refusal reads
+`Verify this device in Security settings to use <hostname> from the cloud.`
 
 Choose `private` through either local control, or set `"cloud_control": "private"` in the local
 `settings.json`, to keep content-bearing observe
@@ -775,24 +779,19 @@ Use a separate OS user per organization when they need different trust. The CLI 
 warning and the TUI confirms it before granting full control to a repository or owner group.
 
 A missing or empty value resolves to `full`. Otherwise only the exact lowercase `full`, `private`
-and `read-only`, with surrounding whitespace allowed, select those modes; any other value
-resolves to `read-only`.
+and `read-only`, with surrounding whitespace allowed, select those modes, and the retired `signed`
+selects `full` and keeps encryption required on until you turn it off; any other value resolves to
+`read-only`.
 
 This setting is local only. Remote settings calls and MCP cannot read or change it, and an
-`UpdateSettings` save preserves its value. Local edits take effect on the next command decision
+`UpdateSettings` save preserves its value. The one exception is turning **Encryption required** off
+from a local surface, which rewrites a stored retired `signed` to `full`. Local edits take effect on the next command decision
 without restarting bossd. An unreadable settings file fails closed to `read-only`.
 
-### Using the web with a signed machine
+### Using the web with encryption required
 
-With `cloud_control: signed`, code-running web actions require this browser's viewer signing key.
-Open **Settings → Security**, set up this browser, and approve its displayed device ID and
-fingerprint locally with `boss viewer approve`. Confirm the machine's fingerprint in the browser.
-The web then signs session creation, schedule creation and updates, Run now, repository edits,
-account changes and tests, chat start and wake, resume run, and send back to repair. Full-control
-machines keep working without browser pairing.
-
-An unpaired browser shows “Pair this browser to control this machine” and links to Security
-settings. Terminals use the existing encrypted attach when paired; a plaintext attach on a signed
-machine is view-only. Chat messages, including sends naming uploaded attachments, are signed too.
-Uploads are still refused on signed repositories; use the machine locally to send files until
-signed upload support is available.
+While **Encryption required** is on, the web signs every control command and every
+content-bearing read with this browser's device key. Open **Settings → Security** and verify this
+browser, approving it from a device you already trust. An unverified browser sees session headers
+and one verify banner linking to Security settings, and every refused command shows the same
+verify-this-device message.

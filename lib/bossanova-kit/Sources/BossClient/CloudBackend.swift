@@ -14,6 +14,7 @@ public struct CloudBackend: BossBackend {
   let orchestrator: URL
   public let contentGate: CloudContentGate
   let sealedAttachCustody: (any SealedAttachCustody)?
+  let sealer: SealedBodySealer?
 
   public init(
     environment: CloudEnvironment,
@@ -35,17 +36,47 @@ public struct CloudBackend: BossBackend {
     auth: CloudAuth,
     contentGate: CloudContentGate = .keyless,
     sealedAttachCustody: (any SealedAttachCustody)? = nil,
+    httpClient: any HTTPClientInterface,
+    contentKeys: (any ContentKeyProvider)? = nil
+  ) {
+    let unsealed = CloudBackend(
+      environment: environment, auth: auth, contentGate: contentGate, sealedAttachCustody: sealedAttachCustody,
+      sealer: nil, httpClient: httpClient)
+    guard contentGate.enrolment != nil, let deviceKeys = contentGate.deviceKeys else {
+      self = unsealed
+      return
+    }
+    let keys =
+      contentKeys
+      ?? EnrolledContentKeys(backend: unsealed, auth: auth, environment: environment, deviceKeys: deviceKeys)
+    let sealer = SealedBodySealer(keys: keys, bases: CloudSealedSettingsBases(backend: unsealed)) {
+      try await unsealed.sessionOrganization(id: $0)
+    }
+    self = CloudBackend(
+      environment: environment, auth: auth, contentGate: contentGate, sealedAttachCustody: sealedAttachCustody,
+      sealer: sealer, httpClient: httpClient)
+  }
+
+  private init(
+    environment: CloudEnvironment,
+    auth: CloudAuth,
+    contentGate: CloudContentGate,
+    sealedAttachCustody: (any SealedAttachCustody)?,
+    sealer: SealedBodySealer?,
     httpClient: any HTTPClientInterface
   ) {
     orchestrator = environment.orchestratorURL
     self.contentGate = contentGate
     self.sealedAttachCustody = sealedAttachCustody
-    var interceptors: [InterceptorFactory] = [
-      CloudContentGate.Interceptor.factory(contentGate),
+    self.sealer = sealer
+    var interceptors: [InterceptorFactory] = [CloudContentGate.Interceptor.factory(contentGate)]
+    if let sealer {
+      interceptors.append(SealedBodyInterceptor.factory(sealer))
+    }
+    interceptors.append(
       HeaderInterceptor.factory {
         ["Authorization": "Bearer \(try await auth.accessToken())", "Bossanova-Version": CloudBackend.apiVersion]
-      },
-    ]
+      })
     if let keys = contentGate.deviceKeys {
       interceptors.append(RequestSigner.factory(orchestratorURL: environment.orchestratorURL, keys: keys))
     }
@@ -58,12 +89,52 @@ public struct CloudBackend: BossBackend {
       client: ProtocolClient(httpClient: httpClient, config: config))
   }
 
+  private var activeSealedAttachCustody: (any SealedAttachCustody)? {
+    guard
+      let enrolment = contentGate.enrolment,
+      let custody = sealedAttachCustody,
+      !enrolment.deviceID.isEmpty,
+      custody.viewerDeviceID == enrolment.deviceID
+    else { return nil }
+    return custody
+  }
+
+  func sessionOrganization(id: String) async throws -> String? {
+    var req = Bossanova_V1_ProxyGetSessionRequest()
+    req.id = id
+    let organizationID = try call(await client.proxyGetSession(request: req, headers: [:])).session.organizationID
+    return organizationID.isEmpty ? nil : organizationID
+  }
+
+  /// The procedures behind `.fullMachineContent`'s views, which the enrolled gate still refuses.
+  static let fullMachineContentProcedures: Set<String> = [
+    "ProxyGetSessionTimeline",
+    "ProxySendBackToRepair",
+    "ProxyStartSessionServe",
+    "ProxyStopSessionServe",
+    "ProxyEmptyTrash",
+    "ProxyResurrectSession",
+    "ProxyRemoveSession",
+    "MintProofViewLink",
+    "ProxyListAgents",
+    "ProxyListAgentModels",
+    "ProxyListRepoPrs",
+    "ProxyListTrackerIssues",
+    "ProxyGetDaemonSettings",
+    "ProxyUpdateDaemonSettings",
+    "ProxyGetRepo",
+    "ProxyUpdateRepo",
+  ]
+
   public var capabilities: BackendCapabilities {
     var caps = BackendCapabilities.all.subtracting(.localRepositories)
     if !contentGate.admits(procedure: "ProxySendChatMessage") {
       caps.remove(.machineContent)
     }
-    if !contentGate.admits(procedure: "IssueAttachToken") {
+    if !Self.fullMachineContentProcedures.allSatisfy(contentGate.admits(procedure:)) {
+      caps.remove(.fullMachineContent)
+    }
+    if activeSealedAttachCustody == nil {
       caps.remove(.chatUploads)
     }
     if !contentGate.admitsSessionActions {
@@ -79,6 +150,10 @@ public struct CloudBackend: BossBackend {
     case .success(let m): return m
     case .failure(let e): throw map(e)
     }
+  }
+
+  static func backendError(_ error: Error) -> Error {
+    (error as? ConnectError).map(map) ?? error
   }
 
   static func map(_ e: ConnectError) -> BackendError {
@@ -222,6 +297,12 @@ public struct CloudBackend: BossBackend {
 
   public func organizations() async throws -> [Organization] {
     try call(await client.listOrganizations(request: .init(), headers: [:])).organizations.map(Organization.init)
+  }
+
+  /// bosso files a repository no organization claims under the personal organization, as the web
+  /// does. Empty when the list cannot be read, so the sealer refuses.
+  func personalOrganizationID() async -> String {
+    ((try? await organizations()) ?? []).first(where: \.isPersonal)?.id ?? ""
   }
 
   private func viewerCommandHeaders(
@@ -374,17 +455,56 @@ public struct CloudBackend: BossBackend {
     return SendOutcome(try call(await client.proxySendChatMessage(request: req, headers: [:])))
   }
 
-  /// An upload-only attach to the chat, authorised by a token minted for each connection.
-  public func uploadChannel(sessionID: String, chatID: String) -> (any ChatUploadChannel)? {
-    guard contentGate.admits(procedure: "IssueAttachToken") else { return nil }
+  private func attachTokenProvider(
+    sessionID: String,
+    chatID: String,
+    scope: Bossanova_V1_AttachScope,
+    viewerDeviceID: String
+  ) -> @Sendable () async throws -> String {
     let client = self.client
-    return AttachUploadChannel(orchestrator: orchestrator) {
+    return {
       var req = Bossanova_V1_IssueAttachTokenRequest()
       req.sessionID = sessionID
       req.chatID = chatID
-      req.scope = .upload
+      req.scope = scope
+      req.viewerDeviceID = viewerDeviceID
       return try CloudBackend.result(await client.issueAttachToken(request: req, headers: [:])).token
     }
+  }
+
+  private static func makeSeal(
+    custody: any SealedAttachCustody,
+    daemonID: String,
+    chatID: String
+  ) -> @Sendable (_ nonce: String) async throws -> SealedAttach {
+    let viewerDeviceID = custody.viewerDeviceID
+    return { nonce in
+      let viewerKey = try custody.viewerKey()
+      let daemonIdentity = try await custody.daemonIdentity(daemonID: daemonID)
+      return SealedAttach(
+        daemonID: daemonID,
+        chatID: chatID,
+        viewerDeviceID: viewerDeviceID,
+        viewerKey: viewerKey,
+        daemonIdentity: daemonIdentity,
+        nonce: nonce
+      )
+    }
+  }
+
+  /// A sealed upload-only attach to the chat, authorised by a token minted for each connection.
+  public func uploadChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatUploadChannel)? {
+    guard let custody = activeSealedAttachCustody else { return nil }
+    return AttachUploadChannel(
+      orchestrator: orchestrator,
+      token: attachTokenProvider(
+        sessionID: sessionID,
+        chatID: chatID,
+        scope: .upload,
+        viewerDeviceID: custody.viewerDeviceID
+      ),
+      seal: Self.makeSeal(custody: custody, daemonID: daemonID, chatID: chatID)
+    )
   }
 
   public func trashedChats(sessionID: String) async throws -> [Chat] {
@@ -403,36 +523,16 @@ public struct CloudBackend: BossBackend {
   /// A sealed editor attach to the chat's terminal; the machine itself makes it read-only unless
   /// its cloud control is full.
   public func terminalChannel(sessionID: String, chatID: String, daemonID: String) -> (any ChatTerminalChannel)? {
-    guard
-      let enrolment = contentGate.enrolment,
-      let custody = sealedAttachCustody,
-      !enrolment.deviceID.isEmpty,
-      custody.viewerDeviceID == enrolment.deviceID
-    else { return nil }
-    let client = self.client
-    let viewerDeviceID = custody.viewerDeviceID
+    guard let custody = activeSealedAttachCustody else { return nil }
     return AttachTerminalChannel(
       orchestrator: orchestrator,
-      token: {
-        var req = Bossanova_V1_IssueAttachTokenRequest()
-        req.sessionID = sessionID
-        req.chatID = chatID
-        req.scope = .editor
-        req.viewerDeviceID = viewerDeviceID
-        return try CloudBackend.result(await client.issueAttachToken(request: req, headers: [:])).token
-      },
-      seal: { nonce in
-        let viewerKey = try custody.viewerKey()
-        let daemonIdentity = try await custody.daemonIdentity(daemonID: daemonID)
-        return SealedAttach(
-          daemonID: daemonID,
-          chatID: chatID,
-          viewerDeviceID: viewerDeviceID,
-          viewerKey: viewerKey,
-          daemonIdentity: daemonIdentity,
-          nonce: nonce
-        )
-      }
+      token: attachTokenProvider(
+        sessionID: sessionID,
+        chatID: chatID,
+        scope: .editor,
+        viewerDeviceID: custody.viewerDeviceID
+      ),
+      seal: Self.makeSeal(custody: custody, daemonID: daemonID, chatID: chatID)
     )
   }
 
@@ -497,6 +597,7 @@ public struct CloudBackend: BossBackend {
 
   public func startSession(_ request: NewSession) -> AsyncThrowingStream<SessionStartEvent, Error> {
     let client = self.client
+    let sealer = self.sealer
     return AsyncThrowingStream { continuation in
       let task = Task {
         var req = Bossanova_V1_ProxyCreateSessionRequest()
@@ -514,6 +615,17 @@ public struct CloudBackend: BossBackend {
           req.trackerIssue = issue.proto
           req.trackerID = issue.id
           req.trackerURL = issue.url
+        }
+        req.organizationID = request.repository.organizationID
+        // The stream hook cannot refuse an input, so the root is sealed before the stream opens.
+        if let sealer {
+          if req.organizationID.isEmpty { req.organizationID = await personalOrganizationID() }
+          do {
+            req = try await sealer.seal(req)
+          } catch {
+            continuation.finish(throwing: Self.backendError(error))
+            return
+          }
         }
         let stream = client.proxyCreateSession(headers: [:])
         do { try stream.send(req) } catch {

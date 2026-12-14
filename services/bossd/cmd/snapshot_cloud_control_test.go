@@ -25,7 +25,7 @@ func TestSnapshotForPublishCloudControl(t *testing.T) {
 		}
 		want := pb.CloudControl_CLOUD_CONTROL_READ_ONLY
 		if raw == "" || raw == "full" {
-			want = pb.CloudControl_CLOUD_CONTROL_FULL
+			want = pb.CloudControl_CLOUD_CONTROL_SIGNED
 		}
 		if raw == "private" {
 			want = pb.CloudControl_CLOUD_CONTROL_PRIVATE

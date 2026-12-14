@@ -17,7 +17,7 @@ func pickerModes(p CloudAccessPicker) []string {
 
 func TestCloudAccessPicker_ListsLevelsMostToLeastAccess(t *testing.T) {
 	p := NewCloudAccessPicker("t", "read-only", "")
-	want := []string{"full", "signed", "read-only", "private"}
+	want := []string{"full", "read-only", "private"}
 	if got := pickerModes(p); len(got) != len(want) {
 		t.Fatalf("modes = %v, want %v", got, want)
 	}
@@ -52,7 +52,7 @@ func TestCloudAccessPicker_CursorStartsOnCurrent(t *testing.T) {
 		current string
 		inherit config.CloudControlMode
 	}{
-		{"signed", ""}, {"private", ""}, {CloudAccessInherit, config.CloudControlFull}, {"read-only", config.CloudControlFull},
+		{"full", ""}, {"private", ""}, {CloudAccessInherit, config.CloudControlFull}, {"read-only", config.CloudControlFull},
 	} {
 		p := NewCloudAccessPicker("t", tc.current, tc.inherit)
 		if p.Choices[p.Cursor].Mode != tc.current || p.Current != tc.current {
@@ -90,7 +90,7 @@ func TestCloudAccessPicker_EscClosesWithoutPick(t *testing.T) {
 }
 
 func TestCloudAccessPicker_EveryLevelExplainsItself(t *testing.T) {
-	p := NewCloudAccessPicker("t", "full", config.CloudControlSigned)
+	p := NewCloudAccessPicker("t", "full", config.CloudControlReadOnly)
 	for _, c := range p.Choices {
 		if c.Label == "" || c.Detail == "" {
 			t.Fatalf("choice %q lacks a label or detail", c.Mode)
@@ -128,9 +128,7 @@ func TestCloudAccessGrantsFullCoversInheritingAFullComputer(t *testing.T) {
 	}{
 		{"full", config.CloudControlReadOnly, true},
 		{CloudAccessInherit, config.CloudControlFull, true},
-		{CloudAccessInherit, config.CloudControlSigned, false},
 		{CloudAccessInherit, config.CloudControlReadOnly, false},
-		{"signed", config.CloudControlFull, false},
 		{"read-only", config.CloudControlFull, false},
 		{"private", config.CloudControlFull, false},
 	} {

@@ -46,6 +46,7 @@ go_test(
         "github_usage_test.go",
         "group_test.go",
         "proof_test.go",
+        "repair_doctor_test.go",
         "tail_test.go",
     ],
     embed = [":diagnostics"],

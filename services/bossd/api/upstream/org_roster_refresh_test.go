@@ -153,7 +153,7 @@ func TestOrgRosterRefreshOffReaderRetriesAndJoins(t *testing.T) {
 		roster.Client = client
 		controls, handler, _ := targetClient()
 		controls.organizationRoster = roster
-		fixture := newProofKeyFixture(t, config.CloudControlSigned)
+		fixture := newProofKeyFixture(t, config.CloudControlFull)
 		fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
 		push := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_OrganizationRosterHead{OrganizationRosterHead: &pb.OrganizationRosterHeadCommand{OrganizationId: "org"}}}
 		if result := controls.dispatchCommand(ctx, push, nil).GetResult(); !result.GetOk() {

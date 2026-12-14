@@ -197,7 +197,7 @@ func TestWebhookPlaintextOnlyForFullOrgs(t *testing.T) {
 		if res := fullModeClient.dispatchCommand(ctx, syncFullOrgsCmd("sync-full", "org-full"), make(chan *pb.DaemonEvent, 4)).GetResult(); res == nil || !res.GetOk() || res.GetCommandId() != "sync-full" {
 			t.Fatalf("mode=full dispatch SyncSessionWebhookFullOrgs = %+v, want Ok=true", res)
 		}
-		for _, mode := range []string{"read-only", "private", "signed"} {
+		for _, mode := range []string{"read-only", "private"} {
 			modeClient := NewStreamClient(StreamClientConfig{
 				CloudControl: fixedCloudControl(mode),
 				Logger:       zerolog.Nop(),
@@ -322,7 +322,7 @@ func TestWebhookPlaintextOnlyForFullOrgs(t *testing.T) {
 			"repo-full":    config.CloudControlFull,
 			"repo-private": config.CloudControlPrivate,
 			"repo-ro":      config.CloudControlReadOnly,
-			"repo-signed":  config.CloudControlSigned,
+			"repo-signed":  config.ResolveCloudControl("signed"),
 		}
 		client := NewStreamClient(StreamClientConfig{
 			CloudControl: targetPolicy{machine: config.CloudControlFull, repos: repoModes},
@@ -359,7 +359,7 @@ func TestWebhookPlaintextOnlyForFullOrgs(t *testing.T) {
 		}
 
 		// Restricted repos never attach webhook_plaintext even though org-full is enabled.
-		for _, repoID := range []string{"repo-private", "repo-ro", "repo-signed"} {
+		for _, repoID := range []string{"repo-private", "repo-ro"} {
 			sess := &pb.Session{Id: "s-" + repoID, RepoId: repoID, Title: "Secret Title", BranchName: "secret/branch"}
 			client.forwardEvent(ctx, StreamEvent{Session: &SessionEvent{Kind: pb.SessionDelta_KIND_UPDATED, Session: sess}}, out, nil)
 			if wp := (<-out).GetSession().GetWebhookPlaintext(); wp != nil {

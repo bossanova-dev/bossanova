@@ -122,7 +122,9 @@ func newTestOrgNotesRemote(t *testing.T, fake *fakeOrgNotesOrchestrator) *Remote
 	mux.Handle(path, handler)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	return NewRemote(srv.URL, "tok", nil)
+	c := NewRemote(srv.URL, "tok", nil)
+	readySealing{}.install(c)
+	return c
 }
 
 type versionedOrgKeys struct {
@@ -164,8 +166,9 @@ func TestRemoteClient_OrganizationNotes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateOrganizationNote: %v", err)
 	}
-	if fake.gotAuth != "Bearer tok" || fake.createReq.GetOrganizationId() != "org-1" || note.GetId() != "on-created" {
-		t.Errorf("create: auth=%q req=%v note=%v", fake.gotAuth, fake.createReq, note)
+	sealedBody := openedSealed(&pb.OrganizationNote{OrganizationId: "org-1", SealedBody: fake.createReq.GetSealedBody()}).GetBody()
+	if fake.gotAuth != "Bearer tok" || fake.createReq.GetOrganizationId() != "org-1" || sealedBody != "body" || note.GetId() != "on-created" {
+		t.Errorf("create: auth=%q req=%v sealed body=%q note=%v", fake.gotAuth, fake.createReq, sealedBody, note)
 	}
 
 	if _, err := c.GetOrganizationNote(ctx, "org-1", "on-7"); err != nil {
@@ -183,11 +186,12 @@ func TestRemoteClient_OrganizationNotes(t *testing.T) {
 		t.Errorf("list request = %v, page = %v", fake.listReq, page)
 	}
 
-	if _, err := c.UpdateOrganizationNote(ctx, &pb.UpdateOrganizationNoteRequest{OrganizationId: "org-1", Id: "on-7", Tags: &pb.NoteTagSet{}}); err != nil {
+	if _, err := c.UpdateOrganizationNote(ctx, &pb.UpdateOrganizationNoteRequest{OrganizationId: "org-1", Id: "on-7", Body: proto.String("edited"), Tags: &pb.NoteTagSet{}}); err != nil {
 		t.Fatalf("UpdateOrganizationNote: %v", err)
 	}
-	if fake.updateReq.GetId() != "on-7" || fake.updateReq.Tags == nil {
-		t.Errorf("update request = %v, want the set-but-empty tag set preserved", fake.updateReq)
+	updated := openedSealed(&pb.OrganizationNote{OrganizationId: "org-1", SealedBody: fake.updateReq.GetSealedBody()})
+	if fake.updateReq.GetId() != "on-7" || updated.GetSealedBody() != nil || updated.GetBody() != "edited" || len(updated.GetTags()) != 0 || len(fake.updateReq.GetTagHashes()) != 0 {
+		t.Errorf("update request = %v, want a sealed update that clears every tag", fake.updateReq)
 	}
 
 	if err := c.DeleteOrganizationNote(ctx, "org-1", "on-7"); err != nil {

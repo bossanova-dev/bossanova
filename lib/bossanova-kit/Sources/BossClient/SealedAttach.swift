@@ -204,12 +204,14 @@ public struct SealedAttach: Sendable {
 
   private var opener: FrameOpener?
   private var sealer: FrameSealer?
+  private var uploadSealer: FrameSealer?
 
   public private(set) var attachID: String?
   public private(set) var failed = false
 
   public var hasContext: Bool { attachID != nil }
-  public var isReady: Bool { !failed && opener != nil && sealer != nil }
+  public var isKeyOpen: Bool { !failed && uploadSealer != nil }
+  public var isReady: Bool { !failed && opener != nil && sealer != nil && uploadSealer != nil }
 
   public init(
     daemonID: String,
@@ -272,11 +274,60 @@ public struct SealedAttach: Sendable {
     }
   }
 
+  public static func uploadPlaintext(
+    uploadID: String,
+    seq: UInt64,
+    totalSize: UInt64,
+    bytes: Data
+  ) throws -> Data {
+    let idBytes = Data(uploadID.utf8)
+    guard !idBytes.isEmpty, idBytes.count <= Int(UInt8.max) else {
+      throw SealedAttachError.encryptionFailed
+    }
+    var plain = Data(capacity: 1 + idBytes.count + 8 + 8 + bytes.count)
+    plain.append(UInt8(idBytes.count))
+    plain.append(idBytes)
+    plain.append(AttachFrame.u64(seq))
+    plain.append(AttachFrame.u64(totalSize))
+    plain.append(bytes)
+    return plain
+  }
+
+  public static func sealedChunkOverhead(uploadID: String) -> Int {
+    8 + 16 + 1 + uploadID.utf8.count + 8 + 8
+  }
+
+  public mutating func sealUpload(
+    uploadID: String,
+    seq: UInt64,
+    totalSize: UInt64,
+    bytes: Data
+  ) throws -> Data {
+    guard !failed, uploadSealer != nil else {
+      throw fail()
+    }
+    do {
+      let plain = try Self.uploadPlaintext(
+        uploadID: uploadID,
+        seq: seq,
+        totalSize: totalSize,
+        bytes: bytes
+      )
+      guard let sealed = try uploadSealer?.seal(plain) else {
+        throw fail()
+      }
+      return AttachFrame.u64(sealed.counter) + sealed.ciphertext
+    } catch {
+      throw fail()
+    }
+  }
+
   private mutating func openKey(_ payload: Data) throws {
     guard
       let attachID,
       opener == nil,
       sealer == nil,
+      uploadSealer == nil,
       payload.count == Self.sealedKeyPayloadBytes
     else {
       throw fail()
@@ -304,8 +355,16 @@ public struct SealedAttach: Sendable {
         daemonIdentity: daemonIdentity,
         context: context
       )
-      opener = try FrameOpener(attachKey: attachKey, direction: .daemonToViewer, attachID: attachID)
-      sealer = try FrameSealer(attachKey: attachKey, direction: .viewerToDaemon, attachID: attachID)
+      let newOpener = try FrameOpener(attachKey: attachKey, direction: .daemonToViewer, attachID: attachID)
+      let newSealer = try FrameSealer(attachKey: attachKey, direction: .viewerToDaemon, attachID: attachID)
+      let newUploadSealer = try FrameSealer(
+        attachKey: attachKey,
+        direction: .viewerUploadToDaemon,
+        attachID: attachID
+      )
+      opener = newOpener
+      sealer = newSealer
+      uploadSealer = newUploadSealer
     } catch {
       throw fail()
     }
@@ -332,6 +391,7 @@ public struct SealedAttach: Sendable {
     failed = true
     opener = nil
     sealer = nil
+    uploadSealer = nil
     return .encryptionFailed
   }
 

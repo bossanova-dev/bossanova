@@ -397,3 +397,74 @@ func TestRemoteSealedTranscript_Chat_AC293602(t *testing.T) {
 	t.Run("with key", TestRemoteOpensSealedTranscript)
 	t.Run("without key", TestRemoteSealedTranscriptWithoutKey)
 }
+
+type sealedAgentChatOrchestrator struct {
+	bossanovav1connect.UnimplementedOrchestratorServiceHandler
+	chat *pb.AgentChat
+}
+
+func (s sealedAgentChatOrchestrator) ProxyListChats(context.Context, *connect.Request[pb.ProxyListChatsRequest]) (*connect.Response[pb.ProxyListChatsResponse], error) {
+	return connect.NewResponse(&pb.ProxyListChatsResponse{Chats: []*pb.AgentChat{proto.CloneOf(s.chat)}}), nil
+}
+
+func (s sealedAgentChatOrchestrator) ProxyListTrashedChats(context.Context, *connect.Request[pb.ProxyListTrashedChatsRequest]) (*connect.Response[pb.ProxyListTrashedChatsResponse], error) {
+	return connect.NewResponse(&pb.ProxyListTrashedChatsResponse{Chats: []*pb.AgentChat{proto.CloneOf(s.chat)}}), nil
+}
+
+func TestOpensSealedAgentChat(t *testing.T) {
+	key := bytes.Repeat([]byte{0x42}, 32)
+	ref := &pb.ContentKeyRef{ScopeKind: pb.ContentKeyScope_CONTENT_KEY_SCOPE_ORGANIZATION, ScopeId: "org-fixture", KeyVersion: 1}
+	plain := &pb.AgentChat{
+		Id: "chat-1", SessionId: "sess-1", AgentSessionId: "agent-1", AgentName: "claude",
+		CreatedAt:     timestamppb.New(time.Unix(1_700_000_000, 0).UTC()),
+		Title:         "Sealed chat title",
+		StartError:    "send plan failed: secret",
+		ReclaimReason: "repair reclaimed: secret",
+	}
+	wire, err := envelope.Seal(plain, ref, sealedOpenIdentities["bossanova.v1.AgentChat"], chatFixtureSealer{key: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wire.Title != "" || wire.StartError != "" || wire.ReclaimReason != "" || wire.SealedBody == nil {
+		t.Fatalf("wire chat not sealed: %v", wire)
+	}
+	path, handler := bossanovav1connect.NewOrchestratorServiceHandler(sealedAgentChatOrchestrator{chat: wire})
+	mux := http.NewServeMux()
+	mux.Handle(path, handler)
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	client := NewRemote(server.URL, "token", nil)
+
+	reads := map[string]func() ([]*pb.AgentChat, error){
+		"list":         func() ([]*pb.AgentChat, error) { return client.ListChats(t.Context(), "sess-1") },
+		"list trashed": func() ([]*pb.AgentChat, error) { return client.ListTrashedChats(t.Context(), "sess-1") },
+	}
+	for name, read := range reads {
+		t.Run(name+" opens with the content key", func(t *testing.T) {
+			var reader contentKeyReader = fixtureContentKey{key: key}
+			client.sealed.keys.Store(&reader)
+			chats, err := read()
+			if err != nil || len(chats) != 1 {
+				t.Fatalf("read = %v, %v", chats, err)
+			}
+			got := chats[0]
+			if got.Title != plain.Title || got.StartError != plain.StartError || got.ReclaimReason != plain.ReclaimReason || got.SealedBody != nil {
+				t.Fatalf("opened chat = %v", got)
+			}
+		})
+		t.Run(name+" leaves an unopenable title empty", func(t *testing.T) {
+			client.sealed.keys.Store(nil)
+			chats, err := read()
+			if err != nil || len(chats) != 1 {
+				t.Fatalf("read = %v, %v", chats, err)
+			}
+			got := chats[0]
+			if got.Title != "" || got.StartError != "" || got.ReclaimReason != "" {
+				t.Fatalf("unopenable chat = %v, want empty body fields and no placeholder title", got)
+			}
+			if got.Id != "chat-1" || got.AgentSessionId != "agent-1" || got.AgentName != "claude" {
+				t.Fatalf("unopenable chat lost its header: %v", got)
+			}
+		})
+	}
+}

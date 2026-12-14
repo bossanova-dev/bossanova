@@ -67,9 +67,6 @@ func TestSecurityEncryptionRequiredPicker_Settings_AC295601(t *testing.T) {
 		if saved.EncryptionRequired == nil || *saved.EncryptionRequired {
 			t.Fatalf("saved EncryptionRequired = %v, want explicit false", saved.EncryptionRequired)
 		}
-		if saved.CloudTerminals != "" {
-			t.Fatalf("TUI wrote cloud_terminals = %q, want untouched empty", saved.CloudTerminals)
-		}
 		overview := plainView(m)
 		if !strings.Contains(overview, "Off") {
 			t.Fatalf("overview missing Off value:\n%s", overview)

@@ -16,6 +16,12 @@ service DaemonService {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
   rpc SignCloudRequest(SignCloudRequestRequest) returns (SignCloudRequestResponse);
 
+  // SignViewerCommand signs a ViewerCommandStatement with this daemon's roster
+  // identity for the operator's CLI and TUI. Additive local API; no dated
+  // orchestrator version bump is needed (see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  rpc SignViewerCommand(SignViewerCommandRequest) returns (SignViewerCommandResponse);
+
   // Additive local trust API; existing orchestrator responses are unchanged.
   rpc SignOrganizationRosterEntry(SignOrganizationRosterEntryRequest) returns (SignOrganizationRosterEntryResponse);
 
@@ -2343,31 +2349,38 @@ message DeleteBroadcastResponse {}
 // wrote the note and are deliberately not foreign keys, so archiving or
 // deleting that session leaves the note — and this provenance — intact.
 //
-// Unlike GitHubCallback.message and Broadcast.message, a note's body is NOT a
-// secret: it exists to be read back, so it is populated on every read surface.
+// The body is sealed content (BOS-2974): outside private mode bossd moves it
+// into sealed_body under the content key of the organization that owns the
+// note's repository, so bosso relays ciphertext and only a device holding that
+// key reads it back. Tags, provenance and sync state stay in the header.
 message Note {
-  string id         = 1;
-  string repo_id    = 2;
+  string id         = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string repo_id    = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Session that recorded the note; empty = not session-scoped. The referenced
   // session may no longer exist.
-  string session_id = 3;
+  string session_id = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Chat that recorded the note; empty = not chat-scoped.
-  string chat_id    = 4;
-  string body       = 5;
+  string chat_id    = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string body       = 5 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Normalised (trimmed, lowercased, de-duplicated) and returned in ascending
   // order. Normalisation is lossy: display casing is not preserved.
-  repeated string tags = 6;
-  google.protobuf.Timestamp created_at = 7;
-  google.protobuf.Timestamp updated_at = 8;
+  repeated string tags = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp created_at = 7 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp updated_at = 8 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Cloud-sync outbox state of the note's latest local version (BOS-1429):
   // pending, synced, rejected, rate_limited, expired, not_entitled, refused,
   // suppressed or failed. Empty when the daemon predates the outbox or the
   // note has no outbox row.
-  string sync_state = 9;
+  string sync_state = 9 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // When the cloud last accepted a version of this note; unset if never.
-  google.protobuf.Timestamp synced_at = 10;
+  google.protobuf.Timestamp synced_at = 10 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Reason recorded by the last non-synced sync outcome; empty if none.
-  string sync_last_error = 11;
+  string sync_last_error = 11 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed the body fields under the content key of the
+  // organization that owns the note's repository. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 12 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // NoteTagSet wraps a repeated tag field so UpdateNoteRequest can distinguish
@@ -2377,7 +2390,7 @@ message Note {
 // load-bearing here, because an update that means to change only the body must
 // not silently wipe the note's tags.
 message NoteTagSet {
-  repeated string tags = 1;
+  repeated string tags = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message CreateNoteRequest {
@@ -2677,9 +2690,18 @@ message RepairDoctorRequest {}
 // per-check formatting), a pass/fail bit, and a free-form detail string
 // the operator reads to diagnose the failure.
 message RepairDoctorCheck {
-  string name = 1;
-  bool ok = 2;
-  string detail = 3;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string name = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  bool ok = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string detail = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set when bossd sealed the body fields under the caller's user content key.
+  // No dated apiversion bump: additive field consumed by CLI, web and MCP
+  // gateway clients; older version-skewed clients ignore it and see empty
+  // details until upgraded, which is the intended fail-closed behavior and
+  // cannot be down-converted without exposing sealed content. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message StartRepairWorkflowRequest {}
@@ -2702,12 +2724,26 @@ message RepairDoctorResponse {
 }
 
 message RepairLogSnapshot {
-  string path = 1;
-  int64 size_bytes = 2;
-  google.protobuf.Timestamp modified_at = 3;
+  option (bossanova.v1.seal_scope) = SEAL_SCOPE_USER;
+
+  string path = 1 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  int64 size_bytes = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  google.protobuf.Timestamp modified_at = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // First text line of the file, or empty if the file is 0 bytes. With
   // Phase 1a this should always start with "[runner] spawning claude".
-  string head_line = 4;
+  string head_line = 4 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Set by bosso when aggregating across more than one daemon so clients can
+  // prefix "[hostname] " without bosso rewriting the sealed path.
+  // No dated apiversion bump: additive field; older clients ignore it. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string hostname = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed the body fields under the caller's user content key.
+  // No dated apiversion bump: additive field consumed by CLI, web and MCP
+  // gateway clients; older version-skewed clients ignore it and see empty
+  // paths and head lines until upgraded, which is the intended fail-closed
+  // behavior and cannot be down-converted without exposing sealed content. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- Check Snapshots ---
@@ -2720,13 +2756,18 @@ message ListCheckSnapshotsRequest {
 }
 
 message CheckSnapshot {
-  google.protobuf.Timestamp polled_at = 1;
-  string head_sha = 2;
+  google.protobuf.Timestamp polled_at = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string head_sha = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // Raw JSON of the parsed []vcs.CheckResult slice the DisplayPoller
   // fed into ComputeDisplayStatus. The CLI renders this verbatim.
-  string raw_json = 3;
+  string raw_json = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // The DisplayStatus enum int the poller resolved for this snapshot.
-  DisplayStatus computed_status = 4;
+  DisplayStatus computed_status = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed raw_json under the content key of the organization
+  // that owns the session's repository. Additive field: older clients ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 message ListCheckSnapshotsResponse {
@@ -2761,12 +2802,17 @@ enum TimelineStepState {
 
 message TimelineStep {
   // When the step happened.
-  google.protobuf.Timestamp at = 1;
+  google.protobuf.Timestamp at = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // What happened, e.g. "Build started", "CI passed, 6 checks".
-  string title = 2;
+  string title = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
   // Optional supporting detail, e.g. "5 of 5 proven · 2:40 video".
-  string detail = 3;
-  TimelineStepState state = 4;
+  string detail = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  TimelineStepState state = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed title and detail under the content key of the
+  // organization that owns the session's repository. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // --- Run Cost ---
@@ -3641,11 +3687,16 @@ message GetProofPageLinkResponse {
 
 // SessionServe is the latest snapshot of the repository serve command.
 message SessionServe {
-  bool is_running = 1;
-  repeated ServiceLink service_links = 2;
-  string last_error = 3;
-  google.protobuf.Timestamp started_at = 4;
-  string tmux_session_name = 5;
+  bool is_running = 1 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  repeated ServiceLink service_links = 2 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string last_error = 3 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  google.protobuf.Timestamp started_at = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string tmux_session_name = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Set when bossd sealed the service links and last error under the content
+  // key of the organization that owns the session's repository. Additive
+  // field: older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SealedBody sealed_body = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 message StartSessionServeRequest {
   string session_id = 1;
@@ -3817,6 +3868,26 @@ message SignCloudRequestResponse {
   int64 signed_at_unix = 3;
   bytes nonce = 4;
   bytes signature = 5;
+}
+
+message SignViewerCommandRequest {
+  // The target daemon the statement binds.
+  string daemon_id = 1;
+  // Serialized OrchestratorCommand.
+  bytes command = 2;
+  // Origin of the cloud the caller will send the signed command to. The daemon
+  // signs only for its own configured cloud and otherwise refuses with
+  // FAILED_PRECONDITION and reason VIEWER_COMMAND_ORIGIN_MISMATCH. Additive
+  // field on a local-only daemon RPC, so no dated API bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  string cloud_origin = 3;
+}
+
+message SignViewerCommandResponse {
+  // Serialized ViewerCommandStatement.
+  bytes statement = 1;
+  // Ed25519 over the viewer-command domain and statement.
+  bytes signature = 2;
 }
 
 message OpenSetupPRRequest {

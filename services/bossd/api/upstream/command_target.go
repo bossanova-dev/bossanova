@@ -46,11 +46,8 @@ func restrictiveMode(a, b config.CloudControlMode) config.CloudControlMode {
 	if a == config.CloudControlPrivate || b == config.CloudControlPrivate {
 		return config.CloudControlPrivate
 	}
-	if a != config.CloudControlFull && a != config.CloudControlSigned || b != config.CloudControlFull && b != config.CloudControlSigned {
+	if a != config.CloudControlFull || b != config.CloudControlFull {
 		return config.CloudControlReadOnly
-	}
-	if a == config.CloudControlSigned || b == config.CloudControlSigned {
-		return config.CloudControlSigned
 	}
 	return config.CloudControlFull
 }
@@ -263,17 +260,22 @@ func targetFieldValues(msg protoreflect.Message, name protoreflect.Name) []strin
 	return []string{msg.Get(field).String()}
 }
 
-func targetModeProto(mode config.CloudControlMode) pb.CloudControl {
+func targetModeProto(mode config.CloudControlMode, encRequired bool) pb.CloudControl {
 	switch mode {
 	case config.CloudControlFull:
+		if encRequired {
+			return pb.CloudControl_CLOUD_CONTROL_SIGNED
+		}
 		return pb.CloudControl_CLOUD_CONTROL_FULL
 	case config.CloudControlPrivate:
 		return pb.CloudControl_CLOUD_CONTROL_PRIVATE
-	case config.CloudControlSigned:
-		return pb.CloudControl_CLOUD_CONTROL_SIGNED
 	default:
 		return pb.CloudControl_CLOUD_CONTROL_READ_ONLY
 	}
+}
+
+func localModeProto(mode config.CloudControlMode) pb.CloudControl {
+	return targetModeProto(mode, false)
 }
 
 func (c *StreamClient) targetRefusal(target *authorizedTarget, cmd *pb.OrchestratorCommand) string {
@@ -281,7 +283,7 @@ func (c *StreamClient) targetRefusal(target *authorizedTarget, cmd *pb.Orchestra
 		selector := "'" + strings.ReplaceAll(target.repoName+"=default", "'", "'\"'\"'") + "'"
 		return fmt.Sprintf("cloud control is %s for %s on %s; run `boss settings --cloud-control-repo %s` on %s to restore the default", target.mode, target.repoName, c.hostname, selector, c.hostname)
 	}
-	return c.cloudControlCommandRefusal(targetModeProto(target.mode), cmd)
+	return c.cloudControlCommandRefusal(localModeProto(target.mode), cmd)
 }
 
 func (c *StreamClient) authorizeTargetContext(ctx context.Context, target *authorizedTarget, cmd *pb.OrchestratorCommand) context.Context {
@@ -297,7 +299,7 @@ func (c *StreamClient) authorizeTargetContext(ctx context.Context, target *autho
 	ctx = context.WithValue(ctx, cloudCommandIDKey{}, cmd.GetCommandId())
 	ctx = domain.WithCloudTarget(ctx, bindings)
 	ctx = domain.WithCloudRepoCheck(ctx, func(checkCtx context.Context, repoID string) bool {
-		return c.cloudRepoAllowed(ctx, checkCtx, repoID)
+		return c.cloudRepoAllowed(checkCtx, repoID)
 	})
 	return context.WithValue(ctx, commandTargetContextKey{}, func() error {
 		for key, object := range target.objects {
@@ -310,7 +312,7 @@ func (c *StreamClient) authorizeTargetContext(ctx context.Context, target *autho
 	})
 }
 
-func (c *StreamClient) cloudRepoAllowed(baseCtx, checkCtx context.Context, repoID string) bool {
+func (c *StreamClient) cloudRepoAllowed(checkCtx context.Context, repoID string) bool {
 	if c.cloudControl == nil || c.targetObjects == nil {
 		return false
 	}
@@ -319,7 +321,7 @@ func (c *StreamClient) cloudRepoAllowed(baseCtx, checkCtx context.Context, repoI
 		return false
 	}
 	mode, _ := c.cloudControl.RepoMode(checkCtx, repoID)
-	return mode == config.CloudControlFull || mode == config.CloudControlSigned && domain.HasVerifiedViewerCommand(baseCtx)
+	return mode == config.CloudControlFull
 }
 
 // assertCommandTarget repeats ownership checks at the execution boundary, after
@@ -335,37 +337,6 @@ func assertCommandTarget(ctx context.Context) error {
 func commandIDFromContext(ctx context.Context) string {
 	id, _ := ctx.Value(cloudCommandIDKey{}).(string)
 	return id
-}
-
-// authorizeCommand is the dispatcher's single cloud authorization choke point.
-func (c *StreamClient) authorizeCommand(ctx context.Context, cmd *pb.OrchestratorCommand) (context.Context, *pb.DaemonEvent) {
-	cmdID := cmd.GetCommandId()
-	if cmd.GetCmd() == nil && cloudControlMode(c.cloudControl) == config.CloudControlFull {
-		return ctx, commandErrCode(cmdID, daemoncaps.UnsupportedCommandText(c.hostname), pb.CommandResult_ERROR_CODE_UNIMPLEMENTED)
-	}
-	target, err := c.resolveTarget(ctx, cmd)
-	if err != nil {
-		// Machine-only refusals keep the established operator-facing text.
-		if !daemoncaps.CloudControlAllows(cloudControlProto(c.cloudControl), cmd) {
-			return ctx, commandErrCode(cmdID, c.cloudControlCommandRefusal(cloudControlProto(c.cloudControl), cmd), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
-		}
-		return ctx, commandErrCode(cmdID, errCommandTarget.Error(), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
-	}
-	var refusal *pb.DaemonEvent
-	ctx, refusal = c.authorizeSignedCommand(ctx, target.mode, cmd)
-	if refusal != nil {
-		return ctx, refusal
-	}
-	if !daemoncaps.CloudControlAllows(targetModeProto(target.mode), cmd) {
-		c.logger.Info().Str("command_id", cmdID).Str("command_type", fmt.Sprintf("%T", cmd.GetCmd())).Msg("cloud control refused")
-		return ctx, commandErrCode(cmdID, c.targetRefusal(target, cmd), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
-	}
-	ctx = c.authorizeTargetContext(ctx, target, cmd)
-	if err := assertCommandTarget(ctx); err != nil {
-		return ctx, commandErrCode(cmdID, err.Error(), pb.CommandResult_ERROR_CODE_CLOUD_CONTROL_DISABLED)
-	}
-
-	return ctx, nil
 }
 
 func usesPerEntryCloudPolicy(arm protoreflect.Name) bool {

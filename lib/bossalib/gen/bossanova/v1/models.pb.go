@@ -2258,7 +2258,7 @@ const (
 	CloudControl_CLOUD_CONTROL_FULL        CloudControl = 2
 	// Metadata observe commands only; content-bearing observe commands and terminal attach are refused.
 	CloudControl_CLOUD_CONTROL_PRIVATE CloudControl = 3
-	// Control requires an approved viewer signature; plaintext terminals remain read-only.
+	// Control requires an approved device signature.
 	CloudControl_CLOUD_CONTROL_SIGNED CloudControl = 4
 )
 
@@ -2525,11 +2525,15 @@ type Repo struct {
 	// Whether the daemon proactively rebases this repo's other in-flight session
 	// branches onto the base branch whenever a merge advances it, force-pushing
 	// with lease. Opt-in (every rebase re-runs CI), so it defaults OFF.
-	ShouldKeepBranchesCurrent bool   `protobuf:"varint,24,opt,name=should_keep_branches_current,json=shouldKeepBranchesCurrent,proto3" json:"should_keep_branches_current,omitempty"`
-	LinearApiKey              string `protobuf:"bytes,15,opt,name=linear_api_key,json=linearApiKey,proto3" json:"linear_api_key,omitempty"`
+	ShouldKeepBranchesCurrent bool `protobuf:"varint,24,opt,name=should_keep_branches_current,json=shouldKeepBranchesCurrent,proto3" json:"should_keep_branches_current,omitempty"`
+	// Raw Linear API key. Carried on local daemon RPCs over the socket; cleared
+	// at cloud egress (use has_linear_api_key on the cloud path).
+	LinearApiKey string `protobuf:"bytes,15,opt,name=linear_api_key,json=linearApiKey,proto3" json:"linear_api_key,omitempty"`
 	// Sentry credentials. Mirrors linear_api_key: a Sentry auth token alone can't
 	// address an organization, so the org slug is stored alongside it. Issues are
 	// listed org-wide (across every project), so no project slug is needed.
+	// Carried on local daemon RPCs over the socket; cleared at cloud egress (use
+	// has_sentry_api_key on the cloud path).
 	SentryApiKey string `protobuf:"bytes,17,opt,name=sentry_api_key,json=sentryApiKey,proto3" json:"sentry_api_key,omitempty"`
 	SentryOrg    string `protobuf:"bytes,18,opt,name=sentry_org,json=sentryOrg,proto3" json:"sentry_org,omitempty"`
 	// Whether the local user trusts this repository's own configuration. Gates
@@ -2555,6 +2559,26 @@ type Repo struct {
 	// Whether the daemon may rotate this repository's sessions to another agent
 	// account when one hits its usage limit. Defaults on.
 	CanAutoRotate bool `protobuf:"varint,28,opt,name=can_auto_rotate,json=canAutoRotate,proto3" json:"can_auto_rotate,omitempty"`
+	// Whether the repository has a Linear or Sentry API key configured.
+	// Cloud egress clears the raw linear_api_key and sentry_api_key fields in
+	// every cloud-control and encryption mode while local daemon RPCs over the
+	// socket still carry them; bosso reads these presence flags (falling back to
+	// legacy non-empty raw keys from older daemons).
+	// No dated apiversion bump: consumed by bosso and version-skewed daemons;
+	// these booleans are additive so older clients ignore them, and bosso's
+	// public RepoSettings.has_linear_key / has_sentry_key contract does not
+	// change. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	HasLinearApiKey bool `protobuf:"varint,29,opt,name=has_linear_api_key,json=hasLinearApiKey,proto3" json:"has_linear_api_key,omitempty"`
+	HasSentryApiKey bool `protobuf:"varint,30,opt,name=has_sentry_api_key,json=hasSentryApiKey,proto3" json:"has_sentry_api_key,omitempty"`
+	// Set when bossd sealed the body fields (scripts and local paths) under the
+	// content key of the organization that owns the repository. Additive field:
+	// older clients ignore it and show empty scripts.
+	// No dated apiversion bump: bosso's repo handlers are unchanged; bossd
+	// decides to seal and bosso holds no content key, so no transform can
+	// restore plaintext for an older client. Web and the hosted MCP gateway are
+	// co-deployed with bosso; older CLI and Mac app releases see empty scripts.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,31,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2750,6 +2774,27 @@ func (x *Repo) GetCanAutoRotate() bool {
 	return false
 }
 
+func (x *Repo) GetHasLinearApiKey() bool {
+	if x != nil {
+		return x.HasLinearApiKey
+	}
+	return false
+}
+
+func (x *Repo) GetHasSentryApiKey() bool {
+	if x != nil {
+		return x.HasSentryApiKey
+	}
+	return false
+}
+
+func (x *Repo) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
+}
+
 // SecretUpdate carries a secret mutation. value is required iff action == SET
 // and is ignored otherwise. Never populated on read/aggregate responses.
 type SecretUpdate struct {
@@ -2834,7 +2879,13 @@ type RepoSettings struct {
 	CanAutoRotate             bool `protobuf:"varint,16,opt,name=can_auto_rotate,json=canAutoRotate,proto3" json:"can_auto_rotate,omitempty"`
 	// Read-only here: trust changes only on the machine (boss repo update
 	// --trusted), never through the orchestrator.
-	IsTrusted     bool `protobuf:"varint,17,opt,name=is_trusted,json=isTrusted,proto3" json:"is_trusted,omitempty"`
+	IsTrusted bool `protobuf:"varint,17,opt,name=is_trusted,json=isTrusted,proto3" json:"is_trusted,omitempty"`
+	// A body sealed as a bossanova.v1.Repo (id plus scripts): bossd seals its
+	// get_repo result as a Repo projection, and bosso relays a daemon Repo's
+	// sealed body here unchanged. Clients open it as Repo. Additive field; no
+	// dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,18,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2988,14 +3039,25 @@ func (x *RepoSettings) GetIsTrusted() bool {
 	return false
 }
 
+func (x *RepoSettings) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
+}
+
 // RepoSetupField is one entry in the daemon's read-only projection of a
 // repository's effective setup. It never carries secret material.
 type RepoSetupField struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
-	Source        RepoSetupSource        `protobuf:"varint,3,opt,name=source,proto3,enum=bossanova.v1.RepoSetupSource" json:"source,omitempty"`
-	ErrorMessage  string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Key          string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value        string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	Source       RepoSetupSource        `protobuf:"varint,3,opt,name=source,proto3,enum=bossanova.v1.RepoSetupSource" json:"source,omitempty"`
+	ErrorMessage string                 `protobuf:"bytes,4,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	// Set when bossd sealed value and error_message under the content key of
+	// the organization that owns the repository. Additive field; no dated API
+	// bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,5,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3056,6 +3118,13 @@ func (x *RepoSetupField) GetErrorMessage() string {
 		return x.ErrorMessage
 	}
 	return ""
+}
+
+func (x *RepoSetupField) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
 }
 
 // HTTPEndpoint is a single verified, machine-local web endpoint for a session:
@@ -5213,8 +5282,18 @@ type PRSummary struct {
 	// The owning session's display status. UNSPECIFIED when session_id is empty
 	// or the daemon has no display status for that session.
 	SessionDisplayStatus DisplayStatus `protobuf:"varint,15,opt,name=session_display_status,json=sessionDisplayStatus,proto3,enum=bossanova.v1.DisplayStatus" json:"session_display_status,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Encrypted body fields (title, author, commit_authors) sealed under the
+	// organization content key of the repository that owns the result.
+	// No dated apiversion bump: consumed by the CLI (version-skewed), web, and
+	// hosted MCP gateway (co-deployed). Older clients ignore the additive
+	// sealed_body field and show empty titles, authors, and commit authors on
+	// sealed summaries until upgraded, which is the intended fail-closed
+	// behavior; no server transform can carry end-to-end encryption without
+	// re-exposing the sealed fields. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,16,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PRSummary) Reset() {
@@ -5350,6 +5429,13 @@ func (x *PRSummary) GetSessionDisplayStatus() DisplayStatus {
 		return x.SessionDisplayStatus
 	}
 	return DisplayStatus_DISPLAY_STATUS_UNSPECIFIED
+}
+
+func (x *PRSummary) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
+	}
+	return nil
 }
 
 // PRListQuery filters, orders and caps a ListRepoPRs result. An absent query
@@ -6711,7 +6797,17 @@ type AgentChat struct {
 	ReclaimReason string                 `protobuf:"bytes,14,opt,name=reclaim_reason,json=reclaimReason,proto3" json:"reclaim_reason,omitempty"`
 	// Set when a human or agent moved the chat to its session's trash. Only the
 	// trash reads (ListTrashedChats) return such a chat; the live reads skip it.
-	TrashedAt     *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=trashed_at,json=trashedAt,proto3" json:"trashed_at,omitempty"`
+	TrashedAt *timestamppb.Timestamp `protobuf:"bytes,15,opt,name=trashed_at,json=trashedAt,proto3" json:"trashed_at,omitempty"`
+	// Set when bossd sealed title, start_error and reclaim_reason under the
+	// content key of the organization that owns the chat's session.
+	// No dated apiversion bump: bosso relays the chat unchanged and holds no
+	// content key, so no transform can re-open a sealed body for an older
+	// client. Web and the hosted MCP gateway deploy with bosso and open it; the
+	// CLI and Mac app are version-skewed, so older releases show an empty
+	// title, which is the intended fail-closed result. sealed_body is additive,
+	// so older clients ignore it.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	SealedBody    *SealedBody `protobuf:"bytes,16,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6847,6 +6943,13 @@ func (x *AgentChat) GetReclaimReason() string {
 func (x *AgentChat) GetTrashedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.TrashedAt
+	}
+	return nil
+}
+
+func (x *AgentChat) GetSealedBody() *SealedBody {
+	if x != nil {
+		return x.SealedBody
 	}
 	return nil
 }
@@ -11135,73 +11238,82 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\tR\x06detail\x129\n" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAtB\v\n" +
-	"\t_reset_at\"\xb3\b\n" +
-	"\x04Repo\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x1d\n" +
+	"\t_reset_at\"\xe4\n" +
 	"\n" +
-	"local_path\x18\x03 \x01(\tR\tlocalPath\x12\x1d\n" +
+	"\x04Repo\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
+	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12#\n" +
 	"\n" +
-	"origin_url\x18\x04 \x01(\tR\toriginUrl\x12.\n" +
-	"\x13default_base_branch\x18\x05 \x01(\tR\x11defaultBaseBranch\x12*\n" +
-	"\x11worktree_base_dir\x18\x06 \x01(\tR\x0fworktreeBaseDir\x12&\n" +
-	"\fsetup_script\x18\a \x01(\tH\x00R\vsetupScript\x88\x01\x01\x129\n" +
+	"local_path\x18\x03 \x01(\tB\x04\x90\xf4\x18\x02R\tlocalPath\x12#\n" +
 	"\n" +
-	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"origin_url\x18\x04 \x01(\tB\x04\x90\xf4\x18\x01R\toriginUrl\x124\n" +
+	"\x13default_base_branch\x18\x05 \x01(\tB\x04\x90\xf4\x18\x01R\x11defaultBaseBranch\x120\n" +
+	"\x11worktree_base_dir\x18\x06 \x01(\tB\x04\x90\xf4\x18\x02R\x0fworktreeBaseDir\x12,\n" +
+	"\fsetup_script\x18\a \x01(\tB\x04\x90\xf4\x18\x02H\x00R\vsetupScript\x88\x01\x01\x12?\n" +
 	"\n" +
-	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12$\n" +
+	"created_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tcreatedAt\x12?\n" +
+	"\n" +
+	"updated_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x12*\n" +
 	"\x0ecan_auto_merge\x18\n" +
-	" \x01(\bR\fcanAutoMerge\x129\n" +
-	"\x19can_auto_merge_dependabot\x18\v \x01(\bR\x16canAutoMergeDependabot\x12%\n" +
-	"\x0emerge_strategy\x18\x0e \x01(\tR\rmergeStrategy\x12&\n" +
-	"\x0fcan_auto_repair\x18\x15 \x01(\bR\rcanAutoRepair\x12L\n" +
-	"#should_archive_sessions_after_merge\x18\x16 \x01(\bR\x1fshouldArchiveSessionsAfterMerge\x127\n" +
-	"\x18can_auto_delete_branches\x18\x17 \x01(\bR\x15canAutoDeleteBranches\x12?\n" +
-	"\x1cshould_keep_branches_current\x18\x18 \x01(\bR\x19shouldKeepBranchesCurrent\x12$\n" +
-	"\x0elinear_api_key\x18\x0f \x01(\tR\flinearApiKey\x12$\n" +
-	"\x0esentry_api_key\x18\x11 \x01(\tR\fsentryApiKey\x12\x1d\n" +
+	" \x01(\bB\x04\x90\xf4\x18\x01R\fcanAutoMerge\x12?\n" +
+	"\x19can_auto_merge_dependabot\x18\v \x01(\bB\x04\x90\xf4\x18\x01R\x16canAutoMergeDependabot\x12+\n" +
+	"\x0emerge_strategy\x18\x0e \x01(\tB\x04\x90\xf4\x18\x01R\rmergeStrategy\x12,\n" +
+	"\x0fcan_auto_repair\x18\x15 \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRepair\x12R\n" +
+	"#should_archive_sessions_after_merge\x18\x16 \x01(\bB\x04\x90\xf4\x18\x01R\x1fshouldArchiveSessionsAfterMerge\x12=\n" +
+	"\x18can_auto_delete_branches\x18\x17 \x01(\bB\x04\x90\xf4\x18\x01R\x15canAutoDeleteBranches\x12E\n" +
+	"\x1cshould_keep_branches_current\x18\x18 \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldKeepBranchesCurrent\x12*\n" +
+	"\x0elinear_api_key\x18\x0f \x01(\tB\x04\x90\xf4\x18\x01R\flinearApiKey\x12*\n" +
+	"\x0esentry_api_key\x18\x11 \x01(\tB\x04\x90\xf4\x18\x01R\fsentryApiKey\x12#\n" +
 	"\n" +
-	"sentry_org\x18\x12 \x01(\tR\tsentryOrg\x12\x1d\n" +
+	"sentry_org\x18\x12 \x01(\tB\x04\x90\xf4\x18\x01R\tsentryOrg\x12#\n" +
 	"\n" +
-	"is_trusted\x18\x19 \x01(\bR\tisTrusted\x12.\n" +
-	"\x13is_missing_webhooks\x18\x1a \x01(\bR\x11isMissingWebhooks\x12&\n" +
-	"\fserve_script\x18\x1b \x01(\tH\x01R\vserveScript\x88\x01\x01\x12&\n" +
-	"\x0fcan_auto_rotate\x18\x1c \x01(\bR\rcanAutoRotateB\x0f\n" +
+	"is_trusted\x18\x19 \x01(\bB\x04\x90\xf4\x18\x01R\tisTrusted\x124\n" +
+	"\x13is_missing_webhooks\x18\x1a \x01(\bB\x04\x90\xf4\x18\x01R\x11isMissingWebhooks\x12,\n" +
+	"\fserve_script\x18\x1b \x01(\tB\x04\x90\xf4\x18\x02H\x01R\vserveScript\x88\x01\x01\x12,\n" +
+	"\x0fcan_auto_rotate\x18\x1c \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRotate\x121\n" +
+	"\x12has_linear_api_key\x18\x1d \x01(\bB\x04\x90\xf4\x18\x01R\x0fhasLinearApiKey\x121\n" +
+	"\x12has_sentry_api_key\x18\x1e \x01(\bB\x04\x90\xf4\x18\x01R\x0fhasSentryApiKey\x12?\n" +
+	"\vsealed_body\x18\x1f \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBodyB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
 	"\r_serve_scriptJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14\"g\n" +
 	"\fSecretUpdate\x122\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1a.bossanova.v1.SecretActionR\x06action\x12\x19\n" +
 	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01B\b\n" +
-	"\x06_value\"\xb5\x06\n" +
-	"\fRepoSettings\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12&\n" +
-	"\fsetup_script\x18\x03 \x01(\tH\x00R\vsetupScript\x88\x01\x01\x12B\n" +
-	"\x0emerge_strategy\x18\x04 \x01(\x0e2\x1b.bossanova.v1.MergeStrategyR\rmergeStrategy\x12$\n" +
-	"\x0ecan_auto_merge\x18\x05 \x01(\bR\fcanAutoMerge\x129\n" +
-	"\x19can_auto_merge_dependabot\x18\x06 \x01(\bR\x16canAutoMergeDependabot\x12&\n" +
-	"\x0fcan_auto_repair\x18\a \x01(\bR\rcanAutoRepair\x12L\n" +
-	"#should_archive_sessions_after_merge\x18\f \x01(\bR\x1fshouldArchiveSessionsAfterMerge\x12\x1d\n" +
+	"\x06_value\"\xdc\a\n" +
+	"\fRepoSettings\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
+	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12,\n" +
+	"\fsetup_script\x18\x03 \x01(\tB\x04\x90\xf4\x18\x02H\x00R\vsetupScript\x88\x01\x01\x12H\n" +
+	"\x0emerge_strategy\x18\x04 \x01(\x0e2\x1b.bossanova.v1.MergeStrategyB\x04\x90\xf4\x18\x01R\rmergeStrategy\x12*\n" +
+	"\x0ecan_auto_merge\x18\x05 \x01(\bB\x04\x90\xf4\x18\x01R\fcanAutoMerge\x12?\n" +
+	"\x19can_auto_merge_dependabot\x18\x06 \x01(\bB\x04\x90\xf4\x18\x01R\x16canAutoMergeDependabot\x12,\n" +
+	"\x0fcan_auto_repair\x18\a \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRepair\x12R\n" +
+	"#should_archive_sessions_after_merge\x18\f \x01(\bB\x04\x90\xf4\x18\x01R\x1fshouldArchiveSessionsAfterMerge\x12#\n" +
 	"\n" +
-	"sentry_org\x18\b \x01(\tR\tsentryOrg\x12$\n" +
-	"\x0ehas_linear_key\x18\t \x01(\bR\fhasLinearKey\x12$\n" +
+	"sentry_org\x18\b \x01(\tB\x04\x90\xf4\x18\x01R\tsentryOrg\x12*\n" +
+	"\x0ehas_linear_key\x18\t \x01(\bB\x04\x90\xf4\x18\x01R\fhasLinearKey\x12*\n" +
 	"\x0ehas_sentry_key\x18\n" +
-	" \x01(\bR\fhasSentryKey\x129\n" +
+	" \x01(\bB\x04\x90\xf4\x18\x01R\fhasSentryKey\x12?\n" +
 	"\n" +
-	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12&\n" +
-	"\fserve_script\x18\r \x01(\tH\x01R\vserveScript\x88\x01\x01\x12?\n" +
-	"\x1cshould_keep_branches_current\x18\x0e \x01(\bR\x19shouldKeepBranchesCurrent\x127\n" +
-	"\x18can_auto_delete_branches\x18\x0f \x01(\bR\x15canAutoDeleteBranches\x12&\n" +
-	"\x0fcan_auto_rotate\x18\x10 \x01(\bR\rcanAutoRotate\x12\x1d\n" +
+	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x12,\n" +
+	"\fserve_script\x18\r \x01(\tB\x04\x90\xf4\x18\x02H\x01R\vserveScript\x88\x01\x01\x12E\n" +
+	"\x1cshould_keep_branches_current\x18\x0e \x01(\bB\x04\x90\xf4\x18\x01R\x19shouldKeepBranchesCurrent\x12=\n" +
+	"\x18can_auto_delete_branches\x18\x0f \x01(\bB\x04\x90\xf4\x18\x01R\x15canAutoDeleteBranches\x12,\n" +
+	"\x0fcan_auto_rotate\x18\x10 \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRotate\x12#\n" +
 	"\n" +
-	"is_trusted\x18\x11 \x01(\bR\tisTrustedB\x0f\n" +
+	"is_trusted\x18\x11 \x01(\bB\x04\x90\xf4\x18\x01R\tisTrusted\x12?\n" +
+	"\vsealed_body\x18\x12 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBodyB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
-	"\r_serve_script\"\x94\x01\n" +
-	"\x0eRepoSetupField\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value\x125\n" +
-	"\x06source\x18\x03 \x01(\x0e2\x1d.bossanova.v1.RepoSetupSourceR\x06source\x12#\n" +
-	"\rerror_message\x18\x04 \x01(\tR\ferrorMessage\"4\n" +
+	"\r_serve_script\"\xed\x01\n" +
+	"\x0eRepoSetupField\x12\x16\n" +
+	"\x03key\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x03key\x12\x1a\n" +
+	"\x05value\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x05value\x12;\n" +
+	"\x06source\x18\x03 \x01(\x0e2\x1d.bossanova.v1.RepoSetupSourceB\x04\x90\xf4\x18\x01R\x06source\x12)\n" +
+	"\rerror_message\x18\x04 \x01(\tB\x04\x90\xf4\x18\x02R\ferrorMessage\x12?\n" +
+	"\vsealed_body\x18\x05 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody\"4\n" +
 	"\fHTTPEndpoint\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\"\x8a7\n" +
@@ -11442,29 +11554,31 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x05_line\"<\n" +
 	"\x0ePRCommitAuthor\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x14\n" +
-	"\x05email\x18\x02 \x01(\tR\x05email\"\xfd\x04\n" +
-	"\tPRSummary\x12\x16\n" +
-	"\x06number\x18\x01 \x01(\x05R\x06number\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\x12\x1f\n" +
-	"\vhead_branch\x18\x03 \x01(\tR\n" +
-	"headBranch\x12+\n" +
-	"\x05state\x18\x04 \x01(\x0e2\x15.bossanova.v1.PRStateR\x05state\x12\x16\n" +
-	"\x06author\x18\x05 \x01(\tR\x06author\x12\x19\n" +
-	"\bhead_sha\x18\x06 \x01(\tR\aheadSha\x12C\n" +
-	"\x0ecommit_authors\x18\a \x03(\v2\x1c.bossanova.v1.PRCommitAuthorR\rcommitAuthors\x123\n" +
-	"\x16has_all_commit_authors\x18\b \x01(\bR\x13hasAllCommitAuthors\x12#\n" +
-	"\ris_conflicted\x18\t \x01(\bR\fisConflicted\x12\x19\n" +
+	"\x05email\x18\x02 \x01(\tR\x05email\"\x98\x06\n" +
+	"\tPRSummary\x12\x1c\n" +
+	"\x06number\x18\x01 \x01(\x05B\x04\x90\xf4\x18\x01R\x06number\x12\x1a\n" +
+	"\x05title\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x05title\x12%\n" +
+	"\vhead_branch\x18\x03 \x01(\tB\x04\x90\xf4\x18\x01R\n" +
+	"headBranch\x121\n" +
+	"\x05state\x18\x04 \x01(\x0e2\x15.bossanova.v1.PRStateB\x04\x90\xf4\x18\x01R\x05state\x12\x1c\n" +
+	"\x06author\x18\x05 \x01(\tB\x04\x90\xf4\x18\x02R\x06author\x12\x1f\n" +
+	"\bhead_sha\x18\x06 \x01(\tB\x04\x90\xf4\x18\x01R\aheadSha\x12I\n" +
+	"\x0ecommit_authors\x18\a \x03(\v2\x1c.bossanova.v1.PRCommitAuthorB\x04\x90\xf4\x18\x02R\rcommitAuthors\x129\n" +
+	"\x16has_all_commit_authors\x18\b \x01(\bB\x04\x90\xf4\x18\x01R\x13hasAllCommitAuthors\x12)\n" +
+	"\ris_conflicted\x18\t \x01(\bB\x04\x90\xf4\x18\x01R\fisConflicted\x12\x1f\n" +
 	"\bis_draft\x18\n" +
-	" \x01(\bR\aisDraft\x12\x1f\n" +
-	"\vbase_branch\x18\v \x01(\tR\n" +
-	"baseBranch\x129\n" +
+	" \x01(\bB\x04\x90\xf4\x18\x01R\aisDraft\x12%\n" +
+	"\vbase_branch\x18\v \x01(\tB\x04\x90\xf4\x18\x01R\n" +
+	"baseBranch\x12?\n" +
 	"\n" +
-	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"created_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tcreatedAt\x12?\n" +
 	"\n" +
-	"updated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x1d\n" +
+	"updated_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tupdatedAt\x12#\n" +
 	"\n" +
-	"session_id\x18\x0e \x01(\tR\tsessionId\x12Q\n" +
-	"\x16session_display_status\x18\x0f \x01(\x0e2\x1b.bossanova.v1.DisplayStatusR\x14sessionDisplayStatus\"\xd1\x01\n" +
+	"session_id\x18\x0e \x01(\tB\x04\x90\xf4\x18\x01R\tsessionId\x12W\n" +
+	"\x16session_display_status\x18\x0f \x01(\x0e2\x1b.bossanova.v1.DisplayStatusB\x04\x90\xf4\x18\x01R\x14sessionDisplayStatus\x12?\n" +
+	"\vsealed_body\x18\x10 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody\"\xd1\x01\n" +
 	"\vPRListQuery\x12\x16\n" +
 	"\x06author\x18\x01 \x01(\tR\x06author\x12\x1f\n" +
 	"\vbase_branch\x18\x02 \x01(\tR\n" +
@@ -11576,29 +11690,31 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rGATE_CONFLICT\x10\x05\x12\x12\n" +
 	"\x0eGATE_BASE_SYNC\x10\x06\x12\x0e\n" +
 	"\n" +
-	"GATE_DRAFT\x10\a\"\xdf\x04\n" +
-	"\tAgentChat\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
+	"GATE_DRAFT\x10\a\"\xfa\x05\n" +
+	"\tAgentChat\x12\x14\n" +
+	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12#\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\x12(\n" +
-	"\x10agent_session_id\x18\x03 \x01(\tR\x0eagentSessionId\x12\x14\n" +
-	"\x05title\x18\x04 \x01(\tR\x05title\x12\x1b\n" +
-	"\tdaemon_id\x18\x05 \x01(\tR\bdaemonId\x129\n" +
+	"session_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\tsessionId\x12.\n" +
+	"\x10agent_session_id\x18\x03 \x01(\tB\x04\x90\xf4\x18\x01R\x0eagentSessionId\x12\x1a\n" +
+	"\x05title\x18\x04 \x01(\tB\x04\x90\xf4\x18\x02R\x05title\x12!\n" +
+	"\tdaemon_id\x18\x05 \x01(\tB\x04\x90\xf4\x18\x01R\bdaemonId\x12?\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12*\n" +
-	"\x11tmux_session_name\x18\a \x01(\tR\x0ftmuxSessionName\x12\x1d\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\tcreatedAt\x120\n" +
+	"\x11tmux_session_name\x18\a \x01(\tB\x04\x90\xf4\x18\x01R\x0ftmuxSessionName\x12#\n" +
 	"\n" +
-	"agent_name\x18\b \x01(\tR\tagentName\x12.\n" +
-	"\x13provider_session_id\x18\t \x01(\tR\x11providerSessionId\x12\x1f\n" +
+	"agent_name\x18\b \x01(\tB\x04\x90\xf4\x18\x01R\tagentName\x124\n" +
+	"\x13provider_session_id\x18\t \x01(\tB\x04\x90\xf4\x18\x01R\x11providerSessionId\x12%\n" +
 	"\vstart_error\x18\n" +
-	" \x01(\tR\n" +
-	"startError\x12\"\n" +
-	"\rowner_user_id\x18\v \x01(\tR\vownerUserId\x12*\n" +
-	"\x04role\x18\f \x01(\x0e2\x16.bossanova.v1.ChatRoleR\x04role\x12=\n" +
-	"\freclaimed_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\vreclaimedAt\x12%\n" +
-	"\x0ereclaim_reason\x18\x0e \x01(\tR\rreclaimReason\x129\n" +
+	" \x01(\tB\x04\x90\xf4\x18\x02R\n" +
+	"startError\x12(\n" +
+	"\rowner_user_id\x18\v \x01(\tB\x04\x90\xf4\x18\x01R\vownerUserId\x120\n" +
+	"\x04role\x18\f \x01(\x0e2\x16.bossanova.v1.ChatRoleB\x04\x90\xf4\x18\x01R\x04role\x12C\n" +
+	"\freclaimed_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\vreclaimedAt\x12+\n" +
+	"\x0ereclaim_reason\x18\x0e \x01(\tB\x04\x90\xf4\x18\x02R\rreclaimReason\x12?\n" +
 	"\n" +
-	"trashed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampR\ttrashedAt\"\xaa\n" +
+	"trashed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\ttrashedAt\x12?\n" +
+	"\vsealed_body\x18\x10 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
+	"sealedBody\"\xaa\n" +
 	"\n" +
 	"\aCronJob\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
@@ -12434,170 +12550,175 @@ var file_bossanova_v1_models_proto_depIdxs = []int32{
 	118, // 3: bossanova.v1.RotationEvent.created_at:type_name -> google.protobuf.Timestamp
 	118, // 4: bossanova.v1.Repo.created_at:type_name -> google.protobuf.Timestamp
 	118, // 5: bossanova.v1.Repo.updated_at:type_name -> google.protobuf.Timestamp
-	12,  // 6: bossanova.v1.SecretUpdate.action:type_name -> bossanova.v1.SecretAction
-	11,  // 7: bossanova.v1.RepoSettings.merge_strategy:type_name -> bossanova.v1.MergeStrategy
-	118, // 8: bossanova.v1.RepoSettings.updated_at:type_name -> google.protobuf.Timestamp
-	13,  // 9: bossanova.v1.RepoSetupField.source:type_name -> bossanova.v1.RepoSetupSource
-	0,   // 10: bossanova.v1.Session.state:type_name -> bossanova.v1.SessionState
-	6,   // 11: bossanova.v1.Session.last_check_state:type_name -> bossanova.v1.ChecksOverall
-	6,   // 12: bossanova.v1.Session.last_check_state_observed:type_name -> bossanova.v1.ChecksOverall
-	118, // 13: bossanova.v1.Session.last_check_state_at:type_name -> google.protobuf.Timestamp
-	118, // 14: bossanova.v1.Session.state_entered_at:type_name -> google.protobuf.Timestamp
-	118, // 15: bossanova.v1.Session.archived_at:type_name -> google.protobuf.Timestamp
-	118, // 16: bossanova.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	118, // 17: bossanova.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
-	22,  // 18: bossanova.v1.Session.display_status:type_name -> bossanova.v1.DisplayStatus
-	67,  // 19: bossanova.v1.Session.attention_status:type_name -> bossanova.v1.AttentionStatus
-	23,  // 20: bossanova.v1.Session.workflow_display_status:type_name -> bossanova.v1.WorkflowStatus
-	112, // 21: bossanova.v1.Session.tracker_rank:type_name -> bossanova.v1.TrackerRank
-	14,  // 22: bossanova.v1.Session.display_intent:type_name -> bossanova.v1.DisplayIntent
-	118, // 23: bossanova.v1.Session.last_repair_started_at:type_name -> google.protobuf.Timestamp
-	22,  // 24: bossanova.v1.Session.last_repair_display_status:type_name -> bossanova.v1.DisplayStatus
-	118, // 25: bossanova.v1.Session.last_chat_activity_at:type_name -> google.protobuf.Timestamp
-	118, // 26: bossanova.v1.Session.last_repair_blocked_at:type_name -> google.protobuf.Timestamp
-	72,  // 27: bossanova.v1.Session.merge_block:type_name -> bossanova.v1.MergeBlock
-	118, // 28: bossanova.v1.Session.last_agent_activity_at:type_name -> google.protobuf.Timestamp
-	37,  // 29: bossanova.v1.Session.rotation_events:type_name -> bossanova.v1.RotationEvent
-	42,  // 30: bossanova.v1.Session.http_endpoints:type_name -> bossanova.v1.HTTPEndpoint
-	118, // 31: bossanova.v1.Session.repair_stalled_at:type_name -> google.protobuf.Timestamp
-	68,  // 32: bossanova.v1.Session.attention:type_name -> bossanova.v1.SessionAttention
-	20,  // 33: bossanova.v1.Session.merged_confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	35,  // 34: bossanova.v1.Session.cloud_control:type_name -> bossanova.v1.CloudControl
-	68,  // 35: bossanova.v1.Session.verify_park:type_name -> bossanova.v1.SessionAttention
-	49,  // 36: bossanova.v1.Session.pr_stacked_on:type_name -> bossanova.v1.StackedPullRequest
-	48,  // 37: bossanova.v1.Session.service_links:type_name -> bossanova.v1.ServiceLink
-	47,  // 38: bossanova.v1.Session.caller_snooze:type_name -> bossanova.v1.SessionSnooze
-	46,  // 39: bossanova.v1.Session.labels:type_name -> bossanova.v1.SessionLabel
-	45,  // 40: bossanova.v1.Session.pr_head_proof_confidence:type_name -> bossanova.v1.ProofConfidence
-	44,  // 41: bossanova.v1.Session.pr_proof_page_problem:type_name -> bossanova.v1.ProofPageProblem
-	118, // 42: bossanova.v1.Session.repair_queued_at:type_name -> google.protobuf.Timestamp
-	119, // 43: bossanova.v1.Session.sealed_body:type_name -> bossanova.v1.SealedBody
-	20,  // 44: bossanova.v1.ProofConfidence.level:type_name -> bossanova.v1.ConfidenceLevel
-	118, // 45: bossanova.v1.SessionLabel.created_at:type_name -> google.protobuf.Timestamp
-	118, // 46: bossanova.v1.SessionLabel.updated_at:type_name -> google.protobuf.Timestamp
-	118, // 47: bossanova.v1.SessionSnooze.snoozed_at:type_name -> google.protobuf.Timestamp
-	118, // 48: bossanova.v1.SessionSnooze.expires_at:type_name -> google.protobuf.Timestamp
-	9,   // 49: bossanova.v1.FixAttempt.trigger:type_name -> bossanova.v1.FixAttemptTrigger
-	10,  // 50: bossanova.v1.FixAttempt.result:type_name -> bossanova.v1.FixAttemptResult
-	118, // 51: bossanova.v1.FixAttempt.created_at:type_name -> google.protobuf.Timestamp
-	118, // 52: bossanova.v1.FixAttempt.updated_at:type_name -> google.protobuf.Timestamp
-	7,   // 53: bossanova.v1.PRStatus.state:type_name -> bossanova.v1.PRState
-	4,   // 54: bossanova.v1.CheckResult.status:type_name -> bossanova.v1.CheckStatus
-	5,   // 55: bossanova.v1.CheckResult.conclusion:type_name -> bossanova.v1.CheckConclusion
-	8,   // 56: bossanova.v1.ReviewComment.state:type_name -> bossanova.v1.ReviewState
-	7,   // 57: bossanova.v1.PRSummary.state:type_name -> bossanova.v1.PRState
-	54,  // 58: bossanova.v1.PRSummary.commit_authors:type_name -> bossanova.v1.PRCommitAuthor
-	118, // 59: bossanova.v1.PRSummary.created_at:type_name -> google.protobuf.Timestamp
-	118, // 60: bossanova.v1.PRSummary.updated_at:type_name -> google.protobuf.Timestamp
-	22,  // 61: bossanova.v1.PRSummary.session_display_status:type_name -> bossanova.v1.DisplayStatus
-	15,  // 62: bossanova.v1.PRListQuery.order:type_name -> bossanova.v1.PRListOrder
-	16,  // 63: bossanova.v1.PRListQuery.owner_filter:type_name -> bossanova.v1.PRListOwnerFilter
-	119, // 64: bossanova.v1.TrackerIssue.sealed_body:type_name -> bossanova.v1.SealedBody
-	61,  // 65: bossanova.v1.VCSEvent.checks_passed:type_name -> bossanova.v1.ChecksPassedEvent
-	62,  // 66: bossanova.v1.VCSEvent.checks_failed:type_name -> bossanova.v1.ChecksFailedEvent
-	63,  // 67: bossanova.v1.VCSEvent.conflict_detected:type_name -> bossanova.v1.ConflictDetectedEvent
-	64,  // 68: bossanova.v1.VCSEvent.review_submitted:type_name -> bossanova.v1.ReviewSubmittedEvent
-	65,  // 69: bossanova.v1.VCSEvent.pr_merged:type_name -> bossanova.v1.PRMergedEvent
-	66,  // 70: bossanova.v1.VCSEvent.pr_closed:type_name -> bossanova.v1.PRClosedEvent
-	52,  // 71: bossanova.v1.ChecksFailedEvent.failed_checks:type_name -> bossanova.v1.CheckResult
-	53,  // 72: bossanova.v1.ReviewSubmittedEvent.comments:type_name -> bossanova.v1.ReviewComment
-	17,  // 73: bossanova.v1.AttentionStatus.reason:type_name -> bossanova.v1.AttentionReason
-	118, // 74: bossanova.v1.AttentionStatus.since:type_name -> google.protobuf.Timestamp
-	18,  // 75: bossanova.v1.SessionAttention.kind:type_name -> bossanova.v1.AttentionKind
-	19,  // 76: bossanova.v1.SessionAttention.actions:type_name -> bossanova.v1.AttentionAction
-	118, // 77: bossanova.v1.SessionAttention.since:type_name -> google.protobuf.Timestamp
-	20,  // 78: bossanova.v1.SessionAttention.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	69,  // 79: bossanova.v1.SessionAttention.blocker_tallies:type_name -> bossanova.v1.BlockerTally
-	43,  // 80: bossanova.v1.ReviewQueueRow.session:type_name -> bossanova.v1.Session
-	20,  // 81: bossanova.v1.ReviewQueueRow.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	20,  // 82: bossanova.v1.ReviewQueueLevelCount.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
-	36,  // 83: bossanova.v1.MergeBlock.gate:type_name -> bossanova.v1.MergeBlock.Gate
-	22,  // 84: bossanova.v1.MergeBlock.display_status:type_name -> bossanova.v1.DisplayStatus
-	118, // 85: bossanova.v1.AgentChat.created_at:type_name -> google.protobuf.Timestamp
-	26,  // 86: bossanova.v1.AgentChat.role:type_name -> bossanova.v1.ChatRole
-	118, // 87: bossanova.v1.AgentChat.reclaimed_at:type_name -> google.protobuf.Timestamp
-	118, // 88: bossanova.v1.AgentChat.trashed_at:type_name -> google.protobuf.Timestamp
-	118, // 89: bossanova.v1.CronJob.last_run_at:type_name -> google.protobuf.Timestamp
-	118, // 90: bossanova.v1.CronJob.next_run_at:type_name -> google.protobuf.Timestamp
-	118, // 91: bossanova.v1.CronJob.created_at:type_name -> google.protobuf.Timestamp
-	118, // 92: bossanova.v1.CronJob.updated_at:type_name -> google.protobuf.Timestamp
-	27,  // 93: bossanova.v1.CronJob.last_run_status:type_name -> bossanova.v1.CronJobStatus
-	28,  // 94: bossanova.v1.CronJob.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	118, // 95: bossanova.v1.CronJob.last_fire_failed_at:type_name -> google.protobuf.Timestamp
-	119, // 96: bossanova.v1.CronJob.sealed_body:type_name -> bossanova.v1.SealedBody
-	118, // 97: bossanova.v1.GitHubCallback.lease_deadline_at:type_name -> google.protobuf.Timestamp
-	118, // 98: bossanova.v1.GitHubCallback.next_attempt_at:type_name -> google.protobuf.Timestamp
-	118, // 99: bossanova.v1.GitHubCallback.triggered_at:type_name -> google.protobuf.Timestamp
-	118, // 100: bossanova.v1.GitHubCallback.delivered_at:type_name -> google.protobuf.Timestamp
-	118, // 101: bossanova.v1.GitHubCallback.expires_at:type_name -> google.protobuf.Timestamp
-	118, // 102: bossanova.v1.GitHubCallback.created_at:type_name -> google.protobuf.Timestamp
-	118, // 103: bossanova.v1.GitHubCallback.updated_at:type_name -> google.protobuf.Timestamp
-	119, // 104: bossanova.v1.GitHubCallback.sealed_body:type_name -> bossanova.v1.SealedBody
-	118, // 105: bossanova.v1.AgentAccount.cooldown_until:type_name -> google.protobuf.Timestamp
-	118, // 106: bossanova.v1.AgentAccount.last_used_at:type_name -> google.protobuf.Timestamp
-	118, // 107: bossanova.v1.AgentAccount.last_test_ok_at:type_name -> google.protobuf.Timestamp
-	118, // 108: bossanova.v1.AgentAccount.created_at:type_name -> google.protobuf.Timestamp
-	118, // 109: bossanova.v1.AgentAccount.updated_at:type_name -> google.protobuf.Timestamp
-	80,  // 110: bossanova.v1.AgentAccount.usage:type_name -> bossanova.v1.UsageSnapshot
-	78,  // 111: bossanova.v1.AgentAccount.auth_check:type_name -> bossanova.v1.AuthCheck
-	77,  // 112: bossanova.v1.AgentAccount.identity:type_name -> bossanova.v1.AgentAccountIdentity
-	119, // 113: bossanova.v1.AgentAccount.sealed_body:type_name -> bossanova.v1.SealedBody
-	119, // 114: bossanova.v1.AgentAccount.synced_label_sealed_body:type_name -> bossanova.v1.SealedBody
-	119, // 115: bossanova.v1.AgentAccount.reported_label_sealed_body:type_name -> bossanova.v1.SealedBody
-	118, // 116: bossanova.v1.AuthCheck.checked_at:type_name -> google.protobuf.Timestamp
-	118, // 117: bossanova.v1.AuthCheck.next_retry_at:type_name -> google.protobuf.Timestamp
-	118, // 118: bossanova.v1.UsageModelWindow.resets_at:type_name -> google.protobuf.Timestamp
-	118, // 119: bossanova.v1.UsageSnapshot.reset_5h:type_name -> google.protobuf.Timestamp
-	118, // 120: bossanova.v1.UsageSnapshot.reset_7d:type_name -> google.protobuf.Timestamp
-	118, // 121: bossanova.v1.UsageSnapshot.fetched_at:type_name -> google.protobuf.Timestamp
-	79,  // 122: bossanova.v1.UsageSnapshot.model_windows:type_name -> bossanova.v1.UsageModelWindow
-	82,  // 123: bossanova.v1.ChatMessage.step:type_name -> bossanova.v1.ChatStep
-	83,  // 124: bossanova.v1.ChatMessage.event:type_name -> bossanova.v1.ChatEvent
-	84,  // 125: bossanova.v1.ChatMessage.question:type_name -> bossanova.v1.ChatQuestion
-	85,  // 126: bossanova.v1.ChatQuestion.tabs:type_name -> bossanova.v1.ChatQuestionTab
-	89,  // 127: bossanova.v1.Trigger.http:type_name -> bossanova.v1.HTTPTriggerConfig
-	90,  // 128: bossanova.v1.Trigger.github:type_name -> bossanova.v1.GitHubTriggerConfig
-	91,  // 129: bossanova.v1.Trigger.launch:type_name -> bossanova.v1.TriggerLaunchSettings
-	92,  // 130: bossanova.v1.Trigger.placement:type_name -> bossanova.v1.TriggerPlacement
-	30,  // 131: bossanova.v1.Trigger.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
-	93,  // 132: bossanova.v1.Trigger.filters:type_name -> bossanova.v1.TriggerFilter
-	95,  // 133: bossanova.v1.Trigger.last_invocation:type_name -> bossanova.v1.TriggerInvocationSummary
-	118, // 134: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
-	118, // 135: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
-	88,  // 136: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
-	119, // 137: bossanova.v1.Trigger.sealed_body:type_name -> bossanova.v1.SealedBody
-	29,  // 138: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
-	31,  // 139: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
-	32,  // 140: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	118, // 141: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
-	118, // 142: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
-	118, // 143: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
-	32,  // 144: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
-	118, // 145: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
-	97,  // 146: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
-	98,  // 147: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
-	99,  // 148: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
-	31,  // 149: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
-	118, // 150: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
-	118, // 151: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
-	118, // 152: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
-	118, // 153: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
-	100, // 154: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
-	33,  // 155: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	118, // 156: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
-	34,  // 157: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
-	33,  // 158: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
-	118, // 159: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
-	118, // 160: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
-	118, // 161: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
-	35,  // 162: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
-	115, // 163: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
-	117, // 164: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
-	165, // [165:165] is the sub-list for method output_type
-	165, // [165:165] is the sub-list for method input_type
-	165, // [165:165] is the sub-list for extension type_name
-	165, // [165:165] is the sub-list for extension extendee
-	0,   // [0:165] is the sub-list for field type_name
+	119, // 6: bossanova.v1.Repo.sealed_body:type_name -> bossanova.v1.SealedBody
+	12,  // 7: bossanova.v1.SecretUpdate.action:type_name -> bossanova.v1.SecretAction
+	11,  // 8: bossanova.v1.RepoSettings.merge_strategy:type_name -> bossanova.v1.MergeStrategy
+	118, // 9: bossanova.v1.RepoSettings.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 10: bossanova.v1.RepoSettings.sealed_body:type_name -> bossanova.v1.SealedBody
+	13,  // 11: bossanova.v1.RepoSetupField.source:type_name -> bossanova.v1.RepoSetupSource
+	119, // 12: bossanova.v1.RepoSetupField.sealed_body:type_name -> bossanova.v1.SealedBody
+	0,   // 13: bossanova.v1.Session.state:type_name -> bossanova.v1.SessionState
+	6,   // 14: bossanova.v1.Session.last_check_state:type_name -> bossanova.v1.ChecksOverall
+	6,   // 15: bossanova.v1.Session.last_check_state_observed:type_name -> bossanova.v1.ChecksOverall
+	118, // 16: bossanova.v1.Session.last_check_state_at:type_name -> google.protobuf.Timestamp
+	118, // 17: bossanova.v1.Session.state_entered_at:type_name -> google.protobuf.Timestamp
+	118, // 18: bossanova.v1.Session.archived_at:type_name -> google.protobuf.Timestamp
+	118, // 19: bossanova.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	118, // 20: bossanova.v1.Session.updated_at:type_name -> google.protobuf.Timestamp
+	22,  // 21: bossanova.v1.Session.display_status:type_name -> bossanova.v1.DisplayStatus
+	67,  // 22: bossanova.v1.Session.attention_status:type_name -> bossanova.v1.AttentionStatus
+	23,  // 23: bossanova.v1.Session.workflow_display_status:type_name -> bossanova.v1.WorkflowStatus
+	112, // 24: bossanova.v1.Session.tracker_rank:type_name -> bossanova.v1.TrackerRank
+	14,  // 25: bossanova.v1.Session.display_intent:type_name -> bossanova.v1.DisplayIntent
+	118, // 26: bossanova.v1.Session.last_repair_started_at:type_name -> google.protobuf.Timestamp
+	22,  // 27: bossanova.v1.Session.last_repair_display_status:type_name -> bossanova.v1.DisplayStatus
+	118, // 28: bossanova.v1.Session.last_chat_activity_at:type_name -> google.protobuf.Timestamp
+	118, // 29: bossanova.v1.Session.last_repair_blocked_at:type_name -> google.protobuf.Timestamp
+	72,  // 30: bossanova.v1.Session.merge_block:type_name -> bossanova.v1.MergeBlock
+	118, // 31: bossanova.v1.Session.last_agent_activity_at:type_name -> google.protobuf.Timestamp
+	37,  // 32: bossanova.v1.Session.rotation_events:type_name -> bossanova.v1.RotationEvent
+	42,  // 33: bossanova.v1.Session.http_endpoints:type_name -> bossanova.v1.HTTPEndpoint
+	118, // 34: bossanova.v1.Session.repair_stalled_at:type_name -> google.protobuf.Timestamp
+	68,  // 35: bossanova.v1.Session.attention:type_name -> bossanova.v1.SessionAttention
+	20,  // 36: bossanova.v1.Session.merged_confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	35,  // 37: bossanova.v1.Session.cloud_control:type_name -> bossanova.v1.CloudControl
+	68,  // 38: bossanova.v1.Session.verify_park:type_name -> bossanova.v1.SessionAttention
+	49,  // 39: bossanova.v1.Session.pr_stacked_on:type_name -> bossanova.v1.StackedPullRequest
+	48,  // 40: bossanova.v1.Session.service_links:type_name -> bossanova.v1.ServiceLink
+	47,  // 41: bossanova.v1.Session.caller_snooze:type_name -> bossanova.v1.SessionSnooze
+	46,  // 42: bossanova.v1.Session.labels:type_name -> bossanova.v1.SessionLabel
+	45,  // 43: bossanova.v1.Session.pr_head_proof_confidence:type_name -> bossanova.v1.ProofConfidence
+	44,  // 44: bossanova.v1.Session.pr_proof_page_problem:type_name -> bossanova.v1.ProofPageProblem
+	118, // 45: bossanova.v1.Session.repair_queued_at:type_name -> google.protobuf.Timestamp
+	119, // 46: bossanova.v1.Session.sealed_body:type_name -> bossanova.v1.SealedBody
+	20,  // 47: bossanova.v1.ProofConfidence.level:type_name -> bossanova.v1.ConfidenceLevel
+	118, // 48: bossanova.v1.SessionLabel.created_at:type_name -> google.protobuf.Timestamp
+	118, // 49: bossanova.v1.SessionLabel.updated_at:type_name -> google.protobuf.Timestamp
+	118, // 50: bossanova.v1.SessionSnooze.snoozed_at:type_name -> google.protobuf.Timestamp
+	118, // 51: bossanova.v1.SessionSnooze.expires_at:type_name -> google.protobuf.Timestamp
+	9,   // 52: bossanova.v1.FixAttempt.trigger:type_name -> bossanova.v1.FixAttemptTrigger
+	10,  // 53: bossanova.v1.FixAttempt.result:type_name -> bossanova.v1.FixAttemptResult
+	118, // 54: bossanova.v1.FixAttempt.created_at:type_name -> google.protobuf.Timestamp
+	118, // 55: bossanova.v1.FixAttempt.updated_at:type_name -> google.protobuf.Timestamp
+	7,   // 56: bossanova.v1.PRStatus.state:type_name -> bossanova.v1.PRState
+	4,   // 57: bossanova.v1.CheckResult.status:type_name -> bossanova.v1.CheckStatus
+	5,   // 58: bossanova.v1.CheckResult.conclusion:type_name -> bossanova.v1.CheckConclusion
+	8,   // 59: bossanova.v1.ReviewComment.state:type_name -> bossanova.v1.ReviewState
+	7,   // 60: bossanova.v1.PRSummary.state:type_name -> bossanova.v1.PRState
+	54,  // 61: bossanova.v1.PRSummary.commit_authors:type_name -> bossanova.v1.PRCommitAuthor
+	118, // 62: bossanova.v1.PRSummary.created_at:type_name -> google.protobuf.Timestamp
+	118, // 63: bossanova.v1.PRSummary.updated_at:type_name -> google.protobuf.Timestamp
+	22,  // 64: bossanova.v1.PRSummary.session_display_status:type_name -> bossanova.v1.DisplayStatus
+	119, // 65: bossanova.v1.PRSummary.sealed_body:type_name -> bossanova.v1.SealedBody
+	15,  // 66: bossanova.v1.PRListQuery.order:type_name -> bossanova.v1.PRListOrder
+	16,  // 67: bossanova.v1.PRListQuery.owner_filter:type_name -> bossanova.v1.PRListOwnerFilter
+	119, // 68: bossanova.v1.TrackerIssue.sealed_body:type_name -> bossanova.v1.SealedBody
+	61,  // 69: bossanova.v1.VCSEvent.checks_passed:type_name -> bossanova.v1.ChecksPassedEvent
+	62,  // 70: bossanova.v1.VCSEvent.checks_failed:type_name -> bossanova.v1.ChecksFailedEvent
+	63,  // 71: bossanova.v1.VCSEvent.conflict_detected:type_name -> bossanova.v1.ConflictDetectedEvent
+	64,  // 72: bossanova.v1.VCSEvent.review_submitted:type_name -> bossanova.v1.ReviewSubmittedEvent
+	65,  // 73: bossanova.v1.VCSEvent.pr_merged:type_name -> bossanova.v1.PRMergedEvent
+	66,  // 74: bossanova.v1.VCSEvent.pr_closed:type_name -> bossanova.v1.PRClosedEvent
+	52,  // 75: bossanova.v1.ChecksFailedEvent.failed_checks:type_name -> bossanova.v1.CheckResult
+	53,  // 76: bossanova.v1.ReviewSubmittedEvent.comments:type_name -> bossanova.v1.ReviewComment
+	17,  // 77: bossanova.v1.AttentionStatus.reason:type_name -> bossanova.v1.AttentionReason
+	118, // 78: bossanova.v1.AttentionStatus.since:type_name -> google.protobuf.Timestamp
+	18,  // 79: bossanova.v1.SessionAttention.kind:type_name -> bossanova.v1.AttentionKind
+	19,  // 80: bossanova.v1.SessionAttention.actions:type_name -> bossanova.v1.AttentionAction
+	118, // 81: bossanova.v1.SessionAttention.since:type_name -> google.protobuf.Timestamp
+	20,  // 82: bossanova.v1.SessionAttention.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	69,  // 83: bossanova.v1.SessionAttention.blocker_tallies:type_name -> bossanova.v1.BlockerTally
+	43,  // 84: bossanova.v1.ReviewQueueRow.session:type_name -> bossanova.v1.Session
+	20,  // 85: bossanova.v1.ReviewQueueRow.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	20,  // 86: bossanova.v1.ReviewQueueLevelCount.confidence_level:type_name -> bossanova.v1.ConfidenceLevel
+	36,  // 87: bossanova.v1.MergeBlock.gate:type_name -> bossanova.v1.MergeBlock.Gate
+	22,  // 88: bossanova.v1.MergeBlock.display_status:type_name -> bossanova.v1.DisplayStatus
+	118, // 89: bossanova.v1.AgentChat.created_at:type_name -> google.protobuf.Timestamp
+	26,  // 90: bossanova.v1.AgentChat.role:type_name -> bossanova.v1.ChatRole
+	118, // 91: bossanova.v1.AgentChat.reclaimed_at:type_name -> google.protobuf.Timestamp
+	118, // 92: bossanova.v1.AgentChat.trashed_at:type_name -> google.protobuf.Timestamp
+	119, // 93: bossanova.v1.AgentChat.sealed_body:type_name -> bossanova.v1.SealedBody
+	118, // 94: bossanova.v1.CronJob.last_run_at:type_name -> google.protobuf.Timestamp
+	118, // 95: bossanova.v1.CronJob.next_run_at:type_name -> google.protobuf.Timestamp
+	118, // 96: bossanova.v1.CronJob.created_at:type_name -> google.protobuf.Timestamp
+	118, // 97: bossanova.v1.CronJob.updated_at:type_name -> google.protobuf.Timestamp
+	27,  // 98: bossanova.v1.CronJob.last_run_status:type_name -> bossanova.v1.CronJobStatus
+	28,  // 99: bossanova.v1.CronJob.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	118, // 100: bossanova.v1.CronJob.last_fire_failed_at:type_name -> google.protobuf.Timestamp
+	119, // 101: bossanova.v1.CronJob.sealed_body:type_name -> bossanova.v1.SealedBody
+	118, // 102: bossanova.v1.GitHubCallback.lease_deadline_at:type_name -> google.protobuf.Timestamp
+	118, // 103: bossanova.v1.GitHubCallback.next_attempt_at:type_name -> google.protobuf.Timestamp
+	118, // 104: bossanova.v1.GitHubCallback.triggered_at:type_name -> google.protobuf.Timestamp
+	118, // 105: bossanova.v1.GitHubCallback.delivered_at:type_name -> google.protobuf.Timestamp
+	118, // 106: bossanova.v1.GitHubCallback.expires_at:type_name -> google.protobuf.Timestamp
+	118, // 107: bossanova.v1.GitHubCallback.created_at:type_name -> google.protobuf.Timestamp
+	118, // 108: bossanova.v1.GitHubCallback.updated_at:type_name -> google.protobuf.Timestamp
+	119, // 109: bossanova.v1.GitHubCallback.sealed_body:type_name -> bossanova.v1.SealedBody
+	118, // 110: bossanova.v1.AgentAccount.cooldown_until:type_name -> google.protobuf.Timestamp
+	118, // 111: bossanova.v1.AgentAccount.last_used_at:type_name -> google.protobuf.Timestamp
+	118, // 112: bossanova.v1.AgentAccount.last_test_ok_at:type_name -> google.protobuf.Timestamp
+	118, // 113: bossanova.v1.AgentAccount.created_at:type_name -> google.protobuf.Timestamp
+	118, // 114: bossanova.v1.AgentAccount.updated_at:type_name -> google.protobuf.Timestamp
+	80,  // 115: bossanova.v1.AgentAccount.usage:type_name -> bossanova.v1.UsageSnapshot
+	78,  // 116: bossanova.v1.AgentAccount.auth_check:type_name -> bossanova.v1.AuthCheck
+	77,  // 117: bossanova.v1.AgentAccount.identity:type_name -> bossanova.v1.AgentAccountIdentity
+	119, // 118: bossanova.v1.AgentAccount.sealed_body:type_name -> bossanova.v1.SealedBody
+	119, // 119: bossanova.v1.AgentAccount.synced_label_sealed_body:type_name -> bossanova.v1.SealedBody
+	119, // 120: bossanova.v1.AgentAccount.reported_label_sealed_body:type_name -> bossanova.v1.SealedBody
+	118, // 121: bossanova.v1.AuthCheck.checked_at:type_name -> google.protobuf.Timestamp
+	118, // 122: bossanova.v1.AuthCheck.next_retry_at:type_name -> google.protobuf.Timestamp
+	118, // 123: bossanova.v1.UsageModelWindow.resets_at:type_name -> google.protobuf.Timestamp
+	118, // 124: bossanova.v1.UsageSnapshot.reset_5h:type_name -> google.protobuf.Timestamp
+	118, // 125: bossanova.v1.UsageSnapshot.reset_7d:type_name -> google.protobuf.Timestamp
+	118, // 126: bossanova.v1.UsageSnapshot.fetched_at:type_name -> google.protobuf.Timestamp
+	79,  // 127: bossanova.v1.UsageSnapshot.model_windows:type_name -> bossanova.v1.UsageModelWindow
+	82,  // 128: bossanova.v1.ChatMessage.step:type_name -> bossanova.v1.ChatStep
+	83,  // 129: bossanova.v1.ChatMessage.event:type_name -> bossanova.v1.ChatEvent
+	84,  // 130: bossanova.v1.ChatMessage.question:type_name -> bossanova.v1.ChatQuestion
+	85,  // 131: bossanova.v1.ChatQuestion.tabs:type_name -> bossanova.v1.ChatQuestionTab
+	89,  // 132: bossanova.v1.Trigger.http:type_name -> bossanova.v1.HTTPTriggerConfig
+	90,  // 133: bossanova.v1.Trigger.github:type_name -> bossanova.v1.GitHubTriggerConfig
+	91,  // 134: bossanova.v1.Trigger.launch:type_name -> bossanova.v1.TriggerLaunchSettings
+	92,  // 135: bossanova.v1.Trigger.placement:type_name -> bossanova.v1.TriggerPlacement
+	30,  // 136: bossanova.v1.Trigger.concurrency_policy:type_name -> bossanova.v1.TriggerConcurrencyPolicy
+	93,  // 137: bossanova.v1.Trigger.filters:type_name -> bossanova.v1.TriggerFilter
+	95,  // 138: bossanova.v1.Trigger.last_invocation:type_name -> bossanova.v1.TriggerInvocationSummary
+	118, // 139: bossanova.v1.Trigger.created_at:type_name -> google.protobuf.Timestamp
+	118, // 140: bossanova.v1.Trigger.updated_at:type_name -> google.protobuf.Timestamp
+	88,  // 141: bossanova.v1.Trigger.gate:type_name -> bossanova.v1.TriggerGate
+	119, // 142: bossanova.v1.Trigger.sealed_body:type_name -> bossanova.v1.SealedBody
+	29,  // 143: bossanova.v1.TriggerPlacement.mode:type_name -> bossanova.v1.TriggerPlacementMode
+	31,  // 144: bossanova.v1.TriggerFilter.operator:type_name -> bossanova.v1.TriggerFilterOperator
+	32,  // 145: bossanova.v1.TriggerInvocation.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	118, // 146: bossanova.v1.TriggerInvocation.received_at:type_name -> google.protobuf.Timestamp
+	118, // 147: bossanova.v1.TriggerInvocation.decided_at:type_name -> google.protobuf.Timestamp
+	118, // 148: bossanova.v1.TriggerInvocation.launched_at:type_name -> google.protobuf.Timestamp
+	32,  // 149: bossanova.v1.TriggerInvocationSummary.status:type_name -> bossanova.v1.TriggerInvocationStatus
+	118, // 150: bossanova.v1.TriggerInvocationSummary.received_at:type_name -> google.protobuf.Timestamp
+	97,  // 151: bossanova.v1.TriggerCatalog.types:type_name -> bossanova.v1.TriggerTypeSpec
+	98,  // 152: bossanova.v1.TriggerTypeSpec.event_types:type_name -> bossanova.v1.TriggerEventTypeSpec
+	99,  // 153: bossanova.v1.TriggerTypeSpec.filter_fields:type_name -> bossanova.v1.TriggerFilterFieldSpec
+	31,  // 154: bossanova.v1.TriggerFilterFieldSpec.operators:type_name -> bossanova.v1.TriggerFilterOperator
+	118, // 155: bossanova.v1.AgentCredentialDevice.requested_at:type_name -> google.protobuf.Timestamp
+	118, // 156: bossanova.v1.AgentCredentialDevice.expires_at:type_name -> google.protobuf.Timestamp
+	118, // 157: bossanova.v1.AgentCredentialDevice.approved_at:type_name -> google.protobuf.Timestamp
+	118, // 158: bossanova.v1.AgentCredentialDevice.revoked_at:type_name -> google.protobuf.Timestamp
+	100, // 159: bossanova.v1.ListAgentCredentialDevicesResponse.devices:type_name -> bossanova.v1.AgentCredentialDevice
+	33,  // 160: bossanova.v1.AcquireTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	118, // 161: bossanova.v1.AcquireTrackerIssueLeaseResponse.expires_at:type_name -> google.protobuf.Timestamp
+	34,  // 162: bossanova.v1.AcquireTrackerIssueLeaseResponse.scope:type_name -> bossanova.v1.TrackerIssueLeaseScope
+	33,  // 163: bossanova.v1.ReleaseTrackerIssueLeaseRequest.purpose:type_name -> bossanova.v1.TrackerIssueLeasePurpose
+	118, // 164: bossanova.v1.ViewerDevice.created_at:type_name -> google.protobuf.Timestamp
+	118, // 165: bossanova.v1.ViewerDevice.last_requested_at:type_name -> google.protobuf.Timestamp
+	118, // 166: bossanova.v1.TrackerRank.ranked_at:type_name -> google.protobuf.Timestamp
+	35,  // 167: bossanova.v1.DaemonSettings.cloud_control:type_name -> bossanova.v1.CloudControl
+	115, // 168: bossanova.v1.DaemonSettings.agents:type_name -> bossanova.v1.DaemonAgentSettings
+	117, // 169: bossanova.v1.DaemonSettingsUpdate.agents:type_name -> bossanova.v1.DaemonAgentSettingsUpdate
+	170, // [170:170] is the sub-list for method output_type
+	170, // [170:170] is the sub-list for method input_type
+	170, // [170:170] is the sub-list for extension type_name
+	170, // [170:170] is the sub-list for extension extendee
+	0,   // [0:170] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_models_proto_init() }

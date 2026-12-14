@@ -4087,6 +4087,24 @@ public nonisolated struct Bossanova_V1_PRSummary: @unchecked Sendable {
     set {_uniqueStorage()._sessionDisplayStatus = newValue}
   }
 
+  /// Encrypted body fields (title, author, commit_authors) sealed under the
+  /// organization content key of the repository that owns the result.
+  /// No dated apiversion bump: consumed by the CLI (version-skewed), web, and
+  /// hosted MCP gateway (co-deployed). Older clients ignore the additive
+  /// sealed_body field and show empty titles, authors, and commit authors on
+  /// sealed summaries until upgraded, which is the intended fail-closed
+  /// behavior; no server transform can carry end-to-end encryption without
+  /// re-exposing the sealed fields. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var sealedBody: Bossanova_V1_SealedBody {
+    get {_storage._sealedBody ?? Bossanova_V1_SealedBody()}
+    set {_uniqueStorage()._sealedBody = newValue}
+  }
+  /// Returns true if `sealedBody` has been explicitly set.
+  public var hasSealedBody: Bool {_storage._sealedBody != nil}
+  /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
+  public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -9280,7 +9298,7 @@ nonisolated extension Bossanova_V1_PRCommitAuthor: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_PRSummary: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PRSummary"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}number\0\u{1}title\0\u{3}head_branch\0\u{1}state\0\u{1}author\0\u{3}head_sha\0\u{3}commit_authors\0\u{3}has_all_commit_authors\0\u{3}is_conflicted\0\u{3}is_draft\0\u{3}base_branch\0\u{3}created_at\0\u{3}updated_at\0\u{3}session_id\0\u{3}session_display_status\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}number\0\u{1}title\0\u{3}head_branch\0\u{1}state\0\u{1}author\0\u{3}head_sha\0\u{3}commit_authors\0\u{3}has_all_commit_authors\0\u{3}is_conflicted\0\u{3}is_draft\0\u{3}base_branch\0\u{3}created_at\0\u{3}updated_at\0\u{3}session_id\0\u{3}session_display_status\0\u{3}sealed_body\0")
 
   fileprivate class _StorageClass {
     var _number: Int32 = 0
@@ -9298,6 +9316,7 @@ nonisolated extension Bossanova_V1_PRSummary: SwiftProtobuf.Message, SwiftProtob
     var _updatedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _sessionID: String = String()
     var _sessionDisplayStatus: Bossanova_V1_DisplayStatus = .unspecified
+    var _sealedBody: Bossanova_V1_SealedBody? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -9323,6 +9342,7 @@ nonisolated extension Bossanova_V1_PRSummary: SwiftProtobuf.Message, SwiftProtob
       _updatedAt = source._updatedAt
       _sessionID = source._sessionID
       _sessionDisplayStatus = source._sessionDisplayStatus
+      _sealedBody = source._sealedBody
     }
   }
 
@@ -9356,6 +9376,7 @@ nonisolated extension Bossanova_V1_PRSummary: SwiftProtobuf.Message, SwiftProtob
         case 13: try { try decoder.decodeSingularMessageField(value: &_storage._updatedAt) }()
         case 14: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
         case 15: try { try decoder.decodeSingularEnumField(value: &_storage._sessionDisplayStatus) }()
+        case 16: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         default: break
         }
       }
@@ -9413,6 +9434,9 @@ nonisolated extension Bossanova_V1_PRSummary: SwiftProtobuf.Message, SwiftProtob
       if _storage._sessionDisplayStatus != .unspecified {
         try visitor.visitSingularEnumField(value: _storage._sessionDisplayStatus, fieldNumber: 15)
       }
+      try { if let v = _storage._sealedBody {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -9437,6 +9461,7 @@ nonisolated extension Bossanova_V1_PRSummary: SwiftProtobuf.Message, SwiftProtob
         if _storage._updatedAt != rhs_storage._updatedAt {return false}
         if _storage._sessionID != rhs_storage._sessionID {return false}
         if _storage._sessionDisplayStatus != rhs_storage._sessionDisplayStatus {return false}
+        if _storage._sealedBody != rhs_storage._sealedBody {return false}
         return true
       }
       if !storagesAreEqual {return false}

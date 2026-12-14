@@ -14,6 +14,11 @@ import SwiftProtobuf
 public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
 
     /// Daemon registry
+    /// No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
+    /// only turns require-mode refusals into successes for unapproved callers;
+    /// approved callers and all verify/off callers see no change, and no response
+    /// transform can carry an admission change; see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     @available(iOS 13, *)
     func `registerDaemon`(request: Bossanova_V1_RegisterDaemonRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RegisterDaemonResponse>
 
@@ -526,6 +531,12 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `completeDeviceJoinRequest`(request: Bossanova_V1_CompleteDeviceJoinRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CompleteDeviceJoinRequestResponse>
 
+    /// No API version bump: moving the five daemon enrollment procedures to
+    /// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
+    /// successes for unapproved daemons; approved callers and all verify/off
+    /// callers see no change, and refusing non-enrollment daemon RPCs under
+    /// require is a security refusal that no down-convert may restore; see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     @available(iOS 13, *)
     func `listDaemonDeviceRoster`(request: Bossanova_V1_ListDaemonDeviceRosterRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListDaemonDeviceRosterResponse>
 

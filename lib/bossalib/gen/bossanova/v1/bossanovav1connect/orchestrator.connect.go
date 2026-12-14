@@ -699,6 +699,11 @@ const (
 // OrchestratorServiceClient is a client for the bossanova.v1.OrchestratorService service.
 type OrchestratorServiceClient interface {
 	// Daemon registry
+	// No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
+	// only turns require-mode refusals into successes for unapproved callers;
+	// approved callers and all verify/off callers see no change, and no response
+	// transform can carry an admission change; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	RegisterDaemon(context.Context, *connect.Request[v1.RegisterDaemonRequest]) (*connect.Response[v1.RegisterDaemonResponse], error)
 	// PublishDaemonSnapshot is a unary fallback for networks that proxy normal
 	// HTTPS but do not support Connect bidirectional streaming end-to-end.
@@ -989,6 +994,12 @@ type OrchestratorServiceClient interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
 	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
 	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	// No API version bump: moving the five daemon enrollment procedures to
+	// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
+	// successes for unapproved daemons; approved callers and all verify/off
+	// callers see no change, and refusing non-enrollment daemon RPCs under
+	// require is a security refusal that no down-convert may restore; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error)
 	AppendDaemonDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDaemonDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDaemonDeviceRosterEntryResponse], error)
 	CreateDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDaemonDeviceJoinRequestResponse], error)
@@ -4130,6 +4141,11 @@ func (c *orchestratorServiceClient) GetContentKeyRotationState(ctx context.Conte
 // OrchestratorServiceHandler is an implementation of the bossanova.v1.OrchestratorService service.
 type OrchestratorServiceHandler interface {
 	// Daemon registry
+	// No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
+	// only turns require-mode refusals into successes for unapproved callers;
+	// approved callers and all verify/off callers see no change, and no response
+	// transform can carry an admission change; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	RegisterDaemon(context.Context, *connect.Request[v1.RegisterDaemonRequest]) (*connect.Response[v1.RegisterDaemonResponse], error)
 	// PublishDaemonSnapshot is a unary fallback for networks that proxy normal
 	// HTTPS but do not support Connect bidirectional streaming end-to-end.
@@ -4420,6 +4436,12 @@ type OrchestratorServiceHandler interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
 	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
 	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	// No API version bump: moving the five daemon enrollment procedures to
+	// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
+	// successes for unapproved daemons; approved callers and all verify/off
+	// callers see no change, and refusing non-enrollment daemon RPCs under
+	// require is a security refusal that no down-convert may restore; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error)
 	AppendDaemonDeviceRosterEntry(context.Context, *connect.Request[v1.AppendDaemonDeviceRosterEntryRequest]) (*connect.Response[v1.AppendDaemonDeviceRosterEntryResponse], error)
 	CreateDaemonDeviceJoinRequest(context.Context, *connect.Request[v1.CreateDaemonDeviceJoinRequestRequest]) (*connect.Response[v1.CreateDaemonDeviceJoinRequestResponse], error)

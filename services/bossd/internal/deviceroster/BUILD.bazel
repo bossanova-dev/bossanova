@@ -7,6 +7,7 @@ go_test(
         "carryover_test.go",
         "conformance_test.go",
         "content_keys_test.go",
+        "enrollment_require_test.go",
         "join_browser_test.go",
         "join_deadline_test.go",
         "join_scope_test.go",

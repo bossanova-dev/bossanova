@@ -15,6 +15,7 @@ go_library(
         "//services/bossd/internal/notesync",
         "@com_connectrpc_connect//:connect",
         "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_genproto_googleapis_rpc//errdetails",
     ],
 )
 
@@ -26,5 +27,6 @@ go_test(
         "//lib/bossalib/models",
         "@com_connectrpc_connect//:connect",
         "@com_github_rs_zerolog//:zerolog",
+        "@org_golang_google_genproto_googleapis_rpc//errdetails",
     ],
 )

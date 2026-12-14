@@ -15,8 +15,13 @@ import "google/protobuf/timestamp.proto";
 // daemons, provides remote CLI access, and handles webhook routing.
 service OrchestratorService {
   // Daemon registry
+  // No API version bump: moving RegisterDaemon to AUTHZ_LEVEL_DEVICE_ENROLLMENT
+  // only turns require-mode refusals into successes for unapproved callers;
+  // approved callers and all verify/off callers see no change, and no response
+  // transform can carry an admission change; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   rpc RegisterDaemon(RegisterDaemonRequest) returns (RegisterDaemonResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_CLOUD;
     option (bossanova.v1.permission) = "daemons:write";
   }
@@ -755,18 +760,24 @@ service OrchestratorService {
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "account:write";
   }
+  // No API version bump: moving the five daemon enrollment procedures to
+  // AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
+  // successes for unapproved daemons; approved callers and all verify/off
+  // callers see no change, and refusing non-enrollment daemon RPCs under
+  // require is a security refusal that no down-convert may restore; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   rpc ListDaemonDeviceRoster(ListDaemonDeviceRosterRequest) returns (ListDaemonDeviceRosterResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }
   rpc AppendDaemonDeviceRosterEntry(AppendDaemonDeviceRosterEntryRequest) returns (AppendDaemonDeviceRosterEntryResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }
   rpc CreateDaemonDeviceJoinRequest(CreateDaemonDeviceJoinRequestRequest) returns (CreateDaemonDeviceJoinRequestResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }
@@ -776,12 +787,12 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "none";
   }
   rpc GetDaemonDeviceJoinRequest(GetDaemonDeviceJoinRequestRequest) returns (GetDaemonDeviceJoinRequestResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }
   rpc RespondDaemonDeviceJoinRequest(RespondDaemonDeviceJoinRequestRequest) returns (RespondDaemonDeviceJoinRequestResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "none";
   }

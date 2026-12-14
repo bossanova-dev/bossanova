@@ -33,6 +33,10 @@ const (
 	// ReasonNoInstallation means bosso refused (PermissionDenied): no
 	// installation covers the repository, or this daemon's owner may not use it.
 	ReasonNoInstallation Reason = "no_installation"
+	// ReasonDeviceNotApproved means bosso refused (PermissionDenied with
+	// DEVICE_NOT_APPROVED) because this machine is not yet approved on the
+	// account's device roster.
+	ReasonDeviceNotApproved Reason = "device_not_approved"
 	// ReasonAppUnavailable means the App is disabled or unconfigured on bosso
 	// (FailedPrecondition).
 	ReasonAppUnavailable Reason = "app_unavailable"

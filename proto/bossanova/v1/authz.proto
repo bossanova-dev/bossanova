@@ -12,7 +12,8 @@ import "google/protobuf/descriptor.proto";
 // meet it. Handlers keep their own record- and organization-level checks; the
 // level only states the floor every call must clear.
 //
-// A daemon-token identity satisfies only DAEMON and USER_OR_DAEMON.
+// A daemon-token identity satisfies only DAEMON, DAEMON_DEVICE_ENROLLMENT and
+// USER_OR_DAEMON.
 enum AuthzLevel {
   // Fail-closed: a method declaring no level (or this value) is refused.
   AUTHZ_LEVEL_UNSPECIFIED = 0;
@@ -31,6 +32,8 @@ enum AuthzLevel {
   AUTHZ_LEVEL_ORG_OWNER = 6;
   // A user whose device may still be waiting for roster approval.
   AUTHZ_LEVEL_DEVICE_ENROLLMENT = 7;
+  // A daemon session token whose device may still be waiting for roster approval.
+  AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT = 8;
 }
 
 // Entitlement declares the paid-cloud policy required by an RPC.

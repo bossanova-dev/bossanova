@@ -41,6 +41,8 @@ var (
 	ErrDeviceNotFound = errors.New("deviceroster: device not found")
 	// ErrAlreadyRevoked reports an attempt to revoke a device that is already revoked.
 	ErrAlreadyRevoked = errors.New("deviceroster: device already revoked")
+	// ErrSealingKeyAlreadySet reports a set_sealing entry for a device that already has a sealing key.
+	ErrSealingKeyAlreadySet = errors.New("deviceroster: device already has a sealing key")
 	// ErrRollback reports a chain that is shorter than, or forks from, the pinned head.
 	ErrRollback = errors.New("deviceroster: chain rolls back or forks from pinned head")
 )
@@ -278,6 +280,8 @@ func (s *verifyState) apply(entry Entry, rec Record) error {
 		return s.applyRevoke(entry, rec)
 	case KindSetRecovery:
 		return s.applySetRecovery(entry, rec)
+	case KindSetSealing:
+		return s.applySetSealing(entry, rec)
 	default:
 		return fmt.Errorf("%w: unknown kind %q", ErrInvalidEntry, entry.Kind)
 	}
@@ -354,6 +358,28 @@ func (s *verifyState) applySetRecovery(entry Entry, rec Record) error {
 		return fmt.Errorf("%w: set_recovery signature invalid at seq %d", ErrBadSignature, entry.Seq)
 	}
 	s.recoveryKey = ed25519.PublicKey(cloneBytes(entry.RecoveryPub))
+	return nil
+}
+
+// applySetSealing enforces the one authority rule for publishing a missing
+// sealing key: the subject device signs for itself, it is active and able to
+// sign, and its entry has no sealing key yet. The device keeps its ID and AddedSeq.
+func (s *verifyState) applySetSealing(entry Entry, rec Record) error {
+	verifyKey, err := s.resolveActiveDeviceSigner(entry.Signer)
+	if err != nil {
+		return err
+	}
+	if !ed25519.Verify(verifyKey, rec.Entry, rec.Signature) {
+		return fmt.Errorf("%w: set_sealing signature invalid at seq %d", ErrBadSignature, entry.Seq)
+	}
+	if entry.Signer != entry.DeviceID {
+		return fmt.Errorf("%w: set_sealing for %q signed by %q", ErrUnauthorizedSigner, entry.DeviceID, entry.Signer)
+	}
+	target := s.byID[entry.DeviceID]
+	if len(target.SealingPub) != 0 {
+		return fmt.Errorf("%w: %q", ErrSealingKeyAlreadySet, entry.DeviceID)
+	}
+	target.SealingPub = cloneBytes(entry.SealingPub)
 	return nil
 }
 

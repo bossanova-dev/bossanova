@@ -33,6 +33,7 @@ type fakeFailover struct {
 	commitCalls       int
 	lastStatus        int
 	currentBearer     string
+	currentUpstream   domain.UpstreamAuth
 	currentBearerErr  error
 	currentBearerCall int
 	currentBearerID   string
@@ -96,12 +97,6 @@ func (f *fakeFailover) PrepareFailoverKind(_ context.Context, _ string, kind rot
 	f.lastKind = kind
 	f.lastTrigger = trigger
 	return f.result, f.prepareErr
-}
-
-func (f *fakeFailover) CurrentBearer(_ context.Context, sessionID string) (string, error) {
-	f.currentBearerCall++
-	f.currentBearerID = sessionID
-	return f.currentBearer, f.currentBearerErr
 }
 
 func (f *fakeFailover) CommitFailover(context.Context, string, domain.FailoverResult) error {
@@ -478,78 +473,71 @@ func TestProxy_firstLegBearerUnavailableReturns503(t *testing.T) {
 	}
 }
 
-func TestProxy_firstLegNonBearerErrorPassesThrough(t *testing.T) {
-	up, srv := newFakeUpstream(t)
-	f := &fakeFailover{currentBearerErr: fmt.Errorf("session store unavailable")}
-	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
-	tok := ps.TokenForSession("sess-1")
+// TestProxy_firstLegUnresolvedSentinelNeverEgresses_Accounts_AC301501: a sentinel request whose
+// bound auth cannot be resolved is never forwarded. The default upstream is
+// Anthropic, and the session may belong to a third-party pool. A definite
+// absence (an unbound session, a removed account, a missing credential) gets
+// the proxy's own 401, which Claude Code shows as login-required; anything the
+// lookup could not settle gets a retryable 503.
+func TestProxy_firstLegUnresolvedSentinelNeverEgresses_Accounts_AC301501(t *testing.T) {
+	absent := fmt.Errorf("current bearer: get account a1: %w: %w", domain.ErrUpstreamAuthAbsent, domain.ErrNotFound)
+	for name, tc := range map[string]struct {
+		f          *fakeFailover
+		wantStatus int
+	}{
+		"definite absence": {f: &fakeFailover{currentBearerErr: absent}, wantStatus: http.StatusUnauthorized},
+		"lookup error":     {f: &fakeFailover{currentBearerErr: fmt.Errorf("session store unavailable")}, wantStatus: http.StatusServiceUnavailable},
+		"nothing resolved": {f: &fakeFailover{currentBearer: ""}, wantStatus: http.StatusServiceUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			up, srv := newFakeUpstream(t)
+			ps, base := startProxy(t, tc.f, srv.URL, zerolog.Nop())
+			tok := ps.TokenForSession("sess-1")
 
-	req, err := http.NewRequest(http.MethodPost, base+"/s/"+tok+"/v1/messages", strings.NewReader(`{"prompt":"hi"}`))
-	if err != nil {
-		t.Fatalf("new request: %v", err)
-	}
-	req.Header.Set("x-api-key", domain.SentinelAPIKey)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("do request: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
+			req, err := http.NewRequest(http.MethodPost, base+"/s/"+tok+"/v1/messages", strings.NewReader(`{"prompt":"hi"}`))
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+			req.Header.Set("x-api-key", domain.SentinelAPIKey)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatalf("do request: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			body, _ := io.ReadAll(resp.Body)
 
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("status=%d, want 401 (non-materializer errors are not retryable bearer unavailability)", resp.StatusCode)
-	}
-	reqs := up.all()
-	if len(reqs) != 1 {
-		t.Fatalf("upstream saw %d requests, want 1", len(reqs))
-	}
-	if reqs[0].apiKey != "" {
-		t.Fatalf("sentinel x-api-key leaked upstream: %q", reqs[0].apiKey)
-	}
-	if f.prepareCalls != 0 {
-		t.Fatalf("PrepareFailover calls=%d, want 0", f.prepareCalls)
-	}
-}
-
-// TestProxy_firstLegUnboundSentinelPassesThrough preserves the credentialless
-// contract: when CurrentBearer returns "" with NO error (the session is
-// genuinely unbound — there is no managed account to translate to), the sentinel
-// is stripped and the resulting upstream 401 passes through WITHOUT triggering
-// failover. Only a transient resolve ERROR (above) yields a retryable 503.
-func TestProxy_firstLegUnboundSentinelPassesThrough(t *testing.T) {
-	up, srv := newFakeUpstream(t)
-	f := &fakeFailover{currentBearer: ""} // unbound, no error
-	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
-	tok := ps.TokenForSession("sess-1")
-
-	req, err := http.NewRequest(http.MethodPost, base+"/s/"+tok+"/v1/messages", strings.NewReader(`{"prompt":"hi"}`))
-	if err != nil {
-		t.Fatalf("new request: %v", err)
-	}
-	req.Header.Set("x-api-key", domain.SentinelAPIKey)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("do request: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("status=%d, want 401 (unbound sentinel passes through, no failover)", resp.StatusCode)
-	}
-	reqs := up.all()
-	if len(reqs) != 1 {
-		t.Fatalf("upstream saw %d requests, want 1", len(reqs))
-	}
-	if reqs[0].apiKey != "" {
-		t.Fatalf("sentinel x-api-key leaked upstream: %q", reqs[0].apiKey)
-	}
-	if f.prepareCalls != 0 {
-		t.Fatalf("PrepareFailover calls=%d, want 0", f.prepareCalls)
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status=%d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+			switch tc.wantStatus {
+			case http.StatusServiceUnavailable:
+				if resp.Header.Get("Retry-After") == "" {
+					t.Fatalf("503 without Retry-After")
+				}
+			case http.StatusUnauthorized:
+				var parsed struct {
+					Type  string `json:"type"`
+					Error struct {
+						Type string `json:"type"`
+					} `json:"error"`
+				}
+				if err := json.Unmarshal(body, &parsed); err != nil || parsed.Type != "error" || parsed.Error.Type != "authentication_error" {
+					t.Fatalf("401 body = %q, want Anthropic's authentication_error shape", body)
+				}
+			}
+			if got := len(up.all()); got != 0 {
+				t.Fatalf("upstream saw %d requests, want 0", got)
+			}
+			if tc.f.prepareCalls != 0 {
+				t.Fatalf("PrepareFailover calls=%d, want 0", tc.f.prepareCalls)
+			}
+		})
 	}
 }
 
 func TestProxy_429_swapsAndReplays(t *testing.T) {
 	up, srv := newFakeUpstream(t)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -621,7 +609,7 @@ func newForbiddenUpstream(t *testing.T, forbiddenBody string) (*fakeUpstream, *h
 // replays — the in-flight analogue of the 401 auth-invalidation path.
 func TestProxy_403Suspension_swapsAndReplays(t *testing.T) {
 	up, srv := newForbiddenUpstream(t, `{"type":"error","error":{"type":"permission_error","message":"Your organization has disabled Claude subscription access for Claude Code"}}`)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_AUTH_INVALIDATED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_AUTH_INVALIDATED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -677,7 +665,7 @@ func TestProxy_403SuspensionGzip_swapsAndReplays(t *testing.T) {
 		_, _ = w.Write(buf.Bytes())
 	}))
 	t.Cleanup(srv.Close)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_AUTH_INVALIDATED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_AUTH_INVALIDATED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -709,7 +697,7 @@ func TestProxy_403Benign_passesThrough(t *testing.T) {
 	const benign = `{"type":"error","error":{"type":"permission_error","message":"OAuth token does not meet scope requirement user:profile"}}`
 	up, srv := newForbiddenUpstream(t, benign)
 	// Result would rotate if asked — the assertion is that it is never asked.
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -739,7 +727,7 @@ func TestProxy_403Benign_passesThrough(t *testing.T) {
 // just rotated to — cascading through the pool and auditing once per request.
 func TestProxy_swapIsSticky(t *testing.T) {
 	up, srv := newFakeUpstream(t)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -778,7 +766,7 @@ func TestProxy_swapIsSticky(t *testing.T) {
 
 	// After Deregister the sticky bearer is dropped.
 	ps.Deregister("sess-1")
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("sticky bearer survived Deregister: %q", got)
 	}
 }
@@ -790,11 +778,11 @@ func TestProxy_forgetBearer(t *testing.T) {
 	_, srv := newFakeUpstream(t)
 	ps, _ := startProxy(t, &fakeFailover{}, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
-	ps.rememberBearer("sess-1", "swapped-token")
+	ps.rememberBearer("sess-1", domain.OAuthUpstream("swapped-token"))
 
 	ps.ForgetBearer("sess-1")
 
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("sticky bearer not cleared by ForgetBearer: %q", got)
 	}
 	if sid, ok := ps.TokenTarget(tok); !ok || sid != "sess-1" {
@@ -812,15 +800,15 @@ func TestProxy_forgetAllBearers(t *testing.T) {
 	ps, _ := startProxy(t, &fakeFailover{}, srv.URL, zerolog.Nop())
 	tok1 := ps.TokenForSession("sess-1")
 	tok2 := ps.TokenForSession("sess-2")
-	ps.rememberBearer("sess-1", "swapped-1")
-	ps.rememberBearer("sess-2", "swapped-2")
+	ps.rememberBearer("sess-1", domain.OAuthUpstream("swapped-1"))
+	ps.rememberBearer("sess-2", domain.OAuthUpstream("swapped-2"))
 
 	ps.ForgetAllBearers()
 
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("sticky bearer for sess-1 not cleared: %q", got)
 	}
-	if got := ps.bearerForSession("sess-2"); got != "" {
+	if got := ps.bearerForSession("sess-2"); !got.IsZero() {
 		t.Fatalf("sticky bearer for sess-2 not cleared: %q", got)
 	}
 	if sid, ok := ps.TokenTarget(tok1); !ok || sid != "sess-1" {
@@ -834,7 +822,7 @@ func TestProxy_forgetAllBearers(t *testing.T) {
 
 func TestProxy_401_swapsAndReplays(t *testing.T) {
 	up, srv := newFakeUpstream(t)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_AUTH_INVALIDATED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_AUTH_INVALIDATED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -869,7 +857,7 @@ func TestProxy_401_swapsAndReplays(t *testing.T) {
 func TestProxy_commitFailure_servesReplayButNotSticky(t *testing.T) {
 	_, srv := newFakeUpstream(t)
 	f := &fakeFailover{
-		result:    domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2"},
+		result:    domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2"},
 		commitErr: fmt.Errorf("db down"),
 	}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
@@ -885,7 +873,7 @@ func TestProxy_commitFailure_servesReplayButNotSticky(t *testing.T) {
 	if f.commitCalls != 1 {
 		t.Fatalf("CommitFailover calls=%d, want 1", f.commitCalls)
 	}
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("swap must NOT be sticky when commit failed, but cached bearer = %q", got)
 	}
 }
@@ -896,7 +884,7 @@ func TestProxy_commitFailure_servesReplayButNotSticky(t *testing.T) {
 func TestProxy_replayStillFails_noCommit(t *testing.T) {
 	_, srv := newFakeUpstream(t)
 	// third-token is neither first nor second, so the fake upstream 401s the replay.
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "third-token", NextAccountID: "acct-2"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("third-token"), NextAccountID: "acct-2"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -909,7 +897,7 @@ func TestProxy_replayStillFails_noCommit(t *testing.T) {
 	if f.commitCalls != 0 {
 		t.Fatalf("CommitFailover calls=%d, want 0 (no commit on a failed replay)", f.commitCalls)
 	}
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("swap must NOT be sticky on a failed replay, cached bearer = %q", got)
 	}
 }
@@ -918,7 +906,7 @@ func TestProxy_replayStillFails_noCommit(t *testing.T) {
 // returns 502 (no commit, not sticky).
 func TestProxy_replayTransportError_502(t *testing.T) {
 	_, srv := newFakeUpstream(t)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2"}}
 	ps, err := NewProxyServer(ProxyServerConfig{
 		Failover:  f,
 		Logger:    zerolog.Nop(),
@@ -951,7 +939,7 @@ func TestProxy_replayTransportError_502(t *testing.T) {
 	if f.commitCalls != 0 {
 		t.Fatalf("CommitFailover calls=%d, want 0", f.commitCalls)
 	}
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("swap must NOT be sticky on a replay transport error, cached bearer = %q", got)
 	}
 }
@@ -1019,7 +1007,7 @@ func TestProxy_authRouting(t *testing.T) {
 func TestProxy_neverLogsToken(t *testing.T) {
 	var buf bytes.Buffer
 	_, srv := newFakeUpstream(t)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.New(&buf))
 	tok := ps.TokenForSession("sess-1")
 
@@ -1063,7 +1051,7 @@ func TestProxy_tokenRegistryRoundTrip(t *testing.T) {
 // stream, zero bytes of the rejected one.
 func TestProxy_SSEErrorFirstRateLimit_swapsAndReplays(t *testing.T) {
 	up, srv := newSSEUpstream(t, "text/event-stream", sseRateLimitError)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -1108,7 +1096,7 @@ func TestProxy_SSEErrorFirstRateLimit_swapsAndReplays(t *testing.T) {
 func TestProxy_SSEPreContentRateLimit_swapsAndReplays(t *testing.T) {
 	preContent := sseMessageStart + ssePing + sseRateLimitError
 	_, srv := newSSEUpstream(t, "text/event-stream", preContent)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -1156,7 +1144,7 @@ func TestProxy_SSEReplayAlsoRateLimited_noCommit(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "acct-2", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -1178,7 +1166,7 @@ func TestProxy_SSEReplayAlsoRateLimited_noCommit(t *testing.T) {
 	if f.commitCalls != 0 {
 		t.Fatalf("CommitFailover calls = %d, want 0 (a rate-limited replay must not commit)", f.commitCalls)
 	}
-	if got := ps.bearerForSession("sess-1"); got != "" {
+	if got := ps.bearerForSession("sess-1"); !got.IsZero() {
 		t.Fatalf("swap must NOT be sticky when the replay is itself rate-limited, cached bearer = %q", got)
 	}
 	reqs := u.all()
@@ -1198,7 +1186,7 @@ func TestProxy_SSEPostContentRateLimit_passesThrough(t *testing.T) {
 	postContent := sseMessageStart + sseContentBlockStart + sseContentBlockDelta + sseRateLimitError + sseMessageStop
 	up, srv := newSSEUpstream(t, "text/event-stream", postContent)
 	// Result WOULD rotate if asked — the assertion is that it is never asked.
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -1225,7 +1213,7 @@ func TestProxy_SSEPostContentRateLimit_passesThrough(t *testing.T) {
 func TestProxy_SSEOverloadedError_passesThrough(t *testing.T) {
 	overloaded := sseMessageStart + sseOverloadedError
 	_, srv := newSSEUpstream(t, "text/event-stream", overloaded)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -1246,7 +1234,7 @@ func TestProxy_SSEOverloadedError_passesThrough(t *testing.T) {
 func TestProxy_SSEHappyPath_byteIdentical(t *testing.T) {
 	happy := sseMessageStart + sseContentBlockStart + ssePing + sseContentBlockDelta + sseMessageStop
 	up, srv := newSSEUpstream(t, "text/event-stream", happy)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 
@@ -1274,7 +1262,7 @@ func TestProxy_SSEHappyPath_byteIdentical(t *testing.T) {
 func TestProxy_SSEByteCapBackstop_passesThrough(t *testing.T) {
 	body := ssePing + sseRateLimitError // ping frame alone exceeds the tiny cap
 	_, srv := newSSEUpstream(t, "text/event-stream", body)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxyConfigured(t, f, srv.URL, zerolog.Nop(), func(ps *ProxyServer) {
 		ps.ssePeekByteCap = 8 // smaller than the first frame
 	})
@@ -1300,7 +1288,7 @@ func TestProxy_SSEByteCapBackstop_passesThrough(t *testing.T) {
 // (negative deadline, no wall-clock sleep).
 func TestProxy_SSEDeadlineBackstop_passesThrough(t *testing.T) {
 	_, srv := newSSEUpstream(t, "text/event-stream", sseRateLimitError)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxyConfigured(t, f, srv.URL, zerolog.Nop(), func(ps *ProxyServer) {
 		ps.ssePeekDeadline = -time.Second // already elapsed at first read
 	})
@@ -1324,7 +1312,7 @@ func TestProxy_SSEDeadlineBackstop_passesThrough(t *testing.T) {
 func TestProxy_NonSSE200_peekNotEngaged(t *testing.T) {
 	jsonBody := `{"type":"error","error":{"type":"rate_limit_error"}}`
 	up, srv := newSSEUpstream(t, "application/json", jsonBody)
-	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Token: "second-token"}}
+	f := &fakeFailover{result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token")}}
 	ps, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	tok := ps.TokenForSession("sess-1")
 

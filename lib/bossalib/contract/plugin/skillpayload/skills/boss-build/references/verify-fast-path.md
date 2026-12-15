@@ -76,7 +76,8 @@ the worker before the second `fast-path` call.
 
 ## Judge worker
 
-Dispatch one fresh awaited subagent, separate from this build agent and every review finder.
+Dispatch one fresh awaited subagent, with your own model named in the call, separate from this
+build agent and every review finder.
 It follows the `judge.md` prompt reference belonging to the installed `boss-verify` core,
 never the PR's worktree. Pass only `judgeEnvelope`, the worktree at its `headSha`, and the run-temp
 `$JUDGE_AREAS_FILE` output path. It reads the diff range and envelope facts alone; title, body

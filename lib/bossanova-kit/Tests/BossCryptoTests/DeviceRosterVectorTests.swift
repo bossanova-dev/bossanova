@@ -64,6 +64,12 @@ import Testing
       var signature: String
     }
 
+    struct SealingVector: Decodable {
+      var deviceID: String
+      var addedSeq: UInt64
+      var sealingPub: String
+    }
+
     struct HeadVector: Decodable {
       var seq: UInt64
       var hash: String
@@ -80,6 +86,7 @@ import Testing
       var expectedActiveIDs: [String]?
       var expectedRevokedIDs: [String]?
       var expectedRecoveryPub: String?
+      var expectedSealing: [SealingVector]?
       var testDescription: String { name }
     }
 
@@ -137,8 +144,8 @@ import Testing
 
   @Test func vectorCountsMatchContract() {
     #expect(Self.vectors.version == 1)
-    #expect(Self.vectors.entries.count == 8)
-    #expect(Self.vectors.verifyCases.count == 12)
+    #expect(Self.vectors.entries.count == 9)
+    #expect(Self.vectors.verifyCases.count == 19)
   }
 
   @Test(arguments: Self.vectors.deviceIDs)
@@ -226,6 +233,11 @@ import Testing
       #expect(activeIDs == (tc.expectedActiveIDs ?? []))
       #expect(revokedIDs == (tc.expectedRevokedIDs ?? []))
       #expect(roster.recoveryPub == Self.hex(tc.expectedRecoveryPub ?? ""))
+      for want in tc.expectedSealing ?? [] {
+        let device = try #require(roster.devices.first { $0.id == want.deviceID })
+        #expect(device.addedSeq == want.addedSeq)
+        #expect(device.sealingPub == Self.hex(want.sealingPub))
+      }
 
       for device in roster.devices {
         let entry = try DeviceRoster.decode(records[Int(device.addedSeq)].entry)
@@ -385,11 +397,11 @@ import Testing
     }
 
     let browserID = try #require(Self.vectors.entries.first { $0.name == "add_browser" }).entry.deviceID
-    let lifecycleHead = DeviceRoster.entryHash(lifecycleRecords[7].entry)
+    let lifecycleHead = DeviceRoster.entryHash(lifecycleRecords[lifecycleRecords.count - 1].entry)
     let doubleRevokeEntry = try DeviceRoster.encode(
       RosterEntry(
         userScope: "user_vec_01",
-        seq: 8,
+        seq: UInt64(lifecycleRecords.count),
         prevHash: lifecycleHead,
         kind: .revoke,
         deviceID: browserID,
@@ -423,7 +435,7 @@ import Testing
     let hostedMutationEntry = try DeviceRoster.encode(
       RosterEntry(
         userScope: "user_vec_01",
-        seq: 8,
+        seq: UInt64(lifecycleRecords.count),
         prevHash: lifecycleHead,
         kind: .add,
         deviceID: cliID,

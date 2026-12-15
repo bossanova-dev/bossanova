@@ -62,6 +62,10 @@ type Meta struct {
 	// is never selected and never launched on.
 	Suspended bool
 
+	// UpstreamName is the account's third-party pool, "" for Anthropic. A
+	// profile account binds only when named, so default selection skips it.
+	UpstreamName string
+
 	// CredentialSyncBlocked is a live readiness reason. These accounts cannot
 	// refresh on this daemon and are excluded from both selection tiers.
 	CredentialSyncBlocked string
@@ -230,7 +234,7 @@ func (r *Resolver) selectDefault(ctx context.Context, provider, model, exclude s
 		// (which can be a transient injection blip worth retrying), this is a
 		// confirmed provider rejection, so "least bad" must never land here.
 		// With no other candidate the loop falls through to the system default.
-		if a.AuthInvalid || a.Suspended || a.CredentialSyncBlocked != "" {
+		if a.AuthInvalid || a.Suspended || a.CredentialSyncBlocked != "" || a.UpstreamName != "" {
 			continue
 		}
 		if !fallbackFound || r.moreEligibleFallback(a, fallback, now, model) {

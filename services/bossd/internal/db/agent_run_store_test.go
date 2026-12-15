@@ -45,18 +45,16 @@ func TestAgentRunStoreRecordsLifecycleAndTelemetry(t *testing.T) {
 		ToolCallCount:        7,
 		SubagentCount:        2,
 		DirectSubagentCount:  1,
-		OutputTokenCount:     &outputTokens,
-		ReasoningTokenCount:  &reasoningTokens,
+		TokenUsage:           agenttelemetry.TokenUsage{OutputTokenCount: &outputTokens, ReasoningTokenCount: &reasoningTokens},
 		Children: []domain.AgentRunChild{{
-			AgentSessionID:      "child-1",
-			ParentAgentID:       "agent-1",
-			SpawnDepth:          1,
-			StartedAt:           started.Add(time.Minute),
-			StoppedAt:           &childStop,
-			ModelCallCount:      1,
-			ToolCallCount:       3,
-			OutputTokenCount:    &outputTokens,
-			ReasoningTokenCount: &reasoningTokens,
+			AgentSessionID: "child-1",
+			ParentAgentID:  "agent-1",
+			SpawnDepth:     1,
+			StartedAt:      started.Add(time.Minute),
+			StoppedAt:      &childStop,
+			ModelCallCount: 1,
+			ToolCallCount:  3,
+			TokenUsage:     agenttelemetry.TokenUsage{OutputTokenCount: &outputTokens, ReasoningTokenCount: &reasoningTokens},
 		}},
 	}); err != nil {
 		t.Fatalf("RecordTelemetry: %v", err)
@@ -1015,7 +1013,7 @@ func TestGroupCodexBackfillCandidatesMergesSameSessionRolloutFiles(t *testing.T)
 			Counts: agenttelemetry.Counts{
 				ParentModelCallCount: 1,
 				ToolCallCount:        2,
-				OutputTokenCount:     &outputB,
+				TokenUsage:           agenttelemetry.TokenUsage{OutputTokenCount: &outputB},
 			},
 		},
 		{
@@ -1028,7 +1026,7 @@ func TestGroupCodexBackfillCandidatesMergesSameSessionRolloutFiles(t *testing.T)
 			Counts: agenttelemetry.Counts{
 				ParentModelCallCount: 2,
 				ToolCallCount:        1,
-				OutputTokenCount:     &outputA,
+				TokenUsage:           agenttelemetry.TokenUsage{OutputTokenCount: &outputA},
 			},
 		},
 	})

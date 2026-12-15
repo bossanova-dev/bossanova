@@ -1,10 +1,11 @@
 -- name: CreateAgentRun :exec
 INSERT INTO agent_runs
-		   (id, session_id, agent_session_id, agent_name, model, effort, started_at, stopped_at,
+		   (id, session_id, agent_session_id, agent_name, model, resolved_model, effort, started_at, stopped_at,
 		    stop_reason, parent_model_call_count, child_model_call_count, tool_call_count,
-		    subagent_count, direct_subagent_count, output_token_count, reasoning_token_count,
+		    subagent_count, direct_subagent_count, input_token_count, cache_read_token_count,
+		    cache_creation_token_count, output_token_count, reasoning_token_count,
 		    reviewer_dispatch_count, terminal_state, is_backfilled, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: MarkAgentRunStoppedByAgentSessionID :execrows
 UPDATE agent_runs
@@ -19,8 +20,15 @@ UPDATE agent_runs
 -- name: RecordAgentRunTelemetry :execrows
 UPDATE agent_runs
 		 SET parent_model_call_count = sqlc.arg(parent_model_call_count), child_model_call_count = sqlc.arg(child_model_call_count), tool_call_count = sqlc.arg(tool_call_count),
-		     subagent_count = sqlc.arg(subagent_count), direct_subagent_count = sqlc.arg(direct_subagent_count), output_token_count = sqlc.arg(output_token_count),
+		     subagent_count = sqlc.arg(subagent_count), direct_subagent_count = sqlc.arg(direct_subagent_count),
+		     -- A recorder that cannot see input-side kinds (RecordRunTelemetry) keeps those recorded earlier.
+		     input_token_count = COALESCE(sqlc.narg(input_token_count), input_token_count),
+		     cache_read_token_count = COALESCE(sqlc.narg(cache_read_token_count), cache_read_token_count),
+		     cache_creation_token_count = COALESCE(sqlc.narg(cache_creation_token_count), cache_creation_token_count),
+		     output_token_count = sqlc.arg(output_token_count),
 		     reasoning_token_count = sqlc.arg(reasoning_token_count),
+		     -- A recorder whose transcript names no model keeps the one recorded earlier.
+		     resolved_model = CASE WHEN CAST(sqlc.arg(resolved_model) AS TEXT) = '' THEN resolved_model ELSE sqlc.arg(resolved_model) END,
 		     -- A recorder without review fields must preserve earlier review telemetry.
 		     reviewer_dispatch_count = CASE WHEN CAST(sqlc.arg(reviewer_dispatch_count) AS INTEGER) = 0 THEN reviewer_dispatch_count ELSE sqlc.arg(reviewer_dispatch_count) END,
 		     terminal_state = CASE WHEN CAST(sqlc.arg(terminal_state) AS TEXT) = '' THEN terminal_state ELSE sqlc.arg(terminal_state) END,
@@ -33,8 +41,9 @@ DELETE FROM agent_run_children WHERE agent_run_id = ?;
 -- name: CreateAgentRunChild :exec
 INSERT INTO agent_run_children
 			   (id, agent_run_id, agent_session_id, parent_agent_id, spawn_depth, started_at,
-			    stopped_at, model_call_count, tool_call_count, output_token_count, reasoning_token_count)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+			    stopped_at, model_call_count, tool_call_count, model, input_token_count,
+			    cache_read_token_count, cache_creation_token_count, output_token_count, reasoning_token_count)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetLatestAgentRunID :one
 SELECT id FROM agent_runs
@@ -46,15 +55,23 @@ SELECT id FROM agent_runs
 UPDATE agent_runs SET stopped_at = ?, stop_reason = ?, updated_at = ? WHERE stopped_at IS NULL AND (CAST(sqlc.arg(no_active) AS BOOLEAN) OR agent_session_id NOT IN (sqlc.slice('active_ids')));
 
 -- name: ListAgentRuns :many
-SELECT ar.id, ar.session_id, ar.agent_session_id, CAST(COALESCE(NULLIF(ar.agent_name, ''), s.agent_name) AS TEXT) AS agent_name, ar.model, ar.effort,
+SELECT ar.id, ar.session_id, ar.agent_session_id, CAST(COALESCE(NULLIF(ar.agent_name, ''), s.agent_name) AS TEXT) AS agent_name, ar.model, ar.resolved_model, ar.effort,
 		        ar.started_at, ar.stopped_at, ar.stop_reason, ar.parent_model_call_count,
 		        ar.child_model_call_count, ar.tool_call_count, ar.subagent_count,
-		        ar.direct_subagent_count, ar.output_token_count, ar.reasoning_token_count,
+		        ar.direct_subagent_count, ar.input_token_count, ar.cache_read_token_count,
+		        ar.cache_creation_token_count, ar.output_token_count, ar.reasoning_token_count,
 		        ar.reviewer_dispatch_count, ar.terminal_state,
-		        ar.is_backfilled, CAST(COALESCE(r.display_name, '') AS TEXT) AS repo_display_name
+		        ar.is_backfilled, CAST(COALESCE(r.display_name, '') AS TEXT) AS repo_display_name,
+		        -- A live run is keyed by the daemon's agent session id, a backfilled one by the provider's.
+		        CAST(COALESCE(ac.role, (SELECT pc.role FROM agent_chats pc
+		                                 WHERE pc.session_id = ar.session_id AND pc.provider_session_id = ar.agent_session_id
+		                                 ORDER BY pc.created_at LIMIT 1), '') AS TEXT) AS chat_role,
+		        CAST(COALESCE(cj.name, '') AS TEXT) AS cron_job_name
 		 FROM agent_runs ar
 		 JOIN sessions s ON s.id = ar.session_id
-		 LEFT JOIN repos r ON r.id = s.repo_id WHERE (CAST(sqlc.narg(filter_session_id) AS TEXT) IS NULL OR ar.session_id = sqlc.narg(filter_session_id))
+		 LEFT JOIN repos r ON r.id = s.repo_id
+		 LEFT JOIN agent_chats ac ON ac.agent_session_id = ar.agent_session_id
+		 LEFT JOIN cron_jobs cj ON cj.id = s.cron_job_id WHERE (CAST(sqlc.narg(filter_session_id) AS TEXT) IS NULL OR ar.session_id = sqlc.narg(filter_session_id))
 AND (CAST(sqlc.narg(filter_agent_name) AS TEXT) IS NULL OR COALESCE(NULLIF(ar.agent_name, ''), s.agent_name) = sqlc.narg(filter_agent_name))
 AND (CAST(sqlc.narg(filter_repo_display_name) AS TEXT) IS NULL OR r.display_name = sqlc.narg(filter_repo_display_name))
 AND (CAST(sqlc.narg(filter_since) AS TEXT) IS NULL OR ar.started_at >= sqlc.narg(filter_since))

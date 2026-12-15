@@ -53,6 +53,7 @@ export const VENDOR_MAP = {
   ],
   'boss-review': [
     'skill-pin.mjs',
+    'skill-models.mjs',
     'review/dispatch-waves.mjs',
     'verification-receipt.mjs',
     'build/acceptance-retry.mjs',
@@ -67,6 +68,7 @@ export const VENDOR_MAP = {
   'boss-build': [
     'verify/verify-ci-media.mjs',
     'skill-pin.mjs',
+    'skill-models.mjs',
     'verification-receipt.mjs',
     'issue-lease.mjs',
     'ci/ci-request.mjs',
@@ -157,6 +159,7 @@ export const VENDOR_MAP = {
   ],
   'boss-plan': [
     'skill-pin.mjs',
+    'skill-models.mjs',
     'plan/plan-checkout-freshness.mjs',
     'plan/plan-draft-tier.mjs',
     'session/claim-owner-status.mjs',
@@ -209,6 +212,7 @@ export const VENDOR_MAP = {
     'skill-drift-verdict.mjs',
     'toolbox-drift.mjs',
     'skill-pin.mjs',
+    'skill-models.mjs',
     'ci/ci-request.mjs',
     'bs-dispatch-await.mjs',
     'bs-record-notes.mjs',
@@ -251,6 +255,7 @@ export const VENDOR_MAP = {
     'skill-drift-verdict.mjs',
     'toolbox-drift.mjs',
     'skill-pin.mjs',
+    'skill-models.mjs',
     'cron-gates/boss-verify.mjs',
     'selection.mjs',
     'skill-extensions.mjs',

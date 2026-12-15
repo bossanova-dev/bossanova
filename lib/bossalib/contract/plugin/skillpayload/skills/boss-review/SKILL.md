@@ -22,6 +22,7 @@ are in [references/briefs.md](references/briefs.md).
 | `PLAN_FILE`     | the plan or ticket the change implements — intent for finders; acceptance criteria certified mechanically by the certify helper |
 | `PRIOR_VERDICT` | previous pooled verdict; optional input for resolving earlier non-blocking findings                                             |
 | `OUT_DIR`       | where the verdict and report go (default: a fresh temp dir)                                                                     |
+| `MODELS_ROOT`   | directory whose `.boss-skills.json` alone names the models; a caller sets it, even empty, so the reviewed head cannot pick them |
 | `--fix`         | run the one fix pass below; without it the review is report-only (the default)                                                  |
 
 **Outputs:**
@@ -139,7 +140,12 @@ do not paste their contents into the orchestrator's context.
 Plan the three finders with `review/dispatch-waves.mjs plan --kind finder` (supplying `--host`
 and `--jobs`), then dispatch each returned wave over `BASE_SHA...HEAD_SHA` with read access to the
 whole repo: **correctness**, **guidelines** (the files collected above), and **security**. Each returns
-candidates in the shape the briefs define, quoting the line it is about.
+candidates in the shape the briefs define, quoting the line it is about. Each finder and verifier
+dispatch names the model `node "$BOSS_REVIEW_TOOLBOX/skill-models.mjs" resolve --role <role> --agent <your agent>`
+prints for its role (`reviewCorrectness`, `reviewSecurity`, `reviewGuidelines`, `reviewVerifier`).
+Without one, correctness and security name your own model; guidelines and the verifiers take the
+harness's subagent default. When the caller stated `MODELS_ROOT`, every resolve in this skill,
+the second model's included, adds `--root "<MODELS_ROOT>"`.
 
 **Second model** (on unless `review.secondModel` is `false`): run
 `node "$BOSS_REVIEW_TOOLBOX/review/second-model.mjs" pick --self <your agent>` to probe the
@@ -148,7 +154,8 @@ a transient failure once (two 60 s attempts plus a 3 s backoff), so do not re-pr
 `agent: null`, record `secondModel: {ran: false, reason, skipped}` from the picker's JSON and
 continue. Otherwise start that agent's runner (`$BOSS_REVIEW_TOOLBOX/review/codex-review.mjs`,
 `$BOSS_REVIEW_TOOLBOX/review/claude-review.mjs`, or `$BOSS_REVIEW_TOOLBOX/review/antigravity-review.mjs`)
-with `run --base "$BASE_SHA" --head "$HEAD_SHA"` in the background alongside the first finder wave
+with `run --base "$BASE_SHA" --head "$HEAD_SHA"`, plus `--model '<model>'` when
+`skill-models.mjs resolve --role reviewSecondModel --agent <picked agent>` prints one, in the background alongside the first finder wave
 and await it; this CLI process uses no agent slot; its own timeout already sits inside the hang
 guard. Turn its prose into candidates with
 `source: "second-model"` — they are verified like any other, and record
@@ -175,7 +182,7 @@ When `PRIOR_VERDICT` is supplied, list eligible earlier findings with
 `node "$BOSS_REVIEW_TOOLBOX/review-verdict.mjs" resolvable "$PRIOR_VERDICT"`. Keep only candidates
 whose `file` appears in `git diff --name-only "$BASE_SHA" "$HEAD_SHA"`. Plan those candidates with
 `review/dispatch-waves.mjs plan --kind resolver` and dispatch its waves using fresh independent
-resolution verifiers and the resolution-verifier brief. The helper keeps the six highest by
+resolution verifiers (role `reviewVerifier`) and the resolution-verifier brief. The helper keeps the six highest by
 severity. An unavailable resolution verifier adds a gap and leaves its finding unresolved. Each confirmation must return its ref and quote the code it
 read at `HEAD_SHA`. Uncertainty, an unusable prior verdict or a failed verifier leaves the finding
 unresolved. Absence from this pass's findings proves nothing.

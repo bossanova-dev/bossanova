@@ -101,26 +101,7 @@ func (w *daemonWiring) wireRotation() {
 		// wedged again. (AuthFailed alone cannot, because the tracker clears its marker on
 		// the first clean poll by design — see the BOS-808 note on status/tracker.go.)
 		AuthFailedSince: w.chatStatusTracker.AuthFailedSince,
-		AuthProbe: func(ctx context.Context, accountID string) rotation.AuthProbeResult {
-			prober, ok := w.accountMaterializer.(usageSnapshotProber)
-			if !ok || accountID == "" {
-				// No probe capability: inconclusive, never rotate on the loose trigger.
-				return rotation.AuthProbeUnknown
-			}
-			_, err := prober.ProbeUsageSnapshot(ctx, accountID)
-			if err == nil {
-				// The bound account itself probes healthy — the pane is auth-failed for a
-				// plumbing reason (a stale in-proxy token after a daemon restart), not an
-				// invalid credential. Signals the respawn-in-place path (BOS-482).
-				return rotation.AuthProbeHealthy
-			}
-			if authProbeConfirmsInvalidation(err) {
-				return rotation.AuthProbeConfirmed401
-			}
-			log.Warn().Err(err).Str("account_id", accountID).
-				Msg("auto-rotate(auth): probe returned non-auth error; inconclusive")
-			return rotation.AuthProbeUnknown
-		},
+		AuthProbe:       w.probeBoundAccountAuth,
 		// Decide adapter: build the BOS-173 engine's real Signal (the currently
 		// bound account is the "capped" account; capability is probed live via the
 		// provider plugin) and map its Outcome onto rotation.Decision.
@@ -349,4 +330,27 @@ func (w *daemonWiring) wireRotation() {
 		log.Info().Int("count", n).Msg("recovered sessions stuck in Finalizing from previous run")
 	}
 
+}
+
+// probeBoundAccountAuth is the chat rotator's AuthProbe: it probes the bound
+// account and classifies the answer with authProbeResult.
+func (w *daemonWiring) probeBoundAccountAuth(ctx context.Context, accountID string) rotation.AuthProbeResult {
+	prober, ok := w.accountMaterializer.(usageSnapshotProber)
+	if !ok || accountID == "" {
+		// No probe capability: inconclusive, never rotate on the loose trigger.
+		return rotation.AuthProbeUnknown
+	}
+	acct, err := w.accounts.Get(ctx, accountID)
+	if err != nil {
+		log.Warn().Err(err).Str("account_id", accountID).
+			Msg("auto-rotate(auth): bound account lookup failed; inconclusive")
+		return rotation.AuthProbeUnknown
+	}
+	snap, err := prober.ProbeUsageSnapshot(ctx, accountID)
+	result := authProbeResult(acct.UpstreamName != "", snap, err)
+	if err != nil && result == rotation.AuthProbeUnknown {
+		log.Warn().Err(err).Str("account_id", accountID).
+			Msg("auto-rotate(auth): probe returned non-auth error; inconclusive")
+	}
+	return result
 }

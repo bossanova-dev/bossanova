@@ -41,6 +41,7 @@ go_test(
         "out_of_service_test.go",
         "proactive_sweep_test.go",
         "proxy_token_repair_test.go",
+        "upstream_pool_test.go",
         "usage_share_test.go",
         "util_test.go",
     ],

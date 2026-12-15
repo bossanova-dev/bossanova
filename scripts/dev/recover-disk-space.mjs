@@ -489,6 +489,7 @@ export function run({
   os = platform(),
   exec = execFileSync,
   write = (line) => process.stdout.write(`recover-disk-space: ${line}\n`),
+  reap = reapWorktrees,
 } = {}) {
   const removeAll = (label, paths) => {
     if (paths.length === 0) return write(`${label}: nothing to remove`)
@@ -508,6 +509,11 @@ export function run({
     write(`${label}: removed ${removed} of ${paths.length}`)
   }
 
+  // First, because parallel -race and coverage runs can grow the Go build cache by 15-20 GiB while
+  // the worktree and Bazel walks below take most of an hour. The trim is quick, keeps what running
+  // builds use and reports its own failures, so the slower steps never stand in its way.
+  trimGoCache({ dryRun, env, exec, write })
+
   const idleDays = Number(env.RECOVER_WORKTREE_IDLE_DAYS ?? '7')
   const salvageDays = Number(env.RECOVER_WORKTREE_SALVAGE_DAYS ?? '30')
   if (!Number.isFinite(idleDays) || idleDays < 0) {
@@ -517,7 +523,7 @@ export function run({
       'worktrees: RECOVER_WORKTREE_SALVAGE_DAYS must be a number no smaller than RECOVER_WORKTREE_IDLE_DAYS; skipping',
     )
   } else {
-    reapWorktrees({
+    reap({
       roots: defaultWorktreeRoots({ env, home }),
       outputBases: bazelOutputUserRoots({ env, home }).flatMap((root) => readOutputBases(root)),
       removeTree,
@@ -552,7 +558,6 @@ export function run({
 
   recoverGolangciCaches({ dryRun, env, home, os, write })
 
-  trimGoCache({ dryRun, env, exec, write })
   trimGoModCache({ dryRun, env, exec, write })
   expireLogs({ dryRun, home, write })
 

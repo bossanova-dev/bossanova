@@ -15,7 +15,6 @@
   "chat-picker needs cli",
   "chat-picker needs mcp",
   "daemon-lifecycle needs cli",
-  "daemon-lifecycle needs mcp",
   "github-usage needs cli",
   "github-usage needs mcp",
   "mcp-server needs cli",

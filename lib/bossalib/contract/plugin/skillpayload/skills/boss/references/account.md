@@ -12,14 +12,18 @@ Register an agent account
 
 **Flags:**
 
+- `--auth-scheme` — --upstream only: how the key is sent (bearer|x_api_key) (default: bearer)
+- `--base-url` — --upstream only: the endpoint's https base URL, e.g. https://api.deepseek.com/anthropic
 - `--codex-bin` — codex only: path to the codex CLI; default: this shell’s PATH, then the daemon’s service PATH
 - `--credential-file` — Read the credential from a file (or '-' for stdin); preferred over --token
 - `--label` — Human label, unique per provider (required for the non-interactive flag path)
+- `--model-map` — --upstream only: endpoint model ids, e.g. default=deepseek-v4-flash,opus=deepseek-v4-pro (default is required)
 - `--priority` — Sort order; lower = preferred (default: 0)
 - `--provider` — Account provider (antigravity|claude|codex) (or pass as a positional arg)
 - `--timeout` — Deadline for an interactive registration walkthrough (default: 10m0s)
 - `--token` — Credential token (prefer --credential-file - or stdin to keep it out of shell history)
 - `--token-stdin` — claude only: read the setup token from stdin instead of running the walkthrough
+- `--upstream` — claude only: add a third-party Anthropic-compatible account in this pool (e.g. deepseek); its key comes from --token-stdin, --credential-file or --token
 
 ### `boss account devices`
 

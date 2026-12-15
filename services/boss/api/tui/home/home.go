@@ -167,6 +167,7 @@ type Model struct {
 	MovePending []QueuedMove
 
 	CredentialDeviceReadiness *pb.CredentialDeviceReadiness
+	EncryptionStatus          *pb.GetEncryptionStatusResponse
 	credentialDevicePolledAt  time.Time
 	credentialDevicePolling   bool
 

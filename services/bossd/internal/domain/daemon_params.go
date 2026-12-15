@@ -98,6 +98,10 @@ type CreateAgentAccountParams struct {
 	Priority      int
 	Tier          string
 	AllowedModels []string
+	// UpstreamName and UpstreamBaseURL place a third-party profile account in
+	// its pool; both are "" for an Anthropic account.
+	UpstreamName    string
+	UpstreamBaseURL string
 }
 
 type UpdateAgentAccountParams struct {

@@ -185,6 +185,10 @@ respective services directly:
 - **WorkOS:** the auth flow above. WorkOS sees the device-code
   request, the device-code completion, and any subsequent token
   refreshes.
+- **Third-party model vendors** (only if you add one): a Claude account
+  added with `boss account add --upstream` sends that session's traffic to
+  the vendor you named instead of to Anthropic. See
+  [Third-party upstreams](#third-party-upstreams).
 
 If you uninstall a plugin, its third-party calls stop with it.
 
@@ -283,6 +287,36 @@ point of failure in the request path.
 With the proxy off (or managed accounts off entirely), Claude talks to
 `api.anthropic.com` directly exactly as described above and none of this
 applies.
+
+## Third-party upstreams
+
+A Claude account also accepts another vendor's
+Anthropic-compatible endpoint, such as DeepSeek (see
+[Account Rotation](../guides/account-rotation.md#third-party-upstream-accounts)).
+Nothing goes to such a vendor unless you add an account for it and bind a
+session to that account by name.
+
+- **Vendor egress.** Your code and prompts go to the vendor. Everything Claude Code sends in
+  a session bound to such an account (your prompts, the files it reads, tool
+  output and diffs) goes through the local failover proxy to the vendor's
+  endpoint, under the vendor's privacy policy and retention terms. None of it
+  goes to Anthropic or Boss Cloud.
+- **Data residency.** Some vendors process and store data outside your
+  country. DeepSeek, for example, is operated from the People's Republic of
+  China, where its terms and local law govern access to what you send. Do not
+  bind a session for a repository you are not allowed to send there.
+- **Key custody.** The key stays on your machine. The vendor key is stored in your OS
+  keyring and held in `bossd` memory while a request is forwarded. It is never
+  put in the session's environment, never sent to Anthropic, never sent to
+  Boss Cloud, and never shared with your other daemons. Accounts of this kind
+  are left out of the account inventory `bossd` reports to Boss Cloud, and the
+  cloud refuses to add or refresh one.
+- **Request rewriting.** The proxy replaces the request's auth header
+  with the vendor key and maps the requested Claude model to the vendor's
+  model. It does not log request bodies.
+- **Add-time check.** Adding an account sends one request. To check the key, `bossd` sends one
+  minimal request (`max_tokens: 1`, no repository content) to the endpoint
+  when you add or test the account.
 
 ## Retention
 

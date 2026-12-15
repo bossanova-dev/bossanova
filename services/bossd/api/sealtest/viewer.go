@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/recurser/bossd/internal/deviceroster"
+
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/domain"
@@ -60,9 +62,10 @@ func (v *harnessViewer) Record(_ context.Context, viewerDeviceID string, nonce [
 	return true, nil
 }
 
-func (*harnessViewer) RequestSync()               {}
-func (*harnessViewer) RecordJoinRequest(string)   {}
-func (*harnessViewer) HasOtherActiveDevice() bool { return true }
+func (*harnessViewer) RequestSync()                            {}
+func (*harnessViewer) RecordJoinRequest(string)                {}
+func (*harnessViewer) ApprovalWait() deviceroster.ApprovalWait { return deviceroster.ApprovalWait{} }
+func (*harnessViewer) HasOtherActiveDevice() bool              { return true }
 
 func (v *harnessViewer) verifier(daemonID string) *upstream.ViewerCommandVerifier {
 	return upstream.NewViewerCommandVerifier(v, v, daemonID, nil)

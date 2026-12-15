@@ -2,6 +2,7 @@ package home
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -15,7 +16,9 @@ const credentialDevicePollInterval = time.Minute
 // CredentialDeviceReadinessMsg carries the daemon's machine-wide verdict.
 // A failed RPC clears the warning, including Unimplemented from older daemons.
 type CredentialDeviceReadinessMsg struct {
-	Readiness  *pb.CredentialDeviceReadiness
+	Readiness *pb.CredentialDeviceReadiness
+	// Encryption is this machine's encryption readiness; nil when the daemon cannot report it.
+	Encryption *pb.GetEncryptionStatusResponse
 	Generation uint64
 }
 
@@ -35,6 +38,9 @@ func (h *Model) tickCredentialDeviceReadiness() tea.Cmd {
 		if err == nil {
 			msg.Readiness = result.GetReadiness()
 		}
+		if encryption, err := client.GetEncryptionStatus(ctx); err == nil {
+			msg.Encryption = encryption
+		}
 		return msg
 	}
 }
@@ -45,6 +51,7 @@ func (h Model) handleCredentialDeviceReadiness(msg CredentialDeviceReadinessMsg)
 	}
 	h.credentialDevicePolling = false
 	h.CredentialDeviceReadiness = msg.Readiness
+	h.EncryptionStatus = msg.Encryption
 	h.Table.SetHeight(h.TableHeight())
 	return h
 }
@@ -77,5 +84,42 @@ func (h Model) CredentialDeviceLine() string {
 // In-flight results belong to the old generation; the replacement resumes on its next due poll.
 func (h *Model) RetainCredentialDeviceReadiness(previous Model) {
 	h.CredentialDeviceReadiness = previous.CredentialDeviceReadiness
+	h.EncryptionStatus = previous.EncryptionStatus
 	h.credentialDevicePolledAt = previous.credentialDevicePolledAt
+}
+
+// maxEncryptionProblemLines caps the footer; boss daemon doctor lists every problem.
+const maxEncryptionProblemLines = 3
+
+// EncryptionLine says why sessions leave this machine without their encrypted
+// body, each reason with its remedy; empty while encryption is ready.
+func (h Model) EncryptionLine() string {
+	problems := h.EncryptionStatus.GetProblems()
+	if !h.EncryptionStatus.GetIsAvailable() || len(problems) == 0 {
+		return ""
+	}
+	lines := []string{"Encryption isn't ready on this machine; some sessions show only their basics on the web:"}
+	for i, problem := range problems {
+		if i == maxEncryptionProblemLines {
+			lines = append(lines, fmt.Sprintf("%d more: run boss daemon doctor", len(problems)-i))
+			break
+		}
+		subject := problem.GetComponent()
+		if problem.GetScopeId() != "" {
+			subject += " " + problem.GetScopeId()
+		}
+		lines = append(lines, subject+": "+problem.GetMessage(), "  "+problem.GetRemedy())
+	}
+	return h.statusLine(ui.ColorWarning, strings.Join(lines, "\n"))
+}
+
+// MachineReadinessLine is every machine-wide warning: credential sharing, then encryption.
+func (h Model) MachineReadinessLine() string {
+	var lines []string
+	for _, line := range []string{h.CredentialDeviceLine(), h.EncryptionLine()} {
+		if line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

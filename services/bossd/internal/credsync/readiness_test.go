@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 )
 
 var (
@@ -25,7 +27,7 @@ func readinessPins(ids ...string) PinLookup {
 }
 
 func readinessInput(pins PinLookup, devices ...Device) ReadinessInput {
-	return ReadinessInput{IsConfigured: true, DaemonID: "self", Fingerprint: "SELF-FP", DevicePublicKey: readinessOwn, Devices: devices, Pins: pins, Now: readinessNow}
+	return ReadinessInput{IsConfigured: true, DaemonID: "self", DevicePublicKey: readinessOwn, Devices: devices, Pins: pins, Now: readinessNow}
 }
 
 var readinessBoot = Device{DaemonID: "boot", Status: "enrolled", ApprovedByDaemonID: "boot", DevicePublicKey: []byte("boot-key")}
@@ -144,8 +146,8 @@ func TestRemediationUsesRosterWorkflow(t *testing.T) {
 	}
 	for _, r := range []Readiness{unpinned, expired} {
 		for _, step := range r.RemediationSteps {
-			if strings.Contains(step.Command, "account devices approve") || strings.Contains(step.Command, r.Fingerprint) {
-				t.Errorf("remediation names a retired command or fingerprint: %q", step.Command)
+			if strings.Contains(step.Command, "account devices approve") {
+				t.Errorf("remediation names a retired command: %q", step.Command)
 			}
 		}
 	}
@@ -230,16 +232,51 @@ func TestRemediationRefusesHostileDaemonID(t *testing.T) {
 	}
 }
 
-func TestRosterMemberCredentialRemediation(t *testing.T) {
-	for _, state := range []ReadinessState{ReadinessEnrollmentPending, ReadinessEnrollmentExpired, ReadinessUnenrolled} {
-		r := Readiness{State: state, IsRosterMember: true, DaemonID: "self", Fingerprint: "LOCAL-FP"}
-		steps := remediationSteps(r)
-		command := "boss account devices pin"
-		if state != ReadinessEnrollmentPending {
-			command += " --renew"
+func TestRosterMemberCredentialRemediationNeedsNoFingerprintPin(t *testing.T) {
+	for _, tc := range []struct {
+		state ReadinessState
+		want  []RemediationStep
+	}{
+		{ReadinessEnrollmentPending, nil},
+		{ReadinessEnrollmentExpired, []RemediationStep{{MachineDaemonID: "self", IsThisMachine: true, Command: "boss account devices pin --renew"}}},
+		{ReadinessUnenrolled, []RemediationStep{{MachineDaemonID: "self", IsThisMachine: true, Command: "boss account devices pin --renew"}}},
+		{ReadinessBootstrapUnpinned, []RemediationStep{{Command: approveCommand}}},
+	} {
+		r := Readiness{State: tc.state, IsRosterMember: true, DaemonID: "self", BootstrapDaemonID: "boot"}
+		if steps := remediationSteps(r); !slices.Equal(steps, tc.want) {
+			t.Fatalf("state=%s steps=%+v", tc.state, steps)
 		}
-		if len(steps) != 2 || !steps[0].IsThisMachine || steps[0].Command != command || steps[1].IsThisMachine || steps[1].Command != "boss account devices pin self --fingerprint LOCAL-FP" {
-			t.Fatalf("state=%s steps=%+v", state, steps)
-		}
+	}
+}
+
+func TestReadinessTrustsRosterMemberApproversWithoutLocalPins(t *testing.T) {
+	enrolled := Device{DaemonID: "self", Status: "enrolled", ApprovedByDaemonID: "mid", DevicePublicKey: readinessOwn}
+	local := func(string) (ed25519.PublicKey, error) { return nil, ErrNotFound }
+	for _, tc := range []struct {
+		name      string
+		members   []string
+		want      ReadinessState
+		bootstrap string
+	}{
+		{"whole chain on the roster", []string{"boot", "mid"}, ReadinessReady, "boot"},
+		{"approver missing from the roster", []string{"boot"}, ReadinessBootstrapUnpinned, "mid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			roster := credentialRosterState{}
+			for _, id := range tc.members {
+				roster.add(t, id, core.DeviceKindDaemon, true)
+			}
+			in := readinessInput(RosterPins(local, roster), readinessBoot, readinessMid, enrolled)
+			in.IsRosterMember = true
+			got := EvaluateReadiness(in)
+			if got.State != tc.want || got.BootstrapDaemonID != tc.bootstrap {
+				t.Fatalf("readiness=%+v", got)
+			}
+			for _, step := range got.RemediationSteps {
+				if strings.Contains(step.Command, "--fingerprint") {
+					t.Fatalf("roster member told to pin a fingerprint: %+v", got.RemediationSteps)
+				}
+			}
+		})
 	}
 }

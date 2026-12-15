@@ -217,21 +217,24 @@ The first time you sign in on a new browser, Bossanova asks you to link it. If y
 
 To link a browser:
 
-1. On the new phone or browser, select **Link this browser**. Keep the page open. It shows a
-   `boss devices approve <request>` command, a QR code and a link. The request expires after 10
-   minutes.
+1. On the new phone or browser, select **Link this browser**. Keep the page open. It shows a QR
+   code, a link and a fallback `boss devices approve <request>` command. The request expires after
+   10 minutes.
 2. Approve the request from a device that is already linked. Do one of these:
-   - On a computer that runs Bossanova, run the `boss devices approve <request>` command that the
-     page shows.
-   - On a computer or browser that is already linked, wait for the approval pop-up. Bossanova
-     shows it within a few seconds while that app is open. It shows the
-     requesting browser's name and its approximate location.
+   - On a computer that runs Bossanova, open boss or the Bossanova app. It shows the approval
+     pop-up within a few seconds, with the requesting browser's name and its approximate location.
+     A linked browser shows the same pop-up while Bossanova is open in it.
+   - If no pop-up appears, run the `boss devices approve <request>` command that the page shows in
+     a terminal on that computer.
    - With a linked phone, scan the QR code. Or open the link in a linked browser.
 3. Both screens show a six-digit code. Approve only if the codes are the same. Then confirm the
    code on the new browser.
-4. The new browser shows **This browser is approved**.
+4. The new browser shows **This browser is approved**. Its encryption keys arrive from your
+   computer within a few seconds. Until they do, a page that needs them says **Encryption keys are
+   arriving** and asks you to try again; the browser does not need verifying again.
 
-Computers join the same way with `boss devices request`.
+A computer asks to join by itself once it is signed in. Approve it the same way, after comparing
+its code, in the TUI, the Mac app or **Settings → Devices**.
 
 The browser keeps its private signing and encryption keys in its profile. **Settings → Devices**
 lists your computers and browsers with their fingerprints. Before an approved browser opens a
@@ -241,8 +244,9 @@ a computer on its own. If a computer's key later differs from the one you confir
 you; check the machine, choose **Forget old**, then confirm again.
 
 To retire a browser, remove it from **Settings → Devices** on another device or run
-`boss devices revoke <device>`. Clearing browser storage loses the keys, so link the browser again
-and remove its old entry.
+`boss devices revoke <device>`. Once a browser is linked, Bossanova asks it to keep its storage, so
+Safari is less likely to clear the keys after a week without a visit. If the keys are lost, link the
+browser again: the approved page offers to remove the old entry with the same name.
 
 ### If linking fails
 

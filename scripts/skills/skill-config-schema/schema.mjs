@@ -20,6 +20,23 @@ export const VERIFY_PATH_LABEL_MAX = 60
 export const ADAPTER_KINDS = ['tracker', 'publish', 'sessionRunner']
 export const PLAN_SECTION_REQUIRED_KINDS = ['always', 'needs-human', 'open-questions', 'optional']
 export const VERIFY_HUMAN_REVIEW_CATEGORIES = ['database', 'security', 'ui']
+export const MODEL_ROLES = [
+  'planDrafter',
+  'planChild',
+  'buildImplementer',
+  'reviewMember',
+  'reviewCorrectness',
+  'reviewSecurity',
+  'reviewGuidelines',
+  'reviewVerifier',
+  'reviewSecondModel',
+  'verifyJudge',
+  'verifyResolution',
+  'verifyIntent',
+  'verifyProofAuthor',
+  'verifyExtension',
+  'verifySecondJudge',
+]
 
 const nonEmptyString = { type: 'string', minLength: 1 }
 // A string with at least one non-whitespace character (JS `s.trim() !== ''`).
@@ -674,6 +691,13 @@ export const schema = object({
     // key list still applies whenever it is an object.
     review: {
       properties: { secondModel: known, skill: known },
+      additionalProperties: false,
+      'x-unknown': 'warn',
+    },
+    // A malformed role value warns and is ignored by skills-toolbox/skill-models.mjs, which owns
+    // the value shape; this node only names the roles, so an unknown one warns.
+    models: {
+      properties: Object.fromEntries(MODEL_ROLES.map((role) => [role, known])),
       additionalProperties: false,
       'x-unknown': 'warn',
     },

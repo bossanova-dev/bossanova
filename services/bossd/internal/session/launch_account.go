@@ -44,6 +44,11 @@ func (l *Lifecycle) InServiceAgentAccount(ctx context.Context, provider, model s
 		return accountID, false, nil
 	}
 	provider = proxyAgentName(provider)
+	if acct.UpstreamName != "" {
+		// The default is always an Anthropic account, and a binding never moves
+		// between pools; the operator picks another account in this upstream.
+		return nil, false, &NoUsableAgentAccountError{Provider: provider, Label: accountLabel(acct), Reason: outOfServiceReason(acct)}
+	}
 	next := ""
 	if l.defaultAccountResolver != nil {
 		if next, err = l.defaultAccountResolver(ctx, provider, model, time.Now()); err != nil {

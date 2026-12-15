@@ -18,6 +18,7 @@ import {
   removeEmptyDirs,
   removeTree,
   recoverGolangciCaches,
+  run,
   stalePlaywrightBuilds,
   stalePuppeteerBuilds,
   staleDerivedData,
@@ -279,6 +280,48 @@ test('the Go cache trim spares entries a build used within the last two hours', 
   trimGoCache({ dryRun: false, env: { GO_CACHE_MAX_GIB: '0' }, exec, write: () => {}, now: NOW })
 
   assert.equal(fs.existsSync(recent), true)
+  assert.equal(fs.existsSync(stale), false)
+})
+
+test('a cleanup run trims the Go build cache before worktree reaping, even when reaping fails', (t) => {
+  const home = fixture(t, 'recover-disk-space-home-')
+  const dir = fixture(t, 'recover-disk-space-gocache-')
+  fs.writeFileSync(
+    join(dir, 'README'),
+    'This directory holds cached build artifacts from the Go build system.\n',
+  )
+  fs.mkdirSync(join(dir, 'ab'))
+  const stale = join(dir, 'ab', `${'2'.padStart(64, '0')}-d`)
+  fs.writeFileSync(stale, 'x')
+  const old = new Date(Date.now() - 3 * HOUR)
+  fs.utimesSync(stale, old, old)
+  const exec = (command, args) => {
+    if (command === 'go' && args.join(' ') === 'env GOCACHE') return `${dir}\n`
+    throw Object.assign(new Error(`unexpected ${command}`), { code: 'ENOENT' })
+  }
+  let staleAtReap
+  const reap = () => {
+    staleAtReap = fs.existsSync(stale)
+    throw new Error('reaping failed')
+  }
+
+  assert.throws(
+    () =>
+      run({
+        env: {
+          GO_CACHE_MAX_GIB: '0',
+          RECOVER_WORKTREE_ROOTS: join(home, 'worktrees'),
+          BAZEL_OUTPUT_USER_ROOT: join(home, 'bazel'),
+        },
+        home,
+        exec,
+        write: () => {},
+        reap,
+      }),
+    /reaping failed/,
+  )
+
+  assert.equal(staleAtReap, false)
   assert.equal(fs.existsSync(stale), false)
 })
 

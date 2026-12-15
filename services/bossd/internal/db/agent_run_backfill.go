@@ -85,6 +85,7 @@ func (s *SQLiteAgentRunStore) CreateBackfilled(ctx context.Context, params domai
 			AgentSessionID:       candidate.AgentSessionID,
 			AgentName:            candidate.AgentName,
 			Model:                session.Model,
+			ResolvedModel:        candidate.Counts.Model,
 			Effort:               session.Effort,
 			StartedAt:            candidate.StartedAt,
 			StoppedAt:            &candidate.StoppedAt,
@@ -94,8 +95,7 @@ func (s *SQLiteAgentRunStore) CreateBackfilled(ctx context.Context, params domai
 			ToolCallCount:        candidate.Counts.ToolCallCount,
 			SubagentCount:        candidate.Counts.SubagentCount,
 			DirectSubagentCount:  candidate.Counts.DirectSubagentCount,
-			OutputTokenCount:     candidate.Counts.OutputTokenCount,
-			ReasoningTokenCount:  candidate.Counts.ReasoningTokenCount,
+			TokenUsage:           candidate.Counts.TokenUsage,
 
 			ReviewerDispatchCount: candidate.Counts.ReviewerDispatchCount,
 			TerminalState:         candidate.Counts.TerminalState,
@@ -377,21 +377,11 @@ func mergeBackfillCandidate(dst *backfillCandidate, src backfillCandidate) {
 	if src.Counts.TerminalState != "" {
 		dst.Counts.TerminalState = src.Counts.TerminalState
 	}
-	if src.Counts.OutputTokenCount != nil {
-		addIntPtr(&dst.Counts.OutputTokenCount, *src.Counts.OutputTokenCount)
+	if src.Counts.Model != "" {
+		dst.Counts.Model = src.Counts.Model
 	}
-	if src.Counts.ReasoningTokenCount != nil {
-		addIntPtr(&dst.Counts.ReasoningTokenCount, *src.Counts.ReasoningTokenCount)
-	}
+	dst.Counts.Add(src.Counts.TokenUsage)
 	dst.Counts.Children = append(dst.Counts.Children, src.Counts.Children...)
-}
-
-func addIntPtr(dst **int64, value int64) {
-	if *dst == nil {
-		v := int64(0)
-		*dst = &v
-	}
-	**dst += value
 }
 
 type codexMeta struct {

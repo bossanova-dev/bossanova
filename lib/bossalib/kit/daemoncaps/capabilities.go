@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"connectrpc.com/connect"
+
+	"github.com/recurser/bossalib/agentcred"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -37,13 +39,19 @@ const SealedUserCommands = "sealed_user_commands"
 // report success without changing the body.
 const SealedNoteCommands = "sealed_note_commands"
 
+// AgentAccountUpstreamProfile identifies support for third-party upstream
+// account credentials. A daemon without it stores the profile as a Claude
+// OAuth token and sends the vendor key to Anthropic.
+const AgentAccountUpstreamProfile = "agent_account.upstream_profile"
+
 // requiredFeatures names each capability's feature and the call a refusal skips.
 var requiredFeatures = map[string][2]string{
-	MergeExpectedHeadSHA:   {"the merge head pin", "merge"},
-	CreateSessionPolicyRef: {"trial verify policy refs", "session create"},
-	SealedCommandBodies:    {"sealed command bodies", "sealed command"},
-	SealedUserCommands:     {"sealed user-scoped command bodies", "sealed command"},
-	SealedNoteCommands:     {"sealed repository note bodies", "sealed command"},
+	MergeExpectedHeadSHA:        {"the merge head pin", "merge"},
+	CreateSessionPolicyRef:      {"trial verify policy refs", "session create"},
+	SealedCommandBodies:         {"sealed command bodies", "sealed command"},
+	SealedUserCommands:          {"sealed user-scoped command bodies", "sealed command"},
+	SealedNoteCommands:          {"sealed repository note bodies", "sealed command"},
+	AgentAccountUpstreamProfile: {"third-party upstream accounts", "account credential write"},
 }
 
 // Prober is the capability RPC implemented by a daemon client.
@@ -62,4 +70,15 @@ func Require(ctx context.Context, probe Prober, capability string) error {
 		return nil
 	}
 	return connect.NewError(connect.CodeUnimplemented, fmt.Errorf("running bossd does not support %s (%s); %s was not attempted; restart or upgrade bossd to match this client", feature[0], capability, feature[1]))
+}
+
+// RequireForAgentAccountCredential refuses to send a third-party upstream profile
+// to a daemon that does not advertise AgentAccountUpstreamProfile. provider is
+// empty when the caller does not know it, as on refresh. Any other credential
+// needs no probe.
+func RequireForAgentAccountCredential(ctx context.Context, probe Prober, provider string, credential []byte) error {
+	if !agentcred.DeclaresUpstreamProfile(credential) && (provider != "claude" || !agentcred.IsUpstreamProfileBlob(credential)) {
+		return nil
+	}
+	return Require(ctx, probe, AgentAccountUpstreamProfile)
 }

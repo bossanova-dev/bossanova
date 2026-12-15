@@ -948,22 +948,6 @@ func (c *LocalClient) ListAgentAccounts(ctx context.Context, provider string, re
 	return resp.Msg.Accounts, nil
 }
 
-func (c *LocalClient) AddAgentAccount(ctx context.Context, req *pb.AddAgentAccountRequest) (*pb.AgentAccount, error) {
-	resp, err := c.rpc.AddAgentAccount(ctx, connect.NewRequest(req))
-	if err != nil {
-		return nil, rpcerror.WrapError(err)
-	}
-	return resp.Msg.Account, nil
-}
-
-func (c *LocalClient) RefreshAgentAccount(ctx context.Context, req *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error) {
-	resp, err := c.rpc.RefreshAgentAccount(ctx, connect.NewRequest(req))
-	if err != nil {
-		return nil, rpcerror.WrapError(err)
-	}
-	return resp.Msg, nil
-}
-
 func (c *LocalClient) UpdateAgentAccount(ctx context.Context, req *pb.UpdateAgentAccountRequest) (*pb.AgentAccount, error) {
 	resp, err := c.rpc.UpdateAgentAccount(ctx, connect.NewRequest(req))
 	if err != nil {

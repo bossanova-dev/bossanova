@@ -352,7 +352,7 @@ func (h Model) RenderEmptyState() string {
 		// confirm.
 		content += "\n" + relogin
 	}
-	if readiness := h.CredentialDeviceLine(); readiness != "" && !h.Confirm.Active {
+	if readiness := h.MachineReadinessLine(); readiness != "" && !h.Confirm.Active {
 		content += "\n" + readiness
 	}
 	if logoutErr := h.logoutErrorLine(); logoutErr != "" {
@@ -517,7 +517,7 @@ func (h Model) RenderSessionTableFooter() string {
 		b.WriteString("\n")
 		b.WriteString(relogin)
 	}
-	if readiness := h.CredentialDeviceLine(); readiness != "" {
+	if readiness := h.MachineReadinessLine(); readiness != "" {
 		b.WriteString("\n")
 		b.WriteString(readiness)
 	}
@@ -591,7 +591,7 @@ func (h Model) SessionTableFooterLineCount() int {
 		// separator too.
 		lines += 1 + lipgloss.Height(relogin)
 	}
-	if readiness := h.CredentialDeviceLine(); readiness != "" {
+	if readiness := h.MachineReadinessLine(); readiness != "" {
 		lines += 1 + lipgloss.Height(readiness)
 	}
 	if logoutErr := h.logoutErrorLine(); logoutErr != "" {

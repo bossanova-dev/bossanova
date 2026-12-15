@@ -91,7 +91,7 @@ func showCredentialPin(cmd *cobra.Command, client credentialPinClient, renew boo
 			return err
 		}
 		if roster.GetMembershipStatus() != "member" {
-			return fmt.Errorf("join the device roster with boss devices request before renewing credential enrollment")
+			return fmt.Errorf("this machine is not on the device roster yet; approve it in Devices on a device you already use (TUI, Mac app or web), then renew credential enrollment")
 		}
 		response, err := client.RenewAgentCredentialDeviceEnrollment(cmd.Context())
 		if err != nil {
@@ -138,7 +138,7 @@ func requireCredentialPinRoster(ctx context.Context, client devices.ListClient, 
 			}
 		}
 	}
-	return fmt.Errorf("join the device roster with boss devices request and boss devices approve before confirming credential enrollment")
+	return fmt.Errorf("that machine is not on the device roster yet; approve it in Devices on a device you already use (TUI, Mac app or web) before confirming credential enrollment")
 }
 
 func (g *group) runCredentialRevoke(cmd *cobra.Command, args []string) error {

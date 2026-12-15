@@ -8504,8 +8504,19 @@ components:
           description: |-
             SyncedAgentAccountMember body carrying the sealed reported_label for registry sync.
              Additive field: older clients ignore it; no dated API bump. See
-             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff. NO credential field. Ever.
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        upstreamName:
+          type: string
+          title: upstream_name
+          description: |-
+            Third-party upstream pool ("" = Anthropic) and its endpoint, display
+             metadata only; the key stays in the daemon keyring. Additive fields: older
+             clients ignore them; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        upstreamBaseUrl:
+          type: string
+          title: upstream_base_url
       title: AgentAccount
       additionalProperties: false
       description: |-
@@ -9136,6 +9147,44 @@ components:
           description: |-
             Terminal state the run ended in: REVIEW_READY, PARTIAL, BLOCKED, NO_CHANGE,
              or "" when the run recorded none.
+        resolvedModel:
+          type: string
+          title: resolved_model
+          description: |-
+            The model the provider reported serving the run's own calls, or "" when
+             its transcript named none. `model` stays the requested model.
+        inputTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: input_token_count
+          format: int64
+          description: |-
+            Uncached input, cache-read and cache-creation tokens across the run and
+             its subagents; unset when the transcript did not report the kind.
+        cacheReadTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: cache_read_token_count
+          format: int64
+        cacheCreationTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: cache_creation_token_count
+          format: int64
+        chatRole:
+          title: chat_role
+          description: The role of the chat the run belongs to.
+          $ref: '#/components/schemas/bossanova.v1.ChatRole'
+        cronJobName:
+          type: string
+          title: cron_job_name
+          description: The cron job that started the run's session, or "" for none.
       title: AgentRunCost
       additionalProperties: false
     bossanova.v1.AgentRunnerServiceGetInfoRequest:
@@ -9595,6 +9644,21 @@ components:
     bossanova.v1.ApproveAgentCredentialDeviceResponse:
       type: object
       title: ApproveAgentCredentialDeviceResponse
+      additionalProperties: false
+    bossanova.v1.ApproveLocalDeviceJoinRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        requesterPayload:
+          type: string
+          title: requester_payload
+      title: ApproveLocalDeviceJoinRequest
+      additionalProperties: false
+    bossanova.v1.ApproveLocalDeviceJoinResponse:
+      type: object
+      title: ApproveLocalDeviceJoinResponse
       additionalProperties: false
     bossanova.v1.ApproveSessionPRRequest:
       type: object
@@ -14825,6 +14889,33 @@ components:
           title: reset_at
       title: DetectUsageLimitResponse
       additionalProperties: false
+    bossanova.v1.DeviceApprovalWait:
+      type: object
+      properties:
+        state:
+          type: string
+          title: state
+          description: '"waiting", "declined" or "revoked".'
+        requestId:
+          type: string
+          title: request_id
+          description: Empty until the request exists on Bossanova Cloud.
+        code:
+          type: string
+          title: code
+          description: The comparison code, once a trusted device has begun the approval.
+        expiresAt:
+          title: expires_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        message:
+          type: string
+          title: message
+          description: The daemon's own sentence for this state, identical to its log line.
+      title: DeviceApprovalWait
+      additionalProperties: false
+      description: |-
+        DeviceApprovalWait is this daemon's own pending request to join its user's
+         roster, which the daemon creates and renews by itself.
     bossanova.v1.DeviceJoinApproverCommit:
       type: object
       properties:
@@ -15173,6 +15264,29 @@ components:
       title: EmptyTrashResult
       additionalProperties: false
       description: EmptyTrashResult carries the number of archived sessions permanently deleted.
+    bossanova.v1.EncryptionProblem:
+      type: object
+      properties:
+        component:
+          type: string
+          title: component
+          description: '"device-roster", "organization-roster" or "content-keys".'
+        scopeKind:
+          type: string
+          title: scope_kind
+          description: '"user" or "organization"; empty for a machine-wide problem.'
+        scopeId:
+          type: string
+          title: scope_id
+        message:
+          type: string
+          title: message
+        remedy:
+          type: string
+          title: remedy
+          description: What happens next, or the one command that fixes the problem.
+      title: EncryptionProblem
+      additionalProperties: false
     bossanova.v1.Entitlement:
       type: string
       title: Entitlement
@@ -15890,6 +16004,33 @@ components:
           title: join_request
           $ref: '#/components/schemas/bossanova.v1.DeviceJoinRequest'
       title: GetDeviceJoinRequestResponse
+      additionalProperties: false
+    bossanova.v1.GetEncryptionStatusRequest:
+      type: object
+      title: GetEncryptionStatusRequest
+      additionalProperties: false
+    bossanova.v1.GetEncryptionStatusResponse:
+      type: object
+      properties:
+        isAvailable:
+          type: boolean
+          title: is_available
+          description: False when this daemon runs without cloud encryption (local-only).
+        deviceRosterState:
+          type: string
+          title: device_roster_state
+          description: 'This machine on its owner''s device roster: "member", "not-member" or "unverified".'
+        contentKeysCheckedAt:
+          title: content_keys_checked_at
+          description: When the last content-key sync finished; absent before the first.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.EncryptionProblem'
+          title: problems
+          description: Each reason sessions may leave without their encrypted body; empty when ready.
+      title: GetEncryptionStatusResponse
       additionalProperties: false
     bossanova.v1.GetFactoryHealthRequest:
       type: object
@@ -16609,6 +16750,14 @@ components:
         shouldBackfill:
           type: boolean
           title: should_backfill
+        groupBy:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RunCostGroupDimension'
+          title: group_by
+          description: |-
+            Dimensions to split usage by. Empty leaves usage_groups empty. Every
+             group is also split into parent and subagent spans.
       title: GetRunCostRequest
       additionalProperties: false
     bossanova.v1.GetRunCostResponse:
@@ -16625,6 +16774,11 @@ components:
         backfillSummary:
           title: backfill_summary
           $ref: '#/components/schemas/bossanova.v1.RunCostBackfillSummary'
+        usageGroups:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.RunCostUsageGroup'
+          title: usage_groups
       title: GetRunCostResponse
       additionalProperties: false
     bossanova.v1.GetSessionRequest:
@@ -19064,6 +19218,13 @@ components:
           type: string
           title: recovery_public_key
           format: byte
+        approvalWait:
+          title: approval_wait
+          description: |-
+            Set while this daemon is outside the roster it belongs to: its own join
+             request and what it is waiting for. Unset for a member or a daemon
+             without a verified roster.
+          $ref: '#/components/schemas/bossanova.v1.DeviceApprovalWait'
       title: ListRosterDevicesResponse
       additionalProperties: false
     bossanova.v1.ListSavedViewsRequest:
@@ -28742,6 +28903,99 @@ components:
           format: int64
       title: RunCostBackfillSummary
       additionalProperties: false
+    bossanova.v1.RunCostGroupDimension:
+      type: string
+      title: RunCostGroupDimension
+      enum:
+        - RUN_COST_GROUP_DIMENSION_UNSPECIFIED
+        - RUN_COST_GROUP_DIMENSION_MODEL
+        - RUN_COST_GROUP_DIMENSION_STAGE
+        - RUN_COST_GROUP_DIMENSION_CRON_JOB
+        - RUN_COST_GROUP_DIMENSION_AGENT
+      description: RunCostGroupDimension is one key usage can be grouped by.
+    bossanova.v1.RunCostUsageGroup:
+      type: object
+      properties:
+        model:
+          type: string
+          title: model
+        isModelResolved:
+          type: boolean
+          title: is_model_resolved
+          description: |-
+            False when model is the requested model because no transcript reported
+             one.
+        chatRole:
+          title: chat_role
+          $ref: '#/components/schemas/bossanova.v1.ChatRole'
+        cronJobName:
+          type: string
+          title: cron_job_name
+        agentName:
+          type: string
+          title: agent_name
+        isSubagent:
+          type: boolean
+          title: is_subagent
+          description: True for subagent spans, false for the runs' own calls.
+        runCount:
+          type:
+            - integer
+            - string
+          title: run_count
+          format: int64
+        spanCount:
+          type:
+            - integer
+            - string
+          title: span_count
+          format: int64
+        modelCallCount:
+          type:
+            - integer
+            - string
+          title: model_call_count
+          format: int64
+        inputTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: input_token_count
+          format: int64
+        cacheReadTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: cache_read_token_count
+          format: int64
+        cacheCreationTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: cache_creation_token_count
+          format: int64
+        outputTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: output_token_count
+          format: int64
+        reasoningTokenCount:
+          type:
+            - integer
+            - string
+            - "null"
+          title: reasoning_token_count
+          format: int64
+      title: RunCostUsageGroup
+      additionalProperties: false
+      description: |-
+        RunCostUsageGroup is the usage of the spans that share one key. Key fields
+         not named in group_by are left empty.
     bossanova.v1.RunCronJobNowCommand:
       type: object
       properties:

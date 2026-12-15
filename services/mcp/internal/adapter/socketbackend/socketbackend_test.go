@@ -60,9 +60,19 @@ type fakeDaemon struct {
 	repoSetupReq      *pb.GetRepoSetupRequest
 	moveRepoReq       *pb.MoveRepoRequest
 	repoSetupResp     *pb.GetRepoSetupResponse
+	runCostReq        *pb.GetRunCostRequest
 	// omitPolicyRefCapability models a daemon that predates trial policy refs.
 	omitPolicyRefCapability bool
 	createCalls             int
+	// upstreamProfileCapability models a daemon that stores third-party
+	// upstream profiles; accountWrites counts add and refresh calls.
+	upstreamProfileCapability bool
+	accountWrites             int
+}
+
+func (f *fakeDaemon) AddAgentAccount(_ context.Context, req *connect.Request[pb.AddAgentAccountRequest]) (*connect.Response[pb.AddAgentAccountResponse], error) {
+	f.accountWrites++
+	return connect.NewResponse(&pb.AddAgentAccountResponse{Account: &pb.AgentAccount{Id: "acct-1", Label: req.Msg.GetLabel()}}), nil
 }
 
 func (f *fakeDaemon) MintHostedProofViewLink(_ context.Context, req *connect.Request[pb.MintHostedProofViewLinkRequest]) (*connect.Response[pb.MintHostedProofViewLinkResponse], error) {
@@ -113,6 +123,13 @@ func (f *fakeDaemon) GetRepoSetup(_ context.Context, req *connect.Request[pb.Get
 	return connect.NewResponse(&pb.GetRepoSetupResponse{}), nil
 }
 
+func (f *fakeDaemon) GetRunCost(_ context.Context, req *connect.Request[pb.GetRunCostRequest]) (*connect.Response[pb.GetRunCostResponse], error) {
+	f.runCostReq = req.Msg
+	return connect.NewResponse(&pb.GetRunCostResponse{
+		UsageGroups: []*pb.RunCostUsageGroup{{Model: "claude-sonnet-5", IsSubagent: true, RunCount: 1}},
+	}), nil
+}
+
 func (f *fakeDaemon) MergeSession(_ context.Context, req *connect.Request[pb.MergeSessionRequest]) (*connect.Response[pb.MergeSessionResponse], error) {
 	f.mergeReq = req.Msg
 	if f.legacyNoHeadPin {
@@ -134,6 +151,7 @@ func (f *fakeDaemon) ListRepoPRs(_ context.Context, req *connect.Request[pb.List
 }
 
 func (f *fakeDaemon) RefreshAgentAccount(_ context.Context, req *connect.Request[pb.RefreshAgentAccountRequest]) (*connect.Response[pb.RefreshAgentAccountResponse], error) {
+	f.accountWrites++
 	f.refreshReq = req.Msg
 	return connect.NewResponse(&pb.RefreshAgentAccountResponse{
 		Account:      &pb.AgentAccount{Id: req.Msg.GetId(), Label: "refreshed"},
@@ -596,6 +614,9 @@ func (f *fakeDaemon) GetDaemonCapabilities(context.Context, *connect.Request[pb.
 	if f.omitHeadPinCapability {
 		capabilities = nil
 	}
+	if f.upstreamProfileCapability {
+		capabilities = append(capabilities, daemoncaps.AgentAccountUpstreamProfile)
+	}
 	if !f.omitPolicyRefCapability {
 		capabilities = append(capabilities, daemoncaps.CreateSessionPolicyRef)
 	}
@@ -768,6 +789,27 @@ func TestGetRepoFactoryRoundTrips(t *testing.T) {
 	}
 }
 
+func TestGetRunCostRoundTrips(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeDaemon{}
+	backend, err := New(serveFakeDaemon(t, fake))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	dims := []pb.RunCostGroupDimension{pb.RunCostGroupDimension_RUN_COST_GROUP_DIMENSION_MODEL}
+	got, err := backend.GetAgentRunCost(context.Background(), &pb.GetRunCostRequest{SessionId: "s1", GroupBy: dims})
+	if err != nil {
+		t.Fatalf("GetAgentRunCost: %v", err)
+	}
+	if fake.runCostReq.GetSessionId() != "s1" || len(fake.runCostReq.GetGroupBy()) != 1 {
+		t.Fatalf("forwarded request = %v, want session s1 grouped by model", fake.runCostReq)
+	}
+	if g := got.GetUsageGroups(); len(g) != 1 || g[0].GetModel() != "claude-sonnet-5" || !g[0].GetIsSubagent() {
+		t.Fatalf("usage groups = %v, want the daemon's subagent group", g)
+	}
+}
+
 func TestGetRepoSetupRoundTrips(t *testing.T) {
 	t.Parallel()
 
@@ -832,6 +874,47 @@ func TestCreatePolicyRefRefusedBeforeCreate(t *testing.T) {
 				t.Fatalf("session created %d times on a daemon that cannot carry policy_ref", tc.fake.createCalls)
 			}
 		})
+	}
+}
+
+// An older daemon stores a third-party profile as a Claude OAuth token and
+// sends the vendor key to Anthropic, so add_account and refresh_account never
+// send a profile to one.
+func TestAccountWritesRefuseAProfileTheDaemonCannotCarry_Accounts_AC301501(t *testing.T) {
+	profile := []byte(`{"kind":"anthropic_compatible","name":"deepseek","api_key":"sk-vendor"}`)
+	write := func(fake *fakeDaemon, credential []byte) error {
+		socketPath := shortSocketPath(t)
+		serveFakeDaemonAt(t, fake, socketPath)
+		backend, err := New(socketPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := backend.AddAgentAccount(context.Background(), &pb.AddAgentAccountRequest{Provider: "claude", Label: "ds1", Credential: credential}); err != nil {
+			return err
+		}
+		_, err = backend.RefreshAgentAccount(context.Background(), &pb.RefreshAgentAccountRequest{Id: "acct-1", Credential: credential})
+		return err
+	}
+	for name, fake := range map[string]*fakeDaemon{
+		"legacy":  {legacyNoHeadPin: true},
+		"missing": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := write(fake, profile); connect.CodeOf(err) != connect.CodeUnimplemented {
+				t.Fatalf("err = %v, want Unimplemented before the write", err)
+			}
+			if fake.accountWrites != 0 {
+				t.Fatalf("the profile reached a daemon that does not advertise %s", daemoncaps.AgentAccountUpstreamProfile)
+			}
+		})
+	}
+	capable := &fakeDaemon{upstreamProfileCapability: true}
+	if err := write(capable, profile); err != nil || capable.accountWrites != 2 {
+		t.Fatalf("capable daemon: err=%v writes=%d, want both writes to reach it", err, capable.accountWrites)
+	}
+	legacy := &fakeDaemon{legacyNoHeadPin: true}
+	if err := write(legacy, []byte("sk-ant-oat01-token")); err != nil || legacy.accountWrites != 2 || legacy.capabilityProbeCalls != 0 {
+		t.Fatalf("OAuth token on a legacy daemon: err=%v writes=%d probes=%d, want 2 writes and no probe", err, legacy.accountWrites, legacy.capabilityProbeCalls)
 	}
 }
 

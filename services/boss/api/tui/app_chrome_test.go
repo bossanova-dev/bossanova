@@ -19,12 +19,16 @@ import (
 // what View actually emitted makes the two impossible to separate.
 func TestAppChromeHeightMatchesViewPrepend(t *testing.T) {
 	tests := []struct {
-		name  string
-		toast string
+		name   string
+		toast  string
+		notice string
 	}{
 		{name: "no toast"},
 		{name: "with toast", toast: "Session rotated to account two"},
 		{name: "with a toast long enough to wrap", toast: strings.Repeat("rotation notice ", 12)},
+		{name: "with an approval notice", notice: "waiting for approval from another device, code 123456"},
+		{name: "with an approval notice too long for one line", notice: strings.Repeat("waiting for approval ", 12)},
+		{name: "with an approval notice and a toast", notice: "waiting for approval from another device, code 123456", toast: "Session rotated to account two"},
 	}
 
 	for _, tt := range tests {
@@ -36,6 +40,7 @@ func TestAppChromeHeightMatchesViewPrepend(t *testing.T) {
 			if tt.toast != "" {
 				a.toast, _ = a.toast.Show(tt.toast)
 			}
+			a.approvalWait = tt.notice
 
 			child := a.settings.View().Content
 			if child == "" {
@@ -128,10 +133,11 @@ func TestAppViewMouseModeIsOffOutsideForms(t *testing.T) {
 		{name: "ViewRepoSetup", view: ui.ViewRepoSetup},
 		{name: "ViewSecurityAccess", view: ui.ViewSecurityAccess},
 		{name: "ViewDeviceJoinPrompt", view: ui.ViewDeviceJoinPrompt},
+		{name: "ViewRecoveryPrompt", view: ui.ViewRecoveryPrompt},
 	}
-	if got := len(all); ui.View(got-1) != ui.ViewDeviceJoinPrompt {
+	if got := len(all); ui.View(got-1) != ui.ViewRecoveryPrompt {
 		t.Fatalf("this table lists %d views but the highest View constant is %d; "+
-			"a new screen was added without classifying its MouseMode", got, ui.ViewDeviceJoinPrompt)
+			"a new screen was added without classifying its MouseMode", got, ui.ViewRecoveryPrompt)
 	}
 
 	for _, tt := range all {

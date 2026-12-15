@@ -17,7 +17,7 @@ import (
 
 type rosterDeviceCalls struct {
 	RosterDevices
-	began, confirmed, denied, revoked                int
+	began, confirmed, localApproved, denied, revoked int
 	recoverySet, recoveryPrepared, recoverySubmitted int
 }
 
@@ -27,6 +27,10 @@ func (r *rosterDeviceCalls) BeginJoin(context.Context, string) (string, error) {
 }
 func (r *rosterDeviceCalls) ConfirmJoin(context.Context, string, string) error {
 	r.confirmed++
+	return nil
+}
+func (r *rosterDeviceCalls) ApproveLocalJoin(context.Context, string, string) error {
+	r.localApproved++
 	return nil
 }
 func (r *rosterDeviceCalls) DenyJoin(context.Context, string) error {
@@ -78,6 +82,8 @@ func TestCallerGateRosterDeviceTrustGate_DeviceRoster_AC284901_AC285504(t *testi
 				errs := []error{e}
 				_, e = c.ConfirmDeviceJoinApproval(ctx, connect.NewRequest(&pb.ConfirmDeviceJoinApprovalRequest{Id: "join", ScannedPayload: "scan"}))
 				errs = append(errs, e)
+				_, e = c.ApproveLocalDeviceJoin(ctx, connect.NewRequest(&pb.ApproveLocalDeviceJoinRequest{Id: "join", RequesterPayload: "payload"}))
+				errs = append(errs, e)
 				_, e = c.DenyDeviceJoinRequest(ctx, connect.NewRequest(&pb.DenyDeviceJoinRequestRequest{Id: "join"}))
 				errs = append(errs, e)
 				_, e = c.RevokeRosterDevice(ctx, connect.NewRequest(&pb.RevokeRosterDeviceRequest{DeviceId: "device"}))
@@ -99,7 +105,7 @@ func TestCallerGateRosterDeviceTrustGate_DeviceRoster_AC284901_AC285504(t *testi
 				if allowed {
 					expected = 1
 				}
-				if calls.began != expected || calls.confirmed != expected || calls.revoked != expected || calls.recoverySet != expected || calls.recoveryPrepared != expected || calls.recoverySubmitted != expected {
+				if calls.began != expected || calls.confirmed != expected || calls.localApproved != expected || calls.revoked != expected || calls.recoverySet != expected || calls.recoveryPrepared != expected || calls.recoverySubmitted != expected {
 					t.Fatalf("refused caller reached trust service: %+v", calls)
 				}
 			})
@@ -131,3 +137,31 @@ func TestLocalDeviceJoinMapsEmailAndOrganizationName(t *testing.T) {
 }
 
 var _ RosterDevices = (*deviceroster.Service)(nil)
+
+type waitingRosterDevices struct {
+	RosterDevices
+	wait deviceroster.ApprovalWait
+}
+
+func (r waitingRosterDevices) Devices(context.Context) (deviceroster.RosterDetails, error) {
+	return deviceroster.RosterDetails{Status: deviceroster.Status{State: deviceroster.NotMember, HasHead: true}, ApprovalWait: r.wait}, nil
+}
+
+func TestListRosterDevicesReportsOwnApprovalWait(t *testing.T) {
+	wait := deviceroster.ApprovalWait{State: deviceroster.ApprovalWaiting, RequestID: "jr-1", Code: "654321"}
+	s := &Server{rosterDevices: waitingRosterDevices{wait: wait}}
+	res, err := s.ListRosterDevices(context.Background(), connect.NewRequest(&pb.ListRosterDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := res.Msg.GetApprovalWait()
+	if got.GetState() != "waiting" || got.GetRequestId() != "jr-1" || got.GetCode() != "654321" || got.GetMessage() != wait.Message() {
+		t.Fatalf("approval wait = %+v", got)
+	}
+
+	s.rosterDevices = waitingRosterDevices{}
+	res, err = s.ListRosterDevices(context.Background(), connect.NewRequest(&pb.ListRosterDevicesRequest{}))
+	if err != nil || res.Msg.ApprovalWait != nil {
+		t.Fatalf("no wait: approval_wait = %+v, %v; want unset", res.Msg.ApprovalWait, err)
+	}
+}

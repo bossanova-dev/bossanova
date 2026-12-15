@@ -10,6 +10,7 @@ import (
 	"flag"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -97,17 +98,24 @@ type headVector struct {
 	Hash string `json:"hash"`
 }
 
+type sealingVector struct {
+	DeviceID   string `json:"deviceID"`
+	AddedSeq   uint64 `json:"addedSeq"`
+	SealingPub string `json:"sealingPub"`
+}
+
 type verifyCaseVector struct {
-	Name                string         `json:"name"`
-	UserScope           string         `json:"userScope"`
-	Records             []recordVector `json:"records"`
-	Pinned              *headVector    `json:"pinned,omitempty"`
-	ExpectValid         bool           `json:"expectValid"`
-	ExpectError         string         `json:"expectError,omitempty"`
-	ExpectedHead        *headVector    `json:"expectedHead,omitempty"`
-	ExpectedActiveIDs   []string       `json:"expectedActiveIDs,omitempty"`
-	ExpectedRevokedIDs  []string       `json:"expectedRevokedIDs,omitempty"`
-	ExpectedRecoveryPub string         `json:"expectedRecoveryPub,omitempty"`
+	Name                string          `json:"name"`
+	UserScope           string          `json:"userScope"`
+	Records             []recordVector  `json:"records"`
+	Pinned              *headVector     `json:"pinned,omitempty"`
+	ExpectValid         bool            `json:"expectValid"`
+	ExpectError         string          `json:"expectError,omitempty"`
+	ExpectedHead        *headVector     `json:"expectedHead,omitempty"`
+	ExpectedActiveIDs   []string        `json:"expectedActiveIDs,omitempty"`
+	ExpectedRevokedIDs  []string        `json:"expectedRevokedIDs,omitempty"`
+	ExpectedRecoveryPub string          `json:"expectedRecoveryPub,omitempty"`
+	ExpectedSealing     []sealingVector `json:"expectedSealing,omitempty"`
 }
 
 type vectorFile struct {
@@ -282,23 +290,24 @@ func verifySASAndJoinPayloadVectors(t *testing.T, v vectorFile) {
 func verifyChainCaseVectors(t *testing.T, v vectorFile) {
 	t.Helper()
 	errByCode := map[string]error{
-		"empty_chain":          ErrEmptyChain,
-		"invalid_entry":        ErrInvalidEntry,
-		"wrong_user_scope":     ErrWrongUserScope,
-		"bad_sequence":         ErrBadSequence,
-		"bad_prev_hash":        ErrBadPrevHash,
-		"bad_signature":        ErrBadSignature,
-		"invalid_genesis":      ErrInvalidGenesis,
-		"unauthorized_signer":  ErrUnauthorizedSigner,
-		"signer_revoked":       ErrSignerRevoked,
-		"recovery_not_allowed": ErrRecoveryNotAllowed,
-		"no_recovery_key":      ErrNoRecoveryKey,
-		"device_id_mismatch":   ErrDeviceIDMismatch,
-		"duplicate_device":     ErrDuplicateDevice,
-		"duplicate_cloud_id":   ErrDuplicateCloudID,
-		"device_not_found":     ErrDeviceNotFound,
-		"already_revoked":      ErrAlreadyRevoked,
-		"rollback":             ErrRollback,
+		"empty_chain":             ErrEmptyChain,
+		"invalid_entry":           ErrInvalidEntry,
+		"wrong_user_scope":        ErrWrongUserScope,
+		"bad_sequence":            ErrBadSequence,
+		"bad_prev_hash":           ErrBadPrevHash,
+		"bad_signature":           ErrBadSignature,
+		"invalid_genesis":         ErrInvalidGenesis,
+		"unauthorized_signer":     ErrUnauthorizedSigner,
+		"signer_revoked":          ErrSignerRevoked,
+		"recovery_not_allowed":    ErrRecoveryNotAllowed,
+		"no_recovery_key":         ErrNoRecoveryKey,
+		"device_id_mismatch":      ErrDeviceIDMismatch,
+		"duplicate_device":        ErrDuplicateDevice,
+		"duplicate_cloud_id":      ErrDuplicateCloudID,
+		"device_not_found":        ErrDeviceNotFound,
+		"already_revoked":         ErrAlreadyRevoked,
+		"rollback":                ErrRollback,
+		"sealing_key_already_set": ErrSealingKeyAlreadySet,
 	}
 
 	for _, tc := range v.VerifyCases {
@@ -361,6 +370,16 @@ func assertExpectedRoster(t *testing.T, roster *Roster, tc verifyCaseVector) {
 	if hex.EncodeToString(roster.RecoveryKey()) != tc.ExpectedRecoveryPub {
 		t.Fatalf("recoveryPub = %x, want %s", roster.RecoveryKey(), tc.ExpectedRecoveryPub)
 	}
+	byID := make(map[string]Device)
+	for _, d := range roster.Devices() {
+		byID[d.ID] = d
+	}
+	for _, want := range tc.ExpectedSealing {
+		got, ok := byID[want.DeviceID]
+		if !ok || got.AddedSeq != want.AddedSeq || hex.EncodeToString(got.SealingPub) != want.SealingPub {
+			t.Fatalf("device %s = (present %v, addedSeq %d, sealing %x), want (addedSeq %d, sealing %s)", want.DeviceID, ok, got.AddedSeq, got.SealingPub, want.AddedSeq, want.SealingPub)
+		}
+	}
 }
 
 func generateVectors(t *testing.T) vectorFile {
@@ -371,6 +390,8 @@ func generateVectors(t *testing.T) vectorFile {
 	daemonPriv := ed25519.NewKeyFromSeed(daemonSeed)
 	daemonPub := daemonPriv.Public().(ed25519.PublicKey)
 	daemonID, _ := DeviceID(daemonPub)
+	daemonSeal := deterministicX25519Pub(t, 0x1a)
+	daemonSealOther := deterministicX25519Pub(t, 0x1b)
 
 	browserSeed := bytes.Repeat([]byte{0x22}, ed25519.SeedSize)
 	browserPriv := ed25519.NewKeyFromSeed(browserSeed)
@@ -510,6 +531,14 @@ func generateVectors(t *testing.T) vectorFile {
 		SigningPub: gatewayPub,
 		SealingPub: gatewaySeal,
 		CreatedAt:  1700000007000,
+		Signer:     daemonID,
+	}, daemonSeed, daemonPriv)
+
+	addEntry("set_sealing_daemon", Entry{
+		Kind:       KindSetSealing,
+		DeviceID:   daemonID,
+		SealingPub: daemonSeal,
+		CreatedAt:  1700000008000,
 		Signer:     daemonID,
 	}, daemonSeed, daemonPriv)
 
@@ -678,6 +707,47 @@ func generateVectors(t *testing.T) vectorFile {
 		Signer:     daemonID,
 	}, daemonPriv)
 
+	signAt := func(prev [32]byte, seq uint64, e Entry, priv ed25519.PrivateKey) (Record, [32]byte) {
+		e.Version = EntryVersion
+		e.UserScope = scope
+		e.Seq = seq
+		e.PrevHash = prev[:]
+		rec, err := Sign(e, priv)
+		if err != nil {
+			t.Fatalf("Sign seq %d: %v", seq, err)
+		}
+		return rec, EntryHash(rec.Entry)
+	}
+	setSealing := func(subject, signer string, seal []byte, createdAt uint64) Entry {
+		return Entry{Kind: KindSetSealing, DeviceID: subject, SealingPub: seal, CreatedAt: createdAt, Signer: signer}
+	}
+
+	rootSealRec, rootSealHash := signAt(built[0].hash, 1, setSealing(daemonID, daemonID, daemonSeal, 1700000001000), daemonPriv)
+	secondSealRec, _ := signAt(rootSealHash, 2, setSealing(daemonID, daemonID, daemonSealOther, 1700000002000), daemonPriv)
+	existingSealRec, _ := signAt(built[1].hash, 2, setSealing(browserID, browserID, daemonSealOther, 1700000002000), browserPriv)
+	otherSignerSealRec, _ := signAt(built[1].hash, 2, setSealing(daemonID, browserID, daemonSeal, 1700000002000), browserPriv)
+	recoverySealRec, _ := signAt(built[3].hash, 4, setSealing(daemonID, RecoverySigner, daemonSeal, 1700000004000), recoveryPriv)
+
+	addCLIRec, addCLIHash := signAt(built[0].hash, 1, Entry{
+		Kind:       KindAdd,
+		DeviceID:   cliID,
+		DeviceKind: DeviceKindCLI,
+		Label:      "Old CLI",
+		SigningPub: cliPub,
+		CreatedAt:  1700000001000,
+		Signer:     daemonID,
+	}, daemonPriv)
+	revokeCLIRec, revokeCLIHash := signAt(addCLIHash, 2, Entry{Kind: KindRevoke, DeviceID: cliID, CreatedAt: 1700000002000, Signer: daemonID}, daemonPriv)
+	revokedSealRec, _ := signAt(revokeCLIHash, 3, setSealing(cliID, cliID, daemonSeal, 1700000003000), cliPriv)
+
+	shortSealEntry := setSealing(daemonID, daemonID, daemonSeal[:SealingKeySize-1], 1700000001000)
+	shortSealEntry.Version = EntryVersion
+	shortSealEntry.UserScope = scope
+	shortSealEntry.Seq = 1
+	shortSealEntry.PrevHash = built[0].hash[:]
+	shortSealRaw := encodeFields(shortSealEntry)
+	shortSealRec := Record{Entry: shortSealRaw, Signature: ed25519.Sign(daemonPriv, shortSealRaw)}
+
 	verifyCases := []verifyCaseVector{
 		{
 			Name:                "valid_full_lifecycle",
@@ -685,10 +755,15 @@ func generateVectors(t *testing.T) vectorFile {
 			Records:             toRecordVectors(fullRecords),
 			Pinned:              &headVector{Seq: 1, Hash: h(built[1].hash[:])},
 			ExpectValid:         true,
-			ExpectedHead:        &headVector{Seq: 7, Hash: h(built[7].hash[:])},
+			ExpectedHead:        &headVector{Seq: 8, Hash: h(built[8].hash[:])},
 			ExpectedActiveIDs:   []string{daemonID, legacyID, cliID, macID, gatewayID},
 			ExpectedRevokedIDs:  []string{browserID},
 			ExpectedRecoveryPub: h(recoveryPub),
+			ExpectedSealing: []sealingVector{
+				{DeviceID: daemonID, AddedSeq: 0, SealingPub: h(daemonSeal)},
+				{DeviceID: cliID, AddedSeq: 5, SealingPub: ""},
+				{DeviceID: gatewayID, AddedSeq: 7, SealingPub: h(gatewaySeal)},
+			},
 		},
 		{
 			Name:               "valid_revoke_last_active_device",
@@ -769,6 +844,57 @@ func generateVectors(t *testing.T) vectorFile {
 			Pinned:      &headVector{Seq: 1, Hash: h(built[1].hash[:])},
 			ExpectValid: false,
 			ExpectError: "rollback",
+		},
+		{
+			Name:              "valid_set_sealing_root_daemon",
+			UserScope:         scope,
+			Records:           toRecordVectors([]Record{built[0].rec, rootSealRec}),
+			ExpectValid:       true,
+			ExpectedHead:      &headVector{Seq: 1, Hash: h(rootSealHash[:])},
+			ExpectedActiveIDs: []string{daemonID},
+			ExpectedSealing:   []sealingVector{{DeviceID: daemonID, AddedSeq: 0, SealingPub: h(daemonSeal)}},
+		},
+		{
+			Name:        "reject_set_sealing_second_set",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, rootSealRec, secondSealRec}),
+			ExpectValid: false,
+			ExpectError: "sealing_key_already_set",
+		},
+		{
+			Name:        "reject_set_sealing_device_with_key",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, built[1].rec, existingSealRec}),
+			ExpectValid: false,
+			ExpectError: "sealing_key_already_set",
+		},
+		{
+			Name:        "reject_set_sealing_signed_by_other_device",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, built[1].rec, otherSignerSealRec}),
+			ExpectValid: false,
+			ExpectError: "unauthorized_signer",
+		},
+		{
+			Name:        "reject_set_sealing_signed_by_recovery",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, built[1].rec, built[2].rec, built[3].rec, recoverySealRec}),
+			ExpectValid: false,
+			ExpectError: "recovery_not_allowed",
+		},
+		{
+			Name:        "reject_set_sealing_revoked_device",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, addCLIRec, revokeCLIRec, revokedSealRec}),
+			ExpectValid: false,
+			ExpectError: "signer_revoked",
+		},
+		{
+			Name:        "reject_set_sealing_wrong_key_length",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{built[0].rec, shortSealRec}),
+			ExpectValid: false,
+			ExpectError: "invalid_entry",
 		},
 	}
 
@@ -863,4 +989,25 @@ func generateVectors(t *testing.T) vectorFile {
 		},
 		VerifyCases: verifyCases,
 	}
+}
+
+func TestSetSealingVectors_DeviceRoster_AC301401(t *testing.T) {
+	data, err := os.ReadFile("testdata/vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v vectorFile
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatal(err)
+	}
+	var cases []verifyCaseVector
+	for _, tc := range v.VerifyCases {
+		if strings.Contains(tc.Name, "set_sealing") || len(tc.ExpectedSealing) > 0 {
+			cases = append(cases, tc)
+		}
+	}
+	if len(cases) < 8 {
+		t.Fatalf("found %d set_sealing verify cases, want the accept case, the lifecycle and six rejects", len(cases))
+	}
+	verifyChainCaseVectors(t, vectorFile{VerifyCases: cases})
 }

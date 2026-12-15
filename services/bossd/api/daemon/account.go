@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/agentcred"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/safego"
 	"github.com/recurser/bossd/internal/account"
@@ -168,7 +169,17 @@ func (s *Server) AddAgentAccount(ctx context.Context, req *connect.Request[pb.Ad
 	}
 
 	credential := normalizeCredentialBlobForSave(provider, msg.Credential)
-	// Derivation may call Anthropic, so it runs before any account lock.
+	profile, err := parseUpstreamCredential(provider, credential)
+	if err != nil {
+		return nil, err
+	}
+	// The ping and identity derivation make network calls, so they run before
+	// any account lock. A profile's key is checked before anything is stored.
+	if profile != nil {
+		if err := s.pingUpstream(ctx, profile); err != nil {
+			return nil, err
+		}
+	}
 	identity := s.deriveAccountIdentity(ctx, provider, label, credential)
 	s.addAccountMu.Lock()
 	defer s.addAccountMu.Unlock()
@@ -176,11 +187,17 @@ func (s *Server) AddAgentAccount(ctx context.Context, req *connect.Request[pb.Ad
 	if err := s.rejectDuplicateCredential(ctx, provider, credential, ""); err != nil {
 		return nil, err
 	}
+	if err := s.checkUpstreamPool(ctx, profile, ""); err != nil {
+		return nil, err
+	}
 
+	upstreamName, upstreamBaseURL := upstreamPool(profile)
 	account, err := s.accounts.Create(ctx, domain.CreateAgentAccountParams{
-		Provider: domain.AgentAccountProvider(provider),
-		Label:    label,
-		Priority: int(msg.Priority),
+		Provider:        domain.AgentAccountProvider(provider),
+		Label:           label,
+		Priority:        int(msg.Priority),
+		UpstreamName:    upstreamName,
+		UpstreamBaseURL: upstreamBaseURL,
 	})
 	if err != nil {
 		if errors.Is(err, domain.ErrAgentAccountExists) {
@@ -252,12 +269,28 @@ func (s *Server) RefreshAgentAccount(ctx context.Context, req *connect.Request[p
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("account credential store not configured"))
 	}
 	credential := normalizeCredentialBlobForSave(string(account.Provider), msg.GetCredential())
-	// Derivation may call Anthropic, so it runs before any account lock.
+	profile, err := parseUpstreamCredential(string(account.Provider), credential)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSameUpstream(account, profile); err != nil {
+		return nil, err
+	}
+	// The ping and identity derivation make network calls, so they run before
+	// any account lock.
+	if profile != nil {
+		if err := s.pingUpstream(ctx, profile); err != nil {
+			return nil, err
+		}
+	}
 	identity := s.deriveAccountIdentity(ctx, string(account.Provider), account.Label, credential)
 	s.addAccountMu.Lock()
 	defer s.addAccountMu.Unlock()
 
 	if err := s.rejectDuplicateCredential(ctx, string(account.Provider), credential, id); err != nil {
+		return nil, err
+	}
+	if err := s.checkUpstreamPool(ctx, profile, id); err != nil {
 		return nil, err
 	}
 	if err := s.saveRefreshedCredential(ctx, account, credential, identity); err != nil {
@@ -578,6 +611,9 @@ func (s *Server) TestAgentAccount(ctx context.Context, req *connect.Request[pb.T
 	if err := validateCredentialBlob(provider, blob); err != nil {
 		return s.recordAndRespond(ctx, id, false, err.Error())
 	}
+	if profile, _ := parseUpstreamCredential(provider, blob); profile != nil {
+		return s.testUpstreamAccount(ctx, id, profile)
+	}
 
 	// Credential is well-formed. Run provider verification when a runner is
 	// wired; otherwise degrade cleanly and report that verification is
@@ -695,6 +731,11 @@ func validateCredentialBlob(provider string, blob []byte) error {
 	case domain.AgentAccountProviderClaude:
 		if len(bytes.TrimSpace(blob)) == 0 {
 			return fmt.Errorf("claude credential is empty")
+		}
+		if agentcred.IsUpstreamProfileBlob(blob) {
+			if _, err := agentcred.ParseUpstreamProfile(blob); err != nil {
+				return err
+			}
 		}
 		return nil
 	case domain.AgentAccountProviderCodex:

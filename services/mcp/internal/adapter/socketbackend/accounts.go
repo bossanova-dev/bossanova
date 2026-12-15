@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 )
 
 // --- Accounts ---
@@ -25,6 +26,9 @@ func (b *Backend) ListAgentAccounts(ctx context.Context, provider string, refres
 }
 
 func (b *Backend) AddAgentAccount(ctx context.Context, req *pb.AddAgentAccountRequest) (*pb.AgentAccount, error) {
+	if err := daemoncaps.RequireForAgentAccountCredential(ctx, b.rpc, req.GetProvider(), req.GetCredential()); err != nil {
+		return nil, err
+	}
 	resp, err := b.rpc.AddAgentAccount(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err
@@ -41,6 +45,9 @@ func (b *Backend) UpdateAgentAccount(ctx context.Context, req *pb.UpdateAgentAcc
 }
 
 func (b *Backend) RefreshAgentAccount(ctx context.Context, req *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error) {
+	if err := daemoncaps.RequireForAgentAccountCredential(ctx, b.rpc, "", req.GetCredential()); err != nil {
+		return nil, err
+	}
 	resp, err := b.rpc.RefreshAgentAccount(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

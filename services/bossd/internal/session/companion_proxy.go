@@ -67,14 +67,16 @@ func (l *Lifecycle) companionSpawnAccount(ctx context.Context, sessionID string)
 	if err != nil {
 		return "", err
 	}
-	if acct == nil || acct.Provider != domain.AgentAccountProviderClaude || acct.IsOutOfService() {
+	// Companion children only ever run on the Anthropic pool: a third-party
+	// profile account binds only where an operator named it.
+	if acct == nil || acct.Provider != domain.AgentAccountProviderClaude || acct.IsOutOfService() || acct.UpstreamName != "" {
 		return "", fmt.Errorf("claude account unavailable")
 	}
-	env, err := l.accountMaterializer.Materialize(ctx, acct)
+	auth, err := l.accountMaterializer.UpstreamAuth(ctx, acct)
 	if err != nil {
 		return "", err
 	}
-	if env[claudeOAuthTokenEnvKey] == "" {
+	if auth.OAuthToken() == "" {
 		return "", fmt.Errorf("claude bearer unavailable")
 	}
 	if replaced {
@@ -83,13 +85,13 @@ func (l *Lifecycle) companionSpawnAccount(ctx context.Context, sessionID string)
 	return *next, nil
 }
 
-func (l *Lifecycle) currentCompanionBearer(ctx context.Context, sessionID string) (string, error) {
+func (l *Lifecycle) currentCompanionBearer(ctx context.Context, sessionID string) (domain.UpstreamAuth, error) {
 	if l.companionRegistrar == nil || l.accountGetter == nil || l.accountMaterializer == nil {
-		return "", nil
+		return domain.UpstreamAuth{}, nil
 	}
 	id, ok := l.companionRegistrar.CompanionAgentAccount(sessionID)
 	if !ok {
-		return "", nil
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: companion %s has no bound account: %w", sessionID, domain.ErrUpstreamAuthAbsent)
 	}
 	return l.currentBearerForAccount(ctx, sessionID, id)
 }
@@ -133,14 +135,13 @@ func (l *Lifecycle) prepareBoundProxyFailover(ctx context.Context, b RotationBin
 		l.recordNonRotateAudit(ctx, sessionID, chatID, b.Provider, trigger, b.CappedAccountID, outcome, cooldown.SuppressCooldown)
 		return domain.FailoverResult{}, nil
 	}
-	env, err := l.accountMaterializer.Materialize(ctx, outcome.NextAccount)
+	auth, err := l.accountMaterializer.UpstreamAuth(ctx, outcome.NextAccount)
 	if err != nil {
 		l.logger.Warn().Str("session", sessionID).Str("next_account_id", outcome.NextAccount.ID).Msg("failover proxy: materialize next account failed; passing original response through")
 		return domain.FailoverResult{}, nil
 	}
-	token := env[claudeOAuthTokenEnvKey]
-	if token == "" {
+	if auth.IsZero() {
 		return domain.FailoverResult{}, nil
 	}
-	return domain.FailoverResult{Rotate: true, Token: token, NextAccountID: outcome.NextAccount.ID, FromAccountID: b.CappedAccountID, Provider: b.Provider, Trigger: trigger}, nil
+	return domain.FailoverResult{Rotate: true, Auth: auth, NextAccountID: outcome.NextAccount.ID, FromAccountID: b.CappedAccountID, Provider: b.Provider, Trigger: trigger}, nil
 }

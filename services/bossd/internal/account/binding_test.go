@@ -1445,3 +1445,40 @@ func TestDefaultConsumeFirstBurstAlternates(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultAccountIDNeverPicksAThirdPartyProfile_Accounts_AC301502(t *testing.T) {
+	now := time.Date(2026, 9, 4, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name     string
+		accounts []Meta
+		want     string
+	}{
+		{
+			name: "an Anthropic account wins despite worse priority",
+			accounts: []Meta{
+				{ID: "ds", Provider: "claude", Status: "active", Health: "ok", Priority: 1, UpstreamName: "deepseek"},
+				{ID: "work", Provider: "claude", Status: "active", Health: "ok", Priority: 100},
+			},
+			want: "work",
+		},
+		{
+			name: "with only profiles the system default applies",
+			accounts: []Meta{
+				{ID: "ds", Provider: "claude", Status: "active", Health: "ok", Priority: 1, UpstreamName: "deepseek"},
+			},
+			want: SystemDefaultAgentAccountID,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewResolver(&stubRegistry{accounts: tc.accounts}, nil, zerolog.Nop())
+			got, err := r.DefaultAgentAccountID(context.Background(), "claude", "", now)
+			if err != nil {
+				t.Fatalf("DefaultAgentAccountID: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("selected %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

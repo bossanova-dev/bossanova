@@ -10,21 +10,23 @@ import (
 )
 
 const createAgentAccount = `-- name: CreateAgentAccount :one
-INSERT INTO agent_accounts (id, provider, label, status, priority, health, tier, allowed_models, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version
+INSERT INTO agent_accounts (id, provider, label, status, priority, health, tier, allowed_models, upstream_name, upstream_base_url, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version, upstream_name, upstream_base_url
 `
 
 type CreateAgentAccountParams struct {
-	ID            string
-	Provider      string
-	Label         string
-	Status        string
-	Priority      int64
-	Health        string
-	Tier          string
-	AllowedModels string
-	CreatedAt     string
-	UpdatedAt     string
+	ID              string
+	Provider        string
+	Label           string
+	Status          string
+	Priority        int64
+	Health          string
+	Tier            string
+	AllowedModels   string
+	UpstreamName    string
+	UpstreamBaseUrl string
+	CreatedAt       string
+	UpdatedAt       string
 }
 
 func (q *Queries) CreateAgentAccount(ctx context.Context, arg CreateAgentAccountParams) (AgentAccount, error) {
@@ -37,6 +39,8 @@ func (q *Queries) CreateAgentAccount(ctx context.Context, arg CreateAgentAccount
 		arg.Health,
 		arg.Tier,
 		arg.AllowedModels,
+		arg.UpstreamName,
+		arg.UpstreamBaseUrl,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -73,6 +77,8 @@ func (q *Queries) CreateAgentAccount(ctx context.Context, arg CreateAgentAccount
 		&i.SyncedAgentAccountID,
 		&i.SyncVersion,
 		&i.SyncedCredentialVersion,
+		&i.UpstreamName,
+		&i.UpstreamBaseUrl,
 	)
 	return i, err
 }
@@ -90,7 +96,7 @@ func (q *Queries) DeleteAgentAccount(ctx context.Context, id string) (int64, err
 }
 
 const getAgentAccount = `-- name: GetAgentAccount :one
-SELECT id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version FROM agent_accounts WHERE id = ?
+SELECT id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version, upstream_name, upstream_base_url FROM agent_accounts WHERE id = ?
 `
 
 func (q *Queries) GetAgentAccount(ctx context.Context, id string) (AgentAccount, error) {
@@ -128,12 +134,14 @@ func (q *Queries) GetAgentAccount(ctx context.Context, id string) (AgentAccount,
 		&i.SyncedAgentAccountID,
 		&i.SyncVersion,
 		&i.SyncedCredentialVersion,
+		&i.UpstreamName,
+		&i.UpstreamBaseUrl,
 	)
 	return i, err
 }
 
 const listAgentAccounts = `-- name: ListAgentAccounts :many
-SELECT id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version FROM agent_accounts ORDER BY provider ASC, priority ASC, created_at ASC
+SELECT id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version, upstream_name, upstream_base_url FROM agent_accounts ORDER BY provider ASC, priority ASC, created_at ASC
 `
 
 func (q *Queries) ListAgentAccounts(ctx context.Context) ([]AgentAccount, error) {
@@ -177,6 +185,8 @@ func (q *Queries) ListAgentAccounts(ctx context.Context) ([]AgentAccount, error)
 			&i.SyncedAgentAccountID,
 			&i.SyncVersion,
 			&i.SyncedCredentialVersion,
+			&i.UpstreamName,
+			&i.UpstreamBaseUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -192,7 +202,7 @@ func (q *Queries) ListAgentAccounts(ctx context.Context) ([]AgentAccount, error)
 }
 
 const listAgentAccountsByProvider = `-- name: ListAgentAccountsByProvider :many
-SELECT id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version FROM agent_accounts WHERE provider = ? ORDER BY provider ASC, priority ASC, created_at ASC
+SELECT id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version, upstream_name, upstream_base_url FROM agent_accounts WHERE provider = ? ORDER BY provider ASC, priority ASC, created_at ASC
 `
 
 func (q *Queries) ListAgentAccountsByProvider(ctx context.Context, provider string) ([]AgentAccount, error) {
@@ -236,6 +246,8 @@ func (q *Queries) ListAgentAccountsByProvider(ctx context.Context, provider stri
 			&i.SyncedAgentAccountID,
 			&i.SyncVersion,
 			&i.SyncedCredentialVersion,
+			&i.UpstreamName,
+			&i.UpstreamBaseUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -562,7 +574,7 @@ UPDATE agent_accounts SET
  tier = COALESCE(?9, tier),
  allowed_models = COALESCE(?10, allowed_models),
  updated_at = ?11
-WHERE id = ?12 RETURNING id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version
+WHERE id = ?12 RETURNING id, provider, label, status, priority, health, cooldown_until, last_used_at, tier, allowed_models, created_at, updated_at, last_test_ok_at, last_test_error, usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d, usage_status, usage_plan_tier, usage_fetched_at, auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at, identity_kind, identity_digest, usage_model_windows, synced_agent_account_id, sync_version, synced_credential_version, upstream_name, upstream_base_url
 `
 
 type UpdateAgentAccountParams struct {
@@ -628,6 +640,8 @@ func (q *Queries) UpdateAgentAccount(ctx context.Context, arg UpdateAgentAccount
 		&i.SyncedAgentAccountID,
 		&i.SyncVersion,
 		&i.SyncedCredentialVersion,
+		&i.UpstreamName,
+		&i.UpstreamBaseUrl,
 	)
 	return i, err
 }

@@ -651,11 +651,24 @@ func (s *Server) handleBossSwitchInterception(ctx context.Context, chat *domain.
 			return nil, err
 		}
 	} else {
+		// A chat's own binding overrides the session's, so it decides which pool
+		// the chat runs in.
+		current := derefAccountID(chat.AccountID)
+		if current == "" {
+			current = derefAccountID(sess.AccountID)
+		}
+		if s.boundToThirdPartyUpstream(ctx, current) {
+			// The default ranking holds only Anthropic accounts, so a pick here
+			// would move the chat out of its vendor pool.
+			return connect.NewResponse(&pb.SendChatMessageResponse{
+				Delivered:  false,
+				NoticeText: "this session runs on a third-party upstream; name the account to switch to",
+			}), nil
+		}
 		if s.resolver == nil {
 			return nil, connect.NewError(connect.CodeFailedPrecondition,
 				fmt.Errorf("no account registry configured; cannot pick a switch target"))
 		}
-		current := derefAccountID(sess.AccountID)
 		targetAccountID, err = s.resolver.DefaultAgentAccountIDExcluding(ctx, accountAgentName(agentName), chat.Model, current, time.Now())
 		if err != nil {
 			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("select switch target: %w", err))

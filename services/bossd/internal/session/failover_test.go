@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -221,8 +222,8 @@ func TestPrepareFailover(t *testing.T) {
 				t.Fatalf("Rotate = %v, want %v", res.Rotate, tc.wantRotate)
 			}
 			if tc.wantRotate {
-				if res.Token != "next-token" {
-					t.Fatalf("Token = %q, want next-token", res.Token)
+				if res.Auth.OAuthToken() != "next-token" {
+					t.Fatalf("Token = %q, want next-token", res.Auth.OAuthToken())
 				}
 				if res.NextAccountID != "acct-next" {
 					t.Fatalf("NextAccountID = %q, want acct-next", res.NextAccountID)
@@ -411,13 +412,14 @@ func TestCurrentBearer(t *testing.T) {
 		bound                 bool
 		wireGetter            bool
 		getterAcct            *domain.AgentAccount
-		getterErr             bool
+		getterErr             error
 		materialize           map[string]string
 		matErr                error
 		failUntil             int
 		wantToken             string
 		wantErr               bool
 		wantBearerUnavailable bool
+		wantAbsent            bool
 		wantMaterializeCalls  int
 	}{
 		{
@@ -433,10 +435,10 @@ func TestCurrentBearer(t *testing.T) {
 			wantToken:   "bound-token",
 		},
 		{
-			name: "unbound session → empty", enabled: true, bound: false,
+			name: "unbound session → absent", enabled: true, bound: false,
 			wireGetter: true, getterAcct: acct,
 			materialize: map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "bound-token"},
-			wantToken:   "",
+			wantErr:     true, wantAbsent: true,
 		},
 		{
 			name: "no account getter wired → empty", enabled: true, bound: true,
@@ -446,8 +448,19 @@ func TestCurrentBearer(t *testing.T) {
 		},
 		{
 			name: "getter error → error", enabled: true, bound: true,
-			wireGetter: true, getterErr: true,
+			wireGetter: true, getterErr: context.DeadlineExceeded,
 			wantErr: true,
+		},
+		{
+			name: "account row gone → absent", enabled: true, bound: true,
+			wireGetter: true, getterErr: domain.ErrNotFound,
+			wantErr: true, wantAbsent: true,
+		},
+		{
+			name: "credential missing from the keyring → absent", enabled: true, bound: true,
+			wireGetter: true, getterAcct: acct,
+			matErr:  fmt.Errorf("load account credential: %w", domain.ErrCredentialNotFound),
+			wantErr: true, wantAbsent: true, wantMaterializeCalls: 1,
 		},
 		{
 			name: "materialize fails every retry → domain.ErrBearerUnavailable", enabled: true, bound: true,
@@ -492,8 +505,8 @@ func TestCurrentBearer(t *testing.T) {
 			f.materializer.err = tc.matErr
 			if tc.wireGetter {
 				f.lc.SetAgentAccountGetter(func(_ context.Context, id string) (*domain.AgentAccount, error) {
-					if tc.getterErr {
-						return nil, context.DeadlineExceeded
+					if tc.getterErr != nil {
+						return nil, tc.getterErr
 					}
 					if id != "acct-capped" {
 						t.Fatalf("getter called with id=%q, want acct-capped", id)
@@ -502,7 +515,7 @@ func TestCurrentBearer(t *testing.T) {
 				})
 			}
 
-			got, err := f.lc.CurrentBearer(context.Background(), f.sessionID)
+			got, err := f.lc.currentBearerForTest(context.Background(), f.sessionID)
 			if tc.wantErr {
 				if err == nil {
 					t.Fatalf("CurrentBearer: want error, got nil (token=%q)", got)
@@ -512,6 +525,9 @@ func TestCurrentBearer(t *testing.T) {
 				}
 				if !tc.wantBearerUnavailable && errors.Is(err, domain.ErrBearerUnavailable) {
 					t.Fatalf("CurrentBearer error = %v, must not wrap domain.ErrBearerUnavailable", err)
+				}
+				if absent := errors.Is(err, domain.ErrUpstreamAuthAbsent); absent != tc.wantAbsent {
+					t.Fatalf("CurrentBearer error = %v, absent = %v, want %v", err, absent, tc.wantAbsent)
 				}
 				if tc.wantMaterializeCalls != 0 && f.materializer.calls != tc.wantMaterializeCalls {
 					t.Fatalf("Materialize calls=%d, want %d", f.materializer.calls, tc.wantMaterializeCalls)
@@ -573,7 +589,7 @@ func TestCurrentBearer_ChatTargetUsesChatAccount(t *testing.T) {
 				return &domain.AgentAccount{ID: id, Provider: domain.AgentAccountProviderClaude, Label: "chat"}, nil
 			})
 
-			got, err := f.lc.CurrentBearer(context.Background(), domain.ProxyTargetForChat("chat-1", tc.fallbackAccountID))
+			got, err := f.lc.currentBearerForTest(context.Background(), domain.ProxyTargetForChat("chat-1", tc.fallbackAccountID))
 			if err != nil {
 				t.Fatalf("CurrentBearer: %v", err)
 			}
@@ -599,7 +615,7 @@ func TestCurrentBearer_BlockingMaterializeHonorsRetryBudget(t *testing.T) {
 	})
 
 	start := time.Now()
-	got, err := f.lc.CurrentBearer(context.Background(), f.sessionID)
+	got, err := f.lc.currentBearerForTest(context.Background(), f.sessionID)
 	elapsed := time.Since(start)
 	if err == nil {
 		t.Fatalf("CurrentBearer: want error, got nil (token=%q)", got)
@@ -645,7 +661,7 @@ func TestPrepareAndCommitFailover_ChatTargetBindsChatAccount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareFailover: %v", err)
 	}
-	if !res.Rotate || res.Token != "next-token" || res.FromAccountID != "acct-chat" {
+	if !res.Rotate || res.Auth.OAuthToken() != "next-token" || res.FromAccountID != "acct-chat" {
 		t.Fatalf("unexpected result: %+v", res)
 	}
 	if got := f.decider.lastSig.CappedAccountID; got != "acct-chat" {
@@ -710,7 +726,7 @@ func TestCommitFailover_persistsSecondAccountAndAudits(t *testing.T) {
 
 	res := domain.FailoverResult{
 		Rotate:        true,
-		Token:         "next-token",
+		Auth:          domain.OAuthUpstream("next-token"),
 		NextAccountID: "acct-next",
 		FromAccountID: "acct-capped",
 		Provider:      "claude",
@@ -807,7 +823,7 @@ func TestFailover_neverLogsToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareFailover: %v", err)
 	}
-	if !res.Rotate || res.Token != secret {
+	if !res.Rotate || res.Auth.OAuthToken() != secret {
 		t.Fatalf("expected rotate with token, got %+v", res)
 	}
 	if err := f.lc.CommitFailover(context.Background(), f.sessionID, res); err != nil {

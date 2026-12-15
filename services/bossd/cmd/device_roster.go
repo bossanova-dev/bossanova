@@ -35,11 +35,14 @@ func (w *daemonWiring) wireDeviceRosterWithKeyLoader(cfg *upstream.Config, clien
 			return key.PublicKey().Bytes(), nil
 		}
 	}
-	service, err := deviceroster.New(deviceroster.Config{ResolveScope: owner, DaemonID: cfg.DaemonID, IdentityKey: identity, ResolveSealingPublicKey: resolveSealingPublic, OnChange: func() {
+	service, err := deviceroster.New(deviceroster.Config{ResolveScope: owner, DaemonID: cfg.DaemonID, JoinLabel: cfg.Hostname, IdentityKey: identity, ResolveSealingPublicKey: resolveSealingPublic, OnChange: func() {
 		if w.contentKeys != nil {
 			w.contentKeys.Invalidate()
 			w.contentKeys.RequestSync()
 		}
+		// A membership change can make this daemon, or a newly approved
+		// peer, eligible for credential sharing without a manual step.
+		w.credentialEnrollment.Nudge()
 	}, StoreForScope: func(accountScope string) deviceroster.Store {
 		return w.deviceRosterStore(cfg.OrchestratorURL + "\x00" + accountScope)
 	}, CarryOver: w.rosterCarryOverDevices, RegisterBrowser: browserRegistration(client, userToken), Remote: remote, JoinRemote: &upstream.DeviceJoinRemote{Roster: remote}, Logger: log.Logger.With().Str("component", "device-roster").Logger()})
@@ -116,7 +119,7 @@ func (w *daemonWiring) wireOrganizationRoster(cfg *upstream.Config, client bossa
 			return provider.Token()
 		}
 		return fallback
-	}, Owner: owner, OwnerRoster: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
+	}, Owner: owner, OwnerRoster: w.deviceRoster, Signer: w.deviceRoster, StoreForScope: func(account string) upstream.OrganizationRosterStore {
 		return w.organizationRosterStore(cfg.OrchestratorURL + "\x00" + account)
 	}}
 	w.deviceRoster.SetOrganizationAdminSigningKey(w.organizationRoster.AdminSigningKey)

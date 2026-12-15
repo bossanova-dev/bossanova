@@ -7,6 +7,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import * as skillConfig from '../../../skills-toolbox/skill-config.mjs'
+import * as skillModels from '../../../skills-toolbox/skill-models.mjs'
 import { OUTPUT_FILE, SCHEMA_FILE, UPDATE_COMMAND, run } from './build.mjs'
 import * as schemaModule from './schema.mjs'
 
@@ -75,6 +76,7 @@ test('the schema and skill-config.mjs agree on the vocabularies both declare', (
   assert.deepEqual(schemaModule.VERIFY_HUMAN_REVIEW_CATEGORIES, [
     ...skillConfig.VERIFY_HUMAN_REVIEW_CATEGORIES,
   ])
+  assert.deepEqual(schemaModule.MODEL_ROLES, [...skillModels.MODEL_ROLES])
 })
 
 test('retro upstream accepts exactly one closed destination shape', () => {

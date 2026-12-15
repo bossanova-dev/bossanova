@@ -109,6 +109,10 @@ func (c *setupCheckRouterClient) GetAgentCredentialDeviceStatus(context.Context)
 	return &pb.GetAgentCredentialDeviceStatusResponse{}, nil
 }
 
+func (c *setupCheckRouterClient) GetEncryptionStatus(context.Context) (*pb.GetEncryptionStatusResponse, error) {
+	return &pb.GetEncryptionStatusResponse{}, nil
+}
+
 func (c *setupCheckRouterClient) ListSetupChecks(context.Context, *pb.ListSetupChecksRequest) (*pb.ListSetupChecksResponse, error) {
 	c.listSetupCalls.Add(1)
 	return &pb.ListSetupChecksResponse{Checks: c.checks}, nil

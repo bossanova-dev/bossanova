@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/rotation"
 	"github.com/recurser/bossd/internal/session"
 
@@ -52,6 +54,35 @@ func TestAuthProbeConfirmsInvalidation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := authProbeConfirmsInvalidation(tt.err); got != tt.want {
 				t.Fatalf("authProbeConfirmsInvalidation(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+// A probe that never read the credential is inconclusive, so the rotator never
+// respawns a pane on it. An Anthropic OAuth token's unsupported probe did reach
+// Anthropic and stays healthy, which keeps the BOS-482 respawn in place.
+func TestAuthProbeResult_UnsupportedProbeIsInconclusive_Accounts_AC301502(t *testing.T) {
+	authErr := fmt.Errorf("probe: %w", grpcstatus.Error(codes.Unauthenticated, "ROTATION_KIND_AUTH_INVALIDATED"))
+	fetched := time.Now()
+	tests := []struct {
+		name       string
+		thirdParty bool
+		snap       domain.UsageSnapshot
+		err        error
+		want       rotation.AuthProbeResult
+	}{
+		{name: "active probe is healthy", snap: domain.UsageSnapshot{Status: "RATE_LIMIT_PLAN_STATUS_ACTIVE", FetchedAt: &fetched}, want: rotation.AuthProbeHealthy},
+		{name: "Anthropic account's unsupported probe is healthy", snap: domain.UsageSnapshot{Status: "RATE_LIMIT_PLAN_STATUS_UNSUPPORTED", FetchedAt: &fetched}, want: rotation.AuthProbeHealthy},
+		{name: "third-party account's unsupported probe is unknown", thirdParty: true, snap: domain.UsageSnapshot{Status: "RATE_LIMIT_PLAN_STATUS_UNSUPPORTED", FetchedAt: &fetched}, want: rotation.AuthProbeUnknown},
+		{name: "zero snapshot (nothing probed) is unknown", snap: domain.UsageSnapshot{}, want: rotation.AuthProbeUnknown},
+		{name: "typed 401 confirms", err: authErr, want: rotation.AuthProbeConfirmed401},
+		{name: "other error is unknown", err: errors.New("plugin down"), want: rotation.AuthProbeUnknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := authProbeResult(tt.thirdParty, tt.snap, tt.err); got != tt.want {
+				t.Fatalf("authProbeResult = %v, want %v", got, tt.want)
 			}
 		})
 	}

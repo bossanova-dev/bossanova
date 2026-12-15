@@ -22,9 +22,9 @@ func TestCompanionTokensDurableRebind_Accounts_AC30(t *testing.T) {
 	if first == "" {
 		t.Fatal("mint failed")
 	}
-	p.rememberBearer(domain.ProxyTargetForCompanion(sessionID), "stale-bearer")
+	p.rememberBearer(domain.ProxyTargetForCompanion(sessionID), domain.OAuthUpstream("stale-bearer"))
 	p.RebindCompanion(sessionID, "account-B")
-	if p.bearerForSession(domain.ProxyTargetForCompanion(sessionID)) != "" {
+	if !p.bearerForSession(domain.ProxyTargetForCompanion(sessionID)).IsZero() {
 		t.Fatal("rebind kept stale bearer")
 	}
 	if again := p.TokenForCompanion(sessionID, "account-A"); again != first {
@@ -81,7 +81,7 @@ func TestCompanionTokensDurableRebind_Accounts_AC30(t *testing.T) {
 
 func TestCompanionSentinelReplaysWithNextBearer_Accounts_AC30(t *testing.T) {
 	up, srv := newFakeUpstream(t)
-	f := &fakeFailover{currentBearer: "first-token", result: domain.FailoverResult{Rotate: true, Token: "second-token", NextAccountID: "account-B", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
+	f := &fakeFailover{currentBearer: "first-token", result: domain.FailoverResult{Rotate: true, Auth: domain.OAuthUpstream("second-token"), NextAccountID: "account-B", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED"}}
 	p, base := startProxy(t, f, srv.URL, zerolog.Nop())
 	token := p.TokenForCompanion("session-1", "account-A")
 	req, err := http.NewRequest(http.MethodPost, base+"/s/"+token+"/v1/messages", strings.NewReader(`{"prompt":"hello"}`))

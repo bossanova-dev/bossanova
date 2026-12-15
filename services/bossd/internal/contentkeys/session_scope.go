@@ -12,6 +12,10 @@ type SessionScopes struct {
 	UserID                 string
 	PersonalOrganizationID string
 	Repositories           map[string]string
+	// Unresolved means some organization's repositories are unknown, so a
+	// repository missing from Repositories may belong to it rather than to the
+	// personal organization.
+	Unresolved bool
 }
 
 // SessionScope binds a session's cloud routing identity to its content key scope.
@@ -31,6 +35,9 @@ func (m *Manager) SessionScope(organizationID, origin string) (SessionScope, boo
 		}
 		organizationID = s.Repositories[vcs.CanonicalRepoURL(origin)]
 		if organizationID == "" {
+			if s.Unresolved {
+				return SessionScope{}, false
+			}
 			organizationID = s.PersonalOrganizationID
 		}
 	}

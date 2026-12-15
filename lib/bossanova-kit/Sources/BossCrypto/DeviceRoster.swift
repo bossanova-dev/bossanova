@@ -24,6 +24,7 @@ public enum RosterError: String, Error, Equatable, Sendable {
   case deviceNotFound = "device_not_found"
   case alreadyRevoked = "already_revoked"
   case rollback = "rollback"
+  case sealingKeyAlreadySet = "sealing_key_already_set"
   case headMismatch = "head_mismatch"
   case storageChanged = "storage_changed"
   case deviceKeyMismatch = "device_key_mismatch"
@@ -35,6 +36,8 @@ public enum RosterEntryKind: String, Sendable, Equatable, Hashable, Codable {
   case add
   case revoke
   case setRecovery = "set_recovery"
+  /// Publishes the sealing key of an active device whose entry has none, signed by that device.
+  case setSealing = "set_sealing"
 }
 
 /// The platform or role of a device on the roster.
@@ -424,6 +427,8 @@ public enum DeviceRoster {
       try validateRevokeFields(entry)
     case .setRecovery:
       try validateSetRecoveryFields(entry)
+    case .setSealing:
+      try validateSetSealingFields(entry)
     }
   }
 
@@ -466,6 +471,17 @@ public enum DeviceRoster {
     guard !e.deviceID.isEmpty else { throw RosterError.invalidEntry }
     guard e.deviceKind == nil, e.label.isEmpty, e.signingPub.isEmpty,
       e.sealingPub.isEmpty, e.cloudID.isEmpty, e.recoveryPub.isEmpty
+    else {
+      throw RosterError.invalidEntry
+    }
+  }
+
+  private static func validateSetSealingFields(_ e: RosterEntry) throws {
+    guard e.seq > 0 else { throw RosterError.invalidEntry }
+    guard !e.deviceID.isEmpty else { throw RosterError.invalidEntry }
+    guard e.sealingPub.count == keySize else { throw RosterError.invalidEntry }
+    guard e.deviceKind == nil, e.label.isEmpty, e.signingPub.isEmpty,
+      e.cloudID.isEmpty, e.recoveryPub.isEmpty
     else {
       throw RosterError.invalidEntry
     }
@@ -625,6 +641,8 @@ public enum RosterVerifier {
         try applyRevoke(entry: entry, record: record)
       case .setRecovery:
         try applySetRecovery(entry: entry, record: record)
+      case .setSealing:
+        try applySetSealing(entry: entry, record: record)
       }
     }
 
@@ -664,6 +682,18 @@ public enum RosterVerifier {
       let verifyKey = try resolveActiveDeviceSigner(entry.signer)
       try verifySignature(publicKey: verifyKey, record: record)
       recoveryKey = entry.recoveryPub
+    }
+
+    /// The subject publishes its own missing sealing key; it keeps its ID and `addedSeq`.
+    private mutating func applySetSealing(entry: RosterEntry, record: RosterRecord) throws {
+      let verifyKey = try resolveActiveDeviceSigner(entry.signer)
+      try verifySignature(publicKey: verifyKey, record: record)
+      guard entry.signer == entry.deviceID, var target = byID[entry.deviceID] else {
+        throw RosterError.unauthorizedSigner
+      }
+      guard target.sealingPub.isEmpty else { throw RosterError.sealingKeyAlreadySet }
+      target.sealingPub = entry.sealingPub
+      byID[entry.deviceID] = target
     }
 
     private func resolveAddSigner(_ signer: String) throws -> Data {

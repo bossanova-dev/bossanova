@@ -7,16 +7,19 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Drives the Mac app's requester-side device join flow: creating a join request, polling every
-/// two seconds while visible, showing the six-digit comparison code, adopting enrolment only from
-/// the verified roster, and saving the join anchor only when the user confirms the code matches
-/// and the committing approver signed the roster admission.
+/// Drives the Mac app's requester-side device join flow: creating a join request, asking this
+/// Mac's own daemon to approve it, polling every two seconds while visible (or for as long as the
+/// request lives, when the model drives its own polling), showing the six-digit comparison code,
+/// adopting enrolment only from the verified roster, and saving the join anchor only when the user
+/// confirms the code matches and the committing approver signed the roster admission.
 @MainActor
 @Observable
 public final class DeviceEnrolModel {
   public enum Phase: Equatable, Sendable {
     case idle
     case starting
+    /// This Mac's daemon is being asked to approve the request; no code to compare.
+    case approvingLocally(requestID: String, approvalURL: URL)
     case waiting(requestID: String, approvalURL: URL)
     case comparing(requestID: String, approvalURL: URL, code: String, confirmedMatches: Bool)
     case enrolled(DeviceEnrolment)
@@ -31,6 +34,13 @@ public final class DeviceEnrolModel {
   public private(set) var phase: Phase = .idle
   public private(set) var fingerprint: String?
   public private(set) var remaining: Duration = DeviceJoin.lifetime
+  /// Whether this Mac's daemon declined the current request, so another device must approve it.
+  public private(set) var isLocalApprovalRefused = false
+  /// Every join request this model created, so this Mac never asks itself to approve its own.
+  @ObservationIgnored public private(set) var ownRequestIDs: Set<String> = []
+  /// Whether the model polls on its own for as long as a request lives, rather than while a view
+  /// shows it.
+  @ObservationIgnored public let drivesOwnPolling: Bool
 
   public var countdownText: String { Self.formattedCountdown(remaining) }
   public var isExpiryLow: Bool { remaining < .seconds(60) }
@@ -58,6 +68,8 @@ public final class DeviceEnrolModel {
   @ObservationIgnored private let onEnrolled: @MainActor (DeviceEnrolment) -> Void
   @ObservationIgnored private let clock: AnyClock<Duration>
   @ObservationIgnored private let isPreview: Bool
+  @ObservationIgnored private let localApprover: (any LocalDeviceApprover)?
+  @ObservationIgnored private let localRetryPolls: Int
 
   @ObservationIgnored private var keys: DeviceKeys?
   @ObservationIgnored private var requester: DeviceJoinRequester?
@@ -66,6 +78,9 @@ public final class DeviceEnrolModel {
   @ObservationIgnored private var attemptID: UInt64 = 0
   @ObservationIgnored var startTask: Task<Void, Never>?
   @ObservationIgnored var adoptTask: Task<Void, Never>?
+  @ObservationIgnored var pollTask: Task<Void, Never>?
+  @ObservationIgnored private var isApprovedLocally = false
+  @ObservationIgnored private var pollsSinceLocalAttempt = 0
 
   public init(
     transport: any DeviceJoinTransport,
@@ -80,6 +95,9 @@ public final class DeviceEnrolModel {
     pollInterval: Duration = .seconds(2),
     randomNonce: @escaping @Sendable () throws -> Data = DeviceJoinRequester.generateNonce,
     initialEnrolment: DeviceEnrolment? = nil,
+    localApprover: (any LocalDeviceApprover)? = nil,
+    drivesOwnPolling: Bool = false,
+    localRetryPolls: Int = 8,
     onEnrolled: @escaping @MainActor (DeviceEnrolment) -> Void = { _ in }
   ) {
     @Dependency(\.continuousClock) var continuousClock
@@ -97,6 +115,9 @@ public final class DeviceEnrolModel {
     self.onEnrolled = onEnrolled
     self.clock = AnyClock(continuousClock)
     self.isPreview = false
+    self.localApprover = localApprover
+    self.drivesOwnPolling = drivesOwnPolling
+    self.localRetryPolls = max(1, localRetryPolls)
     if let initialEnrolment {
       self.phase = .enrolled(initialEnrolment)
     }
@@ -118,6 +139,9 @@ public final class DeviceEnrolModel {
     self.onEnrolled = { _ in }
     self.clock = AnyClock(continuousClock)
     self.isPreview = true
+    self.localApprover = nil
+    self.drivesOwnPolling = false
+    self.localRetryPolls = 1
     self.phase = previewPhase
     self.fingerprint = fingerprint
     self.remaining = remaining
@@ -161,8 +185,13 @@ public final class DeviceEnrolModel {
     startTask = nil
     adoptTask?.cancel()
     adoptTask = nil
-    if case .starting = phase {
+    switch phase {
+    case .starting:
       phase = .idle
+    case .approvingLocally(let requestID, let url):
+      phase = .waiting(requestID: requestID, approvalURL: url)
+    default:
+      break
     }
   }
 
@@ -233,6 +262,9 @@ public final class DeviceEnrolModel {
     requester = nil
     approvalURL = nil
     confirmedMatches = false
+    isApprovedLocally = false
+    isLocalApprovalRefused = false
+    pollsSinceLocalAttempt = 0
     phase = .starting
     let store = deviceKeyStore
     let loadedKeys: DeviceKeys
@@ -273,6 +305,7 @@ public final class DeviceEnrolModel {
     }
 
     do {
+      ownRequestIDs.insert(req.requestID)
       let outcome = try await req.start(using: transport)
       guard isCurrentAttempt(currentAttempt) else { return }
       let url = Self.approvalURL(base: approvalBaseURL, encodedPayload: req.encodedPayload)
@@ -280,6 +313,8 @@ public final class DeviceEnrolModel {
       approvalURL = url
       remaining = req.remaining
       await apply(outcome: outcome, requester: req, url: url, keys: loadedKeys, attempt: currentAttempt)
+      await approveLocally(requester: req, url: url, attempt: currentAttempt, showsProgress: true)
+      ensurePolling()
     } catch is CancellationError {
       return
     } catch DeviceJoinRequester.Error.expired {
@@ -307,7 +342,83 @@ public final class DeviceEnrolModel {
       }
       guard !Task.isCancelled, isPollingActive else { return }
       await pollOnce()
+      await retryLocalApprovalIfDue()
     }
+  }
+
+  /// Starts the model's own poll loop when it drives its polling and a request is live. A loop that
+  /// winds down as a new request starts checks again, so no live request goes unpolled.
+  func ensurePolling() {
+    guard drivesOwnPolling, !isPreview, pollTask == nil, isPollingActive else { return }
+    pollTask = Task { [weak self] in
+      await self?.pollWhileVisible()
+      guard let self else { return }
+      self.pollTask = nil
+      if !Task.isCancelled { self.ensurePolling() }
+    }
+  }
+
+  /// Stops the model's own poll loop, as when the account it enrols for goes away.
+  public func stopPolling() {
+    pollTask?.cancel()
+    pollTask = nil
+  }
+
+  /// Asks this Mac's daemon to approve the request it can vouch for: the payload this model made,
+  /// handed over the local socket. A refusal leaves the request waiting for another device. Only
+  /// the first try shows progress; retries run behind the waiting request's command and QR code.
+  private func approveLocally(
+    requester req: DeviceJoinRequester,
+    url: URL,
+    attempt currentAttempt: UInt64,
+    showsProgress: Bool
+  ) async {
+    guard let localApprover, !isApprovedLocally, case .waiting(let requestID, _) = phase, requestID == req.requestID,
+      isCurrentAttempt(currentAttempt, requester: req)
+    else { return }
+    pollsSinceLocalAttempt = 0
+    if showsProgress {
+      phase = .approvingLocally(requestID: requestID, approvalURL: url)
+    }
+    var approved = false
+    do {
+      try await localApprover.approveOwnDeviceJoin(id: requestID, requesterPayload: req.encodedPayload)
+      approved = true
+    } catch {
+      approved = false
+    }
+    guard attemptID == currentAttempt, requester === req else { return }
+    // A cancelled call still hands the request back to waiting, so polling and the next try resume.
+    if case .approvingLocally = phase {
+      phase = .waiting(requestID: requestID, approvalURL: url)
+    }
+    guard !Task.isCancelled, case .waiting = phase else { return }
+    isApprovedLocally = approved
+    isLocalApprovalRefused = !approved
+    if approved {
+      await pollOnce()
+    }
+  }
+
+  /// Asks the daemon again now and then while no other device has claimed the request: a daemon
+  /// still starting, or one that becomes trusted meanwhile, then approves this Mac by itself.
+  private func retryLocalApprovalIfDue() async {
+    guard localApprover != nil, !isApprovedLocally, let req = requester, let url = approvalURL,
+      case .waiting = phase
+    else { return }
+    pollsSinceLocalAttempt += 1
+    guard pollsSinceLocalAttempt >= localRetryPolls else { return }
+    await approveLocally(requester: req, url: url, attempt: attemptID, showsProgress: false)
+  }
+
+  /// What the waiting request says beside its expiry.
+  public var waitingNote: String {
+    if isLocalApprovalRefused {
+      return "Bossanova on this Mac couldn’t approve it. Approve this Mac from a device you already trust, below. It moves on by itself once you do."
+    }
+    return drivesOwnPolling
+      ? "It moves on by itself once you approve it."
+      : "Keep this page open. It moves on by itself once you approve it."
   }
 
   public func pollOnce() async {
@@ -608,11 +719,11 @@ struct CloudDeviceEnrolSection: View {
     }
     .onAppear {
       if enrol == nil {
-        enrol = makeModel()
+        enrol = model.deviceEnrolModel(account: account, cloud: cloud)
       }
     }
     .task(id: account.enrolment) {
-      let current = enrol ?? makeModel()
+      let current = enrol ?? model.deviceEnrolModel(account: account, cloud: cloud)
       if enrol == nil {
         enrol = current
       }
@@ -621,27 +732,6 @@ struct CloudDeviceEnrolSection: View {
     .onChange(of: account.enrolment) { _, updated in
       enrol?.syncEnrolment(updated)
     }
-    .onDisappear {
-      enrol?.cancelPendingTasks()
-    }
-  }
-
-  private func makeModel() -> DeviceEnrolModel {
-    let environment = account.environment ?? .production
-    let scope = account.accountScope ?? ""
-    return DeviceEnrolModel(
-      transport: cloud,
-      rosterReader: { try await account.readVerifiedRoster(using: cloud, environment: environment, accountScope: scope) },
-      deviceKeyStore: account.keyStore(for: environment),
-      joinAnchorStore: account.joinAnchorStore,
-      environment: environment,
-      accountScope: scope,
-      approvalBaseURL: model.webURL("devices/approve"),
-      initialEnrolment: account.enrolment,
-      onEnrolled: { [weak account] enrolment in
-        account?.enrolled(enrolment, environment: environment, accountScope: scope)
-      }
-    )
   }
 }
 
@@ -679,10 +769,21 @@ public struct DeviceEnrolSection: View {
             .accessibilityHidden(true)
         }
 
+      case .approvingLocally:
+        SettingsRow(
+          "Approving this Mac…",
+          description: "Bossanova on this Mac is approving it. No code to compare."
+        ) {
+          Image(web: .spin, size: Scale.iconLg)
+            .foregroundStyle(Palette.secondary)
+            .spinning(true)
+            .accessibilityHidden(true)
+        }
+
       case .waiting(let requestID, let approvalURL):
         SettingsRow(
           "Waiting for approval",
-          description: "Keep this page open. It moves on by itself once you approve it."
+          description: enrol.waitingNote
         ) {
           StatusDot(
             text: "Expires in \(enrol.countdownText)",
@@ -797,11 +898,11 @@ public struct DeviceEnrolSection: View {
       }
     }
     .task(id: enrol.isPollingActive) {
-      guard enrol.isPollingActive else { return }
+      guard enrol.isPollingActive, !enrol.drivesOwnPolling else { return }
       await enrol.pollWhileVisible()
     }
     .onDisappear {
-      enrol.cancelPendingTasks()
+      if !enrol.drivesOwnPolling { enrol.cancelPendingTasks() }
     }
   }
 }

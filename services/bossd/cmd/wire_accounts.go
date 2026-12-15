@@ -146,10 +146,12 @@ func (w *daemonWiring) wireAccounts() {
 	// bare smoke runner. Never both — a parallel smoke/persist path would
 	// escape the single-flight and the generation guard.
 
+	// Either one also pings third-party keys; a daemon with no verification
+	// hook gets no ping and refuses profile accounts.
 	if w.accountCredMaintenance != nil {
-		w.accountSmokeHook = w.accountCredMaintenance
+		w.accountSmokeHook = upstreamPingingSmoke{AgentAccountSmokeRunner: w.accountCredMaintenance}
 	} else if accountSmoke != nil {
-		w.accountSmokeHook = accountSmoke
+		w.accountSmokeHook = upstreamPingingSmoke{AgentAccountSmokeRunner: accountSmoke}
 	}
 
 	w.accountSync = account.NewSyncApplier(w.accounts, w.accountSmokeHook, func() { w.streamBus.Publish(upstream.StreamEvent{AgentAccounts: &upstream.AgentAccountsEvent{}}) }, log.Logger)

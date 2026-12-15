@@ -212,3 +212,16 @@ import Testing
     #expect((beginOffline as? BackendError)?.kind == .offline)
   }
 }
+
+@Suite struct LocalDaemonRecoveryPhraseTests {
+  @Test func asksOnlyAMemberWithoutARecoveryKey() {
+    var roster = Bossanova_V1_ListRosterDevicesResponse()
+    roster.membershipStatus = "member"
+    #expect(LocalDaemonBackend.recoveryPhraseNeeded(roster))
+    roster.hasRecoveryKey_p = true
+    #expect(!LocalDaemonBackend.recoveryPhraseNeeded(roster))
+    roster.hasRecoveryKey_p = false
+    roster.membershipStatus = "not-member"
+    #expect(!LocalDaemonBackend.recoveryPhraseNeeded(roster))
+  }
+}

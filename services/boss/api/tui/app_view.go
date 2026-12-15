@@ -58,6 +58,8 @@ func (a App) renderActiveView() tea.View {
 		v = a.bugReport.View()
 	case ui.ViewDeviceJoinPrompt:
 		v = a.deviceJoin.View()
+	case ui.ViewRecoveryPrompt:
+		v = a.recoveryPrompt.View()
 	case ui.ViewCron:
 		v = a.cronList.View()
 	case ui.ViewCronForm:
@@ -113,6 +115,8 @@ func (a App) bannerOpts() bannerOpts {
 		opts.line1 = "Report a bug"
 	case ui.ViewDeviceJoinPrompt:
 		opts.line1 = "Approve a new device"
+	case ui.ViewRecoveryPrompt:
+		opts.line1 = "Recovery phrase"
 	case ui.ViewCron:
 		opts.line1 = "Scheduled Jobs"
 	case ui.ViewAgentAccounts:
@@ -228,10 +232,14 @@ func setReservedTableHeight(t *ui.Table, h int) {
 }
 
 // chromePrefix is the block View prepends above every non-empty child view: the
-// banner, plus the rotation toast line when one is visible. It is the single
-// definition of that block — View renders it, and chromeHeight measures it.
+// banner, plus the approval notice and the rotation toast line when visible. It
+// is the single definition of that block — View renders it, and chromeHeight
+// measures it.
 func (a App) chromePrefix() string {
 	content := renderBanner(a.activeView, a.bannerOpts())
+	if notice := a.approvalNoticeView(); notice != "" {
+		content += "\n" + notice
+	}
 	if toastLine := a.toast.View(a.width); toastLine != "" {
 		content += "\n" + toastLine
 	}

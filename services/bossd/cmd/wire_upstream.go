@@ -738,6 +738,11 @@ func (w *daemonWiring) snapshotAgentAccounts(ctx context.Context) ([]*bossanovav
 	}
 	out := make([]*bossanovav1.AgentAccount, 0, len(accounts))
 	for _, account := range accounts {
+		// Third-party profile accounts stay on this daemon: a peer that received
+		// one would treat its blob as an Anthropic token.
+		if account.UpstreamName != "" {
+			continue
+		}
 		out = append(out, server.AgentAccountMetadata(account, w.credentialDevices.Readiness()))
 	}
 	return out, nil

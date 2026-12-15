@@ -3,8 +3,11 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "agenttelemetry",
     srcs = [
+        "codex_usage.go",
+        "model_calls.go",
         "reviewtelemetry.go",
         "telemetry.go",
+        "token_usage.go",
     ],
     importpath = "github.com/recurser/bossd/internal/domain/agenttelemetry",
     visibility = ["//visibility:public"],
@@ -17,6 +20,7 @@ go_library(
 go_test(
     name = "agenttelemetry_test",
     srcs = [
+        "model_usage_test.go",
         "reviewtelemetry_test.go",
         "telemetry_jsonlscan_test.go",
         "telemetry_test.go",

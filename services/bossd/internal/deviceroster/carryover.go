@@ -25,6 +25,21 @@ func (s *Service) carryOverLocked(ctx context.Context) error {
 }
 
 func (s *Service) carryOverDeviceLocked(ctx context.Context, subject core.Device, scope Scope) error {
+	return s.appendUnlessPresentLocked(ctx, scope, func(roster *core.Roster) (core.Entry, bool) {
+		for _, known := range roster.Devices() {
+			if known.ID == subject.ID || (subject.CloudID != "" && known.CloudID == subject.CloudID) {
+				return core.Entry{}, false
+			}
+		}
+		return addEntry(subject), true
+	})
+}
+
+// appendUnlessPresentLocked appends the entry next returns against the current
+// verified roster while this daemon is an active member. next reports false when
+// the roster already holds what the entry would record. A head race re-syncs
+// and recomputes once.
+func (s *Service) appendUnlessPresentLocked(ctx context.Context, scope Scope, next func(*core.Roster) (core.Entry, bool)) error {
 	for attempt := 0; attempt < 2; attempt++ {
 		if s.scope != scope || s.currentScope() != scope {
 			return core.ErrWrongUserScope
@@ -38,12 +53,11 @@ func (s *Service) carryOverDeviceLocked(ctx context.Context, subject core.Device
 		if _, ok := roster.Active(s.id); !ok {
 			return ErrNotMember
 		}
-		for _, known := range roster.Devices() {
-			if known.ID == subject.ID || (subject.CloudID != "" && known.CloudID == subject.CloudID) {
-				return nil
-			}
+		entry, needed := next(roster)
+		if !needed {
+			return nil
 		}
-		err := s.appendLocked(ctx, addEntry(subject), roster.Head())
+		err := s.appendLocked(ctx, entry, roster.Head())
 		if errors.Is(err, ErrHeadMismatch) && attempt == 0 {
 			if err := s.syncLocked(ctx); err != nil {
 				return err

@@ -6,8 +6,16 @@ import (
 	"fmt"
 
 	"connectrpc.com/connect"
+	"github.com/recurser/bossalib/agentcred"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
+
+// errUpstreamProfileOverCloud refuses a third-party profile on the cloud command
+// path. A profile's key must stay between the operator's machine, the daemon
+// keyring and the vendor, so it is never relayed through bosso, sealed or not;
+// add such accounts over the local socket.
+var errUpstreamProfileOverCloud = connect.NewError(connect.CodeFailedPrecondition,
+	errors.New("third-party upstream accounts can only be added on the daemon's machine (boss account add --upstream), not through the cloud"))
 
 // AddAgentAccount implements SessionCommandHandler.AddAgentAccount, translating the stream
 // command into the daemon's AddAgentAccountRequest. The credential blob is inbound
@@ -16,6 +24,9 @@ import (
 func (a *CommandHandlerAdapter) AddAgentAccount(ctx context.Context, cmd *pb.AddAgentAccountCommand) (*pb.AddAgentAccountResponse, error) {
 	if a.Commands == nil {
 		return nil, errors.New("add_account: command server not wired")
+	}
+	if agentcred.DeclaresUpstreamProfile(cmd.GetCredential()) {
+		return nil, errUpstreamProfileOverCloud
 	}
 	resp, err := a.Commands.AddAgentAccount(ctx, connect.NewRequest(&pb.AddAgentAccountRequest{
 		Provider:   cmd.GetProvider(),
@@ -36,6 +47,9 @@ func (a *CommandHandlerAdapter) AddAgentAccount(ctx context.Context, cmd *pb.Add
 func (a *CommandHandlerAdapter) RefreshAgentAccount(ctx context.Context, cmd *pb.RefreshAgentAccountCommand) (*pb.RefreshAgentAccountResponse, error) {
 	if a.Commands == nil {
 		return nil, errors.New("refresh_account: command server not wired")
+	}
+	if agentcred.DeclaresUpstreamProfile(cmd.GetCredential()) {
+		return nil, errUpstreamProfileOverCloud
 	}
 	resp, err := a.Commands.RefreshAgentAccount(ctx, connect.NewRequest(&pb.RefreshAgentAccountRequest{
 		Id:            cmd.GetId(),

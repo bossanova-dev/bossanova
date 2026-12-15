@@ -384,3 +384,34 @@ func TestDeleteOnFileKeyringToleratesMissingItems(t *testing.T) {
 		t.Fatalf("Delete(already removed) = %v, want ErrCredentialNotFound", err)
 	}
 }
+
+// A daemon that predates third-party profiles reads only the
+// account-credential item. After a rollback it must find no credential for a
+// profile account, or it would send the vendor key to Anthropic as an OAuth
+// token.
+func TestSave_KeepsAProfileWhereAnOlderDaemonCannotReadIt_Accounts_AC301501(t *testing.T) {
+	ring := newFakeKeyring()
+	s := storeOver(ring)
+	ring.data["account-credential-acct-1"] = []byte("sk-ant-oat01-old")
+	profile := []byte(`{"kind":"anthropic_compatible","name":"deepseek","api_key":"sk-vendor"}`)
+
+	if err := s.Save("acct-1", profile); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if _, err := ring.Get("account-credential-acct-1"); !errors.Is(err, keyring.ErrKeyNotFound) {
+		t.Fatalf("an older daemon's credential item still exists (err %v), want it absent", err)
+	}
+	got, err := s.Load("acct-1")
+	if err != nil || string(got) != string(profile) {
+		t.Fatalf("Load = %q, %v, want the profile", got, err)
+	}
+	if err := s.Delete("acct-1"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(ring.data) != 0 {
+		t.Fatalf("keyring still holds %d items after Delete", len(ring.data))
+	}
+	if _, err := s.Load("acct-1"); !errors.Is(err, ErrCredentialNotFound) {
+		t.Fatalf("Load after Delete err = %v, want ErrCredentialNotFound", err)
+	}
+}

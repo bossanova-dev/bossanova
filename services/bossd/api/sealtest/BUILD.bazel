@@ -23,6 +23,7 @@ go_library(
         "//services/bossd/api/upstream",
         "//services/bossd/internal/broadcast",
         "//services/bossd/internal/contentkeys",
+        "//services/bossd/internal/deviceroster",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/streamseal",
         "@com_github_rs_zerolog//:zerolog",

@@ -14,7 +14,6 @@ import (
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
-	"github.com/rs/zerolog/log"
 )
 
 type OrganizationRosterStore interface {
@@ -39,6 +38,8 @@ type OrganizationRosterSync struct {
 	Owner         func() deviceroster.Scope
 	OwnerRoster   VerifiedOwnerRoster
 	StoreForScope func(string) OrganizationRosterStore
+	// Signer founds an unfounded roster this daemon's owner alone may found; nil never founds.
+	Signer OrganizationRosterSigner
 
 	mu                sync.Mutex
 	syncMu            sync.Mutex
@@ -68,6 +69,8 @@ type OrganizationRosterSync struct {
 	listed bool
 	// listedOrgs is the current epoch's recorded organization list.
 	listedOrgs map[string]struct{}
+	// problems holds each listed organization whose roster the last sync could not verify.
+	problems map[string]domain.OrganizationRosterProblem
 }
 
 func (s *OrganizationRosterSync) currentScope() (deviceroster.Scope, error) {
@@ -92,6 +95,7 @@ func (s *OrganizationRosterSync) currentScope() (deviceroster.Scope, error) {
 		s.generations = make(map[string]uint64)
 		s.revocations = make(map[string]map[string]bool)
 		s.loadedRevocations = false
+		s.problems = nil
 	}
 	return scope, nil
 }
@@ -139,7 +143,18 @@ func (s *OrganizationRosterSync) syncOrganizations(ctx context.Context, epoch ui
 		if !pending {
 			continue
 		}
-		if err := s.syncOrganization(ctx, id, &epoch); err != nil {
+		err = s.syncOrganization(ctx, id, &epoch)
+		var who foundability
+		if errors.Is(err, errRosterNotFounded) {
+			var foundErr error
+			if who, foundErr = s.foundIfOnlyOwner(ctx, organization); foundErr != nil {
+				err = errors.Join(err, foundErr)
+			} else if who == foundable {
+				err = s.syncOrganization(ctx, id, &epoch)
+			}
+		}
+		s.recordOrganizationProblem(id, err, who)
+		if err != nil {
 			failures = append(failures, err)
 		}
 	}
@@ -153,7 +168,11 @@ func authenticatedRequest[T any](msg *T, token string) *connect.Request[T] {
 }
 
 func (s *OrganizationRosterSync) SyncOrganization(ctx context.Context, id string) (err error) {
-	return s.syncOrganization(ctx, id, nil)
+	err = s.syncOrganization(ctx, id, nil)
+	if !errors.Is(err, errRosterNotFounded) {
+		s.recordOrganizationProblem(id, err, 0)
+	}
+	return err
 }
 
 func (s *OrganizationRosterSync) syncOrganization(ctx context.Context, id string, epoch *uint64) (err error) {
@@ -171,11 +190,6 @@ func (s *OrganizationRosterSync) syncOrganization(ctx context.Context, id string
 	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	defer func() {
-		if err != nil {
-			log.Warn().Err(err).Str("organization_id", id).Msg("organization roster sync rejected; retaining rollback pin without command authority")
-		}
-	}()
 	if id == "" || s.Client == nil || s.Token == nil {
 		return errors.New("organization roster remote unavailable")
 	}
@@ -191,6 +205,10 @@ func (s *OrganizationRosterSync) syncOrganization(ctx context.Context, id string
 		return err
 	}
 	next, err := s.fetch(ctx, id)
+	if errors.Is(err, errRosterNotFounded) && previous.Head != nil {
+		// A roster this daemon verified once never reads as unfounded, so it is never re-founded.
+		return org.ErrRollback
+	}
 	if err != nil {
 		return err
 	}

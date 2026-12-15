@@ -992,6 +992,24 @@ matching sessions.
 cli="boss cost <session-id> --include-backfilled"
 />
 
+`--by` adds a token table split by `agent`, `stage` (the chat's role: build,
+repair, verify, operator or coordinator), `cron` (the cron job that started the
+session) or `model`. Repeat the flag or comma-separate values to combine them.
+Every row also says whether it is the runs' own calls (`parent`) or their
+subagents (`subagent`), and counts input, cache-read, cache-write, output and
+reasoning tokens. The model is the one the provider reported in the transcript;
+a row marked `(requested)` fell back to the requested model because the
+transcript named none.
+
+<CommandTabs
+cli="boss cost --since 2026-12-01 --by stage,model"
+/>
+
+Before the release that added `--by`, Claude runs counted output tokens and
+model calls once per content block, so those rows read high. Existing rows are
+not rewritten, and `--backfill` skips runs it already recorded, so compare only
+windows that start after the upgrade.
+
 The hidden `--backfill` mode imports local Claude and Codex transcript archives
 into the daemon's run-cost table for the selected `--since`/`--until` date
 window. It is local-daemon only and intentionally rejects session, agent, repo,

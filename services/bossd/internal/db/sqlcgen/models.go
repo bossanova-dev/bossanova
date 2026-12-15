@@ -36,6 +36,8 @@ type AgentAccount struct {
 	SyncedAgentAccountID    string
 	SyncVersion             int64
 	SyncedCredentialVersion int64
+	UpstreamName            string
+	UpstreamBaseUrl         string
 }
 
 type AgentChat struct {
@@ -60,42 +62,50 @@ type AgentChat struct {
 }
 
 type AgentRun struct {
-	ID                    string
-	SessionID             string
-	AgentSessionID        string
-	AgentName             string
-	Model                 string
-	Effort                string
-	StartedAt             string
-	StoppedAt             *string
-	StopReason            string
-	ParentModelCallCount  int64
-	ChildModelCallCount   int64
-	ToolCallCount         int64
-	SubagentCount         int64
-	DirectSubagentCount   int64
-	OutputTokenCount      *int64
-	ReasoningTokenCount   *int64
-	IsBackfilled          bool
-	CreatedAt             string
-	UpdatedAt             string
-	ReviewerDispatchCount int64
-	TerminalState         string
+	ID                      string
+	SessionID               string
+	AgentSessionID          string
+	AgentName               string
+	Model                   string
+	Effort                  string
+	StartedAt               string
+	StoppedAt               *string
+	StopReason              string
+	ParentModelCallCount    int64
+	ChildModelCallCount     int64
+	ToolCallCount           int64
+	SubagentCount           int64
+	DirectSubagentCount     int64
+	OutputTokenCount        *int64
+	ReasoningTokenCount     *int64
+	IsBackfilled            bool
+	CreatedAt               string
+	UpdatedAt               string
+	ReviewerDispatchCount   int64
+	TerminalState           string
+	ResolvedModel           string
+	InputTokenCount         *int64
+	CacheReadTokenCount     *int64
+	CacheCreationTokenCount *int64
 }
 
 type AgentRunChild struct {
-	ID                  string
-	AgentRunID          string
-	AgentSessionID      string
-	ParentAgentID       string
-	SpawnDepth          int32
-	StartedAt           string
-	StoppedAt           *string
-	ModelCallCount      int64
-	ToolCallCount       int64
-	OutputTokenCount    *int64
-	ReasoningTokenCount *int64
-	CreatedAt           string
+	ID                      string
+	AgentRunID              string
+	AgentSessionID          string
+	ParentAgentID           string
+	SpawnDepth              int32
+	StartedAt               string
+	StoppedAt               *string
+	ModelCallCount          int64
+	ToolCallCount           int64
+	OutputTokenCount        *int64
+	ReasoningTokenCount     *int64
+	CreatedAt               string
+	Model                   string
+	InputTokenCount         *int64
+	CacheReadTokenCount     *int64
+	CacheCreationTokenCount *int64
 }
 
 type Broadcast struct {

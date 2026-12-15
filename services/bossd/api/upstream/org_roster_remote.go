@@ -18,6 +18,9 @@ func (s *OrganizationRosterSync) fetch(ctx context.Context, id string) (domain.O
 		return out, err
 	}
 	head := entries.Msg.GetHead()
+	if head == nil && len(entries.Msg.Entries) == 0 {
+		return out, errRosterNotFounded
+	}
 	if head == nil || head.OrganizationId != id || len(head.EntryHash) != 32 {
 		return out, errors.New("invalid organization roster head")
 	}

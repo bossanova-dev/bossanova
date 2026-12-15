@@ -580,7 +580,7 @@ func (l *Lifecycle) ApplyFailoverProxyEnvForChat(sess *models.Session, chat *dom
 }
 
 func applyFailoverProxyOverlay(proxyURL string, base map[string]string) map[string]string {
-	if base[claudeOAuthTokenEnvKey] == "" {
+	if base[claudeOAuthTokenEnvKey] == "" && base[domain.UpstreamProfileEnvKey] == "" {
 		return base
 	}
 	// Fold ANTHROPIC_BASE_URL into the account overlay so it inherits the same
@@ -606,6 +606,9 @@ func applyFailoverProxyOverlay(proxyURL string, base map[string]string) map[stri
 	// used for direct auth; the token is only ever redundant here, never load-
 	// bearing. See the proxy first-leg auth in proxy.ProxyServer.handleProxy.
 	delete(overlay, claudeOAuthTokenEnvKey)
+	// A third-party profile account authenticates only here, through the proxy;
+	// dropping its marker is what lets the spawn through RefuseUnproxiedUpstream.
+	delete(overlay, domain.UpstreamProfileEnvKey)
 	return overlay
 }
 

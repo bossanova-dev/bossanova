@@ -17,6 +17,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/notesync"
 
 	"connectrpc.com/connect"
@@ -840,9 +841,10 @@ type StreamClient struct {
 
 	// connected flips to true once Send(snapshot) succeeds on a stream.
 	// The separate upstreamProven latch governs retry backoff.
-	mu             sync.Mutex
-	connected      bool
-	upstreamProven bool
+	mu                   sync.Mutex
+	connected            bool
+	upstreamProven       bool
+	deviceApprovalLogged string
 	// streamOpen is the LIVE connectivity bit, distinct from `connected`.
 	// `connected` records the local Send success for auth-wedge inference
 	// after openStream returns, so it must
@@ -1386,6 +1388,8 @@ func (c *StreamClient) Run(ctx context.Context) {
 				} else {
 					event.Msg(streamAuthWedgedMsg)
 				}
+			case deviceroster.IsDeviceNotApproved(err):
+				c.noteDeviceNotApproved(err, backoff)
 			default:
 				c.logger.Warn().Err(err).Dur("backoff", backoff).Msg("stream closed, reconnecting")
 			}

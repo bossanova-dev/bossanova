@@ -22,6 +22,7 @@ go_library(
     importpath = "github.com/recurser/bossd/internal/adapter/credmaterialize",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/kit/config",
         "//lib/bossalib/kit/safego",
         "@com_github_rs_zerolog//:zerolog",
@@ -39,6 +40,7 @@ go_test(
         "projection_dangling_test.go",
         "refresh_broker_test.go",
         "refresh_failure_test.go",
+        "upstream_profile_test.go",
     ],
     embed = [":credmaterialize"],
     deps = [

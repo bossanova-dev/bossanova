@@ -56,6 +56,12 @@ func mkAcct(id string, priority int, health domain.AgentAccountHealth, status do
 	}
 }
 
+// boundAcct is the session's own bound account, which rotation needs listed to
+// know which pool to choose from.
+func boundAcct() *domain.AgentAccount {
+	return mkAcct("bound", 9, domain.AgentAccountHealthOK, domain.AgentAccountStatusActive, nil, nil)
+}
+
 // withReset7d attaches a weekly-quota reset instant to an account's usage
 // snapshot, for the BOS-429 weekly-expiry ordering cases.
 func withReset7d(a *domain.AgentAccount, reset *time.Time) *domain.AgentAccount {
@@ -511,7 +517,7 @@ func TestDecideConsumeFirstSelection(t *testing.T) {
 			a := mkAcct("A", tt.priorityA, domain.AgentAccountHealthOK, domain.AgentAccountStatusActive, nil, tp(-2*time.Hour))
 			a.Usage = &domain.UsageSnapshot{Util5h: tt.stored5hA, Reset5h: tp(time.Hour), Reset7d: tp(24 * time.Hour), FetchedAt: tp(0)}
 			b := withReset7d(mkAcct("B", tt.priorityB, domain.AgentAccountHealthOK, domain.AgentAccountStatusActive, nil, tp(-time.Hour)), tt.resetB)
-			eng := newEngineForTest(newFakeStore(a, b))
+			eng := newEngineForTest(newFakeStore(a, b, boundAcct()))
 			if tt.threshold > 0 {
 				WithProactive5hThreshold(func() float64 { return tt.threshold })(eng)
 			}
@@ -1544,7 +1550,7 @@ func TestRotationCandidateModelWindows_Accounts_AC11(t *testing.T) {
 					cachedUtil, liveUtil = 1, 0
 				}
 				b.Usage = &domain.UsageSnapshot{Util7d: .3, ModelWindows: []domain.UsageModelWindow{{ModelName: "Fable", Util: cachedUtil}}}
-				eng := newEngineForTest(newFakeStore(b, c))
+				eng := newEngineForTest(newFakeStore(b, c, boundAcct()))
 				util := map[string]domain.UsageSnapshot{"B": {Util7d: .3, ModelWindows: []domain.UsageModelWindow{{ModelName: "Fable", Util: liveUtil}}}, "C": {Util7d: .4}}
 				want := "B"
 				if model == "fable" && !cachedCap {

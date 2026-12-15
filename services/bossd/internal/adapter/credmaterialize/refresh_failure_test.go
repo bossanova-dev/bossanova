@@ -150,7 +150,7 @@ func refreshFailureCases() []failureCase {
 		}),
 		refresh("identity not pinned", RefreshFailureIdentityNotPinned, RefreshRemedyOperatorAction, "run `boss account devices pin` on the approver, then `boss account devices pin <approver-daemon-id> --fingerprint <verified-credential-fingerprint>` on this machine",
 			gateFailure(RefreshFailureIdentityNotPinned, "credential bootstrap identity is not locally pinned")),
-		refresh("device not enrolled", RefreshFailureDeviceNotEnrolled, RefreshRemedyOperatorAction, "run `boss devices request`, then `boss devices approve <request>` on an enrolled machine",
+		refresh("device not enrolled", RefreshFailureDeviceNotEnrolled, RefreshRemedyOperatorAction, "this machine asks to join your devices by itself; approve it in Devices on a device you already use (TUI, Mac app or web)",
 			gateFailure(RefreshFailureDeviceNotEnrolled, "credential sync: own enrolled device or approval chain is unverified")),
 		refresh("sync unavailable", RefreshFailureSyncUnavailable, RefreshRemedyOperatorAction, "check `boss devices list`",
 			gateFailure(RefreshFailureSyncUnavailable, "credential synchronization unavailable")),

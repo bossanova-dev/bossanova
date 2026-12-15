@@ -393,6 +393,9 @@ const (
 	// DaemonServiceConfirmDeviceJoinApprovalProcedure is the fully-qualified name of the
 	// DaemonService's ConfirmDeviceJoinApproval RPC.
 	DaemonServiceConfirmDeviceJoinApprovalProcedure = "/bossanova.v1.DaemonService/ConfirmDeviceJoinApproval"
+	// DaemonServiceApproveLocalDeviceJoinProcedure is the fully-qualified name of the DaemonService's
+	// ApproveLocalDeviceJoin RPC.
+	DaemonServiceApproveLocalDeviceJoinProcedure = "/bossanova.v1.DaemonService/ApproveLocalDeviceJoin"
 	// DaemonServiceDenyDeviceJoinRequestProcedure is the fully-qualified name of the DaemonService's
 	// DenyDeviceJoinRequest RPC.
 	DaemonServiceDenyDeviceJoinRequestProcedure = "/bossanova.v1.DaemonService/DenyDeviceJoinRequest"
@@ -411,6 +414,9 @@ const (
 	// DaemonServiceGetViewerDeviceStatusProcedure is the fully-qualified name of the DaemonService's
 	// GetViewerDeviceStatus RPC.
 	DaemonServiceGetViewerDeviceStatusProcedure = "/bossanova.v1.DaemonService/GetViewerDeviceStatus"
+	// DaemonServiceGetEncryptionStatusProcedure is the fully-qualified name of the DaemonService's
+	// GetEncryptionStatus RPC.
+	DaemonServiceGetEncryptionStatusProcedure = "/bossanova.v1.DaemonService/GetEncryptionStatus"
 	// DaemonServiceListViewerDevicesProcedure is the fully-qualified name of the DaemonService's
 	// ListViewerDevices RPC.
 	DaemonServiceListViewerDevicesProcedure = "/bossanova.v1.DaemonService/ListViewerDevices"
@@ -905,6 +911,12 @@ type DaemonServiceClient interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error)
 	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
 	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
+	// ApproveLocalDeviceJoin admits a device app running on this machine, such as the Mac
+	// app, without a comparison code. The local socket is the trust anchor, the same
+	// local-user boundary as settings.json; the daemon refuses unless it is an active
+	// roster device and the request is this account's own, still pending, and carries
+	// exactly the payload the caller created.
+	ApproveLocalDeviceJoin(context.Context, *connect.Request[v1.ApproveLocalDeviceJoinRequest]) (*connect.Response[v1.ApproveLocalDeviceJoinResponse], error)
 	DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
 	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
@@ -912,6 +924,8 @@ type DaemonServiceClient interface {
 	SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error)
 	// Viewer approvals are local-socket only and never part of OrchestratorCommand.
 	GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error)
+	// Why encryption is not ready on this machine, for boss daemon doctor and the TUI; local-socket only.
+	GetEncryptionStatus(context.Context, *connect.Request[v1.GetEncryptionStatusRequest]) (*connect.Response[v1.GetEncryptionStatusResponse], error)
 	// Local list differs from the hosted registry list and contains no raw keys.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -1777,6 +1791,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("ConfirmDeviceJoinApproval")),
 			connect.WithClientOptions(opts...),
 		),
+		approveLocalDeviceJoin: connect.NewClient[v1.ApproveLocalDeviceJoinRequest, v1.ApproveLocalDeviceJoinResponse](
+			httpClient,
+			baseURL+DaemonServiceApproveLocalDeviceJoinProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("ApproveLocalDeviceJoin")),
+			connect.WithClientOptions(opts...),
+		),
 		denyDeviceJoinRequest: connect.NewClient[v1.DenyDeviceJoinRequestRequest, v1.DenyDeviceJoinRequestResponse](
 			httpClient,
 			baseURL+DaemonServiceDenyDeviceJoinRequestProcedure,
@@ -1811,6 +1831,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceGetViewerDeviceStatusProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("GetViewerDeviceStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		getEncryptionStatus: connect.NewClient[v1.GetEncryptionStatusRequest, v1.GetEncryptionStatusResponse](
+			httpClient,
+			baseURL+DaemonServiceGetEncryptionStatusProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("GetEncryptionStatus")),
 			connect.WithClientOptions(opts...),
 		),
 		listViewerDevices: connect.NewClient[v1.ListLocalViewerDevicesRequest, v1.ListLocalViewerDevicesResponse](
@@ -2120,12 +2146,14 @@ type daemonServiceClient struct {
 	getDeviceJoinRequest                 *connect.Client[v1.GetLocalDeviceJoinRequestRequest, v1.GetLocalDeviceJoinRequestResponse]
 	beginDeviceJoinApproval              *connect.Client[v1.BeginDeviceJoinApprovalRequest, v1.BeginDeviceJoinApprovalResponse]
 	confirmDeviceJoinApproval            *connect.Client[v1.ConfirmDeviceJoinApprovalRequest, v1.ConfirmDeviceJoinApprovalResponse]
+	approveLocalDeviceJoin               *connect.Client[v1.ApproveLocalDeviceJoinRequest, v1.ApproveLocalDeviceJoinResponse]
 	denyDeviceJoinRequest                *connect.Client[v1.DenyDeviceJoinRequestRequest, v1.DenyDeviceJoinRequestResponse]
 	revokeRosterDevice                   *connect.Client[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse]
 	setRecoveryKey                       *connect.Client[v1.SetRecoveryKeyRequest, v1.SetRecoveryKeyResponse]
 	prepareRecoveryAdd                   *connect.Client[v1.PrepareRecoveryAddRequest, v1.PrepareRecoveryAddResponse]
 	submitRecoveryAdd                    *connect.Client[v1.SubmitRecoveryAddRequest, v1.SubmitRecoveryAddResponse]
 	getViewerDeviceStatus                *connect.Client[v1.GetViewerDeviceStatusRequest, v1.GetViewerDeviceStatusResponse]
+	getEncryptionStatus                  *connect.Client[v1.GetEncryptionStatusRequest, v1.GetEncryptionStatusResponse]
 	listViewerDevices                    *connect.Client[v1.ListLocalViewerDevicesRequest, v1.ListLocalViewerDevicesResponse]
 	approveViewerDevice                  *connect.Client[v1.ApproveViewerDeviceRequest, v1.ApproveViewerDeviceResponse]
 	revokeViewerDevice                   *connect.Client[v1.RevokeViewerDeviceRequest, v1.RevokeViewerDeviceResponse]
@@ -2768,6 +2796,11 @@ func (c *daemonServiceClient) ConfirmDeviceJoinApproval(ctx context.Context, req
 	return c.confirmDeviceJoinApproval.CallUnary(ctx, req)
 }
 
+// ApproveLocalDeviceJoin calls bossanova.v1.DaemonService.ApproveLocalDeviceJoin.
+func (c *daemonServiceClient) ApproveLocalDeviceJoin(ctx context.Context, req *connect.Request[v1.ApproveLocalDeviceJoinRequest]) (*connect.Response[v1.ApproveLocalDeviceJoinResponse], error) {
+	return c.approveLocalDeviceJoin.CallUnary(ctx, req)
+}
+
 // DenyDeviceJoinRequest calls bossanova.v1.DaemonService.DenyDeviceJoinRequest.
 func (c *daemonServiceClient) DenyDeviceJoinRequest(ctx context.Context, req *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error) {
 	return c.denyDeviceJoinRequest.CallUnary(ctx, req)
@@ -2796,6 +2829,11 @@ func (c *daemonServiceClient) SubmitRecoveryAdd(ctx context.Context, req *connec
 // GetViewerDeviceStatus calls bossanova.v1.DaemonService.GetViewerDeviceStatus.
 func (c *daemonServiceClient) GetViewerDeviceStatus(ctx context.Context, req *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error) {
 	return c.getViewerDeviceStatus.CallUnary(ctx, req)
+}
+
+// GetEncryptionStatus calls bossanova.v1.DaemonService.GetEncryptionStatus.
+func (c *daemonServiceClient) GetEncryptionStatus(ctx context.Context, req *connect.Request[v1.GetEncryptionStatusRequest]) (*connect.Response[v1.GetEncryptionStatusResponse], error) {
+	return c.getEncryptionStatus.CallUnary(ctx, req)
 }
 
 // ListViewerDevices calls bossanova.v1.DaemonService.ListViewerDevices.
@@ -3351,6 +3389,12 @@ type DaemonServiceHandler interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetLocalDeviceJoinRequestRequest]) (*connect.Response[v1.GetLocalDeviceJoinRequestResponse], error)
 	BeginDeviceJoinApproval(context.Context, *connect.Request[v1.BeginDeviceJoinApprovalRequest]) (*connect.Response[v1.BeginDeviceJoinApprovalResponse], error)
 	ConfirmDeviceJoinApproval(context.Context, *connect.Request[v1.ConfirmDeviceJoinApprovalRequest]) (*connect.Response[v1.ConfirmDeviceJoinApprovalResponse], error)
+	// ApproveLocalDeviceJoin admits a device app running on this machine, such as the Mac
+	// app, without a comparison code. The local socket is the trust anchor, the same
+	// local-user boundary as settings.json; the daemon refuses unless it is an active
+	// roster device and the request is this account's own, still pending, and carries
+	// exactly the payload the caller created.
+	ApproveLocalDeviceJoin(context.Context, *connect.Request[v1.ApproveLocalDeviceJoinRequest]) (*connect.Response[v1.ApproveLocalDeviceJoinResponse], error)
 	DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
 	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
@@ -3358,6 +3402,8 @@ type DaemonServiceHandler interface {
 	SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error)
 	// Viewer approvals are local-socket only and never part of OrchestratorCommand.
 	GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error)
+	// Why encryption is not ready on this machine, for boss daemon doctor and the TUI; local-socket only.
+	GetEncryptionStatus(context.Context, *connect.Request[v1.GetEncryptionStatusRequest]) (*connect.Response[v1.GetEncryptionStatusResponse], error)
 	// Local list differs from the hosted registry list and contains no raw keys.
 	// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
 	// buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -4219,6 +4265,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("ConfirmDeviceJoinApproval")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceApproveLocalDeviceJoinHandler := connect.NewUnaryHandler(
+		DaemonServiceApproveLocalDeviceJoinProcedure,
+		svc.ApproveLocalDeviceJoin,
+		connect.WithSchema(daemonServiceMethods.ByName("ApproveLocalDeviceJoin")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceDenyDeviceJoinRequestHandler := connect.NewUnaryHandler(
 		DaemonServiceDenyDeviceJoinRequestProcedure,
 		svc.DenyDeviceJoinRequest,
@@ -4253,6 +4305,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceGetViewerDeviceStatusProcedure,
 		svc.GetViewerDeviceStatus,
 		connect.WithSchema(daemonServiceMethods.ByName("GetViewerDeviceStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceGetEncryptionStatusHandler := connect.NewUnaryHandler(
+		DaemonServiceGetEncryptionStatusProcedure,
+		svc.GetEncryptionStatus,
+		connect.WithSchema(daemonServiceMethods.ByName("GetEncryptionStatus")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceListViewerDevicesHandler := connect.NewUnaryHandler(
@@ -4681,6 +4739,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceBeginDeviceJoinApprovalHandler.ServeHTTP(w, r)
 		case DaemonServiceConfirmDeviceJoinApprovalProcedure:
 			daemonServiceConfirmDeviceJoinApprovalHandler.ServeHTTP(w, r)
+		case DaemonServiceApproveLocalDeviceJoinProcedure:
+			daemonServiceApproveLocalDeviceJoinHandler.ServeHTTP(w, r)
 		case DaemonServiceDenyDeviceJoinRequestProcedure:
 			daemonServiceDenyDeviceJoinRequestHandler.ServeHTTP(w, r)
 		case DaemonServiceRevokeRosterDeviceProcedure:
@@ -4693,6 +4753,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSubmitRecoveryAddHandler.ServeHTTP(w, r)
 		case DaemonServiceGetViewerDeviceStatusProcedure:
 			daemonServiceGetViewerDeviceStatusHandler.ServeHTTP(w, r)
+		case DaemonServiceGetEncryptionStatusProcedure:
+			daemonServiceGetEncryptionStatusHandler.ServeHTTP(w, r)
 		case DaemonServiceListViewerDevicesProcedure:
 			daemonServiceListViewerDevicesHandler.ServeHTTP(w, r)
 		case DaemonServiceApproveViewerDeviceProcedure:
@@ -5250,6 +5312,10 @@ func (UnimplementedDaemonServiceHandler) ConfirmDeviceJoinApproval(context.Conte
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ConfirmDeviceJoinApproval is not implemented"))
 }
 
+func (UnimplementedDaemonServiceHandler) ApproveLocalDeviceJoin(context.Context, *connect.Request[v1.ApproveLocalDeviceJoinRequest]) (*connect.Response[v1.ApproveLocalDeviceJoinResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.ApproveLocalDeviceJoin is not implemented"))
+}
+
 func (UnimplementedDaemonServiceHandler) DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.DenyDeviceJoinRequest is not implemented"))
 }
@@ -5272,6 +5338,10 @@ func (UnimplementedDaemonServiceHandler) SubmitRecoveryAdd(context.Context, *con
 
 func (UnimplementedDaemonServiceHandler) GetViewerDeviceStatus(context.Context, *connect.Request[v1.GetViewerDeviceStatusRequest]) (*connect.Response[v1.GetViewerDeviceStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetViewerDeviceStatus is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) GetEncryptionStatus(context.Context, *connect.Request[v1.GetEncryptionStatusRequest]) (*connect.Response[v1.GetEncryptionStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.GetEncryptionStatus is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) ListViewerDevices(context.Context, *connect.Request[v1.ListLocalViewerDevicesRequest]) (*connect.Response[v1.ListLocalViewerDevicesResponse], error) {

@@ -878,7 +878,7 @@ func TestResumeOrphanedHeadlessRuns_ProxyTokenFollowsTheRekey(t *testing.T) {
 		t.Errorf("the resumed pane's token resolves to %q, want %q (the id the chat row now carries)",
 			target, wantTarget)
 	}
-	bearer, err := f.lc.CurrentBearer(context.Background(), target)
+	bearer, err := f.lc.currentBearerForTest(context.Background(), target)
 	if err != nil {
 		t.Fatalf("CurrentBearer: %v", err)
 	}

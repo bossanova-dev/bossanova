@@ -90,13 +90,15 @@ var hopByHopHeaders = []string{
 // is a secret the proxy holds only long enough to rewrite one header and which
 // is never logged.
 type Failover interface {
-	// CurrentBearer returns the OAuth bearer for the session's CURRENTLY bound
-	// account, or "" when unbound / disabled / unresolvable. Used to translate the
-	// interactive REPL's sentinel x-api-key into the bound account's subscription
-	// token on the FIRST leg (the REPL ignores CLAUDE_CODE_OAUTH_TOKEN and sends
-	// only x-api-key). "" ⇒ forward the client's own header unchanged (fail-safe).
-	// The returned token is a SECRET and is never logged.
-	CurrentBearer(ctx context.Context, sessionID string) (string, error)
+	// CurrentUpstream returns the upstream auth for the session's CURRENTLY bound
+	// account: its Anthropic subscription bearer, or its third-party profile. Used
+	// to translate the interactive REPL's sentinel x-api-key into the bound
+	// account's credential on the FIRST leg (the REPL ignores
+	// CLAUDE_CODE_OAUTH_TOKEN and sends only x-api-key). An error wrapping
+	// domain.ErrUpstreamAuthAbsent fails a sentinel request closed with a local
+	// 401; zero or any other error, with a retryable 503. The returned auth is a
+	// SECRET and is never logged.
+	CurrentUpstream(ctx context.Context, sessionID string) (domain.UpstreamAuth, error)
 	// PrepareFailover decides + materializes the next account's bearer for a
 	// session whose upstream request returned status (429/401). Rotate=false ⇒
 	// pass the original response through unchanged. It never persists the
@@ -251,19 +253,19 @@ type ProxyServer struct {
 	chatToToken      map[string]string
 	companionToToken map[string]string
 	companionAccount map[string]string
-	// sessionBearer caches the bearer a session was last failed-over TO, so the
-	// swap is STICKY: after one 429/401 swap, every later request forwards with
-	// the swapped account's bearer on its FIRST leg. The proxied subprocess sends
+	// sessionBearer caches the upstream auth a session was last failed-over TO,
+	// so the swap is STICKY: after one 429/401 swap, every later request forwards
+	// with the swapped account's auth on its FIRST leg. The proxied subprocess sends
 	// only the BOS-326 sentinel x-api-key (its CLAUDE_CODE_OAUTH_TOKEN env is
 	// stripped and there is no pane respawn), which is translated per request via
-	// CurrentBearer. Without this cache the swapped bearer would depend on
-	// CurrentBearer observing the sessions.account_id rebind, so a request racing
+	// CurrentUpstream. Without this cache the swapped bearer would depend on
+	// CurrentUpstream observing the sessions.account_id rebind, so a request racing
 	// just ahead of the commit would re-forward the original capped account's
 	// bearer, re-trip the 429, re-enter failover, and cool the healthy account it
 	// just rotated to — cascading through the pool and recording one audit per
 	// request. The cached bearer is a SECRET, held only in memory and never
 	// logged; it is dropped on Deregister.
-	sessionBearer map[string]string
+	sessionBearer map[string]domain.UpstreamAuth
 
 	// proxyTokens, when wired, mirrors the token registry above into durable
 	// storage so a daemon restart can rebuild it BEFORE serving (BOS-979). Only
@@ -376,7 +378,7 @@ func NewProxyServer(cfg ProxyServerConfig) (*ProxyServer, error) {
 		chatToToken:      map[string]string{},
 		companionToToken: map[string]string{},
 		companionAccount: map[string]string{},
-		sessionBearer:    map[string]string{},
+		sessionBearer:    map[string]domain.UpstreamAuth{},
 		now:              now,
 		ptLogLast:        map[string]time.Time{},
 		ptStats:          newPassthroughStats(now),
@@ -1038,7 +1040,7 @@ func (p *ProxyServer) ForgetBearer(sessionID string) {
 func (p *ProxyServer) ForgetAllBearers() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.sessionBearer = map[string]string{}
+	p.sessionBearer = map[string]domain.UpstreamAuth{}
 }
 
 // proxyTokenPersistTimeout bounds a single durable-registry write. The store is
@@ -1301,10 +1303,6 @@ const (
 	// passthroughReasonBodyTooLarge: the request body exceeded maxBufferedBody, so
 	// the proxy streamed through without buffering and could not offer failover.
 	passthroughReasonBodyTooLarge = "body_too_large"
-	// passthroughReasonCredentiallessSentinel: a managed-sentinel session whose
-	// bearer was unresolved got a 401 the proxy deliberately does NOT rotate on
-	// (rotating a self-inflicted credentialless 401 would cool a healthy account).
-	passthroughReasonCredentiallessSentinel = "credentialless_sentinel"
 	// passthroughReasonSuspensionNotMatched: a 403 whose body did NOT carry the
 	// account-suspension signature — a benign scope refusal passed through.
 	passthroughReasonSuspensionNotMatched = "suspension_not_matched"
@@ -1884,20 +1882,22 @@ func (p *ProxyServer) RetargetChatToken(sessionID, priorAgentSessionID, newAgent
 	p.persistProxyTokenLocked(chatProxyTokenRecord(tok, sessionID, newAgentSessionID, accountID))
 }
 
-// bearerForSession returns the session's sticky swapped bearer, or "" before
-// any failover has committed for it. The value is a secret and is never logged.
-func (p *ProxyServer) bearerForSession(sessionID string) string {
+// bearerForSession returns the session's sticky swapped upstream auth, or the
+// zero value before any failover has committed for it. The value is a secret
+// and is never logged.
+func (p *ProxyServer) bearerForSession(sessionID string) domain.UpstreamAuth {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.sessionBearer[sessionID]
 }
 
-// rememberBearer records the bearer a session was failed over to, so the swap
-// sticks for every later request without a pane respawn. Secret; never logged.
-func (p *ProxyServer) rememberBearer(sessionID, token string) {
+// rememberBearer records the upstream auth a session was failed over to, so the
+// swap sticks for every later request without a pane respawn. Secret; never
+// logged.
+func (p *ProxyServer) rememberBearer(sessionID string, auth domain.UpstreamAuth) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.sessionBearer[sessionID] = token
+	p.sessionBearer[sessionID] = auth
 }
 
 // TokenTarget resolves a path token to its proxy target through a single
@@ -1946,6 +1946,34 @@ func hasClientAuth(r *http.Request) bool {
 	}
 	apiKey := r.Header.Get("x-api-key")
 	return apiKey != "" && apiKey != domain.SentinelAPIKey
+}
+
+// absentAuthBody is the proxy's own 401 for a session whose bound account
+// definitely has no upstream auth. It has Anthropic's error shape, so Claude
+// Code reads it as an invalid key and shows its login prompt, which is what the
+// auth-failure path watches for.
+const absentAuthBody = `{"type":"error","error":{"type":"authentication_error","message":"bossd failover proxy: this session's bound account has no credential (unbound, removed, or missing from the keyring)"}}`
+
+// refuseUnresolvedSentinel answers a managed-sentinel request whose bound auth
+// did not resolve, and forwards nothing: the default upstream is Anthropic, and
+// the session may be bound to a third-party pool. A definite absence gets a 401
+// so the session surfaces as needing login instead of retrying forever.
+// Anything else, typically the claude plugin restarting, gets a retryable 503.
+// Neither cools or rotates the bound account. Redaction-safe: CurrentUpstream's
+// error never carries the token.
+func (p *ProxyServer) refuseUnresolvedSentinel(w http.ResponseWriter, sessionID string, err error) {
+	if errors.Is(err, domain.ErrUpstreamAuthAbsent) {
+		p.logger.Warn().Err(err).Str("session", sessionID).
+			Msg("failover proxy: bound upstream auth absent; returning 401")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, absentAuthBody)
+		return
+	}
+	p.logger.Warn().Err(err).Str("session", sessionID).
+		Msg("failover proxy: bound upstream auth unresolved; returning retryable 503")
+	w.Header().Set("Retry-After", "1")
+	http.Error(w, "bound account credential unavailable; retry", http.StatusServiceUnavailable)
 }
 
 // handleProxy is the single catch-all handler. It authenticates the per-session
@@ -2029,50 +2057,37 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	canFailover := len(buffered) <= maxBufferedBody
-	initialBody := newBodyReader(buffered)
-	if !canFailover {
-		initialBody = io.MultiReader(newBodyReader(buffered), r.Body)
-	}
 
 	// First-leg auth, in precedence order:
 	//   1. a committed sticky swap (post-429/401 failover); else
-	//   2. the bound account's bearer, translating the interactive REPL's sentinel
-	//      x-api-key into the subscription token (BOS-326 — the REPL ignores
-	//      CLAUDE_CODE_OAUTH_TOKEN and sends only x-api-key); else
-	//   3. "" ⇒ forward the client's own header unchanged (fail-safe / today's
-	//      direct behavior for headless runs whose env bearer already works).
+	//   2. the bound account's upstream auth, translating the interactive REPL's
+	//      sentinel x-api-key into the account's credential (BOS-326 — the REPL
+	//      ignores CLAUDE_CODE_OAUTH_TOKEN and sends only x-api-key); else
+	//   3. for a request carrying its own credential, that header, forwarded
+	//      unchanged.
+	// A managed-sentinel request whose auth cannot be resolved is never
+	// forwarded (refuseUnresolvedSentinel).
 	initialAuth := p.bearerForSession(sessionID)
-	if initialAuth == "" && !hasClientAuth(r) {
-		b, berr := p.failover.CurrentBearer(r.Context(), sessionID)
-		switch {
-		case errors.Is(berr, domain.ErrBearerUnavailable):
-			// The bound account's bearer is transiently unresolvable (typically the
-			// claude plugin subprocess restarting, so MaterializeAgentAccount is briefly
-			// unreachable). For a session relying on us to translate its sentinel
-			// x-api-key, forwarding now guarantees an upstream 401 that kills the
-			// session — and the credentialless-sentinel failover suppression below
-			// would pass that 401 straight through. Fail CLOSED with a retryable 503
-			// so the CLI retries once the plugin recovers; never cool/rotate the
-			// bound account for a self-inflicted 401. A client presenting its OWN
-			// credential is forwarded unchanged (its header still works).
-			// Redaction-safe: CurrentBearer's error never carries the token.
-			if isManagedSentinel(r) {
-				p.logger.Warn().Err(berr).Str("session", sessionID).
-					Msg("failover proxy: bound bearer unavailable; returning retryable 503")
-				w.Header().Set("Retry-After", "1")
-				http.Error(w, "bound account bearer temporarily unavailable; retry", http.StatusServiceUnavailable)
-				return
-			}
-			p.logger.Warn().Err(berr).Str("session", sessionID).
-				Msg("failover proxy: current bearer resolve failed; forwarding client header")
-		case berr != nil:
-			p.logger.Warn().Err(berr).Str("session", sessionID).
-				Msg("failover proxy: current bearer resolve failed; forwarding client header")
-		default:
+	if initialAuth.IsZero() && !hasClientAuth(r) {
+		b, berr := p.failover.CurrentUpstream(r.Context(), sessionID)
+		if berr == nil {
 			initialAuth = b
 		}
+		if initialAuth.IsZero() && isManagedSentinel(r) {
+			p.refuseUnresolvedSentinel(w, sessionID, berr)
+			return
+		}
+		if berr != nil {
+			p.logger.Warn().Err(berr).Str("session", sessionID).
+				Msg("failover proxy: current bearer resolve failed; forwarding client header")
+		}
 	}
-	credentiallessManagedSentinel := initialAuth == "" && isManagedSentinel(r)
+	// The body is fixed only once the auth is known: a profile account's endpoint
+	// needs its own model ids. An oversized body streams through unrewritten.
+	initialBody := newBodyReader(upstreamBody(buffered, initialAuth))
+	if !canFailover {
+		initialBody = io.MultiReader(newBodyReader(buffered), r.Body)
+	}
 	resp, err := p.forward(r, upstreamPath, initialBody, initialAuth)
 	if err != nil {
 		p.logger.Warn().Err(err).Str("session", sessionID).Msg("failover proxy: upstream request failed")
@@ -2082,14 +2097,12 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = resp.Body.Close() }()
 
 	// Status-gated failover: decide BEFORE any body bytes ship to the client.
-	canAttemptFailover := canFailover && (!credentiallessManagedSentinel || resp.StatusCode != http.StatusUnauthorized)
-
 	// A 403 carrying the account-suspension signature (an org/billing block, e.g.
 	// a credit-card limit disabling Claude subscription access) is handled like a
 	// 401: fail the account and rotate. Unlike 429/401 the discriminator is the
 	// BODY, so buffer the (small, error) response and inspect it. A benign 403
 	// (e.g. a scope refusal) does not match and passes through unchanged.
-	if canAttemptFailover && resp.StatusCode == http.StatusForbidden {
+	if canFailover && resp.StatusCode == http.StatusForbidden {
 		// Read only a bounded PREFIX for suspension detection, but preserve the
 		// FULL original body for pass-through by re-prepending the prefix via
 		// io.MultiReader and keeping the original body as the closer. Anthropic 403
@@ -2134,7 +2147,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if canAttemptFailover && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusUnauthorized) {
+	if canFailover && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusUnauthorized) {
 		res, ferr := p.failover.PrepareFailover(r.Context(), sessionID, resp.StatusCode)
 		if ferr != nil {
 			// Redaction-safe: PrepareFailover's error never carries the token. Not
@@ -2159,7 +2172,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	// the same failover+replay machinery. Every other 200 (or a peek that reaches
 	// content / a backstop) is reconstructed byte-for-byte and passes through, so
 	// behaviour is unchanged outside this narrow, failover-capable case.
-	if canAttemptFailover && resp.StatusCode == http.StatusOK && isSSEContentType(resp.Header.Get("Content-Type")) {
+	if canFailover && resp.StatusCode == http.StatusOK && isSSEContentType(resp.Header.Get("Content-Type")) {
 		rotate, sseErrType, reconstructed := p.peekSSEForRateLimit(resp)
 		if rotate {
 			res, ferr := p.failover.PrepareFailoverKind(r.Context(), sessionID, domain.UsageLimited, "ROTATION_TRIGGER_USAGE_LIMITED")
@@ -2197,10 +2210,6 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 		case !canFailover:
 			// The oversized body was streamed through, so no failover was possible.
 			reason = passthroughReasonBodyTooLarge
-		case credentiallessManagedSentinel && resp.StatusCode == http.StatusUnauthorized:
-			// A managed sentinel whose bearer was unresolved: a 401 we deliberately
-			// do not rotate on (would cool a healthy account for a self-inflicted 401).
-			reason = passthroughReasonCredentiallessSentinel
 		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusUnauthorized:
 			// A 401/429 the failover machinery saw but declined to rotate (no eligible
 			// next account / prepare errored). Coarse by design — no truthful sub-reason.
@@ -2380,7 +2389,7 @@ func parseSSEFrame(frame []byte) (eventName, data string) {
 // it served the request. It assumes res.Rotate is true and the original rejected
 // response has already been discarded by the caller.
 func (p *ProxyServer) replayAndCommit(w http.ResponseWriter, r *http.Request, upstreamPath string, buffered []byte, sessionID string, res domain.FailoverResult) {
-	replay, rerr := p.forward(r, upstreamPath, newBodyReader(buffered), res.Token)
+	replay, rerr := p.forward(r, upstreamPath, newBodyReader(upstreamBody(buffered, res.Auth)), res.Auth)
 	if rerr != nil {
 		p.logger.Warn().Err(rerr).Str("session", sessionID).Msg("failover proxy: replay request failed")
 		http.Error(w, "bad gateway", http.StatusBadGateway)
@@ -2434,7 +2443,7 @@ func (p *ProxyServer) replayAndCommit(w http.ResponseWriter, r *http.Request, up
 		if cerr != nil {
 			p.logger.Error().Err(cerr).Str("session", sessionID).Msg("failover proxy: commit failover failed; swap not made sticky")
 		} else {
-			p.rememberBearer(sessionID, res.Token)
+			p.rememberBearer(sessionID, res.Auth)
 			p.logger.Info().Str("session", sessionID).Int("replayed_status", replay.StatusCode).
 				Msg("failover proxy: replayed with next account, no pane respawn")
 		}
@@ -2442,11 +2451,12 @@ func (p *ProxyServer) replayAndCommit(w http.ResponseWriter, r *http.Request, up
 	p.copyResponse(w, replay)
 }
 
-// forward builds and issues one upstream request. overrideAuth, when non-empty,
-// replaces the Authorization header with a fresh bearer (the replay path).
-func (p *ProxyServer) forward(r *http.Request, upstreamPath string, body io.Reader, overrideAuth string) (*http.Response, error) {
-	u := *p.upstream
-	u.Path = strings.TrimSuffix(p.upstream.Path, "/") + upstreamPath
+// forward builds and issues one upstream request. A non-zero auth replaces the
+// client's auth header: an Anthropic bearer, or a profile's key in its scheme's
+// header, in which case the request goes to the profile's endpoint instead.
+func (p *ProxyServer) forward(r *http.Request, upstreamPath string, body io.Reader, auth domain.UpstreamAuth) (*http.Response, error) {
+	u := *upstreamBase(p.upstream, auth)
+	u.Path = strings.TrimSuffix(u.Path, "/") + upstreamPath
 	u.RawQuery = r.URL.RawQuery
 
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, u.String(), body)
@@ -2460,18 +2470,7 @@ func (p *ProxyServer) forward(r *http.Request, upstreamPath string, body io.Read
 	// them decoded. With the client's Accept-Encoding removed, the transport
 	// negotiates compression itself and hands back plain bytes.
 	req.Header.Del("Accept-Encoding")
-	if overrideAuth != "" {
-		req.Header.Set("Authorization", "Bearer "+overrideAuth)
-		// When we supply the account's OAuth bearer, the client's sentinel
-		// x-api-key (BOS-326) must never reach upstream — otherwise upstream sees
-		// an api-key request and bills console/pay-per-use instead of the
-		// subscription. Dropping it leaves only the OAuth bearer.
-		req.Header.Del("x-api-key")
-	} else if req.Header.Get("x-api-key") == domain.SentinelAPIKey {
-		// If CurrentBearer is temporarily unavailable, fail closed for the
-		// managed sentinel: never forward it as an upstream API key.
-		req.Header.Del("x-api-key")
-	}
+	setUpstreamAuth(req.Header, auth)
 	return p.transport.RoundTrip(req)
 }
 

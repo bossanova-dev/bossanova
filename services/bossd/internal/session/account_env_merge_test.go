@@ -2,9 +2,11 @@ package session
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
+	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/rs/zerolog"
@@ -334,4 +336,52 @@ func TestLifecycleResolveAccountEnvInjectedResolver(t *testing.T) {
 	if fake.gotSess != sess {
 		t.Errorf("resolver got session %v, want %v", fake.gotSess, sess)
 	}
+}
+
+func TestResolveAccountEnv_ProfileAccountSpawnsOnlyThroughTheProxy_Accounts_AC301501_AC301504(t *testing.T) {
+	profileEnv := map[string]string{
+		domain.UpstreamProfileEnvKey:     "deepseek",
+		"ANTHROPIC_DEFAULT_OPUS_MODEL":   "deepseek-reasoner",
+		"ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-chat",
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL":  "deepseek-chat",
+	}
+	newLC := func() *Lifecycle {
+		lc := &Lifecycle{logger: zerolog.Nop()}
+		lc.SetAgentAccountEnvResolver(&fakeAccountEnvResolver{env: profileEnv})
+		lc.SetProxyPort(5555)
+		lc.SetProxyRegistrar(stubRegistrar{token: "path-tok"})
+		return lc
+	}
+	acctID := "ds-1"
+	sess := &models.Session{ID: "s1", AgentName: "claude", AccountID: &acctID}
+
+	t.Run("proxy live: aliases kept, proxy URL and sentinel set, marker dropped", func(t *testing.T) {
+		lc := newLC()
+		enableFailoverProxy(lc)
+		got, err := lc.resolveAccountEnv(context.Background(), sess)
+		if err != nil {
+			t.Fatalf("resolveAccountEnv: %v", err)
+		}
+		want := map[string]string{
+			"ANTHROPIC_BASE_URL":             "http://127.0.0.1:5555/s/path-tok",
+			"ANTHROPIC_API_KEY":              domain.SentinelAPIKey,
+			"ANTHROPIC_DEFAULT_OPUS_MODEL":   "deepseek-reasoner",
+			"ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-chat",
+			"ANTHROPIC_DEFAULT_HAIKU_MODEL":  "deepseek-chat",
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("spawn env = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("proxy off: the spawn is refused", func(t *testing.T) {
+		lc := newLC()
+		off := false
+		lc.SetRotationConfig(config.ManagedAgentAccountsConfig{FailoverProxy: &off})
+		got, err := lc.resolveAccountEnv(context.Background(), sess)
+		var injErr *account.InjectionError
+		if !errors.As(err, &injErr) {
+			t.Fatalf("resolveAccountEnv = %v, %v; want an InjectionError refusal", got, err)
+		}
+	})
 }

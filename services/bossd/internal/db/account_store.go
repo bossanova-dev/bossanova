@@ -56,16 +56,18 @@ func (s *SQLiteAgentAccountStore) Create(ctx context.Context, params CreateAgent
 	}
 	now := sqlutil.TimeNow()
 	row, err := sqlcgen.New(s.db).CreateAgentAccount(ctx, sqlcgen.CreateAgentAccountParams{
-		ID:            id,
-		Provider:      string(params.Provider),
-		Label:         params.Label,
-		Status:        string(domain.AgentAccountStatusActive),
-		Priority:      int64(params.Priority),
-		Health:        string(domain.AgentAccountHealthOK),
-		Tier:          params.Tier,
-		AllowedModels: encodeAllowedModels(params.AllowedModels),
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		ID:              id,
+		Provider:        string(params.Provider),
+		Label:           params.Label,
+		Status:          string(domain.AgentAccountStatusActive),
+		Priority:        int64(params.Priority),
+		Health:          string(domain.AgentAccountHealthOK),
+		Tier:            params.Tier,
+		AllowedModels:   encodeAllowedModels(params.AllowedModels),
+		UpstreamName:    params.UpstreamName,
+		UpstreamBaseUrl: params.UpstreamBaseURL,
+		CreatedAt:       now,
+		UpdatedAt:       now,
 	})
 	if err != nil {
 		if isUniqueConstraintErr(err) {
@@ -390,7 +392,8 @@ const accountSelectSQL = `SELECT id, provider, label, status, priority, health,
 	usage_util_5h, usage_util_7d, usage_reset_5h, usage_reset_7d,
 	usage_status, usage_plan_tier, usage_fetched_at, usage_model_windows,
 	auth_checked_at, auth_check_outcome, auth_check_failure_class, auth_check_next_retry_at,
-	created_at, updated_at, identity_kind, identity_digest, synced_agent_account_id, sync_version, synced_credential_version
+	created_at, updated_at, identity_kind, identity_digest, synced_agent_account_id, sync_version, synced_credential_version,
+	upstream_name, upstream_base_url
 	FROM agent_accounts`
 
 func collectAccounts(rows *sql.Rows) ([]*domain.AgentAccount, error) {
@@ -410,6 +413,7 @@ func scanAccount(scanner sqlutil.Scanner) (*domain.AgentAccount, error) {
 	var row sqlcgen.AgentAccount
 	err := scanner.Scan(
 		&row.ID, &row.Provider, &row.Label, &row.Status, &row.Priority, &row.Health, &row.CooldownUntil, &row.LastUsedAt, &row.Tier, &row.AllowedModels, &row.LastTestOkAt, &row.LastTestError, &row.UsageUtil5h, &row.UsageUtil7d, &row.UsageReset5h, &row.UsageReset7d, &row.UsageStatus, &row.UsagePlanTier, &row.UsageFetchedAt, &row.UsageModelWindows, &row.AuthCheckedAt, &row.AuthCheckOutcome, &row.AuthCheckFailureClass, &row.AuthCheckNextRetryAt, &row.CreatedAt, &row.UpdatedAt, &row.IdentityKind, &row.IdentityDigest, &row.SyncedAgentAccountID, &row.SyncVersion, &row.SyncedCredentialVersion,
+		&row.UpstreamName, &row.UpstreamBaseUrl,
 	)
 	if err != nil {
 		return nil, notFound(err)
@@ -435,6 +439,8 @@ func agentAccountFromRow(row sqlcgen.AgentAccount) *domain.AgentAccount {
 		AllowedModels:           decodeAllowedModels(row.AllowedModels),
 		LastTestOkAt:            optionalTextTime(row.LastTestOkAt),
 		LastTestError:           row.LastTestError,
+		UpstreamName:            row.UpstreamName,
+		UpstreamBaseURL:         row.UpstreamBaseUrl,
 		CreatedAt:               textTime(row.CreatedAt),
 		UpdatedAt:               textTime(row.UpdatedAt),
 		AuthCheck: domain.AuthCheck{

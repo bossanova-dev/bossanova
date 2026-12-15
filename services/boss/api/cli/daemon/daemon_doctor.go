@@ -1491,7 +1491,12 @@ func (deps *Group) runDaemonDoctor(cmd *cobra.Command) error {
 	// that talk to an orchestrator actually run on.
 	authUnhealthy, authRemediation, authResp := deps.reportDaemonAuthState(cmd.Context(), out, cmd)
 	reportDaemonGitHubCredentials(out, authResp, time.Now())
-	credentialDevicesUnhealthy := deps.reportDaemonCredentialDevices(cmd.Context(), out, cmd)
+	roster := deps.readDoctorRoster(cmd.Context(), cmd)
+	deviceChecksUnhealthy := deps.reportDaemonDeviceChecks(cmd.Context(), out, cmd, roster)
+	if deps.reportDaemonEncryption(cmd.Context(), out, cmd) {
+		deviceChecksUnhealthy = true
+	}
+	reportDaemonRecoveryPhrase(out, roster)
 	// Also above the macOS early return, and for the same reason: a daemon
 	// running outside its service manager is not a macOS concept.
 	// platformGetStatus fills PID on launchd and on systemd alike, so the check
@@ -1565,7 +1570,7 @@ func (deps *Group) runDaemonDoctor(cmd *cobra.Command) error {
 			}
 			return errDaemonDoctorUnhealthy
 		}
-		return daemonDoctorResult(credentialDevicesUnhealthy)
+		return daemonDoctorResult(deviceChecksUnhealthy)
 	}
 	// unhealthyNonAuth is kept separate from authUnhealthy because they have
 	// different remedies. Folding an auth wedge into the same flag would print
@@ -1834,7 +1839,7 @@ func (deps *Group) runDaemonDoctor(cmd *cobra.Command) error {
 	// remedy and once to decide the exit status. A verdict threaded into only
 	// the first prints the remedy and still exits 0 — a doctor run that
 	// instructs recovery while asserting health.
-	return daemonDoctorResult(unhealthyNonAuth || authUnhealthy || credentialDevicesUnhealthy || modeUnhealthy || revisionUnhealthy)
+	return daemonDoctorResult(unhealthyNonAuth || authUnhealthy || deviceChecksUnhealthy || modeUnhealthy || revisionUnhealthy)
 }
 
 func daemonDoctorResult(unhealthy bool) error {

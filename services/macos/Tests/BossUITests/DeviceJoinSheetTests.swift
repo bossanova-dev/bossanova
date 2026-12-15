@@ -712,6 +712,8 @@ import Testing
       func localViewerDevices() async throws -> [LocalViewerDevice] { [] }
       func approveViewerDevice(id: String, fingerprint: String) async throws {}
       func revokeViewerDevice(id: String) async throws {}
+      func recoveryPhraseNeeded() async throws -> Bool { false }
+      func setRecoveryKey(publicKey: Data) async throws {}
 
       private func recordCancellation() {
         cancelledCount += 1

@@ -59,6 +59,8 @@ type Config struct {
 	CarryOver               func(context.Context) ([]core.Device, error)
 	RegisterBrowser         func(context.Context, core.JoinPayload) (BrowserRegistration, error)
 	OrgAdminSigningKey      func(ctx context.Context, organizationID, approverUserID, deviceID string) (ed25519.PublicKey, error)
+	// JoinLabel names this machine in its automatic join request; empty uses the hostname.
+	JoinLabel string
 }
 
 type BrowserRegistration struct {
@@ -89,6 +91,8 @@ type Service struct {
 	pending        map[string]struct{}
 	refresh        chan struct{}
 	ownerJoinCheck chan struct{}
+	// syncErr is the last periodic sync's error, nil after a clean sync.
+	syncErr error
 }
 
 func New(cfg Config) (*Service, error) {
@@ -104,6 +108,9 @@ func New(cfg Config) (*Service, error) {
 }
 
 func (s *Service) Status() Status { s.mu.RLock(); defer s.mu.RUnlock(); return s.status }
+
+// SyncError is the last periodic sync's error, nil after a clean sync or before the first.
+func (s *Service) SyncError() error { s.mu.RLock(); defer s.mu.RUnlock(); return s.syncErr }
 
 // SetOrganizationAdminSigningKey wires the verified organization-roster admin key lookup
 // after both deviceRoster and organizationRoster are constructed.
@@ -173,10 +180,17 @@ func (s *Service) Run(ctx context.Context) {
 	syncRoster := func() {
 		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		_ = s.Sync(callCtx)
+		err := s.Sync(callCtx)
+		if ctx.Err() == nil {
+			s.mu.Lock()
+			s.syncErr = err
+			s.mu.Unlock()
+		}
 		if s.Status().State == Member {
 			s.processOwnerApprovedJoins(callCtx)
 		}
+		s.ensureJoinRequest(callCtx)
+		s.logApprovalWait()
 	}
 	syncRoster()
 	for {
@@ -196,7 +210,9 @@ func (s *Service) Run(ctx context.Context) {
 		case <-joinTicker.C:
 			callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 			s.pollJoins(callCtx)
+			s.ensureJoinRequest(callCtx)
 			cancel()
+			s.logApprovalWait()
 		}
 	}
 }
@@ -206,6 +222,9 @@ func (s *Service) Sync(ctx context.Context) error {
 	defer s.syncMu.Unlock()
 	if err := s.syncLocked(ctx); err != nil {
 		return err
+	}
+	if err := s.publishSealingKeyLocked(ctx); err != nil {
+		s.cfg.Logger.Warn().Err(err).Msg("publishing this daemon's sealing key on the device roster failed; retrying on the next sync")
 	}
 	return s.carryOverLocked(ctx)
 }

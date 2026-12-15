@@ -270,18 +270,21 @@ func (l *Lifecycle) proxyBaseURLForChat(sess *models.Session, chat *domain.Agent
 	return fmt.Sprintf("http://127.0.0.1:%d/s/%s", l.proxyPort, token)
 }
 
-// CurrentBearer resolves the OAuth bearer of the session's CURRENTLY bound
-// account for first-leg proxy translation (BOS-326). The interactive Claude REPL
+// CurrentUpstream resolves the upstream auth of the session's CURRENTLY bound
+// account for first-leg proxy translation (BOS-326): the account's Anthropic
+// OAuth bearer, or its third-party profile. The interactive Claude REPL
 // ignores CLAUDE_CODE_OAUTH_TOKEN and authenticates only from the sentinel
 // ANTHROPIC_API_KEY, so the proxy must substitute the bound account's
-// subscription bearer itself on the first leg. Fail-safe: it returns "" (no
-// error) whenever the session is unbound or any seam is missing, so the proxy
-// forwards the client's own header — today's behavior. It intentionally does
-// not re-check live failover-proxy settings: resolveAccountEnv gates injection
-// at process spawn, but an already-spawned Claude process keeps its frozen
-// ANTHROPIC_BASE_URL + sentinel and still needs translation. It never logs the
-// token.
-func (l *Lifecycle) CurrentBearer(ctx context.Context, sessionID string) (string, error) {
+// subscription bearer itself on the first leg. A definite absence (the session
+// or chat unbound or gone, the account row gone, no stored credential) is an
+// error wrapping domain.ErrUpstreamAuthAbsent. Anything it cannot settle (a
+// missing seam, a store or plugin failure) is the zero auth or another error.
+// The proxy forwards neither to its default upstream, Anthropic. It
+// intentionally does not re-check live failover-proxy settings:
+// resolveAccountEnv gates injection at process spawn, but an already-spawned
+// Claude process keeps its frozen ANTHROPIC_BASE_URL + sentinel and still needs
+// translation. It never logs the token.
+func (l *Lifecycle) CurrentUpstream(ctx context.Context, sessionID string) (domain.UpstreamAuth, error) {
 	if id, ok := domain.ParseProxyCompanionTarget(sessionID); ok {
 		return l.currentCompanionBearer(ctx, id)
 	}
@@ -290,46 +293,64 @@ func (l *Lifecycle) CurrentBearer(ctx context.Context, sessionID string) (string
 	}
 	if l.sessions == nil || l.rotationBinding == nil ||
 		l.accountMaterializer == nil || l.accountGetter == nil {
-		return "", nil
+		return domain.UpstreamAuth{}, nil
 	}
 	sess, err := l.sessions.Get(ctx, sessionID)
 	if err != nil {
-		return "", fmt.Errorf("current bearer: get session %s: %w", sessionID, err)
+		return domain.UpstreamAuth{}, upstreamLookupError(fmt.Errorf("current bearer: get session %s: %w", sessionID, err))
 	}
 	if sess == nil {
-		return "", nil
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: session %s: %w", sessionID, domain.ErrUpstreamAuthAbsent)
 	}
 	b, bound, err := l.rotationBinding.CurrentBinding(ctx, sess)
 	if err != nil {
-		return "", fmt.Errorf("current bearer: current binding: %w", err)
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: current binding: %w", err)
 	}
 	if !bound || b.CappedAccountID == "" {
-		return "", nil
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: session %s is unbound: %w", sessionID, domain.ErrUpstreamAuthAbsent)
 	}
 	return l.currentBearerForAccount(ctx, sessionID, b.CappedAccountID)
 }
 
-func (l *Lifecycle) currentBearerForChat(ctx context.Context, agentSessionID, fallbackAccountID string) (string, error) {
-	if l.accountMaterializer == nil || l.accountGetter == nil {
-		return "", nil
+func (l *Lifecycle) currentBearerForChat(ctx context.Context, agentSessionID, fallbackAccountID string) (domain.UpstreamAuth, error) {
+	if l.agentChats == nil || l.accountMaterializer == nil || l.accountGetter == nil {
+		return domain.UpstreamAuth{}, nil
 	}
 	b, ok, err := l.chatProxyBinding(ctx, agentSessionID, fallbackAccountID)
 	if err != nil {
-		return "", fmt.Errorf("current bearer: %w", err)
+		return domain.UpstreamAuth{}, upstreamLookupError(fmt.Errorf("current bearer: %w", err))
 	}
 	if !ok {
-		return "", nil
+		// Also the brief gap between a fresh chat's spawn and its row insert
+		// (tmux_chat.go Step 6 -> Step 7). Claude Code boots for longer than that
+		// insert takes, and before third-party accounts this answer was the
+		// upstream's 401 too.
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: chat %s has no bound account: %w", agentSessionID, domain.ErrUpstreamAuthAbsent)
 	}
 	return l.currentBearerForAccount(ctx, agentSessionID, b.AccountID)
 }
 
-func (l *Lifecycle) currentBearerForAccount(ctx context.Context, logID, accountID string) (string, error) {
+// upstreamLookupError marks err as a definite absence when a store answered
+// that the row or credential does not exist. Every other failure stays
+// undetermined.
+func upstreamLookupError(err error) error {
+	if isAbsentLookup(err) {
+		return fmt.Errorf("%w: %w", domain.ErrUpstreamAuthAbsent, err)
+	}
+	return err
+}
+
+func isAbsentLookup(err error) bool {
+	return errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrCredentialNotFound)
+}
+
+func (l *Lifecycle) currentBearerForAccount(ctx context.Context, logID, accountID string) (domain.UpstreamAuth, error) {
 	acct, err := l.accountGetter(ctx, accountID)
 	if err != nil {
-		return "", fmt.Errorf("current bearer: get account %s: %w", accountID, err)
+		return domain.UpstreamAuth{}, upstreamLookupError(fmt.Errorf("current bearer: get account %s: %w", accountID, err))
 	}
 	if acct == nil {
-		return "", nil
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: account %s: %w", accountID, domain.ErrUpstreamAuthAbsent)
 	}
 	// Retry a transient Materialize failure a few times before giving up: the
 	// common cause is the claude plugin subprocess restarting, so its
@@ -365,26 +386,37 @@ func (l *Lifecycle) currentBearerForAccount(ctx context.Context, logID, accountI
 		if attempt > 0 {
 			select {
 			case <-retryCtx.Done():
-				return "", currentBearerUnavailableError(accountID, retryCtx.Err())
+				return domain.UpstreamAuth{}, currentBearerUnavailableError(accountID, retryCtx.Err())
 			case <-time.After(backoff):
 			}
 		}
-		envOverlay, err := l.accountMaterializer.Materialize(retryCtx, acct)
+		auth, err := l.accountMaterializer.UpstreamAuth(retryCtx, acct)
+		if err == nil && acct.UpstreamName != "" && auth.Profile() == nil {
+			err = fmt.Errorf("third-party account %s resolved without its profile", accountID)
+		}
 		if err == nil {
-			return envOverlay[claudeOAuthTokenEnvKey], nil
+			return auth, nil
+		}
+		if isAbsentLookup(err) {
+			return domain.UpstreamAuth{}, fmt.Errorf("current bearer: materialize account %s: %w: %w", accountID, domain.ErrUpstreamAuthAbsent, err)
+		}
+		if acct.UpstreamName != "" && !isTransientMaterializeError(err) {
+			// A third-party account's request must never fall through to
+			// Anthropic's endpoint, so any other failure is the retryable 503.
+			return domain.UpstreamAuth{}, currentBearerUnavailableError(accountID, err)
 		}
 		if !isTransientMaterializeError(err) {
-			return "", fmt.Errorf("current bearer: materialize account %s: %w", accountID, err)
+			return domain.UpstreamAuth{}, fmt.Errorf("current bearer: materialize account %s: %w", accountID, err)
 		}
 		lastErr = err
 		if retryCtx.Err() != nil {
-			return "", currentBearerUnavailableError(accountID, retryCtx.Err())
+			return domain.UpstreamAuth{}, currentBearerUnavailableError(accountID, retryCtx.Err())
 		}
 	}
 	// Never logs the token; lastErr is a redaction-safe transport/RPC error.
 	l.logger.Warn().Err(lastErr).Str("session", logID).Str("bound_account_id", accountID).Int("attempts", attempts).
 		Msg("failover proxy: materialize bound account bearer unavailable after retries; returning retryable error")
-	return "", currentBearerUnavailableError(accountID, lastErr)
+	return domain.UpstreamAuth{}, currentBearerUnavailableError(accountID, lastErr)
 }
 
 func isTransientMaterializeError(err error) bool {

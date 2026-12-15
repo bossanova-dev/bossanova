@@ -72,8 +72,13 @@ type Counts struct {
 	ToolCallCount        int64
 	SubagentCount        int64
 	DirectSubagentCount  int64
-	OutputTokenCount     *int64
-	ReasoningTokenCount  *int64
+	// Model is the model the provider reported serving the top-level
+	// transcript's calls, or "" when the transcript names none. When calls
+	// went to several models it is the one that served the most.
+	Model string
+	// TokenUsage is the whole tree's usage: the top-level transcript plus
+	// every child span below.
+	TokenUsage
 	// ReviewerDispatchCount is how many reviewer subagents this run dispatched —
 	// tool calls whose worker prompt leads with ReviewerDispatchMarker. It is a
 	// whole-tree total, not a per-transcript one: every marked dispatch a
@@ -110,8 +115,9 @@ type ChildSpan struct {
 	// It rolls up into the parent's total; the child's TerminalState deliberately
 	// does NOT, because a reviewer subagent's own BLOCKED is not the parent's.
 	ReviewerDispatchCount int64
-	OutputTokenCount      *int64
-	ReasoningTokenCount   *int64
+	// Model is the model the provider reported serving this child's calls.
+	Model string
+	TokenUsage
 }
 
 type CodexSessionMeta struct {
@@ -221,6 +227,7 @@ func TallyCodexPathsWindowContext(ctx context.Context, paths []string, since, un
 	var out Counts
 	var tallied bool
 	var baseline *codexTokenCount
+	var served modelCalls
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
 			return Counts{}, err
@@ -253,17 +260,14 @@ func TallyCodexPathsWindowContext(ctx context.Context, paths []string, since, un
 		if counts.LastOutputAt.After(out.LastOutputAt) {
 			out.LastOutputAt = counts.LastOutputAt
 		}
-		if counts.OutputTokenCount != nil {
-			addPtr(&out.OutputTokenCount, *counts.OutputTokenCount)
-		}
-		if counts.ReasoningTokenCount != nil {
-			addPtr(&out.ReasoningTokenCount, *counts.ReasoningTokenCount)
-		}
+		served.serve(counts.Model, counts.ParentModelCallCount)
+		out.Add(counts.TokenUsage)
 		out.Children = append(out.Children, counts.Children...)
 	}
 	if !tallied {
 		return Counts{}, os.ErrNotExist
 	}
+	out.Model = served.resolvedModel()
 	return out, nil
 }
 
@@ -358,12 +362,7 @@ func TallyClaudePathWithChildrenWindowContext(ctx context.Context, path, childPa
 		counts.ChildModelCallCount += child.ModelCallCount
 		counts.ToolCallCount += child.ToolCallCount
 		counts.ReviewerDispatchCount += child.ReviewerDispatchCount
-		if child.OutputTokenCount != nil {
-			addPtr(&counts.OutputTokenCount, *child.OutputTokenCount)
-		}
-		if child.ReasoningTokenCount != nil {
-			addPtr(&counts.ReasoningTokenCount, *child.ReasoningTokenCount)
-		}
+		counts.Add(child.TokenUsage)
 	}
 	counts.SubagentCount = int64(len(counts.Children))
 	for _, child := range counts.Children {
@@ -406,8 +405,8 @@ func ChildSpanFromJSONLContext(ctx context.Context, path string) (ChildSpan, err
 		ModelCallCount:        counts.ParentModelCallCount,
 		ToolCallCount:         counts.ToolCallCount,
 		ReviewerDispatchCount: counts.ReviewerDispatchCount,
-		OutputTokenCount:      counts.OutputTokenCount,
-		ReasoningTokenCount:   counts.ReasoningTokenCount,
+		Model:                 counts.Model,
+		TokenUsage:            counts.TokenUsage,
 	}, nil
 }
 
@@ -478,6 +477,8 @@ type genericLine struct {
 }
 
 type claudeMessage struct {
+	ID      string          `json:"id"`
+	Model   string          `json:"model"`
 	Role    string          `json:"role"`
 	Usage   *usage          `json:"usage"`
 	Content json.RawMessage `json:"content"`
@@ -504,27 +505,34 @@ type codexExecTurnCompleted struct {
 }
 
 type usage struct {
-	OutputTokens        int64               `json:"output_tokens"`
-	OutputTokensDetails *outputTokenDetails `json:"output_tokens_details"`
+	InputTokens              *int64              `json:"input_tokens"`
+	CacheReadInputTokens     *int64              `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens *int64              `json:"cache_creation_input_tokens"`
+	OutputTokens             int64               `json:"output_tokens"`
+	OutputTokensDetails      *outputTokenDetails `json:"output_tokens_details"`
+}
+
+// tokenUsage keeps the shape the transcript gave: output is always reported
+// alongside a usage block, the other kinds only when their key is present.
+func (u usage) tokenUsage() TokenUsage {
+	out := TokenUsage{OutputTokenCount: int64Ptr(u.OutputTokens)}
+	if u.InputTokens != nil {
+		out.InputTokenCount = int64Ptr(*u.InputTokens)
+	}
+	if u.CacheReadInputTokens != nil {
+		out.CacheReadTokenCount = int64Ptr(*u.CacheReadInputTokens)
+	}
+	if u.CacheCreationInputTokens != nil {
+		out.CacheCreationTokenCount = int64Ptr(*u.CacheCreationInputTokens)
+	}
+	if u.OutputTokensDetails != nil {
+		out.ReasoningTokenCount = int64Ptr(u.OutputTokensDetails.ThinkingTokens)
+	}
+	return out
 }
 
 type outputTokenDetails struct {
 	ThinkingTokens int64 `json:"thinking_tokens"`
-}
-
-type codexTokenCount struct {
-	InputTokens           int64           `json:"input_tokens"`
-	CachedInputTokens     int64           `json:"cached_input_tokens"`
-	OutputTokens          int64           `json:"output_tokens"`
-	ReasoningTokens       int64           `json:"reasoning_tokens"`
-	ReasoningOutputTokens int64           `json:"reasoning_output_tokens"`
-	TotalTokens           int64           `json:"total_tokens"`
-	Info                  *codexTokenInfo `json:"info"`
-}
-
-type codexTokenInfo struct {
-	LastTokenUsage  *codexTokenCount `json:"last_token_usage"`
-	TotalTokenUsage *codexTokenCount `json:"total_token_usage"`
 }
 
 func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until time.Time, codexTokenBaseline *codexTokenCount) (Counts, *codexTokenCount, error) {
@@ -533,8 +541,9 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 	var codexTokenCountMessages int64
 	var codexModelInvocations int64
 	var codexToolInvocationOpen bool
-	var finalOutputTokenCount *int64
-	var finalReasoningTokenCount *int64
+	var finalCodexUsage *codexTokenCount
+	var calls modelCalls
+	var priorCodexModel string
 	subtractCodexTokenBaseline := codexTokenBaseline
 	var finalCodexUsageCumulative bool
 	// A 10 MiB ceiling used to live here, independent of the codex plugin's
@@ -587,13 +596,14 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 			}
 		}
 		if beforeSince {
-			if provider == "codex" && msg.Type == "token_count" {
-				var tc codexTokenCount
-				if err := json.Unmarshal(msg.Message, &tc); err == nil {
-					if usage, ok := tc.cumulativeUsage(); ok {
-						codexTokenBaseline = &usage
-						subtractCodexTokenBaseline = &usage
-					}
+			if provider == "codex" {
+				model, baseline := codexPreWindowState(msg)
+				if model != "" {
+					priorCodexModel = model
+				}
+				if baseline != nil {
+					codexTokenBaseline = baseline
+					subtractCodexTokenBaseline = baseline
 				}
 			}
 			continue
@@ -620,7 +630,16 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 			if provider == "claude" && len(msg.Message) > 0 && cm.Role != "assistant" {
 				continue
 			}
-			out.ParentModelCallCount++
+			// Claude Code writes an API error or an interrupt as an assistant
+			// message no provider served; it is neither a call nor usage.
+			if cm.Model == syntheticModel {
+				continue
+			}
+			// Claude writes one line per content block, each repeating the
+			// API message's id and usage, so a message is counted once.
+			if calls.note(cm.ID, cm.Model) {
+				out.ParentModelCallCount++
+			}
 			if provider == "claude" {
 				out.ToolCallCount += countClaudeToolUseBlocks(cm.Content)
 				out.ReviewerDispatchCount += countClaudeReviewerDispatches(cm.Content)
@@ -629,11 +648,8 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 				}
 			}
 			if msg.Usage != nil {
-				addPtr(&out.OutputTokenCount, msg.Usage.OutputTokens)
+				calls.recordUsage(cm.ID, msg.Usage.tokenUsage())
 				noteOutput(msg.Usage.OutputTokens)
-				if msg.Usage.OutputTokensDetails != nil {
-					addPtr(&out.ReasoningTokenCount, msg.Usage.OutputTokensDetails.ThinkingTokens)
-				}
 			}
 		case "assistant_message":
 			if provider == "codex" {
@@ -647,11 +663,12 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 				out.TerminalState = state
 			}
 			if msg.Usage != nil {
-				addPtr(&out.OutputTokenCount, msg.Usage.OutputTokens)
+				calls.recordUsage("", msg.Usage.tokenUsage())
 				noteOutput(msg.Usage.OutputTokens)
-				if msg.Usage.OutputTokensDetails != nil {
-					addPtr(&out.ReasoningTokenCount, msg.Usage.OutputTokensDetails.ThinkingTokens)
-				}
+			}
+		case "turn_context":
+			if provider == "codex" {
+				calls.note("", codexTurnModel(msg.Payload))
 			}
 		case "tool_use", "function_call", "tool_search_call", "function_call_item", "custom_tool_call":
 			out.ToolCallCount++
@@ -710,8 +727,7 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 					}
 					if usage.hasUsage() {
 						codexTokenCountMessages++
-						finalOutputTokenCount = int64Ptr(usage.OutputTokens)
-						finalReasoningTokenCount = int64Ptr(usage.reasoningTokens())
+						finalCodexUsage = &usage
 						noteOutput(usage.OutputTokens)
 					}
 				}
@@ -723,8 +739,7 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 				noteOutput(tc.newOutputTokens(codexTokenBaseline))
 				if usage.hasUsage() {
 					codexTokenCountMessages++
-					finalOutputTokenCount = int64Ptr(usage.OutputTokens)
-					finalReasoningTokenCount = int64Ptr(usage.reasoningTokens())
+					finalCodexUsage = &usage
 					finalCodexUsageCumulative = cumulative
 					if cumulative {
 						codexTokenBaseline = &usage
@@ -742,25 +757,52 @@ func tallyJSONL(ctx context.Context, r io.Reader, provider string, since, until 
 			out.ParentModelCallCount = codexAssistantMessages
 		}
 	}
-	if provider == "codex" && finalCodexUsageCumulative && subtractCodexTokenBaseline != nil {
-		if finalOutputTokenCount != nil {
-			finalOutputTokenCount = int64Ptr(codexGrowth(*finalOutputTokenCount, subtractCodexTokenBaseline.OutputTokens))
-		}
-		if finalReasoningTokenCount != nil {
-			finalReasoningTokenCount = int64Ptr(codexGrowth(*finalReasoningTokenCount, subtractCodexTokenBaseline.reasoningTokens()))
-		}
+	out.TokenUsage = calls.usage()
+	out.Model = calls.resolvedModel()
+	if provider == "codex" && out.Model == "" {
+		out.Model = priorCodexModel
 	}
-	if finalOutputTokenCount != nil {
-		out.OutputTokenCount = finalOutputTokenCount
-	}
-	if finalReasoningTokenCount != nil {
-		out.ReasoningTokenCount = finalReasoningTokenCount
+	if finalCodexUsage != nil {
+		final := *finalCodexUsage
+		if provider == "codex" && finalCodexUsageCumulative && subtractCodexTokenBaseline != nil {
+			final = final.growthOver(*subtractCodexTokenBaseline)
+		}
+		out.TokenUsage = final.tokenUsage()
 	}
 	if err := ctx.Err(); err != nil {
 		return Counts{}, codexTokenBaseline, err
 	}
 	reportSkipped(provider+" jsonl", scanner.Skipped())
 	return out, codexTokenBaseline, classifyJSONLErr(provider+" jsonl", scanner.Line(), scanner.Err())
+}
+
+// codexPreWindowState is what a line before the tally window hands a resumed
+// Codex run: the model its turn ran on, or the cumulative token total its
+// usage grows from.
+func codexPreWindowState(msg genericLine) (string, *codexTokenCount) {
+	switch msg.Type {
+	case "turn_context":
+		return codexTurnModel(msg.Payload), nil
+	case "token_count":
+		var tc codexTokenCount
+		if json.Unmarshal(msg.Message, &tc) != nil {
+			return "", nil
+		}
+		if usage, ok := tc.cumulativeUsage(); ok {
+			return "", &usage
+		}
+	}
+	return "", nil
+}
+
+func codexTurnModel(payload json.RawMessage) string {
+	var turn struct {
+		Model string `json:"model"`
+	}
+	if len(payload) == 0 || json.Unmarshal(payload, &turn) != nil {
+		return ""
+	}
+	return turn.Model
 }
 
 func isCodexSubagentToolName(name string) bool {
@@ -770,66 +812,6 @@ func isCodexSubagentToolName(name string) bool {
 	default:
 		return false
 	}
-}
-
-func (tc codexTokenCount) bestUsage() (codexTokenCount, bool) {
-	if usage, ok := tc.cumulativeUsage(); ok {
-		return usage, true
-	}
-	if tc.Info != nil && tc.Info.LastTokenUsage != nil {
-		return *tc.Info.LastTokenUsage, false
-	}
-	return tc, false
-}
-
-func (tc codexTokenCount) cumulativeUsage() (codexTokenCount, bool) {
-	if tc.Info != nil && tc.Info.TotalTokenUsage != nil {
-		return *tc.Info.TotalTokenUsage, true
-	}
-	return codexTokenCount{}, false
-}
-
-// newOutputTokens is the output this token_count event reports as new, over
-// the usage bestUsage picks. When that is a cumulative total, it is the
-// growth of the total over prev (the previous cumulative usage seen, nil for
-// none): Codex re-emits a token_count whose last_token_usage is the previous
-// turn's while the total stays put, and that repeat is not new output. A total
-// below prev means the total restarted, so all of it is new. Otherwise it is
-// the per-turn usage's output.
-func (tc codexTokenCount) newOutputTokens(prev *codexTokenCount) int64 {
-	usage, cumulative := tc.bestUsage()
-	if cumulative && prev != nil {
-		return codexGrowth(usage.OutputTokens, prev.OutputTokens)
-	}
-	return usage.OutputTokens
-}
-
-// codexGrowth is how much a cumulative Codex token total grew past base. A
-// total below base is a counter that restarted (a later rollout file carries
-// the earlier file's total as its base), so all of it is new. Every place that
-// subtracts a carried baseline uses it, so the output time and the final
-// counts agree on what a restart means.
-func codexGrowth(total, base int64) int64 {
-	if total < base {
-		return total
-	}
-	return total - base
-}
-
-func (tc codexTokenCount) hasUsage() bool {
-	return tc.InputTokens != 0 ||
-		tc.CachedInputTokens != 0 ||
-		tc.OutputTokens != 0 ||
-		tc.ReasoningTokens != 0 ||
-		tc.ReasoningOutputTokens != 0 ||
-		tc.TotalTokens != 0
-}
-
-func (tc codexTokenCount) reasoningTokens() int64 {
-	if tc.ReasoningOutputTokens != 0 {
-		return tc.ReasoningOutputTokens
-	}
-	return tc.ReasoningTokens
 }
 
 func timestamps(path string) (time.Time, time.Time, error) {

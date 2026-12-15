@@ -16,6 +16,7 @@ import {
   encodeAgyTurn,
   lastAgyResult,
   matchesAuthFailure,
+  modelArgs,
   PROBE_PROMPT,
   PROBE_RETRY_BACKOFF_MS,
   PROBE_TIMEOUT_MS,
@@ -72,9 +73,10 @@ export function resolveRunTimeoutMs(env = process.env, { stderr = process.stderr
  * Build the non-interactive, read-only `agy` argv. Pre-trusts `cwd` only when
  * non-empty so callers never bypass folder trust for an untrusted repository.
  * @param {string} [cwd]
+ * @param {string} [model]
  * @returns {string[]}
  */
-export function buildAntigravityArgv(cwd = '') {
+export function buildAntigravityArgv(cwd = '', model = '') {
   const args = [
     '--input-format',
     'stream-json',
@@ -83,6 +85,7 @@ export function buildAntigravityArgv(cwd = '') {
     '--mode',
     'plan',
     '--disable-slash-commands',
+    ...modelArgs(model),
   ]
   const settings = agyTrustSettings(cwd)
   if (settings !== '') args.push('--settings', settings)
@@ -214,6 +217,7 @@ export async function probeDetailed({
  *   maxBytes?: number,
  *   maxStderrBytes?: number,
  *   falsificationReference?: string,
+ *   model?: string,
  * }} [options]
  * @returns {Promise<AntigravityRunResult>}
  */
@@ -226,6 +230,7 @@ export async function run({
   maxBytes = 65536,
   maxStderrBytes = 4096,
   falsificationReference = env.BOSS_REVIEW_FALSIFICATION_REFERENCE,
+  model = '',
 } = {}) {
   const bin = resolveAntigravityBin(env)
   if (bin === null) {
@@ -283,7 +288,7 @@ export async function run({
     } catch {}
   }
   const spawnCwd = sandboxDir ?? repo
-  const args = buildAntigravityArgv(sandboxDir ?? '')
+  const args = buildAntigravityArgv(sandboxDir ?? '', model)
 
   return new Promise((resolve) => {
     let settled = false
@@ -536,6 +541,7 @@ async function main(argv) {
         head: { type: 'string' },
         repo: { type: 'string' },
         'falsification-reference': { type: 'string' },
+        model: { type: 'string' },
       },
       strict: true,
       allowPositionals: false,
@@ -557,6 +563,7 @@ async function main(argv) {
       head,
       repo,
       falsificationReference,
+      model: values.model ?? '',
     })
     const output = redactCredentialValues(result.output, process.env)
     if (output) process.stdout.write(`${output}\n`)

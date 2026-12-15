@@ -474,6 +474,12 @@ service DaemonService {
   rpc GetDeviceJoinRequest(GetLocalDeviceJoinRequestRequest) returns (GetLocalDeviceJoinRequestResponse);
   rpc BeginDeviceJoinApproval(BeginDeviceJoinApprovalRequest) returns (BeginDeviceJoinApprovalResponse);
   rpc ConfirmDeviceJoinApproval(ConfirmDeviceJoinApprovalRequest) returns (ConfirmDeviceJoinApprovalResponse);
+  // ApproveLocalDeviceJoin admits a device app running on this machine, such as the Mac
+  // app, without a comparison code. The local socket is the trust anchor, the same
+  // local-user boundary as settings.json; the daemon refuses unless it is an active
+  // roster device and the request is this account's own, still pending, and carries
+  // exactly the payload the caller created.
+  rpc ApproveLocalDeviceJoin(ApproveLocalDeviceJoinRequest) returns (ApproveLocalDeviceJoinResponse);
   rpc DenyDeviceJoinRequest(DenyDeviceJoinRequestRequest) returns (DenyDeviceJoinRequestResponse);
   rpc RevokeRosterDevice(RevokeRosterDeviceRequest) returns (RevokeRosterDeviceResponse);
   rpc SetRecoveryKey(SetRecoveryKeyRequest) returns (SetRecoveryKeyResponse);
@@ -482,6 +488,8 @@ service DaemonService {
 
   // Viewer approvals are local-socket only and never part of OrchestratorCommand.
   rpc GetViewerDeviceStatus(GetViewerDeviceStatusRequest) returns (GetViewerDeviceStatusResponse);
+  // Why encryption is not ready on this machine, for boss daemon doctor and the TUI; local-socket only.
+  rpc GetEncryptionStatus(GetEncryptionStatusRequest) returns (GetEncryptionStatusResponse);
   // Local list differs from the hosted registry list and contains no raw keys.
   // buf:lint:ignore RPC_REQUEST_STANDARD_NAME
   // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
@@ -2827,6 +2835,22 @@ message GetRunCostRequest {
   bool should_include_all = 7;
   bool should_include_backfilled = 8;
   bool should_backfill = 9;
+  // Dimensions to split usage by. Empty leaves usage_groups empty. Every
+  // group is also split into parent and subagent spans.
+  repeated RunCostGroupDimension group_by = 10;
+}
+
+// RunCostGroupDimension is one key usage can be grouped by.
+enum RunCostGroupDimension {
+  RUN_COST_GROUP_DIMENSION_UNSPECIFIED = 0;
+  // The model that served the span: the provider-reported one, else the
+  // requested one.
+  RUN_COST_GROUP_DIMENSION_MODEL = 1;
+  // The role of the chat the run belongs to.
+  RUN_COST_GROUP_DIMENSION_STAGE = 2;
+  // The cron job that started the run's session.
+  RUN_COST_GROUP_DIMENSION_CRON_JOB = 3;
+  RUN_COST_GROUP_DIMENSION_AGENT = 4;
 }
 
 message AgentRunCost {
@@ -2861,6 +2885,18 @@ message AgentRunCost {
   // Terminal state the run ended in: REVIEW_READY, PARTIAL, BLOCKED, NO_CHANGE,
   // or "" when the run recorded none.
   string terminal_state = 27;
+  // The model the provider reported serving the run's own calls, or "" when
+  // its transcript named none. `model` stays the requested model.
+  string resolved_model = 28;
+  // Uncached input, cache-read and cache-creation tokens across the run and
+  // its subagents; unset when the transcript did not report the kind.
+  optional int64 input_token_count = 29;
+  optional int64 cache_read_token_count = 30;
+  optional int64 cache_creation_token_count = 31;
+  // The role of the chat the run belongs to.
+  ChatRole chat_role = 32;
+  // The cron job that started the run's session, or "" for none.
+  string cron_job_name = 33;
 }
 
 message RunCostAggregate {
@@ -2887,10 +2923,33 @@ message RunCostBackfillSummary {
   int64 skipped_count = 2;
 }
 
+// RunCostUsageGroup is the usage of the spans that share one key. Key fields
+// not named in group_by are left empty.
+message RunCostUsageGroup {
+  string model = 1;
+  // False when model is the requested model because no transcript reported
+  // one.
+  bool is_model_resolved = 2;
+  ChatRole chat_role = 3;
+  string cron_job_name = 4;
+  string agent_name = 5;
+  // True for subagent spans, false for the runs' own calls.
+  bool is_subagent = 6;
+  int64 run_count = 7;
+  int64 span_count = 8;
+  int64 model_call_count = 9;
+  optional int64 input_token_count = 10;
+  optional int64 cache_read_token_count = 11;
+  optional int64 cache_creation_token_count = 12;
+  optional int64 output_token_count = 13;
+  optional int64 reasoning_token_count = 14;
+}
+
 message GetRunCostResponse {
   repeated AgentRunCost runs = 1;
   RunCostAggregate aggregate = 2;
   RunCostBackfillSummary backfill_summary = 3;
+  repeated RunCostUsageGroup usage_groups = 4;
 }
 
 // --- GitHub Usage ---
@@ -3578,6 +3637,27 @@ message GetViewerDeviceStatusResponse {
   string daemon_fingerprint = 1;
   bool is_available = 2;
 }
+message GetEncryptionStatusRequest {}
+message GetEncryptionStatusResponse {
+  // False when this daemon runs without cloud encryption (local-only).
+  bool is_available = 1;
+  // This machine on its owner's device roster: "member", "not-member" or "unverified".
+  string device_roster_state = 2;
+  // When the last content-key sync finished; absent before the first.
+  google.protobuf.Timestamp content_keys_checked_at = 3;
+  // Each reason sessions may leave without their encrypted body; empty when ready.
+  repeated EncryptionProblem problems = 4;
+}
+message EncryptionProblem {
+  // "device-roster", "organization-roster" or "content-keys".
+  string component = 1;
+  // "user" or "organization"; empty for a machine-wide problem.
+  string scope_kind = 2;
+  string scope_id = 3;
+  string message = 4;
+  // What happens next, or the one command that fixes the problem.
+  string remedy = 5;
+}
 message LocalViewerDevice {
   string viewer_device_id = 1;
   string label = 2;
@@ -3800,6 +3880,23 @@ message ListRosterDevicesResponse {
   bytes head_hash = 5;
   bool has_recovery_key = 6;
   bytes recovery_public_key = 7;
+  // Set while this daemon is outside the roster it belongs to: its own join
+  // request and what it is waiting for. Unset for a member or a daemon
+  // without a verified roster.
+  DeviceApprovalWait approval_wait = 8;
+}
+// DeviceApprovalWait is this daemon's own pending request to join its user's
+// roster, which the daemon creates and renews by itself.
+message DeviceApprovalWait {
+  // "waiting", "declined" or "revoked".
+  string state = 1;
+  // Empty until the request exists on Bossanova Cloud.
+  string request_id = 2;
+  // The comparison code, once a trusted device has begun the approval.
+  string code = 3;
+  google.protobuf.Timestamp expires_at = 4;
+  // The daemon's own sentence for this state, identical to its log line.
+  string message = 5;
 }
 // ApproximateLocation is a coarse, privacy-preserving geographic summary
 // derived from a client IP address via an offline city database (DB-IP IP to
@@ -3840,6 +3937,11 @@ message ConfirmDeviceJoinApprovalRequest {
   string scanned_payload = 2;
 }
 message ConfirmDeviceJoinApprovalResponse {}
+message ApproveLocalDeviceJoinRequest {
+  string id = 1;
+  string requester_payload = 2;
+}
+message ApproveLocalDeviceJoinResponse {}
 message DenyDeviceJoinRequestRequest { string id = 1; }
 message DenyDeviceJoinRequestResponse {}
 message RevokeRosterDeviceRequest { string device_id = 1; }

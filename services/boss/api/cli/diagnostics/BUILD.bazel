@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "command.go",
         "cost.go",
+        "cost_groups.go",
         "env.go",
         "fix_terminal.go",
         "gh_read_credential.go",
@@ -28,6 +29,7 @@ go_library(
         "//services/boss/api/cli/settings",
         "//services/boss/internal/adapter/revisiondrift",
         "//services/boss/internal/daemonlife",
+        "//services/boss/internal/domain/display",
         "//services/boss/internal/domain/logtail",
         "//services/boss/internal/termreset",
         "@com_github_99designs_keyring//:keyring",
@@ -39,6 +41,7 @@ go_library(
 go_test(
     name = "diagnostics_test",
     srcs = [
+        "cost_groups_test.go",
         "cost_test.go",
         "env_test.go",
         "fix_terminal_test.go",

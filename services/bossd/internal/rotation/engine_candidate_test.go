@@ -36,7 +36,7 @@ func TestSelectProactiveCandidateUtilizationCeiling_Accounts_AC31(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			a := mkAcct("A", 0, domain.AgentAccountHealthOK, domain.AgentAccountStatusActive, nil, nil)
 			b := mkAcct("B", 0, domain.AgentAccountHealthOK, domain.AgentAccountStatusActive, nil, nil)
-			eng := newEngineForTest(newFakeStore(a, b))
+			eng := newEngineForTest(newFakeStore(a, b, boundAcct()))
 			usage := map[string]domain.UsageSnapshot{"A": {Util7d: .83, Reset7d: tp(24 * time.Hour)}, "B": {Util7d: .08, Reset7d: tp(120 * time.Hour), ModelWindows: tt.windows}}
 			got, err := eng.SelectProactiveCandidate(context.Background(), claude, tt.model, "bound", usage, tt.ceiling)
 			if err != nil {

@@ -17,6 +17,7 @@ type RosterDetails struct {
 	Status            Status
 	HasRecoveryKey    bool
 	RecoveryPublicKey []byte
+	ApprovalWait      ApprovalWait
 }
 
 func (s *Service) Devices(ctx context.Context) (RosterDetails, error) {
@@ -25,11 +26,17 @@ func (s *Service) Devices(ctx context.Context) (RosterDetails, error) {
 	if err := s.syncLocked(ctx); err != nil {
 		return RosterDetails{}, err
 	}
+	out := s.details()
+	out.ApprovalWait = s.ApprovalWait()
+	return out, nil
+}
+
+func (s *Service) details() RosterDetails {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := RosterDetails{OwnID: s.id, Status: s.status}
 	if s.roster == nil {
-		return out, nil
+		return out
 	}
 	out.RecoveryPublicKey = s.roster.RecoveryKey()
 	out.HasRecoveryKey = len(out.RecoveryPublicKey) > 0
@@ -43,5 +50,5 @@ func (s *Service) Devices(ctx context.Context) (RosterDetails, error) {
 		}
 		out.Devices = append(out.Devices, v)
 	}
-	return out, nil
+	return out
 }

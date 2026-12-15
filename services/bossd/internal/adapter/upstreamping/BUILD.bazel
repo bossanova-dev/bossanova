@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "upstreamping",
+    srcs = ["ping.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/upstreamping",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/agentcred",
+        "//services/bossd/internal/domain",
+    ],
+)
+
+go_test(
+    name = "upstreamping_test",
+    srcs = ["ping_test.go"],
+    embed = [":upstreamping"],
+    deps = [
+        "//lib/bossalib/agentcred",
+        "//services/bossd/internal/domain",
+    ],
+)

@@ -106,7 +106,7 @@ import Testing
     let addHelperEntry = try DeviceRoster.encode(
       RosterEntry(
         userScope: fixture.roster.userScope,
-        seq: 8,
+        seq: fixture.roster.head.seq + 1,
         prevHash: fixture.roster.head.hash,
         kind: .add,
         deviceID: helperID,
@@ -125,7 +125,7 @@ import Testing
     let addLeafEntry = try DeviceRoster.encode(
       RosterEntry(
         userScope: fixture.roster.userScope,
-        seq: 9,
+        seq: fixture.roster.head.seq + 2,
         prevHash: DeviceRoster.entryHash(addHelperEntry),
         kind: .add,
         deviceID: leafID,
@@ -151,7 +151,7 @@ import Testing
     let revokeHelperEntry = try DeviceRoster.encode(
       RosterEntry(
         userScope: fixture.roster.userScope,
-        seq: 10,
+        seq: fixture.roster.head.seq + 3,
         prevHash: DeviceRoster.entryHash(addLeafEntry),
         kind: .revoke,
         deviceID: helperID,
@@ -198,7 +198,7 @@ import Testing
     let addMac2Entry = try DeviceRoster.encode(
       RosterEntry(
         userScope: fixture.roster.userScope,
-        seq: 8,
+        seq: fixture.roster.head.seq + 1,
         prevHash: fixture.roster.head.hash,
         kind: .add,
         deviceID: mac2ID,

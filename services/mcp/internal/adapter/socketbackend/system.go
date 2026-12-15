@@ -11,6 +11,7 @@ import (
 var (
 	_ bossmcp.SetupCheckBackend    = (*Backend)(nil)
 	_ bossmcp.SetupDecisionBackend = (*Backend)(nil)
+	_ bossmcp.AgentRunCostBackend  = (*Backend)(nil)
 )
 
 // --- Diagnostics ---
@@ -115,3 +116,11 @@ func (b *Backend) ApplySetupCheck(ctx context.Context, checkID, repoID, workspac
 }
 
 var _ bossmcp.SetupApplyBackend = (*Backend)(nil)
+
+func (b *Backend) GetAgentRunCost(ctx context.Context, req *pb.GetRunCostRequest) (*pb.GetRunCostResponse, error) {
+	resp, err := b.rpc.GetRunCost(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}

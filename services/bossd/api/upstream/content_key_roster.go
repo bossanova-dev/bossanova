@@ -31,6 +31,11 @@ type ContentKeyRoster struct {
 	heads            map[string]orgroster.Head
 	userHeads        map[string]core.Head
 	account          string
+	// orgs and repos are the last organization list and per-organization
+	// repository lists that loaded, used for routing when a later listing fails.
+	orgs       []*pb.Organization
+	orgsLoaded bool
+	repos      map[string][]string
 }
 
 func (r *ContentKeyRoster) Snapshot(ctx context.Context) (contentkeys.Snapshot, error) {
@@ -50,25 +55,11 @@ func (r *ContentKeyRoster) Snapshot(ctx context.Context) (contentkeys.Snapshot, 
 	}
 
 	snapshot := contentkeys.Snapshot{Identity: contentkeys.Identity{DeviceID: id, Account: scope.AccountScope, SigningKey: r.SigningKey, SealingKey: r.SealingKey}}
-	own := contentkeys.ScopeRoster{Scope: contentkeys.Scope{Kind: contentkey.ScopeUser, ID: scope.UserID}}
-	for _, d := range user.Devices() {
-		addContentDevice(&own, d, true)
-		if d.ID == id && d.AddedSeq == 0 && d.Active && bytes.Equal(d.SealingPub, r.SealingKey.PublicKey().Bytes()) {
-			own.CanMint = true
-		}
-	}
-	snapshot.Scopes = append(snapshot.Scopes, own)
-	req := connect.NewRequest(&pb.ListOrganizationsRequest{})
-	req.Header().Set("Authorization", "Bearer "+r.UserToken())
-	orgs, err := r.Client.ListOrganizations(ctx, req)
-	if err != nil {
-		return contentkeys.Snapshot{}, err
-	}
+	snapshot.Scopes = append(snapshot.Scopes, r.userScope(user, scope.UserID, id))
 	snapshot.Sessions = contentkeys.SessionScopes{UserID: scope.UserID, Repositories: make(map[string]string)}
-	for _, org := range orgs.Msg.Organizations {
-		if err := r.addOrganization(ctx, &snapshot, org, user); err != nil {
-			return contentkeys.Snapshot{}, err
-		}
+	// Each organization succeeds or fails on its own; none can keep the user scope from syncing.
+	for _, org := range r.organizations(ctx, &snapshot) {
+		r.addOrganization(ctx, &snapshot, org, user)
 	}
 	if r.Pins != nil {
 		if err := r.Pins.Set(scope.AccountScope, ContentKeyPins{Organizations: r.heads, Users: r.userHeads}); err != nil {
@@ -95,9 +86,38 @@ func (r *ContentKeyRoster) verifiedOwner(ctx context.Context) (*core.Roster, dev
 	return user, scope, nil
 }
 
-func (r *ContentKeyRoster) addOrganization(ctx context.Context, snapshot *contentkeys.Snapshot, org *pb.Organization, user *core.Roster) error {
-	if org == nil {
-		return errors.New("missing organization")
+// userScope lists the owner's roster devices. Any active, signing-capable daemon
+// whose roster sealing key is its own may mint the user scope's first key; the
+// content-key manager mints only while no device on the roster holds a version.
+func (r *ContentKeyRoster) userScope(user *core.Roster, userID, deviceID string) contentkeys.ScopeRoster {
+	own := contentkeys.ScopeRoster{Scope: contentkeys.Scope{Kind: contentkey.ScopeUser, ID: userID}}
+	for _, d := range user.Devices() {
+		addContentDevice(&own, d, true)
+		if d.ID == deviceID && d.Active && d.CanSign() && bytes.Equal(d.SealingPub, r.SealingKey.PublicKey().Bytes()) {
+			own.CanMint = true
+		}
+	}
+	return own
+}
+
+// organizations lists the owner's organizations, falling back to the last list
+// that loaded. With no list at all, routing is unresolved and only the user scope syncs.
+func (r *ContentKeyRoster) organizations(ctx context.Context, snapshot *contentkeys.Snapshot) []*pb.Organization {
+	resp, err := r.Client.ListOrganizations(ctx, authenticatedRequest(&pb.ListOrganizationsRequest{}, r.UserToken()))
+	if err == nil {
+		r.orgs, r.orgsLoaded = resp.Msg.Organizations, true
+		return r.orgs
+	}
+	snapshot.Routing = append(snapshot.Routing, contentkeys.RoutingError{Err: fmt.Errorf("list organizations: %w", err)})
+	snapshot.Sessions.Unresolved = snapshot.Sessions.Unresolved || !r.orgsLoaded
+	return r.orgs
+}
+
+func (r *ContentKeyRoster) addOrganization(ctx context.Context, snapshot *contentkeys.Snapshot, org *pb.Organization, user *core.Roster) {
+	if org == nil || org.Id == "" {
+		snapshot.Routing = append(snapshot.Routing, contentkeys.RoutingError{Err: errors.New("missing organization")})
+		snapshot.Sessions.Unresolved = true
+		return
 	}
 	_, pinnedTeam := r.heads[org.Id]
 	if org.IsPersonal && !pinnedTeam {
@@ -107,21 +127,41 @@ func (r *ContentKeyRoster) addOrganization(ctx context.Context, snapshot *conten
 	} else {
 		roster, err := r.organization(ctx, org.Id, snapshot.Sessions.UserID, user)
 		// A never-founded roster authorizes no wrap, so its scope stays keyless until bosso reports a key.
-		if err == nil || errors.Is(err, orgroster.ErrEmptyChain) {
-			snapshot.Scopes = append(snapshot.Scopes, roster)
+		if err != nil && !errors.Is(err, orgroster.ErrEmptyChain) {
+			roster = contentkeys.ScopeRoster{Scope: roster.Scope, Err: fmt.Errorf("verify organization roster: %w", err)}
 		}
+		snapshot.Scopes = append(snapshot.Scopes, roster)
 	}
-	mappings, err := r.Client.ListRepoOrganizations(ctx, authenticatedRequest(&pb.ListRepoOrganizationsRequest{OrganizationId: org.Id}, r.UserToken()))
+	repos, err := r.repositories(ctx, org.Id)
 	if err != nil {
-		return err
+		snapshot.Routing = append(snapshot.Routing, contentkeys.RoutingError{OrganizationID: org.Id, Err: fmt.Errorf("list repositories: %w", err)})
+		cached, ok := r.repos[org.Id]
+		snapshot.Sessions.Unresolved = snapshot.Sessions.Unresolved || !ok
+		repos = cached
 	}
+	for _, repo := range repos {
+		snapshot.Sessions.Repositories[repo] = org.Id
+	}
+}
+
+// repositories lists an organization's repositories and remembers them for a later failed listing.
+func (r *ContentKeyRoster) repositories(ctx context.Context, orgID string) ([]string, error) {
+	mappings, err := r.Client.ListRepoOrganizations(ctx, authenticatedRequest(&pb.ListRepoOrganizationsRequest{OrganizationId: orgID}, r.UserToken()))
+	if err != nil {
+		return nil, err
+	}
+	repos := make([]string, 0, len(mappings.Msg.Mappings))
 	for _, mapping := range mappings.Msg.Mappings {
-		if mapping.GetOrganizationId() != org.Id {
-			return errors.New("repository organization mismatch")
+		if mapping.GetOrganizationId() != orgID {
+			return nil, errors.New("repository organization mismatch")
 		}
-		snapshot.Sessions.Repositories[vcs.CanonicalRepoURL(mapping.GetRepoOriginUrl())] = org.Id
+		repos = append(repos, vcs.CanonicalRepoURL(mapping.GetRepoOriginUrl()))
 	}
-	return nil
+	if r.repos == nil {
+		r.repos = make(map[string][]string)
+	}
+	r.repos[orgID] = repos
+	return repos, nil
 }
 
 // ownerless reports ErrUnowned only for a device that never had a verified owner; an enrolled device stays fail-closed.
@@ -142,6 +182,8 @@ func (r *ContentKeyRoster) loadPins(account string) error {
 	if r.account != account {
 		r.heads = make(map[string]orgroster.Head)
 		r.userHeads = make(map[string]core.Head)
+		r.orgs, r.orgsLoaded = nil, false
+		r.repos = make(map[string][]string)
 		r.account = account
 		if r.Pins != nil {
 			pins, err := r.Pins.Get(account)

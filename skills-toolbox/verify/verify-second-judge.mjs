@@ -19,6 +19,7 @@ import {
   fitTimeoutToLeg,
   interpretResult,
   matchesAuthFailure,
+  modelArgs,
   redactCredentialValues,
   reviewHelperTimeoutMs,
   runProbeStage,
@@ -307,13 +308,14 @@ function runAgentProcess(bin, args, { env, repo, timeoutMs, maxBytes, maxStderrB
 /**
  * Probes and runs the named second-model judge read-only against a closed envelope.
  * Never throws or exits non-zero for an agent failure; writes `{version: 1, ran: false, reason}`.
- * @param {{envelope?: SecondJudgeEnvelope, envelopePath?: string, agent?: string, repo?: string, out?: string, env?: Record<string, string | undefined>, timeoutMs?: number, probeTimeoutMs?: number, retryBackoffMs?: number, sleep?: (ms: number) => Promise<void>, promptPath?: string, maxBytes?: number, maxStderrBytes?: number}} [opts]
+ * @param {{envelope?: SecondJudgeEnvelope, envelopePath?: string, agent?: string, model?: string, repo?: string, out?: string, env?: Record<string, string | undefined>, timeoutMs?: number, probeTimeoutMs?: number, retryBackoffMs?: number, sleep?: (ms: number) => Promise<void>, promptPath?: string, maxBytes?: number, maxStderrBytes?: number}} [opts]
  * @returns {Promise<SecondJudgeRunResult>}
  */
 export async function run({
   envelope,
   envelopePath,
   agent,
+  model = '',
   repo = process.cwd(),
   out,
   env = process.env,
@@ -394,8 +396,8 @@ export async function run({
     const effectiveTimeoutMs = resolveExecutionTimeoutMs(env, repo, timeoutMs)
     const args =
       typedAgent === 'codex'
-        ? buildExecArgv(CODEX_EXEC_ADAPTER, { repo: sandboxDir, prompt: '-' })
-        : [...claudeIsolationArgs(env), '-p', '--permission-mode', 'plan']
+        ? buildExecArgv(CODEX_EXEC_ADAPTER, { repo: sandboxDir, prompt: '-', model })
+        : [...claudeIsolationArgs(env), '-p', '--permission-mode', 'plan', ...modelArgs(model)]
 
     const execResult = await runAgentProcess(bin, args, {
       env,
@@ -450,6 +452,7 @@ async function main(argv) {
     options: {
       envelope: { type: 'string' },
       agent: { type: 'string' },
+      model: { type: 'string' },
       repo: { type: 'string' },
       out: { type: 'string' },
       prompt: { type: 'string' },
@@ -463,6 +466,7 @@ async function main(argv) {
   const result = await run({
     envelopePath: values.envelope,
     agent: values.agent,
+    model: values.model,
     repo: values.repo ?? process.cwd(),
     out: values.out,
     promptPath: values.prompt,

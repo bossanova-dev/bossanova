@@ -27,6 +27,9 @@ const (
 	KindAdd         EntryKind = "add"
 	KindRevoke      EntryKind = "revoke"
 	KindSetRecovery EntryKind = "set_recovery"
+	// KindSetSealing publishes the sealing key of an active device whose entry has none.
+	// The device signs it with its own roster signing key; see applySetSealing.
+	KindSetSealing EntryKind = "set_sealing"
 )
 
 // DeviceKind identifies the platform or role of a device on the roster.
@@ -79,6 +82,11 @@ func Encode(entry Entry) ([]byte, error) {
 	if err := validateEntry(entry); err != nil {
 		return nil, err
 	}
+	return encodeFields(entry), nil
+}
+
+// encodeFields frames entry without validation; Encode is the only production caller.
+func encodeFields(entry Entry) []byte {
 	var seqBuf [8]byte
 	binary.BigEndian.PutUint64(seqBuf[:], entry.Seq)
 	var createdAtBuf [8]byte
@@ -100,7 +108,7 @@ func Encode(entry Entry) ([]byte, error) {
 		entry.RecoveryPub,
 		createdAtBuf[:],
 		[]byte(entry.Signer),
-	), nil
+	)
 }
 
 // Decode strictly parses canonical roster entry bytes into an Entry.
@@ -235,6 +243,8 @@ func validateEntry(e Entry) error {
 		return validateRevokeFields(e)
 	case KindSetRecovery:
 		return validateSetRecoveryFields(e)
+	case KindSetSealing:
+		return validateSetSealingFields(e)
 	default:
 		return fmt.Errorf("%w: unknown kind %q", ErrInvalidEntry, e.Kind)
 	}
@@ -331,6 +341,22 @@ func validateSetRecoveryFields(e Entry) error {
 	}
 	if e.DeviceID != "" || e.DeviceKind != "" || e.Label != "" || len(e.SigningPub) != 0 || len(e.SealingPub) != 0 || e.CloudID != "" {
 		return fmt.Errorf("%w: set_recovery must leave subject fields empty", ErrInvalidEntry)
+	}
+	return nil
+}
+
+func validateSetSealingFields(e Entry) error {
+	if e.Seq == 0 {
+		return fmt.Errorf("%w: set_sealing must have seq > 0", ErrInvalidEntry)
+	}
+	if e.DeviceID == "" {
+		return fmt.Errorf("%w: set_sealing requires device_id", ErrInvalidEntry)
+	}
+	if len(e.SealingPub) != SealingKeySize {
+		return fmt.Errorf("%w: set_sealing requires %d-byte sealing_pub", ErrInvalidEntry, SealingKeySize)
+	}
+	if e.DeviceKind != "" || e.Label != "" || len(e.SigningPub) != 0 || e.CloudID != "" || len(e.RecoveryPub) != 0 {
+		return fmt.Errorf("%w: set_sealing must leave device attributes and other keys empty", ErrInvalidEntry)
 	}
 	return nil
 }

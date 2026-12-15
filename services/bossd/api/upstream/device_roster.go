@@ -3,6 +3,7 @@ package upstream
 import (
 	"context"
 	"errors"
+	"time"
 
 	"connectrpc.com/connect"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
@@ -65,4 +66,28 @@ func (r *DeviceRosterRemote) Append(ctx context.Context, record core.Record, pre
 type DeviceRosterNotifications interface {
 	RequestSync()
 	RecordJoinRequest(string)
+	ApprovalWait() deviceroster.ApprovalWait
+}
+
+// noteDeviceNotApproved turns the cloud's refusal of an unapproved device into
+// an immediate roster sync, which opens this daemon's join request, and says
+// what the daemon is waiting for. The sentence is logged once per change; the
+// roster service logs it too, so repeats stay at debug.
+func (c *StreamClient) noteDeviceNotApproved(err error, backoff time.Duration) {
+	msg := "waiting for this machine to be approved on your device roster"
+	if c.deviceRoster != nil {
+		c.deviceRoster.RequestSync()
+		if wait := c.deviceRoster.ApprovalWait().Message(); wait != "" {
+			msg = wait
+		}
+	}
+	c.mu.Lock()
+	repeated := c.deviceApprovalLogged == msg
+	c.deviceApprovalLogged = msg
+	c.mu.Unlock()
+	event := c.logger.Debug()
+	if !repeated {
+		event = c.logger.Warn()
+	}
+	event.Err(err).Dur("backoff", backoff).Msg("stream refused until this device is approved: " + msg)
 }

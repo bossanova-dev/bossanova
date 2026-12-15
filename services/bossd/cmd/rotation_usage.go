@@ -334,6 +334,28 @@ func reconcileContradictedCooldown(
 		Msg("usage-refresh: cooldown contradicted by usage probe; bench cleared")
 }
 
+// authProbeResult classifies the bound account's usage probe for the chat
+// rotator's auth path. Two answers say nothing about the credential, so they
+// are inconclusive: a zero snapshot (no plugin loaded or no credential store, so
+// nothing was probed) and a third-party account's probe, which never reads the
+// vendor key and always reports unsupported. Reading either as healthy would
+// respawn a pane whose key may be revoked. An Anthropic account's unsupported
+// probe stays healthy: the claude plugin answers unsupported for a working
+// OAuth token whose response lacks the rate-limit headers.
+func authProbeResult(thirdParty bool, snap domain.UsageSnapshot, err error) rotation.AuthProbeResult {
+	switch {
+	case authProbeConfirmsInvalidation(err):
+		return rotation.AuthProbeConfirmed401
+	case err != nil, thirdParty, snap.Status == "" && snap.FetchedAt == nil:
+		return rotation.AuthProbeUnknown
+	default:
+		// The bound account itself probes healthy — the pane is auth-failed for a
+		// plumbing reason (a stale in-proxy token after a daemon restart), not an
+		// invalid credential. Signals the respawn-in-place path (BOS-482).
+		return rotation.AuthProbeHealthy
+	}
+}
+
 // authProbeConfirmsInvalidation reports whether a usage-probe error is a typed
 // 401 / auth invalidation. The claude plugin's probe returns
 // codes.Unauthenticated (agenterr.KindAuthInvalidated) on HTTP 401; the host

@@ -43,6 +43,22 @@ If it still fails, check three things:
 - **Outbound HTTPS to `api.workos.com`.** Corporate proxies and VPNs often
   block device-code endpoints. Try from a different network.
 
+### Asked to set up a recovery phrase
+
+After your first sign-in, `boss login`, the boss TUI and the Mac app offer to
+set up a recovery phrase, and the web app shows a reminder banner. If you lose
+every device, the phrase is the only way back into your encrypted sessions.
+Skipping is fine; you are asked again until a phrase is set. Set one up on a
+computer on your device list:
+
+<CommandTabs
+cli="boss devices recovery setup"
+/>
+
+Write the phrase down away from your devices and type its last group to
+confirm. Until you do, `boss daemon doctor` lists a recovery phrase warning with
+the same command.
+
 ### `gh` CLI is not authenticated
 
 Bossanova shells out to `gh` for all GitHub operations (PR creation,

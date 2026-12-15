@@ -25,7 +25,7 @@ func (g *group) setupRecovery(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	return recoveryflow.Run(cmd.Context(), cmd.OutOrStdout(), recoveryflow.TerminalReader(cmd.InOrStdin(), cmd.OutOrStdout()), client)
+	return formatRosterUpgradeError(cmd, recoveryflow.Run(cmd.Context(), cmd.OutOrStdout(), recoveryflow.TerminalReader(cmd.InOrStdin(), cmd.OutOrStdout()), client))
 }
 
 func (g *group) verifyRecovery(cmd *cobra.Command, _ []string) error {
@@ -40,7 +40,7 @@ func (g *group) verifyRecovery(cmd *cobra.Command, _ []string) error {
 	}
 	roster, err := client.ListRosterDevices(cmd.Context())
 	if err != nil {
-		return err
+		return formatRosterUpgradeError(cmd, err)
 	}
 	if err = matchesRecoveryKey(key, roster); err != nil {
 		return err
@@ -61,7 +61,7 @@ func (g *group) recoverDevice(cmd *cobra.Command, _ []string) error {
 	}
 	roster, err := client.ListRosterDevices(cmd.Context())
 	if err != nil {
-		return err
+		return formatRosterUpgradeError(cmd, err)
 	}
 	if err = matchesRecoveryKey(key, roster); err != nil {
 		return err
@@ -69,7 +69,7 @@ func (g *group) recoverDevice(cmd *cobra.Command, _ []string) error {
 	label, _ := cmd.Flags().GetString("label")
 	prepared, err := client.PrepareRecoveryAdd(cmd.Context(), &pb.PrepareRecoveryAddRequest{Label: label})
 	if err != nil {
-		return err
+		return formatRosterUpgradeError(cmd, err)
 	}
 	entry, err := core.Decode(prepared.Entry)
 	if err != nil {
@@ -81,7 +81,7 @@ func (g *group) recoverDevice(cmd *cobra.Command, _ []string) error {
 	}
 	signature := ed25519.Sign(key, prepared.Entry)
 	if err = client.SubmitRecoveryAdd(cmd.Context(), &pb.SubmitRecoveryAddRequest{Entry: prepared.Entry, Signature: signature}); err != nil {
-		return err
+		return formatRosterUpgradeError(cmd, err)
 	}
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), "This daemon joined your verified device roster. It can now approve other devices.")
 	return err

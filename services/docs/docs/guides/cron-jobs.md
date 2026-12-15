@@ -3,6 +3,8 @@ title: Cron Jobs
 description: 'Use cron jobs to spawn agent sessions on a schedule: every Monday morning, every night, every weekday at 09:00.'
 ---
 
+import CommandTabs from '@site/src/components/CommandTabs';
+
 # Cron Jobs
 
 A **cron job** in Bossanova is a pre-configured session-creation
@@ -353,6 +355,28 @@ guarantees consecutive fires (which are at least one minute apart by
 cron's minimum granularity) don't collide on a previously-merged or
 SIGTERM'd branch. (Source: `cronBranchName` in
 [`scheduler.go:510`](https://github.com/bossanova-dev/bossanova/blob/main/services/bossd/internal/cron/scheduler.go#L510).)
+
+## Model and reasoning effort
+
+Set a job's model and reasoning effort to run each fire's session at lower
+effort or on a cheaper model than your interactive sessions. Both default to
+the agent's own default.
+
+<CommandTabs
+chat='"run the nightly dependency sweep at low effort"'
+cli="boss cron update <cron-id> --effort low"
+mcp="update_cron_job"
+/>
+
+Set them with `--model` and `--effort` on `boss cron add` and
+`boss cron update` (an empty value clears either), the `model` and `effort`
+arguments of the `create_cron_job` and `update_cron_job` MCP tools, or the
+`model` and `effort` keys of a cron in
+[`.boss-project.json`](project-config.md). The daemon refuses an effort
+the job's agent does not list, such as `turbo` for Claude, whose levels are
+`low`, `medium`, `high`, `xhigh` and `max`. An agent that lists no levels
+takes any value and its CLI decides at launch. A repair round in a cron
+session runs at the session's effort.
 
 ## Overlap and concurrency
 

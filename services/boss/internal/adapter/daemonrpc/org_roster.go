@@ -24,6 +24,16 @@ func (c *LocalClient) SignOrganizationRosterEntry(ctx context.Context, raw []byt
 	return orgroster.Record{Entry: response.Msg.SignedEntry, Signature: response.Msg.Signature}, nil
 }
 
+// TrustOrganizationRosterHead asks the daemon to anchor its own copy of an
+// organization roster at head.
+func (c *LocalClient) TrustOrganizationRosterHead(ctx context.Context, organizationID string, head [32]byte) (uint64, error) {
+	response, err := c.rpc.TrustOrganizationRosterHead(ctx, connect.NewRequest(&pb.TrustOrganizationRosterHeadRequest{OrganizationId: organizationID, EntryHash: head[:]}))
+	if err != nil {
+		return 0, rpcerror.WrapError(err)
+	}
+	return response.Msg.GetSeq(), nil
+}
+
 func (c *LocalClient) ListOrganizationRosterPins(ctx context.Context, scope string) ([][]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

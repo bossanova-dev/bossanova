@@ -7044,6 +7044,21 @@ public nonisolated struct Bossanova_V1_DaemonSettingsUpdate: Sendable {
   /// Clears the value of `isEncryptionRequired`. Subsequent reads from it will return its default value.
   public mutating func clearIsEncryptionRequired() {self._isEncryptionRequired = nil}
 
+  /// An organization roster head the owner trusts after comparing an admin's
+  /// fingerprint on one of their own devices. The daemon accepts it only from a
+  /// command signed by one of the owner's own devices, never unsigned or from a
+  /// teammate, and anchors its organization roster there. Additive field: older
+  /// daemons ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var trustedOrganizationRosterHead: Bossanova_V1_TrustedOrganizationRosterHead {
+    get {_trustedOrganizationRosterHead ?? Bossanova_V1_TrustedOrganizationRosterHead()}
+    set {_trustedOrganizationRosterHead = newValue}
+  }
+  /// Returns true if `trustedOrganizationRosterHead` has been explicitly set.
+  public var hasTrustedOrganizationRosterHead: Bool {self._trustedOrganizationRosterHead != nil}
+  /// Clears the value of `trustedOrganizationRosterHead`. Subsequent reads from it will return its default value.
+  public mutating func clearTrustedOrganizationRosterHead() {self._trustedOrganizationRosterHead = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -7059,6 +7074,23 @@ public nonisolated struct Bossanova_V1_DaemonSettingsUpdate: Sendable {
   fileprivate var _isErrorTrackingEnabled: Bool? = nil
   fileprivate var _isEventTracingEnabled: Bool? = nil
   fileprivate var _isEncryptionRequired: Bool? = nil
+  fileprivate var _trustedOrganizationRosterHead: Bossanova_V1_TrustedOrganizationRosterHead? = nil
+}
+
+/// TrustedOrganizationRosterHead names one entry of an organization's signed
+/// member roster by the SHA-256 hash of its canonical bytes.
+public nonisolated struct Bossanova_V1_TrustedOrganizationRosterHead: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var organizationID: String = String()
+
+  public var entryHash: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public nonisolated struct Bossanova_V1_DaemonAgentSettingsUpdate: Sendable {
@@ -13507,7 +13539,7 @@ nonisolated extension Bossanova_V1_DaemonAgentSettings: SwiftProtobuf.Message, S
 
 nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".DaemonSettingsUpdate"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_name\0\u{3}worktree_base_dir\0\u{3}poll_interval_seconds\0\u{3}should_display_open_ports\0\u{3}is_notifications_enabled\0\u{3}default_agent\0\u{3}is_account_rotation_enabled\0\u{3}is_proof_pages_enabled\0\u{3}is_error_tracking_enabled\0\u{3}is_event_tracing_enabled\0\u{1}agents\0\u{3}is_encryption_required\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_name\0\u{3}worktree_base_dir\0\u{3}poll_interval_seconds\0\u{3}should_display_open_ports\0\u{3}is_notifications_enabled\0\u{3}default_agent\0\u{3}is_account_rotation_enabled\0\u{3}is_proof_pages_enabled\0\u{3}is_error_tracking_enabled\0\u{3}is_event_tracing_enabled\0\u{1}agents\0\u{3}is_encryption_required\0\u{3}trusted_organization_roster_head\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -13527,6 +13559,7 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
       case 10: try { try decoder.decodeSingularBoolField(value: &self._isEventTracingEnabled) }()
       case 11: try { try decoder.decodeRepeatedMessageField(value: &self.agents) }()
       case 12: try { try decoder.decodeSingularBoolField(value: &self._isEncryptionRequired) }()
+      case 13: try { try decoder.decodeSingularMessageField(value: &self._trustedOrganizationRosterHead) }()
       default: break
       }
     }
@@ -13573,6 +13606,9 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
     try { if let v = self._isEncryptionRequired {
       try visitor.visitSingularBoolField(value: v, fieldNumber: 12)
     } }()
+    try { if let v = self._trustedOrganizationRosterHead {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -13589,6 +13625,42 @@ nonisolated extension Bossanova_V1_DaemonSettingsUpdate: SwiftProtobuf.Message, 
     if lhs._isEventTracingEnabled != rhs._isEventTracingEnabled {return false}
     if lhs.agents != rhs.agents {return false}
     if lhs._isEncryptionRequired != rhs._isEncryptionRequired {return false}
+    if lhs._trustedOrganizationRosterHead != rhs._trustedOrganizationRosterHead {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TrustedOrganizationRosterHead: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TrustedOrganizationRosterHead"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}organization_id\0\u{3}entry_hash\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.organizationID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.entryHash) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.organizationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.organizationID, fieldNumber: 1)
+    }
+    if !self.entryHash.isEmpty {
+      try visitor.visitSingularBytesField(value: self.entryHash, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TrustedOrganizationRosterHead, rhs: Bossanova_V1_TrustedOrganizationRosterHead) -> Bool {
+    if lhs.organizationID != rhs.organizationID {return false}
+    if lhs.entryHash != rhs.entryHash {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

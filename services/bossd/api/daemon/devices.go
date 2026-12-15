@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/contract/cloud/orgroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/deviceroster"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -22,6 +23,7 @@ type RosterDevices interface {
 	ApproveLocalJoin(context.Context, string, string) error
 	DenyJoin(context.Context, string) error
 	SignRevoke(context.Context, string) error
+	TrustReset(context.Context, string) (core.Reset, error)
 }
 
 func (s *Server) requireRoster() error {
@@ -48,12 +50,18 @@ func (s *Server) ListRosterDevices(ctx context.Context, _ *connect.Request[pb.Li
 		out.HeadSeq = v.Status.Head.Seq
 		out.HeadHash = v.Status.Head.Hash[:]
 	}
+	if reset := v.Status.PendingReset; reset != nil {
+		out.PendingResetAt = timestamppb.New(reset.CreatedTime())
+		out.PendingResetSeq = reset.Seq
+		out.PendingResetFingerprint = reset.Fingerprint
+		out.PendingResetDeviceKind = string(reset.DeviceKind)
+	}
 	for _, d := range v.Devices {
 		fp, e := core.Fingerprint(d.Device.SigningPub, d.Device.SealingPub)
 		if e != nil {
 			return nil, deviceError(e)
 		}
-		row := &pb.RosterDevice{DeviceId: d.Device.ID, Kind: string(d.Device.Kind), Label: d.Device.Label, Fingerprint: fp, IsActive: d.Device.Active}
+		row := &pb.RosterDevice{DeviceId: d.Device.ID, Kind: string(d.Device.Kind), Label: d.Device.Label, Fingerprint: fp, IsActive: d.Device.Active, IsPending: d.Device.Pending}
 		row.AddedAt = timestampOrNil(d.AddedAt)
 		row.RevokedAt = timestampOrNil(d.RevokedAt)
 		out.Devices = append(out.Devices, row)
@@ -225,8 +233,28 @@ func (s *Server) revokeRosterCredentialRegistry(ctx context.Context, daemonID st
 	}
 	return nil
 }
+
+// TrustRosterReset re-pins this daemon's roster at a pending reset once the
+// user typed the new device's fingerprint.
+func (s *Server) TrustRosterReset(ctx context.Context, req *connect.Request[pb.TrustRosterResetRequest]) (*connect.Response[pb.TrustRosterResetResponse], error) {
+	if e := s.requireRoster(); e != nil {
+		return nil, e
+	}
+	if req.Msg.GetFingerprint() == "" {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("--fingerprint is required"))
+	}
+	reset, err := s.rosterDevices.TrustReset(ctx, req.Msg.GetFingerprint())
+	switch {
+	case errors.Is(err, deviceroster.ErrNoPendingReset), errors.Is(err, deviceroster.ErrResetFingerprintMismatch):
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	case err != nil:
+		return nil, deviceError(err)
+	}
+	return connect.NewResponse(&pb.TrustRosterResetResponse{ResetAt: timestamppb.New(reset.CreatedTime()), HeadSeq: reset.Seq}), nil
+}
+
 func deviceError(err error) error {
-	if errors.Is(err, deviceroster.ErrJoin) || errors.Is(err, deviceroster.ErrNotMember) || errors.Is(err, core.ErrInvalidEntry) {
+	if errors.Is(err, deviceroster.ErrJoin) || errors.Is(err, deviceroster.ErrNotMember) || errors.Is(err, core.ErrInvalidEntry) || errors.Is(err, core.ErrUnknownEntryKind) || errors.Is(err, orgroster.ErrUnknownEntryKind) {
 		return connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	return err
@@ -245,6 +273,9 @@ func (s *Server) refuseLegacyApproval(ctx context.Context) error {
 	}
 	if details.Status.State == deviceroster.Unverified {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("device roster is not verified; use boss devices approve after reconnecting"))
+	}
+	if details.Status.State == deviceroster.ResetPending {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("this account's devices were reset; run boss devices list and trust the reset first"))
 	}
 	return nil
 }

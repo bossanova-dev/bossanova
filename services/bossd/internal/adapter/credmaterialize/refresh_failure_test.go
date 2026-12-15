@@ -164,8 +164,11 @@ func refreshFailureCases() []failureCase {
 			f.store.stateErr = errors.New("load refresh journal: keyring locked")
 			f.store.stateMu.Unlock()
 		}),
-		refresh("exchange outcome unknown", RefreshFailureOutcomeUnknown, RefreshRemedyReauthenticate, "run `boss account reauth shared`", func(_ *testing.T, f *failureFixture) {
+		refresh("exchange outcome unknown", RefreshFailureOutcomeUnknown, RefreshRemedyTransient, "retry shortly", func(_ *testing.T, f *failureFixture) {
 			f.broker.client = &http.Client{Transport: brokerErrorTransport{}}
+		}),
+		refresh("provider server error", RefreshFailureOutcomeUnknown, RefreshRemedyTransient, "retry shortly", func(_ *testing.T, f *failureFixture) {
+			f.providerStatus.Store(http.StatusBadGateway)
 		}),
 		refresh("secret already consumed", RefreshFailureSecretConsumed, RefreshRemedyReauthenticate, "run `boss account reauth shared`", func(t *testing.T, f *failureFixture) {
 			f.markConsumed(t)

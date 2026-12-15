@@ -302,6 +302,7 @@ type authTokenReloader interface {
 	Token() string
 	ExpiresAt() time.Time
 	ReloginReason() string
+	IsRetryingRefresh() bool
 	// CredentialVerdict answers "are the reloaded credentials usable?" under a
 	// single lock, so the gate decision below cannot be made from a token and
 	// a marker that were never true at the same instant.
@@ -553,6 +554,7 @@ func (a *streamAuthAdapter) AuthState(_ context.Context) server.DaemonAuthState 
 	}
 	if a.tokenProvider != nil {
 		state.ReloginReason = a.tokenProvider.ReloginReason()
+		state.IsRefreshRetrying = a.tokenProvider.IsRetryingRefresh()
 	}
 	if a.sessionTokens != nil {
 		state.LastRegisteredAt = a.sessionTokens.LastSetAt()

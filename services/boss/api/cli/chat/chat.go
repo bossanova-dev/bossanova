@@ -26,7 +26,7 @@ type Client interface {
 	GetSession(context.Context, string, rpc.SessionReadOptions) (*pb.Session, error)
 	SendChatMessage(context.Context, *pb.SendChatMessageRequest) (*pb.SendChatMessageResponse, error)
 	UpdateChatTitle(context.Context, string, string) error
-	RecordChat(context.Context, string, string, string, string, pb.ChatRole, bool) (*pb.AgentChat, error)
+	RecordChat(context.Context, *pb.RecordChatRequest) (*pb.AgentChat, error)
 	GetChatTranscript(context.Context, *pb.GetChatTranscriptRequest) (*pb.GetChatTranscriptResponse, error)
 	GetChatStatuses(context.Context, string) ([]*pb.ChatStatusEntry, error)
 	DeleteChat(context.Context, string, pb.DeleteChatRequest_DeletionReason) error
@@ -85,6 +85,8 @@ func (g *group) chatCmd() *cobra.Command {
 	newChat.Flags().String("title", "", "Title for the new chat")
 	newChat.Flags().String("role", "operator", "Purpose of the new chat: operator, coordinator, build, repair or verify. Automation may replace an idle build, repair or verify chat, never an operator or coordinator one")
 	newChat.Flags().String("agent", "", "Agent plugin to run (empty inherits the session's agent)")
+	newChat.Flags().String("model", "", "Agent model id (empty inherits the session's model when the chat runs the session's agent, else the agent's default)")
+	newChat.Flags().String("effort", "", "Agent reasoning effort, such as low or high (empty inherits like --model)")
 	newChat.Flags().Bool(cliutil.JSONFlagName, false, "Emit the new chat as a machine-readable JSON envelope")
 
 	// show subcommand
@@ -285,15 +287,28 @@ func (g *group) runChatNew(cmd *cobra.Command, sessionID string) error {
 	if err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, err)
 	}
-	// An empty --agent is forwarded as an empty string on purpose: the daemon
-	// then inherits the session's own agent. Defaulting it CLI-side would pin a
+	// An empty --agent, --model or --effort is left unset on purpose: the daemon
+	// then inherits the session's own value. Defaulting it CLI-side would pin a
 	// chat to whatever the CLI guessed rather than what the session runs.
-	agentName, _ := cmd.Flags().GetString("agent")
+	unsetIfEmpty := func(flag string) *string {
+		if v, _ := cmd.Flags().GetString(flag); v != "" {
+			return &v
+		}
+		return nil
+	}
 
 	// The caller does not get to supply the id — registering a pre-existing
 	// agent_session_id is `record_chat`'s job, not this command's.
 	id := uuid.NewString()
-	chat, err := c.RecordChat(ctx, sessionID, id, title, agentName, role, false)
+	chat, err := c.RecordChat(ctx, &pb.RecordChatRequest{
+		SessionId:      sessionID,
+		AgentSessionId: id,
+		Title:          title,
+		AgentName:      unsetIfEmpty("agent"),
+		Role:           role,
+		Model:          unsetIfEmpty("model"),
+		Effort:         unsetIfEmpty("effort"),
+	})
 	if err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, fmt.Errorf("start chat: %w", err))
 	}

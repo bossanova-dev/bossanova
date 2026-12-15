@@ -6,6 +6,7 @@ import (
 	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"net/http/httptest"
 	"sync"
@@ -228,4 +229,111 @@ func TestRosterJoinNotificationRecordsOnlyPendingID(t *testing.T) {
 	if s.Status().State != deviceroster.Unverified {
 		t.Fatal("notification authored roster trust")
 	}
+}
+
+func frameDeviceRosterEntry(fields ...[]byte) []byte {
+	buf := append([]byte(nil), core.DomainEntry...)
+	for _, f := range fields {
+		buf = binary.BigEndian.AppendUint32(buf, uint32(len(f)))
+		buf = append(buf, f...)
+	}
+	return buf
+}
+
+func TestDeviceRosterRemoteListDefersUnknownEntryKindToVerify(t *testing.T) {
+	ctx := context.Background()
+	cloud, remote := terminalRosterFixture(t)
+	rootKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
+	rootID, err := core.DeviceID(rootKey.Public().(ed25519.PublicKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := terminalRosterService(t, remote, 1)
+	if err := root.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	genesis := cloud.records[0]
+	genesisHash := core.EntryHash(genesis.Entry)
+
+	buildUnknown := func(seq uint64, prev []byte) []byte {
+		var seqBuf, createdBuf [8]byte
+		binary.BigEndian.PutUint64(seqBuf[:], seq)
+		binary.BigEndian.PutUint64(createdBuf[:], 1700000010+seq)
+		return frameDeviceRosterEntry(
+			[]byte{core.EntryVersion},
+			[]byte("user"),
+			seqBuf[:],
+			prev,
+			[]byte("future_kind"),
+			[]byte(rootID),
+			nil, nil, nil, nil, nil, nil,
+			createdBuf[:],
+			[]byte(rootID),
+		)
+	}
+
+	unknown1Raw := buildUnknown(1, genesisHash[:])
+	forgedRec := core.Record{Entry: unknown1Raw, Signature: make([]byte, ed25519.SignatureSize)}
+	signedRec := core.Record{Entry: unknown1Raw, Signature: ed25519.Sign(rootKey, unknown1Raw)}
+
+	t.Run("list_returns_unknown_kind_and_forged_sync_fails_signature_not_upgrade", func(t *testing.T) {
+		cloud.mu.Lock()
+		cloud.records = []core.Record{genesis, forgedRec}
+		cloud.mu.Unlock()
+
+		records, head, err := remote.List(ctx, 0)
+		if err != nil {
+			t.Fatalf("List(forged unknown kind) err = %v, want nil (deferred to Verify)", err)
+		}
+		if len(records) != 2 || head == nil || head.Seq != 1 {
+			t.Fatalf("List returned %d records, head=%+v, want 2 records at seq 1", len(records), head)
+		}
+
+		// Member roster wire decoder also defers unknown kind to Verify.
+		h0 := core.EntryHash(genesis.Entry)
+		h1 := core.EntryHash(forgedRec.Entry)
+		snap, err := decodeMemberRoster(&pb.OrganizationMemberRoster{
+			UserId: "user",
+			Head:   &pb.DeviceRosterHead{Seq: 1, EntryHash: h1[:]},
+			Entries: []*pb.DeviceRosterEntry{
+				{Seq: 0, Entry: genesis.Entry, Signature: genesis.Signature, EntryHash: h0[:]},
+				{Seq: 1, Entry: forgedRec.Entry, Signature: forgedRec.Signature, EntryHash: h1[:]},
+			},
+		})
+		if err != nil || len(snap.Entries) != 2 {
+			t.Fatalf("decodeMemberRoster(forged unknown kind) = (%d entries, %v), want 2 entries and nil err", len(snap.Entries), err)
+		}
+
+		victim := terminalRosterService(t, remote, 2)
+		err = victim.Sync(ctx)
+		if !errors.Is(err, core.ErrBadSignature) || errors.Is(err, core.ErrUnknownEntryKind) {
+			t.Fatalf("Sync(forged unknown kind) err = %v, want ErrBadSignature (not ErrUnknownEntryKind)", err)
+		}
+	})
+
+	t.Run("forged_unknown_kind_at_genesis_fails_invalid_genesis_not_upgrade", func(t *testing.T) {
+		unknown0Raw := buildUnknown(0, nil)
+		forgedGenesis := core.Record{Entry: unknown0Raw, Signature: ed25519.Sign(rootKey, unknown0Raw)}
+		cloud.mu.Lock()
+		cloud.records = []core.Record{forgedGenesis}
+		cloud.mu.Unlock()
+
+		victim := terminalRosterService(t, remote, 3)
+		err := victim.Sync(ctx)
+		if !errors.Is(err, core.ErrInvalidGenesis) || errors.Is(err, core.ErrUnknownEntryKind) {
+			t.Fatalf("Sync(unknown kind at seq 0) err = %v, want ErrInvalidGenesis (not ErrUnknownEntryKind)", err)
+		}
+	})
+
+	t.Run("validly_signed_unknown_kind_fails_with_upgrade_sentinel", func(t *testing.T) {
+		cloud.mu.Lock()
+		cloud.records = []core.Record{genesis, signedRec}
+		cloud.mu.Unlock()
+
+		victim := terminalRosterService(t, remote, 4)
+		err := victim.Sync(ctx)
+		if !errors.Is(err, core.ErrUnknownEntryKind) {
+			t.Fatalf("Sync(signed unknown kind) err = %v, want ErrUnknownEntryKind", err)
+		}
+	})
 }

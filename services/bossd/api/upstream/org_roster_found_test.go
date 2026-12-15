@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -109,19 +110,24 @@ func foundingFixture(t *testing.T, organization *pb.Organization, owners ...stri
 	key, owner, ownerWire := organizationSyncUser(t, "owner", 41)
 	_, _, teammateWire := organizationSyncUser(t, "teammate", 42)
 	cloud := &foundingCloud{organization: organization, owners: owners, members: []*pb.OrganizationMemberRoster{ownerWire, teammateWire}}
+	return cloud, foundingDaemons(t, cloud, foundingSigner{key: key, roster: owner}, owner)
+}
+
+// foundingDaemons returns fresh daemons of owner that talk to cloud.
+func foundingDaemons(t *testing.T, cloud bossanovav1connect.OrchestratorServiceHandler, signer OrganizationRosterSigner, owner *device.Roster) func() *OrganizationRosterSync {
+	t.Helper()
 	_, handler := bossanovav1connect.NewOrchestratorServiceHandler(cloud)
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	daemon := func() *OrganizationRosterSync {
+	return func() *OrganizationRosterSync {
 		store := &organizationSyncStore{snapshots: make(map[string]domain.OrganizationRosterSnapshot)}
 		return &OrganizationRosterSync{
 			Client: bossanovav1connect.NewOrchestratorServiceClient(server.Client(), server.URL), Token: func() string { return "daemon" }, UserToken: func() string { return "user" },
 			Owner:       func() deviceroster.Scope { return deviceroster.Scope{UserID: "owner", AccountScope: "local-account"} },
-			OwnerRoster: organizationSyncOwner{owner}, Signer: foundingSigner{key: key, roster: owner},
+			OwnerRoster: organizationSyncOwner{owner}, Signer: signer,
 			StoreForScope: func(string) OrganizationRosterStore { return store },
 		}
 	}
-	return cloud, daemon
 }
 
 func ownedOrganization(members int32) *pb.Organization {
@@ -257,4 +263,65 @@ func TestOrgRosterSyncRefusesAGenesisNotNamingTheOwner(t *testing.T) {
 	if records, _ := cloud.state(); records != 0 {
 		t.Fatal("a genesis that does not name this owner was published")
 	}
+}
+
+func TestOrganizationRosterProblemUnknownEntryKindUpgradeRemedies(t *testing.T) {
+	origExec := currentExecutable
+	origRelease := isReleaseBuild
+	t.Cleanup(func() {
+		currentExecutable = origExec
+		isReleaseBuild = origRelease
+	})
+
+	orgErr := fmt.Errorf("%w: unknown kind %q", org.ErrUnknownEntryKind, "future_org_kind")
+	devErr := fmt.Errorf("%w: unknown kind %q", device.ErrUnknownEntryKind, "future_device_kind")
+
+	t.Run("homebrew_install", func(t *testing.T) {
+		currentExecutable = func() (string, error) {
+			return "/opt/homebrew/Cellar/bossanova/1.224.0/bin/bossd", nil
+		}
+		isReleaseBuild = func() bool { return false }
+
+		pOrg := organizationRosterProblem("org-1", orgErr, 0)
+		if pOrg.Message != "Upgrade Bossanova on this machine: your organization roster uses a newer format" {
+			t.Fatalf("org Message = %q", pOrg.Message)
+		}
+		if pOrg.Remedy != "Run 'brew upgrade bossanova' and 'boss daemon restart'." {
+			t.Fatalf("org Remedy = %q", pOrg.Remedy)
+		}
+		if strings.Contains(pOrg.Message, "unknown kind") {
+			t.Fatalf("org Message leaked unknown kind: %q", pOrg.Message)
+		}
+
+		pDev := organizationRosterProblem("org-1", devErr, 0)
+		if pDev.Message != "Upgrade Bossanova on this machine: your device roster uses a newer format" {
+			t.Fatalf("device Message = %q", pDev.Message)
+		}
+		if pDev.Remedy != "Run 'brew upgrade bossanova' and 'boss daemon restart'." {
+			t.Fatalf("device Remedy = %q", pDev.Remedy)
+		}
+	})
+
+	t.Run("dev_build", func(t *testing.T) {
+		currentExecutable = func() (string, error) {
+			return "/Users/alice/Code/bossanova/bin/bossd", nil
+		}
+		isReleaseBuild = func() bool { return false }
+
+		pOrg := organizationRosterProblem("org-1", orgErr, 0)
+		if pOrg.Message != "Upgrade Bossanova on this machine: your organization roster uses a newer format" {
+			t.Fatalf("org Message = %q", pOrg.Message)
+		}
+		if !strings.Contains(pOrg.Remedy, "Rebuild and restart") || !strings.Contains(pOrg.Remedy, "brew upgrade bossanova") {
+			t.Fatalf("org Remedy = %q, want dev rebuild guidance", pOrg.Remedy)
+		}
+
+		pDev := organizationRosterProblem("org-1", devErr, 0)
+		if pDev.Message != "Upgrade Bossanova on this machine: your device roster uses a newer format" {
+			t.Fatalf("device Message = %q", pDev.Message)
+		}
+		if !strings.Contains(pDev.Remedy, "Rebuild and restart") || !strings.Contains(pDev.Remedy, "brew upgrade bossanova") {
+			t.Fatalf("device Remedy = %q, want dev rebuild guidance", pDev.Remedy)
+		}
+	})
 }

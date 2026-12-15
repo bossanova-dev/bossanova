@@ -84,6 +84,8 @@ type RefreshBroker struct {
 	now         func() time.Time
 	failuresMu  sync.Mutex
 	failures    map[string]refreshFailureRecord
+	consumedMu  sync.Mutex
+	consumed    map[string]map[string]struct{}
 }
 
 // NewRefreshBroker starts the local endpoint, reclaiming the persisted loopback
@@ -180,7 +182,7 @@ func credentialDigest(blob []byte) (string, error) {
 }
 
 // refreshSecretDigest is the consumption identity: access/id-token changes or
-// ciphertext re-encryption cannot make an ambiguous refresh safe to retry.
+// ciphertext re-encryption cannot make a consumed or rejected refresh token safe to retry.
 func refreshSecretDigest(blob []byte) (string, error) {
 	top, err := parseObject(codexAuthForWrite(blob))
 	if err != nil {
@@ -313,21 +315,8 @@ func (b *RefreshBroker) refresh(ctx context.Context, c refreshCapability, j refr
 	if err != nil {
 		return nil, err
 	}
-	if j.AttemptDigest != "" {
-		// Reauthentication is the only recovery for an unknown provider outcome.
-		// A key roll leaves this digest unchanged and cannot authorize another POST.
-		resultDigest, _ := refreshSecretDigest(j.Result)
-		if secretDigest != j.AttemptDigest && secretDigest != resultDigest {
-			j.AttemptDigest = ""
-			j.Result = nil
-			if err = b.saveJournal(ctx, c.AccountID, j); err != nil {
-				return nil, err
-			}
-		} else if len(j.Result) == 0 {
-			return nil, errRefreshOutcomeUnknown
-		} else {
-			return b.finish(ctx, c.AccountID, j)
-		}
+	if result, handled, err := b.recoverPendingAttempt(ctx, c.AccountID, secretDigest, &j); handled || err != nil {
+		return result, err
 	}
 	if err = b.gate.Receive(ctx, c.AccountID); err != nil {
 		return nil, err
@@ -374,27 +363,89 @@ func (b *RefreshBroker) refresh(ctx context.Context, c refreshCapability, j refr
 	if after != digest {
 		return nil, errCredentialChangedWhileAcquiring
 	}
-	j.AttemptDigest, err = refreshSecretDigest(current)
+	return b.runExchange(ctx, c.AccountID, current, j)
+}
+
+func (b *RefreshBroker) markConsumed(accountID, digest string) {
+	if digest == "" {
+		return
+	}
+	b.consumedMu.Lock()
+	defer b.consumedMu.Unlock()
+	if b.consumed == nil {
+		b.consumed = map[string]map[string]struct{}{}
+	}
+	set := b.consumed[accountID]
+	if set == nil {
+		set = map[string]struct{}{}
+		b.consumed[accountID] = set
+	}
+	set[digest] = struct{}{}
+}
+
+func (b *RefreshBroker) isConsumed(accountID, digest string) bool {
+	if digest == "" {
+		return false
+	}
+	b.consumedMu.Lock()
+	defer b.consumedMu.Unlock()
+	_, ok := b.consumed[accountID][digest]
+	return ok
+}
+
+func (b *RefreshBroker) recoverPendingAttempt(ctx context.Context, accountID, secretDigest string, j *refreshJournal) ([]byte, bool, error) {
+	if j.AttemptDigest == "" {
+		return nil, false, nil
+	}
+	resultDigest, _ := refreshSecretDigest(j.Result)
+	if len(j.Result) > 0 && (secretDigest == j.AttemptDigest || secretDigest == resultDigest) {
+		result, err := b.finish(ctx, accountID, *j)
+		return result, true, err
+	}
+	if len(j.Result) == 0 && b.isConsumed(accountID, j.AttemptDigest) && !slices.Contains(j.Consumed, j.AttemptDigest) {
+		j.Consumed = append(j.Consumed, j.AttemptDigest)
+	}
+	j.AttemptDigest = ""
+	j.Result = nil
+	if err := b.saveJournal(ctx, accountID, *j); err != nil {
+		return nil, false, err
+	}
+	return nil, false, nil
+}
+
+func (b *RefreshBroker) runExchange(ctx context.Context, accountID string, current []byte, j refreshJournal) ([]byte, error) {
+	attemptDigest, err := refreshSecretDigest(current)
 	if err != nil {
 		return nil, err
 	}
-	j.Result = nil
-	if slices.Contains(j.Consumed, j.AttemptDigest) {
+	if slices.Contains(j.Consumed, attemptDigest) || b.isConsumed(accountID, attemptDigest) {
 		return nil, errRefreshSecretConsumed
 	}
-	j.Consumed = append(j.Consumed, j.AttemptDigest)
-	if err = b.saveJournal(ctx, c.AccountID, j); err != nil {
+	j.AttemptDigest = attemptDigest
+	j.Result = nil
+	if err = b.saveJournal(ctx, accountID, j); err != nil {
 		return nil, err
 	}
 	result, err := b.exchange(ctx, current)
 	if err != nil {
+		if errors.Is(err, errExchangeRejected) || errors.Is(err, errRefreshSecretConsumed) {
+			b.markConsumed(accountID, attemptDigest)
+			j.Consumed = append(j.Consumed, attemptDigest)
+		}
+		j.AttemptDigest = ""
+		_ = b.saveJournal(ctx, accountID, j)
 		return nil, err
 	}
+	j.Consumed = append(j.Consumed, attemptDigest)
 	j.Result = result
-	if err = b.saveJournal(ctx, c.AccountID, j); err != nil {
-		return nil, err
+	if err = b.saveJournal(ctx, accountID, j); err != nil {
+		b.markConsumed(accountID, attemptDigest)
+		j.AttemptDigest = ""
+		j.Result = nil
+		_ = b.saveJournal(ctx, accountID, j)
+		return nil, fmt.Errorf("%w: %w", errRefreshSecretConsumed, err)
 	}
-	return b.finish(ctx, c.AccountID, j)
+	return b.finish(ctx, accountID, j)
 }
 func (b *RefreshBroker) finish(ctx context.Context, id string, j refreshJournal) ([]byte, error) {
 	save := func() error {
@@ -455,20 +506,23 @@ func (b *RefreshBroker) exchange(ctx context.Context, blob []byte) ([]byte, erro
 	}
 	defer func() { _ = out.Body.Close() }()
 	if out.StatusCode != http.StatusOK {
-		return nil, errExchangeRejected
+		if out.StatusCode >= http.StatusBadRequest && out.StatusCode < http.StatusInternalServerError {
+			return nil, errExchangeRejected
+		}
+		return nil, errExchangeOutcomeUnknown
 	}
 	raw, err := io.ReadAll(io.LimitReader(out.Body, 65537))
 	if err != nil || len(raw) > 65536 {
-		return nil, errors.New("credential exchange result unreadable")
+		return nil, fmt.Errorf("%w: result unreadable", errRefreshSecretConsumed)
 	}
 	var refreshed tokenFields
 	if json.Unmarshal(raw, &refreshed) != nil || refreshed.AccessToken == "" {
-		return nil, errors.New("credential exchange result invalid")
+		return nil, fmt.Errorf("%w: result invalid", errRefreshSecretConsumed)
 	}
 	next, _ := json.Marshal(map[string]any{"tokens": refreshed, "last_refresh": time.Now().UTC().Format(time.RFC3339Nano)})
 	merged, err := mergePreservingIDToken(blob, next)
 	if err != nil {
-		return nil, fmt.Errorf("credential exchange merge failed")
+		return nil, fmt.Errorf("%w: merge failed", errRefreshSecretConsumed)
 	}
 	return merged, nil
 }

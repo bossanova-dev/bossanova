@@ -127,6 +127,25 @@ test('createSession launches the implement command unattended and waits for a la
   assert.equal(args.includes('--base-branch'), false)
 })
 
+test('createSession defaults only a claude child to opus[1m] when no model is configured', () => {
+  const launch = (agent, model) => {
+    const state = baseState([ticket('A')], { agent })
+    const { io, calls } = ioFor(
+      state,
+      {
+        new: () => JSON.stringify({ session: { id: 'sess-A', chat_id: 'chat-A' } }),
+      },
+      { model },
+    )
+    io.createSession({ ticket: state.tickets[0] })
+    const args = calls[0].args
+    return args.includes('--model') ? args[args.indexOf('--model') + 1] : null
+  }
+  assert.equal(launch('claude', ''), 'opus[1m]')
+  assert.equal(launch('codex', ''), null)
+  assert.equal(launch('codex', 'gpt-5.5'), 'gpt-5.5')
+})
+
 test('a delivered callback reads as absent so the cycle re-arms it; leased stays coverage', () => {
   assert.equal(normalizeCallbackRow({ state: 'delivered' }).state, 'fired')
   assert.equal(normalizeCallbackRow({ state: 'leased' }).state, 'active')

@@ -205,9 +205,9 @@ func TestMutatingTools(t *testing.T) {
 		{
 			tool: "record_chat",
 			args: map[string]any{"session_id": "s1", "agent_session_id": "a1", "title": "T", "agent_name": "claude", "resume": true},
-			backend: &fakeBackend{recordChat: func(_ context.Context, sid, aid, title, agent string, resume bool) (*pb.AgentChat, error) {
-				if sid != "s1" || aid != "a1" || title != "T" || agent != "claude" || !resume {
-					t.Errorf("record_chat args not forwarded: %q %q %q %q %v", sid, aid, title, agent, resume)
+			backend: &fakeBackend{recordChat: func(_ context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
+				if req.GetSessionId() != "s1" || req.GetAgentSessionId() != "a1" || req.GetTitle() != "T" || req.GetAgentName() != "claude" || !req.GetResume() {
+					t.Errorf("record_chat args not forwarded: %+v", req)
 				}
 				return &pb.AgentChat{Id: "chat-rc"}, nil
 			}},
@@ -270,9 +270,9 @@ func TestMutatingTools(t *testing.T) {
 		},
 		{
 			tool: "create_cron_job",
-			args: map[string]any{"repo_id": "r1", "name": "nightly", "prompt": "p", "schedule": "0 0 * * *", "enabled": true},
+			args: map[string]any{"repo_id": "r1", "name": "nightly", "prompt": "p", "schedule": "0 0 * * *", "enabled": true, "effort": "low"},
 			backend: &fakeBackend{createCronJob: func(_ context.Context, req *pb.CreateCronJobRequest) (*pb.CronJob, error) {
-				if req.GetRepoId() != "r1" || req.GetName() != "nightly" || req.GetSchedule() != "0 0 * * *" || !req.GetIsEnabled() {
+				if req.GetRepoId() != "r1" || req.GetName() != "nightly" || req.GetSchedule() != "0 0 * * *" || !req.GetIsEnabled() || req.GetEffort() != "low" {
 					t.Errorf("create_cron_job args not forwarded: %+v", req)
 				}
 				return &pb.CronJob{Id: "cron-ccj"}, nil
@@ -281,9 +281,9 @@ func TestMutatingTools(t *testing.T) {
 		},
 		{
 			tool: "update_cron_job",
-			args: map[string]any{"id": "c1", "name": "renamed", "enabled": false},
+			args: map[string]any{"id": "c1", "name": "renamed", "enabled": false, "effort": ""},
 			backend: &fakeBackend{updateCronJob: func(_ context.Context, req *pb.UpdateCronJobRequest) (*pb.CronJob, error) {
-				if req.GetId() != "c1" || req.GetName() != "renamed" || req.GetIsEnabled() {
+				if req.GetId() != "c1" || req.GetName() != "renamed" || req.GetIsEnabled() || req.Effort == nil || req.GetEffort() != "" {
 					t.Errorf("update_cron_job args not forwarded: %+v", req)
 				}
 				return &pb.CronJob{Id: "cron-ucj"}, nil
@@ -910,18 +910,19 @@ func TestCreateSessionToolDescriptionIsolatesTheZeroChangeGuidance(t *testing.T)
 // RecordChat with resume=false (spawning a live agent), and threads
 // session_id/title/agent_name through unchanged.
 func TestStartChatToolMintsUUIDAndCallsRecordChat(t *testing.T) {
-	var gotSID, gotAID, gotTitle, gotAgent string
+	var gotSID, gotAID, gotTitle, gotAgent, gotModel, gotEffort string
 	var gotResume bool
-	backend := &fakeBackend{recordChat: func(_ context.Context, sid, aid, title, agent string, resume bool) (*pb.AgentChat, error) {
-		gotSID, gotAID, gotTitle, gotAgent, gotResume = sid, aid, title, agent, resume
+	backend := &fakeBackend{recordChat: func(_ context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
+		gotSID, gotAID, gotTitle, gotAgent, gotResume = req.GetSessionId(), req.GetAgentSessionId(), req.GetTitle(), req.GetAgentName(), req.GetResume()
+		gotModel, gotEffort = req.GetModel(), req.GetEffort()
 		// A live spawn populates tmux_session_name; start_chat requires it.
-		return &pb.AgentChat{Id: "chat-sc", AgentSessionId: aid, TmuxSessionName: "boss-chat-" + aid}, nil
+		return &pb.AgentChat{Id: "chat-sc", AgentSessionId: gotAID, TmuxSessionName: "boss-chat-" + gotAID}, nil
 	}}
 	cs := newConnectedClient(t, backend, Options{})
 
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
 		Name:      "start_chat",
-		Arguments: map[string]any{"session_id": "s1", "title": "Second opinion", "agent_name": "codex"},
+		Arguments: map[string]any{"session_id": "s1", "title": "Second opinion", "agent_name": "codex", "model": "gpt-5.5", "effort": "low"},
 	})
 	if err != nil {
 		t.Fatalf("call start_chat: %v", err)
@@ -930,8 +931,8 @@ func TestStartChatToolMintsUUIDAndCallsRecordChat(t *testing.T) {
 		t.Fatalf("start_chat returned error result: %s", textOf(t, res))
 	}
 
-	if gotSID != "s1" || gotTitle != "Second opinion" || gotAgent != "codex" {
-		t.Errorf("start_chat did not forward args: session_id=%q title=%q agent_name=%q", gotSID, gotTitle, gotAgent)
+	if gotSID != "s1" || gotTitle != "Second opinion" || gotAgent != "codex" || gotModel != "gpt-5.5" || gotEffort != "low" {
+		t.Errorf("start_chat did not forward args: session_id=%q title=%q agent_name=%q model=%q effort=%q", gotSID, gotTitle, gotAgent, gotModel, gotEffort)
 	}
 	if gotResume {
 		t.Error("start_chat must call RecordChat with resume=false (a fresh live spawn), got resume=true")
@@ -951,9 +952,9 @@ func TestStartChatToolMintsUUIDAndCallsRecordChat(t *testing.T) {
 // tmux_session_name). Otherwise a caller would be told to send_chat_message to a
 // chat with no pane behind it.
 func TestStartChatToolRejectsWhenNoLiveTmux(t *testing.T) {
-	backend := &fakeBackend{recordChat: func(_ context.Context, _, aid, _, _ string, _ bool) (*pb.AgentChat, error) {
+	backend := &fakeBackend{recordChat: func(_ context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
 		// No TmuxSessionName: the daemon's spawn step no-oped (no tmux).
-		return &pb.AgentChat{Id: "chat-sc", AgentSessionId: aid}, nil
+		return &pb.AgentChat{Id: "chat-sc", AgentSessionId: req.GetAgentSessionId()}, nil
 	}}
 	cs := newConnectedClient(t, backend, Options{})
 

@@ -18,6 +18,8 @@ public final class AccountModel {
 
   public typealias DeviceKeyStoreFactory = @Sendable (CloudEnvironment) -> any DeviceKeyStore
   public typealias EnrolmentRefresher = @Sendable (CloudBackend, CloudTokens) async throws -> RosterRead
+  /// Re-pins the account's roster at a reset a person trusted, and returns the roster it now reads.
+  public typealias ResetTruster = @Sendable (CloudTokens, String, PendingRosterReset) throws -> VerifiedRoster
 
   public private(set) var state: State = .signedOut
   public var isSignedIn: Bool {
@@ -26,6 +28,11 @@ public final class AccountModel {
   /// The signed-in person's name, empty when the provider gave none.
   public private(set) var name = ""
   public private(set) var enrolment: DeviceEnrolment?
+  /// A reset of this account's devices past this Mac's pin, which nothing trusts until the person
+  /// compares its fingerprint and chooses Trust this reset.
+  public private(set) var pendingReset: PendingRosterReset?
+  /// True when the account's device roster carries an entry kind newer than this app understands.
+  public private(set) var isRosterUpgradeRequired = false
   /// The cloud the stored sign-in belongs to.
   public var environment: CloudEnvironment? { activeTokens?.environment ?? auth.tokens?.environment }
   /// The account scope used for enrolment and anchor persistence.
@@ -39,6 +46,7 @@ public final class AccountModel {
   @ObservationIgnored let deviceKeyStore: DeviceKeyStoreFactory
   @ObservationIgnored let joinAnchorStore: any DeviceJoinAnchorStore
   @ObservationIgnored let enrolmentRefresher: EnrolmentRefresher
+  @ObservationIgnored let resetTruster: ResetTruster
   @ObservationIgnored var activeTokens: CloudTokens?
   @ObservationIgnored var flow: Task<Void, Never>?
   @ObservationIgnored var refreshTask: Task<Void, Never>?
@@ -52,7 +60,8 @@ public final class AccountModel {
     enrolmentStore: any DeviceEnrolmentStore = KeychainDeviceEnrolmentStore(),
     deviceKeyStore: @escaping DeviceKeyStoreFactory = { KeychainDeviceKeyStore(environment: $0) },
     joinAnchorStore: any DeviceJoinAnchorStore = KeychainDeviceJoinAnchorStore(),
-    enrolmentRefresher: @escaping EnrolmentRefresher = AccountModel.defaultEnrolmentRefresher
+    enrolmentRefresher: @escaping EnrolmentRefresher = AccountModel.defaultEnrolmentRefresher,
+    resetTruster: @escaping ResetTruster = AccountModel.defaultResetTruster
   ) {
     self.auth = auth
     self.local = local
@@ -61,6 +70,7 @@ public final class AccountModel {
     self.deviceKeyStore = deviceKeyStore
     self.joinAnchorStore = joinAnchorStore
     self.enrolmentRefresher = enrolmentRefresher
+    self.resetTruster = resetTruster
   }
 
   public static func accountScope(for tokens: CloudTokens) -> String? {
@@ -73,6 +83,49 @@ public final class AccountModel {
     guard let scope = accountScope(for: tokens) else { return .empty }
     let store = RosterStore(environment: tokens.environment)
     return try await cloud.verifiedRoster(store: store, userSubject: scope)
+  }
+
+  nonisolated public static func defaultResetTruster(
+    tokens: CloudTokens,
+    accountScope: String,
+    pending: PendingRosterReset
+  ) throws -> VerifiedRoster {
+    try RosterStore(environment: tokens.environment)
+      .trustReset(userSubject: accountScope, records: pending.records, resetHead: pending.reset.head)
+      .roster
+  }
+
+  /// Trusts the pending reset once the person compared its fingerprint. The reset revoked this
+  /// Mac, so it also forgets its device keys and enrols again as a new device.
+  public func trustPendingReset() {
+    guard let pending = pendingReset, isSignedIn, let tokens = activeTokens,
+      let scope = Self.accountScope(for: tokens)
+    else { return }
+    let roster: VerifiedRoster
+    do {
+      roster = try resetTruster(tokens, scope, pending)
+    } catch RosterError.unknownEntryKind {
+      self.isRosterUpgradeRequired = true
+      self.error = DeviceEnrolModel.upgradeMessage
+      return
+    } catch {
+      self.error = "Couldn’t trust the reset. Check your connection, then try again."
+      return
+    }
+    let keys = deviceKeyStore(tokens.environment)
+    if let current = try? keys.load(),
+      !roster.devices.contains(where: { $0.isActive && $0.id == current.deviceID })
+    {
+      try? keys.delete()
+    }
+    try? enrolmentStore.clear(environment: tokens.environment, accountScope: scope)
+    pendingReset = nil
+    isRosterUpgradeRequired = false
+    enrolment = nil
+    error = nil
+    let cloud = makeCloudBackend(tokens: tokens, gate: .keyless)
+    router.set(cloud)
+    scheduleEnrolmentRefresh(cloud: cloud, tokens: tokens)
   }
 
   public func keyStore(for environment: CloudEnvironment) -> any DeviceKeyStore {
@@ -174,6 +227,7 @@ public final class AccountModel {
     state = .signedIn(email: t.email)
     name = t.name ?? ""
     activeTokens = t
+    isRosterUpgradeRequired = false
     SessionSnapshot.clear()
     let stored = Self.accountScope(for: t).flatMap { enrolmentStore.load(environment: t.environment, accountScope: $0) }
     let resolved = (try? resolvedGate(for: stored, environment: t.environment)) ?? (nil, .keyless)
@@ -198,6 +252,14 @@ public final class AccountModel {
     let read: RosterRead
     do {
       read = try await enrolmentRefresher(cloud, tokens)
+    } catch RosterError.unknownEntryKind {
+      if !Task.isCancelled, isSignedIn,
+        activeTokens?.environment == tokens.environment,
+        activeTokens.flatMap(Self.accountScope(for:)) == scope
+      {
+        isRosterUpgradeRequired = true
+      }
+      return
     } catch {
       return
     }
@@ -205,21 +267,28 @@ public final class AccountModel {
       activeTokens?.environment == tokens.environment,
       activeTokens.flatMap(Self.accountScope(for:)) == scope
     else { return }
+    isRosterUpgradeRequired = false
     let keys: DeviceKeys?
     do {
       keys = try deviceKeyStore(tokens.environment).load()
     } catch {
       return
     }
-    let adopted: DeviceEnrolment?
+    let roster: VerifiedRoster?
     switch read {
     case .empty:
-      adopted = nil
-    case .verified(let roster):
-      guard let keys else {
-        adopted = nil
-        break
-      }
+      pendingReset = nil
+      roster = nil
+    case .pendingReset(let pending):
+      // The reset revoked this Mac in the pending projection, so it fails closed until trusted.
+      pendingReset = pending
+      roster = pending.roster
+    case .verified(let verified):
+      pendingReset = nil
+      roster = verified
+    }
+    let adopted: DeviceEnrolment?
+    if let roster, let keys {
       do {
         adopted = try DeviceEnrolment.adopt(
           roster: roster,
@@ -229,6 +298,8 @@ public final class AccountModel {
       } catch {
         return
       }
+    } else {
+      adopted = nil
     }
     guard adopted != enrolment else { return }
     if let adopted, let keys {
@@ -296,6 +367,8 @@ public final class AccountModel {
     try? auth.signOut()
     activeTokens = nil
     enrolment = nil
+    pendingReset = nil
+    isRosterUpgradeRequired = false
     name = ""
     SessionSnapshot.clear()
     state = .signedOut

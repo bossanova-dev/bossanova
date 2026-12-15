@@ -26,7 +26,7 @@ func (s *OrganizationRosterSync) loadRevocations(ctx context.Context, scope devi
 	for _, snapshot := range snapshots {
 		snapshotMembers := make(map[string]*device.Roster, len(snapshot.Members))
 		for user, member := range snapshot.Members {
-			roster, err := verifyMemberRoster(user, member, domain.DeviceRosterSnapshot{}, nil)
+			roster, err := verifyMemberRoster(user, member, domain.DeviceRosterSnapshot{})
 			if err != nil {
 				return err
 			}

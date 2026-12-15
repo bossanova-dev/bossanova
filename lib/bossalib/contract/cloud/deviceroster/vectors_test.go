@@ -114,6 +114,8 @@ type verifyCaseVector struct {
 	ExpectedHead        *headVector     `json:"expectedHead,omitempty"`
 	ExpectedActiveIDs   []string        `json:"expectedActiveIDs,omitempty"`
 	ExpectedRevokedIDs  []string        `json:"expectedRevokedIDs,omitempty"`
+	ExpectedPendingIDs  []string        `json:"expectedPendingIDs,omitempty"`
+	ExpectedTrustedHead *headVector     `json:"expectedTrustedHead,omitempty"`
 	ExpectedRecoveryPub string          `json:"expectedRecoveryPub,omitempty"`
 	ExpectedSealing     []sealingVector `json:"expectedSealing,omitempty"`
 }
@@ -353,13 +355,25 @@ func assertExpectedRoster(t *testing.T, roster *Roster, tc verifyCaseVector) {
 			t.Fatalf("head = (%d, %x), want (%d, %s)", gotHead.Seq, gotHead.Hash, tc.ExpectedHead.Seq, tc.ExpectedHead.Hash)
 		}
 	}
-	var gotActive, gotRevoked []string
+	if tc.ExpectedTrustedHead != nil {
+		got := roster.TrustedHead()
+		if got.Seq != tc.ExpectedTrustedHead.Seq || hex.EncodeToString(got.Hash[:]) != tc.ExpectedTrustedHead.Hash {
+			t.Fatalf("trusted head = (%d, %x), want (%d, %s)", got.Seq, got.Hash, tc.ExpectedTrustedHead.Seq, tc.ExpectedTrustedHead.Hash)
+		}
+	}
+	var gotActive, gotRevoked, gotPending []string
 	for _, d := range roster.Devices() {
-		if d.Active {
+		switch {
+		case d.Active:
 			gotActive = append(gotActive, d.ID)
-		} else {
+		case d.Pending:
+			gotPending = append(gotPending, d.ID)
+		default:
 			gotRevoked = append(gotRevoked, d.ID)
 		}
+	}
+	if !reflect.DeepEqual(gotPending, tc.ExpectedPendingIDs) {
+		t.Fatalf("pending IDs = %v, want %v", gotPending, tc.ExpectedPendingIDs)
 	}
 	if !reflect.DeepEqual(gotActive, tc.ExpectedActiveIDs) {
 		t.Fatalf("active IDs = %v, want %v", gotActive, tc.ExpectedActiveIDs)
@@ -421,6 +435,17 @@ func generateVectors(t *testing.T) vectorFile {
 	recoverySeed := bytes.Repeat([]byte{0x66}, ed25519.SeedSize)
 	recoveryPriv := ed25519.NewKeyFromSeed(recoverySeed)
 	recoveryPub := recoveryPriv.Public().(ed25519.PublicKey)
+
+	resetSeed := bytes.Repeat([]byte{0x88}, ed25519.SeedSize)
+	resetPriv := ed25519.NewKeyFromSeed(resetSeed)
+	resetPub := resetPriv.Public().(ed25519.PublicKey)
+	resetID, _ := DeviceID(resetPub)
+	resetSeal := deterministicX25519Pub(t, 0x8a)
+
+	epochDaemonSeed := bytes.Repeat([]byte{0xaa}, ed25519.SeedSize)
+	epochDaemonPriv := ed25519.NewKeyFromSeed(epochDaemonSeed)
+	epochDaemonPub := epochDaemonPriv.Public().(ed25519.PublicKey)
+	epochDaemonID, _ := DeviceID(epochDaemonPub)
 
 	attackerSeed := bytes.Repeat([]byte{0x99}, ed25519.SeedSize)
 	attackerPriv := ed25519.NewKeyFromSeed(attackerSeed)
@@ -541,6 +566,30 @@ func generateVectors(t *testing.T) vectorFile {
 		CreatedAt:  1700000008000,
 		Signer:     daemonID,
 	}, daemonSeed, daemonPriv)
+	lifecycleCount := len(built)
+
+	addEntry("reset_browser", Entry{
+		Kind:       KindReset,
+		DeviceID:   resetID,
+		DeviceKind: DeviceKindBrowser,
+		Label:      "Firefox after reset",
+		SigningPub: resetPub,
+		SealingPub: resetSeal,
+		CloudID:    "vwr_vec_reset",
+		CreatedAt:  1700000008000,
+		Signer:     resetID,
+	}, resetSeed, resetPriv)
+
+	addEntry("add_daemon_after_reset", Entry{
+		Kind:       KindAdd,
+		DeviceID:   epochDaemonID,
+		DeviceKind: DeviceKindDaemon,
+		Label:      "New laptop",
+		SigningPub: epochDaemonPub,
+		CloudID:    "dmn_vec_epoch",
+		CreatedAt:  1700000009000,
+		Signer:     resetID,
+	}, resetSeed, resetPriv)
 
 	toRecordVectors := func(recs []Record) []recordVector {
 		out := make([]recordVector, 0, len(recs))
@@ -552,8 +601,12 @@ func generateVectors(t *testing.T) vectorFile {
 
 	entryVectors := make([]entryVector, 0, len(built))
 	fullRecords := make([]Record, 0, len(built))
-	for _, be := range built {
-		fullRecords = append(fullRecords, be.rec)
+	resetRecords := make([]Record, 0, len(built))
+	for i, be := range built {
+		if i < lifecycleCount {
+			fullRecords = append(fullRecords, be.rec)
+		}
+		resetRecords = append(resetRecords, be.rec)
 		entryVectors = append(entryVectors, entryVector{
 			Name: be.name,
 			Entry: entryFieldsVector{
@@ -747,6 +800,48 @@ func generateVectors(t *testing.T) vectorFile {
 	shortSealEntry.PrevHash = built[0].hash[:]
 	shortSealRaw := encodeFields(shortSealEntry)
 	shortSealRec := Record{Entry: shortSealRaw, Signature: ed25519.Sign(daemonPriv, shortSealRaw)}
+	resetHead := built[lifecycleCount].hash
+	lastHead := built[len(built)-1].hash
+	preResetHead := built[lifecycleCount-1].hash
+	oldDeviceIDs := []string{daemonID, browserID, legacyID, cliID, macID, gatewayID}
+	resetBase := Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        uint64(lifecycleCount),
+		PrevHash:   preResetHead[:],
+		Kind:       KindReset,
+		DeviceID:   resetID,
+		DeviceKind: DeviceKindBrowser,
+		SigningPub: resetPub,
+		SealingPub: resetSeal,
+		CreatedAt:  1700000008000,
+		Signer:     resetID,
+	}
+	resetWithRecovery := resetBase
+	resetWithRecovery.RecoveryPub = recoveryPub
+	resetWithRecoveryRec := signUnchecked(resetWithRecovery, resetPriv)
+	resetOtherSigner := resetBase
+	resetOtherSigner.Signer = daemonID
+	resetOtherSignerRec := signUnchecked(resetOtherSigner, daemonPriv)
+	resetGenesis := resetBase
+	resetGenesis.Seq = 0
+	resetGenesis.PrevHash = nil
+	resetGenesisRec := signUnchecked(resetGenesis, resetPriv)
+	recoveryAfterResetRec, _ := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        uint64(lifecycleCount) + 1,
+		PrevHash:   resetHead[:],
+		Kind:       KindAdd,
+		DeviceID:   epochDaemonID,
+		DeviceKind: DeviceKindDaemon,
+		SigningPub: epochDaemonPub,
+		CreatedAt:  1700000009000,
+		Signer:     RecoverySigner,
+	}, recoveryPriv)
+	withResets := func(recs ...Record) []Record {
+		return append(append([]Record(nil), fullRecords...), recs...)
+	}
 
 	verifyCases := []verifyCaseVector{
 		{
@@ -836,6 +931,66 @@ func generateVectors(t *testing.T) vectorFile {
 			Pinned:      &headVector{Seq: 1, Hash: h(built[1].hash[:])},
 			ExpectValid: false,
 			ExpectError: "rollback",
+		},
+		{
+			Name:                "valid_reset_trusted_without_pin",
+			UserScope:           scope,
+			Records:             toRecordVectors(resetRecords),
+			ExpectValid:         true,
+			ExpectedHead:        &headVector{Seq: uint64(len(built) - 1), Hash: h(lastHead[:])},
+			ExpectedTrustedHead: &headVector{Seq: uint64(len(built) - 1), Hash: h(lastHead[:])},
+			ExpectedActiveIDs:   []string{resetID, epochDaemonID},
+			ExpectedRevokedIDs:  oldDeviceIDs,
+		},
+		{
+			Name:                "valid_reset_pending_with_pre_reset_pin",
+			UserScope:           scope,
+			Records:             toRecordVectors(resetRecords),
+			Pinned:              &headVector{Seq: uint64(lifecycleCount - 1), Hash: h(preResetHead[:])},
+			ExpectValid:         true,
+			ExpectedHead:        &headVector{Seq: uint64(len(built) - 1), Hash: h(lastHead[:])},
+			ExpectedTrustedHead: &headVector{Seq: uint64(lifecycleCount - 1), Hash: h(preResetHead[:])},
+			ExpectedRevokedIDs:  oldDeviceIDs,
+			ExpectedPendingIDs:  []string{resetID, epochDaemonID},
+		},
+		{
+			Name:                "valid_reset_trusted_with_pin_at_reset",
+			UserScope:           scope,
+			Records:             toRecordVectors(resetRecords),
+			Pinned:              &headVector{Seq: uint64(lifecycleCount), Hash: h(resetHead[:])},
+			ExpectValid:         true,
+			ExpectedHead:        &headVector{Seq: uint64(len(built) - 1), Hash: h(lastHead[:])},
+			ExpectedTrustedHead: &headVector{Seq: uint64(len(built) - 1), Hash: h(lastHead[:])},
+			ExpectedActiveIDs:   []string{resetID, epochDaemonID},
+			ExpectedRevokedIDs:  oldDeviceIDs,
+		},
+		{
+			Name:        "reject_reset_with_recovery_pub",
+			UserScope:   scope,
+			Records:     toRecordVectors(withResets(resetWithRecoveryRec)),
+			ExpectValid: false,
+			ExpectError: "invalid_entry",
+		},
+		{
+			Name:        "reject_reset_signed_by_other_device",
+			UserScope:   scope,
+			Records:     toRecordVectors(withResets(resetOtherSignerRec)),
+			ExpectValid: false,
+			ExpectError: "invalid_entry",
+		},
+		{
+			Name:        "reject_reset_at_seq_zero",
+			UserScope:   scope,
+			Records:     toRecordVectors([]Record{resetGenesisRec}),
+			ExpectValid: false,
+			ExpectError: "invalid_entry",
+		},
+		{
+			Name:        "reject_recovery_add_after_reset",
+			UserScope:   scope,
+			Records:     toRecordVectors(withResets(built[lifecycleCount].rec, recoveryAfterResetRec)),
+			ExpectValid: false,
+			ExpectError: "no_recovery_key",
 		},
 		{
 			Name:        "reject_fork_at_pinned_head",
@@ -1010,4 +1165,11 @@ func TestSetSealingVectors_DeviceRoster_AC301401(t *testing.T) {
 		t.Fatalf("found %d set_sealing verify cases, want the accept case, the lifecycle and six rejects", len(cases))
 	}
 	verifyChainCaseVectors(t, vectorFile{VerifyCases: cases})
+}
+
+// signUnchecked frames and signs an entry without validating it, so vectors
+// can carry malformed entries every implementation must reject.
+func signUnchecked(e Entry, key ed25519.PrivateKey) Record {
+	raw := encodeFields(e)
+	return Record{Entry: raw, Signature: ed25519.Sign(key, raw)}
 }

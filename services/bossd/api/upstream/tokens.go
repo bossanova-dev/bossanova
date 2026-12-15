@@ -28,15 +28,10 @@ import (
 
 // ErrAuthExpired is the umbrella sentinel for every state that can only be
 // resolved by a new `boss login`. It is returned (wrapped) by Refresh when
-// the stored refresh token can no longer be used — either because WorkOS
-// authoritatively rejected it (ErrRefreshTokenRejected) or because a refresh
-// exchange was dispatched and its outcome could never be confirmed
-// (ErrRefreshOutcomeUnknown), which means WorkOS may already have consumed
-// and rotated the token. Callers detect this with errors.Is and treat it as
-// "stop retrying, wait for the user to log in again" rather than continuing
-// the normal reconnect/backoff loop. It is deliberately broad: use the
-// specific sentinels below when the distinction matters (diagnostics, the
-// persisted re-login reason), and ErrAuthExpired when it does not.
+// WorkOS authoritatively rejected the refresh token (ErrRefreshTokenRejected),
+// when credentials were removed (errCredentialsRemoved), or when a persisted
+// re-login marker has no refresh token left to retry. Callers detect this with
+// errors.Is and treat it as "stop retrying, wait for the user to log in again".
 var ErrAuthExpired = errors.New("auth expired: re-login required")
 
 // ErrRefreshTokenRejected is an authoritative terminal rejection: WorkOS
@@ -52,21 +47,11 @@ var ErrRefreshTokenAlreadyExchanged = fmt.Errorf("refresh token already exchange
 
 // ErrRefreshOutcomeUnknown means the refresh request was dispatched but its
 // result never came back (transport failure, or a response body that could not
-// be read). WorkOS may or may not have consumed and rotated the one-shot
-// refresh token — but that ambiguity does not have to be resolved to act on
-// it. WorkOS keeps a 30-second replay grace window (workOSReplayGraceWindow)
-// in which re-presenting the SAME refresh token returns the tokens it already
-// rotated, idempotently, rather than an error; its session-resilience guidance
-// is explicitly "retry the same refresh token" and "never destroy a session on
-// a transient failure" (https://workos.com/docs/authkit/session-resilience).
-// So refresh() replays this error immediately, inside that window, and only
-// fails closed — persisting the reason and waiting for a new login — once the
-// replay budget (maxAmbiguousDispatches) is spent. BOS-941 reversed BOS-659's
-// fail-on-the-first-dispatch behaviour on the strength of that documented
-// window: a replay that lands after it is answered authoritatively, which is
-// the same terminal state failing closed produced immediately, only reached
-// after the recoverable case has been given its chance.
-var ErrRefreshOutcomeUnknown = fmt.Errorf("refresh outcome could not be confirmed: %w", ErrAuthExpired)
+// be read). It deliberately does NOT wrap ErrAuthExpired: after the in-window
+// replay budget (maxAmbiguousDispatches) is spent, the daemon keeps the stored
+// refresh token and retries with capped exponential backoff until WorkOS either
+// succeeds or answers with an authoritative rejection.
+var ErrRefreshOutcomeUnknown = errors.New("refresh outcome could not be confirmed")
 
 // refreshFailureClass is the enumerated, non-secret shape of a failed refresh
 // exchange. The sanitized pause warning deliberately drops the wrapped error
@@ -197,10 +182,9 @@ func (t *keychainTokens) reloginReason() string {
 	return reloginReasonRefreshTokenRejected
 }
 
-// reloginError maps a persisted reason back to the sentinel callers match on.
 func reloginError(reason string) error {
 	if reason == reloginReasonRefreshOutcomeUnknown {
-		return ErrRefreshOutcomeUnknown
+		return fmt.Errorf("%w: %w", ErrRefreshOutcomeUnknown, ErrAuthExpired)
 	}
 	return ErrRefreshTokenRejected
 }
@@ -769,6 +753,13 @@ type KeychainTokenProvider struct {
 
 	scope tokenScope
 
+	clock                         func() time.Time
+	retryingRefresh               bool
+	retryBackoff                  time.Duration
+	nextRetryAt                   time.Time
+	lastUnconfirmedTok            string
+	startupUnknownRecoveryPending bool
+
 	// refreshGroup coalesces concurrent Refresh calls into a single WorkOS
 	// exchange. The StreamClient opens two streams (DaemonStream and
 	// TerminalStream) that each carry their own refresher; when an access
@@ -938,25 +929,10 @@ func (p *KeychainTokenProvider) Refresh(ctx context.Context) (string, error) {
 // lock and persists the new tokens back to keychain. Always invoked through
 // Refresh's single-flight wrapper.
 func (p *KeychainTokenProvider) refresh(ctx context.Context) (tok string, retErr error) {
-	originalAccess, refreshTok, pendingReason, scopeRefused := p.snapshotForRefresh()
-	if scopeRefused {
-		return "", nil
-	}
-	originalRefreshTok := refreshTok
-
-	// A durable re-login marker is final until the user logs in again: return
-	// without dispatching anything, so a possibly-consumed refresh token is
-	// never replayed. `boss login` clears the marker and Reload() picks that up.
-	if pendingReason != "" {
-		return "", reloginError(pendingReason)
-	}
-
-	clientID := os.Getenv(p.clientIDEnv)
-	if clientID == "" {
-		clientID = defaultWorkOSClientID
-	}
-	if refreshTok == "" || clientID == "" {
-		return "", fmt.Errorf("refresh not configured (empty refresh token or %s)", p.clientIDEnv)
+	snap := p.snapshotForRefresh()
+	clientID, earlyErr, done := p.validateRefreshPreconditions(snap)
+	if done {
+		return "", earlyErr
 	}
 
 	lockCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -971,74 +947,18 @@ func (p *KeychainTokenProvider) refresh(ctx context.Context) (tok string, retErr
 		}
 	}()
 
-	latest, err := loadKeychainTokensFn()
-	if keychainRecordDeleted(err) {
-		// `boss logout` deleted the record while this refresh waited for the
-		// cross-process lock, and its notification to the daemon never landed.
-		// Logout performs no WorkOS revoke, so the cached refresh token would
-		// still exchange cleanly — dispatching it and saving the result is
-		// precisely how a logged-out user gets silently signed back in.
-		p.clearCache()
-		return "", errCredentialsRemoved
-	}
-	if err != nil {
-		// The record may have been marked for re-login by another daemon while
-		// this process waited for the lock. Do not exchange an unverifiable
-		// cached refresh token; preserve it only for a later retry.
-		return "", fmt.Errorf("load tokens before refresh: %w", err)
-	}
-	if p.applyTokensAndCheckScope(latest) {
-		return "", nil
-	}
-	// Another process may have flagged the shared record while we waited
-	// for the cross-process lock. Same rule: no exchange from a marked
-	// record.
-	if reason := latest.reloginReason(); reason != "" {
-		return "", reloginError(reason)
-	}
-	if latest.valid() && (latest.RefreshToken != originalRefreshTok || latest.AccessToken != originalAccess) {
-		return latest.AccessToken, nil
-	}
-	if latest.RefreshToken != "" {
-		refreshTok = latest.RefreshToken
+	latest, refreshTok, earlyTok, earlyErr, done := p.loadTokensForRefresh(snap)
+	if done {
+		return earlyTok, earlyErr
 	}
 
-	// Two budgets, deliberately on two counters. `attempts` bounds the
-	// supersede-adoption paths below, whose `continue`s retry with NEWER
-	// credentials; `replays` bounds the ambiguous-outcome path, whose `continue`
-	// retries the SAME token inside WorkOS's grace window. Sharing one counter
-	// — as this loop did when supersede was its only retry — would let a
-	// supersede race spend the replay budget and vice versa.
-	//
-	// Only the supersede budget appears in the loop condition, and that is the
-	// point: each budget is enforced in exactly ONE place. Replay exhaustion is
-	// enforced inside the ErrRefreshOutcomeUnknown branch below, which returns
-	// flagRetainedRecord rather than falling out of the loop — so a
-	// `replays < maxAmbiguousDispatches` conjunct here could never fire, and
-	// stating the same invariant twice invites an editor to trust the condition
-	// and drop the branch's `return`, which would silently turn a spent replay
-	// budget into the non-terminal errRefreshSuperseded below. The overall
-	// bound is still at most maxSupersedeAttempts + maxAmbiguousDispatches - 1
-	// dispatches, which
-	// TestKeychainTokenProviderRefreshAmbiguousAfterStaleRecoveryClearsNewerToken
-	// pins by scripting every dispatch of a mixed supersede-plus-replay run.
-	//
-	// The separation is of the BUDGETS, not of the tokens: `replays` is not
-	// reset when a supersede adopts a newer token, so a token adopted after the
-	// replay budget is partly spent inherits what is left of it rather than a
-	// fresh three. That is deliberate. It keeps the window invariant trivially
-	// true (per-token dispatches stay at or below maxAmbiguousDispatches, and
-	// the overall bound stays legible above), and it is strictly better than
-	// the pre-BOS-941 behaviour, where an adopted token got no replay at all.
-	// Resetting would give each token its own budget at the cost of 6
-	// dispatches and 48s of single-flight blocking, which is the trade this
-	// declines.
-	//
-	// unconfirmedTok is the identity half that `replays` cannot carry: the
-	// token whose dispatch actually went unconfirmed. `replays` survives a
-	// supersede adoption but `refreshTok` does not, so the count alone cannot
-	// answer "was THIS token the one we replayed?" — which is exactly what the
-	// re-login reason override below has to know.
+	activeSnap := p.snapshotForRefresh()
+	singleProbe := activeSnap.retrying || activeSnap.isStartupRecovery()
+	replayBudget := maxAmbiguousDispatches
+	if singleProbe {
+		replayBudget = 1
+	}
+
 	attempts, replays := 0, 0
 	var unconfirmedTok string
 	for attempts < maxSupersedeAttempts {
@@ -1046,186 +966,214 @@ func (p *KeychainTokenProvider) refresh(ctx context.Context) (tok string, retErr
 		refreshed, err := refreshWorkOSTokenFn(requestCtx, clientID, refreshTok)
 		requestCancel()
 		if err != nil {
-			// Ambiguous outcome: the exchange was dispatched but never
-			// confirmed. WorkOS's replay grace window makes re-presenting the
-			// SAME token the documented recovery — inside the window it returns
-			// the tokens already rotated for the lost response — so replay
-			// immediately: no backoff and no keychain re-read, both of which
-			// spend the window this depends on. Only an exhausted budget keeps
-			// the credentials as stored and records why re-login is needed,
-			// exactly as before. Checked before the terminal branch because both
-			// compose with ErrAuthExpired, and the replay lives lexically INSIDE
-			// this branch so an authoritative ErrRefreshTokenRejected below
-			// cannot inherit the budget — replaying a token WorkOS has
-			// definitively refused is waste, not safety.
 			if errors.Is(err, ErrRefreshOutcomeUnknown) {
-				// A dead parent context makes both halves of this branch
-				// wrong. The budget is sized in wall-clock terms
-				// (maxAmbiguousDispatches whole workOSRefreshTimeouts inside
-				// the grace window), but a cancelled or nearly-expired ctx
-				// truncates every requestCtx below it, so the remaining
-				// dispatches fail in microseconds — and they fail AMBIGUOUSLY,
-				// because net/http reports GotConn from the idle pool before
-				// roundTrip observes the dead context. Spending the budget that
-				// way and then writing the durable sign-out marker would turn a
-				// caller-side deadline (a shutdown, or the startup refresh's
-				// 10s cap in cmd/main.go) into a permanent sign-out that no
-				// WorkOS exchange ever justified. Return a plain error instead:
-				// it does not compose with ErrAuthExpired, so the tick-level
-				// retry in runTokenRefresher picks the exchange back up with a
-				// live context.
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					return "", fmt.Errorf("refresh outcome unconfirmed and the caller's context ended before a replay could be spent: %w", ctxErr)
 				}
 				replays++
-				if replays >= maxAmbiguousDispatches {
-					return p.flagRetainedRecord(refreshTok, reloginReasonRefreshOutcomeUnknown, err)
+				if replays >= replayBudget {
+					return p.enterRefreshRetryBackoff(refreshTok, err)
 				}
 				unconfirmedTok = refreshTok
 				logRefreshReplay(ctx, replays, err)
 				continue
 			}
 			if errors.Is(err, ErrAuthExpired) {
-				reloaded, loadErr := loadKeychainTokensFn()
-				if loadErr == nil && reloaded.RefreshToken != "" && reloaded.RefreshToken != refreshTok {
-					if tok, adoptErr, done := p.adoptReloadedTokens(reloaded); done {
-						return tok, adoptErr
-					}
-					// Advance `latest` alongside `refreshTok` (as the
-					// success-path race below does): it is the record a
-					// second attempt would write back, and leaving it on the
-					// pre-recovery snapshot would persist the older token
-					// over the newer one this branch just adopted.
-					latest = reloaded
-					refreshTok = reloaded.RefreshToken
-					attempts++
-					continue
+				superseded, resTok, resErr := p.handleRefreshAuthExpired(latest, refreshTok, unconfirmedTok, activeSnap, err)
+				if superseded == nil {
+					return resTok, resErr
 				}
-				// Authoritative rejection with nothing newer to adopt: retain
-				// the entry (email included) behind the re-login marker.
-				preserved := latest
-				if loadErr == nil {
-					preserved = reloaded
-				}
-				reason := preservedReloginReason(preserved, refreshTok, err)
-				if unconfirmedTok != "" && refreshTok == unconfirmedTok &&
-					errors.Is(err, ErrRefreshTokenAlreadyExchanged) {
-					// Our own replay of THIS token produced this answer, so the
-					// token was consumed by the dispatch whose response we lost:
-					// the unconfirmed exchange is why re-login is needed, not a
-					// bad credential. Same precision rule as
-					// preservedReloginReason's cross-daemon case, sourced from
-					// this loop's own history instead of from a marker another
-					// daemon left on the record.
-					//
-					// The token-identity conjunct is load-bearing, not
-					// belt-and-braces: `replays` is loop-global and survives a
-					// supersede adoption, so `replays > 0` alone would persist
-					// refresh_outcome_unknown for the ordering "unknown on token
-					// A, adopt token B, already-exchanged on token B" — a token
-					// this loop never replayed, and one for which
-					// refresh_token_rejected is the accurate reason.
-					// preservedReloginReason makes the same identity check for
-					// the same reason.
-					reason = reloginReasonRefreshOutcomeUnknown
-				}
-				return p.flagRetainedRecord(refreshTok, reason, err)
+				latest = superseded
+				refreshTok = superseded.RefreshToken
+				activeSnap = p.snapshotForRefresh()
+				singleProbe = false
+				replayBudget = maxAmbiguousDispatches
+				replays = 0
+				unconfirmedTok = ""
+				attempts++
+				continue
+			}
+			if singleProbe {
+				return p.enterRefreshRetryBackoff(refreshTok, err)
 			}
 			return "", err
 		}
-		if refreshed.RefreshToken == "" {
-			refreshed.RefreshToken = refreshTok
+		superseded, resTok, resErr := p.commitRefreshedTokens(latest, refreshTok, refreshed)
+		if superseded == nil {
+			return resTok, resErr
 		}
-		// A successful exchange always writes a clean record: any stale
-		// re-login marker is resolved by this rotation.
-		refreshed.NeedsRelogin = false
-		refreshed.ReloginReason = ""
-		if latest != nil && refreshed.Email == "" {
-			refreshed.Email = latest.Email
-		}
-		current, loadErr := loadKeychainTokensFn()
-		if keychainRecordDeleted(loadErr) {
-			// The item was deleted while the exchange was in flight (the
-			// pre-loop load can miss that when the keychain is momentarily
-			// unreadable). The rotated tokens are perfectly good, and saving
-			// them would RECREATE the record the user deleted. Drop them.
-			p.clearCache()
-			return "", errCredentialsRemoved
-		}
-		if loadErr == nil && current.RefreshToken != "" && current.RefreshToken != refreshTok {
-			// Same rule as the pre-loop load and the invalid_grant recovery:
-			// a scoped-out, already-valid, or flagged record never drives
-			// another exchange.
-			if tok, adoptErr, done := p.adoptReloadedTokens(current); done {
-				return tok, adoptErr
-			}
-			latest = current
-			refreshTok = current.RefreshToken
-			attempts++
-			continue
-		}
-		p.mu.Lock()
-		p.applyTokensLocked(refreshed)
-		p.mu.Unlock()
-		if err := saveKeychainTokensFn(refreshed); err != nil {
-			return p.scopedAccessToken(refreshed.AccessToken), fmt.Errorf("save refreshed tokens: %w", err)
-		}
-		return p.scopedAccessToken(refreshed.AccessToken), nil
+		latest = superseded
+		refreshTok = superseded.RefreshToken
+		activeSnap = p.snapshotForRefresh()
+		singleProbe = false
+		replayBudget = maxAmbiguousDispatches
+		replays = 0
+		unconfirmedTok = ""
+		attempts++
 	}
 
-	// Only the supersede budget can bring us here: the replay branch flags from
-	// inside itself. Both supersede `continue` paths adopted newer, UNFLAGGED
-	// credentials, so exhausting that budget means we kept being superseded —
-	// not that the user must sign in again. Returning ErrAuthExpired here would park both stream
-	// loops behind AuthState with a clean record on disk and nothing left to
-	// call MarkOK, the same stranding flagRetainedRecord exists to avoid.
 	return "", errRefreshSuperseded
+}
+
+func (p *KeychainTokenProvider) validateRefreshPreconditions(snap refreshSnapshot) (clientID string, err error, done bool) {
+	if snap.scopeRefused {
+		return "", nil, true
+	}
+	startupRecovery := snap.isStartupRecovery()
+	if snap.pendingReason != "" && !startupRecovery {
+		return "", reloginError(snap.pendingReason), true
+	}
+	if err := p.retryBackoffError(snap); err != nil {
+		return "", err, true
+	}
+	clientID = os.Getenv(p.clientIDEnv)
+	if clientID == "" {
+		clientID = defaultWorkOSClientID
+	}
+	if snap.refresh == "" || clientID == "" {
+		return "", fmt.Errorf("refresh not configured (empty refresh token or %s)", p.clientIDEnv), true
+	}
+	return clientID, nil, false
+}
+
+func (p *KeychainTokenProvider) loadTokensForRefresh(snap refreshSnapshot) (latest *keychainTokens, refreshTok, earlyTok string, earlyErr error, done bool) {
+	latest, err := loadKeychainTokensFn()
+	if keychainRecordDeleted(err) {
+		p.clearCache()
+		return nil, "", "", errCredentialsRemoved, true
+	}
+	if err != nil {
+		return nil, "", "", fmt.Errorf("load tokens before refresh: %w", err), true
+	}
+	if p.applyTokensAndCheckScope(latest) {
+		return nil, "", "", nil, true
+	}
+	if reason := latest.reloginReason(); reason != "" && !snap.allowsPersistedUnknown(latest) {
+		return nil, "", "", reloginError(reason), true
+	}
+	if latest.valid() && (latest.RefreshToken != snap.refresh || latest.AccessToken != snap.access) {
+		return nil, "", latest.AccessToken, nil, true
+	}
+	refreshTok = snap.refresh
+	if latest.RefreshToken != "" {
+		refreshTok = latest.RefreshToken
+	}
+	return latest, refreshTok, "", nil, false
+}
+
+func alreadyExchangedAfterUnconfirmed(refreshTok, unconfirmedTok, lastUnconfirmedTok string, err error) bool {
+	if !errors.Is(err, ErrRefreshTokenAlreadyExchanged) {
+		return false
+	}
+	return (unconfirmedTok != "" && refreshTok == unconfirmedTok) ||
+		(lastUnconfirmedTok != "" && refreshTok == lastUnconfirmedTok)
+}
+
+func (p *KeychainTokenProvider) handleRefreshAuthExpired(
+	latest *keychainTokens,
+	refreshTok, unconfirmedTok string,
+	snap refreshSnapshot,
+	err error,
+) (superseded *keychainTokens, tok string, retErr error) {
+	reloaded, loadErr := loadKeychainTokensFn()
+	if loadErr == nil && reloaded.RefreshToken != "" && reloaded.RefreshToken != refreshTok {
+		if tok, adoptErr, done := p.adoptReloadedTokens(reloaded); done {
+			return nil, tok, adoptErr
+		}
+		return reloaded, "", nil
+	}
+	preserved := latest
+	if loadErr == nil {
+		preserved = reloaded
+	}
+	reason := preservedReloginReason(preserved, refreshTok, err)
+	if alreadyExchangedAfterUnconfirmed(refreshTok, unconfirmedTok, snap.lastUnconfirmedTok, err) {
+		reason = reloginReasonRefreshOutcomeUnknown
+	}
+	tok, retErr = p.flagRetainedRecord(refreshTok, reason, err)
+	return nil, tok, retErr
+}
+
+func (p *KeychainTokenProvider) commitRefreshedTokens(
+	latest *keychainTokens,
+	refreshTok string,
+	refreshed *keychainTokens,
+) (superseded *keychainTokens, tok string, retErr error) {
+	if refreshed.RefreshToken == "" {
+		refreshed.RefreshToken = refreshTok
+	}
+	refreshed.NeedsRelogin = false
+	refreshed.ReloginReason = ""
+	if latest != nil && refreshed.Email == "" {
+		refreshed.Email = latest.Email
+	}
+	current, loadErr := loadKeychainTokensFn()
+	if keychainRecordDeleted(loadErr) {
+		p.clearCache()
+		return nil, "", errCredentialsRemoved
+	}
+	if loadErr == nil && current.RefreshToken != "" && current.RefreshToken != refreshTok {
+		if tok, adoptErr, done := p.adoptReloadedTokens(current); done {
+			return nil, tok, adoptErr
+		}
+		return current, "", nil
+	}
+	p.mu.Lock()
+	p.resetRetryStateLocked()
+	p.applyTokensLocked(refreshed)
+	p.mu.Unlock()
+	if err := saveKeychainTokensFn(refreshed); err != nil {
+		return nil, p.scopedAccessToken(refreshed.AccessToken), fmt.Errorf("save refreshed tokens: %w", err)
+	}
+	return nil, p.scopedAccessToken(refreshed.AccessToken), nil
 }
 
 func (p *KeychainTokenProvider) applyTokensLocked(tokens *keychainTokens) {
 	previous := p.reloginReason
+	prevRefresh := p.refreshToken
 	if reason := tokens.reloginReason(); reason != "" {
-		// The record is retained on disk for its identity, but a provider
-		// loaded from it must expose no bearer token and must never replay the
-		// refresh token it still carries.
+		if reason == reloginReasonRefreshOutcomeUnknown && tokens.RefreshToken != "" {
+			if p.retryingRefresh && p.refreshToken == tokens.RefreshToken {
+				return
+			}
+			p.accessToken = ""
+			p.refreshToken = tokens.RefreshToken
+			p.expiresAt = time.Time{}
+			p.reloginReason = reason
+			if previous != reason || prevRefresh != tokens.RefreshToken {
+				p.startupUnknownRecoveryPending = true
+				p.resetRetryStateLocked()
+			}
+			if previous != reason {
+				logAuthWedge(p.logOrNop(), reason)
+			}
+			p.scope.resetLog()
+			return
+		}
 		p.accessToken = ""
 		p.refreshToken = ""
 		p.expiresAt = time.Time{}
 		p.reloginReason = reason
-		// Announce the TRANSITION only. applyTokensLocked runs on every
-		// keychain read — startup, Reload, and each refresh — so warning
-		// unconditionally would emit the same line on a cadence for a
-		// condition that is permanent until `boss login`. Gating on a CHANGE
-		// makes it one line per time the diagnosis actually moves, including
-		// the startup read that loads an already-marked record (previous is ""
-		// on a fresh provider), which is exactly the BOS-942 case that
-		// otherwise logged nothing at all.
-		//
-		// It gates on previous != reason rather than previous == "" because
-		// the reason is the operator's only cause line, and it does change —
-		// refresh_outcome_unknown hardening into refresh_token_rejected, say.
-		// Announcing only the first one left that line naming a superseded
-		// diagnosis for the rest of the process lifetime. The anti-spam
-		// property is unchanged: an unchanged reason still logs exactly once.
-		//
-		// "Once per change" is bounded rather than merely finite only because
-		// the marker does not oscillate: it is written by the refresh paths in
-		// this process, and each transition is a hardening (unset ->
-		// refresh_outcome_unknown -> refresh_token_rejected) that no path
-		// walks back without a `boss login` clearing the record outright. If a
-		// second writer against the same record is ever introduced, alternating
-		// markers would announce at the refresh cadence — gate on a monotone
-		// severity order at that point, not on inequality.
+		p.startupUnknownRecoveryPending = false
+		p.resetRetryStateLocked()
 		if previous != reason {
 			logAuthWedge(p.logOrNop(), reason)
 		}
 		p.scope.resetLog()
 		return
 	}
+	sameRecord := p.retryingRefresh &&
+		tokens.RefreshToken == p.refreshToken &&
+		tokens.AccessToken == p.accessToken &&
+		tokens.ExpiresAt.Equal(p.expiresAt)
 	p.accessToken = tokens.AccessToken
 	p.refreshToken = tokens.RefreshToken
 	p.expiresAt = tokens.ExpiresAt
 	p.reloginReason = ""
+	p.startupUnknownRecoveryPending = false
+	if !sameRecord {
+		p.resetRetryStateLocked()
+	}
 	p.maybeLogScopeRefusalLocked()
 }
 
@@ -1371,29 +1319,19 @@ func (p *KeychainTokenProvider) clearCacheLocked() {
 	p.refreshToken = ""
 	p.expiresAt = time.Time{}
 	p.reloginReason = ""
+	p.startupUnknownRecoveryPending = false
+	p.resetRetryStateLocked()
 	p.scope.resetLog()
 }
 
 // preservedReloginReason picks the reason to persist for an authoritative
-// rejection. When the retained record already carries a pending
-// unknown-outcome marker for this very refresh token and WorkOS now confirms
-// the token was already exchanged, that earlier reason is the accurate
-// description of what happened, so it is kept rather than downgraded.
-//
-// Reviewers keep reading that branch as dead, on the grounds that refresh()
-// returns early for a marked record before it can ever dispatch. It is not.
-// The early returns (the in-memory pendingReason, and the marker on the record
-// loaded under the authlock) both depend on the state visible before dispatch.
-// A writer that does not hold the credential lock, such as an older boss binary
-// or a foreign shared-keychain process, can flag the same refresh token after
-// our under-lock pre-exchange read but before the post-failure reload. That is
-// the interleaving TestKeychainTokenProviderRefreshKeepsPendingUnknownReason
-// stages with its load counter: clean-then-flagged, not unreadable-then-flagged.
-func preservedReloginReason(preserved *keychainTokens, refreshTok string, err error) string {
+// rejection. When the retained record already carries a persisted
+// refresh_outcome_unknown marker for this refresh token (either from an earlier
+// startup recovery probe or another writer), keep refresh_outcome_unknown.
+func preservedReloginReason(preserved *keychainTokens, refreshTok string, _ error) string {
 	if preserved != nil &&
 		preserved.reloginReason() == reloginReasonRefreshOutcomeUnknown &&
-		preserved.RefreshToken == refreshTok &&
-		errors.Is(err, ErrRefreshTokenAlreadyExchanged) {
+		preserved.RefreshToken == refreshTok {
 		return reloginReasonRefreshOutcomeUnknown
 	}
 	return reloginReasonRefreshTokenRejected

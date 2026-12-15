@@ -36,6 +36,7 @@ const (
 	reasonTerminalDeliveryPending      = "terminalDeliveryPending"
 	reasonTerminalDeliveryUnknown      = "terminalDeliveryUnknown"
 	reasonTerminalSession              = "terminalSession"
+	reasonTerminalFreshPane            = "terminalFreshPane"
 	reasonIdleUnresolvedName           = "idleUnresolvedName"
 	reasonIdleNoTrackerEntry           = "idleNoTrackerEntry"
 	reasonIdleStatusNotIdle            = "idleStatusNotIdle"
@@ -48,6 +49,25 @@ const (
 	reasonIdleFirstStrike              = "idleFirstStrike"
 	reasonIdleTooLong                  = "idleTooLong"
 )
+
+// freshPaneGrace is the youngest a pane in a terminal session may be and still
+// be reaped. The terminal grace measures quiet since the chat's last output,
+// but a pane that has only just booted has had no chance to produce any: a chat
+// opened (or woken by a send) in a closed session, which has no way to reopen,
+// would otherwise be killed within a minute of its first message. It is
+// measured from the pane's own creation, so a chat re-spawned by a later send
+// is protected afresh.
+const freshPaneGrace = 5 * time.Minute
+
+// freshTerminalPane reports the age of a pane in a terminal session that is
+// still inside freshPaneGrace; zero creation time (unknown) is never fresh.
+func freshTerminalPane(policy reapPolicy, created, now time.Time) (time.Duration, bool) {
+	if policy != policyTerminal || created.IsZero() {
+		return 0, false
+	}
+	age := now.Sub(created)
+	return age, age < freshPaneGrace
+}
 
 type reapPolicy string
 

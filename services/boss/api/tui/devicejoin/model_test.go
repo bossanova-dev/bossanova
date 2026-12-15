@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -797,4 +798,85 @@ func TestDeviceJoinActions_DeviceRoster_AC296102(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestDeviceJoinUnknownEntryKindShowsUpgradeMessage(t *testing.T) {
+	sentinelErr := rpcerr.New(rpcerr.FailedPrecondition, fmt.Errorf("%w: unknown kind %q", deviceroster.ErrUnknownEntryKind, "set_sealing"))
+	legacyWireErr := rpcerr.New(rpcerr.FailedPrecondition, errors.New(`deviceroster: invalid entry: unknown kind "set_sealing"`))
+
+	installs := []struct {
+		name       string
+		exePath    string
+		wantRemedy string
+	}{
+		{name: "homebrew", exePath: "/opt/homebrew/Cellar/bossanova/1.224.0/bin/boss", wantRemedy: "brew upgrade bossanova"},
+		{name: "dev_build", exePath: "/Users/alice/Code/bossanova/bin/boss", wantRemedy: "Rebuild and restart"},
+	}
+
+	for _, install := range installs {
+		t.Run(install.name, func(t *testing.T) {
+			restore := rpcerr.SetUpgradeInstallProbes(
+				func() (string, error) { return install.exePath, nil },
+				func() bool { return false },
+			)
+			t.Cleanup(restore)
+
+			cases := []struct {
+				name string
+				run  func(*testing.T) Model
+			}{
+				{
+					name: "begin_sentinel",
+					run: func(t *testing.T) Model {
+						client := &fakeDeviceJoinClient{beginErr: sentinelErr}
+						m := NewModel(client, context.Background(), testJoinRequest(t, deviceroster.DeviceKindBrowser, "Safari"), ui.ViewHome)
+						m.SetWidth(120)
+						m, _ = runShowCode(t, m)
+						return m
+					},
+				},
+				{
+					name: "confirm_legacy",
+					run: func(t *testing.T) Model {
+						client := &fakeDeviceJoinClient{code: "482913", confirmErr: legacyWireErr}
+						m := NewModel(client, context.Background(), testJoinRequest(t, deviceroster.DeviceKindBrowser, "Safari"), ui.ViewHome)
+						m.SetWidth(120)
+						m, _ = runShowCode(t, m)
+						m, _ = pressKey(t, m, keyLeft)
+						m, _ = pressKey(t, m, keyLeft)
+						m, cmd := pressKey(t, m, keyEnter)
+						m, _ = updateModel(t, m, cmd())
+						return m
+					},
+				},
+				{
+					name: "deny_sentinel",
+					run: func(t *testing.T) Model {
+						client := &fakeDeviceJoinClient{denyErr: sentinelErr}
+						m := NewModel(client, context.Background(), testJoinRequest(t, deviceroster.DeviceKindBrowser, "Safari"), ui.ViewHome)
+						m.SetWidth(120)
+						m, _ = pressKey(t, m, keyLeft)
+						m, cmd := pressKey(t, m, keyEnter)
+						m, _ = updateModel(t, m, cmd())
+						return m
+					},
+				},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					view := plainView(tc.run(t))
+					if !strings.Contains(view, rpcerr.DeviceRosterUpgradeHeadline) {
+						t.Fatalf("view missing upgrade headline %q:\n%s", rpcerr.DeviceRosterUpgradeHeadline, view)
+					}
+					if !strings.Contains(view, install.wantRemedy) {
+						t.Fatalf("view missing remedy %q:\n%s", install.wantRemedy, view)
+					}
+					if strings.Contains(view, "unknown kind") {
+						t.Fatalf("view leaked raw unknown kind text:\n%s", view)
+					}
+				})
+			}
+		})
+	}
 }

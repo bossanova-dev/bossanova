@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
+	"google.golang.org/protobuf/proto"
 )
 
 // fakeDaemonRPC is a hand-rolled DaemonServiceClient used to drive LocalClient's
@@ -459,46 +460,30 @@ func TestLocalClientListTrackerIssues(t *testing.T) {
 	})
 }
 
-// TestLocalClientRecordChat covers the optional agent-name request shaping
-// (`if agentName != ""`) plus success extraction and error propagation.
+// TestLocalClientRecordChat covers request forwarding plus success extraction
+// and error propagation.
 func TestLocalClientRecordChat(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("agent name set is forwarded", func(t *testing.T) {
+	t.Run("request is forwarded", func(t *testing.T) {
 		fake := &fakeDaemonRPC{}
 		c := &LocalClient{rpc: fake}
-		got, err := c.RecordChat(ctx, "sess", "agent", "title", "claude", pb.ChatRole_CHAT_ROLE_VERIFY, true)
+		req := &pb.RecordChatRequest{SessionId: "sess", AgentSessionId: "agent", Title: "title", AgentName: proto.String("claude"), Role: pb.ChatRole_CHAT_ROLE_VERIFY, Resume: true, Model: proto.String("sonnet"), Effort: proto.String("low")}
+		got, err := c.RecordChat(ctx, req)
 		if err != nil {
 			t.Fatalf("unexpected err %v", err)
 		}
 		if got == nil || got.AgentSessionId != "agent-1" {
 			t.Fatalf("got %v, want chat agent-1", got)
 		}
-		if fake.lastRecordReq.AgentName == nil || fake.lastRecordReq.GetAgentName() != "claude" {
-			t.Fatalf("AgentName = %v, want pointer to %q", fake.lastRecordReq.AgentName, "claude")
-		}
-		if !fake.lastRecordReq.Resume {
-			t.Fatalf("Resume = false, want true forwarded")
-		}
-		if got := fake.lastRecordReq.GetRole(); got != pb.ChatRole_CHAT_ROLE_VERIFY {
-			t.Fatalf("Role = %v, want CHAT_ROLE_VERIFY forwarded", got)
-		}
-	})
-
-	t.Run("empty agent name stays nil", func(t *testing.T) {
-		fake := &fakeDaemonRPC{}
-		c := &LocalClient{rpc: fake}
-		if _, err := c.RecordChat(ctx, "sess", "agent", "title", "", pb.ChatRole_CHAT_ROLE_UNSPECIFIED, false); err != nil {
-			t.Fatalf("unexpected err %v", err)
-		}
-		if fake.lastRecordReq.AgentName != nil {
-			t.Fatalf("AgentName = %v, want nil for empty name", fake.lastRecordReq.AgentName)
+		if !proto.Equal(fake.lastRecordReq, req) {
+			t.Fatalf("daemon received %v, want %v", fake.lastRecordReq, req)
 		}
 	})
 
 	t.Run("error", func(t *testing.T) {
 		c := &LocalClient{rpc: &fakeDaemonRPC{err: errRPC}}
-		got, err := c.RecordChat(ctx, "sess", "agent", "title", "claude", pb.ChatRole_CHAT_ROLE_UNSPECIFIED, false)
+		got, err := c.RecordChat(ctx, &pb.RecordChatRequest{SessionId: "sess", AgentSessionId: "agent"})
 		if !errors.Is(err, errRPC) {
 			t.Fatalf("got err %v, want %v", err, errRPC)
 		}

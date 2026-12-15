@@ -688,35 +688,23 @@ func wireUpstreamTokens(cfg *upstream.Config) (upstreamTokenWiring, string) {
 	// is silent by construction, which is how a daemon reloaded from an
 	// already-marked record started up looking healthy (BOS-942).
 	tokenProvider.SetLogger(log.Logger)
-	// If the cached keychain token is expired (or about to be),
-	// proactively refresh via the WorkOS refresh_token before
-	// RegisterDaemon. The periodic refresh loop only runs after
-	// the stream is alive, which is too late — bosso rejects the
-	// initial register with an expired JWT and the whole startup
-	// falls back to local-only mode.
+	refreshTokenAtStartup(tokenProvider)
+	return upstreamTokenWiring{
+		provider:  tokenProvider,
+		reloader:  tokenProvider,
+		userToken: userTokenOr(tokenProvider.Token, cfg.UserJWT),
+	}, upstream.RegisterJWT(tokenProvider, cfg)
+}
+
+type startupRefresher interface {
+	ExpiresAt() time.Time
+	NeedsStartupRefresh() bool
+	Refresh(ctx context.Context) (string, error)
+}
+
+func refreshTokenAtStartup(tokenProvider startupRefresher) {
 	exp := tokenProvider.ExpiresAt()
-	if !exp.IsZero() && time.Until(exp) < 60*time.Second {
-		// The logger rides on the context so the provider's in-window
-		// replay warning is logged rather than dropped to zerolog's
-		// disabled logger (BOS-941, see upstream.logRefreshReplay).
-		//
-		// The 10s deadline deliberately stays as it is, even though it
-		// is smaller than the provider's 24s replay budget, because
-		// startup blocks on this call: widening it would trade up to
-		// 25s of extra daemon-startup latency for a recovery the outer
-		// Run loop's reRegister and the periodic refresher — which do
-		// get the whole budget — already provide within seconds.
-		//
-		// Truncating the budget is safe, but NOT because a failure here
-		// cannot be ambiguous — a connected dispatch cut short by this
-		// deadline is classified exactly as unknown. It is safe because
-		// refresh() checks the caller's context before it spends a
-		// replay or writes the durable sign-out marker (BOS-941), so a
-		// deadline that expires mid-budget returns a plain, retryable
-		// error and leaves the credentials unflagged. The only way this
-		// path signs the daemon out is a genuinely exhausted budget —
-		// three unconfirmed dispatches completed inside 10s — which is
-		// the same verdict the full budget would have reached.
+	if (!exp.IsZero() && time.Until(exp) < 60*time.Second) || tokenProvider.NeedsStartupRefresh() {
 		refreshCtx, refreshCancel := context.WithTimeout(
 			log.Logger.WithContext(context.Background()), 10*time.Second)
 		if _, err := tokenProvider.Refresh(refreshCtx); err != nil {
@@ -724,11 +712,6 @@ func wireUpstreamTokens(cfg *upstream.Config) (upstreamTokenWiring, string) {
 		}
 		refreshCancel()
 	}
-	return upstreamTokenWiring{
-		provider:  tokenProvider,
-		reloader:  tokenProvider,
-		userToken: userTokenOr(tokenProvider.Token, cfg.UserJWT),
-	}, upstream.RegisterJWT(tokenProvider, cfg)
 }
 
 func (w *daemonWiring) snapshotAgentAccounts(ctx context.Context) ([]*bossanovav1.AgentAccount, error) {

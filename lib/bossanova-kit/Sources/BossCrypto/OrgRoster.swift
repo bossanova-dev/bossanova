@@ -6,10 +6,12 @@ import Crypto
 import Foundation
 
 /// Verification or encoding error returned by the organization roster contract.
-public struct OrgRosterError: Error, Equatable, Sendable, CustomStringConvertible {
+public struct OrgRosterError: Error, Equatable, Sendable, CustomStringConvertible, LocalizedError {
   public enum Rule: String, Equatable, Sendable {
     case emptyChain = "empty_chain"
     case invalidEntry = "invalid_entry"
+    /// A non-empty entry kind this verifier does not recognize; the app must be upgraded.
+    case unknownEntryKind = "unknown_entry_kind"
     case wrongOrganization = "wrong_organization"
     case badSequence = "bad_sequence"
     case badPrevHash = "bad_prev_hash"
@@ -25,6 +27,8 @@ public struct OrgRosterError: Error, Equatable, Sendable, CustomStringConvertibl
     case lastAdmin = "last_admin"
     case rollback = "rollback"
     case fork = "fork"
+    case invalidRefound = "invalid_refound"
+    case untrustedRefound = "untrusted_refound"
   }
 
   public let rule: Rule
@@ -38,10 +42,22 @@ public struct OrgRosterError: Error, Equatable, Sendable, CustomStringConvertibl
   }
 
   public var description: String {
+    if rule == .unknownEntryKind {
+      let headline =
+        "Upgrade Bossanova on this machine: your organization roster uses a newer format"
+      if detail.isEmpty {
+        return "\(headline) (seq \(seq))"
+      }
+      return "\(headline) (seq \(seq): \(detail))"
+    }
     if detail.isEmpty {
       return "orgroster: \(rule.rawValue) (seq \(seq))"
     }
     return "orgroster: \(rule.rawValue) (seq \(seq): \(detail))"
+  }
+
+  public var errorDescription: String? {
+    description
   }
 }
 
@@ -60,6 +76,8 @@ public enum OrgRoster {
     case addMember = "add_member"
     case setRole = "set_role"
     case removeMember = "remove_member"
+    /// Re-founds the roster of an organization whose only member reset their device roster.
+    case refound
   }
 
   public enum Role: String, Equatable, Hashable, Sendable, Codable {
@@ -169,10 +187,29 @@ public enum OrgRoster {
     }
   }
 
+  /// The latest refound on a verified roster. Entries before it were signed by devices a reset
+  /// revoked, so only their links and rules are replayed. It is valid only when the organization
+  /// had exactly one active member who signs it as subject and admin from a device of their
+  /// latest trusted reset, so a shared organization is never re-founded.
+  public struct Refound: Equatable, Sendable {
+    public var seq: UInt64
+    public var hash: Data
+    public var createdAt: UInt64
+    public var userID: String
+    public var deviceID: String
+    /// The verifier's pinned head is below the refound: the roster projects no members until the
+    /// new epoch is trusted.
+    public var isPending: Bool
+
+    public var head: Head { Head(seq: seq, hash: hash) }
+  }
+
   public struct Roster: Equatable, Sendable {
     public let organizationID: String
     public let head: Head
     public let members: [Member]
+    /// The latest refound when the verifier's pinned head has not trusted it.
+    public let pendingRefound: Refound?
     private let membersByID: [String: Member]
 
     public init(organizationID: String, head: Head, members: [Member]) {
@@ -184,11 +221,18 @@ public enum OrgRoster {
       self.init(organizationID: organizationID, head: head, membersByID: byID)
     }
 
-    fileprivate init(organizationID: String, head: Head, membersByID: [String: Member]) {
+    fileprivate init(
+      organizationID: String,
+      head: Head,
+      membersByID: [String: Member],
+      pendingRefound: Refound? = nil
+    ) {
       self.organizationID = organizationID
       self.head = head
-      self.membersByID = membersByID
-      self.members = membersByID.values.sorted {
+      self.pendingRefound = pendingRefound
+      // Nobody is a member of an epoch the verifier has not trusted.
+      self.membersByID = pendingRefound == nil ? membersByID : [:]
+      self.members = self.membersByID.values.sorted {
         $0.userID.utf8.lexicographicallyPrecedes($1.userID.utf8)
       }
     }
@@ -243,8 +287,9 @@ public enum OrgRoster {
     return out
   }
 
-  /// Strictly parses canonical organization roster entry bytes into a validated `Entry`.
-  public static func decode(_ raw: Data) throws -> Entry {
+  /// Parses canonical organization roster entry bytes and validates common fields (plus operation
+  /// fields for known kinds), deferring unknown-kind rejection until linkage and signatures verify.
+  private static func decodeAllowingUnknownKind(_ raw: Data) throws -> Entry {
     let parts = try readFramedFields(raw)
 
     guard parts[0].count == 1 else {
@@ -280,6 +325,8 @@ public enum OrgRoster {
       role = nil
     } else if let parsed = Role(rawValue: roleRaw) {
       role = parsed
+    } else if !kindRaw.isEmpty, Kind(rawValue: kindRaw) == nil {
+      role = nil
     } else {
       throw OrgRosterError(rule: .invalidEntry, detail: "invalid role \(roleRaw)")
     }
@@ -295,7 +342,22 @@ public enum OrgRoster {
       signerUserID: signerUserID,
       signerDeviceID: signerDeviceID
     )
-    try validateEntry(entry)
+    try validateCommonFields(entry)
+    guard !entry.kind.isEmpty else {
+      throw OrgRosterError(rule: .invalidEntry, detail: "empty kind")
+    }
+    if Kind(rawValue: entry.kind) != nil {
+      try validateEntry(entry)
+    }
+    return entry
+  }
+
+  /// Strictly parses canonical organization roster entry bytes into an `Entry`.
+  public static func decode(_ raw: Data) throws -> Entry {
+    let entry = try decodeAllowingUnknownKind(raw)
+    guard Kind(rawValue: entry.kind) != nil else {
+      throw OrgRosterError(rule: .unknownEntryKind, detail: "unknown kind \(entry.kind)")
+    }
     return entry
   }
 
@@ -316,6 +378,24 @@ public enum OrgRoster {
     pinned: Head? = nil,
     userRoster: (String, Data) throws -> VerifiedRoster?
   ) throws -> Roster {
+    try verify(
+      organizationID: organizationID,
+      records: records,
+      pinned: pinned,
+      enforceRefoundSigner: false,
+      trustRefoundBy: nil,
+      userRoster: userRoster
+    )
+  }
+
+  private static func verify(
+    organizationID: String,
+    records: [Record],
+    pinned: Head?,
+    enforceRefoundSigner: Bool,
+    trustRefoundBy: String?,
+    userRoster: (String, Data) throws -> VerifiedRoster?
+  ) throws -> Roster {
     guard !organizationID.isEmpty else {
       throw OrgRosterError(rule: .wrongOrganization, seq: 0, detail: "empty organization_id")
     }
@@ -330,7 +410,11 @@ public enum OrgRoster {
       throw OrgRosterError(rule: .emptyChain, seq: 0, detail: "no records")
     }
 
-    var state = VerifyState(capacity: records.count)
+    var state = VerifyState(
+      capacity: records.count,
+      rejectUntrustedRefound: pinned != nil && enforceRefoundSigner,
+      trustRefoundBy: trustRefoundBy
+    )
     var prevHash = Data()
     var startIndex = 0
 
@@ -350,12 +434,30 @@ public enum OrgRoster {
       )
       let emptyRecord = Record(entry: Data(), signature: Data())
       for entry in pinnedEntries {
-        try state.apply(entry: entry, record: emptyRecord, userRoster: { _, _ in nil }, checkSig: false)
+        try state.apply(entry: entry, record: emptyRecord, userRoster: { _, _ in nil }, mode: .pinnedPrefix)
       }
       prevHash = pinnedHash
       startIndex = pinnedEnd + 1
     }
 
+    // Entries before the latest refound belong to an earlier epoch whose signing devices a reset
+    // revoked; they are replayed for their links and rules only. If any earlier record before the
+    // refound fails decoding or has an unknown kind, verification will abort before reaching the
+    // refound, so do not skip preceding signature checks.
+    var epoch = (startIndex..<records.count).last { index in
+      (try? decode(records[index].entry))?.kind == Kind.refound.rawValue
+    }
+    if let refoundIndex = epoch {
+      let hasUnreachablePredecessor = (startIndex..<refoundIndex).contains { index in
+        guard let decoded = try? decodeAllowingUnknownKind(records[index].entry) else {
+          return true
+        }
+        return Kind(rawValue: decoded.kind) == nil
+      }
+      if hasUnreachablePredecessor {
+        epoch = nil
+      }
+    }
     for index in startIndex..<records.count {
       let seq = UInt64(index)
       let record = records[index]
@@ -365,15 +467,59 @@ public enum OrgRoster {
         prevHash: prevHash,
         record: record
       )
-      try state.apply(entry: entry, record: record, userRoster: userRoster, checkSig: true)
+      let mode: ApplyMode = epoch.map { index >= $0 ? .verify : .replayOnly } ?? .verify
+      try state.apply(entry: entry, record: record, userRoster: userRoster, mode: mode)
       prevHash = entryHash(record.entry)
+      if index == epoch, pinned != nil {
+        let trusted = trustRefoundBy.map { !$0.isEmpty && $0 == entry.signerUserID } ?? false
+        if !trusted {
+          state.pendingRefound = Refound(
+            seq: seq,
+            hash: prevHash,
+            createdAt: entry.createdAt,
+            userID: entry.signerUserID,
+            deviceID: entry.signerDeviceID,
+            isPending: true
+          )
+        }
+      }
     }
 
     return Roster(
       organizationID: organizationID,
       head: Head(seq: UInt64(records.count - 1), hash: prevHash),
-      membersByID: state.active
+      membersByID: state.active,
+      pendingRefound: state.pendingRefound
     )
+  }
+
+  /// Verifies the roster as `memberUserID`'s own client does. A refound past the pin is the same
+  /// pending epoch as the device roster reset behind it: the member trusts it only when they signed
+  /// it, which `verify` accepted only from a device of their own trusted reset. A refound by anyone
+  /// else stays untrusted.
+  public static func verifyAsMember(
+    organizationID: String,
+    records: [Record],
+    pinned: Head? = nil,
+    memberUserID: String,
+    userRoster: (String, Data) throws -> VerifiedRoster?
+  ) throws -> Roster {
+    let roster = try verify(
+      organizationID: organizationID,
+      records: records,
+      pinned: pinned,
+      enforceRefoundSigner: true,
+      trustRefoundBy: memberUserID,
+      userRoster: userRoster
+    )
+    if let pending = roster.pendingRefound {
+      throw OrgRosterError(
+        rule: .untrustedRefound,
+        seq: pending.seq,
+        detail: "re-founded by \(pending.userID)"
+      )
+    }
+    return roster
   }
 
   private static func verifyPinnedPrefix(
@@ -415,9 +561,9 @@ public enum OrgRoster {
   ) throws -> Entry {
     let entry: Entry
     do {
-      entry = try decode(record.entry)
+      entry = try decodeAllowingUnknownKind(record.entry)
     } catch let error as OrgRosterError {
-      throw OrgRosterError(rule: .invalidEntry, seq: seq, detail: error.detail)
+      throw OrgRosterError(rule: error.rule, seq: seq, detail: error.detail)
     }
 
     guard entry.organizationID == organizationID else {
@@ -460,10 +606,12 @@ public enum OrgRoster {
     rosterRoot: Data,
     deviceID: String,
     record: Record
-  ) throws {
+  ) throws -> (VerifiedRoster, RosterDevice) {
     let resolved: VerifiedRoster?
     do {
       resolved = try userRoster(userID, rosterRoot)
+    } catch RosterError.unknownEntryKind {
+      throw RosterError.unknownEntryKind
     } catch {
       throw OrgRosterError(
         rule: .rosterUnavailable,
@@ -497,6 +645,12 @@ public enum OrgRoster {
     let device: RosterDevice
     if let active = roster.devices.first(where: { $0.id == deviceID && $0.isActive }) {
       device = active
+    } else if roster.devices.contains(where: { $0.id == deviceID && $0.isPending }) {
+      throw OrgRosterError(
+        rule: .unauthorizedSigner,
+        seq: seq,
+        detail: "device \(deviceID) of user \(userID) was added by a reset this verifier has not trusted"
+      )
     } else if roster.devices.contains(where: { $0.id == deviceID && !$0.isActive }) {
       throw OrgRosterError(
         rule: .signerDeviceRevoked,
@@ -529,23 +683,40 @@ public enum OrgRoster {
         detail: "invalid signature by \(userID) device \(deviceID)"
       )
     }
+    return (roster, device)
+  }
+
+  private enum ApplyMode {
+    case verify
+    case pinnedPrefix
+    case replayOnly
   }
 
   private struct VerifyState {
     var active: [String: Member]
     var removed: Set<String> = []
     var adminCount = 0
+    var pendingRefound: Refound?
+    let rejectUntrustedRefound: Bool
+    let trustRefoundBy: String?
 
-    init(capacity: Int) {
+    init(
+      capacity: Int,
+      rejectUntrustedRefound: Bool = false,
+      trustRefoundBy: String? = nil
+    ) {
       active = Dictionary(minimumCapacity: capacity)
+      self.rejectUntrustedRefound = rejectUntrustedRefound
+      self.trustRefoundBy = trustRefoundBy
     }
 
     mutating func apply(
       entry: Entry,
       record: Record,
       userRoster: (String, Data) throws -> VerifiedRoster?,
-      checkSig: Bool
+      mode: ApplyMode
     ) throws {
+      let checkSig = (mode == .verify)
       switch Kind(rawValue: entry.kind) {
       case .found:
         try applyFound(entry: entry, record: record, userRoster: userRoster, checkSig: checkSig)
@@ -555,9 +726,89 @@ public enum OrgRoster {
         try applySetRole(entry: entry, record: record, userRoster: userRoster, checkSig: checkSig)
       case .removeMember:
         try applyRemoveMember(entry: entry, record: record, userRoster: userRoster, checkSig: checkSig)
+      case .refound:
+        try applyRefound(entry: entry, record: record, userRoster: userRoster, checkSig: checkSig)
       case nil:
-        throw OrgRosterError(rule: .invalidEntry, seq: entry.seq, detail: "unknown kind \(entry.kind)")
+        if entry.kind.isEmpty {
+          throw OrgRosterError(rule: .invalidEntry, seq: entry.seq, detail: "empty kind")
+        }
+        guard entry.seq > 0 else {
+          throw OrgRosterError(
+            rule: .invalidFound,
+            seq: entry.seq,
+            detail: "first entry kind \(entry.kind), want found"
+          )
+        }
+        if let pending = pendingRefound, pending.isPending {
+          throw OrgRosterError(
+            rule: .untrustedRefound,
+            seq: pending.seq,
+            detail: "re-founded by \(pending.userID)"
+          )
+        }
+        try authorizeAdminSigner(entry: entry, record: record, userRoster: userRoster, checkSig: checkSig)
+        guard mode != .replayOnly else {
+          throw OrgRosterError(
+            rule: .invalidEntry,
+            seq: entry.seq,
+            detail: "unverified unknown kind \(entry.kind)"
+          )
+        }
+        throw OrgRosterError(rule: .unknownEntryKind, seq: entry.seq, detail: "unknown kind \(entry.kind)")
       }
+    }
+
+    private mutating func applyRefound(
+      entry: Entry,
+      record: Record,
+      userRoster: (String, Data) throws -> VerifiedRoster?,
+      checkSig: Bool
+    ) throws {
+      guard entry.subject.role == .admin, entry.signerUserID == entry.subject.userID else {
+        throw OrgRosterError(
+          rule: .invalidRefound,
+          seq: entry.seq,
+          detail: "a refound names its own signer as admin"
+        )
+      }
+      guard active.count == 1, active[entry.signerUserID] != nil else {
+        throw OrgRosterError(
+          rule: .invalidRefound,
+          seq: entry.seq,
+          detail: "signer \(entry.signerUserID) is not the organization's only member"
+        )
+      }
+      let root = entry.subject.rosterRoot
+      if checkSig {
+        if rejectUntrustedRefound {
+          let trusted = trustRefoundBy.map { !$0.isEmpty && $0 == entry.signerUserID } ?? false
+          if !trusted {
+            throw OrgRosterError(
+              rule: .untrustedRefound,
+              seq: entry.seq,
+              detail: "re-founded by \(entry.signerUserID)"
+            )
+          }
+        }
+        let (roster, device) = try OrgRoster.verifySignerDevice(
+          seq: entry.seq,
+          userRoster: userRoster,
+          userID: entry.signerUserID,
+          rosterRoot: root,
+          deviceID: entry.signerDeviceID,
+          record: record
+        )
+        let epoch = roster.resets.last(where: { !$0.isPending })?.seq ?? 0
+        guard epoch > 0, device.addedSeq >= epoch else {
+          throw OrgRosterError(
+            rule: .invalidRefound,
+            seq: entry.seq,
+            detail: "device \(entry.signerDeviceID) was not added by or after a trusted reset"
+          )
+        }
+      }
+      active = [entry.subject.userID: Member(userID: entry.subject.userID, role: .admin, rosterRoot: root)]
+      adminCount = 1
     }
 
     private mutating func applyFound(
@@ -581,7 +832,7 @@ public enum OrgRoster {
       }
       let root = entry.subject.rosterRoot
       if checkSig {
-        try OrgRoster.verifySignerDevice(
+        _ = try OrgRoster.verifySignerDevice(
           seq: entry.seq,
           userRoster: userRoster,
           userID: entry.signerUserID,
@@ -715,7 +966,7 @@ public enum OrgRoster {
         )
       }
       guard checkSig else { return }
-      try OrgRoster.verifySignerDevice(
+      _ = try OrgRoster.verifySignerDevice(
         seq: entry.seq,
         userRoster: userRoster,
         userID: entry.signerUserID,
@@ -790,6 +1041,11 @@ public enum OrgRoster {
         throw OrgRosterError(rule: .invalidEntry, detail: "add_member must have seq > 0")
       }
       try validateMemberRoleAndRoot(entry.subject)
+    case .refound:
+      guard entry.seq > 0 else {
+        throw OrgRosterError(rule: .invalidEntry, detail: "refound must have seq > 0")
+      }
+      try validateMemberRoleAndRoot(entry.subject)
     case .setRole:
       guard entry.seq > 0 else {
         throw OrgRosterError(rule: .invalidEntry, detail: "set_role must have seq > 0")
@@ -811,7 +1067,10 @@ public enum OrgRoster {
         )
       }
     case nil:
-      throw OrgRosterError(rule: .invalidEntry, detail: "unknown kind \(entry.kind)")
+      if entry.kind.isEmpty {
+        throw OrgRosterError(rule: .invalidEntry, detail: "empty kind")
+      }
+      throw OrgRosterError(rule: .unknownEntryKind, detail: "unknown kind \(entry.kind)")
     }
   }
 

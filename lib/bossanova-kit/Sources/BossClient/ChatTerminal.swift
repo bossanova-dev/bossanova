@@ -163,7 +163,9 @@ public actor AttachTerminalChannel: ChatTerminalChannel {
         let freshNonce = UUID().uuidString.lowercased()
         do {
           preparedSeal = try await makeSeal(freshNonce)
-        } catch let error as SealedAttachCustodyError where error == .daemonNotOnRoster {
+        } catch let error as SealedAttachCustodyError
+          where error == .daemonNotOnRoster || error == .rosterUpgradeRequired
+        {
           if isClosed { return }
           return end(error.localizedDescription)
         } catch let error where EnrolledDeviceCustody.isTransientTransportError(error) {

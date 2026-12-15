@@ -137,6 +137,31 @@ func TestAuthStateWaitUnblocksOnMarkOKAndRearms(t *testing.T) {
 		t.Fatal("rearmed wait channel was already closed")
 	default:
 	}
+
+	// MarkOK when already OK still wakes Wait callers and rearms without
+	// reporting a NeedsLogin transition or disrupting NeedsLoginSignal.
+	needsSignal := state.NeedsLoginSignal()
+	if state.MarkOK() {
+		t.Fatal("MarkOK while already OK returned true, want false")
+	}
+	select {
+	case <-rearmed:
+	default:
+		t.Fatal("Wait did not unblock on MarkOK while already OK")
+	}
+	select {
+	case <-state.Wait():
+		t.Fatal("MarkOK while already OK did not rearm Wait")
+	default:
+	}
+	if !state.MarkNeedsLogin() {
+		t.Fatal("MarkNeedsLogin after already-OK MarkOK returned false")
+	}
+	select {
+	case <-needsSignal:
+	default:
+		t.Fatal("already-OK MarkOK broke existing NeedsLoginSignal watcher")
+	}
 }
 
 func TestAuthStateNilReceiverNeverBlocks(t *testing.T) {

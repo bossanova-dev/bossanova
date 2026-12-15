@@ -85,6 +85,8 @@ import Testing
       var expectedHead: HeadVector?
       var expectedActiveIDs: [String]?
       var expectedRevokedIDs: [String]?
+      var expectedPendingIDs: [String]?
+      var expectedTrustedHead: HeadVector?
       var expectedRecoveryPub: String?
       var expectedSealing: [SealingVector]?
       var testDescription: String { name }
@@ -144,8 +146,8 @@ import Testing
 
   @Test func vectorCountsMatchContract() {
     #expect(Self.vectors.version == 1)
-    #expect(Self.vectors.entries.count == 9)
-    #expect(Self.vectors.verifyCases.count == 19)
+    #expect(Self.vectors.entries.count == 11)
+    #expect(Self.vectors.verifyCases.count == 26)
   }
 
   @Test(arguments: Self.vectors.deviceIDs)
@@ -229,9 +231,17 @@ import Testing
       }
       #expect(roster.genesisHash == DeviceRoster.entryHash(records[0].entry))
       let activeIDs = roster.devices.filter(\.isActive).map(\.id)
-      let revokedIDs = roster.devices.filter { !$0.isActive }.map(\.id)
+      let pendingIDs = roster.devices.filter(\.isPending).map(\.id)
+      let revokedIDs = roster.devices.filter { !($0.isActive || $0.isPending) }.map(\.id)
       #expect(activeIDs == (tc.expectedActiveIDs ?? []))
+      #expect(pendingIDs == (tc.expectedPendingIDs ?? []))
       #expect(revokedIDs == (tc.expectedRevokedIDs ?? []))
+      let wantTrusted = tc.expectedTrustedHead ?? tc.expectedHead
+      if let wantTrusted {
+        #expect(roster.trustedHead.seq == wantTrusted.seq)
+        #expect(roster.trustedHead.hash == Self.hex(wantTrusted.hash))
+      }
+      #expect((roster.pendingReset != nil) == !pendingIDs.isEmpty)
       #expect(roster.recoveryPub == Self.hex(tc.expectedRecoveryPub ?? ""))
       for want in tc.expectedSealing ?? [] {
         let device = try #require(roster.devices.first { $0.id == want.deviceID })
@@ -467,6 +477,390 @@ import Testing
         userScope: "user_vec_01",
         previous: RosterHead(seq: 0, hash: Data(repeating: 0xAA, count: 32)),
         record: lifecycleRecords[1]
+      )
+    }
+  }
+
+  private static func buildRawDeviceEntry(
+    version: UInt8 = DeviceRoster.entryVersion,
+    userScope: String = "user_vec_01",
+    seq: UInt64,
+    prevHash: Data,
+    kind: Data,
+    deviceID: String = "",
+    deviceKind: String = "",
+    label: String = "",
+    signingPub: Data = Data(),
+    sealingPub: Data = Data(),
+    cloudID: String = "",
+    recoveryPub: Data = Data(),
+    createdAt: UInt64 = 1_700_000_009_000,
+    signer: String
+  ) -> Data {
+    var seqBytes = Data()
+    seqBytes.appendUInt64(seq)
+    var createdAtBytes = Data()
+    createdAtBytes.appendUInt64(createdAt)
+    var framed = Data(DeviceRoster.domainEntry.utf8)
+    framed.appendField(Data([version]))
+    framed.appendField(Data(userScope.utf8))
+    framed.appendField(seqBytes)
+    framed.appendField(prevHash)
+    framed.appendField(kind)
+    framed.appendField(Data(deviceID.utf8))
+    framed.appendField(Data(deviceKind.utf8))
+    framed.appendField(Data(label.utf8))
+    framed.appendField(signingPub)
+    framed.appendField(sealingPub)
+    framed.appendField(Data(cloudID.utf8))
+    framed.appendField(recoveryPub)
+    framed.appendField(createdAtBytes)
+    framed.appendField(Data(signer.utf8))
+    return framed
+  }
+
+  @Test func unknownEntryKindThrowsUpgradeErrorWhileEmptyKindStaysInvalidEntry() throws {
+    let daemonSeed = Self.hex(try #require(Self.vectors.entries.first { $0.name == "genesis_daemon" }).signerSeed)
+    let daemonKey = try Curve25519.Signing.PrivateKey(rawRepresentation: daemonSeed)
+    let daemonID = try DeviceRoster.deviceID(daemonKey.publicKey.rawRepresentation)
+    let lifecycleCase = try #require(Self.vectors.verifyCases.first { $0.name == "valid_full_lifecycle" })
+    let genesis = RosterRecord(
+      entry: Self.hex(lifecycleCase.records[0].entry),
+      signature: Self.hex(lifecycleCase.records[0].signature)
+    )
+    let genesisHash = DeviceRoster.entryHash(genesis.entry)
+
+    let unknownRaw = Self.buildRawDeviceEntry(
+      seq: 1,
+      prevHash: genesisHash,
+      kind: Data("future_entry_kind".utf8),
+      deviceID: daemonID,
+      signer: daemonID
+    )
+    let unknownRecord = RosterRecord(
+      entry: unknownRaw,
+      signature: try daemonKey.signature(for: unknownRaw)
+    )
+
+    #expect(throws: RosterError.unknownEntryKind) {
+      try DeviceRoster.decode(unknownRaw)
+    }
+    #expect(throws: RosterError.unknownEntryKind) {
+      try RosterVerifier.verify(userScope: "user_vec_01", records: [genesis, unknownRecord])
+    }
+    #expect(throws: RosterError.unknownEntryKind) {
+      try RosterVerifier.checkNext(
+        userScope: "user_vec_01",
+        previous: RosterHead(seq: 0, hash: genesisHash),
+        record: unknownRecord
+      )
+    }
+
+    // Unsigned, forged, unlinked, or unauthorized unknown-kind entries must fail tampering checks
+    // instead of telling the user to upgrade.
+    let badSigRecord = RosterRecord(entry: unknownRaw, signature: Data(repeating: 0, count: 64))
+    #expect(throws: RosterError.badSignature) {
+      try RosterVerifier.verify(userScope: "user_vec_01", records: [genesis, badSigRecord])
+    }
+    let shortSigRecord = RosterRecord(entry: unknownRaw, signature: Data([1, 2, 3]))
+    #expect(throws: RosterError.badSignature) {
+      try RosterVerifier.verify(userScope: "user_vec_01", records: [genesis, shortSigRecord])
+    }
+    #expect(throws: RosterError.badSignature) {
+      try RosterVerifier.checkNext(
+        userScope: "user_vec_01",
+        previous: RosterHead(seq: 0, hash: genesisHash),
+        record: shortSigRecord
+      )
+    }
+    let unlinkedRaw = Self.buildRawDeviceEntry(
+      seq: 1,
+      prevHash: Data(repeating: 0xAB, count: 32),
+      kind: Data("future_entry_kind".utf8),
+      deviceID: daemonID,
+      signer: daemonID
+    )
+    let unlinkedRecord = RosterRecord(
+      entry: unlinkedRaw,
+      signature: try daemonKey.signature(for: unlinkedRaw)
+    )
+    #expect(throws: RosterError.badPrevHash) {
+      try RosterVerifier.verify(userScope: "user_vec_01", records: [genesis, unlinkedRecord])
+    }
+    #expect(throws: RosterError.badPrevHash) {
+      try RosterVerifier.checkNext(
+        userScope: "user_vec_01",
+        previous: RosterHead(seq: 0, hash: genesisHash),
+        record: unlinkedRecord
+      )
+    }
+    let unauthorizedRaw = Self.buildRawDeviceEntry(
+      seq: 1,
+      prevHash: genesisHash,
+      kind: Data("future_entry_kind".utf8),
+      deviceID: daemonID,
+      signer: "dev_unknown"
+    )
+    let unauthorizedRecord = RosterRecord(
+      entry: unauthorizedRaw,
+      signature: try daemonKey.signature(for: unauthorizedRaw)
+    )
+    #expect(throws: RosterError.unauthorizedSigner) {
+      try RosterVerifier.verify(userScope: "user_vec_01", records: [genesis, unauthorizedRecord])
+    }
+
+    let description = try #require(RosterError.unknownEntryKind.errorDescription)
+    #expect(description.contains("Upgrade Bossanova on this machine"))
+    #expect(description.contains("device roster uses a newer format"))
+    #expect(RosterError.unknownEntryKind.localizedDescription == description)
+
+    let emptyKindRaw = Self.buildRawDeviceEntry(
+      seq: 1,
+      prevHash: genesisHash,
+      kind: Data(),
+      deviceID: daemonID,
+      signer: daemonID
+    )
+    let emptyKindRecord = RosterRecord(
+      entry: emptyKindRaw,
+      signature: try daemonKey.signature(for: emptyKindRaw)
+    )
+    #expect(throws: RosterError.invalidEntry) {
+      try DeviceRoster.decode(emptyKindRaw)
+    }
+    #expect(throws: RosterError.invalidEntry) {
+      try RosterVerifier.verify(userScope: "user_vec_01", records: [genesis, emptyKindRecord])
+    }
+
+    let invalidUTF8KindRaw = Self.buildRawDeviceEntry(
+      seq: 1,
+      prevHash: genesisHash,
+      kind: Data([0xFF]),
+      deviceID: daemonID,
+      signer: daemonID
+    )
+    #expect(throws: RosterError.invalidEntry) {
+      try DeviceRoster.decode(invalidUTF8KindRaw)
+    }
+
+    let badVersionUnknownKindRaw = Self.buildRawDeviceEntry(
+      version: 2,
+      seq: 1,
+      prevHash: genesisHash,
+      kind: Data("future_entry_kind".utf8),
+      deviceID: daemonID,
+      signer: daemonID
+    )
+    #expect(throws: RosterError.invalidEntry) {
+      try DeviceRoster.decode(badVersionUnknownKindRaw)
+    }
+  }
+
+  @Test func unknownEntryKindRejectsPendingResetAndPinnedForks() throws {
+    let scope = "user_f18"
+    let daemonKey = Curve25519.Signing.PrivateKey()
+    let daemonPub = daemonKey.publicKey.rawRepresentation
+    let daemonID = try DeviceRoster.deviceID(daemonPub)
+    let browserKey = Curve25519.Signing.PrivateKey()
+    let browserPub = browserKey.publicKey.rawRepresentation
+    let browserID = try DeviceRoster.deviceID(browserPub)
+    let cliKey = Curve25519.Signing.PrivateKey()
+    let cliPub = cliKey.publicKey.rawRepresentation
+    let cliID = try DeviceRoster.deviceID(cliPub)
+    let evilKey = Curve25519.Signing.PrivateKey()
+    let evilPub = evilKey.publicKey.rawRepresentation
+    let evilID = try DeviceRoster.deviceID(evilPub)
+
+    func makeUnknown(
+      seq: UInt64,
+      prevHash: Data,
+      signerID: String,
+      key: Curve25519.Signing.PrivateKey
+    ) throws -> RosterRecord {
+      let raw = Self.buildRawDeviceEntry(
+        userScope: scope,
+        seq: seq,
+        prevHash: prevHash,
+        kind: Data("future_capability".utf8),
+        deviceID: signerID,
+        createdAt: 1_700_000_010_000 + seq,
+        signer: signerID
+      )
+      return RosterRecord(entry: raw, signature: try key.signature(for: raw))
+    }
+
+    let genesisRaw = try DeviceRoster.encode(
+      RosterEntry(
+        userScope: scope,
+        seq: 0,
+        kind: .genesis,
+        deviceID: daemonID,
+        deviceKind: .daemon,
+        label: "Daemon",
+        signingPub: daemonPub,
+        createdAt: 1_700_000_000_000,
+        signer: daemonID
+      )
+    )
+    let genesis = RosterRecord(entry: genesisRaw, signature: try daemonKey.signature(for: genesisRaw))
+    let pin0 = RosterHead(seq: 0, hash: DeviceRoster.entryHash(genesisRaw))
+
+    let addBrowserRaw = try DeviceRoster.encode(
+      RosterEntry(
+        userScope: scope,
+        seq: 1,
+        prevHash: pin0.hash,
+        kind: .add,
+        deviceID: browserID,
+        deviceKind: .browser,
+        label: "Browser",
+        signingPub: browserPub,
+        createdAt: 1_700_000_001_000,
+        signer: daemonID
+      )
+    )
+    let addBrowser = RosterRecord(entry: addBrowserRaw, signature: try daemonKey.signature(for: addBrowserRaw))
+    let pin1 = RosterHead(seq: 1, hash: DeviceRoster.entryHash(addBrowserRaw))
+
+    let addCLIRaw = try DeviceRoster.encode(
+      RosterEntry(
+        userScope: scope,
+        seq: 2,
+        prevHash: pin1.hash,
+        kind: .add,
+        deviceID: cliID,
+        deviceKind: .cli,
+        label: "CLI",
+        signingPub: cliPub,
+        createdAt: 1_700_000_002_000,
+        signer: daemonID
+      )
+    )
+    let addCLI = RosterRecord(entry: addCLIRaw, signature: try daemonKey.signature(for: addCLIRaw))
+    let pin2 = RosterHead(seq: 2, hash: DeviceRoster.entryHash(addCLIRaw))
+    _ = try RosterVerifier.verify(userScope: scope, records: [genesis, addBrowser, addCLI])
+
+    // 1. Self-signed reset past pinned head (isPending = true) + unknown-kind signed by pending
+    //    attacker device must throw unauthorizedSigner, NOT unknownEntryKind.
+    let resetRaw = try DeviceRoster.encode(
+      RosterEntry(
+        userScope: scope,
+        seq: 1,
+        prevHash: pin0.hash,
+        kind: .reset,
+        deviceID: evilID,
+        deviceKind: .daemon,
+        label: "Evil",
+        signingPub: evilPub,
+        createdAt: 1_700_000_005_000,
+        signer: evilID
+      )
+    )
+    let resetRec = RosterRecord(entry: resetRaw, signature: try evilKey.signature(for: resetRaw))
+    let resetHash = DeviceRoster.entryHash(resetRaw)
+    let unknownByEvil = try makeUnknown(seq: 2, prevHash: resetHash, signerID: evilID, key: evilKey)
+    let pendingResetChain = [genesis, resetRec, unknownByEvil]
+
+    #expect(throws: RosterError.unauthorizedSigner) {
+      try RosterVerifier.verify(userScope: scope, records: pendingResetChain, pinned: pin0)
+    }
+    // Once the client explicitly pins at the reset head, evilID is active and trusted.
+    #expect(throws: RosterError.unknownEntryKind) {
+      try RosterVerifier.verify(
+        userScope: scope,
+        records: pendingResetChain,
+        pinned: RosterHead(seq: 1, hash: resetHash)
+      )
+    }
+
+    // 2. Forked chain before or at pinned head must throw rollback, NOT unknownEntryKind.
+    let forgedGenesisRaw = try DeviceRoster.encode(
+      RosterEntry(
+        userScope: scope,
+        seq: 0,
+        kind: .genesis,
+        deviceID: evilID,
+        deviceKind: .daemon,
+        label: "Forged",
+        signingPub: evilPub,
+        createdAt: 1_700_000_000_000,
+        signer: evilID
+      )
+    )
+    let forgedGenesis = RosterRecord(entry: forgedGenesisRaw, signature: try evilKey.signature(for: forgedGenesisRaw))
+    let forgedUnknown1 = try makeUnknown(
+      seq: 1,
+      prevHash: DeviceRoster.entryHash(forgedGenesisRaw),
+      signerID: evilID,
+      key: evilKey
+    )
+    let forgedUnknown2 = try makeUnknown(
+      seq: 2,
+      prevHash: DeviceRoster.entryHash(forgedUnknown1.entry),
+      signerID: evilID,
+      key: evilKey
+    )
+    #expect(throws: RosterError.rollback) {
+      try RosterVerifier.verify(userScope: scope, records: [forgedGenesis, forgedUnknown1], pinned: pin0)
+    }
+    #expect(throws: RosterError.rollback) {
+      try RosterVerifier.verify(userScope: scope, records: [forgedGenesis, forgedUnknown1], pinned: pin1)
+    }
+    #expect(throws: RosterError.rollback) {
+      try RosterVerifier.verify(
+        userScope: scope,
+        records: [forgedGenesis, forgedUnknown1, forgedUnknown2],
+        pinned: pin2
+      )
+    }
+
+    // 3. Genuine unknown-kind entry at seq > pinned.seq signed by an active device still throws
+    //    unknownEntryKind.
+    let genuineUnknown = try makeUnknown(seq: 2, prevHash: pin1.hash, signerID: daemonID, key: daemonKey)
+    #expect(throws: RosterError.unknownEntryKind) {
+      try RosterVerifier.verify(
+        userScope: scope,
+        records: [genesis, addBrowser, genuineUnknown],
+        pinned: pin1
+      )
+    }
+
+    // 4. Saved pin at or past an authentic unknown-kind entry surfaces unknownEntryKind, not rollback.
+    let unknownAt1 = try makeUnknown(seq: 1, prevHash: pin0.hash, signerID: daemonID, key: daemonKey)
+    let unknownAt1Hash = DeviceRoster.entryHash(unknownAt1.entry)
+    let laterKey = Curve25519.Signing.PrivateKey()
+    let laterPub = laterKey.publicKey.rawRepresentation
+    let laterID = try DeviceRoster.deviceID(laterPub)
+    let laterAddRaw = try DeviceRoster.encode(
+      RosterEntry(
+        userScope: scope,
+        seq: 2,
+        prevHash: unknownAt1Hash,
+        kind: .add,
+        deviceID: laterID,
+        deviceKind: .cli,
+        label: "Later",
+        signingPub: laterPub,
+        createdAt: 1_700_000_015_000,
+        signer: daemonID
+      )
+    )
+    let laterAdd = RosterRecord(entry: laterAddRaw, signature: try daemonKey.signature(for: laterAddRaw))
+    let pinAtUnknown = RosterHead(seq: 1, hash: unknownAt1Hash)
+    let pinPastUnknown = RosterHead(seq: 2, hash: DeviceRoster.entryHash(laterAddRaw))
+
+    #expect(throws: RosterError.unknownEntryKind) {
+      try RosterVerifier.verify(
+        userScope: scope,
+        records: [genesis, unknownAt1],
+        pinned: pinAtUnknown
+      )
+    }
+    #expect(throws: RosterError.unknownEntryKind) {
+      try RosterVerifier.verify(
+        userScope: scope,
+        records: [genesis, unknownAt1, laterAdd],
+        pinned: pinPastUnknown
       )
     }
   }

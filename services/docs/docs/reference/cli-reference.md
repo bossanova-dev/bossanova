@@ -776,7 +776,11 @@ mcp="start_chat"
 attaches to it and the supplied prompt is never run. `boss chat new` mints the
 `agent_session_id` for you and fails rather than reporting success when the daemon
 could not spawn a live agent behind the chat. An omitted `--agent` inherits the
-session's own agent; `--title <t>` names the chat.
+session's own agent; `--title <t>` names the chat. `--model <id>` and
+`--effort <level>` pick the new chat's model and reasoning effort; omitted, the
+chat inherits the session's when it runs the session's agent, else that agent's
+default. The MCP `start_chat` tool takes the same `model` and `effort`
+arguments.
 
 With `--json` the new chat comes back as an envelope whose `chat.agent_session_id`
 feeds straight into `boss chat send`:

@@ -81,6 +81,131 @@ extension LocalDaemonBackend: DeviceJoinApprovals {
     )
   }
 
+  private static let deviceRosterUnknownSentinel =
+    "deviceroster: this machine's boss is older than the device roster and must be upgraded"
+  private static let orgRosterUnknownSentinel =
+    "orgroster: this machine's boss is older than the organization roster and must be upgraded"
+
+  /// Replaces double-quoted string literals (honoring backslash escapes) with
+  /// empty quotes so untrusted values formatted with %q cannot smuggle upgrade
+  /// sentinel substrings into message-based classification.
+  private static func stripQuotedLiterals(_ text: String) -> String {
+    guard text.contains("\"") else { return text }
+    var scalars = String.UnicodeScalarView()
+    scalars.reserveCapacity(text.unicodeScalars.count)
+    var inQuote = false
+    var escaped = false
+    for scalar in text.unicodeScalars {
+      if !inQuote {
+        if scalar == "\"" {
+          inQuote = true
+          scalars.append("\"")
+          scalars.append("\"")
+        } else {
+          scalars.append(scalar)
+        }
+        continue
+      }
+      if escaped {
+        escaped = false
+        continue
+      }
+      if scalar == "\\" {
+        escaped = true
+      } else if scalar == "\"" {
+        inQuote = false
+      } else if scalar == "\n" {
+        inQuote = false
+        scalars.append(scalar)
+      }
+    }
+    return String(scalars)
+  }
+
+  private static func matchRosterMarker(
+    _ line: Substring,
+    marker: String,
+    forbiddenPrefixes: [String]
+  ) -> Substring? {
+    guard let range = line.range(of: marker) else { return nil }
+    let prefix = line[..<range.lowerBound]
+    if !prefix.isEmpty && !prefix.hasSuffix(": ") {
+      return nil
+    }
+    for forbidden in forbiddenPrefixes where prefix.contains(forbidden) {
+      return nil
+    }
+    return line[range.upperBound...]
+  }
+
+  private static func isUnknownKindSuffix(
+    _ rest: Substring,
+    allowEmpty: Bool,
+    allowOrgSeq: Bool
+  ) -> Bool {
+    if allowEmpty && rest.isEmpty {
+      return true
+    }
+    if rest.hasPrefix(": unknown kind \"\"") {
+      return true
+    }
+    return allowOrgSeq
+      && rest.hasPrefix(" (seq ")
+      && !rest.contains("unverified unknown kind")
+      && rest.contains(": unknown kind \"\"")
+  }
+
+  private static func matchesDeviceRosterUpgrade(_ line: Substring) -> Bool {
+    if let rest = matchRosterMarker(
+      line,
+      marker: deviceRosterUnknownSentinel,
+      forbiddenPrefixes: ["deviceroster: "]
+    ) {
+      return isUnknownKindSuffix(rest, allowEmpty: true, allowOrgSeq: false)
+    }
+    if let rest = matchRosterMarker(
+      line,
+      marker: "deviceroster: invalid entry",
+      forbiddenPrefixes: ["deviceroster: "]
+    ) {
+      return isUnknownKindSuffix(rest, allowEmpty: false, allowOrgSeq: false)
+    }
+    return false
+  }
+
+  private static func matchesOrgRosterUpgrade(_ line: Substring) -> Bool {
+    if let rest = matchRosterMarker(
+      line,
+      marker: orgRosterUnknownSentinel,
+      forbiddenPrefixes: ["orgroster: ", "deviceroster: "]
+    ) {
+      return isUnknownKindSuffix(rest, allowEmpty: true, allowOrgSeq: true)
+    }
+    if let rest = matchRosterMarker(
+      line,
+      marker: "orgroster: invalid entry",
+      forbiddenPrefixes: ["orgroster: ", "deviceroster: "]
+    ) {
+      return isUnknownKindSuffix(rest, allowEmpty: false, allowOrgSeq: true)
+    }
+    return false
+  }
+
+  public static func rosterUpgradeMessage(for message: String) -> String? {
+    guard !message.isEmpty else { return nil }
+    let normalized = stripQuotedLiterals(message).replacingOccurrences(of: "\r\n", with: "\n")
+    for rawLine in normalized.split(separator: "\n", omittingEmptySubsequences: false) {
+      let lower = Substring(rawLine.lowercased())
+      if matchesDeviceRosterUpgrade(lower) {
+        return "Upgrade Bossanova on this machine: your device roster uses a newer format. Update Bossanova and restart the daemon."
+      }
+      if matchesOrgRosterUpgrade(lower) {
+        return "Upgrade Bossanova on this machine: your organization roster uses a newer format. Update Bossanova and restart the daemon."
+      }
+    }
+    return nil
+  }
+
   public static func mapDeviceJoinError(_ error: ConnectError, duringBegin: Bool = false) -> Error {
     switch error.code {
     case .alreadyExists:
@@ -88,7 +213,11 @@ extension LocalDaemonBackend: DeviceJoinApprovals {
     case .deadlineExceeded where duringBegin:
       return BackendError(.failed, "The requesting device did not respond in time. Keep it open and try again.")
     case .failedPrecondition:
-      let message = (error.message ?? "").lowercased()
+      let rawMessage = error.message ?? ""
+      if let upgrade = Self.rosterUpgradeMessage(for: rawMessage) {
+        return BackendError(.failed, upgrade)
+      }
+      let message = rawMessage.lowercased()
       if message.contains("compare codes before confirming") {
         return DeviceJoinApprovalError.notBegun
       }

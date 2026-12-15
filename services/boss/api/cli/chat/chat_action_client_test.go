@@ -31,12 +31,12 @@ func (c *chatActionClient) GetSession(_ context.Context, id string, _ rpc.Sessio
 	}
 	return nil, rpcerror.WrapError(connect.NewError(connect.CodeNotFound, errors.New("not found")))
 }
-func (c *chatActionClient) RecordChat(_ context.Context, sessionID, id, title, agent string, role pb.ChatRole, resume bool) (*pb.AgentChat, error) {
-	c.records = append(c.records, &pb.RecordChatRequest{SessionId: sessionID, AgentSessionId: id, Title: title, AgentName: &agent, Role: role, Resume: resume})
+func (c *chatActionClient) RecordChat(_ context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
+	c.records = append(c.records, req)
 	if c.recordResponse != nil {
 		return c.recordResponse, nil
 	}
-	return &pb.AgentChat{SessionId: sessionID, AgentSessionId: id, Title: title, TmuxSessionName: "test-chat"}, nil
+	return &pb.AgentChat{SessionId: req.GetSessionId(), AgentSessionId: req.GetAgentSessionId(), Title: req.GetTitle(), TmuxSessionName: "test-chat"}, nil
 }
 func (c *chatActionClient) SendChatMessage(_ context.Context, req *pb.SendChatMessageRequest) (*pb.SendChatMessageResponse, error) {
 	c.sends = append(c.sends, req)

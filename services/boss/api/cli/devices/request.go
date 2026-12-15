@@ -30,7 +30,7 @@ func (g *group) request(cmd *cobra.Command, _ []string) error {
 	}
 	res, e := c.RequestDeviceJoin(cmd.Context(), &pb.RequestDeviceJoinRequest{Label: label})
 	if e != nil {
-		return e
+		return formatRosterUpgradeError(cmd, e)
 	}
 	j := res.GetJoinRequest()
 	if j == nil || j.Id == "" || j.RequesterPayload == "" || j.ExpiresAt == nil {
@@ -67,7 +67,7 @@ func waitForJoin(cmd *cobra.Command, c Client, j *pb.LocalDeviceJoinRequest) err
 		}
 		roster, e := c.ListRosterDevices(cmd.Context())
 		if e != nil {
-			return e
+			return formatRosterUpgradeError(cmd, e)
 		}
 		if roster.GetMembershipStatus() == "member" {
 			_, e = fmt.Fprintln(cmd.OutOrStdout(), "This daemon is now a verified roster member")
@@ -80,7 +80,7 @@ func waitForJoin(cmd *cobra.Command, c Client, j *pb.LocalDeviceJoinRequest) err
 		}
 		state, e := c.GetDeviceJoinRequest(cmd.Context(), &pb.GetLocalDeviceJoinRequestRequest{Id: j.Id})
 		if e != nil {
-			return e
+			return formatRosterUpgradeError(cmd, e)
 		}
 		next := state.GetJoinRequest()
 		if next == nil || next.Id != j.Id || next.ExpiresAt == nil {

@@ -106,6 +106,24 @@ A pending invitation is not a member and does not use a seat. A row waiting for
 sign-in has no role or remove controls. It moves to **Active** the first time
 the person signs in to Bossanova.
 
+## Verify members for encrypted sessions
+
+With end-to-end encryption, a member's computers trust the organization's
+member list only after the owner and the member compare fingerprints. Bossanova
+Cloud cannot slip in a different person or device.
+
+1. The new member signs in and approves their first browser. Their **Members**
+   page then shows their fingerprint and asks an owner to verify them.
+2. The owner opens **Members**, clicks **Verify** with the member’s name, and types
+   the fingerprint the member reads out to them, over a call or in person.
+3. The member clicks **Confirm owner** and types the owner's fingerprint, which
+   the owner's **Members** page shows. Bossanova sends that confirmation to the
+   member's online computers. If a computer was offline, send it again from
+   the same notice once that computer is online.
+
+On a computer without a browser, run `boss org roster trust --head` with the
+head an owner gives you. It trusts the head on the CLI and its daemon.
+
 ## Change a member's role
 
 Changing roles is owner-only, and only for **Active** users.

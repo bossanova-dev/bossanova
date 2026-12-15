@@ -3,15 +3,38 @@ package server
 import (
 	"context"
 	"errors"
+	"os"
 
 	"connectrpc.com/connect"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/contract/cloud/orgroster"
+	"github.com/recurser/bossalib/contract/daemon/daemonbin"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/buildinfo"
 	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+var (
+	currentExecutable = os.Executable
+	isReleaseBuild    = buildinfo.IsReleaseBuild
+)
+
+const (
+	deviceRosterUpgradeMessage       = "Upgrade Bossanova on this machine: your device roster uses a newer format"
+	organizationRosterUpgradeMessage = "Upgrade Bossanova on this machine: your organization roster uses a newer format"
+)
+
+func rosterUpgradeRemedy() string {
+	exe, _ := currentExecutable()
+	if daemonbin.IsHomebrewCellarBinary(exe) || isReleaseBuild() {
+		return "Run 'brew upgrade bossanova' and 'boss daemon restart'."
+	}
+	return "Rebuild and restart Bossanova (or run 'brew upgrade bossanova' and 'boss daemon restart' if installed via Homebrew)."
+}
 
 // Encryption problem components, as GetEncryptionStatus names them.
 const (
@@ -73,6 +96,14 @@ func (src EncryptionStatusSources) report() *pb.GetEncryptionStatusResponse {
 	}
 	for _, p := range keys.Problems() {
 		problem := &pb.EncryptionProblem{Component: encryptionComponentContentKeys, Message: p.Message(), Remedy: p.Remedy()}
+		switch {
+		case errors.Is(p.Err, core.ErrUnknownEntryKind):
+			problem.Message = deviceRosterUpgradeMessage
+			problem.Remedy = rosterUpgradeRemedy()
+		case errors.Is(p.Err, orgroster.ErrUnknownEntryKind):
+			problem.Message = organizationRosterUpgradeMessage
+			problem.Remedy = rosterUpgradeRemedy()
+		}
 		if p.Scope != nil {
 			problem.ScopeId = p.Scope.ID
 			problem.ScopeKind = "organization"
@@ -91,6 +122,9 @@ func (src EncryptionStatusSources) report() *pb.GetEncryptionStatusResponse {
 func deviceRosterProblem(status deviceroster.Status, wait deviceroster.ApprovalWait, syncErr error) *pb.EncryptionProblem {
 	problem := &pb.EncryptionProblem{Component: encryptionComponentDeviceRoster}
 	switch {
+	case errors.Is(syncErr, core.ErrUnknownEntryKind):
+		problem.Message = deviceRosterUpgradeMessage
+		problem.Remedy = rosterUpgradeRemedy()
 	case status.State == deviceroster.Member:
 		return nil
 	case errors.Is(syncErr, deviceroster.ErrNoOwner):

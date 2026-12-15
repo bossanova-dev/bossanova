@@ -353,6 +353,7 @@ func adoptSeededCronRequest(id string, req *pb.CreateCronJobRequest) *pb.UpdateC
 		Schedule:              ptr(req.GetSchedule()),
 		Timezone:              ptr(req.GetTimezone()),
 		Model:                 ptr(req.GetModel()),
+		Effort:                ptr(req.GetEffort()),
 		IsEnabled:             ptr(req.GetIsEnabled()),
 		GateCommand:           ptr(req.GetGateCommand()),
 		ShouldRunSetupCommand: ptr(runSetup),

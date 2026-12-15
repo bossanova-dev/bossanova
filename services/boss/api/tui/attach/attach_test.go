@@ -204,7 +204,7 @@ type attachTelemetryStub struct {
 	stubClient
 }
 
-func (s *attachTelemetryStub) RecordChat(context.Context, string, string, string, string, pb.ChatRole, bool) (*pb.AgentChat, error) {
+func (s *attachTelemetryStub) RecordChat(context.Context, *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	return &pb.AgentChat{TmuxSessionName: "boss-test-chat"}, nil
 }
 
@@ -225,7 +225,7 @@ func newBlockingRecordChatStub(t *testing.T) *blockingRecordChatStub {
 	return s
 }
 
-func (s *blockingRecordChatStub) RecordChat(context.Context, string, string, string, string, pb.ChatRole, bool) (*pb.AgentChat, error) {
+func (s *blockingRecordChatStub) RecordChat(context.Context, *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	<-s.release
 	return &pb.AgentChat{TmuxSessionName: "boss-test-chat"}, nil
 }

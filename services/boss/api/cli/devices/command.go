@@ -19,17 +19,31 @@ import (
 )
 
 type Client interface {
+	rosterClient
+	joinClient
+	recoveryClient
+}
+
+type rosterClient interface {
 	ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error)
+	RevokeRosterDevice(context.Context, *pb.RevokeRosterDeviceRequest) error
+	TrustRosterReset(context.Context, *pb.TrustRosterResetRequest) (*pb.TrustRosterResetResponse, error)
+}
+
+type joinClient interface {
 	ListDeviceJoinRequests(context.Context) (*pb.ListLocalDeviceJoinRequestsResponse, error)
 	RequestDeviceJoin(context.Context, *pb.RequestDeviceJoinRequest) (*pb.RequestDeviceJoinResponse, error)
 	GetDeviceJoinRequest(context.Context, *pb.GetLocalDeviceJoinRequestRequest) (*pb.GetLocalDeviceJoinRequestResponse, error)
 	BeginDeviceJoinApproval(context.Context, *pb.BeginDeviceJoinApprovalRequest) (*pb.BeginDeviceJoinApprovalResponse, error)
 	ConfirmDeviceJoinApproval(context.Context, *pb.ConfirmDeviceJoinApprovalRequest) error
-	RevokeRosterDevice(context.Context, *pb.RevokeRosterDeviceRequest) error
+}
+
+type recoveryClient interface {
 	SetRecoveryKey(context.Context, *pb.SetRecoveryKeyRequest) error
 	PrepareRecoveryAdd(context.Context, *pb.PrepareRecoveryAddRequest) (*pb.PrepareRecoveryAddResponse, error)
 	SubmitRecoveryAdd(context.Context, *pb.SubmitRecoveryAddRequest) error
 }
+
 type group struct{ newClient cliutil.ClientFactory[Client] }
 
 func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
@@ -47,7 +61,7 @@ func New(factory cliutil.ClientFactory[Client]) *cobra.Command {
 	revoke := &cobra.Command{Use: "revoke <device>", Short: "Revoke a trusted roster device", Args: cobra.ExactArgs(1), RunE: g.revoke}
 	revoke.Flags().Bool("yes", false, "Confirm revocation without prompting")
 	recovery, recover := g.recoveryCommands()
-	root.AddCommand(list, pending, request, approve, revoke, recovery, recover)
+	root.AddCommand(list, pending, request, approve, revoke, recovery, recover, g.trustResetCommand())
 	return root
 }
 func (g *group) list(cmd *cobra.Command, _ []string) error {
@@ -57,7 +71,7 @@ func (g *group) list(cmd *cobra.Command, _ []string) error {
 	}
 	v, e := c.ListRosterDevices(cmd.Context())
 	if e != nil {
-		return e
+		return formatRosterUpgradeError(cmd, e)
 	}
 	return writeList(cmd, v)
 }
@@ -66,6 +80,9 @@ func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
 	asJSON, _ := cmd.Flags().GetBool(cliutil.JSONFlagName)
 	if asJSON {
 		return printJSON(cmd, v)
+	}
+	if e = writeResetNotice(cmd, v); e != nil {
+		return e
 	}
 	if _, e = fmt.Fprintf(cmd.OutOrStdout(), "This daemon: %s (%s)\nRecovery key set: %t\n", deviceroster.DisplayText(v.OwnDeviceId), deviceroster.DisplayText(v.MembershipStatus), v.HasRecoveryKey); e != nil {
 		return e
@@ -100,7 +117,7 @@ func (g *group) pending(cmd *cobra.Command, _ []string) error {
 	}
 	v, e := c.ListDeviceJoinRequests(cmd.Context())
 	if e != nil {
-		return e
+		return formatRosterUpgradeError(cmd, e)
 	}
 	asJSON, _ := cmd.Flags().GetBool(cliutil.JSONFlagName)
 	if asJSON {
@@ -144,14 +161,14 @@ func (g *group) approve(cmd *cobra.Command, args []string) error {
 		}
 	}
 	if e = c.ConfirmDeviceJoinApproval(cmd.Context(), &pb.ConfirmDeviceJoinApprovalRequest{Id: args[0], ScannedPayload: scanned}); e != nil {
-		return e
+		return formatRosterUpgradeError(cmd, e)
 	}
 	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Approved device request %s\n", deviceroster.DisplayText(args[0]))
 	return e
 }
 
 func confirmJoinApproval(cmd *cobra.Command, c Client, id string) error {
-	hosted, err := isHostedServiceJoin(cmd.Context(), c, id)
+	hosted, err := isHostedServiceJoin(cmd, c, id)
 	if err != nil {
 		return err
 	}
@@ -182,7 +199,7 @@ func confirmComparisonCode(cmd *cobra.Command, c Client, id string) error {
 	}
 	res, err := c.BeginDeviceJoinApproval(cmd.Context(), &pb.BeginDeviceJoinApprovalRequest{Id: id})
 	if err != nil {
-		return approvalError(err)
+		return approvalError(cmd, err)
 	}
 	if !validCode(res.Code) {
 		return errors.New("daemon returned an invalid comparison code")
@@ -193,10 +210,10 @@ func confirmComparisonCode(cmd *cobra.Command, c Client, id string) error {
 	return confirm(cmd, "Do both screens show this code? [y/N] ")
 }
 
-func isHostedServiceJoin(ctx context.Context, c Client, id string) (bool, error) {
-	res, err := c.ListDeviceJoinRequests(ctx)
+func isHostedServiceJoin(cmd *cobra.Command, c Client, id string) (bool, error) {
+	res, err := c.ListDeviceJoinRequests(cmd.Context())
 	if err != nil {
-		return false, err
+		return false, formatRosterUpgradeError(cmd, err)
 	}
 	for _, req := range res.GetJoinRequests() {
 		if req.GetId() != id {
@@ -210,11 +227,23 @@ func isHostedServiceJoin(ctx context.Context, c Client, id string) (bool, error)
 
 var errRequesterSilent = errors.New("the browser did not respond within 90 seconds; make sure its Approve this browser page is open, then run boss devices pending and try again with the new request ID")
 
-func approvalError(err error) error {
+func approvalError(cmd *cobra.Command, err error) error {
 	if errors.Is(err, context.DeadlineExceeded) || rpcerr.KindOf(err) == rpcerr.DeadlineExceeded {
 		return errRequesterSilent
 	}
-	return err
+	return formatRosterUpgradeError(cmd, err)
+}
+
+func formatRosterUpgradeError(cmd *cobra.Command, err error) error {
+	return rpcerr.FormatRosterUpgradeErrorForHost(err, hostDestination(cmd))
+}
+
+func hostDestination(cmd *cobra.Command) string {
+	if cmd == nil || cmd.Root() == nil {
+		return ""
+	}
+	v, _ := cmd.Root().Flags().GetString("host")
+	return v
 }
 func (g *group) revoke(cmd *cobra.Command, args []string) error {
 	yes, _ := cmd.Flags().GetBool("yes")
@@ -228,7 +257,7 @@ func (g *group) revoke(cmd *cobra.Command, args []string) error {
 		return e
 	}
 	if e = c.RevokeRosterDevice(cmd.Context(), &pb.RevokeRosterDeviceRequest{DeviceId: args[0]}); e != nil {
-		return e
+		return formatRosterUpgradeError(cmd, e)
 	}
 	_, e = fmt.Fprintf(cmd.OutOrStdout(), "Revoked device %s\n", deviceroster.DisplayText(args[0]))
 	return e

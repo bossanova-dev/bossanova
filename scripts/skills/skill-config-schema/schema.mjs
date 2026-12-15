@@ -36,6 +36,7 @@ export const MODEL_ROLES = [
   'verifyProofAuthor',
   'verifyExtension',
   'verifySecondJudge',
+  'epicChild',
 ]
 
 const nonEmptyString = { type: 'string', minLength: 1 }

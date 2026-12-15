@@ -52,8 +52,8 @@ type rosterCommandKeyStub struct {
 	err error
 }
 
-func (s rosterCommandKeyStub) SigningKey(context.Context, string) (ed25519.PublicKey, error) {
-	return s.key, s.err
+func (s rosterCommandKeyStub) SigningDevice(context.Context, string) (core.Device, error) {
+	return core.Device{SigningPub: s.key}, s.err
 }
 
 func TestRosterCommandKeysUnavailable(t *testing.T) {

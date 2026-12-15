@@ -74,10 +74,13 @@ type SecurityModel struct {
 	picker           ui.CloudAccessPicker
 	edit             securityEdit
 
-	devicesStatus       devicesStatus
-	devicesErr          error
-	roster              []*pb.RosterDevice
-	ownDeviceID         string
+	devicesStatus devicesStatus
+	devicesErr    error
+	roster        []*pb.RosterDevice
+	ownDeviceID   string
+	// resetNotice says the account's roster was reset past this daemon's pin
+	// and how to trust it; empty when nothing is pending.
+	resetNotice         string
 	joins               []*pb.LocalDeviceJoinRequest
 	dismissed           map[string]bool
 	deviceRows          []deviceRow

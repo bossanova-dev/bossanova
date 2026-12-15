@@ -891,9 +891,8 @@ func (a *CommandHandlerAdapter) ListCronJobs(ctx context.Context) (*pb.ListCronJ
 
 // CreateCronJob implements SessionCommandHandler.CreateCronJob, translating the
 // stream command into the daemon's CreateCronJobRequest field-for-field. The
-// run_setup_command and is_zero_output optional bools and the optional
-// concurrency_policy enum are copied as pointers so their unset/set state
-// reaches the daemon unchanged.
+// optional bools and concurrency_policy enum are copied as pointers so their
+// unset/set state reaches the daemon unchanged.
 func (a *CommandHandlerAdapter) CreateCronJob(ctx context.Context, cmd *pb.CreateCronJobCommand) (*pb.CreateCronJobResponse, error) {
 	if a.Commands == nil {
 		return nil, errors.New("create_cron_job: command server not wired")
@@ -907,6 +906,7 @@ func (a *CommandHandlerAdapter) CreateCronJob(ctx context.Context, cmd *pb.Creat
 		IsEnabled:             cmd.GetIsEnabled(),
 		AgentName:             cmd.GetAgentName(),
 		Model:                 cmd.GetModel(),
+		Effort:                cmd.GetEffort(),
 		GateCommand:           cmd.GetGateCommand(),
 		ShouldRunSetupCommand: cmd.ShouldRunSetupCommand,
 		IsZeroOutput:          cmd.IsZeroOutput,
@@ -919,9 +919,8 @@ func (a *CommandHandlerAdapter) CreateCronJob(ctx context.Context, cmd *pb.Creat
 	return resp.Msg, nil
 }
 
-// UpdateCronJob implements SessionCommandHandler.UpdateCronJob, translating the
-// stream command into the daemon's UpdateCronJobRequest. Every mutable field is
-// an optional pointer copied straight through so the daemon applies only the
+// UpdateCronJob implements SessionCommandHandler.UpdateCronJob. Every mutable
+// field is an optional pointer copied through, so the daemon applies only the
 // fields the caller set.
 func (a *CommandHandlerAdapter) UpdateCronJob(ctx context.Context, cmd *pb.UpdateCronJobCommand) (*pb.UpdateCronJobResponse, error) {
 	if a.Commands == nil {
@@ -936,6 +935,7 @@ func (a *CommandHandlerAdapter) UpdateCronJob(ctx context.Context, cmd *pb.Updat
 		IsEnabled:             cmd.IsEnabled,
 		AgentName:             cmd.AgentName,
 		Model:                 cmd.Model,
+		Effort:                cmd.Effort,
 		GateCommand:           cmd.GateCommand,
 		ShouldRunSetupCommand: cmd.ShouldRunSetupCommand,
 		IsZeroOutput:          cmd.IsZeroOutput,

@@ -603,6 +603,11 @@ import Testing
     let cases: [(String, any Error, String)] = [
       ("daemon-not-on-roster", SealedAttachCustodyError.daemonNotOnRoster, Self.daemonNotOnRosterMessage),
       ("daemon-not-trusted", SealedAttachCustodyError.daemonNotTrusted, Self.approvalRequiredMessage),
+      (
+        "roster-upgrade-required",
+        SealedAttachCustodyError.rosterUpgradeRequired,
+        RosterError.unknownEntryKind.errorDescription ?? ""
+      ),
       ("transient-transport", URLError(.notConnectedToInternet), Self.cloudUnreachableMessage),
     ]
 

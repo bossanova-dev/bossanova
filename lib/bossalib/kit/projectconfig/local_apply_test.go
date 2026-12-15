@@ -308,6 +308,8 @@ func (w *seededCronWriter) CreateCronJob(_ context.Context, req *pb.CreateCronJo
 		Schedule:    req.GetSchedule(),
 		IsEnabled:   req.GetIsEnabled(),
 		AgentName:   req.GetAgentName(),
+		Model:       req.GetModel(),
+		Effort:      req.GetEffort(),
 		GateCommand: req.GetGateCommand(),
 		ManagedBy:   req.GetManagedBy(),
 	}
@@ -342,6 +344,9 @@ func (w *seededCronWriter) UpdateCronJob(_ context.Context, req *pb.UpdateCronJo
 		}
 		if req.Model != nil {
 			j.Model = *req.Model
+		}
+		if req.Effort != nil {
+			j.Effort = *req.Effort
 		}
 		if req.IsEnabled != nil {
 			j.IsEnabled = *req.IsEnabled
@@ -424,6 +429,28 @@ func TestApplyLocalAdoptsSeededDefaultsAfterRegistration(t *testing.T) {
 		}
 		if byName["factory-verify"].GetIsEnabled() {
 			t.Error("factory-verify should be disabled per project config")
+		}
+	})
+
+	t.Run("effort reaches both a created job and an adopted seeded job", func(t *testing.T) {
+		cfg := localCfg(func(c *Config) {
+			c.Crons = []Cron{
+				{Name: "factory-plan", FactoryStage: ptr("plan"), Effort: ptr("low")},
+				{Name: "nightly", Prompt: ptr("/nightly"), Schedule: ptr("0 3 * * *"), Effort: ptr("high")},
+			}
+		})
+		st := localState(nil)
+		st.Factory["factory-plan"] = FactoryResolution{Cron: FactoryCron{Skill: "boss-plan", Agent: "claude", Prompt: "/boss-plan", DefaultSchedule: "*/15 * * * *"}}
+		w := &seededCronWriter{onSeed: seededFactoryDefaults}
+		if res, err := ApplyLocal(context.Background(), w, PlanLocal(cfg, st, localOpts(nil))); err != nil {
+			t.Fatalf("ApplyLocal failed: %v\n%s", err, res.Text())
+		}
+		got := map[string]string{}
+		for _, j := range w.jobs {
+			got[j.GetName()] = j.GetEffort()
+		}
+		if got["factory-plan"] != "low" || got["nightly"] != "high" {
+			t.Fatalf("efforts = %v, want factory-plan=low (adopted) and nightly=high (created)", got)
 		}
 	})
 

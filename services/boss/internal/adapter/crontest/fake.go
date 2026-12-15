@@ -104,6 +104,7 @@ func (m *CronFake) CreateCronJob(_ context.Context, req *connect.Request[pb.Crea
 		Timezone:  req.Msg.Timezone,
 		IsEnabled: req.Msg.IsEnabled,
 		AgentName: req.Msg.AgentName,
+		Effort:    req.Msg.Effort,
 		// Stored so a later ListCronJobs reflects the gate a caller created.
 		GateCommand: req.Msg.GateCommand,
 		// Stored so CLI tests see the config-ownership marker round-trip.
@@ -177,6 +178,9 @@ func (m *CronFake) UpdateCronJob(_ context.Context, req *connect.Request[pb.Upda
 	}
 	if req.Msg.GateCommand != nil {
 		job.GateCommand = *req.Msg.GateCommand
+	}
+	if req.Msg.Effort != nil {
+		job.Effort = *req.Msg.Effort
 	}
 	// Absent leaves the marker alone; "" clears it, as bossd does.
 	if req.Msg.ManagedBy != nil {

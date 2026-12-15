@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,7 +12,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"connectrpc.com/connect"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/recurser/boss/internal/adapter/rpcerror"
+	"github.com/recurser/boss/internal/domain/rpcerr"
 	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
@@ -22,11 +25,12 @@ import (
 // every approval call.
 type fakeDevicesClient struct {
 	securityRepoClient
-	roster   *pb.ListRosterDevicesResponse
-	joins    *pb.ListLocalDeviceJoinRequestsResponse
-	listErr  error
-	code     string
-	beginErr error
+	roster     *pb.ListRosterDevicesResponse
+	joins      *pb.ListLocalDeviceJoinRequestsResponse
+	listErr    error
+	code       string
+	beginErr   error
+	confirmErr error
 
 	began     []string
 	confirmed []*pb.ConfirmDeviceJoinApprovalRequest
@@ -52,7 +56,7 @@ func (c *fakeDevicesClient) BeginDeviceJoinApproval(_ context.Context, r *pb.Beg
 
 func (c *fakeDevicesClient) ConfirmDeviceJoinApproval(_ context.Context, r *pb.ConfirmDeviceJoinApprovalRequest) error {
 	c.confirmed = append(c.confirmed, r)
-	return nil
+	return c.confirmErr
 }
 
 func joinPayload(t *testing.T, label string) string {
@@ -612,5 +616,81 @@ func TestSecurityDevices_ShowsCommittedAndRevealedLiveJoins(t *testing.T) {
 	}
 	if m.approval.phase != approvalCompare || m.approval.code != "482913" {
 		t.Fatalf("approval phase=%d code=%q, want compare with 482913", m.approval.phase, m.approval.code)
+	}
+}
+
+func TestSecurityDevices_UnknownEntryKindShowsUpgradeMessage(t *testing.T) {
+	sentinelErr := rpcerror.WrapError(connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("%w: unknown kind %q", deviceroster.ErrUnknownEntryKind, "set_sealing")))
+	legacyWireErr := rpcerror.WrapError(connect.NewError(connect.CodeFailedPrecondition, errors.New(`deviceroster: invalid entry: unknown kind "set_sealing"`)))
+
+	for _, install := range []struct {
+		name       string
+		exePath    string
+		wantRemedy string
+	}{
+		{name: "homebrew", exePath: "/opt/homebrew/Cellar/bossanova/1.224.0/bin/boss", wantRemedy: "brew upgrade bossanova"},
+		{name: "dev_build", exePath: "/Users/alice/Code/bossanova/bin/boss", wantRemedy: "Rebuild and restart"},
+	} {
+		t.Run(install.name, func(t *testing.T) {
+			restore := rpcerr.SetUpgradeInstallProbes(
+				func() (string, error) { return install.exePath, nil },
+				func() bool { return false },
+			)
+			t.Cleanup(restore)
+
+			cases := []struct {
+				name string
+				run  func(*testing.T) string
+			}{
+				{
+					name: "list_devices_sentinel",
+					run: func(t *testing.T) string {
+						client := &fakeDevicesClient{listErr: sentinelErr}
+						m, _ := openDevicesModel(t, client)
+						m.SetWidth(120)
+						return ansi.Strip(m.View().Content)
+					},
+				},
+				{
+					name: "begin_approval_legacy",
+					run: func(t *testing.T) string {
+						client := approvalClient(t)
+						client.beginErr = legacyWireErr
+						m, _ := openDevicesModel(t, client)
+						m.SetWidth(120)
+						m = beginApproval(t, focusJoin(t, m))
+						return ansi.Strip(m.View().Content)
+					},
+				},
+				{
+					name: "confirm_approval_sentinel",
+					run: func(t *testing.T) string {
+						client := approvalClient(t)
+						client.confirmErr = sentinelErr
+						m, _ := openDevicesModel(t, client)
+						m.SetWidth(120)
+						m = beginApproval(t, focusJoin(t, m))
+						m, cmd := chooseOption(m, approveCodesMatch)
+						m, _ = deliver(t, m, cmd)
+						return ansi.Strip(m.View().Content)
+					},
+				},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					view := tc.run(t)
+					if !strings.Contains(view, rpcerr.DeviceRosterUpgradeHeadline) {
+						t.Fatalf("view missing headline %q:\n%s", rpcerr.DeviceRosterUpgradeHeadline, view)
+					}
+					if !strings.Contains(view, install.wantRemedy) {
+						t.Fatalf("view missing remedy %q:\n%s", install.wantRemedy, view)
+					}
+					if strings.Contains(view, "unknown kind") {
+						t.Fatalf("view leaked raw unknown kind text:\n%s", view)
+					}
+				})
+			}
+		})
 	}
 }

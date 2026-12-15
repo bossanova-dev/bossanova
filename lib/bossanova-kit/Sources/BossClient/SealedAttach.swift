@@ -18,6 +18,7 @@ public protocol SealedAttachCustody: Sendable {
 public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError {
   case daemonNotOnRoster
   case daemonNotTrusted
+  case rosterUpgradeRequired
 
   public var errorDescription: String? {
     switch self {
@@ -25,6 +26,8 @@ public enum SealedAttachCustodyError: Error, Sendable, Equatable, LocalizedError
       "This computer isn't on your devices yet. Run boss devices request on it, then approve it."
     case .daemonNotTrusted:
       "Approve this Mac on your Devices page to open this machine's encrypted terminal."
+    case .rosterUpgradeRequired:
+      RosterError.unknownEntryKind.errorDescription
     }
   }
 }
@@ -76,6 +79,8 @@ public struct EnrolledDeviceCustody: SealedAttachCustody {
     let read: RosterRead
     do {
       read = try await readRoster()
+    } catch RosterError.unknownEntryKind {
+      throw SealedAttachCustodyError.rosterUpgradeRequired
     } catch {
       if Self.isTransientTransportError(error) {
         throw error

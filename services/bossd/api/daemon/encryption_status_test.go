@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/contract/cloud/orgroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/deviceroster"
@@ -154,4 +156,100 @@ func TestGetEncryptionStatusReportsEachFailingOrganizationBesideAReadyUserScope_
 	if len(got) != 2 || !strings.Contains(got["org-broken"].GetMessage(), "verify organization roster") || !strings.Contains(got["org-unlisted"].GetMessage(), "list repositories") {
 		t.Fatalf("problems = %+v, want one per failing organization and none for the user scope", response.Msg.Problems)
 	}
+}
+
+func TestDeviceRosterProblemUnknownEntryKindUpgradeRemedies(t *testing.T) {
+	origExec := currentExecutable
+	origRelease := isReleaseBuild
+	t.Cleanup(func() {
+		currentExecutable = origExec
+		isReleaseBuild = origRelease
+	})
+
+	unknownErr := fmt.Errorf("%w: unknown kind %q", core.ErrUnknownEntryKind, "future_kind")
+	const wantMsg = "Upgrade Bossanova on this machine: your device roster uses a newer format"
+
+	t.Run("homebrew_install", func(t *testing.T) {
+		currentExecutable = func() (string, error) {
+			return "/opt/homebrew/Cellar/bossanova/1.224.0/bin/bossd", nil
+		}
+		isReleaseBuild = func() bool { return false }
+
+		problem := deviceRosterProblem(deviceroster.Status{State: deviceroster.Unverified}, deviceroster.ApprovalWait{}, unknownErr)
+		if problem == nil {
+			t.Fatal("deviceRosterProblem returned nil, want upgrade problem")
+		}
+		if problem.Message != wantMsg {
+			t.Fatalf("Message = %q, want %q", problem.Message, wantMsg)
+		}
+		if problem.Remedy != "Run 'brew upgrade bossanova' and 'boss daemon restart'." {
+			t.Fatalf("Remedy = %q, want Homebrew upgrade and restart command", problem.Remedy)
+		}
+		if strings.Contains(problem.Message, "unknown kind") {
+			t.Fatalf("Message %q leaked raw unknown kind text", problem.Message)
+		}
+	})
+
+	t.Run("staged_release_install", func(t *testing.T) {
+		currentExecutable = func() (string, error) {
+			return "/Users/alice/Library/Application Support/bossanova/bin/bossd", nil
+		}
+		isReleaseBuild = func() bool { return true }
+
+		problem := deviceRosterProblem(deviceroster.Status{State: deviceroster.Unverified}, deviceroster.ApprovalWait{}, unknownErr)
+		if problem == nil || problem.Message != wantMsg || problem.Remedy != "Run 'brew upgrade bossanova' and 'boss daemon restart'." {
+			t.Fatalf("problem = %+v, want upgrade message and Homebrew restart command", problem)
+		}
+	})
+
+	t.Run("dev_build", func(t *testing.T) {
+		currentExecutable = func() (string, error) {
+			return "/Users/alice/Code/bossanova/bin/bossd", nil
+		}
+		isReleaseBuild = func() bool { return false }
+
+		problem := deviceRosterProblem(deviceroster.Status{State: deviceroster.Unverified}, deviceroster.ApprovalWait{}, unknownErr)
+		if problem == nil {
+			t.Fatal("deviceRosterProblem returned nil, want upgrade problem")
+		}
+		if problem.Message != wantMsg {
+			t.Fatalf("Message = %q, want %q", problem.Message, wantMsg)
+		}
+		if !strings.Contains(problem.Remedy, "Rebuild and restart") || !strings.Contains(problem.Remedy, "brew upgrade bossanova") {
+			t.Fatalf("Remedy = %q, want dev rebuild and restart guidance", problem.Remedy)
+		}
+	})
+
+	t.Run("content_keys_unknown_entry_kind_maps_to_upgrade", func(t *testing.T) {
+		currentExecutable = func() (string, error) {
+			return "/opt/homebrew/Cellar/bossanova/1.224.0/bin/bossd", nil
+		}
+		isReleaseBuild = func() bool { return false }
+
+		s := &Server{encryptionStatus: EncryptionStatusSources{
+			DeviceRoster: stubDeviceRosterStatus{status: deviceroster.Status{State: deviceroster.Unverified}, err: unknownErr},
+			ContentKeys: stubContentKeyStatus{
+				Checked: time.Unix(1_800_000_000, 0),
+				Scopes: []contentkeys.ScopeStatus{
+					{Scope: contentkeys.Scope{Kind: contentkey.ScopeUser, ID: "user"}, Err: unknownErr},
+					{Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: "org-1"}, Err: fmt.Errorf("%w: unknown kind %q", orgroster.ErrUnknownEntryKind, "future_org")},
+				},
+			},
+		}}
+		resp, err := s.GetEncryptionStatus(t.Context(), connect.NewRequest(&pb.GetEncryptionStatusRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range resp.Msg.Problems {
+			if strings.Contains(p.Message, "unknown kind") {
+				t.Fatalf("problem %+v leaked raw unknown kind text", p)
+			}
+			if !strings.Contains(p.Message, "Upgrade Bossanova on this machine:") {
+				t.Fatalf("problem %+v missing upgrade message", p)
+			}
+			if p.Remedy != "Run 'brew upgrade bossanova' and 'boss daemon restart'." {
+				t.Fatalf("problem %+v remedy = %q, want Homebrew upgrade and restart command", p, p.Remedy)
+			}
+		}
+	})
 }

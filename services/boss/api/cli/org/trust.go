@@ -70,8 +70,11 @@ func (g *group) loadWithHead(cmd *cobra.Command, client Client, id string, expec
 	if err = state.authenticate(expected); err != nil {
 		return nil, err
 	}
-	if err = state.remember(cmd.Context()); err != nil {
-		return nil, err
+	// An explicit head is pinned only once the daemon accepts it too.
+	if expected == nil {
+		if err = state.remember(cmd.Context()); err != nil {
+			return nil, err
+		}
 	}
 	return state, nil
 }
@@ -95,6 +98,14 @@ func (g *group) trustHead(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	// The daemon keeps its own anchor: it verifies the chain again and
+	// refuses a head that does not list its owner.
+	if _, err = state.trust.signer.TrustOrganizationRosterHead(cmd.Context(), id, expected); err != nil {
+		return fmt.Errorf("daemon did not trust the organization roster: %w", err)
+	}
+	if err = state.remember(cmd.Context()); err != nil {
+		return err
+	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Trusted organization roster %s at sequence %d\n", tableText(id), state.roster.Head().Seq)
 	return err
 }
@@ -103,7 +114,9 @@ func (s *snapshot) authenticate(expected *[32]byte) error {
 	if expected == nil {
 		return s.authenticateOwner()
 	}
-	if s.roster == nil || s.roster.Head().Hash != *expected {
+	// Like the daemon, accept any entry of the verified chain: an anchor
+	// followed by later entries is still the history the chain extends.
+	if s.roster == nil || !s.hasEntry(*expected) {
 		return errors.New("organization roster does not match the independently obtained --head")
 	}
 	_, root, active := s.roster.Role(s.trust.owner.UserScope())
@@ -111,6 +124,15 @@ func (s *snapshot) authenticate(expected *[32]byte) error {
 		return errors.New("verified local owner is not an active member of this organization roster")
 	}
 	return nil
+}
+
+func (s *snapshot) hasEntry(hash [32]byte) bool {
+	for _, record := range s.records {
+		if orgroster.EntryHash(record.Entry) == hash {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *snapshot) authenticateOwner() error {
@@ -142,11 +164,12 @@ func localOwner(members *pb.ListOrganizationMemberRostersResponse, local *pb.Lis
 	if members == nil || local == nil || len(local.HeadHash) != 32 || local.OwnDeviceId == "" {
 		return nil, errors.New("verified local owner roster unavailable")
 	}
+	localHead := device.Head{Seq: local.HeadSeq, Hash: [32]byte(local.HeadHash)}
 	for _, member := range members.Rosters {
 		if member == nil || member.Head == nil || member.Head.Seq != local.HeadSeq || !bytes.Equal(member.Head.EntryHash, local.HeadHash) {
 			continue
 		}
-		roster, _, err := verifyMember(member, nil)
+		roster, _, err := verifyMember(member, &localHead)
 		if err != nil {
 			return nil, err
 		}

@@ -217,6 +217,8 @@ type StartChatArgs struct {
 	SessionID string `json:"session_id" jsonschema:"the existing session to start the new chat in"`
 	Title     string `json:"title,omitempty" jsonschema:"chat title (optional; a default is derived when omitted)"`
 	AgentName string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name; empty inherits the session's agent"`
+	Model     string `json:"model,omitempty" jsonschema:"agent model id; empty inherits"`
+	Effort    string `json:"effort,omitempty" jsonschema:"reasoning effort; empty inherits"`
 }
 
 // RecordChatArgs is the typed argument struct for record_chat.
@@ -257,6 +259,7 @@ type CreateCronJobArgs struct {
 	IsEnabled             bool   `json:"enabled,omitempty" jsonschema:"whether the job is enabled"`
 	AgentName             string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name (empty = claude)"`
 	Model                 string `json:"model,omitempty" jsonschema:"opaque agent model id (empty = plugin default)"`
+	Effort                string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
 	GateCommand           string `json:"gate_command,omitempty" jsonschema:"command run before each fire; non-zero exit skips the run, empty = no gate"`
 	ShouldRunSetupCommand *bool  `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script before the agent; omitted = server default"`
 	IsZeroOutput          *bool  `json:"zero_output,omitempty" jsonschema:"run with no worktree, branch, or PR; for jobs expected to change nothing in the repo. omitted = false"`
@@ -290,6 +293,7 @@ type UpdateCronJobArgs struct {
 	IsEnabled             *bool   `json:"enabled,omitempty" jsonschema:"enable or disable the job"`
 	AgentName             *string `json:"agent_name,omitempty" jsonschema:"new agent runner plugin name"`
 	Model                 *string `json:"model,omitempty" jsonschema:"new opaque agent model id (empty = plugin default)"`
+	Effort                *string `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
 	GateCommand           *string `json:"gate_command,omitempty" jsonschema:"new gate command; empty = no gate"`
 	ShouldRunSetupCommand *bool   `json:"run_setup_command,omitempty" jsonschema:"run the repo setup script before the agent"`
 	IsZeroOutput          *bool   `json:"zero_output,omitempty" jsonschema:"run with no worktree, branch, or PR; for jobs expected to change nothing in the repo"`

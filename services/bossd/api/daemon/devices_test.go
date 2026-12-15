@@ -3,12 +3,14 @@ package server
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
-	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
-
 	"connectrpc.com/connect"
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossalib/contract/cloud/orgroster"
 	"github.com/recurser/bossalib/contract/daemon/callerorigin"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/deviceroster"
@@ -163,5 +165,40 @@ func TestListRosterDevicesReportsOwnApprovalWait(t *testing.T) {
 	res, err = s.ListRosterDevices(context.Background(), connect.NewRequest(&pb.ListRosterDevicesRequest{}))
 	if err != nil || res.Msg.ApprovalWait != nil {
 		t.Fatalf("no wait: approval_wait = %+v, %v; want unset", res.Msg.ApprovalWait, err)
+	}
+}
+
+type failingRosterDevices struct {
+	RosterDevices
+	err error
+}
+
+func (r failingRosterDevices) Devices(context.Context) (deviceroster.RosterDetails, error) {
+	return deviceroster.RosterDetails{}, r.err
+}
+
+func TestDeviceErrorPreservesUnknownEntryKindSentinel(t *testing.T) {
+	deviceErr := fmt.Errorf("%w: unknown kind %q", core.ErrUnknownEntryKind, "future_kind")
+	mapped := deviceError(deviceErr)
+	if connect.CodeOf(mapped) != connect.CodeFailedPrecondition {
+		t.Fatalf("deviceError(core.ErrUnknownEntryKind) code = %v, want CodeFailedPrecondition", connect.CodeOf(mapped))
+	}
+	if !errors.Is(mapped, core.ErrUnknownEntryKind) {
+		t.Fatalf("deviceError(core.ErrUnknownEntryKind) did not preserve sentinel: %v", mapped)
+	}
+
+	orgErr := fmt.Errorf("%w: unknown kind %q", orgroster.ErrUnknownEntryKind, "future_org_kind")
+	mappedOrg := deviceError(orgErr)
+	if connect.CodeOf(mappedOrg) != connect.CodeFailedPrecondition {
+		t.Fatalf("deviceError(orgroster.ErrUnknownEntryKind) code = %v, want CodeFailedPrecondition", connect.CodeOf(mappedOrg))
+	}
+	if !errors.Is(mappedOrg, orgroster.ErrUnknownEntryKind) {
+		t.Fatalf("deviceError(orgroster.ErrUnknownEntryKind) did not preserve sentinel: %v", mappedOrg)
+	}
+
+	s := &Server{rosterDevices: failingRosterDevices{err: deviceErr}}
+	_, err := s.ListRosterDevices(context.Background(), connect.NewRequest(&pb.ListRosterDevicesRequest{}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !errors.Is(err, core.ErrUnknownEntryKind) {
+		t.Fatalf("ListRosterDevices err = %v (code %v), want CodeFailedPrecondition wrapping core.ErrUnknownEntryKind", err, connect.CodeOf(err))
 	}
 }

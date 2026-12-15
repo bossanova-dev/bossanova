@@ -434,6 +434,9 @@ public actor AttachUploadChannel: ChatUploadChannel {
     } catch let error as SealedAttachCustodyError where error == .daemonNotOnRoster {
       failOpen(attemptID: attemptID, message: Self.daemonNotOnRosterMessage)
       return
+    } catch let error as SealedAttachCustodyError where error == .rosterUpgradeRequired {
+      failOpen(attemptID: attemptID, message: error.localizedDescription)
+      return
     } catch let error where EnrolledDeviceCustody.isTransientTransportError(error) {
       failOpen(attemptID: attemptID, message: Self.cloudUnreachableMessage)
       return

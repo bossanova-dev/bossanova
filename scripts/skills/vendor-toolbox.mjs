@@ -131,6 +131,7 @@ export const VENDOR_MAP = {
   ],
   'boss-epic': [
     'skill-pin.mjs',
+    'skill-models.mjs',
     'boss-binary.mjs',
     // Compatibility roots retain the existing epic toolbox entrypoints.
     'bs-dispatch-await.mjs',

@@ -84,7 +84,8 @@ block names one for it.
 `reviewSecondModel` and `verifySecondJudge` go to a CLI as `--model`, so they take CLI ids such as
 `opus[1m]`, `gpt-5.5` or `gemini-4-neon-high` (`agy models` lists them). A Claude second model or
 second judge runs in plan mode, where Claude Code does not go below Sonnet, so `haiku` there runs
-Sonnet. Verify reads the block from its trusted base
+Sonnet. `epicChild` is the session model `boss-epic` starts each child on, a session model id such
+as `opus[1m]` (the default). Verify reads the block from its trusted base
 tree, so a pull request cannot choose the models that judge it.
 
 The [config reference](config.md) lists every role.

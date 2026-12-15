@@ -313,6 +313,59 @@ func addContentDevice(scope *contentkeys.ScopeRoster, d core.Device, canWrap boo
 	}
 	scope.Devices = append(scope.Devices, contentkeys.Device{ID: d.ID, SigningKey: signingKey, SealingKey: d.SealingPub, CanWrap: canWrap && d.CanSign()})
 }
+
+type contentKeyMemberResolver struct {
+	roster             *ContentKeyRoster
+	orgID              string
+	userID             string
+	own                *core.Roster
+	candidates         map[string]memberRosterCandidate
+	users              map[string]*core.Roster
+	allowUnpinnedReset bool
+}
+
+func (m *contentKeyMemberResolver) resolve(id string, root [32]byte) (*core.Roster, error) {
+	if user, ok := m.users[id]; ok {
+		if user.GenesisHash() != root {
+			return nil, errors.New("member roster root mismatch")
+		}
+		return user, nil
+	}
+	cand, ok := m.candidates[id]
+	if !ok {
+		return nil, errors.New("member device roster unavailable")
+	}
+	if cand.duplicate {
+		return nil, errors.New("duplicate member device roster")
+	}
+	verified, err := m.roster.verifyMemberRoster(m.orgID, m.userID, m.own, cand.msg, root, m.allowUnpinnedReset)
+	if err != nil {
+		return nil, err
+	}
+	m.users[id] = verified
+	return verified, nil
+}
+
+func collectOrgDevices(out *contentkeys.ScopeRoster, roster *orgroster.Roster, userID string, resolver *contentKeyMemberResolver) error {
+	collector := newOrgDeviceCollector()
+	for _, member := range roster.Members() {
+		user, err := resolver.resolve(member.UserID, member.RosterRoot)
+		if err != nil {
+			return err
+		}
+		admin := member.Role == orgroster.RoleAdmin
+		if member.UserID == userID {
+			out.CanMint = admin
+		}
+		for _, d := range user.Devices() {
+			if err := collector.add(out, d, admin); err != nil {
+				return err
+			}
+		}
+	}
+	return collector.finalize(out)
+}
+
 func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID string, own *core.Roster) (contentkeys.ScopeRoster, error) {
 	out := contentkeys.ScopeRoster{Scope: contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: orgID}}
 	list := connect.NewRequest(&pb.ListOrganizationRosterEntriesRequest{OrganizationId: orgID})
@@ -324,7 +377,7 @@ func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID strin
 	if _, pinned := r.heads[orgID]; len(result.Msg.Entries) == 0 && !pinned {
 		return out, fmt.Errorf("organization %s: %w", orgID, orgroster.ErrEmptyChain)
 	}
-	users, err := r.memberRosters(ctx, orgID, userID, own)
+	candidates, err := r.fetchMemberRosters(ctx, orgID)
 	if err != nil {
 		return out, err
 	}
@@ -339,13 +392,16 @@ func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID strin
 	if h, ok := r.heads[orgID]; ok {
 		pinned = &h
 	}
-	roster, err := orgroster.Verify(orgID, records, pinned, orgroster.UserRostersFunc(func(id string, root [32]byte) (*core.Roster, error) {
-		user := users[id]
-		if user == nil || user.GenesisHash() != root {
-			return nil, errors.New("member roster root mismatch")
-		}
-		return user, nil
-	}))
+	resolver := &contentKeyMemberResolver{
+		roster:             r,
+		orgID:              orgID,
+		userID:             userID,
+		own:                own,
+		candidates:         candidates,
+		users:              make(map[string]*core.Roster),
+		allowUnpinnedReset: !hasUnknownOrgEntryKind(records),
+	}
+	roster, err := orgroster.VerifyAsMember(orgID, records, pinned, orgroster.UserRostersFunc(resolver.resolve), userID)
 	if err != nil {
 		return out, err
 	}
@@ -354,69 +410,118 @@ func (r *ContentKeyRoster) organization(ctx context.Context, orgID, userID strin
 	if remote == nil || remote.OrganizationId != orgID || head.Seq != remote.Seq || !bytes.Equal(head.Hash[:], remote.EntryHash) {
 		return out, errors.New("organization roster head mismatch")
 	}
-	collector := newOrgDeviceCollector()
-	for _, member := range roster.Members() {
-		user := users[member.UserID]
-		if user == nil || user.GenesisHash() != member.RosterRoot {
-			return out, errors.New("active member roster unavailable")
-		}
-		admin := member.Role == orgroster.RoleAdmin
-		if member.UserID == userID {
-			out.CanMint = admin
-		}
-		for _, d := range user.Devices() {
-			if err := collector.add(&out, d, admin); err != nil {
-				return out, err
-			}
-		}
-	}
-	if err := collector.finalize(&out); err != nil {
+	if err := collectOrgDevices(&out, roster, userID, resolver); err != nil {
 		return out, err
 	}
 	r.heads[orgID] = head
-	for id, user := range users {
+	for id, user := range resolver.users {
 		r.userHeads[orgID+"\x00"+id] = user.Head()
 	}
 	out.VerifiedRoster = true
 	return out, nil
 }
 
-func (r *ContentKeyRoster) memberRosters(ctx context.Context, orgID, userID string, own *core.Roster) (map[string]*core.Roster, error) {
+type memberRosterCandidate struct {
+	msg       *pb.OrganizationMemberRoster
+	duplicate bool
+}
+
+func (r *ContentKeyRoster) fetchMemberRosters(ctx context.Context, orgID string) (map[string]memberRosterCandidate, error) {
 	req := connect.NewRequest(&pb.ListOrganizationMemberRostersRequest{OrganizationId: orgID})
 	req.Header().Set("Authorization", "Bearer "+r.Token())
 	members, err := r.Client.ListOrganizationMemberRosters(ctx, req)
 	if err != nil {
 		return nil, err
 	}
-	users := make(map[string]*core.Roster)
+	candidates := make(map[string]memberRosterCandidate, len(members.Msg.Rosters))
 	for _, member := range members.Msg.Rosters {
-		if member == nil || member.Head == nil {
-			return nil, errors.New("member device roster unavailable")
+		if member == nil {
+			continue
 		}
-		var records []core.Record
-		for _, e := range member.Entries {
-			if e == nil {
-				return nil, errors.New("missing member roster entry")
-			}
-			records = append(records, core.Record{Entry: e.Entry, Signature: e.Signature})
+		if _, exists := candidates[member.UserId]; exists {
+			candidates[member.UserId] = memberRosterCandidate{duplicate: true}
+			continue
 		}
-		var pinned *core.Head
-		pinID := orgID + "\x00" + member.UserId
-		if h, ok := r.userHeads[pinID]; ok {
-			pinned = &h
+		candidates[member.UserId] = memberRosterCandidate{msg: member}
+	}
+	return candidates, nil
+}
+
+func hasUnknownOrgEntryKind(records []orgroster.Record) bool {
+	for _, rec := range records {
+		if _, err := orgroster.Decode(rec.Entry); errors.Is(err, orgroster.ErrUnknownEntryKind) {
+			return true
 		}
-		verified, err := core.Verify(member.UserId, records, pinned)
-		if err != nil {
-			return nil, err
-		}
-		head := verified.Head()
-		if head.Seq != member.Head.Seq || !bytes.Equal(head.Hash[:], member.Head.EntryHash) {
-			return nil, errors.New("member roster head mismatch")
-		}
-		if member.UserId == userID && (verified.GenesisHash() != own.GenesisHash() || head != own.Head()) {
+	}
+	return false
+}
+
+func (r *ContentKeyRoster) verifyMemberRoster(orgID, userID string, own *core.Roster, member *pb.OrganizationMemberRoster, expectedRoot [32]byte, allowUnpinnedReset bool) (*core.Roster, error) {
+	if member == nil || member.Head == nil || len(member.Entries) == 0 || member.Entries[0] == nil {
+		return nil, errors.New("member device roster unavailable")
+	}
+	// Bind genesis to the organization-pinned root before core.Verify so an
+	// unbound or substituted roster cannot spoof core.ErrUnknownEntryKind.
+	if core.EntryHash(member.Entries[0].Entry) != expectedRoot {
+		return nil, errors.New("member roster root mismatch")
+	}
+	if member.UserId == userID {
+		if own == nil || expectedRoot != own.GenesisHash() {
 			return nil, errors.New("owner roster differs from locally verified roster")
 		}
-		users[member.UserId] = verified
 	}
-	return users, nil
+	records := make([]core.Record, 0, len(member.Entries))
+	for _, e := range member.Entries {
+		if e == nil {
+			return nil, errors.New("missing member roster entry")
+		}
+		records = append(records, core.Record{Entry: e.Entry, Signature: e.Signature})
+	}
+	var pinned *core.Head
+	pinID := orgID + "\x00" + member.UserId
+	if h, ok := r.userHeads[pinID]; ok {
+		pinned = &h
+	}
+	if member.UserId == userID {
+		ownHead := own.Head()
+		if pinned == nil || pinned.Seq < ownHead.Seq {
+			pinned = &ownHead
+		}
+	}
+	verified, err := verifyBoundMemberRecords(member.UserId, records, pinned, expectedRoot, allowUnpinnedReset)
+	if err != nil {
+		return nil, err
+	}
+	// A member roster reset past our pin is never trusted for them.
+	if err := verified.RequireTrusted(); err != nil {
+		return nil, err
+	}
+	head := verified.Head()
+	if head.Seq != member.Head.Seq || !bytes.Equal(head.Hash[:], member.Head.EntryHash) {
+		return nil, errors.New("member roster head mismatch")
+	}
+	if verified.GenesisHash() != expectedRoot {
+		return nil, errors.New("member roster root mismatch")
+	}
+	if member.UserId == userID && (verified.GenesisHash() != own.GenesisHash() || head != own.Head()) {
+		return nil, errors.New("owner roster differs from locally verified roster")
+	}
+	return verified, nil
+}
+
+func verifyBoundMemberRecords(userID string, records []core.Record, pinned *core.Head, expectedRoot [32]byte, allowUnpinnedReset bool) (*core.Roster, error) {
+	if pinned != nil {
+		return core.Verify(userID, records, pinned)
+	}
+	// Pin to the organization-bound genesis first so a server-appended
+	// self-signed reset followed by an unknown entry kind fails closed
+	// instead of returning core.ErrUnknownEntryKind.
+	genesisPin := core.Head{Seq: 0, Hash: expectedRoot}
+	verified, err := core.Verify(userID, records, &genesisPin)
+	if err == nil && allowUnpinnedReset {
+		if _, pending := verified.PendingReset(); pending {
+			return core.Verify(userID, records, nil)
+		}
+	}
+	return verified, err
 }

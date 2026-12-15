@@ -64,6 +64,10 @@ type DaemonAuthState struct {
 	// not currently failing. A daemon with NeedsLogin false and a non-zero
 	// AuthFailingSince is wedged, and nothing else in the system says so.
 	AuthFailingSince time.Time
+	// IsRefreshRetrying is true when the daemon's last upstream token refresh
+	// outcome was unconfirmed (e.g. a network stall) and it is retrying with
+	// capped backoff rather than waiting for `boss login`.
+	IsRefreshRetrying bool
 }
 
 // GitHubCredentialReporter answers the per-repo GitHub credential part of
@@ -118,6 +122,7 @@ func (s *Server) upstreamAuthState(ctx context.Context) *bossanovav1.GetAuthStat
 		NeedsLogin:         state.NeedsLogin,
 		ReloginReason:      state.ReloginReason,
 		UpstreamConnected:  state.Connected,
+		IsRefreshRetrying:  state.IsRefreshRetrying,
 	}
 	// Distinguish "never happened" from "happened at the zero instant" by
 	// leaving the field unset rather than encoding a zero timestamp. The CLI

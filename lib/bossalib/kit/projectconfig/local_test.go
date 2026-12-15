@@ -772,6 +772,7 @@ func TestPlanLocal(t *testing.T) {
 		{"timezone", func(c *Cron) { c.Timezone = ptr("Europe/London") }, false},
 		{"agent", func(c *Cron) { c.Agent = ptr("codex") }, false},
 		{"model", func(c *Cron) { c.Model = ptr("opus") }, false},
+		{"effort", func(c *Cron) { c.Effort = ptr("low") }, false},
 		{"gateCommand", func(c *Cron) { c.GateCommand = ptr("./scripts/gate.sh") }, true},
 		{"runSetupCommand", func(c *Cron) { c.RunSetupCommand = ptr(true) }, false},
 		{"zeroOutput", func(c *Cron) { c.ZeroOutput = ptr(true) }, false},
@@ -847,6 +848,29 @@ func (f fakeFactory) Resolve(stage, _ string) (FactoryCron, error) {
 		return FactoryCron{}, ErrUnknownFactoryStage
 	}
 	return fc, nil
+}
+
+func TestPlanLocalCreateShowsModelAndEffort(t *testing.T) {
+	cfg := localCfg(func(c *Config) {
+		c.Crons = []Cron{{Name: "nightly", Prompt: ptr("/nightly"), Schedule: ptr("0 3 * * *"), Model: ptr("opus"), Effort: ptr("low")}}
+	})
+	p := PlanLocal(cfg, localState(nil), localOpts(nil))
+	c := changeFor(t, p, ResourceCron, "nightly")
+	for _, want := range []FieldDiff{{Field: "model", New: "opus"}, {Field: "effort", New: "low"}} {
+		if !slices.Contains(c.Fields, want) {
+			t.Errorf("create fields %+v lack %+v", c.Fields, want)
+		}
+	}
+}
+
+func TestPlanLocalBlankAgentLeavesTheDaemonsDefaultAgentAlone(t *testing.T) {
+	cfg := localCfg(func(c *Config) { c.Crons[0].Agent = ptr("") })
+	live := nightlyJob(localMarker)
+	live.AgentName = "codex"
+	p := PlanLocal(cfg, localState(localRepo(), live, buildJob("factory-build", localMarker)), localOpts(nil))
+	if c := changeFor(t, p, ResourceCron, "nightly"); c.Action != ActionUnchanged {
+		t.Fatalf("blank agent against a codex row: %+v, want unchanged", c)
+	}
 }
 
 func TestObserveLocal(t *testing.T) {

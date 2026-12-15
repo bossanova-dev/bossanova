@@ -3,11 +3,13 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
 	"github.com/recurser/boss/internal/domain/rpcerr"
+	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -103,6 +105,53 @@ func TestDoctorDeviceApprovalReportsTheDaemonsOwnWait(t *testing.T) {
 				if strings.Contains(output.String(), absent) {
 					t.Errorf("unexpected %q in output:\n%s", absent, output)
 				}
+			}
+		})
+	}
+}
+
+func TestDoctorDeviceApprovalUnknownEntryKindShowsUpgradeMessage(t *testing.T) {
+	sentinelErr := rpcerr.New(rpcerr.FailedPrecondition, fmt.Errorf("%w: unknown kind %q", deviceroster.ErrUnknownEntryKind, "set_sealing"))
+	legacyWireErr := rpcerr.New(rpcerr.FailedPrecondition, errors.New(`deviceroster: invalid entry: unknown kind "set_sealing"`))
+
+	for _, tc := range []struct {
+		name       string
+		exePath    string
+		probeErr   error
+		wantRemedy string
+	}{
+		{name: "homebrew_sentinel", exePath: "/opt/homebrew/Cellar/bossanova/1.224.0/bin/boss", probeErr: sentinelErr, wantRemedy: "  Run 'brew upgrade bossanova' and 'boss daemon restart'.\n"},
+		{name: "homebrew_legacy", exePath: "/opt/homebrew/Cellar/bossanova/1.224.0/bin/boss", probeErr: legacyWireErr, wantRemedy: "  Run 'brew upgrade bossanova' and 'boss daemon restart'.\n"},
+		{name: "dev_build_sentinel", exePath: "/Users/alice/Code/bossanova/bin/boss", probeErr: sentinelErr, wantRemedy: "  Rebuild and restart Bossanova"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			restore := rpcerr.SetUpgradeInstallProbes(
+				func() (string, error) { return tc.exePath, nil },
+				func() bool { return false },
+			)
+			t.Cleanup(restore)
+
+			deps := newTestGroup()
+			output, cmd := deps.newLinuxDaemonDoctorRun(t)
+			deps.stubRevisionDriftProbes(t, descendantRevisionDrift(), descendantRevisionDrift())
+			deps.rosterDevices = func(context.Context) (*pb.ListRosterDevicesResponse, error) {
+				return nil, tc.probeErr
+			}
+
+			err := deps.runDaemonDoctor(cmd)
+			if !errors.Is(err, errDaemonDoctorUnhealthy) {
+				t.Fatalf("error = %v, want unhealthy; output:\n%s", err, output)
+			}
+			got := output.String()
+			wantLine := "device approval: not ready — " + rpcerr.DeviceRosterUpgradeHeadline + "\n"
+			if !strings.Contains(got, wantLine) {
+				t.Fatalf("output missing %q:\n%s", wantLine, got)
+			}
+			if !strings.Contains(got, tc.wantRemedy) {
+				t.Fatalf("output missing remedy %q:\n%s", tc.wantRemedy, got)
+			}
+			if strings.Contains(got, "unknown kind") {
+				t.Fatalf("output leaked raw unknown kind text:\n%s", got)
 			}
 		})
 	}

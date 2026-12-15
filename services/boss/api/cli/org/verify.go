@@ -5,26 +5,102 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	device "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	"github.com/recurser/bossalib/contract/cloud/orgroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
+type memberCandidate struct {
+	msg       *pb.OrganizationMemberRoster
+	duplicate bool
+}
+
 type snapshot struct {
-	roster       *orgroster.Roster
-	records      []orgroster.Record
-	users        map[string]*device.Roster
-	fingerprints map[string]string
-	trust        *trustState
+	roster            *orgroster.Roster
+	records           []orgroster.Record
+	candidates        map[string]memberCandidate
+	users             map[string]*device.Roster
+	fingerprints      map[string]string
+	trust             *trustState
+	hasUnknownOrgKind bool
 }
 
 func (s *snapshot) UserRoster(user string, root [32]byte) (*device.Roster, error) {
-	r := s.users[user]
-	if r == nil || r.GenesisHash() != root {
+	if r := s.users[user]; r != nil {
+		if r.GenesisHash() != root {
+			return nil, orgroster.ErrRosterUnavailable
+		}
+		return r, nil
+	}
+	cand, ok := s.candidates[user]
+	if !ok {
 		return nil, orgroster.ErrRosterUnavailable
 	}
-	return r, nil
+	if cand.duplicate {
+		return nil, errors.New("duplicate member roster")
+	}
+	if cand.msg == nil || len(cand.msg.Entries) == 0 || cand.msg.Entries[0] == nil {
+		return nil, orgroster.ErrRosterUnavailable
+	}
+	// Bind genesis to the organization-pinned root before device.Verify so an
+	// unbound or substituted roster cannot spoof device.ErrUnknownEntryKind.
+	if device.EntryHash(cand.msg.Entries[0].Entry) != root {
+		return nil, orgroster.ErrRosterUnavailable
+	}
+	if s.trust != nil && s.trust.owner != nil && user == s.trust.owner.UserScope() && root != s.trust.owner.GenesisHash() {
+		return nil, errors.New("organization owner root mismatch")
+	}
+	var pinned *device.Head
+	if s.trust != nil {
+		if head, ok := s.trust.members[user]; ok {
+			pinned = &head
+		}
+	}
+	allowUnpinnedReset := !s.hasUnknownOrgKind && (s.trust == nil || s.trust.expected == nil)
+	roster, fingerprint, err := verifyMemberWithPolicy(cand.msg, pinned, allowUnpinnedReset)
+	if err != nil {
+		return nil, fmt.Errorf("verify member %q: %w", user, err)
+	}
+	if roster.GenesisHash() != root {
+		return nil, orgroster.ErrRosterUnavailable
+	}
+	s.users[user] = roster
+	s.fingerprints[user] = fingerprint
+	return roster, nil
+}
+
+func (s *snapshot) verifyCandidateByFingerprint(user, expected string) (*device.Roster, error) {
+	const mismatch = "member roster fingerprint does not match --fingerprint; compare the root device fingerprint on the member's trusted device"
+	if expected == "" {
+		return nil, errors.New(mismatch)
+	}
+	cand, ok := s.candidates[user]
+	if !ok {
+		return nil, errors.New(mismatch)
+	}
+	if cand.duplicate {
+		return nil, errors.New("duplicate member roster")
+	}
+	if cand.msg == nil || len(cand.msg.Entries) == 0 || cand.msg.Entries[0] == nil {
+		return nil, errors.New(mismatch)
+	}
+	genesis, err := device.DecodeUnverified(cand.msg.Entries[0].Entry)
+	if err != nil {
+		return nil, fmt.Errorf("verify member %q: %w", user, err)
+	}
+	if genesis.Kind != device.KindGenesis {
+		return nil, errors.New(mismatch)
+	}
+	fp, err := device.Fingerprint(genesis.SigningPub, genesis.SealingPub)
+	if err != nil {
+		return nil, fmt.Errorf("verify member %q: %w", user, err)
+	}
+	if !strings.EqualFold(expected, fp) {
+		return nil, errors.New(mismatch)
+	}
+	return s.UserRoster(user, device.EntryHash(cand.msg.Entries[0].Entry))
 }
 
 func load(ctx context.Context, client Client, id string, trust *trustState) (*snapshot, error) {
@@ -39,27 +115,24 @@ func load(ctx context.Context, client Client, id string, trust *trustState) (*sn
 	if entries == nil || members == nil {
 		return nil, errors.New("missing roster response")
 	}
-	s := &snapshot{users: make(map[string]*device.Roster), fingerprints: make(map[string]string), trust: trust}
+	s := &snapshot{
+		candidates:   make(map[string]memberCandidate, len(members.Rosters)),
+		users:        make(map[string]*device.Roster),
+		fingerprints: make(map[string]string),
+		trust:        trust,
+	}
 	for _, member := range members.Rosters {
 		if member == nil || member.UserId == "" {
-			return nil, errors.New("missing member identity")
-		}
-		if _, ok := s.users[member.UserId]; ok {
-			return nil, errors.New("duplicate member roster")
+			continue
 		}
 		if member.Head == nil && len(member.Entries) == 0 {
 			continue
 		}
-		var pinned *device.Head
-		if head, ok := trust.members[member.UserId]; ok {
-			pinned = &head
+		if _, ok := s.candidates[member.UserId]; ok {
+			s.candidates[member.UserId] = memberCandidate{duplicate: true}
+			continue
 		}
-		roster, fingerprint, err := verifyMember(member, pinned)
-		if err != nil {
-			return nil, fmt.Errorf("verify member %q: %w", member.UserId, err)
-		}
-		s.users[member.UserId] = roster
-		s.fingerprints[member.UserId] = fingerprint
+		s.candidates[member.UserId] = memberCandidate{msg: member}
 	}
 	for _, r := range entries.Entries {
 		if r == nil {
@@ -67,6 +140,7 @@ func load(ctx context.Context, client Client, id string, trust *trustState) (*sn
 		}
 		s.records = append(s.records, orgroster.Record{Entry: r.Entry, Signature: r.Signature})
 	}
+	s.hasUnknownOrgKind = hasUnknownOrgEntryKind(s.records)
 	if len(s.records) == 0 {
 		if trust.head != nil {
 			return nil, orgroster.ErrRollback
@@ -80,7 +154,7 @@ func load(ctx context.Context, client Client, id string, trust *trustState) (*sn
 	if err != nil {
 		return nil, err
 	}
-	s.roster, err = orgroster.Verify(id, s.records, pinned, s)
+	s.roster, err = orgroster.VerifyAsMember(id, s.records, pinned, s, trust.memberUserID())
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +191,7 @@ func (s *snapshot) verificationHead() (*orgroster.Head, error) {
 
 func (s *snapshot) verifyMemberRoots() error {
 	for _, member := range s.roster.Members() {
-		if s.users[member.UserID] == nil {
+		if _, ok := s.candidates[member.UserID]; !ok {
 			continue
 		}
 		if _, err := s.UserRoster(member.UserID, member.RosterRoot); err != nil {
@@ -127,13 +201,26 @@ func (s *snapshot) verifyMemberRoots() error {
 	return nil
 }
 
+func hasUnknownOrgEntryKind(records []orgroster.Record) bool {
+	for _, rec := range records {
+		if _, err := orgroster.Decode(rec.Entry); errors.Is(err, orgroster.ErrUnknownEntryKind) {
+			return true
+		}
+	}
+	return false
+}
+
 func verifyMember(member *pb.OrganizationMemberRoster, pinned *device.Head) (*device.Roster, string, error) {
+	return verifyMemberWithPolicy(member, pinned, true)
+}
+
+func verifyMemberWithPolicy(member *pb.OrganizationMemberRoster, pinned *device.Head, allowUnpinnedReset bool) (*device.Roster, string, error) {
 	var records []device.Record
 	for _, r := range member.Entries {
 		if r == nil {
 			return nil, "", errors.New("missing device roster entry")
 		}
-		decoded, err := device.Decode(r.Entry)
+		decoded, err := device.DecodeUnverified(r.Entry)
 		if err != nil {
 			return nil, "", err
 		}
@@ -143,7 +230,22 @@ func verifyMember(member *pb.OrganizationMemberRoster, pinned *device.Head) (*de
 		}
 		records = append(records, device.Record{Entry: r.Entry, Signature: r.Signature})
 	}
-	roster, err := device.Verify(member.UserId, records, pinned)
+	var roster *device.Roster
+	var err error
+	if pinned != nil || len(records) == 0 {
+		roster, err = device.Verify(member.UserId, records, pinned)
+	} else {
+		// Pin to the member's genesis first so a server-appended self-signed
+		// reset followed by an unknown entry kind fails closed instead of
+		// returning device.ErrUnknownEntryKind.
+		genesisPin := device.Head{Seq: 0, Hash: device.EntryHash(records[0].Entry)}
+		roster, err = device.Verify(member.UserId, records, &genesisPin)
+		if err == nil && allowUnpinnedReset {
+			if _, pending := roster.PendingReset(); pending {
+				roster, err = device.Verify(member.UserId, records, nil)
+			}
+		}
+	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -157,4 +259,13 @@ func verifyMember(member *pb.OrganizationMemberRoster, pinned *device.Head) (*de
 	}
 	fingerprint, err := device.Fingerprint(genesis.SigningPub, genesis.SealingPub)
 	return roster, fingerprint, err
+}
+
+// memberUserID is the user whose own refound this CLI trusts once their
+// roster trusted the reset behind it.
+func (t *trustState) memberUserID() string {
+	if t == nil || t.owner == nil {
+		return ""
+	}
+	return t.owner.UserScope()
 }

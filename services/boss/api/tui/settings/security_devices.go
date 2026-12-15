@@ -164,6 +164,7 @@ func (m SecurityModel) applyDevices(msg devicesLoadedMsg) SecurityModel {
 		m.devicesStatus = devicesReady
 		m.roster = msg.roster.GetDevices()
 		m.ownDeviceID = msg.roster.GetOwnDeviceId()
+		m.resetNotice = pendingResetNotice(msg.roster)
 		m.joins = msg.joins.GetJoinRequests()
 	}
 	m.rebuildRows()
@@ -359,4 +360,13 @@ func (m SecurityModel) firstDeviceRow() int {
 		}
 	}
 	return -1
+}
+
+// pendingResetNotice is the reset sentence the CLI also prints, or "" when
+// the roster carries no reset this daemon has yet to trust.
+func pendingResetNotice(roster *pb.ListRosterDevicesResponse) string {
+	if roster.GetPendingResetFingerprint() == "" {
+		return ""
+	}
+	return deviceroster.ResetNotice(roster.GetPendingResetAt().AsTime(), deviceroster.DeviceKind(roster.GetPendingResetDeviceKind()), roster.GetPendingResetFingerprint())
 }

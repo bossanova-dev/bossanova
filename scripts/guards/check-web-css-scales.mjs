@@ -135,7 +135,7 @@ export function scaleLiterals(css, { tokenDefinitions = false } = {}) {
       literals.push(...fontShorthand(value, valueStart))
     } else {
       const category = CUSTOM_PROPERTY.test(property)
-        ? (categoryOf(CUSTOM_CATEGORIES, property) ?? 'size')
+        ? (categoryOf(CUSTOM_CATEGORIES, property.toLowerCase()) ?? 'size')
         : categoryOf(CATEGORIES, property)
       if (!category) continue
       for (const match of value.matchAll(NUMBER)) {

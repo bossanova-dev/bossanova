@@ -402,6 +402,8 @@ type fakeAgentClient struct {
 		workDir                  string
 		plan                     string
 		logPath                  string
+		model                    string
+		effort                   string
 		extraEnv                 map[string]string
 		projectTrust             bossanovav1.ProjectTrustDecision
 		shouldTrustProjectConfig bool
@@ -443,6 +445,8 @@ func (f *fakeAgentClient) StartAgentRun(_ context.Context, req *bossanovav1.Star
 	f.startCall.workDir = req.GetWorkDir()
 	f.startCall.plan = req.GetPlan()
 	f.startCall.logPath = req.GetLogPath()
+	f.startCall.model = req.GetModel()
+	f.startCall.effort = req.GetEffort()
 	f.startCall.extraEnv = req.GetExtraEnv()
 	f.startCall.projectTrust = req.GetProjectTrust()
 	f.startCall.shouldTrustProjectConfig = req.GetShouldTrustProjectConfig()
@@ -610,6 +614,19 @@ func TestStartAgentRun_HappyPath(t *testing.T) {
 	}
 	if got := srv.activeRuns["sess-1"]; got.agentName != "claude" {
 		t.Errorf("activeRuns[sess-1].agentName = %q, want claude", got.agentName)
+	}
+}
+
+func TestStartAgentRun_PassesTheSessionModelAndEffort(t *testing.T) {
+	client := newFakeAgentClient()
+	client.startResp = "claude-abc"
+	srv := newRepairTestServer(client, &models.Session{ID: "sess-1", WorktreePath: "/tmp/wt", Model: "sonnet", EffectiveEffort: "low"})
+
+	if _, err := srv.StartAgentRun(t.Context(), &bossanovav1.StartAgentRunHostRequest{SessionId: "sess-1", Prompt: "fix this bug"}); err != nil {
+		t.Fatalf("StartAgentRun: %v", err)
+	}
+	if client.startCall.model != "sonnet" || client.startCall.effort != "low" {
+		t.Fatalf("model/effort = %q/%q, want sonnet/low", client.startCall.model, client.startCall.effort)
 	}
 }
 
@@ -4264,7 +4281,7 @@ func TestEffectiveChatSessionResetsModelAcrossAgents(t *testing.T) {
 		chatsByAgent: map[string]*domain.AgentChat{
 			"agent-cross": {SessionID: "sess-1", AgentSessionID: "agent-cross", AgentName: "codex"},
 			"agent-same":  {SessionID: "sess-1", AgentSessionID: "agent-same", AgentName: "claude"},
-			"agent-own":   {SessionID: "sess-1", AgentSessionID: "agent-own", AgentName: "codex", Model: "gpt-5"},
+			"agent-own":   {SessionID: "sess-1", AgentSessionID: "agent-own", AgentName: "codex", Model: "gpt-5", Effort: "low"},
 		},
 	}}
 	sess := &models.Session{
@@ -4291,6 +4308,10 @@ func TestEffectiveChatSessionResetsModelAcrossAgents(t *testing.T) {
 	if own.Model != "gpt-5" || own.EffectiveModel != "gpt-5" {
 		t.Errorf("chat-bound view model = %q / effective %q, want the chat's gpt-5",
 			own.Model, own.EffectiveModel)
+	}
+	if own.EffectiveEffort != "low" || same.EffectiveEffort != "high" {
+		t.Errorf("effort: chat-bound view %q, same-agent view %q; want the chat's low and the session's high",
+			own.EffectiveEffort, same.EffectiveEffort)
 	}
 	// The original session must not be mutated by any of the three views.
 	if sess.Model != "claude-opus-4" || sess.EffectiveModel != "claude-opus-4" {

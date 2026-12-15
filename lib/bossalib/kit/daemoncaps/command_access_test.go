@@ -10,10 +10,11 @@ import (
 )
 
 func TestCommandAccessExhaustive(t *testing.T) {
-	for _, number := range StreamCommands() {
+	cmdFields := commandOneof.Fields()
+	for i := 0; i < cmdFields.Len(); i++ {
+		field := cmdFields.Get(i)
 		cmd := &pb.OrchestratorCommand{}
 		m := cmd.ProtoReflect()
-		field := m.Descriptor().Fields().ByNumber(protoreflect.FieldNumber(number))
 		m.Set(field, m.NewField(field))
 		if _, ok := OrchestratorCommandAccess(cmd); !ok {
 			t.Errorf("unclassified command %s", field.Name())
@@ -50,6 +51,7 @@ func TestOrchestratorCommandAccess(t *testing.T) {
 		{"credential", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_AgentCredentialAvailable{}}, AccessHousekeeping, true},
 		{"device_roster_changed", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_DeviceRosterChanged{}}, AccessHousekeeping, true},
 		{"device_join_requested", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_DeviceJoinRequested{}}, AccessHousekeeping, true},
+		{"remove_synced_agent_account", &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveSyncedAgentAccount{}}, AccessControl, true},
 		{"unset", &pb.OrchestratorCommand{}, AccessControl, false},
 		{"nil", nil, AccessControl, false},
 	}

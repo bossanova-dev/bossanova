@@ -32,22 +32,30 @@ func (e *NoUsableAgentAccountError) Error() string {
 
 // InServiceAgentAccount returns the account a launch should run on in place of
 // accountID. A binding to an out-of-service account (disabled, or suspended by
-// its provider) is replaced with the provider's default account, and replaced
-// reports the swap so the caller can persist it onto the binding it read. Any
-// other binding, including none, comes back unchanged.
+// its provider) or to an account no longer in the registry is replaced with the
+// provider's default account, and replaced reports the swap so the caller can
+// persist it onto the binding it read. Any other binding, including none, comes
+// back unchanged.
 func (l *Lifecycle) InServiceAgentAccount(ctx context.Context, provider, model string, accountID *string) (_ *string, replaced bool, _ error) {
 	if accountID == nil || *accountID == "" || l.accountGetter == nil {
 		return accountID, false, nil
 	}
 	acct, err := l.accountGetter(ctx, *accountID)
-	if err != nil || !acct.IsOutOfService() {
+	removed := errors.Is(err, domain.ErrNotFound)
+	reason := ""
+	if removed {
+		acct = &domain.AgentAccount{ID: *accountID}
+		reason = "no longer in the registry"
+	} else if err != nil || !acct.IsOutOfService() {
 		return accountID, false, nil
+	} else {
+		reason = outOfServiceReason(acct)
 	}
 	provider = proxyAgentName(provider)
 	if acct.UpstreamName != "" {
 		// The default is always an Anthropic account, and a binding never moves
 		// between pools; the operator picks another account in this upstream.
-		return nil, false, &NoUsableAgentAccountError{Provider: provider, Label: accountLabel(acct), Reason: outOfServiceReason(acct)}
+		return nil, false, &NoUsableAgentAccountError{Provider: provider, Label: accountLabel(acct), Reason: reason}
 	}
 	next := ""
 	if l.defaultAccountResolver != nil {
@@ -56,7 +64,11 @@ func (l *Lifecycle) InServiceAgentAccount(ctx context.Context, provider, model s
 		}
 	}
 	if next == "" || next == *accountID {
-		return nil, false, &NoUsableAgentAccountError{Provider: provider, Label: accountLabel(acct), Reason: outOfServiceReason(acct)}
+		return nil, false, &NoUsableAgentAccountError{Provider: provider, Label: accountLabel(acct), Reason: reason}
+	}
+	if removed {
+		l.logger.Warn().Str("provider", provider).Str("removed_account_id", *accountID).Str("account_id", next).
+			Msg("account: bound account is no longer in the registry; falling back to the provider's default account")
 	}
 	return &next, true, nil
 }

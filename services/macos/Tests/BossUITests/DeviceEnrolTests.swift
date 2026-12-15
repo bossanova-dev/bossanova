@@ -1533,6 +1533,59 @@ private final class FakeJoinTransport: DeviceJoinTransport, Sendable {
       #expect(transport.counts.create == 1)
     }
   }
+
+  @Test("A reset past this Mac's pin fails closed, shows its date and fingerprint, and Trust this reset re-pins and forgets the revoked keys @device-roster.AC302007")
+  func pendingResetFailsClosedAndTrustForgetsRevokedKeys() async throws {
+    let fake = FakeBackend.preview()
+    let tokens = EnrolTestSupport.tokens()
+    let keyStore = MemoryDeviceKeyStore()
+    let keys = try keyStore.loadOrCreate()
+    let approver = Curve25519.Signing.PrivateKey()
+    let stored = DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-reg-01")
+    let revokedRoster = try EnrolTestSupport.signedRoster(approverKey: approver, macKeys: keys, revoked: true)
+    let reset = RosterReset(
+      seq: revokedRoster.head.seq + 1,
+      hash: Data(repeating: 9, count: 32),
+      createdAt: 1_800_000_000,
+      deviceID: "dev_new",
+      deviceKind: .browser,
+      fingerprint: "ABCD-EFGH-IJKL-MNOP",
+      isPending: true
+    )
+    let pending = PendingRosterReset(reset: reset, roster: revokedRoster, records: [])
+    let enrolmentStore = MemoryDeviceEnrolmentStore(stored, environment: .production, accountScope: EnrolTestSupport.userSubject)
+    let router = BackendRouter(fake)
+    let trusted = Mutex<[PendingRosterReset]>([])
+    await withDependencies { $0.backend = router } operation: {
+      let account = AccountModel(
+        auth: CloudAuth(store: MemoryTokenStore(tokens)),
+        local: { fake },
+        moveViews: { _ in },
+        enrolmentStore: enrolmentStore,
+        deviceKeyStore: { _ in keyStore },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in .pendingReset(pending) },
+        resetTruster: { _, _, pending in
+          trusted.withLock { $0.append(pending) }
+          return revokedRoster
+        }
+      )
+      router.set(account.initialBackend())
+      await account.refreshTask?.value
+      #expect(account.pendingReset == pending)
+      #expect(account.enrolment == nil)
+      #expect((router.current as? CloudBackend)?.contentGate == .keyless)
+      #expect(RosterResetNoticeSection.title(pending).hasPrefix("This account’s devices were reset on "))
+      #expect(RosterResetNoticeSection.description(pending).contains("browser with fingerprint ABCD-EFGH-IJKL-MNOP"))
+      #expect(trusted.withLock { $0.isEmpty })
+
+      account.trustPendingReset()
+      #expect(trusted.withLock { $0 } == [pending])
+      #expect(account.pendingReset == nil)
+      #expect((try? keyStore.load()) == nil)
+      #expect(enrolmentStore.load(environment: .production, accountScope: EnrolTestSupport.userSubject) == nil)
+    }
+  }
 }
 
 /// This Mac's daemon as the enrol model sees it: approving or refusing the app's own request.
@@ -1817,6 +1870,82 @@ private final class FakeLocalApprover: LocalDeviceApprover, Sendable {
       #expect(opened)
       #expect(model.pendingDeviceJoin?.id == "join-phone")
       model.deviceEnrol?.stopPolling()
+    }
+  }
+
+  @Test func unknownRosterEntryKindEntersUpgradeRequiredAndFlagsAccountRefresh() async throws {
+    let clock = TestClock()
+    let keyStore = MemoryDeviceKeyStore()
+    let keys = try keyStore.loadOrCreate()
+    let anchorStore = MemoryDeviceJoinAnchorStore()
+    let approver = Curve25519.Signing.PrivateKey()
+    let commitA = try DeviceRoster.joinCommit(nonce: EnrolTestSupport.nonceA)
+    let requestID = EnrolTestSupport.requestUUID.uuidString.lowercased()
+    let transport = FakeJoinTransport(requestID: requestID)
+
+    await withDependencies {
+      $0.continuousClock = clock
+      $0.date = .constant(EnrolTestSupport.baseDate)
+      $0.uuid = .constant(EnrolTestSupport.requestUUID)
+    } operation: {
+      let model = DeviceEnrolModel(
+        transport: transport,
+        rosterReader: { throw RosterError.unknownEntryKind },
+        deviceKeyStore: keyStore,
+        joinAnchorStore: anchorStore,
+        environment: .production,
+        accountScope: EnrolTestSupport.userSubject,
+        approvalBaseURL: CloudEnvironment.production.webURL.appendingPathComponent("devices/approve"),
+        randomNonce: { EnrolTestSupport.nonceB }
+      )
+
+      await model.beginRequest()
+      transport.mutate { rec in
+        rec.state = .committed
+        rec.approverCommit = commitA
+        rec.approverSigningPublicKey = approver.publicKey.rawRepresentation
+      }
+      await model.pollOnce()
+      transport.mutate { rec in
+        rec.state = .revealed
+        rec.approverNonce = EnrolTestSupport.nonceA
+      }
+      await model.pollOnce()
+      model.confirmMatches()
+      transport.mutate { $0.state = .completed }
+      await model.pollOnce()
+
+      #expect(model.phase == .upgradeRequired)
+      #expect(!model.isPollingActive)
+      #expect(DeviceEnrolModel.upgradeTitle == "Upgrade Bossanova")
+      #expect(DeviceEnrolModel.upgradeMessage.contains("Upgrade Bossanova on this machine: your device roster uses a newer format"))
+    }
+
+    let fake = FakeBackend.preview()
+    let tokens = EnrolTestSupport.tokens()
+    let stored = DeviceEnrolment(deviceID: keys.deviceID, registryID: "viewer-reg-01")
+    let enrolmentStore = MemoryDeviceEnrolmentStore(
+      stored,
+      environment: .production,
+      accountScope: EnrolTestSupport.userSubject
+    )
+    let router = BackendRouter(fake)
+    await withDependencies { $0.backend = router } operation: {
+      let account = AccountModel(
+        auth: CloudAuth(store: MemoryTokenStore(tokens)),
+        local: { fake },
+        moveViews: { _ in },
+        enrolmentStore: enrolmentStore,
+        deviceKeyStore: { _ in keyStore },
+        joinAnchorStore: MemoryDeviceJoinAnchorStore(),
+        enrolmentRefresher: { _, _ in throw RosterError.unknownEntryKind }
+      )
+      router.set(account.initialBackend())
+      await account.refreshTask?.value
+      #expect(account.isRosterUpgradeRequired)
+      #expect(account.enrolment == stored)
+      account.signOut()
+      #expect(!account.isRosterUpgradeRequired)
     }
   }
 }

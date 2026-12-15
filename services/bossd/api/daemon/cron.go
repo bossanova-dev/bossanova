@@ -80,6 +80,10 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
+	effort := strings.TrimSpace(msg.Effort)
+	if err := s.validateEffort(ctx, resolvedAgent, effort); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
 
 	params := domain.CreateCronJobParams{
 		RepoID:            msg.RepoId,
@@ -88,6 +92,7 @@ func (s *Server) CreateCronJob(ctx context.Context, req *connect.Request[pb.Crea
 		Schedule:          strings.TrimSpace(msg.Schedule),
 		AgentName:         resolvedAgent,
 		Model:             model,
+		Effort:            effort,
 		IsEnabled:         msg.IsEnabled,
 		GateCommand:       strings.TrimSpace(msg.GateCommand),
 		ConcurrencyPolicy: concurrencyPolicy,
@@ -184,10 +189,13 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 	}
 
 	params := domain.UpdateCronJobParams{}
-	nextAgentName := existing.AgentName
 	nextIsEnabled := existing.IsEnabled
 	if err := applyCronUpdateText(msg, &params); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	nextAgentName, err := s.applyCronUpdateAgent(ctx, msg, existing, &params)
+	if err != nil {
+		return nil, err
 	}
 	if msg.Timezone != nil {
 		// Empty timezone clears the field (uses daemon-local). UpdateCronJobParams
@@ -197,14 +205,6 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 			tz = &v
 		}
 		params.Timezone = &tz
-	}
-	if msg.AgentName != nil {
-		v := strings.TrimSpace(*msg.AgentName)
-		if err := s.validateExplicitAgentName(v); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		params.AgentName = &v
-		nextAgentName = v
 	}
 	if msg.Model != nil {
 		v := strings.TrimSpace(*msg.Model)
@@ -267,6 +267,53 @@ func (s *Server) UpdateCronJob(ctx context.Context, req *connect.Request[pb.Upda
 	}
 
 	return connect.NewResponse(&pb.UpdateCronJobResponse{CronJob: cronJobToProto(ctx, job, s.sessions, s.cronActivity, s.gatingJobIDs())}), nil
+}
+
+// applyCronUpdateAgent sets the agent and effort an update stores, returning
+// the agent the job will fire on. A blank agent resolves the way CreateCronJob
+// resolves it. Whenever either changes, the effort the job will fire with (the
+// new one, else the stored one) is checked against that agent, so switching
+// only the agent cannot keep an effort the new agent rejects at every fire.
+//
+// No dated apiversion bump for UpdateCronJob or ProxyUpdateCronJob, which now
+// refuse an agent change the stored effort does not fit, and store a blank
+// agent as the daemon's default agent rather than claude. Their clients are the
+// boss CLI, TUI and project apply (co-deployed locally, version-skewed through
+// bosso), MCP update_cron_job and the web. The refused update used to save a
+// job that failed at every fire; a transform could restore it only by
+// restoring that failure. A blank agent used to store claude whatever the
+// default: on a daemon without claude the job could never start, and on one
+// whose default agent is codex it ran on claude against that setting. It now
+// stores what CreateCronJob stores, so only a daemon whose default is not
+// claude stores a different agent; restoring claude there would bring back
+// the create/update split. See
+// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+func (s *Server) applyCronUpdateAgent(ctx context.Context, msg *pb.UpdateCronJobRequest, existing *domain.CronJob, params *domain.UpdateCronJobParams) (string, error) {
+	nextAgentName := existing.AgentName
+	if msg.AgentName != nil {
+		v := strings.TrimSpace(*msg.AgentName)
+		if err := s.validateExplicitAgentName(v); err != nil {
+			return "", connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		resolved, err := s.resolveAgentName(v)
+		if err != nil {
+			return "", connect.NewError(connect.CodeFailedPrecondition, err)
+		}
+		params.AgentName = &resolved
+		nextAgentName = resolved
+	}
+	effort := existing.Effort
+	if msg.Effort != nil {
+		effort = strings.TrimSpace(*msg.Effort)
+		params.Effort = &effort
+	}
+	if msg.AgentName == nil && msg.Effort == nil {
+		return nextAgentName, nil
+	}
+	if err := s.validateEffort(ctx, nextAgentName, effort); err != nil {
+		return "", connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	return nextAgentName, nil
 }
 
 func applyCronUpdateText(msg *pb.UpdateCronJobRequest, params *domain.UpdateCronJobParams) error {

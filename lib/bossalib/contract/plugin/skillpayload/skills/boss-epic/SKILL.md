@@ -188,8 +188,10 @@ assumeCleared, assumeClearedAndMerge, selectionFlags?, baseBranch?}` (`--label`/
    ' -- <TICKET> --parallel 4 --agent claude
    ```
 
-   Children run on `MODEL="opus[1m]"` (quoted; bare `claude-opus-5` is the 200K window), passed as
-   `create_session {model}`.
+   Children run on `CHILD_MODEL` (Phase 3), passed as `create_session {model}`: the model
+   `.boss-skills.json` names for the `epicChild` role and the parsed agent. With none, it resolves
+   to `opus[1m]` for claude (bare `claude-opus-5` is the 200K window) and to nothing for other
+   agents, which then run on their own default.
 
 2. **`boss` binary** — resolve it once with `resolveBossBinary` (it stats each candidate:
    `$BOSS_BIN`, `boss` on `PATH`, `./bin/boss`) and use `"$BOSS"` everywhere:
@@ -346,6 +348,8 @@ Every wake (callback, subscription, fallback, retry, manual resume, first run) r
 
 ```bash
 # Set BASE_BRANCH to the parsed baseBranch when supplied; leave it empty otherwise.
+# Set AGENT to the parsed agent.
+CHILD_MODEL="$(node "$BOSS_EPIC_TOOLBOX/skill-models.mjs" resolve --role epicChild --agent "$AGENT")"
 BASE_ARGS=()
 if [ -n "${BASE_BRANCH:-}" ]; then BASE_ARGS=(--base-branch "$BASE_BRANCH"); fi
 # Fresh run (once): eligible tickets → a persisted state; prints statePath and runId.
@@ -356,7 +360,7 @@ node "$BOSS_EPIC_TOOLBOX/epic/epic-run.mjs" init --tickets-file "$TICKETS_FILE" 
 # Every wake: exactly one reconcileEpic cycle over the boss CLI, gh and the tracker adapter.
 node "$BOSS_EPIC_TOOLBOX/epic/epic-run.mjs" reconcile --state-file "$STATE_FILE" \
   --repo-id "$REPO_ID" --pr-repo <owner/repo> --driver-chat "$BOSS_AGENT_SESSION_ID" \
-  --model "opus[1m]" --wake <kind> --tickets-file "$TICKETS_FILE" \
+  --model "$CHILD_MODEL" --wake <kind> --tickets-file "$TICKETS_FILE" \
   --blocker-states-file <file> --fallback-mechanism <m> --fallback-wake-at <iso> "${BASE_ARGS[@]}"
 ```
 
@@ -393,7 +397,7 @@ tmux-hosted unattended run per ticket:
 create_session {
   repo_id,
   tmux_unattended: true,
-  model:  "opus[1m]",
+  model:  <CHILD_MODEL>,
   prompt: "/boss-build <TICKET>",
   title:  "[<TICKET>] <ticket title>",
   agent,

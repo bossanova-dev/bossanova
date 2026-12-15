@@ -1,6 +1,6 @@
 -- name: CreateCronJob :one
-INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO cron_jobs (id, repo_id, name, prompt, schedule, timezone, agent_name, model, effort, is_enabled, gate_command, should_run_setup_command, is_zero_output, concurrency_policy, managed_by, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: GetCronJob :one
 SELECT * FROM cron_jobs WHERE id = ?;
@@ -22,6 +22,7 @@ UPDATE cron_jobs SET
  timezone = CASE WHEN CAST(sqlc.arg(set_timezone) AS BOOLEAN) THEN sqlc.narg(timezone) ELSE timezone END,
  agent_name = COALESCE(sqlc.narg(agent_name), agent_name),
  model = COALESCE(sqlc.narg(model), model),
+ effort = COALESCE(sqlc.narg(effort), effort),
  is_enabled = COALESCE(CAST(sqlc.narg(is_enabled) AS BOOLEAN), is_enabled),
  next_run_at = CASE WHEN CAST(sqlc.arg(set_next_run_at) AS BOOLEAN) THEN sqlc.narg(next_run_at) ELSE next_run_at END,
  gate_command = COALESCE(sqlc.narg(gate_command), gate_command),

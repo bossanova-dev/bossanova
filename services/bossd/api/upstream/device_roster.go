@@ -36,7 +36,7 @@ func (r *DeviceRosterRemote) List(ctx context.Context, since uint64) ([]core.Rec
 		if e == nil {
 			return nil, nil, errors.New("missing roster entry")
 		}
-		decoded, err := core.Decode(e.Entry)
+		decoded, err := core.DecodeUnverified(e.Entry)
 		if err != nil {
 			return nil, nil, err
 		}

@@ -386,8 +386,6 @@ import Testing
     let currentUsers = try Self.loadUserRosterSet("current")
     let aliceInitial = try #require(initialUsers.first { $0.userScope == "user_alice" })
     let aliceCurrent = try #require(currentUsers.first { $0.userScope == "user_alice" })
-    let dave = try #require(currentUsers.first { $0.userScope == "user_dave" })
-    let mallory = try #require(currentUsers.first { $0.userScope == "user_mallory" })
 
     let pinStore = FileOrgRosterPinStore(directory: dir, environment: .production)
     let pinKey = OrganizationRosterReader.pinKey(ownUserScope: aliceInitial.userScope, organizationID: orgID)
@@ -441,10 +439,9 @@ import Testing
 
     let aliceRevokedDev = try #require(aliceCurrent.roster.devices.first { !$0.isActive }).id
     let aliceActiveDev = try #require(aliceCurrent.roster.devices.first { $0.isActive }).id
-    let daveDevIDs = Set(dave.roster.devices.map(\.id))
-    let malloryDevIDs = Set(mallory.roster.devices.map(\.id))
-    let expectedRevoked = Set([aliceRevokedDev]).union(daveDevIDs).union(malloryDevIDs)
-    #expect(second.revokedDeviceIDs == expectedRevoked)
+    // Unbound non-members (user_dave, user_mallory) in the server response are ignored;
+    // only active and historical org-bound members contribute to revokedDeviceIDs.
+    #expect(second.revokedDeviceIDs == Set([aliceRevokedDev]))
     #expect(!second.revokedDeviceIDs.contains(aliceActiveDev))
   }
 
@@ -1220,6 +1217,472 @@ import Testing
     #expect(first.admins.map(\.userScope) == ["u_alice"])
     let second = try await reader.state(own: uAlice.roster, organizationID: orgID)
     #expect(second.admins.map(\.userScope) == ["u_alice"])
+  }
+
+  @Test func unboundNonMemberAndMismatchedGenesisCannotSpoofUnknownEntryKind() async throws {
+    let dir = try Self.makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let uAlice = try Self.makeSingleDeviceUser(userScope: "u_alice")
+    let uBob = try Self.makeSingleDeviceUser(userScope: "u_bob")
+    let outsider = try Self.makeSingleDeviceUser(userScope: "u_outsider")
+
+    func buildUnknownDeviceRecord(for user: SignedTestUser) throws -> RosterRecord {
+      var seqRaw = Data()
+      var seqBE = (user.roster.head.seq + 1).bigEndian
+      Swift.withUnsafeBytes(of: &seqBE) { seqRaw.append(contentsOf: $0) }
+      var tsRaw = Data()
+      var tsBE = UInt64(99).bigEndian
+      Swift.withUnsafeBytes(of: &tsBE) { tsRaw.append(contentsOf: $0) }
+      let fields: [Data] = [
+        Data([DeviceRoster.entryVersion]),
+        Data(user.userScope.utf8),
+        seqRaw,
+        user.roster.head.hash,
+        Data("future_device_op".utf8),
+        Data(user.devID.utf8),
+        Data(),
+        Data(),
+        Data(),
+        Data(),
+        Data(),
+        Data(),
+        tsRaw,
+        Data(user.devID.utf8),
+      ]
+      var raw = Data(DeviceRoster.domainEntry.utf8)
+      for field in fields {
+        var lenBE = UInt32(field.count).bigEndian
+        Swift.withUnsafeBytes(of: &lenBE) { raw.append(contentsOf: $0) }
+        raw.append(field)
+      }
+      let sig = try user.priv.signature(for: raw)
+      return RosterRecord(entry: raw, signature: sig)
+    }
+
+    let outsiderUnknown = try buildUnknownDeviceRecord(for: outsider)
+    let outsiderRecords = outsider.records + [outsiderUnknown]
+    var outsiderProto = Bossanova_V1_OrganizationMemberRoster()
+    outsiderProto.userID = outsider.userScope
+    outsiderProto.entries = outsiderRecords.enumerated().map { idx, rec in
+      var entry = Bossanova_V1_DeviceRosterEntry()
+      entry.seq = UInt64(idx)
+      entry.entry = rec.entry
+      entry.signature = rec.signature
+      entry.entryHash = DeviceRoster.entryHash(rec.entry)
+      return entry
+    }
+    var outsiderHead = Bossanova_V1_DeviceRosterHead()
+    outsiderHead.seq = UInt64(outsiderRecords.count - 1)
+    outsiderHead.entryHash = DeviceRoster.entryHash(outsiderUnknown.entry)
+    outsiderProto.head = outsiderHead
+
+    let orgID = "org_bound_members"
+    let o0 = try Self.signOrgEntry(
+      organizationID: orgID,
+      seq: 0,
+      prevHash: Data(),
+      kind: .found,
+      subject: OrgRoster.Subject(userID: "u_alice", role: .admin, rosterRoot: uAlice.roster.genesisHash),
+      signerUserID: "u_alice",
+      signerDeviceID: uAlice.devID,
+      with: uAlice.priv
+    )
+    let o1 = try Self.signOrgEntry(
+      organizationID: orgID,
+      seq: 1,
+      prevHash: o0.hash,
+      kind: .addMember,
+      subject: OrgRoster.Subject(userID: "u_bob", role: .member, rosterRoot: uBob.roster.genesisHash),
+      signerUserID: "u_alice",
+      signerDeviceID: uAlice.devID,
+      with: uAlice.priv
+    )
+    let orgResp = Self.orgResponse(organizationID: orgID, records: [o0.record, o1.record])
+    let pinStore = FileOrgRosterPinStore(directory: dir, environment: .production)
+
+    // Pin the legitimate organization first.
+    let initialReader = Self.makeReader(
+      directory: dir,
+      organizationID: orgID,
+      pins: pinStore,
+      orgResp: orgResp,
+      membersResp: Self.membersResponse([uAlice.proto, uBob.proto])
+    )
+    _ = try await initialReader.state(own: uAlice.roster, organizationID: orgID)
+
+    // Injecting an unbound non-member with a valid attacker-signed unknown kind must be ignored.
+    let spoofedReader = Self.makeReader(
+      directory: dir,
+      organizationID: orgID,
+      pins: pinStore,
+      orgResp: orgResp,
+      membersResp: Self.membersResponse([uAlice.proto, uBob.proto, outsiderProto])
+    )
+    let verified = try await spoofedReader.state(own: uAlice.roster, organizationID: orgID)
+    #expect(verified.admins.map(\.userScope) == ["u_alice"])
+
+    // Replacing a real member's roster with a mismatched genesis + unknown kind must fail as
+    // memberRosterUnavailable rather than RosterError.unknownEntryKind.
+    var substitutedBob = outsiderProto
+    substitutedBob.userID = "u_bob"
+    let substitutedReader = Self.makeReader(
+      directory: dir,
+      organizationID: orgID,
+      pins: pinStore,
+      orgResp: orgResp,
+      membersResp: Self.membersResponse([uAlice.proto, substitutedBob])
+    )
+    await #expect(throws: OrganizationRosterReader.Failure.memberRosterUnavailable(userID: "u_bob")) {
+      try await substitutedReader.state(own: uAlice.roster, organizationID: orgID)
+    }
+  }
+
+  @Test func untrustedRefoundWithAttackerUnknownDeviceEntryFailsAsUntrustedRefound() async throws {
+    let dir = try Self.makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let uAlice = try Self.makeSingleDeviceUser(userScope: "u_alice")
+    let uMallory = try Self.makeSingleDeviceUser(userScope: "u_mallory")
+    let malloryResetKey = Curve25519.Signing.PrivateKey()
+    let malloryResetPub = malloryResetKey.publicKey.rawRepresentation
+    let malloryResetDevID = try DeviceRoster.deviceID(malloryResetPub)
+    let malloryReset = try Self.signDeviceEntry(
+      RosterEntry(
+        userScope: uMallory.userScope,
+        seq: 1,
+        prevHash: uMallory.roster.head.hash,
+        kind: .reset,
+        deviceID: malloryResetDevID,
+        deviceKind: .daemon,
+        signingPub: malloryResetPub,
+        sealingPub: Data(repeating: 0x22, count: 32),
+        createdAt: 2,
+        signer: malloryResetDevID
+      ),
+      with: malloryResetKey
+    )
+
+    var seq2Raw = Data()
+    var seq2BE = UInt64(2).bigEndian
+    Swift.withUnsafeBytes(of: &seq2BE) { seq2Raw.append(contentsOf: $0) }
+    var tsRaw = Data()
+    var tsBE = UInt64(3).bigEndian
+    Swift.withUnsafeBytes(of: &tsBE) { tsRaw.append(contentsOf: $0) }
+    let unknownFields: [Data] = [
+      Data([DeviceRoster.entryVersion]),
+      Data(uMallory.userScope.utf8),
+      seq2Raw,
+      malloryReset.hash,
+      Data("future_device_op".utf8),
+      Data(malloryResetDevID.utf8),
+      Data(),
+      Data(),
+      Data(),
+      Data(),
+      Data(),
+      Data(),
+      tsRaw,
+      Data(malloryResetDevID.utf8),
+    ]
+    var unknownRaw = Data(DeviceRoster.domainEntry.utf8)
+    for field in unknownFields {
+      var lenBE = UInt32(field.count).bigEndian
+      Swift.withUnsafeBytes(of: &lenBE) { unknownRaw.append(contentsOf: $0) }
+      unknownRaw.append(field)
+    }
+    let unknownRec = RosterRecord(entry: unknownRaw, signature: try malloryResetKey.signature(for: unknownRaw))
+    let malloryRecords = uMallory.records + [malloryReset.record, unknownRec]
+    var malloryProto = Bossanova_V1_OrganizationMemberRoster()
+    malloryProto.userID = uMallory.userScope
+    malloryProto.entries = malloryRecords.enumerated().map { idx, rec in
+      var entry = Bossanova_V1_DeviceRosterEntry()
+      entry.seq = UInt64(idx)
+      entry.entry = rec.entry
+      entry.signature = rec.signature
+      entry.entryHash = DeviceRoster.entryHash(rec.entry)
+      return entry
+    }
+    var malloryHead = Bossanova_V1_DeviceRosterHead()
+    malloryHead.seq = UInt64(malloryRecords.count - 1)
+    malloryHead.entryHash = DeviceRoster.entryHash(unknownRec.entry)
+    malloryProto.head = malloryHead
+
+    let orgID = "org_refound_spoof"
+    let o0 = try Self.signOrgEntry(
+      organizationID: orgID,
+      seq: 0,
+      prevHash: Data(),
+      kind: .found,
+      subject: OrgRoster.Subject(userID: uAlice.userScope, role: .admin, rosterRoot: uAlice.roster.genesisHash),
+      signerUserID: uAlice.userScope,
+      signerDeviceID: uAlice.devID,
+      with: uAlice.priv
+    )
+    let pinStore = FileOrgRosterPinStore(directory: dir, environment: .production)
+    let pinKey = OrganizationRosterReader.pinKey(ownUserScope: uAlice.userScope, organizationID: orgID)
+
+    let initialReader = Self.makeReader(
+      directory: dir,
+      organizationID: orgID,
+      pins: pinStore,
+      orgResp: Self.orgResponse(organizationID: orgID, records: [o0.record]),
+      membersResp: Self.membersResponse([uAlice.proto])
+    )
+    _ = try await initialReader.state(own: uAlice.roster, organizationID: orgID)
+    let expectedPin = OrgRoster.Head(seq: 0, hash: o0.hash)
+    #expect(try await pinStore.load(pinKey) == expectedPin)
+
+    let addMalloryRaw = try OrgRoster.encode(
+      OrgRoster.Entry(
+        organizationID: orgID,
+        seq: 1,
+        prevHash: o0.hash,
+        kind: .addMember,
+        subject: OrgRoster.Subject(userID: uMallory.userScope, role: .admin, rosterRoot: uMallory.roster.genesisHash),
+        createdAt: 2,
+        signerUserID: uAlice.userScope,
+        signerDeviceID: uAlice.devID
+      )
+    )
+    let addMallory = OrgRoster.Record(entry: addMalloryRaw, signature: Data(repeating: 0, count: 64))
+    let addMalloryHash = OrgRoster.entryHash(addMalloryRaw)
+
+    let removeAliceRaw = try OrgRoster.encode(
+      OrgRoster.Entry(
+        organizationID: orgID,
+        seq: 2,
+        prevHash: addMalloryHash,
+        kind: .removeMember,
+        subject: OrgRoster.Subject(userID: uAlice.userScope),
+        createdAt: 3,
+        signerUserID: uMallory.userScope,
+        signerDeviceID: uMallory.devID
+      )
+    )
+    let removeAlice = OrgRoster.Record(entry: removeAliceRaw, signature: Data(repeating: 0, count: 64))
+    let removeAliceHash = OrgRoster.entryHash(removeAliceRaw)
+
+    let refoundMallory = try Self.signOrgEntry(
+      organizationID: orgID,
+      seq: 3,
+      prevHash: removeAliceHash,
+      kind: .refound,
+      subject: OrgRoster.Subject(userID: uMallory.userScope, role: .admin, rosterRoot: uMallory.roster.genesisHash),
+      signerUserID: uMallory.userScope,
+      signerDeviceID: malloryResetDevID,
+      with: malloryResetKey
+    )
+
+    let attackReader = Self.makeReader(
+      directory: dir,
+      organizationID: orgID,
+      pins: pinStore,
+      orgResp: Self.orgResponse(
+        organizationID: orgID,
+        records: [o0.record, addMallory, removeAlice, refoundMallory.record]
+      ),
+      membersResp: Self.membersResponse([uAlice.proto, malloryProto])
+    )
+    await Self.expectOrgRosterError(rule: .untrustedRefound, seq: 3) {
+      try await attackReader.state(own: uAlice.roster, organizationID: orgID)
+    }
+    #expect(try await pinStore.load(pinKey) == expectedPin)
+  }
+
+  @Test func unpinnedTeammateResetCannotSpoofUnknownEntryKind() async throws {
+    let dir = try Self.makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let uAlice = try Self.makeSingleDeviceUser(userScope: "u_alice")
+    let uBob = try Self.makeSingleDeviceUser(userScope: "u_bob")
+    let attackerKey = Curve25519.Signing.PrivateKey()
+    let attackerPub = attackerKey.publicKey.rawRepresentation
+    let attackerDevID = try DeviceRoster.deviceID(attackerPub)
+    let bobReset = try Self.signDeviceEntry(
+      RosterEntry(
+        userScope: uBob.userScope,
+        seq: 1,
+        prevHash: uBob.roster.head.hash,
+        kind: .reset,
+        deviceID: attackerDevID,
+        deviceKind: .daemon,
+        signingPub: attackerPub,
+        sealingPub: Data(repeating: 0x33, count: 32),
+        createdAt: 2,
+        signer: attackerDevID
+      ),
+      with: attackerKey
+    )
+
+    func makeUnknownDeviceRecord(
+      seq: UInt64,
+      prevHash: Data,
+      signerID: String,
+      with key: Curve25519.Signing.PrivateKey
+    ) throws -> RosterRecord {
+      var seqRaw = Data()
+      var seqBE = seq.bigEndian
+      Swift.withUnsafeBytes(of: &seqBE) { seqRaw.append(contentsOf: $0) }
+      var tsRaw = Data()
+      var tsBE = UInt64(10 + seq).bigEndian
+      Swift.withUnsafeBytes(of: &tsBE) { tsRaw.append(contentsOf: $0) }
+      let fields: [Data] = [
+        Data([DeviceRoster.entryVersion]),
+        Data(uBob.userScope.utf8),
+        seqRaw,
+        prevHash,
+        Data("future_device_op".utf8),
+        Data(signerID.utf8),
+        Data(), Data(), Data(), Data(), Data(), Data(),
+        tsRaw,
+        Data(signerID.utf8),
+      ]
+      var raw = Data(DeviceRoster.domainEntry.utf8)
+      for field in fields {
+        var lenBE = UInt32(field.count).bigEndian
+        Swift.withUnsafeBytes(of: &lenBE) { raw.append(contentsOf: $0) }
+        raw.append(field)
+      }
+      return RosterRecord(entry: raw, signature: try key.signature(for: raw))
+    }
+
+    func makeMemberProto(_ records: [RosterRecord]) -> Bossanova_V1_OrganizationMemberRoster {
+      var proto = Bossanova_V1_OrganizationMemberRoster()
+      proto.userID = uBob.userScope
+      proto.entries = records.enumerated().map { idx, rec in
+        var entry = Bossanova_V1_DeviceRosterEntry()
+        entry.seq = UInt64(idx)
+        entry.entry = rec.entry
+        entry.signature = rec.signature
+        entry.entryHash = DeviceRoster.entryHash(rec.entry)
+        return entry
+      }
+      var head = Bossanova_V1_DeviceRosterHead()
+      head.seq = UInt64(records.count - 1)
+      head.entryHash = DeviceRoster.entryHash(records.last!.entry)
+      proto.head = head
+      return proto
+    }
+
+    let orgID = "org_reset_spoof"
+    let o0 = try Self.signOrgEntry(
+      organizationID: orgID,
+      seq: 0,
+      prevHash: Data(),
+      kind: .found,
+      subject: OrgRoster.Subject(userID: uAlice.userScope, role: .admin, rosterRoot: uAlice.roster.genesisHash),
+      signerUserID: uAlice.userScope,
+      signerDeviceID: uAlice.devID,
+      with: uAlice.priv
+    )
+    let o1 = try Self.signOrgEntry(
+      organizationID: orgID,
+      seq: 1,
+      prevHash: o0.hash,
+      kind: .addMember,
+      subject: OrgRoster.Subject(userID: uBob.userScope, role: .admin, rosterRoot: uBob.roster.genesisHash),
+      signerUserID: uAlice.userScope,
+      signerDeviceID: uAlice.devID,
+      with: uAlice.priv
+    )
+
+    var seq2Raw = Data()
+    var seq2BE = UInt64(2).bigEndian
+    Swift.withUnsafeBytes(of: &seq2BE) { seq2Raw.append(contentsOf: $0) }
+    var ts2Raw = Data()
+    var ts2BE = UInt64(20).bigEndian
+    Swift.withUnsafeBytes(of: &ts2BE) { ts2Raw.append(contentsOf: $0) }
+    var orgUnknownRaw = Data(OrgRoster.domainEntry)
+    for field in [
+      Data([OrgRoster.entryVersion]),
+      Data(orgID.utf8),
+      seq2Raw,
+      o1.hash,
+      Data("future_org_op".utf8),
+      Data(uBob.userScope.utf8),
+      Data(),
+      Data(),
+      ts2Raw,
+      Data(uBob.userScope.utf8),
+      Data(attackerDevID.utf8),
+    ] {
+      var lenBE = UInt32(field.count).bigEndian
+      Swift.withUnsafeBytes(of: &lenBE) { orgUnknownRaw.append(contentsOf: $0) }
+      orgUnknownRaw.append(field)
+    }
+    let orgUnknownRec = OrgRoster.Record(
+      entry: orgUnknownRaw,
+      signature: try attackerKey.signature(for: orgUnknownRaw)
+    )
+
+    let forgedDeviceUnknown = try makeUnknownDeviceRecord(
+      seq: 2,
+      prevHash: bobReset.hash,
+      signerID: attackerDevID,
+      with: attackerKey
+    )
+    let genuineDeviceUnknown = try makeUnknownDeviceRecord(
+      seq: 1,
+      prevHash: uBob.roster.head.hash,
+      signerID: uBob.devID,
+      with: uBob.priv
+    )
+
+    // 1. Unpinned teammate with forged reset + unknown device kind fails with unauthorizedSigner, not unknownEntryKind.
+    let deviceSpoofDir = dir.appendingPathComponent("device-spoof", isDirectory: true)
+    try FileManager.default.createDirectory(at: deviceSpoofDir, withIntermediateDirectories: true)
+    let deviceSpoofReader = Self.makeReader(
+      directory: deviceSpoofDir,
+      organizationID: orgID,
+      pins: FileOrgRosterPinStore(directory: deviceSpoofDir, environment: .production),
+      orgResp: Self.orgResponse(organizationID: orgID, records: [o0.record, o1.record]),
+      membersResp: Self.membersResponse([uAlice.proto, makeMemberProto(uBob.records + [bobReset.record, forgedDeviceUnknown])])
+    )
+    await #expect(throws: RosterError.unauthorizedSigner) {
+      try await deviceSpoofReader.state(own: uAlice.roster, organizationID: orgID)
+    }
+
+    // 2. Unpinned teammate with forged reset + unknown org kind fails with untrustedReset, not OrgRosterError.unknownEntryKind.
+    let orgSpoofDir = dir.appendingPathComponent("org-spoof", isDirectory: true)
+    try FileManager.default.createDirectory(at: orgSpoofDir, withIntermediateDirectories: true)
+    let orgSpoofReader = Self.makeReader(
+      directory: orgSpoofDir,
+      organizationID: orgID,
+      pins: FileOrgRosterPinStore(directory: orgSpoofDir, environment: .production),
+      orgResp: Self.orgResponse(organizationID: orgID, records: [o0.record, o1.record, orgUnknownRec]),
+      membersResp: Self.membersResponse([uAlice.proto, makeMemberProto(uBob.records + [bobReset.record])])
+    )
+    await #expect(throws: RosterError.untrustedReset) {
+      try await orgSpoofReader.state(own: uAlice.roster, organizationID: orgID)
+    }
+
+    // 3. Genuine unknown device kind without a reset still throws RosterError.unknownEntryKind.
+    let genuineDir = dir.appendingPathComponent("genuine-unknown", isDirectory: true)
+    try FileManager.default.createDirectory(at: genuineDir, withIntermediateDirectories: true)
+    let genuineReader = Self.makeReader(
+      directory: genuineDir,
+      organizationID: orgID,
+      pins: FileOrgRosterPinStore(directory: genuineDir, environment: .production),
+      orgResp: Self.orgResponse(organizationID: orgID, records: [o0.record, o1.record]),
+      membersResp: Self.membersResponse([uAlice.proto, makeMemberProto(uBob.records + [genuineDeviceUnknown])])
+    )
+    await #expect(throws: RosterError.unknownEntryKind) {
+      try await genuineReader.state(own: uAlice.roster, organizationID: orgID)
+    }
+
+    // 4. First sight of a reset teammate with all known device & org kinds still succeeds.
+    let knownResetDir = dir.appendingPathComponent("known-reset", isDirectory: true)
+    try FileManager.default.createDirectory(at: knownResetDir, withIntermediateDirectories: true)
+    let knownResetReader = Self.makeReader(
+      directory: knownResetDir,
+      organizationID: orgID,
+      pins: FileOrgRosterPinStore(directory: knownResetDir, environment: .production),
+      orgResp: Self.orgResponse(organizationID: orgID, records: [o0.record, o1.record]),
+      membersResp: Self.membersResponse([uAlice.proto, makeMemberProto(uBob.records + [bobReset.record])])
+    )
+    let state = try await knownResetReader.state(own: uAlice.roster, organizationID: orgID)
+    #expect(state.admins.count == 2)
   }
 }
 

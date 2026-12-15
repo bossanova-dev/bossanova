@@ -45,6 +45,9 @@ const (
 	KindAddMember    EntryKind = "add_member"
 	KindSetRole      EntryKind = "set_role"
 	KindRemoveMember EntryKind = "remove_member"
+	// KindRefound re-founds the roster of an organization whose only member
+	// reset their device roster. See refound.go.
+	KindRefound EntryKind = "refound"
 )
 
 // Role identifies a member's authorization level in an organization.
@@ -115,6 +118,8 @@ var (
 	ErrEmptyChain = errors.New("orgroster: empty chain")
 	// ErrInvalidEntry reports malformed or structurally invalid entry bytes.
 	ErrInvalidEntry = errors.New("orgroster: invalid entry")
+	// ErrUnknownEntryKind reports a non-empty entry kind this verifier does not recognize.
+	ErrUnknownEntryKind = errors.New("orgroster: this machine's boss is older than the organization roster and must be upgraded")
 	// ErrWrongOrganization reports an entry whose organization_id does not match the expected organization.
 	ErrWrongOrganization = errors.New("orgroster: wrong organization")
 	// ErrBadSequence reports a sequence number that breaks contiguous 0..n-1 ordering.
@@ -198,6 +203,7 @@ type Roster struct {
 	organizationID string
 	head           Head
 	members        map[string]Member
+	refound        *Refound
 }
 
 // OrganizationID returns the organization identifier bound to this roster.
@@ -271,8 +277,10 @@ func Encode(entry Entry) ([]byte, error) {
 	return out, nil
 }
 
-// Decode strictly parses canonical org roster entry bytes into an Entry.
-func Decode(raw []byte) (Entry, error) {
+// decodeRaw parses canonical org roster entry bytes and validates common fields
+// (plus operation fields for known kinds), deferring unknown-kind rejection
+// until chain linkage and signer authorization are verified.
+func decodeRaw(raw []byte) (Entry, error) {
 	parts, err := readFramedFields(raw)
 	if err != nil {
 		return Entry{}, err
@@ -301,8 +309,28 @@ func Decode(raw []byte) (Entry, error) {
 		SignerUserID:   string(parts[9]),
 		SignerDeviceID: string(parts[10]),
 	}
-	if err := validateEntry(entry); err != nil {
+	if err := validateCommonFields(entry); err != nil {
 		return Entry{}, err
+	}
+	if entry.Kind == "" {
+		return Entry{}, fmt.Errorf("%w: empty kind", ErrInvalidEntry)
+	}
+	if isKnownKind(entry.Kind) {
+		if err := validateOperationFields(entry); err != nil {
+			return Entry{}, err
+		}
+	}
+	return entry, nil
+}
+
+// Decode strictly parses canonical organization roster entry bytes into an Entry.
+func Decode(raw []byte) (Entry, error) {
+	entry, err := decodeRaw(raw)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !isKnownKind(entry.Kind) {
+		return Entry{}, fmt.Errorf("%w: unknown kind %q", ErrUnknownEntryKind, entry.Kind)
 	}
 	return entry, nil
 }
@@ -335,6 +363,10 @@ func EntryHash(canonical []byte) [32]byte {
 // seq > pinned.Seq (or every entry when pinned is nil) is fully verified against
 // rosters and Ed25519 signatures.
 func Verify(organizationID string, records []Record, pinned *Head, rosters UserRosters) (*Roster, error) {
+	return verify(organizationID, records, pinned, rosters, false, "")
+}
+
+func verify(organizationID string, records []Record, pinned *Head, rosters UserRosters, enforceRefoundSigner bool, trustRefoundBy string) (*Roster, error) {
 	if organizationID == "" {
 		return nil, &VerificationError{Seq: 0, Err: ErrWrongOrganization, Detail: "empty organization_id"}
 	}
@@ -350,6 +382,8 @@ func Verify(organizationID string, records []Record, pinned *Head, rosters UserR
 	}
 
 	state := newVerifyState(len(records))
+	state.rejectUntrustedRefound = pinned != nil && enforceRefoundSigner
+	state.trustRefoundBy = trustRefoundBy
 	var prevHash [32]byte
 	startSeq := uint64(0)
 
@@ -366,7 +400,7 @@ func Verify(organizationID string, records []Record, pinned *Head, rosters UserR
 			return nil, err
 		}
 		for _, entry := range pinnedEntries {
-			if err := state.apply(entry, Record{}, nil, false); err != nil {
+			if err := state.apply(entry, Record{}, nil, applyPinnedPrefix); err != nil {
 				return nil, err
 			}
 		}
@@ -374,23 +408,45 @@ func Verify(organizationID string, records []Record, pinned *Head, rosters UserR
 		startSeq = pinned.Seq + 1
 	}
 
+	// Entries before the latest refound belong to an earlier epoch whose
+	// signing devices a reset revoked; they are replayed for their links and
+	// rules only, and the refound itself is fully verified.
+	epochStart, hasRefound := latestRefound(records, startSeq)
 	for seq := startSeq; seq < uint64(len(records)); seq++ {
 		rec := records[seq]
 		entry, err := decodeAndCheckLink(organizationID, seq, prevHash, rec)
 		if err != nil {
 			return nil, err
 		}
-		if err := state.apply(entry, rec, rosters, true); err != nil {
+		mode := applyVerify
+		if hasRefound && seq < epochStart {
+			mode = applyReplayOnly
+		}
+		if err := state.apply(entry, rec, rosters, mode); err != nil {
 			return nil, err
 		}
 		prevHash = EntryHash(rec.Entry)
+		if entry.Kind == KindRefound && mode == applyVerify {
+			state.refound = &Refound{
+				Seq: seq, Hash: prevHash, CreatedAt: entry.CreatedAt,
+				UserID: entry.SignerUserID, DeviceID: entry.SignerDeviceID,
+				Pending: pinned != nil && (trustRefoundBy == "" || entry.SignerUserID != trustRefoundBy),
+			}
+		}
 	}
 
-	return &Roster{
+	roster := &Roster{
 		organizationID: organizationID,
 		head:           Head{Seq: uint64(len(records) - 1), Hash: prevHash},
 		members:        state.active,
-	}, nil
+		refound:        state.refound,
+	}
+	if state.refound != nil && state.refound.Pending {
+		// Nobody is a member of an epoch the verifier has not trusted, so a
+		// caller that ignores PendingRefound fails closed.
+		roster.members = map[string]Member{}
+	}
+	return roster, nil
 }
 
 func verifyPinnedPrefix(organizationID string, prefix []Record, pinned Head) ([]Entry, [32]byte, error) {
@@ -416,7 +472,7 @@ func verifyPinnedPrefix(organizationID string, prefix []Record, pinned Head) ([]
 }
 
 func decodeAndCheckLink(organizationID string, seq uint64, prevHash [32]byte, rec Record) (Entry, error) {
-	entry, err := Decode(rec.Entry)
+	entry, err := decodeRaw(rec.Entry)
 	if err != nil {
 		detail := strings.TrimPrefix(err.Error(), ErrInvalidEntry.Error()+": ")
 		return Entry{}, &VerificationError{Seq: seq, Err: ErrInvalidEntry, Detail: detail}
@@ -452,9 +508,12 @@ func decodeAndCheckLink(organizationID string, seq uint64, prevHash [32]byte, re
 }
 
 type verifyState struct {
-	active     map[string]Member
-	removed    map[string]bool
-	adminCount int
+	active                 map[string]Member
+	removed                map[string]bool
+	adminCount             int
+	refound                *Refound
+	rejectUntrustedRefound bool
+	trustRefoundBy         string
 }
 
 func newVerifyState(capacity int) *verifyState {
@@ -464,7 +523,16 @@ func newVerifyState(capacity int) *verifyState {
 	}
 }
 
-func (s *verifyState) apply(entry Entry, rec Record, rosters UserRosters, checkSig bool) error {
+type applyMode uint8
+
+const (
+	applyVerify applyMode = iota
+	applyPinnedPrefix
+	applyReplayOnly
+)
+
+func (s *verifyState) apply(entry Entry, rec Record, rosters UserRosters, mode applyMode) error {
+	checkSig := mode == applyVerify
 	switch entry.Kind {
 	case KindFound:
 		return s.applyFound(entry, rec, rosters, checkSig)
@@ -474,8 +542,24 @@ func (s *verifyState) apply(entry Entry, rec Record, rosters UserRosters, checkS
 		return s.applySetRole(entry, rec, rosters, checkSig)
 	case KindRemoveMember:
 		return s.applyRemoveMember(entry, rec, rosters, checkSig)
+	case KindRefound:
+		return s.applyRefound(entry, rec, rosters, checkSig)
+	case "":
+		return &VerificationError{Seq: entry.Seq, Err: ErrInvalidEntry, Detail: "empty kind"}
 	default:
-		return &VerificationError{Seq: entry.Seq, Err: ErrInvalidEntry, Detail: fmt.Sprintf("unknown kind %q", entry.Kind)}
+		if entry.Seq == 0 {
+			return &VerificationError{Seq: entry.Seq, Err: ErrInvalidFound, Detail: "first entry must be found"}
+		}
+		if s.refound != nil && s.refound.Pending {
+			return &VerificationError{Seq: s.refound.Seq, Err: ErrUntrustedRefound, Detail: "re-founded by " + s.refound.UserID}
+		}
+		if err := s.authorizeAdminSigner(entry, rec, rosters, checkSig); err != nil {
+			return err
+		}
+		if mode == applyReplayOnly {
+			return &VerificationError{Seq: entry.Seq, Err: ErrInvalidEntry, Detail: "unverified unknown kind"}
+		}
+		return &VerificationError{Seq: entry.Seq, Err: ErrUnknownEntryKind, Detail: fmt.Sprintf("unknown kind %q", entry.Kind)}
 	}
 }
 
@@ -496,7 +580,7 @@ func (s *verifyState) applyFound(entry Entry, rec Record, rosters UserRosters, c
 	var root [32]byte
 	copy(root[:], entry.Subject.RosterRoot)
 	if checkSig {
-		if err := verifySignerDevice(entry.Seq, rosters, entry.SignerUserID, root, entry.SignerDeviceID, rec); err != nil {
+		if _, _, err := verifySignerDevice(entry.Seq, rosters, entry.SignerUserID, root, entry.SignerDeviceID, rec); err != nil {
 			return err
 		}
 	}
@@ -616,16 +700,19 @@ func (s *verifyState) authorizeAdminSigner(entry Entry, rec Record, rosters User
 	if !checkSig {
 		return nil
 	}
-	return verifySignerDevice(entry.Seq, rosters, entry.SignerUserID, signer.RosterRoot, entry.SignerDeviceID, rec)
+	_, _, err := verifySignerDevice(entry.Seq, rosters, entry.SignerUserID, signer.RosterRoot, entry.SignerDeviceID, rec)
+	return err
 }
 
-func verifySignerDevice(seq uint64, rosters UserRosters, userID string, rosterRoot [32]byte, deviceID string, rec Record) error {
+// verifySignerDevice checks rec was signed by deviceID, an active signing
+// device on userID's roster pinned to rosterRoot, and returns both.
+func verifySignerDevice(seq uint64, rosters UserRosters, userID string, rosterRoot [32]byte, deviceID string, rec Record) (*deviceroster.Roster, deviceroster.Device, error) {
 	if rosters == nil {
-		return &VerificationError{Seq: seq, Err: ErrRosterUnavailable, Detail: "user roster resolver is nil"}
+		return nil, deviceroster.Device{}, &VerificationError{Seq: seq, Err: ErrRosterUnavailable, Detail: "user roster resolver is nil"}
 	}
 	userRoster, err := rosters.UserRoster(userID, rosterRoot)
 	if err != nil {
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrRosterUnavailable,
 			Cause:  err,
@@ -633,21 +720,21 @@ func verifySignerDevice(seq uint64, rosters UserRosters, userID string, rosterRo
 		}
 	}
 	if userRoster == nil {
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrRosterUnavailable,
 			Detail: fmt.Sprintf("user %q roster returned nil", userID),
 		}
 	}
 	if userRoster.UserScope() != userID {
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrRosterUnavailable,
 			Detail: fmt.Sprintf("user %q roster has scope %q", userID, userRoster.UserScope()),
 		}
 	}
 	if userRoster.GenesisHash() != rosterRoot {
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrRosterUnavailable,
 			Detail: fmt.Sprintf("user %q roster genesis hash mismatch", userID),
@@ -656,35 +743,42 @@ func verifySignerDevice(seq uint64, rosters UserRosters, userID string, rosterRo
 	dev, ok := userRoster.Active(deviceID)
 	if !ok {
 		for _, d := range userRoster.Devices() {
+			if d.ID == deviceID && d.Pending {
+				return nil, deviceroster.Device{}, &VerificationError{
+					Seq:    seq,
+					Err:    ErrUnauthorizedSigner,
+					Detail: fmt.Sprintf("device %q of user %q was added by a reset this verifier has not trusted", deviceID, userID),
+				}
+			}
 			if d.ID == deviceID && !d.Active {
-				return &VerificationError{
+				return nil, deviceroster.Device{}, &VerificationError{
 					Seq:    seq,
 					Err:    ErrSignerDeviceRevoked,
 					Detail: fmt.Sprintf("device %q of user %q is revoked", deviceID, userID),
 				}
 			}
 		}
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrUnauthorizedSigner,
 			Detail: fmt.Sprintf("device %q not found on roster of user %q", deviceID, userID),
 		}
 	}
 	if !dev.CanSign() {
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrUnauthorizedSigner,
 			Detail: fmt.Sprintf("device %q of user %q cannot sign organization roster entries", deviceID, userID),
 		}
 	}
 	if !ed25519.Verify(dev.SigningPub, rec.Entry, rec.Signature) {
-		return &VerificationError{
+		return nil, deviceroster.Device{}, &VerificationError{
 			Seq:    seq,
 			Err:    ErrBadSignature,
 			Detail: fmt.Sprintf("invalid signature by %q device %q", userID, deviceID),
 		}
 	}
-	return nil
+	return userRoster, dev, nil
 }
 
 func readFramedFields(raw []byte) ([entryFieldCount][]byte, error) {
@@ -711,10 +805,23 @@ func readFramedFields(raw []byte) ([entryFieldCount][]byte, error) {
 	return parts, nil
 }
 
+func isKnownKind(kind EntryKind) bool {
+	switch kind {
+	case KindFound, KindAddMember, KindSetRole, KindRemoveMember, KindRefound:
+		return true
+	default:
+		return false
+	}
+}
+
 func validateEntry(e Entry) error {
 	if err := validateCommonFields(e); err != nil {
 		return err
 	}
+	return validateOperationFields(e)
+}
+
+func validateOperationFields(e Entry) error {
 	switch e.Kind {
 	case KindFound:
 		if e.Seq != 0 {
@@ -737,6 +844,11 @@ func validateEntry(e Entry) error {
 			return fmt.Errorf("%w: set_role must leave roster_root empty", ErrInvalidEntry)
 		}
 		return nil
+	case KindRefound:
+		if e.Seq == 0 {
+			return fmt.Errorf("%w: refound must have seq > 0", ErrInvalidEntry)
+		}
+		return validateMemberRoleAndRoot(e.Subject)
 	case KindRemoveMember:
 		if e.Seq == 0 {
 			return fmt.Errorf("%w: remove_member must have seq > 0", ErrInvalidEntry)
@@ -745,8 +857,10 @@ func validateEntry(e Entry) error {
 			return fmt.Errorf("%w: remove_member must leave role and roster_root empty", ErrInvalidEntry)
 		}
 		return nil
+	case "":
+		return fmt.Errorf("%w: empty kind", ErrInvalidEntry)
 	default:
-		return fmt.Errorf("%w: unknown kind %q", ErrInvalidEntry, e.Kind)
+		return fmt.Errorf("%w: unknown kind %q", ErrUnknownEntryKind, e.Kind)
 	}
 }
 
@@ -765,6 +879,9 @@ func validateCommonFields(e Entry) error {
 	}
 	if e.SignerDeviceID == "" || !utf8.ValidString(e.SignerDeviceID) {
 		return fmt.Errorf("%w: invalid signer_device_id", ErrInvalidEntry)
+	}
+	if !utf8.ValidString(string(e.Kind)) {
+		return fmt.Errorf("%w: invalid kind", ErrInvalidEntry)
 	}
 	if e.Seq == 0 && len(e.PrevHash) != 0 {
 		return fmt.Errorf("%w: found prev_hash must be empty", ErrInvalidEntry)

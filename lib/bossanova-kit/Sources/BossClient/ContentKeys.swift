@@ -412,7 +412,7 @@ public actor ContentKeyStore {
 
   /// Resolves the content key that should seal requests for `organizationID`.
   public func sealingKey(organizationID: String) async throws -> SealingKey {
-    guard await awaitInFlightRefresh(), let currentRoster = roster else {
+    guard try await awaitInFlightRefresh(), let currentRoster = roster else {
       return .rotationPending
     }
     let kind = try await classifyOrganization(
@@ -434,7 +434,7 @@ public actor ContentKeyStore {
 
   /// Resolves the user-scope content key directly without consulting `organizations()`.
   public func userSealingKey() async throws -> SealingKey {
-    guard await awaitInFlightRefresh(), let currentRoster = roster else {
+    guard try await awaitInFlightRefresh(), let currentRoster = roster else {
       return .rotationPending
     }
     return try await resolveUserKey(roster: currentRoster)
@@ -666,7 +666,7 @@ public actor ContentKeyStore {
     map[ref] = key
   }
 
-  private func awaitInFlightRefresh() async -> Bool {
+  private func awaitInFlightRefresh() async throws -> Bool {
     guard let task = refreshingTask else {
       return true
     }
@@ -674,15 +674,21 @@ public actor ContentKeyStore {
       try await task.value
       return true
     } catch {
+      if isUnknownRosterEntryKind(error) {
+        throw error
+      }
       return false
     }
   }
 
-  private func tryRefresh() async -> Bool {
+  private func tryRefresh() async throws -> Bool {
     do {
       try await refresh()
       return true
     } catch {
+      if isUnknownRosterEntryKind(error) {
+        throw error
+      }
       return false
     }
   }
@@ -790,7 +796,7 @@ public actor ContentKeyStore {
     return isPersonal ? .personal : .team
   }
 
-  private func revokedOrgDevices(organizationID: String) async -> Set<String>? {
+  private func revokedOrgDevices(organizationID: String) async throws -> Set<String>? {
     while true {
       if let cached = orgRosters[organizationID] {
         return cached.revokedDeviceIDs
@@ -812,6 +818,9 @@ public actor ContentKeyStore {
           return nil
         }
       } catch {
+        if isUnknownRosterEntryKind(error) {
+          throw error
+        }
         return nil
       }
     }
@@ -856,7 +865,7 @@ public actor ContentKeyStore {
         return .rotationPending
       }
       if held {
-        guard !rotatedOnce, await tryRefresh() else {
+        guard !rotatedOnce, try await tryRefresh() else {
           return .rotationPending
         }
         rotatedOnce = true
@@ -881,7 +890,7 @@ public actor ContentKeyStore {
     let scope = ContentKeyScopeFilter(scopeKind: .user, scopeID: initialCallRoster.userScope)
     var latest = latestForScope(scopeKind: .user, scopeID: initialCallRoster.userScope)
     if latest == nil {
-      guard await tryRefresh(), let activeRoster = roster else {
+      guard try await tryRefresh(), let activeRoster = roster else {
         return .rotationPending
       }
       if try await hasVerifiedTeamOrganization(
@@ -905,7 +914,7 @@ public actor ContentKeyStore {
     let scope = ContentKeyScopeFilter(scopeKind: .user, scopeID: initialCallRoster.userScope)
     var latest = latestForScope(scopeKind: .user, scopeID: initialCallRoster.userScope)
     if latest == nil {
-      guard await tryRefresh(), let activeRoster = roster else {
+      guard try await tryRefresh(), let activeRoster = roster else {
         return .rotationPending
       }
       latest = latestForScope(scopeKind: .user, scopeID: activeRoster.userScope)
@@ -926,7 +935,7 @@ public actor ContentKeyStore {
     }
     var latest = latestForScope(scopeKind: .organization, scopeID: organizationID)
     if (latest?.ref.version ?? 0) < state.latestVersion {
-      guard await tryRefresh() else {
+      guard try await tryRefresh() else {
         return .rotationPending
       }
       latest = latestForScope(scopeKind: .organization, scopeID: organizationID)
@@ -940,7 +949,7 @@ public actor ContentKeyStore {
       guard roster != nil, keys[latest.ref] == latest.key else {
         return .rotationPending
       }
-      guard let revoked = await revokedOrgDevices(organizationID: organizationID) else {
+      guard let revoked = try await revokedOrgDevices(organizationID: organizationID) else {
         return .rotationPending
       }
       guard roster != nil, keys[latest.ref] == latest.key else {
@@ -960,4 +969,14 @@ public actor ContentKeyStore {
       checkedRevoked.formUnion(unchecked)
     }
   }
+}
+
+func isUnknownRosterEntryKind(_ error: Error) -> Bool {
+  if let rosterError = error as? RosterError, rosterError == .unknownEntryKind {
+    return true
+  }
+  if let orgError = error as? OrgRosterError, orgError.rule == .unknownEntryKind {
+    return true
+  }
+  return false
 }

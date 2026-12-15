@@ -6,9 +6,11 @@ import Crypto
 import Foundation
 
 /// Error codes returned by roster encoding, verification and client-side consistency checks.
-public enum RosterError: String, Error, Equatable, Sendable {
+public enum RosterError: String, Error, Equatable, Sendable, LocalizedError {
   case emptyChain = "empty_chain"
   case invalidEntry = "invalid_entry"
+  /// A non-empty entry kind this verifier does not recognize; the app must be upgraded.
+  case unknownEntryKind = "unknown_entry_kind"
   case wrongUserScope = "wrong_user_scope"
   case badSequence = "bad_sequence"
   case badPrevHash = "bad_prev_hash"
@@ -28,6 +30,17 @@ public enum RosterError: String, Error, Equatable, Sendable {
   case headMismatch = "head_mismatch"
   case storageChanged = "storage_changed"
   case deviceKeyMismatch = "device_key_mismatch"
+  /// A member roster holds a reset past this device's pin that no one here has trusted.
+  case untrustedReset = "untrusted_reset"
+
+  public var errorDescription: String? {
+    switch self {
+    case .unknownEntryKind:
+      "Upgrade Bossanova on this machine: your device roster uses a newer format. Update Bossanova to continue."
+    default:
+      nil
+    }
+  }
 }
 
 /// The operation performed by a single roster log entry.
@@ -38,6 +51,10 @@ public enum RosterEntryKind: String, Sendable, Equatable, Hashable, Codable {
   case setRecovery = "set_recovery"
   /// Publishes the sealing key of an active device whose entry has none, signed by that device.
   case setSealing = "set_sealing"
+  /// Self-signed by the device it adds after every other device and the recovery phrase were lost.
+  /// It revokes every earlier device and clears the recovery key; a client pinned below it holds it
+  /// pending until a person trusts it.
+  case reset
 }
 
 /// The platform or role of a device on the roster.
@@ -139,6 +156,8 @@ public struct RosterDevice: Sendable, Equatable {
   public var addedAt: UInt64
   public var revokedSeq: UInt64?
   public var addedBy: String
+  /// Added by, or after, a reset past the pinned head: never trusted until a person trusts the reset.
+  public var isPending: Bool
 
   public init(
     id: String,
@@ -151,7 +170,8 @@ public struct RosterDevice: Sendable, Equatable {
     addedSeq: UInt64,
     addedAt: UInt64,
     revokedSeq: UInt64? = nil,
-    addedBy: String
+    addedBy: String,
+    isPending: Bool = false
   ) {
     self.id = id
     self.kind = kind
@@ -164,12 +184,46 @@ public struct RosterDevice: Sendable, Equatable {
     self.addedAt = addedAt
     self.revokedSeq = revokedSeq
     self.addedBy = addedBy
+    self.isPending = isPending
   }
 
   /// Whether this device is active, holds a 32-byte Ed25519 signing key, and has a signing-capable kind.
   public var canSign: Bool {
     isActive && kind.canSign && signingPub.count == DeviceRoster.keySize
   }
+}
+
+/// One reset entry on a verified roster.
+public struct RosterReset: Sendable, Equatable {
+  public var seq: UInt64
+  public var hash: Data
+  /// Signed creation time, Unix seconds.
+  public var createdAt: UInt64
+  public var deviceID: String
+  public var deviceKind: RosterDeviceKind
+  public var fingerprint: String
+  /// The pinned head is below this reset, so a person has not trusted it.
+  public var isPending: Bool
+
+  public init(
+    seq: UInt64,
+    hash: Data,
+    createdAt: UInt64,
+    deviceID: String,
+    deviceKind: RosterDeviceKind,
+    fingerprint: String,
+    isPending: Bool
+  ) {
+    self.seq = seq
+    self.hash = hash
+    self.createdAt = createdAt
+    self.deviceID = deviceID
+    self.deviceKind = deviceKind
+    self.fingerprint = fingerprint
+    self.isPending = isPending
+  }
+
+  public var head: RosterHead { RosterHead(seq: seq, hash: hash) }
 }
 
 /// Verified projection of a user's signed device roster chain.
@@ -179,20 +233,33 @@ public struct VerifiedRoster: Sendable, Equatable {
   public let head: RosterHead
   public let devices: [RosterDevice]
   public let recoveryPub: Data
+  public let resets: [RosterReset]
+  /// The head a client may persist as its pin: the last entry before the first pending reset, or
+  /// `head` when nothing is pending. A pin at or past a pending reset would trust it on the next
+  /// refresh without a person deciding to.
+  public let trustedHead: RosterHead
 
   public init(
     userScope: String,
     genesisHash: Data,
     head: RosterHead,
     devices: [RosterDevice],
-    recoveryPub: Data = Data()
+    recoveryPub: Data = Data(),
+    resets: [RosterReset] = [],
+    trustedHead: RosterHead? = nil
   ) {
     self.userScope = userScope
     self.genesisHash = genesisHash
     self.head = head
     self.devices = devices
     self.recoveryPub = recoveryPub
+    self.resets = resets
+    self.trustedHead = trustedHead ?? head
   }
+
+  /// The latest reset the pinned head has not trusted. Trusting it means verifying again pinned at
+  /// its head.
+  public var pendingReset: RosterReset? { resets.last(where: \.isPending) }
 
   /// The device whose signature admitted `device` to the roster, when a signing device signed it.
   public func admittingDevice(for device: RosterDevice) -> RosterDevice? {
@@ -320,8 +387,57 @@ public enum DeviceRoster {
     return framed
   }
 
+  enum DecodedEntry {
+    case known(RosterEntry)
+    case unknownKind(userScope: String, seq: UInt64, prevHash: Data, kind: String, signer: String)
+
+    var userScope: String {
+      switch self {
+      case .known(let entry): entry.userScope
+      case .unknownKind(let userScope, _, _, _, _): userScope
+      }
+    }
+
+    var seq: UInt64 {
+      switch self {
+      case .known(let entry): entry.seq
+      case .unknownKind(_, let seq, _, _, _): seq
+      }
+    }
+
+    var prevHash: Data {
+      switch self {
+      case .known(let entry): entry.prevHash
+      case .unknownKind(_, _, let prevHash, _, _): prevHash
+      }
+    }
+
+    var isGenesis: Bool {
+      if case .known(let entry) = self { return entry.kind == .genesis }
+      return false
+    }
+  }
+
   /// Strictly parses canonical roster entry bytes into a validated `RosterEntry`.
   public static func decode(_ raw: Data) throws -> RosterEntry {
+    switch try decodeAllowingUnknownKind(raw) {
+    case .known(let entry):
+      return entry
+    case .unknownKind:
+      throw RosterError.unknownEntryKind
+    }
+  }
+
+  /// Parses canonical roster entry bytes and returns `userScope` without rejecting unknown
+  /// non-empty entry kinds. Use only for pre-verification routing before passing records to
+  /// `RosterVerifier.verify`, which checks chain linkage, pinned head, and signatures.
+  public static func decodeUserScope(_ raw: Data) throws -> String {
+    try decodeAllowingUnknownKind(raw).userScope
+  }
+
+  /// Parses canonical entry bytes and validates common fields (plus operation fields for known
+  /// kinds), deferring unknown-kind rejection until chain linkage and signatures are verified.
+  static func decodeAllowingUnknownKind(_ raw: Data) throws -> DecodedEntry {
     let fields = try unframe(raw, domain: domainEntry, fieldCount: entryFieldCount)
     guard fields[0].count == 1 else { throw RosterError.invalidEntry }
     let seq = try readUInt64(fields[2])
@@ -330,7 +446,6 @@ public enum DeviceRoster {
     guard
       let userScope = decodeUTF8(fields[1]),
       let kindRaw = decodeUTF8(fields[4]),
-      let kind = RosterEntryKind(rawValue: kindRaw),
       let deviceID = decodeUTF8(fields[5]),
       let deviceKindRaw = decodeUTF8(fields[6]),
       let label = decodeUTF8(fields[7]),
@@ -338,6 +453,24 @@ public enum DeviceRoster {
       let signer = decodeUTF8(fields[13])
     else {
       throw RosterError.invalidEntry
+    }
+
+    let version = fields[0][fields[0].startIndex]
+    guard !kindRaw.isEmpty else {
+      throw RosterError.invalidEntry
+    }
+    guard let kind = RosterEntryKind(rawValue: kindRaw) else {
+      try validateCommonFields(
+        version: version,
+        userScope: userScope,
+        seq: seq,
+        prevHash: fields[3],
+        signingPub: fields[8],
+        sealingPub: fields[9],
+        recoveryPub: fields[11],
+        signer: signer
+      )
+      return .unknownKind(userScope: userScope, seq: seq, prevHash: fields[3], kind: kindRaw, signer: signer)
     }
 
     let deviceKind: RosterDeviceKind?
@@ -350,7 +483,7 @@ public enum DeviceRoster {
     }
 
     let entry = RosterEntry(
-      version: fields[0][fields[0].startIndex],
+      version: version,
       userScope: userScope,
       seq: seq,
       prevHash: fields[3],
@@ -366,7 +499,7 @@ public enum DeviceRoster {
       signer: signer
     )
     try validateEntry(entry)
-    return entry
+    return .known(entry)
   }
 
   private static func formatDeviceID(domain: String, key: Data) -> String {
@@ -429,21 +562,54 @@ public enum DeviceRoster {
       try validateSetRecoveryFields(entry)
     case .setSealing:
       try validateSetSealingFields(entry)
+    case .reset:
+      try validateResetFields(entry)
     }
   }
 
-  private static func validateCommonFields(_ e: RosterEntry) throws {
-    guard e.version == entryVersion else { throw RosterError.invalidEntry }
-    guard !e.userScope.isEmpty else { throw RosterError.invalidEntry }
-    guard !e.signer.isEmpty else { throw RosterError.invalidEntry }
-    if e.seq == 0 {
-      guard e.prevHash.isEmpty else { throw RosterError.invalidEntry }
-    } else {
-      guard e.prevHash.count == hashSize else { throw RosterError.invalidEntry }
+  private static func validateResetFields(_ e: RosterEntry) throws {
+    guard e.seq > 0 else { throw RosterError.invalidEntry }
+    guard !e.deviceID.isEmpty, let deviceKind = e.deviceKind, deviceKind.canSign else {
+      throw RosterError.invalidEntry
     }
-    guard e.signingPub.isEmpty || e.signingPub.count == keySize else { throw RosterError.invalidEntry }
-    guard e.sealingPub.isEmpty || e.sealingPub.count == keySize else { throw RosterError.invalidEntry }
-    guard e.recoveryPub.isEmpty || e.recoveryPub.count == keySize else { throw RosterError.invalidEntry }
+    guard e.signingPub.count == keySize, e.recoveryPub.isEmpty else { throw RosterError.invalidEntry }
+    guard e.signer == e.deviceID else { throw RosterError.invalidEntry }
+  }
+
+  private static func validateCommonFields(_ e: RosterEntry) throws {
+    try validateCommonFields(
+      version: e.version,
+      userScope: e.userScope,
+      seq: e.seq,
+      prevHash: e.prevHash,
+      signingPub: e.signingPub,
+      sealingPub: e.sealingPub,
+      recoveryPub: e.recoveryPub,
+      signer: e.signer
+    )
+  }
+
+  private static func validateCommonFields(
+    version: UInt8,
+    userScope: String,
+    seq: UInt64,
+    prevHash: Data,
+    signingPub: Data,
+    sealingPub: Data,
+    recoveryPub: Data,
+    signer: String
+  ) throws {
+    guard version == entryVersion else { throw RosterError.invalidEntry }
+    guard !userScope.isEmpty else { throw RosterError.invalidEntry }
+    guard !signer.isEmpty else { throw RosterError.invalidEntry }
+    if seq == 0 {
+      guard prevHash.isEmpty else { throw RosterError.invalidEntry }
+    } else {
+      guard prevHash.count == hashSize else { throw RosterError.invalidEntry }
+    }
+    guard signingPub.isEmpty || signingPub.count == keySize else { throw RosterError.invalidEntry }
+    guard sealingPub.isEmpty || sealingPub.count == keySize else { throw RosterError.invalidEntry }
+    guard recoveryPub.isEmpty || recoveryPub.count == keySize else { throw RosterError.invalidEntry }
   }
 
   private static func validateGenesisFields(_ e: RosterEntry) throws {
@@ -537,18 +703,35 @@ public enum RosterVerifier {
       throw RosterError.emptyChain
     }
 
-    var state = VerifyState()
+    var state = VerifyState(pinned: pinned)
     var genesisHash = Data()
     var prevHash = Data()
     var pinnedMatched = (pinned == nil)
+    var trustedHead: RosterHead?
 
     for (index, record) in records.enumerated() {
       let seq = UInt64(index)
-      let entry = try decodeAndCheckLink(userScope: userScope, seq: seq, prevHash: prevHash, record: record)
-      try state.apply(entry: entry, record: record)
+      let decoded = try decodeAndCheckLink(userScope: userScope, seq: seq, prevHash: prevHash, record: record)
       let hash = DeviceRoster.entryHash(record.entry)
+      switch decoded {
+      case .known(let entry):
+        try state.apply(entry: entry, record: record, hash: hash)
+      case .unknownKind(_, let entrySeq, _, _, let signer):
+        try state.verifyUnknownKind(
+          userScope: userScope,
+          records: records,
+          seq: entrySeq,
+          hash: hash,
+          signer: signer,
+          record: record,
+          pinnedMatched: pinnedMatched
+        )
+      }
       if seq == 0 {
         genesisHash = hash
+      }
+      if !state.isPending {
+        trustedHead = RosterHead(seq: seq, hash: hash)
       }
       if let pinned, seq == pinned.seq {
         guard hash == pinned.hash else { throw RosterError.rollback }
@@ -560,12 +743,15 @@ public enum RosterVerifier {
     guard pinnedMatched else { throw RosterError.rollback }
 
     let devices = state.order.compactMap { state.byID[$0] }
+    let head = RosterHead(seq: UInt64(records.count - 1), hash: prevHash)
     return VerifiedRoster(
       userScope: userScope,
       genesisHash: genesisHash,
-      head: RosterHead(seq: UInt64(records.count - 1), hash: prevHash),
+      head: head,
       devices: devices,
-      recoveryPub: state.recoveryKey
+      recoveryPub: state.recoveryKey,
+      resets: state.resets,
+      trustedHead: trustedHead ?? head
     )
   }
 
@@ -578,25 +764,28 @@ public enum RosterVerifier {
     record: RosterRecord
   ) throws -> (head: RosterHead, entry: RosterEntry) {
     guard !userScope.isEmpty else { throw RosterError.wrongUserScope }
-    let entry = try DeviceRoster.decode(record.entry)
+    let decoded = try DeviceRoster.decodeAllowingUnknownKind(record.entry)
     guard record.signature.count == DeviceRoster.signatureSize else { throw RosterError.badSignature }
-    guard entry.userScope == userScope else { throw RosterError.wrongUserScope }
-    try checkNextLink(previous: previous, entry: entry)
+    guard decoded.userScope == userScope else { throw RosterError.wrongUserScope }
+    try checkNextLink(previous: previous, decoded: decoded)
+    guard case .known(let entry) = decoded else {
+      throw RosterError.unknownEntryKind
+    }
     return (RosterHead(seq: entry.seq, hash: DeviceRoster.entryHash(record.entry)), entry)
   }
 
-  private static func checkNextLink(previous: RosterHead?, entry: RosterEntry) throws {
+  private static func checkNextLink(previous: RosterHead?, decoded: DeviceRoster.DecodedEntry) throws {
     guard let previous else {
-      guard entry.seq == 0 else { throw RosterError.badSequence }
-      guard entry.kind == .genesis else { throw RosterError.invalidGenesis }
-      guard entry.prevHash.isEmpty else { throw RosterError.badPrevHash }
+      guard decoded.seq == 0 else { throw RosterError.badSequence }
+      guard decoded.isGenesis else { throw RosterError.invalidGenesis }
+      guard decoded.prevHash.isEmpty else { throw RosterError.badPrevHash }
       return
     }
-    guard previous.seq != UInt64.max, entry.seq == previous.seq + 1 else {
+    guard previous.seq != UInt64.max, decoded.seq == previous.seq + 1 else {
       throw RosterError.badSequence
     }
-    guard entry.kind != .genesis else { throw RosterError.invalidGenesis }
-    guard entry.prevHash == previous.hash else { throw RosterError.badPrevHash }
+    guard !decoded.isGenesis else { throw RosterError.invalidGenesis }
+    guard decoded.prevHash == previous.hash else { throw RosterError.badPrevHash }
   }
 
   private static func decodeAndCheckLink(
@@ -604,17 +793,17 @@ public enum RosterVerifier {
     seq: UInt64,
     prevHash: Data,
     record: RosterRecord
-  ) throws -> RosterEntry {
-    let entry = try DeviceRoster.decode(record.entry)
-    guard entry.userScope == userScope else { throw RosterError.wrongUserScope }
-    guard entry.seq == seq else { throw RosterError.badSequence }
+  ) throws -> DeviceRoster.DecodedEntry {
+    let decoded = try DeviceRoster.decodeAllowingUnknownKind(record.entry)
+    guard decoded.userScope == userScope else { throw RosterError.wrongUserScope }
+    guard decoded.seq == seq else { throw RosterError.badSequence }
     if seq == 0 {
-      guard entry.prevHash.isEmpty else { throw RosterError.badPrevHash }
+      guard decoded.prevHash.isEmpty else { throw RosterError.badPrevHash }
     } else {
-      guard entry.prevHash == prevHash else { throw RosterError.badPrevHash }
+      guard decoded.prevHash == prevHash else { throw RosterError.badPrevHash }
     }
     guard record.signature.count == DeviceRoster.signatureSize else { throw RosterError.badSignature }
-    return entry
+    return decoded
   }
 
   private static func verifySignature(publicKey: Data, record: RosterRecord) throws {
@@ -626,12 +815,23 @@ public enum RosterVerifier {
   }
 
   private struct VerifyState {
+    let pinned: RosterHead?
     var order: [String] = []
     var byID: [String: RosterDevice] = [:]
+    /// Cloud ids of active and pending devices.
     var activeCloudID: [String: String] = [:]
     var recoveryKey = Data()
+    /// A set_recovery signed while pending keeps structural verification going but is never trusted.
+    var untrustedRecoveryKey = Data()
+    /// Set once a reset past the pinned head is applied: it and everything after it are pending.
+    var isPending = false
+    var resets: [RosterReset] = []
 
-    mutating func apply(entry: RosterEntry, record: RosterRecord) throws {
+    init(pinned: RosterHead?) {
+      self.pinned = pinned
+    }
+
+    mutating func apply(entry: RosterEntry, record: RosterRecord, hash: Data) throws {
       switch entry.kind {
       case .genesis:
         try applyGenesis(entry: entry, record: record)
@@ -643,7 +843,81 @@ public enum RosterVerifier {
         try applySetRecovery(entry: entry, record: record)
       case .setSealing:
         try applySetSealing(entry: entry, record: record)
+      case .reset:
+        try applyReset(entry: entry, record: record, hash: hash)
       }
+    }
+
+    func verifyUnknownKind(
+      userScope: String,
+      records: [RosterRecord],
+      seq: UInt64,
+      hash: Data,
+      signer: String,
+      record: RosterRecord,
+      pinnedMatched: Bool
+    ) throws -> Never {
+      guard seq > 0 else { throw RosterError.invalidGenesis }
+      if let pinned, !pinnedMatched {
+        guard UInt64(records.count) > pinned.seq else { throw RosterError.rollback }
+        var curHash = hash
+        if seq < pinned.seq {
+          for nextSeq in (seq + 1)...pinned.seq {
+            let nextRecord = records[Int(nextSeq)]
+            _ = try RosterVerifier.decodeAndCheckLink(
+              userScope: userScope,
+              seq: nextSeq,
+              prevHash: curHash,
+              record: nextRecord
+            )
+            curHash = DeviceRoster.entryHash(nextRecord.entry)
+          }
+        }
+        guard curHash == pinned.hash else { throw RosterError.rollback }
+      }
+      guard !isPending else { throw RosterError.unauthorizedSigner }
+      let verifyKey = try resolveTrustedActiveDeviceSigner(signer)
+      try verifySignature(publicKey: verifyKey, record: record)
+      throw RosterError.unknownEntryKind
+    }
+
+    /// A reset revokes every earlier device, clears the recovery key and adds the device that
+    /// signed it. Past the pinned head it and everything after it is pending.
+    private mutating func applyReset(entry: RosterEntry, record: RosterRecord, hash: Data) throws {
+      try verifySignature(publicKey: entry.signingPub, record: record)
+      for id in order {
+        guard var device = byID[id], device.isActive || device.isPending else { continue }
+        Self.markRevoked(&device, seq: entry.seq)
+        byID[id] = device
+      }
+      activeCloudID.removeAll()
+      recoveryKey = Data()
+      untrustedRecoveryKey = Data()
+      if let pinned, entry.seq > pinned.seq {
+        isPending = true
+      }
+      guard let kind = entry.deviceKind else { throw RosterError.invalidEntry }
+      resets.append(
+        RosterReset(
+          seq: entry.seq,
+          hash: hash,
+          createdAt: entry.createdAt,
+          deviceID: entry.deviceID,
+          deviceKind: kind,
+          fingerprint: try Fingerprint.device(signingPublicKey: entry.signingPub, sealingPublicKey: entry.sealingPub),
+          isPending: isPending
+        )
+      )
+      guard entry.deviceID == (try DeviceRoster.deviceID(entry.signingPub)) else {
+        throw RosterError.deviceIDMismatch
+      }
+      try recordDevice(entry)
+    }
+
+    private static func markRevoked(_ device: inout RosterDevice, seq: UInt64) {
+      device.isActive = false
+      device.isPending = false
+      device.revokedSeq = seq
     }
 
     private mutating func applyGenesis(entry: RosterEntry, record: RosterRecord) throws {
@@ -669,9 +943,8 @@ public enum RosterVerifier {
       let verifyKey = try resolveActiveDeviceSigner(entry.signer)
       try verifySignature(publicKey: verifyKey, record: record)
       guard var target = byID[entry.deviceID] else { throw RosterError.deviceNotFound }
-      guard target.isActive else { throw RosterError.alreadyRevoked }
-      target.isActive = false
-      target.revokedSeq = entry.seq
+      guard target.isActive || target.isPending else { throw RosterError.alreadyRevoked }
+      Self.markRevoked(&target, seq: entry.seq)
       byID[entry.deviceID] = target
       if !target.cloudID.isEmpty {
         activeCloudID.removeValue(forKey: target.cloudID)
@@ -681,7 +954,11 @@ public enum RosterVerifier {
     private mutating func applySetRecovery(entry: RosterEntry, record: RosterRecord) throws {
       let verifyKey = try resolveActiveDeviceSigner(entry.signer)
       try verifySignature(publicKey: verifyKey, record: record)
-      recoveryKey = entry.recoveryPub
+      if isPending {
+        untrustedRecoveryKey = entry.recoveryPub
+      } else {
+        recoveryKey = entry.recoveryPub
+      }
     }
 
     /// The subject publishes its own missing sealing key; it keeps its ID and `addedSeq`.
@@ -698,18 +975,31 @@ public enum RosterVerifier {
 
     private func resolveAddSigner(_ signer: String) throws -> Data {
       if signer == DeviceRoster.recoverySigner {
-        guard recoveryKey.count == DeviceRoster.keySize else { throw RosterError.noRecoveryKey }
-        return recoveryKey
+        let key = recoveryKey.isEmpty ? untrustedRecoveryKey : recoveryKey
+        guard key.count == DeviceRoster.keySize else { throw RosterError.noRecoveryKey }
+        return key
       }
       return try resolveActiveDeviceSigner(signer)
     }
 
     private func resolveActiveDeviceSigner(_ signer: String) throws -> Data {
+      try resolveDeviceSigner(signer, allowPending: true)
+    }
+
+    private func resolveTrustedActiveDeviceSigner(_ signer: String) throws -> Data {
+      try resolveDeviceSigner(signer, allowPending: false)
+    }
+
+    private func resolveDeviceSigner(_ signer: String, allowPending: Bool) throws -> Data {
       if signer == DeviceRoster.recoverySigner {
         throw RosterError.recoveryNotAllowed
       }
       guard let device = byID[signer] else { throw RosterError.unauthorizedSigner }
-      guard device.isActive else { throw RosterError.signerRevoked }
+      if device.isPending && !allowPending {
+        throw RosterError.unauthorizedSigner
+      }
+      // A pending signer only keeps structural verification going; what it signs is pending too.
+      guard device.isActive || device.isPending else { throw RosterError.signerRevoked }
       guard device.kind.canSign else { throw RosterError.unauthorizedSigner }
       guard device.signingPub.count == DeviceRoster.keySize else { throw RosterError.unauthorizedSigner }
       return device.signingPub
@@ -728,11 +1018,12 @@ public enum RosterVerifier {
         signingPub: entry.signingPub,
         sealingPub: entry.sealingPub,
         cloudID: entry.cloudID,
-        isActive: true,
+        isActive: !isPending,
         addedSeq: entry.seq,
         addedAt: entry.createdAt,
         revokedSeq: nil,
-        addedBy: entry.signer
+        addedBy: entry.signer,
+        isPending: isPending
       )
       order.append(entry.deviceID)
       byID[entry.deviceID] = device

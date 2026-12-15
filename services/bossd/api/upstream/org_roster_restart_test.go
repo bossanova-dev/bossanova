@@ -22,7 +22,7 @@ func TestOrgRosterSyncRestartAfterSignerRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rotated, err := verifyMemberRoster("owner", snapshot, domain.DeviceRosterSnapshot{}, nil)
+	rotated, err := verifyMemberRoster("owner", snapshot, domain.DeviceRosterSnapshot{})
 	if err != nil {
 		t.Fatal(err)
 	}

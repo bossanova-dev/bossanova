@@ -1190,6 +1190,30 @@ func TestTmuxReaper_TerminalSessionReapedOnFirstSweep(t *testing.T) {
 	t.Log(fx.logs.String())
 }
 
+// A chat opened in a CLOSED session (an orchestrator's operator question chat)
+// has a pane seconds old whose agent has not yet produced output. The terminal
+// grace measures quiet since the last output, which for a fresh pane is the
+// moment it booted, so without a floor on pane age the reaper kills it within
+// a minute of delivery.
+func TestTmuxReaper_TerminalSessionSparesFreshPane(t *testing.T) {
+	fx := armedFixture(t, false)
+	fx.sessions.all[0].State = machine.Closed
+	fx.addResumableChat(ptr(reaperIdleChatPane))
+	fx.addLivePane(reaperIdleChatPane, 57*time.Second, ptr(reaperDaemonID))
+	fx.markIdle(48 * time.Second)
+	fx.wantsChatTeardown = true
+	if n := fx.sweep(); n != 0 {
+		t.Fatalf("fresh pane in a closed session reaped=%d, want 0", n)
+	}
+	assertLogged(t, fx.logs, `"reason":"terminalFreshPane"`)
+
+	fx.now = fx.now.Add(freshPaneGrace)
+	fx.markIdle(freshPaneGrace)
+	if n := fx.sweep(); n != 1 {
+		t.Fatalf("pane past the fresh-pane grace reaped=%d, want 1", n)
+	}
+}
+
 func TestTmuxReaper_TerminalKeepsAndRetries(t *testing.T) {
 	cases := []struct {
 		name, reason string

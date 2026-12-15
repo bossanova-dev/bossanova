@@ -7,6 +7,7 @@ export const TOOL_SOURCE_FILES = [
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_devices.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_mutating.go'),
+  path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_chat_start.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_destructive.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_session_labels.go'),
   path.join('lib', 'bossalib', 'kit', 'bossmcp', 'tools_repo_prs.go'),

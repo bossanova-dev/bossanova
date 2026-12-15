@@ -43,7 +43,11 @@ public struct LocalDaemonBackend: BossBackend {
       return BackendError(.unsupported, "This version of bossd can't do that yet. Update Bossanova to use it.")
     case .unavailable, .deadlineExceeded:
       return BackendError(.offline, "bossd is not responding. Is the daemon running?")
-    default: return BackendError(.failed, message)
+    default:
+      if let upgrade = Self.rosterUpgradeMessage(for: message) {
+        return BackendError(.failed, upgrade)
+      }
+      return BackendError(.failed, message)
     }
   }
 

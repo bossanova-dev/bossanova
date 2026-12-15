@@ -1,7 +1,13 @@
 package ui
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/recurser/boss/internal/domain/rpcerr"
+	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 )
 
 // TestHostContextAccessorsFollowTheDestination pins the one switch every
@@ -50,4 +56,70 @@ func withHostDestination(t *testing.T, destination string) {
 	previous := RemoteHostDestination()
 	t.Cleanup(func() { SetHostDestination(previous) })
 	SetHostDestination(destination)
+}
+
+func TestRPCErrorAndStatusDetailShowRosterUpgradeMessage(t *testing.T) {
+	sentinelErr := rpcerr.New(rpcerr.FailedPrecondition, fmt.Errorf("%w: unknown kind %q", deviceroster.ErrUnknownEntryKind, "set_sealing"))
+	legacyWireErr := rpcerr.New(rpcerr.FailedPrecondition, errors.New(`deviceroster: invalid entry: unknown kind "claimed_v2"`))
+
+	for _, tc := range []struct {
+		name       string
+		exePath    string
+		err        error
+		wantRemedy string
+	}{
+		{name: "homebrew_sentinel", exePath: "/opt/homebrew/Cellar/bossanova/1.224.0/bin/boss", err: sentinelErr, wantRemedy: "Run 'brew upgrade bossanova' and 'boss daemon restart'."},
+		{name: "dev_legacy", exePath: "/Users/alice/Code/bossanova/bin/boss", err: legacyWireErr, wantRemedy: "Rebuild and restart"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withHostDestination(t, "")
+			restore := rpcerr.SetUpgradeInstallProbes(
+				func() (string, error) { return tc.exePath, nil },
+				func() bool { return false },
+			)
+			t.Cleanup(restore)
+
+			for _, got := range []string{RPCErrorMessage(tc.err), RPCStatusDetail(tc.err)} {
+				if !strings.Contains(got, rpcerr.DeviceRosterUpgradeHeadline) {
+					t.Fatalf("message %q missing headline %q", got, rpcerr.DeviceRosterUpgradeHeadline)
+				}
+				if !strings.Contains(got, tc.wantRemedy) {
+					t.Fatalf("message %q missing remedy %q", got, tc.wantRemedy)
+				}
+				if strings.Contains(got, "unknown kind") {
+					t.Fatalf("message %q leaked raw unknown kind text", got)
+				}
+			}
+			if IsJoinClaimedError(tc.err) {
+				t.Fatalf("IsJoinClaimedError(%v) = true, want false for unknown entry kind", tc.err)
+			}
+		})
+	}
+
+	t.Run("remote_host_targets_remote_destination", func(t *testing.T) {
+		withHostDestination(t, "deploy@bastion.example.com")
+		restore := rpcerr.SetUpgradeInstallProbes(
+			func() (string, error) {
+				t.Fatal("remote --host error must not inspect local executable")
+				return "", nil
+			},
+			func() bool {
+				t.Fatal("remote --host error must not inspect local buildinfo")
+				return false
+			},
+		)
+		t.Cleanup(restore)
+
+		for _, got := range []string{RPCErrorMessage(legacyWireErr), RPCStatusDetail(legacyWireErr)} {
+			if strings.Contains(got, "on this machine") {
+				t.Fatalf("remote message %q must not say 'on this machine'", got)
+			}
+			if !strings.Contains(got, "Upgrade Bossanova on deploy@bastion.example.com:") {
+				t.Fatalf("remote message %q missing remote headline", got)
+			}
+			if !strings.Contains(got, "On deploy@bastion.example.com,") || !strings.Contains(got, "boss daemon restart") {
+				t.Fatalf("remote message %q missing remote upgrade and restart remedy", got)
+			}
+		}
+	})
 }

@@ -44,7 +44,7 @@ func TestStreamCommandsAdvertisesOnlyImplementedArms(t *testing.T) {
 	fields := commandOneof.Fields()
 	for i := 0; i < fields.Len(); i++ {
 		field := fields.Get(i)
-		want := true
+		want := field.Name() != "remove_synced_agent_account"
 		if present := slices.Contains(got, int32(field.Number())); present != want {
 			t.Fatalf("command %s advertised=%v want %v", field.Name(), present, want)
 		}
@@ -53,7 +53,14 @@ func TestStreamCommandsAdvertisesOnlyImplementedArms(t *testing.T) {
 	if NewStreamCommandSet(got).Drops(head) {
 		t.Fatal("organization roster verifier is implemented but not advertised")
 	}
-
+	remove := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveSyncedAgentAccount{RemoveSyncedAgentAccount: &pb.RemoveSyncedAgentAccountCommand{}}}
+	if !NewStreamCommandSet(got).Drops(remove) {
+		t.Fatal("this build must not advertise remove_synced_agent_account before part 3 implements the daemon handler")
+	}
+	future := append(slices.Clone(got), int32(fields.ByName("remove_synced_agent_account").Number()))
+	if NewStreamCommandSet(future).Drops(remove) {
+		t.Fatal("explicit future remove_synced_agent_account capability was refused")
+	}
 }
 
 func TestUnsupportedCommandText(t *testing.T) {

@@ -41,7 +41,7 @@ End your response with a single JSON object matching this exact shape (no extra 
 {
   "version": 1,
   "head": "<headSha>",
-  "agent": "<claude|codex>",
+  "agent": "<claude|codex|antigravity>",
   "asks": [
     {
       "area": "<area>",
@@ -57,6 +57,6 @@ Requirements for the JSON object:
 
 - `version` must be `1`.
 - `head` must equal `envelope.headSha` verbatim.
-- `agent` must equal your supplied agent name (`"claude"` or `"codex"`).
+- `agent` must equal your supplied agent name (`"claude"`, `"codex"`, or `"antigravity"`).
 - `asks` must contain at most one entry per `area` in `envelope.asks`, using the exact `area` id.
 - Every `reason` must be a non-empty single line of at most 300 characters.

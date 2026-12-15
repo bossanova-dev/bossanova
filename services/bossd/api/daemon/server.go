@@ -77,6 +77,7 @@ type Server struct {
 	viewerApprovals            *ViewerApprovals
 	rosterDevices              RosterDevices
 	rosterSigner               RosterSigner
+	organizationRosterTrust    OrganizationRosterTrust
 	sealedBodyKeys             SealedBodyKeys
 	rosterViewerRevoker        RosterViewerRevoker
 	encryptionStatus           EncryptionStatusSources
@@ -227,10 +228,9 @@ type Server struct {
 	// executeAccountSwitch passes detach.Flight no option at all. When set it
 	// fires once per caller that ATTACHES to the chat's switch flight.
 	//
-	// The attach moment is not here. detach.Flight owns the DoChan call, and
-	// attachment is complete only once DoChan has returned, so the hook is
-	// installed through detach.WithAttachHook and fires inside Flight; this
-	// field is just the seam that carries the test's channel down to it.
+	// The attach moment is not here. detach.Flight owns the DoChan call, and attachment is
+	// complete only once DoChan has returned, so the hook is installed through
+	// detach.WithAttachHook and fires inside Flight; this field is the test's channel seam.
 	//
 	// A field rather than a package-level var because three of those tests call
 	// t.Parallel() under -race, where a shared global would be a data race and
@@ -243,6 +243,7 @@ type Server struct {
 	agent                       agent.Runner
 	agentClients                map[string]agent.RunnerClient
 	modelUsage                  ModelUsageReader
+	effortLists                 agentEffortCache
 	worktrees                   worktreeManager
 	provider                    vcs.Provider
 	repoIdentity                *repoidentity.Verifier
@@ -377,13 +378,10 @@ var (
 	// foreground. Package-level var (not const) so tests can shrink it to
 	// milliseconds.
 	providerSessionIDLegacyBackfillTimeout = 20 * time.Second
-	// providerSessionIDBackfillPersistTimeout bounds the UpdateProviderSessionID
-	// write that records a backfilled id. Like the persist in
-	// plugin.providerSessionIDForAgentSession it is deliberately NOT the scan's
-	// context: a scan that returns an id near the end of its budget would
-	// otherwise hand the write an all-but-spent deadline and throw away the id it
-	// just found, and the caller's warn-and-continue would swallow that loss
-	// silently — leaving every later attach to repeat the whole scan.
+	// providerSessionIDBackfillPersistTimeout bounds the write that records a
+	// backfilled id. Like plugin.providerSessionIDForAgentSession it is NOT the
+	// scan's context: a late id would get an all-but-spent deadline, be lost
+	// silently, and every later attach would repeat the whole scan.
 	providerSessionIDBackfillPersistTimeout = 5 * time.Second
 	listSessionsPRAssociationTimeout        = 10 * time.Second
 	interactiveAgentRunRecordTimeout        = 10 * time.Second
@@ -394,13 +392,14 @@ type Config struct {
 	CloudRequestSigner *CloudRequestSigner
 	Callers            CallerAuthority
 
-	ViewerApprovals     *ViewerApprovals
-	RosterDevices       RosterDevices
-	RosterSigner        RosterSigner
-	SealedBodyKeys      SealedBodyKeys
-	RosterViewerRevoker RosterViewerRevoker
-	CredentialDevices   *CredentialDeviceService
-	EncryptionStatus    EncryptionStatusSources
+	ViewerApprovals         *ViewerApprovals
+	RosterDevices           RosterDevices
+	RosterSigner            RosterSigner
+	OrganizationRosterTrust OrganizationRosterTrust
+	SealedBodyKeys          SealedBodyKeys
+	RosterViewerRevoker     RosterViewerRevoker
+	CredentialDevices       *CredentialDeviceService
+	EncryptionStatus        EncryptionStatusSources
 	// TrackerIssueLeaseUpstream and its rotating daemon token are nil in local-only mode.
 	TrackerIssueLeaseUpstream     TrackerIssueLeaseUpstream
 	TrackerIssueLeaseSessionToken func() string
@@ -729,6 +728,7 @@ func New(cfg Config) *Server {
 		viewerApprovals:         cfg.ViewerApprovals,
 		rosterDevices:           cfg.RosterDevices,
 		rosterSigner:            cfg.RosterSigner,
+		organizationRosterTrust: cfg.OrganizationRosterTrust,
 		sealedBodyKeys:          cfg.SealedBodyKeys,
 		rosterViewerRevoker:     cfg.RosterViewerRevoker,
 		encryptionStatus:        cfg.EncryptionStatus,

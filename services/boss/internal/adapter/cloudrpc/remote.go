@@ -531,7 +531,7 @@ func (c *RemoteClient) EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest
 
 // --- Claude Chat Tracking (local only) ---
 
-func (c *RemoteClient) RecordChat(_ context.Context, _, _, _, _ string, _ pb.ChatRole, _ bool) (*pb.AgentChat, error) {
+func (c *RemoteClient) RecordChat(context.Context, *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	return nil, rpcerror.WrapError(errLocalOnly("RecordChat"))
 }
 
@@ -1233,6 +1233,7 @@ func (c *RemoteClient) CreateCronJobOn(ctx context.Context, daemonID string, req
 		IsEnabled:             req.GetIsEnabled(),
 		AgentName:             req.GetAgentName(),
 		Model:                 req.GetModel(),
+		Effort:                req.GetEffort(),
 		GateCommand:           req.GetGateCommand(),
 		ShouldRunSetupCommand: req.ShouldRunSetupCommand,
 		IsZeroOutput:          req.IsZeroOutput,
@@ -1305,6 +1306,7 @@ func (c *RemoteClient) UpdateCronJobOn(ctx context.Context, daemonID string, req
 		IsEnabled:             req.IsEnabled,
 		AgentName:             req.AgentName,
 		Model:                 req.Model,
+		Effort:                req.Effort,
 		GateCommand:           req.GateCommand,
 		ShouldRunSetupCommand: req.ShouldRunSetupCommand,
 		IsZeroOutput:          req.IsZeroOutput,

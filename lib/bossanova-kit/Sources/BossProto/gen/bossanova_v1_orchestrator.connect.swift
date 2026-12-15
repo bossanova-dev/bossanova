@@ -531,6 +531,17 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `completeDeviceJoinRequest`(request: Bossanova_V1_CompleteDeviceJoinRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_CompleteDeviceJoinRequestResponse>
 
+    /// PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
+    /// lost every device and the recovery phrase found a new roster epoch from a
+    /// fresh browser. Both need an interactive login newer than the
+    /// reauthentication window. New procedures only, so no dated bump; see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    @available(iOS 13, *)
+    func `prepareDeviceRosterReset`(request: Bossanova_V1_PrepareDeviceRosterResetRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_PrepareDeviceRosterResetResponse>
+
+    @available(iOS 13, *)
+    func `resetDeviceRoster`(request: Bossanova_V1_ResetDeviceRosterRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ResetDeviceRosterResponse>
+
     /// No API version bump: moving the five daemon enrollment procedures to
     /// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
     /// successes for unapproved daemons; approved callers and all verify/off
@@ -1783,6 +1794,16 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `prepareDeviceRosterReset`(request: Bossanova_V1_PrepareDeviceRosterResetRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_PrepareDeviceRosterResetResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/PrepareDeviceRosterReset", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `resetDeviceRoster`(request: Bossanova_V1_ResetDeviceRosterRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ResetDeviceRosterResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ResetDeviceRoster", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `listDaemonDeviceRoster`(request: Bossanova_V1_ListDaemonDeviceRosterRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListDaemonDeviceRosterResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ListDaemonDeviceRoster", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -2436,6 +2457,8 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let getDeviceJoinRequest = Connect.MethodSpec(name: "GetDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let respondDeviceJoinRequest = Connect.MethodSpec(name: "RespondDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let completeDeviceJoinRequest = Connect.MethodSpec(name: "CompleteDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let prepareDeviceRosterReset = Connect.MethodSpec(name: "PrepareDeviceRosterReset", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let resetDeviceRoster = Connect.MethodSpec(name: "ResetDeviceRoster", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listDaemonDeviceRoster = Connect.MethodSpec(name: "ListDaemonDeviceRoster", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let appendDaemonDeviceRosterEntry = Connect.MethodSpec(name: "AppendDaemonDeviceRosterEntry", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let createDaemonDeviceJoinRequest = Connect.MethodSpec(name: "CreateDaemonDeviceJoinRequest", service: "bossanova.v1.OrchestratorService", type: .unary)

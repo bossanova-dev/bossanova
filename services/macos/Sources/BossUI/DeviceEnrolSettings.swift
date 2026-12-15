@@ -25,11 +25,15 @@ public final class DeviceEnrolModel {
     case enrolled(DeviceEnrolment)
     case mismatch
     case expired
+    case upgradeRequired
     case securityError
     case networkError(String)
   }
 
   public static let mismatchMessage = "Don't approve it on the other device. Start again."
+  public static let upgradeTitle = "Upgrade Bossanova"
+  public static let upgradeMessage =
+    "Upgrade Bossanova on this machine: your device roster uses a newer format. Update Bossanova for Mac to continue."
 
   public private(set) var phase: Phase = .idle
   public private(set) var fingerprint: String?
@@ -518,6 +522,11 @@ public final class DeviceEnrolModel {
       read = try await rosterReader()
     } catch is CancellationError {
       return
+    } catch RosterError.unknownEntryKind {
+      guard isCurrentAttempt(currentAttempt, requester: req) else { return }
+      requester = nil
+      phase = .upgradeRequired
+      return
     } catch is RosterError {
       guard isCurrentAttempt(currentAttempt, requester: req) else { return }
       requester = nil
@@ -711,6 +720,21 @@ struct CloudDeviceEnrolSection: View {
 
   var body: some View {
     Group {
+      if account.isRosterUpgradeRequired, enrol?.phase != .upgradeRequired {
+        SettingsSection("Upgrade Bossanova") {
+          SettingsRow(
+            DeviceEnrolModel.upgradeTitle,
+            description: DeviceEnrolModel.upgradeMessage
+          ) {
+            StatusDot(text: "Update needed", intent: .warning)
+          }
+        }
+      }
+      if let pending = account.pendingReset {
+        RosterResetNoticeSection(pending: pending, error: account.error) {
+          account.trustPendingReset()
+        }
+      }
       if let enrol {
         DeviceEnrolSection(enrol: enrol)
       } else {
@@ -878,6 +902,15 @@ public struct DeviceEnrolSection: View {
             .pillButton(.accent, small: true)
         }
 
+      case .upgradeRequired:
+        SettingsRow(
+          DeviceEnrolModel.upgradeTitle,
+          description: DeviceEnrolModel.upgradeMessage
+        ) {
+          Button("Start again") { enrol.startAgain() }
+            .pillButton(.accent, small: true)
+        }
+
       case .securityError:
         SettingsRow(
           "Verification failed",
@@ -903,6 +936,45 @@ public struct DeviceEnrolSection: View {
     }
     .onDisappear {
       if !enrol.drivesOwnPolling { enrol.cancelPendingTasks() }
+    }
+  }
+}
+
+/// Tells a Mac whose pinned roster is below a reset what happened, and lets the person trust it
+/// once they compared the new device's fingerprint. Until then this Mac opens no encrypted content.
+public struct RosterResetNoticeSection: View {
+  let pending: PendingRosterReset
+  let error: String?
+  let trust: () -> Void
+
+  public init(pending: PendingRosterReset, error: String? = nil, trust: @escaping () -> Void) {
+    self.pending = pending
+    self.error = error
+    self.trust = trust
+  }
+
+  public static func title(_ pending: PendingRosterReset) -> String {
+    "This account’s devices were reset on \(pending.resetAt.formatted(date: .abbreviated, time: .shortened))"
+  }
+
+  public static func description(_ pending: PendingRosterReset) -> String {
+    let kind = pending.reset.deviceKind == .hostedService ? "hosted service" : pending.reset.deviceKind.rawValue
+    return "It was done from a \(kind) with fingerprint \(pending.reset.fingerprint). If you did this, "
+      + "compare the fingerprint shown on that device, then choose Trust this reset. If you didn’t, "
+      + "someone else signed in to your account: don’t trust it, and change your password."
+  }
+
+  public var body: some View {
+    SettingsSection("Device reset") {
+      SettingsRow(Self.title(pending), description: Self.description(pending)) {
+        Button("Trust this reset", action: trust)
+          .pillButton(.accent, small: true)
+      }
+      if let error {
+        SettingsRow("Couldn’t trust the reset", description: error) {
+          StatusDot(text: "Failed", intent: .warning)
+        }
+      }
     }
   }
 }

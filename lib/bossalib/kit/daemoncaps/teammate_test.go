@@ -95,6 +95,7 @@ var teammateCommandDecisions = map[bool][]protoreflect.Name{
 		"stop_session_serve",
 		"operator_merge_session",
 		"apply_agent_account_sync",
+		"remove_synced_agent_account",
 		"apply_agent_account_usage",
 		"agent_credential_available",
 		"agent_credential_devices_changed",

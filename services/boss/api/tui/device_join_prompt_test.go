@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"errors"
 	"strings"
 	"sync"
@@ -138,10 +139,21 @@ func (c *deviceJoinPromptFakeClient) listCallCount() int {
 
 func makePromptJoinRequest(t *testing.T, id, label string, kind deviceroster.DeviceKind, expiresIn time.Duration) *pb.LocalDeviceJoinRequest {
 	t.Helper()
+	return makePromptJoinRequestFrom(t, id, label, kind, expiresIn, promptRequesterKey(id))
+}
+
+// promptRequesterKey gives each test device its own signing key.
+func promptRequesterKey(device string) ed25519.PublicKey {
+	sum := sha256.Sum256([]byte(device))
+	return ed25519.PublicKey(sum[:])
+}
+
+func makePromptJoinRequestFrom(t *testing.T, id, label string, kind deviceroster.DeviceKind, expiresIn time.Duration, signingPub ed25519.PublicKey) *pb.LocalDeviceJoinRequest {
+	t.Helper()
 	payload, err := deviceroster.EncodeJoinPayload(deviceroster.JoinPayload{
 		RequestID:  id,
 		DeviceKind: kind,
-		SigningPub: make(ed25519.PublicKey, ed25519.PublicKeySize),
+		SigningPub: signingPub,
 		Label:      label,
 	})
 	if err != nil {
@@ -507,6 +519,35 @@ type deviceJoinPromptMCPTokens struct {
 func (m deviceJoinPromptMCPTokens) LoadMCPToken() (string, error) { return m.token, nil }
 func (m deviceJoinPromptMCPTokens) RotateMCPToken() (settings.MCPTokenRotation, error) {
 	return settings.MCPTokenRotation{Token: m.token, Restarted: true}, nil
+}
+
+// A device that asks again keeps its signing key and watches only its newest
+// request, so the pop-up skips the earlier one instead of raising a request
+// nobody will compare a code with.
+func TestDeviceJoinPrompt_DeviceRoster_AC304103(t *testing.T) {
+	phone := promptRequesterKey("phone")
+	abandoned := makePromptJoinRequestFrom(t, "join-abandoned", "Safari on iPhone", deviceroster.DeviceKindBrowser, 2*time.Minute, phone)
+	retried := makePromptJoinRequestFrom(t, "join-retried", "Safari on iPhone", deviceroster.DeviceKindBrowser, 9*time.Minute, phone)
+	laptop := makePromptJoinRequest(t, "join-laptop", "Firefox on Linux", deviceroster.DeviceKindBrowser, 5*time.Minute)
+
+	client := &deviceJoinPromptFakeClient{
+		requests: []*pb.LocalDeviceJoinRequest{abandoned, retried, laptop},
+	}
+	a := NewApp(client, nil)
+
+	a, _ = pollDeviceJoinsOnce(t, a)
+	if a.deviceJoin.RequestID() != "join-laptop" {
+		t.Fatalf("first poll opened %q, want join-laptop (oldest live request)", a.deviceJoin.RequestID())
+	}
+	model, closeCmd := a.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	a = model.(App)
+	model, _ = a.Update(closeCmd())
+	a = model.(App)
+
+	a, _ = pollDeviceJoinsOnce(t, a)
+	if a.activeView != ui.ViewDeviceJoinPrompt || a.deviceJoin.RequestID() != "join-retried" {
+		t.Fatalf("second poll opened view=%v req=%q, want the phone's newer request join-retried", a.activeView, a.deviceJoin.RequestID())
+	}
 }
 
 func TestDeviceJoinPrompt_ForwardsUnderlyingBackgroundMessages(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"github.com/recurser/boss/api/tui/devicejoin"
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/boss/internal/domain/rpcerr"
+	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -269,25 +270,54 @@ func (a *App) canOpenDeviceJoinPrompt() bool {
 }
 
 func pickNextDeviceJoinRequest(requests []*pb.LocalDeviceJoinRequest, shown map[string]bool, now time.Time) *pb.LocalDeviceJoinRequest {
+	live := liveDeviceJoinRequests(requests, now)
 	var best *pb.LocalDeviceJoinRequest
-	var bestExpiry time.Time
-	for _, req := range requests {
-		id := req.GetId()
-		if id == "" || req.GetState() != deviceJoinStatePending || shown[id] {
+	for _, req := range live {
+		if shown[req.GetId()] || superseded(req, live) {
 			continue
 		}
-		expiresAt := req.GetExpiresAt()
-		if expiresAt == nil {
-			continue
-		}
-		expiry := expiresAt.AsTime()
-		if !expiry.After(now) {
-			continue
-		}
-		if best == nil || expiry.Before(bestExpiry) {
+		if best == nil || req.GetExpiresAt().AsTime().Before(best.GetExpiresAt().AsTime()) {
 			best = req
-			bestExpiry = expiry
 		}
 	}
 	return best
+}
+
+func liveDeviceJoinRequests(requests []*pb.LocalDeviceJoinRequest, now time.Time) []*pb.LocalDeviceJoinRequest {
+	live := make([]*pb.LocalDeviceJoinRequest, 0, len(requests))
+	for _, req := range requests {
+		if req.GetId() == "" || req.GetState() != deviceJoinStatePending || req.GetExpiresAt() == nil {
+			continue
+		}
+		if req.GetExpiresAt().AsTime().After(now) {
+			live = append(live, req)
+		}
+	}
+	return live
+}
+
+// superseded reports whether the same device asked again after req. A device
+// that asks again (a retried or reloaded page) keeps its signing key and
+// watches only its newest request, so an earlier one has nobody to compare
+// a code with.
+func superseded(req *pb.LocalDeviceJoinRequest, live []*pb.LocalDeviceJoinRequest) bool {
+	key := joinRequesterKey(req)
+	if key == "" {
+		return false
+	}
+	for _, other := range live {
+		if other.GetId() != req.GetId() && joinRequesterKey(other) == key &&
+			other.GetExpiresAt().AsTime().After(req.GetExpiresAt().AsTime()) {
+			return true
+		}
+	}
+	return false
+}
+
+func joinRequesterKey(req *pb.LocalDeviceJoinRequest) string {
+	payload, err := deviceroster.DecodeJoinPayload(req.GetRequesterPayload())
+	if err != nil {
+		return ""
+	}
+	return string(payload.SigningPub)
 }

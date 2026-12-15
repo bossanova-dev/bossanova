@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -319,45 +318,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 		return r, nil, err
 	})
 
-	addTool(server, opts, &mcp.Tool{
-		Name:        "start_chat",
-		Description: "Start a new live agent chat inside an EXISTING session. Mints a fresh agent_session_id, spawns a live agent in the session's existing worktree/branch (a sibling of any current chats), and returns the new chat including its agent_session_id — the handle you then pass to send_chat_message, get_chat_transcript, and delete_chat. Use this to run additional agents in a session you already have; it does NOT create a new session (use create_session for that). To resume or register a chat whose agent_session_id you already hold, use record_chat instead.",
-		// Not read-only, not idempotent: each call creates a distinct new chat.
-		Annotations: &mcp.ToolAnnotations{},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args StartChatArgs) (*mcp.CallToolResult, any, error) {
-		// Mint the agent_session_id here (matching daemon + web) and reuse the
-		// existing RecordChat(resume=false) primitive, which spawns a fresh live
-		// tmux agent in the session's worktree.
-		id := uuid.NewString()
-		out, err := backend.RecordChat(ctx, args.SessionID, id, args.Title, args.AgentName, false)
-		if err != nil {
-			return errorResult(err), nil, nil
-		}
-		// RecordChat still succeeds when the daemon host has no tmux available:
-		// its spawn step no-ops, persisting a chat row but never starting a live
-		// agent, and the resulting tmux_session_name comes back empty. start_chat
-		// promises a live chat the caller can immediately send_chat_message to, so
-		// a missing pane is a failure — reject rather than hand back an
-		// agent_session_id with nothing listening behind it.
-		if out.GetTmuxSessionName() == "" {
-			return errorResult(fmt.Errorf("start_chat could not spawn a live agent: no tmux session was created for chat %s (is tmux available on the daemon host?)", id)), nil, nil
-		}
-		r, err := jsonResult(out)
-		return r, nil, err
-	})
-
-	addTool(server, opts, &mcp.Tool{
-		Name:        "record_chat",
-		Description: "Register or resume an agent chat whose agent_session_id you already have (e.g. one an agent plugin generated). Requires a valid agent_session_id. To START a brand-new chat in an existing session, use start_chat instead.",
-		Annotations: &mcp.ToolAnnotations{},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RecordChatArgs) (*mcp.CallToolResult, any, error) {
-		out, err := backend.RecordChat(ctx, args.SessionID, args.AgentSessionID, args.Title, args.AgentName, args.Resume)
-		if err != nil {
-			return errorResult(err), nil, nil
-		}
-		r, err := jsonResult(out)
-		return r, nil, err
-	})
+	registerChatStartTools(server, backend, opts)
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_chat_title",
@@ -418,6 +379,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			IsEnabled:   args.IsEnabled,
 			AgentName:   args.AgentName,
 			Model:       args.Model,
+			Effort:      args.Effort,
 			GateCommand: args.GateCommand,
 			// *bool: nil stays unset so the server applies its own default.
 			ShouldRunSetupCommand: args.ShouldRunSetupCommand,
@@ -451,6 +413,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			AgentName: args.AgentName,
 			// Optional fields map straight through; nil stays unset (present-only).
 			Model:                 args.Model,
+			Effort:                args.Effort,
 			GateCommand:           args.GateCommand,
 			ShouldRunSetupCommand: args.ShouldRunSetupCommand,
 			IsZeroOutput:          args.IsZeroOutput,

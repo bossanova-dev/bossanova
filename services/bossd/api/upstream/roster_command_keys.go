@@ -4,11 +4,12 @@ import (
 	"context"
 	"crypto/ed25519"
 
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
 )
 
 type RosterCommandKeyReader interface {
-	SigningKey(context.Context, string) (ed25519.PublicKey, error)
+	SigningDevice(context.Context, string) (core.Device, error)
 }
 
 // RosterCommandKeys resolves signing keys from locally verified owner and teammate rosters.
@@ -19,9 +20,9 @@ type RosterCommandKeys struct {
 
 func (r RosterCommandKeys) Get(ctx context.Context, id string) (*domain.ViewerDeviceApproval, error) {
 	if r.Roster != nil {
-		key, err := r.Roster.SigningKey(ctx, id)
-		if err == nil && len(key) == ed25519.PublicKeySize {
-			return &domain.ViewerDeviceApproval{ViewerDeviceID: id, SigningPublicKey: key}, nil
+		device, err := r.Roster.SigningDevice(ctx, id)
+		if err == nil && len(device.SigningPub) == ed25519.PublicKeySize {
+			return &domain.ViewerDeviceApproval{ViewerDeviceID: id, SigningPublicKey: device.SigningPub, CanSignRosters: device.Kind.CanSign()}, nil
 		}
 	}
 	if r.Teammates != nil {

@@ -12,4 +12,7 @@ type ViewerDeviceApproval struct {
 	Label            string
 	ApprovedAt       time.Time
 	CreatedAt        time.Time
+	// CanSignRosters is set only for an owner device whose kind may sign
+	// roster changes; a hosted service never may.
+	CanSignRosters bool
 }

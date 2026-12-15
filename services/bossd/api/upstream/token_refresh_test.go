@@ -350,7 +350,7 @@ func TestTokenRefresh_TerminalReloginErrorMarksAuthStateBeforeReturning(t *testi
 		name string
 		err  error
 	}{
-		{name: "ambiguous outcome", err: ErrRefreshOutcomeUnknown},
+		{name: "legacy unknown marker", err: reloginError(reloginReasonRefreshOutcomeUnknown)},
 		{name: "authoritative rejection", err: ErrRefreshTokenRejected},
 		{name: "already exchanged", err: ErrRefreshTokenAlreadyExchanged},
 	} {
@@ -712,9 +712,15 @@ func TestApplyTokensLockedAnnouncesTheWedgeTransitionOnce(t *testing.T) {
 		if !strings.Contains(out, `"relogin_reason":"`+reloginReasonRefreshOutcomeUnknown+`"`) {
 			t.Fatalf("announcement dropped the enumerated reason: %s", out)
 		}
-		// Applying a flagged record must clear the in-memory bearer token.
+		if p.accessToken != "" {
+			t.Error("a flagged record left bearer token material in the provider")
+		}
+		if p.refreshToken == "" || !p.NeedsStartupRefresh() {
+			t.Error("a refresh_outcome_unknown record with a refresh token should retain it for startup recovery")
+		}
+		p.applyTokensLocked(flaggedRecord(reloginReasonRefreshTokenRejected))
 		if p.accessToken != "" || p.refreshToken != "" {
-			t.Error("a flagged record left token material in the provider")
+			t.Error("a rejected record left token material in the provider")
 		}
 	})
 

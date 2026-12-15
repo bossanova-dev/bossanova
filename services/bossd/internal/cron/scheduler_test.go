@@ -715,10 +715,10 @@ func TestFire_Happy(t *testing.T) {
 	}
 }
 
-func TestFire_PassesModelToSession(t *testing.T) {
+func TestFire_PassesModelAndEffortToSession(t *testing.T) {
 	store := newFakeStore()
 	job := makeJob("j", "@every 1m", true)
-	job.Model = "sonnet"
+	job.Model, job.Effort = "sonnet", "low"
 	store.put(job)
 	sessions := newFakeSessionStore()
 	creator := newFakeCreator()
@@ -733,8 +733,8 @@ func TestFire_PassesModelToSession(t *testing.T) {
 	if len(creator.calls) != 1 {
 		t.Fatalf("creator calls = %d, want 1", len(creator.calls))
 	}
-	if got := creator.calls[0].Model; got != "sonnet" {
-		t.Fatalf("CreateSession opts.Model = %q, want sonnet", got)
+	if got := creator.calls[0]; got.Model != "sonnet" || got.Effort != "low" {
+		t.Fatalf("CreateSession opts model %q effort %q, want sonnet and low", got.Model, got.Effort)
 	}
 }
 

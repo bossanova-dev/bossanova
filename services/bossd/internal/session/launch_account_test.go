@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,55 @@ func TestStartTmuxChat_DisablingAnAccountInUseMovesTheNextLaunch(t *testing.T) {
 	}
 	if got := derefString(h.chats.createCalls[1].AccountID); got != activeAcct {
 		t.Errorf("chat after disabling = %q, want %q", got, activeAcct)
+	}
+}
+
+// An account removed from the registry leaves its sessions bound to a bare id.
+// The next chat must start on an eligible account and rebind the session,
+// never stop at the injection backstop's "not found in the registry".
+func TestStartTmuxChat_NewChatReplacesRemovedSessionAccount(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow tmux test in -short; run make test-bossd for coverage")
+	}
+	h := newStartTmuxChatHarness(t)
+	seed := "acct-removed"
+	h.sessions.sessions["sess-1"].AccountID = &seed
+	env := withAccounts(h, map[string]*domain.AgentAccount{
+		activeAcct: claudeAccount(activeAcct, domain.AgentAccountStatusActive),
+	}, activeAcct)
+	h.lc.SetAgentAccountGetter(func(_ context.Context, id string) (*domain.AgentAccount, error) {
+		if id == activeAcct {
+			return claudeAccount(activeAcct, domain.AgentAccountStatusActive), nil
+		}
+		return nil, fmt.Errorf("get account: %w", domain.ErrNotFound)
+	})
+
+	if _, err := h.lc.StartTmuxChat(context.Background(), "sess-1", ChatInput{Prompt: "/boss-repair", Delivery: DeliverySubmit}, "title", HookOpts{}); err != nil {
+		t.Fatalf("StartTmuxChat: %v", err)
+	}
+	if got := derefString(h.chats.createCalls[0].AccountID); got != activeAcct {
+		t.Errorf("new chat account = %q, want %q", got, activeAcct)
+	}
+	if env.gotSess == nil || derefString(env.gotSess.AccountID) != activeAcct {
+		t.Errorf("credentials resolved for %v, want %q", env.gotSess, activeAcct)
+	}
+	if got := derefString(h.sessions.sessions["sess-1"].AccountID); got != activeAcct {
+		t.Errorf("session account after launch = %q, want %q (rebound)", got, activeAcct)
+	}
+}
+
+// With no account left to take over from a removed one, the refusal says so.
+func TestInServiceAgentAccount_RemovedAccountWithNoDefaultRefuses(t *testing.T) {
+	lc := &Lifecycle{}
+	lc.SetAgentAccountGetter(func(context.Context, string) (*domain.AgentAccount, error) {
+		return nil, domain.ErrNotFound
+	})
+	lc.SetDefaultAgentAccountResolver(func(context.Context, string, string, time.Time) (string, error) { return "", nil })
+	id := "9c7111c1865a056c"
+	_, _, err := lc.InServiceAgentAccount(context.Background(), "claude", "", &id)
+	var refusal *NoUsableAgentAccountError
+	if !errors.As(err, &refusal) || !strings.Contains(err.Error(), "no longer in the registry") {
+		t.Fatalf("error = %v, want NoUsableAgentAccountError naming the removal", err)
 	}
 }
 

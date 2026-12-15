@@ -1755,4 +1755,88 @@ import Testing
 
     #expect(try await pendingPinned.value == .rotationPending)
   }
+
+  @Test func unknownRosterEntryKindPropagatesFromSealingKeyAndUserSealingKey() async throws {
+    let adminSigner = Curve25519.Signing.PrivateKey()
+    let orgID = "org-unknown-kind"
+    let orgRef = KeyRef(scopeKind: .organization, scopeID: orgID, version: 1)
+    let orgKeyBytes = Data(repeating: 0x7A, count: 32)
+    let orgWire = try Self.wrapKey(
+      orgKeyBytes,
+      ref: orgRef,
+      signerDeviceID: "admin-dev",
+      signerPrivateKey: adminSigner
+    )
+    let adminRoster = VerifiedRoster(
+      userScope: "user-admin",
+      genesisHash: Data(repeating: 0x0A, count: 32),
+      head: RosterHead(seq: 0, hash: Data(repeating: 0x0B, count: 32)),
+      devices: [Self.makeDevice(id: "admin-dev", signingPub: adminSigner.publicKey.rawRepresentation)]
+    )
+    let unknownOrgError = OrgRosterError(rule: .unknownEntryKind, seq: 1, detail: "unknown kind future_org_kind")
+
+    // 1. tryRefresh propagates OrgRosterError(.unknownEntryKind) instead of returning .rotationPending.
+    let tryRefreshStore = try Self.makeStore(
+      service: MockContentKeyService(
+        wraps: { _ in ([orgWire], "") },
+        rotation: { _ in (1, false) },
+        organizations: { [Organization(id: orgID, name: "Team", isPersonal: false)] }
+      ),
+      organizations: MockOrgRosters(state: { _, _ in throw unknownOrgError })
+    )
+    await #expect(throws: unknownOrgError) {
+      _ = try await tryRefreshStore.sealingKey(organizationID: orgID)
+    }
+
+    // 2. awaitInFlightRefresh propagates RosterError.unknownEntryKind to both sealingKey and userSealingKey.
+    let gate = AsyncGate()
+    let inFlightStore = try Self.makeStore(
+      service: MockContentKeyService(
+        wraps: { _ in
+          await gate.enterAndWait()
+          return ([orgWire], "")
+        },
+        rotation: { _ in (1, false) },
+        organizations: { [Organization(id: orgID, name: "Team", isPersonal: false)] }
+      ),
+      organizations: MockOrgRosters(state: { _, _ in throw RosterError.unknownEntryKind })
+    )
+    let inFlight = Task { try await inFlightStore.refresh() }
+    await gate.waitUntilEntered()
+    let pendingOrg = Task { try await inFlightStore.sealingKey(organizationID: orgID) }
+    let pendingUser = Task { try await inFlightStore.userSealingKey() }
+    await gate.release()
+
+    await #expect(throws: RosterError.unknownEntryKind) {
+      try await inFlight.value
+    }
+    await #expect(throws: RosterError.unknownEntryKind) {
+      _ = try await pendingOrg.value
+    }
+    await #expect(throws: RosterError.unknownEntryKind) {
+      _ = try await pendingUser.value
+    }
+
+    // 3. revokedOrgDevices propagates OrgRosterError(.unknownEntryKind) after orgRosters cache is cleared.
+    let shouldFailOrgRoster = Mutex(false)
+    let revokedCheckStore = try Self.makeStore(
+      service: MockContentKeyService(
+        wraps: { _ in ([orgWire], "") },
+        rotation: { _ in (1, false) },
+        organizations: { [Organization(id: orgID, name: "Team", isPersonal: false)] }
+      ),
+      organizations: MockOrgRosters(state: { _, _ in
+        if shouldFailOrgRoster.withLock({ $0 }) {
+          throw unknownOrgError
+        }
+        return VerifiedOrganizationRoster(admins: [adminRoster], revokedDeviceIDs: [])
+      })
+    )
+    try await revokedCheckStore.refresh()
+    try await revokedCheckStore.setRoster(Self.testRoster())
+    shouldFailOrgRoster.withLock { $0 = true }
+    await #expect(throws: unknownOrgError) {
+      _ = try await revokedCheckStore.sealingKey(organizationID: orgID)
+    }
+  }
 }

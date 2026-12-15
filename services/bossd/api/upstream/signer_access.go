@@ -18,8 +18,9 @@ const (
 )
 
 type signerDecision struct {
-	access     deviceAccess
-	isTeammate bool
+	access         deviceAccess
+	isTeammate     bool
+	canSignRosters bool
 }
 
 type signerDecisionKey struct{}
@@ -39,8 +40,9 @@ func signerAccess(approval *domain.ViewerDeviceApproval) deviceAccess {
 
 func signerDecisionFor(approval *domain.ViewerDeviceApproval) signerDecision {
 	return signerDecision{
-		access:     signerAccess(approval),
-		isTeammate: approval != nil && approval.IsTeammate,
+		access:         signerAccess(approval),
+		isTeammate:     approval != nil && approval.IsTeammate,
+		canSignRosters: approval != nil && approval.CanSignRosters,
 	}
 }
 

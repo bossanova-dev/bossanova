@@ -5,6 +5,8 @@ import (
 	"net"
 	"strings"
 	"unicode"
+
+	"github.com/recurser/boss/internal/domain/rpcerr"
 )
 
 // hostDestination is the --host ssh destination when boss is driving a daemon
@@ -186,6 +188,9 @@ func RPCErrorMessage(err error) string {
 	if affordance, ok := HostDialAffordance(err); ok {
 		return affordance
 	}
+	if headline, ok := rpcerr.RosterUpgradeHeadlineForHost(err, RemoteHostDestination()); ok {
+		return headline + ".\n" + rpcerr.RosterUpgradeRemedyForHost(RemoteHostDestination())
+	}
 	return fmt.Sprintf("Error: %v", err)
 }
 
@@ -199,6 +204,9 @@ func RPCErrorMessage(err error) string {
 // /var/folders/…/bossd.sock: connect: no such file or directory" — the same
 // string on a different surface.
 func RPCStatusDetail(err error) string {
+	if upgrade, ok := rpcerr.RosterUpgradeMessageForHost(err, RemoteHostDestination()); ok {
+		return upgrade
+	}
 	if !IsRemoteHost() || !isForwardedSocketDial(err) {
 		return fmt.Sprintf("%v", err)
 	}

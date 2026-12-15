@@ -722,6 +722,8 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       'skill-extensions.mjs',
       // skill-frontmatter.mjs is the frontmatter reader skill-extensions.mjs discovers with.
       'skill-frontmatter.mjs',
+      // skill-models.mjs resolves the configured epicChild model for each child session.
+      'skill-models.mjs',
       'skill-pin.mjs',
       'toolbox-drift.mjs',
       'tracker/adapter-core.mjs',

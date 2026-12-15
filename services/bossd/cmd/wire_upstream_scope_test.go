@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	server "github.com/recurser/bossd/api/daemon"
@@ -113,4 +114,43 @@ func TestCloudPauseResumePublishesAutomationState(t *testing.T) {
 			t.Fatalf("incomplete published session: %v", p)
 		}
 	}
+}
+
+type fakeStartupTokenRefresher struct {
+	expiresAt           time.Time
+	needsStartupRefresh bool
+	refreshCalls        int
+}
+
+func (f *fakeStartupTokenRefresher) ExpiresAt() time.Time      { return f.expiresAt }
+func (f *fakeStartupTokenRefresher) NeedsStartupRefresh() bool { return f.needsStartupRefresh }
+func (f *fakeStartupTokenRefresher) Refresh(context.Context) (string, error) {
+	f.refreshCalls++
+	return "recovered-jwt", nil
+}
+
+func TestRefreshTokenAtStartupTriggersOnNeedsStartupRefresh(t *testing.T) {
+	t.Run("persisted refresh_outcome_unknown triggers startup refresh even with zero expiry", func(t *testing.T) {
+		fp := &fakeStartupTokenRefresher{needsStartupRefresh: true}
+		refreshTokenAtStartup(fp)
+		if fp.refreshCalls != 1 {
+			t.Fatalf("Refresh calls = %d, want 1", fp.refreshCalls)
+		}
+	})
+
+	t.Run("zero expiry without startup refresh flag does not call Refresh", func(t *testing.T) {
+		fp := &fakeStartupTokenRefresher{}
+		refreshTokenAtStartup(fp)
+		if fp.refreshCalls != 0 {
+			t.Fatalf("Refresh calls = %d, want 0", fp.refreshCalls)
+		}
+	})
+
+	t.Run("expiring token still triggers startup refresh", func(t *testing.T) {
+		fp := &fakeStartupTokenRefresher{expiresAt: time.Now().Add(30 * time.Second)}
+		refreshTokenAtStartup(fp)
+		if fp.refreshCalls != 1 {
+			t.Fatalf("Refresh calls = %d, want 1", fp.refreshCalls)
+		}
+	})
 }

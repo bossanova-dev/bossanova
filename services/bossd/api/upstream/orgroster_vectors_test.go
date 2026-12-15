@@ -32,6 +32,7 @@ type orgRosterUserRosterVector struct {
 	UserScope  string                  `json:"userScope"`
 	RosterRoot string                  `json:"rosterRoot"`
 	Records    []orgRosterRecordVector `json:"records"`
+	Pinned     *orgRosterHeadVector    `json:"pinned,omitempty"`
 }
 
 type orgRosterSubjectVector struct {
@@ -78,6 +79,9 @@ type orgRosterVerifyCaseVector struct {
 	ExpectSeq       *uint64                         `json:"expectSeq,omitempty"`
 	ExpectedHead    *orgRosterHeadVector            `json:"expectedHead,omitempty"`
 	ExpectedMembers []orgRosterExpectedMemberVector `json:"expectedMembers,omitempty"`
+	// A pending refound projects no members until its own member trusts it.
+	ExpectPendingRefound bool   `json:"expectPendingRefound,omitempty"`
+	MemberUserID         string `json:"memberUserID,omitempty"`
 }
 
 type orgRosterVectorFile struct {
@@ -160,7 +164,11 @@ func verifyOrgRosterUserFixtures(t *testing.T, fixtures []orgRosterUserRosterVec
 				Signature: mustDecodeOrgRosterHex(t, rv.Signature),
 			})
 		}
-		dr, err := deviceroster.Verify(ur.UserScope, recs, &deviceroster.Head{Seq: 0, Hash: root})
+		pin := &deviceroster.Head{Seq: 0, Hash: root}
+		if ur.Pinned != nil {
+			pin = &deviceroster.Head{Seq: ur.Pinned.Seq, Hash: mustDecodeOrgRosterHash(t, ur.Pinned.Hash)}
+		}
+		dr, err := deviceroster.Verify(ur.UserScope, recs, pin)
 		if err != nil {
 			t.Fatalf("userRoster[%s] deviceroster.Verify: %v", ur.Name, err)
 		}
@@ -226,6 +234,12 @@ func verifyOrgRosterCaseFixtures(t *testing.T, v orgRosterVectorFile, byName map
 			rosters := buildOrgRosterResolver(t, v.UserRosterSets[tc.UserRosterSet], byName)
 
 			roster, err := orgroster.Verify(tc.OrganizationID, records, pinned, rosters)
+			if tc.ExpectValid && tc.ExpectPendingRefound {
+				if _, pending := roster.PendingRefound(); err != nil || !pending || len(roster.Members()) != 0 {
+					t.Fatalf("Verify(%s) = (%v, %v), want a pending refound and no members", tc.Name, roster, err)
+				}
+				roster, err = orgroster.VerifyAsMember(tc.OrganizationID, records, pinned, rosters, tc.MemberUserID)
+			}
 			if tc.ExpectValid {
 				if err != nil {
 					t.Fatalf("Verify(%s) unexpected error: %v", tc.Name, err)
@@ -257,6 +271,7 @@ func orgRosterSentinelByCode() map[string]error {
 		"last_admin":            orgroster.ErrLastAdmin,
 		"rollback":              orgroster.ErrRollback,
 		"fork":                  orgroster.ErrFork,
+		"invalid_refound":       orgroster.ErrInvalidRefound,
 	}
 }
 

@@ -29,3 +29,15 @@ func TestDeviceRosterCommandTargetsEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveSyncedAgentAccountTargets(t *testing.T) {
+	cmd := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveSyncedAgentAccount{}}
+	target, ok := OrchestratorCommandTargets(cmd)
+	if !ok || !target.Machine || target.Fanout || len(target.Fields) != 2 {
+		t.Fatalf("remove_synced_agent_account targets = (%+v, %v), want 2 account fields with Machine=true", target, ok)
+	}
+	if target.Fields[0].Field != "local_agent_account_id" || target.Fields[0].Kind != "account" ||
+		target.Fields[1].Field != "synced_agent_account_id" || target.Fields[1].Kind != "account" {
+		t.Fatalf("remove_synced_agent_account fields = %+v", target.Fields)
+	}
+}

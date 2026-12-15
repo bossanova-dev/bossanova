@@ -104,6 +104,7 @@ const (
 var codexAuthRequiredMarkers = []string{
 	"codex auth required",
 	"run `codex login`",
+	"claude subscription access disabled", // plugins/bossd-plugin-claude/auth.go
 }
 
 // isRunnerAuthSentinel reports whether the runner's own error is a settled

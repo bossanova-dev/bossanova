@@ -7,6 +7,7 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 go_library(
     name = "bossd-plugin-claude_lib",
     srcs = [
+        "auth.go",
         "cap.go",
         "claude_trust.go",
         "dirty_files.go",
@@ -74,6 +75,7 @@ go_binary(
 go_test(
     name = "bossd-plugin-claude_test",
     srcs = [
+        "auth_test.go",
         "cap_test.go",
         "claude_trust_test.go",
         "conformance_test.go",

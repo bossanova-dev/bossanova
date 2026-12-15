@@ -40,6 +40,7 @@
       "name": "nightly-report",
       "agent": "codex",
       "model": "gpt-5",
+      "effort": "low",
       "prompt": "Summarise yesterday's merges.",
       "schedule": "0 6 * * *",
       "timezone": "Europe/London",

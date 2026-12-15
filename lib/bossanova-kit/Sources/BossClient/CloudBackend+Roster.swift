@@ -35,10 +35,29 @@ public struct RosterPage: Sendable, Equatable {
   }
 }
 
+/// A reset past the pinned head: the account's devices were reset somewhere else. Nothing past
+/// the pin is trusted, and this device is revoked in `roster`, until a person compares `reset`'s
+/// fingerprint and calls `RosterStore.trustReset`.
+public struct PendingRosterReset: Sendable, Equatable {
+  public let reset: RosterReset
+  public let roster: VerifiedRoster
+  public let records: [RosterRecord]
+
+  public init(reset: RosterReset, roster: VerifiedRoster, records: [RosterRecord]) {
+    self.reset = reset
+    self.roster = roster
+    self.records = records
+  }
+
+  /// The reset's signed creation time.
+  public var resetAt: Date { Date(timeIntervalSince1970: TimeInterval(reset.createdAt)) }
+}
+
 /// Outcome of refreshing a user's device roster.
 public enum RosterRead: Sendable, Equatable {
   case empty
   case verified(VerifiedRoster)
+  case pendingReset(PendingRosterReset)
 }
 
 /// Persists a user's verified device roster and pinned head on disk so rollback and forks are
@@ -116,10 +135,27 @@ public final class RosterStore: Sendable {
 
   /// Verifies `records` against the previously persisted head (and optional `expectedHead`) and
   /// atomically persists the updated chain only if the file on disk still matches what was read.
+  /// Only the trusted prefix is persisted: a pin at or past a pending reset would trust it on the
+  /// next refresh without a person deciding to.
   public func accept(
     userSubject: String,
     records: [RosterRecord],
     expectedHead: RosterHead? = nil
+  ) throws -> RosterSnapshot {
+    try persist(userSubject: userSubject, records: records, expectedHead: expectedHead, trustedReset: nil)
+  }
+
+  /// Trusts a pending reset after a person compared its fingerprint: `records` must extend the
+  /// stored chain, and are then verified, and pinned, at the reset's own head.
+  public func trustReset(userSubject: String, records: [RosterRecord], resetHead: RosterHead) throws -> RosterSnapshot {
+    try persist(userSubject: userSubject, records: records, expectedHead: nil, trustedReset: resetHead)
+  }
+
+  private func persist(
+    userSubject: String,
+    records: [RosterRecord],
+    expectedHead: RosterHead?,
+    trustedReset: RosterHead?
   ) throws -> RosterSnapshot {
     let url = fileURL(for: userSubject)
     let previousBytes = try lock.withLock { _ in try Self.readRawBytes(at: url) }
@@ -133,20 +169,26 @@ public final class RosterStore: Sendable {
     if let previous {
       userScope = previous.roster.userScope
     } else {
-      userScope = try DeviceRoster.decode(records[0].entry).userScope
+      userScope = try DeviceRoster.decodeUserScope(records[0].entry)
     }
 
-    let roster = try RosterVerifier.verify(
+    var roster = try RosterVerifier.verify(
       userScope: userScope,
       records: records,
       pinned: previous?.roster.head
     )
+    if let trustedReset {
+      roster = try RosterVerifier.verify(userScope: userScope, records: records, pinned: trustedReset)
+    }
 
     if let expectedHead, roster.head != expectedHead {
       throw RosterError.headMismatch
     }
 
-    let encoded = try Self.encode(StoredRoster(userScope: roster.userScope, head: roster.head, records: records))
+    let trusted = roster.trustedHead
+    let encoded = try Self.encode(
+      StoredRoster(userScope: roster.userScope, head: trusted, records: Array(records.prefix(Int(trusted.seq) + 1)))
+    )
 
     if let beforeWrite {
       try beforeWrite()
@@ -175,10 +217,10 @@ public final class RosterStore: Sendable {
         throw RosterError.storageChanged
       }
       let latest = try Self.decodeAndVerify(currentBytes)
-      guard latest.roster.head == roster.head else {
+      guard latest.roster.head == trusted else {
         throw RosterError.rollback
       }
-      return latest
+      return RosterSnapshot(records: records, roster: roster)
     }
   }
 
@@ -273,6 +315,22 @@ public struct RosterReader: Sendable {
     }
     let records = (saved?.records ?? []) + page.entries
     let snapshot = try store.accept(userSubject: userSubject, records: records, expectedHead: servedHead)
+    if let reset = snapshot.roster.pendingReset {
+      return .pendingReset(PendingRosterReset(reset: reset, roster: snapshot.roster, records: records))
+    }
+    return .verified(snapshot.roster)
+  }
+
+  /// Trusts `pending` once a person compared its fingerprint, and returns the roster as it now reads.
+  public func trustReset(userSubject: String, pending: PendingRosterReset) throws -> RosterRead {
+    let snapshot = try store.trustReset(
+      userSubject: userSubject,
+      records: pending.records,
+      resetHead: pending.reset.head
+    )
+    if let reset = snapshot.roster.pendingReset {
+      return .pendingReset(PendingRosterReset(reset: reset, roster: snapshot.roster, records: snapshot.records))
+    }
     return .verified(snapshot.roster)
   }
 }

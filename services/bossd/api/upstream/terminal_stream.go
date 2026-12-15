@@ -176,53 +176,9 @@ func (o *terminalConnectOpener) TerminalStream(ctx context.Context) terminalBidi
 		GotConn: func(info httptrace.GotConnInfo) { conn.set(info.Conn) },
 	})
 	raw := o.client.TerminalStream(traceCtx)
-	jwt := o.authToken
-	if o.tokens != nil {
-		// Refresh proactively if the cached token is within 60s of expiry.
-		// Matches connectOpener.DaemonStream's policy so a reconnect after
-		// a long bosso outage doesn't tight-loop on stale credentials.
-		if exp := o.tokens.ExpiresAt(); !exp.IsZero() && time.Until(exp) < 60*time.Second {
-			// Same as the DaemonStream opener: carry the logger on the context
-			// so an in-window replay warning is not dropped.
-			if _, err := o.tokens.Refresh(o.logger.WithContext(ctx)); err != nil {
-				// ErrAuthExpired means the stored refresh token can no
-				// longer be exchanged — either WorkOS rejected it
-				// authoritatively, or every dispatch in refresh()'s replay
-				// budget went unconfirmed (BOS-659, BOS-941). It is final
-				// because that budget is SPENT, not because replaying an
-				// unconfirmed exchange is unsafe: re-presenting the same
-				// token inside WorkOS's grace window is the documented
-				// recovery, and refresh() has already taken it by the time
-				// this branch sees the error. Mark the shared AuthState so the
-				// Run loop pauses instead of tight-looping on a credential
-				// that will never work. One sanitized line, keyed off the
-				// enumerated reason so an ambiguous timeout is not reported
-				// as invalid_grant. Other refresh failures are logged by
-				// the DaemonStream opener (which runs more often) — keep
-				// this branch quiet to avoid double-warns.
-				if errors.Is(err, ErrAuthExpired) && o.authState != nil {
-					if o.authState.MarkNeedsLogin() {
-						logReloginPause(&o.logger, "terminal: ", err)
-					}
-				}
-			}
-		}
-		if t := o.tokens.Token(); t != "" {
-			jwt = t
-		}
-	}
+	jwt := resolveStreamBearerToken(ctx, o.tokens, o.authToken, o.authState, &o.logger, "terminal: ", false)
 	if jwt != "" {
 		raw.RequestHeader().Set("Authorization", "Bearer "+jwt)
-	} else if o.authState != nil {
-		// Mirror connectOpener.DaemonStream: no JWT to send means no point
-		// dialling — including the BOS-659 startup case where the provider
-		// reloaded a retained record flagged for re-login and therefore
-		// exposes no bearer token. Mark NeedsLogin so the Run loop pauses;
-		// log only on the state change (the DaemonStream opener typically
-		// logs first).
-		if o.authState.MarkNeedsLogin() {
-			o.logger.Warn().Msg("terminal: " + noCredentialsPauseMessage(o.tokens))
-		}
 	}
 	if o.sessionToken != nil {
 		if tok := o.sessionToken.Get(); tok != "" {
@@ -399,6 +355,8 @@ type TerminalStreamClient struct {
 	cloudControl  CloudControlPolicy
 	targetObjects CommandTargetObjects
 	opener        terminalStreamOpener
+	tokenProvider TokenProvider
+	wakeCh        chan struct{}
 	authState     *AuthState
 	tmuxClient    TerminalRefresher
 	chats         chatLookup
@@ -634,6 +592,8 @@ func NewTerminalStreamClient(cfg TerminalStreamClientConfig) *TerminalStreamClie
 		cloudControl:       cfg.CloudControl,
 		targetObjects:      cfg.TargetObjects,
 		opener:             opener,
+		tokenProvider:      cfg.TokenProvider,
+		wakeCh:             make(chan struct{}, 1),
 		authState:          cfg.AuthState,
 		tmuxClient:         cfg.TmuxClient,
 		chats:              cfg.Chats,
@@ -669,18 +629,9 @@ func (c *TerminalStreamClient) Run(ctx context.Context) error {
 			return nil
 		}
 
-		// Pause when the shared AuthState says the refresh token is
-		// dead. Mirrors StreamClient.Run — keeps the daemon from
-		// hammering bosso with a credential WorkOS already rejected.
-		// Wait until NotifyLogin clears the flag (or ctx cancels).
-		if c.authState != nil && c.authState.NeedsLogin() {
-			c.logger.Warn().Msg("terminal stream paused: re-login required (waiting for boss login)")
-			c.closeAllAttaches()
-			select {
-			case <-ctx.Done():
+		if paused, done := c.waitForAuthPause(ctx); paused {
+			if done {
 				return nil
-			case <-c.authState.Wait():
-				c.logger.Info().Msg("terminal stream resumed after re-login signal")
 			}
 			backoff = terminalStreamInitialBackoff
 			continue
@@ -775,6 +726,25 @@ func (c *TerminalStreamClient) Run(ctx context.Context) error {
 	}
 }
 
+func (c *TerminalStreamClient) waitForAuthPause(ctx context.Context) (paused bool, done bool) {
+	if c.authState != nil && c.authState.NeedsLogin() {
+		c.logger.Warn().Msg("terminal stream paused: re-login required (waiting for boss login)")
+		c.closeAllAttaches()
+		select {
+		case <-ctx.Done():
+			return true, true
+		case <-c.authState.Wait():
+			c.logger.Info().Msg("terminal stream resumed after re-login signal")
+			return true, false
+		}
+	}
+	if waitForRefreshRetryBackoff(ctx, c.tokenProvider, c.authState, c.clock, c.wakeCh, &c.logger, "terminal: ", terminalStreamInitialBackoff) {
+		c.closeAllAttaches()
+		return true, ctx.Err() != nil
+	}
+	return false, false
+}
+
 // CycleStream abandons the current TerminalStream attempt (if any) so the
 // Run loop reconnects immediately. Production wiring invokes this from
 // StreamClientConfig.OnHandshake: every DaemonStream registration builds a
@@ -795,6 +765,12 @@ func (c *TerminalStreamClient) CycleStream() {
 	c.cycleMu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	if c.wakeCh != nil {
+		select {
+		case c.wakeCh <- struct{}{}:
+		default:
+		}
 	}
 }
 

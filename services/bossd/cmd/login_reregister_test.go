@@ -40,8 +40,9 @@ func (f *fakeCredentialProvider) Token() string {
 	}
 	return ""
 }
-func (f *fakeCredentialProvider) ExpiresAt() time.Time  { return time.Time{} }
-func (f *fakeCredentialProvider) ReloginReason() string { return f.reloginReason }
+func (f *fakeCredentialProvider) ExpiresAt() time.Time    { return time.Time{} }
+func (f *fakeCredentialProvider) ReloginReason() string   { return f.reloginReason }
+func (f *fakeCredentialProvider) IsRetryingRefresh() bool { return false }
 func (f *fakeCredentialProvider) CredentialVerdict() (bool, string) {
 	return f.usable, f.reloginReason
 }
@@ -165,9 +166,14 @@ func TestNotifyLogin_ReRegisterErrorIsNonFatal(t *testing.T) {
 	t.Parallel()
 
 	reconnector := &fakeReconnector{}
+	authState := upstream.NewAuthState()
+	// Snapshot Wait while NeedsLogin is false (the refresh-retry backoff state):
+	// NotifyLogin must still unblock Wait when re-register fails so streams
+	// sleeping in refresh retry backoff wake immediately.
+	retryWait := authState.Wait()
 	adapter := &streamAuthAdapter{
 		streamClient: reconnector,
-		authState:    upstream.NewAuthState(),
+		authState:    authState,
 		logger:       zerolog.Nop(),
 		reRegister: func(context.Context) (string, error) {
 			return "", errors.New("register boom")
@@ -190,6 +196,11 @@ func TestNotifyLogin_ReRegisterErrorIsNonFatal(t *testing.T) {
 	}
 	if adapter.authState.NeedsLogin() {
 		t.Fatal("auth gate left closed after a clean-credential login; only the re-register failed")
+	}
+	select {
+	case <-retryWait:
+	default:
+		t.Fatal("NotifyLogin did not unblock AuthState.Wait after failed re-register when NeedsLogin was false")
 	}
 }
 

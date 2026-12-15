@@ -28,7 +28,7 @@ func (*stubClient) ListRepos(context.Context) ([]*pb.Repo, error) {
 func (*stubClient) ListChats(context.Context, string) ([]*pb.AgentChat, error) {
 	panic("unexpected ListChats")
 }
-func (*stubClient) RecordChat(context.Context, string, string, string, string, pb.ChatRole, bool) (*pb.AgentChat, error) {
+func (*stubClient) RecordChat(context.Context, *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	panic("unexpected RecordChat")
 }
 func (*stubClient) UpdateChatTitle(context.Context, string, string) error {

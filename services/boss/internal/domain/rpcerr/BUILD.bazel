@@ -5,10 +5,20 @@ go_library(
     srcs = ["rpcerr.go"],
     importpath = "github.com/recurser/boss/internal/domain/rpcerr",
     visibility = ["//services/boss:__subpackages__"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/orgroster",
+        "//lib/bossalib/contract/daemon/daemonbin",
+        "//lib/bossalib/kit/buildinfo",
+    ],
 )
 
 go_test(
     name = "rpcerr_test",
     srcs = ["rpcerr_test.go"],
     embed = [":rpcerr"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/contract/cloud/orgroster",
+    ],
 )

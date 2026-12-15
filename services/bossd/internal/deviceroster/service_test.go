@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/binary"
 	"errors"
 	"sync"
 	"testing"
@@ -282,5 +283,73 @@ func TestRosterRestartAndHeadMismatch(t *testing.T) {
 	}
 	if _, err := restarted.Get(ctx, rosterSubject().ID); err != nil {
 		t.Fatal("last verified roster lost")
+	}
+}
+
+func frameRosterEntry(fields ...[]byte) []byte {
+	buf := append([]byte(nil), core.DomainEntry...)
+	for _, f := range fields {
+		buf = binary.BigEndian.AppendUint32(buf, uint32(len(f)))
+		buf = append(buf, f...)
+	}
+	return buf
+}
+
+func TestRosterSyncAndDevicesPreserveUnknownEntryKind(t *testing.T) {
+	ctx := context.Background()
+	key := rosterKey(1)
+	pub := key.Public().(ed25519.PublicKey)
+	ownID, err := core.DeviceID(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := &rosterRelay{}
+	store := &rosterMemoryStore{}
+	s := newRosterTestService(t, key, relay, store)
+	if err := s.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := s.Status().Head
+
+	var seqBuf [8]byte
+	binary.BigEndian.PutUint64(seqBuf[:], before.Seq+1)
+	var createdBuf [8]byte
+	binary.BigEndian.PutUint64(createdBuf[:], 1700000001)
+	unknownEntry := frameRosterEntry(
+		[]byte{core.EntryVersion},
+		[]byte("user"),
+		seqBuf[:],
+		before.Hash[:],
+		[]byte("future_kind"),
+		[]byte(ownID),
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		createdBuf[:],
+		[]byte(ownID),
+	)
+	unknownRec := core.Record{
+		Entry:     unknownEntry,
+		Signature: ed25519.Sign(key, unknownEntry),
+	}
+	unknownHead := core.Head{Seq: before.Seq + 1, Hash: core.EntryHash(unknownEntry)}
+	relay.mutate = func(_ []core.Record, _ *core.Head) ([]core.Record, *core.Head) {
+		return []core.Record{unknownRec}, &unknownHead
+	}
+
+	if err := s.Sync(ctx); !errors.Is(err, core.ErrUnknownEntryKind) {
+		t.Fatalf("Sync err = %v, want core.ErrUnknownEntryKind", err)
+	}
+	if _, err := s.Devices(ctx); !errors.Is(err, core.ErrUnknownEntryKind) {
+		t.Fatalf("Devices err = %v, want core.ErrUnknownEntryKind", err)
+	}
+	if s.Status().Head != before || s.Status().State != Unverified {
+		t.Fatalf("status after unknown entry kind = %+v, want Unverified with retained head %+v", s.Status(), before)
+	}
+	if store.snapshot.Head.Seq != before.Seq {
+		t.Fatalf("unverified unknown-kind chain persisted: head seq = %d, want %d", store.snapshot.Head.Seq, before.Seq)
 	}
 }

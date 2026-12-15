@@ -49,6 +49,7 @@ func TestAccountTestPrintsRemedyOnlyForBrokerFailureClasses_Accounts_AC223403(t 
 		{"refresh_sync_unavailable", "Remedy: check `boss devices list`\n"},
 		{"refresh_rejected", "Remedy: run `boss account reauth acct-1`\n"},
 		{"refresh_owned_by_peer", "Remedy: retry shortly"},
+		{"refresh_outcome_unknown", "Remedy: retry shortly"},
 	} {
 		got := runAccountTestWith(t, &pb.AuthCheck{Outcome: "transient", FailureClass: tc.class})
 		if !strings.Contains(got, tc.want) {

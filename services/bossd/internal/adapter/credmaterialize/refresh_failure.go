@@ -41,8 +41,9 @@ const (
 	// RefreshFailureUnclassified is the default. Unrecognised errors are
 	// transient on purpose: a wrong "transient" costs a retry, while a wrong
 	// condemnation costs an operator action.
-	RefreshFailureUnclassified  RefreshFailureClass = "refresh_unclassified"
-	RefreshFailureBrokerStopped RefreshFailureClass = "refresh_broker_stopped"
+	RefreshFailureUnclassified   RefreshFailureClass = "refresh_unclassified"
+	RefreshFailureBrokerStopped  RefreshFailureClass = "refresh_broker_stopped"
+	RefreshFailureOutcomeUnknown RefreshFailureClass = "refresh_outcome_unknown"
 )
 
 // Operator-action classes: nothing clears without someone fixing the device.
@@ -57,7 +58,6 @@ const (
 
 // Reauthenticate classes: the stored refresh chain cannot be spent again.
 const (
-	RefreshFailureOutcomeUnknown   RefreshFailureClass = "refresh_outcome_unknown"
 	RefreshFailureSecretConsumed   RefreshFailureClass = "refresh_secret_consumed"
 	RefreshFailureRejected         RefreshFailureClass = "refresh_rejected"
 	RefreshFailureTokenUnavailable RefreshFailureClass = "refresh_token_unavailable"
@@ -69,13 +69,13 @@ var refreshFailureRemedies = map[RefreshFailureClass]RefreshRemedy{
 	RefreshFailureCredentialChanged: RefreshRemedyTransient,
 	RefreshFailureUnclassified:      RefreshRemedyTransient,
 	RefreshFailureBrokerStopped:     RefreshRemedyTransient,
+	RefreshFailureOutcomeUnknown:    RefreshRemedyTransient,
 	RefreshFailureIdentityNotPinned: RefreshRemedyOperatorAction,
 	RefreshFailureDeviceNotEnrolled: RefreshRemedyOperatorAction,
 	RefreshFailureSyncUnavailable:   RefreshRemedyOperatorAction,
 	RefreshFailureJournalUnreadable: RefreshRemedyOperatorAction,
 	RefreshFailureRequestInvalid:    RefreshRemedyOperatorAction,
 	RefreshFailureCapabilityInvalid: RefreshRemedyOperatorAction,
-	RefreshFailureOutcomeUnknown:    RefreshRemedyReauthenticate,
 	RefreshFailureSecretConsumed:    RefreshRemedyReauthenticate,
 	RefreshFailureRejected:          RefreshRemedyReauthenticate,
 	RefreshFailureTokenUnavailable:  RefreshRemedyReauthenticate,
@@ -94,7 +94,6 @@ func (c RefreshFailureClass) Remedy() RefreshRemedy {
 var (
 	errRefreshJournalUnreadable        = errors.New("credential refresh journal unreadable")
 	errRefreshTokenUnavailable         = errors.New("credential refresh token unavailable")
-	errRefreshOutcomeUnknown           = errors.New("credential refresh outcome unknown; reauthenticate")
 	errExchangeOutcomeUnknown          = errors.New("credential exchange outcome unknown")
 	errRefreshSecretConsumed           = errors.New("credential refresh secret already consumed; reauthenticate")
 	errExchangeRejected                = errors.New("credential exchange unsuccessful; reauthenticate")
@@ -109,7 +108,6 @@ var refreshSentinelClasses = []struct {
 	{ErrRefreshOwned, RefreshFailureOwnedByPeer},
 	{errRefreshJournalUnreadable, RefreshFailureJournalUnreadable},
 	{errRefreshTokenUnavailable, RefreshFailureTokenUnavailable},
-	{errRefreshOutcomeUnknown, RefreshFailureOutcomeUnknown},
 	{errExchangeOutcomeUnknown, RefreshFailureOutcomeUnknown},
 	{errRefreshSecretConsumed, RefreshFailureSecretConsumed},
 	{errExchangeRejected, RefreshFailureRejected},

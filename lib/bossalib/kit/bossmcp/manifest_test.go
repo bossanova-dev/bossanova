@@ -377,9 +377,13 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// LOWERED 2026-12-15 (BOS-3015): 98 tools / 75,769 bytes (-6 bytes). add_account
 	// gains the upstream, base_url, auth_scheme and model_map arguments of `boss
 	// account add --upstream`; shorter account tool descriptions pay for them.
+	// RE-PINNED DOWN 2026-12-15: 98 tools / 75,766 bytes (-3 bytes), same method.
+	// create_cron_job and update_cron_job gained `effort`, and start_chat gained
+	// `model` and `effort`, for parity with the CLI flags. They were paid for out
+	// of the start_chat and record_chat descriptions, which restated each other.
 	const (
 		maxToolCount   = 98
-		maxSchemaBytes = 75769
+		maxSchemaBytes = 75766
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

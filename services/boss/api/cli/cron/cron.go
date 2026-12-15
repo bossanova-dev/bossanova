@@ -31,6 +31,7 @@ type cronJobJSON struct {
 	IsEnabled             bool   `json:"enabled"`
 	AgentName             string `json:"agent_name"`
 	Model                 string `json:"model"`
+	Effort                string `json:"effort"`
 	GateCommand           string `json:"gate_command"`
 	ShouldRunSetupCommand bool   `json:"run_setup_command"`
 	IsZeroOutput          bool   `json:"zero_output"`
@@ -60,6 +61,7 @@ func cronJobToJSON(j *pb.CronJob) cronJobJSON {
 		IsEnabled:                  j.GetIsEnabled(),
 		AgentName:                  j.GetAgentName(),
 		Model:                      j.GetModel(),
+		Effort:                     j.GetEffort(),
 		GateCommand:                j.GetGateCommand(),
 		ShouldRunSetupCommand:      j.GetShouldRunSetupCommand(),
 		IsZeroOutput:               j.GetIsZeroOutput(),
@@ -194,6 +196,7 @@ func (g *group) runCronShow(cmd *cobra.Command, id string) error {
 	fmt.Fprintf(&b, "Enabled:             %s\n", cliutil.BoolLabel(job.GetIsEnabled()))
 	fmt.Fprintf(&b, "Agent:               %s\n", cliutil.OrDash(job.GetAgentName()))
 	fmt.Fprintf(&b, "Model:               %s\n", cliutil.OrDash(job.GetModel()))
+	fmt.Fprintf(&b, "Effort:              %s\n", cliutil.OrDash(job.GetEffort()))
 	fmt.Fprintf(&b, "Gate command:        %s\n", cliutil.OrDash(job.GetGateCommand()))
 	fmt.Fprintf(&b, "Run setup command:   %s\n", cliutil.BoolLabel(job.GetShouldRunSetupCommand()))
 	fmt.Fprintf(&b, "Zero output:         %s\n", cliutil.BoolLabel(job.GetIsZeroOutput()))
@@ -237,6 +240,7 @@ func (g *group) runCronAdd(cmd *cobra.Command) error {
 	agent, _ := cmd.Flags().GetString("agent")
 	gate, _ := cmd.Flags().GetString("gate")
 	model, _ := cmd.Flags().GetString("model")
+	effort, _ := cmd.Flags().GetString("effort")
 	tz, _ := cmd.Flags().GetString("tz")
 	enabled, _ := cmd.Flags().GetBool("enabled")
 
@@ -249,6 +253,7 @@ func (g *group) runCronAdd(cmd *cobra.Command) error {
 		IsEnabled:   enabled,
 		AgentName:   agent,
 		Model:       model,
+		Effort:      effort,
 		GateCommand: gate,
 	}
 	if cmd.Flags().Changed("run-setup") {
@@ -310,6 +315,7 @@ func (g *group) runCronUpdate(cmd *cobra.Command, id string) error {
 		{"agent", func(v string) { req.AgentName = proto.String(v) }},
 		{"gate", func(v string) { req.GateCommand = proto.String(v) }},
 		{"model", func(v string) { req.Model = proto.String(v) }},
+		{"effort", func(v string) { req.Effort = proto.String(v) }},
 		{"tz", func(v string) { req.Timezone = proto.String(v) }},
 	}
 	for _, sf := range stringFlags {
@@ -355,7 +361,7 @@ func (g *group) runCronUpdate(cmd *cobra.Command, id string) error {
 	}
 
 	if !anyChanged {
-		return fmt.Errorf("no flags provided — use --name, --schedule, --prompt, --agent, --gate, --model, --tz, --enabled, --run-setup, --zero-output, or --concurrency")
+		return fmt.Errorf("no flags provided — use --name, --schedule, --prompt, --agent, --gate, --model, --effort, --tz, --enabled, --run-setup, --zero-output, or --concurrency")
 	}
 
 	c, err := g.newClient(cmd)

@@ -44,6 +44,10 @@ func (m SecurityModel) devicesSection(rows string) string {
 		b.WriteString(ui.RenderError(ui.RPCErrorMessage(m.devicesErr), m.width))
 		b.WriteString("\n")
 	default:
+		if m.resetNotice != "" {
+			b.WriteString(lipgloss.NewStyle().PaddingLeft(4).Render(m.block().Render(ui.StyleStatusWarning.Render("⚠ ") + m.resetNotice)))
+			b.WriteString("\n")
+		}
 		if rows == "" {
 			b.WriteString(faintLine(4, "No approved devices yet."))
 		}

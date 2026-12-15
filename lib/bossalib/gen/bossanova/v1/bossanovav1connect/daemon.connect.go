@@ -43,6 +43,9 @@ const (
 	// DaemonServiceSignOrganizationRosterEntryProcedure is the fully-qualified name of the
 	// DaemonService's SignOrganizationRosterEntry RPC.
 	DaemonServiceSignOrganizationRosterEntryProcedure = "/bossanova.v1.DaemonService/SignOrganizationRosterEntry"
+	// DaemonServiceTrustOrganizationRosterHeadProcedure is the fully-qualified name of the
+	// DaemonService's TrustOrganizationRosterHead RPC.
+	DaemonServiceTrustOrganizationRosterHeadProcedure = "/bossanova.v1.DaemonService/TrustOrganizationRosterHead"
 	// DaemonServiceOpenSealedBodyProcedure is the fully-qualified name of the DaemonService's
 	// OpenSealedBody RPC.
 	DaemonServiceOpenSealedBodyProcedure = "/bossanova.v1.DaemonService/OpenSealedBody"
@@ -402,6 +405,9 @@ const (
 	// DaemonServiceRevokeRosterDeviceProcedure is the fully-qualified name of the DaemonService's
 	// RevokeRosterDevice RPC.
 	DaemonServiceRevokeRosterDeviceProcedure = "/bossanova.v1.DaemonService/RevokeRosterDevice"
+	// DaemonServiceTrustRosterResetProcedure is the fully-qualified name of the DaemonService's
+	// TrustRosterReset RPC.
+	DaemonServiceTrustRosterResetProcedure = "/bossanova.v1.DaemonService/TrustRosterReset"
 	// DaemonServiceSetRecoveryKeyProcedure is the fully-qualified name of the DaemonService's
 	// SetRecoveryKey RPC.
 	DaemonServiceSetRecoveryKeyProcedure = "/bossanova.v1.DaemonService/SetRecoveryKey"
@@ -522,6 +528,11 @@ type DaemonServiceClient interface {
 	SignViewerCommand(context.Context, *connect.Request[v1.SignViewerCommandRequest]) (*connect.Response[v1.SignViewerCommandResponse], error)
 	// Additive local trust API; existing orchestrator responses are unchanged.
 	SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error)
+	// TrustOrganizationRosterHead anchors this daemon's copy of an organization
+	// roster at a head the operator obtained out of band, so a member who never
+	// signs a roster entry accepts the admin-signed chain that extends it.
+	// Additive local trust API; existing orchestrator responses are unchanged.
+	TrustOrganizationRosterHead(context.Context, *connect.Request[v1.TrustOrganizationRosterHeadRequest]) (*connect.Response[v1.TrustOrganizationRosterHeadResponse], error)
 	// OpenSealedBody opens a sealed body with this daemon's content keys for the
 	// operator's CLI and TUI. Additive local API; no dated orchestrator version
 	// bump is needed (see
@@ -919,6 +930,9 @@ type DaemonServiceClient interface {
 	ApproveLocalDeviceJoin(context.Context, *connect.Request[v1.ApproveLocalDeviceJoinRequest]) (*connect.Response[v1.ApproveLocalDeviceJoinResponse], error)
 	DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
+	// TrustRosterReset re-pins this daemon's roster at a pending reset after
+	// the user compared the new device fingerprint. Local-socket only.
+	TrustRosterReset(context.Context, *connect.Request[v1.TrustRosterResetRequest]) (*connect.Response[v1.TrustRosterResetResponse], error)
 	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
 	PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error)
 	SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error)
@@ -1075,6 +1089,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			httpClient,
 			baseURL+DaemonServiceSignOrganizationRosterEntryProcedure,
 			connect.WithSchema(daemonServiceMethods.ByName("SignOrganizationRosterEntry")),
+			connect.WithClientOptions(opts...),
+		),
+		trustOrganizationRosterHead: connect.NewClient[v1.TrustOrganizationRosterHeadRequest, v1.TrustOrganizationRosterHeadResponse](
+			httpClient,
+			baseURL+DaemonServiceTrustOrganizationRosterHeadProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("TrustOrganizationRosterHead")),
 			connect.WithClientOptions(opts...),
 		),
 		openSealedBody: connect.NewClient[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse](
@@ -1809,6 +1829,12 @@ func NewDaemonServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(daemonServiceMethods.ByName("RevokeRosterDevice")),
 			connect.WithClientOptions(opts...),
 		),
+		trustRosterReset: connect.NewClient[v1.TrustRosterResetRequest, v1.TrustRosterResetResponse](
+			httpClient,
+			baseURL+DaemonServiceTrustRosterResetProcedure,
+			connect.WithSchema(daemonServiceMethods.ByName("TrustRosterReset")),
+			connect.WithClientOptions(opts...),
+		),
 		setRecoveryKey: connect.NewClient[v1.SetRecoveryKeyRequest, v1.SetRecoveryKeyResponse](
 			httpClient,
 			baseURL+DaemonServiceSetRecoveryKeyProcedure,
@@ -2027,6 +2053,7 @@ type daemonServiceClient struct {
 	signCloudRequest                     *connect.Client[v1.SignCloudRequestRequest, v1.SignCloudRequestResponse]
 	signViewerCommand                    *connect.Client[v1.SignViewerCommandRequest, v1.SignViewerCommandResponse]
 	signOrganizationRosterEntry          *connect.Client[v1.SignOrganizationRosterEntryRequest, v1.SignOrganizationRosterEntryResponse]
+	trustOrganizationRosterHead          *connect.Client[v1.TrustOrganizationRosterHeadRequest, v1.TrustOrganizationRosterHeadResponse]
 	openSealedBody                       *connect.Client[v1.OpenSealedBodyRequest, v1.OpenSealedBodyResponse]
 	sealBody                             *connect.Client[v1.SealBodyRequest, v1.SealBodyResponse]
 	hashOrganizationNoteTags             *connect.Client[v1.HashOrganizationNoteTagsRequest, v1.HashOrganizationNoteTagsResponse]
@@ -2149,6 +2176,7 @@ type daemonServiceClient struct {
 	approveLocalDeviceJoin               *connect.Client[v1.ApproveLocalDeviceJoinRequest, v1.ApproveLocalDeviceJoinResponse]
 	denyDeviceJoinRequest                *connect.Client[v1.DenyDeviceJoinRequestRequest, v1.DenyDeviceJoinRequestResponse]
 	revokeRosterDevice                   *connect.Client[v1.RevokeRosterDeviceRequest, v1.RevokeRosterDeviceResponse]
+	trustRosterReset                     *connect.Client[v1.TrustRosterResetRequest, v1.TrustRosterResetResponse]
 	setRecoveryKey                       *connect.Client[v1.SetRecoveryKeyRequest, v1.SetRecoveryKeyResponse]
 	prepareRecoveryAdd                   *connect.Client[v1.PrepareRecoveryAddRequest, v1.PrepareRecoveryAddResponse]
 	submitRecoveryAdd                    *connect.Client[v1.SubmitRecoveryAddRequest, v1.SubmitRecoveryAddResponse]
@@ -2199,6 +2227,11 @@ func (c *daemonServiceClient) SignViewerCommand(ctx context.Context, req *connec
 // SignOrganizationRosterEntry calls bossanova.v1.DaemonService.SignOrganizationRosterEntry.
 func (c *daemonServiceClient) SignOrganizationRosterEntry(ctx context.Context, req *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error) {
 	return c.signOrganizationRosterEntry.CallUnary(ctx, req)
+}
+
+// TrustOrganizationRosterHead calls bossanova.v1.DaemonService.TrustOrganizationRosterHead.
+func (c *daemonServiceClient) TrustOrganizationRosterHead(ctx context.Context, req *connect.Request[v1.TrustOrganizationRosterHeadRequest]) (*connect.Response[v1.TrustOrganizationRosterHeadResponse], error) {
+	return c.trustOrganizationRosterHead.CallUnary(ctx, req)
 }
 
 // OpenSealedBody calls bossanova.v1.DaemonService.OpenSealedBody.
@@ -2811,6 +2844,11 @@ func (c *daemonServiceClient) RevokeRosterDevice(ctx context.Context, req *conne
 	return c.revokeRosterDevice.CallUnary(ctx, req)
 }
 
+// TrustRosterReset calls bossanova.v1.DaemonService.TrustRosterReset.
+func (c *daemonServiceClient) TrustRosterReset(ctx context.Context, req *connect.Request[v1.TrustRosterResetRequest]) (*connect.Response[v1.TrustRosterResetResponse], error) {
+	return c.trustRosterReset.CallUnary(ctx, req)
+}
+
 // SetRecoveryKey calls bossanova.v1.DaemonService.SetRecoveryKey.
 func (c *daemonServiceClient) SetRecoveryKey(ctx context.Context, req *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error) {
 	return c.setRecoveryKey.CallUnary(ctx, req)
@@ -3000,6 +3038,11 @@ type DaemonServiceHandler interface {
 	SignViewerCommand(context.Context, *connect.Request[v1.SignViewerCommandRequest]) (*connect.Response[v1.SignViewerCommandResponse], error)
 	// Additive local trust API; existing orchestrator responses are unchanged.
 	SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error)
+	// TrustOrganizationRosterHead anchors this daemon's copy of an organization
+	// roster at a head the operator obtained out of band, so a member who never
+	// signs a roster entry accepts the admin-signed chain that extends it.
+	// Additive local trust API; existing orchestrator responses are unchanged.
+	TrustOrganizationRosterHead(context.Context, *connect.Request[v1.TrustOrganizationRosterHeadRequest]) (*connect.Response[v1.TrustOrganizationRosterHeadResponse], error)
 	// OpenSealedBody opens a sealed body with this daemon's content keys for the
 	// operator's CLI and TUI. Additive local API; no dated orchestrator version
 	// bump is needed (see
@@ -3397,6 +3440,9 @@ type DaemonServiceHandler interface {
 	ApproveLocalDeviceJoin(context.Context, *connect.Request[v1.ApproveLocalDeviceJoinRequest]) (*connect.Response[v1.ApproveLocalDeviceJoinResponse], error)
 	DenyDeviceJoinRequest(context.Context, *connect.Request[v1.DenyDeviceJoinRequestRequest]) (*connect.Response[v1.DenyDeviceJoinRequestResponse], error)
 	RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error)
+	// TrustRosterReset re-pins this daemon's roster at a pending reset after
+	// the user compared the new device fingerprint. Local-socket only.
+	TrustRosterReset(context.Context, *connect.Request[v1.TrustRosterResetRequest]) (*connect.Response[v1.TrustRosterResetResponse], error)
 	SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error)
 	PrepareRecoveryAdd(context.Context, *connect.Request[v1.PrepareRecoveryAddRequest]) (*connect.Response[v1.PrepareRecoveryAddResponse], error)
 	SubmitRecoveryAdd(context.Context, *connect.Request[v1.SubmitRecoveryAddRequest]) (*connect.Response[v1.SubmitRecoveryAddResponse], error)
@@ -3549,6 +3595,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		DaemonServiceSignOrganizationRosterEntryProcedure,
 		svc.SignOrganizationRosterEntry,
 		connect.WithSchema(daemonServiceMethods.ByName("SignOrganizationRosterEntry")),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonServiceTrustOrganizationRosterHeadHandler := connect.NewUnaryHandler(
+		DaemonServiceTrustOrganizationRosterHeadProcedure,
+		svc.TrustOrganizationRosterHead,
+		connect.WithSchema(daemonServiceMethods.ByName("TrustOrganizationRosterHead")),
 		connect.WithHandlerOptions(opts...),
 	)
 	daemonServiceOpenSealedBodyHandler := connect.NewUnaryHandler(
@@ -4283,6 +4335,12 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(daemonServiceMethods.ByName("RevokeRosterDevice")),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonServiceTrustRosterResetHandler := connect.NewUnaryHandler(
+		DaemonServiceTrustRosterResetProcedure,
+		svc.TrustRosterReset,
+		connect.WithSchema(daemonServiceMethods.ByName("TrustRosterReset")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonServiceSetRecoveryKeyHandler := connect.NewUnaryHandler(
 		DaemonServiceSetRecoveryKeyProcedure,
 		svc.SetRecoveryKey,
@@ -4501,6 +4559,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceSignViewerCommandHandler.ServeHTTP(w, r)
 		case DaemonServiceSignOrganizationRosterEntryProcedure:
 			daemonServiceSignOrganizationRosterEntryHandler.ServeHTTP(w, r)
+		case DaemonServiceTrustOrganizationRosterHeadProcedure:
+			daemonServiceTrustOrganizationRosterHeadHandler.ServeHTTP(w, r)
 		case DaemonServiceOpenSealedBodyProcedure:
 			daemonServiceOpenSealedBodyHandler.ServeHTTP(w, r)
 		case DaemonServiceSealBodyProcedure:
@@ -4745,6 +4805,8 @@ func NewDaemonServiceHandler(svc DaemonServiceHandler, opts ...connect.HandlerOp
 			daemonServiceDenyDeviceJoinRequestHandler.ServeHTTP(w, r)
 		case DaemonServiceRevokeRosterDeviceProcedure:
 			daemonServiceRevokeRosterDeviceHandler.ServeHTTP(w, r)
+		case DaemonServiceTrustRosterResetProcedure:
+			daemonServiceTrustRosterResetHandler.ServeHTTP(w, r)
 		case DaemonServiceSetRecoveryKeyProcedure:
 			daemonServiceSetRecoveryKeyHandler.ServeHTTP(w, r)
 		case DaemonServicePrepareRecoveryAddProcedure:
@@ -4834,6 +4896,10 @@ func (UnimplementedDaemonServiceHandler) SignViewerCommand(context.Context, *con
 
 func (UnimplementedDaemonServiceHandler) SignOrganizationRosterEntry(context.Context, *connect.Request[v1.SignOrganizationRosterEntryRequest]) (*connect.Response[v1.SignOrganizationRosterEntryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.SignOrganizationRosterEntry is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) TrustOrganizationRosterHead(context.Context, *connect.Request[v1.TrustOrganizationRosterHeadRequest]) (*connect.Response[v1.TrustOrganizationRosterHeadResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.TrustOrganizationRosterHead is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) OpenSealedBody(context.Context, *connect.Request[v1.OpenSealedBodyRequest]) (*connect.Response[v1.OpenSealedBodyResponse], error) {
@@ -5322,6 +5388,10 @@ func (UnimplementedDaemonServiceHandler) DenyDeviceJoinRequest(context.Context, 
 
 func (UnimplementedDaemonServiceHandler) RevokeRosterDevice(context.Context, *connect.Request[v1.RevokeRosterDeviceRequest]) (*connect.Response[v1.RevokeRosterDeviceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.RevokeRosterDevice is not implemented"))
+}
+
+func (UnimplementedDaemonServiceHandler) TrustRosterReset(context.Context, *connect.Request[v1.TrustRosterResetRequest]) (*connect.Response[v1.TrustRosterResetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.DaemonService.TrustRosterReset is not implemented"))
 }
 
 func (UnimplementedDaemonServiceHandler) SetRecoveryKey(context.Context, *connect.Request[v1.SetRecoveryKeyRequest]) (*connect.Response[v1.SetRecoveryKeyResponse], error) {

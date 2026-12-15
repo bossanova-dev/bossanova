@@ -699,6 +699,10 @@ func (r *TmuxReaper) classifyIdle(
 	if policy == policyTerminal {
 		threshold = r.idle.Config.TerminalGrace()
 	}
+	if age, fresh := freshTerminalPane(policy, s.Created, now); fresh {
+		r.requestFollowUp(now.Add(freshPaneGrace - age))
+		return sweepDecision{bucket: bucketKeep, reason: reasonTerminalFreshPane, idle: true, owner: owner, idleFor: age, policy: policy}
+	}
 	eligible, reason, idleFor := evaluateIdleReap(&ev, now, threshold, policy)
 	if reason == reasonTerminalWithinGrace {
 		r.requestFollowUp(now.Add(threshold - idleFor))

@@ -25,6 +25,12 @@ service DaemonService {
   // Additive local trust API; existing orchestrator responses are unchanged.
   rpc SignOrganizationRosterEntry(SignOrganizationRosterEntryRequest) returns (SignOrganizationRosterEntryResponse);
 
+  // TrustOrganizationRosterHead anchors this daemon's copy of an organization
+  // roster at a head the operator obtained out of band, so a member who never
+  // signs a roster entry accepts the admin-signed chain that extends it.
+  // Additive local trust API; existing orchestrator responses are unchanged.
+  rpc TrustOrganizationRosterHead(TrustOrganizationRosterHeadRequest) returns (TrustOrganizationRosterHeadResponse);
+
   // OpenSealedBody opens a sealed body with this daemon's content keys for the
   // operator's CLI and TUI. Additive local API; no dated orchestrator version
   // bump is needed (see
@@ -482,6 +488,9 @@ service DaemonService {
   rpc ApproveLocalDeviceJoin(ApproveLocalDeviceJoinRequest) returns (ApproveLocalDeviceJoinResponse);
   rpc DenyDeviceJoinRequest(DenyDeviceJoinRequestRequest) returns (DenyDeviceJoinRequestResponse);
   rpc RevokeRosterDevice(RevokeRosterDeviceRequest) returns (RevokeRosterDeviceResponse);
+  // TrustRosterReset re-pins this daemon's roster at a pending reset after
+  // the user compared the new device fingerprint. Local-socket only.
+  rpc TrustRosterReset(TrustRosterResetRequest) returns (TrustRosterResetResponse);
   rpc SetRecoveryKey(SetRecoveryKeyRequest) returns (SetRecoveryKeyResponse);
   rpc PrepareRecoveryAdd(PrepareRecoveryAddRequest) returns (PrepareRecoveryAddResponse);
   rpc SubmitRecoveryAdd(SubmitRecoveryAddRequest) returns (SubmitRecoveryAddResponse);
@@ -2005,6 +2014,11 @@ message GetAuthStateResponse {
   // Origin of this daemon's configured upstream, without credentials or path.
   // Daemon-local diagnostic only; absent on older daemons.
   string upstream_origin = 8;
+  // True when the daemon's last upstream token refresh outcome was unconfirmed
+  // (e.g. a network stall) and it is retrying with capped backoff rather than
+  // waiting for `boss login`. Additive daemon-local diagnostic only; older
+  // clients ignore it and no dated orchestrator apiversion bump is needed.
+  bool is_refresh_retrying = 9;
 }
 
 // GitHubCredentialReport wraps the per-repo list so its presence tells "this
@@ -2070,6 +2084,9 @@ message CreateCronJobRequest {
   // Config-ownership marker: empty (unmarked) or "boss-project:<slug>", where
   // slug matches ^[a-z0-9][a-z0-9-]{0,62}$. Anything else is InvalidArgument.
   string managed_by = 13;
+  // Opaque agent reasoning-effort level; "" = the agent's default. A value the
+  // job's agent does not list is InvalidArgument.
+  string effort = 14;
 }
 
 message CreateCronJobResponse {
@@ -2114,6 +2131,9 @@ message UpdateCronJobRequest {
   // Config-ownership marker. Omitted = leave unchanged; "" = clear;
   // otherwise "boss-project:<slug>" as on CreateCronJobRequest.
   optional string managed_by = 13;
+  // Omitted = leave unchanged; "" = the agent's default; otherwise a level the
+  // job's agent lists, as on CreateCronJobRequest.
+  optional string effort = 14;
 }
 
 message UpdateCronJobResponse {
@@ -3870,6 +3890,9 @@ message RosterDevice {
   bool is_active = 5;
   google.protobuf.Timestamp added_at = 6;
   google.protobuf.Timestamp revoked_at = 7;
+  // Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  // A pending device was added by a roster reset this daemon has not trusted.
+  bool is_pending = 8;
 }
 message ListRosterDevicesRequest {}
 message ListRosterDevicesResponse {
@@ -3884,6 +3907,13 @@ message ListRosterDevicesResponse {
   // request and what it is waiting for. Unset for a member or a daemon
   // without a verified roster.
   DeviceApprovalWait approval_wait = 8;
+  // Additive pending-reset fields; no dated bump
+  // (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  // Set only while the roster carries a reset this daemon has not trusted.
+  google.protobuf.Timestamp pending_reset_at = 9;
+  uint64 pending_reset_seq = 10;
+  string pending_reset_fingerprint = 11;
+  string pending_reset_device_kind = 12;
 }
 // DeviceApprovalWait is this daemon's own pending request to join its user's
 // roster, which the daemon creates and renews by itself.
@@ -3946,6 +3976,12 @@ message DenyDeviceJoinRequestRequest { string id = 1; }
 message DenyDeviceJoinRequestResponse {}
 message RevokeRosterDeviceRequest { string device_id = 1; }
 message RevokeRosterDeviceResponse {}
+
+message TrustRosterResetRequest { string fingerprint = 1; }
+message TrustRosterResetResponse {
+  google.protobuf.Timestamp reset_at = 1;
+  uint64 head_seq = 2;
+}
 
 message SetRecoveryKeyRequest { bytes public_key = 1; }
 message SetRecoveryKeyResponse {}
@@ -4032,6 +4068,15 @@ message SignOrganizationRosterEntryRequest {
 message SignOrganizationRosterEntryResponse {
   bytes signed_entry = 1;
   bytes signature = 2;
+}
+message TrustOrganizationRosterHeadRequest {
+  string organization_id = 1;
+  // entry_hash is the full SHA-256 hash of the trusted roster entry.
+  bytes entry_hash = 2;
+}
+message TrustOrganizationRosterHeadResponse {
+  // seq is the sequence number of the anchored roster entry.
+  uint64 seq = 1;
 }
 message OpenSealedBodyRequest {
   // body is the sealed body as bosso relayed it.

@@ -101,6 +101,7 @@ var commandTargets = targetTable(map[protoreflect.Name]CommandTargets{
 	"resume_session_run":               {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"operator_merge_session":           {Fields: []CommandTargetField{{Field: "session_id", Kind: "session", Optional: false}}},
 	"apply_agent_account_sync":         {Fields: []CommandTargetField{{Field: "local_agent_account_id", Kind: "account"}, {Field: "synced_agent_account_id", Kind: "account"}}, Machine: true},
+	"remove_synced_agent_account":      {Fields: []CommandTargetField{{Field: "local_agent_account_id", Kind: "account"}, {Field: "synced_agent_account_id", Kind: "account"}}, Machine: true},
 	"apply_agent_account_usage":        {Fields: []CommandTargetField{{Field: "local_agent_account_id", Kind: "account"}}, Machine: true},
 	"agent_credential_available":       {Fields: []CommandTargetField{{Field: "local_agent_account_id", Kind: "account"}, {Field: "synced_agent_account_id", Kind: "account"}}},
 	"agent_credential_devices_changed": {},

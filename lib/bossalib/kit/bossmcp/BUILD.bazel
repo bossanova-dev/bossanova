@@ -13,6 +13,7 @@ go_library(
         "setup_checks.go",
         "tools.go",
         "tools_account_upstream.go",
+        "tools_chat_start.go",
         "tools_destructive.go",
         "tools_devices.go",
         "tools_hosted.go",

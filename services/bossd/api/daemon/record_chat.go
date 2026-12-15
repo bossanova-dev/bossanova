@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -79,6 +80,74 @@ func recordChatCreateError(err error, agentSessionID string) error {
 	return connect.NewError(connect.CodeInternal, fmt.Errorf("record chat: %w", err))
 }
 
+// newChatLaunchSettings trims and checks the model and effort a new chat
+// records; every wake relaunches the chat with them, so a value the agent
+// rejects would fail each launch.
+//
+// No dated apiversion bump for RecordChat or ProxyRecordChat, which now refuse
+// an effort the chat's agent does not list. Such a chat was recorded but its
+// agent CLI refused the flag at every launch, so no client depended on the old
+// answer, and a transform could restore it only by restoring that failure. See
+// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+func (s *Server) newChatLaunchSettings(ctx context.Context, agentName string, msg *pb.RecordChatRequest) (model, effort string, err error) {
+	model = strings.TrimSpace(msg.GetModel())
+	if err := s.validateModel(model); err != nil {
+		return "", "", err
+	}
+	effort = strings.TrimSpace(msg.GetEffort())
+	if err := s.validateEffort(ctx, agentName, effort); err != nil {
+		return "", "", err
+	}
+	return model, effort, nil
+}
+
+// recordNewChat inserts the row for a chat RecordChat found no row for.
+func (s *Server) recordNewChat(ctx context.Context, msg *pb.RecordChatRequest) (*domain.AgentChat, error) {
+	// Prefer an explicit override on the request, falling back to the
+	// parent session's agent_name. Without the fallback, the SQLite
+	// store would default to "claude" regardless of which agent
+	// actually owns the session. Empty override + missing session →
+	// the default Claude agent.
+	agentName := msg.GetAgentName()
+	if agentName == "" {
+		if sess, sErr := s.sessions.Get(ctx, msg.SessionId); sErr == nil {
+			agentName = sess.AgentName
+		}
+	}
+	if agentName == "" {
+		agentName = "claude"
+	}
+	// Existing clients already use canonical Claude/Codex UUIDs. This safety
+	// check cannot be version-gated: transcript plugins reject unsafe ids for
+	// every client. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	if err := validateAgentSessionID(agentName, msg.AgentSessionId); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	model, effort, err := s.newChatLaunchSettings(ctx, agentName, msg)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if msg.GetResume() && !s.resumable(ctx, agentName, msg.SessionId, msg.AgentSessionId) {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%w: %s", errResumeChatGone, msg.AgentSessionId))
+	}
+	chat, err := s.agentChats.Create(ctx, domain.CreateAgentChatParams{
+		SessionID:      msg.SessionId,
+		AgentSessionID: msg.AgentSessionId,
+		AgentName:      agentName,
+		Title:          msg.Title,
+		Model:          model,
+		Effort:         effort,
+		Role:           recordChatRole(msg.GetRole()),
+	})
+	if err != nil {
+		return nil, recordChatCreateError(err, msg.AgentSessionId)
+	}
+	// Only a NEW chat row cancels: resuming, prompts and callbacks keep
+	// an existing chat busy, so the pending request keeps waiting.
+	s.cancelPendingForNewChat(msg.SessionId)
+	return chat, nil
+}
+
 func (s *Server) RecordChat(ctx context.Context, req *connect.Request[pb.RecordChatRequest]) (*connect.Response[pb.RecordChatResponse], error) {
 	msg := req.Msg
 	if msg.SessionId == "" {
@@ -113,44 +182,9 @@ func (s *Server) RecordChat(ctx context.Context, req *connect.Request[pb.RecordC
 		}
 	}
 	if err != nil {
-		// Prefer an explicit override on the request, falling back to the
-		// parent session's agent_name. Without the fallback, the SQLite
-		// store would default to "claude" regardless of which agent
-		// actually owns the session. Empty override + missing session →
-		// the default Claude agent.
-		agentName := msg.GetAgentName()
-		if agentName == "" {
-			if sess, sErr := s.sessions.Get(ctx, msg.SessionId); sErr == nil {
-				agentName = sess.AgentName
-			}
+		if chat, err = s.recordNewChat(ctx, msg); err != nil {
+			return nil, err
 		}
-		if agentName == "" {
-			agentName = "claude"
-		}
-		// Existing clients already use canonical Claude/Codex UUIDs. This safety
-		// check cannot be version-gated: transcript plugins reject unsafe ids for
-		// every client. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-		if err := validateAgentSessionID(agentName, msg.AgentSessionId); err != nil {
-			return nil, connect.NewError(connect.CodeInvalidArgument, err)
-		}
-		if msg.GetResume() && !s.resumable(ctx, agentName, msg.SessionId, msg.AgentSessionId) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%w: %s", errResumeChatGone, msg.AgentSessionId))
-		}
-		chat, err = s.agentChats.Create(ctx, domain.CreateAgentChatParams{
-			SessionID:      msg.SessionId,
-			AgentSessionID: msg.AgentSessionId,
-			AgentName:      agentName,
-			Title:          msg.Title,
-			Model:          msg.GetModel(),
-			Effort:         msg.GetEffort(),
-			Role:           recordChatRole(msg.GetRole()),
-		})
-		if err != nil {
-			return nil, recordChatCreateError(err, msg.AgentSessionId)
-		}
-		// Only a NEW chat row cancels: resuming, prompts and callbacks keep
-		// an existing chat busy, so the pending request keeps waiting.
-		s.cancelPendingForNewChat(msg.SessionId)
 	}
 
 	// Ensure a tmux session is alive to host the chat. The tmux server is

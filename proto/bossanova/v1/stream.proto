@@ -297,6 +297,12 @@ message OrchestratorCommand {
     // metadata); no dated API version bump. See
     // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     SyncSessionWebhookFullOrgsCommand sync_session_webhook_full_orgs = 107;
+    // bosso → daemon: drop the local copy of a synced agent account that was
+    // deleted or excluded for this daemon. Replies with a bare ok. Additive
+    // stream command: older daemons report unsupported and retry on the next
+    // inventory; no dated API version bump. See
+    // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    RemoveSyncedAgentAccountCommand remove_synced_agent_account = 108;
   }
   // Signed authorization from a locally approved viewer device (BOS-2511).
   ViewerCommandSignature viewer_signature = 103;
@@ -1214,6 +1220,7 @@ message CreateCronJobCommand {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  string effort = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // UpdateCronJobCommand asks the daemon to mutate an existing cron job. Mutable
@@ -1242,6 +1249,7 @@ message UpdateCronJobCommand {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 14 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string effort = 15 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // DeleteCronJobCommand asks the daemon to remove a cron job.
@@ -2020,6 +2028,12 @@ message ApplyAgentAccountSyncCommand {
   int32 priority = 5;
   bool is_quarantined = 6;
   bool should_verify_auth = 7;
+}
+
+// Drop the local copy of a synced agent account deleted or excluded for this daemon.
+message RemoveSyncedAgentAccountCommand {
+  string local_agent_account_id = 1;
+  string synced_agent_account_id = 2;
 }
 
 // AgentAccountUsageReport carries quota metadata from the elected poller only.

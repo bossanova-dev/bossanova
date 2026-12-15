@@ -6,7 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { tempDir } from '../scripts/test-infra/test-tmpdir.mjs'
-import { resolveRoleModel } from './skill-models.mjs'
+import { resolveConfiguredModel, resolveRoleModel } from './skill-models.mjs'
 
 const SCRIPT_PATH = fileURLToPath(new URL('./skill-models.mjs', import.meta.url))
 
@@ -138,4 +138,93 @@ test('CLI rejects an unknown role, agent or verb with exit 2', (t) => {
   }
   const verb = spawnSync(process.execPath, [SCRIPT_PATH, 'list'], { encoding: 'utf8' })
   assert.equal(verb.status, 2)
+})
+
+test('CLI resolves the epic child model per agent without warning', (t) => {
+  const repo = tempDir('skill-models-', t)
+  const models = { epicChild: { claude: 'sonnet[1m]' } }
+  fs.writeFileSync(path.join(repo, '.boss-skills.json'), JSON.stringify({ models }))
+
+  const child = resolveCli(repo, '--role', 'epicChild', '--agent', 'claude')
+  assert.equal(child.status, 0, child.stderr)
+  assert.equal(child.stdout, 'sonnet[1m]\n')
+  assert.equal(child.stderr, '')
+})
+
+test('CLI resolves an unconfigured epic child to opus[1m] on claude and to nothing elsewhere', (t) => {
+  const bare = tempDir('skill-models-bare-', t)
+  const claude = resolveCli(bare, '--role', 'epicChild', '--agent', 'claude')
+  assert.equal(claude.status, 0, claude.stderr)
+  assert.equal(claude.stdout, 'opus[1m]\n')
+  for (const agent of ['codex', 'antigravity']) {
+    const other = resolveCli(bare, '--role', 'epicChild', '--agent', agent)
+    assert.equal(other.status, 0, other.stderr)
+    assert.equal(other.stdout, '', agent)
+  }
+
+  const codexOnly = tempDir('skill-models-codex-only-', t)
+  fs.writeFileSync(
+    path.join(codexOnly, '.boss-skills.json'),
+    JSON.stringify({ models: { epicChild: { codex: 'gpt-5.5' } } }),
+  )
+  assert.equal(
+    resolveCli(codexOnly, '--role', 'epicChild', '--agent', 'claude').stdout,
+    'opus[1m]\n',
+  )
+
+  const broken = tempDir('skill-models-broken-epic-', t)
+  fs.writeFileSync(path.join(broken, '.boss-skills.json'), '{ not json')
+  assert.equal(resolveCli(broken, '--role', 'epicChild', '--agent', 'claude').stdout, 'opus[1m]\n')
+})
+
+test('resolveConfiguredModel reads from root without falling back to cwd and warns on stderr', (t) => {
+  const head = tempDir('skill-models-helper-', t)
+  const trusted = path.join(head, 'trusted')
+  fs.mkdirSync(trusted)
+  fs.writeFileSync(
+    path.join(head, '.boss-skills.json'),
+    JSON.stringify({ models: { verifySecondJudge: { antigravity: 'untrusted-model' } } }),
+  )
+  fs.writeFileSync(
+    path.join(trusted, '.boss-skills.json'),
+    JSON.stringify({ models: { verifySecondJudge: { antigravity: 'gemini-3-pro' } } }),
+  )
+
+  const warnings = []
+  const capture = (chunk) => warnings.push(chunk)
+
+  assert.equal(
+    resolveConfiguredModel({
+      role: 'verifySecondJudge',
+      agent: 'antigravity',
+      root: trusted,
+      cwd: head,
+      stderr: capture,
+    }),
+    'gemini-3-pro',
+  )
+  assert.equal(warnings.length, 0)
+
+  assert.equal(
+    resolveConfiguredModel({
+      role: 'verifySecondJudge',
+      agent: 'antigravity',
+      root: '',
+      cwd: head,
+      stderr: capture,
+    }),
+    null,
+  )
+  assert.match(warnings.join(''), /is not an absolute directory/)
+
+  assert.equal(
+    resolveConfiguredModel({
+      role: 'epicChild',
+      agent: 'claude',
+      root: trusted,
+      cwd: head,
+      stderr: capture,
+    }),
+    'opus[1m]',
+  )
 })

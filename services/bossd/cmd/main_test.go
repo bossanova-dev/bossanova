@@ -970,20 +970,22 @@ func TestChatUploadSenderMapsUnconfirmedToTheSentinel(t *testing.T) {
 // able to tell apart: a good read, a read that failed and left a stale cache
 // behind, and a good read of a flagged, blanked record.
 type fakeTokenReloader struct {
-	outcome       upstream.ReloadOutcome
-	token         string
-	expiresAt     time.Time
-	reloginReason string
-	reloads       int
+	outcome         upstream.ReloadOutcome
+	token           string
+	expiresAt       time.Time
+	reloginReason   string
+	retryingRefresh bool
+	reloads         int
 }
 
 func (f *fakeTokenReloader) ReloadResult() upstream.ReloadOutcome {
 	f.reloads++
 	return f.outcome
 }
-func (f *fakeTokenReloader) Token() string         { return f.token }
-func (f *fakeTokenReloader) ExpiresAt() time.Time  { return f.expiresAt }
-func (f *fakeTokenReloader) ReloginReason() string { return f.reloginReason }
+func (f *fakeTokenReloader) Token() string           { return f.token }
+func (f *fakeTokenReloader) ExpiresAt() time.Time    { return f.expiresAt }
+func (f *fakeTokenReloader) ReloginReason() string   { return f.reloginReason }
+func (f *fakeTokenReloader) IsRetryingRefresh() bool { return f.retryingRefresh }
 
 // CredentialVerdict mirrors the real provider's rule so these log-shape tests
 // stay consistent with the gate they now run through: a record is usable only
@@ -1162,6 +1164,30 @@ func TestStreamAuthAdapterAuthStateReadsLiveSources(t *testing.T) {
 	}
 	if state.LastRegisteredAt.IsZero() {
 		t.Error("LastRegisteredAt is zero while the holder carries a seeded token")
+	}
+	if state.IsRefreshRetrying {
+		t.Error("IsRefreshRetrying = true, want false when provider is not retrying")
+	}
+}
+
+func TestStreamAuthAdapterAuthStateReportsRefreshRetrying(t *testing.T) {
+	t.Parallel()
+
+	adapter := &streamAuthAdapter{
+		authState:     upstream.NewAuthState(),
+		tokenProvider: &fakeTokenReloader{retryingRefresh: true},
+	}
+
+	state := adapter.AuthState(context.Background())
+
+	if !state.IsRefreshRetrying {
+		t.Error("IsRefreshRetrying = false, want true while provider is retrying refresh")
+	}
+	if state.NeedsLogin {
+		t.Error("NeedsLogin = true, want false while retrying refresh")
+	}
+	if state.ReloginReason != "" {
+		t.Errorf("ReloginReason = %q, want empty while retrying refresh", state.ReloginReason)
 	}
 }
 

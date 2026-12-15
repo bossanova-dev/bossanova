@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { resolveOperation, runOperation } from '../tracker/operation-runner.mjs'
 import { bossCallbackPolicy } from '../callback/boss.mjs'
 import { epicWaitGroup } from '../callback/epic-target.mjs'
+import { defaultRoleModel } from '../skill-models.mjs'
 
 /** Callback rows the daemon still holds for delivery count as live coverage. */
 const LIVE_CALLBACK_STATES = new Set(['active', 'leased'])
@@ -379,6 +380,7 @@ export function createEpicIo({
     },
 
     createSession({ ticket }) {
+      const agent = state.agent || 'claude'
       const args = [
         'new',
         '--repo',
@@ -388,13 +390,16 @@ export function createEpicIo({
         '--title',
         `[${ticket.id}] ${ticket.title ?? ''}`.trim(),
         '--agent',
-        state.agent || 'claude',
+        agent,
         '--tmux-unattended',
         '--tracker-id',
         ticket.id,
         '--json',
       ]
-      if (isNonEmptyString(model)) args.push('--model', model)
+      const childModel = isNonEmptyString(model)
+        ? model
+        : (defaultRoleModel('epicChild', agent) ?? '')
+      if (isNonEmptyString(childModel)) args.push('--model', childModel)
       if (isNonEmptyString(state.baseBranch)) args.push('--base-branch', state.baseBranch)
       if (isNonEmptyString(trackerSource)) args.push('--tracker-source', trackerSource)
       const url = ticket.url ?? ticketUrls[ticket.id]

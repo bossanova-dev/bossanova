@@ -148,6 +148,9 @@ func IsJoinClaimedError(err error) bool {
 	if err == nil {
 		return false
 	}
+	if _, ok := rpcerr.RosterUpgradeHeadline(err); ok {
+		return false
+	}
 	switch rpcerr.KindOf(err) {
 	case rpcerr.AlreadyExists:
 		return true

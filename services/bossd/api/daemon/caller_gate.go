@@ -23,6 +23,7 @@ type CallerAuthority interface {
 // commands before dispatching them through CommandHandlerAdapter.
 var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceSignOrganizationRosterEntryProcedure:  domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceTrustOrganizationRosterHeadProcedure:  domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceSetRecoveryKeyProcedure:               domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServicePrepareRecoveryAddProcedure:           domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceSubmitRecoveryAddProcedure:            domain.CapabilityDeviceTrust,
@@ -31,6 +32,7 @@ var callerCapabilities = map[string]domain.CallerCapability{
 	bossanovav1connect.DaemonServiceApproveLocalDeviceJoinProcedure:       domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceDenyDeviceJoinRequestProcedure:        domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceRevokeRosterDeviceProcedure:           domain.CapabilityDeviceTrust,
+	bossanovav1connect.DaemonServiceTrustRosterResetProcedure:             domain.CapabilityDeviceTrust,
 	bossanovav1connect.DaemonServiceAcceptSessionPRBlockerProcedure:       domain.CapabilityVerifyAccept,
 	bossanovav1connect.DaemonServiceFollowUpSessionPRNotesProcedure:       domain.CapabilityVerifyFollowUp,
 	bossanovav1connect.DaemonServiceApproveSessionPRProcedure:             domain.CapabilityVerifyApprove,

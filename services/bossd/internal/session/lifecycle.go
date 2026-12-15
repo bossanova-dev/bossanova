@@ -1677,8 +1677,9 @@ func (l *Lifecycle) primaryChatForSession(ctx context.Context, sess *models.Sess
 // primary chat exists yet (first-start seed) so the seed on the session still
 // governs the very first spawn. A chat that never bound its own account
 // (nil AccountID) or model ("") inherits the session's mirrored value,
-// preserving the same-provider common case. Until chats have their own effort
-// column, cross-agent chats resolve effort from the spawning agent's config.
+// preserving the same-provider common case. A chat's own effort wins; a chat
+// without one takes the session's for the same agent, else the spawning agent's
+// configured default.
 func (l *Lifecycle) effectiveSpawnSession(ctx context.Context, sess *models.Session) *models.Session {
 	spawnSess, _ := l.effectiveSpawnTarget(ctx, sess)
 	return spawnSess
@@ -1708,7 +1709,7 @@ func (l *Lifecycle) effectiveSpawnTarget(ctx context.Context, sess *models.Sessi
 		// above, exactly as the effort line below does.
 		eff.Model = EffectiveModelForAgent(sess.AgentName, sess.Model, eff.AgentName)
 	}
-	eff.EffectiveEffort = EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, eff.AgentName)
+	eff.EffectiveEffort = chatEffort(chat, EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, eff.AgentName))
 	if chat.AccountID != nil {
 		eff.AccountID = chat.AccountID
 	}
@@ -1732,14 +1733,23 @@ func EffectiveModelForAgent(sessionAgentName, sessionModel, spawnAgentName strin
 
 // EffectiveEffortForAgent returns the effort to send to the plugin that will
 // actually spawn a run. The original session's write-once effort remains the
-// authority for its own agent; cross-agent chats do not yet carry an effort
-// column, so they resolve from the spawning agent's current per-agent config or
-// built-in default.
+// authority for its own agent; a cross-agent run resolves from the spawning
+// agent's current per-agent config or built-in default. chatEffort lets a
+// chat's own stored effort win over either.
 func EffectiveEffortForAgent(sessionAgentName, sessionEffectiveEffort, spawnAgentName string) string {
 	if sessionAgentName == "" || spawnAgentName == "" || spawnAgentName == sessionAgentName {
 		return sessionEffectiveEffort
 	}
 	return configuredDefaultEffort(spawnAgentName)
+}
+
+// chatEffort is the effort a chat's run uses: the chat's own stored effort
+// when it has one, else the session-derived fallback.
+func chatEffort(chat *domain.AgentChat, fallback string) string {
+	if chat != nil && chat.Effort != "" {
+		return chat.Effort
+	}
+	return fallback
 }
 
 func configuredDefaultEffort(agentName string) string {

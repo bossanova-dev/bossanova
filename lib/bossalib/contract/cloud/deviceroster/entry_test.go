@@ -262,8 +262,8 @@ func TestValidateEntryRejectsDisallowedKindFields(t *testing.T) {
 			entry: Entry{Version: 1, UserScope: "u", Seq: 0, Kind: KindGenesis, DeviceID: id, DeviceKind: DeviceKindDaemon, SigningPub: pub},
 		},
 		{
-			name:  "unknown_kind",
-			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: EntryKind("upgrade"), DeviceID: id, Signer: id},
+			name:  "empty_kind",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: "", DeviceID: id, Signer: id},
 		},
 		{
 			name:  "genesis_nonzero_seq",
@@ -382,6 +382,35 @@ func TestValidateEntryRejectsDisallowedKindFields(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("unknown_kind", func(t *testing.T) {
+		e := Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: EntryKind("upgrade"), DeviceID: id, CreatedAt: 1700000001000, Signer: id}
+		_, err := Encode(e)
+		if !errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Encode(unknown_kind) error = %v, want ErrUnknownEntryKind", err)
+		}
+		if errors.Is(err, ErrInvalidEntry) {
+			t.Fatalf("Encode(unknown_kind) error = %v, must not match ErrInvalidEntry", err)
+		}
+		raw := encodeFields(e)
+		if _, err := Decode(raw); !errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Decode(unknown_kind) error = %v, want ErrUnknownEntryKind", err)
+		}
+		got, err := DecodeUnverified(raw)
+		if err != nil {
+			t.Fatalf("DecodeUnverified(unknown_kind) error = %v", err)
+		}
+		if got.Seq != e.Seq || got.Kind != e.Kind || got.UserScope != e.UserScope || got.Signer != e.Signer || got.CreatedAt != e.CreatedAt {
+			t.Fatalf("DecodeUnverified(unknown_kind) = %+v, want seq=%d kind=%q scope=%q signer=%q createdAt=%d", got, e.Seq, e.Kind, e.UserScope, e.Signer, e.CreatedAt)
+		}
+		emptyRaw := encodeFields(Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: "", DeviceID: id, Signer: id})
+		if _, err := DecodeUnverified(emptyRaw); !errors.Is(err, ErrInvalidEntry) {
+			t.Fatalf("DecodeUnverified(empty_kind) error = %v, want ErrInvalidEntry", err)
+		}
+		if _, err := DecodeUnverified([]byte("corrupt")); !errors.Is(err, ErrInvalidEntry) {
+			t.Fatalf("DecodeUnverified(corrupt) error = %v, want ErrInvalidEntry", err)
+		}
+	})
 }
 
 func TestSignRejectsInvalidPrivateKey(t *testing.T) {

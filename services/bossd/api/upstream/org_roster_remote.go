@@ -70,7 +70,7 @@ func decodeMemberRoster(member *pb.OrganizationMemberRoster) (domain.DeviceRoste
 		if r == nil {
 			return out, errors.New("missing member roster entry")
 		}
-		decoded, err := device.Decode(r.Entry)
+		decoded, err := device.DecodeUnverified(r.Entry)
 		if err != nil {
 			return out, err
 		}

@@ -190,6 +190,9 @@ const (
 	// OrchestratorServiceSeparateSyncedAgentAccountsProcedure is the fully-qualified name of the
 	// OrchestratorService's SeparateSyncedAgentAccounts RPC.
 	OrchestratorServiceSeparateSyncedAgentAccountsProcedure = "/bossanova.v1.OrchestratorService/SeparateSyncedAgentAccounts"
+	// OrchestratorServiceDeleteSyncedAgentAccountProcedure is the fully-qualified name of the
+	// OrchestratorService's DeleteSyncedAgentAccount RPC.
+	OrchestratorServiceDeleteSyncedAgentAccountProcedure = "/bossanova.v1.OrchestratorService/DeleteSyncedAgentAccount"
 	// OrchestratorServiceProxyListChatsProcedure is the fully-qualified name of the
 	// OrchestratorService's ProxyListChats RPC.
 	OrchestratorServiceProxyListChatsProcedure = "/bossanova.v1.OrchestratorService/ProxyListChats"
@@ -370,6 +373,12 @@ const (
 	// OrchestratorServiceCompleteDeviceJoinRequestProcedure is the fully-qualified name of the
 	// OrchestratorService's CompleteDeviceJoinRequest RPC.
 	OrchestratorServiceCompleteDeviceJoinRequestProcedure = "/bossanova.v1.OrchestratorService/CompleteDeviceJoinRequest"
+	// OrchestratorServicePrepareDeviceRosterResetProcedure is the fully-qualified name of the
+	// OrchestratorService's PrepareDeviceRosterReset RPC.
+	OrchestratorServicePrepareDeviceRosterResetProcedure = "/bossanova.v1.OrchestratorService/PrepareDeviceRosterReset"
+	// OrchestratorServiceResetDeviceRosterProcedure is the fully-qualified name of the
+	// OrchestratorService's ResetDeviceRoster RPC.
+	OrchestratorServiceResetDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ResetDeviceRoster"
 	// OrchestratorServiceListDaemonDeviceRosterProcedure is the fully-qualified name of the
 	// OrchestratorService's ListDaemonDeviceRoster RPC.
 	OrchestratorServiceListDaemonDeviceRosterProcedure = "/bossanova.v1.OrchestratorService/ListDaemonDeviceRoster"
@@ -433,6 +442,9 @@ const (
 	// OrchestratorServiceListCredentialAgentAccountsProcedure is the fully-qualified name of the
 	// OrchestratorService's ListCredentialAgentAccounts RPC.
 	OrchestratorServiceListCredentialAgentAccountsProcedure = "/bossanova.v1.OrchestratorService/ListCredentialAgentAccounts"
+	// OrchestratorServiceRemoveDaemonSyncedAgentAccountProcedure is the fully-qualified name of the
+	// OrchestratorService's RemoveDaemonSyncedAgentAccount RPC.
+	OrchestratorServiceRemoveDaemonSyncedAgentAccountProcedure = "/bossanova.v1.OrchestratorService/RemoveDaemonSyncedAgentAccount"
 	// OrchestratorServiceSyncDaemonNotesProcedure is the fully-qualified name of the
 	// OrchestratorService's SyncDaemonNotes RPC.
 	OrchestratorServiceSyncDaemonNotesProcedure = "/bossanova.v1.OrchestratorService/SyncDaemonNotes"
@@ -837,6 +849,9 @@ type OrchestratorServiceClient interface {
 	UpdateSyncedAgentAccount(context.Context, *connect.Request[v1.UpdateSyncedAgentAccountRequest]) (*connect.Response[v1.UpdateSyncedAgentAccountResponse], error)
 	LinkSyncedAgentAccounts(context.Context, *connect.Request[v1.LinkSyncedAgentAccountsRequest]) (*connect.Response[v1.LinkSyncedAgentAccountsResponse], error)
 	SeparateSyncedAgentAccounts(context.Context, *connect.Request[v1.SeparateSyncedAgentAccountsRequest]) (*connect.Response[v1.SeparateSyncedAgentAccountsResponse], error)
+	// Additive registry RPC; older clients never call it and observe no change.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	DeleteSyncedAgentAccount(context.Context, *connect.Request[v1.DeleteSyncedAgentAccountRequest]) (*connect.Response[v1.DeleteSyncedAgentAccountResponse], error)
 	// Read-tier MCP gateway parity (BOS-401). Session-scoped reads route to the
 	// owning daemon via FindSessionDaemon; session-less reads aggregate across the
 	// caller's Ready daemons via the shared resolver.
@@ -994,6 +1009,13 @@ type OrchestratorServiceClient interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
 	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
 	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	// PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
+	// lost every device and the recovery phrase found a new roster epoch from a
+	// fresh browser. Both need an interactive login newer than the
+	// reauthentication window. New procedures only, so no dated bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	PrepareDeviceRosterReset(context.Context, *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error)
+	ResetDeviceRoster(context.Context, *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error)
 	// No API version bump: moving the five daemon enrollment procedures to
 	// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
 	// successes for unapproved daemons; approved callers and all verify/off
@@ -1047,6 +1069,13 @@ type OrchestratorServiceClient interface {
 	// daemon. It is the daemon-token counterpart of the user-level
 	// ListSyncedAgentAccounts, which also carries every member daemon's reports.
 	ListCredentialAgentAccounts(context.Context, *connect.Request[v1.ListCredentialAgentAccountsRequest]) (*connect.Response[v1.ListCredentialAgentAccountsResponse], error)
+	// RemoveDaemonSyncedAgentAccount records the calling daemon's removal of a
+	// synced agent account: THIS_DAEMON excludes only the caller, and EVERYWHERE
+	// deletes the synced account and tells other member daemons to drop their
+	// local copies. Additive daemon-token RPC; older daemons never call it and
+	// observe no change. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	RemoveDaemonSyncedAgentAccount(context.Context, *connect.Request[v1.RemoveDaemonSyncedAgentAccountRequest]) (*connect.Response[v1.RemoveDaemonSyncedAgentAccountResponse], error)
 	// SyncDaemonNotes mirrors a batch of a daemon's local notes into bosso. It
 	// authenticates the daemon session, the same principal as
 	// PublishDaemonSnapshot; a user token is Unauthenticated. The daemon owner is
@@ -1787,6 +1816,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("SeparateSyncedAgentAccounts")),
 			connect.WithClientOptions(opts...),
 		),
+		deleteSyncedAgentAccount: connect.NewClient[v1.DeleteSyncedAgentAccountRequest, v1.DeleteSyncedAgentAccountResponse](
+			httpClient,
+			baseURL+OrchestratorServiceDeleteSyncedAgentAccountProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("DeleteSyncedAgentAccount")),
+			connect.WithClientOptions(opts...),
+		),
 		proxyListChats: connect.NewClient[v1.ProxyListChatsRequest, v1.ProxyListChatsResponse](
 			httpClient,
 			baseURL+OrchestratorServiceProxyListChatsProcedure,
@@ -2147,6 +2182,18 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDeviceJoinRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		prepareDeviceRosterReset: connect.NewClient[v1.PrepareDeviceRosterResetRequest, v1.PrepareDeviceRosterResetResponse](
+			httpClient,
+			baseURL+OrchestratorServicePrepareDeviceRosterResetProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("PrepareDeviceRosterReset")),
+			connect.WithClientOptions(opts...),
+		),
+		resetDeviceRoster: connect.NewClient[v1.ResetDeviceRosterRequest, v1.ResetDeviceRosterResponse](
+			httpClient,
+			baseURL+OrchestratorServiceResetDeviceRosterProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("ResetDeviceRoster")),
+			connect.WithClientOptions(opts...),
+		),
 		listDaemonDeviceRoster: connect.NewClient[v1.ListDaemonDeviceRosterRequest, v1.ListDaemonDeviceRosterResponse](
 			httpClient,
 			baseURL+OrchestratorServiceListDaemonDeviceRosterProcedure,
@@ -2271,6 +2318,12 @@ func NewOrchestratorServiceClient(httpClient connect.HTTPClient, baseURL string,
 			httpClient,
 			baseURL+OrchestratorServiceListCredentialAgentAccountsProcedure,
 			connect.WithSchema(orchestratorServiceMethods.ByName("ListCredentialAgentAccounts")),
+			connect.WithClientOptions(opts...),
+		),
+		removeDaemonSyncedAgentAccount: connect.NewClient[v1.RemoveDaemonSyncedAgentAccountRequest, v1.RemoveDaemonSyncedAgentAccountResponse](
+			httpClient,
+			baseURL+OrchestratorServiceRemoveDaemonSyncedAgentAccountProcedure,
+			connect.WithSchema(orchestratorServiceMethods.ByName("RemoveDaemonSyncedAgentAccount")),
 			connect.WithClientOptions(opts...),
 		),
 		syncDaemonNotes: connect.NewClient[v1.SyncDaemonNotesRequest, v1.SyncDaemonNotesResponse](
@@ -2852,6 +2905,7 @@ type orchestratorServiceClient struct {
 	updateSyncedAgentAccount               *connect.Client[v1.UpdateSyncedAgentAccountRequest, v1.UpdateSyncedAgentAccountResponse]
 	linkSyncedAgentAccounts                *connect.Client[v1.LinkSyncedAgentAccountsRequest, v1.LinkSyncedAgentAccountsResponse]
 	separateSyncedAgentAccounts            *connect.Client[v1.SeparateSyncedAgentAccountsRequest, v1.SeparateSyncedAgentAccountsResponse]
+	deleteSyncedAgentAccount               *connect.Client[v1.DeleteSyncedAgentAccountRequest, v1.DeleteSyncedAgentAccountResponse]
 	proxyListChats                         *connect.Client[v1.ProxyListChatsRequest, v1.ProxyListChatsResponse]
 	proxyListTrashedChats                  *connect.Client[v1.ProxyListTrashedChatsRequest, v1.ProxyListTrashedChatsResponse]
 	proxyRestoreChat                       *connect.Client[v1.ProxyRestoreChatRequest, v1.ProxyRestoreChatResponse]
@@ -2912,6 +2966,8 @@ type orchestratorServiceClient struct {
 	getDeviceJoinRequest                   *connect.Client[v1.GetDeviceJoinRequestRequest, v1.GetDeviceJoinRequestResponse]
 	respondDeviceJoinRequest               *connect.Client[v1.RespondDeviceJoinRequestRequest, v1.RespondDeviceJoinRequestResponse]
 	completeDeviceJoinRequest              *connect.Client[v1.CompleteDeviceJoinRequestRequest, v1.CompleteDeviceJoinRequestResponse]
+	prepareDeviceRosterReset               *connect.Client[v1.PrepareDeviceRosterResetRequest, v1.PrepareDeviceRosterResetResponse]
+	resetDeviceRoster                      *connect.Client[v1.ResetDeviceRosterRequest, v1.ResetDeviceRosterResponse]
 	listDaemonDeviceRoster                 *connect.Client[v1.ListDaemonDeviceRosterRequest, v1.ListDaemonDeviceRosterResponse]
 	appendDaemonDeviceRosterEntry          *connect.Client[v1.AppendDaemonDeviceRosterEntryRequest, v1.AppendDaemonDeviceRosterEntryResponse]
 	createDaemonDeviceJoinRequest          *connect.Client[v1.CreateDaemonDeviceJoinRequestRequest, v1.CreateDaemonDeviceJoinRequestResponse]
@@ -2933,6 +2989,7 @@ type orchestratorServiceClient struct {
 	acquireAgentCredentialRefreshLease     *connect.Client[v1.AcquireAgentCredentialRefreshLeaseRequest, v1.AcquireAgentCredentialRefreshLeaseResponse]
 	releaseAgentCredentialRefreshLease     *connect.Client[v1.ReleaseAgentCredentialRefreshLeaseRequest, v1.ReleaseAgentCredentialRefreshLeaseResponse]
 	listCredentialAgentAccounts            *connect.Client[v1.ListCredentialAgentAccountsRequest, v1.ListCredentialAgentAccountsResponse]
+	removeDaemonSyncedAgentAccount         *connect.Client[v1.RemoveDaemonSyncedAgentAccountRequest, v1.RemoveDaemonSyncedAgentAccountResponse]
 	syncDaemonNotes                        *connect.Client[v1.SyncDaemonNotesRequest, v1.SyncDaemonNotesResponse]
 	issueGitHubInstallationToken           *connect.Client[v1.IssueGitHubInstallationTokenRequest, v1.IssueGitHubInstallationTokenResponse]
 	upsertProofCheckRun                    *connect.Client[v1.UpsertProofCheckRunRequest, v1.UpsertProofCheckRunResponse]
@@ -3286,6 +3343,11 @@ func (c *orchestratorServiceClient) SeparateSyncedAgentAccounts(ctx context.Cont
 	return c.separateSyncedAgentAccounts.CallUnary(ctx, req)
 }
 
+// DeleteSyncedAgentAccount calls bossanova.v1.OrchestratorService.DeleteSyncedAgentAccount.
+func (c *orchestratorServiceClient) DeleteSyncedAgentAccount(ctx context.Context, req *connect.Request[v1.DeleteSyncedAgentAccountRequest]) (*connect.Response[v1.DeleteSyncedAgentAccountResponse], error) {
+	return c.deleteSyncedAgentAccount.CallUnary(ctx, req)
+}
+
 // ProxyListChats calls bossanova.v1.OrchestratorService.ProxyListChats.
 func (c *orchestratorServiceClient) ProxyListChats(ctx context.Context, req *connect.Request[v1.ProxyListChatsRequest]) (*connect.Response[v1.ProxyListChatsResponse], error) {
 	return c.proxyListChats.CallUnary(ctx, req)
@@ -3589,6 +3651,16 @@ func (c *orchestratorServiceClient) CompleteDeviceJoinRequest(ctx context.Contex
 	return c.completeDeviceJoinRequest.CallUnary(ctx, req)
 }
 
+// PrepareDeviceRosterReset calls bossanova.v1.OrchestratorService.PrepareDeviceRosterReset.
+func (c *orchestratorServiceClient) PrepareDeviceRosterReset(ctx context.Context, req *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error) {
+	return c.prepareDeviceRosterReset.CallUnary(ctx, req)
+}
+
+// ResetDeviceRoster calls bossanova.v1.OrchestratorService.ResetDeviceRoster.
+func (c *orchestratorServiceClient) ResetDeviceRoster(ctx context.Context, req *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error) {
+	return c.resetDeviceRoster.CallUnary(ctx, req)
+}
+
 // ListDaemonDeviceRoster calls bossanova.v1.OrchestratorService.ListDaemonDeviceRoster.
 func (c *orchestratorServiceClient) ListDaemonDeviceRoster(ctx context.Context, req *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error) {
 	return c.listDaemonDeviceRoster.CallUnary(ctx, req)
@@ -3699,6 +3771,12 @@ func (c *orchestratorServiceClient) ReleaseAgentCredentialRefreshLease(ctx conte
 // ListCredentialAgentAccounts calls bossanova.v1.OrchestratorService.ListCredentialAgentAccounts.
 func (c *orchestratorServiceClient) ListCredentialAgentAccounts(ctx context.Context, req *connect.Request[v1.ListCredentialAgentAccountsRequest]) (*connect.Response[v1.ListCredentialAgentAccountsResponse], error) {
 	return c.listCredentialAgentAccounts.CallUnary(ctx, req)
+}
+
+// RemoveDaemonSyncedAgentAccount calls
+// bossanova.v1.OrchestratorService.RemoveDaemonSyncedAgentAccount.
+func (c *orchestratorServiceClient) RemoveDaemonSyncedAgentAccount(ctx context.Context, req *connect.Request[v1.RemoveDaemonSyncedAgentAccountRequest]) (*connect.Response[v1.RemoveDaemonSyncedAgentAccountResponse], error) {
+	return c.removeDaemonSyncedAgentAccount.CallUnary(ctx, req)
 }
 
 // SyncDaemonNotes calls bossanova.v1.OrchestratorService.SyncDaemonNotes.
@@ -4279,6 +4357,9 @@ type OrchestratorServiceHandler interface {
 	UpdateSyncedAgentAccount(context.Context, *connect.Request[v1.UpdateSyncedAgentAccountRequest]) (*connect.Response[v1.UpdateSyncedAgentAccountResponse], error)
 	LinkSyncedAgentAccounts(context.Context, *connect.Request[v1.LinkSyncedAgentAccountsRequest]) (*connect.Response[v1.LinkSyncedAgentAccountsResponse], error)
 	SeparateSyncedAgentAccounts(context.Context, *connect.Request[v1.SeparateSyncedAgentAccountsRequest]) (*connect.Response[v1.SeparateSyncedAgentAccountsResponse], error)
+	// Additive registry RPC; older clients never call it and observe no change.
+	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	DeleteSyncedAgentAccount(context.Context, *connect.Request[v1.DeleteSyncedAgentAccountRequest]) (*connect.Response[v1.DeleteSyncedAgentAccountResponse], error)
 	// Read-tier MCP gateway parity (BOS-401). Session-scoped reads route to the
 	// owning daemon via FindSessionDaemon; session-less reads aggregate across the
 	// caller's Ready daemons via the shared resolver.
@@ -4436,6 +4517,13 @@ type OrchestratorServiceHandler interface {
 	GetDeviceJoinRequest(context.Context, *connect.Request[v1.GetDeviceJoinRequestRequest]) (*connect.Response[v1.GetDeviceJoinRequestResponse], error)
 	RespondDeviceJoinRequest(context.Context, *connect.Request[v1.RespondDeviceJoinRequestRequest]) (*connect.Response[v1.RespondDeviceJoinRequestResponse], error)
 	CompleteDeviceJoinRequest(context.Context, *connect.Request[v1.CompleteDeviceJoinRequestRequest]) (*connect.Response[v1.CompleteDeviceJoinRequestResponse], error)
+	// PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
+	// lost every device and the recovery phrase found a new roster epoch from a
+	// fresh browser. Both need an interactive login newer than the
+	// reauthentication window. New procedures only, so no dated bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	PrepareDeviceRosterReset(context.Context, *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error)
+	ResetDeviceRoster(context.Context, *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error)
 	// No API version bump: moving the five daemon enrollment procedures to
 	// AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT only turns require-mode refusals into
 	// successes for unapproved daemons; approved callers and all verify/off
@@ -4489,6 +4577,13 @@ type OrchestratorServiceHandler interface {
 	// daemon. It is the daemon-token counterpart of the user-level
 	// ListSyncedAgentAccounts, which also carries every member daemon's reports.
 	ListCredentialAgentAccounts(context.Context, *connect.Request[v1.ListCredentialAgentAccountsRequest]) (*connect.Response[v1.ListCredentialAgentAccountsResponse], error)
+	// RemoveDaemonSyncedAgentAccount records the calling daemon's removal of a
+	// synced agent account: THIS_DAEMON excludes only the caller, and EVERYWHERE
+	// deletes the synced account and tells other member daemons to drop their
+	// local copies. Additive daemon-token RPC; older daemons never call it and
+	// observe no change. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	RemoveDaemonSyncedAgentAccount(context.Context, *connect.Request[v1.RemoveDaemonSyncedAgentAccountRequest]) (*connect.Response[v1.RemoveDaemonSyncedAgentAccountResponse], error)
 	// SyncDaemonNotes mirrors a batch of a daemon's local notes into bosso. It
 	// authenticates the daemon session, the same principal as
 	// PublishDaemonSnapshot; a user token is Unauthenticated. The daemon owner is
@@ -5225,6 +5320,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("SeparateSyncedAgentAccounts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServiceDeleteSyncedAgentAccountHandler := connect.NewUnaryHandler(
+		OrchestratorServiceDeleteSyncedAgentAccountProcedure,
+		svc.DeleteSyncedAgentAccount,
+		connect.WithSchema(orchestratorServiceMethods.ByName("DeleteSyncedAgentAccount")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceProxyListChatsHandler := connect.NewUnaryHandler(
 		OrchestratorServiceProxyListChatsProcedure,
 		svc.ProxyListChats,
@@ -5585,6 +5686,18 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		connect.WithSchema(orchestratorServiceMethods.ByName("CompleteDeviceJoinRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	orchestratorServicePrepareDeviceRosterResetHandler := connect.NewUnaryHandler(
+		OrchestratorServicePrepareDeviceRosterResetProcedure,
+		svc.PrepareDeviceRosterReset,
+		connect.WithSchema(orchestratorServiceMethods.ByName("PrepareDeviceRosterReset")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceResetDeviceRosterHandler := connect.NewUnaryHandler(
+		OrchestratorServiceResetDeviceRosterProcedure,
+		svc.ResetDeviceRoster,
+		connect.WithSchema(orchestratorServiceMethods.ByName("ResetDeviceRoster")),
+		connect.WithHandlerOptions(opts...),
+	)
 	orchestratorServiceListDaemonDeviceRosterHandler := connect.NewUnaryHandler(
 		OrchestratorServiceListDaemonDeviceRosterProcedure,
 		svc.ListDaemonDeviceRoster,
@@ -5709,6 +5822,12 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 		OrchestratorServiceListCredentialAgentAccountsProcedure,
 		svc.ListCredentialAgentAccounts,
 		connect.WithSchema(orchestratorServiceMethods.ByName("ListCredentialAgentAccounts")),
+		connect.WithHandlerOptions(opts...),
+	)
+	orchestratorServiceRemoveDaemonSyncedAgentAccountHandler := connect.NewUnaryHandler(
+		OrchestratorServiceRemoveDaemonSyncedAgentAccountProcedure,
+		svc.RemoveDaemonSyncedAgentAccount,
+		connect.WithSchema(orchestratorServiceMethods.ByName("RemoveDaemonSyncedAgentAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
 	orchestratorServiceSyncDaemonNotesHandler := connect.NewUnaryHandler(
@@ -6339,6 +6458,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceLinkSyncedAgentAccountsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceSeparateSyncedAgentAccountsProcedure:
 			orchestratorServiceSeparateSyncedAgentAccountsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceDeleteSyncedAgentAccountProcedure:
+			orchestratorServiceDeleteSyncedAgentAccountHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListChatsProcedure:
 			orchestratorServiceProxyListChatsHandler.ServeHTTP(w, r)
 		case OrchestratorServiceProxyListTrashedChatsProcedure:
@@ -6459,6 +6580,10 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceRespondDeviceJoinRequestHandler.ServeHTTP(w, r)
 		case OrchestratorServiceCompleteDeviceJoinRequestProcedure:
 			orchestratorServiceCompleteDeviceJoinRequestHandler.ServeHTTP(w, r)
+		case OrchestratorServicePrepareDeviceRosterResetProcedure:
+			orchestratorServicePrepareDeviceRosterResetHandler.ServeHTTP(w, r)
+		case OrchestratorServiceResetDeviceRosterProcedure:
+			orchestratorServiceResetDeviceRosterHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListDaemonDeviceRosterProcedure:
 			orchestratorServiceListDaemonDeviceRosterHandler.ServeHTTP(w, r)
 		case OrchestratorServiceAppendDaemonDeviceRosterEntryProcedure:
@@ -6501,6 +6626,8 @@ func NewOrchestratorServiceHandler(svc OrchestratorServiceHandler, opts ...conne
 			orchestratorServiceReleaseAgentCredentialRefreshLeaseHandler.ServeHTTP(w, r)
 		case OrchestratorServiceListCredentialAgentAccountsProcedure:
 			orchestratorServiceListCredentialAgentAccountsHandler.ServeHTTP(w, r)
+		case OrchestratorServiceRemoveDaemonSyncedAgentAccountProcedure:
+			orchestratorServiceRemoveDaemonSyncedAgentAccountHandler.ServeHTTP(w, r)
 		case OrchestratorServiceSyncDaemonNotesProcedure:
 			orchestratorServiceSyncDaemonNotesHandler.ServeHTTP(w, r)
 		case OrchestratorServiceIssueGitHubInstallationTokenProcedure:
@@ -6892,6 +7019,10 @@ func (UnimplementedOrchestratorServiceHandler) SeparateSyncedAgentAccounts(conte
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.SeparateSyncedAgentAccounts is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) DeleteSyncedAgentAccount(context.Context, *connect.Request[v1.DeleteSyncedAgentAccountRequest]) (*connect.Response[v1.DeleteSyncedAgentAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.DeleteSyncedAgentAccount is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ProxyListChats(context.Context, *connect.Request[v1.ProxyListChatsRequest]) (*connect.Response[v1.ProxyListChatsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ProxyListChats is not implemented"))
 }
@@ -7132,6 +7263,14 @@ func (UnimplementedOrchestratorServiceHandler) CompleteDeviceJoinRequest(context
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.CompleteDeviceJoinRequest is not implemented"))
 }
 
+func (UnimplementedOrchestratorServiceHandler) PrepareDeviceRosterReset(context.Context, *connect.Request[v1.PrepareDeviceRosterResetRequest]) (*connect.Response[v1.PrepareDeviceRosterResetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.PrepareDeviceRosterReset is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) ResetDeviceRoster(context.Context, *connect.Request[v1.ResetDeviceRosterRequest]) (*connect.Response[v1.ResetDeviceRosterResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ResetDeviceRoster is not implemented"))
+}
+
 func (UnimplementedOrchestratorServiceHandler) ListDaemonDeviceRoster(context.Context, *connect.Request[v1.ListDaemonDeviceRosterRequest]) (*connect.Response[v1.ListDaemonDeviceRosterResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListDaemonDeviceRoster is not implemented"))
 }
@@ -7214,6 +7353,10 @@ func (UnimplementedOrchestratorServiceHandler) ReleaseAgentCredentialRefreshLeas
 
 func (UnimplementedOrchestratorServiceHandler) ListCredentialAgentAccounts(context.Context, *connect.Request[v1.ListCredentialAgentAccountsRequest]) (*connect.Response[v1.ListCredentialAgentAccountsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.ListCredentialAgentAccounts is not implemented"))
+}
+
+func (UnimplementedOrchestratorServiceHandler) RemoveDaemonSyncedAgentAccount(context.Context, *connect.Request[v1.RemoveDaemonSyncedAgentAccountRequest]) (*connect.Response[v1.RemoveDaemonSyncedAgentAccountResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("bossanova.v1.OrchestratorService.RemoveDaemonSyncedAgentAccount is not implemented"))
 }
 
 func (UnimplementedOrchestratorServiceHandler) SyncDaemonNotes(context.Context, *connect.Request[v1.SyncDaemonNotesRequest]) (*connect.Response[v1.SyncDaemonNotesResponse], error) {

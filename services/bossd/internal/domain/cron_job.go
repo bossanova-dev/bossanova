@@ -77,6 +77,7 @@ type CronJob struct {
 	Timezone              *string // IANA name; nil = daemon-local
 	AgentName             string
 	Model                 string // opaque agent model id; "" = plugin default.
+	Effort                string // opaque agent reasoning effort; "" = plugin default.
 	IsEnabled             bool
 	GateCommand           string // shell command run before firing; non-zero exit skips the run
 	ShouldRunSetupCommand bool   // whether to run the repo setup script before the agent session

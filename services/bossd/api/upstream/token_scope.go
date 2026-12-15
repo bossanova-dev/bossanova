@@ -43,12 +43,6 @@ func RegisterJWT(provider TokenProvider, cfg *Config) string {
 	return ""
 }
 
-func (p *KeychainTokenProvider) snapshotForRefresh() (access, refresh, pending string, scopeRefused bool) {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	return p.accessToken, p.refreshToken, p.reloginReason, p.isScopeRefusedLocked()
-}
-
 func (p *KeychainTokenProvider) applyTokensAndCheckScope(tokens *keychainTokens) bool {
 	p.mu.Lock()
 	p.applyTokensLocked(tokens)

@@ -9,16 +9,7 @@ import (
 
 // --- Chats ---
 
-func (b *Backend) RecordChat(ctx context.Context, sessionID, agentSessionID, title, agentName string, resume bool) (*pb.AgentChat, error) {
-	req := &pb.RecordChatRequest{
-		SessionId:      sessionID,
-		AgentSessionId: agentSessionID,
-		Title:          title,
-		Resume:         resume,
-	}
-	if agentName != "" {
-		req.AgentName = &agentName
-	}
+func (b *Backend) RecordChat(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	resp, err := b.rpc.RecordChat(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

@@ -10196,6 +10196,10 @@ public nonisolated struct Bossanova_V1_RosterDevice: Sendable {
   /// Clears the value of `revokedAt`. Subsequent reads from it will return its default value.
   public mutating func clearRevokedAt() {self._revokedAt = nil}
 
+  /// Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  /// A pending device was added by a roster reset this daemon has not trusted.
+  public var isPending: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -10214,42 +10218,90 @@ public nonisolated struct Bossanova_V1_ListRosterDevicesRequest: Sendable {
   public init() {}
 }
 
-public nonisolated struct Bossanova_V1_ListRosterDevicesResponse: Sendable {
+public nonisolated struct Bossanova_V1_ListRosterDevicesResponse: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var devices: [Bossanova_V1_RosterDevice] = []
+  public var devices: [Bossanova_V1_RosterDevice] {
+    get {_storage._devices}
+    set {_uniqueStorage()._devices = newValue}
+  }
 
-  public var ownDeviceID: String = String()
+  public var ownDeviceID: String {
+    get {_storage._ownDeviceID}
+    set {_uniqueStorage()._ownDeviceID = newValue}
+  }
 
-  public var membershipStatus: String = String()
+  public var membershipStatus: String {
+    get {_storage._membershipStatus}
+    set {_uniqueStorage()._membershipStatus = newValue}
+  }
 
-  public var headSeq: UInt64 = 0
+  public var headSeq: UInt64 {
+    get {_storage._headSeq}
+    set {_uniqueStorage()._headSeq = newValue}
+  }
 
-  public var headHash: Data = Data()
+  public var headHash: Data {
+    get {_storage._headHash}
+    set {_uniqueStorage()._headHash = newValue}
+  }
 
-  public var hasRecoveryKey_p: Bool = false
+  public var hasRecoveryKey_p: Bool {
+    get {_storage._hasRecoveryKey_p}
+    set {_uniqueStorage()._hasRecoveryKey_p = newValue}
+  }
 
-  public var recoveryPublicKey: Data = Data()
+  public var recoveryPublicKey: Data {
+    get {_storage._recoveryPublicKey}
+    set {_uniqueStorage()._recoveryPublicKey = newValue}
+  }
 
   /// Set while this daemon is outside the roster it belongs to: its own join
   /// request and what it is waiting for. Unset for a member or a daemon
   /// without a verified roster.
   public var approvalWait: Bossanova_V1_DeviceApprovalWait {
-    get {_approvalWait ?? Bossanova_V1_DeviceApprovalWait()}
-    set {_approvalWait = newValue}
+    get {_storage._approvalWait ?? Bossanova_V1_DeviceApprovalWait()}
+    set {_uniqueStorage()._approvalWait = newValue}
   }
   /// Returns true if `approvalWait` has been explicitly set.
-  public var hasApprovalWait: Bool {self._approvalWait != nil}
+  public var hasApprovalWait: Bool {_storage._approvalWait != nil}
   /// Clears the value of `approvalWait`. Subsequent reads from it will return its default value.
-  public mutating func clearApprovalWait() {self._approvalWait = nil}
+  public mutating func clearApprovalWait() {_uniqueStorage()._approvalWait = nil}
+
+  /// Additive pending-reset fields; no dated bump
+  /// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+  /// Set only while the roster carries a reset this daemon has not trusted.
+  public var pendingResetAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_storage._pendingResetAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._pendingResetAt = newValue}
+  }
+  /// Returns true if `pendingResetAt` has been explicitly set.
+  public var hasPendingResetAt: Bool {_storage._pendingResetAt != nil}
+  /// Clears the value of `pendingResetAt`. Subsequent reads from it will return its default value.
+  public mutating func clearPendingResetAt() {_uniqueStorage()._pendingResetAt = nil}
+
+  public var pendingResetSeq: UInt64 {
+    get {_storage._pendingResetSeq}
+    set {_uniqueStorage()._pendingResetSeq = newValue}
+  }
+
+  public var pendingResetFingerprint: String {
+    get {_storage._pendingResetFingerprint}
+    set {_uniqueStorage()._pendingResetFingerprint = newValue}
+  }
+
+  public var pendingResetDeviceKind: String {
+    get {_storage._pendingResetDeviceKind}
+    set {_uniqueStorage()._pendingResetDeviceKind = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _approvalWait: Bossanova_V1_DeviceApprovalWait? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// DeviceApprovalWait is this daemon's own pending request to join its user's
@@ -10593,6 +10645,41 @@ public nonisolated struct Bossanova_V1_RevokeRosterDeviceResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Bossanova_V1_TrustRosterResetRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var fingerprint: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_TrustRosterResetResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var resetAt: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_resetAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_resetAt = newValue}
+  }
+  /// Returns true if `resetAt` has been explicitly set.
+  public var hasResetAt: Bool {self._resetAt != nil}
+  /// Clears the value of `resetAt`. Subsequent reads from it will return its default value.
+  public mutating func clearResetAt() {self._resetAt = nil}
+
+  public var headSeq: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _resetAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+}
+
 public nonisolated struct Bossanova_V1_SetRecoveryKeyRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -10808,6 +10895,34 @@ public nonisolated struct Bossanova_V1_SignOrganizationRosterEntryResponse: Send
   public var signedEntry: Data = Data()
 
   public var signature: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_TrustOrganizationRosterHeadRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var organizationID: String = String()
+
+  /// entry_hash is the full SHA-256 hash of the trusted roster entry.
+  public var entryHash: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Bossanova_V1_TrustOrganizationRosterHeadResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// seq is the sequence number of the anchored roster entry.
+  public var seq: UInt64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -25426,7 +25541,7 @@ nonisolated extension Bossanova_V1_ApplySetupCheckResponse: SwiftProtobuf.Messag
 
 nonisolated extension Bossanova_V1_RosterDevice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RosterDevice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{1}kind\0\u{1}label\0\u{1}fingerprint\0\u{3}is_active\0\u{3}added_at\0\u{3}revoked_at\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{1}kind\0\u{1}label\0\u{1}fingerprint\0\u{3}is_active\0\u{3}added_at\0\u{3}revoked_at\0\u{3}is_pending\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -25441,6 +25556,7 @@ nonisolated extension Bossanova_V1_RosterDevice: SwiftProtobuf.Message, SwiftPro
       case 5: try { try decoder.decodeSingularBoolField(value: &self.isActive) }()
       case 6: try { try decoder.decodeSingularMessageField(value: &self._addedAt) }()
       case 7: try { try decoder.decodeSingularMessageField(value: &self._revokedAt) }()
+      case 8: try { try decoder.decodeSingularBoolField(value: &self.isPending) }()
       default: break
       }
     }
@@ -25472,6 +25588,9 @@ nonisolated extension Bossanova_V1_RosterDevice: SwiftProtobuf.Message, SwiftPro
     try { if let v = self._revokedAt {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
     } }()
+    if self.isPending != false {
+      try visitor.visitSingularBoolField(value: self.isPending, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -25483,6 +25602,7 @@ nonisolated extension Bossanova_V1_RosterDevice: SwiftProtobuf.Message, SwiftPro
     if lhs.isActive != rhs.isActive {return false}
     if lhs._addedAt != rhs._addedAt {return false}
     if lhs._revokedAt != rhs._revokedAt {return false}
+    if lhs.isPending != rhs.isPending {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -25509,68 +25629,146 @@ nonisolated extension Bossanova_V1_ListRosterDevicesRequest: SwiftProtobuf.Messa
 
 nonisolated extension Bossanova_V1_ListRosterDevicesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListRosterDevicesResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}devices\0\u{3}own_device_id\0\u{3}membership_status\0\u{3}head_seq\0\u{3}head_hash\0\u{3}has_recovery_key\0\u{3}recovery_public_key\0\u{3}approval_wait\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}devices\0\u{3}own_device_id\0\u{3}membership_status\0\u{3}head_seq\0\u{3}head_hash\0\u{3}has_recovery_key\0\u{3}recovery_public_key\0\u{3}approval_wait\0\u{3}pending_reset_at\0\u{3}pending_reset_seq\0\u{3}pending_reset_fingerprint\0\u{3}pending_reset_device_kind\0")
+
+  fileprivate class _StorageClass {
+    var _devices: [Bossanova_V1_RosterDevice] = []
+    var _ownDeviceID: String = String()
+    var _membershipStatus: String = String()
+    var _headSeq: UInt64 = 0
+    var _headHash: Data = Data()
+    var _hasRecoveryKey_p: Bool = false
+    var _recoveryPublicKey: Data = Data()
+    var _approvalWait: Bossanova_V1_DeviceApprovalWait? = nil
+    var _pendingResetAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _pendingResetSeq: UInt64 = 0
+    var _pendingResetFingerprint: String = String()
+    var _pendingResetDeviceKind: String = String()
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _devices = source._devices
+      _ownDeviceID = source._ownDeviceID
+      _membershipStatus = source._membershipStatus
+      _headSeq = source._headSeq
+      _headHash = source._headHash
+      _hasRecoveryKey_p = source._hasRecoveryKey_p
+      _recoveryPublicKey = source._recoveryPublicKey
+      _approvalWait = source._approvalWait
+      _pendingResetAt = source._pendingResetAt
+      _pendingResetSeq = source._pendingResetSeq
+      _pendingResetFingerprint = source._pendingResetFingerprint
+      _pendingResetDeviceKind = source._pendingResetDeviceKind
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.devices) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.ownDeviceID) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.membershipStatus) }()
-      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.headSeq) }()
-      case 5: try { try decoder.decodeSingularBytesField(value: &self.headHash) }()
-      case 6: try { try decoder.decodeSingularBoolField(value: &self.hasRecoveryKey_p) }()
-      case 7: try { try decoder.decodeSingularBytesField(value: &self.recoveryPublicKey) }()
-      case 8: try { try decoder.decodeSingularMessageField(value: &self._approvalWait) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeRepeatedMessageField(value: &_storage._devices) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._ownDeviceID) }()
+        case 3: try { try decoder.decodeSingularStringField(value: &_storage._membershipStatus) }()
+        case 4: try { try decoder.decodeSingularUInt64Field(value: &_storage._headSeq) }()
+        case 5: try { try decoder.decodeSingularBytesField(value: &_storage._headHash) }()
+        case 6: try { try decoder.decodeSingularBoolField(value: &_storage._hasRecoveryKey_p) }()
+        case 7: try { try decoder.decodeSingularBytesField(value: &_storage._recoveryPublicKey) }()
+        case 8: try { try decoder.decodeSingularMessageField(value: &_storage._approvalWait) }()
+        case 9: try { try decoder.decodeSingularMessageField(value: &_storage._pendingResetAt) }()
+        case 10: try { try decoder.decodeSingularUInt64Field(value: &_storage._pendingResetSeq) }()
+        case 11: try { try decoder.decodeSingularStringField(value: &_storage._pendingResetFingerprint) }()
+        case 12: try { try decoder.decodeSingularStringField(value: &_storage._pendingResetDeviceKind) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.devices.isEmpty {
-      try visitor.visitRepeatedMessageField(value: self.devices, fieldNumber: 1)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._devices.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._devices, fieldNumber: 1)
+      }
+      if !_storage._ownDeviceID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._ownDeviceID, fieldNumber: 2)
+      }
+      if !_storage._membershipStatus.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._membershipStatus, fieldNumber: 3)
+      }
+      if _storage._headSeq != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._headSeq, fieldNumber: 4)
+      }
+      if !_storage._headHash.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._headHash, fieldNumber: 5)
+      }
+      if _storage._hasRecoveryKey_p != false {
+        try visitor.visitSingularBoolField(value: _storage._hasRecoveryKey_p, fieldNumber: 6)
+      }
+      if !_storage._recoveryPublicKey.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._recoveryPublicKey, fieldNumber: 7)
+      }
+      try { if let v = _storage._approvalWait {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
+      } }()
+      try { if let v = _storage._pendingResetAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 9)
+      } }()
+      if _storage._pendingResetSeq != 0 {
+        try visitor.visitSingularUInt64Field(value: _storage._pendingResetSeq, fieldNumber: 10)
+      }
+      if !_storage._pendingResetFingerprint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._pendingResetFingerprint, fieldNumber: 11)
+      }
+      if !_storage._pendingResetDeviceKind.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._pendingResetDeviceKind, fieldNumber: 12)
+      }
     }
-    if !self.ownDeviceID.isEmpty {
-      try visitor.visitSingularStringField(value: self.ownDeviceID, fieldNumber: 2)
-    }
-    if !self.membershipStatus.isEmpty {
-      try visitor.visitSingularStringField(value: self.membershipStatus, fieldNumber: 3)
-    }
-    if self.headSeq != 0 {
-      try visitor.visitSingularUInt64Field(value: self.headSeq, fieldNumber: 4)
-    }
-    if !self.headHash.isEmpty {
-      try visitor.visitSingularBytesField(value: self.headHash, fieldNumber: 5)
-    }
-    if self.hasRecoveryKey_p != false {
-      try visitor.visitSingularBoolField(value: self.hasRecoveryKey_p, fieldNumber: 6)
-    }
-    if !self.recoveryPublicKey.isEmpty {
-      try visitor.visitSingularBytesField(value: self.recoveryPublicKey, fieldNumber: 7)
-    }
-    try { if let v = self._approvalWait {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 8)
-    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_ListRosterDevicesResponse, rhs: Bossanova_V1_ListRosterDevicesResponse) -> Bool {
-    if lhs.devices != rhs.devices {return false}
-    if lhs.ownDeviceID != rhs.ownDeviceID {return false}
-    if lhs.membershipStatus != rhs.membershipStatus {return false}
-    if lhs.headSeq != rhs.headSeq {return false}
-    if lhs.headHash != rhs.headHash {return false}
-    if lhs.hasRecoveryKey_p != rhs.hasRecoveryKey_p {return false}
-    if lhs.recoveryPublicKey != rhs.recoveryPublicKey {return false}
-    if lhs._approvalWait != rhs._approvalWait {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._devices != rhs_storage._devices {return false}
+        if _storage._ownDeviceID != rhs_storage._ownDeviceID {return false}
+        if _storage._membershipStatus != rhs_storage._membershipStatus {return false}
+        if _storage._headSeq != rhs_storage._headSeq {return false}
+        if _storage._headHash != rhs_storage._headHash {return false}
+        if _storage._hasRecoveryKey_p != rhs_storage._hasRecoveryKey_p {return false}
+        if _storage._recoveryPublicKey != rhs_storage._recoveryPublicKey {return false}
+        if _storage._approvalWait != rhs_storage._approvalWait {return false}
+        if _storage._pendingResetAt != rhs_storage._pendingResetAt {return false}
+        if _storage._pendingResetSeq != rhs_storage._pendingResetSeq {return false}
+        if _storage._pendingResetFingerprint != rhs_storage._pendingResetFingerprint {return false}
+        if _storage._pendingResetDeviceKind != rhs_storage._pendingResetDeviceKind {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -26268,6 +26466,75 @@ nonisolated extension Bossanova_V1_RevokeRosterDeviceResponse: SwiftProtobuf.Mes
   }
 }
 
+nonisolated extension Bossanova_V1_TrustRosterResetRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TrustRosterResetRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}fingerprint\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.fingerprint) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.fingerprint.isEmpty {
+      try visitor.visitSingularStringField(value: self.fingerprint, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TrustRosterResetRequest, rhs: Bossanova_V1_TrustRosterResetRequest) -> Bool {
+    if lhs.fingerprint != rhs.fingerprint {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TrustRosterResetResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TrustRosterResetResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}reset_at\0\u{3}head_seq\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularMessageField(value: &self._resetAt) }()
+      case 2: try { try decoder.decodeSingularUInt64Field(value: &self.headSeq) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._resetAt {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 1)
+    } }()
+    if self.headSeq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.headSeq, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TrustRosterResetResponse, rhs: Bossanova_V1_TrustRosterResetResponse) -> Bool {
+    if lhs._resetAt != rhs._resetAt {return false}
+    if lhs.headSeq != rhs.headSeq {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Bossanova_V1_SetRecoveryKeyRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SetRecoveryKeyRequest"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}public_key\0")
@@ -26751,6 +27018,71 @@ nonisolated extension Bossanova_V1_SignOrganizationRosterEntryResponse: SwiftPro
   public static func ==(lhs: Bossanova_V1_SignOrganizationRosterEntryResponse, rhs: Bossanova_V1_SignOrganizationRosterEntryResponse) -> Bool {
     if lhs.signedEntry != rhs.signedEntry {return false}
     if lhs.signature != rhs.signature {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TrustOrganizationRosterHeadRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TrustOrganizationRosterHeadRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}organization_id\0\u{3}entry_hash\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.organizationID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.entryHash) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.organizationID.isEmpty {
+      try visitor.visitSingularStringField(value: self.organizationID, fieldNumber: 1)
+    }
+    if !self.entryHash.isEmpty {
+      try visitor.visitSingularBytesField(value: self.entryHash, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TrustOrganizationRosterHeadRequest, rhs: Bossanova_V1_TrustOrganizationRosterHeadRequest) -> Bool {
+    if lhs.organizationID != rhs.organizationID {return false}
+    if lhs.entryHash != rhs.entryHash {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TrustOrganizationRosterHeadResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TrustOrganizationRosterHeadResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.seq) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.seq != 0 {
+      try visitor.visitSingularUInt64Field(value: self.seq, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TrustOrganizationRosterHeadResponse, rhs: Bossanova_V1_TrustOrganizationRosterHeadResponse) -> Bool {
+    if lhs.seq != rhs.seq {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

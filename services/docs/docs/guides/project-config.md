@@ -437,6 +437,7 @@ A cron must name a daemon entry that has a `path`.
 | `factoryStage`      | `plan`, `build`, `verify` or `retro`: a symbolic factory cron                    |
 | `agent`             | Agent runner; for a factory cron, absent lets apply pick one as `boss init` does |
 | `model`             | Model id                                                                         |
+| `effort`            | Reasoning effort such as `low` or `high`; must be a level the agent lists        |
 | `prompt`            | Required for a plain cron; forbidden on a factory cron                           |
 | `schedule`          | 5-field cron expression or descriptor; required for a plain cron                 |
 | `timezone`          | IANA time zone; absent means daemon-local                                        |

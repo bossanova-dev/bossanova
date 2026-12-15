@@ -67,6 +67,14 @@ Revoke a trusted roster device
 
 - `--yes` — Confirm revocation without prompting
 
+### `boss devices trust-reset [flags]`
+
+Trust a reset of this account's devices after comparing the new device's fingerprint
+
+**Flags:**
+
+- `--fingerprint` — Fingerprint of the device that reset the account, as shown on that device
+
 ### `boss org`
 
 Manage organization trust
@@ -102,7 +110,7 @@ Change an active member's role
 
 ### `boss org roster trust [flags]`
 
-Trust a roster head obtained from an existing admin
+Trust a roster head obtained from an existing admin, on this CLI and its daemon
 
 **Flags:**
 

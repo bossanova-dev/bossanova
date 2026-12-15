@@ -24,6 +24,7 @@ Do not use this to wait for or monitor something already in flight; see `boss cr
 
 - `--agent` — Agent runner plugin name (empty = claude)
 - `--concurrency` — What a fire does while the previous run is still working: skip (default), cancel-in-progress, or allow-concurrent
+- `--effort` — Agent reasoning effort each fire runs under, such as low or high (empty = plugin default)
 - `--enabled` — Whether the job is enabled (default: true)
 - `--gate` — Gate command run before each fire (empty = no gate)
 - `--model` — Agent model id (empty = plugin default)
@@ -86,6 +87,7 @@ Update cron job settings
 
 - `--agent` — Set the agent runner plugin name
 - `--concurrency` — Set what a fire does while the previous run is still working: skip, cancel-in-progress, or allow-concurrent (unset preserves current)
+- `--effort` — Set the agent reasoning effort (empty string clears it)
 - `--enabled` — Enable or disable the job (unset preserves current)
 - `--gate` — Set the gate command (empty string clears it)
 - `--model` — Set the agent model id (empty string clears it)

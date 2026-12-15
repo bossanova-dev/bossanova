@@ -124,6 +124,28 @@ func TestGetAuthStateNilReporterReportsUnconfigured(t *testing.T) {
 	if msg.GetAuthFailingSince() != nil {
 		t.Errorf("auth_failing_since = %v, want unset", msg.GetAuthFailingSince())
 	}
+	if msg.GetIsRefreshRetrying() {
+		t.Error("is_refresh_retrying = true, want false for a local-only daemon")
+	}
+}
+
+func TestGetAuthStateReportsRefreshRetrying_OnboardingAuth_AC303801(t *testing.T) {
+	reporter := &stubAuthStateReporter{state: DaemonAuthState{
+		IsRefreshRetrying: true,
+	}}
+	msg := getAuthState(t, New(Config{AuthStateReporter: reporter}))
+	if !msg.GetUpstreamConfigured() {
+		t.Error("upstream_configured = false, want true")
+	}
+	if !msg.GetIsRefreshRetrying() {
+		t.Error("is_refresh_retrying = false, want true")
+	}
+	if msg.GetNeedsLogin() {
+		t.Error("needs_login = true, want false while retrying")
+	}
+	if msg.GetReloginReason() != "" {
+		t.Errorf("relogin_reason = %q, want empty while retrying", msg.GetReloginReason())
+	}
 }
 
 // stubGitHubCredentialReporter hands GetAuthState a fixed credential report.

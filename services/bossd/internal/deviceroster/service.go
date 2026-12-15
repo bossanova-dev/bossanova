@@ -25,6 +25,9 @@ const (
 	Member     = "member"
 	NotMember  = "not-member"
 	Unverified = "unverified"
+	// ResetPending means the account's roster was reset past this daemon's
+	// pin. The daemon is not a member until a person trusts the reset.
+	ResetPending = "reset_pending"
 )
 
 type Remote interface {
@@ -61,6 +64,9 @@ type Config struct {
 	OrgAdminSigningKey      func(ctx context.Context, organizationID, approverUserID, deviceID string) (ed25519.PublicKey, error)
 	// JoinLabel names this machine in its automatic join request; empty uses the hostname.
 	JoinLabel string
+	// OnResetTrusted runs after a person trusts a roster reset, to drop
+	// content keys held under the previous epoch.
+	OnResetTrusted func()
 }
 
 type BrowserRegistration struct {
@@ -73,6 +79,8 @@ type Status struct {
 	Head    core.Head
 	HasHead bool
 	Reason  string
+	// PendingReset is set with State ResetPending.
+	PendingReset *core.Reset
 }
 
 type Service struct {

@@ -30,6 +30,11 @@ const (
 	// KindSetSealing publishes the sealing key of an active device whose entry has none.
 	// The device signs it with its own roster signing key; see applySetSealing.
 	KindSetSealing EntryKind = "set_sealing"
+	// KindReset starts a new roster epoch after every device and the recovery
+	// phrase are lost. The new device signs it itself; applying it revokes every
+	// earlier device, clears the recovery key and adds the new device. A client
+	// pinned below a reset treats it as pending until a person re-trusts it.
+	KindReset EntryKind = "reset"
 )
 
 // DeviceKind identifies the platform or role of a device on the roster.
@@ -113,6 +118,32 @@ func encodeFields(entry Entry) []byte {
 
 // Decode strictly parses canonical roster entry bytes into an Entry.
 func Decode(raw []byte) (Entry, error) {
+	entry, err := decodeRaw(raw)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !isKnownKind(entry.Kind) {
+		return Entry{}, fmt.Errorf("%w: unknown kind %q", ErrUnknownEntryKind, entry.Kind)
+	}
+	return entry, nil
+}
+
+// DecodeUnverified parses canonical roster entry bytes and validates framing
+// and common fields (plus operation-specific fields for known kinds), without
+// rejecting unknown non-empty entry kinds.
+//
+// Use DecodeUnverified only for pre-verification metadata checks (such as
+// sequence and hash checks) before passing records to Verify. Callers must not
+// trust its result or treat an unknown kind as an upgrade error until Verify
+// has checked chain linkage, pinned head, and signer authorization.
+func DecodeUnverified(raw []byte) (Entry, error) {
+	return decodeRaw(raw)
+}
+
+// decodeRaw parses canonical entry bytes and validates common fields (and
+// operation-specific fields for known kinds), leaving unknown non-empty kinds
+// for callers that verify chain linkage and signatures first.
+func decodeRaw(raw []byte) (Entry, error) {
 	fields, err := unframe(raw, DomainEntry, entryFieldCount)
 	if err != nil {
 		return Entry{}, err
@@ -142,8 +173,16 @@ func Decode(raw []byte) (Entry, error) {
 		CreatedAt:   binary.BigEndian.Uint64(fields[12]),
 		Signer:      string(fields[13]),
 	}
-	if err := validateEntry(entry); err != nil {
+	if err := validateCommonFields(entry); err != nil {
 		return Entry{}, err
+	}
+	if entry.Kind == "" {
+		return Entry{}, fmt.Errorf("%w: empty kind", ErrInvalidEntry)
+	}
+	if isKnownKind(entry.Kind) {
+		if err := validateOperationFields(entry); err != nil {
+			return Entry{}, err
+		}
 	}
 	return entry, nil
 }
@@ -230,10 +269,23 @@ func (k DeviceKind) CanSignCommands() bool {
 	return isValidDeviceKind(k)
 }
 
+func isKnownKind(kind EntryKind) bool {
+	switch kind {
+	case KindGenesis, KindAdd, KindRevoke, KindSetRecovery, KindSetSealing, KindReset:
+		return true
+	default:
+		return false
+	}
+}
+
 func validateEntry(e Entry) error {
 	if err := validateCommonFields(e); err != nil {
 		return err
 	}
+	return validateOperationFields(e)
+}
+
+func validateOperationFields(e Entry) error {
 	switch e.Kind {
 	case KindGenesis:
 		return validateGenesisFields(e)
@@ -245,8 +297,12 @@ func validateEntry(e Entry) error {
 		return validateSetRecoveryFields(e)
 	case KindSetSealing:
 		return validateSetSealingFields(e)
+	case KindReset:
+		return validateResetFields(e)
+	case "":
+		return fmt.Errorf("%w: empty kind", ErrInvalidEntry)
 	default:
-		return fmt.Errorf("%w: unknown kind %q", ErrInvalidEntry, e.Kind)
+		return fmt.Errorf("%w: unknown kind %q", ErrUnknownEntryKind, e.Kind)
 	}
 }
 
@@ -259,6 +315,9 @@ func validateCommonFields(e Entry) error {
 	}
 	if e.Signer == "" || !utf8.ValidString(e.Signer) {
 		return fmt.Errorf("%w: invalid signer", ErrInvalidEntry)
+	}
+	if !utf8.ValidString(string(e.Kind)) {
+		return fmt.Errorf("%w: invalid kind", ErrInvalidEntry)
 	}
 	if !utf8.ValidString(e.DeviceID) || !utf8.ValidString(e.Label) || !utf8.ValidString(e.CloudID) {
 		return fmt.Errorf("%w: invalid UTF-8 string field", ErrInvalidEntry)
@@ -357,6 +416,25 @@ func validateSetSealingFields(e Entry) error {
 	}
 	if e.DeviceKind != "" || e.Label != "" || len(e.SigningPub) != 0 || e.CloudID != "" || len(e.RecoveryPub) != 0 {
 		return fmt.Errorf("%w: set_sealing must leave device attributes and other keys empty", ErrInvalidEntry)
+	}
+	return nil
+}
+
+func validateResetFields(e Entry) error {
+	if e.Seq == 0 {
+		return fmt.Errorf("%w: reset must have seq > 0", ErrInvalidEntry)
+	}
+	if e.DeviceID == "" || !e.DeviceKind.CanSign() {
+		return fmt.Errorf("%w: reset requires device_id and signing-capable device_kind", ErrInvalidEntry)
+	}
+	if len(e.SigningPub) != ed25519.PublicKeySize {
+		return fmt.Errorf("%w: reset requires 32-byte signing_pub", ErrInvalidEntry)
+	}
+	if len(e.RecoveryPub) != 0 {
+		return fmt.Errorf("%w: reset must not set recovery_pub", ErrInvalidEntry)
+	}
+	if e.Signer != e.DeviceID {
+		return fmt.Errorf("%w: reset must be signed by its own device", ErrInvalidEntry)
 	}
 	return nil
 }

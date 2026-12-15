@@ -416,4 +416,116 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: fixedURL.path))
     #expect(try fixedStore.load(userSubject: "any_user")?.roster.head.seq == 1)
   }
+
+  @Test("A pre-reset pin holds the reset pending, persists only the prefix, and trustReset re-pins at the reset @device-roster.AC302007")
+  func preResetPinHoldsTheResetPendingPersistsOnlyThePrefixAndTrustRepinsAtTheReset() async throws {
+    let dir = try Self.makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let (records, maybeHead) = try Self.verifyCase("valid_reset_pending_with_pre_reset_pin")
+    let servedHead = try #require(maybeHead)
+    #expect(records.count == 11)
+    let store = RosterStore(directory: dir, environment: .production)
+    _ = try store.accept(userSubject: "subject", records: Array(records.prefix(9)))
+
+    let reader = RosterReader(store: store) { sinceSeq in
+      #expect(sinceSeq == 9)
+      return RosterPage(entries: Array(records.dropFirst(9)), head: servedHead)
+    }
+    let read = try await reader.refresh(userSubject: "subject")
+    guard case .pendingReset(let pending) = read else {
+      Issue.record("expected a pending reset, got \(read)")
+      return
+    }
+    #expect(pending.reset.seq == 9)
+    #expect(pending.reset.deviceKind == .browser)
+    #expect(pending.resetAt == Date(timeIntervalSince1970: TimeInterval(pending.reset.createdAt)))
+    let resetEntry = try DeviceRoster.decode(records[9].entry)
+    #expect(
+      pending.reset.fingerprint
+        == (try Fingerprint.device(signingPublicKey: resetEntry.signingPub, sealingPublicKey: resetEntry.sealingPub))
+    )
+    #expect(pending.roster.devices.allSatisfy { !$0.isActive })
+    #expect(pending.roster.trustedHead.seq == 8)
+
+    let stored = try #require(try store.load(userSubject: "subject"))
+    #expect(stored.roster.head.seq == 8)
+    #expect(stored.records.count == 9)
+
+    let trusted = try reader.trustReset(userSubject: "subject", pending: pending)
+    guard case .verified(let roster) = trusted else {
+      Issue.record("expected a verified roster after trusting the reset, got \(trusted)")
+      return
+    }
+    #expect(roster.pendingReset == nil)
+    #expect(roster.devices.filter(\.isActive).map(\.id) == [resetEntry.deviceID, try DeviceRoster.decode(records[10].entry).deviceID])
+    let repinned = try #require(try store.load(userSubject: "subject"))
+    #expect(repinned.roster.head == servedHead)
+  }
+
+  @Test func refreshWithoutAPinTrustsAResetAsTheChainItWasServed() async throws {
+    let dir = try Self.makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    let (records, maybeHead) = try Self.verifyCase("valid_reset_trusted_without_pin")
+    let servedHead = try #require(maybeHead)
+    let reader = RosterReader(store: RosterStore(directory: dir, environment: .production)) { _ in
+      RosterPage(entries: records, head: servedHead)
+    }
+    guard case .verified(let roster) = try await reader.refresh(userSubject: "subject") else {
+      Issue.record("expected a verified roster")
+      return
+    }
+    #expect(roster.trustedHead == servedHead)
+    #expect(roster.resets.count == 1)
+  }
+
+  @Test func storeAcceptRejectsForgedSeq0UnknownKindAsInvalidGenesisNotUpgrade() throws {
+    let dir = try Self.makeTempDir()
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    func appendField(_ data: inout Data, _ value: Data) {
+      var len = UInt32(value.count).bigEndian
+      withUnsafeBytes(of: &len) { data.append(contentsOf: $0) }
+      data.append(value)
+    }
+
+    let seqZero = Data(count: 8)
+    var createdAt = Data(count: 8)
+    createdAt[7] = 1
+    var raw = Data(DeviceRoster.domainEntry.utf8)
+    appendField(&raw, Data([DeviceRoster.entryVersion]))
+    appendField(&raw, Data("user_forged_scope".utf8))
+    appendField(&raw, seqZero)
+    appendField(&raw, Data())
+    appendField(&raw, Data("future_entry_kind".utf8))
+    appendField(&raw, Data("dev_forged".utf8))
+    appendField(&raw, Data())
+    appendField(&raw, Data())
+    appendField(&raw, Data())
+    appendField(&raw, Data())
+    appendField(&raw, Data())
+    appendField(&raw, Data())
+    appendField(&raw, createdAt)
+    appendField(&raw, Data("dev_forged".utf8))
+
+    #expect(try DeviceRoster.decodeUserScope(raw) == "user_forged_scope")
+
+    let store = RosterStore(directory: dir, environment: .production)
+    let subject = "user_forged_seq0"
+
+    // Forged seq 0 unknown-kind entry must fail verification as invalidGenesis rather than
+    // leaking unknownEntryKind during pre-verify userScope decoding.
+    let forgedRecord = RosterRecord(entry: raw, signature: Data(repeating: 0, count: 64))
+    #expect(throws: RosterError.invalidGenesis) {
+      try store.accept(userSubject: subject, records: [forgedRecord])
+    }
+    #expect(!FileManager.default.fileExists(atPath: store.fileURL(for: subject).path))
+
+    let shortSigRecord = RosterRecord(entry: raw, signature: Data([1, 2, 3]))
+    #expect(throws: RosterError.badSignature) {
+      try store.accept(userSubject: subject, records: [shortSigRecord])
+    }
+    #expect(!FileManager.default.fileExists(atPath: store.fileURL(for: subject).path))
+  }
 }

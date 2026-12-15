@@ -334,18 +334,12 @@ func TestKeychainTokenProviderRefreshRetainsRecordOnTerminalInvalidGrant(t *test
 	}
 }
 
-// TestKeychainTokenProviderRefreshMarksUnknownOutcome pins what survives
-// BOS-941 of BOS-659's core behavior: once the replay budget is spent, a
-// refresh whose outcome could never be confirmed still preserves the identity,
-// clears token material, records the ambiguous reason, and refuses to dispatch
-// again even in an older binary that ignores the marker.
-//
-// The exchange counts here are maxAmbiguousDispatches rather than the 1 this
-// test asserted before BOS-941: the first unconfirmed dispatch is now replayed
-// inside WorkOS's grace window instead of flagging immediately. What the test
-// actually guards — that the DURABLE marker is final, across a later Refresh
-// and across a daemon restart — is unchanged, and both counts stay pinned so a
-// marked record replaying even once still fails here.
+// TestKeychainTokenProviderRefreshUnknownOutcomeEntersBackoff pins BOS-3038:
+// once the in-window replay budget is spent with no confirmed outcome, the
+// provider keeps the stored refresh token, does NOT write a re-login marker,
+// returns ErrRefreshOutcomeUnknown (NOT ErrAuthExpired), and suppresses
+// immediate re-dispatches while in backoff. A legacy persisted
+// refresh_outcome_unknown record with no refresh token remains terminal.
 func TestKeychainTokenProviderRefreshMarksUnknownOutcome(t *testing.T) {
 	t.Setenv("BOSS_TEST_WORKOS_CLIENT_ID", "client")
 	var lockMu sync.Mutex
@@ -371,45 +365,55 @@ func TestKeychainTokenProviderRefreshMarksUnknownOutcome(t *testing.T) {
 	if !errors.Is(err, ErrRefreshOutcomeUnknown) {
 		t.Fatalf("Refresh error = %v, want ErrRefreshOutcomeUnknown", err)
 	}
-	if !errors.Is(err, ErrAuthExpired) {
-		t.Fatalf("Refresh error = %v, want it to compose with ErrAuthExpired", err)
+	if errors.Is(err, ErrAuthExpired) {
+		t.Fatalf("Refresh error = %v, must NOT compose with ErrAuthExpired", err)
+	}
+	if !p.IsRetryingRefresh() {
+		t.Fatal("provider should report IsRetryingRefresh() after exhausting replay budget")
 	}
 	saved := ring.snapshot()
 	if saved == nil {
 		t.Fatal("ambiguous refresh deleted the keychain record")
 	}
-	if !saved.NeedsRelogin || saved.ReloginReason != reloginReasonRefreshOutcomeUnknown {
-		t.Fatalf("saved marker = (%v, %q), want (true, %q)", saved.NeedsRelogin, saved.ReloginReason, reloginReasonRefreshOutcomeUnknown)
+	if saved.NeedsRelogin || saved.ReloginReason != "" {
+		t.Fatalf("saved marker = (%v, %q), want untouched clean record", saved.NeedsRelogin, saved.ReloginReason)
 	}
-	if saved.RefreshToken != "" || saved.AccessToken != "" || saved.Email != "dave@example.com" {
-		t.Fatalf("ambiguous refresh saved record = %+v, want cleared tokens with retained identity", saved)
-	}
-	if p.Token() != "" {
-		t.Fatalf("provider token = %q, want cleared", p.Token())
+	if saved.RefreshToken != "old-refresh" || saved.AccessToken != "old-access" || saved.Email != "dave@example.com" {
+		t.Fatalf("ambiguous refresh mutated saved record = %+v, want tokens retained", saved)
 	}
 
-	// A later Refresh must consult the durable marker and never replay the
-	// possibly-consumed refresh token.
+	// An immediate second Refresh inside the backoff window must not call WorkOS.
 	_, err = p.Refresh(context.Background())
-	if !errors.Is(err, ErrRefreshOutcomeUnknown) {
-		t.Fatalf("second Refresh error = %v, want ErrRefreshOutcomeUnknown", err)
+	if !errors.Is(err, ErrRefreshOutcomeUnknown) || errors.Is(err, ErrAuthExpired) {
+		t.Fatalf("second Refresh error = %v, want non-terminal ErrRefreshOutcomeUnknown", err)
 	}
 	if got := atomic.LoadInt32(&exchanges); got != maxAmbiguousDispatches {
-		t.Fatalf("WorkOS exchanges = %d, want exactly %d (the spent replay budget, and not one more from the marked record)", got, maxAmbiguousDispatches)
+		t.Fatalf("WorkOS exchanges = %d, want exactly %d (backoff suppresses immediate retry)", got, maxAmbiguousDispatches)
 	}
 
-	// A daemon restart reloads the marked record: still no bearer token and
-	// still no exchange.
+	// A legacy persisted refresh_outcome_unknown record with no refresh token
+	// stays terminal across a restart.
+	if err := ring.save(&keychainTokens{
+		Email:         "dave@example.com",
+		NeedsRelogin:  true,
+		ReloginReason: reloginReasonRefreshOutcomeUnknown,
+	}); err != nil {
+		t.Fatalf("save legacy marker: %v", err)
+	}
 	restarted := &KeychainTokenProvider{clientIDEnv: "BOSS_TEST_WORKOS_CLIENT_ID"}
 	restarted.Reload()
 	if restarted.Token() != "" {
 		t.Fatalf("reloaded provider token = %q, want empty for a marked record", restarted.Token())
 	}
-	if _, err := restarted.Refresh(context.Background()); !errors.Is(err, ErrRefreshOutcomeUnknown) {
-		t.Fatalf("reloaded Refresh error = %v, want ErrRefreshOutcomeUnknown", err)
+	if restarted.NeedsStartupRefresh() {
+		t.Fatal("legacy record with empty refresh token must not report NeedsStartupRefresh")
+	}
+	_, err = restarted.Refresh(context.Background())
+	if !errors.Is(err, ErrRefreshOutcomeUnknown) || !errors.Is(err, ErrAuthExpired) {
+		t.Fatalf("reloaded legacy Refresh error = %v, want ErrRefreshOutcomeUnknown + ErrAuthExpired", err)
 	}
 	if got := atomic.LoadInt32(&exchanges); got != maxAmbiguousDispatches {
-		t.Fatalf("WorkOS exchanges after reload = %d, want exactly %d", got, maxAmbiguousDispatches)
+		t.Fatalf("WorkOS exchanges after legacy reload = %d, want exactly %d", got, maxAmbiguousDispatches)
 	}
 }
 
@@ -501,13 +505,10 @@ func TestWorkOSReplayBudgetFitsGraceWindow(t *testing.T) {
 	}
 }
 
-// TestKeychainTokenProviderRefreshReplayBudgetExhaustionIsTerminal pins the
-// other end of the budget from the grace-window recovery above: when every
-// dispatch goes unconfirmed the provider must stop at exactly
-// maxAmbiguousDispatches, replaying the SAME token each time, and then fail
-// closed once — one marker write, credentials cleared, identity retained.
-// Without the exact count an off-by-one either wastes a dispatch outside the
-// window or drops the recovery this ticket exists to add.
+// TestKeychainTokenProviderRefreshReplayBudgetExhaustionEntersBackoff pins the
+// BOS-3038 outcome when every in-window replay goes unconfirmed: stop at
+// maxAmbiguousDispatches, make zero keychain writes, retain the tokens, and
+// enter retry backoff instead of signing the daemon out.
 func TestKeychainTokenProviderRefreshReplayBudgetExhaustionIsTerminal(t *testing.T) {
 	t.Setenv("BOSS_TEST_WORKOS_CLIENT_ID", "client")
 	var lockMu sync.Mutex
@@ -537,27 +538,28 @@ func TestKeychainTokenProviderRefreshReplayBudgetExhaustionIsTerminal(t *testing
 	}
 
 	p := testProvider(ring.snapshot())
-	if _, err := p.Refresh(context.Background()); !errors.Is(err, ErrRefreshOutcomeUnknown) {
+	_, err := p.Refresh(context.Background())
+	if !errors.Is(err, ErrRefreshOutcomeUnknown) {
 		t.Fatalf("Refresh error = %v, want ErrRefreshOutcomeUnknown once the budget is spent", err)
+	}
+	if errors.Is(err, ErrAuthExpired) {
+		t.Fatalf("Refresh error = %v, must not wrap ErrAuthExpired", err)
 	}
 	if calls != maxAmbiguousDispatches {
 		t.Fatalf("WorkOS exchanges = %d, want exactly %d", calls, maxAmbiguousDispatches)
 	}
-	if saves != 1 {
-		t.Fatalf("keychain saves = %d, want exactly 1 (one marker write, not one per replay)", saves)
+	if saves != 0 {
+		t.Fatalf("keychain saves = %d, want 0 (keep stored credentials untouched for retry)", saves)
+	}
+	if !p.IsRetryingRefresh() {
+		t.Fatal("provider should be in retry backoff after exhausting replay budget")
 	}
 	saved := ring.snapshot()
-	if saved == nil {
-		t.Fatal("budget exhaustion deleted the keychain record")
+	if saved == nil || saved.NeedsRelogin || saved.ReloginReason != "" {
+		t.Fatalf("saved record = %+v, want clean untouched record", saved)
 	}
-	if !saved.NeedsRelogin || saved.ReloginReason != reloginReasonRefreshOutcomeUnknown {
-		t.Fatalf("saved marker = (%v, %q), want (true, %q)", saved.NeedsRelogin, saved.ReloginReason, reloginReasonRefreshOutcomeUnknown)
-	}
-	if saved.AccessToken != "" || saved.RefreshToken != "" {
-		t.Fatalf("saved record = %+v, want cleared token material", saved)
-	}
-	if saved.Email != "dave@example.com" {
-		t.Fatalf("saved email = %q, want the retained identity", saved.Email)
+	if saved.AccessToken != "old-access" || saved.RefreshToken != "old-refresh" || saved.Email != "dave@example.com" {
+		t.Fatalf("saved record = %+v, want tokens and identity retained", saved)
 	}
 }
 
@@ -1307,23 +1309,9 @@ func TestKeychainTokenProviderRefreshDoesNotMarkFresherKeychainRecord(t *testing
 }
 
 // TestKeychainTokenProviderRefreshAmbiguousAfterStaleRecoveryClearsNewerToken
-// covers the second loop attempt end-to-end. After the stale-invalid_grant
-// recovery adopts a newer refresh token, an ambiguous outcome on that second
-// attempt must flag the NEWER record and clear its token material — writing
-// back the pre-recovery snapshot would persist the older token, while keeping
-// the newer token would let an older binary replay it.
-//
-// Two separate guards produce this outcome: `latest = reloaded` at the
-// recovery `continue`, and markNeedsRelogin's re-read. This test pins the
-// PROPERTY, so it stays green with either one alone; the sibling below
-// isolates the first by making the re-read fail.
-//
-// BOS-941 extended the scripted exchange from 2 attempts to 4. The supersede
-// adoption and the replay budget are separate counters, so the ambiguous
-// outcome on the adopted token is now replayed to exhaustion (attempts 2-4)
-// before it flags — which is precisely the property that would be lost if the
-// two shared one counter, and the reason this test scripts every dispatch and
-// pins the total rather than assuming it.
+// covers the second loop attempt end-to-end: after supersede recovery adopts a
+// newer refresh token, ambiguous outcomes spend the replay budget on the newer
+// token and retain it for backoff retries rather than clearing it.
 func TestKeychainTokenProviderRefreshAmbiguousAfterStaleRecoveryClearsNewerToken(t *testing.T) {
 	var lockMu sync.Mutex
 	withTokenRefreshHooks(t, &lockMu)
@@ -1370,23 +1358,27 @@ func TestKeychainTokenProviderRefreshAmbiguousAfterStaleRecoveryClearsNewerToken
 	}
 
 	p := testProvider(&keychainTokens{AccessToken: "stale-access", RefreshToken: "stale-refresh", ExpiresAt: past})
-	if _, err := p.Refresh(context.Background()); !errors.Is(err, ErrRefreshOutcomeUnknown) {
-		t.Fatalf("Refresh error = %v, want ErrRefreshOutcomeUnknown", err)
+	_, err := p.Refresh(context.Background())
+	if !errors.Is(err, ErrRefreshOutcomeUnknown) || errors.Is(err, ErrAuthExpired) {
+		t.Fatalf("Refresh error = %v, want non-terminal ErrRefreshOutcomeUnknown", err)
 	}
 
 	if want := 1 + maxAmbiguousDispatches; calls != want {
 		t.Fatalf("exchange attempts = %d, want exactly %d (one supersede adoption plus the replay budget)", calls, want)
+	}
+	if !p.IsRetryingRefresh() {
+		t.Fatal("provider should be retrying the adopted newer token with backoff")
 	}
 
 	got := ring.snapshot()
 	if got == nil {
 		t.Fatal("the keychain record was removed")
 	}
-	if got.AccessToken != "" || got.RefreshToken != "" {
-		t.Fatalf("stored tokens = (%q, %q), want cleared tokens", got.AccessToken, got.RefreshToken)
+	if got.AccessToken != "newer-access" || got.RefreshToken != "newer-refresh" {
+		t.Fatalf("stored tokens = (%q, %q), want newer tokens retained for retry", got.AccessToken, got.RefreshToken)
 	}
-	if !got.NeedsRelogin || got.ReloginReason != reloginReasonRefreshOutcomeUnknown {
-		t.Fatalf("stored marker = (%v, %q), want the unknown-outcome reason", got.NeedsRelogin, got.ReloginReason)
+	if got.NeedsRelogin || got.ReloginReason != "" {
+		t.Fatalf("stored marker = (%v, %q), want clean record while retrying", got.NeedsRelogin, got.ReloginReason)
 	}
 	if got.Email != "user@example.com" {
 		t.Fatalf("stored email = %q, want the retained identity", got.Email)
@@ -1467,17 +1459,14 @@ func TestKeychainTokenProviderRefreshDoesNotRestoreLoggedOutRecord(t *testing.T)
 
 	p := testProvider(stale)
 	_, err := p.Refresh(context.Background())
-	if !errors.Is(err, ErrRefreshOutcomeUnknown) || !errors.Is(err, errReloginMarkerNotPersisted) {
-		t.Fatalf("Refresh error = %v, want ambiguous outcome with undurable marker", err)
-	}
-	if !errors.Is(err, keyring.ErrKeyNotFound) {
-		t.Fatalf("Refresh error = %v, want missing keychain record", err)
+	if !errors.Is(err, errCredentialsRemoved) || !errors.Is(err, ErrAuthExpired) {
+		t.Fatalf("Refresh error = %v, want errCredentialsRemoved (ErrAuthExpired)", err)
 	}
 	if saves != 0 {
 		t.Fatalf("saves = %d, want 0 — logout must not be undone by a stale refresh", saves)
 	}
-	if p.Token() != "" {
-		t.Fatalf("provider token = %q, want the cache disabled", p.Token())
+	if p.Token() != "" || p.IsRetryingRefresh() {
+		t.Fatalf("provider state = (token=%q, retrying=%v), want cache cleared and not retrying", p.Token(), p.IsRetryingRefresh())
 	}
 }
 
@@ -1669,13 +1658,13 @@ func TestKeychainTokenProviderRefreshDoesNotWriteWhenMarkerReadFails(t *testing.
 		if refreshTok != "newer-refresh" {
 			t.Fatalf("attempt 2 used %q, want newer-refresh", refreshTok)
 		}
-		return nil, fmt.Errorf("%w: dial timeout", ErrRefreshOutcomeUnknown)
+		return nil, fmt.Errorf("refresh failed (HTTP 400): %w", ErrRefreshTokenRejected)
 	}
 
 	p := testProvider(&keychainTokens{AccessToken: "stale-access", RefreshToken: "stale-refresh", ExpiresAt: past})
 	_, err := p.Refresh(context.Background())
-	if !errors.Is(err, ErrRefreshOutcomeUnknown) || !errors.Is(err, errReloginMarkerNotPersisted) || !errors.Is(err, errKeychainBusy) {
-		t.Fatalf("Refresh error = %v, want ambiguous outcome with undurable marker", err)
+	if !errors.Is(err, ErrRefreshTokenRejected) || !errors.Is(err, errReloginMarkerNotPersisted) || !errors.Is(err, errKeychainBusy) {
+		t.Fatalf("Refresh error = %v, want rejection with undurable marker", err)
 	}
 	if saved != nil {
 		t.Fatalf("saved record = %+v, want no write from an unverified snapshot", saved)

@@ -1249,6 +1249,10 @@ import Testing
     let cases: [(error: SealedAttachCustodyError, expected: String)] = [
       (.daemonNotOnRoster, Self.daemonNotOnRosterMessage),
       (.daemonNotTrusted, Self.approvalRequiredMessage),
+      (
+        .rosterUpgradeRequired,
+        RosterError.unknownEntryKind.errorDescription ?? ""
+      ),
     ]
 
     for testCase in cases {
@@ -1465,6 +1469,18 @@ import Testing
       await #expect(throws: SealedAttachCustodyError.daemonNotTrusted) {
         _ = try await failingRosterCustody.daemonIdentity(daemonID: "daemon-vouched")
       }
+    }
+
+    let outdatedRosterCustody = EnrolledDeviceCustody(
+      enrolment: enrolment,
+      keyStore: validKeyStore,
+      joinAnchorStore: validAnchorStore,
+      environment: .production,
+      accountScope: "user_1",
+      readRoster: { throw RosterError.unknownEntryKind }
+    )
+    await #expect(throws: SealedAttachCustodyError.rosterUpgradeRequired) {
+      _ = try await outdatedRosterCustody.daemonIdentity(daemonID: "daemon-vouched")
     }
 
     let offlineError = BackendError(.offline, "Bossanova Cloud is unreachable")

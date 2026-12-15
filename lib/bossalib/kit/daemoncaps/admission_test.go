@@ -9,10 +9,10 @@ import (
 )
 
 func TestAdmissionOfExhaustive_TerminalEncryption_AC295801(t *testing.T) {
-	for _, number := range StreamCommands() {
-		fieldNumber := protoreflect.FieldNumber(number)
-		field := commandOneof.Fields().ByNumber(fieldNumber)
-		entry, ok := commandAdmission[fieldNumber]
+	fields := commandOneof.Fields()
+	for i := 0; i < fields.Len(); i++ {
+		field := fields.Get(i)
+		entry, ok := commandAdmission[field.Number()]
 		if !ok {
 			t.Errorf("unclassified command %s", field.Name())
 			continue
@@ -80,15 +80,16 @@ func TestAdmissionOfSystemArms(t *testing.T) {
 		"device_roster_changed",
 		"launch_trigger_session",
 		"organization_roster_head",
+		"remove_synced_agent_account",
 		"run_trigger_gate",
 		"sync_session_webhook_full_orgs",
 		"webhook",
 	}
 	var got []string
-	for _, number := range StreamCommands() {
-		fieldNumber := protoreflect.FieldNumber(number)
-		field := commandOneof.Fields().ByNumber(fieldNumber)
-		entry := commandAdmission[fieldNumber]
+	fields := commandOneof.Fields()
+	for i := 0; i < fields.Len(); i++ {
+		field := fields.Get(i)
+		entry := commandAdmission[field.Number()]
 		if entry.class == AdmitSystem {
 			got = append(got, string(field.Name()))
 			if entry.reason == "" {
@@ -182,14 +183,15 @@ func TestRequiresSealedBody(t *testing.T) {
 		cmd  *pb.OrchestratorCommand
 		want bool
 	}{
-		"trigger gate":     {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RunTriggerGate{RunTriggerGate: &pb.RunTriggerGateCommand{GateCommand: "rm -rf /"}}}, true},
-		"trigger launch":   {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_LaunchTriggerSession{LaunchTriggerSession: &pb.LaunchTriggerSessionCommand{Prompt: "p"}}}, true},
-		"chat send":        {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{}}}, true},
-		"unclassified arm": {&pb.OrchestratorCommand{}, true},
-		"webhook":          {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Webhook{Webhook: &pb.WebhookEvent{}}}, false},
-		"account sync":     {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_ApplyAgentAccountSync{ApplyAgentAccountSync: &pb.ApplyAgentAccountSyncCommand{}}}, false},
-		"stop":             {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{}}}, false},
-		"header observe":   {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_ListChats{ListChats: &pb.ListChatsCommand{}}}, false},
+		"trigger gate":          {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RunTriggerGate{RunTriggerGate: &pb.RunTriggerGateCommand{GateCommand: "rm -rf /"}}}, true},
+		"trigger launch":        {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_LaunchTriggerSession{LaunchTriggerSession: &pb.LaunchTriggerSessionCommand{Prompt: "p"}}}, true},
+		"chat send":             {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_SendChatMessage{SendChatMessage: &pb.SendChatMessageCommand{}}}, true},
+		"unclassified arm":      {&pb.OrchestratorCommand{}, true},
+		"webhook":               {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Webhook{Webhook: &pb.WebhookEvent{}}}, false},
+		"account sync":          {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_ApplyAgentAccountSync{ApplyAgentAccountSync: &pb.ApplyAgentAccountSyncCommand{}}}, false},
+		"remove synced account": {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_RemoveSyncedAgentAccount{RemoveSyncedAgentAccount: &pb.RemoveSyncedAgentAccountCommand{}}}, false},
+		"stop":                  {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_Stop{Stop: &pb.StopSessionCommand{}}}, false},
+		"header observe":        {&pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_ListChats{ListChats: &pb.ListChatsCommand{}}}, false},
 	} {
 		if got := RequiresSealedBody(tc.cmd); got != tc.want {
 			t.Errorf("%s: RequiresSealedBody = %v, want %v", name, got, tc.want)

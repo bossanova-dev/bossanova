@@ -41,6 +41,7 @@ go_test(
     srcs = [
         "adapters_test.go",
         "ambientauth_test.go",
+        "credcheck_claude_test.go",
         "credcheck_inventory_test.go",
         "credcheck_test.go",
         "credential_sync_test.go",

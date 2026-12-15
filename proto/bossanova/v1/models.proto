@@ -1527,6 +1527,9 @@ message CronJob {
   // it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 26 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Opaque agent reasoning-effort level each fire's session runs under; "" =
+  // the agent's default. Additive field: older clients ignore it.
+  string effort = 27 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // GitHubCallback is a durable one-shot registration that delivers a chat
@@ -2360,6 +2363,20 @@ message DaemonSettingsUpdate {
   // Additive field: older daemons ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional bool is_encryption_required = 12;
+  // An organization roster head the owner trusts after comparing an admin's
+  // fingerprint on one of their own devices. The daemon accepts it only from a
+  // command signed by one of the owner's own devices, never unsigned or from a
+  // teammate, and anchors its organization roster there. Additive field: older
+  // daemons ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional TrustedOrganizationRosterHead trusted_organization_roster_head = 13;
+}
+
+// TrustedOrganizationRosterHead names one entry of an organization's signed
+// member roster by the SHA-256 hash of its canonical bytes.
+message TrustedOrganizationRosterHead {
+  string organization_id = 1;
+  bytes entry_hash = 2;
 }
 
 message DaemonAgentSettingsUpdate {

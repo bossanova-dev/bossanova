@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/recurser/bossalib/contract/cloud/deviceroster"
@@ -297,7 +298,7 @@ func TestOrgRosterEncodeDecodeAndSign(t *testing.T) {
 		{"empty_signer_device", Entry{OrganizationID: "org_1", Seq: 0, Kind: KindFound, Subject: Subject{UserID: "u", Role: RoleAdmin, RosterRoot: alice.root[:]}, SignerUserID: "u", SignerDeviceID: ""}},
 		{"seq0_with_prev_hash", Entry{OrganizationID: "org_1", Seq: 0, PrevHash: prev[:], Kind: KindFound, Subject: Subject{UserID: "u", Role: RoleAdmin, RosterRoot: alice.root[:]}, SignerUserID: "u", SignerDeviceID: "d"}},
 		{"seq1_without_prev_hash", Entry{OrganizationID: "org_1", Seq: 1, Kind: KindAddMember, Subject: Subject{UserID: "u", Role: RoleMember, RosterRoot: bob.root[:]}, SignerUserID: "a", SignerDeviceID: "d"}},
-		{"unknown_kind", Entry{OrganizationID: "org_1", Seq: 1, PrevHash: prev[:], Kind: "promote", Subject: Subject{UserID: "u", Role: RoleAdmin}, SignerUserID: "a", SignerDeviceID: "d"}},
+		{"empty_kind", Entry{OrganizationID: "org_1", Seq: 1, PrevHash: prev[:], Kind: "", Subject: Subject{UserID: "u", Role: RoleAdmin}, SignerUserID: "a", SignerDeviceID: "d"}},
 		{"found_nonzero_seq", Entry{OrganizationID: "org_1", Seq: 1, PrevHash: prev[:], Kind: KindFound, Subject: Subject{UserID: "u", Role: RoleAdmin, RosterRoot: alice.root[:]}, SignerUserID: "u", SignerDeviceID: "d"}},
 		{"found_bad_role", Entry{OrganizationID: "org_1", Seq: 0, Kind: KindFound, Subject: Subject{UserID: "u", Role: "owner", RosterRoot: alice.root[:]}, SignerUserID: "u", SignerDeviceID: "d"}},
 		{"found_short_root", Entry{OrganizationID: "org_1", Seq: 0, Kind: KindFound, Subject: Subject{UserID: "u", Role: RoleAdmin, RosterRoot: []byte{1, 2}}, SignerUserID: "u", SignerDeviceID: "d"}},
@@ -315,6 +316,11 @@ func TestOrgRosterEncodeDecodeAndSign(t *testing.T) {
 		}
 	}
 
+	unknownKindEntry := Entry{OrganizationID: "org_1", Seq: 1, PrevHash: prev[:], Kind: "promote", Subject: Subject{UserID: "u", Role: RoleAdmin}, SignerUserID: "a", SignerDeviceID: "d"}
+	if _, err := Encode(unknownKindEntry); !errors.Is(err, ErrUnknownEntryKind) || errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Encode(unknown_kind) err = %v, want ErrUnknownEntryKind (and not ErrInvalidEntry)", err)
+	}
+
 	validRaw, err := Encode(validEntries[0])
 	if err != nil {
 		t.Fatalf("Encode valid: %v", err)
@@ -327,9 +333,9 @@ func TestOrgRosterEncodeDecodeAndSign(t *testing.T) {
 		{"truncated_len", validRaw[:len(DomainEntry)+2]},
 		{"truncated_payload", validRaw[:len(validRaw)-1]},
 		{"trailing_bytes", append(append([]byte(nil), validRaw...), 0x00)},
-		{"bad_version_len", buildRawFields(DomainEntry, []byte{1, 2}, []byte("org_1"), make([]byte, 8), nil, []byte("found"), []byte("u"), []byte("admin"), alice.root[:], make([]byte, 8), []byte("u"), []byte("d"))},
-		{"bad_seq_len", buildRawFields(DomainEntry, []byte{1}, []byte("org_1"), make([]byte, 4), nil, []byte("found"), []byte("u"), []byte("admin"), alice.root[:], make([]byte, 8), []byte("u"), []byte("d"))},
-		{"bad_created_at_len", buildRawFields(DomainEntry, []byte{1}, []byte("org_1"), make([]byte, 8), nil, []byte("found"), []byte("u"), []byte("admin"), alice.root[:], make([]byte, 4), []byte("u"), []byte("d"))},
+		{"bad_version_len", buildRawFields([]byte{1, 2}, []byte("org_1"), make([]byte, 8), nil, []byte("found"), []byte("u"), []byte("admin"), alice.root[:], make([]byte, 8), []byte("u"), []byte("d"))},
+		{"bad_seq_len", buildRawFields([]byte{1}, []byte("org_1"), make([]byte, 4), nil, []byte("found"), []byte("u"), []byte("admin"), alice.root[:], make([]byte, 8), []byte("u"), []byte("d"))},
+		{"bad_created_at_len", buildRawFields([]byte{1}, []byte("org_1"), make([]byte, 8), nil, []byte("found"), []byte("u"), []byte("admin"), alice.root[:], make([]byte, 4), []byte("u"), []byte("d"))},
 	}
 	for _, tc := range rawRejects {
 		if _, err := Decode(tc.raw); !errors.Is(err, ErrInvalidEntry) {
@@ -338,8 +344,8 @@ func TestOrgRosterEncodeDecodeAndSign(t *testing.T) {
 	}
 }
 
-func buildRawFields(domain string, fields ...[]byte) []byte {
-	buf := append([]byte(nil), domain...)
+func buildRawFields(fields ...[]byte) []byte {
+	buf := append([]byte(nil), DomainEntry...)
 	for _, f := range fields {
 		buf = binary.BigEndian.AppendUint32(buf, uint32(len(f)))
 		buf = append(buf, f...)
@@ -998,5 +1004,424 @@ func TestOrgRosterVerificationErrorUnwrapAndFormat(t *testing.T) {
 	e4 := &VerificationError{}
 	if len(e4.Unwrap()) != 0 || e4.Error() == "" {
 		t.Fatalf("e4 invalid: %v", e4)
+	}
+}
+
+func TestOrgRosterVerifyUnknownEntryKindFailsClosedWithUpgradeSentinel(t *testing.T) {
+	alice := makeTestUser(t, "user_alice", 0x51, 0, false)
+	rosters := makeRosterMap(alice)
+
+	cb := newOrgChainBuilder(t, "org_upgrade")
+	cb.appendSigned(Entry{
+		Kind:           KindFound,
+		Subject:        Subject{UserID: alice.userID, Role: RoleAdmin, RosterRoot: alice.root[:]},
+		SignerUserID:   alice.userID,
+		SignerDeviceID: alice.dev1.id,
+	}, alice.dev1.priv)
+
+	var seqRaw [8]byte
+	binary.BigEndian.PutUint64(seqRaw[:], 1)
+	var createdRaw [8]byte
+	binary.BigEndian.PutUint64(createdRaw[:], 1700100001000)
+	unknownRaw := buildRawFields(
+		[]byte{EntryVersion},
+		[]byte("org_upgrade"),
+		seqRaw[:],
+		cb.hashes[0][:],
+		[]byte("future_org_action"),
+		[]byte(alice.userID),
+		[]byte(RoleAdmin),
+		nil,
+		createdRaw[:],
+		[]byte(alice.userID),
+		[]byte(alice.dev1.id),
+	)
+	unknownRec := Record{
+		Entry:     unknownRaw,
+		Signature: ed25519.Sign(alice.dev1.priv, unknownRaw),
+	}
+
+	roster, err := Verify("org_upgrade", []Record{cb.records[0], unknownRec}, nil, rosters)
+	if roster != nil {
+		t.Fatalf("Verify returned roster %+v on unknown entry kind, want nil", roster)
+	}
+	assertVerifyErr(t, err, ErrUnknownEntryKind, 1)
+	if errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Verify err = %v, must not match ErrInvalidEntry", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "older than the organization roster") || !strings.Contains(msg, "must be upgraded") {
+		t.Fatalf("Verify err %q does not explain that boss must be upgraded", msg)
+	}
+	if !strings.Contains(msg, `unknown kind "future_org_action"`) {
+		t.Fatalf("Verify err %q does not include unknown kind as detail", msg)
+	}
+
+	// Forged or unlinked unknown-kind entries must fail tampering checks instead of
+	// telling the user to upgrade.
+	badSigRec := Record{Entry: unknownRaw, Signature: make([]byte, ed25519.SignatureSize)}
+	_, err = Verify("org_upgrade", []Record{cb.records[0], badSigRec}, nil, rosters)
+	assertVerifyErr(t, err, ErrBadSignature, 1)
+
+	wrongPrev := [32]byte{0xbe, 0xef}
+	unlinkedRaw := buildRawFields(
+		[]byte{EntryVersion},
+		[]byte("org_upgrade"),
+		seqRaw[:],
+		wrongPrev[:],
+		[]byte("future_org_action"),
+		[]byte(alice.userID),
+		[]byte(RoleAdmin),
+		nil,
+		createdRaw[:],
+		[]byte(alice.userID),
+		[]byte(alice.dev1.id),
+	)
+	unlinkedRec := Record{Entry: unlinkedRaw, Signature: ed25519.Sign(alice.dev1.priv, unlinkedRaw)}
+	_, err = Verify("org_upgrade", []Record{cb.records[0], unlinkedRec}, nil, rosters)
+	assertVerifyErr(t, err, ErrBadPrevHash, 1)
+
+	emptyKindRaw := buildRawFields(
+		[]byte{EntryVersion},
+		[]byte("org_upgrade"),
+		seqRaw[:],
+		cb.hashes[0][:],
+		[]byte(""),
+		[]byte(alice.userID),
+		[]byte(RoleAdmin),
+		nil,
+		createdRaw[:],
+		[]byte(alice.userID),
+		[]byte(alice.dev1.id),
+	)
+	emptyKindRec := Record{
+		Entry:     emptyKindRaw,
+		Signature: ed25519.Sign(alice.dev1.priv, emptyKindRaw),
+	}
+	_, err = Verify("org_upgrade", []Record{cb.records[0], emptyKindRec}, nil, rosters)
+	assertVerifyErr(t, err, ErrInvalidEntry, 1)
+
+	state := newVerifyState(1)
+	if err := state.apply(Entry{Seq: 1, Kind: ""}, emptyKindRec, rosters, applyReplayOnly); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("verifyState.apply(empty) err = %v, want ErrInvalidEntry", err)
+	}
+}
+
+func TestOrgRosterVerifyUnknownEntryKindRejectsRefoundSpoofing(t *testing.T) {
+	const orgID = "org_f14"
+	alice := makeTestUser(t, "user_alice", 0x61, 0, false)
+	evil := makeTestUser(t, "user_evil", 0x62, 0, false)
+	evilReset, evilResetDev := resetTestUser(t, evil, 0x63)
+
+	cb := newOrgChainBuilder(t, orgID)
+	cb.appendSigned(Entry{
+		Kind:           KindFound,
+		Subject:        Subject{UserID: alice.userID, Role: RoleAdmin, RosterRoot: alice.root[:]},
+		SignerUserID:   alice.userID,
+		SignerDeviceID: alice.dev1.id,
+	}, alice.dev1.priv)
+	pin0 := cb.headAt(0)
+
+	makeUnknown := func(seq uint64, prev [32]byte, signerUser string, signerDev testDevice) Record {
+		var seqRaw, createdRaw [8]byte
+		binary.BigEndian.PutUint64(seqRaw[:], seq)
+		binary.BigEndian.PutUint64(createdRaw[:], 1700100010000+seq)
+		raw := buildRawFields(
+			[]byte{EntryVersion},
+			[]byte(orgID),
+			seqRaw[:],
+			prev[:],
+			[]byte("future_org_action"),
+			[]byte(signerUser),
+			[]byte(RoleAdmin),
+			nil,
+			createdRaw[:],
+			[]byte(signerUser),
+			[]byte(signerDev.id),
+		)
+		return Record{Entry: raw, Signature: ed25519.Sign(signerDev.priv, raw)}
+	}
+
+	t.Run("trailing_dummy_refound_cannot_bypass_sig_check", func(t *testing.T) {
+		addEvilRaw, err := Encode(Entry{
+			OrganizationID: orgID,
+			Seq:            1,
+			PrevHash:       pin0.Hash[:],
+			Kind:           KindAddMember,
+			Subject:        Subject{UserID: evil.userID, Role: RoleAdmin, RosterRoot: evil.root[:]},
+			CreatedAt:      1700100001000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: alice.dev1.id,
+		})
+		if err != nil {
+			t.Fatalf("Encode addEvil: %v", err)
+		}
+		addEvilDummy := Record{Entry: addEvilRaw, Signature: make([]byte, ed25519.SignatureSize)}
+		unknownByEvil := makeUnknown(2, EntryHash(addEvilDummy.Entry), evil.userID, evil.dev1)
+		unknownHash := EntryHash(unknownByEvil.Entry)
+		dummyRefoundRaw, err := Encode(Entry{
+			OrganizationID: orgID,
+			Seq:            3,
+			PrevHash:       unknownHash[:],
+			Kind:           KindRefound,
+			Subject:        Subject{UserID: evil.userID, Role: RoleAdmin, RosterRoot: evil.root[:]},
+			CreatedAt:      1700100003000,
+			SignerUserID:   evil.userID,
+			SignerDeviceID: evil.dev1.id,
+		})
+		if err != nil {
+			t.Fatalf("Encode dummyRefound: %v", err)
+		}
+		dummyRefound := Record{Entry: dummyRefoundRaw, Signature: make([]byte, ed25519.SignatureSize)}
+
+		records := []Record{cb.records[0], addEvilDummy, unknownByEvil, dummyRefound}
+		rosters := makeRosterMap(alice, evil)
+
+		_, err = Verify(orgID, records, &pin0, rosters)
+		assertVerifyErr(t, err, ErrBadSignature, 1)
+		if errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify must not return ErrUnknownEntryKind, got %v", err)
+		}
+		_, err = Verify(orgID, records, nil, rosters)
+		assertVerifyErr(t, err, ErrBadSignature, 1)
+		if errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify(unpinned) must not return ErrUnknownEntryKind, got %v", err)
+		}
+	})
+
+	t.Run("pending_refound_cannot_spoof_upgrade", func(t *testing.T) {
+		addEvilRaw, err := Encode(Entry{
+			OrganizationID: orgID,
+			Seq:            1,
+			PrevHash:       pin0.Hash[:],
+			Kind:           KindAddMember,
+			Subject:        Subject{UserID: evil.userID, Role: RoleAdmin, RosterRoot: evil.root[:]},
+			CreatedAt:      1700100001000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: alice.dev1.id,
+		})
+		if err != nil {
+			t.Fatalf("Encode addEvil: %v", err)
+		}
+		addEvilDummy := Record{Entry: addEvilRaw, Signature: make([]byte, ed25519.SignatureSize)}
+		addEvilHash := EntryHash(addEvilDummy.Entry)
+		removeAliceRaw, err := Encode(Entry{
+			OrganizationID: orgID,
+			Seq:            2,
+			PrevHash:       addEvilHash[:],
+			Kind:           KindRemoveMember,
+			Subject:        Subject{UserID: alice.userID},
+			CreatedAt:      1700100002000,
+			SignerUserID:   evil.userID,
+			SignerDeviceID: evil.dev1.id,
+		})
+		if err != nil {
+			t.Fatalf("Encode removeAlice: %v", err)
+		}
+		removeAliceDummy := Record{Entry: removeAliceRaw, Signature: make([]byte, ed25519.SignatureSize)}
+		removeAliceHash := EntryHash(removeAliceDummy.Entry)
+		evilRefoundRec, err := Sign(Entry{
+			OrganizationID: orgID,
+			Seq:            3,
+			PrevHash:       removeAliceHash[:],
+			Kind:           KindRefound,
+			Subject:        Subject{UserID: evil.userID, Role: RoleAdmin, RosterRoot: evilReset.root[:]},
+			CreatedAt:      1700100003000,
+			SignerUserID:   evil.userID,
+			SignerDeviceID: evilResetDev.id,
+		}, evilResetDev.priv)
+		if err != nil {
+			t.Fatalf("Sign evilRefound: %v", err)
+		}
+		unknownByEvil := makeUnknown(4, EntryHash(evilRefoundRec.Entry), evil.userID, evilResetDev)
+
+		records := []Record{cb.records[0], addEvilDummy, removeAliceDummy, evilRefoundRec, unknownByEvil}
+		rosters := makeRosterMap(alice, evilReset)
+
+		_, err = Verify(orgID, records, &pin0, rosters)
+		assertVerifyErr(t, err, ErrUntrustedRefound, 3)
+		if errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify must not return ErrUnknownEntryKind under pending refound, got %v", err)
+		}
+		_, err = VerifyAsMember(orgID, records, &pin0, rosters, alice.userID)
+		assertVerifyErr(t, err, ErrUntrustedRefound, 3)
+		if errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("VerifyAsMember must not return ErrUnknownEntryKind under pending refound, got %v", err)
+		}
+	})
+
+	t.Run("pending_refound_with_trailing_refound_cannot_spoof_upgrade", func(t *testing.T) {
+		aliceReset, aliceResetDev := resetTestUser(t, alice, 0x72)
+		refoundRec, err := Sign(Entry{
+			OrganizationID: orgID,
+			Seq:            1,
+			PrevHash:       pin0.Hash[:],
+			Kind:           KindRefound,
+			Subject:        Subject{UserID: alice.userID, Role: RoleAdmin, RosterRoot: aliceReset.root[:]},
+			CreatedAt:      1700100001000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: aliceResetDev.id,
+		}, aliceResetDev.priv)
+		if err != nil {
+			t.Fatalf("Sign refound: %v", err)
+		}
+		unknownRec := makeUnknown(2, EntryHash(refoundRec.Entry), alice.userID, aliceResetDev)
+		unknownHash := EntryHash(unknownRec.Entry)
+		trailingRefoundRaw, err := Encode(Entry{
+			OrganizationID: orgID,
+			Seq:            3,
+			PrevHash:       unknownHash[:],
+			Kind:           KindRefound,
+			Subject:        Subject{UserID: alice.userID, Role: RoleAdmin, RosterRoot: aliceReset.root[:]},
+			CreatedAt:      1700100003000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: aliceResetDev.id,
+		})
+		if err != nil {
+			t.Fatalf("Encode trailing refound: %v", err)
+		}
+		trailingRefound := Record{Entry: trailingRefoundRaw, Signature: make([]byte, ed25519.SignatureSize)}
+
+		records := []Record{cb.records[0], refoundRec, unknownRec, trailingRefound}
+		rosters := makeRosterMap(aliceReset)
+
+		_, err = Verify(orgID, records, &pin0, rosters)
+		assertVerifyErr(t, err, ErrUntrustedRefound, 1)
+		if errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify must not return ErrUnknownEntryKind when a trailing refound follows an untrusted refound, got %v", err)
+		}
+		_, err = VerifyAsMember(orgID, records, &pin0, rosters, "user_other")
+		assertVerifyErr(t, err, ErrUntrustedRefound, 1)
+		_, err = VerifyAsMember(orgID, records, &pin0, rosters, alice.userID)
+		assertVerifyErr(t, err, ErrUnknownEntryKind, 2)
+	})
+
+	t.Run("genuine_unknown_kind_after_pinned_head", func(t *testing.T) {
+		unknownByAlice := makeUnknown(1, pin0.Hash, alice.userID, alice.dev1)
+		records := []Record{cb.records[0], unknownByAlice}
+		rosters := makeRosterMap(alice)
+
+		_, err := Verify(orgID, records, &pin0, rosters)
+		assertVerifyErr(t, err, ErrUnknownEntryKind, 1)
+		_, err = VerifyAsMember(orgID, records, &pin0, rosters, alice.userID)
+		assertVerifyErr(t, err, ErrUnknownEntryKind, 1)
+
+		// Replay never checks signatures, so it must not classify an unknown kind as an upgrade error.
+		_, err = Replay(orgID, records)
+		assertVerifyErr(t, err, ErrInvalidEntry, 1)
+		if errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Replay must not return ErrUnknownEntryKind, got %v", err)
+		}
+	})
+
+	t.Run("member_own_refound_followed_by_unknown_kind_returns_upgrade_error", func(t *testing.T) {
+		aliceReset, aliceResetDev := resetTestUser(t, alice, 0x71)
+		refoundRec, err := Sign(Entry{
+			OrganizationID: orgID,
+			Seq:            1,
+			PrevHash:       pin0.Hash[:],
+			Kind:           KindRefound,
+			Subject:        Subject{UserID: alice.userID, Role: RoleAdmin, RosterRoot: aliceReset.root[:]},
+			CreatedAt:      1700100001000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: aliceResetDev.id,
+		}, aliceResetDev.priv)
+		if err != nil {
+			t.Fatalf("Sign alice refound: %v", err)
+		}
+		unknownByAlice := makeUnknown(2, EntryHash(refoundRec.Entry), alice.userID, aliceResetDev)
+		records := []Record{cb.records[0], refoundRec, unknownByAlice}
+		rosters := makeRosterMap(aliceReset)
+
+		// Alice trusts her own refound, so a validly signed unknown kind after it surfaces ErrUnknownEntryKind.
+		_, err = VerifyAsMember(orgID, records, &pin0, rosters, alice.userID)
+		assertVerifyErr(t, err, ErrUnknownEntryKind, 2)
+
+		// Another member and unattributed Verify still treat the refound as untrusted.
+		_, err = Verify(orgID, records, &pin0, rosters)
+		assertVerifyErr(t, err, ErrUntrustedRefound, 1)
+		_, err = VerifyAsMember(orgID, records, &pin0, rosters, "user_other")
+		assertVerifyErr(t, err, ErrUntrustedRefound, 1)
+
+		// A forged unknown kind after alice's own refound must fail signature verification, not ErrUnknownEntryKind.
+		forged := Record{Entry: unknownByAlice.Entry, Signature: make([]byte, ed25519.SignatureSize)}
+		_, err = VerifyAsMember(orgID, []Record{cb.records[0], refoundRec, forged}, &pin0, rosters, alice.userID)
+		assertVerifyErr(t, err, ErrBadSignature, 2)
+	})
+
+	t.Run("saved_pin_at_or_past_unknown_kind_returns_upgrade_error", func(t *testing.T) {
+		unknownByAlice := makeUnknown(1, pin0.Hash, alice.userID, alice.dev1)
+		unknownHash := EntryHash(unknownByAlice.Entry)
+		bob := makeTestUser(t, "user_bob_pinned_unknown", 0x72, 0, false)
+		laterAdd, err := Sign(Entry{
+			OrganizationID: orgID,
+			Seq:            2,
+			PrevHash:       unknownHash[:],
+			Kind:           KindAddMember,
+			Subject:        Subject{UserID: bob.userID, Role: RoleMember, RosterRoot: bob.root[:]},
+			CreatedAt:      1700100002000,
+			SignerUserID:   alice.userID,
+			SignerDeviceID: alice.dev1.id,
+		}, alice.dev1.priv)
+		if err != nil {
+			t.Fatalf("Sign laterAdd: %v", err)
+		}
+		records := []Record{cb.records[0], unknownByAlice, laterAdd}
+		pinAtUnknown := Head{Seq: 1, Hash: unknownHash}
+		pinPastUnknown := Head{Seq: 2, Hash: EntryHash(laterAdd.Entry)}
+		rosters := makeRosterMap(alice, bob)
+
+		_, err = Verify(orgID, records[:2], &pinAtUnknown, rosters)
+		assertVerifyErr(t, err, ErrUnknownEntryKind, 1)
+		_, err = Verify(orgID, records, &pinPastUnknown, rosters)
+		assertVerifyErr(t, err, ErrUnknownEntryKind, 1)
+
+		// A forked pin that does not match records[:pinned.Seq+1] must still fail as ErrFork.
+		wrongPin := Head{Seq: 2, Hash: pin0.Hash}
+		_, err = Verify(orgID, records, &wrongPin, rosters)
+		assertVerifyErr(t, err, ErrFork, 2)
+	})
+}
+
+func TestOrgRosterUntrustedUnknownKindNeverLeaksSpoofedUpgradeText(t *testing.T) {
+	const orgID = "org_spoof_kind"
+	alice := makeTestUser(t, "user_alice", 0x75, 0, false)
+	spoofKind := ErrUnknownEntryKind.Error() + `: unknown kind "x"`
+
+	var seq0Raw, seq1Raw, createdRaw [8]byte
+	binary.BigEndian.PutUint64(seq1Raw[:], 1)
+	binary.BigEndian.PutUint64(createdRaw[:], 1700100020000)
+
+	seq0Bytes := buildRawFields(
+		[]byte{EntryVersion}, []byte(orgID), seq0Raw[:], nil,
+		[]byte(spoofKind), []byte(alice.userID), []byte(RoleAdmin), alice.root[:],
+		createdRaw[:], []byte(alice.userID), []byte(alice.dev1.id),
+	)
+	_, err := Verify(orgID, []Record{{Entry: seq0Bytes, Signature: make([]byte, ed25519.SignatureSize)}}, nil, makeRosterMap(alice))
+	assertVerifyErr(t, err, ErrInvalidFound, 0)
+	if strings.Contains(err.Error(), ErrUnknownEntryKind.Error()) || strings.Contains(err.Error(), "unknown kind") {
+		t.Fatalf("ErrInvalidFound %q leaked spoofed kind", err.Error())
+	}
+
+	state := newVerifyState(1)
+	state.active[alice.userID] = Member{UserID: alice.userID, Role: RoleAdmin, RosterRoot: alice.root}
+	err = state.apply(
+		Entry{Seq: 1, Kind: EntryKind(spoofKind), SignerUserID: alice.userID, SignerDeviceID: alice.dev1.id},
+		Record{},
+		makeRosterMap(alice),
+		applyReplayOnly,
+	)
+	assertVerifyErr(t, err, ErrInvalidEntry, 1)
+	if strings.Contains(err.Error(), ErrUnknownEntryKind.Error()) || strings.Contains(err.Error(), `: unknown kind "`) {
+		t.Fatalf("applyReplayOnly %q leaked spoofed kind", err.Error())
+	}
+
+	badUTF8 := buildRawFields(
+		[]byte{EntryVersion}, []byte(orgID), seq1Raw[:], alice.root[:],
+		[]byte{0xff, 0xfe}, []byte(alice.userID), []byte(RoleAdmin), nil,
+		createdRaw[:], []byte(alice.userID), []byte(alice.dev1.id),
+	)
+	if _, err := Decode(badUTF8); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Decode(bad UTF-8 kind) err = %v, want ErrInvalidEntry", err)
 	}
 }

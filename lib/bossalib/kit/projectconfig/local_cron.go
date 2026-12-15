@@ -164,7 +164,9 @@ func (p *planner) cronSpec(c Cron) *cronSpec {
 		return s
 	}
 	s.prompt, s.promptSet = deref(c.Prompt), true
-	if c.Agent != nil {
+	// A blank agent states nothing: the daemon resolves it to its own default
+	// agent, so comparing it with the live row would report a change forever.
+	if c.Agent != nil && strings.TrimSpace(*c.Agent) != "" {
 		s.agent, s.agentSet = *c.Agent, true
 	}
 	if c.GateCommand != nil {
@@ -247,6 +249,9 @@ func (p *planner) cronDiff(s *cronSpec, job *pb.CronJob) ([]FieldDiff, *pb.Updat
 	}
 	if c.Model != nil && diff("model", job.GetModel(), *c.Model) {
 		req.Model = ptr(*c.Model)
+	}
+	if c.Effort != nil && diff("effort", job.GetEffort(), *c.Effort) {
+		req.Effort = ptr(*c.Effort)
 	}
 	if s.gateSet && !p.gateEqual(s, job.GetGateCommand()) {
 		fields = append(fields, FieldDiff{Field: "gateCommand", Old: job.GetGateCommand(), New: s.gate})
@@ -384,6 +389,7 @@ func (p *planner) createRequest(s *cronSpec, repoID string) *pb.CreateCronJobReq
 		IsEnabled:   enabled,
 		AgentName:   s.agent,
 		Model:       deref(c.Model),
+		Effort:      deref(c.Effort),
 		GateCommand: s.gate,
 		ManagedBy:   p.marker,
 	}
@@ -410,6 +416,12 @@ func createFields(req *pb.CreateCronJobRequest) []FieldDiff {
 	}
 	if req.GetAgentName() != "" {
 		fields = append(fields, FieldDiff{Field: "agent", New: req.GetAgentName()})
+	}
+	if req.GetModel() != "" {
+		fields = append(fields, FieldDiff{Field: "model", New: req.GetModel()})
+	}
+	if req.GetEffort() != "" {
+		fields = append(fields, FieldDiff{Field: "effort", New: req.GetEffort()})
 	}
 	fields = append(fields, FieldDiff{Field: "enabled", New: strconv.FormatBool(req.GetIsEnabled())})
 	return fields

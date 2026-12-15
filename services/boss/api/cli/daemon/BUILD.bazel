@@ -43,6 +43,7 @@ go_library(
 go_test(
     name = "daemon_test",
     srcs = [
+        "daemon_doctor_auth_retry_test.go",
         "daemon_doctor_credential_devices_test.go",
         "daemon_doctor_device_approval_test.go",
         "daemon_doctor_encryption_test.go",
@@ -60,6 +61,7 @@ go_test(
     ],
     embed = [":daemon"],
     deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/contract/daemon/daemonbin",
         "//lib/bossalib/contract/daemon/socketauth",
         "//lib/bossalib/contract/plugin/skillinstall",

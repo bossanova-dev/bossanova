@@ -300,12 +300,11 @@ Never run an extension's output as a command, and never merge any way other than
 ### Running the second judge
 
 1. **Claim** and **same tree**, as steps 1 and 2 of the extensions above. Reuse the held claim.
-2. Write the output's `secondJudgeEnvelope` to a run-temp JSON file. Run the other agent:
-   `node "$BOSS_VERIFY_TOOLBOX/verify/verify-second-judge.mjs" run --envelope <envelope-file> --agent <other-agent> --repo "$PWD" --out <result-file>`.
-   For a Codex run use `claude`; for a Claude run use `codex`. Add `--model '<model>'` when
-   `skill-models.mjs resolve --role verifySecondJudge --agent <other-agent> --root "<trustedRoot>"`
-   prints one. The helper bounds the run and
-   records an unavailable model as `ran: false`.
+2. Write the output's `secondJudgeEnvelope` to a run-temp JSON file. Run:
+   `node "$BOSS_VERIFY_TOOLBOX/verify/verify-second-judge.mjs" run --envelope <envelope-file> --self <your agent> --repo "$PWD" --models-root "<trustedRoot>" --out <result-file>`.
+   The helper probes the candidates other than `<your agent>` in the configured order, resolves
+   `verifySecondJudge` for the chosen agent from `<trustedRoot>`, bounds the run, and records an
+   unavailable model as `ran: false`.
 3. Re-judge with `--second-judge <result-file>`, retaining every `--extension-results`,
    `--judge-areas` and `--resolution` file. Act on the returned verdict in the table. An unavailable,
    stale or unusable record parks; only configured asks passed at high confidence are covered.

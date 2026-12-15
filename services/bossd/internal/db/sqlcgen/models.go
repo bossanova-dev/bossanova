@@ -177,6 +177,7 @@ type CronJob struct {
 	ConsecutiveFailedFireCount int64
 	LastFireError              string
 	LastFireFailedAt           *string
+	Effort                     string
 }
 
 type DeviceRosterEntry struct {

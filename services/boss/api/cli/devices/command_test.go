@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -28,12 +29,19 @@ type deviceCommandStub struct {
 	recoverySubmit                                    *pb.SubmitRecoveryAddRequest
 	prepares                                          int
 	recoveryErr                                       error
+	listErr                                           error
 	pendingErr                                        error
 	beginErr                                          error
+	confirmErr                                        error
+	revokeErr                                         error
+	trustResetErr                                     error
 }
 
 func (s *deviceCommandStub) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
 	s.listCalls++
+	if s.listErr != nil {
+		return nil, s.listErr
+	}
 	if s.list == nil {
 		s.list = &pb.ListRosterDevicesResponse{MembershipStatus: "not-member"}
 	}
@@ -65,11 +73,11 @@ func (s *deviceCommandStub) BeginDeviceJoinApproval(context.Context, *pb.BeginDe
 }
 func (s *deviceCommandStub) ConfirmDeviceJoinApproval(_ context.Context, r *pb.ConfirmDeviceJoinApprovalRequest) error {
 	s.confirm = r
-	return nil
+	return s.confirmErr
 }
 func (s *deviceCommandStub) RevokeRosterDevice(_ context.Context, r *pb.RevokeRosterDeviceRequest) error {
 	s.revoke = r
-	return nil
+	return s.revokeErr
 }
 func executeDevices(s *deviceCommandStub, input string, args ...string) (string, error) {
 	c := New(func(*cobra.Command) (Client, error) { return s, nil })
@@ -309,4 +317,98 @@ func TestDeviceApproveHostedServiceRequiresOutOfBandScan(t *testing.T) {
 	if _, err := executeDevices(sErr, "y\n", "approve", "req-gw"); !errors.Is(err, daemonDown) {
 		t.Fatalf("interactive approve on daemon failure = %v, want %v", err, daemonDown)
 	}
+}
+
+func TestDeviceCommandsUnknownEntryKindShowsUpgradeMessage(t *testing.T) {
+	sentinelErr := rpcerr.New(rpcerr.FailedPrecondition, fmt.Errorf("%w: unknown kind %q", deviceroster.ErrUnknownEntryKind, "set_sealing"))
+	legacyWireErr := rpcerr.New(rpcerr.FailedPrecondition, errors.New(`deviceroster: invalid entry: unknown kind "set_sealing"`))
+
+	installs := []struct {
+		name       string
+		exePath    string
+		release    bool
+		wantRemedy string
+	}{
+		{name: "homebrew", exePath: "/opt/homebrew/Cellar/bossanova/1.224.0/bin/boss", release: false, wantRemedy: "Run 'brew upgrade bossanova' and 'boss daemon restart'."},
+		{name: "dev_build", exePath: "/Users/alice/Code/bossanova/bin/boss", release: false, wantRemedy: "Rebuild and restart"},
+	}
+
+	for _, install := range installs {
+		t.Run(install.name, func(t *testing.T) {
+			restore := rpcerr.SetUpgradeInstallProbes(
+				func() (string, error) { return install.exePath, nil },
+				func() bool { return install.release },
+			)
+			t.Cleanup(restore)
+
+			cases := []struct {
+				name  string
+				stub  *deviceCommandStub
+				input string
+				args  []string
+			}{
+				{name: "approve_scan_sentinel", stub: &deviceCommandStub{confirmErr: sentinelErr}, args: []string{"approve", "req-1", "--scan", "payload"}},
+				{name: "approve_scan_legacy", stub: &deviceCommandStub{confirmErr: legacyWireErr}, args: []string{"approve", "req-1", "--scan", "payload"}},
+				{name: "approve_code_pending_sentinel", stub: &deviceCommandStub{pendingErr: sentinelErr}, input: "y\n", args: []string{"approve", "req-1"}},
+				{name: "approve_code_begin_sentinel", stub: &deviceCommandStub{beginErr: sentinelErr}, input: "y\n", args: []string{"approve", "req-1"}},
+				{name: "approve_code_begin_legacy", stub: &deviceCommandStub{beginErr: legacyWireErr}, input: "y\n", args: []string{"approve", "req-1"}},
+				{name: "approve_code_confirm_sentinel", stub: &deviceCommandStub{confirmErr: sentinelErr}, input: "y\n", args: []string{"approve", "req-1"}},
+				{name: "list_sentinel", stub: &deviceCommandStub{listErr: sentinelErr}, args: []string{"list"}},
+				{name: "pending_legacy", stub: &deviceCommandStub{pendingErr: legacyWireErr}, args: []string{"pending"}},
+				{name: "revoke_sentinel", stub: &deviceCommandStub{revokeErr: sentinelErr}, args: []string{"revoke", "dev-1", "--yes"}},
+				{name: "trust_reset_legacy", stub: &deviceCommandStub{trustResetErr: legacyWireErr}, args: []string{"trust-reset", "--fingerprint", "ABCD-EFGH-IJKL-MNOP"}},
+			}
+
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					_, err := executeDevices(tc.stub, tc.input, tc.args...)
+					if err == nil {
+						t.Fatalf("expected error for %v", tc.args)
+					}
+					msg := err.Error()
+					if !strings.Contains(msg, rpcerr.DeviceRosterUpgradeHeadline) {
+						t.Fatalf("error %q missing headline %q", msg, rpcerr.DeviceRosterUpgradeHeadline)
+					}
+					if !strings.Contains(msg, install.wantRemedy) {
+						t.Fatalf("error %q missing upgrade remedy %q", msg, install.wantRemedy)
+					}
+					if strings.Contains(msg, "unknown kind") {
+						t.Fatalf("error %q leaked raw unknown kind text", msg)
+					}
+				})
+			}
+		})
+	}
+
+	t.Run("remote_host_targets_remote_destination", func(t *testing.T) {
+		restore := rpcerr.SetUpgradeInstallProbes(
+			func() (string, error) {
+				t.Fatal("remote --host error must not inspect local executable")
+				return "", nil
+			},
+			func() bool {
+				t.Fatal("remote --host error must not inspect local buildinfo")
+				return false
+			},
+		)
+		t.Cleanup(restore)
+
+		root := &cobra.Command{Use: "boss", SilenceUsage: true, SilenceErrors: true}
+		root.PersistentFlags().String("host", "", "")
+		root.AddCommand(New(func(*cobra.Command) (Client, error) {
+			return &deviceCommandStub{confirmErr: legacyWireErr}, nil
+		}))
+		root.SetArgs([]string{"--host", "devbox.example", "devices", "approve", "req-1", "--scan", "payload"})
+		err := root.Execute()
+		if err == nil {
+			t.Fatal("expected error for remote --host devices approve")
+		}
+		msg := err.Error()
+		if strings.Contains(msg, "on this machine") {
+			t.Fatalf("remote error %q must not say 'on this machine'", msg)
+		}
+		if !strings.Contains(msg, "Upgrade Bossanova on devbox.example:") || !strings.Contains(msg, "On devbox.example,") || !strings.Contains(msg, "boss daemon restart") {
+			t.Fatalf("remote error %q missing remote upgrade guidance", msg)
+		}
+	})
 }

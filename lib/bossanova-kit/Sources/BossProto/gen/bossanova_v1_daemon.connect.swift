@@ -29,6 +29,13 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `signOrganizationRosterEntry`(request: Bossanova_V1_SignOrganizationRosterEntryRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SignOrganizationRosterEntryResponse>
 
+    /// TrustOrganizationRosterHead anchors this daemon's copy of an organization
+    /// roster at a head the operator obtained out of band, so a member who never
+    /// signs a roster entry accepts the admin-signed chain that extends it.
+    /// Additive local trust API; existing orchestrator responses are unchanged.
+    @available(iOS 13, *)
+    func `trustOrganizationRosterHead`(request: Bossanova_V1_TrustOrganizationRosterHeadRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TrustOrganizationRosterHeadResponse>
+
     /// OpenSealedBody opens a sealed body with this daemon's content keys for the
     /// operator's CLI and TUI. Additive local API; no dated orchestrator version
     /// bump is needed (see
@@ -670,6 +677,11 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `revokeRosterDevice`(request: Bossanova_V1_RevokeRosterDeviceRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RevokeRosterDeviceResponse>
 
+    /// TrustRosterReset re-pins this daemon's roster at a pending reset after
+    /// the user compared the new device fingerprint. Local-socket only.
+    @available(iOS 13, *)
+    func `trustRosterReset`(request: Bossanova_V1_TrustRosterResetRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_TrustRosterResetResponse>
+
     @available(iOS 13, *)
     func `setRecoveryKey`(request: Bossanova_V1_SetRecoveryKeyRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SetRecoveryKeyResponse>
 
@@ -889,6 +901,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     @available(iOS 13, *)
     public func `signOrganizationRosterEntry`(request: Bossanova_V1_SignOrganizationRosterEntryRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SignOrganizationRosterEntryResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/SignOrganizationRosterEntry", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `trustOrganizationRosterHead`(request: Bossanova_V1_TrustOrganizationRosterHeadRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_TrustOrganizationRosterHeadResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/TrustOrganizationRosterHead", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1502,6 +1519,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `trustRosterReset`(request: Bossanova_V1_TrustRosterResetRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_TrustRosterResetResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/TrustRosterReset", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `setRecoveryKey`(request: Bossanova_V1_SetRecoveryKeyRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_SetRecoveryKeyResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/SetRecoveryKey", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1681,6 +1703,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let signCloudRequest = Connect.MethodSpec(name: "SignCloudRequest", service: "bossanova.v1.DaemonService", type: .unary)
             public static let signViewerCommand = Connect.MethodSpec(name: "SignViewerCommand", service: "bossanova.v1.DaemonService", type: .unary)
             public static let signOrganizationRosterEntry = Connect.MethodSpec(name: "SignOrganizationRosterEntry", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let trustOrganizationRosterHead = Connect.MethodSpec(name: "TrustOrganizationRosterHead", service: "bossanova.v1.DaemonService", type: .unary)
             public static let openSealedBody = Connect.MethodSpec(name: "OpenSealedBody", service: "bossanova.v1.DaemonService", type: .unary)
             public static let sealBody = Connect.MethodSpec(name: "SealBody", service: "bossanova.v1.DaemonService", type: .unary)
             public static let hashOrganizationNoteTags = Connect.MethodSpec(name: "HashOrganizationNoteTags", service: "bossanova.v1.DaemonService", type: .unary)
@@ -1803,6 +1826,7 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let approveLocalDeviceJoin = Connect.MethodSpec(name: "ApproveLocalDeviceJoin", service: "bossanova.v1.DaemonService", type: .unary)
             public static let denyDeviceJoinRequest = Connect.MethodSpec(name: "DenyDeviceJoinRequest", service: "bossanova.v1.DaemonService", type: .unary)
             public static let revokeRosterDevice = Connect.MethodSpec(name: "RevokeRosterDevice", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let trustRosterReset = Connect.MethodSpec(name: "TrustRosterReset", service: "bossanova.v1.DaemonService", type: .unary)
             public static let setRecoveryKey = Connect.MethodSpec(name: "SetRecoveryKey", service: "bossanova.v1.DaemonService", type: .unary)
             public static let prepareRecoveryAdd = Connect.MethodSpec(name: "PrepareRecoveryAdd", service: "bossanova.v1.DaemonService", type: .unary)
             public static let submitRecoveryAdd = Connect.MethodSpec(name: "SubmitRecoveryAdd", service: "bossanova.v1.DaemonService", type: .unary)

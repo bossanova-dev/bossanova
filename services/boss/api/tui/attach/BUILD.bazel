@@ -43,6 +43,7 @@ go_test(
         "attach_host_test.go",
         "attach_test.go",
         "attachpaste_test.go",
+        "client_test.go",
         "fixture_test.go",
         "testmain_test.go",
     ],

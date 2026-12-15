@@ -135,6 +135,7 @@ lint:
 	@node guards/check-web-css-colours.mjs
 	@node guards/check-macos-colours.mjs
 	@node guards/check-web-css-scales.mjs
+	@node guards/check-web-css-custom-properties.mjs
 	@node guards/check-settings-readiness-figure.mjs
 	@node guards/check-exec-waitdelay.mjs
 	@node guards/check-go-work-sum-churn.mjs

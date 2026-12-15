@@ -291,7 +291,8 @@ public final class SealedBodySealer: Sendable {
     do {
       key = try await keys.userSealingKey()
     } catch {
-      throw Self.refusal(Self.userKeyUnavailableMessage, exception: error)
+      let message = isUnknownRosterEntryKind(error) ? error.localizedDescription : Self.userKeyUnavailableMessage
+      throw Self.refusal(message, exception: error)
     }
     return try Self.ready(key)
   }
@@ -305,8 +306,11 @@ public final class SealedBodySealer: Sendable {
     } catch let error as ConnectError {
       throw error
     } catch {
-      throw Self.refusal(
-        unavailable ?? (error as? BackendError)?.message ?? error.localizedDescription, exception: error)
+      let message =
+        isUnknownRosterEntryKind(error)
+        ? error.localizedDescription
+        : unavailable ?? (error as? BackendError)?.message ?? error.localizedDescription
+      throw Self.refusal(message, exception: error)
     }
     return try Self.ready(key)
   }

@@ -1,7 +1,7 @@
 {
   "agents-index-size": {
     "subjects": {
-      "AGENTS.md": 25904
+      "AGENTS.md": 25968
     }
   },
   "go-cognitive-complexity": {
@@ -69,10 +69,8 @@
       "services/boss/internal/pty:matchQueryReply": 32,
       "services/boss/internal/upgrade:Runner.Run": 57,
       "services/bossd/api/daemon:Server.ListSessions": 55,
-      "services/bossd/api/daemon:Server.RecordChat": 32,
       "services/bossd/api/daemon:Server.SendChatMessage": 50,
       "services/bossd/api/daemon:Server.StreamCreateSession": 98,
-      "services/bossd/api/daemon:Server.UpdateCronJob": 38,
       "services/bossd/api/daemon:Server.UpdateSettings": 41,
       "services/bossd/api/daemon:Server.WakeChatInternal": 66,
       "services/bossd/api/daemon:Server.attentionFix": 39,
@@ -87,9 +85,7 @@
       "services/bossd/api/proxy:ProxyServer.handleProxy": 56,
       "services/bossd/api/upstream:KeychainTokenProvider.refresh": 73,
       "services/bossd/api/upstream:StreamClient.Run": 44,
-      "services/bossd/api/upstream:StreamClient.runTokenRefresher": 39,
       "services/bossd/api/upstream:TerminalStreamClient.Run": 38,
-      "services/bossd/api/upstream:connectOpener.DaemonStream": 36,
       "services/bossd/cmd:daemonWiring.wireBackgroundWorkers": 100,
       "services/bossd/cmd:daemonWiring.wireDeliveryWorkers": 34,
       "services/bossd/cmd:daemonWiring.wirePlugins": 66,

@@ -68,6 +68,7 @@ var statedResultHeaders = map[string]string{
 	"BlockerTally.severity":                       reasonToken,
 	"ChatStatusEntry.agent_session_id":            reasonID,
 	"CronJob.agent_name":                          reasonRunner,
+	"CronJob.effort":                              reasonRunner,
 	"CronJob.last_run_agent_name":                 reasonRunner,
 	"CronJob.last_run_outcome":                    reasonToken,
 	"CronJob.last_run_session_id":                 reasonID,

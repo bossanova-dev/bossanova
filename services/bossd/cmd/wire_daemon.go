@@ -68,21 +68,26 @@ func (w *daemonWiring) wireDaemon() {
 		rosterSigner = w.deviceRoster
 		rosterViewerRevoker = w.deviceRoster
 	}
+	var organizationRosterTrust server.OrganizationRosterTrust
+	if w.organizationRoster != nil {
+		organizationRosterTrust = w.organizationRoster
+	}
 	if w.contentKeys != nil {
 		leaseKeys = w.contentKeys
 		sealedBodyKeys = w.contentKeys
 	}
 
 	daemonConfig := server.Config{
-		Callers:             w.callerAuthority(),
-		CloudRequestSigner:  w.cloudRequestSigner,
-		CredentialDevices:   w.credentialDevices,
-		ViewerApprovals:     w.viewerApprovals,
-		RosterDevices:       rosterDevices,
-		RosterSigner:        rosterSigner,
-		SealedBodyKeys:      sealedBodyKeys,
-		RosterViewerRevoker: rosterViewerRevoker,
-		EncryptionStatus:    w.encryptionStatusSources(),
+		Callers:                 w.callerAuthority(),
+		CloudRequestSigner:      w.cloudRequestSigner,
+		CredentialDevices:       w.credentialDevices,
+		ViewerApprovals:         w.viewerApprovals,
+		RosterDevices:           rosterDevices,
+		RosterSigner:            rosterSigner,
+		OrganizationRosterTrust: organizationRosterTrust,
+		SealedBodyKeys:          sealedBodyKeys,
+		RosterViewerRevoker:     rosterViewerRevoker,
+		EncryptionStatus:        w.encryptionStatusSources(),
 
 		TrackerIssueLeaseUpstream:     w.trackerIssueLeaseUpstream,
 		TrackerIssueLeaseSessionToken: w.trackerIssueLeaseSessionToken,

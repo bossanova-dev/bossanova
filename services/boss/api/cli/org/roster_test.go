@@ -25,6 +25,8 @@ type rosterCommandRelay struct {
 	signCalls, appendCalls int
 	corrupt                bool
 	pins                   map[string][][]byte
+	daemonTrust            [][32]byte
+	daemonTrustErr         error
 	local                  *pb.ListRosterDevicesResponse
 }
 
@@ -62,6 +64,13 @@ func (r *rosterCommandRelay) ListOrganizationRosterPins(_ context.Context, scope
 func (r *rosterCommandRelay) AppendOrganizationRosterPin(_ context.Context, scope string, raw []byte) error {
 	r.pins[scope] = append(r.pins[scope], append([]byte(nil), raw...))
 	return nil
+}
+func (r *rosterCommandRelay) TrustOrganizationRosterHead(_ context.Context, _ string, head [32]byte) (uint64, error) {
+	if r.daemonTrustErr != nil {
+		return 0, r.daemonTrustErr
+	}
+	r.daemonTrust = append(r.daemonTrust, head)
+	return 0, nil
 }
 func (r *rosterCommandRelay) ListOrganizations(context.Context) ([]*pb.Organization, error) {
 	return []*pb.Organization{{Id: "org"}}, nil
@@ -321,7 +330,25 @@ func TestOrgRosterRejectsTampering(t *testing.T) {
 func TestOrgRosterErrorsNeutraliseCloudControlCharacters(t *testing.T) {
 	hostile := "member\r\x1b[2KRoster head: 0 " + strings.Repeat("ab", 32) + "\u009b31m\u202e\u2028"
 	r := newRosterCommandRelay(t)
+	if _, err := runRoster(t, r, "found"); err != nil {
+		t.Fatal(err)
+	}
 	r.users[1].UserId = hostile
+	prev := orgroster.EntryHash(r.entries[0].Entry)
+	root := device.EntryHash(r.users[1].Entries[0].Entry)
+	addHostile, err := orgroster.Sign(orgroster.Entry{
+		OrganizationID: "org",
+		Seq:            1,
+		PrevHash:       prev[:],
+		Kind:           orgroster.KindAddMember,
+		Subject:        orgroster.Subject{UserID: hostile, Role: orgroster.RoleMember, RosterRoot: root[:]},
+		SignerUserID:   "owner",
+		SignerDeviceID: r.ownID,
+	}, r.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.entries = append(r.entries, addHostile)
 	out, err := runRoster(t, r, "list")
 	if err == nil {
 		t.Fatal("malformed member roster accepted")

@@ -248,6 +248,9 @@ func ExportCron(job *pb.CronJob, classifier FactoryClassifier) (Cron, []string) 
 	if v := job.GetModel(); v != "" {
 		out.Model = ptr(v)
 	}
+	if v := job.GetEffort(); v != "" {
+		out.Effort = ptr(v)
+	}
 	if v := job.GetTimezone(); v != "" {
 		out.Timezone = ptr(v)
 	}

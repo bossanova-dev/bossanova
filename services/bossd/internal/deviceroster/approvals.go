@@ -49,17 +49,27 @@ func (s *Service) Get(_ context.Context, id string) (*domain.ViewerDeviceApprova
 	return &domain.ViewerDeviceApproval{ViewerDeviceID: id, PublicKey: device.SealingPub, SigningPublicKey: device.SigningPub, Label: device.Label}, nil
 }
 
-func (s *Service) SigningKey(_ context.Context, id string) (ed25519.PublicKey, error) {
+func (s *Service) SigningKey(ctx context.Context, id string) (ed25519.PublicKey, error) {
+	device, err := s.SigningDevice(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return device.SigningPub, nil
+}
+
+// SigningDevice returns the active roster device id that may sign daemon
+// commands, so a caller can tell a hosted service from the owner's own device.
+func (s *Service) SigningDevice(_ context.Context, id string) (core.Device, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.roster != nil && s.cfg.ResolveScope != nil && s.cfg.ResolveScope() != s.rosterScope {
-		return nil, core.ErrWrongUserScope
+		return core.Device{}, core.ErrWrongUserScope
 	}
 	device, known := s.device(id)
 	if !known || !device.CanSignCommands() {
-		return nil, domain.ErrNotFound
+		return core.Device{}, domain.ErrNotFound
 	}
-	return device.SigningPub, nil
+	return device, nil
 }
 
 func (s *Service) Subscribe(id string) (<-chan struct{}, func()) {

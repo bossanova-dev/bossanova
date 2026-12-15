@@ -73,6 +73,7 @@ var commandAdmission = admissionTable(commandOneof, map[protoreflect.Name]admiss
 	"sync_session_webhook_full_orgs":   {class: AdmitSystem, reason: "stated session-webhook exception; bosso syncs orgs with enabled FULL session webhooks"},
 	"apply_agent_account_usage":        {class: AdmitSystem, reason: "bosso forwards peer-daemon usage snapshots sealed to the user content key"},
 	"apply_agent_account_sync":         {class: AdmitSystem, reason: "bosso propagates synced agent-account status, priority and quarantine; the command carries no content or credentials"},
+	"remove_synced_agent_account":      {class: AdmitSystem, reason: "bosso tells a member daemon to drop its local copy of a synced account the user deleted or excluded; the command carries ids only, no content or credentials"},
 
 	"list_repos":           {class: AdmitHeaderObserve},
 	"list_agents":          {class: AdmitHeaderObserve},

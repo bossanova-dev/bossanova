@@ -43,6 +43,12 @@ func (w *daemonWiring) wireDeviceRosterWithKeyLoader(cfg *upstream.Config, clien
 		// A membership change can make this daemon, or a newly approved
 		// peer, eligible for credential sharing without a manual step.
 		w.credentialEnrollment.Nudge()
+	}, OnResetTrusted: func() {
+		// Keys held under the previous epoch belong to devices the reset revoked.
+		if w.contentKeys != nil {
+			w.contentKeys.Reset()
+			w.contentKeys.RequestSync()
+		}
 	}, StoreForScope: func(accountScope string) deviceroster.Store {
 		return w.deviceRosterStore(cfg.OrchestratorURL + "\x00" + accountScope)
 	}, CarryOver: w.rosterCarryOverDevices, RegisterBrowser: browserRegistration(client, userToken), Remote: remote, JoinRemote: &upstream.DeviceJoinRemote{Roster: remote}, Logger: log.Logger.With().Str("component", "device-roster").Logger()})

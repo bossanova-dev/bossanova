@@ -26,6 +26,11 @@ func (deps *Group) reportDaemonDeviceChecks(ctx context.Context, out io.Writer, 
 // decision the user already made.
 func reportDaemonDeviceApproval(out io.Writer, read doctorRoster) bool {
 	roster, err := read.roster, read.err
+	if headline, ok := rpcerr.RosterUpgradeHeadline(err); ok {
+		_, _ = fmt.Fprintf(out, "device approval: not ready — %s\n", headline)
+		_, _ = fmt.Fprintf(out, "  %s\n", rpcerr.RosterUpgradeRemedy())
+		return true
+	}
 	switch {
 	case rpcerr.KindOf(err) == rpcerr.Unavailable && rpcerr.Message(err) == deviceRosterNotConfiguredMessage:
 		_, _ = fmt.Fprintln(out, "device approval: not configured (local-only daemon)")

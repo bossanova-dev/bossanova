@@ -107,6 +107,8 @@ type verifyCaseVector struct {
 	ExpectedHead        *headVector    `json:"expectedHead,omitempty"`
 	ExpectedActiveIDs   []string       `json:"expectedActiveIDs,omitempty"`
 	ExpectedRevokedIDs  []string       `json:"expectedRevokedIDs,omitempty"`
+	ExpectedPendingIDs  []string       `json:"expectedPendingIDs,omitempty"`
+	ExpectedTrustedHead *headVector    `json:"expectedTrustedHead,omitempty"`
 	ExpectedRecoveryPub string         `json:"expectedRecoveryPub,omitempty"`
 }
 
@@ -350,9 +352,23 @@ func assertVerifiedRoster(t *testing.T, roster *deviceroster.Roster, tc verifyCa
 		}
 	}
 
-	var gotActive, gotRevoked []string
+	if tc.ExpectedTrustedHead != nil {
+		got := roster.TrustedHead()
+		if got.Seq != tc.ExpectedTrustedHead.Seq || hex.EncodeToString(got.Hash[:]) != tc.ExpectedTrustedHead.Hash {
+			t.Fatalf("trusted head = (%d, %x), want (%d, %s)", got.Seq, got.Hash, tc.ExpectedTrustedHead.Seq, tc.ExpectedTrustedHead.Hash)
+		}
+	}
+
+	var gotActive, gotPending, gotRevoked []string
 	activeCloudIDs := make(map[string]string)
 	for _, d := range roster.Devices() {
+		if d.Pending {
+			gotPending = append(gotPending, d.ID)
+			if _, ok := roster.Active(d.ID); ok {
+				t.Fatalf("Active(%s) returned true for pending device", d.ID)
+			}
+			continue
+		}
 		if d.Active {
 			gotActive = append(gotActive, d.ID)
 			activeDev, ok := roster.Active(d.ID)
@@ -388,6 +404,9 @@ func assertVerifiedRoster(t *testing.T, roster *deviceroster.Roster, tc verifyCa
 
 	if !reflect.DeepEqual(gotActive, tc.ExpectedActiveIDs) {
 		t.Fatalf("active IDs = %v, want %v", gotActive, tc.ExpectedActiveIDs)
+	}
+	if !reflect.DeepEqual(gotPending, tc.ExpectedPendingIDs) {
+		t.Fatalf("pending IDs = %v, want %v", gotPending, tc.ExpectedPendingIDs)
 	}
 	if !reflect.DeepEqual(gotRevoked, tc.ExpectedRevokedIDs) {
 		t.Fatalf("revoked IDs = %v, want %v", gotRevoked, tc.ExpectedRevokedIDs)

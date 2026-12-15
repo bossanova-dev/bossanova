@@ -619,7 +619,7 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 	if !modelBound {
 		spawnModel = EffectiveModelForAgent(sess.AgentName, sess.Model, spawnAgentName)
 	}
-	spawnEffort := EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, spawnAgentName)
+	spawnEffort := chatEffort(resumedChat, EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, spawnAgentName))
 	// Re-select the runner plugin when the chat's provider differs from the
 	// session's — a cross-agent chat spawns its own runner.
 	if spawnAgentName != sess.AgentName {

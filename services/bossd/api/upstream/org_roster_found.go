@@ -4,21 +4,41 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"time"
 
 	"connectrpc.com/connect"
 	device "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	org "github.com/recurser/bossalib/contract/cloud/orgroster"
+	"github.com/recurser/bossalib/contract/daemon/daemonbin"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/buildinfo"
 	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/rs/zerolog/log"
 )
 
+var (
+	currentExecutable = os.Executable
+	isReleaseBuild    = buildinfo.IsReleaseBuild
+)
+
+func rosterUpgradeRemedy() string {
+	exe, _ := currentExecutable()
+	if daemonbin.IsHomebrewCellarBinary(exe) || isReleaseBuild() {
+		return "Run 'brew upgrade bossanova' and 'boss daemon restart'."
+	}
+	return "Rebuild and restart Bossanova (or run 'brew upgrade bossanova' and 'boss daemon restart' if installed via Homebrew)."
+}
+
 // errRosterNotFounded means bosso holds no roster for an organization this
 // daemon has never verified one for.
 var errRosterNotFounded = errors.New("organization roster is not founded")
+
+// errRosterNotAnchored means no entry from the owner's own devices, and no head
+// the owner trusted, vouches for an organization roster bosso relays.
+var errRosterNotAnchored = errors.New("organization roster lacks active owner endorsement or trusted anchor")
 
 // OrganizationRosterSigner signs organization roster entries with this daemon's
 // roster device key, filling in its own signer and, for a genesis, its own root.
@@ -158,12 +178,20 @@ func (s *OrganizationRosterSync) recordOrganizationProblem(id string, err error,
 func organizationRosterProblem(id string, err error, who foundability) domain.OrganizationRosterProblem {
 	out := domain.OrganizationRosterProblem{OrganizationID: id, Message: "organization roster not verified: " + err.Error()}
 	switch {
+	case errors.Is(err, org.ErrUnknownEntryKind):
+		out.Message = "Upgrade Bossanova on this machine: your organization roster uses a newer format"
+		out.Remedy = rosterUpgradeRemedy()
+	case errors.Is(err, device.ErrUnknownEntryKind):
+		out.Message = "Upgrade Bossanova on this machine: your device roster uses a newer format"
+		out.Remedy = rosterUpgradeRemedy()
 	case errors.Is(err, errRosterNotFounded) && who == notOwner:
 		out.Remedy = "An owner of this organization founds its roster: their computer does it automatically when they are its only owner; otherwise one owner runs 'boss org roster found --org " + id + "'."
 	case errors.Is(err, errRosterNotFounded) && who == coOwned:
 		out.Remedy = "This organization has several owners, so no computer founds its roster on its own. One owner runs 'boss org roster found --org " + id + "'."
 	case errors.Is(err, errRosterNotFounded):
 		out.Remedy = "bossd founds this roster automatically and retries; if this persists, run 'boss daemon restart'."
+	case errors.Is(err, errRosterNotAnchored):
+		out.Remedy = "An owner verifies you on the organization's Members page in the web app; then confirm their fingerprint there, or run 'boss org roster trust --org " + id + " --head <hash>' with the head an admin gives you."
 	case errors.Is(err, org.ErrRollback), errors.Is(err, org.ErrFork):
 		out.Remedy = "bossd keeps the last verified roster and will not accept this one. Compare heads with an admin: 'boss org roster list --org " + id + "'."
 	default:

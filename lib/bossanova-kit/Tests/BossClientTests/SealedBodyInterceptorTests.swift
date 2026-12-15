@@ -15,7 +15,7 @@ import Testing
 @testable import BossClient
 
 private final class FakeContentKeys: ContentKeyProvider {
-  enum Mode: Sendable { case ready, rotationPending, throwing }
+  enum Mode: Sendable { case ready, rotationPending, throwing, throwingError(any Error) }
   struct Failure: Error {}
 
   static let organizationRef = KeyRef(scopeKind: .organization, scopeID: "org-1", version: 1)
@@ -61,6 +61,7 @@ private final class FakeContentKeys: ContentKeyProvider {
   func sealingKey(organizationID: String) async throws -> SealingKey {
     switch organization {
     case .throwing: throw Failure()
+    case .throwingError(let error): throw error
     case .rotationPending: return .rotationPending
     case .ready:
       guard organizationID == Self.organizationRef.scopeID else { return .rotationPending }
@@ -71,6 +72,7 @@ private final class FakeContentKeys: ContentKeyProvider {
   func userSealingKey() async throws -> SealingKey {
     switch user {
     case .throwing: throw Failure()
+    case .throwingError(let error): throw error
     case .rotationPending: return .rotationPending
     case .ready: return .ready(key: SymmetricKey(data: Self.userKey), ref: Self.userRef)
     }
@@ -623,6 +625,68 @@ private let service = "/bossanova.v1.OrchestratorService/"
 
     try await expectUnchanged(webhook, through: interceptor)
     try await expectUnchanged(toggle, through: interceptor)
+  }
+
+  @Test func unknownRosterEntryKindSurfacesUpgradeMessageForUserKeysAndTriggers() async throws {
+    let keys = FakeContentKeys()
+    let sealer = SealedBodySealer(keys: keys) { _ in "org-1" }
+
+    // User-scoped envelope request (ProxyAddAgentAccountRequest) preserves RosterError.unknownEntryKind.
+    keys.user = .throwingError(RosterError.unknownEntryKind)
+    var account = Bossanova_V1_ProxyAddAgentAccountRequest()
+    account.daemonID = "d1"
+    do {
+      _ = try await sealer.seal(account)
+      Issue.record("Expected ConnectError for user envelope with unknown roster entry kind")
+    } catch let error as ConnectError {
+      #expect(error.code == .failedPrecondition)
+      #expect(error.message == RosterError.unknownEntryKind.localizedDescription)
+      #expect(error.message != SealedBodySealer.userKeyUnavailableMessage)
+    }
+
+    // User settings write (CreateSavedViewRequest) preserves OrgRosterError(.unknownEntryKind).
+    let unknownOrg = OrgRosterError(rule: .unknownEntryKind, seq: 2, detail: "unknown kind future_org_kind")
+    keys.user = .throwingError(unknownOrg)
+    var view = Bossanova_V1_CreateSavedViewRequest()
+    view.name = "Inbox"
+    do {
+      _ = try await sealer.seal(view)
+      Issue.record("Expected ConnectError for user settings with unknown org roster entry kind")
+    } catch let error as ConnectError {
+      #expect(error.code == .failedPrecondition)
+      #expect(error.message == unknownOrg.localizedDescription)
+      #expect(error.message != SealedBodySealer.userKeyUnavailableMessage)
+    }
+
+    // Trigger write (CreateTriggerRequest) surfaces upgrade message instead of triggerKeyUnavailableMessage.
+    keys.organization = .throwingError(unknownOrg)
+    var trigger = Bossanova_V1_CreateTriggerRequest()
+    trigger.organizationID = "org-1"
+    trigger.name = "Daily"
+    do {
+      _ = try await sealer.seal(trigger)
+      Issue.record("Expected ConnectError for trigger write with unknown org roster entry kind")
+    } catch let error as ConnectError {
+      #expect(error.code == .failedPrecondition)
+      #expect(error.message == unknownOrg.localizedDescription)
+      #expect(error.message != SealedBodySealer.triggerKeyUnavailableMessage)
+    }
+
+    // Generic errors still use the caller's unavailable message for user keys and triggers.
+    keys.user = .throwing
+    do {
+      _ = try await sealer.seal(account)
+      Issue.record("Expected ConnectError for generic user key failure")
+    } catch let error as ConnectError {
+      #expect(error.message == SealedBodySealer.userKeyUnavailableMessage)
+    }
+    keys.organization = .throwing
+    do {
+      _ = try await sealer.seal(trigger)
+      Issue.record("Expected ConnectError for generic trigger key failure")
+    } catch let error as ConnectError {
+      #expect(error.message == SealedBodySealer.triggerKeyUnavailableMessage)
+    }
   }
 
   private func expectUnchanged<M: SwiftProtobuf.Message>(_ message: M, through interceptor: SealedBodyInterceptor) async throws {

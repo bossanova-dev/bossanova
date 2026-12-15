@@ -50,7 +50,7 @@ func exportJobsFixture(home, node string) []*pb.CronJob {
 	return []*pb.CronJob{
 		{Id: "j1", Name: "factory-plan", Prompt: "/boss-plan", Schedule: "*/15 * * * *", IsEnabled: true, AgentName: "claude", GateCommand: gate("boss-plan"), ShouldRunSetupCommand: true, ConcurrencyPolicy: pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_SKIP},
 		{Id: "j2", Name: "factory-build", Prompt: "/boss-build", Schedule: "*/15 * * * *", IsEnabled: true, GateCommand: gate("boss-build"), ShouldRunSetupCommand: true, ConcurrencyPolicy: pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_SKIP},
-		{Id: "j3", Name: "nightly-report", Prompt: "Summarise yesterday's merges.", Schedule: "0 6 * * *", Timezone: "Europe/London", IsEnabled: false, AgentName: "codex", Model: "gpt-5", GateCommand: "node scripts/has-work.mjs", ShouldRunSetupCommand: false, IsZeroOutput: true, ConcurrencyPolicy: pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT},
+		{Id: "j3", Name: "nightly-report", Prompt: "Summarise yesterday's merges.", Schedule: "0 6 * * *", Timezone: "Europe/London", IsEnabled: false, AgentName: "codex", Model: "gpt-5", Effort: "low", GateCommand: "node scripts/has-work.mjs", ShouldRunSetupCommand: false, IsZeroOutput: true, ConcurrencyPolicy: pb.CronJobConcurrencyPolicy_CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT},
 	}
 }
 

@@ -479,6 +479,7 @@ func cronJobToProto(ctx context.Context, c *domain.CronJob, sessions sessionGett
 		Schedule:              c.Schedule,
 		AgentName:             protoString(c.AgentName),
 		Model:                 c.Model,
+		Effort:                c.Effort,
 		IsEnabled:             c.IsEnabled,
 		GateCommand:           c.GateCommand,
 		ShouldRunSetupCommand: c.ShouldRunSetupCommand,

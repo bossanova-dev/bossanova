@@ -987,6 +987,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.DeleteSessionWebhookResponse'
+  /bossanova.v1.OrchestratorService/DeleteSyncedAgentAccount:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: DeleteSyncedAgentAccount
+      description: |-
+        Additive registry RPC; older clients never call it and observe no change.
+         See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.DeleteSyncedAgentAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.DeleteSyncedAgentAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.DeleteSyncedAgentAccountResponse'
   /bossanova.v1.OrchestratorService/DeleteTrigger:
     post:
       tags:
@@ -3288,6 +3326,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.MintPublicProofViewLinkResponse'
+  /bossanova.v1.OrchestratorService/PrepareDeviceRosterReset:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: PrepareDeviceRosterReset
+      description: |-
+        PrepareDeviceRosterReset and ResetDeviceRoster let an account owner who
+         lost every device and the recovery phrase found a new roster epoch from a
+         fresh browser. Both need an interactive login newer than the
+         reauthentication window. New procedures only, so no dated bump; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.PrepareDeviceRosterReset
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.PrepareDeviceRosterResetRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.PrepareDeviceRosterResetResponse'
   /bossanova.v1.OrchestratorService/PrepareOrganizationSwitch:
     post:
       tags:
@@ -6721,6 +6800,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.RemoveDaemonResponse'
+  /bossanova.v1.OrchestratorService/RemoveDaemonSyncedAgentAccount:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: RemoveDaemonSyncedAgentAccount
+      description: |-
+        RemoveDaemonSyncedAgentAccount records the calling daemon's removal of a
+         synced agent account: THIS_DAEMON excludes only the caller, and EVERYWHERE
+         deletes the synced account and tells other member daemons to drop their
+         local copies. Additive daemon-token RPC; older daemons never call it and
+         observe no change. See
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+      operationId: bossanova.v1.OrchestratorService.RemoveDaemonSyncedAgentAccount
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.RemoveDaemonSyncedAgentAccountRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.RemoveDaemonSyncedAgentAccountResponse'
   /bossanova.v1.OrchestratorService/RemoveFavorite:
     post:
       tags:
@@ -6935,6 +7056,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/bossanova.v1.RequestAgentCredentialDeviceEnrollmentResponse'
+  /bossanova.v1.OrchestratorService/ResetDeviceRoster:
+    post:
+      tags:
+        - bossanova.v1.OrchestratorService
+      summary: ResetDeviceRoster
+      operationId: bossanova.v1.OrchestratorService.ResetDeviceRoster
+      parameters:
+        - name: Connect-Protocol-Version
+          in: header
+          required: true
+          schema:
+            $ref: '#/components/schemas/connect-protocol-version'
+        - name: Connect-Timeout-Ms
+          in: header
+          schema:
+            $ref: '#/components/schemas/connect-timeout-header'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bossanova.v1.ResetDeviceRosterRequest'
+        required: true
+      responses:
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/connect.error'
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bossanova.v1.ResetDeviceRosterResponse'
   /bossanova.v1.OrchestratorService/RespondDaemonDeviceJoinRequest:
     post:
       tags:
@@ -12298,6 +12454,9 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        effort:
+          type: string
+          title: effort
       title: CreateCronJobCommand
       additionalProperties: false
       description: |-
@@ -12372,6 +12531,12 @@ components:
           description: |-
             Config-ownership marker: empty (unmarked) or "boss-project:<slug>", where
              slug matches ^[a-z0-9][a-z0-9-]{0,62}$. Anything else is InvalidArgument.
+        effort:
+          type: string
+          title: effort
+          description: |-
+            Opaque agent reasoning-effort level; "" = the agent's default. A value the
+             job's agent does not list is InvalidArgument.
       title: CreateCronJobRequest
       additionalProperties: false
     bossanova.v1.CreateCronJobResponse:
@@ -13588,6 +13753,12 @@ components:
              it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        effort:
+          type: string
+          title: effort
+          description: |-
+            Opaque agent reasoning-effort level each fire's session runs under; "" =
+             the agent's default. Additive field: older clients ignore it.
       title: CronJob
       additionalProperties: false
       description: |-
@@ -14158,6 +14329,18 @@ components:
              by the daemon (must be turned off locally via TUI, CLI or local MCP).
              Additive field: older daemons ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        trustedOrganizationRosterHead:
+          oneOf:
+            - $ref: '#/components/schemas/bossanova.v1.TrustedOrganizationRosterHead'
+            - type: "null"
+          title: trusted_organization_roster_head
+          description: |-
+            An organization roster head the owner trusts after comparing an admin's
+             fingerprint on one of their own devices. The daemon accepts it only from a
+             command signed by one of the owner's own devices, never unsigned or from a
+             teammate, and anchors its organization roster there. Additive field: older
+             daemons ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonSettingsUpdate
       additionalProperties: false
       description: DaemonSettingsUpdate changes only the fields that are present.
@@ -14567,6 +14750,25 @@ components:
     bossanova.v1.DeleteSessionWebhookResponse:
       type: object
       title: DeleteSessionWebhookResponse
+      additionalProperties: false
+    bossanova.v1.DeleteSyncedAgentAccountRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        expectedVersion:
+          type:
+            - integer
+            - string
+          title: expected_version
+          format: int64
+          description: 0 means unconditional delete; positive values require the current row version.
+      title: DeleteSyncedAgentAccountRequest
+      additionalProperties: false
+    bossanova.v1.DeleteSyncedAgentAccountResponse:
+      type: object
+      title: DeleteSyncedAgentAccountResponse
       additionalProperties: false
     bossanova.v1.DeleteTriggerRequest:
       type: object
@@ -15696,6 +15898,14 @@ components:
           description: |-
             Origin of this daemon's configured upstream, without credentials or path.
              Daemon-local diagnostic only; absent on older daemons.
+        isRefreshRetrying:
+          type: boolean
+          title: is_refresh_retrying
+          description: |-
+            True when the daemon's last upstream token refresh outcome was unconfirmed
+             (e.g. a network stall) and it is retrying with capped backoff rather than
+             waiting for `boss login`. Additive daemon-local diagnostic only; older
+             clients ignore it and no dated orchestrator apiversion bump is needed.
       title: GetAuthStateResponse
       additionalProperties: false
       description: |-
@@ -19225,6 +19435,25 @@ components:
              request and what it is waiting for. Unset for a member or a daemon
              without a verified roster.
           $ref: '#/components/schemas/bossanova.v1.DeviceApprovalWait'
+        pendingResetAt:
+          title: pending_reset_at
+          description: |-
+            Additive pending-reset fields; no dated bump
+             (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+             Set only while the roster carries a reset this daemon has not trusted.
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        pendingResetSeq:
+          type:
+            - integer
+            - string
+          title: pending_reset_seq
+          format: int64
+        pendingResetFingerprint:
+          type: string
+          title: pending_reset_fingerprint
+        pendingResetDeviceKind:
+          type: string
+          title: pending_reset_device_kind
       title: ListRosterDevicesResponse
       additionalProperties: false
     bossanova.v1.ListSavedViewsRequest:
@@ -21382,6 +21611,20 @@ components:
                 - removeSession
             - type: object
               properties:
+                removeSyncedAgentAccount:
+                  title: remove_synced_agent_account
+                  description: |-
+                    bosso → daemon: drop the local copy of a synced agent account that was
+                     deleted or excluded for this daemon. Replies with a bare ok. Additive
+                     stream command: older daemons report unsupported and retry on the next
+                     inventory; no dated API version bump. See
+                     docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+                  $ref: '#/components/schemas/bossanova.v1.RemoveSyncedAgentAccountCommand'
+              title: remove_synced_agent_account
+              required:
+                - removeSyncedAgentAccount
+            - type: object
+              properties:
                 repairDoctor:
                   title: repair_doctor
                   description: 'bosso → daemon: run repair-doctor diagnostics. Replies CommandResult{repair_doctor}.'
@@ -22981,6 +23224,43 @@ components:
           title: provided
       title: PreflightHeadlessRunResponse
       additionalProperties: false
+    bossanova.v1.PrepareDeviceRosterResetRequest:
+      type: object
+      properties:
+        signingPublicKey:
+          type: string
+          title: signing_public_key
+          format: byte
+        sealingPublicKey:
+          type: string
+          title: sealing_public_key
+          format: byte
+        label:
+          type: string
+          title: label
+      title: PrepareDeviceRosterResetRequest
+      additionalProperties: false
+      description: |-
+        PrepareDeviceRosterResetRequest registers, or finds, the resetting
+         browser's fresh key pair in the viewer registry.
+    bossanova.v1.PrepareDeviceRosterResetResponse:
+      type: object
+      properties:
+        viewerDeviceId:
+          type: string
+          title: viewer_device_id
+          description: The viewer registry id the reset entry must carry as its cloud id.
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+        accountEmailHint:
+          type: string
+          title: account_email_hint
+          description: |-
+            The account email masked to its first character and domain, shown
+             beside the typed confirmation.
+      title: PrepareDeviceRosterResetResponse
+      additionalProperties: false
     bossanova.v1.PrepareOrganizationSwitchRequest:
       type: object
       properties:
@@ -23593,6 +23873,9 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        effort:
+          type: string
+          title: effort
       title: ProxyCreateCronJobRequest
       additionalProperties: false
       description: |-
@@ -26022,6 +26305,11 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        effort:
+          type:
+            - string
+            - "null"
+          title: effort
       title: ProxyUpdateCronJobRequest
       additionalProperties: false
       description: |-
@@ -27213,6 +27501,21 @@ components:
       type: object
       title: RemoveDaemonResponse
       additionalProperties: false
+    bossanova.v1.RemoveDaemonSyncedAgentAccountRequest:
+      type: object
+      properties:
+        syncedAgentAccountId:
+          type: string
+          title: synced_agent_account_id
+        scope:
+          title: scope
+          $ref: '#/components/schemas/bossanova.v1.SyncedAgentAccountRemovalScope'
+      title: RemoveDaemonSyncedAgentAccountRequest
+      additionalProperties: false
+    bossanova.v1.RemoveDaemonSyncedAgentAccountResponse:
+      type: object
+      title: RemoveDaemonSyncedAgentAccountResponse
+      additionalProperties: false
     bossanova.v1.RemoveFavoriteRequest:
       type: object
       properties:
@@ -27296,6 +27599,18 @@ components:
       type: object
       title: RemoveSessionResponse
       additionalProperties: false
+    bossanova.v1.RemoveSyncedAgentAccountCommand:
+      type: object
+      properties:
+        localAgentAccountId:
+          type: string
+          title: local_agent_account_id
+        syncedAgentAccountId:
+          type: string
+          title: synced_agent_account_id
+      title: RemoveSyncedAgentAccountCommand
+      additionalProperties: false
+      description: Drop the local copy of a synced agent account deleted or excluded for this daemon.
     bossanova.v1.RenameOrganizationRequest:
       type: object
       properties:
@@ -28051,6 +28366,40 @@ components:
           $ref: '#/components/schemas/bossanova.v1.LocalDeviceJoinRequest'
       title: RequestDeviceJoinResponse
       additionalProperties: false
+    bossanova.v1.ResetDeviceRosterRequest:
+      type: object
+      properties:
+        expectedPrevHash:
+          type: string
+          title: expected_prev_hash
+          format: byte
+        entry:
+          type: string
+          title: entry
+          format: byte
+        signature:
+          type: string
+          title: signature
+          format: byte
+        confirmation:
+          type: string
+          title: confirmation
+      title: ResetDeviceRosterRequest
+      additionalProperties: false
+      description: |-
+        ResetDeviceRosterRequest appends a self-signed reset entry. confirmation
+         must equal the account email.
+    bossanova.v1.ResetDeviceRosterResponse:
+      type: object
+      properties:
+        entry:
+          title: entry
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterEntry'
+        head:
+          title: head
+          $ref: '#/components/schemas/bossanova.v1.DeviceRosterHead'
+      title: ResetDeviceRosterResponse
+      additionalProperties: false
     bossanova.v1.ResolveContextRequest:
       type: object
       properties:
@@ -28630,6 +28979,12 @@ components:
         revokedAt:
           title: revoked_at
           $ref: '#/components/schemas/google.protobuf.Timestamp'
+        isPending:
+          type: boolean
+          title: is_pending
+          description: |-
+            Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+             A pending device was added by a roster reset this daemon has not trusted.
       title: RosterDevice
       additionalProperties: false
     bossanova.v1.RotateSessionWebhookSecretRequest:
@@ -32736,6 +33091,13 @@ components:
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
       title: SyncedAgentAccountMember
       additionalProperties: false
+    bossanova.v1.SyncedAgentAccountRemovalScope:
+      type: string
+      title: SyncedAgentAccountRemovalScope
+      enum:
+        - SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED
+        - SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON
+        - SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE
     bossanova.v1.SyncedAgentAccountSuggestion:
       type: object
       properties:
@@ -34267,6 +34629,68 @@ components:
       title: TriggerTypeSpec
       additionalProperties: false
       description: TriggerTypeSpec describes one trigger type.
+    bossanova.v1.TrustOrganizationRosterHeadRequest:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+        entryHash:
+          type: string
+          title: entry_hash
+          format: byte
+          description: entry_hash is the full SHA-256 hash of the trusted roster entry.
+      title: TrustOrganizationRosterHeadRequest
+      additionalProperties: false
+    bossanova.v1.TrustOrganizationRosterHeadResponse:
+      type: object
+      properties:
+        seq:
+          type:
+            - integer
+            - string
+          title: seq
+          format: int64
+          description: seq is the sequence number of the anchored roster entry.
+      title: TrustOrganizationRosterHeadResponse
+      additionalProperties: false
+    bossanova.v1.TrustRosterResetRequest:
+      type: object
+      properties:
+        fingerprint:
+          type: string
+          title: fingerprint
+      title: TrustRosterResetRequest
+      additionalProperties: false
+    bossanova.v1.TrustRosterResetResponse:
+      type: object
+      properties:
+        resetAt:
+          title: reset_at
+          $ref: '#/components/schemas/google.protobuf.Timestamp'
+        headSeq:
+          type:
+            - integer
+            - string
+          title: head_seq
+          format: int64
+      title: TrustRosterResetResponse
+      additionalProperties: false
+    bossanova.v1.TrustedOrganizationRosterHead:
+      type: object
+      properties:
+        organizationId:
+          type: string
+          title: organization_id
+        entryHash:
+          type: string
+          title: entry_hash
+          format: byte
+      title: TrustedOrganizationRosterHead
+      additionalProperties: false
+      description: |-
+        TrustedOrganizationRosterHead names one entry of an organization's signed
+         member roster by the SHA-256 hash of its canonical bytes.
     bossanova.v1.UnattendedPermissionPolicy:
       type: object
       properties:
@@ -34506,6 +34930,11 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        effort:
+          type:
+            - string
+            - "null"
+          title: effort
       title: UpdateCronJobCommand
       additionalProperties: false
       description: |-
@@ -34591,6 +35020,14 @@ components:
           description: |-
             Config-ownership marker. Omitted = leave unchanged; "" = clear;
              otherwise "boss-project:<slug>" as on CreateCronJobRequest.
+        effort:
+          type:
+            - string
+            - "null"
+          title: effort
+          description: |-
+            Omitted = leave unchanged; "" = the agent's default; otherwise a level the
+             job's agent lists, as on CreateCronJobRequest.
       title: UpdateCronJobRequest
       additionalProperties: false
     bossanova.v1.UpdateCronJobResponse:

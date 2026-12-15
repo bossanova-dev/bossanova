@@ -51,6 +51,7 @@ func (g *group) cronCmd() *cobra.Command {
 	add.Flags().String("agent", "", "Agent runner plugin name (empty = claude)")
 	add.Flags().String("gate", "", "Gate command run before each fire (empty = no gate)")
 	add.Flags().String("model", "", "Agent model id (empty = plugin default)")
+	add.Flags().String("effort", "", "Agent reasoning effort each fire runs under, such as low or high (empty = plugin default)")
 	add.Flags().String("tz", "", "IANA timezone name (empty = daemon-local)")
 	add.Flags().Bool("enabled", true, "Whether the job is enabled")
 	add.Flags().Bool("run-setup", true, "Run the repo setup script before the agent")
@@ -76,6 +77,7 @@ func (g *group) cronCmd() *cobra.Command {
 	update.Flags().String("agent", "", "Set the agent runner plugin name")
 	update.Flags().String("gate", "", "Set the gate command (empty string clears it)")
 	update.Flags().String("model", "", "Set the agent model id (empty string clears it)")
+	update.Flags().String("effort", "", "Set the agent reasoning effort (empty string clears it)")
 	update.Flags().String("tz", "", "Set the IANA timezone (empty string clears it)")
 	// Defaults are false (not true as on `add`) because g.runCronUpdate only reads
 	// these via Flags().Changed() — an omitted flag preserves the current value,

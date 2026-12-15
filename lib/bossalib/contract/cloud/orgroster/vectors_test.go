@@ -31,6 +31,9 @@ type userRosterVector struct {
 	UserScope  string         `json:"userScope"`
 	RosterRoot string         `json:"rosterRoot"`
 	Records    []recordVector `json:"records"`
+	// Pinned is the head the user roster is verified at; absent means its
+	// genesis. A roster carrying a reset is pinned at it, so the reset is trusted.
+	Pinned *headVector `json:"pinned,omitempty"`
 }
 
 type subjectVector struct {
@@ -77,6 +80,11 @@ type verifyCaseVector struct {
 	ExpectSeq       *uint64                `json:"expectSeq,omitempty"`
 	ExpectedHead    *headVector            `json:"expectedHead,omitempty"`
 	ExpectedMembers []expectedMemberVector `json:"expectedMembers,omitempty"`
+	// ExpectPendingRefound marks a valid chain whose refound is past the pin:
+	// plain verification projects no members, and verifying as MemberUserID,
+	// who signed the refound, trusts it and projects ExpectedMembers.
+	ExpectPendingRefound bool   `json:"expectPendingRefound,omitempty"`
+	MemberUserID         string `json:"memberUserID,omitempty"`
 }
 
 type vectorFile struct {
@@ -155,7 +163,12 @@ func verifyUserRosterVectors(t *testing.T, v vectorFile) map[string]verifiedUser
 				Signature: mustHex(t, rv.Signature),
 			})
 		}
-		dr, err := deviceroster.Verify(ur.UserScope, recs, &deviceroster.Head{Seq: 0, Hash: root})
+		pin := &deviceroster.Head{Seq: 0, Hash: root}
+		if ur.Pinned != nil {
+			pin = &deviceroster.Head{Seq: ur.Pinned.Seq}
+			copy(pin.Hash[:], mustHex(t, ur.Pinned.Hash))
+		}
+		dr, err := deviceroster.Verify(ur.UserScope, recs, pin)
 		if err != nil {
 			t.Fatalf("userRoster[%s] deviceroster.Verify: %v", ur.Name, err)
 		}
@@ -225,6 +238,7 @@ func verifyOrgChainCaseVectors(t *testing.T, v vectorFile, byName map[string]ver
 		"last_admin":            ErrLastAdmin,
 		"rollback":              ErrRollback,
 		"fork":                  ErrFork,
+		"invalid_refound":       ErrInvalidRefound,
 	}
 
 	for _, tc := range v.VerifyCases {
@@ -245,6 +259,12 @@ func verifyOrgChainCaseVectors(t *testing.T, v vectorFile, byName map[string]ver
 			rosters := buildVectorResolver(t, v.UserRosterSets[tc.UserRosterSet], byName)
 
 			roster, err := Verify(tc.OrganizationID, records, pinned, rosters)
+			if tc.ExpectValid && tc.ExpectPendingRefound {
+				if _, pending := roster.PendingRefound(); err != nil || !pending || len(roster.Members()) != 0 {
+					t.Fatalf("Verify(%s) = (%v, %v), want a pending refound and no members", tc.Name, roster, err)
+				}
+				roster, err = VerifyAsMember(tc.OrganizationID, records, pinned, rosters, tc.MemberUserID)
+			}
 			if tc.ExpectValid {
 				if err != nil {
 					t.Fatalf("Verify(%s) unexpected error: %v", tc.Name, err)
@@ -696,6 +716,9 @@ func generateOrgVectors(t *testing.T) vectorFile {
 		},
 	}
 
+	refoundUsers, refoundCases := generateRefoundVectors(t, aliceInit, bob)
+	verifyCases = append(verifyCases, refoundCases...)
+
 	return vectorFile{
 		Version:  1,
 		Encoding: "All byte fields are lowercase hex. Lengths are uint32 big-endian; seq and createdAt are uint64 big-endian. Domains terminate with NUL (0x00).",
@@ -706,12 +729,78 @@ func generateOrgVectors(t *testing.T) vectorFile {
 			{Name: "carol", UserScope: carol.userID, RosterRoot: h(carol.root[:]), Records: toDRRecordVectors(carol.records)},
 			{Name: "dave", UserScope: dave.userID, RosterRoot: h(dave.root[:]), Records: toDRRecordVectors(dave.records)},
 			{Name: "mallory", UserScope: mallory.userID, RosterRoot: h(mallory.root[:]), Records: toDRRecordVectors(mallory.records)},
+			refoundUsers,
 		},
 		UserRosterSets: map[string][]string{
 			"initial": {"alice_initial", "bob", "carol", "dave", "mallory"},
 			"current": {"alice_dev1_revoked", "bob", "carol", "dave", "mallory"},
+			"reset":   {"alice_reset", "bob"},
 		},
 		Entries:     entryVectors,
 		VerifyCases: verifyCases,
+	}
+}
+
+// generateRefoundVectors covers the refound of a sole owner's organization
+// after their device-roster reset, and the refusals around it.
+func generateRefoundVectors(t *testing.T, alice, bob testUser) (userRosterVector, []verifyCaseVector) {
+	t.Helper()
+	h := hex.EncodeToString
+	const orgID = "org_vec_sole"
+	aliceReset, resetDev := resetTestUser(t, alice, 0x13)
+	resetHead := aliceReset.roster.Head()
+	sign := func(seq uint64, prev []byte, kind EntryKind, subject Subject, dev testDevice) Record {
+		rec, err := Sign(Entry{
+			Version: EntryVersion, OrganizationID: orgID, Seq: seq, PrevHash: prev, Kind: kind, Subject: subject,
+			CreatedAt: 1700200000000 + seq*1000, SignerUserID: alice.userID, SignerDeviceID: dev.id,
+		}, dev.priv)
+		if err != nil {
+			t.Fatalf("Sign %s: %v", kind, err)
+		}
+		return rec
+	}
+	aliceAdmin := Subject{UserID: alice.userID, Role: RoleAdmin, RosterRoot: alice.root[:]}
+	found := sign(0, nil, KindFound, aliceAdmin, alice.dev1)
+	foundHash := EntryHash(found.Entry)
+	refound := sign(1, foundHash[:], KindRefound, aliceAdmin, resetDev)
+	refoundHash := EntryHash(refound.Entry)
+	addBob := sign(1, foundHash[:], KindAddMember, Subject{UserID: bob.userID, Role: RoleMember, RosterRoot: bob.root[:]}, alice.dev1)
+	addBobHash := EntryHash(addBob.Entry)
+	sharedRefound := sign(2, addBobHash[:], KindRefound, aliceAdmin, resetDev)
+	members := []expectedMemberVector{{UserID: alice.userID, Role: RoleAdmin, RosterRoot: h(alice.root[:])}}
+
+	user := userRosterVector{
+		Name: "alice_reset", UserScope: alice.userID, RosterRoot: h(alice.root[:]),
+		Records: toDRRecordVectors(aliceReset.records),
+		Pinned:  &headVector{Seq: resetHead.Seq, Hash: h(resetHead.Hash[:])},
+	}
+	return user, []verifyCaseVector{
+		{
+			Name: "valid_refound_after_reset", OrganizationID: orgID, UserRosterSet: "reset",
+			Records: toOrgRecordVectors([]Record{found, refound}), ExpectValid: true,
+			ExpectedHead: &headVector{Seq: 1, Hash: h(refoundHash[:])}, ExpectedMembers: members,
+		},
+		{
+			Name: "valid_refound_pending_past_pin", OrganizationID: orgID, UserRosterSet: "reset",
+			Records: toOrgRecordVectors([]Record{found, refound}),
+			Pinned:  &headVector{Seq: 0, Hash: h(foundHash[:])}, ExpectValid: true,
+			ExpectedHead: &headVector{Seq: 1, Hash: h(refoundHash[:])}, ExpectedMembers: members,
+			ExpectPendingRefound: true, MemberUserID: alice.userID,
+		},
+		{
+			Name: "reject_refound_shared_organization", OrganizationID: orgID, UserRosterSet: "reset",
+			Records:     toOrgRecordVectors([]Record{found, addBob, sharedRefound}),
+			ExpectError: "invalid_refound", ExpectSeq: seqPtr(2),
+		},
+		{
+			Name: "reject_refound_without_reset", OrganizationID: orgID, UserRosterSet: "initial",
+			Records:     toOrgRecordVectors([]Record{found, sign(1, foundHash[:], KindRefound, aliceAdmin, alice.dev1)}),
+			ExpectError: "invalid_refound", ExpectSeq: seqPtr(1),
+		},
+		{
+			Name: "reject_refound_by_device_the_reset_revoked", OrganizationID: orgID, UserRosterSet: "reset",
+			Records:     toOrgRecordVectors([]Record{found, sign(1, foundHash[:], KindRefound, aliceAdmin, alice.dev2)}),
+			ExpectError: "signer_device_revoked", ExpectSeq: seqPtr(1),
+		},
 	}
 }

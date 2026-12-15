@@ -371,3 +371,32 @@ func TestListSessionsOrdersAndLimits_McpServer_AC277401(t *testing.T) {
 		})
 	}
 }
+
+func TestCronJobReadToolsEchoEffort(t *testing.T) {
+	job := &pb.CronJob{Id: "cron-effort", Effort: "low"}
+	backend := &fakeBackend{
+		listCronJobs: func(context.Context) ([]*pb.CronJob, error) { return []*pb.CronJob{job}, nil },
+		getCronJob:   func(context.Context, string) (*pb.CronJob, error) { return job, nil },
+	}
+	cs := newConnectedClient(t, backend, Options{})
+	for _, call := range []*mcp.CallToolParams{
+		{Name: "get_cron_job", Arguments: map[string]any{"id": "cron-effort"}},
+		{Name: "list_cron_jobs", Arguments: map[string]any{}},
+	} {
+		res, err := cs.CallTool(context.Background(), call)
+		if err != nil || res.IsError {
+			t.Fatalf("call %s: %v", call.Name, err)
+		}
+		text := strings.TrimSpace(textOf(t, res))
+		if strings.HasPrefix(text, "[") {
+			text = strings.TrimSuffix(strings.TrimPrefix(text, "["), "]")
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(text), &payload); err != nil {
+			t.Fatalf("decode %s result: %v\n%s", call.Name, err, text)
+		}
+		if payload["effort"] != "low" {
+			t.Fatalf("%s effort = %v, want low; payload=%v", call.Name, payload["effort"], payload)
+		}
+	}
+}

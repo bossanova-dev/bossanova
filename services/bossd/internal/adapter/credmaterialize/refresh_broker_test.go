@@ -26,6 +26,7 @@ type brokerMemory struct {
 	stateMu         sync.Mutex
 	state           []byte
 	stateErr        error
+	stateSaveHook   func([]byte) error
 	endpoint        []byte
 	endpointErr     error
 	endpointSaveErr error
@@ -43,6 +44,11 @@ func (s *brokerMemory) LoadRefreshState(context.Context, string) ([]byte, error)
 func (s *brokerMemory) SaveRefreshState(_ context.Context, _ string, b []byte) error {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
+	if s.stateSaveHook != nil {
+		if err := s.stateSaveHook(b); err != nil {
+			return err
+		}
+	}
 	s.state = append([]byte(nil), b...)
 	return nil
 }
@@ -172,33 +178,171 @@ func TestRuntimeBrokerLongLivedAndConcurrentRefresh(t *testing.T) {
 		t.Fatal("capability overwrote real keyring secret")
 	}
 }
-func TestRuntimeBrokerRestartRecoversPublicationAndUnknownFailsClosed(t *testing.T) {
-	b, s, g, calls := brokerFixture(t)
-	cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Simulate the connection dying after provider accepted the refresh.
-	b.client = &http.Client{Transport: brokerErrorTransport{}}
-	status, _ := brokerPost(t, b.URL(), cap)
-	if status == 200 {
-		t.Fatal("unknown exchange succeeded")
-	}
-	b.Close()
-	next, err := NewRefreshBroker(s, g, zerolog.Nop())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer next.Close()
-	next.providerURL = b.providerURL
-	cap, err = next.Capability(context.Background(), "shared", s.currentBlob())
-	if err != nil {
-		t.Fatal(err)
-	}
-	status, _ = brokerPost(t, next.URL(), cap)
-	if status == 200 || calls.Load() != 0 {
-		t.Fatal("retried ambiguous provider exchange")
-	}
+func TestRuntimeBrokerUnknownOutcomeRetriesAndRecovers(t *testing.T) {
+	t.Run("transport error retries on same broker", func(t *testing.T) {
+		b, s, _, calls := brokerFixture(t)
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		origClient := b.client
+		transportCalls := &atomic.Int64{}
+		b.client = &http.Client{Transport: brokerErrorTransport{calls: transportCalls}}
+		status, body := brokerPost(t, b.URL(), cap)
+		if status == http.StatusOK || transportCalls.Load() != 1 || !bytes.Contains(body, []byte("[transient: refresh_outcome_unknown]")) {
+			t.Fatalf("status=%d transportCalls=%d body=%q; want transient refresh_outcome_unknown", status, transportCalls.Load(), body)
+		}
+		b.client = origClient
+		status, _ = brokerPost(t, b.URL(), cap)
+		if status != http.StatusOK || calls.Load() != 1 {
+			t.Fatalf("retry after transport error: status=%d exchanges=%d", status, calls.Load())
+		}
+		if !bytes.Contains(s.currentBlob(), []byte("new-secret")) {
+			t.Fatal("recovered refresh did not persist new secret")
+		}
+	})
+
+	t.Run("transport error retries after restart", func(t *testing.T) {
+		b, s, g, calls := brokerFixture(t)
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.client = &http.Client{Transport: brokerErrorTransport{}}
+		if status, _ := brokerPost(t, b.URL(), cap); status == http.StatusOK {
+			t.Fatal("unknown exchange succeeded")
+		}
+		next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
+		status, _ := brokerPost(t, next.URL(), cap)
+		if status != http.StatusOK || calls.Load() != 1 {
+			t.Fatalf("retry after restart: status=%d exchanges=%d", status, calls.Load())
+		}
+	})
+
+	t.Run("provider 5xx retries and recovers", func(t *testing.T) {
+		b, s, _, _ := brokerFixture(t)
+		attempts := &atomic.Int64{}
+		up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if attempts.Add(1) == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			_, _ = io.WriteString(w, `{"access_token":"new-access","refresh_token":"new-secret","id_token":"new-id"}`)
+		}))
+		t.Cleanup(up.Close)
+		b.providerURL = up.URL
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, body := brokerPost(t, b.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[transient: refresh_outcome_unknown]")) {
+			t.Fatalf("5xx status=%d body=%q; want transient refresh_outcome_unknown", status, body)
+		}
+		status, _ = brokerPost(t, b.URL(), cap)
+		if status != http.StatusOK || attempts.Load() != 2 {
+			t.Fatalf("retry after 5xx: status=%d attempts=%d", status, attempts.Load())
+		}
+	})
+
+	t.Run("crashed attempt journal without result recovers on restart", func(t *testing.T) {
+		b, s, g, calls := brokerFixture(t)
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := s.LoadRefreshState(context.Background(), "shared")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var j refreshJournal
+		if err := json.Unmarshal(raw, &j); err != nil {
+			t.Fatal(err)
+		}
+		secretDigest, err := refreshSecretDigest(s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.AttemptDigest = secretDigest
+		j.Result = nil
+		if err := b.saveJournal(context.Background(), "shared", j); err != nil {
+			t.Fatal(err)
+		}
+		next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
+		status, _ := brokerPost(t, next.URL(), cap)
+		if status != http.StatusOK || calls.Load() != 1 {
+			t.Fatalf("recovery from unconfirmed journal: status=%d exchanges=%d", status, calls.Load())
+		}
+	})
+
+	t.Run("legacy consumed attempt journal stays blocked on restart", func(t *testing.T) {
+		b, s, g, calls := brokerFixture(t)
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := s.LoadRefreshState(context.Background(), "shared")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var j refreshJournal
+		if err := json.Unmarshal(raw, &j); err != nil {
+			t.Fatal(err)
+		}
+		secretDigest, err := refreshSecretDigest(s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.AttemptDigest = secretDigest
+		j.Consumed = append(j.Consumed, secretDigest)
+		j.Result = nil
+		if err := b.saveJournal(context.Background(), "shared", j); err != nil {
+			t.Fatal(err)
+		}
+		next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
+		status, body := brokerPost(t, next.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 0 {
+			t.Fatalf("legacy consumed journal was un-consumed: status=%d exchanges=%d body=%q", status, calls.Load(), body)
+		}
+	})
+
+	t.Run("crashed attempt journal receives peer publication without exchanging", func(t *testing.T) {
+		b, s, _, calls := brokerFixture(t)
+		cloud := &runtimeRefreshCloud{
+			blob: bytes.ReplaceAll(s.currentBlob(), []byte("provider-secret"), []byte("peer-published-secret")),
+		}
+		peerGate := runtimeRefreshPeer{cloud: cloud, store: s, id: "a"}
+		b.gate = peerGate
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := s.LoadRefreshState(context.Background(), "shared")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var j refreshJournal
+		if err := json.Unmarshal(raw, &j); err != nil {
+			t.Fatal(err)
+		}
+		secretDigest, err := refreshSecretDigest(s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		j.AttemptDigest = secretDigest
+		j.Result = nil
+		if err := b.saveJournal(context.Background(), "shared", j); err != nil {
+			t.Fatal(err)
+		}
+		next := restartBroker(t, b, s, peerGate, defaultRefreshBrokerRebind)
+		status, _ := brokerPost(t, next.URL(), cap)
+		if status != http.StatusOK || calls.Load() != 0 {
+			t.Fatalf("peer recovery: status=%d exchanges=%d; want 200 and 0 exchanges", status, calls.Load())
+		}
+		if !bytes.Contains(s.currentBlob(), []byte("peer-published-secret")) {
+			t.Fatal("store did not receive peer publication")
+		}
+	})
 }
 
 type brokerErrorTransport struct{ calls *atomic.Int64 }
@@ -272,35 +416,40 @@ func TestRuntimeBrokerRejectsUnauthorizedAndLeaseDenial(t *testing.T) {
 	}
 }
 
-func TestRuntimeBrokerUnknownRemainsBlockedWhenAccessTokenChanges(t *testing.T) {
+func TestRuntimeBrokerRejectedRemainsBlockedWhenAccessTokenChanges(t *testing.T) {
 	b, s, g, _ := brokerFixture(t)
+	attempts := &atomic.Int64{}
+	rejecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(rejecting.Close)
+	b.providerURL = rejecting.URL
 	cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.client = &http.Client{Transport: brokerErrorTransport{}}
-	status, _ := brokerPost(t, b.URL(), cap)
-	if status == 200 {
-		t.Fatal("ambiguous exchange succeeded")
+	status, body := brokerPost(t, b.URL(), cap)
+	if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_rejected]")) || attempts.Load() != 1 {
+		t.Fatalf("initial rejection: status=%d body=%q attempts=%d", status, body, attempts.Load())
 	}
 	s.setBlob(bytes.ReplaceAll(s.currentBlob(), []byte("old-access"), []byte("different-access")))
-	status, _ = brokerPost(t, b.URL(), cap)
-	if status == 200 {
-		t.Fatal("access-token mutation cleared unknown refresh outcome")
-	}
-	b.Close()
-	next, err := NewRefreshBroker(s, g, zerolog.Nop())
+	mutatedCap, err := b.Capability(context.Background(), "shared", s.currentBlob())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer next.Close()
+	status, body = brokerPost(t, b.URL(), mutatedCap)
+	if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || attempts.Load() != 1 {
+		t.Fatalf("access-token mutation cleared rejected refresh secret: status=%d body=%q attempts=%d", status, body, attempts.Load())
+	}
+	next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
 	cap, err = next.Capability(context.Background(), "shared", s.currentBlob())
 	if err != nil {
 		t.Fatal(err)
 	}
-	status, _ = brokerPost(t, next.URL(), cap)
-	if status == 200 {
-		t.Fatal("restart cleared unknown outcome")
+	status, body = brokerPost(t, next.URL(), cap)
+	if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || attempts.Load() != 1 {
+		t.Fatalf("restart cleared rejected refresh secret: status=%d body=%q attempts=%d", status, body, attempts.Load())
 	}
 }
 func TestRuntimeBrokerPreservesConcurrentReauthentication(t *testing.T) {
@@ -469,25 +618,30 @@ func TestRuntimeBrokerTwoDaemonsOneExchange_Accounts_AC25(t *testing.T) {
 	}
 }
 
-func TestRuntimeBrokerNeverReusesEarlierUnknownSecret(t *testing.T) {
+func TestRuntimeBrokerNeverReusesEarlierRejectedSecret(t *testing.T) {
 	b, s, _, _ := brokerFixture(t)
+	attempts := &atomic.Int64{}
+	rejecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		attempts.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	t.Cleanup(rejecting.Close)
+	b.providerURL = rejecting.URL
 	original := s.currentBlob()
 	cap, err := b.Capability(context.Background(), "shared", original)
 	if err != nil {
 		t.Fatal(err)
 	}
-	attempts := &atomic.Int64{}
-	b.client = &http.Client{Transport: brokerErrorTransport{calls: attempts}}
-	if status, _ := brokerPost(t, b.URL(), cap); status == 200 {
-		t.Fatal("unknown exchange succeeded")
+	if status, _ := brokerPost(t, b.URL(), cap); status == http.StatusOK || attempts.Load() != 1 {
+		t.Fatalf("rejected exchange: status=%d attempts=%d", status, attempts.Load())
 	}
 	s.setBlob(bytes.ReplaceAll(original, []byte("provider-secret"), []byte("new-reauth-secret")))
-	if status, _ := brokerPost(t, b.URL(), cap); status != 200 {
-		t.Fatal("new credential did not recover unknown state")
+	if status, _ := brokerPost(t, b.URL(), cap); status != http.StatusOK {
+		t.Fatal("new credential did not recover rejected state")
 	}
 	s.setBlob(original)
-	if status, _ := brokerPost(t, b.URL(), cap); status == 200 || attempts.Load() != 1 {
-		t.Fatal("older unknown refresh secret was spent again after reauthentication")
+	if status, body := brokerPost(t, b.URL(), cap); status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || attempts.Load() != 1 {
+		t.Fatalf("older rejected refresh secret was spent again after reauthentication: status=%d body=%q attempts=%d", status, body, attempts.Load())
 	}
 }
 
@@ -774,4 +928,115 @@ func TestRuntimeBrokerGateStillDecidesAfterRestart_Accounts_AC223601(t *testing.
 			}
 		})
 	}
+}
+
+func TestRuntimeBrokerDoesNotReplayAfter200OKFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{name: "invalid json", body: "not-json"},
+		{name: "missing access token", body: `{"refresh_token":"next-secret"}`},
+		{name: "oversized body", body: strings.Repeat("a", 70000)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, s, g, _ := brokerFixture(t)
+			attempts := &atomic.Int64{}
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(up.Close)
+			b.providerURL = up.URL
+			cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, body := brokerPost(t, b.URL(), cap)
+			if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || attempts.Load() != 1 {
+				t.Fatalf("initial post: status=%d attempts=%d body=%q", status, attempts.Load(), body)
+			}
+			status, body = brokerPost(t, b.URL(), cap)
+			if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || attempts.Load() != 1 {
+				t.Fatalf("retry on same broker replayed spent token: status=%d attempts=%d body=%q", status, attempts.Load(), body)
+			}
+			next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
+			status, body = brokerPost(t, next.URL(), cap)
+			if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || attempts.Load() != 1 {
+				t.Fatalf("retry after restart replayed spent token: status=%d attempts=%d body=%q", status, attempts.Load(), body)
+			}
+		})
+	}
+
+	t.Run("result journal save fails with fallback save", func(t *testing.T) {
+		b, s, g, calls := brokerFixture(t)
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.stateMu.Lock()
+		s.stateSaveHook = func(raw []byte) error {
+			var j refreshJournal
+			if json.Unmarshal(raw, &j) == nil && len(j.Result) > 0 {
+				return errors.New("journal result too large")
+			}
+			return nil
+		}
+		s.stateMu.Unlock()
+
+		status, body := brokerPost(t, b.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 1 {
+			t.Fatalf("initial post: status=%d calls=%d body=%q", status, calls.Load(), body)
+		}
+		s.stateMu.Lock()
+		s.stateSaveHook = nil
+		s.stateMu.Unlock()
+
+		status, body = brokerPost(t, b.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 1 {
+			t.Fatalf("retry on same broker replayed spent token: status=%d calls=%d body=%q", status, calls.Load(), body)
+		}
+		next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
+		status, body = brokerPost(t, next.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 1 {
+			t.Fatalf("retry after restart replayed spent token: status=%d calls=%d body=%q", status, calls.Load(), body)
+		}
+	})
+
+	t.Run("journal save fails completely after 200 OK then recovers", func(t *testing.T) {
+		b, s, g, calls := brokerFixture(t)
+		cap, err := b.Capability(context.Background(), "shared", s.currentBlob())
+		if err != nil {
+			t.Fatal(err)
+		}
+		failSaves := atomic.Bool{}
+		origClient := b.client
+		b.client = &http.Client{Transport: brokerAfterTransport{base: origClient.Transport, after: func() { failSaves.Store(true) }}}
+		s.stateMu.Lock()
+		s.stateSaveHook = func([]byte) error {
+			if failSaves.Load() {
+				return errors.New("keyring locked")
+			}
+			return nil
+		}
+		s.stateMu.Unlock()
+
+		status, body := brokerPost(t, b.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 1 {
+			t.Fatalf("initial post: status=%d calls=%d body=%q", status, calls.Load(), body)
+		}
+		failSaves.Store(false)
+		b.client = origClient
+
+		status, body = brokerPost(t, b.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 1 {
+			t.Fatalf("retry on same broker replayed spent token: status=%d calls=%d body=%q", status, calls.Load(), body)
+		}
+		next := restartBroker(t, b, s, g, defaultRefreshBrokerRebind)
+		status, body = brokerPost(t, next.URL(), cap)
+		if status == http.StatusOK || !bytes.Contains(body, []byte("[reauthenticate: refresh_secret_consumed]")) || calls.Load() != 1 {
+			t.Fatalf("retry after restart replayed spent token: status=%d calls=%d body=%q", status, calls.Load(), body)
+		}
+	})
 }

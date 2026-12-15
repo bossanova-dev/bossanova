@@ -1288,6 +1288,7 @@ func (s *HostServiceServer) StartAgentRun(ctx context.Context, req *bossanovav1.
 		Plan:     req.GetPrompt(),
 		LogPath:  bossalog.AgentLogFile(s.agentLogsDir, "repair-"+sessionID),
 		Model:    sess.Model,
+		Effort:   sess.EffectiveEffort,
 		ExtraEnv: s.envOverlay(mergeAccountOverProof(s.resolveProofEnvFor(repo), accountEnv), sess.WorktreePath, repo),
 		// The repair run is headless: an untrusted (or unresolved) repo revokes
 		// any pre-trust of the worktree's own agent configuration (BOS-1562).
@@ -2499,6 +2500,9 @@ func (s *HostServiceServer) effectiveChatSessionForAgentSession(ctx context.Cont
 	}
 	if chat.AgentName != "" {
 		eff.EffectiveEffort = session.EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, chat.AgentName)
+	}
+	if chat.Effort != "" {
+		eff.EffectiveEffort = chat.Effort
 	}
 	if chat.AccountID != nil {
 		eff.AccountID = chat.AccountID

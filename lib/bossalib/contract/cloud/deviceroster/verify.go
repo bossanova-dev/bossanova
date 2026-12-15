@@ -13,6 +13,8 @@ var (
 	ErrEmptyChain = errors.New("deviceroster: empty chain")
 	// ErrInvalidEntry reports malformed or structurally invalid entry bytes.
 	ErrInvalidEntry = errors.New("deviceroster: invalid entry")
+	// ErrUnknownEntryKind reports a non-empty entry kind this verifier does not recognize.
+	ErrUnknownEntryKind = errors.New("deviceroster: this machine's boss is older than the device roster and must be upgraded")
 	// ErrWrongUserScope reports an entry whose user_scope does not match the expected scope.
 	ErrWrongUserScope = errors.New("deviceroster: wrong user scope")
 	// ErrBadSequence reports a sequence number that breaks contiguous 0..n-1 ordering.
@@ -56,6 +58,10 @@ type Device struct {
 	SealingPub []byte
 	CloudID    string
 	Active     bool
+	// Pending marks a device added by, or after, a reset the verifier's pinned
+	// head has not trusted yet. A pending device is never Active, so it can
+	// never sign, wrap, admit or approve until a person re-trusts the reset.
+	Pending    bool
 	AddedSeq   uint64
 	RevokedSeq *uint64
 }
@@ -81,6 +87,8 @@ type Roster struct {
 	byID          map[string]*Device
 	activeCloudID map[string]string
 	recoveryKey   ed25519.PublicKey
+	resets        []Reset
+	trustedHead   Head
 }
 
 // UserScope returns the user scope this roster was verified against.
@@ -150,10 +158,11 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 	state := &verifyState{
 		byID:          make(map[string]*Device, len(records)),
 		activeCloudID: make(map[string]string, len(records)),
+		pinned:        pinned,
+		pinnedMatched: pinned == nil,
 	}
 	var genesisHash [32]byte
 	var prevHash [32]byte
-	pinnedMatched := pinned == nil
 
 	for i, rec := range records {
 		seq := uint64(i)
@@ -161,10 +170,13 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := state.apply(entry, rec); err != nil {
+		entryHash := EntryHash(rec.Entry)
+		if err := state.apply(userScope, records, entry, rec, entryHash); err != nil {
 			return nil, err
 		}
-		entryHash := EntryHash(rec.Entry)
+		if !state.pending {
+			state.trustedHead = Head{Seq: seq, Hash: entryHash}
+		}
 		if seq == 0 {
 			genesisHash = entryHash
 		}
@@ -172,11 +184,11 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 			if entryHash != pinned.Hash {
 				return nil, fmt.Errorf("%w: hash mismatch at pinned seq %d", ErrRollback, pinned.Seq)
 			}
-			pinnedMatched = true
+			state.pinnedMatched = true
 		}
 		prevHash = entryHash
 	}
-	if !pinnedMatched {
+	if !state.pinnedMatched {
 		return nil, fmt.Errorf("%w: chain head %d is below pinned seq %d", ErrRollback, len(records)-1, pinned.Seq)
 	}
 
@@ -188,6 +200,8 @@ func Verify(userScope string, records []Record, pinned *Head) (*Roster, error) {
 		byID:          state.byID,
 		activeCloudID: state.activeCloudID,
 		recoveryKey:   state.recoveryKey,
+		resets:        state.resets,
+		trustedHead:   state.trustedHead,
 	}, nil
 }
 
@@ -199,7 +213,7 @@ func CheckNext(userScope string, prev *Head, record Record) (Head, Entry, error)
 	if userScope == "" {
 		return Head{}, Entry{}, fmt.Errorf("%w: empty user scope", ErrWrongUserScope)
 	}
-	entry, err := Decode(record.Entry)
+	entry, err := decodeRaw(record.Entry)
 	if err != nil {
 		return Head{}, Entry{}, err
 	}
@@ -212,6 +226,9 @@ func CheckNext(userScope string, prev *Head, record Record) (Head, Entry, error)
 	if err := checkNextLink(prev, entry); err != nil {
 		return Head{}, Entry{}, err
 	}
+	if !isKnownKind(entry.Kind) {
+		return Head{}, Entry{}, fmt.Errorf("%w: unknown kind %q", ErrUnknownEntryKind, entry.Kind)
+	}
 	return Head{Seq: entry.Seq, Hash: EntryHash(record.Entry)}, entry, nil
 }
 
@@ -221,7 +238,7 @@ func checkNextLink(prev *Head, entry Entry) error {
 			return fmt.Errorf("%w: first entry has seq %d, want 0", ErrBadSequence, entry.Seq)
 		}
 		if entry.Kind != KindGenesis {
-			return fmt.Errorf("%w: first entry kind %q, want genesis", ErrInvalidGenesis, entry.Kind)
+			return fmt.Errorf("%w: first entry must be genesis", ErrInvalidGenesis)
 		}
 		if len(entry.PrevHash) != 0 {
 			return fmt.Errorf("%w: genesis prev_hash must be empty", ErrBadPrevHash)
@@ -241,7 +258,7 @@ func checkNextLink(prev *Head, entry Entry) error {
 }
 
 func decodeAndCheckLink(userScope string, seq uint64, prevHash [32]byte, rec Record) (Entry, error) {
-	entry, err := Decode(rec.Entry)
+	entry, err := decodeRaw(rec.Entry)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -268,9 +285,19 @@ type verifyState struct {
 	byID          map[string]*Device
 	activeCloudID map[string]string
 	recoveryKey   ed25519.PublicKey
+	pinned        *Head
+	pinnedMatched bool
+	// pending is set by the first reset past the pinned head and stays set:
+	// everything that reset and later entries add is pending.
+	pending bool
+	// untrustedRecoveryKey holds a recovery key set while pending, so the
+	// chain still verifies structurally without trusting the key.
+	untrustedRecoveryKey ed25519.PublicKey
+	resets               []Reset
+	trustedHead          Head
 }
 
-func (s *verifyState) apply(entry Entry, rec Record) error {
+func (s *verifyState) apply(userScope string, records []Record, entry Entry, rec Record, entryHash [32]byte) error {
 	switch entry.Kind {
 	case KindGenesis:
 		return s.applyGenesis(entry, rec)
@@ -282,9 +309,52 @@ func (s *verifyState) apply(entry Entry, rec Record) error {
 		return s.applySetRecovery(entry, rec)
 	case KindSetSealing:
 		return s.applySetSealing(entry, rec)
+	case KindReset:
+		return s.applyReset(entry, rec, entryHash)
+	case "":
+		return fmt.Errorf("%w: empty kind", ErrInvalidEntry)
 	default:
-		return fmt.Errorf("%w: unknown kind %q", ErrInvalidEntry, entry.Kind)
+		return s.applyUnknown(userScope, records, entry, rec, entryHash)
 	}
+}
+
+func verifyPinnedReachable(userScope string, records []Record, fromSeq uint64, fromHash [32]byte, pinned Head) error {
+	if uint64(len(records)) <= pinned.Seq {
+		return fmt.Errorf("%w: chain head %d is below pinned seq %d", ErrRollback, len(records)-1, pinned.Seq)
+	}
+	curHash := fromHash
+	for seq := fromSeq + 1; seq <= pinned.Seq; seq++ {
+		if _, err := decodeAndCheckLink(userScope, seq, curHash, records[seq]); err != nil {
+			return err
+		}
+		curHash = EntryHash(records[seq].Entry)
+	}
+	if curHash != pinned.Hash {
+		return fmt.Errorf("%w: hash mismatch at pinned seq %d", ErrRollback, pinned.Seq)
+	}
+	return nil
+}
+
+func (s *verifyState) applyUnknown(userScope string, records []Record, entry Entry, rec Record, entryHash [32]byte) error {
+	if entry.Seq == 0 {
+		return fmt.Errorf("%w: first entry must be genesis", ErrInvalidGenesis)
+	}
+	if s.pinned != nil && !s.pinnedMatched {
+		if err := verifyPinnedReachable(userScope, records, entry.Seq, entryHash, *s.pinned); err != nil {
+			return err
+		}
+	}
+	if s.pending {
+		return fmt.Errorf("%w: cannot classify unknown entry kind under untrusted pending reset at seq %d", ErrUnauthorizedSigner, entry.Seq)
+	}
+	verifyKey, err := s.resolveTrustedActiveDeviceSigner(entry.Signer)
+	if err != nil {
+		return err
+	}
+	if !ed25519.Verify(verifyKey, rec.Entry, rec.Signature) {
+		return fmt.Errorf("%w: entry signature invalid at seq %d", ErrBadSignature, entry.Seq)
+	}
+	return fmt.Errorf("%w: unknown kind %q", ErrUnknownEntryKind, entry.Kind)
 }
 
 func (s *verifyState) applyGenesis(entry Entry, rec Record) error {
@@ -337,16 +407,21 @@ func (s *verifyState) applyRevoke(entry Entry, rec Record) error {
 	if !ok {
 		return fmt.Errorf("%w: %q", ErrDeviceNotFound, entry.DeviceID)
 	}
-	if !target.Active {
+	if !target.Active && !target.Pending {
 		return fmt.Errorf("%w: %q", ErrAlreadyRevoked, entry.DeviceID)
 	}
-	revSeq := entry.Seq
+	s.revokeDevice(target, entry.Seq)
+	return nil
+}
+
+func (s *verifyState) revokeDevice(target *Device, seq uint64) {
+	revSeq := seq
 	target.Active = false
+	target.Pending = false
 	target.RevokedSeq = &revSeq
 	if target.CloudID != "" {
 		delete(s.activeCloudID, target.CloudID)
 	}
-	return nil
 }
 
 func (s *verifyState) applySetRecovery(entry Entry, rec Record) error {
@@ -356,6 +431,10 @@ func (s *verifyState) applySetRecovery(entry Entry, rec Record) error {
 	}
 	if !ed25519.Verify(verifyKey, rec.Entry, rec.Signature) {
 		return fmt.Errorf("%w: set_recovery signature invalid at seq %d", ErrBadSignature, entry.Seq)
+	}
+	if s.pending {
+		s.untrustedRecoveryKey = ed25519.PublicKey(cloneBytes(entry.RecoveryPub))
+		return nil
 	}
 	s.recoveryKey = ed25519.PublicKey(cloneBytes(entry.RecoveryPub))
 	return nil
@@ -385,15 +464,27 @@ func (s *verifyState) applySetSealing(entry Entry, rec Record) error {
 
 func (s *verifyState) resolveAddSigner(signer string) (ed25519.PublicKey, error) {
 	if signer == RecoverySigner {
-		if len(s.recoveryKey) != ed25519.PublicKeySize {
+		key := s.recoveryKey
+		if len(key) == 0 {
+			key = s.untrustedRecoveryKey
+		}
+		if len(key) != ed25519.PublicKeySize {
 			return nil, ErrNoRecoveryKey
 		}
-		return s.recoveryKey, nil
+		return key, nil
 	}
 	return s.resolveActiveDeviceSigner(signer)
 }
 
 func (s *verifyState) resolveActiveDeviceSigner(signer string) (ed25519.PublicKey, error) {
+	return s.resolveDeviceSigner(signer, true)
+}
+
+func (s *verifyState) resolveTrustedActiveDeviceSigner(signer string) (ed25519.PublicKey, error) {
+	return s.resolveDeviceSigner(signer, false)
+}
+
+func (s *verifyState) resolveDeviceSigner(signer string, allowPending bool) (ed25519.PublicKey, error) {
 	if signer == RecoverySigner {
 		return nil, ErrRecoveryNotAllowed
 	}
@@ -401,7 +492,12 @@ func (s *verifyState) resolveActiveDeviceSigner(signer string) (ed25519.PublicKe
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown signer %q", ErrUnauthorizedSigner, signer)
 	}
-	if !dev.Active {
+	if dev.Pending && !allowPending {
+		return nil, fmt.Errorf("%w: pending signer %q cannot authorize entry", ErrUnauthorizedSigner, signer)
+	}
+	// A pending signer only keeps structural verification going past an
+	// untrusted reset; everything it signs is pending too.
+	if !dev.Active && !dev.Pending {
 		return nil, fmt.Errorf("%w: %q", ErrSignerRevoked, signer)
 	}
 	if !dev.Kind.CanSign() {
@@ -429,7 +525,8 @@ func (s *verifyState) recordDevice(entry Entry) error {
 		SigningPub: ed25519.PublicKey(cloneBytes(entry.SigningPub)),
 		SealingPub: cloneBytes(entry.SealingPub),
 		CloudID:    entry.CloudID,
-		Active:     true,
+		Active:     !s.pending,
+		Pending:    s.pending,
 		AddedSeq:   entry.Seq,
 	}
 	s.order = append(s.order, entry.DeviceID)

@@ -10020,8 +10020,13 @@ type GetAuthStateResponse struct {
 	// Origin of this daemon's configured upstream, without credentials or path.
 	// Daemon-local diagnostic only; absent on older daemons.
 	UpstreamOrigin string `protobuf:"bytes,8,opt,name=upstream_origin,json=upstreamOrigin,proto3" json:"upstream_origin,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// True when the daemon's last upstream token refresh outcome was unconfirmed
+	// (e.g. a network stall) and it is retrying with capped backoff rather than
+	// waiting for `boss login`. Additive daemon-local diagnostic only; older
+	// clients ignore it and no dated orchestrator apiversion bump is needed.
+	IsRefreshRetrying bool `protobuf:"varint,9,opt,name=is_refresh_retrying,json=isRefreshRetrying,proto3" json:"is_refresh_retrying,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetAuthStateResponse) Reset() {
@@ -10108,6 +10113,13 @@ func (x *GetAuthStateResponse) GetUpstreamOrigin() string {
 		return x.UpstreamOrigin
 	}
 	return ""
+}
+
+func (x *GetAuthStateResponse) GetIsRefreshRetrying() bool {
+	if x != nil {
+		return x.IsRefreshRetrying
+	}
+	return false
 }
 
 // GitHubCredentialReport wraps the per-repo list so its presence tells "this
@@ -10291,7 +10303,10 @@ type CreateCronJobRequest struct {
 	ConcurrencyPolicy *CronJobConcurrencyPolicy `protobuf:"varint,12,opt,name=concurrency_policy,json=concurrencyPolicy,proto3,enum=bossanova.v1.CronJobConcurrencyPolicy,oneof" json:"concurrency_policy,omitempty"`
 	// Config-ownership marker: empty (unmarked) or "boss-project:<slug>", where
 	// slug matches ^[a-z0-9][a-z0-9-]{0,62}$. Anything else is InvalidArgument.
-	ManagedBy     string `protobuf:"bytes,13,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
+	ManagedBy string `protobuf:"bytes,13,opt,name=managed_by,json=managedBy,proto3" json:"managed_by,omitempty"`
+	// Opaque agent reasoning-effort level; "" = the agent's default. A value the
+	// job's agent does not list is InvalidArgument.
+	Effort        string `protobuf:"bytes,14,opt,name=effort,proto3" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10413,6 +10428,13 @@ func (x *CreateCronJobRequest) GetConcurrencyPolicy() CronJobConcurrencyPolicy {
 func (x *CreateCronJobRequest) GetManagedBy() string {
 	if x != nil {
 		return x.ManagedBy
+	}
+	return ""
+}
+
+func (x *CreateCronJobRequest) GetEffort() string {
+	if x != nil {
+		return x.Effort
 	}
 	return ""
 }
@@ -10659,7 +10681,10 @@ type UpdateCronJobRequest struct {
 	ConcurrencyPolicy *CronJobConcurrencyPolicy `protobuf:"varint,12,opt,name=concurrency_policy,json=concurrencyPolicy,proto3,enum=bossanova.v1.CronJobConcurrencyPolicy,oneof" json:"concurrency_policy,omitempty"`
 	// Config-ownership marker. Omitted = leave unchanged; "" = clear;
 	// otherwise "boss-project:<slug>" as on CreateCronJobRequest.
-	ManagedBy     *string `protobuf:"bytes,13,opt,name=managed_by,json=managedBy,proto3,oneof" json:"managed_by,omitempty"`
+	ManagedBy *string `protobuf:"bytes,13,opt,name=managed_by,json=managedBy,proto3,oneof" json:"managed_by,omitempty"`
+	// Omitted = leave unchanged; "" = the agent's default; otherwise a level the
+	// job's agent lists, as on CreateCronJobRequest.
+	Effort        *string `protobuf:"bytes,14,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10781,6 +10806,13 @@ func (x *UpdateCronJobRequest) GetConcurrencyPolicy() CronJobConcurrencyPolicy {
 func (x *UpdateCronJobRequest) GetManagedBy() string {
 	if x != nil && x.ManagedBy != nil {
 		return *x.ManagedBy
+	}
+	return ""
+}
+
+func (x *UpdateCronJobRequest) GetEffort() string {
+	if x != nil && x.Effort != nil {
+		return *x.Effort
 	}
 	return ""
 }
@@ -22565,14 +22597,17 @@ func (x *ApplySetupCheckResponse) GetRepoId() string {
 }
 
 type RosterDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Kind          string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
-	Label         string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
-	Fingerprint   string                 `protobuf:"bytes,4,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
-	IsActive      bool                   `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
-	AddedAt       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=added_at,json=addedAt,proto3" json:"added_at,omitempty"`
-	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId    string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Kind        string                 `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	Label       string                 `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
+	Fingerprint string                 `protobuf:"bytes,4,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	IsActive    bool                   `protobuf:"varint,5,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
+	AddedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=added_at,json=addedAt,proto3" json:"added_at,omitempty"`
+	RevokedAt   *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	// Additive; no dated bump (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	// A pending device was added by a roster reset this daemon has not trusted.
+	IsPending     bool `protobuf:"varint,8,opt,name=is_pending,json=isPending,proto3" json:"is_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -22656,6 +22691,13 @@ func (x *RosterDevice) GetRevokedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *RosterDevice) GetIsPending() bool {
+	if x != nil {
+		return x.IsPending
+	}
+	return false
+}
+
 type ListRosterDevicesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -22704,9 +22746,16 @@ type ListRosterDevicesResponse struct {
 	// Set while this daemon is outside the roster it belongs to: its own join
 	// request and what it is waiting for. Unset for a member or a daemon
 	// without a verified roster.
-	ApprovalWait  *DeviceApprovalWait `protobuf:"bytes,8,opt,name=approval_wait,json=approvalWait,proto3" json:"approval_wait,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ApprovalWait *DeviceApprovalWait `protobuf:"bytes,8,opt,name=approval_wait,json=approvalWait,proto3" json:"approval_wait,omitempty"`
+	// Additive pending-reset fields; no dated bump
+	// (docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff).
+	// Set only while the roster carries a reset this daemon has not trusted.
+	PendingResetAt          *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=pending_reset_at,json=pendingResetAt,proto3" json:"pending_reset_at,omitempty"`
+	PendingResetSeq         uint64                 `protobuf:"varint,10,opt,name=pending_reset_seq,json=pendingResetSeq,proto3" json:"pending_reset_seq,omitempty"`
+	PendingResetFingerprint string                 `protobuf:"bytes,11,opt,name=pending_reset_fingerprint,json=pendingResetFingerprint,proto3" json:"pending_reset_fingerprint,omitempty"`
+	PendingResetDeviceKind  string                 `protobuf:"bytes,12,opt,name=pending_reset_device_kind,json=pendingResetDeviceKind,proto3" json:"pending_reset_device_kind,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ListRosterDevicesResponse) Reset() {
@@ -22793,6 +22842,34 @@ func (x *ListRosterDevicesResponse) GetApprovalWait() *DeviceApprovalWait {
 		return x.ApprovalWait
 	}
 	return nil
+}
+
+func (x *ListRosterDevicesResponse) GetPendingResetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PendingResetAt
+	}
+	return nil
+}
+
+func (x *ListRosterDevicesResponse) GetPendingResetSeq() uint64 {
+	if x != nil {
+		return x.PendingResetSeq
+	}
+	return 0
+}
+
+func (x *ListRosterDevicesResponse) GetPendingResetFingerprint() string {
+	if x != nil {
+		return x.PendingResetFingerprint
+	}
+	return ""
+}
+
+func (x *ListRosterDevicesResponse) GetPendingResetDeviceKind() string {
+	if x != nil {
+		return x.PendingResetDeviceKind
+	}
+	return ""
 }
 
 // DeviceApprovalWait is this daemon's own pending request to join its user's
@@ -23770,6 +23847,102 @@ func (*RevokeRosterDeviceResponse) Descriptor() ([]byte, []int) {
 	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{353}
 }
 
+type TrustRosterResetRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Fingerprint   string                 `protobuf:"bytes,1,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrustRosterResetRequest) Reset() {
+	*x = TrustRosterResetRequest{}
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[354]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrustRosterResetRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrustRosterResetRequest) ProtoMessage() {}
+
+func (x *TrustRosterResetRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[354]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrustRosterResetRequest.ProtoReflect.Descriptor instead.
+func (*TrustRosterResetRequest) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{354}
+}
+
+func (x *TrustRosterResetRequest) GetFingerprint() string {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return ""
+}
+
+type TrustRosterResetResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ResetAt       *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=reset_at,json=resetAt,proto3" json:"reset_at,omitempty"`
+	HeadSeq       uint64                 `protobuf:"varint,2,opt,name=head_seq,json=headSeq,proto3" json:"head_seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrustRosterResetResponse) Reset() {
+	*x = TrustRosterResetResponse{}
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[355]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrustRosterResetResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrustRosterResetResponse) ProtoMessage() {}
+
+func (x *TrustRosterResetResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[355]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrustRosterResetResponse.ProtoReflect.Descriptor instead.
+func (*TrustRosterResetResponse) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{355}
+}
+
+func (x *TrustRosterResetResponse) GetResetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResetAt
+	}
+	return nil
+}
+
+func (x *TrustRosterResetResponse) GetHeadSeq() uint64 {
+	if x != nil {
+		return x.HeadSeq
+	}
+	return 0
+}
+
 type SetRecoveryKeyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PublicKey     []byte                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
@@ -23779,7 +23952,7 @@ type SetRecoveryKeyRequest struct {
 
 func (x *SetRecoveryKeyRequest) Reset() {
 	*x = SetRecoveryKeyRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[354]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[356]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23791,7 +23964,7 @@ func (x *SetRecoveryKeyRequest) String() string {
 func (*SetRecoveryKeyRequest) ProtoMessage() {}
 
 func (x *SetRecoveryKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[354]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[356]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23804,7 +23977,7 @@ func (x *SetRecoveryKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRecoveryKeyRequest.ProtoReflect.Descriptor instead.
 func (*SetRecoveryKeyRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{354}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{356}
 }
 
 func (x *SetRecoveryKeyRequest) GetPublicKey() []byte {
@@ -23822,7 +23995,7 @@ type SetRecoveryKeyResponse struct {
 
 func (x *SetRecoveryKeyResponse) Reset() {
 	*x = SetRecoveryKeyResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[355]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[357]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23834,7 +24007,7 @@ func (x *SetRecoveryKeyResponse) String() string {
 func (*SetRecoveryKeyResponse) ProtoMessage() {}
 
 func (x *SetRecoveryKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[355]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[357]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23847,7 +24020,7 @@ func (x *SetRecoveryKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRecoveryKeyResponse.ProtoReflect.Descriptor instead.
 func (*SetRecoveryKeyResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{355}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{357}
 }
 
 type PrepareRecoveryAddRequest struct {
@@ -23859,7 +24032,7 @@ type PrepareRecoveryAddRequest struct {
 
 func (x *PrepareRecoveryAddRequest) Reset() {
 	*x = PrepareRecoveryAddRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[356]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[358]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23871,7 +24044,7 @@ func (x *PrepareRecoveryAddRequest) String() string {
 func (*PrepareRecoveryAddRequest) ProtoMessage() {}
 
 func (x *PrepareRecoveryAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[356]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[358]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23884,7 +24057,7 @@ func (x *PrepareRecoveryAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareRecoveryAddRequest.ProtoReflect.Descriptor instead.
 func (*PrepareRecoveryAddRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{356}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{358}
 }
 
 func (x *PrepareRecoveryAddRequest) GetLabel() string {
@@ -23903,7 +24076,7 @@ type PrepareRecoveryAddResponse struct {
 
 func (x *PrepareRecoveryAddResponse) Reset() {
 	*x = PrepareRecoveryAddResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[357]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[359]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23915,7 +24088,7 @@ func (x *PrepareRecoveryAddResponse) String() string {
 func (*PrepareRecoveryAddResponse) ProtoMessage() {}
 
 func (x *PrepareRecoveryAddResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[357]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[359]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23928,7 +24101,7 @@ func (x *PrepareRecoveryAddResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareRecoveryAddResponse.ProtoReflect.Descriptor instead.
 func (*PrepareRecoveryAddResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{357}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{359}
 }
 
 func (x *PrepareRecoveryAddResponse) GetEntry() []byte {
@@ -23948,7 +24121,7 @@ type SubmitRecoveryAddRequest struct {
 
 func (x *SubmitRecoveryAddRequest) Reset() {
 	*x = SubmitRecoveryAddRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[358]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[360]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -23960,7 +24133,7 @@ func (x *SubmitRecoveryAddRequest) String() string {
 func (*SubmitRecoveryAddRequest) ProtoMessage() {}
 
 func (x *SubmitRecoveryAddRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[358]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[360]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -23973,7 +24146,7 @@ func (x *SubmitRecoveryAddRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRecoveryAddRequest.ProtoReflect.Descriptor instead.
 func (*SubmitRecoveryAddRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{358}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{360}
 }
 
 func (x *SubmitRecoveryAddRequest) GetEntry() []byte {
@@ -23998,7 +24171,7 @@ type SubmitRecoveryAddResponse struct {
 
 func (x *SubmitRecoveryAddResponse) Reset() {
 	*x = SubmitRecoveryAddResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[359]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[361]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24010,7 +24183,7 @@ func (x *SubmitRecoveryAddResponse) String() string {
 func (*SubmitRecoveryAddResponse) ProtoMessage() {}
 
 func (x *SubmitRecoveryAddResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[359]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[361]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24023,7 +24196,7 @@ func (x *SubmitRecoveryAddResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitRecoveryAddResponse.ProtoReflect.Descriptor instead.
 func (*SubmitRecoveryAddResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{359}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{361}
 }
 
 // A body digest is required except for descriptor-declared cloud streams.
@@ -24038,7 +24211,7 @@ type SignCloudRequestRequest struct {
 
 func (x *SignCloudRequestRequest) Reset() {
 	*x = SignCloudRequestRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[360]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[362]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24050,7 +24223,7 @@ func (x *SignCloudRequestRequest) String() string {
 func (*SignCloudRequestRequest) ProtoMessage() {}
 
 func (x *SignCloudRequestRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[360]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[362]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24063,7 +24236,7 @@ func (x *SignCloudRequestRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignCloudRequestRequest.ProtoReflect.Descriptor instead.
 func (*SignCloudRequestRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{360}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{362}
 }
 
 func (x *SignCloudRequestRequest) GetMethod() string {
@@ -24100,7 +24273,7 @@ type SignCloudRequestResponse struct {
 
 func (x *SignCloudRequestResponse) Reset() {
 	*x = SignCloudRequestResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[361]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[363]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24112,7 +24285,7 @@ func (x *SignCloudRequestResponse) String() string {
 func (*SignCloudRequestResponse) ProtoMessage() {}
 
 func (x *SignCloudRequestResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[361]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[363]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24125,7 +24298,7 @@ func (x *SignCloudRequestResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignCloudRequestResponse.ProtoReflect.Descriptor instead.
 func (*SignCloudRequestResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{361}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{363}
 }
 
 func (x *SignCloudRequestResponse) GetOrigin() string {
@@ -24181,7 +24354,7 @@ type SignViewerCommandRequest struct {
 
 func (x *SignViewerCommandRequest) Reset() {
 	*x = SignViewerCommandRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[362]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[364]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24193,7 +24366,7 @@ func (x *SignViewerCommandRequest) String() string {
 func (*SignViewerCommandRequest) ProtoMessage() {}
 
 func (x *SignViewerCommandRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[362]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[364]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24206,7 +24379,7 @@ func (x *SignViewerCommandRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignViewerCommandRequest.ProtoReflect.Descriptor instead.
 func (*SignViewerCommandRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{362}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{364}
 }
 
 func (x *SignViewerCommandRequest) GetDaemonId() string {
@@ -24242,7 +24415,7 @@ type SignViewerCommandResponse struct {
 
 func (x *SignViewerCommandResponse) Reset() {
 	*x = SignViewerCommandResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[363]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[365]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24254,7 +24427,7 @@ func (x *SignViewerCommandResponse) String() string {
 func (*SignViewerCommandResponse) ProtoMessage() {}
 
 func (x *SignViewerCommandResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[363]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[365]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24267,7 +24440,7 @@ func (x *SignViewerCommandResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignViewerCommandResponse.ProtoReflect.Descriptor instead.
 func (*SignViewerCommandResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{363}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{365}
 }
 
 func (x *SignViewerCommandResponse) GetStatement() []byte {
@@ -24301,7 +24474,7 @@ type OpenSetupPRRequest struct {
 
 func (x *OpenSetupPRRequest) Reset() {
 	*x = OpenSetupPRRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[364]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[366]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24313,7 +24486,7 @@ func (x *OpenSetupPRRequest) String() string {
 func (*OpenSetupPRRequest) ProtoMessage() {}
 
 func (x *OpenSetupPRRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[364]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[366]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24326,7 +24499,7 @@ func (x *OpenSetupPRRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSetupPRRequest.ProtoReflect.Descriptor instead.
 func (*OpenSetupPRRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{364}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{366}
 }
 
 func (x *OpenSetupPRRequest) GetRepoId() string {
@@ -24362,7 +24535,7 @@ type OpenSetupPRResponse struct {
 
 func (x *OpenSetupPRResponse) Reset() {
 	*x = OpenSetupPRResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[365]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[367]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24374,7 +24547,7 @@ func (x *OpenSetupPRResponse) String() string {
 func (*OpenSetupPRResponse) ProtoMessage() {}
 
 func (x *OpenSetupPRResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[365]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[367]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24387,7 +24560,7 @@ func (x *OpenSetupPRResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSetupPRResponse.ProtoReflect.Descriptor instead.
 func (*OpenSetupPRResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{365}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{367}
 }
 
 func (x *OpenSetupPRResponse) GetOutcome() SetupPROutcome {
@@ -24448,7 +24621,7 @@ type SignOrganizationRosterEntryRequest struct {
 
 func (x *SignOrganizationRosterEntryRequest) Reset() {
 	*x = SignOrganizationRosterEntryRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[366]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[368]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24460,7 +24633,7 @@ func (x *SignOrganizationRosterEntryRequest) String() string {
 func (*SignOrganizationRosterEntryRequest) ProtoMessage() {}
 
 func (x *SignOrganizationRosterEntryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[366]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[368]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24473,7 +24646,7 @@ func (x *SignOrganizationRosterEntryRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SignOrganizationRosterEntryRequest.ProtoReflect.Descriptor instead.
 func (*SignOrganizationRosterEntryRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{366}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{368}
 }
 
 func (x *SignOrganizationRosterEntryRequest) GetUnsignedEntry() []byte {
@@ -24493,7 +24666,7 @@ type SignOrganizationRosterEntryResponse struct {
 
 func (x *SignOrganizationRosterEntryResponse) Reset() {
 	*x = SignOrganizationRosterEntryResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[367]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[369]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24505,7 +24678,7 @@ func (x *SignOrganizationRosterEntryResponse) String() string {
 func (*SignOrganizationRosterEntryResponse) ProtoMessage() {}
 
 func (x *SignOrganizationRosterEntryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[367]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[369]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24518,7 +24691,7 @@ func (x *SignOrganizationRosterEntryResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SignOrganizationRosterEntryResponse.ProtoReflect.Descriptor instead.
 func (*SignOrganizationRosterEntryResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{367}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{369}
 }
 
 func (x *SignOrganizationRosterEntryResponse) GetSignedEntry() []byte {
@@ -24535,6 +24708,104 @@ func (x *SignOrganizationRosterEntryResponse) GetSignature() []byte {
 	return nil
 }
 
+type TrustOrganizationRosterHeadRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	OrganizationId string                 `protobuf:"bytes,1,opt,name=organization_id,json=organizationId,proto3" json:"organization_id,omitempty"`
+	// entry_hash is the full SHA-256 hash of the trusted roster entry.
+	EntryHash     []byte `protobuf:"bytes,2,opt,name=entry_hash,json=entryHash,proto3" json:"entry_hash,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrustOrganizationRosterHeadRequest) Reset() {
+	*x = TrustOrganizationRosterHeadRequest{}
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[370]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrustOrganizationRosterHeadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrustOrganizationRosterHeadRequest) ProtoMessage() {}
+
+func (x *TrustOrganizationRosterHeadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[370]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrustOrganizationRosterHeadRequest.ProtoReflect.Descriptor instead.
+func (*TrustOrganizationRosterHeadRequest) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{370}
+}
+
+func (x *TrustOrganizationRosterHeadRequest) GetOrganizationId() string {
+	if x != nil {
+		return x.OrganizationId
+	}
+	return ""
+}
+
+func (x *TrustOrganizationRosterHeadRequest) GetEntryHash() []byte {
+	if x != nil {
+		return x.EntryHash
+	}
+	return nil
+}
+
+type TrustOrganizationRosterHeadResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// seq is the sequence number of the anchored roster entry.
+	Seq           uint64 `protobuf:"varint,1,opt,name=seq,proto3" json:"seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrustOrganizationRosterHeadResponse) Reset() {
+	*x = TrustOrganizationRosterHeadResponse{}
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[371]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrustOrganizationRosterHeadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrustOrganizationRosterHeadResponse) ProtoMessage() {}
+
+func (x *TrustOrganizationRosterHeadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[371]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrustOrganizationRosterHeadResponse.ProtoReflect.Descriptor instead.
+func (*TrustOrganizationRosterHeadResponse) Descriptor() ([]byte, []int) {
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{371}
+}
+
+func (x *TrustOrganizationRosterHeadResponse) GetSeq() uint64 {
+	if x != nil {
+		return x.Seq
+	}
+	return 0
+}
+
 type OpenSealedBodyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// body is the sealed body as bosso relayed it.
@@ -24548,7 +24819,7 @@ type OpenSealedBodyRequest struct {
 
 func (x *OpenSealedBodyRequest) Reset() {
 	*x = OpenSealedBodyRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[368]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[372]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24560,7 +24831,7 @@ func (x *OpenSealedBodyRequest) String() string {
 func (*OpenSealedBodyRequest) ProtoMessage() {}
 
 func (x *OpenSealedBodyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[368]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[372]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24573,7 +24844,7 @@ func (x *OpenSealedBodyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSealedBodyRequest.ProtoReflect.Descriptor instead.
 func (*OpenSealedBodyRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{368}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{372}
 }
 
 func (x *OpenSealedBodyRequest) GetBody() *SealedBody {
@@ -24599,7 +24870,7 @@ type OpenSealedBodyResponse struct {
 
 func (x *OpenSealedBodyResponse) Reset() {
 	*x = OpenSealedBodyResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[369]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[373]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24611,7 +24882,7 @@ func (x *OpenSealedBodyResponse) String() string {
 func (*OpenSealedBodyResponse) ProtoMessage() {}
 
 func (x *OpenSealedBodyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[369]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[373]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24624,7 +24895,7 @@ func (x *OpenSealedBodyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSealedBodyResponse.ProtoReflect.Descriptor instead.
 func (*OpenSealedBodyResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{369}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{373}
 }
 
 func (x *OpenSealedBodyResponse) GetPlaintext() []byte {
@@ -24653,7 +24924,7 @@ type SealBodyRequest struct {
 
 func (x *SealBodyRequest) Reset() {
 	*x = SealBodyRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[370]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[374]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24665,7 +24936,7 @@ func (x *SealBodyRequest) String() string {
 func (*SealBodyRequest) ProtoMessage() {}
 
 func (x *SealBodyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[370]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[374]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24678,7 +24949,7 @@ func (x *SealBodyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealBodyRequest.ProtoReflect.Descriptor instead.
 func (*SealBodyRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{370}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{374}
 }
 
 func (x *SealBodyRequest) GetOrganizationId() string {
@@ -24723,7 +24994,7 @@ type SealBodyResponse struct {
 
 func (x *SealBodyResponse) Reset() {
 	*x = SealBodyResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[371]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[375]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24735,7 +25006,7 @@ func (x *SealBodyResponse) String() string {
 func (*SealBodyResponse) ProtoMessage() {}
 
 func (x *SealBodyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[371]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[375]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24748,7 +25019,7 @@ func (x *SealBodyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealBodyResponse.ProtoReflect.Descriptor instead.
 func (*SealBodyResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{371}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{375}
 }
 
 func (x *SealBodyResponse) GetBody() *SealedBody {
@@ -24780,7 +25051,7 @@ type HashOrganizationNoteTagsRequest struct {
 
 func (x *HashOrganizationNoteTagsRequest) Reset() {
 	*x = HashOrganizationNoteTagsRequest{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[372]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[376]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24792,7 +25063,7 @@ func (x *HashOrganizationNoteTagsRequest) String() string {
 func (*HashOrganizationNoteTagsRequest) ProtoMessage() {}
 
 func (x *HashOrganizationNoteTagsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[372]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[376]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24805,7 +25076,7 @@ func (x *HashOrganizationNoteTagsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HashOrganizationNoteTagsRequest.ProtoReflect.Descriptor instead.
 func (*HashOrganizationNoteTagsRequest) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{372}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{376}
 }
 
 func (x *HashOrganizationNoteTagsRequest) GetOrganizationId() string {
@@ -24843,7 +25114,7 @@ type HashOrganizationNoteTagsResponse struct {
 
 func (x *HashOrganizationNoteTagsResponse) Reset() {
 	*x = HashOrganizationNoteTagsResponse{}
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[373]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[377]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -24855,7 +25126,7 @@ func (x *HashOrganizationNoteTagsResponse) String() string {
 func (*HashOrganizationNoteTagsResponse) ProtoMessage() {}
 
 func (x *HashOrganizationNoteTagsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_bossanova_v1_daemon_proto_msgTypes[373]
+	mi := &file_bossanova_v1_daemon_proto_msgTypes[377]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -24868,7 +25139,7 @@ func (x *HashOrganizationNoteTagsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HashOrganizationNoteTagsResponse.ProtoReflect.Descriptor instead.
 func (*HashOrganizationNoteTagsResponse) Descriptor() ([]byte, []int) {
-	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{373}
+	return file_bossanova_v1_daemon_proto_rawDescGZIP(), []int{377}
 }
 
 func (x *HashOrganizationNoteTagsResponse) GetTagHashes() []string {
@@ -25559,7 +25830,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x1bOUTCOME_CREDENTIALS_MISSING\x10\x03\x12\x1b\n" +
 	"\x17OUTCOME_REGISTER_FAILED\x10\x04\x12#\n" +
 	"\x1fOUTCOME_REMOVED_BY_ANOTHER_USER\x10\x05\"\x15\n" +
-	"\x13GetAuthStateRequest\"\xdb\x03\n" +
+	"\x13GetAuthStateRequest\"\x8b\x04\n" +
 	"\x14GetAuthStateResponse\x12/\n" +
 	"\x13upstream_configured\x18\x01 \x01(\bR\x12upstreamConfigured\x12\x1f\n" +
 	"\vneeds_login\x18\x02 \x01(\bR\n" +
@@ -25569,7 +25840,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x12upstream_connected\x18\x05 \x01(\bR\x11upstreamConnected\x12H\n" +
 	"\x12auth_failing_since\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x10authFailingSince\x12^\n" +
 	"\x18github_credential_report\x18\a \x01(\v2$.bossanova.v1.GitHubCredentialReportR\x16githubCredentialReport\x12'\n" +
-	"\x0fupstream_origin\x18\b \x01(\tR\x0eupstreamOrigin\"S\n" +
+	"\x0fupstream_origin\x18\b \x01(\tR\x0eupstreamOrigin\x12.\n" +
+	"\x13is_refresh_retrying\x18\t \x01(\bR\x11isRefreshRetrying\"S\n" +
 	"\x16GitHubCredentialReport\x129\n" +
 	"\x05repos\x18\x01 \x03(\v2#.bossanova.v1.GitHubCredentialStateR\x05repos\"\x81\x03\n" +
 	"\x15GitHubCredentialState\x12\x17\n" +
@@ -25581,7 +25853,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x129\n" +
 	"\n" +
 	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12B\n" +
-	"\x0fnext_attempt_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\"\xb5\x04\n" +
+	"\x0fnext_attempt_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\rnextAttemptAt\"\xcd\x04\n" +
 	"\x14CreateCronJobRequest\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -25599,7 +25871,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x0eis_zero_output\x18\v \x01(\bH\x01R\fisZeroOutput\x88\x01\x01\x12Z\n" +
 	"\x12concurrency_policy\x18\f \x01(\x0e2&.bossanova.v1.CronJobConcurrencyPolicyH\x02R\x11concurrencyPolicy\x88\x01\x01\x12\x1d\n" +
 	"\n" +
-	"managed_by\x18\r \x01(\tR\tmanagedByB\x1b\n" +
+	"managed_by\x18\r \x01(\tR\tmanagedBy\x12\x16\n" +
+	"\x06effort\x18\x0e \x01(\tR\x06effortB\x1b\n" +
 	"\x19_should_run_setup_commandB\x11\n" +
 	"\x0f_is_zero_outputB\x15\n" +
 	"\x13_concurrency_policy\"I\n" +
@@ -25614,7 +25887,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x11GetCronJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"F\n" +
 	"\x12GetCronJobResponse\x120\n" +
-	"\bcron_job\x18\x01 \x01(\v2\x15.bossanova.v1.CronJobR\acronJob\"\xcf\x05\n" +
+	"\bcron_job\x18\x01 \x01(\v2\x15.bossanova.v1.CronJobR\acronJob\"\xf7\x05\n" +
 	"\x14UpdateCronJobRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1b\n" +
@@ -25633,7 +25906,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x12concurrency_policy\x18\f \x01(\x0e2&.bossanova.v1.CronJobConcurrencyPolicyH\n" +
 	"R\x11concurrencyPolicy\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"managed_by\x18\r \x01(\tH\vR\tmanagedBy\x88\x01\x01B\a\n" +
+	"managed_by\x18\r \x01(\tH\vR\tmanagedBy\x88\x01\x01\x12\x1b\n" +
+	"\x06effort\x18\x0e \x01(\tH\fR\x06effort\x88\x01\x01B\a\n" +
 	"\x05_nameB\t\n" +
 	"\a_promptB\v\n" +
 	"\t_scheduleB\v\n" +
@@ -25645,7 +25919,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x19_should_run_setup_commandB\x11\n" +
 	"\x0f_is_zero_outputB\x15\n" +
 	"\x13_concurrency_policyB\r\n" +
-	"\v_managed_by\"I\n" +
+	"\v_managed_byB\t\n" +
+	"\a_effort\"I\n" +
 	"\x15UpdateCronJobResponse\x120\n" +
 	"\bcron_job\x18\x01 \x01(\v2\x15.bossanova.v1.CronJobR\acronJob\"&\n" +
 	"\x14DeleteCronJobRequest\x12\x0e\n" +
@@ -26625,7 +26900,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06detail\x18\x04 \x01(\tR\x06detail\x12\x1d\n" +
 	"\n" +
 	"file_paths\x18\x05 \x03(\tR\tfilePaths\x12\x17\n" +
-	"\arepo_id\x18\x06 \x01(\tR\x06repoId\"\x86\x02\n" +
+	"\arepo_id\x18\x06 \x01(\tR\x06repoId\"\xa5\x02\n" +
 	"\fRosterDevice\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x14\n" +
@@ -26634,8 +26909,10 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\tis_active\x18\x05 \x01(\bR\bisActive\x125\n" +
 	"\badded_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\aaddedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\x1a\n" +
-	"\x18ListRosterDevicesRequest\"\xfb\x02\n" +
+	"revoked_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12\x1d\n" +
+	"\n" +
+	"is_pending\x18\b \x01(\bR\tisPending\"\x1a\n" +
+	"\x18ListRosterDevicesRequest\"\xe4\x04\n" +
 	"\x19ListRosterDevicesResponse\x124\n" +
 	"\adevices\x18\x01 \x03(\v2\x1a.bossanova.v1.RosterDeviceR\adevices\x12\"\n" +
 	"\rown_device_id\x18\x02 \x01(\tR\vownDeviceId\x12+\n" +
@@ -26644,7 +26921,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\thead_hash\x18\x05 \x01(\fR\bheadHash\x12(\n" +
 	"\x10has_recovery_key\x18\x06 \x01(\bR\x0ehasRecoveryKey\x12.\n" +
 	"\x13recovery_public_key\x18\a \x01(\fR\x11recoveryPublicKey\x12E\n" +
-	"\rapproval_wait\x18\b \x01(\v2 .bossanova.v1.DeviceApprovalWaitR\fapprovalWait\"\xb2\x01\n" +
+	"\rapproval_wait\x18\b \x01(\v2 .bossanova.v1.DeviceApprovalWaitR\fapprovalWait\x12D\n" +
+	"\x10pending_reset_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x0ependingResetAt\x12*\n" +
+	"\x11pending_reset_seq\x18\n" +
+	" \x01(\x04R\x0fpendingResetSeq\x12:\n" +
+	"\x19pending_reset_fingerprint\x18\v \x01(\tR\x17pendingResetFingerprint\x129\n" +
+	"\x19pending_reset_device_kind\x18\f \x01(\tR\x16pendingResetDeviceKind\"\xb2\x01\n" +
 	"\x12DeviceApprovalWait\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x1d\n" +
 	"\n" +
@@ -26702,7 +26984,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x1dDenyDeviceJoinRequestResponse\"8\n" +
 	"\x19RevokeRosterDeviceRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"\x1c\n" +
-	"\x1aRevokeRosterDeviceResponse\"6\n" +
+	"\x1aRevokeRosterDeviceResponse\";\n" +
+	"\x17TrustRosterResetRequest\x12 \n" +
+	"\vfingerprint\x18\x01 \x01(\tR\vfingerprint\"l\n" +
+	"\x18TrustRosterResetResponse\x125\n" +
+	"\breset_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\aresetAt\x12\x19\n" +
+	"\bhead_seq\x18\x02 \x01(\x04R\aheadSeq\"6\n" +
 	"\x15SetRecoveryKeyRequest\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x01 \x01(\fR\tpublicKey\"\x18\n" +
@@ -26750,7 +27037,13 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x0eunsigned_entry\x18\x01 \x01(\fR\runsignedEntry\"f\n" +
 	"#SignOrganizationRosterEntryResponse\x12!\n" +
 	"\fsigned_entry\x18\x01 \x01(\fR\vsignedEntry\x12\x1c\n" +
-	"\tsignature\x18\x02 \x01(\fR\tsignature\"d\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignature\"l\n" +
+	"\"TrustOrganizationRosterHeadRequest\x12'\n" +
+	"\x0forganization_id\x18\x01 \x01(\tR\x0eorganizationId\x12\x1d\n" +
+	"\n" +
+	"entry_hash\x18\x02 \x01(\fR\tentryHash\"7\n" +
+	"#TrustOrganizationRosterHeadResponse\x12\x10\n" +
+	"\x03seq\x18\x01 \x01(\x04R\x03seq\"d\n" +
 	"\x15OpenSealedBodyRequest\x12,\n" +
 	"\x04body\x18\x01 \x01(\v2\x18.bossanova.v1.SealedBodyR\x04body\x12\x1d\n" +
 	"\n" +
@@ -26881,11 +27174,12 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x18SETUP_PR_OUTCOME_UPDATED\x10\x02\x12\x1c\n" +
 	"\x18SETUP_PR_OUTCOME_CURRENT\x10\x03\x12\x1f\n" +
 	"\x1bSETUP_PR_OUTCOME_UP_TO_DATE\x10\x04\x12#\n" +
-	"\x1fSETUP_PR_OUTCOME_NEEDS_INCLUDES\x10\x052\xf3|\n" +
+	"\x1fSETUP_PR_OUTCOME_NEEDS_INCLUDES\x10\x052\xdb~\n" +
 	"\rDaemonService\x12a\n" +
 	"\x10SignCloudRequest\x12%.bossanova.v1.SignCloudRequestRequest\x1a&.bossanova.v1.SignCloudRequestResponse\x12d\n" +
 	"\x11SignViewerCommand\x12&.bossanova.v1.SignViewerCommandRequest\x1a'.bossanova.v1.SignViewerCommandResponse\x12\x82\x01\n" +
-	"\x1bSignOrganizationRosterEntry\x120.bossanova.v1.SignOrganizationRosterEntryRequest\x1a1.bossanova.v1.SignOrganizationRosterEntryResponse\x12[\n" +
+	"\x1bSignOrganizationRosterEntry\x120.bossanova.v1.SignOrganizationRosterEntryRequest\x1a1.bossanova.v1.SignOrganizationRosterEntryResponse\x12\x82\x01\n" +
+	"\x1bTrustOrganizationRosterHead\x120.bossanova.v1.TrustOrganizationRosterHeadRequest\x1a1.bossanova.v1.TrustOrganizationRosterHeadResponse\x12[\n" +
 	"\x0eOpenSealedBody\x12#.bossanova.v1.OpenSealedBodyRequest\x1a$.bossanova.v1.OpenSealedBodyResponse\x12I\n" +
 	"\bSealBody\x12\x1d.bossanova.v1.SealBodyRequest\x1a\x1e.bossanova.v1.SealBodyResponse\x12y\n" +
 	"\x18HashOrganizationNoteTags\x12-.bossanova.v1.HashOrganizationNoteTagsRequest\x1a..bossanova.v1.HashOrganizationNoteTagsResponse\x12[\n" +
@@ -27018,7 +27312,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x19ConfirmDeviceJoinApproval\x12..bossanova.v1.ConfirmDeviceJoinApprovalRequest\x1a/.bossanova.v1.ConfirmDeviceJoinApprovalResponse\x12s\n" +
 	"\x16ApproveLocalDeviceJoin\x12+.bossanova.v1.ApproveLocalDeviceJoinRequest\x1a,.bossanova.v1.ApproveLocalDeviceJoinResponse\x12p\n" +
 	"\x15DenyDeviceJoinRequest\x12*.bossanova.v1.DenyDeviceJoinRequestRequest\x1a+.bossanova.v1.DenyDeviceJoinRequestResponse\x12g\n" +
-	"\x12RevokeRosterDevice\x12'.bossanova.v1.RevokeRosterDeviceRequest\x1a(.bossanova.v1.RevokeRosterDeviceResponse\x12[\n" +
+	"\x12RevokeRosterDevice\x12'.bossanova.v1.RevokeRosterDeviceRequest\x1a(.bossanova.v1.RevokeRosterDeviceResponse\x12a\n" +
+	"\x10TrustRosterReset\x12%.bossanova.v1.TrustRosterResetRequest\x1a&.bossanova.v1.TrustRosterResetResponse\x12[\n" +
 	"\x0eSetRecoveryKey\x12#.bossanova.v1.SetRecoveryKeyRequest\x1a$.bossanova.v1.SetRecoveryKeyResponse\x12g\n" +
 	"\x12PrepareRecoveryAdd\x12'.bossanova.v1.PrepareRecoveryAddRequest\x1a(.bossanova.v1.PrepareRecoveryAddResponse\x12d\n" +
 	"\x11SubmitRecoveryAdd\x12&.bossanova.v1.SubmitRecoveryAddRequest\x1a'.bossanova.v1.SubmitRecoveryAddResponse\x12p\n" +
@@ -27071,7 +27366,7 @@ func file_bossanova_v1_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_bossanova_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 25)
-var file_bossanova_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 377)
+var file_bossanova_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 381)
 var file_bossanova_v1_daemon_proto_goTypes = []any{
 	(CallerKind)(0),                                      // 0: bossanova.v1.CallerKind
 	(CreateSessionConflictReason)(0),                     // 1: bossanova.v1.CreateSessionConflictReason
@@ -27452,198 +27747,202 @@ var file_bossanova_v1_daemon_proto_goTypes = []any{
 	(*DenyDeviceJoinRequestResponse)(nil),                // 376: bossanova.v1.DenyDeviceJoinRequestResponse
 	(*RevokeRosterDeviceRequest)(nil),                    // 377: bossanova.v1.RevokeRosterDeviceRequest
 	(*RevokeRosterDeviceResponse)(nil),                   // 378: bossanova.v1.RevokeRosterDeviceResponse
-	(*SetRecoveryKeyRequest)(nil),                        // 379: bossanova.v1.SetRecoveryKeyRequest
-	(*SetRecoveryKeyResponse)(nil),                       // 380: bossanova.v1.SetRecoveryKeyResponse
-	(*PrepareRecoveryAddRequest)(nil),                    // 381: bossanova.v1.PrepareRecoveryAddRequest
-	(*PrepareRecoveryAddResponse)(nil),                   // 382: bossanova.v1.PrepareRecoveryAddResponse
-	(*SubmitRecoveryAddRequest)(nil),                     // 383: bossanova.v1.SubmitRecoveryAddRequest
-	(*SubmitRecoveryAddResponse)(nil),                    // 384: bossanova.v1.SubmitRecoveryAddResponse
-	(*SignCloudRequestRequest)(nil),                      // 385: bossanova.v1.SignCloudRequestRequest
-	(*SignCloudRequestResponse)(nil),                     // 386: bossanova.v1.SignCloudRequestResponse
-	(*SignViewerCommandRequest)(nil),                     // 387: bossanova.v1.SignViewerCommandRequest
-	(*SignViewerCommandResponse)(nil),                    // 388: bossanova.v1.SignViewerCommandResponse
-	(*OpenSetupPRRequest)(nil),                           // 389: bossanova.v1.OpenSetupPRRequest
-	(*OpenSetupPRResponse)(nil),                          // 390: bossanova.v1.OpenSetupPRResponse
-	(*SignOrganizationRosterEntryRequest)(nil),           // 391: bossanova.v1.SignOrganizationRosterEntryRequest
-	(*SignOrganizationRosterEntryResponse)(nil),          // 392: bossanova.v1.SignOrganizationRosterEntryResponse
-	(*OpenSealedBodyRequest)(nil),                        // 393: bossanova.v1.OpenSealedBodyRequest
-	(*OpenSealedBodyResponse)(nil),                       // 394: bossanova.v1.OpenSealedBodyResponse
-	(*SealBodyRequest)(nil),                              // 395: bossanova.v1.SealBodyRequest
-	(*SealBodyResponse)(nil),                             // 396: bossanova.v1.SealBodyResponse
-	(*HashOrganizationNoteTagsRequest)(nil),              // 397: bossanova.v1.HashOrganizationNoteTagsRequest
-	(*HashOrganizationNoteTagsResponse)(nil),             // 398: bossanova.v1.HashOrganizationNoteTagsResponse
-	nil,                                                  // 399: bossanova.v1.RunCostAggregate.TerminalStateMixEntry
-	nil,                                                  // 400: bossanova.v1.AgentSettings.ConfigEntry
-	nil,                                                  // 401: bossanova.v1.AgentSettingsUpdate.ConfigEntry
-	(ChatRole)(0),                                        // 402: bossanova.v1.ChatRole
-	(*Repo)(nil),                                         // 403: bossanova.v1.Repo
-	(*Session)(nil),                                      // 404: bossanova.v1.Session
-	(*SecretUpdate)(nil),                                 // 405: bossanova.v1.SecretUpdate
-	(*timestamppb.Timestamp)(nil),                        // 406: google.protobuf.Timestamp
-	(*RepoSettings)(nil),                                 // 407: bossanova.v1.RepoSettings
-	(*RepoSetupField)(nil),                               // 408: bossanova.v1.RepoSetupField
-	(*PRListQuery)(nil),                                  // 409: bossanova.v1.PRListQuery
-	(*PRSummary)(nil),                                    // 410: bossanova.v1.PRSummary
-	(*TrackerIssue)(nil),                                 // 411: bossanova.v1.TrackerIssue
-	(SessionState)(0),                                    // 412: bossanova.v1.SessionState
-	(ReviewQueueSort)(0),                                 // 413: bossanova.v1.ReviewQueueSort
-	(*ReviewQueueRow)(nil),                               // 414: bossanova.v1.ReviewQueueRow
-	(*ReviewQueueLevelCount)(nil),                        // 415: bossanova.v1.ReviewQueueLevelCount
-	(SessionEvent)(0),                                    // 416: bossanova.v1.SessionEvent
-	(*AgentChat)(nil),                                    // 417: bossanova.v1.AgentChat
-	(*QuestionChoices)(nil),                              // 418: bossanova.v1.QuestionChoices
-	(*MCPServerReport)(nil),                              // 419: bossanova.v1.MCPServerReport
-	(*ChatMessage)(nil),                                  // 420: bossanova.v1.ChatMessage
-	(*SealedBody)(nil),                                   // 421: bossanova.v1.SealedBody
-	(ChatStatus)(0),                                      // 422: bossanova.v1.ChatStatus
-	(*VCSEvent)(nil),                                     // 423: bossanova.v1.VCSEvent
-	(CronJobConcurrencyPolicy)(0),                        // 424: bossanova.v1.CronJobConcurrencyPolicy
-	(*CronJob)(nil),                                      // 425: bossanova.v1.CronJob
-	(*GitHubCallback)(nil),                               // 426: bossanova.v1.GitHubCallback
-	(*AgentAccount)(nil),                                 // 427: bossanova.v1.AgentAccount
-	(DisplayStatus)(0),                                   // 428: bossanova.v1.DisplayStatus
-	(CheckStatus)(0),                                     // 429: bossanova.v1.CheckStatus
-	(CheckConclusion)(0),                                 // 430: bossanova.v1.CheckConclusion
-	(PRState)(0),                                         // 431: bossanova.v1.PRState
-	(ReviewState)(0),                                     // 432: bossanova.v1.ReviewState
-	(*ReviewComment)(nil),                                // 433: bossanova.v1.ReviewComment
-	(*UserSetting)(nil),                                  // 434: bossanova.v1.UserSetting
-	(AgentLoginStatus)(0),                                // 435: bossanova.v1.AgentLoginStatus
-	(*AgentCredentialDevice)(nil),                        // 436: bossanova.v1.AgentCredentialDevice
-	(*TrackerRank)(nil),                                  // 437: bossanova.v1.TrackerRank
-	(*ServiceLink)(nil),                                  // 438: bossanova.v1.ServiceLink
-	(*SessionLabel)(nil),                                 // 439: bossanova.v1.SessionLabel
-	(*AcquireTrackerIssueLeaseRequest)(nil),              // 440: bossanova.v1.AcquireTrackerIssueLeaseRequest
-	(*ReleaseTrackerIssueLeaseRequest)(nil),              // 441: bossanova.v1.ReleaseTrackerIssueLeaseRequest
-	(*ListAgentCredentialDevicesRequest)(nil),            // 442: bossanova.v1.ListAgentCredentialDevicesRequest
-	(*ApproveAgentCredentialDeviceRequest)(nil),          // 443: bossanova.v1.ApproveAgentCredentialDeviceRequest
-	(*RevokeAgentCredentialDeviceRequest)(nil),           // 444: bossanova.v1.RevokeAgentCredentialDeviceRequest
-	(*AcquireTrackerIssueLeaseResponse)(nil),             // 445: bossanova.v1.AcquireTrackerIssueLeaseResponse
-	(*ReleaseTrackerIssueLeaseResponse)(nil),             // 446: bossanova.v1.ReleaseTrackerIssueLeaseResponse
-	(*ListAgentCredentialDevicesResponse)(nil),           // 447: bossanova.v1.ListAgentCredentialDevicesResponse
-	(*ApproveAgentCredentialDeviceResponse)(nil),         // 448: bossanova.v1.ApproveAgentCredentialDeviceResponse
-	(*RevokeAgentCredentialDeviceResponse)(nil),          // 449: bossanova.v1.RevokeAgentCredentialDeviceResponse
+	(*TrustRosterResetRequest)(nil),                      // 379: bossanova.v1.TrustRosterResetRequest
+	(*TrustRosterResetResponse)(nil),                     // 380: bossanova.v1.TrustRosterResetResponse
+	(*SetRecoveryKeyRequest)(nil),                        // 381: bossanova.v1.SetRecoveryKeyRequest
+	(*SetRecoveryKeyResponse)(nil),                       // 382: bossanova.v1.SetRecoveryKeyResponse
+	(*PrepareRecoveryAddRequest)(nil),                    // 383: bossanova.v1.PrepareRecoveryAddRequest
+	(*PrepareRecoveryAddResponse)(nil),                   // 384: bossanova.v1.PrepareRecoveryAddResponse
+	(*SubmitRecoveryAddRequest)(nil),                     // 385: bossanova.v1.SubmitRecoveryAddRequest
+	(*SubmitRecoveryAddResponse)(nil),                    // 386: bossanova.v1.SubmitRecoveryAddResponse
+	(*SignCloudRequestRequest)(nil),                      // 387: bossanova.v1.SignCloudRequestRequest
+	(*SignCloudRequestResponse)(nil),                     // 388: bossanova.v1.SignCloudRequestResponse
+	(*SignViewerCommandRequest)(nil),                     // 389: bossanova.v1.SignViewerCommandRequest
+	(*SignViewerCommandResponse)(nil),                    // 390: bossanova.v1.SignViewerCommandResponse
+	(*OpenSetupPRRequest)(nil),                           // 391: bossanova.v1.OpenSetupPRRequest
+	(*OpenSetupPRResponse)(nil),                          // 392: bossanova.v1.OpenSetupPRResponse
+	(*SignOrganizationRosterEntryRequest)(nil),           // 393: bossanova.v1.SignOrganizationRosterEntryRequest
+	(*SignOrganizationRosterEntryResponse)(nil),          // 394: bossanova.v1.SignOrganizationRosterEntryResponse
+	(*TrustOrganizationRosterHeadRequest)(nil),           // 395: bossanova.v1.TrustOrganizationRosterHeadRequest
+	(*TrustOrganizationRosterHeadResponse)(nil),          // 396: bossanova.v1.TrustOrganizationRosterHeadResponse
+	(*OpenSealedBodyRequest)(nil),                        // 397: bossanova.v1.OpenSealedBodyRequest
+	(*OpenSealedBodyResponse)(nil),                       // 398: bossanova.v1.OpenSealedBodyResponse
+	(*SealBodyRequest)(nil),                              // 399: bossanova.v1.SealBodyRequest
+	(*SealBodyResponse)(nil),                             // 400: bossanova.v1.SealBodyResponse
+	(*HashOrganizationNoteTagsRequest)(nil),              // 401: bossanova.v1.HashOrganizationNoteTagsRequest
+	(*HashOrganizationNoteTagsResponse)(nil),             // 402: bossanova.v1.HashOrganizationNoteTagsResponse
+	nil,                                                  // 403: bossanova.v1.RunCostAggregate.TerminalStateMixEntry
+	nil,                                                  // 404: bossanova.v1.AgentSettings.ConfigEntry
+	nil,                                                  // 405: bossanova.v1.AgentSettingsUpdate.ConfigEntry
+	(ChatRole)(0),                                        // 406: bossanova.v1.ChatRole
+	(*Repo)(nil),                                         // 407: bossanova.v1.Repo
+	(*Session)(nil),                                      // 408: bossanova.v1.Session
+	(*SecretUpdate)(nil),                                 // 409: bossanova.v1.SecretUpdate
+	(*timestamppb.Timestamp)(nil),                        // 410: google.protobuf.Timestamp
+	(*RepoSettings)(nil),                                 // 411: bossanova.v1.RepoSettings
+	(*RepoSetupField)(nil),                               // 412: bossanova.v1.RepoSetupField
+	(*PRListQuery)(nil),                                  // 413: bossanova.v1.PRListQuery
+	(*PRSummary)(nil),                                    // 414: bossanova.v1.PRSummary
+	(*TrackerIssue)(nil),                                 // 415: bossanova.v1.TrackerIssue
+	(SessionState)(0),                                    // 416: bossanova.v1.SessionState
+	(ReviewQueueSort)(0),                                 // 417: bossanova.v1.ReviewQueueSort
+	(*ReviewQueueRow)(nil),                               // 418: bossanova.v1.ReviewQueueRow
+	(*ReviewQueueLevelCount)(nil),                        // 419: bossanova.v1.ReviewQueueLevelCount
+	(SessionEvent)(0),                                    // 420: bossanova.v1.SessionEvent
+	(*AgentChat)(nil),                                    // 421: bossanova.v1.AgentChat
+	(*QuestionChoices)(nil),                              // 422: bossanova.v1.QuestionChoices
+	(*MCPServerReport)(nil),                              // 423: bossanova.v1.MCPServerReport
+	(*ChatMessage)(nil),                                  // 424: bossanova.v1.ChatMessage
+	(*SealedBody)(nil),                                   // 425: bossanova.v1.SealedBody
+	(ChatStatus)(0),                                      // 426: bossanova.v1.ChatStatus
+	(*VCSEvent)(nil),                                     // 427: bossanova.v1.VCSEvent
+	(CronJobConcurrencyPolicy)(0),                        // 428: bossanova.v1.CronJobConcurrencyPolicy
+	(*CronJob)(nil),                                      // 429: bossanova.v1.CronJob
+	(*GitHubCallback)(nil),                               // 430: bossanova.v1.GitHubCallback
+	(*AgentAccount)(nil),                                 // 431: bossanova.v1.AgentAccount
+	(DisplayStatus)(0),                                   // 432: bossanova.v1.DisplayStatus
+	(CheckStatus)(0),                                     // 433: bossanova.v1.CheckStatus
+	(CheckConclusion)(0),                                 // 434: bossanova.v1.CheckConclusion
+	(PRState)(0),                                         // 435: bossanova.v1.PRState
+	(ReviewState)(0),                                     // 436: bossanova.v1.ReviewState
+	(*ReviewComment)(nil),                                // 437: bossanova.v1.ReviewComment
+	(*UserSetting)(nil),                                  // 438: bossanova.v1.UserSetting
+	(AgentLoginStatus)(0),                                // 439: bossanova.v1.AgentLoginStatus
+	(*AgentCredentialDevice)(nil),                        // 440: bossanova.v1.AgentCredentialDevice
+	(*TrackerRank)(nil),                                  // 441: bossanova.v1.TrackerRank
+	(*ServiceLink)(nil),                                  // 442: bossanova.v1.ServiceLink
+	(*SessionLabel)(nil),                                 // 443: bossanova.v1.SessionLabel
+	(*AcquireTrackerIssueLeaseRequest)(nil),              // 444: bossanova.v1.AcquireTrackerIssueLeaseRequest
+	(*ReleaseTrackerIssueLeaseRequest)(nil),              // 445: bossanova.v1.ReleaseTrackerIssueLeaseRequest
+	(*ListAgentCredentialDevicesRequest)(nil),            // 446: bossanova.v1.ListAgentCredentialDevicesRequest
+	(*ApproveAgentCredentialDeviceRequest)(nil),          // 447: bossanova.v1.ApproveAgentCredentialDeviceRequest
+	(*RevokeAgentCredentialDeviceRequest)(nil),           // 448: bossanova.v1.RevokeAgentCredentialDeviceRequest
+	(*AcquireTrackerIssueLeaseResponse)(nil),             // 449: bossanova.v1.AcquireTrackerIssueLeaseResponse
+	(*ReleaseTrackerIssueLeaseResponse)(nil),             // 450: bossanova.v1.ReleaseTrackerIssueLeaseResponse
+	(*ListAgentCredentialDevicesResponse)(nil),           // 451: bossanova.v1.ListAgentCredentialDevicesResponse
+	(*ApproveAgentCredentialDeviceResponse)(nil),         // 452: bossanova.v1.ApproveAgentCredentialDeviceResponse
+	(*RevokeAgentCredentialDeviceResponse)(nil),          // 453: bossanova.v1.RevokeAgentCredentialDeviceResponse
 }
 var file_bossanova_v1_daemon_proto_depIdxs = []int32{
 	0,   // 0: bossanova.v1.DescribeCallerResponse.kind:type_name -> bossanova.v1.CallerKind
-	402, // 1: bossanova.v1.DescribeCallerResponse.role:type_name -> bossanova.v1.ChatRole
-	403, // 2: bossanova.v1.ResolveContextResponse.repo:type_name -> bossanova.v1.Repo
-	404, // 3: bossanova.v1.ResolveContextResponse.session:type_name -> bossanova.v1.Session
-	403, // 4: bossanova.v1.RegisterRepoResponse.repo:type_name -> bossanova.v1.Repo
-	403, // 5: bossanova.v1.CloneAndRegisterRepoResponse.repo:type_name -> bossanova.v1.Repo
-	403, // 6: bossanova.v1.ListReposResponse.repos:type_name -> bossanova.v1.Repo
-	405, // 7: bossanova.v1.UpdateRepoRequest.linear_key:type_name -> bossanova.v1.SecretUpdate
-	405, // 8: bossanova.v1.UpdateRepoRequest.sentry_key:type_name -> bossanova.v1.SecretUpdate
-	406, // 9: bossanova.v1.UpdateRepoRequest.expected_updated_at:type_name -> google.protobuf.Timestamp
-	403, // 10: bossanova.v1.UpdateRepoResponse.repo:type_name -> bossanova.v1.Repo
-	403, // 11: bossanova.v1.RefreshRepoOriginResponse.repo:type_name -> bossanova.v1.Repo
-	403, // 12: bossanova.v1.MoveRepoResponse.repo:type_name -> bossanova.v1.Repo
+	406, // 1: bossanova.v1.DescribeCallerResponse.role:type_name -> bossanova.v1.ChatRole
+	407, // 2: bossanova.v1.ResolveContextResponse.repo:type_name -> bossanova.v1.Repo
+	408, // 3: bossanova.v1.ResolveContextResponse.session:type_name -> bossanova.v1.Session
+	407, // 4: bossanova.v1.RegisterRepoResponse.repo:type_name -> bossanova.v1.Repo
+	407, // 5: bossanova.v1.CloneAndRegisterRepoResponse.repo:type_name -> bossanova.v1.Repo
+	407, // 6: bossanova.v1.ListReposResponse.repos:type_name -> bossanova.v1.Repo
+	409, // 7: bossanova.v1.UpdateRepoRequest.linear_key:type_name -> bossanova.v1.SecretUpdate
+	409, // 8: bossanova.v1.UpdateRepoRequest.sentry_key:type_name -> bossanova.v1.SecretUpdate
+	410, // 9: bossanova.v1.UpdateRepoRequest.expected_updated_at:type_name -> google.protobuf.Timestamp
+	407, // 10: bossanova.v1.UpdateRepoResponse.repo:type_name -> bossanova.v1.Repo
+	407, // 11: bossanova.v1.RefreshRepoOriginResponse.repo:type_name -> bossanova.v1.Repo
+	407, // 12: bossanova.v1.MoveRepoResponse.repo:type_name -> bossanova.v1.Repo
 	47,  // 13: bossanova.v1.MoveRepoResponse.failed_worktree_repairs:type_name -> bossanova.v1.WorktreeRepairFailure
-	407, // 14: bossanova.v1.GetRepoSettingsResponse.settings:type_name -> bossanova.v1.RepoSettings
-	408, // 15: bossanova.v1.GetRepoSetupResponse.fields:type_name -> bossanova.v1.RepoSetupField
-	409, // 16: bossanova.v1.ListRepoPRsRequest.query:type_name -> bossanova.v1.PRListQuery
-	410, // 17: bossanova.v1.ListRepoPRsResponse.pull_requests:type_name -> bossanova.v1.PRSummary
-	411, // 18: bossanova.v1.ListTrackerIssuesResponse.issues:type_name -> bossanova.v1.TrackerIssue
-	411, // 19: bossanova.v1.CreateSessionRequest.tracker_issue:type_name -> bossanova.v1.TrackerIssue
+	411, // 14: bossanova.v1.GetRepoSettingsResponse.settings:type_name -> bossanova.v1.RepoSettings
+	412, // 15: bossanova.v1.GetRepoSetupResponse.fields:type_name -> bossanova.v1.RepoSetupField
+	413, // 16: bossanova.v1.ListRepoPRsRequest.query:type_name -> bossanova.v1.PRListQuery
+	414, // 17: bossanova.v1.ListRepoPRsResponse.pull_requests:type_name -> bossanova.v1.PRSummary
+	415, // 18: bossanova.v1.ListTrackerIssuesResponse.issues:type_name -> bossanova.v1.TrackerIssue
+	415, // 19: bossanova.v1.CreateSessionRequest.tracker_issue:type_name -> bossanova.v1.TrackerIssue
 	59,  // 20: bossanova.v1.CreateSessionResponse.setup_output:type_name -> bossanova.v1.SetupScriptOutput
 	63,  // 21: bossanova.v1.CreateSessionResponse.session_created:type_name -> bossanova.v1.SessionCreated
 	1,   // 22: bossanova.v1.CreateSessionConflict.reason:type_name -> bossanova.v1.CreateSessionConflictReason
 	59,  // 23: bossanova.v1.WatchSessionSetupResponse.setup_output:type_name -> bossanova.v1.SetupScriptOutput
 	62,  // 24: bossanova.v1.WatchSessionSetupResponse.setup_settled:type_name -> bossanova.v1.SessionSetupSettled
-	404, // 25: bossanova.v1.SessionCreated.session:type_name -> bossanova.v1.Session
-	404, // 26: bossanova.v1.GetSessionResponse.session:type_name -> bossanova.v1.Session
-	412, // 27: bossanova.v1.ListSessionsRequest.states:type_name -> bossanova.v1.SessionState
-	404, // 28: bossanova.v1.ListSessionsResponse.sessions:type_name -> bossanova.v1.Session
-	413, // 29: bossanova.v1.ListReviewQueueRequest.sort:type_name -> bossanova.v1.ReviewQueueSort
-	414, // 30: bossanova.v1.ListReviewQueueResponse.rows:type_name -> bossanova.v1.ReviewQueueRow
-	415, // 31: bossanova.v1.ListReviewQueueResponse.level_counts:type_name -> bossanova.v1.ReviewQueueLevelCount
+	408, // 25: bossanova.v1.SessionCreated.session:type_name -> bossanova.v1.Session
+	408, // 26: bossanova.v1.GetSessionResponse.session:type_name -> bossanova.v1.Session
+	416, // 27: bossanova.v1.ListSessionsRequest.states:type_name -> bossanova.v1.SessionState
+	408, // 28: bossanova.v1.ListSessionsResponse.sessions:type_name -> bossanova.v1.Session
+	417, // 29: bossanova.v1.ListReviewQueueRequest.sort:type_name -> bossanova.v1.ReviewQueueSort
+	418, // 30: bossanova.v1.ListReviewQueueResponse.rows:type_name -> bossanova.v1.ReviewQueueRow
+	419, // 31: bossanova.v1.ListReviewQueueResponse.level_counts:type_name -> bossanova.v1.ReviewQueueLevelCount
 	2,   // 32: bossanova.v1.MoveSessionRequest.direction:type_name -> bossanova.v1.MoveDirection
-	404, // 33: bossanova.v1.MoveSessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 34: bossanova.v1.DismissSessionAlertResponse.session:type_name -> bossanova.v1.Session
+	408, // 33: bossanova.v1.MoveSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 34: bossanova.v1.DismissSessionAlertResponse.session:type_name -> bossanova.v1.Session
 	76,  // 35: bossanova.v1.AttachSessionResponse.output_line:type_name -> bossanova.v1.OutputLine
 	77,  // 36: bossanova.v1.AttachSessionResponse.state_change:type_name -> bossanova.v1.StateChange
 	78,  // 37: bossanova.v1.AttachSessionResponse.session_ended:type_name -> bossanova.v1.SessionEnded
-	406, // 38: bossanova.v1.OutputLine.timestamp:type_name -> google.protobuf.Timestamp
-	412, // 39: bossanova.v1.StateChange.previous_state:type_name -> bossanova.v1.SessionState
-	412, // 40: bossanova.v1.StateChange.new_state:type_name -> bossanova.v1.SessionState
-	416, // 41: bossanova.v1.StateChange.trigger:type_name -> bossanova.v1.SessionEvent
-	412, // 42: bossanova.v1.SessionEnded.final_state:type_name -> bossanova.v1.SessionState
-	404, // 43: bossanova.v1.StopSessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 44: bossanova.v1.PauseSessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 45: bossanova.v1.ResumeSessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 46: bossanova.v1.ResumeSessionRunResponse.session:type_name -> bossanova.v1.Session
-	404, // 47: bossanova.v1.RetrySessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 48: bossanova.v1.CloseSessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 49: bossanova.v1.MergeSessionResponse.session:type_name -> bossanova.v1.Session
+	410, // 38: bossanova.v1.OutputLine.timestamp:type_name -> google.protobuf.Timestamp
+	416, // 39: bossanova.v1.StateChange.previous_state:type_name -> bossanova.v1.SessionState
+	416, // 40: bossanova.v1.StateChange.new_state:type_name -> bossanova.v1.SessionState
+	420, // 41: bossanova.v1.StateChange.trigger:type_name -> bossanova.v1.SessionEvent
+	416, // 42: bossanova.v1.SessionEnded.final_state:type_name -> bossanova.v1.SessionState
+	408, // 43: bossanova.v1.StopSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 44: bossanova.v1.PauseSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 45: bossanova.v1.ResumeSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 46: bossanova.v1.ResumeSessionRunResponse.session:type_name -> bossanova.v1.Session
+	408, // 47: bossanova.v1.RetrySessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 48: bossanova.v1.CloseSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 49: bossanova.v1.MergeSessionResponse.session:type_name -> bossanova.v1.Session
 	99,  // 50: bossanova.v1.ApproveSessionPRResponse.result:type_name -> bossanova.v1.VerifyApproveResult
 	97,  // 51: bossanova.v1.FollowUpSessionPRNotesResponse.result:type_name -> bossanova.v1.VerifyFollowUpResult
 	98,  // 52: bossanova.v1.VerifyFollowUpResult.notes:type_name -> bossanova.v1.VerifyNoteFollowUp
-	404, // 53: bossanova.v1.OperatorMergeSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 53: bossanova.v1.OperatorMergeSessionResponse.session:type_name -> bossanova.v1.Session
 	99,  // 54: bossanova.v1.OperatorMergeSessionResponse.approval:type_name -> bossanova.v1.VerifyApproveResult
-	404, // 55: bossanova.v1.UpdateSessionResponse.session:type_name -> bossanova.v1.Session
-	404, // 56: bossanova.v1.LinkSessionPRResponse.session:type_name -> bossanova.v1.Session
-	404, // 57: bossanova.v1.SetSessionTrackerResponse.session:type_name -> bossanova.v1.Session
-	404, // 58: bossanova.v1.RefreshSessionPRResponse.session:type_name -> bossanova.v1.Session
-	404, // 59: bossanova.v1.ArchiveSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 55: bossanova.v1.UpdateSessionResponse.session:type_name -> bossanova.v1.Session
+	408, // 56: bossanova.v1.LinkSessionPRResponse.session:type_name -> bossanova.v1.Session
+	408, // 57: bossanova.v1.SetSessionTrackerResponse.session:type_name -> bossanova.v1.Session
+	408, // 58: bossanova.v1.RefreshSessionPRResponse.session:type_name -> bossanova.v1.Session
+	408, // 59: bossanova.v1.ArchiveSessionResponse.session:type_name -> bossanova.v1.Session
 	59,  // 60: bossanova.v1.ResurrectSessionResponse.setup_output:type_name -> bossanova.v1.SetupScriptOutput
 	120, // 61: bossanova.v1.ResurrectSessionResponse.session_resurrected:type_name -> bossanova.v1.SessionResurrected
-	404, // 62: bossanova.v1.SessionResurrected.session:type_name -> bossanova.v1.Session
-	406, // 63: bossanova.v1.EmptyTrashRequest.older_than:type_name -> google.protobuf.Timestamp
-	402, // 64: bossanova.v1.RecordChatRequest.role:type_name -> bossanova.v1.ChatRole
-	417, // 65: bossanova.v1.RecordChatResponse.chat:type_name -> bossanova.v1.AgentChat
-	417, // 66: bossanova.v1.ListChatsResponse.chats:type_name -> bossanova.v1.AgentChat
+	408, // 62: bossanova.v1.SessionResurrected.session:type_name -> bossanova.v1.Session
+	410, // 63: bossanova.v1.EmptyTrashRequest.older_than:type_name -> google.protobuf.Timestamp
+	406, // 64: bossanova.v1.RecordChatRequest.role:type_name -> bossanova.v1.ChatRole
+	421, // 65: bossanova.v1.RecordChatResponse.chat:type_name -> bossanova.v1.AgentChat
+	421, // 66: bossanova.v1.ListChatsResponse.chats:type_name -> bossanova.v1.AgentChat
 	19,  // 67: bossanova.v1.DeleteChatRequest.reason:type_name -> bossanova.v1.DeleteChatRequest.DeletionReason
-	417, // 68: bossanova.v1.ListTrashedChatsResponse.chats:type_name -> bossanova.v1.AgentChat
-	417, // 69: bossanova.v1.RestoreChatResponse.chat:type_name -> bossanova.v1.AgentChat
-	418, // 70: bossanova.v1.AnswerChatRequest.choices:type_name -> bossanova.v1.QuestionChoices
+	421, // 68: bossanova.v1.ListTrashedChatsResponse.chats:type_name -> bossanova.v1.AgentChat
+	421, // 69: bossanova.v1.RestoreChatResponse.chat:type_name -> bossanova.v1.AgentChat
+	422, // 70: bossanova.v1.AnswerChatRequest.choices:type_name -> bossanova.v1.QuestionChoices
 	20,  // 71: bossanova.v1.WakeChatResponse.outcome:type_name -> bossanova.v1.WakeChatResponse.Outcome
-	419, // 72: bossanova.v1.DescribeChatMCPResponse.servers:type_name -> bossanova.v1.MCPServerReport
-	406, // 73: bossanova.v1.DescribeChatMCPResponse.probed_at:type_name -> google.protobuf.Timestamp
-	420, // 74: bossanova.v1.GetChatTranscriptResponse.messages:type_name -> bossanova.v1.ChatMessage
-	421, // 75: bossanova.v1.GetChatTranscriptResponse.sealed_body:type_name -> bossanova.v1.SealedBody
+	423, // 72: bossanova.v1.DescribeChatMCPResponse.servers:type_name -> bossanova.v1.MCPServerReport
+	410, // 73: bossanova.v1.DescribeChatMCPResponse.probed_at:type_name -> google.protobuf.Timestamp
+	424, // 74: bossanova.v1.GetChatTranscriptResponse.messages:type_name -> bossanova.v1.ChatMessage
+	425, // 75: bossanova.v1.GetChatTranscriptResponse.sealed_body:type_name -> bossanova.v1.SealedBody
 	21,  // 76: bossanova.v1.SendChatMessageResponse.delivery_state:type_name -> bossanova.v1.SendChatMessageResponse.DeliveryState
 	22,  // 77: bossanova.v1.SendChatMessageResponse.turn_start_state:type_name -> bossanova.v1.SendChatMessageResponse.TurnStartState
-	422, // 78: bossanova.v1.ChatStatusReport.status:type_name -> bossanova.v1.ChatStatus
-	406, // 79: bossanova.v1.ChatStatusReport.last_output_at:type_name -> google.protobuf.Timestamp
+	426, // 78: bossanova.v1.ChatStatusReport.status:type_name -> bossanova.v1.ChatStatus
+	410, // 79: bossanova.v1.ChatStatusReport.last_output_at:type_name -> google.protobuf.Timestamp
 	149, // 80: bossanova.v1.ReportChatStatusRequest.reports:type_name -> bossanova.v1.ChatStatusReport
-	422, // 81: bossanova.v1.ChatStatusEntry.status:type_name -> bossanova.v1.ChatStatus
-	406, // 82: bossanova.v1.ChatStatusEntry.last_output_at:type_name -> google.protobuf.Timestamp
-	406, // 83: bossanova.v1.ChatStatusEntry.last_substantive_output_at:type_name -> google.protobuf.Timestamp
+	426, // 81: bossanova.v1.ChatStatusEntry.status:type_name -> bossanova.v1.ChatStatus
+	410, // 82: bossanova.v1.ChatStatusEntry.last_output_at:type_name -> google.protobuf.Timestamp
+	410, // 83: bossanova.v1.ChatStatusEntry.last_substantive_output_at:type_name -> google.protobuf.Timestamp
 	155, // 84: bossanova.v1.GetChatStatusesResponse.statuses:type_name -> bossanova.v1.ChatStatusEntry
-	422, // 85: bossanova.v1.SessionStatusEntry.status:type_name -> bossanova.v1.ChatStatus
+	426, // 85: bossanova.v1.SessionStatusEntry.status:type_name -> bossanova.v1.ChatStatus
 	158, // 86: bossanova.v1.GetSessionStatusesResponse.statuses:type_name -> bossanova.v1.SessionStatusEntry
-	423, // 87: bossanova.v1.DeliverVCSEventRequest.event:type_name -> bossanova.v1.VCSEvent
+	427, // 87: bossanova.v1.DeliverVCSEventRequest.event:type_name -> bossanova.v1.VCSEvent
 	23,  // 88: bossanova.v1.NotifyAuthChangeResponse.outcome:type_name -> bossanova.v1.NotifyAuthChangeResponse.Outcome
-	406, // 89: bossanova.v1.GetAuthStateResponse.last_registered_at:type_name -> google.protobuf.Timestamp
-	406, // 90: bossanova.v1.GetAuthStateResponse.auth_failing_since:type_name -> google.protobuf.Timestamp
+	410, // 89: bossanova.v1.GetAuthStateResponse.last_registered_at:type_name -> google.protobuf.Timestamp
+	410, // 90: bossanova.v1.GetAuthStateResponse.auth_failing_since:type_name -> google.protobuf.Timestamp
 	166, // 91: bossanova.v1.GetAuthStateResponse.github_credential_report:type_name -> bossanova.v1.GitHubCredentialReport
 	167, // 92: bossanova.v1.GitHubCredentialReport.repos:type_name -> bossanova.v1.GitHubCredentialState
 	3,   // 93: bossanova.v1.GitHubCredentialState.identity:type_name -> bossanova.v1.GitHubCredentialIdentity
-	406, // 94: bossanova.v1.GitHubCredentialState.expires_at:type_name -> google.protobuf.Timestamp
-	406, // 95: bossanova.v1.GitHubCredentialState.next_attempt_at:type_name -> google.protobuf.Timestamp
-	424, // 96: bossanova.v1.CreateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	425, // 97: bossanova.v1.CreateCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
-	425, // 98: bossanova.v1.ListCronJobsResponse.cron_jobs:type_name -> bossanova.v1.CronJob
-	425, // 99: bossanova.v1.GetCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
-	424, // 100: bossanova.v1.UpdateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
-	425, // 101: bossanova.v1.UpdateCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
-	404, // 102: bossanova.v1.RunCronJobNowResponse.session:type_name -> bossanova.v1.Session
-	406, // 103: bossanova.v1.CreateGitHubCallbackRequest.expires_at:type_name -> google.protobuf.Timestamp
-	426, // 104: bossanova.v1.CreateGitHubCallbackResponse.github_callback:type_name -> bossanova.v1.GitHubCallback
-	426, // 105: bossanova.v1.ListGitHubCallbacksResponse.github_callbacks:type_name -> bossanova.v1.GitHubCallback
+	410, // 94: bossanova.v1.GitHubCredentialState.expires_at:type_name -> google.protobuf.Timestamp
+	410, // 95: bossanova.v1.GitHubCredentialState.next_attempt_at:type_name -> google.protobuf.Timestamp
+	428, // 96: bossanova.v1.CreateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	429, // 97: bossanova.v1.CreateCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
+	429, // 98: bossanova.v1.ListCronJobsResponse.cron_jobs:type_name -> bossanova.v1.CronJob
+	429, // 99: bossanova.v1.GetCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
+	428, // 100: bossanova.v1.UpdateCronJobRequest.concurrency_policy:type_name -> bossanova.v1.CronJobConcurrencyPolicy
+	429, // 101: bossanova.v1.UpdateCronJobResponse.cron_job:type_name -> bossanova.v1.CronJob
+	408, // 102: bossanova.v1.RunCronJobNowResponse.session:type_name -> bossanova.v1.Session
+	410, // 103: bossanova.v1.CreateGitHubCallbackRequest.expires_at:type_name -> google.protobuf.Timestamp
+	430, // 104: bossanova.v1.CreateGitHubCallbackResponse.github_callback:type_name -> bossanova.v1.GitHubCallback
+	430, // 105: bossanova.v1.ListGitHubCallbacksResponse.github_callbacks:type_name -> bossanova.v1.GitHubCallback
 	186, // 106: bossanova.v1.BroadcastSelector.clauses:type_name -> bossanova.v1.BroadcastSelectorClause
 	187, // 107: bossanova.v1.Broadcast.selector:type_name -> bossanova.v1.BroadcastSelector
-	406, // 108: bossanova.v1.Broadcast.created_at:type_name -> google.protobuf.Timestamp
-	406, // 109: bossanova.v1.Broadcast.expires_at:type_name -> google.protobuf.Timestamp
-	406, // 110: bossanova.v1.BroadcastDelivery.delivered_at:type_name -> google.protobuf.Timestamp
+	410, // 108: bossanova.v1.Broadcast.created_at:type_name -> google.protobuf.Timestamp
+	410, // 109: bossanova.v1.Broadcast.expires_at:type_name -> google.protobuf.Timestamp
+	410, // 110: bossanova.v1.BroadcastDelivery.delivered_at:type_name -> google.protobuf.Timestamp
 	187, // 111: bossanova.v1.SendBroadcastRequest.selector:type_name -> bossanova.v1.BroadcastSelector
 	188, // 112: bossanova.v1.SendBroadcastResponse.broadcast:type_name -> bossanova.v1.Broadcast
 	189, // 113: bossanova.v1.SendBroadcastResponse.deliveries:type_name -> bossanova.v1.BroadcastDelivery
 	188, // 114: bossanova.v1.ListBroadcastsResponse.broadcasts:type_name -> bossanova.v1.Broadcast
-	406, // 115: bossanova.v1.Note.created_at:type_name -> google.protobuf.Timestamp
-	406, // 116: bossanova.v1.Note.updated_at:type_name -> google.protobuf.Timestamp
-	406, // 117: bossanova.v1.Note.synced_at:type_name -> google.protobuf.Timestamp
-	421, // 118: bossanova.v1.Note.sealed_body:type_name -> bossanova.v1.SealedBody
+	410, // 115: bossanova.v1.Note.created_at:type_name -> google.protobuf.Timestamp
+	410, // 116: bossanova.v1.Note.updated_at:type_name -> google.protobuf.Timestamp
+	410, // 117: bossanova.v1.Note.synced_at:type_name -> google.protobuf.Timestamp
+	425, // 118: bossanova.v1.Note.sealed_body:type_name -> bossanova.v1.SealedBody
 	196, // 119: bossanova.v1.CreateNoteResponse.note:type_name -> bossanova.v1.Note
 	196, // 120: bossanova.v1.GetNoteResponse.note:type_name -> bossanova.v1.Note
 	196, // 121: bossanova.v1.ListNotesResponse.notes:type_name -> bossanova.v1.Note
@@ -27651,97 +27950,97 @@ var file_bossanova_v1_daemon_proto_depIdxs = []int32{
 	196, // 123: bossanova.v1.UpdateNoteResponse.note:type_name -> bossanova.v1.Note
 	210, // 124: bossanova.v1.SyncNotesNowResponse.state_counts:type_name -> bossanova.v1.NoteSyncStateCount
 	187, // 125: bossanova.v1.BroadcastSubscription.selector:type_name -> bossanova.v1.BroadcastSelector
-	406, // 126: bossanova.v1.BroadcastSubscription.fired_at:type_name -> google.protobuf.Timestamp
-	406, // 127: bossanova.v1.BroadcastSubscription.expires_at:type_name -> google.protobuf.Timestamp
-	406, // 128: bossanova.v1.BroadcastSubscription.created_at:type_name -> google.protobuf.Timestamp
-	406, // 129: bossanova.v1.BroadcastSubscription.updated_at:type_name -> google.protobuf.Timestamp
+	410, // 126: bossanova.v1.BroadcastSubscription.fired_at:type_name -> google.protobuf.Timestamp
+	410, // 127: bossanova.v1.BroadcastSubscription.expires_at:type_name -> google.protobuf.Timestamp
+	410, // 128: bossanova.v1.BroadcastSubscription.created_at:type_name -> google.protobuf.Timestamp
+	410, // 129: bossanova.v1.BroadcastSubscription.updated_at:type_name -> google.protobuf.Timestamp
 	187, // 130: bossanova.v1.CreateBroadcastSubscriptionRequest.selector:type_name -> bossanova.v1.BroadcastSelector
 	211, // 131: bossanova.v1.CreateBroadcastSubscriptionResponse.subscription:type_name -> bossanova.v1.BroadcastSubscription
 	211, // 132: bossanova.v1.ListBroadcastSubscriptionsResponse.subscriptions:type_name -> bossanova.v1.BroadcastSubscription
-	427, // 133: bossanova.v1.ListAgentAccountsResponse.accounts:type_name -> bossanova.v1.AgentAccount
-	427, // 134: bossanova.v1.AddAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	427, // 135: bossanova.v1.RefreshAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	427, // 136: bossanova.v1.UpdateAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	427, // 137: bossanova.v1.TestAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
-	421, // 138: bossanova.v1.RepairDoctorCheck.sealed_body:type_name -> bossanova.v1.SealedBody
+	431, // 133: bossanova.v1.ListAgentAccountsResponse.accounts:type_name -> bossanova.v1.AgentAccount
+	431, // 134: bossanova.v1.AddAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	431, // 135: bossanova.v1.RefreshAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	431, // 136: bossanova.v1.UpdateAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	431, // 137: bossanova.v1.TestAgentAccountResponse.account:type_name -> bossanova.v1.AgentAccount
+	425, // 138: bossanova.v1.RepairDoctorCheck.sealed_body:type_name -> bossanova.v1.SealedBody
 	231, // 139: bossanova.v1.RepairDoctorResponse.checks:type_name -> bossanova.v1.RepairDoctorCheck
 	235, // 140: bossanova.v1.RepairDoctorResponse.recent_logs:type_name -> bossanova.v1.RepairLogSnapshot
-	406, // 141: bossanova.v1.RepairLogSnapshot.modified_at:type_name -> google.protobuf.Timestamp
-	421, // 142: bossanova.v1.RepairLogSnapshot.sealed_body:type_name -> bossanova.v1.SealedBody
-	406, // 143: bossanova.v1.CheckSnapshot.polled_at:type_name -> google.protobuf.Timestamp
-	428, // 144: bossanova.v1.CheckSnapshot.computed_status:type_name -> bossanova.v1.DisplayStatus
-	421, // 145: bossanova.v1.CheckSnapshot.sealed_body:type_name -> bossanova.v1.SealedBody
+	410, // 141: bossanova.v1.RepairLogSnapshot.modified_at:type_name -> google.protobuf.Timestamp
+	425, // 142: bossanova.v1.RepairLogSnapshot.sealed_body:type_name -> bossanova.v1.SealedBody
+	410, // 143: bossanova.v1.CheckSnapshot.polled_at:type_name -> google.protobuf.Timestamp
+	432, // 144: bossanova.v1.CheckSnapshot.computed_status:type_name -> bossanova.v1.DisplayStatus
+	425, // 145: bossanova.v1.CheckSnapshot.sealed_body:type_name -> bossanova.v1.SealedBody
 	237, // 146: bossanova.v1.ListCheckSnapshotsResponse.snapshots:type_name -> bossanova.v1.CheckSnapshot
 	241, // 147: bossanova.v1.GetSessionTimelineResponse.steps:type_name -> bossanova.v1.TimelineStep
-	406, // 148: bossanova.v1.TimelineStep.at:type_name -> google.protobuf.Timestamp
+	410, // 148: bossanova.v1.TimelineStep.at:type_name -> google.protobuf.Timestamp
 	4,   // 149: bossanova.v1.TimelineStep.state:type_name -> bossanova.v1.TimelineStepState
-	421, // 150: bossanova.v1.TimelineStep.sealed_body:type_name -> bossanova.v1.SealedBody
-	406, // 151: bossanova.v1.GetRunCostRequest.since:type_name -> google.protobuf.Timestamp
-	406, // 152: bossanova.v1.GetRunCostRequest.until:type_name -> google.protobuf.Timestamp
+	425, // 150: bossanova.v1.TimelineStep.sealed_body:type_name -> bossanova.v1.SealedBody
+	410, // 151: bossanova.v1.GetRunCostRequest.since:type_name -> google.protobuf.Timestamp
+	410, // 152: bossanova.v1.GetRunCostRequest.until:type_name -> google.protobuf.Timestamp
 	5,   // 153: bossanova.v1.GetRunCostRequest.group_by:type_name -> bossanova.v1.RunCostGroupDimension
-	406, // 154: bossanova.v1.AgentRunCost.started_at:type_name -> google.protobuf.Timestamp
-	406, // 155: bossanova.v1.AgentRunCost.stopped_at:type_name -> google.protobuf.Timestamp
-	402, // 156: bossanova.v1.AgentRunCost.chat_role:type_name -> bossanova.v1.ChatRole
-	399, // 157: bossanova.v1.RunCostAggregate.terminal_state_mix:type_name -> bossanova.v1.RunCostAggregate.TerminalStateMixEntry
-	402, // 158: bossanova.v1.RunCostUsageGroup.chat_role:type_name -> bossanova.v1.ChatRole
+	410, // 154: bossanova.v1.AgentRunCost.started_at:type_name -> google.protobuf.Timestamp
+	410, // 155: bossanova.v1.AgentRunCost.stopped_at:type_name -> google.protobuf.Timestamp
+	406, // 156: bossanova.v1.AgentRunCost.chat_role:type_name -> bossanova.v1.ChatRole
+	403, // 157: bossanova.v1.RunCostAggregate.terminal_state_mix:type_name -> bossanova.v1.RunCostAggregate.TerminalStateMixEntry
+	406, // 158: bossanova.v1.RunCostUsageGroup.chat_role:type_name -> bossanova.v1.ChatRole
 	243, // 159: bossanova.v1.GetRunCostResponse.runs:type_name -> bossanova.v1.AgentRunCost
 	244, // 160: bossanova.v1.GetRunCostResponse.aggregate:type_name -> bossanova.v1.RunCostAggregate
 	245, // 161: bossanova.v1.GetRunCostResponse.backfill_summary:type_name -> bossanova.v1.RunCostBackfillSummary
 	246, // 162: bossanova.v1.GetRunCostResponse.usage_groups:type_name -> bossanova.v1.RunCostUsageGroup
 	249, // 163: bossanova.v1.GetGitHubUsageResponse.rows:type_name -> bossanova.v1.GitHubUsageRow
-	406, // 164: bossanova.v1.GetGitHubUsageResponse.window_started_at:type_name -> google.protobuf.Timestamp
-	406, // 165: bossanova.v1.GetGitHubUsageResponse.window_ended_at:type_name -> google.protobuf.Timestamp
-	429, // 166: bossanova.v1.PRCheck.status:type_name -> bossanova.v1.CheckStatus
-	430, // 167: bossanova.v1.PRCheck.conclusion:type_name -> bossanova.v1.CheckConclusion
+	410, // 164: bossanova.v1.GetGitHubUsageResponse.window_started_at:type_name -> google.protobuf.Timestamp
+	410, // 165: bossanova.v1.GetGitHubUsageResponse.window_ended_at:type_name -> google.protobuf.Timestamp
+	433, // 166: bossanova.v1.PRCheck.status:type_name -> bossanova.v1.CheckStatus
+	434, // 167: bossanova.v1.PRCheck.conclusion:type_name -> bossanova.v1.CheckConclusion
 	6,   // 168: bossanova.v1.PRCheckVerdict.state:type_name -> bossanova.v1.PRCheckVerdictState
 	7,   // 169: bossanova.v1.PRVerifyPhase.kind:type_name -> bossanova.v1.PRVerifyPhaseKind
-	431, // 170: bossanova.v1.GetPRStateResponse.state:type_name -> bossanova.v1.PRState
-	432, // 171: bossanova.v1.GetPRStateResponse.review_decision:type_name -> bossanova.v1.ReviewState
-	432, // 172: bossanova.v1.GetPRStateResponse.latest_review_state:type_name -> bossanova.v1.ReviewState
+	435, // 170: bossanova.v1.GetPRStateResponse.state:type_name -> bossanova.v1.PRState
+	436, // 171: bossanova.v1.GetPRStateResponse.review_decision:type_name -> bossanova.v1.ReviewState
+	436, // 172: bossanova.v1.GetPRStateResponse.latest_review_state:type_name -> bossanova.v1.ReviewState
 	252, // 173: bossanova.v1.GetPRStateResponse.checks:type_name -> bossanova.v1.PRCheck
 	253, // 174: bossanova.v1.GetPRStateResponse.check_verdict:type_name -> bossanova.v1.PRCheckVerdict
 	254, // 175: bossanova.v1.GetPRStateResponse.verify_phase:type_name -> bossanova.v1.PRVerifyPhase
 	255, // 176: bossanova.v1.GetPRStateResponse.held_workflow_runs:type_name -> bossanova.v1.PRHeldWorkflowRun
-	433, // 177: bossanova.v1.GetPRStateResponse.review_comments:type_name -> bossanova.v1.ReviewComment
-	406, // 178: bossanova.v1.GetPRStateResponse.observed_at:type_name -> google.protobuf.Timestamp
+	437, // 177: bossanova.v1.GetPRStateResponse.review_comments:type_name -> bossanova.v1.ReviewComment
+	410, // 178: bossanova.v1.GetPRStateResponse.observed_at:type_name -> google.protobuf.Timestamp
 	256, // 179: bossanova.v1.GetPRStateResponse.workflow_runs:type_name -> bossanova.v1.PRWorkflowRun
 	8,   // 180: bossanova.v1.WaitPRStateRequest.condition:type_name -> bossanova.v1.PRWaitCondition
 	9,   // 181: bossanova.v1.WaitPRStateResponse.outcome:type_name -> bossanova.v1.PRWaitOutcome
 	257, // 182: bossanova.v1.WaitPRStateResponse.snapshot:type_name -> bossanova.v1.GetPRStateResponse
 	262, // 183: bossanova.v1.ListAgentsResponse.agents:type_name -> bossanova.v1.AgentInfo
-	434, // 184: bossanova.v1.AgentInfo.user_settings:type_name -> bossanova.v1.UserSetting
+	438, // 184: bossanova.v1.AgentInfo.user_settings:type_name -> bossanova.v1.UserSetting
 	265, // 185: bossanova.v1.CheckAgentLoginsResponse.agents:type_name -> bossanova.v1.AgentLogin
-	435, // 186: bossanova.v1.AgentLogin.status:type_name -> bossanova.v1.AgentLoginStatus
+	439, // 186: bossanova.v1.AgentLogin.status:type_name -> bossanova.v1.AgentLoginStatus
 	268, // 187: bossanova.v1.ListPluginsResponse.plugins:type_name -> bossanova.v1.InstalledPlugin
 	24,  // 188: bossanova.v1.InstalledPlugin.status:type_name -> bossanova.v1.InstalledPlugin.Status
 	271, // 189: bossanova.v1.GetSettingsResponse.settings:type_name -> bossanova.v1.GlobalSettings
 	272, // 190: bossanova.v1.GlobalSettings.agents:type_name -> bossanova.v1.AgentSettings
-	400, // 191: bossanova.v1.AgentSettings.config:type_name -> bossanova.v1.AgentSettings.ConfigEntry
+	404, // 191: bossanova.v1.AgentSettings.config:type_name -> bossanova.v1.AgentSettings.ConfigEntry
 	274, // 192: bossanova.v1.UpdateSettingsRequest.agents:type_name -> bossanova.v1.AgentSettingsUpdate
-	401, // 193: bossanova.v1.AgentSettingsUpdate.config:type_name -> bossanova.v1.AgentSettingsUpdate.ConfigEntry
+	405, // 193: bossanova.v1.AgentSettingsUpdate.config:type_name -> bossanova.v1.AgentSettingsUpdate.ConfigEntry
 	271, // 194: bossanova.v1.UpdateSettingsResponse.settings:type_name -> bossanova.v1.GlobalSettings
 	279, // 195: bossanova.v1.UploadEvidenceRequest.objects:type_name -> bossanova.v1.EvidenceObject
 	10,  // 196: bossanova.v1.UploadEvidenceRequest.destination:type_name -> bossanova.v1.EvidenceDestination
 	10,  // 197: bossanova.v1.UploadEvidenceResponse.destination:type_name -> bossanova.v1.EvidenceDestination
 	281, // 198: bossanova.v1.UploadEvidenceResponse.hosted_limits:type_name -> bossanova.v1.HostedProofPageLimits
-	436, // 199: bossanova.v1.RenewAgentCredentialDeviceEnrollmentResponse.device:type_name -> bossanova.v1.AgentCredentialDevice
-	436, // 200: bossanova.v1.GetAgentCredentialDeviceStatusResponse.device:type_name -> bossanova.v1.AgentCredentialDevice
+	440, // 199: bossanova.v1.RenewAgentCredentialDeviceEnrollmentResponse.device:type_name -> bossanova.v1.AgentCredentialDevice
+	440, // 200: bossanova.v1.GetAgentCredentialDeviceStatusResponse.device:type_name -> bossanova.v1.AgentCredentialDevice
 	286, // 201: bossanova.v1.GetAgentCredentialDeviceStatusResponse.readiness:type_name -> bossanova.v1.CredentialDeviceReadiness
 	287, // 202: bossanova.v1.CredentialDeviceReadiness.remediation_steps:type_name -> bossanova.v1.CredentialDeviceRemediationStep
-	406, // 203: bossanova.v1.CredentialDeviceReadiness.checked_at:type_name -> google.protobuf.Timestamp
-	406, // 204: bossanova.v1.CredentialDeviceReadiness.expires_at:type_name -> google.protobuf.Timestamp
+	410, // 203: bossanova.v1.CredentialDeviceReadiness.checked_at:type_name -> google.protobuf.Timestamp
+	410, // 204: bossanova.v1.CredentialDeviceReadiness.expires_at:type_name -> google.protobuf.Timestamp
 	292, // 205: bossanova.v1.GetFactoryHealthResponse.problems:type_name -> bossanova.v1.FactoryHealthProblem
-	406, // 206: bossanova.v1.GetFactoryHealthResponse.checked_at:type_name -> google.protobuf.Timestamp
-	406, // 207: bossanova.v1.FactoryHealthProblem.started_at:type_name -> google.protobuf.Timestamp
+	410, // 206: bossanova.v1.GetFactoryHealthResponse.checked_at:type_name -> google.protobuf.Timestamp
+	410, // 207: bossanova.v1.FactoryHealthProblem.started_at:type_name -> google.protobuf.Timestamp
 	295, // 208: bossanova.v1.GetRepoFactoryResponse.stages:type_name -> bossanova.v1.RepoFactoryStage
-	407, // 209: bossanova.v1.GetRepoFactoryResponse.settings:type_name -> bossanova.v1.RepoSettings
+	411, // 209: bossanova.v1.GetRepoFactoryResponse.settings:type_name -> bossanova.v1.RepoSettings
 	296, // 210: bossanova.v1.GetRepoFactoryResponse.tracker:type_name -> bossanova.v1.RepoFactoryTracker
 	11,  // 211: bossanova.v1.RepoFactoryStage.state:type_name -> bossanova.v1.RepoFactoryStageState
-	425, // 212: bossanova.v1.RepoFactoryStage.cron_jobs:type_name -> bossanova.v1.CronJob
+	429, // 212: bossanova.v1.RepoFactoryStage.cron_jobs:type_name -> bossanova.v1.CronJob
 	299, // 213: bossanova.v1.ListSetupChecksResponse.checks:type_name -> bossanova.v1.SetupCheck
-	406, // 214: bossanova.v1.ListSetupChecksResponse.checked_at:type_name -> google.protobuf.Timestamp
-	406, // 215: bossanova.v1.ListSetupChecksResponse.machine_reviewed_at:type_name -> google.protobuf.Timestamp
-	406, // 216: bossanova.v1.ListSetupChecksResponse.repo_reviewed_at:type_name -> google.protobuf.Timestamp
+	410, // 214: bossanova.v1.ListSetupChecksResponse.checked_at:type_name -> google.protobuf.Timestamp
+	410, // 215: bossanova.v1.ListSetupChecksResponse.machine_reviewed_at:type_name -> google.protobuf.Timestamp
+	410, // 216: bossanova.v1.ListSetupChecksResponse.repo_reviewed_at:type_name -> google.protobuf.Timestamp
 	12,  // 217: bossanova.v1.SetupCheck.area:type_name -> bossanova.v1.SetupCheckArea
 	13,  // 218: bossanova.v1.SetupCheck.status:type_name -> bossanova.v1.SetupCheckStatus
 	300, // 219: bossanova.v1.SetupCheck.fix:type_name -> bossanova.v1.SetupCheckFix
@@ -27750,369 +28049,375 @@ var file_bossanova_v1_daemon_proto_depIdxs = []int32{
 	15,  // 222: bossanova.v1.SetSetupCheckDecisionRequest.action:type_name -> bossanova.v1.SetupCheckDecisionAction
 	16,  // 223: bossanova.v1.SetSetupCheckDecisionResponse.scope:type_name -> bossanova.v1.SetupCheckDecisionScope
 	16,  // 224: bossanova.v1.SetupCheckDecline.scope:type_name -> bossanova.v1.SetupCheckDecisionScope
-	406, // 225: bossanova.v1.MarkSetupChecksReviewedResponse.reviewed_at:type_name -> google.protobuf.Timestamp
+	410, // 225: bossanova.v1.MarkSetupChecksReviewedResponse.reviewed_at:type_name -> google.protobuf.Timestamp
 	306, // 226: bossanova.v1.ListSessionPRBlockersResponse.blockers:type_name -> bossanova.v1.VerifyBlocker
-	406, // 227: bossanova.v1.GetEncryptionStatusResponse.content_keys_checked_at:type_name -> google.protobuf.Timestamp
+	410, // 227: bossanova.v1.GetEncryptionStatusResponse.content_keys_checked_at:type_name -> google.protobuf.Timestamp
 	317, // 228: bossanova.v1.GetEncryptionStatusResponse.problems:type_name -> bossanova.v1.EncryptionProblem
-	406, // 229: bossanova.v1.LocalViewerDevice.approved_at:type_name -> google.protobuf.Timestamp
+	410, // 229: bossanova.v1.LocalViewerDevice.approved_at:type_name -> google.protobuf.Timestamp
 	318, // 230: bossanova.v1.ListLocalViewerDevicesResponse.devices:type_name -> bossanova.v1.LocalViewerDevice
-	437, // 231: bossanova.v1.SetSessionTrackerRankRequest.tracker_rank:type_name -> bossanova.v1.TrackerRank
-	404, // 232: bossanova.v1.SetSessionTrackerRankResponse.session:type_name -> bossanova.v1.Session
+	441, // 231: bossanova.v1.SetSessionTrackerRankRequest.tracker_rank:type_name -> bossanova.v1.TrackerRank
+	408, // 232: bossanova.v1.SetSessionTrackerRankResponse.session:type_name -> bossanova.v1.Session
 	329, // 233: bossanova.v1.ListRepoCloudControlsResponse.repos:type_name -> bossanova.v1.RepoCloudControl
-	406, // 234: bossanova.v1.MintHostedProofViewLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
+	410, // 234: bossanova.v1.MintHostedProofViewLinkResponse.expires_at:type_name -> google.protobuf.Timestamp
 	281, // 235: bossanova.v1.GetHostedProofLimitsResponse.limits:type_name -> bossanova.v1.HostedProofPageLimits
-	406, // 236: bossanova.v1.GetProofPageLinkResponse.published_at:type_name -> google.protobuf.Timestamp
-	438, // 237: bossanova.v1.SessionServe.service_links:type_name -> bossanova.v1.ServiceLink
-	406, // 238: bossanova.v1.SessionServe.started_at:type_name -> google.protobuf.Timestamp
-	421, // 239: bossanova.v1.SessionServe.sealed_body:type_name -> bossanova.v1.SealedBody
+	410, // 236: bossanova.v1.GetProofPageLinkResponse.published_at:type_name -> google.protobuf.Timestamp
+	442, // 237: bossanova.v1.SessionServe.service_links:type_name -> bossanova.v1.ServiceLink
+	410, // 238: bossanova.v1.SessionServe.started_at:type_name -> google.protobuf.Timestamp
+	425, // 239: bossanova.v1.SessionServe.sealed_body:type_name -> bossanova.v1.SealedBody
 	338, // 240: bossanova.v1.StartSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
 	338, // 241: bossanova.v1.StopSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
 	338, // 242: bossanova.v1.GetSessionServeResponse.serve:type_name -> bossanova.v1.SessionServe
-	439, // 243: bossanova.v1.ListSessionLabelsResponse.labels:type_name -> bossanova.v1.SessionLabel
-	439, // 244: bossanova.v1.CreateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
-	439, // 245: bossanova.v1.UpdateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
-	404, // 246: bossanova.v1.SetSessionLabelsResponse.session:type_name -> bossanova.v1.Session
+	443, // 243: bossanova.v1.ListSessionLabelsResponse.labels:type_name -> bossanova.v1.SessionLabel
+	443, // 244: bossanova.v1.CreateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
+	443, // 245: bossanova.v1.UpdateSessionLabelResponse.label:type_name -> bossanova.v1.SessionLabel
+	408, // 246: bossanova.v1.SetSessionLabelsResponse.session:type_name -> bossanova.v1.Session
 	17,  // 247: bossanova.v1.ApplySetupCheckResponse.outcome:type_name -> bossanova.v1.SetupCheckApplyOutcome
 	299, // 248: bossanova.v1.ApplySetupCheckResponse.check:type_name -> bossanova.v1.SetupCheck
 	300, // 249: bossanova.v1.ApplySetupCheckResponse.fix:type_name -> bossanova.v1.SetupCheckFix
-	406, // 250: bossanova.v1.RosterDevice.added_at:type_name -> google.protobuf.Timestamp
-	406, // 251: bossanova.v1.RosterDevice.revoked_at:type_name -> google.protobuf.Timestamp
+	410, // 250: bossanova.v1.RosterDevice.added_at:type_name -> google.protobuf.Timestamp
+	410, // 251: bossanova.v1.RosterDevice.revoked_at:type_name -> google.protobuf.Timestamp
 	357, // 252: bossanova.v1.ListRosterDevicesResponse.devices:type_name -> bossanova.v1.RosterDevice
 	360, // 253: bossanova.v1.ListRosterDevicesResponse.approval_wait:type_name -> bossanova.v1.DeviceApprovalWait
-	406, // 254: bossanova.v1.DeviceApprovalWait.expires_at:type_name -> google.protobuf.Timestamp
-	406, // 255: bossanova.v1.LocalDeviceJoinRequest.expires_at:type_name -> google.protobuf.Timestamp
-	361, // 256: bossanova.v1.LocalDeviceJoinRequest.requester_location:type_name -> bossanova.v1.ApproximateLocation
-	362, // 257: bossanova.v1.ListLocalDeviceJoinRequestsResponse.join_requests:type_name -> bossanova.v1.LocalDeviceJoinRequest
-	362, // 258: bossanova.v1.RequestDeviceJoinResponse.join_request:type_name -> bossanova.v1.LocalDeviceJoinRequest
-	362, // 259: bossanova.v1.GetLocalDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.LocalDeviceJoinRequest
-	18,  // 260: bossanova.v1.OpenSetupPRResponse.outcome:type_name -> bossanova.v1.SetupPROutcome
-	421, // 261: bossanova.v1.OpenSealedBodyRequest.body:type_name -> bossanova.v1.SealedBody
-	421, // 262: bossanova.v1.SealBodyResponse.body:type_name -> bossanova.v1.SealedBody
-	385, // 263: bossanova.v1.DaemonService.SignCloudRequest:input_type -> bossanova.v1.SignCloudRequestRequest
-	387, // 264: bossanova.v1.DaemonService.SignViewerCommand:input_type -> bossanova.v1.SignViewerCommandRequest
-	391, // 265: bossanova.v1.DaemonService.SignOrganizationRosterEntry:input_type -> bossanova.v1.SignOrganizationRosterEntryRequest
-	393, // 266: bossanova.v1.DaemonService.OpenSealedBody:input_type -> bossanova.v1.OpenSealedBodyRequest
-	395, // 267: bossanova.v1.DaemonService.SealBody:input_type -> bossanova.v1.SealBodyRequest
-	397, // 268: bossanova.v1.DaemonService.HashOrganizationNoteTags:input_type -> bossanova.v1.HashOrganizationNoteTagsRequest
-	27,  // 269: bossanova.v1.DaemonService.ResolveContext:input_type -> bossanova.v1.ResolveContextRequest
-	25,  // 270: bossanova.v1.DaemonService.DescribeCaller:input_type -> bossanova.v1.DescribeCallerRequest
-	278, // 271: bossanova.v1.DaemonService.UploadEvidence:input_type -> bossanova.v1.UploadEvidenceRequest
-	330, // 272: bossanova.v1.DaemonService.PostProofCheckRun:input_type -> bossanova.v1.PostProofCheckRunRequest
-	332, // 273: bossanova.v1.DaemonService.MintHostedProofViewLink:input_type -> bossanova.v1.MintHostedProofViewLinkRequest
-	334, // 274: bossanova.v1.DaemonService.GetHostedProofLimits:input_type -> bossanova.v1.GetHostedProofLimitsRequest
-	336, // 275: bossanova.v1.DaemonService.GetProofPageLink:input_type -> bossanova.v1.GetProofPageLinkRequest
-	290, // 276: bossanova.v1.DaemonService.GetFactoryHealth:input_type -> bossanova.v1.GetFactoryHealthRequest
-	293, // 277: bossanova.v1.DaemonService.GetRepoFactory:input_type -> bossanova.v1.GetRepoFactoryRequest
-	297, // 278: bossanova.v1.DaemonService.ListSetupChecks:input_type -> bossanova.v1.ListSetupChecksRequest
-	355, // 279: bossanova.v1.DaemonService.ApplySetupCheck:input_type -> bossanova.v1.ApplySetupCheckRequest
-	301, // 280: bossanova.v1.DaemonService.SetSetupCheckDecision:input_type -> bossanova.v1.SetSetupCheckDecisionRequest
-	304, // 281: bossanova.v1.DaemonService.MarkSetupChecksReviewed:input_type -> bossanova.v1.MarkSetupChecksReviewedRequest
-	29,  // 282: bossanova.v1.DaemonService.ValidateRepoPath:input_type -> bossanova.v1.ValidateRepoPathRequest
-	31,  // 283: bossanova.v1.DaemonService.DetectSetupScript:input_type -> bossanova.v1.DetectSetupScriptRequest
-	33,  // 284: bossanova.v1.DaemonService.RegisterRepo:input_type -> bossanova.v1.RegisterRepoRequest
-	35,  // 285: bossanova.v1.DaemonService.CloneAndRegisterRepo:input_type -> bossanova.v1.CloneAndRegisterRepoRequest
-	37,  // 286: bossanova.v1.DaemonService.ListRepos:input_type -> bossanova.v1.ListReposRequest
-	39,  // 287: bossanova.v1.DaemonService.RemoveRepo:input_type -> bossanova.v1.RemoveRepoRequest
-	41,  // 288: bossanova.v1.DaemonService.UpdateRepo:input_type -> bossanova.v1.UpdateRepoRequest
-	43,  // 289: bossanova.v1.DaemonService.RefreshRepoOrigin:input_type -> bossanova.v1.RefreshRepoOriginRequest
-	45,  // 290: bossanova.v1.DaemonService.MoveRepo:input_type -> bossanova.v1.MoveRepoRequest
-	48,  // 291: bossanova.v1.DaemonService.GetRepoSettings:input_type -> bossanova.v1.GetRepoSettingsRequest
-	50,  // 292: bossanova.v1.DaemonService.GetRepoSetup:input_type -> bossanova.v1.GetRepoSetupRequest
-	389, // 293: bossanova.v1.DaemonService.OpenSetupPR:input_type -> bossanova.v1.OpenSetupPRRequest
-	52,  // 294: bossanova.v1.DaemonService.ListRepoPRs:input_type -> bossanova.v1.ListRepoPRsRequest
-	54,  // 295: bossanova.v1.DaemonService.ListTrackerIssues:input_type -> bossanova.v1.ListTrackerIssuesRequest
-	56,  // 296: bossanova.v1.DaemonService.CreateSession:input_type -> bossanova.v1.CreateSessionRequest
-	64,  // 297: bossanova.v1.DaemonService.GetSession:input_type -> bossanova.v1.GetSessionRequest
-	66,  // 298: bossanova.v1.DaemonService.ListSessions:input_type -> bossanova.v1.ListSessionsRequest
-	68,  // 299: bossanova.v1.DaemonService.ListReviewQueue:input_type -> bossanova.v1.ListReviewQueueRequest
-	70,  // 300: bossanova.v1.DaemonService.MoveSession:input_type -> bossanova.v1.MoveSessionRequest
-	72,  // 301: bossanova.v1.DaemonService.DismissSessionAlert:input_type -> bossanova.v1.DismissSessionAlertRequest
-	74,  // 302: bossanova.v1.DaemonService.AttachSession:input_type -> bossanova.v1.AttachSessionRequest
-	79,  // 303: bossanova.v1.DaemonService.StopSession:input_type -> bossanova.v1.StopSessionRequest
-	81,  // 304: bossanova.v1.DaemonService.PauseSession:input_type -> bossanova.v1.PauseSessionRequest
-	83,  // 305: bossanova.v1.DaemonService.ResumeSession:input_type -> bossanova.v1.ResumeSessionRequest
-	85,  // 306: bossanova.v1.DaemonService.ResumeSessionRun:input_type -> bossanova.v1.ResumeSessionRunRequest
-	87,  // 307: bossanova.v1.DaemonService.RetrySession:input_type -> bossanova.v1.RetrySessionRequest
-	89,  // 308: bossanova.v1.DaemonService.CloseSession:input_type -> bossanova.v1.CloseSessionRequest
-	91,  // 309: bossanova.v1.DaemonService.MergeSession:input_type -> bossanova.v1.MergeSessionRequest
-	93,  // 310: bossanova.v1.DaemonService.ApproveSessionPR:input_type -> bossanova.v1.ApproveSessionPRRequest
-	95,  // 311: bossanova.v1.DaemonService.FollowUpSessionPRNotes:input_type -> bossanova.v1.FollowUpSessionPRNotesRequest
-	100, // 312: bossanova.v1.DaemonService.OperatorMergeSession:input_type -> bossanova.v1.OperatorMergeSessionRequest
-	288, // 313: bossanova.v1.DaemonService.SendBackToRepair:input_type -> bossanova.v1.SendBackToRepairRequest
-	307, // 314: bossanova.v1.DaemonService.ListSessionPRBlockers:input_type -> bossanova.v1.ListSessionPRBlockersRequest
-	309, // 315: bossanova.v1.DaemonService.AcceptSessionPRBlocker:input_type -> bossanova.v1.AcceptSessionPRBlockerRequest
-	102, // 316: bossanova.v1.DaemonService.RemoveSession:input_type -> bossanova.v1.RemoveSessionRequest
-	104, // 317: bossanova.v1.DaemonService.UpdateSession:input_type -> bossanova.v1.UpdateSessionRequest
-	345, // 318: bossanova.v1.DaemonService.ListSessionLabels:input_type -> bossanova.v1.ListSessionLabelsRequest
-	347, // 319: bossanova.v1.DaemonService.CreateSessionLabel:input_type -> bossanova.v1.CreateSessionLabelRequest
-	349, // 320: bossanova.v1.DaemonService.UpdateSessionLabel:input_type -> bossanova.v1.UpdateSessionLabelRequest
-	351, // 321: bossanova.v1.DaemonService.DeleteSessionLabel:input_type -> bossanova.v1.DeleteSessionLabelRequest
-	353, // 322: bossanova.v1.DaemonService.SetSessionLabels:input_type -> bossanova.v1.SetSessionLabelsRequest
-	106, // 323: bossanova.v1.DaemonService.LinkSessionPR:input_type -> bossanova.v1.LinkSessionPRRequest
-	108, // 324: bossanova.v1.DaemonService.SetSessionTracker:input_type -> bossanova.v1.SetSessionTrackerRequest
-	325, // 325: bossanova.v1.DaemonService.SetSessionTrackerRank:input_type -> bossanova.v1.SetSessionTrackerRankRequest
-	110, // 326: bossanova.v1.DaemonService.RefreshSessionPR:input_type -> bossanova.v1.RefreshSessionPRRequest
-	112, // 327: bossanova.v1.DaemonService.SwitchSessionAgentAccount:input_type -> bossanova.v1.SwitchSessionAgentAccountRequest
-	339, // 328: bossanova.v1.DaemonService.StartSessionServe:input_type -> bossanova.v1.StartSessionServeRequest
-	341, // 329: bossanova.v1.DaemonService.StopSessionServe:input_type -> bossanova.v1.StopSessionServeRequest
-	343, // 330: bossanova.v1.DaemonService.GetSessionServe:input_type -> bossanova.v1.GetSessionServeRequest
-	114, // 331: bossanova.v1.DaemonService.ArchiveSession:input_type -> bossanova.v1.ArchiveSessionRequest
-	116, // 332: bossanova.v1.DaemonService.FinishUnattendedRun:input_type -> bossanova.v1.FinishUnattendedRunRequest
-	118, // 333: bossanova.v1.DaemonService.ResurrectSession:input_type -> bossanova.v1.ResurrectSessionRequest
-	60,  // 334: bossanova.v1.DaemonService.WatchSessionSetup:input_type -> bossanova.v1.WatchSessionSetupRequest
-	121, // 335: bossanova.v1.DaemonService.EmptyTrash:input_type -> bossanova.v1.EmptyTrashRequest
-	123, // 336: bossanova.v1.DaemonService.RecordChat:input_type -> bossanova.v1.RecordChatRequest
-	125, // 337: bossanova.v1.DaemonService.ListChats:input_type -> bossanova.v1.ListChatsRequest
-	127, // 338: bossanova.v1.DaemonService.UpdateChatTitle:input_type -> bossanova.v1.UpdateChatTitleRequest
-	129, // 339: bossanova.v1.DaemonService.DeleteChat:input_type -> bossanova.v1.DeleteChatRequest
-	131, // 340: bossanova.v1.DaemonService.ListTrashedChats:input_type -> bossanova.v1.ListTrashedChatsRequest
-	133, // 341: bossanova.v1.DaemonService.RestoreChat:input_type -> bossanova.v1.RestoreChatRequest
-	135, // 342: bossanova.v1.DaemonService.AnswerChat:input_type -> bossanova.v1.AnswerChatRequest
-	137, // 343: bossanova.v1.DaemonService.StopChatAgent:input_type -> bossanova.v1.StopChatAgentRequest
-	139, // 344: bossanova.v1.DaemonService.WakeChat:input_type -> bossanova.v1.WakeChatRequest
-	141, // 345: bossanova.v1.DaemonService.DescribeChatLaunch:input_type -> bossanova.v1.DescribeChatLaunchRequest
-	143, // 346: bossanova.v1.DaemonService.DescribeChatMCP:input_type -> bossanova.v1.DescribeChatMCPRequest
-	145, // 347: bossanova.v1.DaemonService.GetChatTranscript:input_type -> bossanova.v1.GetChatTranscriptRequest
-	147, // 348: bossanova.v1.DaemonService.SendChatMessage:input_type -> bossanova.v1.SendChatMessageRequest
-	150, // 349: bossanova.v1.DaemonService.ReportChatStatus:input_type -> bossanova.v1.ReportChatStatusRequest
-	152, // 350: bossanova.v1.DaemonService.SetChatPhase:input_type -> bossanova.v1.SetChatPhaseRequest
-	154, // 351: bossanova.v1.DaemonService.GetChatStatuses:input_type -> bossanova.v1.GetChatStatusesRequest
-	157, // 352: bossanova.v1.DaemonService.GetSessionStatuses:input_type -> bossanova.v1.GetSessionStatusesRequest
-	160, // 353: bossanova.v1.DaemonService.DeliverVCSEvent:input_type -> bossanova.v1.DeliverVCSEventRequest
-	162, // 354: bossanova.v1.DaemonService.NotifyAuthChange:input_type -> bossanova.v1.NotifyAuthChangeRequest
-	164, // 355: bossanova.v1.DaemonService.GetAuthState:input_type -> bossanova.v1.GetAuthStateRequest
-	168, // 356: bossanova.v1.DaemonService.CreateCronJob:input_type -> bossanova.v1.CreateCronJobRequest
-	170, // 357: bossanova.v1.DaemonService.ListCronJobs:input_type -> bossanova.v1.ListCronJobsRequest
-	172, // 358: bossanova.v1.DaemonService.GetCronJob:input_type -> bossanova.v1.GetCronJobRequest
-	174, // 359: bossanova.v1.DaemonService.UpdateCronJob:input_type -> bossanova.v1.UpdateCronJobRequest
-	176, // 360: bossanova.v1.DaemonService.DeleteCronJob:input_type -> bossanova.v1.DeleteCronJobRequest
-	178, // 361: bossanova.v1.DaemonService.RunCronJobNow:input_type -> bossanova.v1.RunCronJobNowRequest
-	180, // 362: bossanova.v1.DaemonService.CreateGitHubCallback:input_type -> bossanova.v1.CreateGitHubCallbackRequest
-	182, // 363: bossanova.v1.DaemonService.ListGitHubCallbacks:input_type -> bossanova.v1.ListGitHubCallbacksRequest
-	184, // 364: bossanova.v1.DaemonService.DeleteGitHubCallback:input_type -> bossanova.v1.DeleteGitHubCallbackRequest
-	190, // 365: bossanova.v1.DaemonService.SendBroadcast:input_type -> bossanova.v1.SendBroadcastRequest
-	192, // 366: bossanova.v1.DaemonService.ListBroadcasts:input_type -> bossanova.v1.ListBroadcastsRequest
-	194, // 367: bossanova.v1.DaemonService.DeleteBroadcast:input_type -> bossanova.v1.DeleteBroadcastRequest
-	198, // 368: bossanova.v1.DaemonService.CreateNote:input_type -> bossanova.v1.CreateNoteRequest
-	200, // 369: bossanova.v1.DaemonService.GetNote:input_type -> bossanova.v1.GetNoteRequest
-	202, // 370: bossanova.v1.DaemonService.ListNotes:input_type -> bossanova.v1.ListNotesRequest
-	204, // 371: bossanova.v1.DaemonService.UpdateNote:input_type -> bossanova.v1.UpdateNoteRequest
-	206, // 372: bossanova.v1.DaemonService.DeleteNote:input_type -> bossanova.v1.DeleteNoteRequest
-	208, // 373: bossanova.v1.DaemonService.SyncNotesNow:input_type -> bossanova.v1.SyncNotesNowRequest
-	212, // 374: bossanova.v1.DaemonService.CreateBroadcastSubscription:input_type -> bossanova.v1.CreateBroadcastSubscriptionRequest
-	214, // 375: bossanova.v1.DaemonService.ListBroadcastSubscriptions:input_type -> bossanova.v1.ListBroadcastSubscriptionsRequest
-	216, // 376: bossanova.v1.DaemonService.DeleteBroadcastSubscription:input_type -> bossanova.v1.DeleteBroadcastSubscriptionRequest
-	440, // 377: bossanova.v1.DaemonService.AcquireTrackerIssueLease:input_type -> bossanova.v1.AcquireTrackerIssueLeaseRequest
-	441, // 378: bossanova.v1.DaemonService.ReleaseTrackerIssueLease:input_type -> bossanova.v1.ReleaseTrackerIssueLeaseRequest
-	358, // 379: bossanova.v1.DaemonService.ListRosterDevices:input_type -> bossanova.v1.ListRosterDevicesRequest
-	363, // 380: bossanova.v1.DaemonService.ListDeviceJoinRequests:input_type -> bossanova.v1.ListLocalDeviceJoinRequestsRequest
-	365, // 381: bossanova.v1.DaemonService.RequestDeviceJoin:input_type -> bossanova.v1.RequestDeviceJoinRequest
-	367, // 382: bossanova.v1.DaemonService.GetDeviceJoinRequest:input_type -> bossanova.v1.GetLocalDeviceJoinRequestRequest
-	369, // 383: bossanova.v1.DaemonService.BeginDeviceJoinApproval:input_type -> bossanova.v1.BeginDeviceJoinApprovalRequest
-	371, // 384: bossanova.v1.DaemonService.ConfirmDeviceJoinApproval:input_type -> bossanova.v1.ConfirmDeviceJoinApprovalRequest
-	373, // 385: bossanova.v1.DaemonService.ApproveLocalDeviceJoin:input_type -> bossanova.v1.ApproveLocalDeviceJoinRequest
-	375, // 386: bossanova.v1.DaemonService.DenyDeviceJoinRequest:input_type -> bossanova.v1.DenyDeviceJoinRequestRequest
-	377, // 387: bossanova.v1.DaemonService.RevokeRosterDevice:input_type -> bossanova.v1.RevokeRosterDeviceRequest
-	379, // 388: bossanova.v1.DaemonService.SetRecoveryKey:input_type -> bossanova.v1.SetRecoveryKeyRequest
-	381, // 389: bossanova.v1.DaemonService.PrepareRecoveryAdd:input_type -> bossanova.v1.PrepareRecoveryAddRequest
-	383, // 390: bossanova.v1.DaemonService.SubmitRecoveryAdd:input_type -> bossanova.v1.SubmitRecoveryAddRequest
-	313, // 391: bossanova.v1.DaemonService.GetViewerDeviceStatus:input_type -> bossanova.v1.GetViewerDeviceStatusRequest
-	315, // 392: bossanova.v1.DaemonService.GetEncryptionStatus:input_type -> bossanova.v1.GetEncryptionStatusRequest
-	319, // 393: bossanova.v1.DaemonService.ListViewerDevices:input_type -> bossanova.v1.ListLocalViewerDevicesRequest
-	321, // 394: bossanova.v1.DaemonService.ApproveViewerDevice:input_type -> bossanova.v1.ApproveViewerDeviceRequest
-	323, // 395: bossanova.v1.DaemonService.RevokeViewerDevice:input_type -> bossanova.v1.RevokeViewerDeviceRequest
-	284, // 396: bossanova.v1.DaemonService.GetAgentCredentialDeviceStatus:input_type -> bossanova.v1.GetAgentCredentialDeviceStatusRequest
-	282, // 397: bossanova.v1.DaemonService.RenewAgentCredentialDeviceEnrollment:input_type -> bossanova.v1.RenewAgentCredentialDeviceEnrollmentRequest
-	442, // 398: bossanova.v1.DaemonService.ListAgentCredentialDevices:input_type -> bossanova.v1.ListAgentCredentialDevicesRequest
-	443, // 399: bossanova.v1.DaemonService.ApproveAgentCredentialDevice:input_type -> bossanova.v1.ApproveAgentCredentialDeviceRequest
-	444, // 400: bossanova.v1.DaemonService.RevokeAgentCredentialDevice:input_type -> bossanova.v1.RevokeAgentCredentialDeviceRequest
-	218, // 401: bossanova.v1.DaemonService.ListAgentAccounts:input_type -> bossanova.v1.ListAgentAccountsRequest
-	220, // 402: bossanova.v1.DaemonService.AddAgentAccount:input_type -> bossanova.v1.AddAgentAccountRequest
-	222, // 403: bossanova.v1.DaemonService.RefreshAgentAccount:input_type -> bossanova.v1.RefreshAgentAccountRequest
-	224, // 404: bossanova.v1.DaemonService.UpdateAgentAccount:input_type -> bossanova.v1.UpdateAgentAccountRequest
-	226, // 405: bossanova.v1.DaemonService.RemoveAgentAccount:input_type -> bossanova.v1.RemoveAgentAccountRequest
-	228, // 406: bossanova.v1.DaemonService.TestAgentAccount:input_type -> bossanova.v1.TestAgentAccountRequest
-	230, // 407: bossanova.v1.DaemonService.RepairDoctor:input_type -> bossanova.v1.RepairDoctorRequest
-	232, // 408: bossanova.v1.DaemonService.StartRepairWorkflow:input_type -> bossanova.v1.StartRepairWorkflowRequest
-	236, // 409: bossanova.v1.DaemonService.ListCheckSnapshots:input_type -> bossanova.v1.ListCheckSnapshotsRequest
-	239, // 410: bossanova.v1.DaemonService.GetSessionTimeline:input_type -> bossanova.v1.GetSessionTimelineRequest
-	242, // 411: bossanova.v1.DaemonService.GetRunCost:input_type -> bossanova.v1.GetRunCostRequest
-	248, // 412: bossanova.v1.DaemonService.GetGitHubUsage:input_type -> bossanova.v1.GetGitHubUsageRequest
-	311, // 413: bossanova.v1.DaemonService.GetGitHubReadCredential:input_type -> bossanova.v1.GetGitHubReadCredentialRequest
-	251, // 414: bossanova.v1.DaemonService.GetPRState:input_type -> bossanova.v1.GetPRStateRequest
-	258, // 415: bossanova.v1.DaemonService.WaitPRState:input_type -> bossanova.v1.WaitPRStateRequest
-	260, // 416: bossanova.v1.DaemonService.ListAgents:input_type -> bossanova.v1.ListAgentsRequest
-	263, // 417: bossanova.v1.DaemonService.CheckAgentLogins:input_type -> bossanova.v1.CheckAgentLoginsRequest
-	266, // 418: bossanova.v1.DaemonService.ListPlugins:input_type -> bossanova.v1.ListPluginsRequest
-	276, // 419: bossanova.v1.DaemonService.GetDaemonCapabilities:input_type -> bossanova.v1.GetDaemonCapabilitiesRequest
-	269, // 420: bossanova.v1.DaemonService.GetSettings:input_type -> bossanova.v1.GetSettingsRequest
-	327, // 421: bossanova.v1.DaemonService.ListRepoCloudControls:input_type -> bossanova.v1.ListRepoCloudControlsRequest
-	273, // 422: bossanova.v1.DaemonService.UpdateSettings:input_type -> bossanova.v1.UpdateSettingsRequest
-	386, // 423: bossanova.v1.DaemonService.SignCloudRequest:output_type -> bossanova.v1.SignCloudRequestResponse
-	388, // 424: bossanova.v1.DaemonService.SignViewerCommand:output_type -> bossanova.v1.SignViewerCommandResponse
-	392, // 425: bossanova.v1.DaemonService.SignOrganizationRosterEntry:output_type -> bossanova.v1.SignOrganizationRosterEntryResponse
-	394, // 426: bossanova.v1.DaemonService.OpenSealedBody:output_type -> bossanova.v1.OpenSealedBodyResponse
-	396, // 427: bossanova.v1.DaemonService.SealBody:output_type -> bossanova.v1.SealBodyResponse
-	398, // 428: bossanova.v1.DaemonService.HashOrganizationNoteTags:output_type -> bossanova.v1.HashOrganizationNoteTagsResponse
-	28,  // 429: bossanova.v1.DaemonService.ResolveContext:output_type -> bossanova.v1.ResolveContextResponse
-	26,  // 430: bossanova.v1.DaemonService.DescribeCaller:output_type -> bossanova.v1.DescribeCallerResponse
-	280, // 431: bossanova.v1.DaemonService.UploadEvidence:output_type -> bossanova.v1.UploadEvidenceResponse
-	331, // 432: bossanova.v1.DaemonService.PostProofCheckRun:output_type -> bossanova.v1.PostProofCheckRunResponse
-	333, // 433: bossanova.v1.DaemonService.MintHostedProofViewLink:output_type -> bossanova.v1.MintHostedProofViewLinkResponse
-	335, // 434: bossanova.v1.DaemonService.GetHostedProofLimits:output_type -> bossanova.v1.GetHostedProofLimitsResponse
-	337, // 435: bossanova.v1.DaemonService.GetProofPageLink:output_type -> bossanova.v1.GetProofPageLinkResponse
-	291, // 436: bossanova.v1.DaemonService.GetFactoryHealth:output_type -> bossanova.v1.GetFactoryHealthResponse
-	294, // 437: bossanova.v1.DaemonService.GetRepoFactory:output_type -> bossanova.v1.GetRepoFactoryResponse
-	298, // 438: bossanova.v1.DaemonService.ListSetupChecks:output_type -> bossanova.v1.ListSetupChecksResponse
-	356, // 439: bossanova.v1.DaemonService.ApplySetupCheck:output_type -> bossanova.v1.ApplySetupCheckResponse
-	302, // 440: bossanova.v1.DaemonService.SetSetupCheckDecision:output_type -> bossanova.v1.SetSetupCheckDecisionResponse
-	305, // 441: bossanova.v1.DaemonService.MarkSetupChecksReviewed:output_type -> bossanova.v1.MarkSetupChecksReviewedResponse
-	30,  // 442: bossanova.v1.DaemonService.ValidateRepoPath:output_type -> bossanova.v1.ValidateRepoPathResponse
-	32,  // 443: bossanova.v1.DaemonService.DetectSetupScript:output_type -> bossanova.v1.DetectSetupScriptResponse
-	34,  // 444: bossanova.v1.DaemonService.RegisterRepo:output_type -> bossanova.v1.RegisterRepoResponse
-	36,  // 445: bossanova.v1.DaemonService.CloneAndRegisterRepo:output_type -> bossanova.v1.CloneAndRegisterRepoResponse
-	38,  // 446: bossanova.v1.DaemonService.ListRepos:output_type -> bossanova.v1.ListReposResponse
-	40,  // 447: bossanova.v1.DaemonService.RemoveRepo:output_type -> bossanova.v1.RemoveRepoResponse
-	42,  // 448: bossanova.v1.DaemonService.UpdateRepo:output_type -> bossanova.v1.UpdateRepoResponse
-	44,  // 449: bossanova.v1.DaemonService.RefreshRepoOrigin:output_type -> bossanova.v1.RefreshRepoOriginResponse
-	46,  // 450: bossanova.v1.DaemonService.MoveRepo:output_type -> bossanova.v1.MoveRepoResponse
-	49,  // 451: bossanova.v1.DaemonService.GetRepoSettings:output_type -> bossanova.v1.GetRepoSettingsResponse
-	51,  // 452: bossanova.v1.DaemonService.GetRepoSetup:output_type -> bossanova.v1.GetRepoSetupResponse
-	390, // 453: bossanova.v1.DaemonService.OpenSetupPR:output_type -> bossanova.v1.OpenSetupPRResponse
-	53,  // 454: bossanova.v1.DaemonService.ListRepoPRs:output_type -> bossanova.v1.ListRepoPRsResponse
-	55,  // 455: bossanova.v1.DaemonService.ListTrackerIssues:output_type -> bossanova.v1.ListTrackerIssuesResponse
-	57,  // 456: bossanova.v1.DaemonService.CreateSession:output_type -> bossanova.v1.CreateSessionResponse
-	65,  // 457: bossanova.v1.DaemonService.GetSession:output_type -> bossanova.v1.GetSessionResponse
-	67,  // 458: bossanova.v1.DaemonService.ListSessions:output_type -> bossanova.v1.ListSessionsResponse
-	69,  // 459: bossanova.v1.DaemonService.ListReviewQueue:output_type -> bossanova.v1.ListReviewQueueResponse
-	71,  // 460: bossanova.v1.DaemonService.MoveSession:output_type -> bossanova.v1.MoveSessionResponse
-	73,  // 461: bossanova.v1.DaemonService.DismissSessionAlert:output_type -> bossanova.v1.DismissSessionAlertResponse
-	75,  // 462: bossanova.v1.DaemonService.AttachSession:output_type -> bossanova.v1.AttachSessionResponse
-	80,  // 463: bossanova.v1.DaemonService.StopSession:output_type -> bossanova.v1.StopSessionResponse
-	82,  // 464: bossanova.v1.DaemonService.PauseSession:output_type -> bossanova.v1.PauseSessionResponse
-	84,  // 465: bossanova.v1.DaemonService.ResumeSession:output_type -> bossanova.v1.ResumeSessionResponse
-	86,  // 466: bossanova.v1.DaemonService.ResumeSessionRun:output_type -> bossanova.v1.ResumeSessionRunResponse
-	88,  // 467: bossanova.v1.DaemonService.RetrySession:output_type -> bossanova.v1.RetrySessionResponse
-	90,  // 468: bossanova.v1.DaemonService.CloseSession:output_type -> bossanova.v1.CloseSessionResponse
-	92,  // 469: bossanova.v1.DaemonService.MergeSession:output_type -> bossanova.v1.MergeSessionResponse
-	94,  // 470: bossanova.v1.DaemonService.ApproveSessionPR:output_type -> bossanova.v1.ApproveSessionPRResponse
-	96,  // 471: bossanova.v1.DaemonService.FollowUpSessionPRNotes:output_type -> bossanova.v1.FollowUpSessionPRNotesResponse
-	101, // 472: bossanova.v1.DaemonService.OperatorMergeSession:output_type -> bossanova.v1.OperatorMergeSessionResponse
-	289, // 473: bossanova.v1.DaemonService.SendBackToRepair:output_type -> bossanova.v1.SendBackToRepairResponse
-	308, // 474: bossanova.v1.DaemonService.ListSessionPRBlockers:output_type -> bossanova.v1.ListSessionPRBlockersResponse
-	310, // 475: bossanova.v1.DaemonService.AcceptSessionPRBlocker:output_type -> bossanova.v1.AcceptSessionPRBlockerResponse
-	103, // 476: bossanova.v1.DaemonService.RemoveSession:output_type -> bossanova.v1.RemoveSessionResponse
-	105, // 477: bossanova.v1.DaemonService.UpdateSession:output_type -> bossanova.v1.UpdateSessionResponse
-	346, // 478: bossanova.v1.DaemonService.ListSessionLabels:output_type -> bossanova.v1.ListSessionLabelsResponse
-	348, // 479: bossanova.v1.DaemonService.CreateSessionLabel:output_type -> bossanova.v1.CreateSessionLabelResponse
-	350, // 480: bossanova.v1.DaemonService.UpdateSessionLabel:output_type -> bossanova.v1.UpdateSessionLabelResponse
-	352, // 481: bossanova.v1.DaemonService.DeleteSessionLabel:output_type -> bossanova.v1.DeleteSessionLabelResponse
-	354, // 482: bossanova.v1.DaemonService.SetSessionLabels:output_type -> bossanova.v1.SetSessionLabelsResponse
-	107, // 483: bossanova.v1.DaemonService.LinkSessionPR:output_type -> bossanova.v1.LinkSessionPRResponse
-	109, // 484: bossanova.v1.DaemonService.SetSessionTracker:output_type -> bossanova.v1.SetSessionTrackerResponse
-	326, // 485: bossanova.v1.DaemonService.SetSessionTrackerRank:output_type -> bossanova.v1.SetSessionTrackerRankResponse
-	111, // 486: bossanova.v1.DaemonService.RefreshSessionPR:output_type -> bossanova.v1.RefreshSessionPRResponse
-	113, // 487: bossanova.v1.DaemonService.SwitchSessionAgentAccount:output_type -> bossanova.v1.SwitchSessionAgentAccountResponse
-	340, // 488: bossanova.v1.DaemonService.StartSessionServe:output_type -> bossanova.v1.StartSessionServeResponse
-	342, // 489: bossanova.v1.DaemonService.StopSessionServe:output_type -> bossanova.v1.StopSessionServeResponse
-	344, // 490: bossanova.v1.DaemonService.GetSessionServe:output_type -> bossanova.v1.GetSessionServeResponse
-	115, // 491: bossanova.v1.DaemonService.ArchiveSession:output_type -> bossanova.v1.ArchiveSessionResponse
-	117, // 492: bossanova.v1.DaemonService.FinishUnattendedRun:output_type -> bossanova.v1.FinishUnattendedRunResponse
-	119, // 493: bossanova.v1.DaemonService.ResurrectSession:output_type -> bossanova.v1.ResurrectSessionResponse
-	61,  // 494: bossanova.v1.DaemonService.WatchSessionSetup:output_type -> bossanova.v1.WatchSessionSetupResponse
-	122, // 495: bossanova.v1.DaemonService.EmptyTrash:output_type -> bossanova.v1.EmptyTrashResponse
-	124, // 496: bossanova.v1.DaemonService.RecordChat:output_type -> bossanova.v1.RecordChatResponse
-	126, // 497: bossanova.v1.DaemonService.ListChats:output_type -> bossanova.v1.ListChatsResponse
-	128, // 498: bossanova.v1.DaemonService.UpdateChatTitle:output_type -> bossanova.v1.UpdateChatTitleResponse
-	130, // 499: bossanova.v1.DaemonService.DeleteChat:output_type -> bossanova.v1.DeleteChatResponse
-	132, // 500: bossanova.v1.DaemonService.ListTrashedChats:output_type -> bossanova.v1.ListTrashedChatsResponse
-	134, // 501: bossanova.v1.DaemonService.RestoreChat:output_type -> bossanova.v1.RestoreChatResponse
-	136, // 502: bossanova.v1.DaemonService.AnswerChat:output_type -> bossanova.v1.AnswerChatResponse
-	138, // 503: bossanova.v1.DaemonService.StopChatAgent:output_type -> bossanova.v1.StopChatAgentResponse
-	140, // 504: bossanova.v1.DaemonService.WakeChat:output_type -> bossanova.v1.WakeChatResponse
-	142, // 505: bossanova.v1.DaemonService.DescribeChatLaunch:output_type -> bossanova.v1.DescribeChatLaunchResponse
-	144, // 506: bossanova.v1.DaemonService.DescribeChatMCP:output_type -> bossanova.v1.DescribeChatMCPResponse
-	146, // 507: bossanova.v1.DaemonService.GetChatTranscript:output_type -> bossanova.v1.GetChatTranscriptResponse
-	148, // 508: bossanova.v1.DaemonService.SendChatMessage:output_type -> bossanova.v1.SendChatMessageResponse
-	151, // 509: bossanova.v1.DaemonService.ReportChatStatus:output_type -> bossanova.v1.ReportChatStatusResponse
-	153, // 510: bossanova.v1.DaemonService.SetChatPhase:output_type -> bossanova.v1.SetChatPhaseResponse
-	156, // 511: bossanova.v1.DaemonService.GetChatStatuses:output_type -> bossanova.v1.GetChatStatusesResponse
-	159, // 512: bossanova.v1.DaemonService.GetSessionStatuses:output_type -> bossanova.v1.GetSessionStatusesResponse
-	161, // 513: bossanova.v1.DaemonService.DeliverVCSEvent:output_type -> bossanova.v1.DeliverVCSEventResponse
-	163, // 514: bossanova.v1.DaemonService.NotifyAuthChange:output_type -> bossanova.v1.NotifyAuthChangeResponse
-	165, // 515: bossanova.v1.DaemonService.GetAuthState:output_type -> bossanova.v1.GetAuthStateResponse
-	169, // 516: bossanova.v1.DaemonService.CreateCronJob:output_type -> bossanova.v1.CreateCronJobResponse
-	171, // 517: bossanova.v1.DaemonService.ListCronJobs:output_type -> bossanova.v1.ListCronJobsResponse
-	173, // 518: bossanova.v1.DaemonService.GetCronJob:output_type -> bossanova.v1.GetCronJobResponse
-	175, // 519: bossanova.v1.DaemonService.UpdateCronJob:output_type -> bossanova.v1.UpdateCronJobResponse
-	177, // 520: bossanova.v1.DaemonService.DeleteCronJob:output_type -> bossanova.v1.DeleteCronJobResponse
-	179, // 521: bossanova.v1.DaemonService.RunCronJobNow:output_type -> bossanova.v1.RunCronJobNowResponse
-	181, // 522: bossanova.v1.DaemonService.CreateGitHubCallback:output_type -> bossanova.v1.CreateGitHubCallbackResponse
-	183, // 523: bossanova.v1.DaemonService.ListGitHubCallbacks:output_type -> bossanova.v1.ListGitHubCallbacksResponse
-	185, // 524: bossanova.v1.DaemonService.DeleteGitHubCallback:output_type -> bossanova.v1.DeleteGitHubCallbackResponse
-	191, // 525: bossanova.v1.DaemonService.SendBroadcast:output_type -> bossanova.v1.SendBroadcastResponse
-	193, // 526: bossanova.v1.DaemonService.ListBroadcasts:output_type -> bossanova.v1.ListBroadcastsResponse
-	195, // 527: bossanova.v1.DaemonService.DeleteBroadcast:output_type -> bossanova.v1.DeleteBroadcastResponse
-	199, // 528: bossanova.v1.DaemonService.CreateNote:output_type -> bossanova.v1.CreateNoteResponse
-	201, // 529: bossanova.v1.DaemonService.GetNote:output_type -> bossanova.v1.GetNoteResponse
-	203, // 530: bossanova.v1.DaemonService.ListNotes:output_type -> bossanova.v1.ListNotesResponse
-	205, // 531: bossanova.v1.DaemonService.UpdateNote:output_type -> bossanova.v1.UpdateNoteResponse
-	207, // 532: bossanova.v1.DaemonService.DeleteNote:output_type -> bossanova.v1.DeleteNoteResponse
-	209, // 533: bossanova.v1.DaemonService.SyncNotesNow:output_type -> bossanova.v1.SyncNotesNowResponse
-	213, // 534: bossanova.v1.DaemonService.CreateBroadcastSubscription:output_type -> bossanova.v1.CreateBroadcastSubscriptionResponse
-	215, // 535: bossanova.v1.DaemonService.ListBroadcastSubscriptions:output_type -> bossanova.v1.ListBroadcastSubscriptionsResponse
-	217, // 536: bossanova.v1.DaemonService.DeleteBroadcastSubscription:output_type -> bossanova.v1.DeleteBroadcastSubscriptionResponse
-	445, // 537: bossanova.v1.DaemonService.AcquireTrackerIssueLease:output_type -> bossanova.v1.AcquireTrackerIssueLeaseResponse
-	446, // 538: bossanova.v1.DaemonService.ReleaseTrackerIssueLease:output_type -> bossanova.v1.ReleaseTrackerIssueLeaseResponse
-	359, // 539: bossanova.v1.DaemonService.ListRosterDevices:output_type -> bossanova.v1.ListRosterDevicesResponse
-	364, // 540: bossanova.v1.DaemonService.ListDeviceJoinRequests:output_type -> bossanova.v1.ListLocalDeviceJoinRequestsResponse
-	366, // 541: bossanova.v1.DaemonService.RequestDeviceJoin:output_type -> bossanova.v1.RequestDeviceJoinResponse
-	368, // 542: bossanova.v1.DaemonService.GetDeviceJoinRequest:output_type -> bossanova.v1.GetLocalDeviceJoinRequestResponse
-	370, // 543: bossanova.v1.DaemonService.BeginDeviceJoinApproval:output_type -> bossanova.v1.BeginDeviceJoinApprovalResponse
-	372, // 544: bossanova.v1.DaemonService.ConfirmDeviceJoinApproval:output_type -> bossanova.v1.ConfirmDeviceJoinApprovalResponse
-	374, // 545: bossanova.v1.DaemonService.ApproveLocalDeviceJoin:output_type -> bossanova.v1.ApproveLocalDeviceJoinResponse
-	376, // 546: bossanova.v1.DaemonService.DenyDeviceJoinRequest:output_type -> bossanova.v1.DenyDeviceJoinRequestResponse
-	378, // 547: bossanova.v1.DaemonService.RevokeRosterDevice:output_type -> bossanova.v1.RevokeRosterDeviceResponse
-	380, // 548: bossanova.v1.DaemonService.SetRecoveryKey:output_type -> bossanova.v1.SetRecoveryKeyResponse
-	382, // 549: bossanova.v1.DaemonService.PrepareRecoveryAdd:output_type -> bossanova.v1.PrepareRecoveryAddResponse
-	384, // 550: bossanova.v1.DaemonService.SubmitRecoveryAdd:output_type -> bossanova.v1.SubmitRecoveryAddResponse
-	314, // 551: bossanova.v1.DaemonService.GetViewerDeviceStatus:output_type -> bossanova.v1.GetViewerDeviceStatusResponse
-	316, // 552: bossanova.v1.DaemonService.GetEncryptionStatus:output_type -> bossanova.v1.GetEncryptionStatusResponse
-	320, // 553: bossanova.v1.DaemonService.ListViewerDevices:output_type -> bossanova.v1.ListLocalViewerDevicesResponse
-	322, // 554: bossanova.v1.DaemonService.ApproveViewerDevice:output_type -> bossanova.v1.ApproveViewerDeviceResponse
-	324, // 555: bossanova.v1.DaemonService.RevokeViewerDevice:output_type -> bossanova.v1.RevokeViewerDeviceResponse
-	285, // 556: bossanova.v1.DaemonService.GetAgentCredentialDeviceStatus:output_type -> bossanova.v1.GetAgentCredentialDeviceStatusResponse
-	283, // 557: bossanova.v1.DaemonService.RenewAgentCredentialDeviceEnrollment:output_type -> bossanova.v1.RenewAgentCredentialDeviceEnrollmentResponse
-	447, // 558: bossanova.v1.DaemonService.ListAgentCredentialDevices:output_type -> bossanova.v1.ListAgentCredentialDevicesResponse
-	448, // 559: bossanova.v1.DaemonService.ApproveAgentCredentialDevice:output_type -> bossanova.v1.ApproveAgentCredentialDeviceResponse
-	449, // 560: bossanova.v1.DaemonService.RevokeAgentCredentialDevice:output_type -> bossanova.v1.RevokeAgentCredentialDeviceResponse
-	219, // 561: bossanova.v1.DaemonService.ListAgentAccounts:output_type -> bossanova.v1.ListAgentAccountsResponse
-	221, // 562: bossanova.v1.DaemonService.AddAgentAccount:output_type -> bossanova.v1.AddAgentAccountResponse
-	223, // 563: bossanova.v1.DaemonService.RefreshAgentAccount:output_type -> bossanova.v1.RefreshAgentAccountResponse
-	225, // 564: bossanova.v1.DaemonService.UpdateAgentAccount:output_type -> bossanova.v1.UpdateAgentAccountResponse
-	227, // 565: bossanova.v1.DaemonService.RemoveAgentAccount:output_type -> bossanova.v1.RemoveAgentAccountResponse
-	229, // 566: bossanova.v1.DaemonService.TestAgentAccount:output_type -> bossanova.v1.TestAgentAccountResponse
-	234, // 567: bossanova.v1.DaemonService.RepairDoctor:output_type -> bossanova.v1.RepairDoctorResponse
-	233, // 568: bossanova.v1.DaemonService.StartRepairWorkflow:output_type -> bossanova.v1.StartRepairWorkflowResponse
-	238, // 569: bossanova.v1.DaemonService.ListCheckSnapshots:output_type -> bossanova.v1.ListCheckSnapshotsResponse
-	240, // 570: bossanova.v1.DaemonService.GetSessionTimeline:output_type -> bossanova.v1.GetSessionTimelineResponse
-	247, // 571: bossanova.v1.DaemonService.GetRunCost:output_type -> bossanova.v1.GetRunCostResponse
-	250, // 572: bossanova.v1.DaemonService.GetGitHubUsage:output_type -> bossanova.v1.GetGitHubUsageResponse
-	312, // 573: bossanova.v1.DaemonService.GetGitHubReadCredential:output_type -> bossanova.v1.GetGitHubReadCredentialResponse
-	257, // 574: bossanova.v1.DaemonService.GetPRState:output_type -> bossanova.v1.GetPRStateResponse
-	259, // 575: bossanova.v1.DaemonService.WaitPRState:output_type -> bossanova.v1.WaitPRStateResponse
-	261, // 576: bossanova.v1.DaemonService.ListAgents:output_type -> bossanova.v1.ListAgentsResponse
-	264, // 577: bossanova.v1.DaemonService.CheckAgentLogins:output_type -> bossanova.v1.CheckAgentLoginsResponse
-	267, // 578: bossanova.v1.DaemonService.ListPlugins:output_type -> bossanova.v1.ListPluginsResponse
-	277, // 579: bossanova.v1.DaemonService.GetDaemonCapabilities:output_type -> bossanova.v1.GetDaemonCapabilitiesResponse
-	270, // 580: bossanova.v1.DaemonService.GetSettings:output_type -> bossanova.v1.GetSettingsResponse
-	328, // 581: bossanova.v1.DaemonService.ListRepoCloudControls:output_type -> bossanova.v1.ListRepoCloudControlsResponse
-	275, // 582: bossanova.v1.DaemonService.UpdateSettings:output_type -> bossanova.v1.UpdateSettingsResponse
-	423, // [423:583] is the sub-list for method output_type
-	263, // [263:423] is the sub-list for method input_type
-	263, // [263:263] is the sub-list for extension type_name
-	263, // [263:263] is the sub-list for extension extendee
-	0,   // [0:263] is the sub-list for field type_name
+	410, // 254: bossanova.v1.ListRosterDevicesResponse.pending_reset_at:type_name -> google.protobuf.Timestamp
+	410, // 255: bossanova.v1.DeviceApprovalWait.expires_at:type_name -> google.protobuf.Timestamp
+	410, // 256: bossanova.v1.LocalDeviceJoinRequest.expires_at:type_name -> google.protobuf.Timestamp
+	361, // 257: bossanova.v1.LocalDeviceJoinRequest.requester_location:type_name -> bossanova.v1.ApproximateLocation
+	362, // 258: bossanova.v1.ListLocalDeviceJoinRequestsResponse.join_requests:type_name -> bossanova.v1.LocalDeviceJoinRequest
+	362, // 259: bossanova.v1.RequestDeviceJoinResponse.join_request:type_name -> bossanova.v1.LocalDeviceJoinRequest
+	362, // 260: bossanova.v1.GetLocalDeviceJoinRequestResponse.join_request:type_name -> bossanova.v1.LocalDeviceJoinRequest
+	410, // 261: bossanova.v1.TrustRosterResetResponse.reset_at:type_name -> google.protobuf.Timestamp
+	18,  // 262: bossanova.v1.OpenSetupPRResponse.outcome:type_name -> bossanova.v1.SetupPROutcome
+	425, // 263: bossanova.v1.OpenSealedBodyRequest.body:type_name -> bossanova.v1.SealedBody
+	425, // 264: bossanova.v1.SealBodyResponse.body:type_name -> bossanova.v1.SealedBody
+	387, // 265: bossanova.v1.DaemonService.SignCloudRequest:input_type -> bossanova.v1.SignCloudRequestRequest
+	389, // 266: bossanova.v1.DaemonService.SignViewerCommand:input_type -> bossanova.v1.SignViewerCommandRequest
+	393, // 267: bossanova.v1.DaemonService.SignOrganizationRosterEntry:input_type -> bossanova.v1.SignOrganizationRosterEntryRequest
+	395, // 268: bossanova.v1.DaemonService.TrustOrganizationRosterHead:input_type -> bossanova.v1.TrustOrganizationRosterHeadRequest
+	397, // 269: bossanova.v1.DaemonService.OpenSealedBody:input_type -> bossanova.v1.OpenSealedBodyRequest
+	399, // 270: bossanova.v1.DaemonService.SealBody:input_type -> bossanova.v1.SealBodyRequest
+	401, // 271: bossanova.v1.DaemonService.HashOrganizationNoteTags:input_type -> bossanova.v1.HashOrganizationNoteTagsRequest
+	27,  // 272: bossanova.v1.DaemonService.ResolveContext:input_type -> bossanova.v1.ResolveContextRequest
+	25,  // 273: bossanova.v1.DaemonService.DescribeCaller:input_type -> bossanova.v1.DescribeCallerRequest
+	278, // 274: bossanova.v1.DaemonService.UploadEvidence:input_type -> bossanova.v1.UploadEvidenceRequest
+	330, // 275: bossanova.v1.DaemonService.PostProofCheckRun:input_type -> bossanova.v1.PostProofCheckRunRequest
+	332, // 276: bossanova.v1.DaemonService.MintHostedProofViewLink:input_type -> bossanova.v1.MintHostedProofViewLinkRequest
+	334, // 277: bossanova.v1.DaemonService.GetHostedProofLimits:input_type -> bossanova.v1.GetHostedProofLimitsRequest
+	336, // 278: bossanova.v1.DaemonService.GetProofPageLink:input_type -> bossanova.v1.GetProofPageLinkRequest
+	290, // 279: bossanova.v1.DaemonService.GetFactoryHealth:input_type -> bossanova.v1.GetFactoryHealthRequest
+	293, // 280: bossanova.v1.DaemonService.GetRepoFactory:input_type -> bossanova.v1.GetRepoFactoryRequest
+	297, // 281: bossanova.v1.DaemonService.ListSetupChecks:input_type -> bossanova.v1.ListSetupChecksRequest
+	355, // 282: bossanova.v1.DaemonService.ApplySetupCheck:input_type -> bossanova.v1.ApplySetupCheckRequest
+	301, // 283: bossanova.v1.DaemonService.SetSetupCheckDecision:input_type -> bossanova.v1.SetSetupCheckDecisionRequest
+	304, // 284: bossanova.v1.DaemonService.MarkSetupChecksReviewed:input_type -> bossanova.v1.MarkSetupChecksReviewedRequest
+	29,  // 285: bossanova.v1.DaemonService.ValidateRepoPath:input_type -> bossanova.v1.ValidateRepoPathRequest
+	31,  // 286: bossanova.v1.DaemonService.DetectSetupScript:input_type -> bossanova.v1.DetectSetupScriptRequest
+	33,  // 287: bossanova.v1.DaemonService.RegisterRepo:input_type -> bossanova.v1.RegisterRepoRequest
+	35,  // 288: bossanova.v1.DaemonService.CloneAndRegisterRepo:input_type -> bossanova.v1.CloneAndRegisterRepoRequest
+	37,  // 289: bossanova.v1.DaemonService.ListRepos:input_type -> bossanova.v1.ListReposRequest
+	39,  // 290: bossanova.v1.DaemonService.RemoveRepo:input_type -> bossanova.v1.RemoveRepoRequest
+	41,  // 291: bossanova.v1.DaemonService.UpdateRepo:input_type -> bossanova.v1.UpdateRepoRequest
+	43,  // 292: bossanova.v1.DaemonService.RefreshRepoOrigin:input_type -> bossanova.v1.RefreshRepoOriginRequest
+	45,  // 293: bossanova.v1.DaemonService.MoveRepo:input_type -> bossanova.v1.MoveRepoRequest
+	48,  // 294: bossanova.v1.DaemonService.GetRepoSettings:input_type -> bossanova.v1.GetRepoSettingsRequest
+	50,  // 295: bossanova.v1.DaemonService.GetRepoSetup:input_type -> bossanova.v1.GetRepoSetupRequest
+	391, // 296: bossanova.v1.DaemonService.OpenSetupPR:input_type -> bossanova.v1.OpenSetupPRRequest
+	52,  // 297: bossanova.v1.DaemonService.ListRepoPRs:input_type -> bossanova.v1.ListRepoPRsRequest
+	54,  // 298: bossanova.v1.DaemonService.ListTrackerIssues:input_type -> bossanova.v1.ListTrackerIssuesRequest
+	56,  // 299: bossanova.v1.DaemonService.CreateSession:input_type -> bossanova.v1.CreateSessionRequest
+	64,  // 300: bossanova.v1.DaemonService.GetSession:input_type -> bossanova.v1.GetSessionRequest
+	66,  // 301: bossanova.v1.DaemonService.ListSessions:input_type -> bossanova.v1.ListSessionsRequest
+	68,  // 302: bossanova.v1.DaemonService.ListReviewQueue:input_type -> bossanova.v1.ListReviewQueueRequest
+	70,  // 303: bossanova.v1.DaemonService.MoveSession:input_type -> bossanova.v1.MoveSessionRequest
+	72,  // 304: bossanova.v1.DaemonService.DismissSessionAlert:input_type -> bossanova.v1.DismissSessionAlertRequest
+	74,  // 305: bossanova.v1.DaemonService.AttachSession:input_type -> bossanova.v1.AttachSessionRequest
+	79,  // 306: bossanova.v1.DaemonService.StopSession:input_type -> bossanova.v1.StopSessionRequest
+	81,  // 307: bossanova.v1.DaemonService.PauseSession:input_type -> bossanova.v1.PauseSessionRequest
+	83,  // 308: bossanova.v1.DaemonService.ResumeSession:input_type -> bossanova.v1.ResumeSessionRequest
+	85,  // 309: bossanova.v1.DaemonService.ResumeSessionRun:input_type -> bossanova.v1.ResumeSessionRunRequest
+	87,  // 310: bossanova.v1.DaemonService.RetrySession:input_type -> bossanova.v1.RetrySessionRequest
+	89,  // 311: bossanova.v1.DaemonService.CloseSession:input_type -> bossanova.v1.CloseSessionRequest
+	91,  // 312: bossanova.v1.DaemonService.MergeSession:input_type -> bossanova.v1.MergeSessionRequest
+	93,  // 313: bossanova.v1.DaemonService.ApproveSessionPR:input_type -> bossanova.v1.ApproveSessionPRRequest
+	95,  // 314: bossanova.v1.DaemonService.FollowUpSessionPRNotes:input_type -> bossanova.v1.FollowUpSessionPRNotesRequest
+	100, // 315: bossanova.v1.DaemonService.OperatorMergeSession:input_type -> bossanova.v1.OperatorMergeSessionRequest
+	288, // 316: bossanova.v1.DaemonService.SendBackToRepair:input_type -> bossanova.v1.SendBackToRepairRequest
+	307, // 317: bossanova.v1.DaemonService.ListSessionPRBlockers:input_type -> bossanova.v1.ListSessionPRBlockersRequest
+	309, // 318: bossanova.v1.DaemonService.AcceptSessionPRBlocker:input_type -> bossanova.v1.AcceptSessionPRBlockerRequest
+	102, // 319: bossanova.v1.DaemonService.RemoveSession:input_type -> bossanova.v1.RemoveSessionRequest
+	104, // 320: bossanova.v1.DaemonService.UpdateSession:input_type -> bossanova.v1.UpdateSessionRequest
+	345, // 321: bossanova.v1.DaemonService.ListSessionLabels:input_type -> bossanova.v1.ListSessionLabelsRequest
+	347, // 322: bossanova.v1.DaemonService.CreateSessionLabel:input_type -> bossanova.v1.CreateSessionLabelRequest
+	349, // 323: bossanova.v1.DaemonService.UpdateSessionLabel:input_type -> bossanova.v1.UpdateSessionLabelRequest
+	351, // 324: bossanova.v1.DaemonService.DeleteSessionLabel:input_type -> bossanova.v1.DeleteSessionLabelRequest
+	353, // 325: bossanova.v1.DaemonService.SetSessionLabels:input_type -> bossanova.v1.SetSessionLabelsRequest
+	106, // 326: bossanova.v1.DaemonService.LinkSessionPR:input_type -> bossanova.v1.LinkSessionPRRequest
+	108, // 327: bossanova.v1.DaemonService.SetSessionTracker:input_type -> bossanova.v1.SetSessionTrackerRequest
+	325, // 328: bossanova.v1.DaemonService.SetSessionTrackerRank:input_type -> bossanova.v1.SetSessionTrackerRankRequest
+	110, // 329: bossanova.v1.DaemonService.RefreshSessionPR:input_type -> bossanova.v1.RefreshSessionPRRequest
+	112, // 330: bossanova.v1.DaemonService.SwitchSessionAgentAccount:input_type -> bossanova.v1.SwitchSessionAgentAccountRequest
+	339, // 331: bossanova.v1.DaemonService.StartSessionServe:input_type -> bossanova.v1.StartSessionServeRequest
+	341, // 332: bossanova.v1.DaemonService.StopSessionServe:input_type -> bossanova.v1.StopSessionServeRequest
+	343, // 333: bossanova.v1.DaemonService.GetSessionServe:input_type -> bossanova.v1.GetSessionServeRequest
+	114, // 334: bossanova.v1.DaemonService.ArchiveSession:input_type -> bossanova.v1.ArchiveSessionRequest
+	116, // 335: bossanova.v1.DaemonService.FinishUnattendedRun:input_type -> bossanova.v1.FinishUnattendedRunRequest
+	118, // 336: bossanova.v1.DaemonService.ResurrectSession:input_type -> bossanova.v1.ResurrectSessionRequest
+	60,  // 337: bossanova.v1.DaemonService.WatchSessionSetup:input_type -> bossanova.v1.WatchSessionSetupRequest
+	121, // 338: bossanova.v1.DaemonService.EmptyTrash:input_type -> bossanova.v1.EmptyTrashRequest
+	123, // 339: bossanova.v1.DaemonService.RecordChat:input_type -> bossanova.v1.RecordChatRequest
+	125, // 340: bossanova.v1.DaemonService.ListChats:input_type -> bossanova.v1.ListChatsRequest
+	127, // 341: bossanova.v1.DaemonService.UpdateChatTitle:input_type -> bossanova.v1.UpdateChatTitleRequest
+	129, // 342: bossanova.v1.DaemonService.DeleteChat:input_type -> bossanova.v1.DeleteChatRequest
+	131, // 343: bossanova.v1.DaemonService.ListTrashedChats:input_type -> bossanova.v1.ListTrashedChatsRequest
+	133, // 344: bossanova.v1.DaemonService.RestoreChat:input_type -> bossanova.v1.RestoreChatRequest
+	135, // 345: bossanova.v1.DaemonService.AnswerChat:input_type -> bossanova.v1.AnswerChatRequest
+	137, // 346: bossanova.v1.DaemonService.StopChatAgent:input_type -> bossanova.v1.StopChatAgentRequest
+	139, // 347: bossanova.v1.DaemonService.WakeChat:input_type -> bossanova.v1.WakeChatRequest
+	141, // 348: bossanova.v1.DaemonService.DescribeChatLaunch:input_type -> bossanova.v1.DescribeChatLaunchRequest
+	143, // 349: bossanova.v1.DaemonService.DescribeChatMCP:input_type -> bossanova.v1.DescribeChatMCPRequest
+	145, // 350: bossanova.v1.DaemonService.GetChatTranscript:input_type -> bossanova.v1.GetChatTranscriptRequest
+	147, // 351: bossanova.v1.DaemonService.SendChatMessage:input_type -> bossanova.v1.SendChatMessageRequest
+	150, // 352: bossanova.v1.DaemonService.ReportChatStatus:input_type -> bossanova.v1.ReportChatStatusRequest
+	152, // 353: bossanova.v1.DaemonService.SetChatPhase:input_type -> bossanova.v1.SetChatPhaseRequest
+	154, // 354: bossanova.v1.DaemonService.GetChatStatuses:input_type -> bossanova.v1.GetChatStatusesRequest
+	157, // 355: bossanova.v1.DaemonService.GetSessionStatuses:input_type -> bossanova.v1.GetSessionStatusesRequest
+	160, // 356: bossanova.v1.DaemonService.DeliverVCSEvent:input_type -> bossanova.v1.DeliverVCSEventRequest
+	162, // 357: bossanova.v1.DaemonService.NotifyAuthChange:input_type -> bossanova.v1.NotifyAuthChangeRequest
+	164, // 358: bossanova.v1.DaemonService.GetAuthState:input_type -> bossanova.v1.GetAuthStateRequest
+	168, // 359: bossanova.v1.DaemonService.CreateCronJob:input_type -> bossanova.v1.CreateCronJobRequest
+	170, // 360: bossanova.v1.DaemonService.ListCronJobs:input_type -> bossanova.v1.ListCronJobsRequest
+	172, // 361: bossanova.v1.DaemonService.GetCronJob:input_type -> bossanova.v1.GetCronJobRequest
+	174, // 362: bossanova.v1.DaemonService.UpdateCronJob:input_type -> bossanova.v1.UpdateCronJobRequest
+	176, // 363: bossanova.v1.DaemonService.DeleteCronJob:input_type -> bossanova.v1.DeleteCronJobRequest
+	178, // 364: bossanova.v1.DaemonService.RunCronJobNow:input_type -> bossanova.v1.RunCronJobNowRequest
+	180, // 365: bossanova.v1.DaemonService.CreateGitHubCallback:input_type -> bossanova.v1.CreateGitHubCallbackRequest
+	182, // 366: bossanova.v1.DaemonService.ListGitHubCallbacks:input_type -> bossanova.v1.ListGitHubCallbacksRequest
+	184, // 367: bossanova.v1.DaemonService.DeleteGitHubCallback:input_type -> bossanova.v1.DeleteGitHubCallbackRequest
+	190, // 368: bossanova.v1.DaemonService.SendBroadcast:input_type -> bossanova.v1.SendBroadcastRequest
+	192, // 369: bossanova.v1.DaemonService.ListBroadcasts:input_type -> bossanova.v1.ListBroadcastsRequest
+	194, // 370: bossanova.v1.DaemonService.DeleteBroadcast:input_type -> bossanova.v1.DeleteBroadcastRequest
+	198, // 371: bossanova.v1.DaemonService.CreateNote:input_type -> bossanova.v1.CreateNoteRequest
+	200, // 372: bossanova.v1.DaemonService.GetNote:input_type -> bossanova.v1.GetNoteRequest
+	202, // 373: bossanova.v1.DaemonService.ListNotes:input_type -> bossanova.v1.ListNotesRequest
+	204, // 374: bossanova.v1.DaemonService.UpdateNote:input_type -> bossanova.v1.UpdateNoteRequest
+	206, // 375: bossanova.v1.DaemonService.DeleteNote:input_type -> bossanova.v1.DeleteNoteRequest
+	208, // 376: bossanova.v1.DaemonService.SyncNotesNow:input_type -> bossanova.v1.SyncNotesNowRequest
+	212, // 377: bossanova.v1.DaemonService.CreateBroadcastSubscription:input_type -> bossanova.v1.CreateBroadcastSubscriptionRequest
+	214, // 378: bossanova.v1.DaemonService.ListBroadcastSubscriptions:input_type -> bossanova.v1.ListBroadcastSubscriptionsRequest
+	216, // 379: bossanova.v1.DaemonService.DeleteBroadcastSubscription:input_type -> bossanova.v1.DeleteBroadcastSubscriptionRequest
+	444, // 380: bossanova.v1.DaemonService.AcquireTrackerIssueLease:input_type -> bossanova.v1.AcquireTrackerIssueLeaseRequest
+	445, // 381: bossanova.v1.DaemonService.ReleaseTrackerIssueLease:input_type -> bossanova.v1.ReleaseTrackerIssueLeaseRequest
+	358, // 382: bossanova.v1.DaemonService.ListRosterDevices:input_type -> bossanova.v1.ListRosterDevicesRequest
+	363, // 383: bossanova.v1.DaemonService.ListDeviceJoinRequests:input_type -> bossanova.v1.ListLocalDeviceJoinRequestsRequest
+	365, // 384: bossanova.v1.DaemonService.RequestDeviceJoin:input_type -> bossanova.v1.RequestDeviceJoinRequest
+	367, // 385: bossanova.v1.DaemonService.GetDeviceJoinRequest:input_type -> bossanova.v1.GetLocalDeviceJoinRequestRequest
+	369, // 386: bossanova.v1.DaemonService.BeginDeviceJoinApproval:input_type -> bossanova.v1.BeginDeviceJoinApprovalRequest
+	371, // 387: bossanova.v1.DaemonService.ConfirmDeviceJoinApproval:input_type -> bossanova.v1.ConfirmDeviceJoinApprovalRequest
+	373, // 388: bossanova.v1.DaemonService.ApproveLocalDeviceJoin:input_type -> bossanova.v1.ApproveLocalDeviceJoinRequest
+	375, // 389: bossanova.v1.DaemonService.DenyDeviceJoinRequest:input_type -> bossanova.v1.DenyDeviceJoinRequestRequest
+	377, // 390: bossanova.v1.DaemonService.RevokeRosterDevice:input_type -> bossanova.v1.RevokeRosterDeviceRequest
+	379, // 391: bossanova.v1.DaemonService.TrustRosterReset:input_type -> bossanova.v1.TrustRosterResetRequest
+	381, // 392: bossanova.v1.DaemonService.SetRecoveryKey:input_type -> bossanova.v1.SetRecoveryKeyRequest
+	383, // 393: bossanova.v1.DaemonService.PrepareRecoveryAdd:input_type -> bossanova.v1.PrepareRecoveryAddRequest
+	385, // 394: bossanova.v1.DaemonService.SubmitRecoveryAdd:input_type -> bossanova.v1.SubmitRecoveryAddRequest
+	313, // 395: bossanova.v1.DaemonService.GetViewerDeviceStatus:input_type -> bossanova.v1.GetViewerDeviceStatusRequest
+	315, // 396: bossanova.v1.DaemonService.GetEncryptionStatus:input_type -> bossanova.v1.GetEncryptionStatusRequest
+	319, // 397: bossanova.v1.DaemonService.ListViewerDevices:input_type -> bossanova.v1.ListLocalViewerDevicesRequest
+	321, // 398: bossanova.v1.DaemonService.ApproveViewerDevice:input_type -> bossanova.v1.ApproveViewerDeviceRequest
+	323, // 399: bossanova.v1.DaemonService.RevokeViewerDevice:input_type -> bossanova.v1.RevokeViewerDeviceRequest
+	284, // 400: bossanova.v1.DaemonService.GetAgentCredentialDeviceStatus:input_type -> bossanova.v1.GetAgentCredentialDeviceStatusRequest
+	282, // 401: bossanova.v1.DaemonService.RenewAgentCredentialDeviceEnrollment:input_type -> bossanova.v1.RenewAgentCredentialDeviceEnrollmentRequest
+	446, // 402: bossanova.v1.DaemonService.ListAgentCredentialDevices:input_type -> bossanova.v1.ListAgentCredentialDevicesRequest
+	447, // 403: bossanova.v1.DaemonService.ApproveAgentCredentialDevice:input_type -> bossanova.v1.ApproveAgentCredentialDeviceRequest
+	448, // 404: bossanova.v1.DaemonService.RevokeAgentCredentialDevice:input_type -> bossanova.v1.RevokeAgentCredentialDeviceRequest
+	218, // 405: bossanova.v1.DaemonService.ListAgentAccounts:input_type -> bossanova.v1.ListAgentAccountsRequest
+	220, // 406: bossanova.v1.DaemonService.AddAgentAccount:input_type -> bossanova.v1.AddAgentAccountRequest
+	222, // 407: bossanova.v1.DaemonService.RefreshAgentAccount:input_type -> bossanova.v1.RefreshAgentAccountRequest
+	224, // 408: bossanova.v1.DaemonService.UpdateAgentAccount:input_type -> bossanova.v1.UpdateAgentAccountRequest
+	226, // 409: bossanova.v1.DaemonService.RemoveAgentAccount:input_type -> bossanova.v1.RemoveAgentAccountRequest
+	228, // 410: bossanova.v1.DaemonService.TestAgentAccount:input_type -> bossanova.v1.TestAgentAccountRequest
+	230, // 411: bossanova.v1.DaemonService.RepairDoctor:input_type -> bossanova.v1.RepairDoctorRequest
+	232, // 412: bossanova.v1.DaemonService.StartRepairWorkflow:input_type -> bossanova.v1.StartRepairWorkflowRequest
+	236, // 413: bossanova.v1.DaemonService.ListCheckSnapshots:input_type -> bossanova.v1.ListCheckSnapshotsRequest
+	239, // 414: bossanova.v1.DaemonService.GetSessionTimeline:input_type -> bossanova.v1.GetSessionTimelineRequest
+	242, // 415: bossanova.v1.DaemonService.GetRunCost:input_type -> bossanova.v1.GetRunCostRequest
+	248, // 416: bossanova.v1.DaemonService.GetGitHubUsage:input_type -> bossanova.v1.GetGitHubUsageRequest
+	311, // 417: bossanova.v1.DaemonService.GetGitHubReadCredential:input_type -> bossanova.v1.GetGitHubReadCredentialRequest
+	251, // 418: bossanova.v1.DaemonService.GetPRState:input_type -> bossanova.v1.GetPRStateRequest
+	258, // 419: bossanova.v1.DaemonService.WaitPRState:input_type -> bossanova.v1.WaitPRStateRequest
+	260, // 420: bossanova.v1.DaemonService.ListAgents:input_type -> bossanova.v1.ListAgentsRequest
+	263, // 421: bossanova.v1.DaemonService.CheckAgentLogins:input_type -> bossanova.v1.CheckAgentLoginsRequest
+	266, // 422: bossanova.v1.DaemonService.ListPlugins:input_type -> bossanova.v1.ListPluginsRequest
+	276, // 423: bossanova.v1.DaemonService.GetDaemonCapabilities:input_type -> bossanova.v1.GetDaemonCapabilitiesRequest
+	269, // 424: bossanova.v1.DaemonService.GetSettings:input_type -> bossanova.v1.GetSettingsRequest
+	327, // 425: bossanova.v1.DaemonService.ListRepoCloudControls:input_type -> bossanova.v1.ListRepoCloudControlsRequest
+	273, // 426: bossanova.v1.DaemonService.UpdateSettings:input_type -> bossanova.v1.UpdateSettingsRequest
+	388, // 427: bossanova.v1.DaemonService.SignCloudRequest:output_type -> bossanova.v1.SignCloudRequestResponse
+	390, // 428: bossanova.v1.DaemonService.SignViewerCommand:output_type -> bossanova.v1.SignViewerCommandResponse
+	394, // 429: bossanova.v1.DaemonService.SignOrganizationRosterEntry:output_type -> bossanova.v1.SignOrganizationRosterEntryResponse
+	396, // 430: bossanova.v1.DaemonService.TrustOrganizationRosterHead:output_type -> bossanova.v1.TrustOrganizationRosterHeadResponse
+	398, // 431: bossanova.v1.DaemonService.OpenSealedBody:output_type -> bossanova.v1.OpenSealedBodyResponse
+	400, // 432: bossanova.v1.DaemonService.SealBody:output_type -> bossanova.v1.SealBodyResponse
+	402, // 433: bossanova.v1.DaemonService.HashOrganizationNoteTags:output_type -> bossanova.v1.HashOrganizationNoteTagsResponse
+	28,  // 434: bossanova.v1.DaemonService.ResolveContext:output_type -> bossanova.v1.ResolveContextResponse
+	26,  // 435: bossanova.v1.DaemonService.DescribeCaller:output_type -> bossanova.v1.DescribeCallerResponse
+	280, // 436: bossanova.v1.DaemonService.UploadEvidence:output_type -> bossanova.v1.UploadEvidenceResponse
+	331, // 437: bossanova.v1.DaemonService.PostProofCheckRun:output_type -> bossanova.v1.PostProofCheckRunResponse
+	333, // 438: bossanova.v1.DaemonService.MintHostedProofViewLink:output_type -> bossanova.v1.MintHostedProofViewLinkResponse
+	335, // 439: bossanova.v1.DaemonService.GetHostedProofLimits:output_type -> bossanova.v1.GetHostedProofLimitsResponse
+	337, // 440: bossanova.v1.DaemonService.GetProofPageLink:output_type -> bossanova.v1.GetProofPageLinkResponse
+	291, // 441: bossanova.v1.DaemonService.GetFactoryHealth:output_type -> bossanova.v1.GetFactoryHealthResponse
+	294, // 442: bossanova.v1.DaemonService.GetRepoFactory:output_type -> bossanova.v1.GetRepoFactoryResponse
+	298, // 443: bossanova.v1.DaemonService.ListSetupChecks:output_type -> bossanova.v1.ListSetupChecksResponse
+	356, // 444: bossanova.v1.DaemonService.ApplySetupCheck:output_type -> bossanova.v1.ApplySetupCheckResponse
+	302, // 445: bossanova.v1.DaemonService.SetSetupCheckDecision:output_type -> bossanova.v1.SetSetupCheckDecisionResponse
+	305, // 446: bossanova.v1.DaemonService.MarkSetupChecksReviewed:output_type -> bossanova.v1.MarkSetupChecksReviewedResponse
+	30,  // 447: bossanova.v1.DaemonService.ValidateRepoPath:output_type -> bossanova.v1.ValidateRepoPathResponse
+	32,  // 448: bossanova.v1.DaemonService.DetectSetupScript:output_type -> bossanova.v1.DetectSetupScriptResponse
+	34,  // 449: bossanova.v1.DaemonService.RegisterRepo:output_type -> bossanova.v1.RegisterRepoResponse
+	36,  // 450: bossanova.v1.DaemonService.CloneAndRegisterRepo:output_type -> bossanova.v1.CloneAndRegisterRepoResponse
+	38,  // 451: bossanova.v1.DaemonService.ListRepos:output_type -> bossanova.v1.ListReposResponse
+	40,  // 452: bossanova.v1.DaemonService.RemoveRepo:output_type -> bossanova.v1.RemoveRepoResponse
+	42,  // 453: bossanova.v1.DaemonService.UpdateRepo:output_type -> bossanova.v1.UpdateRepoResponse
+	44,  // 454: bossanova.v1.DaemonService.RefreshRepoOrigin:output_type -> bossanova.v1.RefreshRepoOriginResponse
+	46,  // 455: bossanova.v1.DaemonService.MoveRepo:output_type -> bossanova.v1.MoveRepoResponse
+	49,  // 456: bossanova.v1.DaemonService.GetRepoSettings:output_type -> bossanova.v1.GetRepoSettingsResponse
+	51,  // 457: bossanova.v1.DaemonService.GetRepoSetup:output_type -> bossanova.v1.GetRepoSetupResponse
+	392, // 458: bossanova.v1.DaemonService.OpenSetupPR:output_type -> bossanova.v1.OpenSetupPRResponse
+	53,  // 459: bossanova.v1.DaemonService.ListRepoPRs:output_type -> bossanova.v1.ListRepoPRsResponse
+	55,  // 460: bossanova.v1.DaemonService.ListTrackerIssues:output_type -> bossanova.v1.ListTrackerIssuesResponse
+	57,  // 461: bossanova.v1.DaemonService.CreateSession:output_type -> bossanova.v1.CreateSessionResponse
+	65,  // 462: bossanova.v1.DaemonService.GetSession:output_type -> bossanova.v1.GetSessionResponse
+	67,  // 463: bossanova.v1.DaemonService.ListSessions:output_type -> bossanova.v1.ListSessionsResponse
+	69,  // 464: bossanova.v1.DaemonService.ListReviewQueue:output_type -> bossanova.v1.ListReviewQueueResponse
+	71,  // 465: bossanova.v1.DaemonService.MoveSession:output_type -> bossanova.v1.MoveSessionResponse
+	73,  // 466: bossanova.v1.DaemonService.DismissSessionAlert:output_type -> bossanova.v1.DismissSessionAlertResponse
+	75,  // 467: bossanova.v1.DaemonService.AttachSession:output_type -> bossanova.v1.AttachSessionResponse
+	80,  // 468: bossanova.v1.DaemonService.StopSession:output_type -> bossanova.v1.StopSessionResponse
+	82,  // 469: bossanova.v1.DaemonService.PauseSession:output_type -> bossanova.v1.PauseSessionResponse
+	84,  // 470: bossanova.v1.DaemonService.ResumeSession:output_type -> bossanova.v1.ResumeSessionResponse
+	86,  // 471: bossanova.v1.DaemonService.ResumeSessionRun:output_type -> bossanova.v1.ResumeSessionRunResponse
+	88,  // 472: bossanova.v1.DaemonService.RetrySession:output_type -> bossanova.v1.RetrySessionResponse
+	90,  // 473: bossanova.v1.DaemonService.CloseSession:output_type -> bossanova.v1.CloseSessionResponse
+	92,  // 474: bossanova.v1.DaemonService.MergeSession:output_type -> bossanova.v1.MergeSessionResponse
+	94,  // 475: bossanova.v1.DaemonService.ApproveSessionPR:output_type -> bossanova.v1.ApproveSessionPRResponse
+	96,  // 476: bossanova.v1.DaemonService.FollowUpSessionPRNotes:output_type -> bossanova.v1.FollowUpSessionPRNotesResponse
+	101, // 477: bossanova.v1.DaemonService.OperatorMergeSession:output_type -> bossanova.v1.OperatorMergeSessionResponse
+	289, // 478: bossanova.v1.DaemonService.SendBackToRepair:output_type -> bossanova.v1.SendBackToRepairResponse
+	308, // 479: bossanova.v1.DaemonService.ListSessionPRBlockers:output_type -> bossanova.v1.ListSessionPRBlockersResponse
+	310, // 480: bossanova.v1.DaemonService.AcceptSessionPRBlocker:output_type -> bossanova.v1.AcceptSessionPRBlockerResponse
+	103, // 481: bossanova.v1.DaemonService.RemoveSession:output_type -> bossanova.v1.RemoveSessionResponse
+	105, // 482: bossanova.v1.DaemonService.UpdateSession:output_type -> bossanova.v1.UpdateSessionResponse
+	346, // 483: bossanova.v1.DaemonService.ListSessionLabels:output_type -> bossanova.v1.ListSessionLabelsResponse
+	348, // 484: bossanova.v1.DaemonService.CreateSessionLabel:output_type -> bossanova.v1.CreateSessionLabelResponse
+	350, // 485: bossanova.v1.DaemonService.UpdateSessionLabel:output_type -> bossanova.v1.UpdateSessionLabelResponse
+	352, // 486: bossanova.v1.DaemonService.DeleteSessionLabel:output_type -> bossanova.v1.DeleteSessionLabelResponse
+	354, // 487: bossanova.v1.DaemonService.SetSessionLabels:output_type -> bossanova.v1.SetSessionLabelsResponse
+	107, // 488: bossanova.v1.DaemonService.LinkSessionPR:output_type -> bossanova.v1.LinkSessionPRResponse
+	109, // 489: bossanova.v1.DaemonService.SetSessionTracker:output_type -> bossanova.v1.SetSessionTrackerResponse
+	326, // 490: bossanova.v1.DaemonService.SetSessionTrackerRank:output_type -> bossanova.v1.SetSessionTrackerRankResponse
+	111, // 491: bossanova.v1.DaemonService.RefreshSessionPR:output_type -> bossanova.v1.RefreshSessionPRResponse
+	113, // 492: bossanova.v1.DaemonService.SwitchSessionAgentAccount:output_type -> bossanova.v1.SwitchSessionAgentAccountResponse
+	340, // 493: bossanova.v1.DaemonService.StartSessionServe:output_type -> bossanova.v1.StartSessionServeResponse
+	342, // 494: bossanova.v1.DaemonService.StopSessionServe:output_type -> bossanova.v1.StopSessionServeResponse
+	344, // 495: bossanova.v1.DaemonService.GetSessionServe:output_type -> bossanova.v1.GetSessionServeResponse
+	115, // 496: bossanova.v1.DaemonService.ArchiveSession:output_type -> bossanova.v1.ArchiveSessionResponse
+	117, // 497: bossanova.v1.DaemonService.FinishUnattendedRun:output_type -> bossanova.v1.FinishUnattendedRunResponse
+	119, // 498: bossanova.v1.DaemonService.ResurrectSession:output_type -> bossanova.v1.ResurrectSessionResponse
+	61,  // 499: bossanova.v1.DaemonService.WatchSessionSetup:output_type -> bossanova.v1.WatchSessionSetupResponse
+	122, // 500: bossanova.v1.DaemonService.EmptyTrash:output_type -> bossanova.v1.EmptyTrashResponse
+	124, // 501: bossanova.v1.DaemonService.RecordChat:output_type -> bossanova.v1.RecordChatResponse
+	126, // 502: bossanova.v1.DaemonService.ListChats:output_type -> bossanova.v1.ListChatsResponse
+	128, // 503: bossanova.v1.DaemonService.UpdateChatTitle:output_type -> bossanova.v1.UpdateChatTitleResponse
+	130, // 504: bossanova.v1.DaemonService.DeleteChat:output_type -> bossanova.v1.DeleteChatResponse
+	132, // 505: bossanova.v1.DaemonService.ListTrashedChats:output_type -> bossanova.v1.ListTrashedChatsResponse
+	134, // 506: bossanova.v1.DaemonService.RestoreChat:output_type -> bossanova.v1.RestoreChatResponse
+	136, // 507: bossanova.v1.DaemonService.AnswerChat:output_type -> bossanova.v1.AnswerChatResponse
+	138, // 508: bossanova.v1.DaemonService.StopChatAgent:output_type -> bossanova.v1.StopChatAgentResponse
+	140, // 509: bossanova.v1.DaemonService.WakeChat:output_type -> bossanova.v1.WakeChatResponse
+	142, // 510: bossanova.v1.DaemonService.DescribeChatLaunch:output_type -> bossanova.v1.DescribeChatLaunchResponse
+	144, // 511: bossanova.v1.DaemonService.DescribeChatMCP:output_type -> bossanova.v1.DescribeChatMCPResponse
+	146, // 512: bossanova.v1.DaemonService.GetChatTranscript:output_type -> bossanova.v1.GetChatTranscriptResponse
+	148, // 513: bossanova.v1.DaemonService.SendChatMessage:output_type -> bossanova.v1.SendChatMessageResponse
+	151, // 514: bossanova.v1.DaemonService.ReportChatStatus:output_type -> bossanova.v1.ReportChatStatusResponse
+	153, // 515: bossanova.v1.DaemonService.SetChatPhase:output_type -> bossanova.v1.SetChatPhaseResponse
+	156, // 516: bossanova.v1.DaemonService.GetChatStatuses:output_type -> bossanova.v1.GetChatStatusesResponse
+	159, // 517: bossanova.v1.DaemonService.GetSessionStatuses:output_type -> bossanova.v1.GetSessionStatusesResponse
+	161, // 518: bossanova.v1.DaemonService.DeliverVCSEvent:output_type -> bossanova.v1.DeliverVCSEventResponse
+	163, // 519: bossanova.v1.DaemonService.NotifyAuthChange:output_type -> bossanova.v1.NotifyAuthChangeResponse
+	165, // 520: bossanova.v1.DaemonService.GetAuthState:output_type -> bossanova.v1.GetAuthStateResponse
+	169, // 521: bossanova.v1.DaemonService.CreateCronJob:output_type -> bossanova.v1.CreateCronJobResponse
+	171, // 522: bossanova.v1.DaemonService.ListCronJobs:output_type -> bossanova.v1.ListCronJobsResponse
+	173, // 523: bossanova.v1.DaemonService.GetCronJob:output_type -> bossanova.v1.GetCronJobResponse
+	175, // 524: bossanova.v1.DaemonService.UpdateCronJob:output_type -> bossanova.v1.UpdateCronJobResponse
+	177, // 525: bossanova.v1.DaemonService.DeleteCronJob:output_type -> bossanova.v1.DeleteCronJobResponse
+	179, // 526: bossanova.v1.DaemonService.RunCronJobNow:output_type -> bossanova.v1.RunCronJobNowResponse
+	181, // 527: bossanova.v1.DaemonService.CreateGitHubCallback:output_type -> bossanova.v1.CreateGitHubCallbackResponse
+	183, // 528: bossanova.v1.DaemonService.ListGitHubCallbacks:output_type -> bossanova.v1.ListGitHubCallbacksResponse
+	185, // 529: bossanova.v1.DaemonService.DeleteGitHubCallback:output_type -> bossanova.v1.DeleteGitHubCallbackResponse
+	191, // 530: bossanova.v1.DaemonService.SendBroadcast:output_type -> bossanova.v1.SendBroadcastResponse
+	193, // 531: bossanova.v1.DaemonService.ListBroadcasts:output_type -> bossanova.v1.ListBroadcastsResponse
+	195, // 532: bossanova.v1.DaemonService.DeleteBroadcast:output_type -> bossanova.v1.DeleteBroadcastResponse
+	199, // 533: bossanova.v1.DaemonService.CreateNote:output_type -> bossanova.v1.CreateNoteResponse
+	201, // 534: bossanova.v1.DaemonService.GetNote:output_type -> bossanova.v1.GetNoteResponse
+	203, // 535: bossanova.v1.DaemonService.ListNotes:output_type -> bossanova.v1.ListNotesResponse
+	205, // 536: bossanova.v1.DaemonService.UpdateNote:output_type -> bossanova.v1.UpdateNoteResponse
+	207, // 537: bossanova.v1.DaemonService.DeleteNote:output_type -> bossanova.v1.DeleteNoteResponse
+	209, // 538: bossanova.v1.DaemonService.SyncNotesNow:output_type -> bossanova.v1.SyncNotesNowResponse
+	213, // 539: bossanova.v1.DaemonService.CreateBroadcastSubscription:output_type -> bossanova.v1.CreateBroadcastSubscriptionResponse
+	215, // 540: bossanova.v1.DaemonService.ListBroadcastSubscriptions:output_type -> bossanova.v1.ListBroadcastSubscriptionsResponse
+	217, // 541: bossanova.v1.DaemonService.DeleteBroadcastSubscription:output_type -> bossanova.v1.DeleteBroadcastSubscriptionResponse
+	449, // 542: bossanova.v1.DaemonService.AcquireTrackerIssueLease:output_type -> bossanova.v1.AcquireTrackerIssueLeaseResponse
+	450, // 543: bossanova.v1.DaemonService.ReleaseTrackerIssueLease:output_type -> bossanova.v1.ReleaseTrackerIssueLeaseResponse
+	359, // 544: bossanova.v1.DaemonService.ListRosterDevices:output_type -> bossanova.v1.ListRosterDevicesResponse
+	364, // 545: bossanova.v1.DaemonService.ListDeviceJoinRequests:output_type -> bossanova.v1.ListLocalDeviceJoinRequestsResponse
+	366, // 546: bossanova.v1.DaemonService.RequestDeviceJoin:output_type -> bossanova.v1.RequestDeviceJoinResponse
+	368, // 547: bossanova.v1.DaemonService.GetDeviceJoinRequest:output_type -> bossanova.v1.GetLocalDeviceJoinRequestResponse
+	370, // 548: bossanova.v1.DaemonService.BeginDeviceJoinApproval:output_type -> bossanova.v1.BeginDeviceJoinApprovalResponse
+	372, // 549: bossanova.v1.DaemonService.ConfirmDeviceJoinApproval:output_type -> bossanova.v1.ConfirmDeviceJoinApprovalResponse
+	374, // 550: bossanova.v1.DaemonService.ApproveLocalDeviceJoin:output_type -> bossanova.v1.ApproveLocalDeviceJoinResponse
+	376, // 551: bossanova.v1.DaemonService.DenyDeviceJoinRequest:output_type -> bossanova.v1.DenyDeviceJoinRequestResponse
+	378, // 552: bossanova.v1.DaemonService.RevokeRosterDevice:output_type -> bossanova.v1.RevokeRosterDeviceResponse
+	380, // 553: bossanova.v1.DaemonService.TrustRosterReset:output_type -> bossanova.v1.TrustRosterResetResponse
+	382, // 554: bossanova.v1.DaemonService.SetRecoveryKey:output_type -> bossanova.v1.SetRecoveryKeyResponse
+	384, // 555: bossanova.v1.DaemonService.PrepareRecoveryAdd:output_type -> bossanova.v1.PrepareRecoveryAddResponse
+	386, // 556: bossanova.v1.DaemonService.SubmitRecoveryAdd:output_type -> bossanova.v1.SubmitRecoveryAddResponse
+	314, // 557: bossanova.v1.DaemonService.GetViewerDeviceStatus:output_type -> bossanova.v1.GetViewerDeviceStatusResponse
+	316, // 558: bossanova.v1.DaemonService.GetEncryptionStatus:output_type -> bossanova.v1.GetEncryptionStatusResponse
+	320, // 559: bossanova.v1.DaemonService.ListViewerDevices:output_type -> bossanova.v1.ListLocalViewerDevicesResponse
+	322, // 560: bossanova.v1.DaemonService.ApproveViewerDevice:output_type -> bossanova.v1.ApproveViewerDeviceResponse
+	324, // 561: bossanova.v1.DaemonService.RevokeViewerDevice:output_type -> bossanova.v1.RevokeViewerDeviceResponse
+	285, // 562: bossanova.v1.DaemonService.GetAgentCredentialDeviceStatus:output_type -> bossanova.v1.GetAgentCredentialDeviceStatusResponse
+	283, // 563: bossanova.v1.DaemonService.RenewAgentCredentialDeviceEnrollment:output_type -> bossanova.v1.RenewAgentCredentialDeviceEnrollmentResponse
+	451, // 564: bossanova.v1.DaemonService.ListAgentCredentialDevices:output_type -> bossanova.v1.ListAgentCredentialDevicesResponse
+	452, // 565: bossanova.v1.DaemonService.ApproveAgentCredentialDevice:output_type -> bossanova.v1.ApproveAgentCredentialDeviceResponse
+	453, // 566: bossanova.v1.DaemonService.RevokeAgentCredentialDevice:output_type -> bossanova.v1.RevokeAgentCredentialDeviceResponse
+	219, // 567: bossanova.v1.DaemonService.ListAgentAccounts:output_type -> bossanova.v1.ListAgentAccountsResponse
+	221, // 568: bossanova.v1.DaemonService.AddAgentAccount:output_type -> bossanova.v1.AddAgentAccountResponse
+	223, // 569: bossanova.v1.DaemonService.RefreshAgentAccount:output_type -> bossanova.v1.RefreshAgentAccountResponse
+	225, // 570: bossanova.v1.DaemonService.UpdateAgentAccount:output_type -> bossanova.v1.UpdateAgentAccountResponse
+	227, // 571: bossanova.v1.DaemonService.RemoveAgentAccount:output_type -> bossanova.v1.RemoveAgentAccountResponse
+	229, // 572: bossanova.v1.DaemonService.TestAgentAccount:output_type -> bossanova.v1.TestAgentAccountResponse
+	234, // 573: bossanova.v1.DaemonService.RepairDoctor:output_type -> bossanova.v1.RepairDoctorResponse
+	233, // 574: bossanova.v1.DaemonService.StartRepairWorkflow:output_type -> bossanova.v1.StartRepairWorkflowResponse
+	238, // 575: bossanova.v1.DaemonService.ListCheckSnapshots:output_type -> bossanova.v1.ListCheckSnapshotsResponse
+	240, // 576: bossanova.v1.DaemonService.GetSessionTimeline:output_type -> bossanova.v1.GetSessionTimelineResponse
+	247, // 577: bossanova.v1.DaemonService.GetRunCost:output_type -> bossanova.v1.GetRunCostResponse
+	250, // 578: bossanova.v1.DaemonService.GetGitHubUsage:output_type -> bossanova.v1.GetGitHubUsageResponse
+	312, // 579: bossanova.v1.DaemonService.GetGitHubReadCredential:output_type -> bossanova.v1.GetGitHubReadCredentialResponse
+	257, // 580: bossanova.v1.DaemonService.GetPRState:output_type -> bossanova.v1.GetPRStateResponse
+	259, // 581: bossanova.v1.DaemonService.WaitPRState:output_type -> bossanova.v1.WaitPRStateResponse
+	261, // 582: bossanova.v1.DaemonService.ListAgents:output_type -> bossanova.v1.ListAgentsResponse
+	264, // 583: bossanova.v1.DaemonService.CheckAgentLogins:output_type -> bossanova.v1.CheckAgentLoginsResponse
+	267, // 584: bossanova.v1.DaemonService.ListPlugins:output_type -> bossanova.v1.ListPluginsResponse
+	277, // 585: bossanova.v1.DaemonService.GetDaemonCapabilities:output_type -> bossanova.v1.GetDaemonCapabilitiesResponse
+	270, // 586: bossanova.v1.DaemonService.GetSettings:output_type -> bossanova.v1.GetSettingsResponse
+	328, // 587: bossanova.v1.DaemonService.ListRepoCloudControls:output_type -> bossanova.v1.ListRepoCloudControlsResponse
+	275, // 588: bossanova.v1.DaemonService.UpdateSettings:output_type -> bossanova.v1.UpdateSettingsResponse
+	427, // [427:589] is the sub-list for method output_type
+	265, // [265:427] is the sub-list for method input_type
+	265, // [265:265] is the sub-list for extension type_name
+	265, // [265:265] is the sub-list for extension extendee
+	0,   // [0:265] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_daemon_proto_init() }
@@ -28189,7 +28494,7 @@ func file_bossanova_v1_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bossanova_v1_daemon_proto_rawDesc), len(file_bossanova_v1_daemon_proto_rawDesc)),
 			NumEnums:      25,
-			NumMessages:   377,
+			NumMessages:   381,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -83,7 +83,10 @@ func (s *Service) syncLocked(ctx context.Context) error {
 		if roster.Head() != *head {
 			return s.failure(errors.New("remote roster head does not match verified chain"))
 		}
-		snapshot, err := makeSnapshot(all, roster.Head())
+		// Persist only the trusted prefix: a pin at or past a pending reset
+		// would trust it on the next sync without a person deciding to.
+		trusted := roster.TrustedHead()
+		snapshot, err := makeSnapshot(all[:trusted.Seq+1], trusted)
 		if err != nil {
 			return s.failure(err)
 		}
@@ -146,6 +149,9 @@ func (s *Service) publish(roster *core.Roster) {
 	s.status = Status{State: NotMember, Head: roster.Head(), HasHead: true}
 	if _, ok := roster.Active(s.id); ok {
 		s.status.State = Member
+	}
+	if reset, ok := roster.PendingReset(); ok {
+		s.status = Status{State: ResetPending, Head: roster.TrustedHead(), HasHead: true, PendingReset: &reset, Reason: resetPendingReason(reset)}
 	}
 	if changed && s.cfg.OnChange != nil {
 		s.cfg.OnChange()

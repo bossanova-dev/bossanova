@@ -648,6 +648,7 @@ func (s *Scheduler) fireWith(ctx context.Context, jobID string, scheduled bool) 
 		BaseBranch:      repo.DefaultBaseBranch,
 		AgentName:       job.AgentName,
 		Model:           job.Model,
+		Effort:          job.Effort,
 		SkipSetupScript: !job.ShouldRunSetupCommand,
 		// Per-fire branch name. Without this, every fire of the same cron
 		// job tries to create the same branch (e.g. cron-test) and the

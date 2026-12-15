@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -872,5 +873,399 @@ func TestHostedServiceCannotSignOrBeGenesis(t *testing.T) {
 				t.Fatalf("Verify err = %v, want ErrUnauthorizedSigner", err)
 			}
 		})
+	}
+}
+
+func TestVerifyUnknownEntryKindFailsClosedWithUpgradeSentinel(t *testing.T) {
+	daemonPriv, daemonPub := testSigningKey(0x71)
+	daemonID, _ := DeviceID(daemonPub)
+
+	cb := newChainBuilder(t, "user_upgrade")
+	cb.appendSigned(Entry{
+		Kind:       KindGenesis,
+		DeviceID:   daemonID,
+		DeviceKind: DeviceKindDaemon,
+		Label:      "Work Mac",
+		SigningPub: daemonPub,
+		CloudID:    "dmn_1",
+		Signer:     daemonID,
+	}, daemonPriv)
+
+	futureRaw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: "user_upgrade",
+		Seq:       1,
+		PrevHash:  cb.head.Hash[:],
+		Kind:      EntryKind("future_capability"),
+		DeviceID:  daemonID,
+		CreatedAt: 1700000002000,
+		Signer:    daemonID,
+	})
+	futureRec := Record{
+		Entry:     futureRaw,
+		Signature: ed25519.Sign(daemonPriv, futureRaw),
+	}
+
+	records := append(append([]Record(nil), cb.records...), futureRec)
+	roster, err := Verify("user_upgrade", records, nil)
+	if roster != nil {
+		t.Fatalf("Verify returned roster %+v on unknown entry kind, want nil", roster)
+	}
+	if !errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("Verify err = %v, want ErrUnknownEntryKind", err)
+	}
+	if errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Verify err = %v, must not match ErrInvalidEntry", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "older than the device roster") || !strings.Contains(msg, "must be upgraded") {
+		t.Fatalf("Verify err %q does not explain that boss must be upgraded", msg)
+	}
+	if !strings.Contains(msg, `unknown kind "future_capability"`) {
+		t.Fatalf("Verify err %q does not include unknown kind as detail", msg)
+	}
+
+	if _, _, err := CheckNext("user_upgrade", cb.head, futureRec); !errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("CheckNext err = %v, want ErrUnknownEntryKind", err)
+	}
+
+	// Forged/unlinked unknown-kind entries must fail structural or signature verification
+	// instead of telling the user to upgrade.
+	badSigRec := Record{Entry: futureRaw, Signature: make([]byte, ed25519.SignatureSize)}
+	if _, err := Verify("user_upgrade", append(append([]Record(nil), cb.records...), badSigRec), nil); !errors.Is(err, ErrBadSignature) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("Verify(forged signature unknown kind) err = %v, want ErrBadSignature", err)
+	}
+	shortSigRec := Record{Entry: futureRaw, Signature: []byte{1, 2, 3}}
+	if _, err := Verify("user_upgrade", append(append([]Record(nil), cb.records...), shortSigRec), nil); !errors.Is(err, ErrBadSignature) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("Verify(short signature unknown kind) err = %v, want ErrBadSignature", err)
+	}
+	if _, _, err := CheckNext("user_upgrade", cb.head, shortSigRec); !errors.Is(err, ErrBadSignature) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("CheckNext(short signature unknown kind) err = %v, want ErrBadSignature", err)
+	}
+	wrongPrev := [32]byte{0xde, 0xad}
+	unlinkedRaw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: "user_upgrade",
+		Seq:       1,
+		PrevHash:  wrongPrev[:],
+		Kind:      EntryKind("future_capability"),
+		DeviceID:  daemonID,
+		CreatedAt: 1700000002000,
+		Signer:    daemonID,
+	})
+	unlinkedRec := Record{Entry: unlinkedRaw, Signature: ed25519.Sign(daemonPriv, unlinkedRaw)}
+	if _, err := Verify("user_upgrade", append(append([]Record(nil), cb.records...), unlinkedRec), nil); !errors.Is(err, ErrBadPrevHash) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("Verify(unlinked unknown kind) err = %v, want ErrBadPrevHash", err)
+	}
+	if _, _, err := CheckNext("user_upgrade", cb.head, unlinkedRec); !errors.Is(err, ErrBadPrevHash) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("CheckNext(unlinked unknown kind) err = %v, want ErrBadPrevHash", err)
+	}
+	unauthorizedRaw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: "user_upgrade",
+		Seq:       1,
+		PrevHash:  cb.head.Hash[:],
+		Kind:      EntryKind("future_capability"),
+		DeviceID:  daemonID,
+		CreatedAt: 1700000002000,
+		Signer:    "dev_unknown",
+	})
+	unauthorizedRec := Record{Entry: unauthorizedRaw, Signature: ed25519.Sign(daemonPriv, unauthorizedRaw)}
+	if _, err := Verify("user_upgrade", append(append([]Record(nil), cb.records...), unauthorizedRec), nil); !errors.Is(err, ErrUnauthorizedSigner) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("Verify(unauthorized signer unknown kind) err = %v, want ErrUnauthorizedSigner", err)
+	}
+
+	emptyKindRaw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: "user_upgrade",
+		Seq:       1,
+		PrevHash:  cb.head.Hash[:],
+		Kind:      "",
+		DeviceID:  daemonID,
+		CreatedAt: 1700000002000,
+		Signer:    daemonID,
+	})
+	emptyKindRec := Record{
+		Entry:     emptyKindRaw,
+		Signature: ed25519.Sign(daemonPriv, emptyKindRaw),
+	}
+	if _, err := Verify("user_upgrade", append(append([]Record(nil), cb.records...), emptyKindRec), nil); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("Verify(empty kind) err = %v, want ErrInvalidEntry", err)
+	}
+
+	state := &verifyState{}
+	if err := state.apply("user_upgrade", nil, Entry{Kind: ""}, emptyKindRec, EntryHash(emptyKindRaw)); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("verifyState.apply(empty) err = %v, want ErrInvalidEntry", err)
+	}
+}
+
+func TestVerifyUnknownEntryKindRejectsPendingResetAndPinnedForks(t *testing.T) {
+	const scope = "user_f17"
+	daemonPriv, daemonPub := testSigningKey(0x81)
+	daemonID, _ := DeviceID(daemonPub)
+	_, browserPub := testSigningKey(0x82)
+	browserID, _ := DeviceID(browserPub)
+	_, cliPub := testSigningKey(0x83)
+	cliID, _ := DeviceID(cliPub)
+	evilPriv, evilPub := testSigningKey(0x84)
+	evilID, _ := DeviceID(evilPub)
+
+	makeUnknownRec := func(seq uint64, prev [32]byte, signerID string, key ed25519.PrivateKey) Record {
+		raw := encodeFields(Entry{
+			Version:   EntryVersion,
+			UserScope: scope,
+			Seq:       seq,
+			PrevHash:  prev[:],
+			Kind:      EntryKind("future_capability"),
+			DeviceID:  signerID,
+			CreatedAt: 1700000010000 + seq,
+			Signer:    signerID,
+		})
+		return Record{Entry: raw, Signature: ed25519.Sign(key, raw)}
+	}
+
+	cb := newChainBuilder(t, scope)
+	cb.appendSigned(Entry{
+		Kind:       KindGenesis,
+		DeviceID:   daemonID,
+		DeviceKind: DeviceKindDaemon,
+		SigningPub: daemonPub,
+		Signer:     daemonID,
+	}, daemonPriv)
+	pin0 := *cb.head
+	cb.appendSigned(Entry{
+		Kind:       KindAdd,
+		DeviceID:   browserID,
+		DeviceKind: DeviceKindBrowser,
+		SigningPub: browserPub,
+		Signer:     daemonID,
+	}, daemonPriv)
+	pin1 := *cb.head
+	cb.appendSigned(Entry{
+		Kind:       KindAdd,
+		DeviceID:   cliID,
+		DeviceKind: DeviceKindCLI,
+		SigningPub: cliPub,
+		Signer:     daemonID,
+	}, daemonPriv)
+	pin2 := *cb.head
+
+	t.Run("pending_reset_signer_cannot_trigger_upgrade", func(t *testing.T) {
+		resetRec, err := Sign(Entry{
+			Version:    EntryVersion,
+			UserScope:  scope,
+			Seq:        1,
+			PrevHash:   pin0.Hash[:],
+			Kind:       KindReset,
+			DeviceID:   evilID,
+			DeviceKind: DeviceKindDaemon,
+			SigningPub: evilPub,
+			CreatedAt:  1700000005000,
+			Signer:     evilID,
+		}, evilPriv)
+		if err != nil {
+			t.Fatalf("Sign reset: %v", err)
+		}
+		unknownRec := makeUnknownRec(2, EntryHash(resetRec.Entry), evilID, evilPriv)
+		chain := []Record{cb.records[0], resetRec, unknownRec}
+
+		_, err = Verify(scope, chain, &pin0)
+		if !errors.Is(err, ErrUnauthorizedSigner) || errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify(pending reset + unknown kind) err = %v, want ErrUnauthorizedSigner (not ErrUnknownEntryKind)", err)
+		}
+
+		// Once the client explicitly pins at the reset head, the new device is active and trusted.
+		resetPin := Head{Seq: 1, Hash: EntryHash(resetRec.Entry)}
+		if _, err := Verify(scope, chain, &resetPin); !errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify(trusted reset + unknown kind) err = %v, want ErrUnknownEntryKind", err)
+		}
+	})
+
+	t.Run("forked_chain_before_or_at_pinned_head", func(t *testing.T) {
+		forgedGenesis, err := Sign(Entry{
+			Version:    EntryVersion,
+			UserScope:  scope,
+			Seq:        0,
+			Kind:       KindGenesis,
+			DeviceID:   evilID,
+			DeviceKind: DeviceKindDaemon,
+			SigningPub: evilPub,
+			CreatedAt:  1700000000000,
+			Signer:     evilID,
+		}, evilPriv)
+		if err != nil {
+			t.Fatalf("Sign forged genesis: %v", err)
+		}
+		forgedUnknown1 := makeUnknownRec(1, EntryHash(forgedGenesis.Entry), evilID, evilPriv)
+		forgedUnknown2 := makeUnknownRec(2, EntryHash(forgedUnknown1.Entry), evilID, evilPriv)
+
+		for _, tc := range []struct {
+			name    string
+			records []Record
+			pinned  Head
+		}{
+			{name: "pinned_seq_0", records: []Record{forgedGenesis, forgedUnknown1}, pinned: pin0},
+			{name: "pinned_seq_1", records: []Record{forgedGenesis, forgedUnknown1}, pinned: pin1},
+			{name: "pinned_seq_2", records: []Record{forgedGenesis, forgedUnknown1, forgedUnknown2}, pinned: pin2},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := Verify(scope, tc.records, &tc.pinned)
+				if !errors.Is(err, ErrRollback) || errors.Is(err, ErrUnknownEntryKind) {
+					t.Fatalf("Verify(%s) err = %v, want ErrRollback (not ErrUnknownEntryKind)", tc.name, err)
+				}
+			})
+		}
+	})
+
+	t.Run("genuine_unknown_kind_after_pinned_head", func(t *testing.T) {
+		unknownRec := makeUnknownRec(2, pin1.Hash, daemonID, daemonPriv)
+		chain := []Record{cb.records[0], cb.records[1], unknownRec}
+		if _, err := Verify(scope, chain, &pin1); !errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify(genuine unknown kind after pin) err = %v, want ErrUnknownEntryKind", err)
+		}
+	})
+
+	t.Run("saved_pin_at_or_past_unknown_kind_returns_upgrade_error", func(t *testing.T) {
+		unknownRec := makeUnknownRec(1, pin0.Hash, daemonID, daemonPriv)
+		unknownHash := EntryHash(unknownRec.Entry)
+		laterPub, _, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatalf("GenerateKey: %v", err)
+		}
+		laterID, err := DeviceID(laterPub)
+		if err != nil {
+			t.Fatalf("DeviceID: %v", err)
+		}
+		laterAdd, err := Sign(Entry{
+			Version:    EntryVersion,
+			UserScope:  scope,
+			Seq:        2,
+			PrevHash:   unknownHash[:],
+			Kind:       KindAdd,
+			DeviceID:   laterID,
+			DeviceKind: DeviceKindCLI,
+			SigningPub: laterPub,
+			CreatedAt:  1700000015000,
+			Signer:     daemonID,
+		}, daemonPriv)
+		if err != nil {
+			t.Fatalf("Sign laterAdd: %v", err)
+		}
+		chain := []Record{cb.records[0], unknownRec, laterAdd}
+		pinAtUnknown := Head{Seq: 1, Hash: unknownHash}
+		pinPastUnknown := Head{Seq: 2, Hash: EntryHash(laterAdd.Entry)}
+
+		if _, err := Verify(scope, chain[:2], &pinAtUnknown); !errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify(pin at unknown) err = %v, want ErrUnknownEntryKind", err)
+		}
+		if _, err := Verify(scope, chain, &pinPastUnknown); !errors.Is(err, ErrUnknownEntryKind) {
+			t.Fatalf("Verify(pin past unknown) err = %v, want ErrUnknownEntryKind", err)
+		}
+	})
+}
+
+func TestVerifyUntrustedUnknownKindNeverInjectsUpgradeOrEscapeBytes(t *testing.T) {
+	const scope = "user_spoof"
+	daemonPriv, daemonPub := testSigningKey(0x91)
+	daemonID, _ := DeviceID(daemonPub)
+	evilPriv, evilPub := testSigningKey(0x92)
+	evilID, _ := DeviceID(evilPub)
+
+	cb := newChainBuilder(t, scope)
+	cb.appendSigned(Entry{
+		Kind:       KindGenesis,
+		DeviceID:   daemonID,
+		DeviceKind: DeviceKindDaemon,
+		Label:      "Daemon",
+		SigningPub: daemonPub,
+		Signer:     daemonID,
+	}, daemonPriv)
+	pin0 := *cb.head
+
+	spoofKind := EntryKind(ErrUnknownEntryKind.Error() + "\x1b[31m\rdeviceroster: invalid entry: unknown kind \"x\"")
+	// Forged signature at seq 1 must not interpolate untrusted entry.Kind or raw ANSI/CR bytes.
+	forgedRaw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: scope,
+		Seq:       1,
+		PrevHash:  pin0.Hash[:],
+		Kind:      spoofKind,
+		CreatedAt: 1700000002000,
+		Signer:    daemonID,
+	})
+	_, err := Verify(scope, []Record{cb.records[0], {Entry: forgedRaw, Signature: make([]byte, ed25519.SignatureSize)}}, nil)
+	if !errors.Is(err, ErrBadSignature) || errors.Is(err, ErrUnknownEntryKind) {
+		t.Fatalf("Verify(forged spoof kind) err = %v, want ErrBadSignature", err)
+	}
+	for _, forbidden := range []string{ErrUnknownEntryKind.Error(), "unknown kind", "\x1b", "\r"} {
+		if strings.Contains(err.Error(), forbidden) {
+			t.Fatalf("ErrBadSignature %q leaked untrusted content %q", err.Error(), forbidden)
+		}
+	}
+
+	// Seq-0 unknown kind must not echo spoofed upgrade text.
+	seq0Raw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: scope,
+		Seq:       0,
+		Kind:      spoofKind,
+		CreatedAt: 1700000001000,
+		Signer:    daemonID,
+	})
+	_, err = Verify(scope, []Record{{Entry: seq0Raw, Signature: make([]byte, ed25519.SignatureSize)}}, nil)
+	if !errors.Is(err, ErrInvalidGenesis) {
+		t.Fatalf("Verify(seq 0 spoof kind) err = %v, want ErrInvalidGenesis", err)
+	}
+	if strings.Contains(err.Error(), ErrUnknownEntryKind.Error()) || strings.Contains(err.Error(), "unknown kind") {
+		t.Fatalf("ErrInvalidGenesis %q leaked spoofed kind", err.Error())
+	}
+
+	// Pending-reset unknown kind must not echo spoofed upgrade text.
+	resetRec, err := Sign(Entry{
+		Version:    EntryVersion,
+		UserScope:  scope,
+		Seq:        1,
+		PrevHash:   pin0.Hash[:],
+		Kind:       KindReset,
+		DeviceID:   evilID,
+		DeviceKind: DeviceKindCLI,
+		SigningPub: evilPub,
+		CreatedAt:  1700000003000,
+		Signer:     evilID,
+	}, evilPriv)
+	if err != nil {
+		t.Fatalf("Sign reset: %v", err)
+	}
+	resetHash := EntryHash(resetRec.Entry)
+	pendingRaw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: scope,
+		Seq:       2,
+		PrevHash:  resetHash[:],
+		Kind:      spoofKind,
+		CreatedAt: 1700000004000,
+		Signer:    evilID,
+	})
+	pendingRec := Record{Entry: pendingRaw, Signature: ed25519.Sign(evilPriv, pendingRaw)}
+	_, err = Verify(scope, []Record{cb.records[0], resetRec, pendingRec}, &pin0)
+	if !errors.Is(err, ErrUnauthorizedSigner) {
+		t.Fatalf("Verify(pending reset spoof kind) err = %v, want ErrUnauthorizedSigner", err)
+	}
+	if strings.Contains(err.Error(), ErrUnknownEntryKind.Error()) || strings.Contains(err.Error(), "unknown kind") {
+		t.Fatalf("ErrUnauthorizedSigner %q leaked spoofed kind", err.Error())
+	}
+
+	// Invalid UTF-8 in entry.Kind is rejected during decoding.
+	badUTF8Raw := encodeFields(Entry{
+		Version:   EntryVersion,
+		UserScope: scope,
+		Seq:       1,
+		PrevHash:  pin0.Hash[:],
+		Kind:      EntryKind("\xff\xfe"),
+		CreatedAt: 1700000005000,
+		Signer:    daemonID,
+	})
+	if _, err := DecodeUnverified(badUTF8Raw); !errors.Is(err, ErrInvalidEntry) {
+		t.Fatalf("DecodeUnverified(bad UTF-8 kind) err = %v, want ErrInvalidEntry", err)
 	}
 }

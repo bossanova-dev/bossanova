@@ -281,3 +281,26 @@ func TestCLI_ChatNew(t *testing.T) {
 		}
 	})
 }
+
+func TestCLI_ChatNewForwardsModelAndEffort(t *testing.T) {
+	h := newChatHarness(t)
+	res := h.Run("chat", "new", "sess-aaa-111", "--model", "sonnet", "--effort", "low")
+	if res.ExitCode != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", res.ExitCode, res.Stderr)
+	}
+	calls := h.client.RecordChatCalls()
+	if len(calls) != 1 {
+		t.Fatalf("RecordChat calls = %d, want 1", len(calls))
+	}
+	if calls[0].GetModel() != "sonnet" || calls[0].GetEffort() != "low" {
+		t.Fatalf("model/effort = %q/%q, want sonnet/low", calls[0].GetModel(), calls[0].GetEffort())
+	}
+
+	h = newChatHarness(t)
+	if res := h.Run("chat", "new", "sess-aaa-111"); res.ExitCode != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", res.ExitCode, res.Stderr)
+	}
+	if req := h.client.RecordChatCalls()[0]; req.Model != nil || req.Effort != nil || req.AgentName != nil {
+		t.Fatalf("omitted flags reached the request as set values: %+v", req)
+	}
+}

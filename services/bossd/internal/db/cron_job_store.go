@@ -41,7 +41,7 @@ func (s *SQLiteCronJobStore) Create(ctx context.Context, params CreateCronJobPar
 	row, err := sqlcgen.New(s.db).CreateCronJob(ctx, sqlcgen.CreateCronJobParams{
 		ID: id, RepoID: params.RepoID, Name: params.Name, Prompt: params.Prompt, Schedule: params.Schedule,
 		Timezone: params.Timezone, AgentName: normalizeCronJobAgentName(params.AgentName), Model: params.Model,
-		IsEnabled: params.IsEnabled, GateCommand: optionalText(params.GateCommand), ShouldRunSetupCommand: params.ShouldRunSetupCommand,
+		Effort: params.Effort, IsEnabled: params.IsEnabled, GateCommand: optionalText(params.GateCommand), ShouldRunSetupCommand: params.ShouldRunSetupCommand,
 		IsZeroOutput: params.IsZeroOutput, ConcurrencyPolicy: string(policy), ManagedBy: params.ManagedBy, CreatedAt: now, UpdatedAt: now,
 	})
 	if err != nil {
@@ -89,7 +89,7 @@ func (s *SQLiteCronJobStore) ListByEnabled(ctx context.Context) ([]*domain.CronJ
 func (s *SQLiteCronJobStore) Update(ctx context.Context, id string, params UpdateCronJobParams) (*domain.CronJob, error) {
 	arg := sqlcgen.UpdateCronJobParams{
 		ID: id, Name: params.Name, Prompt: params.Prompt, Schedule: params.Schedule, Model: params.Model,
-		IsEnabled: params.IsEnabled, GateCommand: params.GateCommand, ShouldRunSetupCommand: params.ShouldRunSetupCommand,
+		Effort: params.Effort, IsEnabled: params.IsEnabled, GateCommand: params.GateCommand, ShouldRunSetupCommand: params.ShouldRunSetupCommand,
 		IsZeroOutput: params.IsZeroOutput, ManagedBy: params.ManagedBy, UpdatedAt: sqlutil.TimeNow(),
 		SetTimezone: params.Timezone != nil, SetNextRunAt: params.NextRunAt != nil,
 	}
@@ -173,7 +173,7 @@ func (s *SQLiteCronJobStore) Delete(ctx context.Context, id string) error {
 func cronJobFromRow(row sqlcgen.CronJob) *domain.CronJob {
 	job := &domain.CronJob{
 		ID: row.ID, RepoID: row.RepoID, Name: row.Name, Prompt: row.Prompt, Schedule: row.Schedule, Timezone: row.Timezone,
-		AgentName: normalizeCronJobAgentName(row.AgentName), Model: row.Model, IsEnabled: row.IsEnabled,
+		AgentName: normalizeCronJobAgentName(row.AgentName), Model: row.Model, Effort: row.Effort, IsEnabled: row.IsEnabled,
 		GateCommand: textValue(row.GateCommand), ShouldRunSetupCommand: row.ShouldRunSetupCommand, IsZeroOutput: row.IsZeroOutput,
 		ConcurrencyPolicy: models.ParseCronJobConcurrencyPolicy(row.ConcurrencyPolicy), ManagedBy: row.ManagedBy,
 		LastRunSessionID: row.LastRunSessionID, LastRunAgentName: textValue(row.LastRunAgentName), LastRunAt: optionalTextTime(row.LastRunAt),

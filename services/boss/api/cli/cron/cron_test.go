@@ -128,3 +128,43 @@ func TestCronShowManagedBy(t *testing.T) {
 		}
 	})
 }
+
+func TestCronEffortFlagReachesTheJob(t *testing.T) {
+	d := crontest.New(t)
+	showEffort := func(id string) string {
+		t.Helper()
+		var got struct {
+			Effort string `json:"effort"`
+		}
+		out := runCronAgainst(t, d, "show", id, "--json")
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("show --json is not JSON: %v\n%s", err, out)
+		}
+		return got.Effort
+	}
+
+	runCronAgainst(t, d, "add", "--repo", "repo-1", "--name", "Routine", "--schedule", "@daily", "--prompt", "do it", "--effort", "low")
+	out := runCronAgainst(t, d, "ls", "--json")
+	var jobs []struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &jobs); err != nil || len(jobs) != 1 {
+		t.Fatalf("ls --json = %s (err %v), want one job", out, err)
+	}
+	id := jobs[0].ID
+	if got := showEffort(id); got != "low" {
+		t.Fatalf("effort after add = %q, want low", got)
+	}
+	if out := runCronAgainst(t, d, "show", id); !strings.Contains(out, "Effort:              low\n") {
+		t.Fatalf("show output missing the Effort line:\n%s", out)
+	}
+
+	runCronAgainst(t, d, "update", id, "--effort", "high")
+	if got := showEffort(id); got != "high" {
+		t.Fatalf("effort after update = %q, want high", got)
+	}
+	runCronAgainst(t, d, "update", id, "--effort", "")
+	if got := showEffort(id); got != "" {
+		t.Fatalf("effort after clearing = %q, want empty", got)
+	}
+}

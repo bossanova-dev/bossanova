@@ -43,7 +43,7 @@ type fakeBackend struct {
 	archiveSession       func(ctx context.Context, id string) (*pb.Session, error)
 	resurrectSession     func(ctx context.Context, id string) (*pb.Session, error)
 	emptyTrash           func(ctx context.Context, req *pb.EmptyTrashRequest) (int32, error)
-	recordChat           func(ctx context.Context, sessionID, agentSessionID, title, agentName string, resume bool) (*pb.AgentChat, error)
+	recordChat           func(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error)
 	listChats            func(ctx context.Context, sessionID string) ([]*pb.AgentChat, error)
 	updateChatTitle      func(ctx context.Context, agentSessionID, title string) error
 	deleteChat           func(ctx context.Context, agentSessionID string) error
@@ -332,9 +332,9 @@ func (f *fakeBackend) EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest)
 	return 0, errNotImpl
 }
 
-func (f *fakeBackend) RecordChat(ctx context.Context, sessionID, agentSessionID, title, agentName string, resume bool) (*pb.AgentChat, error) {
+func (f *fakeBackend) RecordChat(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	if f.recordChat != nil {
-		return f.recordChat(ctx, sessionID, agentSessionID, title, agentName, resume)
+		return f.recordChat(ctx, req)
 	}
 	return nil, errNotImpl
 }

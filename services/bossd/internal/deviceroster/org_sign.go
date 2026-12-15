@@ -27,7 +27,7 @@ func (s *Service) SignOrganizationEntry(ctx context.Context, raw []byte) (orgros
 	}
 	entry.SignerUserID = scope.UserID
 	entry.SignerDeviceID = s.id
-	if entry.Kind == orgroster.KindFound {
+	if entry.Kind == orgroster.KindFound || entry.Kind == orgroster.KindRefound {
 		root := roster.GenesisHash()
 		entry.Subject = orgroster.Subject{UserID: scope.UserID, Role: orgroster.RoleAdmin, RosterRoot: root[:]}
 	}

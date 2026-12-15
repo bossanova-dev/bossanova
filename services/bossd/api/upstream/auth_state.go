@@ -62,22 +62,23 @@ func (s *AuthState) MarkNeedsLogin() bool {
 }
 
 // MarkOK transitions back to "auth OK" and unblocks any goroutine
-// currently in Wait. Returns true iff this was a real state change.
-// Safe to call when already OK — that's the steady state during normal
-// operation, and NotifyLogin fires on every login regardless of prior
-// state.
+// currently in Wait (including refresh-retry backoff waiters when
+// needsLogin was already false). Returns true iff this was a real
+// NeedsLogin → OK state change. Safe to call when already OK — that's
+// the steady state during normal operation, and NotifyLogin fires on
+// every login regardless of prior state.
 func (s *AuthState) MarkOK() bool {
 	if s == nil {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	close(s.waitCh)
+	s.waitCh = make(chan struct{})
 	if !s.needsLogin {
 		return false
 	}
 	s.needsLogin = false
-	close(s.waitCh)
-	s.waitCh = make(chan struct{})
 	s.needsLoginCh = make(chan struct{})
 	return true
 }

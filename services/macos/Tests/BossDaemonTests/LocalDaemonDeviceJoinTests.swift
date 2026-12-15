@@ -211,6 +211,82 @@ import Testing
     )
     #expect((beginOffline as? BackendError)?.kind == .offline)
   }
+
+  @Test func mapsUnknownRosterEntryKindToUpgradeMessage() throws {
+    let deviceCases: [ConnectError] = [
+      ConnectError(
+        code: .failedPrecondition,
+        message: "deviceroster: this machine's boss is older than the device roster and must be upgraded: unknown kind \"set_sealing\""
+      ),
+      ConnectError(
+        code: .failedPrecondition,
+        message: "deviceroster: invalid entry: unknown kind \"set_sealing\""
+      ),
+      ConnectError(
+        code: .failedPrecondition,
+        message: "orgroster: user device roster unavailable (seq 1: user \"alice\" roster lookup failed): verify member \"alice\": deviceroster: this machine's boss is older than the device roster and must be upgraded: unknown kind \"future_device\""
+      ),
+    ]
+    for connectError in deviceCases {
+      let mapped = try #require(LocalDaemonBackend.mapDeviceJoinError(connectError) as? BackendError)
+      #expect(mapped.kind == .failed)
+      #expect(mapped.message.contains("Upgrade Bossanova on this machine: your device roster uses a newer format"))
+      #expect(mapped.message.contains("restart the daemon"))
+      #expect(!mapped.message.localizedCaseInsensitiveContains("unknown kind"))
+
+      let mappedDirect = LocalDaemonBackend.map(connectError)
+      #expect(mappedDirect == mapped)
+    }
+
+    let orgCases: [ConnectError] = [
+      ConnectError(
+        code: .failedPrecondition,
+        message: "orgroster: this machine's boss is older than the organization roster and must be upgraded: unknown kind \"future_org_op\""
+      ),
+      ConnectError(
+        code: .failedPrecondition,
+        message: "orgroster: this machine's boss is older than the organization roster and must be upgraded (seq 2: unknown kind \"future_org_op\")"
+      ),
+      ConnectError(
+        code: .unknown,
+        message: "orgroster: invalid entry: unknown kind \"future_org_op\""
+      ),
+      ConnectError(
+        code: .failedPrecondition,
+        message: "organization roster not verified: orgroster: invalid entry (seq 3: unknown kind \"future_org_op\")"
+      ),
+    ]
+    for connectError in orgCases {
+      let mapped = try #require(LocalDaemonBackend.mapDeviceJoinError(connectError) as? BackendError)
+      #expect(mapped.kind == .failed)
+      #expect(mapped.message.contains("Upgrade Bossanova on this machine: your organization roster uses a newer format"))
+      #expect(mapped.message.contains("restart the daemon"))
+      #expect(!mapped.message.localizedCaseInsensitiveContains("unknown kind"))
+    }
+  }
+
+  @Test func rejectsForgedOrUnverifiedRosterErrorsWithoutUpgradePrompt() {
+    let spoofedMessages = [
+      "deviceroster: bad signature: deviceroster: this machine's boss is older than the device roster and must be upgraded signature invalid at seq 1",
+      "deviceroster: bad signature: orgroster: this machine's boss is older than the organization roster and must be upgraded signature invalid at seq 1",
+      "deviceroster: invalid genesis entry: first entry kind \"deviceroster: this machine's boss is older than the device roster and must be upgraded\", want genesis",
+      "deviceroster: unauthorized signer: cannot classify unknown kind \"deviceroster: this machine's boss is older than the device roster and must be upgraded\" under untrusted pending reset",
+      "deviceroster: wrong user scope: seq 1 has scope \"deviceroster: this machine's boss is older than the device roster and must be upgraded\", want \"user_1\"",
+      "deviceroster: unauthorized signer: unknown signer \"deviceroster: this machine's boss is older than the device roster and must be upgraded\"",
+      "deviceroster: signer is revoked: \"orgroster: this machine's boss is older than the organization roster and must be upgraded\"",
+      "orgroster: invalid entry (seq 2: unverified unknown kind \"future_kind\")",
+      "orgroster: invalid entry (seq 2: unverified unknown kind \": unknown kind \\\"spoof\\\"\")",
+      "deviceroster: invalid entry: bad field referencing unknown kind",
+    ]
+    for raw in spoofedMessages {
+      #expect(LocalDaemonBackend.rosterUpgradeMessage(for: raw) == nil, "spoofed message matched: \(raw)")
+      let connectError = ConnectError(code: .failedPrecondition, message: raw)
+      let mapped = LocalDaemonBackend.map(connectError)
+      #expect(mapped == BackendError(.failed, raw))
+      let joinMapped = LocalDaemonBackend.mapDeviceJoinError(connectError) as? BackendError
+      #expect(joinMapped == BackendError(.failed, raw))
+    }
+  }
 }
 
 @Suite struct LocalDaemonRecoveryPhraseTests {

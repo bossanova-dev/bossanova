@@ -306,7 +306,7 @@ func TestStreamClientRunPausesWithoutStreamErrorOnRefreshRelogin(t *testing.T) {
 		name string
 		err  error
 	}{
-		{name: "ambiguous outcome", err: ErrRefreshOutcomeUnknown},
+		{name: "already exchanged", err: ErrRefreshTokenAlreadyExchanged},
 		{name: "authoritative rejection", err: ErrRefreshTokenRejected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

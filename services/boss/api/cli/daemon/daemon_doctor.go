@@ -854,7 +854,9 @@ func daemonWatchdogNotLoadedRemediation() string {
 // every ordinary reconnect gap on a healthy daemon. needs_login=true with
 // neither a reason nor a clock is exactly what a deliberate sign-out looks
 // like; rendering that as a red FAIL would fire the check on every logout and
-// teach operators to ignore it.
+// teach operators to ignore it. Likewise, when is_refresh_retrying is true with
+// no relogin_reason and needs_login=false, the daemon is retrying an unconfirmed
+// refresh with capped backoff on its own rather than waiting for `boss login`.
 func (deps *Group) reportDaemonAuthState(ctx context.Context, out io.Writer, cmd *cobra.Command) (unhealthy bool, loginRemediation bool, resp *pb.GetAuthStateResponse) {
 	// Derived from the caller's context, not from Background: doctor is a
 	// subcommand, and a probe that ignores cancellation keeps a Ctrl-C'd
@@ -921,6 +923,10 @@ func (deps *Group) reportDaemonAuthState(ctx context.Context, out io.Writer, cmd
 	rawReason := state.GetReloginReason()
 	reason := sanitizeDaemonDoctorField(rawReason)
 	failingSince := state.GetAuthFailingSince()
+	if state.GetIsRefreshRetrying() && rawReason == "" && !state.GetNeedsLogin() {
+		reportDaemonAuthRetrying(out, state, registered, now)
+		return false, false, state
+	}
 	if failingSince != nil || rawReason != "" {
 		shownReason := reason
 		if shownReason == "" {
@@ -962,6 +968,19 @@ func (deps *Group) reportDaemonAuthState(ctx context.Context, out io.Writer, cmd
 	_, _ = fmt.Fprintf(out, "daemon auth: signed in — last successful registration: %s (stream connected: %t)\n",
 		registered, state.GetUpstreamConnected())
 	return false, false, state
+}
+
+func reportDaemonAuthRetrying(out io.Writer, state *pb.GetAuthStateResponse, registered string, now time.Time) {
+	if failingSince := state.GetAuthFailingSince(); failingSince != nil {
+		elapsed := daemonDoctorSince(failingSince.AsTime(), now)
+		_, _ = fmt.Fprintf(out,
+			"daemon auth: retrying sign-in (network) for %s — last successful registration: %s (stream connected: %t)\n",
+			elapsed, registered, state.GetUpstreamConnected())
+		return
+	}
+	_, _ = fmt.Fprintf(out,
+		"daemon auth: retrying sign-in (network) — last successful registration: %s (stream connected: %t)\n",
+		registered, state.GetUpstreamConnected())
 }
 
 // daemonSpawnRemediation names which remedy a spawn-history verdict calls for.

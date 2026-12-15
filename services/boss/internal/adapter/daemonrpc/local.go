@@ -544,17 +544,7 @@ func (c *LocalClient) EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest)
 
 // --- Claude Chat Tracking ---
 
-func (c *LocalClient) RecordChat(ctx context.Context, sessionID, agentSessionID, title, agentName string, role pb.ChatRole, resume bool) (*pb.AgentChat, error) {
-	req := &pb.RecordChatRequest{
-		SessionId:      sessionID,
-		AgentSessionId: agentSessionID,
-		Title:          title,
-		Resume:         resume,
-		Role:           role,
-	}
-	if agentName != "" {
-		req.AgentName = &agentName
-	}
+func (c *LocalClient) RecordChat(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
 	resp, err := c.rpc.RecordChat(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)

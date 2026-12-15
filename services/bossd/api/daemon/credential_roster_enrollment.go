@@ -30,6 +30,8 @@ func (s *Server) requireCredentialRosterMember(ctx context.Context, entry *pb.Ag
 			}
 		}
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("approve this daemon on the device roster with boss devices approve before confirming its credential fingerprint"))
+	case deviceroster.ResetPending:
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("this account's devices were reset; trust the reset with boss devices trust-reset, then rejoin"))
 	case deviceroster.Unverified:
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("device roster is not verified; reconnect before confirming credential fingerprints"))
 	default:

@@ -28,6 +28,7 @@ type Signer interface {
 	ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error)
 	ListOrganizationRosterPins(context.Context, string) ([][]byte, error)
 	AppendOrganizationRosterPin(context.Context, string, []byte) error
+	TrustOrganizationRosterHead(ctx context.Context, organizationID string, head [32]byte) (uint64, error)
 }
 
 type group struct {
@@ -47,7 +48,7 @@ func New(cloud cliutil.ClientFactory[Client], signer cliutil.ClientFactory[Signe
 	add.Flags().String("role", "member", "Role: admin or member")
 	role := &cobra.Command{Use: "role <user> <admin|member>", Short: "Change an active member's role", Args: cobra.ExactArgs(2), RunE: terminalSafe(g.write)}
 	remove := &cobra.Command{Use: "remove <user>", Short: "Remove a member from the signed roster", Args: cobra.ExactArgs(1), RunE: terminalSafe(g.write)}
-	trust := &cobra.Command{Use: "trust", Short: "Trust a roster head obtained from an existing admin", Args: cobra.NoArgs, RunE: terminalSafe(g.trustHead)}
+	trust := &cobra.Command{Use: "trust", Short: "Trust a roster head obtained from an existing admin, on this CLI and its daemon", Args: cobra.NoArgs, RunE: terminalSafe(g.trustHead)}
 	trust.Flags().String("head", "", "Full roster head hash copied from an existing admin's trusted list output")
 	roster.AddCommand(list, found, add, role, remove, trust)
 	root.AddCommand(roster)
@@ -176,12 +177,9 @@ func (s *snapshot) entry(cmd *cobra.Command, args []string, id string) (orgroste
 	switch cmd.Name() {
 	case "add":
 		fingerprint, _ := cmd.Flags().GetString("fingerprint")
-		if fingerprint == "" || !strings.EqualFold(fingerprint, s.fingerprints[args[0]]) {
-			return e, errors.New("member roster fingerprint does not match --fingerprint; compare the root device fingerprint on the member's trusted device")
-		}
-		roster := s.users[args[0]]
-		if roster == nil {
-			return e, errors.New("member device roster unavailable")
+		roster, err := s.verifyCandidateByFingerprint(args[0], fingerprint)
+		if err != nil {
+			return e, err
 		}
 		root := roster.GenesisHash()
 		e.Subject.RosterRoot = root[:]

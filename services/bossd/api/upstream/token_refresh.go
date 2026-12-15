@@ -33,41 +33,16 @@ func (c *StreamClient) runTokenRefresher(ctx context.Context, outbound chan<- *p
 	// the sign-out line it is meant to be read against (see logRefreshReplay).
 	ctx = c.logger.WithContext(ctx)
 
+	var retryBackoff time.Duration
+	skipWait := false
 	for {
-		select {
-		case <-ctx.Done():
+		if !c.waitRefreshTick(ctx, skipWait) {
 			return nil
-		case <-c.clock.After(c.refreshInterval):
 		}
+		skipWait = false
 
-		expiresAt := c.tokenProvider.ExpiresAt()
-		if expiresAt.IsZero() {
-			// Two very different daemons arrive at this same `continue`, and
-			// before BOS-944 both left the log identical — empty.
-			//
-			//  1. A dev/static-token daemon that simply has no expiry to
-			//     reason about. Nothing is wrong; stay silent forever.
-			//  2. A daemon whose provider was reloaded from a re-login-marked
-			//     record. applyTokensLocked suppresses the access token in
-			//     that case, so ExpiresAt() is zero for the opposite reason:
-			//     there are no usable credentials at all, and the refresher
-			//     will now skip every tick for the life of the process
-			//     without ever saying so.
-			//
-			// A sentinel rendered for two opposite causes is not a
-			// diagnostic, so split them on the enumerated relogin reason and
-			// say so once for case 2. Once per transition, not per tick: the
-			// refresher wakes every refreshInterval and this condition is
-			// permanent until `boss login`.
-			if reason := providerReloginReason(c.tokenProvider); reason != "" && c.noteZeroExpiry() {
-				c.logger.Warn().
-					Str("relogin_reason", reason).
-					Msg("upstream token has no expiry and the stored credentials are marked for re-login; refresh is idle until `boss login`")
-			}
-			continue
-		}
-		remaining := expiresAt.Sub(c.clock.Now())
-		if remaining > c.refreshThreshold {
+		expiresAt, remaining, due := c.checkRefreshDue()
+		if !due {
 			continue
 		}
 
@@ -77,63 +52,14 @@ func (c *StreamClient) runTokenRefresher(ctx context.Context, outbound chan<- *p
 
 		newTok, err := c.tokenProvider.Refresh(ctx)
 		if err != nil {
-			// BOS-659: both terminal re-login states (an ambiguous outcome
-			// and an authoritative rejection) compose with ErrAuthExpired.
-			// Mark the shared AuthState BEFORE returning: the outer Run loop
-			// checks NeedsLogin ahead of its error branch, so marking first
-			// is what makes this an intentional pause (no stream-error
-			// metric, no backoff ramp, no re-dial) instead of a reconnect.
-			// Marking also cancels the live stream through the needs-login
-			// watcher, so the pause is immediate rather than one tick late.
-			//
-			// This branch is final by the time it is reached, but NOT because
-			// replaying an unconfirmed exchange is unsafe. Re-presenting the
-			// same refresh token inside WorkOS's 30s replay grace window is the
-			// documented recovery — see workOSReplayGraceWindow and
-			// https://workos.com/docs/authkit/session-resilience — and refresh()
-			// has already spent that budget before it composes ErrAuthExpired.
-			// So an ErrRefreshOutcomeUnknown arriving here means
-			// maxAmbiguousDispatches dispatches all went unconfirmed; another
-			// retry at this level could only replay outside the window, where
-			// WorkOS answers authoritatively anyway. The retry that still belongs
-			// at this level is the transient one below (BOS-941, BOS-659).
-			if errors.Is(err, ErrAuthExpired) {
-				if c.authState != nil && c.authState.MarkNeedsLogin() {
-					logReloginPause(&c.logger, "", err)
-				}
-				return fmt.Errorf("token refresh: %w", err)
+			var stop bool
+			stop, skipWait, err = c.handleRefresherError(ctx, err, newTok, expiresAt, &retryBackoff)
+			if stop {
+				return err
 			}
-
-			// Everything else leaves the stored refresh token usable: either
-			// nothing was dispatched, or WorkOS answered without exchanging
-			// it (a 5xx, say). Retrying is safe — this is NOT the ambiguous
-			// case, which the terminal branch above already claimed.
-			//
-			// Tearing the stream down here (the previous behaviour) forced
-			// the retry to travel through a full reconnect, and the refresh
-			// threshold used to leave ~1s of validity, so in practice there
-			// was room for one attempt. Staying on the stream and retrying on
-			// the next tick turns the threshold into a real budget: several
-			// attempts before the token expires, with no reconnect churn.
-			// Once the token really is expired there is nothing left to
-			// protect — bosso will reject it — so fall through and close.
-			//
-			// One exception: Refresh can hand back a rotated access token
-			// ALONGSIDE an error when the exchange succeeded but persisting
-			// it failed. Retrying would strand that token — the emit below is
-			// what tells bosso about it — so keep the old close-and-reconnect
-			// behaviour, which re-registers with the new token from cache.
-			if remaining := expiresAt.Sub(c.clock.Now()); remaining > 0 && newTok == "" {
-				event := c.logger.Warn().Err(err).Dur("remaining", remaining)
-				if failure, ok := refreshFailureOf(err); ok {
-					event = event.Str("refresh_failure_class", string(failure.class)).
-						Bool("conn_reused", failure.connReused)
-				}
-				event.Msg("token refresh failed; retrying before expiry")
-				continue
-			}
-			return fmt.Errorf("token refresh: %w", err)
+			continue
 		}
+		retryBackoff = 0
 		if newTok == "" {
 			// Refresh returned an empty token with no error. Treat as
 			// a soft failure — try again on the next tick rather than
@@ -141,34 +67,143 @@ func (c *StreamClient) runTokenRefresher(ctx context.Context, outbound chan<- *p
 			c.logger.Warn().Msg("token refresh returned empty token")
 			continue
 		}
+		if stop, err := c.emitRefreshedToken(ctx, outbound, newTok); stop {
+			return err
+		}
+	}
+}
 
-		// Guard against the zero-TTL refresh loop: a successful refresh that
-		// still leaves the token at/under expiry means upstream handed back a
-		// token we can't stay authenticated with (historically an expires_in:0
-		// response). Surface it loudly — this previously spun silently every
-		// refreshInterval and starved webhook delivery.
-		if newExp := c.tokenProvider.ExpiresAt(); !newExp.IsZero() {
-			if newRemaining := newExp.Sub(c.clock.Now()); newRemaining <= 0 {
-				c.logger.Warn().
-					Dur("remaining", newRemaining).
-					Msg("upstream token still expired immediately after refresh; check token exp claim / expires_in")
-			}
-		}
+func (c *StreamClient) waitRefreshTick(ctx context.Context, skipWait bool) bool {
+	if skipWait {
+		return true
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-c.clock.After(c.refreshInterval):
+		return true
+	}
+}
 
-		ev := &pb.DaemonEvent{
-			Event: &pb.DaemonEvent_TokenRefresh{
-				TokenRefresh: &pb.TokenRefresh{AccessToken: newTok},
-			},
+func (c *StreamClient) checkRefreshDue() (time.Time, time.Duration, bool) {
+	expiresAt := c.tokenProvider.ExpiresAt()
+	if expiresAt.IsZero() {
+		if reason := providerReloginReason(c.tokenProvider); reason != "" && c.noteZeroExpiry() {
+			c.logger.Warn().
+				Str("relogin_reason", reason).
+				Msg("upstream token has no expiry and the stored credentials are marked for re-login; refresh is idle until `boss login`")
 		}
-		select {
-		case outbound <- ev:
-		case <-ctx.Done():
-			return nil
-		case <-c.clock.After(5 * time.Second):
-			// Outbound should never block this long — if it does, the
-			// stream is almost certainly dead already. Return so the
-			// outer loop notices.
-			return fmt.Errorf("token refresh: outbound stalled")
+		return time.Time{}, 0, false
+	}
+	remaining := expiresAt.Sub(c.clock.Now())
+	if remaining > c.refreshThreshold {
+		return expiresAt, remaining, false
+	}
+	return expiresAt, remaining, true
+}
+
+func (c *StreamClient) handleRefresherError(
+	ctx context.Context,
+	err error,
+	newTok string,
+	expiresAt time.Time,
+	retryBackoff *time.Duration,
+) (stop bool, skipWait bool, retErr error) {
+	if errors.Is(err, ErrAuthExpired) {
+		if c.authState != nil && c.authState.MarkNeedsLogin() {
+			logReloginPause(&c.logger, "", err)
 		}
+		return true, false, fmt.Errorf("token refresh: %w", err)
+	}
+	if errors.Is(err, ErrRefreshOutcomeUnknown) && newTok == "" {
+		wait, scheduled := refreshRetryDelay(c.tokenProvider)
+		if scheduled {
+			*retryBackoff = 0
+		} else {
+			*retryBackoff = nextRefreshRetryBackoff(*retryBackoff)
+			wait = *retryBackoff
+		}
+		c.logUnknownOutcomeRetry(err, expiresAt.Sub(c.clock.Now()), wait)
+		expired, cancelled := c.waitRefreshRetry(ctx, expiresAt, wait)
+		if cancelled {
+			return true, false, nil
+		}
+		if expired {
+			return true, false, fmt.Errorf("token refresh: %w", err)
+		}
+		return false, true, nil
+	}
+	if remaining := expiresAt.Sub(c.clock.Now()); remaining > 0 && newTok == "" {
+		event := c.logger.Warn().Err(err).Dur("remaining", remaining)
+		if failure, ok := refreshFailureOf(err); ok {
+			event = event.Str("refresh_failure_class", string(failure.class)).
+				Bool("conn_reused", failure.connReused)
+		}
+		event.Msg("token refresh failed; retrying before expiry")
+		return false, false, nil
+	}
+	return true, false, fmt.Errorf("token refresh: %w", err)
+}
+
+func (c *StreamClient) emitRefreshedToken(ctx context.Context, outbound chan<- *pb.DaemonEvent, newTok string) (bool, error) {
+	// Guard against the zero-TTL refresh loop: a successful refresh that
+	// still leaves the token at/under expiry means upstream handed back a
+	// token we can't stay authenticated with (historically an expires_in:0
+	// response). Surface it loudly — this previously spun silently every
+	// refreshInterval and starved webhook delivery.
+	if newExp := c.tokenProvider.ExpiresAt(); !newExp.IsZero() {
+		if newRemaining := newExp.Sub(c.clock.Now()); newRemaining <= 0 {
+			c.logger.Warn().
+				Dur("remaining", newRemaining).
+				Msg("upstream token still expired immediately after refresh; check token exp claim / expires_in")
+		}
+	}
+
+	ev := &pb.DaemonEvent{
+		Event: &pb.DaemonEvent_TokenRefresh{
+			TokenRefresh: &pb.TokenRefresh{AccessToken: newTok},
+		},
+	}
+	select {
+	case outbound <- ev:
+		return false, nil
+	case <-ctx.Done():
+		return true, nil
+	case <-c.clock.After(5 * time.Second):
+		// Outbound should never block this long — if it does, the
+		// stream is almost certainly dead already. Return so the
+		// outer loop notices.
+		return true, fmt.Errorf("token refresh: outbound stalled")
+	}
+}
+
+func (c *StreamClient) logUnknownOutcomeRetry(err error, remaining, retryIn time.Duration) {
+	event := c.logger.Warn().Dur("remaining", remaining).Dur("retry_in", retryIn)
+	if failure, ok := refreshFailureOf(err); ok {
+		event = event.Str("refresh_failure_class", string(failure.class)).
+			Bool("conn_reused", failure.connReused)
+	}
+	event.Msg("upstream token refresh outcome unconfirmed; retrying with backoff")
+}
+
+func (c *StreamClient) waitRefreshRetry(ctx context.Context, expiresAt time.Time, backoff time.Duration) (expired, cancelled bool) {
+	remaining := expiresAt.Sub(c.clock.Now())
+	if remaining <= 0 {
+		return true, false
+	}
+	if backoff <= 0 {
+		return false, ctx.Err() != nil
+	}
+	wait := backoff
+	hitExpiry := false
+	if remaining < wait {
+		wait = remaining
+		hitExpiry = true
+	}
+	select {
+	case <-ctx.Done():
+		return false, true
+	case <-c.clock.After(wait):
+		return hitExpiry || expiresAt.Sub(c.clock.Now()) <= 0, false
 	}
 }

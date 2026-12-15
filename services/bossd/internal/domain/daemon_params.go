@@ -60,6 +60,7 @@ type CreateCronJobParams struct {
 	Timezone              *string
 	AgentName             string // Agent plugin name; empty falls back to "claude".
 	Model                 string // Opaque agent model id; "" = plugin default.
+	Effort                string // Opaque agent reasoning effort; "" = plugin default.
 	IsEnabled             bool
 	GateCommand           string // shell command to run before firing; "" = no gate
 	ShouldRunSetupCommand bool   // whether to run the repo setup script before the agent session
@@ -83,6 +84,7 @@ type UpdateCronJobParams struct {
 	Timezone              **string // double pointer: nil = don't update, *nil = set to NULL
 	AgentName             *string
 	Model                 *string // nil = don't update; "" is a real value (plugin default)
+	Effort                *string // nil = don't update; "" is a real value (plugin default)
 	IsEnabled             *bool
 	NextRunAt             **time.Time                      // double pointer: nil = don't update, *nil = clear
 	GateCommand           *string                          // nil = don't update; "" = clear gate

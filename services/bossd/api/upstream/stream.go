@@ -334,76 +334,9 @@ type sessionTokenHolder interface {
 // stream.go).
 func (o *connectOpener) DaemonStream(ctx context.Context) bidirectionalStream {
 	raw := o.client.DaemonStream(ctx)
-	jwt := o.authToken
-	if o.tokens != nil {
-		// Refresh if the cached token is expired or within 60s of expiry
-		// — the typical reconnect path. This window is deliberately
-		// tighter than defaultRefreshThreshold: the periodic refresher
-		// owns staying ahead of expiry, and this path only has to
-		// guarantee the token outlives the register handshake. Widening
-		// it to the threshold would make every reconnect force an
-		// exchange the refresher had already scheduled.
-		if exp := o.tokens.ExpiresAt(); !exp.IsZero() && time.Until(exp) < 60*time.Second {
-			// o.logger rides on the context so the provider's in-window replay
-			// warning is logged rather than dropped (see logRefreshReplay).
-			if _, err := o.tokens.Refresh(o.logger.WithContext(ctx)); err != nil {
-				// Distinguish terminal from transient. ErrAuthExpired
-				// covers both BOS-659 terminal states — the refresh token
-				// was authoritatively rejected, or the exchange outcome
-				// could never be confirmed — and neither is fixable by a
-				// keychain reload (the keychain holds the same unusable
-				// token, now flagged), while continuing to dial just
-				// produces log spam at 1 Hz. Mark the shared AuthState so
-				// the Run loop pauses on the next iteration; log one
-				// sanitized line on the state change, carrying the
-				// enumerated reason rather than the raw error, so an
-				// ambiguous timeout is never reported as invalid_grant.
-				//
-				// For transient failures (network, 5xx, malformed body)
-				// keep the original behaviour: log + reload keychain so
-				// an out-of-band `boss login` is picked up even if its
-				// NotifyLogin RPC never reached us.
-				if errors.Is(err, ErrAuthExpired) && o.authState != nil {
-					if o.authState.MarkNeedsLogin() {
-						logReloginPause(&o.logger, "", err)
-					}
-				} else {
-					o.logger.Warn().Err(err).Msg("token refresh failed; reloading keychain")
-					if r, ok := o.tokens.(reloader); ok {
-						r.Reload()
-					}
-				}
-			}
-		} else if exp.IsZero() {
-			// No expiry recorded — usually means the in-memory cache is
-			// empty (e.g. bossd started before the user ran `boss
-			// login`, or NotifyLogin was missed). Reload from the
-			// keychain so a later `boss login` is picked up here even
-			// without an explicit notification.
-			if r, ok := o.tokens.(reloader); ok {
-				r.Reload()
-			}
-		}
-		if t := o.tokens.Token(); t != "" {
-			jwt = t
-		}
-	}
+	jwt := resolveStreamBearerToken(ctx, o.tokens, o.authToken, o.authState, &o.logger, "", true)
 	if jwt != "" {
 		raw.RequestHeader().Set("Authorization", "Bearer "+jwt)
-	} else if o.authState != nil {
-		// No JWT to send and no static fallback either. Common causes:
-		// the daemon started before the user ran `boss login`, a transient
-		// refresh failure returned an empty cache, or — since BOS-659 —
-		// the provider reloaded a RETAINED record flagged for re-login,
-		// which deliberately exposes no bearer token. In every case
-		// dialling produces a "missing or invalid Authorization header"
-		// rejection that the Run loop would otherwise retry forever. Mark
-		// NeedsLogin so it pauses on the next iteration; log only on the
-		// state change, and let the flagged case explain itself rather
-		// than reporting the retained credentials as absent.
-		if o.authState.MarkNeedsLogin() {
-			o.logger.Warn().Msg(noCredentialsPauseMessage(o.tokens))
-		}
 	}
 	if o.sessionToken != nil {
 		if tok := o.sessionToken.Get(); tok != "" {
@@ -1274,6 +1207,10 @@ func (c *StreamClient) Run(ctx context.Context) {
 		}
 
 		c.markDisconnected()
+		if waitForRefreshRetryBackoff(ctx, c.tokenProvider, c.authState, c.clock, c.reconnectCh, &c.logger, "", streamInitialBackoff) {
+			backoff = streamInitialBackoff
+			continue
+		}
 		err := c.openStream(ctx)
 		proven := c.attemptProven()
 		switch {

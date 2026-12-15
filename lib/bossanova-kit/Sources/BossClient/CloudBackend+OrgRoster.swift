@@ -226,6 +226,20 @@ public struct OrganizationRosterReader: Sendable {
     async let memberRostersResponse = listMemberRosters(organizationID)
     let (orgResponse, membersResponse) = try await (entriesResponse, memberRostersResponse)
 
+    enum MemberCandidate {
+      case single(Bossanova_V1_OrganizationMemberRoster)
+      case duplicate
+    }
+    var candidates: [String: MemberCandidate] = [:]
+    candidates.reserveCapacity(membersResponse.rosters.count)
+    for user in membersResponse.rosters where user.userID != own.userScope {
+      if candidates[user.userID] != nil {
+        candidates[user.userID] = .duplicate
+      } else {
+        candidates[user.userID] = .single(user)
+      }
+    }
+
     var rosters: [String: VerifiedRoster] = [own.userScope: own]
     var verifiedNonOwn:
       [(
@@ -237,35 +251,99 @@ public struct OrganizationRosterReader: Sendable {
         head: RosterHead
       )] = []
     verifiedNonOwn.reserveCapacity(membersResponse.rosters.count)
-
-    for user in membersResponse.rosters {
-      if user.userID == own.userScope {
-        continue
+    var memberLookupError: Error?
+    let hasUnknownOrgKind = orgResponse.entries.contains { entry in
+      do {
+        _ = try OrgRoster.decode(entry.entry)
+        return false
+      } catch let error as OrgRosterError where error.rule == .unknownEntryKind {
+        return true
+      } catch {
+        return false
       }
-      guard rosters[user.userID] == nil else {
-        throw Failure.duplicateMemberRoster(userID: user.userID)
+    }
+
+    func verifyMember(_ userID: String, expectedRoot: Data) throws -> VerifiedRoster? {
+      if userID == own.userScope {
+        return own.genesisHash == expectedRoot ? own : nil
+      }
+      if let cached = rosters[userID] {
+        return cached.genesisHash == expectedRoot ? cached : nil
+      }
+      guard let candidate = candidates[userID] else {
+        return nil
+      }
+      let user: Bossanova_V1_OrganizationMemberRoster
+      switch candidate {
+      case .duplicate:
+        let error = Failure.duplicateMemberRoster(userID: userID)
+        memberLookupError = memberLookupError ?? error
+        throw error
+      case .single(let value):
+        user = value
       }
       guard user.hasHead else {
-        throw Failure.missingMemberHead(userID: user.userID)
+        let error = Failure.missingMemberHead(userID: user.userID)
+        memberLookupError = memberLookupError ?? error
+        throw error
+      }
+      guard let firstEntry = user.entries.first else {
+        return nil
+      }
+      // Bind the member's genesis to the organization-pinned root before running RosterVerifier
+      // so an unbound or substituted roster cannot spoof RosterError.unknownEntryKind.
+      guard DeviceRoster.entryHash(firstEntry.entry) == expectedRoot else {
+        return nil
       }
       let store = memberRosters(user.userID)
       let storeSubject = Self.memberRosterKey(organizationID: organizationID, userID: user.userID)
-      let saved = try store.load(userSubject: storeSubject)
-      if let saved, saved.roster.userScope != user.userID {
-        throw RosterError.wrongUserScope
+      do {
+        let saved = try store.load(userSubject: storeSubject)
+        if let saved, saved.roster.userScope != user.userID {
+          throw RosterError.wrongUserScope
+        }
+        let records = user.entries.map { RosterRecord(entry: $0.entry, signature: $0.signature) }
+        var verified: VerifiedRoster
+        if let saved {
+          verified = try RosterVerifier.verify(
+            userScope: user.userID,
+            records: records,
+            pinned: saved.roster.head
+          )
+        } else {
+          // Pin to the organization-bound genesis first so a server-appended self-signed reset
+          // followed by an unknown entry kind fails closed instead of throwing unknownEntryKind.
+          let genesisPin = RosterHead(seq: 0, hash: expectedRoot)
+          verified = try RosterVerifier.verify(
+            userScope: user.userID,
+            records: records,
+            pinned: genesisPin
+          )
+          if !hasUnknownOrgKind, verified.pendingReset != nil {
+            verified = try RosterVerifier.verify(
+              userScope: user.userID,
+              records: records,
+              pinned: nil
+            )
+          }
+        }
+        // A member's reset past this device's pin stays untrusted until that member's devices
+        // re-trust it; sealing to its pending devices would trust it for them.
+        guard verified.pendingReset == nil else { throw RosterError.untrustedReset }
+        let servedHead = RosterHead(seq: user.head.seq, hash: user.head.entryHash)
+        guard verified.head == servedHead else {
+          throw Failure.memberHeadMismatch(userID: user.userID)
+        }
+        guard verified.genesisHash == expectedRoot else {
+          return nil
+        }
+        rosters[user.userID] = verified
+        verifiedNonOwn.append((user.userID, verified.genesisHash, storeSubject, store, records, servedHead))
+        return verified
+      } catch {
+        memberLookupError = memberLookupError ?? error
+        throw error
       }
-      let records = user.entries.map { RosterRecord(entry: $0.entry, signature: $0.signature) }
-      let verified = try RosterVerifier.verify(
-        userScope: user.userID,
-        records: records,
-        pinned: saved?.roster.head
-      )
-      let servedHead = RosterHead(seq: user.head.seq, hash: user.head.entryHash)
-      guard verified.head == servedHead else {
-        throw Failure.memberHeadMismatch(userID: user.userID)
-      }
-      rosters[user.userID] = verified
-      verifiedNonOwn.append((user.userID, verified.genesisHash, storeSubject, store, records, servedHead))
     }
 
     let pinKey = Self.pinKey(ownUserScope: own.userScope, organizationID: organizationID)
@@ -277,21 +355,58 @@ public struct OrganizationRosterReader: Sendable {
       throw Failure.organizationHeadMismatch
     }
     let orgRecords = orgResponse.entries.map { OrgRoster.Record(entry: $0.entry, signature: $0.signature) }
-    let verifiedOrg = try OrgRoster.verify(
-      organizationID: organizationID,
-      records: orgRecords,
-      pinned: previousPin
-    ) { userID, root in
-      guard let roster = rosters[userID], roster.genesisHash == root else {
-        return nil
+    // This person trusts their own refound once they trusted the reset behind it.
+    let verifiedOrg: OrgRoster.Roster
+    do {
+      verifiedOrg = try OrgRoster.verifyAsMember(
+        organizationID: organizationID,
+        records: orgRecords,
+        pinned: previousPin,
+        memberUserID: own.userScope
+      ) { userID, root in
+        try verifyMember(userID, expectedRoot: root)
       }
-      return roster
+    } catch let error as OrgRosterError where error.rule == .rosterUnavailable {
+      if let memberLookupError {
+        throw memberLookupError
+      }
+      throw error
     }
     guard
       orgResponse.head.seq == verifiedOrg.head.seq,
       orgResponse.head.entryHash == verifiedOrg.head.hash
     else {
       throw Failure.organizationHeadMismatch
+    }
+    guard verifiedOrg.role(of: own.userScope) != nil else {
+      throw Failure.ownUserNotMember
+    }
+
+    for member in verifiedOrg.members {
+      _ = try verifyMember(member.userID, expectedRoot: member.rosterRoot)
+    }
+    var historicalRoots: [String: [Data]] = [:]
+    for record in orgRecords {
+      let entry = try OrgRoster.decode(record.entry)
+      switch OrgRoster.Kind(rawValue: entry.kind) {
+      case .found, .addMember, .refound:
+        historicalRoots[entry.subject.userID, default: []].append(entry.subject.rosterRoot)
+      case .setRole, .removeMember, .none:
+        break
+      }
+    }
+    for (userID, roots) in historicalRoots where verifiedOrg.role(of: userID) == nil {
+      guard let candidate = candidates[userID] else { continue }
+      switch candidate {
+      case .duplicate:
+        throw Failure.duplicateMemberRoster(userID: userID)
+      case .single(let user):
+        guard let firstEntry = user.entries.first else { continue }
+        let genesisHash = DeviceRoster.entryHash(firstEntry.entry)
+        if let matchedRoot = roots.first(where: { $0 == genesisHash }) {
+          _ = try verifyMember(userID, expectedRoot: matchedRoot)
+        }
+      }
     }
 
     let projected = try Self.project(org: verifiedOrg, rosters: rosters, own: own)

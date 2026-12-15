@@ -67,9 +67,9 @@ type Backend interface {
 	ResurrectSession(ctx context.Context, id string) (*pb.Session, error)
 	EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest) (int32, error)
 
-	// Chats (agent chats; positional RecordChat / scalar-return mutators mirror
-	// the boss client surface exactly).
-	RecordChat(ctx context.Context, sessionID, agentSessionID, title, agentName string, resume bool) (*pb.AgentChat, error)
+	// Chats (agent chats; scalar-return mutators mirror the boss client surface
+	// exactly).
+	RecordChat(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error)
 	ListChats(ctx context.Context, sessionID string) ([]*pb.AgentChat, error)
 	UpdateChatTitle(ctx context.Context, agentSessionID, title string) error
 	DeleteChat(ctx context.Context, agentSessionID string) error

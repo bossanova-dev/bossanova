@@ -33,14 +33,16 @@ export function cssDeclarations(css) {
   const declaration = (end) => {
     const text = source.slice(start, end)
     const colon = text.indexOf(':')
-    const property = text.slice(0, colon).trim().toLowerCase()
+    const raw = text.slice(0, colon).trim()
+    const isCustom = /^-{2}/.test(raw)
+    const property = isCustom ? raw : raw.toLowerCase()
     if (colon === -1 || property.startsWith('@') || stack.length === 0) return
     found.push({
       property,
       value: text.slice(colon + 1),
       valueStart: start + colon + 1,
       line: source.slice(0, start + text.search(/\S/)).split('\n').length,
-      tokenDefinition: /^-{2}/.test(property) && isTokenScope(stack),
+      tokenDefinition: isCustom && isTokenScope(stack),
       stack: [...stack],
     })
   }

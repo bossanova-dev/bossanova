@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/ed25519"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net/http/httptest"
@@ -391,7 +392,7 @@ func TestOrgRosterSyncPinnedEndorsementSurvivesOwnerRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rotated, err := verifyMemberRoster("owner", snapshot, domain.DeviceRosterSnapshot{}, nil)
+	rotated, err := verifyMemberRoster("owner", snapshot, domain.DeviceRosterSnapshot{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,5 +433,311 @@ func TestOrgRosterSyncExcludesTeammateHostedServiceDevices(t *testing.T) {
 	}
 	if _, err := roster.Get(t.Context(), gwID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("teammate hosted-service Get(%q) = %v, want ErrNotFound", gwID, err)
+	}
+}
+
+func TestUnboundNonMemberCannotSpoofDeviceRosterUpgrade(t *testing.T) {
+	roster, cloud, _, _, teammate := organizationSyncFixture(t)
+	if err := roster.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	own, err := roster.OwnerRoster.VerifiedRoster(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	outsiderKey, outsiderRoster, outsiderWire := organizationSyncUser(t, "outsider", 96)
+	outsiderDevID := outsiderRoster.Devices()[0].ID
+	prevHash := outsiderRoster.Head().Hash
+	var seqBuf, tsBuf [8]byte
+	binary.BigEndian.PutUint64(seqBuf[:], 1)
+	binary.BigEndian.PutUint64(tsBuf[:], 1700000101)
+	fields := [][]byte{
+		{device.EntryVersion},
+		[]byte("outsider"),
+		seqBuf[:],
+		prevHash[:],
+		[]byte("future_device_op"),
+		[]byte(outsiderDevID),
+		nil, nil, nil, nil, nil, nil,
+		tsBuf[:],
+		[]byte(outsiderDevID),
+	}
+	var raw bytes.Buffer
+	raw.WriteString(device.DomainEntry)
+	var lenBuf [4]byte
+	for _, field := range fields {
+		binary.BigEndian.PutUint32(lenBuf[:], uint32(len(field)))
+		raw.Write(lenBuf[:])
+		raw.Write(field)
+	}
+	unknownEntry := raw.Bytes()
+	unknownHash := device.EntryHash(unknownEntry)
+	outsiderWire.Entries = append(outsiderWire.Entries, &pb.DeviceRosterEntry{
+		Seq:       1,
+		Entry:     unknownEntry,
+		Signature: ed25519.Sign(outsiderKey, unknownEntry),
+		EntryHash: unknownHash[:],
+	})
+	outsiderWire.Head = &pb.DeviceRosterHead{Seq: 1, EntryHash: unknownHash[:]}
+
+	// 1. Injecting an unbound non-member with a validly signed unknown entry kind must not fail
+	//    OrganizationRosterSync or ContentKeyRoster, nor report a device-roster upgrade problem.
+	cloud.members = append(cloud.members, outsiderWire)
+	if err := roster.Sync(t.Context()); err != nil {
+		t.Fatalf("OrganizationRosterSync.Sync failed on unbound non-member: %v", err)
+	}
+	if problems := roster.Problems(); len(problems) != 0 {
+		t.Fatalf("OrganizationRosterSync.Problems() = %+v, want empty", problems)
+	}
+	if _, err := roster.Get(t.Context(), teammate.Devices()[0].ID); err != nil {
+		t.Fatalf("teammate lost after unbound non-member injection: %v", err)
+	}
+
+	ckr := &ContentKeyRoster{
+		Client:    roster.Client,
+		Token:     roster.Token,
+		heads:     make(map[string]org.Head),
+		userHeads: make(map[string]device.Head),
+	}
+	if scope, err := ckr.organization(t.Context(), "org", "owner", own); err != nil || !scope.VerifiedRoster {
+		t.Fatalf("ContentKeyRoster.organization = (%+v, %v), want verified roster", scope, err)
+	}
+
+	// 2. Substituting a real member's roster with a mismatched genesis + unknown kind must fail
+	//    genesis-root binding without returning device.ErrUnknownEntryKind.
+	substituted := &pb.OrganizationMemberRoster{
+		UserId:  "teammate",
+		Head:    outsiderWire.Head,
+		Entries: outsiderWire.Entries,
+	}
+	cloud.members = []*pb.OrganizationMemberRoster{cloud.members[0], substituted}
+	if err := roster.Sync(t.Context()); err == nil || errors.Is(err, device.ErrUnknownEntryKind) {
+		t.Fatalf("OrganizationRosterSync.Sync substituted member err = %v, want non-upgrade error", err)
+	}
+	for _, p := range roster.Problems() {
+		if strings.Contains(p.Message, "Upgrade Bossanova") {
+			t.Fatalf("OrganizationRosterSync reported upgrade problem for mismatched genesis: %+v", p)
+		}
+	}
+	if _, err := ckr.organization(t.Context(), "org", "owner", own); err == nil || errors.Is(err, device.ErrUnknownEntryKind) {
+		t.Fatalf("ContentKeyRoster.organization substituted member err = %v, want non-upgrade error", err)
+	}
+}
+
+func TestRemovedMemberPinAndRevocationsPreservedAgainstTamperedRoster(t *testing.T) {
+	for _, tc := range []string{"empty-entries", "substituted-genesis", "omitted"} {
+		t.Run(tc, func(t *testing.T) {
+			roster, cloud, store, teammateKey, _ := organizationSyncFixture(t)
+			ctx := t.Context()
+
+			revokedKey := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{73}, 32))
+			revokedPub := revokedKey.Public().(ed25519.PublicKey)
+			revokedID, err := device.DeviceID(revokedPub)
+			if err != nil {
+				t.Fatal(err)
+			}
+			revokedBox, err := ecdh.X25519().NewPrivateKey(bytes.Repeat([]byte{74}, 32))
+			if err != nil {
+				t.Fatal(err)
+			}
+			appendOrganizationMemberDevice(t, cloud.members[1], teammateKey, device.Entry{
+				Kind:       device.KindAdd,
+				DeviceID:   revokedID,
+				DeviceKind: device.DeviceKindCLI,
+				SigningPub: revokedPub,
+				SealingPub: revokedBox.PublicKey().Bytes(),
+			})
+			appendOrganizationMemberDevice(t, cloud.members[1], teammateKey, device.Entry{
+				Kind:     device.KindRevoke,
+				DeviceID: revokedID,
+			})
+
+			if err := roster.Sync(ctx); err != nil {
+				t.Fatalf("initial Sync: %v", err)
+			}
+			prevTeammate, ok := store.snapshots["org"].Members["teammate"]
+			if !ok || prevTeammate.Head == nil || len(prevTeammate.Entries) != 3 {
+				t.Fatalf("initial teammate pin = (%+v, %v), want 3 entries", prevTeammate, ok)
+			}
+
+			ownerKey, ownerRoster, _ := organizationSyncUser(t, "owner", 41)
+			prevOrgHash := org.EntryHash(cloud.records[1].Entry)
+			removeRec, err := org.Sign(org.Entry{
+				OrganizationID: "org",
+				Seq:            2,
+				PrevHash:       prevOrgHash[:],
+				Kind:           org.KindRemoveMember,
+				Subject:        org.Subject{UserID: "teammate"},
+				CreatedAt:      3,
+				SignerUserID:   "owner",
+				SignerDeviceID: ownerRoster.Devices()[0].ID,
+			}, ownerKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cloud.records = append(cloud.records, removeRec)
+
+			switch tc {
+			case "empty-entries":
+				cloud.members[1] = &pb.OrganizationMemberRoster{
+					UserId: "teammate",
+					Head:   cloud.members[1].Head,
+				}
+			case "substituted-genesis":
+				altKey, altRoster, altWire := organizationSyncUser(t, "teammate", 98)
+				altDevID := altRoster.Devices()[0].ID
+				altPrev := altRoster.Head().Hash
+				var seqBuf, tsBuf [8]byte
+				binary.BigEndian.PutUint64(seqBuf[:], 1)
+				binary.BigEndian.PutUint64(tsBuf[:], 1700000101)
+				fields := [][]byte{
+					{device.EntryVersion},
+					[]byte("teammate"),
+					seqBuf[:],
+					altPrev[:],
+					[]byte("future_device_op"),
+					[]byte(altDevID),
+					nil, nil, nil, nil, nil, nil,
+					tsBuf[:],
+					[]byte(altDevID),
+				}
+				var raw bytes.Buffer
+				raw.WriteString(device.DomainEntry)
+				var lenBuf [4]byte
+				for _, field := range fields {
+					binary.BigEndian.PutUint32(lenBuf[:], uint32(len(field)))
+					raw.Write(lenBuf[:])
+					raw.Write(field)
+				}
+				unknownEntry := raw.Bytes()
+				unknownHash := device.EntryHash(unknownEntry)
+				altWire.Entries = append(altWire.Entries, &pb.DeviceRosterEntry{
+					Seq:       1,
+					Entry:     unknownEntry,
+					Signature: ed25519.Sign(altKey, unknownEntry),
+					EntryHash: unknownHash[:],
+				})
+				altWire.Head = &pb.DeviceRosterHead{Seq: 1, EntryHash: unknownHash[:]}
+				cloud.members[1] = altWire
+			case "omitted":
+				cloud.members = cloud.members[:1]
+			}
+
+			err = roster.Sync(ctx)
+			if tc == "omitted" {
+				if err != nil {
+					t.Fatalf("Sync(omitted) err = %v, want nil", err)
+				}
+			} else {
+				if !errors.Is(err, device.ErrRollback) {
+					t.Fatalf("Sync(%s) err = %v, want device.ErrRollback", tc, err)
+				}
+				if errors.Is(err, device.ErrUnknownEntryKind) {
+					t.Fatalf("Sync(%s) leaked device.ErrUnknownEntryKind: %v", tc, err)
+				}
+				for _, p := range roster.Problems() {
+					if strings.Contains(p.Message, "Upgrade Bossanova") {
+						t.Fatalf("Sync(%s) reported upgrade problem: %+v", tc, p)
+					}
+				}
+			}
+
+			gotTeammate, stillPresent := store.snapshots["org"].Members["teammate"]
+			if !stillPresent || gotTeammate.Head == nil || gotTeammate.Head.Seq != prevTeammate.Head.Seq || gotTeammate.Head.EntryHash != prevTeammate.Head.EntryHash || len(gotTeammate.Entries) != len(prevTeammate.Entries) {
+				t.Fatalf("persisted teammate pin changed: got (%+v, %v), want (%+v, true)", gotTeammate, stillPresent, prevTeammate)
+			}
+
+			restarted := &OrganizationRosterSync{
+				Client:        roster.Client,
+				Token:         roster.Token,
+				UserToken:     roster.UserToken,
+				Owner:         roster.Owner,
+				OwnerRoster:   roster.OwnerRoster,
+				StoreForScope: roster.StoreForScope,
+			}
+			scope, err := restarted.currentScope()
+			if err != nil {
+				t.Fatalf("restarted currentScope: %v", err)
+			}
+			if err := restarted.loadRevocations(ctx, scope, store); err != nil {
+				t.Fatalf("restarted loadRevocations: %v", err)
+			}
+			if !restarted.revocations["teammate"][string(revokedPub)] {
+				t.Fatalf("restarted revocations missing teammate revoked signing key")
+			}
+		})
+	}
+}
+
+func TestContentKeyRosterRejectsForgedOwnerRosterUnknownKind(t *testing.T) {
+	roster, cloud, _, _, _ := organizationSyncFixture(t)
+	own, err := roster.OwnerRoster.VerifiedRoster(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Attacker forges a replacement owner device roster with a signed unknown entry kind
+	// and a matching org found entry for an unpinned organization.
+	forgedKey, forgedRoster, forgedWire := organizationSyncUser(t, "owner", 99)
+	forgedDevID := forgedRoster.Devices()[0].ID
+	forgedRoot := forgedRoster.GenesisHash()
+	var seqBuf, tsBuf [8]byte
+	binary.BigEndian.PutUint64(seqBuf[:], 1)
+	binary.BigEndian.PutUint64(tsBuf[:], 1700000201)
+	var raw bytes.Buffer
+	raw.WriteString(device.DomainEntry)
+	var lenBuf [4]byte
+	for _, field := range [][]byte{
+		{device.EntryVersion},
+		[]byte("owner"),
+		seqBuf[:],
+		forgedRoot[:],
+		[]byte("future_device_op"),
+		[]byte(forgedDevID),
+		nil, nil, nil, nil, nil, nil,
+		tsBuf[:],
+		[]byte(forgedDevID),
+	} {
+		binary.BigEndian.PutUint32(lenBuf[:], uint32(len(field)))
+		raw.Write(lenBuf[:])
+		raw.Write(field)
+	}
+	unknownEntry := raw.Bytes()
+	unknownHash := device.EntryHash(unknownEntry)
+	forgedWire.Entries = append(forgedWire.Entries, &pb.DeviceRosterEntry{
+		Seq:       1,
+		Entry:     unknownEntry,
+		Signature: ed25519.Sign(forgedKey, unknownEntry),
+		EntryHash: unknownHash[:],
+	})
+	forgedWire.Head = &pb.DeviceRosterHead{Seq: 1, EntryHash: unknownHash[:]}
+
+	forgedFound, err := org.Sign(org.Entry{
+		OrganizationID: "org",
+		Kind:           org.KindFound,
+		Subject:        org.Subject{UserID: "owner", Role: org.RoleAdmin, RosterRoot: forgedRoot[:]},
+		CreatedAt:      1,
+		SignerUserID:   "owner",
+		SignerDeviceID: forgedDevID,
+	}, forgedKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cloud.records = []org.Record{forgedFound}
+	cloud.members = []*pb.OrganizationMemberRoster{forgedWire}
+	ckr := &ContentKeyRoster{
+		Client:    roster.Client,
+		Token:     roster.Token,
+		heads:     make(map[string]org.Head),
+		userHeads: make(map[string]device.Head),
+	}
+	_, err = ckr.organization(t.Context(), "org", "owner", own)
+	if err == nil {
+		t.Fatal("ContentKeyRoster.organization accepted forged owner roster, want error")
+	}
+	if errors.Is(err, device.ErrUnknownEntryKind) {
+		t.Fatalf("ContentKeyRoster.organization leaked device.ErrUnknownEntryKind for forged owner roster: %v", err)
 	}
 }

@@ -47,3 +47,7 @@ func (c *LocalClient) SubmitRecoveryAdd(ctx context.Context, r *pb.SubmitRecover
 	_, err := c.rpc.SubmitRecoveryAdd(ctx, connect.NewRequest(r))
 	return rpcerror.WrapError(err)
 }
+
+func (c *LocalClient) TrustRosterReset(ctx context.Context, r *pb.TrustRosterResetRequest) (*pb.TrustRosterResetResponse, error) {
+	return unaryMsg(c.rpc.TrustRosterReset(ctx, connect.NewRequest(r)))
+}

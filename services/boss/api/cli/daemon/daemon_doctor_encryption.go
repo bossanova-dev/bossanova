@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/recurser/boss/internal/domain/rpcerr"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
 )
@@ -19,6 +20,11 @@ func (deps *Group) reportDaemonEncryption(ctx context.Context, out io.Writer, cm
 	ctx, cancel := context.WithTimeout(ctx, daemonAuthProbeTimeout)
 	defer cancel()
 	status, err := deps.probeEncryptionStatus(ctx, cmd)
+	if headline, ok := rpcerr.RosterUpgradeHeadline(err); ok {
+		_, _ = fmt.Fprintf(out, "encryption: not ready — %s\n", headline)
+		_, _ = fmt.Fprintf(out, "  remedy: %s\n", rpcerr.RosterUpgradeRemedy())
+		return true
+	}
 	switch {
 	case err != nil && daemonAuthCheckUnsupported(err):
 		_, _ = fmt.Fprintln(out, "encryption: unknown — this daemon predates the check; upgrade it and run 'boss daemon restart'")
@@ -35,10 +41,19 @@ func (deps *Group) reportDaemonEncryption(ctx context.Context, out io.Writer, cm
 	}
 	_, _ = fmt.Fprintln(out, "encryption: not ready — affected sessions reach the web without their title, branch or review page")
 	for _, problem := range status.GetProblems() {
-		_, _ = fmt.Fprintf(out, "  %s: %s\n", sanitizeDaemonDoctorLine(encryptionProblemSubject(problem)), sanitizeDaemonDoctorLine(problem.GetMessage()))
-		_, _ = fmt.Fprintf(out, "    remedy: %s\n", sanitizeDaemonDoctorLine(problem.GetRemedy()))
+		message, remedy := normalizeEncryptionProblem(problem)
+		_, _ = fmt.Fprintf(out, "  %s: %s\n", sanitizeDaemonDoctorLine(encryptionProblemSubject(problem)), sanitizeDaemonDoctorLine(message))
+		_, _ = fmt.Fprintf(out, "    remedy: %s\n", sanitizeDaemonDoctorLine(remedy))
 	}
 	return true
+}
+
+func normalizeEncryptionProblem(problem *pb.EncryptionProblem) (message, remedy string) {
+	message, remedy = problem.GetMessage(), problem.GetRemedy()
+	if headline, ok := rpcerr.RosterUpgradeHeadlineForMessage(message); ok {
+		return headline, rpcerr.RosterUpgradeRemedy()
+	}
+	return message, remedy
 }
 
 // encryptionProblemSubject names what a problem is about: "content keys (organization org_1)".

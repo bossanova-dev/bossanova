@@ -9,6 +9,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/adapter/dotenv"
+	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -22,10 +23,7 @@ func (launchingChatStore) UpdateTmuxSessionName(context.Context, string, *string
 	return nil
 }
 
-// recordAndLaunch records a new claude chat in sess and returns what its
-// first launch was built with.
-func recordAndLaunch(t *testing.T, sess *models.Session, req *pb.RecordChatRequest) (*recordChatStoreFake, argvCall) {
-	t.Helper()
+func newRecordChatLaunchServer(sess *models.Session) (*Server, *recordChatStoreFake, *fakeArgvBuilder) {
 	chats := &recordChatStoreFake{}
 	tmuxer := &fakeTmuxClient{available: true, hasSession: false}
 	builder := claudeArgvBuilder()
@@ -41,6 +39,14 @@ func recordAndLaunch(t *testing.T, sess *models.Session, req *pb.RecordChatReque
 		},
 	}
 	srv.initDeferrers()
+	return srv, chats, builder
+}
+
+// recordAndLaunch records a new claude chat in sess and returns what its
+// first launch was built with.
+func recordAndLaunch(t *testing.T, sess *models.Session, req *pb.RecordChatRequest) (*recordChatStoreFake, argvCall) {
+	t.Helper()
+	srv, chats, builder := newRecordChatLaunchServer(sess)
 	req.SessionId = sess.ID
 	req.AgentSessionId = "0199a3c1-7b2e-7d40-9c55-1a2b3c4d5e70"
 	if _, err := srv.RecordChat(context.Background(), connect.NewRequest(req)); err != nil {
@@ -50,6 +56,43 @@ func recordAndLaunch(t *testing.T, sess *models.Session, req *pb.RecordChatReque
 		t.Fatalf("BuildInteractive calls = %d, want 1", len(builder.calls))
 	}
 	return chats, builder.calls[0]
+}
+
+// launchableModelLister lists models and answers the launch's session-id probe
+// with nothing, as an agent that has not written a transcript yet does.
+type launchableModelLister struct{ *modelListingAgent }
+
+func (launchableModelLister) ResolveInteractiveSessionID(context.Context, *pb.ResolveInteractiveSessionIDRequest) (*pb.ResolveInteractiveSessionIDResponse, error) {
+	return nil, nil
+}
+
+func TestRecordChat_NewChatTrimsAndChecksItsModelAndEffort(t *testing.T) {
+	sess := &models.Session{ID: "s1", RepoID: "r1", WorktreePath: t.TempDir(), AgentName: "claude", EffectiveEffort: "high"}
+	srv, chats, builder := newRecordChatLaunchServer(sess)
+	srv.agentClients = map[string]agent.RunnerClient{"claude": launchableModelLister{&modelListingAgent{models: []*pb.AgentModel{{Id: "sonnet", SupportedEfforts: []string{"low", "high"}}}}}}
+	record := func(model, effort string) error {
+		_, err := srv.RecordChat(context.Background(), connect.NewRequest(&pb.RecordChatRequest{
+			SessionId: sess.ID, AgentSessionId: "0199a3c1-7b2e-7d40-9c55-1a2b3c4d5e70", Title: "New chat", Model: &model, Effort: &effort,
+		}))
+		return err
+	}
+
+	if err := record("sonnet", "turbo"); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("effort turbo: code = %v, want InvalidArgument (err=%v)", connect.CodeOf(err), err)
+	}
+	if chats.created != nil || len(builder.calls) != 0 {
+		t.Fatalf("refused chat was recorded (%+v) or launched (%d)", chats.created, len(builder.calls))
+	}
+
+	if err := record(" sonnet ", " low "); err != nil {
+		t.Fatalf("RecordChat: %v", err)
+	}
+	if chats.created.Model != "sonnet" || chats.created.Effort != "low" {
+		t.Fatalf("recorded model/effort = %q/%q, want trimmed sonnet/low", chats.created.Model, chats.created.Effort)
+	}
+	if got := builder.calls[0]; got.model != "sonnet" || got.effort != "low" {
+		t.Fatalf("launch model/effort = %q/%q, want sonnet/low", got.model, got.effort)
+	}
 }
 
 func TestRecordChat_NewChatWithNoModelLaunchesOnTheSessionsModel(t *testing.T) {

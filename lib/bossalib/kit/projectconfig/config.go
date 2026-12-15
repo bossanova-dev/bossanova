@@ -183,7 +183,10 @@ type Cron struct {
 	FactoryStage *string `json:"factoryStage,omitempty"`
 	Agent        *string `json:"agent,omitempty"`
 	Model        *string `json:"model,omitempty"`
-	Prompt       *string `json:"prompt,omitempty"`
+	// Agent reasoning effort each fire runs under, such as low or high; absent
+	// means the agent's default. The daemon refuses a level the agent does not list.
+	Effort *string `json:"effort,omitempty"`
+	Prompt *string `json:"prompt,omitempty"`
 	// 5-field cron expression or descriptor such as @daily.
 	Schedule *string `json:"schedule,omitempty"`
 	// IANA time zone; absent means daemon-local.

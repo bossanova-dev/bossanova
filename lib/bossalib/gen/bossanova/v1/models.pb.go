@@ -7502,9 +7502,15 @@ type AgentAccount struct {
 	// SyncedAgentAccountMember body carrying the sealed reported_label for registry sync.
 	// Additive field: older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	ReportedLabelSealedBody *SealedBody `protobuf:"bytes,26,opt,name=reported_label_sealed_body,json=reportedLabelSealedBody,proto3" json:"reported_label_sealed_body,omitempty"` // NO credential field. Ever.
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	ReportedLabelSealedBody *SealedBody `protobuf:"bytes,26,opt,name=reported_label_sealed_body,json=reportedLabelSealedBody,proto3" json:"reported_label_sealed_body,omitempty"`
+	// Third-party upstream pool ("" = Anthropic) and its endpoint, display
+	// metadata only; the key stays in the daemon keyring. Additive fields: older
+	// clients ignore them; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	UpstreamName    string `protobuf:"bytes,27,opt,name=upstream_name,json=upstreamName,proto3" json:"upstream_name,omitempty"`
+	UpstreamBaseUrl string `protobuf:"bytes,28,opt,name=upstream_base_url,json=upstreamBaseUrl,proto3" json:"upstream_base_url,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AgentAccount) Reset() {
@@ -7710,6 +7716,20 @@ func (x *AgentAccount) GetReportedLabelSealedBody() *SealedBody {
 		return x.ReportedLabelSealedBody
 	}
 	return nil
+}
+
+func (x *AgentAccount) GetUpstreamName() string {
+	if x != nil {
+		return x.UpstreamName
+	}
+	return ""
+}
+
+func (x *AgentAccount) GetUpstreamBaseUrl() string {
+	if x != nil {
+		return x.UpstreamBaseUrl
+	}
+	return ""
 }
 
 // AgentAccountIdentity exposes equality metadata, never raw provider claims.
@@ -11782,8 +11802,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x19should_require_transition\x18\x15 \x01(\bB\x04\x90\xf4\x18\x01R\x17shouldRequireTransition\x128\n" +
 	"\x15has_observed_baseline\x18\x16 \x01(\bB\x04\x90\xf4\x18\x01R\x13hasObservedBaseline\x12?\n" +
 	"\vsealed_body\x18\x17 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBody\"\xfd\n" +
-	"\n" +
+	"sealedBody\"\xda\v\n" +
 	"\fAgentAccount\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12 \n" +
 	"\bprovider\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\bprovider\x12\x1a\n" +
@@ -11815,7 +11834,9 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\vsealed_body\x18\x18 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12W\n" +
 	"\x18synced_label_sealed_body\x18\x19 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\x15syncedLabelSealedBody\x12[\n" +
-	"\x1areported_label_sealed_body\x18\x1a \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\x17reportedLabelSealedBody:\x04\x98\xf4\x18\x02J\x04\b\x04\x10\x05R\x05email\"w\n" +
+	"\x1areported_label_sealed_body\x18\x1a \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\x17reportedLabelSealedBody\x12)\n" +
+	"\rupstream_name\x18\x1b \x01(\tB\x04\x90\xf4\x18\x02R\fupstreamName\x120\n" +
+	"\x11upstream_base_url\x18\x1c \x01(\tB\x04\x90\xf4\x18\x02R\x0fupstreamBaseUrl:\x04\x98\xf4\x18\x02J\x04\b\x04\x10\x05R\x05email\"w\n" +
 	"\x14AgentAccountIdentity\x12\x18\n" +
 	"\x04kind\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x04kind\x12\x1c\n" +
 	"\x06digest\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06digest\x12'\n" +

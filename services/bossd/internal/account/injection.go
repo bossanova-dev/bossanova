@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
+	"github.com/recurser/bossd/internal/domain"
 )
 
 // injection.go carries the typed outcome BOS-1142 introduced when the resolver
@@ -190,4 +191,17 @@ func InjectionOutcomeOf(err error) InjectionOutcome {
 		return ie.Outcome
 	}
 	return ""
+}
+
+// RefuseUnproxiedUpstream refuses a spawn whose env still carries a third-party
+// profile marker: the failover proxy did not take over the account's auth, and
+// the profile's key never enters a child env, so the child could only fall back
+// to the machine's Claude login. Callers check the final account env once the
+// proxy overlay has had its chance.
+func RefuseUnproxiedUpstream(accountID, provider string, env map[string]string) error {
+	if env[domain.UpstreamProfileEnvKey] == "" {
+		return nil
+	}
+	return undeterminedInjection(accountID, provider,
+		"third-party upstream accounts run only through the failover proxy, which is disabled or not bound for this spawn", nil)
 }

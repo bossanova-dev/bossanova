@@ -412,10 +412,10 @@ func TestPrepareFailover_ProbeNeverLogsSecrets(t *testing.T) {
 				t.Fatalf("logs %q, want a line containing %q", out, tc.wantLog)
 			}
 			// The materialized bearer is what a careless log line would leak.
-			if res.Token == "" {
+			if res.Auth.OAuthToken() == "" {
 				t.Fatal("no token materialized; the leak assertion below would be vacuous")
 			}
-			if strings.Contains(out, res.Token) {
+			if strings.Contains(out, res.Auth.OAuthToken()) {
 				t.Fatalf("logs leaked the materialized bearer token: %q", out)
 			}
 		})
@@ -443,6 +443,11 @@ func (m *syncMaterializer) Materialize(context.Context, *domain.AgentAccount) (m
 	defer m.mu.Unlock()
 	m.calls++
 	return m.env, nil
+}
+
+func (m *syncMaterializer) UpstreamAuth(ctx context.Context, acct *domain.AgentAccount) (domain.UpstreamAuth, error) {
+	env, err := m.Materialize(ctx, acct)
+	return domain.OAuthUpstream(env[claudeOAuthTokenEnvKey]), err
 }
 
 type syncDecider struct {

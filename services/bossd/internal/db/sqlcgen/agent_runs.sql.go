@@ -12,34 +12,39 @@ import (
 
 const createAgentRun = `-- name: CreateAgentRun :exec
 INSERT INTO agent_runs
-		   (id, session_id, agent_session_id, agent_name, model, effort, started_at, stopped_at,
+		   (id, session_id, agent_session_id, agent_name, model, resolved_model, effort, started_at, stopped_at,
 		    stop_reason, parent_model_call_count, child_model_call_count, tool_call_count,
-		    subagent_count, direct_subagent_count, output_token_count, reasoning_token_count,
+		    subagent_count, direct_subagent_count, input_token_count, cache_read_token_count,
+		    cache_creation_token_count, output_token_count, reasoning_token_count,
 		    reviewer_dispatch_count, terminal_state, is_backfilled, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAgentRunParams struct {
-	ID                    string
-	SessionID             string
-	AgentSessionID        string
-	AgentName             string
-	Model                 string
-	Effort                string
-	StartedAt             string
-	StoppedAt             *string
-	StopReason            string
-	ParentModelCallCount  int64
-	ChildModelCallCount   int64
-	ToolCallCount         int64
-	SubagentCount         int64
-	DirectSubagentCount   int64
-	OutputTokenCount      *int64
-	ReasoningTokenCount   *int64
-	ReviewerDispatchCount int64
-	TerminalState         string
-	IsBackfilled          bool
-	UpdatedAt             string
+	ID                      string
+	SessionID               string
+	AgentSessionID          string
+	AgentName               string
+	Model                   string
+	ResolvedModel           string
+	Effort                  string
+	StartedAt               string
+	StoppedAt               *string
+	StopReason              string
+	ParentModelCallCount    int64
+	ChildModelCallCount     int64
+	ToolCallCount           int64
+	SubagentCount           int64
+	DirectSubagentCount     int64
+	InputTokenCount         *int64
+	CacheReadTokenCount     *int64
+	CacheCreationTokenCount *int64
+	OutputTokenCount        *int64
+	ReasoningTokenCount     *int64
+	ReviewerDispatchCount   int64
+	TerminalState           string
+	IsBackfilled            bool
+	UpdatedAt               string
 }
 
 func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) error {
@@ -49,6 +54,7 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 		arg.AgentSessionID,
 		arg.AgentName,
 		arg.Model,
+		arg.ResolvedModel,
 		arg.Effort,
 		arg.StartedAt,
 		arg.StoppedAt,
@@ -58,6 +64,9 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 		arg.ToolCallCount,
 		arg.SubagentCount,
 		arg.DirectSubagentCount,
+		arg.InputTokenCount,
+		arg.CacheReadTokenCount,
+		arg.CacheCreationTokenCount,
 		arg.OutputTokenCount,
 		arg.ReasoningTokenCount,
 		arg.ReviewerDispatchCount,
@@ -71,22 +80,27 @@ func (q *Queries) CreateAgentRun(ctx context.Context, arg CreateAgentRunParams) 
 const createAgentRunChild = `-- name: CreateAgentRunChild :exec
 INSERT INTO agent_run_children
 			   (id, agent_run_id, agent_session_id, parent_agent_id, spawn_depth, started_at,
-			    stopped_at, model_call_count, tool_call_count, output_token_count, reasoning_token_count)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			    stopped_at, model_call_count, tool_call_count, model, input_token_count,
+			    cache_read_token_count, cache_creation_token_count, output_token_count, reasoning_token_count)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAgentRunChildParams struct {
-	ID                  string
-	AgentRunID          string
-	AgentSessionID      string
-	ParentAgentID       string
-	SpawnDepth          int32
-	StartedAt           string
-	StoppedAt           *string
-	ModelCallCount      int64
-	ToolCallCount       int64
-	OutputTokenCount    *int64
-	ReasoningTokenCount *int64
+	ID                      string
+	AgentRunID              string
+	AgentSessionID          string
+	ParentAgentID           string
+	SpawnDepth              int32
+	StartedAt               string
+	StoppedAt               *string
+	ModelCallCount          int64
+	ToolCallCount           int64
+	Model                   string
+	InputTokenCount         *int64
+	CacheReadTokenCount     *int64
+	CacheCreationTokenCount *int64
+	OutputTokenCount        *int64
+	ReasoningTokenCount     *int64
 }
 
 func (q *Queries) CreateAgentRunChild(ctx context.Context, arg CreateAgentRunChildParams) error {
@@ -100,6 +114,10 @@ func (q *Queries) CreateAgentRunChild(ctx context.Context, arg CreateAgentRunChi
 		arg.StoppedAt,
 		arg.ModelCallCount,
 		arg.ToolCallCount,
+		arg.Model,
+		arg.InputTokenCount,
+		arg.CacheReadTokenCount,
+		arg.CacheCreationTokenCount,
 		arg.OutputTokenCount,
 		arg.ReasoningTokenCount,
 	)
@@ -235,7 +253,7 @@ func (q *Queries) ListAgentRunBackfillSessions(ctx context.Context) ([]ListAgent
 }
 
 const listAgentRunChildren = `-- name: ListAgentRunChildren :many
-SELECT id, agent_run_id, agent_session_id, parent_agent_id, spawn_depth, started_at, stopped_at, model_call_count, tool_call_count, output_token_count, reasoning_token_count, created_at FROM agent_run_children WHERE agent_run_id = ? ORDER BY started_at, id
+SELECT id, agent_run_id, agent_session_id, parent_agent_id, spawn_depth, started_at, stopped_at, model_call_count, tool_call_count, output_token_count, reasoning_token_count, created_at, model, input_token_count, cache_read_token_count, cache_creation_token_count FROM agent_run_children WHERE agent_run_id = ? ORDER BY started_at, id
 `
 
 func (q *Queries) ListAgentRunChildren(ctx context.Context, agentRunID string) ([]AgentRunChild, error) {
@@ -260,6 +278,10 @@ func (q *Queries) ListAgentRunChildren(ctx context.Context, agentRunID string) (
 			&i.OutputTokenCount,
 			&i.ReasoningTokenCount,
 			&i.CreatedAt,
+			&i.Model,
+			&i.InputTokenCount,
+			&i.CacheReadTokenCount,
+			&i.CacheCreationTokenCount,
 		); err != nil {
 			return nil, err
 		}
@@ -275,15 +297,23 @@ func (q *Queries) ListAgentRunChildren(ctx context.Context, agentRunID string) (
 }
 
 const listAgentRuns = `-- name: ListAgentRuns :many
-SELECT ar.id, ar.session_id, ar.agent_session_id, CAST(COALESCE(NULLIF(ar.agent_name, ''), s.agent_name) AS TEXT) AS agent_name, ar.model, ar.effort,
+SELECT ar.id, ar.session_id, ar.agent_session_id, CAST(COALESCE(NULLIF(ar.agent_name, ''), s.agent_name) AS TEXT) AS agent_name, ar.model, ar.resolved_model, ar.effort,
 		        ar.started_at, ar.stopped_at, ar.stop_reason, ar.parent_model_call_count,
 		        ar.child_model_call_count, ar.tool_call_count, ar.subagent_count,
-		        ar.direct_subagent_count, ar.output_token_count, ar.reasoning_token_count,
+		        ar.direct_subagent_count, ar.input_token_count, ar.cache_read_token_count,
+		        ar.cache_creation_token_count, ar.output_token_count, ar.reasoning_token_count,
 		        ar.reviewer_dispatch_count, ar.terminal_state,
-		        ar.is_backfilled, CAST(COALESCE(r.display_name, '') AS TEXT) AS repo_display_name
+		        ar.is_backfilled, CAST(COALESCE(r.display_name, '') AS TEXT) AS repo_display_name,
+		        -- A live run is keyed by the daemon's agent session id, a backfilled one by the provider's.
+		        CAST(COALESCE(ac.role, (SELECT pc.role FROM agent_chats pc
+		                                 WHERE pc.session_id = ar.session_id AND pc.provider_session_id = ar.agent_session_id
+		                                 ORDER BY pc.created_at LIMIT 1), '') AS TEXT) AS chat_role,
+		        CAST(COALESCE(cj.name, '') AS TEXT) AS cron_job_name
 		 FROM agent_runs ar
 		 JOIN sessions s ON s.id = ar.session_id
-		 LEFT JOIN repos r ON r.id = s.repo_id WHERE (CAST(?1 AS TEXT) IS NULL OR ar.session_id = ?1)
+		 LEFT JOIN repos r ON r.id = s.repo_id
+		 LEFT JOIN agent_chats ac ON ac.agent_session_id = ar.agent_session_id
+		 LEFT JOIN cron_jobs cj ON cj.id = s.cron_job_id WHERE (CAST(?1 AS TEXT) IS NULL OR ar.session_id = ?1)
 AND (CAST(?2 AS TEXT) IS NULL OR COALESCE(NULLIF(ar.agent_name, ''), s.agent_name) = ?2)
 AND (CAST(?3 AS TEXT) IS NULL OR r.display_name = ?3)
 AND (CAST(?4 AS TEXT) IS NULL OR ar.started_at >= ?4)
@@ -306,26 +336,32 @@ type ListAgentRunsParams struct {
 }
 
 type ListAgentRunsRow struct {
-	ID                    string
-	SessionID             string
-	AgentSessionID        string
-	AgentName             string
-	Model                 string
-	Effort                string
-	StartedAt             string
-	StoppedAt             *string
-	StopReason            string
-	ParentModelCallCount  int64
-	ChildModelCallCount   int64
-	ToolCallCount         int64
-	SubagentCount         int64
-	DirectSubagentCount   int64
-	OutputTokenCount      *int64
-	ReasoningTokenCount   *int64
-	ReviewerDispatchCount int64
-	TerminalState         string
-	IsBackfilled          bool
-	RepoDisplayName       string
+	ID                      string
+	SessionID               string
+	AgentSessionID          string
+	AgentName               string
+	Model                   string
+	ResolvedModel           string
+	Effort                  string
+	StartedAt               string
+	StoppedAt               *string
+	StopReason              string
+	ParentModelCallCount    int64
+	ChildModelCallCount     int64
+	ToolCallCount           int64
+	SubagentCount           int64
+	DirectSubagentCount     int64
+	InputTokenCount         *int64
+	CacheReadTokenCount     *int64
+	CacheCreationTokenCount *int64
+	OutputTokenCount        *int64
+	ReasoningTokenCount     *int64
+	ReviewerDispatchCount   int64
+	TerminalState           string
+	IsBackfilled            bool
+	RepoDisplayName         string
+	ChatRole                string
+	CronJobName             string
 }
 
 func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([]ListAgentRunsRow, error) {
@@ -352,6 +388,7 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 			&i.AgentSessionID,
 			&i.AgentName,
 			&i.Model,
+			&i.ResolvedModel,
 			&i.Effort,
 			&i.StartedAt,
 			&i.StoppedAt,
@@ -361,12 +398,17 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 			&i.ToolCallCount,
 			&i.SubagentCount,
 			&i.DirectSubagentCount,
+			&i.InputTokenCount,
+			&i.CacheReadTokenCount,
+			&i.CacheCreationTokenCount,
 			&i.OutputTokenCount,
 			&i.ReasoningTokenCount,
 			&i.ReviewerDispatchCount,
 			&i.TerminalState,
 			&i.IsBackfilled,
 			&i.RepoDisplayName,
+			&i.ChatRole,
+			&i.CronJobName,
 		); err != nil {
 			return nil, err
 		}
@@ -470,27 +512,38 @@ func (q *Queries) MarkOpenAgentRunsStopped(ctx context.Context, arg MarkOpenAgen
 const recordAgentRunTelemetry = `-- name: RecordAgentRunTelemetry :execrows
 UPDATE agent_runs
 		 SET parent_model_call_count = ?1, child_model_call_count = ?2, tool_call_count = ?3,
-		     subagent_count = ?4, direct_subagent_count = ?5, output_token_count = ?6,
-		     reasoning_token_count = ?7,
+		     subagent_count = ?4, direct_subagent_count = ?5,
+		     -- A recorder that cannot see input-side kinds (RecordRunTelemetry) keeps those recorded earlier.
+		     input_token_count = COALESCE(?6, input_token_count),
+		     cache_read_token_count = COALESCE(?7, cache_read_token_count),
+		     cache_creation_token_count = COALESCE(?8, cache_creation_token_count),
+		     output_token_count = ?9,
+		     reasoning_token_count = ?10,
+		     -- A recorder whose transcript names no model keeps the one recorded earlier.
+		     resolved_model = CASE WHEN CAST(?11 AS TEXT) = '' THEN resolved_model ELSE ?11 END,
 		     -- A recorder without review fields must preserve earlier review telemetry.
-		     reviewer_dispatch_count = CASE WHEN CAST(?8 AS INTEGER) = 0 THEN reviewer_dispatch_count ELSE ?8 END,
-		     terminal_state = CASE WHEN CAST(?9 AS TEXT) = '' THEN terminal_state ELSE ?9 END,
-		     updated_at = ?10
-		 WHERE id = ?11
+		     reviewer_dispatch_count = CASE WHEN CAST(?12 AS INTEGER) = 0 THEN reviewer_dispatch_count ELSE ?12 END,
+		     terminal_state = CASE WHEN CAST(?13 AS TEXT) = '' THEN terminal_state ELSE ?13 END,
+		     updated_at = ?14
+		 WHERE id = ?15
 `
 
 type RecordAgentRunTelemetryParams struct {
-	ParentModelCallCount  int64
-	ChildModelCallCount   int64
-	ToolCallCount         int64
-	SubagentCount         int64
-	DirectSubagentCount   int64
-	OutputTokenCount      *int64
-	ReasoningTokenCount   *int64
-	ReviewerDispatchCount int64
-	TerminalState         string
-	UpdatedAt             string
-	ID                    string
+	ParentModelCallCount    int64
+	ChildModelCallCount     int64
+	ToolCallCount           int64
+	SubagentCount           int64
+	DirectSubagentCount     int64
+	InputTokenCount         *int64
+	CacheReadTokenCount     *int64
+	CacheCreationTokenCount *int64
+	OutputTokenCount        *int64
+	ReasoningTokenCount     *int64
+	ResolvedModel           string
+	ReviewerDispatchCount   int64
+	TerminalState           string
+	UpdatedAt               string
+	ID                      string
 }
 
 func (q *Queries) RecordAgentRunTelemetry(ctx context.Context, arg RecordAgentRunTelemetryParams) (int64, error) {
@@ -500,8 +553,12 @@ func (q *Queries) RecordAgentRunTelemetry(ctx context.Context, arg RecordAgentRu
 		arg.ToolCallCount,
 		arg.SubagentCount,
 		arg.DirectSubagentCount,
+		arg.InputTokenCount,
+		arg.CacheReadTokenCount,
+		arg.CacheCreationTokenCount,
 		arg.OutputTokenCount,
 		arg.ReasoningTokenCount,
+		arg.ResolvedModel,
 		arg.ReviewerDispatchCount,
 		arg.TerminalState,
 		arg.UpdatedAt,

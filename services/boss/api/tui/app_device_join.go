@@ -23,6 +23,8 @@ type deviceJoinPollTickMsg struct{}
 type deviceJoinPollResultMsg struct {
 	requests []*pb.LocalDeviceJoinRequest
 	err      error
+	// approval is nil when this tick did not read the roster.
+	approval *approvalWaitResult
 }
 
 func (a App) startDeviceJoinPoll() tea.Cmd {
@@ -41,7 +43,7 @@ func (a App) deviceJoinTickCmd() tea.Cmd {
 	})
 }
 
-func fetchDeviceJoinRequestsCmd(baseCtx context.Context, client devicejoin.Client) tea.Cmd {
+func fetchDeviceJoinRequestsCmd(baseCtx context.Context, client devicejoin.Client, roster approvalWaitClient) tea.Cmd {
 	if baseCtx == nil {
 		baseCtx = context.Background()
 	}
@@ -52,6 +54,7 @@ func fetchDeviceJoinRequestsCmd(baseCtx context.Context, client devicejoin.Clien
 		return deviceJoinPollResultMsg{
 			requests: res.GetJoinRequests(),
 			err:      err,
+			approval: fetchApprovalWait(baseCtx, roster),
 		}
 	}
 }
@@ -64,13 +67,18 @@ func (a App) handleDeviceJoinPollTick() (App, tea.Cmd) {
 	if !ok || client == nil {
 		return a, nil
 	}
-	if a.activeView == ui.ViewAttach || a.activeView == ui.ViewDeviceJoinPrompt {
+	if a.activeView == ui.ViewAttach || a.activeView == ui.ViewDeviceJoinPrompt || a.activeView == ui.ViewRecoveryPrompt {
 		return a, a.deviceJoinTickCmd()
 	}
-	return a, fetchDeviceJoinRequestsCmd(a.ctx, client)
+	var roster approvalWaitClient
+	if rc, ok := a.client.(approvalWaitClient); ok && !a.approvalWaitPollStopped {
+		roster = rc
+	}
+	return a, fetchDeviceJoinRequestsCmd(a.ctx, client, roster)
 }
 
 func (a App) handleDeviceJoinPollResult(msg deviceJoinPollResultMsg) (App, tea.Cmd) {
+	a = a.applyApprovalWait(msg.approval)
 	if rpcerr.KindOf(msg.err) == rpcerr.Unimplemented {
 		a.deviceJoinPollStopped = true
 		return a, nil
@@ -106,6 +114,13 @@ func (a App) handleDeviceJoinClosed(msg ui.DeviceJoinClosedMsg) (App, tea.Cmd) {
 	if returnView == 0 && a.deviceJoin.PreviousView() != 0 {
 		returnView = a.deviceJoin.PreviousView()
 	}
+	return a.returnFromPopUp(returnView)
+}
+
+// returnFromPopUp restores the screen a pop-up (device join or recovery
+// phrase) opened over, finishing any chat-picker or trash hand-off that
+// completed while it was open.
+func (a App) returnFromPopUp(returnView ui.View) (App, tea.Cmd) {
 	if returnView == ui.ViewChatPicker && (a.chatPicker.Cancelled() || a.chatPicker.Archived()) {
 		return a.finishChatPicker()
 	}
@@ -131,18 +146,17 @@ func (a App) handleDeviceJoinClosed(msg ui.DeviceJoinClosedMsg) (App, tea.Cmd) {
 }
 
 func (a App) updateDeviceJoin(msg tea.Msg) (App, tea.Cmd) {
-	if isDeviceJoinForegroundMsg(msg) {
+	if devicejoin.IsAsyncMsg(msg) || isPopUpForegroundMsg(msg) {
 		var cmd tea.Cmd
 		a.deviceJoin, cmd = a.deviceJoin.Update(msg)
 		return a, cmd
 	}
-	return a.updateDeviceJoinBackground(msg)
+	return a.updatePopUpBackground(a.deviceJoin.PreviousView(), msg)
 }
 
-func isDeviceJoinForegroundMsg(msg tea.Msg) bool {
-	if devicejoin.IsAsyncMsg(msg) {
-		return true
-	}
+// isPopUpForegroundMsg reports whether msg is input or sizing that belongs to
+// the open pop-up rather than the screen behind it.
+func isPopUpForegroundMsg(msg tea.Msg) bool {
 	switch msg.(type) {
 	case tea.KeyMsg, tea.MouseMsg, tea.PasteMsg, tea.WindowSizeMsg, tea.FocusMsg, tea.BlurMsg:
 		return true
@@ -150,8 +164,10 @@ func isDeviceJoinForegroundMsg(msg tea.Msg) bool {
 	return false
 }
 
-func (a App) updateDeviceJoinBackground(msg tea.Msg) (App, tea.Cmd) {
-	switch a.deviceJoin.PreviousView() {
+// updatePopUpBackground keeps the screen behind a pop-up current while the
+// pop-up has focus.
+func (a App) updatePopUpBackground(previous ui.View, msg tea.Msg) (App, tea.Cmd) {
+	switch previous {
 	case ui.ViewHome:
 		if _, isHomeTick := msg.(tickMsg); isHomeTick {
 			return a, nil
@@ -187,6 +203,7 @@ func (a App) updateDeviceJoinBackground(msg tea.Msg) (App, tea.Cmd) {
 		return a, updateSub(&a.accountsList, msg)
 	case ui.ViewAttach,
 		ui.ViewDeviceJoinPrompt,
+		ui.ViewRecoveryPrompt,
 		ui.ViewBugReport,
 		ui.ViewOnboarding,
 		ui.ViewLogin,
@@ -205,6 +222,7 @@ func (a *App) canOpenDeviceJoinPrompt() bool {
 	switch a.activeView {
 	case ui.ViewAttach,
 		ui.ViewDeviceJoinPrompt,
+		ui.ViewRecoveryPrompt,
 		ui.ViewBugReport,
 		ui.ViewOnboarding,
 		ui.ViewLogin,

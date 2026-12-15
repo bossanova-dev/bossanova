@@ -44,6 +44,10 @@ func (fixedMaterializer) Materialize(context.Context, *domain.AgentAccount) (map
 	return map[string]string{}, nil
 }
 
+func (fixedMaterializer) UpstreamAuth(context.Context, *domain.AgentAccount) (domain.UpstreamAuth, error) {
+	return domain.UpstreamAuth{}, nil
+}
+
 type revivalWindowFixture struct {
 	ctx      context.Context
 	sessions *status.RecomputingSessionStore

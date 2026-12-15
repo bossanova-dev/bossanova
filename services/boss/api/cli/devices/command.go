@@ -10,6 +10,7 @@ import (
 
 	"github.com/recurser/boss/api/cli/cliutil"
 	"github.com/recurser/boss/internal/domain/rpcerr"
+	"github.com/recurser/boss/internal/recoveryflow"
 	"github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
@@ -70,7 +71,7 @@ func writeList(cmd *cobra.Command, v *pb.ListRosterDevicesResponse) error {
 		return e
 	}
 	if !v.HasRecoveryKey {
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Set up a recovery key with boss devices recovery setup before losing access to your devices."); err != nil {
+		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Set up a recovery key with "+recoveryflow.SetupCommand+" before losing access to your devices."); err != nil {
 			return err
 		}
 	}

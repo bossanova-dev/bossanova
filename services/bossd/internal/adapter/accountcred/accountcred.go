@@ -8,7 +8,8 @@
 // dbus and cannot leak the SecretService goroutine goleak flags on Linux.
 //
 // Blobs are opaque []byte here — this package does not parse Claude vs Codex
-// payloads (that is credential materialization, a later ticket). SQLite never
+// payloads (that is credential materialization). It only reads a blob's kind
+// tag to keep a third-party upstream profile under its own key. SQLite never
 // stores a secret (decision D3); credential bytes flow ONLY through this store.
 // Blob contents are never logged and never appear in returned error strings.
 package accountcred
@@ -23,6 +24,7 @@ import (
 
 	"github.com/99designs/keyring"
 
+	"github.com/recurser/bossalib/agentcred"
 	"github.com/recurser/bossalib/contract/daemon/keyringutil"
 )
 
@@ -138,6 +140,14 @@ func itemKey(accountID string) string {
 	return "account-credential-" + accountID
 }
 
+// profileItemKey is where a third-party upstream profile is stored instead. A
+// daemon that predates profiles reads only itemKey, so after a rollback it
+// finds no credential and refuses the account instead of sending the vendor
+// key to Anthropic as an OAuth token.
+func profileItemKey(accountID string) string {
+	return "account-upstream-profile-" + accountID
+}
+
 // openSharedKeyring opens the shared bossanova keyring with the same config as
 // services/bossd/internal/adapter/proofenvkeyring's openSharedKeyring. allowInsecure is
 // hard-wired false: bossd is a daemon with no flag plumbing, so a broken keyring
@@ -160,8 +170,12 @@ func (s *Store) Save(accountID string, blob []byte) error {
 	if err != nil {
 		return fmt.Errorf("open keyring: %w", err)
 	}
+	key := itemKey(accountID)
+	if agentcred.DeclaresUpstreamProfile(blob) {
+		key = profileItemKey(accountID)
+	}
 	if err := ring.Set(keyring.Item{
-		Key: itemKey(accountID),
+		Key: key,
 		// Defensive copy: never retain the caller's slice, so a caller that
 		// reuses/mutates its buffer after Save cannot corrupt stored credential
 		// bytes under a backend that stores Data by reference.
@@ -170,6 +184,11 @@ func (s *Store) Save(accountID string, blob []byte) error {
 		Description: "account credential",
 	}); err != nil {
 		return fmt.Errorf("save account credential: %w", err)
+	}
+	if key != itemKey(accountID) {
+		if err := ring.Remove(itemKey(accountID)); err != nil && !isMissingItem(err) {
+			return fmt.Errorf("remove legacy account credential: %w", err)
+		}
 	}
 	s.generations.increment(accountID)
 	return nil
@@ -184,6 +203,9 @@ func (s *Store) Load(accountID string) ([]byte, error) {
 		return nil, fmt.Errorf("open keyring: %w", err)
 	}
 	item, err := ring.Get(itemKey(accountID))
+	if errors.Is(err, keyring.ErrKeyNotFound) {
+		item, err = ring.Get(profileItemKey(accountID))
+	}
 	if err != nil {
 		if errors.Is(err, keyring.ErrKeyNotFound) {
 			return nil, ErrCredentialNotFound
@@ -209,6 +231,13 @@ func (s *Store) Delete(accountID string) error {
 	credentialErr := ring.Remove(itemKey(accountID))
 	if credentialErr != nil && !isMissingItem(credentialErr) {
 		return fmt.Errorf("delete account credential: %w", credentialErr)
+	}
+	profileErr := ring.Remove(profileItemKey(accountID))
+	if profileErr != nil && !isMissingItem(profileErr) {
+		return fmt.Errorf("delete upstream profile: %w", profileErr)
+	}
+	if credentialErr != nil && profileErr == nil {
+		credentialErr = nil
 	}
 	if err := ring.Remove("account-refresh-journal-" + accountID); err != nil && !isMissingItem(err) {
 		return fmt.Errorf("delete refresh journal: %w", err)

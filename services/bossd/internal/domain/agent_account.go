@@ -209,6 +209,12 @@ type AgentAccount struct {
 	// TestAgentAccount bookkeeping) and from Usage, so a scheduled verification can
 	// never overwrite either. Redacted metadata only.
 	AuthCheck AuthCheck
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// UpstreamName is the account's pool: "" for Anthropic, or the name of the
+	// third-party profile in its keyring blob. UpstreamBaseURL is that profile's
+	// endpoint. Both are display copies written on add and refresh; the blob is
+	// the authority for auth, and the pool name scopes rotation.
+	UpstreamName    string
+	UpstreamBaseURL string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }

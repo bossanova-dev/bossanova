@@ -375,10 +375,11 @@ func (e *Engine) SelectProactiveCandidate(ctx context.Context, provider, model, 
 	threshold := e.proactive5hThreshold()
 	var chosen *domain.AgentAccount
 	err := e.accounts.UpdateInTransaction(ctx, provider, func(tx db.TxAgentAccountView) error {
-		accts, err := tx.ListByProvider(ctx, now)
+		list, err := tx.ListByProvider(ctx, now)
 		if err != nil {
 			return fmt.Errorf("list accounts: %w", err)
 		}
+		accts := samePool(list, boundAccountID)
 		eligible := make(map[string]domain.UsageSnapshot, len(usage))
 		for id, snap := range usage {
 			if UsageUtilForModel(snap, model) <= candidateUtilCeiling {
@@ -443,7 +444,7 @@ func (e *Engine) decide(ctx context.Context, sig Signal) (Outcome, error) {
 		if err != nil {
 			return fmt.Errorf("list accounts: %w", err)
 		}
-		accts = list
+		accts = samePool(list, sig.CappedAccountID)
 		out.NextAccount = e.selectCandidate(accts, sig.CappedAccountID, now, sig.CandidateUsage, sig.CandidateProbeRequired, threshold, sig.Model)
 		return nil
 	})
@@ -466,6 +467,31 @@ func (e *Engine) decide(ctx context.Context, sig Signal) (Outcome, error) {
 	// capability short-circuit's OutcomeStatusOnly (BOS-327).
 	out.Kind = OutcomeNoEligibleAgentAccount
 	return out, nil
+}
+
+// samePool narrows a provider's accounts to the pool of the account with id
+// capped: its upstream, or the Anthropic pool when capped is "" (unbound). A
+// capped id no longer listed yields no accounts, since its pool is unknown.
+// Rotation never moves a request to another pool, so a third-party key is never
+// swapped for an Anthropic bearer or the reverse.
+func samePool(accts []*domain.AgentAccount, capped string) []*domain.AgentAccount {
+	pool, found := "", capped == ""
+	for _, a := range accts {
+		if a.ID == capped {
+			pool, found = a.UpstreamName, true
+			break
+		}
+	}
+	if !found {
+		return nil
+	}
+	out := make([]*domain.AgentAccount, 0, len(accts))
+	for _, a := range accts {
+		if a.UpstreamName == pool {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // isSelectable reports whether an account is eligible to run: active, healthy,

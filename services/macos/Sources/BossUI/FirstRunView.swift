@@ -5,8 +5,9 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// The first run: local or signed in, the Bossanova skills when this Mac's need installing, the
-/// agent CLIs, a repository, and a first session. Every step can be skipped, and skipping lands on
+/// The first run: local or signed in, a recovery phrase when signing in left the account without
+/// one, the Bossanova skills when this Mac's need installing, the agent CLIs, a repository, and a
+/// first session. Every step can be skipped, and skipping lands on
 /// the main window.
 public struct FirstRunView: View {
   @Bindable var model: AppModel
@@ -17,6 +18,10 @@ public struct FirstRunView: View {
   /// stays in this run after installing fixes it, so the dots and Back do not shift.
   @State var skills: SetupFinding?
   @State var setupCheck: Task<Void, Never>?
+  /// Whether this run asks for a recovery phrase: this Mac's bossd is on a verified roster that has
+  /// no recovery key, which is what signing in for the first time leaves.
+  @State var asksRecovery = false
+  @State var recovery: RecoveryPhraseSetupModel
   @State var repoSetup = RepoSetup()
   @SharedReader(.repositories) var repositories
   /// Whether this run asks where to work; one that opens signed in already has its answer.
@@ -26,26 +31,29 @@ public struct FirstRunView: View {
     self.model = model
     _step = State(initialValue: step)
     _skills = State(initialValue: skills)
+    _recovery = State(initialValue: RecoveryPhraseSetupModel(machine: model.thisMachine))
     asksAccount = step != .account || model.account?.isSignedIn != true
   }
 
   public enum Step: Int, CaseIterable, Sendable {
-    case account, skills, agents, repositories, firstSession
+    case account, recovery, skills, agents, repositories, firstSession
   }
 
-  /// The steps a run shows: the account step unless it opened signed in, and the skills step only
-  /// while this Mac's skills need installing or updating.
-  static func steps(asksAccount: Bool, skills: SetupFinding?) -> [Step] {
+  /// The steps a run shows: the account step unless it opened signed in, the recovery step only
+  /// while the roster has no recovery key, and the skills step only while this Mac's skills need
+  /// installing or updating.
+  static func steps(asksAccount: Bool, skills: SetupFinding?, asksRecovery: Bool = false) -> [Step] {
     Step.allCases.filter { s in
       switch s {
       case .account: asksAccount
+      case .recovery: asksRecovery
       case .skills: skills?.needsAttention == true
       default: true
       }
     }
   }
 
-  var steps: [Step] { Self.steps(asksAccount: asksAccount, skills: skills) }
+  var steps: [Step] { Self.steps(asksAccount: asksAccount, skills: skills, asksRecovery: asksRecovery) }
 
   public var body: some View {
     VStack(spacing: 0) {
@@ -54,6 +62,7 @@ public struct FirstRunView: View {
         // A run that skips the account step shows nothing until the setup check picks the first step.
         case .account where !asksAccount: ProgressView().controlSize(.small)
         case .account: AccountStep(model: model) { next() }
+        case .recovery: RecoveryPhraseSetupView(setup: recovery)
         case .skills: SkillsStep(finding: skills, runBoss: model.runBoss) { next() }
         case .agents: AgentsStep(backend: thisMac)
         case .repositories: RepositoriesStep(setup: repoSetup, mac: thisMac)
@@ -82,6 +91,15 @@ public struct FirstRunView: View {
           switch step {
           // The account step moves on through its own choices until the user has signed in.
           case .account where model.account?.isSignedIn != true: EmptyView()
+          // The recovery step's own buttons are the default action; Not now moves on, and a later
+          // launch asks again.
+          case .recovery where recovery.phase == .saving: EmptyView()
+          case .recovery where recovery.phase == .done: Button("Continue") { next() }.keyboardShortcut(.defaultAction)
+          case .recovery:
+            Button("Not now") {
+              recovery.forget()
+              next()
+            }
           // The skills step's own button is the default action; Continue moves on without it.
           case .skills where model.runBoss != nil: Button("Continue") { next() }
           case .repositories:
@@ -102,6 +120,7 @@ public struct FirstRunView: View {
       let check = checkSetup()
       if !asksAccount, step == .account {
         await check.value
+        await checkRecovery()
         step = steps.first ?? .agents
       }
     }
@@ -129,10 +148,24 @@ public struct FirstRunView: View {
     return check
   }
 
+  /// Asks this Mac's bossd whether the roster still needs a recovery phrase. A daemon that cannot
+  /// answer yet leaves the step out; the app asks again once the first run ends.
+  func checkRecovery() async {
+    guard !asksRecovery else { return }
+    if (try? await model.thisMachine.recoveryPhraseNeeded()) == true {
+      asksRecovery = true
+      model.hasOfferedRecoveryPhrase = true
+    }
+  }
+
   func next() {
     Task {
-      // Leaving the account step waits for the setup check, which decides whether skills come next.
-      if step == .account { await checkSetup().value }
+      // Leaving the account step waits for the setup and recovery checks, which decide whether the
+      // recovery and skills steps come next.
+      if step == .account {
+        await checkSetup().value
+        await checkRecovery()
+      }
       if let i = steps.firstIndex(of: step), i + 1 < steps.count { step = steps[i + 1] } else { finish() }
     }
   }

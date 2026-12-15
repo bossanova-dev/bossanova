@@ -28,6 +28,7 @@ type Group struct {
 	bossRevisionDriftProbe            func(ctx context.Context) revisiondrift.Drift
 	bossdFileRevisionDriftProbe       func(ctx context.Context) revisiondrift.Drift
 	credentialDeviceStatus            func(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error)
+	encryptionStatus                  func(context.Context) (*pb.GetEncryptionStatusResponse, error)
 	daemonAuthStateProbe              func(ctx context.Context) (*pb.GetAuthStateResponse, error)
 	daemonConsoleOwnerUID             func() (int, error)
 	daemonCurrentUID                  func() int
@@ -56,6 +57,7 @@ type Group struct {
 	defaultSocketPath                 func() (result0 string, resultErr error)
 	findDaemonProcess                 func(pid int) (daemon.ProcessSignaler, error)
 	restartDaemon                     func() error
+	rosterDevices                     func(context.Context) (*pb.ListRosterDevicesResponse, error)
 	restartDaemonAfterUpgrade         func() error
 	terminateAllBossdProcesses        func() (int, error)
 	terminateAllPluginProcesses       func(profile daemonProfile) (int, error)
@@ -202,6 +204,8 @@ func defaultGroup() *Group {
 type Client interface {
 	GetAuthState(context.Context) (*pb.GetAuthStateResponse, error)
 	GetAgentCredentialDeviceStatus(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error)
+	GetEncryptionStatus(context.Context) (*pb.GetEncryptionStatusResponse, error)
+	ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error)
 }
 
 func New(factory cliutil.ClientFactory[Client]) *Group {

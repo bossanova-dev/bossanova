@@ -14,6 +14,7 @@ import (
 	"github.com/recurser/boss/api/tui/chatpicker"
 	"github.com/recurser/boss/api/tui/chattrash"
 	"github.com/recurser/boss/api/tui/devicejoin"
+	"github.com/recurser/boss/api/tui/recoveryprompt"
 
 	"github.com/recurser/boss/api/tui/newsession"
 
@@ -79,15 +80,23 @@ type App struct {
 	deviceJoin            devicejoin.Model
 	shownDeviceJoins      map[string]bool
 	deviceJoinPollStopped bool
-	cronList              CronListModel
-	cronForm              CronFormModel
-	accountsList          accounts.AgentAccountsListModel
-	accountEdit           accounts.AgentAccountEditModel
-	accountRegister       accounts.AgentAccountRegisterModel
-	onboarding            OnboardingModel
+	recoveryPrompt        recoveryprompt.Model
+	// recoveryPromptShown latches the recovery-phrase pop-up to once per run:
+	// Later means "not now", and the next TUI start asks again.
+	recoveryPromptShown bool
+	cronList            CronListModel
+	cronForm            CronFormModel
+	accountsList        accounts.AgentAccountsListModel
+	accountEdit         accounts.AgentAccountEditModel
+	accountRegister     accounts.AgentAccountRegisterModel
+	onboarding          OnboardingModel
 	// toast is a single-slot, non-blocking notice line rendered under the
 	// banner (currently: automatic account rotations, BOS-176).
 	toast ui.ToastModel
+	// approvalWait is the local daemon's sanitised sentence about its own
+	// request to join the device roster; "" when it reports none.
+	approvalWait            string
+	approvalWaitPollStopped bool
 	// rotationSeen tracks the newest rotation-event id per session so a new
 	// rotation decision can be detected across refreshes and surfaced as a
 	// toast. nil until the first session list is observed (seed pass).
@@ -258,6 +267,9 @@ func (a App) Init() tea.Cmd {
 	if pollCmd := a.startDeviceJoinPoll(); pollCmd != nil {
 		cmds = append(cmds, pollCmd)
 	}
+	if checkCmd := a.checkRecoveryPhraseCmd(); checkCmd != nil {
+		cmds = append(cmds, checkCmd)
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -425,6 +437,12 @@ func (a App) updateRouted(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.handleDeviceJoinPollResult(msg)
 	case ui.DeviceJoinClosedMsg:
 		return a.handleDeviceJoinClosed(msg)
+	case recoveryCheckResultMsg:
+		return a.handleRecoveryCheckResult(msg)
+	case recoveryPromptRetryMsg:
+		return a.openRecoveryPrompt()
+	case ui.RecoveryPromptClosedMsg:
+		return a.handleRecoveryPromptClosed(msg)
 	case ui.RepoAddCompletedMsg:
 		return a.handleRepoAddCompleted(msg)
 	case chatpicker.MergeResultMsg:
@@ -571,6 +589,8 @@ func (a *App) backKeyAliasEligible() bool {
 		return !a.home.TextEntryActive()
 	case ui.ViewDeviceJoinPrompt:
 		return true
+	case ui.ViewRecoveryPrompt:
+		return !a.recoveryPrompt.TextEntryActive()
 	case ui.ViewRepoList, ui.ViewSettings, ui.ViewSecurityAccess, ui.ViewLogin,
 		ui.ViewCron, ui.ViewAgentAccounts:
 		// Pure list/hub screens: no text input, and Esc already means "back one
@@ -587,10 +607,11 @@ func (a App) View() tea.View {
 		return tea.NewView("")
 	}
 
-	// Reserve the rotation toast's lines out of the height each view sizes its
-	// table against, so a visible toast never pushes the action bar off-screen.
+	// Reserve the approval notice's and rotation toast's lines out of the height
+	// each view sizes its table against, so neither pushes the action bar
+	// off-screen.
 	// Value receiver: this shrinks only the frame being rendered (BOS-506).
-	a.reserveHeight(a.toast.Height(a.width))
+	a.reserveHeight(a.approvalNoticeHeight() + a.toast.Height(a.width))
 
 	v := a.renderActiveView()
 

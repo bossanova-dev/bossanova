@@ -208,6 +208,12 @@ public final class AppModel {
   public var isFilterMenuShown = false { didSet { if isFilterMenuShown { showsSavedFilter = true } } }
   public var isCommandMenuShown = false
   public var isShortcutsShown = false
+  /// Whether the recovery-phrase sheet is open.
+  public var isRecoveryPhraseShown = false
+  /// Set once this launch has offered a recovery phrase, in the first run or the sheet, so Later
+  /// means "not now" and the next launch asks again until the roster has a recovery key.
+  @ObservationIgnored public var hasOfferedRecoveryPhrase = false
+  @ObservationIgnored var recoveryPhraseCheck: Task<Void, Never>?
   public var renamingSessionID: String?
   /// The chat whose rename sheet is open, from its row's menu or the session's ⋯.
   public var renamingChatID: String?
@@ -291,6 +297,17 @@ public final class AppModel {
   /// or out, never the cloud, which only relays their requests. The app sets bossd's socket;
   /// screenshot runs set their fake.
   @ObservationIgnored public var thisMachine: any ThisMachine = UnconfiguredBackend()
+  /// This Mac's bossd, asked to approve this Mac's own enrolment with no code to compare; nil
+  /// where there is none, such as screenshot runs.
+  @ObservationIgnored public var localDeviceApprover: (any LocalDeviceApprover)?
+  /// This Mac's enrolment for the signed-in account, shared by Settings and the enrolment the app
+  /// starts by itself (DeviceAutoEnrol.swift).
+  @ObservationIgnored var deviceEnrol: DeviceEnrolModel?
+  @ObservationIgnored var deviceEnrolIdentity: String?
+  @ObservationIgnored var autoEnrol: Task<Void, Never>?
+  /// Bumped when enrolment needs the person: the main window opens Settings, on the page
+  /// `requestedSettingsPage` names.
+  public var settingsOpenRequest = 0
 
   /// Runs a `boss` command on this Mac and throws its output when it fails.
   public typealias BossRunner = @MainActor ([String]) async throws -> Void
@@ -333,6 +350,33 @@ public final class AppModel {
     }
   }
 
+  /// Asks this Mac's bossd whether the person still needs a recovery phrase and offers the sheet
+  /// when they do. bossd may still be starting or signing in, so an unanswered check retries a few
+  /// times; an answer, either way, ends it.
+  public func startRecoveryPhraseCheck(attempts: Int = 6, interval: Duration = .seconds(10)) {
+    guard recoveryPhraseCheck == nil, !hasOfferedRecoveryPhrase, hasCompletedFirstRun else { return }
+    recoveryPhraseCheck = Task { [weak self] in
+      for attempt in 0..<attempts {
+        guard let self, !Task.isCancelled else { return }
+        if let needed = try? await self.thisMachine.recoveryPhraseNeeded() {
+          self.recoveryPhraseCheck = nil
+          if needed { self.offerRecoveryPhrase() }
+          return
+        }
+        if attempt + 1 < attempts { try? await Task.sleep(for: interval) }
+      }
+      self?.recoveryPhraseCheck = nil
+    }
+  }
+
+  /// Opens the recovery-phrase sheet once per launch, never over the first run, which has its own
+  /// recovery step.
+  public func offerRecoveryPhrase() {
+    guard !hasOfferedRecoveryPhrase, hasCompletedFirstRun else { return }
+    hasOfferedRecoveryPhrase = true
+    isRecoveryPhraseShown = true
+  }
+
   public func startPollingDeviceJoins(interval: Duration = .seconds(5)) {
     guard deviceJoinPoll == nil else { return }
     deviceJoinPoll = Task { [weak self] in
@@ -354,7 +398,10 @@ public final class AppModel {
   }
 
   public func refreshDeviceJoins() async {
-    guard let requests = try? await thisMachine.pendingDeviceJoins() else { return }
+    guard let listed = try? await thisMachine.pendingDeviceJoins() else { return }
+    // This Mac's own enrolment request is approved by its daemon or another device, never here.
+    let ownIDs = deviceEnrol?.ownRequestIDs ?? []
+    let requests = listed.filter { !ownIDs.contains($0.id) }
     let ordered = Self.orderedDeviceJoins(requests)
     pendingDeviceJoins = ordered
     let liveIDs = Set(ordered.map(\.id))

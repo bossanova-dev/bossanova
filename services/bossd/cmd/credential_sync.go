@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/recurser/bossalib/agentcred"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
@@ -41,7 +42,7 @@ func (s *daemonCredentialSync) engine(ctx context.Context) (*credsync.Engine, er
 		return nil, err
 	}
 	trust := upstream.CredentialTrust{Namespace: s.userID + "\x00" + s.daemonID}
-	bootstrap, err := credsync.FindBootstrap(devices, trust.PinnedIdentity)
+	bootstrap, err := credsync.FindBootstrap(devices, credsync.RosterPins(trust.PinnedIdentity, daemonCredentialRoster{w: s.w}))
 	if err != nil {
 		return nil, err
 	}
@@ -99,12 +100,27 @@ func (s *daemonCredentialSync) Lookup(ctx context.Context, id string) (credsync.
 	return credsync.LocalCredential{}, credsync.ErrNotFound
 }
 func (s *daemonCredentialSync) Read(_ context.Context, id string) ([]byte, error) {
-	return s.w.accountCreds.Load(id)
+	blob, err := s.w.accountCreds.Load(id)
+	if err == nil && agentcred.DeclaresUpstreamProfile(blob) {
+		return nil, errUpstreamProfileNotSynced
+	}
+	return blob, err
 }
+
+// errUpstreamProfileNotSynced keeps a third-party profile, key and endpoint
+// included, on the daemon that added it. An older peer would read the blob as
+// an Anthropic OAuth token and send it to api.anthropic.com.
+var errUpstreamProfileNotSynced = errors.New("third-party upstream accounts are not shared across daemons")
+
 func (s *daemonCredentialSync) SetVersion(ctx context.Context, id string, v int64) error {
 	return s.w.accounts.SetCredentialVersion(ctx, id, v)
 }
 func (s *daemonCredentialSync) Install(ctx context.Context, meta credsync.AgentAccountMetadata, blob []byte, v int64) (installErr error) {
+	// A received profile would land in the Anthropic pool, since its row comes
+	// from synced metadata that carries no upstream.
+	if agentcred.DeclaresUpstreamProfile(blob) || (meta.Provider == "claude" && agentcred.IsUpstreamProfileBlob(blob)) {
+		return errUpstreamProfileNotSynced
+	}
 	created := false
 	createdLocalID := ""
 	defer func() {
@@ -280,10 +296,11 @@ func (f credentialCommandForwarder) Receive(ctx context.Context, id string) erro
 }
 func (f credentialCommandForwarder) DevicesChanged(ctx context.Context, id string) error {
 	defer f.w.credentialDevices.RefreshReadiness(ctx)
+	approveErr := f.w.credentialDevices.ApproveRosterMembers(ctx)
 	if f.w.credentialSync == nil {
-		return fmt.Errorf("credential sync unavailable")
+		return errors.Join(approveErr, fmt.Errorf("credential sync unavailable"))
 	}
-	return f.w.credentialSync.DevicesChanged(ctx, id)
+	return errors.Join(approveErr, f.w.credentialSync.DevicesChanged(ctx, id))
 }
 
 func (s *daemonCredentialSync) Reconnect(ctx context.Context) error {
@@ -376,7 +393,10 @@ func (w *daemonWiring) enrollCredentialDevice(ctx context.Context) error {
 			return err
 		}
 	}
-	return w.credentialDevices.EnsureEnrollment(ctx)
+	if err := w.credentialDevices.EnsureEnrollment(ctx); err != nil {
+		return err
+	}
+	return w.credentialDevices.ApproveRosterMembers(ctx)
 }
 
 func (w *daemonWiring) reconnectCredentialDistribution(ctx context.Context) error {

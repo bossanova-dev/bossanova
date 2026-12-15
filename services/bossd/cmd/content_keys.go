@@ -10,6 +10,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/recurser/bossalib/kit/vcs"
+	server "github.com/recurser/bossd/api/daemon"
 	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/contentkeys"
 	"github.com/recurser/bossd/internal/deviceroster"
@@ -36,12 +37,25 @@ func (w *daemonWiring) wireContentKeys(client bossanovav1connect.OrchestratorSer
 		Roster: roster,
 		Remote: &upstream.ContentKeyRemote{Client: client, Token: token},
 		Held:   held,
+		Logger: log.Logger.With().Str("component", "content-keys").Logger(),
 		OnKeysAvailable: func() {
 			w.credentialEnrollment.Nudge()
 			w.noteSyncWorker.Nudge()
 		},
 	})
 	w.trackerIssueLeaseKeyScope = leaseKeyScopeResolver(client, userToken, owner)
+}
+
+// encryptionStatusSources reports nothing on a local-only daemon, which has no roster or content keys.
+func (w *daemonWiring) encryptionStatusSources() server.EncryptionStatusSources {
+	if w.deviceRoster == nil || w.contentKeys == nil {
+		return server.EncryptionStatusSources{}
+	}
+	out := server.EncryptionStatusSources{DeviceRoster: w.deviceRoster, ContentKeys: w.contentKeys}
+	if w.organizationRoster != nil {
+		out.OrganizationRoster = w.organizationRoster
+	}
+	return out
 }
 
 type leaseKeyScopeClient interface {

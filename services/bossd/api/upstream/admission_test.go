@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/recurser/bossd/internal/deviceroster"
+
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/clocktest"
 	"github.com/recurser/bossalib/kit/config"
@@ -21,8 +23,11 @@ type stubEnrolledRoster struct {
 	hasOther bool
 }
 
-func (s stubEnrolledRoster) RequestSync()               {}
-func (s stubEnrolledRoster) RecordJoinRequest(string)   {}
+func (s stubEnrolledRoster) RequestSync()             {}
+func (s stubEnrolledRoster) RecordJoinRequest(string) {}
+func (s stubEnrolledRoster) ApprovalWait() deviceroster.ApprovalWait {
+	return deviceroster.ApprovalWait{}
+}
 func (s stubEnrolledRoster) HasOtherActiveDevice() bool { return s.hasOther }
 
 func TestAdmitCommandSwitchOffStoredSigned_TerminalEncryption_AC295802(t *testing.T) {

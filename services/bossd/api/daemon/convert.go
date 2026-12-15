@@ -615,6 +615,8 @@ func accountToProto(a *domain.AgentAccount, readiness credsync.Readiness) *pb.Ag
 		Tier:                      a.Tier,
 		AllowedModels:             a.AllowedModels,
 		LastTestError:             a.LastTestError,
+		UpstreamName:              a.UpstreamName,
+		UpstreamBaseUrl:           a.UpstreamBaseURL,
 		CreatedAt:                 timestamppb.New(a.CreatedAt),
 		UpdatedAt:                 timestamppb.New(a.UpdatedAt),
 	}

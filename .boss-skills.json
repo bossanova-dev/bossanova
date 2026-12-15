@@ -119,6 +119,13 @@
       ".claude/skills/": "lib/bossalib/contract/plugin/skillpayload/skills/"
     }
   },
+  "models": {
+    "reviewGuidelines": { "antigravity": "flash" },
+    "reviewVerifier": { "antigravity": "flash" }
+  },
+  "review": {
+    "secondModel": ["antigravity", "codex", "claude"]
+  },
   "verifyDefaults": {
     "secondJudge": {
       "asks": ["config:the-verify-judge-cannot-grade-itself", "agent-rules"]

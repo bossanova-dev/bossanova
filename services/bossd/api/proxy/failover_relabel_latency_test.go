@@ -94,7 +94,7 @@ func TestFailover_ReplayDoesNotWaitOnTmuxToRelabelSiblingChats(t *testing.T) {
 			}
 
 			f := &committingFailover{fakeFailover: &fakeFailover{result: domain.FailoverResult{
-				Rotate: true, Token: "second-token", FromAccountID: "acct-1", NextAccountID: "acct-2",
+				Rotate: true, Auth: domain.OAuthUpstream("second-token"), FromAccountID: "acct-1", NextAccountID: "acct-2",
 				Provider: "claude", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED",
 			}}}
 			_, upstream := newFakeUpstream(t)

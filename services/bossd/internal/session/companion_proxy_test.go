@@ -125,7 +125,7 @@ func TestCompanionFailoverLeavesSessionBinding_Accounts_AC30(t *testing.T) {
 				return &domain.AgentAccount{ID: id, Provider: domain.AgentAccountProviderClaude}, nil
 			})
 			target := domain.ProxyTargetForCompanion(f.sessionID)
-			bearer, err := f.lc.CurrentBearer(context.Background(), target)
+			bearer, err := f.lc.currentBearerForTest(context.Background(), target)
 			if err != nil || bearer != "next-token" || f.materializer.lastAccount.ID != "acct-capped" {
 				t.Fatalf("bearer resolution failed: %v", err)
 			}

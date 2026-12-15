@@ -214,15 +214,19 @@ func TestAccountArgStructsMatchProto(t *testing.T) {
 		name string
 		args reflect.Type
 		req  reflect.Type
+		// assembled are arg fields that build the credential instead of
+		// mapping onto a proto field.
+		assembled []string
 	}{
-		{"add_account", reflect.TypeOf(AddAgentAccountArgs{}), reflect.TypeOf(pb.AddAgentAccountRequest{})},
-		{"refresh_account", reflect.TypeOf(RefreshAgentAccountArgs{}), reflect.TypeOf(pb.RefreshAgentAccountRequest{})},
-		{"update_account", reflect.TypeOf(UpdateAgentAccountArgs{}), reflect.TypeOf(pb.UpdateAgentAccountRequest{})},
+		{"add_account", reflect.TypeOf(AddAgentAccountArgs{}), reflect.TypeOf(pb.AddAgentAccountRequest{}), []string{"auth_scheme", "base_url", "model_map", "upstream"}},
+		{"refresh_account", reflect.TypeOf(RefreshAgentAccountArgs{}), reflect.TypeOf(pb.RefreshAgentAccountRequest{}), nil},
+		{"update_account", reflect.TypeOf(UpdateAgentAccountArgs{}), reflect.TypeOf(pb.UpdateAgentAccountRequest{}), nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			argFields := jsonFieldNames(tc.args)
-			reqFields := jsonFieldNames(tc.req)
+			reqFields := append(jsonFieldNames(tc.req), tc.assembled...)
+			sort.Strings(reqFields)
 			if !reflect.DeepEqual(argFields, reqFields) {
 				t.Errorf("%s arg/proto field mismatch:\n  args: %v\n  proto: %v", tc.name, argFields, reqFields)
 			}

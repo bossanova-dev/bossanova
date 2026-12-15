@@ -729,16 +729,3 @@ func TestTallyCodexRestartedTotalCountsAndTimesAlike(t *testing.T) {
 		t.Fatalf("LastOutputAt = %v, want %v", counts.LastOutputAt, want)
 	}
 }
-
-func TestCodexGrowth(t *testing.T) {
-	for _, tc := range []struct{ total, base, want int64 }{
-		{total: 10, base: 4, want: 6},
-		{total: 4, base: 4, want: 0},
-		{total: 3, base: 8, want: 3},
-		{total: 0, base: 0, want: 0},
-	} {
-		if got := codexGrowth(tc.total, tc.base); got != tc.want {
-			t.Errorf("codexGrowth(%d, %d) = %d, want %d", tc.total, tc.base, got, tc.want)
-		}
-	}
-}

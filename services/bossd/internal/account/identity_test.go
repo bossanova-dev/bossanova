@@ -117,3 +117,17 @@ func TestDeriveAntigravityIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestDeriveClaudeIdentity_neverSendsAProfileKeyToAnthropic(t *testing.T) {
+	orgs := &stubbedOrganizations{orgs: map[string]string{}}
+	blob := []byte(`{"kind":"anthropic_compatible","name":"deepseek","base_url":"https://api.deepseek.com/anthropic","auth_scheme":"bearer","api_key":"sk-vendor","models":{"default":"deepseek-chat"}}`)
+
+	got := DeriveIdentity(context.Background(), "claude", "ds", blob, orgs)
+
+	if got != (domain.AgentAccountIdentity{Kind: domain.AgentAccountIdentityKindNone}) {
+		t.Fatalf("identity = %+v, want none", got)
+	}
+	if len(orgs.calls) != 0 {
+		t.Fatalf("organization lookup called %d times, want 0", len(orgs.calls))
+	}
+}

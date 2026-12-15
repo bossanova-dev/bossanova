@@ -262,8 +262,9 @@ func toMeta(a *domain.AgentAccount) account.Meta {
 		// Durable credential-verification state (BOS-1141). Only a CONFIRMED
 		// auth failure projects here; transient/unavailable outcomes leave the
 		// account fully eligible.
-		AuthInvalid: a.AuthCheck.IsAuthInvalid(),
-		Suspended:   a.IsSuspended(),
+		AuthInvalid:  a.AuthCheck.IsAuthInvalid(),
+		Suspended:    a.IsSuspended(),
+		UpstreamName: a.UpstreamName,
 	}
 	if u := a.Usage; u != nil {
 		m.ModelWindows = u.ModelWindows
@@ -460,6 +461,11 @@ func (m *materializerAdapter) MaterializeAgentAccount(ctx context.Context, accou
 			return nil, fmt.Errorf("load account credential: %w: %w", account.ErrInjectionUndetermined, err)
 		}
 		return nil, fmt.Errorf("load account credential: %w", err)
+	}
+	if isUpstreamProfileAccount(acct, blob) {
+		// A third-party profile never reaches the plugin, which would hand the
+		// whole blob, key included, to the child as an Anthropic OAuth token.
+		return profileSpawnEnv(acct, blob)
 	}
 	resp, err := client.MaterializeAgentAccount(ctx, &bossanovav1.MaterializeAgentAccountRequest{CredentialBlob: blob})
 	if err != nil {
@@ -714,6 +720,14 @@ func (m *materializerAdapter) ProbeUsageSnapshot(ctx context.Context, accountID 
 	blob, err := m.creds.Load(accountID)
 	if err != nil {
 		return domain.UsageSnapshot{}, fmt.Errorf("load account credential for usage probe: %w", err)
+	}
+	if isUpstreamProfileAccount(acct, blob) {
+		// The probe reads Anthropic's subscription limits with an OAuth token; a
+		// third-party key must never be sent there, and the vendor has no such
+		// endpoint. Report the probe as unsupported so rotation fails open.
+		return usageSnapshotFromRateLimitStatus(&bossanovav1.RateLimitStatus{
+			Status: bossanovav1.RateLimitPlanStatus_RATE_LIMIT_PLAN_STATUS_UNSUPPORTED,
+		}, time.Now().UTC()), nil
 	}
 	mat, err := client.MaterializeAgentAccount(ctx, &bossanovav1.MaterializeAgentAccountRequest{CredentialBlob: blob})
 	if err != nil {

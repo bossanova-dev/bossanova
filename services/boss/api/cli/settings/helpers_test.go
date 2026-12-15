@@ -3,11 +3,14 @@ package settings
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/recurser/boss/internal/recoveryflow"
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/telemetry"
 )
@@ -29,8 +32,21 @@ func newTestGroup() *Group {
 		TelemetryEnabled:          func() bool { s, err := config.Load(); return err == nil && s.EventTracingEnabled },
 		DistinctID:                func() string { return "test-user" },
 		NewRepoCloudControlReader: func(string) RepoCloudControlReader { return settingsRepoControlReader{} },
+		NewRecoveryClient:         func(string) recoveryflow.Client { return unreachableRecoveryClient{} },
 	})
 }
+
+// unreachableRecoveryClient answers like a daemon that is not running, so the
+// login recovery prompt stays silent unless a test installs its own client.
+type unreachableRecoveryClient struct{}
+
+func (unreachableRecoveryClient) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
+	return nil, errors.New("daemon not running")
+}
+func (unreachableRecoveryClient) SetRecoveryKey(context.Context, *pb.SetRecoveryKeyRequest) error {
+	return errors.New("daemon not running")
+}
+
 func enableCommandTelemetryForTest(t *testing.T) {
 	t.Helper()
 	_, cleanup := setupTestConfigEnv(t)

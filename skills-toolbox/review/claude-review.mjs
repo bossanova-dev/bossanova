@@ -10,6 +10,7 @@ import {
   classifyProbe,
   describeClaudeFailure,
   matchesAuthFailure,
+  modelArgs,
   parseClaudeAuthStatus,
   redactCredentialValues,
   PROBE_PROMPT,
@@ -123,10 +124,10 @@ function bareModeArgs(env) {
 }
 
 // ---------------------------------------------------------------------------
-// claudeArgv(prompt, env) → string[]
+// claudeArgv(prompt, env, model) → string[]
 //
 // Pure argv shape for claude's headless print mode:
-//   claude [--bare] -p --permission-mode plan "<prompt>"
+//   claude [--bare] -p --permission-mode plan [--model <model>] "<prompt>"
 //
 //   • --bare                → hermetic mode when viable (see bareModeArgs).
 //   • -p / --print          → non-interactive: print the response and exit.
@@ -137,8 +138,8 @@ function bareModeArgs(env) {
 // The base/head SHAs are carried inside `prompt` (range string / embedded diff),
 // never as argv, so this builder only needs the prompt (+ env for bare mode).
 // ---------------------------------------------------------------------------
-function claudeArgv(prompt, env = process.env) {
-  return [...bareModeArgs(env), '-p', '--permission-mode', 'plan', prompt]
+function claudeArgv(prompt, env = process.env, model = '') {
+  return [...bareModeArgs(env), '-p', '--permission-mode', 'plan', ...modelArgs(model), prompt]
 }
 
 // ---------------------------------------------------------------------------
@@ -156,6 +157,7 @@ export function buildClaudeArgs({
   repo = '',
   falsificationReference,
   tierAProbeRoot = '',
+  model = '',
 }) {
   const tierA = typeof tierAProbeRoot === 'string' && path.isAbsolute(tierAProbeRoot)
   const prompt = assemblePrompt({
@@ -163,7 +165,7 @@ export function buildClaudeArgs({
     range: `${base}...${head}`,
     tierA,
   })
-  return claudeArgv(prompt, env)
+  return claudeArgv(prompt, env, model)
 }
 
 // buildClaudeArgsWithDiff — adaptive argv builder used by run().
@@ -178,6 +180,7 @@ function buildClaudeArgsWithDiff({
   repo = '',
   falsificationReference,
   tierAProbeRoot = '',
+  model = '',
 }) {
   const tierA = typeof tierAProbeRoot === 'string' && path.isAbsolute(tierAProbeRoot)
   if (typeof diffText === 'string' && diffText !== '') {
@@ -187,9 +190,9 @@ function buildClaudeArgsWithDiff({
       diffText,
       tierA,
     })
-    return claudeArgv(prompt, env, { checkoutRoot: repo, tierAProbeRoot })
+    return claudeArgv(prompt, env, model)
   }
-  return buildClaudeArgs({ base, head, env, repo, falsificationReference, tierAProbeRoot })
+  return buildClaudeArgs({ base, head, env, repo, falsificationReference, tierAProbeRoot, model })
 }
 
 // bestEffortDiff(repo, base, head, timeoutMs) → string
@@ -342,7 +345,7 @@ export async function diagnoseClaudeFailure(
 }
 
 // ---------------------------------------------------------------------------
-// run({ env, base, head, repo, timeoutMs, maxBytes, maxStderrBytes }) →
+// run({ env, base, head, repo, timeoutMs, maxBytes, maxStderrBytes, model }) →
 //   Promise<{ ok: boolean, output: string, stderr: string, timedOut: boolean }>
 //
 // Resolves the claude binary, best-effort embeds the diff, spawns `claude -p`
@@ -366,6 +369,7 @@ export async function run({
   maxBytes = 65536,
   maxStderrBytes = 4096,
   falsificationReference = env.BOSS_REVIEW_FALSIFICATION_REFERENCE,
+  model = '',
 } = {}) {
   const bin = resolveClaudeBin(env)
   if (bin === null) {
@@ -391,6 +395,7 @@ export async function run({
     diffText,
     env,
     falsificationReference,
+    model,
   })
 
   return new Promise((resolve) => {
@@ -545,6 +550,7 @@ async function main(argv) {
       head: flags.head,
       repo: flags.repo ?? process.cwd(),
       falsificationReference: flags['falsification-reference'],
+      model: typeof flags.model === 'string' ? flags.model : '',
     })
     const output = redactCredentialValues(result.output, process.env)
     if (output) process.stdout.write(`${output}\n`)

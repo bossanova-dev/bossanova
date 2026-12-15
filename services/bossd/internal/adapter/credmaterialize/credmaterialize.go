@@ -37,6 +37,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/agentcred"
 	"github.com/recurser/bossalib/kit/config"
 )
 
@@ -1043,6 +1044,11 @@ func (m *Materializer) lastAuthWrite(authPath string) ([sha256.Size]byte, bool) 
 	return recorded, true
 }
 
+// ErrUpstreamProfile refuses a third-party profile blob on an OAuth-only path:
+// as CLAUDE_CODE_OAUTH_TOKEN the whole blob, key included, would reach
+// Anthropic. Such accounts authenticate only through the failover proxy.
+var ErrUpstreamProfile = errors.New("third-party upstream profile is not an Anthropic OAuth token")
+
 // MaterializeClaude returns the CLAUDE_CODE_OAUTH_TOKEN env overlay for
 // accountID. The stored blob is the raw token string (trimmed). It creates no
 // directory and touches no filesystem, and has no PersistBack.
@@ -1056,6 +1062,9 @@ func (m *Materializer) MaterializeClaude(ctx context.Context, accountID string) 
 	blob, err := m.store.LoadCredential(ctx, accountID)
 	if err != nil {
 		return Materialized{}, fmt.Errorf("load claude credential for %q: %w", accountID, err)
+	}
+	if agentcred.IsUpstreamProfileBlob(blob) {
+		return Materialized{}, fmt.Errorf("materialize claude account %q: %w", accountID, ErrUpstreamProfile)
 	}
 	token := strings.TrimSpace(string(blob))
 	return Materialized{

@@ -6,6 +6,8 @@ import (
 	"github.com/recurser/boss/api/cli/cliutil"
 
 	"github.com/spf13/cobra"
+
+	"github.com/recurser/bossalib/agentcred"
 )
 
 // New constructs the account commands with command-scoped client and target
@@ -45,6 +47,10 @@ func New(factory cliutil.ClientFactory[Client], syncedRegistry SyncedRegistryFac
 	add.Flags().Bool("token-stdin", false, "claude only: read the setup token from stdin instead of running the walkthrough")
 	add.Flags().String("codex-bin", "", "codex only: path to the codex CLI; default: this shell’s PATH, then the daemon’s service PATH")
 	add.Flags().Duration("timeout", 10*time.Minute, "Deadline for an interactive registration walkthrough")
+	add.Flags().String("upstream", "", "claude only: add a third-party Anthropic-compatible account in this pool (e.g. deepseek); its key comes from --token-stdin, --credential-file or --token")
+	add.Flags().String("base-url", "", "--upstream only: the endpoint's https base URL, e.g. https://api.deepseek.com/anthropic")
+	add.Flags().String("auth-scheme", string(agentcred.AuthSchemeBearer), "--upstream only: how the key is sent (bearer|x_api_key)")
+	add.Flags().StringToString("model-map", nil, "--upstream only: endpoint model ids, e.g. default=deepseek-v4-flash,opus=deepseek-v4-pro (default is required)")
 
 	refresh := &cobra.Command{
 		Use:   "refresh <account-id>",

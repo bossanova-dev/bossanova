@@ -36,6 +36,8 @@ struct BossanovaApp: App {
     let model = AppModel(account: account)
     // Browsers are approved by this Mac's bossd alone, whichever backend the window reads.
     model.thisMachine = preview ?? LocalDaemonBackend()
+    // This Mac's bossd approves the app's own enrolment when it is a trusted roster device.
+    if !fake { model.localDeviceApprover = LocalDaemonBackend() }
     _model = State(initialValue: model)
     _notifier = State(initialValue: NeedsYouNotifier(model: model))
     _deviceJoinNotifier = State(initialValue: DeviceJoinNotifier(model: model))
@@ -55,11 +57,13 @@ struct BossanovaApp: App {
             deviceJoinNotifier.start()
             supervisor.start()
             model.startPollingDeviceJoins()
+            model.startRecoveryPhraseCheck()
           }
           if !isFake, supervisor.boss != nil {
             model.runBoss = { [supervisor] args in try await supervisor.runBoss(args) }
           }
           model.startFollowingBackend()
+          if !isFake { model.startAutomaticEnrolment() }
         }
         .onChange(of: IntentRouter.shared.pending, initial: true) { _, request in
           switch request {
@@ -68,6 +72,14 @@ struct BossanovaApp: App {
           case nil: break
           }
           IntentRouter.shared.pending = nil
+        }
+        // Signing in creates the roster, and finishing the first run ends its own recovery step;
+        // either may leave a person who still needs a recovery phrase.
+        .onChange(of: model.account?.isSignedIn == true) { _, signedIn in
+          if signedIn, !isFake { model.startRecoveryPhraseCheck() }
+        }
+        .onChange(of: model.hasCompletedFirstRun) { _, done in
+          if done, !isFake { model.startRecoveryPhraseCheck() }
         }
         .onChange(of: supervisor.state, initial: true) { _, state in
           model.daemon = AppModel.DaemonInfo(state, managed: supervisor.managesDaemon)

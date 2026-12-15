@@ -762,3 +762,24 @@ test('CLI run prints response on success and antigravity-review stderr + exit 1 
   assert.match(errRes.stderr, /^antigravity-review: model unavailable/)
   assert.match(errRes.stderr, /extra stderr detail/)
 })
+
+test('CLI run passes --model to agy, and an empty --model keeps the agy default', (t) => {
+  const dir = tempDir('agy-cli-model-', t)
+  const recordPath = path.join(dir, 'record.json')
+  const bin = writeStrictFakeAgy(dir, {
+    recordPath,
+    responseJs: `console.log(JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'ok' } }));`,
+  })
+  const argvFor = (model) => {
+    const res = runCli(
+      ['run', '--base', 'abc', '--head', 'def', '--repo', dir, '--model', model],
+      cleanEnv({ BOSS_ANTIGRAVITY_BIN: bin }),
+      dir,
+    )
+    assert.equal(res.status, 0, res.stderr)
+    return JSON.parse(fs.readFileSync(recordPath, 'utf8')).argv
+  }
+  const argv = argvFor('gemini-3-pro')
+  assert.equal(argv[argv.indexOf('--model') + 1], 'gemini-3-pro')
+  assert.equal(argvFor('').includes('--model'), false)
+})

@@ -284,28 +284,35 @@ func (s *Server) ApproveAgentCredentialDevice(ctx context.Context, req *connect.
 		// Confirming an already enrolled device pins its identity on this daemon.
 		// This lets a newly approved device verify the bootstrap chain out of band.
 		if entry.Status == "enrolled" {
-			if d.config.OnTrustChanged != nil {
-				d.config.OnTrustChanged(ctx)
-			}
-			d.RefreshReadiness(ctx)
+			d.trustChanged(ctx)
 			return connect.NewResponse(&pb.ApproveAgentCredentialDeviceResponse{}), nil
 		}
-		signature, err := devicekey.SignApproval(d.config.IdentityKey, devicekey.Approval{ApproverDaemonID: d.config.DaemonID, DaemonID: entry.DaemonId, DevicePub: entry.DevicePublicKey})
-		if err != nil {
-			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
-		}
-		request := connect.NewRequest(&pb.ApproveAgentCredentialDeviceRequest{DaemonId: entry.DaemonId, ApprovalSignature: signature})
-		d.authorize(request.Header())
-		response, err := d.config.Client.ApproveAgentCredentialDevice(ctx, request)
+		response, err := d.approve(ctx, entry)
 		if err == nil {
-			if d.config.OnTrustChanged != nil {
-				d.config.OnTrustChanged(ctx)
-			}
-			d.RefreshReadiness(ctx)
+			d.trustChanged(ctx)
 		}
 		return response, err
 	}
 	return nil, connect.NewError(connect.CodeNotFound, errors.New("device not found"))
+}
+
+// approve signs this daemon's approval of entry's device key. Callers must
+// already have authenticated that key for entry's daemon.
+func (d *CredentialDeviceService) approve(ctx context.Context, entry *pb.AgentCredentialDevice) (*connect.Response[pb.ApproveAgentCredentialDeviceResponse], error) {
+	signature, err := devicekey.SignApproval(d.config.IdentityKey, devicekey.Approval{ApproverDaemonID: d.config.DaemonID, DaemonID: entry.DaemonId, DevicePub: entry.DevicePublicKey})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	request := connect.NewRequest(&pb.ApproveAgentCredentialDeviceRequest{DaemonId: entry.DaemonId, ApprovalSignature: signature})
+	d.authorize(request.Header())
+	return d.config.Client.ApproveAgentCredentialDevice(ctx, request)
+}
+
+func (d *CredentialDeviceService) trustChanged(ctx context.Context) {
+	if d.config.OnTrustChanged != nil {
+		d.config.OnTrustChanged(ctx)
+	}
+	d.RefreshReadiness(ctx)
 }
 func (s *Server) RevokeAgentCredentialDevice(ctx context.Context, req *connect.Request[pb.RevokeAgentCredentialDeviceRequest]) (*connect.Response[pb.RevokeAgentCredentialDeviceResponse], error) {
 	d := s.credentialDevices
@@ -387,17 +394,21 @@ func (d *CredentialDeviceService) RefreshReadiness(ctx context.Context) credsync
 	defer d.refreshMu.Unlock()
 	r := credsync.EvaluateReadiness(d.readinessInput(ctx))
 	if d.readiness.Store(r) {
-		logger := zerolog.Nop()
-		if d.config.Logger != nil {
-			logger = *d.config.Logger
-		}
-		event := logger.Warn().Str("state", string(r.State)).Str("daemon_id", r.DaemonID)
+		event := d.logger().Warn().Str("state", string(r.State)).Str("daemon_id", r.DaemonID)
 		if len(r.RemediationSteps) > 0 {
 			event = event.Str("remediation", r.RemediationSteps[0].Command)
 		}
 		event.Msg("credential sharing is not ready")
 	}
 	return r
+}
+
+func (d *CredentialDeviceService) logger() *zerolog.Logger {
+	if d.config.Logger != nil {
+		return d.config.Logger
+	}
+	nop := zerolog.Nop()
+	return &nop
 }
 
 func (d *CredentialDeviceService) readinessInterval() time.Duration {
@@ -424,7 +435,10 @@ func (d *CredentialDeviceService) currentReadiness(ctx context.Context) credsync
 }
 
 func (d *CredentialDeviceService) readinessInput(ctx context.Context) credsync.ReadinessInput {
-	in := credsync.ReadinessInput{DaemonID: d.config.DaemonID, Now: d.now(), Pins: d.config.PinnedIdentity}
+	in := credsync.ReadinessInput{DaemonID: d.config.DaemonID, Now: d.now()}
+	if d.config.PinnedIdentity != nil {
+		in.Pins = credsync.RosterPins(d.config.PinnedIdentity, d.config.Roster)
+	}
 	in.IsConfigured = d.config.Client != nil && d.config.LoadKey != nil && len(d.config.IdentityKey) == ed25519.PrivateKeySize
 	if !in.IsConfigured || in.Pins == nil {
 		return in
@@ -444,11 +458,6 @@ func (d *CredentialDeviceService) readinessInput(ctx context.Context) credsync.R
 		in.IsRosterMember = own.Active && own.CloudID == d.config.DaemonID
 	}
 	in.DevicePublicKey = key.PublicKey().Bytes()
-	in.Fingerprint, err = core.Fingerprint(d.config.IdentityKey[ed25519.SeedSize:], in.DevicePublicKey)
-	if err != nil {
-		in.Err = err
-		return in
-	}
 	devices, err := d.list(ctx)
 	if err != nil {
 		in.Err = err

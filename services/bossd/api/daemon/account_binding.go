@@ -436,6 +436,9 @@ func (s *Server) resolveChatAccountEnvForSpawn(
 	} else {
 		env = s.lifecycle.ApplyFailoverProxyEnvForChat(sess, chat, accountID, env)
 	}
+	if err := account.RefuseUnproxiedUpstream(accountID, chat.AgentName, env); err != nil {
+		return nil, err
+	}
 	env = s.lifecycle.ApplyCompanionProxyEnv(ctx, sess, chat.AgentName, env)
 	return env, nil
 }

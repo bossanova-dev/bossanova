@@ -2,6 +2,7 @@ package diagnostics
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -12,90 +13,6 @@ import (
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
-
-func TestRunCostResponseToJSONUsesStableSchema(t *testing.T) {
-	started := time.Date(2026, 8, 26, 1, 0, 0, 123, time.UTC)
-	stopped := started.Add(time.Minute)
-	outputTokens := int64(10)
-	reasoningTokens := int64(3)
-	parallelism := 1.5
-	coverage := 0.25
-	medianDispatches := int64(4)
-	resp := &pb.GetRunCostResponse{
-		Runs: []*pb.AgentRunCost{{
-			Id:                   "run-1",
-			SessionId:            "sess-1",
-			AgentSessionId:       "agent-1",
-			AgentName:            "codex",
-			RepoDisplayName:      "bossanova",
-			Model:                "gpt-5",
-			Effort:               "high",
-			StartedAt:            timestamppb.New(started),
-			StoppedAt:            timestamppb.New(stopped),
-			StopReason:           "clean",
-			IsBackfilled:         true,
-			WallClockMs:          60000,
-			ParentOnlyMs:         45000,
-			Parallelism:          parallelism,
-			HasParallelism:       true,
-			ChildCoverage:        coverage,
-			HasChildCoverage:     true,
-			ParentModelCallCount: 2,
-			ChildModelCallCount:  1,
-			ToolCallCount:        4,
-			SubagentCount:        2,
-			DirectSubagentCount:  1,
-			OutputTokenCount:     &outputTokens,
-			ReasoningTokenCount:  &reasoningTokens,
-
-			ReviewerDispatchCount: 4,
-			TerminalState:         "REVIEW_READY",
-		}},
-		Aggregate: &pb.RunCostAggregate{
-			RunCount: 1, SessionCount: 1, BackfilledIncludedCount: 1,
-			TerminalStateMix:            map[string]int64{"REVIEW_READY": 1},
-			MedianReviewerDispatchCount: &medianDispatches,
-		},
-		BackfillSummary: &pb.RunCostBackfillSummary{
-			InsertedCount: 2,
-			SkippedCount:  3,
-		},
-	}
-
-	data, err := json.Marshal(runCostResponseToJSON(resp))
-	if err != nil {
-		t.Fatalf("Marshal: %v", err)
-	}
-	var got map[string]any
-	if err := json.Unmarshal(data, &got); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
-	runs := got["runs"].([]any)
-	run := runs[0].(map[string]any)
-	if run["started_at"] != started.Format(time.RFC3339Nano) {
-		t.Fatalf("started_at = %v, want RFC3339 string", run["started_at"])
-	}
-	if _, ok := run["started_at"].(map[string]any); ok {
-		t.Fatal("started_at encoded as protobuf object")
-	}
-	if _, ok := got["backfill_summary"].(map[string]any)["inserted_count"]; !ok {
-		t.Fatalf("backfill_summary = %#v, want snake_case inserted_count", got["backfill_summary"])
-	}
-	if run["reviewer_dispatch_count"] != float64(4) {
-		t.Fatalf("reviewer_dispatch_count = %v, want 4", run["reviewer_dispatch_count"])
-	}
-	if run["terminal_state"] != "REVIEW_READY" {
-		t.Fatalf("terminal_state = %v, want REVIEW_READY", run["terminal_state"])
-	}
-	agg := got["aggregate"].(map[string]any)
-	mix, ok := agg["terminal_state_mix"].(map[string]any)
-	if !ok || mix["REVIEW_READY"] != float64(1) {
-		t.Fatalf("terminal_state_mix = %#v, want {REVIEW_READY: 1}", agg["terminal_state_mix"])
-	}
-	if agg["median_reviewer_dispatch_count"] != float64(4) {
-		t.Fatalf("median_reviewer_dispatch_count = %v, want 4", agg["median_reviewer_dispatch_count"])
-	}
-}
 
 func TestValidateCostBackfillRequestRejectsUnsupportedFilters(t *testing.T) {
 	err := validateCostBackfillRequest(&pb.GetRunCostRequest{
@@ -145,7 +62,7 @@ func TestRenderSingleRunCostsShowsReviewTelemetry(t *testing.T) {
 		StoppedAt:             timestamppb.New(started.Add(time.Minute)),
 		ReviewerDispatchCount: 4,
 		TerminalState:         "REVIEW_READY",
-	}})
+	}}, 0)
 
 	text := out.String()
 	if !strings.Contains(text, "reviewer dispatches: 4") {
@@ -167,7 +84,7 @@ func TestRenderSingleRunCostsMarksUnrecordedTerminalState(t *testing.T) {
 		SessionId: "sess-1",
 		StartedAt: timestamppb.New(started),
 		StoppedAt: timestamppb.New(started.Add(time.Minute)),
-	}})
+	}}, 0)
 
 	// A run that printed no terminal state must not read as a blank state that
 	// happens to render as empty space next to a real one.
@@ -193,7 +110,7 @@ func TestRenderSingleRunCostsDistinguishesZeroDispatchesFromNoTelemetry(t *testi
 		SessionId: "sess-1",
 		StartedAt: timestamppb.New(started),
 		StoppedAt: timestamppb.New(started.Add(time.Minute)),
-	}})
+	}}, 0)
 	text := out.String()
 	if strings.Contains(text, "reviewer dispatches: 0") {
 		t.Errorf("output = %q, want no confident zero for a run carrying no review telemetry", text)
@@ -213,7 +130,7 @@ func TestRenderSingleRunCostsDistinguishesZeroDispatchesFromNoTelemetry(t *testi
 		StartedAt:     timestamppb.New(started),
 		StoppedAt:     timestamppb.New(started.Add(time.Minute)),
 		TerminalState: "NO_CHANGE",
-	}})
+	}}, 0)
 	if text := out2.String(); !strings.Contains(text, "reviewer dispatches: 0") {
 		t.Errorf("output = %q, want a trustworthy zero beside a recorded terminal state", text)
 	}
@@ -267,5 +184,75 @@ func TestTerminalStateMixStringOrdersStatesForReading(t *testing.T) {
 func TestTerminalStateMixStringWithoutRuns(t *testing.T) {
 	if got := terminalStateMixString(nil); got != "n/a" {
 		t.Fatalf("terminalStateMixString(nil) = %q, want n/a", got)
+	}
+}
+
+type costFake struct {
+	repairFake
+	resp *pb.GetRunCostResponse
+}
+
+func (f costFake) GetRunCost(context.Context, *pb.GetRunCostRequest) (*pb.GetRunCostResponse, error) {
+	return f.resp, nil
+}
+
+func runCostCommand(t *testing.T, resp *pb.GetRunCostResponse, args ...string) (string, error) {
+	t.Helper()
+	group := New(func(*cobra.Command) (Client, error) { return costFake{resp: resp}, nil }, Options{})
+	cmd := group.costCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+func TestCostNamesTheByFlagForAnUnknownGroup(t *testing.T) {
+	_, err := runCostCommand(t, &pb.GetRunCostResponse{}, "--by", "repo")
+	if err == nil || !strings.HasPrefix(err.Error(), `--by: unknown group "repo"`) {
+		t.Fatalf("err = %v, want it to name --by", err)
+	}
+}
+
+func TestCostLimitTrimsRuns(t *testing.T) {
+	resp := &pb.GetRunCostResponse{
+		Runs:      []*pb.AgentRunCost{{Id: "run-new"}, {Id: "run-mid"}, {Id: "run-old"}},
+		Aggregate: &pb.RunCostAggregate{RunCount: 3},
+	}
+	decode := func(t *testing.T, text string) map[string]any {
+		t.Helper()
+		var report map[string]any
+		if err := json.Unmarshal([]byte(text), &report); err != nil {
+			t.Fatalf("Unmarshal %q: %v", text, err)
+		}
+		return report
+	}
+
+	all, err := runCostCommand(t, resp, "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report := decode(t, all); len(report["runs"].([]any)) != 3 || report["run_limit"] != nil {
+		t.Fatalf("unlimited report = %v, want every run and no run_limit", report)
+	}
+
+	limited, err := runCostCommand(t, resp, "--json", "--limit", "2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := decode(t, limited)
+	runs := report["runs"].([]any)
+	limit := report["run_limit"].(map[string]any)
+	if len(runs) != 2 || runs[1].(map[string]any)["id"] != "run-mid" || limit["matched_run_count"] != float64(3) || limit["is_truncated"] != true {
+		t.Fatalf("--limit 2 report = %v, want the two newest runs and a truncation note", report)
+	}
+
+	text, err := runCostCommand(t, resp, "--limit", "1", "0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "run-mid") || !strings.Contains(text, "newest 1 of 3 runs") {
+		t.Fatalf("text = %q, want one run and the hidden count", text)
 	}
 }

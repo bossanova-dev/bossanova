@@ -48,6 +48,7 @@ go_library(
         "tracker_detection.go",
         "tracker_labels.go",
         "trigger_launch.go",
+        "upstream_auth.go",
         "upstream_errors.go",
         "verify.go",
         "viewer_device.go",
@@ -57,6 +58,7 @@ go_library(
     importpath = "github.com/recurser/bossd/internal/domain",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/models",

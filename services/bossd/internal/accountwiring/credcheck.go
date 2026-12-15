@@ -15,7 +15,6 @@ import (
 	"github.com/recurser/bossalib/kit/safego"
 
 	"github.com/recurser/bossd/internal/adapter/credmaterialize"
-	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -1006,10 +1005,10 @@ func classifyVerification(err error, res SmokeResult, now time.Time) (domain.Aut
 	if err == nil {
 		return classifyCleanVerification(res)
 	}
-	// No runner loaded: verification could not happen at all, so it says
-	// nothing about the credential.
-	if errors.Is(err, agent.ErrAgentRunnerNotLoaded) {
-		return domain.AuthCheckOutcomeUnavailable, authFailureRunnerUnavailable
+	// No runner loaded, or a third-party profile with no OAuth run: verification
+	// could not happen at all, so it says nothing about the credential.
+	if class, ok := unverifiableClass(err); ok {
+		return domain.AuthCheckOutcomeUnavailable, class
 	}
 	if IsProbeThrottled(err) {
 		return domain.AuthCheckOutcomeTransient, authFailureRateLimited

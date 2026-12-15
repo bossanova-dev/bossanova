@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 
 	daemonrpc "github.com/recurser/boss/internal/adapter/daemonrpc"
 	"github.com/recurser/boss/internal/auth"
+	"github.com/recurser/boss/internal/recoveryflow"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/kit/telemetry"
@@ -34,6 +36,10 @@ type Options struct {
 	DaemonAuthSocketPath        func() (string, error)
 	NewDaemonAuthNotifier       func(string) DaemonAuthNotifier
 	OpenCloudCheckoutURL        func(string) error
+	// NewRecoveryClient reaches the daemon that `boss login` asks about a
+	// recovery phrase; IsInteractive decides whether the person can answer.
+	NewRecoveryClient func(string) recoveryflow.Client
+	IsInteractive     func(io.Reader) bool
 }
 
 type Group struct{ options Options }
@@ -62,6 +68,12 @@ func New(options Options) *Group {
 	}
 	if options.NewRepoCloudControlReader == nil {
 		options.NewRepoCloudControlReader = func(socket string) RepoCloudControlReader { return daemonrpc.NewLocal(socket) }
+	}
+	if options.NewRecoveryClient == nil {
+		options.NewRecoveryClient = func(socket string) recoveryflow.Client { return daemonrpc.NewLocal(socket) }
+	}
+	if options.IsInteractive == nil {
+		options.IsInteractive = recoveryflow.IsTerminal
 	}
 	return &Group{options: options}
 }

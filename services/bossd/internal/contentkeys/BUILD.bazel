@@ -6,6 +6,7 @@ go_test(
         "conformance_test.go",
         "manager_test.go",
         "session_scope_test.go",
+        "status_test.go",
     ],
     data = ["//lib/bossalib/contract/cloud/contentkey:testdata/vectors.json"],
     embed = [":contentkeys"],
@@ -21,11 +22,13 @@ go_library(
     srcs = [
         "manager.go",
         "session_scope.go",
+        "status.go",
     ],
     importpath = "github.com/recurser/bossd/internal/contentkeys",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
         "//lib/bossalib/contract/cloud/contentkey",
         "//lib/bossalib/kit/vcs",
+        "@com_github_rs_zerolog//:zerolog",
     ],
 )

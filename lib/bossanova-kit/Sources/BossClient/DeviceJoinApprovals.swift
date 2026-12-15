@@ -12,7 +12,14 @@ public protocol DeviceJoinApprovals: Sendable {
   func denyDeviceJoin(id: String) async throws
 }
 
-public typealias ThisMachine = ViewerApprovals & DeviceJoinApprovals
+public typealias ThisMachine = ViewerApprovals & DeviceJoinApprovals & RecoveryPhraseSetup
+
+/// Admitting this machine's own device app through its daemon, with no comparison code. The local
+/// socket is the trust anchor; the daemon refuses unless it is an active roster device and the
+/// request is this account's own, still pending, and carries exactly `requesterPayload`.
+public protocol LocalDeviceApprover: Sendable {
+  func approveOwnDeviceJoin(id: String, requesterPayload: String) async throws
+}
 
 public enum DeviceJoinApprovalError: Error, Sendable, Equatable, LocalizedError {
   case handledByAnotherDevice

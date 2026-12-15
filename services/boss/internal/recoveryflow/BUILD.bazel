@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "recoveryflow",
+    srcs = ["recoveryflow.go"],
+    importpath = "github.com/recurser/boss/internal/recoveryflow",
+    visibility = ["//services/boss:__subpackages__"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+        "@org_golang_x_term//:term",
+    ],
+)
+
+go_test(
+    name = "recoveryflow_test",
+    srcs = ["recoveryflow_test.go"],
+    embed = [":recoveryflow"],
+    deps = [
+        "//lib/bossalib/contract/cloud/deviceroster",
+        "//lib/bossalib/gen/bossanova/v1:bossanova",
+    ],
+)

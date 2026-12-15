@@ -50,6 +50,45 @@ walks through an unattended plan → build → verify and merge pipeline with on
 job per stage. It covers prerequisites, labels and commit statuses, human approvals,
 selection filters, extensions, and troubleshooting.
 
+## Choose the model for each role
+
+By default the skills name the running model only for judgement work: plan drafting, each review
+run, the correctness and security finders, the verify judge and the resolution lens. Other
+subagents take the agent's subagent default. These include the per-task implementers, the
+guidelines finder and the finding verifiers. On Claude Code, set that default in the repository's
+`.claude/settings.json`:
+
+```json
+{ "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" } }
+```
+
+To pick a model per role, and per agent, add a `models` block to `.boss-skills.json`. A role it
+names overrides both defaults, including the second-model and second-judge CLIs:
+
+```json
+{
+  "models": {
+    "reviewVerifier": { "claude": "sonnet" },
+    "verifyJudge": { "claude": "opus", "codex": "gpt-5.5" },
+    "reviewSecondModel": { "codex": "gpt-5.5", "antigravity": "gemini-4-neon-high" }
+  }
+}
+```
+
+Key each role by agent. A plain string such as `"sonnet"` applies to every agent, so a Codex or
+Antigravity host would receive `sonnet` too. Subagent roles take the names the host's dispatch call
+accepts. On Claude Code those are the Agent-tool aliases such as `sonnet`, `opus` and `haiku`.
+On Antigravity they are `inherit`, `pro`, `flash` and `flash_lite`. Antigravity has no subagent
+default like `CLAUDE_CODE_SUBAGENT_MODEL`, so a routine role runs on a cheaper tier only when the
+block names one for it.
+`reviewSecondModel` and `verifySecondJudge` go to a CLI as `--model`, so they take CLI ids such as
+`opus[1m]`, `gpt-5.5` or `gemini-4-neon-high` (`agy models` lists them). A Claude second model or
+second judge runs in plan mode, where Claude Code does not go below Sonnet, so `haiku` there runs
+Sonnet. Verify reads the block from its trusted base
+tree, so a pull request cannot choose the models that judge it.
+
+The [config reference](config.md) lists every role.
+
 ## The adapter model
 
 The suite keeps its Bossanova coupling confined to **four seams**. Each seam is an

@@ -1,20 +1,15 @@
 package devices
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
-	"os"
-	"strings"
 
+	"github.com/recurser/boss/internal/recoveryflow"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 )
 
 func (g *group) recoveryCommands() (*cobra.Command, *cobra.Command) {
@@ -26,38 +21,11 @@ func (g *group) recoveryCommands() (*cobra.Command, *cobra.Command) {
 }
 
 func (g *group) setupRecovery(cmd *cobra.Command, _ []string) error {
-	seed := make([]byte, ed25519.SeedSize)
-	defer clear(seed)
-	if _, err := rand.Read(seed); err != nil {
-		return err
-	}
-	key := ed25519.NewKeyFromSeed(seed)
-	defer clear(key)
-	phrase, err := core.EncodeRecoveryPhrase(seed)
-	if err != nil {
-		return err
-	}
-	if _, err = fmt.Fprintf(cmd.OutOrStdout(), "Keep this phrase somewhere safe, separate from your devices. Anyone with it can add a device.\nThis replaces your previous recovery key. The phrase is shown only once.\nRecovery phrase:\n%s\n", phrase); err != nil {
-		return err
-	}
-	confirmation, err := readRecoveryInput(cmd, "Type the last group to confirm you saved it: ")
-	if err != nil {
-		return err
-	}
-	defer clear(confirmation)
-	groups := strings.Fields(phrase)
-	if !strings.EqualFold(strings.TrimSpace(string(confirmation)), groups[len(groups)-1]) {
-		return errors.New("recovery key not changed: confirmation did not match")
-	}
 	client, err := g.newClient(cmd)
 	if err != nil {
 		return err
 	}
-	if err = client.SetRecoveryKey(cmd.Context(), &pb.SetRecoveryKeyRequest{PublicKey: ed25519.PublicKey(key[ed25519.SeedSize:])}); err != nil {
-		return fmt.Errorf("recovery key may have changed despite this error; keep both your previous and new phrases and run boss devices recovery verify to check which one is current: %w", err)
-	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), "Recovery key set. Your previous phrase no longer works.")
-	return err
+	return recoveryflow.Run(cmd.Context(), cmd.OutOrStdout(), recoveryflow.TerminalReader(cmd.InOrStdin(), cmd.OutOrStdout()), client)
 }
 
 func (g *group) verifyRecovery(cmd *cobra.Command, _ []string) error {
@@ -139,26 +107,5 @@ func readRecoveryKey(cmd *cobra.Command) (ed25519.PrivateKey, error) {
 	return ed25519.NewKeyFromSeed(seed), nil
 }
 func readRecoveryInput(cmd *cobra.Command, prompt string) ([]byte, error) {
-	if _, err := fmt.Fprint(cmd.OutOrStdout(), prompt); err != nil {
-		return nil, err
-	}
-	if file, ok := cmd.InOrStdin().(*os.File); ok && term.IsTerminal(int(file.Fd())) {
-		input, err := term.ReadPassword(int(file.Fd()))
-		_, writeErr := fmt.Fprintln(cmd.OutOrStdout())
-		if err != nil {
-			clear(input)
-			return nil, errors.New("could not read recovery input")
-		}
-		if writeErr != nil {
-			clear(input)
-			return nil, writeErr
-		}
-		return input, nil
-	}
-	input, err := bufio.NewReader(io.LimitReader(cmd.InOrStdin(), 1024)).ReadBytes('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		clear(input)
-		return nil, errors.New("could not read recovery input")
-	}
-	return bytes.TrimSpace(input), nil
+	return recoveryflow.TerminalReader(cmd.InOrStdin(), cmd.OutOrStdout())(prompt, true)
 }

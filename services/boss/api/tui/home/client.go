@@ -22,6 +22,7 @@ type SessionClient interface {
 type Client interface {
 	SessionClient
 	GetAgentCredentialDeviceStatus(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error)
+	GetEncryptionStatus(context.Context) (*pb.GetEncryptionStatusResponse, error)
 	ListRepos(ctx context.Context) ([]*pb.Repo, error)
 	NotifyAuthChange(ctx context.Context, action string) (*pb.NotifyAuthChangeResponse, error)
 	ListNotes(ctx context.Context, req *pb.ListNotesRequest) ([]*pb.Note, error)

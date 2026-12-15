@@ -168,3 +168,9 @@ func IsJoinClaimedError(err error) bool {
 		return false
 	}
 }
+
+// RecoveryPromptClosedMsg reports that the recovery-phrase pop-up closed and
+// the app should return to ReturnView.
+type RecoveryPromptClosedMsg struct {
+	ReturnView View
+}

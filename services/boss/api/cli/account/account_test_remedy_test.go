@@ -44,7 +44,7 @@ func TestAccountTestPrintsRemedyOnlyForBrokerFailureClasses_Accounts_AC223403(t 
 		class string
 		want  string
 	}{
-		{"credential_device_not_enrolled", "Remedy: run `boss devices request`, then `boss devices approve <request>` on an enrolled machine\n"},
+		{"credential_device_not_enrolled", "Remedy: this machine asks to join the device roster by itself; approve it in Devices on a device you already use (TUI, Mac app or web)\n"},
 		{"credential_identity_not_pinned", "Remedy: run `boss account devices pin` on the approver, then `boss account devices pin <approver-daemon-id> --fingerprint <verified-credential-fingerprint>` on this machine\n"},
 		{"refresh_sync_unavailable", "Remedy: check `boss devices list`\n"},
 		{"refresh_rejected", "Remedy: run `boss account reauth acct-1`\n"},

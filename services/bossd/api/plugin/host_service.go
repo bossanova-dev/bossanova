@@ -362,7 +362,18 @@ func (s *HostServiceServer) resolveAccountEnv(ctx context.Context, sess *models.
 	if s.accountEnv == nil {
 		return nil, nil
 	}
-	return s.accountEnv.Resolve(ctx, sess)
+	env, err := s.accountEnv.Resolve(ctx, sess)
+	if err != nil {
+		return nil, err
+	}
+	// Plugin-started runs have no failover proxy in front of them, so a
+	// third-party profile account cannot authenticate here.
+	if sess != nil && sess.AccountID != nil {
+		if err := account.RefuseUnproxiedUpstream(*sess.AccountID, sess.AgentName, env); err != nil {
+			return nil, err
+		}
+	}
+	return env, nil
 }
 
 // mergeAccountOverProof overlays the per-account env above proof (disjoint keys
@@ -1573,8 +1584,10 @@ func (s *HostServiceServer) RecordRunTelemetry(ctx context.Context, req *bossano
 		ToolCallCount:        req.GetToolCallCount(),
 		SubagentCount:        req.GetSubagentCount(),
 		DirectSubagentCount:  req.GetDirectSubagentCount(),
-		OutputTokenCount:     req.OutputTokenCount,
-		ReasoningTokenCount:  req.ReasoningTokenCount,
+		TokenUsage: agenttelemetry.TokenUsage{
+			OutputTokenCount:    req.OutputTokenCount,
+			ReasoningTokenCount: req.ReasoningTokenCount,
+		},
 	}
 	for _, child := range req.GetChildren() {
 		if child.GetStartedAt() == nil {
@@ -1586,15 +1599,17 @@ func (s *HostServiceServer) RecordRunTelemetry(ctx context.Context, req *bossano
 			stoppedAt = &t
 		}
 		telemetry.Children = append(telemetry.Children, domain.AgentRunChild{
-			AgentSessionID:      child.GetAgentSessionId(),
-			ParentAgentID:       child.GetParentAgentId(),
-			SpawnDepth:          child.GetSpawnDepth(),
-			StartedAt:           child.GetStartedAt().AsTime(),
-			StoppedAt:           stoppedAt,
-			ModelCallCount:      child.GetModelCallCount(),
-			ToolCallCount:       child.GetToolCallCount(),
-			OutputTokenCount:    child.OutputTokenCount,
-			ReasoningTokenCount: child.ReasoningTokenCount,
+			AgentSessionID: child.GetAgentSessionId(),
+			ParentAgentID:  child.GetParentAgentId(),
+			SpawnDepth:     child.GetSpawnDepth(),
+			StartedAt:      child.GetStartedAt().AsTime(),
+			StoppedAt:      stoppedAt,
+			ModelCallCount: child.GetModelCallCount(),
+			ToolCallCount:  child.GetToolCallCount(),
+			TokenUsage: agenttelemetry.TokenUsage{
+				OutputTokenCount:    child.OutputTokenCount,
+				ReasoningTokenCount: child.ReasoningTokenCount,
+			},
 		})
 	}
 	if err := s.agentRuns.RecordTelemetry(ctx, req.GetAgentRunId(), telemetry); err != nil {

@@ -8,6 +8,7 @@ import (
 	"github.com/recurser/boss/api/tui/accounts"
 	"github.com/recurser/boss/api/tui/attach"
 	"github.com/recurser/boss/api/tui/devicejoin"
+	"github.com/recurser/boss/api/tui/recoveryprompt"
 	"github.com/recurser/boss/api/tui/repos"
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/boss/internal/attachprocess"
@@ -88,6 +89,8 @@ func (a App) delegateToActiveView(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateBugReport(msg)
 	case ui.ViewDeviceJoinPrompt:
 		return a.updateDeviceJoin(msg)
+	case ui.ViewRecoveryPrompt:
+		return a.updateRecoveryPrompt(msg)
 	case ui.ViewCron:
 		return a.updateCron(msg)
 	case ui.ViewCronForm:
@@ -343,6 +346,10 @@ func (a App) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := updateSub(&a.login, msg)
 	if a.login.Cancelled() || a.login.Done() {
 		a.clearRetainedReloginAfterVerifiedLogin()
+		if a.login.Verification().Outcome == auth.LoginVerified {
+			// A first login creates the roster; ask about a recovery phrase now.
+			return a, tea.Batch(a.switchToHome(), a.checkRecoveryPhraseCmd())
+		}
 		return a, a.switchToHome()
 	}
 	return a, cmd
@@ -370,6 +377,11 @@ func (a App) updateBugReport(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.bugReport.PreviousView() == ui.ViewDeviceJoinPrompt && devicejoin.IsAsyncMsg(msg) {
 		var cmd tea.Cmd
 		a.deviceJoin, cmd = a.deviceJoin.Update(msg)
+		return a, cmd
+	}
+	if a.bugReport.PreviousView() == ui.ViewRecoveryPrompt && recoveryprompt.IsAsyncMsg(msg) {
+		var cmd tea.Cmd
+		a.recoveryPrompt, cmd = a.recoveryPrompt.Update(msg)
 		return a, cmd
 	}
 	cmd := updateSub(&a.bugReport, msg)

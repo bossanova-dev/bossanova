@@ -1618,6 +1618,13 @@ message AgentAccount {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody reported_label_sealed_body = 26 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Third-party upstream pool ("" = Anthropic) and its endpoint, display
+  // metadata only; the key stays in the daemon keyring. Additive fields: older
+  // clients ignore them; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string upstream_name = 27 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string upstream_base_url = 28 [(bossanova.v1.seal) = SEAL_PART_BODY];
+
   // NO credential field. Ever.
 }
 

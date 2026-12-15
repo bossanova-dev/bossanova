@@ -103,7 +103,7 @@ func (v *deviceVerifier) verify(id string) bool {
 	} else if !v.verify(d.ApprovedByDaemonID) {
 		return false
 	}
-	pin, err := v.engine.trust.PinnedIdentity(approver.DaemonID)
+	pin, err := v.engine.pinnedIdentity(approver.DaemonID)
 	if err != nil || !bytes.Equal(pin, approver.IdentityPublicKey) {
 		return false
 	}

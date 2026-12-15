@@ -1234,3 +1234,57 @@ printf '{"version":1,"head":"${HEAD_SHA}","agent":"${agent}","asks":[{"area":"ag
     cleanupTempDir(dir)
   }
 })
+
+test('CLI run passes --model to the judge CLI, and an empty model keeps its default', () => {
+  const dir = makeTempDir()
+  try {
+    const envelope = secondJudgeEnvelope({
+      judgeOutput: {
+        headSha: HEAD_SHA,
+        baseSha: BASE_SHA,
+        areas: [{ area: 'agent-rules', label: 'Agent rules', paths: ['AGENTS.md'] }],
+        pr: { title: 'Refine rules', body: 'Small doc update' },
+      },
+      asks: [{ area: 'agent-rules', label: 'Agent rules' }],
+      diff: 'diff --git a/AGENTS.md b/AGENTS.md\n@@ -1 +1 @@\n-a\n+b\n',
+    })
+    const argvLog = path.join(dir, 'args.log')
+    const stub = (agent) =>
+      writeExecutable(
+        dir,
+        `fake-${agent}`,
+        `if [ "$1" = "login" ]; then exit 0; fi
+for arg in "$@"; do
+  if [ "$arg" = "Reply with exactly: OK" ]; then echo OK; exit 0; fi
+done
+printf '%s\\n' "$@" > "${argvLog}"
+/bin/cat >/dev/null
+printf '{"version":1,"head":"${HEAD_SHA}","agent":"${agent}","asks":[{"area":"agent-rules","verdict":"pass","confidence":"high","reason":"Fine."}]}\\n'`,
+      )
+    const envelopeFile = path.join(dir, 'envelope.json')
+    fs.writeFileSync(envelopeFile, JSON.stringify(envelope))
+    const env = { PATH: '', BOSS_CODEX_BIN: stub('codex'), BOSS_CLAUDE_BIN: stub('claude') }
+    const judge = (agent, model) => {
+      const cli = spawnSync(
+        process.execPath,
+        [SCRIPT_PATH, 'run', '--envelope', envelopeFile, '--agent', agent, '--repo', dir].concat([
+          '--prompt',
+          PROMPT_PATH,
+          '--model',
+          model,
+        ]),
+        { encoding: 'utf8', env },
+      )
+      assert.equal(cli.status, 0, cli.stderr)
+      assert.equal(JSON.parse(cli.stdout).ran, true, cli.stdout)
+      return fs.readFileSync(argvLog, 'utf8').split('\n')
+    }
+    for (const agent of ['codex', 'claude']) {
+      const argv = judge(agent, `${agent}-model-x`)
+      assert.equal(argv[argv.indexOf('--model') + 1], `${agent}-model-x`)
+      assert.equal(judge(agent, '').includes('--model'), false)
+    }
+  } finally {
+    cleanupTempDir(dir)
+  }
+})

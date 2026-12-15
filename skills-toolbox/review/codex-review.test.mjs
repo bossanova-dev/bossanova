@@ -1387,3 +1387,35 @@ test('probeDetailed reports the second timeout or exit and CLI reports two attem
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 })
+
+test('CLI run passes --model to codex, and an empty --model keeps the codex default', (t) => {
+  const dir = tempDir('codex-review-model-', t)
+  const bin = writeEchoArgvBin(dir)
+  const argvFor = (model) => {
+    const res = spawnSync(
+      process.execPath,
+      [
+        SCRIPT_PATH,
+        'run',
+        '--base',
+        'abc1234',
+        '--head',
+        'def5678',
+        '--repo',
+        dir,
+        '--model',
+        model,
+      ],
+      {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, BOSS_CODEX_BIN: bin },
+        timeout: LOAD_TOLERANT_WAIT_MS,
+      },
+    )
+    assert.equal(res.status, 0, res.stderr)
+    return res.stdout.split('\n')
+  }
+  const argv = argvFor('codex-model-x')
+  assert.equal(argv[argv.indexOf('--model') + 1], 'codex-model-x')
+  assert.equal(argvFor('').includes('--model'), false)
+})

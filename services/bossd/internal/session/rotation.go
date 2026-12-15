@@ -12,6 +12,7 @@ import (
 	libtelemetry "github.com/recurser/bossalib/kit/telemetry"
 	"github.com/recurser/bossalib/machine"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/adapter/dotenv"
 	"github.com/recurser/bossd/internal/db"
 	daemontelemetry "github.com/recurser/bossd/internal/domain/telemetry"
@@ -37,9 +38,12 @@ type rateLimitProbe func(ctx context.Context, accountID string) (domain.UsageSna
 // accountMaterializer resolves the env overlay for the account to switch to.
 // The real implementation forwards the account's keyring credential blob to the
 // agent plugin's MaterializeAgentAccount RPC (BOS-169); tests inject a synthetic
-// map. Never logs the returned values.
+// map. UpstreamAuth resolves the credential the failover proxy presents for a
+// Claude account: its OAuth bearer, or its third-party profile, whose key never
+// appears in a spawn env. Never logs the returned values.
 type accountMaterializer interface {
 	Materialize(ctx context.Context, account *domain.AgentAccount) (map[string]string, error)
+	UpstreamAuth(ctx context.Context, account *domain.AgentAccount) (domain.UpstreamAuth, error)
 }
 
 // rotationBinding resolves the session→account binding needed to build a
@@ -358,6 +362,10 @@ func (l *Lifecycle) attemptUsageLimitRotation(ctx context.Context, sessionID, _ 
 // today's Block; sweep → leave parked and retry next tick).
 func (l *Lifecycle) rotateAndRestart(ctx context.Context, session *models.Session, next *domain.AgentAccount) error {
 	envOverlay, err := l.accountMaterializer.Materialize(ctx, next)
+	if err == nil {
+		// A headless restart has no failover proxy in front of it.
+		err = account.RefuseUnproxiedUpstream(next.ID, string(next.Provider), envOverlay)
+	}
 	if err != nil {
 		l.logger.Warn().Err(err).Str("session", session.ID).
 			Msg("usage-limit rotation: materialize account failed")

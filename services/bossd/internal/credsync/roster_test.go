@@ -1,6 +1,7 @@
 package credsync
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdh"
 	"crypto/ed25519"
@@ -290,5 +291,90 @@ func TestRosterRejectsSubstitutedIdentityWithoutPairwisePin(t *testing.T) {
 	}
 	if len(f.cloud.seals["b"]) != 0 {
 		t.Fatal("registry reassigned a trusted roster identity to a different daemon")
+	}
+}
+
+func (r credentialRosterState) add(t *testing.T, cloudID string, kind core.DeviceKind, active bool) ed25519.PublicKey {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r[string(pub)] = core.Device{Kind: kind, CloudID: cloudID, SigningPub: pub, Active: active}
+	return pub
+}
+
+type failingCredentialRoster struct{ err error }
+
+func (r failingCredentialRoster) CredentialDevices() (map[string]core.Device, error) {
+	return nil, r.err
+}
+
+func TestRosterPinsResolveOnlyActiveDaemonMembers(t *testing.T) {
+	roster := credentialRosterState{}
+	member := roster.add(t, "member", core.DeviceKindDaemon, true)
+	roster.add(t, "revoked", core.DeviceKindDaemon, false)
+	roster.add(t, "browser", core.DeviceKindBrowser, true)
+	inconsistent := roster.add(t, "inconsistent", core.DeviceKindDaemon, true)
+	roster[string(inconsistent)] = core.Device{Kind: core.DeviceKindDaemon, CloudID: "inconsistent", SigningPub: member, Active: true}
+	roster.add(t, "twice", core.DeviceKindDaemon, true)
+	roster.add(t, "twice", core.DeviceKindDaemon, true)
+	localPin := make(ed25519.PublicKey, ed25519.PublicKeySize)
+	pins := RosterPins(syncPins{"member": localPin, "local-only": localPin}.PinnedIdentity, roster)
+
+	for _, id := range []string{"member", "local-only"} {
+		if got, err := pins(id); err != nil || !bytes.Equal(got, localPin) {
+			t.Fatalf("%s: local pin did not win: %x %v", id, got, err)
+		}
+	}
+	if got, err := RosterPins(syncPins{}.PinnedIdentity, roster)("member"); err != nil || !bytes.Equal(got, member) {
+		t.Fatalf("active roster daemon did not resolve: %x %v", got, err)
+	}
+	for _, id := range []string{"revoked", "browser", "inconsistent", "Member", "absent"} {
+		if got, err := pins(id); !errors.Is(err, ErrNotFound) || got != nil {
+			t.Fatalf("%s resolved to %x (%v)", id, got, err)
+		}
+	}
+	if got, err := pins("twice"); err == nil || got != nil {
+		t.Fatalf("ambiguous roster identity resolved to %x", got)
+	}
+	if got, err := RosterPins(syncPins{}.PinnedIdentity, credentialRosterState(nil))("member"); !errors.Is(err, ErrNotFound) || got != nil {
+		t.Fatalf("unverified roster resolved %x (%v)", got, err)
+	}
+}
+
+func TestRosterPinsFailClosed(t *testing.T) {
+	rosterErr := errors.New("roster scope changed")
+	if got, err := RosterPins(syncPins{}.PinnedIdentity, failingCredentialRoster{err: rosterErr})("member"); !errors.Is(err, rosterErr) || got != nil {
+		t.Fatalf("roster read error resolved %x (%v)", got, err)
+	}
+	roster := credentialRosterState{}
+	roster.add(t, "member", core.DeviceKindDaemon, true)
+	keyringErr := errors.New("keyring locked")
+	local := func(string) (ed25519.PublicKey, error) { return nil, keyringErr }
+	if got, err := RosterPins(local, roster)("member"); !errors.Is(err, keyringErr) || got != nil {
+		t.Fatalf("local pin read error fell through to the roster: %x (%v)", got, err)
+	}
+}
+
+func TestRosterMemberVerifiesApprovalChainWithoutLocalPin(t *testing.T) {
+	ctx := context.Background()
+	f, r := rosterSyncFixture(t)
+	f.cloud.caller = "a"
+	if err := f.a.Publish(ctx, "account", "original"); err != nil {
+		t.Fatal(err)
+	}
+	delete(f.b.trust.(*syncTrustCache).syncPins, "a")
+	f.cloud.caller = "b"
+	if err := f.b.Receive(ctx, "account"); err == nil {
+		t.Fatal("approver trusted with neither a local pin nor a roster entry")
+	}
+	identity := ed25519.PublicKey(f.cloud.devices[0].IdentityPublicKey)
+	r[string(identity)] = core.Device{Kind: core.DeviceKindDaemon, CloudID: "a", SigningPub: identity, Active: true}
+	if err := f.b.Receive(ctx, "account"); err != nil {
+		t.Fatal(err)
+	}
+	if string(f.lb.secrets["received-account"]) != "oauth-secret" {
+		t.Fatal("roster member did not receive the shared credential")
 	}
 }

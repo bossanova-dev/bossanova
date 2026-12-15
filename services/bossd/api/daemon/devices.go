@@ -19,6 +19,7 @@ type RosterDevices interface {
 	JoinStatus(context.Context, string) (deviceroster.JoinRequest, error)
 	BeginJoin(context.Context, string) (string, error)
 	ConfirmJoin(context.Context, string, string) error
+	ApproveLocalJoin(context.Context, string, string) error
 	DenyJoin(context.Context, string) error
 	SignRevoke(context.Context, string) error
 }
@@ -40,6 +41,9 @@ func (s *Server) ListRosterDevices(ctx context.Context, _ *connect.Request[pb.Li
 		return nil, deviceError(e)
 	}
 	out := &pb.ListRosterDevicesResponse{OwnDeviceId: v.OwnID, MembershipStatus: v.Status.State, HasRecoveryKey: v.HasRecoveryKey, RecoveryPublicKey: v.RecoveryPublicKey}
+	if w := v.ApprovalWait; w.State != "" {
+		out.ApprovalWait = &pb.DeviceApprovalWait{State: string(w.State), RequestId: w.RequestID, Code: w.Code, ExpiresAt: timestampOrNil(w.ExpiresAt), Message: w.Message()}
+	}
 	if v.Status.HasHead {
 		out.HeadSeq = v.Status.Head.Seq
 		out.HeadHash = v.Status.Head.Hash[:]
@@ -143,6 +147,20 @@ func (s *Server) ConfirmDeviceJoinApproval(ctx context.Context, req *connect.Req
 		return nil, deviceError(e)
 	}
 	return connect.NewResponse(&pb.ConfirmDeviceJoinApprovalResponse{}), nil
+}
+
+// ApproveLocalDeviceJoin admits a device app on this machine without a
+// comparison code; the roster service refuses unless this daemon is trusted.
+func (s *Server) ApproveLocalDeviceJoin(ctx context.Context, req *connect.Request[pb.ApproveLocalDeviceJoinRequest]) (*connect.Response[pb.ApproveLocalDeviceJoinResponse], error) {
+	svc := s.rosterDevices
+	e := s.requireRoster()
+	if e != nil {
+		return nil, e
+	}
+	if e = svc.ApproveLocalJoin(ctx, req.Msg.Id, req.Msg.RequesterPayload); e != nil {
+		return nil, deviceError(e)
+	}
+	return connect.NewResponse(&pb.ApproveLocalDeviceJoinResponse{}), nil
 }
 func (s *Server) DenyDeviceJoinRequest(ctx context.Context, req *connect.Request[pb.DenyDeviceJoinRequestRequest]) (*connect.Response[pb.DenyDeviceJoinRequestResponse], error) {
 	svc := s.rosterDevices

@@ -20,6 +20,9 @@ func (s *Server) GetRunCost(ctx context.Context, req *connect.Request[bossanovav
 	}
 	since := protoTimePtr(req.Msg.GetSince())
 	until := protoTimePtr(req.Msg.GetUntil())
+	if err := validateRunCostGroupBy(req.Msg.GetGroupBy()); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
 	if req.Msg.GetShouldBackfill() {
 		if err := validateRunCostBackfillRequest(req.Msg); err != nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
@@ -68,6 +71,7 @@ func (s *Server) GetRunCost(ctx context.Context, req *connect.Request[bossanovav
 		Runs:            make([]*bossanovav1.AgentRunCost, 0, len(runs)),
 		Aggregate:       aggregateRunCosts(runs, exclusionCounts(exclusionRuns, req.Msg)),
 		BackfillSummary: &bossanovav1.RunCostBackfillSummary{},
+		UsageGroups:     groupRunUsage(runs, req.Msg.GetGroupBy()),
 	}
 	for _, run := range runs {
 		resp.Runs = append(resp.Runs, runCostToProto(run))
@@ -77,7 +81,7 @@ func (s *Server) GetRunCost(ctx context.Context, req *connect.Request[bossanovav
 
 func validateRunCostBackfillRequest(req *bossanovav1.GetRunCostRequest) error {
 	if req.GetSessionId() != "" || req.GetAgentName() != "" || req.GetRepoDisplayName() != "" ||
-		req.GetShouldIncludeOpen() || req.GetShouldIncludeAll() || req.GetShouldIncludeBackfilled() {
+		req.GetShouldIncludeOpen() || req.GetShouldIncludeAll() || req.GetShouldIncludeBackfilled() || len(req.GetGroupBy()) > 0 {
 		return fmt.Errorf("backfill only supports since and until filters")
 	}
 	return nil
@@ -99,6 +103,7 @@ func runCostToProto(run domain.AgentRun) *bossanovav1.AgentRunCost {
 		AgentName:            run.AgentName,
 		RepoDisplayName:      run.RepoDisplayName,
 		Model:                run.Model,
+		ResolvedModel:        run.ResolvedModel,
 		Effort:               run.Effort,
 		StartedAt:            timestamppb.New(run.StartedAt),
 		StopReason:           run.StopReason,
@@ -115,11 +120,17 @@ func runCostToProto(run domain.AgentRun) *bossanovav1.AgentRunCost {
 		ToolCallCount:        run.ToolCallCount,
 		SubagentCount:        run.SubagentCount,
 		DirectSubagentCount:  run.DirectSubagentCount,
-		OutputTokenCount:     run.OutputTokenCount,
-		ReasoningTokenCount:  run.ReasoningTokenCount,
+
+		InputTokenCount:         run.InputTokenCount,
+		CacheReadTokenCount:     run.CacheReadTokenCount,
+		CacheCreationTokenCount: run.CacheCreationTokenCount,
+		OutputTokenCount:        run.OutputTokenCount,
+		ReasoningTokenCount:     run.ReasoningTokenCount,
 
 		ReviewerDispatchCount: run.ReviewerDispatchCount,
 		TerminalState:         run.TerminalState,
+		ChatRole:              AgentChatRoleToProto(run.ChatRole),
+		CronJobName:           run.CronJobName,
 	}
 	if run.StoppedAt != nil {
 		out.StoppedAt = timestamppb.New(*run.StoppedAt)

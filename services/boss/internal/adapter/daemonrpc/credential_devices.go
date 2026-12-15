@@ -38,3 +38,11 @@ func (c *LocalClient) RenewAgentCredentialDeviceEnrollment(ctx context.Context) 
 	}
 	return resp.Msg, nil
 }
+
+func (c *LocalClient) GetEncryptionStatus(ctx context.Context) (*pb.GetEncryptionStatusResponse, error) {
+	resp, err := c.rpc.GetEncryptionStatus(ctx, connect.NewRequest(&pb.GetEncryptionStatusRequest{}))
+	if err != nil {
+		return nil, rpcerror.WrapError(err)
+	}
+	return resp.Msg, nil
+}

@@ -133,6 +133,41 @@ func TestContentKeyRosterGenesisIdentity_DeviceRoster_AC287101(t *testing.T) {
 	}
 }
 
+func TestPreSealingRootDaemonMintsAfterPublishingItsSealingKey_DeviceRoster_AC301402(t *testing.T) {
+	cloud, remote := terminalRosterFixture(t)
+	private, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signing := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32))
+	legacy, err := deviceroster.New(deviceroster.Config{UserScope: "user", DaemonID: "daemon", IdentityKey: signing, Remote: remote, Store: &terminalRosterStore{}, Logger: zerolog.Nop()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := deviceroster.New(deviceroster.Config{UserScope: "user", DaemonID: "daemon", IdentityKey: signing, SealingPublicKey: private.PublicKey().Bytes(), Remote: remote, Store: &terminalRosterStore{}, Logger: zerolog.Nop()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &ContentKeyRoster{Roster: upgraded, Client: &contentKeysRPC{personal: true}, Token: func() string { return "token" }, UserToken: func() string { return "user-token" }, SigningKey: signing, SealingKey: private}
+	snapshot, err := source.Snapshot(t.Context())
+	if err != nil || snapshot.Scopes[0].CanMint {
+		t.Fatalf("pre-sealing root daemon can mint before publishing: %+v %v", snapshot, err)
+	}
+	if err := upgraded.Sync(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(cloud.records) != 2 {
+		t.Fatalf("roster has %d records, want genesis + set_sealing", len(cloud.records))
+	}
+	snapshot, err = source.Snapshot(t.Context())
+	if err != nil || !snapshot.Scopes[0].CanMint || len(snapshot.Scopes[0].Devices) != 1 || !bytes.Equal(snapshot.Scopes[0].Devices[0].SealingKey, private.PublicKey().Bytes()) {
+		t.Fatalf("root daemon cannot mint after publishing its sealing key: %+v %v", snapshot, err)
+	}
+}
+
 func TestContentKeyRosterReportsMissingOwnerAsUnownedUntilEnrolled(t *testing.T) {
 	_, remote := terminalRosterFixture(t)
 	private, err := ecdh.X25519().GenerateKey(rand.Reader)
@@ -689,8 +724,8 @@ func TestContentKeyRosterRejectsConflictingOrgDevices(t *testing.T) {
 			t.Fatalf("Snapshot: %v", err)
 		}
 		for _, scope := range snap.Scopes {
-			if scope.Scope.Kind == contentkey.ScopeOrganization && scope.Scope.ID == "org-shared" {
-				t.Fatalf("Snapshot included conflicted org scope org-shared: %+v", scope)
+			if scope.Scope.Kind == contentkey.ScopeOrganization && scope.Scope.ID == "org-shared" && (scope.Err == nil || len(scope.Devices) > 0 || scope.CanMint || scope.VerifiedRoster) {
+				t.Fatalf("Snapshot offered conflicted org scope org-shared for wrapping: %+v", scope)
 			}
 		}
 		if _, err := source.organization(t.Context(), "org-shared", "owner", ownerRoster); err == nil {
@@ -698,8 +733,8 @@ func TestContentKeyRosterRejectsConflictingOrgDevices(t *testing.T) {
 		}
 		remote := newAtomicMemoryWrapRemote()
 		mgr := contentkeys.New(contentkeys.Config{Roster: source, Remote: remote})
-		if err := mgr.Sync(t.Context()); err != nil {
-			t.Fatalf("Sync: %v", err)
+		if err := mgr.Sync(t.Context()); err == nil {
+			t.Fatal("Sync reported no error for the conflicted org scope")
 		}
 		if got := remote.wraps[contentkeys.Scope{Kind: contentkey.ScopeOrganization, ID: "org-shared"}]; len(got) > 0 {
 			t.Fatalf("Sync published poisoned wraps for conflicted org: %+v", got)

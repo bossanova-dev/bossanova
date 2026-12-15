@@ -1373,3 +1373,35 @@ test('CLI probe: non-auth failures keep their classification and gain the creden
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
+
+test('CLI run passes --model to claude, and an empty --model keeps the claude default', (t) => {
+  const dir = tempDir('claude-review-model-', t)
+  const bin = writeEchoArgvBin(dir)
+  const argvFor = (model) => {
+    const res = spawnSync(
+      process.execPath,
+      [
+        SCRIPT_PATH,
+        'run',
+        '--base',
+        'abc1234',
+        '--head',
+        'def5678',
+        '--repo',
+        dir,
+        '--model',
+        model,
+      ],
+      {
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, BOSS_CLAUDE_BIN: bin },
+        timeout: LOAD_TOLERANT_WAIT_MS,
+      },
+    )
+    assert.equal(res.status, 0, res.stderr)
+    return res.stdout.split('\n')
+  }
+  const argv = argvFor('claude-model-x')
+  assert.equal(argv[argv.indexOf('--model') + 1], 'claude-model-x')
+  assert.equal(argvFor('').includes('--model'), false)
+})

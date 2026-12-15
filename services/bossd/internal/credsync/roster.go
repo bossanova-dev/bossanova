@@ -3,18 +3,56 @@ package credsync
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
+	"github.com/recurser/bossd/internal/devicekey"
 )
 
 // CredentialRoster projects locally verified daemon signing keys to active membership.
 // A nil map means no roster has been verified; errors must never enable legacy fallback.
 type CredentialRoster interface {
 	CredentialDevices() (map[string]core.Device, error)
+}
+
+// RosterPins resolves a daemon's signing identity from its local pin, else
+// from the active daemon entry the verified roster binds to that daemon ID.
+// The roster replaces the manual fingerprint pin: joining it already required
+// a compared SAS code. A local pin always wins, and any read error other than
+// a missing pin fails closed.
+func RosterPins(local PinLookup, roster CredentialRoster) PinLookup {
+	return func(daemonID string) (ed25519.PublicKey, error) {
+		pin, err := local(daemonID)
+		if err == nil || roster == nil || (!errors.Is(err, ErrNotFound) && !errors.Is(err, devicekey.ErrNotFound)) {
+			return pin, err
+		}
+		members, rosterErr := roster.CredentialDevices()
+		if rosterErr != nil {
+			return nil, rosterErr
+		}
+		var found ed25519.PublicKey
+		for identity, m := range members {
+			if !m.Active || m.Kind != core.DeviceKindDaemon || m.CloudID != daemonID || len(m.SigningPub) != ed25519.PublicKeySize || identity != string(m.SigningPub) {
+				continue
+			}
+			if found != nil {
+				return nil, fmt.Errorf("credential sync: daemon %q has more than one active roster identity", daemonID)
+			}
+			found = m.SigningPub
+		}
+		if found == nil {
+			return nil, err
+		}
+		return found, nil
+	}
+}
+
+func (e *Engine) pinnedIdentity(daemonID string) (ed25519.PublicKey, error) {
+	return RosterPins(e.trust.PinnedIdentity, e.config.Roster)(daemonID)
 }
 
 func (e *Engine) rosterDevices(devices []Device) ([]Device, map[string]core.Device, error) {

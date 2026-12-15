@@ -12,9 +12,15 @@ import (
 // wrapped, only after exhausting a short retry; the failover proxy maps it to a
 // retryable 5xx so the request survives the blip instead of forwarding the
 // sentinel x-api-key (a guaranteed upstream 401 that would kill the session).
-// It is distinct from CurrentBearer's ("", nil) "genuinely unbound" result,
-// whose sentinel 401 legitimately passes through. Never carries the token.
+// Never carries the token.
 var ErrBearerUnavailable = errors.New("bound account bearer temporarily unavailable")
+
+// ErrUpstreamAuthAbsent marks a DEFINITE absence of the bound account's upstream
+// auth: the session or chat is unbound or gone, the account row is gone, or the
+// keyring holds no credential for it. Waiting cannot fix it, so the failover
+// proxy answers with its own 401, which Claude Code shows as login-required and
+// the auth-failure path acts on, and forwards nothing.
+var ErrUpstreamAuthAbsent = errors.New("bound account upstream auth absent")
 
 // SentinelAPIKey is a FIXED, non-credential marker injected as ANTHROPIC_API_KEY
 // for proxied Claude sessions (BOS-326). The interactive Claude REPL ignores
@@ -65,12 +71,12 @@ func ParseProxyCompanionTarget(targetID string) (sessionID string, ok bool) {
 }
 
 // FailoverResult carries a proxy failover decision from PrepareFailover to the
-// replay + CommitFailover. Token is the next account's bearer — a SECRET that
-// must never be logged; it lives only long enough for the proxy to rewrite the
-// Authorization header.
+// replay + CommitFailover. Auth is the next account's upstream auth — a SECRET
+// that must never be logged; it lives only long enough for the proxy to rewrite
+// the request's auth header.
 type FailoverResult struct {
-	Rotate        bool   // false ⇒ pass the original upstream response through unchanged
-	Token         string // next account's CLAUDE_CODE_OAUTH_TOKEN bearer (secret)
+	Rotate        bool         // false ⇒ pass the original upstream response through unchanged
+	Auth          UpstreamAuth // next account's upstream auth (secret)
 	NextAccountID string
 	FromAccountID string
 	Provider      string

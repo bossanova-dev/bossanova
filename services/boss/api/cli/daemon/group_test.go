@@ -18,8 +18,14 @@ func newTestGroup() *Group {
 	deps.credentialDeviceStatus = func(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error) {
 		return &pb.GetAgentCredentialDeviceStatusResponse{}, nil
 	}
+	deps.rosterDevices = func(context.Context) (*pb.ListRosterDevicesResponse, error) {
+		return &pb.ListRosterDevicesResponse{MembershipStatus: "member", HasRecoveryKey: true}, nil
+	}
 	deps.daemonObserveLaunchAgentJob = func() daemon.LaunchAgentJob {
 		return daemon.LaunchAgentJob{State: daemon.LaunchAgentJobNotApplicable}
+	}
+	deps.encryptionStatus = func(context.Context) (*pb.GetEncryptionStatusResponse, error) {
+		return &pb.GetEncryptionStatusResponse{}, nil
 	}
 	deps.daemonAuthStateProbe = func(context.Context) (*pb.GetAuthStateResponse, error) {
 		return nil, errors.New("daemon auth probe is stubbed out in this test package")
@@ -122,6 +128,14 @@ func TestSupervisionExposesOnlyAnEstablishedUnsupervisedVerdict(t *testing.T) {
 	}
 }
 
+func (authStateFake) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
+	return &pb.ListRosterDevicesResponse{}, nil
+}
+
 func (authStateFake) GetAgentCredentialDeviceStatus(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error) {
 	return &pb.GetAgentCredentialDeviceStatusResponse{}, nil
+}
+
+func (authStateFake) GetEncryptionStatus(context.Context) (*pb.GetEncryptionStatusResponse, error) {
+	return &pb.GetEncryptionStatusResponse{}, nil
 }

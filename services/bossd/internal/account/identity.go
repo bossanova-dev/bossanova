@@ -85,7 +85,9 @@ func deriveCodexIdentity(credential []byte) domain.AgentAccountIdentity {
 func deriveClaudeIdentity(ctx context.Context, label string, credential []byte, org ClaudeOrganizationResolver) domain.AgentAccountIdentity {
 	token := strings.TrimSpace(string(credential))
 	normalized := normalizeLabel(label)
-	if token == "" || normalized == "" || org == nil {
+	// A third-party profile has no Anthropic organization, and its key must
+	// never be sent to Anthropic's organization lookup.
+	if token == "" || normalized == "" || org == nil || agentcred.IsUpstreamProfileBlob(credential) {
 		return noIdentity()
 	}
 	orgID, err := org.OrganizationID(ctx, token)

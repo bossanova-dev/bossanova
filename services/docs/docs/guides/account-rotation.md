@@ -326,6 +326,82 @@ pane keeps its old companion URL until its next respawn; proxy repair sweeps
 only respawn Claude panes. Nested Codex processes do not receive companion
 account rotation.
 
+## Third-party upstream accounts
+
+A Claude account also accepts an Anthropic-compatible endpoint from another
+vendor, such as DeepSeek, in place of Anthropic. Claude Code still runs the
+session. Bossanova sends its requests to the vendor with the vendor's key and
+maps Claude model names onto the vendor's models.
+
+Register one with the vendor's base URL, auth scheme and a model map. The
+`default` model is required; leave out `opus`, `sonnet` or `haiku` and it falls
+back to `default`:
+
+```bash
+printf '%s' "$DEEPSEEK_API_KEY" | boss account add claude \
+  --label ds1 \
+  --upstream deepseek \
+  --base-url https://api.deepseek.com/anthropic \
+  --auth-scheme bearer \
+  --model-map default=deepseek-chat,opus=deepseek-reasoner \
+  --token-stdin
+```
+
+- `--upstream` names the pool. Accounts with the same upstream name rotate
+  among themselves, and every account in a pool must use the same base URL
+  and send each Claude model name to the same model. To change a pool's model
+  map, remove its accounts with `boss account remove` and add them again with
+  the new `--model-map`.
+- `--base-url` must use `https`.
+- `--auth-scheme` is `bearer` (an `Authorization: Bearer` header, the default)
+  or `x_api_key` (an `x-api-key` header).
+- Before anything is stored, the daemon sends one minimal request to the
+  endpoint. A rejected key or an unreachable endpoint fails the add.
+
+The MCP `add_account` tool takes the same settings as its `upstream`,
+`base_url`, `auth_scheme` and `model_map` fields, with the vendor key as
+`credential`. Neither tool prints the key back. Third-party accounts are added
+on the daemon's own machine only. The command refuses `--remote`, the hosted
+MCP gateway offers no account tools, and the cloud refuses the profile.
+
+`boss account ls` shows the pool in its `UPSTREAM` column, and the MCP
+`list_accounts` tool returns `upstream_name` and `upstream_base_url`. A third-party account
+is never chosen as a default, so bind one by name:
+
+```bash
+boss session new --account ds1
+```
+
+How it runs:
+
+- Requests go through the [failover proxy](#rotation-behavior), which holds the
+  key in daemon memory and writes it into each request. The key is never in the
+  session's environment. With the failover proxy off, a session bound to a
+  third-party account refuses to start.
+- A usage cap or rejected key rotates only to another account in the same pool.
+  When the pool has no usable account left, the error reaches the session. It
+  never falls back to an Anthropic account, and an Anthropic account never
+  falls over to a vendor.
+- `/boss switch` with no account name does nothing in a chat on a
+  third-party account. Name the account to switch to.
+- When the session's account is gone, for example after
+  `boss account remove`, its requests go nowhere and Claude Code shows its
+  login prompt. While the account only
+  cannot be read, for example during a plugin restart, its requests get a
+  retryable 503 and also go nowhere.
+- Usage meters show as unsupported, because the vendor has no subscription
+  usage endpoint. Scheduled credential checks leave the account eligible, and
+  `boss account test` repeats the add-time request.
+- Third-party accounts are not shared with your other daemons and are not
+  listed in the cloud.
+
+Claude Code sends some Anthropic-only request features. A vendor that does not
+support one of them returns an error mid-session. A request body over 8 MiB
+reaches the vendor with its model name unchanged, so it works only when the
+session already asks for the vendor's own model id. Check a vendor with a short
+session before relying on it for long work. See
+[Privacy](../reference/privacy.md#third-party-upstreams) for where your code goes.
+
 ## Kill-switch
 
 Setting `managed_accounts.enabled=false` is the global kill-switch. It halts

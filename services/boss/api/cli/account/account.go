@@ -70,6 +70,10 @@ type accountJSON struct {
 	SyncState               string   `json:"sync_state"`
 	SyncedMemberCount       int      `json:"synced_member_count"`
 	LinkSuggestionIDs       []string `json:"link_suggestion_ids"`
+	// Third-party upstream pool and endpoint, additive; both empty for an
+	// Anthropic account.
+	UpstreamName    string `json:"upstream_name"`
+	UpstreamBaseURL string `json:"upstream_base_url"`
 }
 
 // accountToJSON maps a proto Account to the stable JSON schema.
@@ -96,6 +100,8 @@ func accountToJSON(a *pb.AgentAccount) accountJSON {
 		AuthCheckOutcome:      a.GetAuthCheck().GetOutcome(),
 		AuthCheckFailureClass: a.GetAuthCheck().GetFailureClass(),
 		AuthCheckedAt:         cliutil.Rfc3339OrEmpty(a.GetAuthCheck().GetCheckedAt()),
+		UpstreamName:          a.GetUpstreamName(),
+		UpstreamBaseURL:       a.GetUpstreamBaseUrl(),
 	}
 	if u := a.GetUsage(); u != nil {
 		out.Util5h = u.GetUtil_5H()
@@ -162,6 +168,7 @@ func accountLS(cmd *cobra.Command, c accountLister, registry SyncedRegistryFacto
 
 	ids := make([]string, len(accounts))
 	providers := make([]string, len(accounts))
+	upstreams := make([]string, len(accounts))
 	labels := make([]string, len(accounts))
 	statuses := make([]string, len(accounts))
 	healths := make([]string, len(accounts))
@@ -175,6 +182,7 @@ func accountLS(cmd *cobra.Command, c accountLister, registry SyncedRegistryFacto
 	for i, a := range accounts {
 		ids[i] = a.GetId()
 		providers[i] = cliutil.OrDash(a.GetProvider())
+		upstreams[i] = cliutil.OrDash(a.GetUpstreamName())
 		labels[i] = cliutil.OrDash(a.GetLabel())
 		statuses[i] = cliutil.OrDash(a.GetStatus())
 		healths[i] = fmtAccountHealth(a)
@@ -190,6 +198,7 @@ func accountLS(cmd *cobra.Command, c accountLister, registry SyncedRegistryFacto
 	cols := []table.Column{
 		{Title: "ID", Width: display.MaxColWidth("ID", ids, 0)},
 		{Title: "PROVIDER", Width: display.MaxColWidth("PROVIDER", providers, 8)},
+		{Title: "UPSTREAM", Width: display.MaxColWidth("UPSTREAM", upstreams, 12)},
 		{Title: "LABEL", Width: display.MaxColWidth("LABEL", labels, 24)},
 		{Title: "STATUS", Width: display.MaxColWidth("STATUS", statuses, 10)},
 		{Title: "HEALTH", Width: display.MaxColWidth("HEALTH", healths, 8)},
@@ -206,7 +215,7 @@ func accountLS(cmd *cobra.Command, c accountLister, registry SyncedRegistryFacto
 
 	rows := make([]table.Row, len(accounts))
 	for i := range accounts {
-		rows[i] = table.Row{ids[i], providers[i], labels[i], statuses[i], healths[i], util5hs[i], util7ds[i], usageStatuses[i], usageAges[i], cooldowns[i], checks[i], checkAges[i]}
+		rows[i] = table.Row{ids[i], providers[i], upstreams[i], labels[i], statuses[i], healths[i], util5hs[i], util7ds[i], usageStatuses[i], usageAges[i], cooldowns[i], checks[i], checkAges[i]}
 	}
 
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), display.RenderCLITable(cols, rows))
@@ -283,7 +292,7 @@ func noEligibleAccountHints(accounts []*pb.AgentAccount) []string {
 			continue
 		}
 		if hasCredentialOnlyBlock[p] {
-			hints = append(hints, fmt.Sprintf("Hint: provider %q has no eligible account — credential sharing is not ready on this machine. Join the device roster with boss devices request (boss devices list shows membership)", p))
+			hints = append(hints, fmt.Sprintf("Hint: provider %q has no eligible account — credential sharing is not ready on this machine. It asks to join the device roster by itself; approve it in Devices on a device you already use (TUI, Mac app or web). boss devices list shows membership", p))
 			continue
 		}
 		hints = append(hints, fmt.Sprintf(
@@ -514,7 +523,7 @@ func accountHealthLegend(healths []string) string {
 	}
 	var parts []string
 	if credentialSync {
-		parts = append(parts, healthVetoCredentialSyncMark+" credential sharing is not ready on this machine — join the device roster with `boss devices request` (`boss devices list` shows membership)")
+		parts = append(parts, healthVetoCredentialSyncMark+" credential sharing is not ready on this machine — approve it in Devices on a device you already use (TUI, Mac app or web); `boss devices list` shows membership")
 	}
 	if invalid {
 		parts = append(parts, healthVetoInvalidMark+" health says ok, but the last credential check found the credential rejected — see CHECK, then `boss account reauth <id>`")
@@ -564,6 +573,16 @@ func (g *group) runAccountAddDispatch(cmd *cobra.Command, args []string) error {
 	}
 	if provider == "claude" && cmd.Flags().Changed("codex-bin") {
 		return errors.New("--codex-bin is codex only; use it with boss account add codex")
+	}
+	if cmd.Flags().Changed("upstream") {
+		return g.runAccountAddUpstream(cmd, provider)
+	}
+	for _, flag := range []string{"base-url", "auth-scheme", "model-map"} {
+		if cmd.Flags().Changed(flag) {
+			// Without --upstream the key would be stored as a Claude token and
+			// sent to Anthropic.
+			return fmt.Errorf("--%s needs --upstream", flag)
+		}
 	}
 	// Non-interactive path: a credential source pins the BOS-160 flag behavior.
 	if cmd.Flags().Changed("token") || cmd.Flags().Changed("credential-file") {

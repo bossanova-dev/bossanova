@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossd/internal/credsync"
 	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -32,7 +33,7 @@ func (p *readinessPinStore) PinnedIdentity(id string) (ed25519.PublicKey, error)
 	if key, ok := p.pins[id]; ok {
 		return key, nil
 	}
-	return nil, errors.New("not pinned")
+	return nil, credsync.ErrNotFound
 }
 func (p *readinessPinStore) Pin(id string, key ed25519.PublicKey) error {
 	p.mu.Lock()
@@ -209,13 +210,25 @@ func TestReadinessUnavailableAndUnknownNeverWarn(t *testing.T) {
 	}
 }
 
-func TestReadinessUsesVerifiedRosterMembershipForPendingCredentials(t *testing.T) {
-	f := newReadinessFixture(t)
-	f.setDevices(&pb.AgentCredentialDevice{DaemonId: "self", Status: "pending", DevicePublicKey: f.ownKey, ExpiresAt: timestamppb.New(f.now.Add(time.Hour))})
-	pub := f.service.config.IdentityKey.Public().(ed25519.PublicKey)
-	f.service.config.Roster = enrollmentRosterProjection{devices: map[string]core.Device{string(pub): {Active: true, CloudID: "self", Kind: core.DeviceKindDaemon, SigningPub: pub}}}
-	steps := f.status(t).GetRemediationSteps()
-	if len(steps) != 2 || steps[0].GetCommand() != "boss account devices pin" || steps[1].GetCommand() != "boss account devices pin self --fingerprint "+f.fingerprint {
-		t.Fatalf("steps=%v", steps)
+func TestRosterMemberReadinessNeedsNoFingerprintPin(t *testing.T) {
+	for _, tc := range []struct {
+		status, approver, want string
+	}{
+		{"pending", "", "enrollment_pending"},
+		{"enrolled", "boot", "ready"},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			f := newReadinessFixture(t)
+			f.setDevices(&pb.AgentCredentialDevice{DaemonId: "self", Status: tc.status, ApprovedByDaemonId: tc.approver, DevicePublicKey: f.ownKey, ExpiresAt: timestamppb.New(f.now.Add(time.Hour))})
+			pub := f.service.config.IdentityKey.Public().(ed25519.PublicKey)
+			f.service.config.Roster = enrollmentRosterProjection{devices: map[string]core.Device{
+				string(pub):       {Active: true, CloudID: "self", Kind: core.DeviceKindDaemon, SigningPub: pub},
+				string(f.bootPub): {Active: true, CloudID: "boot", Kind: core.DeviceKindDaemon, SigningPub: f.bootPub},
+			}}
+			got := f.status(t)
+			if got.GetState() != tc.want || len(got.GetRemediationSteps()) != 0 {
+				t.Fatalf("readiness=%v", got)
+			}
+		})
 	}
 }

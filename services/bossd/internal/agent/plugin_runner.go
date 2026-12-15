@@ -355,30 +355,7 @@ func (r *PluginRunner) recordTelemetryFromLog(ctx context.Context, agentSessionI
 			return
 		}
 	}
-	telemetry := domain.AgentRunTelemetry{
-		ParentModelCallCount:  counts.ParentModelCallCount,
-		ChildModelCallCount:   counts.ChildModelCallCount,
-		ToolCallCount:         counts.ToolCallCount,
-		SubagentCount:         counts.SubagentCount,
-		DirectSubagentCount:   counts.DirectSubagentCount,
-		OutputTokenCount:      counts.OutputTokenCount,
-		ReasoningTokenCount:   counts.ReasoningTokenCount,
-		ReviewerDispatchCount: counts.ReviewerDispatchCount,
-		TerminalState:         counts.TerminalState,
-	}
-	for _, child := range counts.Children {
-		telemetry.Children = append(telemetry.Children, domain.AgentRunChild{
-			AgentSessionID:      child.AgentSessionID,
-			ParentAgentID:       child.ParentAgentID,
-			SpawnDepth:          child.SpawnDepth,
-			StartedAt:           child.StartedAt,
-			StoppedAt:           child.StoppedAt,
-			ModelCallCount:      child.ModelCallCount,
-			ToolCallCount:       child.ToolCallCount,
-			OutputTokenCount:    child.OutputTokenCount,
-			ReasoningTokenCount: child.ReasoningTokenCount,
-		})
-	}
+	telemetry := domain.AgentRunTelemetryFromCounts(counts)
 	if runID := r.rememberedRunID(agentSessionID); runID != "" {
 		if err := r.runs.RecordTelemetry(ctx, runID, telemetry); err != nil && !errors.Is(err, domain.ErrNotFound) {
 			r.logger.Warn().Err(err).Str("agent_session", agentSessionID).Msg("record agent log telemetry failed")

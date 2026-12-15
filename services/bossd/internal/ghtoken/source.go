@@ -20,10 +20,10 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/rs/zerolog"
-	"google.golang.org/genproto/googleapis/rpc/errdetails"
 
 	"github.com/recurser/bossalib/kit/vcs"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/notesync"
 )
 
@@ -406,7 +406,7 @@ func reasonFor(err error) Reason {
 	case connect.CodeUnauthenticated:
 		return ReasonNotSignedIn
 	case connect.CodePermissionDenied:
-		if isDeviceNotApproved(err) {
+		if deviceroster.IsDeviceNotApproved(err) {
 			return ReasonDeviceNotApproved
 		}
 		return ReasonNoInstallation
@@ -417,22 +417,6 @@ func reasonFor(err error) Reason {
 	default:
 		return ReasonUpstreamError
 	}
-}
-
-// isDeviceNotApproved reports whether err carries bosso's DEVICE_NOT_APPROVED ErrorInfo detail.
-func isDeviceNotApproved(err error) bool {
-	var ce *connect.Error
-	if !errors.As(err, &ce) {
-		return false
-	}
-	for _, detail := range ce.Details() {
-		if value, decErr := detail.Value(); decErr == nil {
-			if info, ok := value.(*errdetails.ErrorInfo); ok && info.Reason == "DEVICE_NOT_APPROVED" {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // codeFor names a failure for the log without its message or body.

@@ -50,6 +50,7 @@ function writeToolSources(repoRoot, names) {
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_factory.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_move.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_repo_setup.go'), '')
+  fs.writeFileSync(path.join(bossmcp, 'tools_run_cost.go'), '')
   fs.writeFileSync(path.join(bossmcp, 'tools_setup_pr.go'), '')
 }
 

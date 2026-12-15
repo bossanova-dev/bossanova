@@ -5,6 +5,15 @@ import BossProto
 import Connect
 import Foundation
 
+extension LocalDaemonBackend: LocalDeviceApprover {
+  public func approveOwnDeviceJoin(id: String, requesterPayload: String) async throws {
+    var req = Bossanova_V1_ApproveLocalDeviceJoinRequest()
+    req.id = id
+    req.requesterPayload = requesterPayload
+    _ = try deviceJoinCall(await client.approveLocalDeviceJoin(request: req, headers: [:]))
+  }
+}
+
 extension LocalDaemonBackend: DeviceJoinApprovals {
   public func pendingDeviceJoins() async throws -> [PendingDeviceJoin] {
     let response = try deviceJoinCall(await client.listDeviceJoinRequests(request: .init(), headers: [:]))

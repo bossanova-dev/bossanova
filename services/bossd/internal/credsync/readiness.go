@@ -38,7 +38,6 @@ type Readiness struct {
 	State          ReadinessState
 	IsRosterMember bool
 	DaemonID       string
-	Fingerprint    string
 	ExpiresAt      time.Time
 	// BootstrapDaemonID is the identity to pin: the bootstrap, or the first
 	// unpinned approver on this daemon's chain.
@@ -53,13 +52,12 @@ func (r Readiness) IsWarning() bool {
 	return r.State != "" && r.State != ReadinessReady && r.State != ReadinessUnknown && r.State != ReadinessUnavailable
 }
 
-// ReadinessInput is everything the evaluator reads. Fingerprint and
-// DevicePublicKey are derived locally, never taken from bosso.
+// ReadinessInput is everything the evaluator reads. DevicePublicKey is
+// derived locally, never taken from bosso.
 type ReadinessInput struct {
 	IsConfigured    bool
 	IsRosterMember  bool
 	DaemonID        string
-	Fingerprint     string
 	DevicePublicKey []byte
 	Devices         []Device
 	Err             error
@@ -69,7 +67,7 @@ type ReadinessInput struct {
 
 // EvaluateReadiness is pure over the device list, the pin lookup and the clock.
 func EvaluateReadiness(in ReadinessInput) Readiness {
-	r := Readiness{IsRosterMember: in.IsRosterMember, State: ReadinessUnavailable, DaemonID: in.DaemonID, Fingerprint: in.Fingerprint, CheckedAt: in.Now}
+	r := Readiness{IsRosterMember: in.IsRosterMember, State: ReadinessUnavailable, DaemonID: in.DaemonID, CheckedAt: in.Now}
 	switch {
 	case !in.IsConfigured || in.Pins == nil:
 		return r
@@ -151,13 +149,18 @@ func displayableDaemonID(id string) string {
 func remediationSteps(r Readiness) []RemediationStep {
 	request := RemediationStep{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: requestCommand}
 	approve := RemediationStep{Command: approveCommand}
+	// A roster member's pending row is approved by another enrolled roster
+	// daemon on its own, and roster members are trusted without a pin, so an
+	// unpinned approver is one that has not joined the roster yet. That daemon
+	// asks to join by itself, so only the approval is left.
 	if r.IsRosterMember {
-		confirm := RemediationStep{Command: fmt.Sprintf("boss account devices pin %s --fingerprint %s", r.DaemonID, r.Fingerprint)}
 		switch r.State {
 		case ReadinessEnrollmentPending:
-			return []RemediationStep{{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: "boss account devices pin"}, confirm}
+			return nil
 		case ReadinessEnrollmentExpired, ReadinessUnenrolled:
-			return []RemediationStep{{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: "boss account devices pin --renew"}, confirm}
+			return []RemediationStep{{MachineDaemonID: r.DaemonID, IsThisMachine: true, Command: "boss account devices pin --renew"}}
+		case ReadinessBootstrapUnpinned:
+			return []RemediationStep{approve}
 		default:
 		}
 	}

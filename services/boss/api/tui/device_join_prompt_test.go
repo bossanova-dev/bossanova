@@ -34,12 +34,14 @@ type deviceJoinPromptFakeClient struct {
 	mu              sync.Mutex
 	requests        []*pb.LocalDeviceJoinRequest
 	roster          *pb.ListRosterDevicesResponse
+	rosterErr       error
 	reviewQueueRows []*pb.ReviewQueueRow
 	listErr         error
 	beginCode       string
 	beginErr        error
 
 	listCalls    int
+	rosterCalls  int
 	beginCalls   []string
 	confirmCalls []string
 	denyCalls    []string
@@ -77,6 +79,10 @@ func (c *deviceJoinPromptFakeClient) GetFactoryHealth(context.Context, string) (
 func (c *deviceJoinPromptFakeClient) ListRosterDevices(context.Context) (*pb.ListRosterDevicesResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.rosterCalls++
+	if c.rosterErr != nil {
+		return nil, c.rosterErr
+	}
 	if c.roster != nil {
 		return c.roster, nil
 	}

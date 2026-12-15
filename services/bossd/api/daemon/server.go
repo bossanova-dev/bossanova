@@ -79,6 +79,7 @@ type Server struct {
 	rosterSigner               RosterSigner
 	sealedBodyKeys             SealedBodyKeys
 	rosterViewerRevoker        RosterViewerRevoker
+	encryptionStatus           EncryptionStatusSources
 	credentialDevices          *CredentialDeviceService
 	trackerIssueLeases         trackerIssueLeases
 	providerSessionIDDiscovery providerSessionIDDiscoveryJoin
@@ -224,10 +225,7 @@ type Server struct {
 	switchAccountFn func(context.Context, session.SwitchAgentAccountParams) (session.SwitchAgentAccountResult, error)
 	// switchFlightAttached is test-only: nil in production, where
 	// executeAccountSwitch passes detach.Flight no option at all. When set it
-	// fires once per caller that ATTACHES to the chat's switch flight, which is
-	// what four time.Sleep calls in switch_account_budget_test.go previously
-	// stood in for — three waiting for a joiner to attach before the held
-	// leader was released, one draining for a publish that could not arrive.
+	// fires once per caller that ATTACHES to the chat's switch flight.
 	//
 	// The attach moment is not here. detach.Flight owns the DoChan call, and
 	// attachment is complete only once DoChan has returned, so the hook is
@@ -402,6 +400,7 @@ type Config struct {
 	SealedBodyKeys      SealedBodyKeys
 	RosterViewerRevoker RosterViewerRevoker
 	CredentialDevices   *CredentialDeviceService
+	EncryptionStatus    EncryptionStatusSources
 	// TrackerIssueLeaseUpstream and its rotating daemon token are nil in local-only mode.
 	TrackerIssueLeaseUpstream     TrackerIssueLeaseUpstream
 	TrackerIssueLeaseSessionToken func() string
@@ -732,6 +731,7 @@ func New(cfg Config) *Server {
 		rosterSigner:            cfg.RosterSigner,
 		sealedBodyKeys:          cfg.SealedBodyKeys,
 		rosterViewerRevoker:     cfg.RosterViewerRevoker,
+		encryptionStatus:        cfg.EncryptionStatus,
 		trackerIssueLeases:      trackerIssueLeases{entries: make(map[trackerIssueLeaseKey]trackerIssueLeaseEntry), now: cfg.TrackerIssueLeaseNow, upstream: cfg.TrackerIssueLeaseUpstream, sessionToken: cfg.TrackerIssueLeaseSessionToken, keys: cfg.TrackerIssueLeaseKeys, keyScope: cfg.TrackerIssueLeaseKeyScope},
 		accountSmoke:            cfg.AccountSmokeRunner,
 		usageProbe:              cfg.UsageProbe,

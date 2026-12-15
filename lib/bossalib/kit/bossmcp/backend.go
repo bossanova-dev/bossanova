@@ -379,3 +379,10 @@ type SetupApplyBackend interface {
 type SetupPRBackend interface {
 	OpenSetupPR(ctx context.Context, repoID string, includePaths []string) (*pb.OpenSetupPRResponse, error)
 }
+
+// AgentRunCostBackend is the optional backend for agent run cost telemetry. The
+// telemetry lives only in the daemon that recorded it, so only the local
+// socket backend implements it.
+type AgentRunCostBackend interface {
+	GetAgentRunCost(ctx context.Context, req *pb.GetRunCostRequest) (*pb.GetRunCostResponse, error)
+}

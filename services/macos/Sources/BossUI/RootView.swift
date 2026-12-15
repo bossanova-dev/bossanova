@@ -11,6 +11,7 @@ public struct RootView: View {
   @Bindable var model: AppModel
   @SharedReader(.sessions) var list
   @Environment(\.openWindow) var openWindow
+  @Environment(\.openSettings) var openSettings
   /// Kept for callers; the window now draws without the system's glass at every width.
   let opaqueColumns: Bool
   /// Whether a first launch opens the first-run sheet; screenshot runs draw the window alone.
@@ -126,6 +127,7 @@ public struct RootView: View {
     .tokenSheet(isPresented: Binding(get: { showsFirstRun && !model.hasCompletedFirstRun }, set: { if !$0 { model.hasCompletedFirstRun = true } })) {
       FirstRunView(model: model)
     }
+    .tokenSheet(isPresented: $model.isRecoveryPhraseShown) { RecoveryPhraseSheet(model: model) }
     .alert(
       model.confirm?.title ?? "", isPresented: Binding(get: { model.confirm != nil }, set: { if !$0 { model.confirm = nil } }),
       presenting: model.confirm
@@ -136,6 +138,8 @@ public struct RootView: View {
       Text(c.message)
     }
     .modifier(BannerHost(model: model))
+    // Enrolment that needs another device opens Settings on Security & access by itself.
+    .onChange(of: model.settingsOpenRequest) { openSettings() }
     .onChange(of: model.newChatSessionID) {
       guard let id = model.newChatSessionID else { return }
       model.newChatSessionID = nil

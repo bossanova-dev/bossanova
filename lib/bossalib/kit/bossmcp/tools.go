@@ -501,7 +501,7 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "list_accounts",
-		Description: "List registry accounts and cached usage metadata. Credentials are never returned.",
+		Description: "List accounts and cached usage. Credentials are never returned.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ListAgentAccountsArgs) (*mcp.CallToolResult, any, error) {
 		out, err := backend.ListAgentAccounts(ctx, args.Provider, args.Refresh)
@@ -724,6 +724,7 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 
 	registerRepoFactoryTool(server, backend, opts)
 	registerRepoSetupTool(server, backend, opts)
+	registerRunCostTool(server, backend, opts)
 }
 
 // registerOrganizationNoteReadTools installs the three read-only

@@ -337,6 +337,42 @@ func TestValidateEntryRejectsDisallowedKindFields(t *testing.T) {
 			name:  "set_recovery_with_device_id",
 			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetRecovery, DeviceID: id, RecoveryPub: pub, Signer: id},
 		},
+		{
+			name:  "set_sealing_seq_zero",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 0, Kind: KindSetSealing, DeviceID: id, SealingPub: seal, Signer: id},
+		},
+		{
+			name:  "set_sealing_without_device_id",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, SealingPub: seal, Signer: id},
+		},
+		{
+			name:  "set_sealing_without_key",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, Signer: id},
+		},
+		{
+			name:  "set_sealing_short_key",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, SealingPub: seal[:31], Signer: id},
+		},
+		{
+			name:  "set_sealing_with_signing_pub",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, SigningPub: pub, SealingPub: seal, Signer: id},
+		},
+		{
+			name:  "set_sealing_with_device_kind",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, DeviceKind: DeviceKindDaemon, SealingPub: seal, Signer: id},
+		},
+		{
+			name:  "set_sealing_with_label",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, Label: "x", SealingPub: seal, Signer: id},
+		},
+		{
+			name:  "set_sealing_with_cloud_id",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, CloudID: "c", SealingPub: seal, Signer: id},
+		},
+		{
+			name:  "set_sealing_with_recovery_pub",
+			entry: Entry{Version: 1, UserScope: "u", Seq: 1, PrevHash: prev, Kind: KindSetSealing, DeviceID: id, SealingPub: seal, RecoveryPub: pub, Signer: id},
+		},
 	}
 
 	for _, tc := range cases {

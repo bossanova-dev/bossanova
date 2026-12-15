@@ -13,6 +13,7 @@ import (
 
 	"github.com/recurser/bossalib/contract/cloud/sqlutil"
 	"github.com/recurser/bossd/internal/db/sqlcgen"
+	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 )
 
 const (
@@ -155,17 +156,21 @@ func (s *SQLiteAgentRunStore) recordTelemetry(ctx context.Context, runID string,
 	}
 	defer func() { _ = tx.Rollback() }()
 	n, err := sqlcgen.New(tx).RecordAgentRunTelemetry(ctx, sqlcgen.RecordAgentRunTelemetryParams{
-		ParentModelCallCount:  telemetry.ParentModelCallCount,
-		ChildModelCallCount:   telemetry.ChildModelCallCount,
-		ToolCallCount:         telemetry.ToolCallCount,
-		SubagentCount:         telemetry.SubagentCount,
-		DirectSubagentCount:   telemetry.DirectSubagentCount,
-		OutputTokenCount:      telemetry.OutputTokenCount,
-		ReasoningTokenCount:   telemetry.ReasoningTokenCount,
-		ReviewerDispatchCount: telemetry.ReviewerDispatchCount,
-		TerminalState:         NormalizeAgentRunTerminalState(telemetry.TerminalState),
-		UpdatedAt:             sqlutil.TimeNow(),
-		ID:                    runID,
+		ParentModelCallCount:    telemetry.ParentModelCallCount,
+		ChildModelCallCount:     telemetry.ChildModelCallCount,
+		ToolCallCount:           telemetry.ToolCallCount,
+		SubagentCount:           telemetry.SubagentCount,
+		DirectSubagentCount:     telemetry.DirectSubagentCount,
+		InputTokenCount:         telemetry.InputTokenCount,
+		CacheReadTokenCount:     telemetry.CacheReadTokenCount,
+		CacheCreationTokenCount: telemetry.CacheCreationTokenCount,
+		OutputTokenCount:        telemetry.OutputTokenCount,
+		ReasoningTokenCount:     telemetry.ReasoningTokenCount,
+		ResolvedModel:           telemetry.ResolvedModel,
+		ReviewerDispatchCount:   telemetry.ReviewerDispatchCount,
+		TerminalState:           NormalizeAgentRunTerminalState(telemetry.TerminalState),
+		UpdatedAt:               sqlutil.TimeNow(),
+		ID:                      runID,
 	})
 	if err != nil {
 		return fmt.Errorf("update agent run telemetry: %w", err)
@@ -173,16 +178,42 @@ func (s *SQLiteAgentRunStore) recordTelemetry(ctx context.Context, runID string,
 	if n == 0 {
 		return notFound(sql.ErrNoRows)
 	}
-	if err := sqlcgen.New(tx).DeleteAgentRunChildren(ctx, runID); err != nil {
-		return fmt.Errorf("replace agent run children: %w", err)
-	}
-	if err := insertAgentRunChildren(ctx, tx, runID, telemetry.Children); err != nil {
+	keep, err := keepsEarlierChildren(ctx, tx, runID, telemetry)
+	if err != nil {
 		return err
+	}
+	if !keep {
+		if err := sqlcgen.New(tx).DeleteAgentRunChildren(ctx, runID); err != nil {
+			return fmt.Errorf("replace agent run children: %w", err)
+		}
+		if err := insertAgentRunChildren(ctx, tx, runID, telemetry.Children); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit agent telemetry transaction: %w", err)
 	}
 	return nil
+}
+
+// keepsEarlierChildren is whether a write must leave the run's children as
+// they are: it carries no model or input-side kind while an earlier child
+// does. Replacing them would drop each subagent's model and move its input to
+// the parent's share, since the run keeps its earlier input-side totals.
+func keepsEarlierChildren(ctx context.Context, tx *sql.Tx, runID string, telemetry domain.AgentRunTelemetry) (bool, error) {
+	if telemetry.CarriesModelSplit() {
+		return false, nil
+	}
+	rows, err := sqlcgen.New(tx).ListAgentRunChildren(ctx, runID)
+	if err != nil {
+		return false, fmt.Errorf("list agent run children: %w", err)
+	}
+	for _, row := range rows {
+		if agentRunChildFromRow(row).CarriesModelSplit() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func insertAgentRunChildren(ctx context.Context, tx *sql.Tx, runID string, children []domain.AgentRunChild) error {
@@ -199,17 +230,21 @@ func insertAgentRunChildren(ctx context.Context, tx *sql.Tx, runID string, child
 			}
 		}
 		if err := sqlcgen.New(tx).CreateAgentRunChild(ctx, sqlcgen.CreateAgentRunChildParams{
-			ID:                  id,
-			AgentRunID:          runID,
-			SpawnDepth:          child.SpawnDepth,
-			StartedAt:           sqlutil.FormatTime(child.StartedAt),
-			StoppedAt:           agentRunTimeText(child.StoppedAt),
-			AgentSessionID:      child.AgentSessionID,
-			ParentAgentID:       child.ParentAgentID,
-			ModelCallCount:      child.ModelCallCount,
-			ToolCallCount:       child.ToolCallCount,
-			OutputTokenCount:    child.OutputTokenCount,
-			ReasoningTokenCount: child.ReasoningTokenCount,
+			ID:                      id,
+			AgentRunID:              runID,
+			SpawnDepth:              child.SpawnDepth,
+			StartedAt:               sqlutil.FormatTime(child.StartedAt),
+			StoppedAt:               agentRunTimeText(child.StoppedAt),
+			AgentSessionID:          child.AgentSessionID,
+			ParentAgentID:           child.ParentAgentID,
+			ModelCallCount:          child.ModelCallCount,
+			ToolCallCount:           child.ToolCallCount,
+			Model:                   child.Model,
+			InputTokenCount:         child.InputTokenCount,
+			CacheReadTokenCount:     child.CacheReadTokenCount,
+			CacheCreationTokenCount: child.CacheCreationTokenCount,
+			OutputTokenCount:        child.OutputTokenCount,
+			ReasoningTokenCount:     child.ReasoningTokenCount,
 		}); err != nil {
 			return fmt.Errorf("insert agent run child: %w", err)
 		}
@@ -293,41 +328,55 @@ func (s *SQLiteAgentRunStore) children(ctx context.Context, runID string) ([]dom
 }
 func agentRunFromRow(row sqlcgen.ListAgentRunsRow) domain.AgentRun {
 	return domain.AgentRun{
-		ID:                    row.ID,
-		SessionID:             row.SessionID,
-		AgentSessionID:        row.AgentSessionID,
-		AgentName:             row.AgentName,
-		Model:                 row.Model,
-		Effort:                row.Effort,
-		StopReason:            row.StopReason,
-		ParentModelCallCount:  row.ParentModelCallCount,
-		ChildModelCallCount:   row.ChildModelCallCount,
-		ToolCallCount:         row.ToolCallCount,
-		SubagentCount:         row.SubagentCount,
-		DirectSubagentCount:   row.DirectSubagentCount,
-		OutputTokenCount:      row.OutputTokenCount,
-		ReasoningTokenCount:   row.ReasoningTokenCount,
+		ID:                   row.ID,
+		SessionID:            row.SessionID,
+		AgentSessionID:       row.AgentSessionID,
+		AgentName:            row.AgentName,
+		Model:                row.Model,
+		ResolvedModel:        row.ResolvedModel,
+		Effort:               row.Effort,
+		StopReason:           row.StopReason,
+		ParentModelCallCount: row.ParentModelCallCount,
+		ChildModelCallCount:  row.ChildModelCallCount,
+		ToolCallCount:        row.ToolCallCount,
+		SubagentCount:        row.SubagentCount,
+		DirectSubagentCount:  row.DirectSubagentCount,
+		TokenUsage: agenttelemetry.TokenUsage{
+			InputTokenCount:         row.InputTokenCount,
+			CacheReadTokenCount:     row.CacheReadTokenCount,
+			CacheCreationTokenCount: row.CacheCreationTokenCount,
+			OutputTokenCount:        row.OutputTokenCount,
+			ReasoningTokenCount:     row.ReasoningTokenCount,
+		},
 		ReviewerDispatchCount: row.ReviewerDispatchCount,
 		TerminalState:         row.TerminalState,
 		IsBackfilled:          row.IsBackfilled,
 		RepoDisplayName:       row.RepoDisplayName,
+		ChatRole:              domain.ParseAgentChatRole(row.ChatRole),
+		CronJobName:           row.CronJobName,
 		StartedAt:             textTime(row.StartedAt),
 		StoppedAt:             agentRunTimeFromRow(row.StoppedAt),
 	}
 }
 func agentRunChildFromRow(row sqlcgen.AgentRunChild) domain.AgentRunChild {
 	return domain.AgentRunChild{
-		ID:                  row.ID,
-		AgentRunID:          row.AgentRunID,
-		AgentSessionID:      row.AgentSessionID,
-		ParentAgentID:       row.ParentAgentID,
-		ModelCallCount:      row.ModelCallCount,
-		ToolCallCount:       row.ToolCallCount,
-		OutputTokenCount:    row.OutputTokenCount,
-		ReasoningTokenCount: row.ReasoningTokenCount,
-		SpawnDepth:          row.SpawnDepth,
-		StartedAt:           textTime(row.StartedAt),
-		StoppedAt:           agentRunTimeFromRow(row.StoppedAt),
+		ID:             row.ID,
+		AgentRunID:     row.AgentRunID,
+		AgentSessionID: row.AgentSessionID,
+		ParentAgentID:  row.ParentAgentID,
+		ModelCallCount: row.ModelCallCount,
+		ToolCallCount:  row.ToolCallCount,
+		Model:          row.Model,
+		TokenUsage: agenttelemetry.TokenUsage{
+			InputTokenCount:         row.InputTokenCount,
+			CacheReadTokenCount:     row.CacheReadTokenCount,
+			CacheCreationTokenCount: row.CacheCreationTokenCount,
+			OutputTokenCount:        row.OutputTokenCount,
+			ReasoningTokenCount:     row.ReasoningTokenCount,
+		},
+		SpawnDepth: row.SpawnDepth,
+		StartedAt:  textTime(row.StartedAt),
+		StoppedAt:  agentRunTimeFromRow(row.StoppedAt),
 	}
 }
 
@@ -362,15 +411,8 @@ func validateTelemetryCounts(t domain.AgentRunTelemetry) error {
 	if err := checkNonNegative("direct_subagent_count", t.DirectSubagentCount); err != nil {
 		return err
 	}
-	if t.OutputTokenCount != nil {
-		if err := checkNonNegative("output_token_count", *t.OutputTokenCount); err != nil {
-			return err
-		}
-	}
-	if t.ReasoningTokenCount != nil {
-		if err := checkNonNegative("reasoning_token_count", *t.ReasoningTokenCount); err != nil {
-			return err
-		}
+	if err := checkTokenUsage("", t.TokenUsage); err != nil {
+		return err
 	}
 	if err := checkNonNegative("reviewer_dispatch_count", t.ReviewerDispatchCount); err != nil {
 		return err
@@ -388,15 +430,8 @@ func validateTelemetryCounts(t domain.AgentRunTelemetry) error {
 		if err := checkNonNegative("child_tool_call_count", child.ToolCallCount); err != nil {
 			return err
 		}
-		if child.OutputTokenCount != nil {
-			if err := checkNonNegative("child_output_token_count", *child.OutputTokenCount); err != nil {
-				return err
-			}
-		}
-		if child.ReasoningTokenCount != nil {
-			if err := checkNonNegative("child_reasoning_token_count", *child.ReasoningTokenCount); err != nil {
-				return err
-			}
+		if err := checkTokenUsage("child_", child.TokenUsage); err != nil {
+			return err
 		}
 		if child.StoppedAt != nil && child.StoppedAt.Before(child.StartedAt) {
 			return fmt.Errorf("record agent run telemetry: child stopped_at cannot be before started_at")
@@ -421,18 +456,23 @@ func validateAgentRunCounts(run domain.AgentRun) error {
 	if err := checkNonNegative("direct_subagent_count", run.DirectSubagentCount); err != nil {
 		return err
 	}
-	if run.OutputTokenCount != nil {
-		if err := checkNonNegative("output_token_count", *run.OutputTokenCount); err != nil {
-			return err
-		}
-	}
-	if run.ReasoningTokenCount != nil {
-		if err := checkNonNegative("reasoning_token_count", *run.ReasoningTokenCount); err != nil {
-			return err
-		}
+	if err := checkTokenUsage("", run.TokenUsage); err != nil {
+		return err
 	}
 	if err := checkNonNegative("reviewer_dispatch_count", run.ReviewerDispatchCount); err != nil {
 		return err
+	}
+	return nil
+}
+
+func checkTokenUsage(prefix string, usage agenttelemetry.TokenUsage) error {
+	for _, kind := range usage.Kinds() {
+		if kind.Count == nil {
+			continue
+		}
+		if err := checkNonNegative(prefix+kind.Name, *kind.Count); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -474,25 +514,29 @@ func NormalizeAgentRunTerminalState(state string) string {
 
 func agentRunCreateParams(run domain.AgentRun) sqlcgen.CreateAgentRunParams {
 	return sqlcgen.CreateAgentRunParams{
-		ID:                    run.ID,
-		SessionID:             run.SessionID,
-		AgentSessionID:        run.AgentSessionID,
-		AgentName:             run.AgentName,
-		Model:                 run.Model,
-		Effort:                run.Effort,
-		StopReason:            run.StopReason,
-		ParentModelCallCount:  run.ParentModelCallCount,
-		ChildModelCallCount:   run.ChildModelCallCount,
-		ToolCallCount:         run.ToolCallCount,
-		SubagentCount:         run.SubagentCount,
-		DirectSubagentCount:   run.DirectSubagentCount,
-		OutputTokenCount:      run.OutputTokenCount,
-		ReasoningTokenCount:   run.ReasoningTokenCount,
-		ReviewerDispatchCount: run.ReviewerDispatchCount,
-		TerminalState:         run.TerminalState,
-		IsBackfilled:          run.IsBackfilled,
-		StartedAt:             sqlutil.FormatTime(run.StartedAt),
-		StoppedAt:             agentRunTimeText(run.StoppedAt),
-		UpdatedAt:             sqlutil.TimeNow(),
+		ID:                      run.ID,
+		SessionID:               run.SessionID,
+		AgentSessionID:          run.AgentSessionID,
+		AgentName:               run.AgentName,
+		Model:                   run.Model,
+		ResolvedModel:           run.ResolvedModel,
+		Effort:                  run.Effort,
+		StopReason:              run.StopReason,
+		ParentModelCallCount:    run.ParentModelCallCount,
+		ChildModelCallCount:     run.ChildModelCallCount,
+		ToolCallCount:           run.ToolCallCount,
+		SubagentCount:           run.SubagentCount,
+		DirectSubagentCount:     run.DirectSubagentCount,
+		InputTokenCount:         run.InputTokenCount,
+		CacheReadTokenCount:     run.CacheReadTokenCount,
+		CacheCreationTokenCount: run.CacheCreationTokenCount,
+		OutputTokenCount:        run.OutputTokenCount,
+		ReasoningTokenCount:     run.ReasoningTokenCount,
+		ReviewerDispatchCount:   run.ReviewerDispatchCount,
+		TerminalState:           run.TerminalState,
+		IsBackfilled:            run.IsBackfilled,
+		StartedAt:               sqlutil.FormatTime(run.StartedAt),
+		StoppedAt:               agentRunTimeText(run.StoppedAt),
+		UpdatedAt:               sqlutil.TimeNow(),
 	}
 }

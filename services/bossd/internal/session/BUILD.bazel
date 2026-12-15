@@ -241,6 +241,7 @@ go_test(
         "tracker_rank_fake_test.go",
         "turn_error_test.go",
         "unrecorded_worktree_test.go",
+        "upstream_profile_test.go",
         "webhook_polling_test.go",
     ],
     data = glob(["testdata/**"]) + glob(
@@ -252,6 +253,7 @@ go_test(
     embed = [":session"],
     rundir = ".",  # keep: run from repo root so runtime.Caller "../../migrations" resolves against staged data
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/contract/plugin/skillinstall",
         "//lib/bossalib/gen/bossanova/v1:bossanova",

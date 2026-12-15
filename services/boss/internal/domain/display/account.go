@@ -28,7 +28,7 @@ var refreshFailureRemedies = map[string]string{
 	"refresh_credential_changed":     "retry shortly; the credential changed during the refresh",
 	"refresh_unclassified":           "retry shortly; bossd.log names the cause",
 	"credential_identity_not_pinned": "run `boss account devices pin` on the approver, then `boss account devices pin <approver-daemon-id> --fingerprint <verified-credential-fingerprint>` on this machine",
-	"credential_device_not_enrolled": "run `boss devices request`, then `boss devices approve <request>` on an enrolled machine",
+	"credential_device_not_enrolled": "this machine asks to join the device roster by itself; approve it in Devices on a device you already use (TUI, Mac app or web)",
 	"refresh_sync_unavailable":       "check `boss devices list`",
 	"refresh_journal_unreadable":     "check `boss devices list`",
 	"refresh_outcome_unknown":        "run `boss account reauth {id}`",

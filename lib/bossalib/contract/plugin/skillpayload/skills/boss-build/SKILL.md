@@ -158,7 +158,9 @@ Once Preflight has pinned, read `references/…` and `agents/…` from `$BOSS_BU
    inline fast path (`completion-gate.mjs fast-path` → `verify-gate.mjs merge`) runs only with
    `buildDefaults.verifyFastPath: true`, an enabled `/boss-verify` cron job and a `pass` verdict.
 6. **Await every subagent.** Dispatch with awaited `Task` (Claude) or `spawn_agent` + `wait_agent`
-   (Codex); never background a dispatch and move on. Keep bulk output (diffs, CI logs, review
+   (Codex); never background a dispatch and move on. A dispatch marked with a model role names the
+   model `node "$BOSS_BUILD_TOOLBOX/skill-models.mjs" resolve --role <role> --agent <your agent>`
+   prints; empty output keeps the step's default. Keep bulk output (diffs, CI logs, review
    transcripts) inside subagents that return short summaries. On Codex, after reading each result,
    release the completed subagent using `close_agent` when exposed or the documented host release
    primitive; completed agents may retain thread slots. An interrupt is not a release. If no
@@ -682,12 +684,12 @@ that is available:
 
 1. **Repo-local methodology extensions** —
    `node "$BOSS_BUILD_TOOLBOX/skill-extensions.mjs" discover --core boss-build --role methodology --json`.
-   Dispatch each in ascending `order` as an awaited subagent whose instructions are the `SKILL.md`
+   Dispatch each in ascending `order` as an awaited subagent (model role `buildImplementer`) whose instructions are the `SKILL.md`
    read from its descriptor's `skillPath` (pass `skillPath` and `dir`; never load an extension
    through the Skill tool — they declare `disable-model-invocation: true`). Hand it `$PLAN_FILE`, the
    current scope, rule 2, the task contract and the commit contract below.
 2. **A host-native test-first/implementation affordance**, if this environment has one.
-3. **The inline loop**: for each remaining task, a fresh focused subagent writes the failing test,
+3. **The inline loop**: for each remaining task, a fresh focused subagent (model role `buildImplementer`) writes the failing test,
    runs the smallest covering command through the verification receipt helper until it fails for the right reason, writes the minimal code,
    re-runs it green, refactors, and reviews its own task for spec compliance and quality.
 
@@ -865,7 +867,8 @@ while IFS= read -r SKILL; do
 done <"$REVIEW_ROOT/skills.txt"
 ```
 
-For each skill in the chain, dispatch one fresh awaited subagent that runs it and nothing else —
+For each skill in the chain, dispatch one fresh awaited subagent, with your own model named in the
+call (model role `reviewMember`), that runs it and nothing else —
 never add a review of your own around it. Its prompt's **first line is exactly
 `[bs-reviewer-dispatch]`**, and it states `BASE=$REVIEW_BASE`, `HEAD=<current HEAD>`,
 `PLAN_FILE=$PLAN_FILE`, `OUT_DIR=` the path the block printed for that member,

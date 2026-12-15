@@ -79,6 +79,7 @@ go_test(
         "home_credential_device_test.go",
         "home_cron_notices_test.go",
         "home_daemon_host_test.go",
+        "home_encryption_test.go",
         "home_endpoint_setting_test.go",
         "home_filter_test.go",
         "home_fix_rows_test.go",

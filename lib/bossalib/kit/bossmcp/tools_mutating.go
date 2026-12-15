@@ -479,26 +479,15 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "add_account",
-		Description: "Register an agent account. The credential blob is stored in the keyring and never echoed back; the response returns metadata only.",
+		Description: "Register an agent account. The credential is stored in the keyring and never returned.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args AddAgentAccountArgs) (*mcp.CallToolResult, any, error) {
-		req := &pb.AddAgentAccountRequest{
-			Provider:   args.Provider,
-			Label:      args.Label,
-			Priority:   args.Priority,
-			Credential: []byte(args.Credential),
-		}
-		out, err := backend.AddAgentAccount(ctx, req)
-		if err != nil {
-			return errorResult(err), nil, nil
-		}
-		r, err := jsonResult(out)
-		return r, nil, err
+		return addAccount(ctx, backend, args)
 	})
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "refresh_account",
-		Description: "Replace an existing account credential in place. The credential is stored in the keyring and never echoed back; the response returns metadata only.",
+		Description: "Replace an account's credential in place; it is stored in the keyring and never returned.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RefreshAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.RefreshAgentAccountRequest{
@@ -516,7 +505,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_account",
-		Description: "Update account metadata. Optional fields are applied only when present; allowed_models replaces the set when non-empty.",
+		Description: "Update account metadata; only fields present apply. A non-empty allowed_models replaces the set.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args UpdateAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.UpdateAgentAccountRequest{
@@ -537,7 +526,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "test_account",
-		Description: "Validate an account's credential and, when provider verification is available, run a trivial CLI invocation; records the outcome.",
+		Description: "Check an account's credential (plus a trivial CLI run where supported); records the outcome.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args IDArgs) (*mcp.CallToolResult, any, error) {
 		out, err := backend.TestAgentAccount(ctx, args.ID)
@@ -593,7 +582,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "switch_account",
-		Description: "Stop the session's live chat, rebind it to the chosen account, and respawn with resume. Pass account_id empty to target the system default (account 0). Omit agent_session_id to target the session's primary live chat. A mid-turn (WORKING) chat is rejected unless force is set; a cooling or disabled target is rejected with a human-readable reason.",
+		Description: "Rebind the session's live chat to another account and respawn it with resume. An empty account_id means the system default (account 0); omit agent_session_id for the primary live chat. A mid-turn (WORKING) chat needs force; a cooling or disabled target is refused with a reason.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SwitchAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.SwitchSessionAgentAccountRequest{

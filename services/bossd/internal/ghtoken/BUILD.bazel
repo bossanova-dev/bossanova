@@ -12,10 +12,10 @@ go_library(
     deps = [
         "//lib/bossalib/kit/vcs",
         "//lib/bossalib/models",
+        "//services/bossd/internal/deviceroster",
         "//services/bossd/internal/notesync",
         "@com_connectrpc_connect//:connect",
         "@com_github_rs_zerolog//:zerolog",
-        "@org_golang_google_genproto_googleapis_rpc//errdetails",
     ],
 )
 

@@ -2,6 +2,7 @@ package diagnostics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/bossmcp"
 )
 
 const (
@@ -21,8 +23,7 @@ const (
 )
 
 func (deps *Group) costCmd() *cobra.Command {
-	var agentName, repoName, sinceText, untilText string
-	var includeOpen, includeAll, includeBackfilled, backfill bool
+	var opts costOptions
 	cmd := &cobra.Command{
 		Use:   "cost [session-id]",
 		Short: "Report agent run cost telemetry",
@@ -30,40 +31,29 @@ func (deps *Group) costCmd() *cobra.Command {
 			"`boss tail` shows raw service and agent logs, but it has no per-turn structure and cannot answer wall-clock, token, model-call, subagent, or parent-only-time questions.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return deps.runCost(cmd, args, costOptions{
-				AgentName:         agentName,
-				RepoDisplayName:   repoName,
-				Since:             sinceText,
-				Until:             untilText,
-				IncludeOpen:       includeOpen,
-				IncludeAll:        includeAll,
-				IncludeBackfilled: includeBackfilled,
-				Backfill:          backfill,
-			})
+			return deps.runCost(cmd, args, opts)
 		},
 	}
-	cmd.Flags().StringVar(&agentName, "agent", "", "only include runs for this agent")
-	cmd.Flags().StringVar(&repoName, "repo", "", "only include runs for this repo display name")
-	cmd.Flags().StringVar(&sinceText, "since", "", "only include runs starting at or after this RFC3339 time or YYYY-MM-DD date")
-	cmd.Flags().StringVar(&untilText, "until", "", "only include runs starting before this RFC3339 time or YYYY-MM-DD date")
-	cmd.Flags().BoolVar(&includeOpen, "include-open", false, "include runs without a recorded stop")
-	cmd.Flags().BoolVar(&includeAll, "include-all", false, "include daemon_restart and unknown stop reasons")
-	cmd.Flags().BoolVar(&includeBackfilled, "include-backfilled", false, "include backfilled rows in aggregate medians")
-	cmd.Flags().BoolVar(&backfill, "backfill", false, "backfill local transcript archives into the daemon run-cost table")
+	q := &opts.Query
+	cmd.Flags().StringVar(&q.Agent, "agent", "", "only include runs for this agent")
+	cmd.Flags().StringVar(&q.Repo, "repo", "", "only include runs for this repo display name")
+	cmd.Flags().StringVar(&q.Since, "since", "", "only include runs starting at or after this RFC3339 time or YYYY-MM-DD date")
+	cmd.Flags().StringVar(&q.Until, "until", "", "only include runs starting before this RFC3339 time or YYYY-MM-DD date")
+	cmd.Flags().BoolVar(&q.IncludeOpen, "include-open", false, "include runs without a recorded stop")
+	cmd.Flags().BoolVar(&q.IncludeAll, "include-all", false, "include daemon_restart and unknown stop reasons")
+	cmd.Flags().BoolVar(&q.IncludeBackfilled, "include-backfilled", false, "include backfilled rows in aggregate medians")
+	cmd.Flags().StringSliceVar(&q.GroupBy, "by", nil, "split token usage by agent, stage, cron or model (repeat or comma-separate); parent and subagent usage are always split")
+	cmd.Flags().IntVar(&q.Limit, "limit", 0, "list at most this many of the newest runs (0 lists all)")
+	cmd.Flags().BoolVar(&opts.Backfill, "backfill", false, "backfill local transcript archives into the daemon run-cost table")
 	_ = cmd.Flags().MarkHidden("backfill")
 	cmd.Flags().Bool(cliutil.JSONFlagName, false, "emit JSON")
 	return cmd
 }
 
+// costOptions is the get_run_cost query plus the CLI-only backfill switch.
 type costOptions struct {
-	AgentName         string
-	RepoDisplayName   string
-	Since             string
-	Until             string
-	IncludeOpen       bool
-	IncludeAll        bool
-	IncludeBackfilled bool
-	Backfill          bool
+	Query    bossmcp.AgentRunCostArgs
+	Backfill bool
 }
 
 type runCostClient interface {
@@ -83,32 +73,21 @@ func (deps *Group) runCost(cmd *cobra.Command, args []string, opts costOptions) 
 	ctx, cancel := context.WithTimeout(cmd.Context(), costRequestTimeout(opts))
 	defer cancel()
 
-	var sessionID string
+	query := opts.Query
 	if len(args) == 1 {
-		sessionID, err = cliutil.ResolveSessionID(c, ctx, args[0])
+		query.SessionID, err = cliutil.ResolveSessionID(c, ctx, args[0])
 		if err != nil {
 			return cliutil.EmitJSONFailure(cmd, asJSON, err)
 		}
 	}
-	since, err := parseCostTime(opts.Since)
+	req, err := query.Request()
+	if errors.Is(err, bossmcp.ErrUnknownRunCostGroup) {
+		err = fmt.Errorf("--by: %w", err)
+	}
 	if err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, err)
 	}
-	until, err := parseCostTime(opts.Until)
-	if err != nil {
-		return cliutil.EmitJSONFailure(cmd, asJSON, err)
-	}
-	req := &pb.GetRunCostRequest{
-		SessionId:               sessionID,
-		AgentName:               opts.AgentName,
-		RepoDisplayName:         opts.RepoDisplayName,
-		Since:                   timestampOrNil(since),
-		Until:                   timestampOrNil(until),
-		ShouldIncludeOpen:       opts.IncludeOpen,
-		ShouldIncludeAll:        opts.IncludeAll,
-		ShouldIncludeBackfilled: opts.IncludeBackfilled,
-		ShouldBackfill:          opts.Backfill,
-	}
+	req.ShouldBackfill = opts.Backfill
 	if opts.Backfill {
 		if err := validateCostBackfillRequest(req); err != nil {
 			return cliutil.EmitJSONFailure(cmd, asJSON, err)
@@ -118,22 +97,22 @@ func (deps *Group) runCost(cmd *cobra.Command, args []string, opts costOptions) 
 	if err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, err)
 	}
-	if resp.Runs == nil {
-		resp.Runs = []*pb.AgentRunCost{}
-	}
 	if asJSON {
-		return cliutil.EmitJSON(cmd, runCostResponseToJSON(resp))
+		return cliutil.EmitJSON(cmd, bossmcp.NewAgentRunCostReport(resp, query.Limit))
 	}
 	if opts.Backfill {
 		sum := resp.GetBackfillSummary()
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Backfill complete: inserted %d, skipped %d\n", sum.GetInsertedCount(), sum.GetSkippedCount())
 		return nil
 	}
-	if sessionID != "" {
-		renderSingleRunCosts(cmd, resp.GetRuns())
-		return nil
+	if query.SessionID != "" {
+		renderSingleRunCosts(cmd, resp.GetRuns(), query.Limit)
+	} else {
+		renderAggregateRunCost(cmd, resp.GetAggregate())
 	}
-	renderAggregateRunCost(cmd, resp.GetAggregate())
+	if groupBy := req.GetGroupBy(); len(groupBy) > 0 {
+		renderUsageGroups(cmd.OutOrStdout(), groupBy, resp.GetUsageGroups(), len(resp.GetRuns()) > 0)
+	}
 	return nil
 }
 
@@ -144,11 +123,15 @@ func costRequestTimeout(opts costOptions) time.Duration {
 	return costQueryTimeout
 }
 
-func renderSingleRunCosts(cmd *cobra.Command, runs []*pb.AgentRunCost) {
+func renderSingleRunCosts(cmd *cobra.Command, runs []*pb.AgentRunCost, limit int) {
 	out := cmd.OutOrStdout()
 	if len(runs) == 0 {
 		_, _ = fmt.Fprintln(out, "No agent runs recorded for this session.")
 		return
+	}
+	total := len(runs)
+	if limit > 0 && total > limit {
+		runs = runs[:limit]
 	}
 	for _, run := range runs {
 		_, _ = fmt.Fprintf(out, "%s  %s  %s\n", run.GetId(), run.GetAgentName(), runCostDuration(run.GetWallClockMs()))
@@ -165,6 +148,9 @@ func renderSingleRunCosts(cmd *cobra.Command, runs []*pb.AgentRunCost) {
 		} else {
 			_, _ = fmt.Fprintf(out, "  parallelism: not applicable with 0%% child coverage  parent-only: %s\n", runCostDuration(run.GetParentOnlyMs()))
 		}
+	}
+	if len(runs) < total {
+		_, _ = fmt.Fprintf(out, "Showing the newest %d of %d runs; raise --limit to see more.\n", len(runs), total)
 	}
 }
 
@@ -203,148 +189,10 @@ func renderExcludedRunHint(out interface{ Write([]byte) (int, error) }, agg *pb.
 
 func validateCostBackfillRequest(req *pb.GetRunCostRequest) error {
 	if req.GetSessionId() != "" || req.GetAgentName() != "" || req.GetRepoDisplayName() != "" ||
-		req.GetShouldIncludeOpen() || req.GetShouldIncludeAll() || req.GetShouldIncludeBackfilled() {
+		req.GetShouldIncludeOpen() || req.GetShouldIncludeAll() || req.GetShouldIncludeBackfilled() || len(req.GetGroupBy()) > 0 {
 		return fmt.Errorf("--backfill only supports --since and --until filters")
 	}
 	return nil
-}
-
-type runCostJSON struct {
-	Runs            []agentRunCostJSON       `json:"runs"`
-	Aggregate       runCostAggregateJSON     `json:"aggregate"`
-	BackfillSummary runCostBackfillSummaryJS `json:"backfill_summary"`
-}
-
-type agentRunCostJSON struct {
-	ID                   string   `json:"id"`
-	SessionID            string   `json:"session_id"`
-	AgentSessionID       string   `json:"agent_session_id"`
-	AgentName            string   `json:"agent_name"`
-	RepoDisplayName      string   `json:"repo_display_name"`
-	Model                string   `json:"model"`
-	Effort               string   `json:"effort"`
-	StartedAt            string   `json:"started_at"`
-	StoppedAt            *string  `json:"stopped_at"`
-	StopReason           string   `json:"stop_reason"`
-	IsOpen               bool     `json:"is_open"`
-	IsBackfilled         bool     `json:"is_backfilled"`
-	WallClockMs          int64    `json:"wall_clock_ms"`
-	ParentOnlyMs         int64    `json:"parent_only_ms"`
-	Parallelism          *float64 `json:"parallelism"`
-	ChildCoverage        *float64 `json:"child_coverage"`
-	ParentModelCallCount int64    `json:"parent_model_call_count"`
-	ChildModelCallCount  int64    `json:"child_model_call_count"`
-	ToolCallCount        int64    `json:"tool_call_count"`
-	SubagentCount        int64    `json:"subagent_count"`
-	DirectSubagentCount  int64    `json:"direct_subagent_count"`
-	OutputTokenCount     *int64   `json:"output_token_count"`
-	ReasoningTokenCount  *int64   `json:"reasoning_token_count"`
-
-	ReviewerDispatchCount int64  `json:"reviewer_dispatch_count"`
-	TerminalState         string `json:"terminal_state"`
-}
-
-type runCostAggregateJSON struct {
-	RunCount                  int64    `json:"run_count"`
-	SessionCount              int64    `json:"session_count"`
-	BackfilledExcludedCount   int64    `json:"backfilled_excluded_count"`
-	BackfilledIncludedCount   int64    `json:"backfilled_included_count"`
-	OpenExcludedCount         int64    `json:"open_excluded_count"`
-	NoReviewRoundLedgerCount  int64    `json:"no_review_round_ledger_count"`
-	NoEffortCount             int64    `json:"no_effort_count"`
-	MedianSessionWallClockMs  *int64   `json:"median_session_wall_clock_ms"`
-	MedianRunWallClockMs      *int64   `json:"median_run_wall_clock_ms"`
-	MedianSessionParentOnlyMs *int64   `json:"median_session_parent_only_ms"`
-	MedianRunParentOnlyMs     *int64   `json:"median_run_parent_only_ms"`
-	MedianParallelism         *float64 `json:"median_parallelism"`
-
-	TerminalStateMix            map[string]int64 `json:"terminal_state_mix"`
-	MedianReviewerDispatchCount *int64           `json:"median_reviewer_dispatch_count"`
-}
-
-type runCostBackfillSummaryJS struct {
-	InsertedCount int64 `json:"inserted_count"`
-	SkippedCount  int64 `json:"skipped_count"`
-}
-
-func runCostResponseToJSON(resp *pb.GetRunCostResponse) runCostJSON {
-	out := runCostJSON{
-		Runs:            []agentRunCostJSON{},
-		Aggregate:       runCostAggregateToJSON(resp.GetAggregate()),
-		BackfillSummary: runCostBackfillSummaryToJSON(resp.GetBackfillSummary()),
-	}
-	for _, run := range resp.GetRuns() {
-		out.Runs = append(out.Runs, agentRunCostToJSON(run))
-	}
-	return out
-}
-
-func agentRunCostToJSON(run *pb.AgentRunCost) agentRunCostJSON {
-	out := agentRunCostJSON{
-		ID:                   run.GetId(),
-		SessionID:            run.GetSessionId(),
-		AgentSessionID:       run.GetAgentSessionId(),
-		AgentName:            run.GetAgentName(),
-		RepoDisplayName:      run.GetRepoDisplayName(),
-		Model:                run.GetModel(),
-		Effort:               run.GetEffort(),
-		StartedAt:            protoTimestampString(run.GetStartedAt()),
-		StopReason:           run.GetStopReason(),
-		IsOpen:               run.GetIsOpen(),
-		IsBackfilled:         run.GetIsBackfilled(),
-		WallClockMs:          run.GetWallClockMs(),
-		ParentOnlyMs:         run.GetParentOnlyMs(),
-		ParentModelCallCount: run.GetParentModelCallCount(),
-		ChildModelCallCount:  run.GetChildModelCallCount(),
-		ToolCallCount:        run.GetToolCallCount(),
-		SubagentCount:        run.GetSubagentCount(),
-		DirectSubagentCount:  run.GetDirectSubagentCount(),
-		OutputTokenCount:     run.OutputTokenCount,
-		ReasoningTokenCount:  run.ReasoningTokenCount,
-
-		ReviewerDispatchCount: run.GetReviewerDispatchCount(),
-		TerminalState:         run.GetTerminalState(),
-	}
-	if run.GetStoppedAt() != nil {
-		stopped := protoTimestampString(run.GetStoppedAt())
-		out.StoppedAt = &stopped
-	}
-	if run.GetHasParallelism() {
-		v := run.GetParallelism()
-		out.Parallelism = &v
-	}
-	if run.GetHasChildCoverage() {
-		v := run.GetChildCoverage()
-		out.ChildCoverage = &v
-	}
-	return out
-}
-
-func runCostAggregateToJSON(agg *pb.RunCostAggregate) runCostAggregateJSON {
-	return runCostAggregateJSON{
-		RunCount:                  agg.GetRunCount(),
-		SessionCount:              agg.GetSessionCount(),
-		BackfilledExcludedCount:   agg.GetBackfilledExcludedCount(),
-		BackfilledIncludedCount:   agg.GetBackfilledIncludedCount(),
-		OpenExcludedCount:         agg.GetOpenExcludedCount(),
-		NoReviewRoundLedgerCount:  agg.GetNoReviewRoundLedgerCount(),
-		NoEffortCount:             agg.GetNoEffortCount(),
-		MedianSessionWallClockMs:  agg.MedianSessionWallClockMs,
-		MedianRunWallClockMs:      agg.MedianRunWallClockMs,
-		MedianSessionParentOnlyMs: agg.MedianSessionParentOnlyMs,
-		MedianRunParentOnlyMs:     agg.MedianRunParentOnlyMs,
-		MedianParallelism:         agg.MedianParallelism,
-
-		TerminalStateMix:            agg.GetTerminalStateMix(),
-		MedianReviewerDispatchCount: agg.MedianReviewerDispatchCount,
-	}
-}
-
-func runCostBackfillSummaryToJSON(summary *pb.RunCostBackfillSummary) runCostBackfillSummaryJS {
-	return runCostBackfillSummaryJS{
-		InsertedCount: summary.GetInsertedCount(),
-		SkippedCount:  summary.GetSkippedCount(),
-	}
 }
 
 func protoTimestampString(ts *timestamppb.Timestamp) string {
@@ -352,27 +200,6 @@ func protoTimestampString(ts *timestamppb.Timestamp) string {
 		return ""
 	}
 	return ts.AsTime().Format(time.RFC3339Nano)
-}
-
-func parseCostTime(value string) (*time.Time, error) {
-	if strings.TrimSpace(value) == "" {
-		return nil, nil
-	}
-	if t, err := time.Parse(time.RFC3339, value); err == nil {
-		return &t, nil
-	}
-	t, err := time.Parse("2006-01-02", value)
-	if err != nil {
-		return nil, fmt.Errorf("parse time %q: use RFC3339 or YYYY-MM-DD", value)
-	}
-	return &t, nil
-}
-
-func timestampOrNil(t *time.Time) *timestamppb.Timestamp {
-	if t == nil {
-		return nil
-	}
-	return timestamppb.New(*t)
 }
 
 func runCostDuration(ms int64) string {

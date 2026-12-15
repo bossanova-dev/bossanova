@@ -11,10 +11,12 @@ go_library(
         "refresh_broker.go",
         "refresh_failure_class.go",
         "smoke.go",
+        "upstream.go",
     ],
     importpath = "github.com/recurser/bossd/internal/accountwiring",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/safego",
@@ -47,6 +49,7 @@ go_test(
         "refresh_broker_test.go",
         "refresh_failure_class_test.go",
         "smoke_test.go",
+        "upstream_test.go",
         "usage_test.go",
     ],
     data = [
@@ -56,6 +59,7 @@ go_test(
     ],
     embed = [":accountwiring"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/plugin/agenterr",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/clocktest",

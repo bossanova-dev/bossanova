@@ -166,6 +166,9 @@ func (s *Service) advanceJoin(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	if req.State == "canceled" {
+		s.declineJoin(id)
+	}
 	if err = liveJoin(req); err != nil {
 		return err
 	}

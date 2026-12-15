@@ -9,10 +9,12 @@ Report agent run cost telemetry
 **Flags:**
 
 - `--agent` — only include runs for this agent
+- `--by` — split token usage by agent, stage, cron or model (repeat or comma-separate); parent and subagent usage are always split
 - `--include-all` — include daemon_restart and unknown stop reasons
 - `--include-backfilled` — include backfilled rows in aggregate medians
 - `--include-open` — include runs without a recorded stop
 - `--json` — emit JSON
+- `--limit` — list at most this many of the newest runs (0 lists all) (default: 0)
 - `--repo` — only include runs for this repo display name
 - `--since` — only include runs starting at or after this RFC3339 time or YYYY-MM-DD date
 - `--until` — only include runs starting before this RFC3339 time or YYYY-MM-DD date

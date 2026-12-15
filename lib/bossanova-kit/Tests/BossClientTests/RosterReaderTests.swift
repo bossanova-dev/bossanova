@@ -63,14 +63,14 @@ import Testing
     return dir
   }
 
-  @Test func firstReadPersistsChainAndSecondReadListsSinceEight() async throws {
+  @Test func firstReadPersistsChainAndSecondReadListsSinceNine() async throws {
     let dir = try Self.makeTempDir()
     defer { try? FileManager.default.removeItem(at: dir) }
 
     let (records, maybeHead) = try Self.verifyCase("valid_full_lifecycle")
     let fullHead = try #require(maybeHead)
-    #expect(records.count == 8)
-    #expect(fullHead.seq == 7)
+    #expect(records.count == 9)
+    #expect(fullHead.seq == 8)
 
     let store = RosterStore(directory: dir, environment: .production)
     let seenSince = Mutex<[UInt64]>([])
@@ -103,7 +103,7 @@ import Testing
       return
     }
     #expect(secondRoster.head == fullHead)
-    #expect(seenSince.withLock { $0 } == [0, 8])
+    #expect(seenSince.withLock { $0 } == [0, 9])
   }
 
   @Test func incrementalReadAppendsServedEntries() async throws {

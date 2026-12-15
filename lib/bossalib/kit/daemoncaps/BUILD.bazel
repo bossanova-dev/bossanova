@@ -15,6 +15,7 @@ go_library(
     importpath = "github.com/recurser/bossalib/kit/daemoncaps",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/daemon/chatcontrol",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "@com_connectrpc_connect//:connect",

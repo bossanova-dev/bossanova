@@ -26,3 +26,8 @@ func (*RemoteClient) RevokeAgentCredentialDevice(context.Context, *pb.RevokeAgen
 func (*RemoteClient) RenewAgentCredentialDeviceEnrollment(context.Context) (*pb.RenewAgentCredentialDeviceEnrollmentResponse, error) {
 	return nil, credentialDeviceLocalOnly()
 }
+
+// GetEncryptionStatus reads the local daemon's sync state, which no remote daemon exposes.
+func (*RemoteClient) GetEncryptionStatus(context.Context) (*pb.GetEncryptionStatusResponse, error) {
+	return nil, fmt.Errorf("encryption status requires a local daemon; run without --remote")
+}

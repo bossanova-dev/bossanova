@@ -110,7 +110,6 @@
       "services/bossd/internal/callback:Retirer.ReconcileSession": 47,
       "services/bossd/internal/cron:Scheduler.fireWith": 32,
       "services/bossd/internal/db:matchBackfillSession": 32,
-      "services/bossd/internal/db:validateTelemetryCounts": 34,
       "services/bossd/internal/domain/agenttelemetry:tallyJSONL": 195,
       "services/bossd/internal/domain:ComputeListRankMove": 38,
       "services/bossd/internal/plugin:Host.restartPlugin": 33,

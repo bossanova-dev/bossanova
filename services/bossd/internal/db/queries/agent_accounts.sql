@@ -1,6 +1,6 @@
 -- name: CreateAgentAccount :one
-INSERT INTO agent_accounts (id, provider, label, status, priority, health, tier, allowed_models, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO agent_accounts (id, provider, label, status, priority, health, tier, allowed_models, upstream_name, upstream_base_url, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: GetAgentAccount :one
 SELECT * FROM agent_accounts WHERE id = ?;

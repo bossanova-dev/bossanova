@@ -274,7 +274,7 @@ type SendChatMessageArgs struct {
 // SwitchAgentAccountArgs is the typed argument struct for switch_account.
 type SwitchAgentAccountArgs struct {
 	SessionID      string `json:"session_id" jsonschema:"the session whose live chat to switch"`
-	AccountID      string `json:"account_id" jsonschema:"account id or provider-scoped label (unique within the session's provider); empty for system default"`
+	AccountID      string `json:"account_id" jsonschema:"account id or label; empty for system default"`
 	AgentSessionID string `json:"agent_session_id,omitempty" jsonschema:"optional specific chat; defaults to the session's primary live chat"`
 	Force          bool   `json:"force,omitempty" jsonschema:"interrupt a mid-turn chat"`
 }
@@ -297,13 +297,18 @@ type UpdateCronJobArgs struct {
 }
 
 // AddAgentAccountArgs is the typed argument struct for add_account. It maps 1:1 onto
-// pb.AddAgentAccountRequest. The credential is inbound only — no response ever
-// returns it.
+// pb.AddAgentAccountRequest, except the upstream fields, which mirror boss
+// account add --upstream and build the third-party profile sent as the
+// credential. The credential is inbound only — no response ever returns it.
 type AddAgentAccountArgs struct {
-	Provider   string `json:"provider" jsonschema:"account provider (antigravity|claude|codex)"`
-	Label      string `json:"label" jsonschema:"human label, unique per provider"`
-	Priority   int32  `json:"priority,omitempty" jsonschema:"sort order; lower = preferred"`
-	Credential string `json:"credential,omitempty" jsonschema:"credential blob (Claude setup-token string, Codex auth.json contents, or Antigravity antigravity-oauth-token JSON); stored in the keyring, never returned"`
+	Provider   string            `json:"provider" jsonschema:"account provider (antigravity|claude|codex)"`
+	Label      string            `json:"label" jsonschema:"human label, unique per provider"`
+	Priority   int32             `json:"priority,omitempty" jsonschema:"sort order; lower = preferred"`
+	Credential string            `json:"credential,omitempty" jsonschema:"Claude setup token, Codex auth.json, antigravity-oauth-token JSON, or upstream API key; never returned"`
+	Upstream   string            `json:"upstream,omitempty" jsonschema:"claude only: third-party pool name, e.g. deepseek"`
+	BaseURL    string            `json:"base_url,omitempty" jsonschema:"https base URL"`
+	AuthScheme string            `json:"auth_scheme,omitempty" jsonschema:"bearer (default) or x_api_key"`
+	ModelMap   map[string]string `json:"model_map,omitempty" jsonschema:"model ids: default (required), opus, sonnet, haiku"`
 }
 
 // RefreshAgentAccountArgs is the typed argument struct for refresh_account. It maps
@@ -311,7 +316,7 @@ type AddAgentAccountArgs struct {
 // response ever returns it.
 type RefreshAgentAccountArgs struct {
 	ID            string `json:"id" jsonschema:"the account id"`
-	Credential    string `json:"credential,omitempty" jsonschema:"new credential blob; stored in the keyring, never returned"`
+	Credential    string `json:"credential,omitempty" jsonschema:"new credential blob; never returned"`
 	TestAfterSave bool   `json:"test_after_save,omitempty" jsonschema:"validate the refreshed credential after saving"`
 }
 

@@ -61,6 +61,13 @@ type joinExchange struct {
 type joinState struct {
 	mu                  sync.Mutex
 	requester, approver map[string]joinExchange
+	// declined is this daemon's request that a trusted device declined; while
+	// set, the daemon does not ask again by itself.
+	declined string
+	// nextAttempt delays the next automatic request after a failed create.
+	nextAttempt time.Time
+	// logged is the approval-wait sentence last written to the log.
+	logged string
 }
 
 func (s *Service) joinRemote() error {
@@ -76,7 +83,14 @@ func (s *Service) currentScope() Scope {
 	return Scope{UserID: s.cfg.UserScope, AccountScope: s.cfg.UserScope}
 }
 
+// RequestJoin asks the user's trusted devices to approve this daemon. It
+// returns the daemon's open request when one exists, so the CLI and the
+// daemon's own automatic request share one request and one code.
 func (s *Service) RequestJoin(ctx context.Context, label string) (JoinRequest, error) {
+	return s.requestJoin(ctx, label, true)
+}
+
+func (s *Service) requestJoin(ctx context.Context, label string, explicit bool) (JoinRequest, error) {
 	remote := s.cfg.JoinRemote
 	err := s.joinRemote()
 	if err != nil {
@@ -85,8 +99,21 @@ func (s *Service) RequestJoin(ctx context.Context, label string) (JoinRequest, e
 	if err = s.Sync(ctx); err != nil {
 		return JoinRequest{}, err
 	}
-	if s.Status().State == Member {
-		return JoinRequest{}, errors.New("this daemon is already a roster member")
+	switch s.ApprovalWait().State {
+	case "":
+		if s.Status().State == Member {
+			return JoinRequest{}, errors.New("this daemon is already a roster member")
+		}
+	case ApprovalRevoked:
+		return JoinRequest{}, ErrRevoked
+	case ApprovalDeclined:
+		if !explicit {
+			return JoinRequest{}, errors.New("join request declined; waiting for an explicit request")
+		}
+	case ApprovalWaiting:
+	}
+	if req, ok := s.liveOwnJoin(ctx); ok {
+		return req, nil
 	}
 	id, err := sqlutil.NewID()
 	if err != nil {
@@ -110,7 +137,9 @@ func (s *Service) RequestJoin(ctx context.Context, label string) (JoinRequest, e
 	}
 	s.joins.mu.Lock()
 	defer s.joins.mu.Unlock()
-	s.pruneJoins()
+	// The relay cancels a device's earlier requests when it creates a new one.
+	clear(s.joins.requester)
+	s.joins.declined = ""
 	s.joins.requester[id] = joinExchange{payload: payload, scope: scope, expires: req.ExpiresAt}
 	return req, nil
 }
@@ -121,7 +150,18 @@ func (s *Service) ListJoins(ctx context.Context) ([]JoinRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return remote.List(ctx)
+	all, err := remote.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// This daemon's own request is for another device to approve, never itself.
+	joins := all[:0]
+	for _, req := range all {
+		if !s.isOwnJoin(req) {
+			joins = append(joins, req)
+		}
+	}
+	return joins, nil
 }
 
 func liveJoin(req JoinRequest) error {
@@ -196,11 +236,8 @@ func (s *Service) BeginJoin(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err = s.Sync(ctx); err != nil {
+	if err = s.requireActiveMember(ctx); err != nil {
 		return "", err
-	}
-	if s.Status().State != Member {
-		return "", ErrNotMember
 	}
 	req, err := remote.Get(ctx, id)
 	if err != nil {
@@ -307,6 +344,12 @@ func (s *Service) ConfirmJoin(ctx context.Context, id, scanned string) error {
 	if req.IsOtherUser {
 		return s.confirmOwnerApprovalJoin(ctx, remote, id, req)
 	}
+	return s.admitOwnJoin(ctx, remote, id, req, p, scope)
+}
+
+// admitOwnJoin signs the verified requester onto this account's roster and
+// completes its request. Callers have already verified the requester payload.
+func (s *Service) admitOwnJoin(ctx context.Context, remote JoinRemote, id string, req JoinRequest, p core.JoinPayload, scope Scope) error {
 	deviceID, err := core.DeviceID(p.SigningPub)
 	if err != nil {
 		return err

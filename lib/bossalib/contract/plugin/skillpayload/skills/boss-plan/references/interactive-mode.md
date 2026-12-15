@@ -227,8 +227,8 @@ manufacture complexity.
 ### Batch child drafting (epic runs only)
 
 Phase 2.5 step 2 selects this shape when the approved spec has **≥ `BATCH_DRAFT_MIN_CHILDREN`=3**
-children, or whenever the operator asks. Dispatch **one** drafting subagent for the whole epic and
-await it. **Tier 1 is unavailable to this dispatch:** a draft extension's envelope carries one
+children, or whenever the operator asks. Dispatch **one** drafting subagent, with your own model
+named in the call, for the whole epic and await it. **Tier 1 is unavailable to this dispatch:** a draft extension's envelope carries one
 `planPath`, so it cannot express N children. Resolve Tier 2, else Tier 3, and record
 `batch draft: tier 1 unavailable (single-plan draft envelope)` once in the autonomous decisions — a
 structural line, not a per-extension skip.

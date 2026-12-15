@@ -91,7 +91,7 @@ func (e *Engine) openSignedKeySeal(generation int64, encoded []byte, devices []D
 		(seal.Version == keySealVersion && len(seal.ExcludedIdentities) > 0) {
 		return openedKeySeal{}, errors.New("credential sync: invalid signed key seal")
 	}
-	pin, err := e.trust.PinnedIdentity(seal.SignerDaemonID)
+	pin, err := e.pinnedIdentity(seal.SignerDaemonID)
 	if err != nil {
 		return openedKeySeal{}, errors.New("credential sync: key seal signer is not locally trusted")
 	}

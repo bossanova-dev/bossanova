@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -26,7 +27,17 @@ func (l *Lifecycle) resolveAccountEnv(ctx context.Context, sess *models.Session)
 		}
 	}
 	base = l.ApplyFailoverProxyEnv(sess, base)
+	if err := account.RefuseUnproxiedUpstream(boundAccountID(sess.AccountID), sess.AgentName, base); err != nil {
+		return nil, err
+	}
 	return l.ApplyCompanionProxyEnv(ctx, sess, sess.AgentName, base), nil
+}
+
+func boundAccountID(id *string) string {
+	if id == nil {
+		return ""
+	}
+	return *id
 }
 
 // resolveAccountEnvForChat is the CHAT-authority sibling of resolveAccountEnv
@@ -91,8 +102,14 @@ func (l *Lifecycle) resolveAccountEnvForChat(ctx context.Context, spawnSess *mod
 		// for an empty accountID exactly as proxyBaseURL does for an empty
 		// sessions.account_id, so both arms leave base untouched either way.
 		base = l.ApplyFailoverProxyEnv(spawnSess, base)
+		if err := account.RefuseUnproxiedUpstream(boundAccountID(spawnSess.AccountID), spawnSess.AgentName, base); err != nil {
+			return nil, err
+		}
 		return l.ApplyCompanionProxyEnv(ctx, spawnSess, spawnSess.AgentName, base), nil
 	}
 	base = l.ApplyFailoverProxyEnvForChat(spawnSess, chat, *chat.AccountID, base)
+	if err := account.RefuseUnproxiedUpstream(*chat.AccountID, spawnSess.AgentName, base); err != nil {
+		return nil, err
+	}
 	return l.ApplyCompanionProxyEnv(ctx, spawnSess, spawnSess.AgentName, base), nil
 }

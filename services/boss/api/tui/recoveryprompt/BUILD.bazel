@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "recoveryprompt",
+    srcs = [
+        "model.go",
+        "view.go",
+    ],
+    importpath = "github.com/recurser/boss/api/tui/recoveryprompt",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//services/boss/api/tui/ui",
+        "//services/boss/internal/recoveryflow",
+        "@land_charm_bubbles_v2//textinput",
+        "@land_charm_bubbletea_v2//:bubbletea",
+        "@land_charm_lipgloss_v2//:lipgloss",
+    ],
+)

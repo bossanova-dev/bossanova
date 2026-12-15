@@ -89,9 +89,17 @@ func TestCredentialDeviceWarningWidthsAndHeight_Sessions_AC224901(t *testing.T) 
 
 type credentialReadinessClient struct {
 	Client
-	response *pb.GetAgentCredentialDeviceStatusResponse
-	err      error
-	calls    int
+	response   *pb.GetAgentCredentialDeviceStatusResponse
+	err        error
+	calls      int
+	encryption *pb.GetEncryptionStatusResponse
+}
+
+func (c *credentialReadinessClient) GetEncryptionStatus(context.Context) (*pb.GetEncryptionStatusResponse, error) {
+	if c.encryption == nil {
+		return nil, errors.New("unimplemented")
+	}
+	return c.encryption, nil
 }
 
 func (c *credentialReadinessClient) GetAgentCredentialDeviceStatus(context.Context) (*pb.GetAgentCredentialDeviceStatusResponse, error) {

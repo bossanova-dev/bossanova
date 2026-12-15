@@ -11,6 +11,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/agentcred"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/machine"
@@ -39,6 +40,7 @@ func (f *fakeRotationDecider) Decide(_ context.Context, sig rotation.Signal) (ro
 
 type fakeAccountMaterializer struct {
 	env               map[string]string
+	profile           *agentcred.UpstreamProfile // non-nil ⇒ UpstreamAuth answers with this third-party profile
 	err               error
 	failUntil         int // return err for the first failUntil calls, then succeed (0 ⇒ honor err on every call)
 	blockUntilContext bool
@@ -60,6 +62,17 @@ func (f *fakeAccountMaterializer) Materialize(ctx context.Context, account *doma
 		return f.env, nil
 	}
 	return f.env, f.err
+}
+
+func (f *fakeAccountMaterializer) UpstreamAuth(ctx context.Context, account *domain.AgentAccount) (domain.UpstreamAuth, error) {
+	env, err := f.Materialize(ctx, account)
+	if err != nil {
+		return domain.UpstreamAuth{}, err
+	}
+	if f.profile != nil {
+		return domain.ProfileUpstream(f.profile), nil
+	}
+	return domain.OAuthUpstream(env[claudeOAuthTokenEnvKey]), nil
 }
 
 type fakeRotationBinding struct {
@@ -115,6 +128,11 @@ func (m adapterShapeAccountMaterializer) Materialize(ctx context.Context, acct *
 		return nil, nil
 	}
 	return m.mat.MaterializeAgentAccount(ctx, acct.ID)
+}
+
+func (m adapterShapeAccountMaterializer) UpstreamAuth(ctx context.Context, acct *domain.AgentAccount) (domain.UpstreamAuth, error) {
+	env, err := m.Materialize(ctx, acct)
+	return domain.OAuthUpstream(env[claudeOAuthTokenEnvKey]), err
 }
 
 type adapterShapeRotationBinding struct{ mat *adapterShapeMaterializer }
@@ -1028,4 +1046,11 @@ func TestReplacementRunSites_SendRepoProjectTrust(t *testing.T) {
 			}
 		})
 	}
+}
+
+// currentBearerForTest is CurrentUpstream's Anthropic bearer, for the tests
+// written against the OAuth path.
+func (l *Lifecycle) currentBearerForTest(ctx context.Context, target string) (string, error) {
+	auth, err := l.CurrentUpstream(ctx, target)
+	return auth.OAuthToken(), err
 }

@@ -32,6 +32,10 @@ func (daemonCompanionMaterializer) Materialize(context.Context, *domain.AgentAcc
 	return map[string]string{"CLAUDE_CODE_OAUTH_TOKEN": "child-bearer"}, nil
 }
 
+func (daemonCompanionMaterializer) UpstreamAuth(context.Context, *domain.AgentAccount) (domain.UpstreamAuth, error) {
+	return domain.OAuthUpstream("child-bearer"), nil
+}
+
 func TestResolveChatAccountEnvForSpawn_CompanionClaude_Accounts_AC30(t *testing.T) {
 	s, accts := newAccountServer(t, newFakeCredStore(), nil)
 	codexAcct := mustAddCodex(t, s, "codex-child", []byte("blob"))

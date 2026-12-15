@@ -186,6 +186,7 @@ func TestHandleSwitchViewConstructsEveryRoutableView(t *testing.T) {
 		ui.ViewBugReport:        "pushed by ctrl+g in handleGlobalKey, never as a switchViewMsg",
 		ui.ViewOnboarding:       "only ever entered via SetInitialView at startup",
 		ui.ViewDeviceJoinPrompt: "pushed by the device-join poll, never as a switchViewMsg",
+		ui.ViewRecoveryPrompt:   "pushed by the recovery-phrase check, never as a switchViewMsg",
 	}
 
 	// constructed reports whether the arm actually built its sub-model. Every

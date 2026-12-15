@@ -49,6 +49,8 @@ public final class FakeBackend: BossBackend, Sendable {
     public var pendingDeviceJoins: [PendingDeviceJoin] = []
     public var deviceJoinCodes: [String: String] = [:]
     public var deviceJoinClaims: [String: String] = [:]
+    /// The verified roster's recovery key; empty until one is set.
+    public var recoveryKey = Data()
     public var proofHosting: [String: ProofHosting] = [:]
     public var billing: [String: OrgBilling] = [:]
     public var webhooks: [OrgWebhook] = []

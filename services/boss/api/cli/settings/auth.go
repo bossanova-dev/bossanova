@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/recurser/boss/internal/auth"
+	"github.com/recurser/boss/internal/recoveryflow"
 	"github.com/recurser/bossalib/contract/cloud/cloudorigin"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/telemetry"
@@ -287,6 +288,26 @@ func renderDaemonLoginVerdict(resp *pb.NotifyAuthChangeResponse) string {
 	}
 }
 
+// offerRecoveryPhrase asks the person to set up a recovery phrase when their
+// verified roster has none, which is right after this login created it. Login
+// already succeeded, so a failure here is reported on stderr and never changes
+// the exit status; the next login asks again.
+func (g *Group) offerRecoveryPhrase(cmd *cobra.Command) {
+	socketPath, err := g.options.DaemonAuthSocketPath()
+	if err != nil {
+		return
+	}
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	in, out := cmd.InOrStdin(), cmd.OutOrStdout()
+	err = recoveryflow.Offer(ctx, out, recoveryflow.TerminalReader(in, out), g.options.IsInteractive(in), g.options.NewRecoveryClient(socketPath))
+	if err != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Recovery phrase not set up: %v\n%s\n", err, recoveryflow.Reminder)
+	}
+}
+
 // writeDaemonLoginNote emits a non-empty daemon note on stderr, leaving stdout
 // to carry only the login result itself so a caller piping stdout still gets a
 // clean answer.
@@ -319,6 +340,7 @@ func (g *Group) renderLoginVerdict(cmd *cobra.Command, verdict auth.LoginVerific
 		// After the success line: the credential write DID land, and the
 		// daemon's complaint is about what it could then do with it.
 		writeDaemonLoginNote(cmd, daemonNote)
+		g.offerRecoveryPhrase(cmd)
 		return nil
 
 	case auth.LoginVerifyInconclusive:

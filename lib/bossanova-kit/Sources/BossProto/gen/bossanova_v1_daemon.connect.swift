@@ -656,6 +656,14 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `confirmDeviceJoinApproval`(request: Bossanova_V1_ConfirmDeviceJoinApprovalRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ConfirmDeviceJoinApprovalResponse>
 
+    /// ApproveLocalDeviceJoin admits a device app running on this machine, such as the Mac
+    /// app, without a comparison code. The local socket is the trust anchor, the same
+    /// local-user boundary as settings.json; the daemon refuses unless it is an active
+    /// roster device and the request is this account's own, still pending, and carries
+    /// exactly the payload the caller created.
+    @available(iOS 13, *)
+    func `approveLocalDeviceJoin`(request: Bossanova_V1_ApproveLocalDeviceJoinRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ApproveLocalDeviceJoinResponse>
+
     @available(iOS 13, *)
     func `denyDeviceJoinRequest`(request: Bossanova_V1_DenyDeviceJoinRequestRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_DenyDeviceJoinRequestResponse>
 
@@ -674,6 +682,10 @@ public protocol Bossanova_V1_DaemonServiceClientInterface: Sendable {
     /// Viewer approvals are local-socket only and never part of OrchestratorCommand.
     @available(iOS 13, *)
     func `getViewerDeviceStatus`(request: Bossanova_V1_GetViewerDeviceStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetViewerDeviceStatusResponse>
+
+    /// Why encryption is not ready on this machine, for boss daemon doctor and the TUI; local-socket only.
+    @available(iOS 13, *)
+    func `getEncryptionStatus`(request: Bossanova_V1_GetEncryptionStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetEncryptionStatusResponse>
 
     /// Local list differs from the hosted registry list and contains no raw keys.
     /// buf:lint:ignore RPC_REQUEST_STANDARD_NAME
@@ -1475,6 +1487,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     }
 
     @available(iOS 13, *)
+    public func `approveLocalDeviceJoin`(request: Bossanova_V1_ApproveLocalDeviceJoinRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ApproveLocalDeviceJoinResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/ApproveLocalDeviceJoin", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `denyDeviceJoinRequest`(request: Bossanova_V1_DenyDeviceJoinRequestRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_DenyDeviceJoinRequestResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/DenyDeviceJoinRequest", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1502,6 +1519,11 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
     @available(iOS 13, *)
     public func `getViewerDeviceStatus`(request: Bossanova_V1_GetViewerDeviceStatusRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetViewerDeviceStatusResponse> {
         return await self.client.unary(path: "/bossanova.v1.DaemonService/GetViewerDeviceStatus", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `getEncryptionStatus`(request: Bossanova_V1_GetEncryptionStatusRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_GetEncryptionStatusResponse> {
+        return await self.client.unary(path: "/bossanova.v1.DaemonService/GetEncryptionStatus", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -1778,12 +1800,14 @@ public final class Bossanova_V1_DaemonServiceClient: Bossanova_V1_DaemonServiceC
             public static let getDeviceJoinRequest = Connect.MethodSpec(name: "GetDeviceJoinRequest", service: "bossanova.v1.DaemonService", type: .unary)
             public static let beginDeviceJoinApproval = Connect.MethodSpec(name: "BeginDeviceJoinApproval", service: "bossanova.v1.DaemonService", type: .unary)
             public static let confirmDeviceJoinApproval = Connect.MethodSpec(name: "ConfirmDeviceJoinApproval", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let approveLocalDeviceJoin = Connect.MethodSpec(name: "ApproveLocalDeviceJoin", service: "bossanova.v1.DaemonService", type: .unary)
             public static let denyDeviceJoinRequest = Connect.MethodSpec(name: "DenyDeviceJoinRequest", service: "bossanova.v1.DaemonService", type: .unary)
             public static let revokeRosterDevice = Connect.MethodSpec(name: "RevokeRosterDevice", service: "bossanova.v1.DaemonService", type: .unary)
             public static let setRecoveryKey = Connect.MethodSpec(name: "SetRecoveryKey", service: "bossanova.v1.DaemonService", type: .unary)
             public static let prepareRecoveryAdd = Connect.MethodSpec(name: "PrepareRecoveryAdd", service: "bossanova.v1.DaemonService", type: .unary)
             public static let submitRecoveryAdd = Connect.MethodSpec(name: "SubmitRecoveryAdd", service: "bossanova.v1.DaemonService", type: .unary)
             public static let getViewerDeviceStatus = Connect.MethodSpec(name: "GetViewerDeviceStatus", service: "bossanova.v1.DaemonService", type: .unary)
+            public static let getEncryptionStatus = Connect.MethodSpec(name: "GetEncryptionStatus", service: "bossanova.v1.DaemonService", type: .unary)
             public static let listViewerDevices = Connect.MethodSpec(name: "ListViewerDevices", service: "bossanova.v1.DaemonService", type: .unary)
             public static let approveViewerDevice = Connect.MethodSpec(name: "ApproveViewerDevice", service: "bossanova.v1.DaemonService", type: .unary)
             public static let revokeViewerDevice = Connect.MethodSpec(name: "RevokeViewerDevice", service: "bossanova.v1.DaemonService", type: .unary)

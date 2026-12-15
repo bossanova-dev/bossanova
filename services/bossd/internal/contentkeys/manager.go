@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/recurser/bossalib/contract/cloud/contentkey"
+	"github.com/rs/zerolog"
 )
 
 const RotationPollInterval = 5 * time.Minute
@@ -45,11 +46,24 @@ type ScopeRoster struct {
 	Revoked        []string
 	CanMint        bool
 	VerifiedRoster bool
+	// Err means this scope's roster could not be verified. Its keys are not
+	// synced this round and it seals nothing until a later sync verifies it;
+	// every other scope syncs on its own.
+	Err error
 }
+
+// RoutingError is a failure to list the organizations (OrganizationID "") or
+// one organization's repositories, which decide the scope a session seals under.
+type RoutingError struct {
+	OrganizationID string
+	Err            error
+}
+
 type Snapshot struct {
 	Identity Identity
 	Scopes   []ScopeRoster
 	Sessions SessionScopes
+	Routing  []RoutingError
 }
 type Rotation struct {
 	Latest uint32
@@ -76,6 +90,8 @@ type Config struct {
 	Held            HeldStore
 	Now             func() time.Time
 	OnKeysAvailable func()
+	// Logger receives each distinct sync problem once; the zero value discards.
+	Logger zerolog.Logger
 }
 type scopeKeys struct {
 	keys           map[uint32][]byte
@@ -99,6 +115,8 @@ type Manager struct {
 	epoch         uint64
 	checked       time.Time
 	refresh       chan struct{}
+	statusMu      sync.Mutex
+	status        Status
 }
 
 func New(cfg Config) *Manager {
@@ -130,10 +148,14 @@ func (m *Manager) Reset() {
 func (m *Manager) Run(ctx context.Context) {
 	ticker := time.NewTicker(RotationPollInterval)
 	defer ticker.Stop()
+	problems := problemLog{logger: m.cfg.Logger}
 	for {
 		callCtx, cancel := context.WithTimeout(ctx, syncTimeout)
 		_ = m.Sync(callCtx)
 		cancel()
+		if ctx.Err() == nil {
+			problems.observe(m.Status().Problems())
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -142,14 +164,22 @@ func (m *Manager) Run(ctx context.Context) {
 		}
 	}
 }
+
+// Sync refreshes every scope's keys and records the outcome for Status.
 func (m *Manager) Sync(ctx context.Context) error {
 	m.syncMu.Lock()
 	defer m.syncMu.Unlock()
+	snapshot, scopes, err := m.sync(ctx)
+	m.recordStatus(scopes, snapshot.Routing, err)
+	return err
+}
+
+func (m *Manager) sync(ctx context.Context) (Snapshot, []ScopeStatus, error) {
 	m.mu.RLock()
 	epoch := m.epoch
 	m.mu.RUnlock()
 	if m.cfg.Roster == nil || m.cfg.Remote == nil {
-		return errors.New("content key dependencies unavailable")
+		return Snapshot{}, nil, errors.New("content key dependencies unavailable")
 	}
 	snapshot, err := m.cfg.Roster.Snapshot(ctx)
 	if err != nil {
@@ -161,20 +191,20 @@ func (m *Manager) Sync(ctx context.Context) error {
 			}
 			m.mu.Unlock()
 		}
-		return err
+		return Snapshot{}, nil, err
 	}
 	id := snapshot.Identity
 	if id.Account == "" || id.DeviceID == "" || id.SealingKey == nil || len(id.SigningKey) != ed25519.PrivateKeySize {
-		return errors.New("content key device identity unavailable")
+		return snapshot, nil, errors.New("content key device identity unavailable")
 	}
 	stored, err := m.storedHeld(id.Account)
 	if err != nil {
-		return err
+		return snapshot, nil, err
 	}
 	m.mu.Lock()
 	if m.epoch != epoch {
 		m.mu.Unlock()
-		return errors.New("content key identity changed during snapshot")
+		return snapshot, nil, errors.New("content key identity changed during snapshot")
 	}
 	if m.account != id.Account {
 		clear(m.scopes)
@@ -190,26 +220,29 @@ func (m *Manager) Sync(ctx context.Context) error {
 	m.mu.Unlock()
 
 	next := make(map[Scope]scopeKeys, len(snapshot.Scopes))
+	statuses := make([]ScopeStatus, 0, len(snapshot.Scopes))
 	var syncErrors []error
 	for _, roster := range snapshot.Scopes {
 		keys, err := m.syncScope(ctx, id, roster)
 		if err != nil {
-			syncErrors = append(syncErrors, fmt.Errorf("sync content keys for %s: %w", roster.Scope.ID, err))
+			err = fmt.Errorf("sync content keys for %s: %w", roster.Scope.ID, err)
+			syncErrors = append(syncErrors, err)
 		}
 		keys.verifiedRoster = roster.VerifiedRoster
 		next[roster.Scope] = keys
+		statuses = append(statuses, ScopeStatus{Scope: roster.Scope, Ready: keys.ready, Legacy: keys.legacy, Recipients: sealingRecipients(roster), Err: err})
 	}
 	if err := m.persistHeld(id.Account, next); err != nil {
-		return err
+		return snapshot, statuses, err
 	}
 	keysGained, err := m.commitSync(snapshot.Sessions, next, epoch)
 	if err != nil {
-		return err
+		return snapshot, statuses, err
 	}
 	if keysGained && m.cfg.OnKeysAvailable != nil {
 		m.cfg.OnKeysAvailable()
 	}
-	return errors.Join(syncErrors...)
+	return snapshot, statuses, errors.Join(syncErrors...)
 }
 
 func (m *Manager) commitSync(sessions SessionScopes, next map[Scope]scopeKeys, epoch uint64) (bool, error) {
@@ -353,7 +386,13 @@ func (m *Manager) mint(ctx context.Context, id Identity, roster ScopeRoster, lat
 }
 
 // syncScope falls back to the previous keys on failure, keeping legacy only when the attempt saw no key.
+// A scope whose roster failed verification keeps its previous keys for reading but seals nothing.
 func (m *Manager) syncScope(ctx context.Context, id Identity, roster ScopeRoster) (scopeKeys, error) {
+	if roster.Err != nil {
+		keys := m.previous(roster.Scope)
+		keys.legacy = false
+		return keys, roster.Err
+	}
 	var remote Rotation
 	keys, err := m.syncScopeKeys(ctx, id, roster, &remote)
 	if err != nil {
@@ -385,12 +424,8 @@ func (m *Manager) syncScopeKeys(ctx context.Context, id Identity, roster ScopeRo
 	if err != nil {
 		return keys, err
 	}
-	if roster.Scope.Kind == contentkey.ScopeUser && roster.CanMint && keys.latest == 0 {
-		minted, err = m.mint(ctx, id, roster, 0)
-		if err != nil {
-			return keys, err
-		}
-		keys, err = m.load(ctx, id, roster, minted)
+	if roster.Scope.Kind == contentkey.ScopeUser && keys.latest == 0 {
+		keys, state.Latest, err = m.firstUserKey(ctx, id, roster, keys)
 		if err != nil {
 			return keys, err
 		}
@@ -416,6 +451,49 @@ func (m *Manager) syncScopeKeys(ctx context.Context, id Identity, roster ScopeRo
 	keys.legacy = err == nil && keys.latest == 0 && state.Latest == 0 && !state.Due
 	return keys, err
 }
+
+// firstUserKey mints the user scope's first key when no device that is or was on
+// the roster holds any version of it. The roster marks every active daemon whose
+// roster sealing key is its own as a minter, so no single machine has to survive
+// to mint. Concurrent first mints each wrap to every sealing device on an
+// append-only roster prefix, so their atomic batches share a recipient: bosso
+// stores one, the others get ErrAlreadyExists and read the winner's wrap or wait
+// for a holder to wrap the key to them.
+func (m *Manager) firstUserKey(ctx context.Context, id Identity, roster ScopeRoster, keys scopeKeys) (scopeKeys, uint32, error) {
+	published, err := m.publishedLatest(ctx, roster)
+	if err != nil || published > 0 || !roster.CanMint {
+		return keys, published, err
+	}
+	version, err := m.mint(ctx, id, roster, 0)
+	if err != nil {
+		return keys, 0, err
+	}
+	keys, err = m.load(ctx, id, roster, version)
+	return keys, version, err
+}
+
+// publishedLatest is the newest version bosso holds for any device on the scope's
+// roster, active or revoked. The roster is append-only, so these are every device
+// a version could ever have been wrapped to.
+func (m *Manager) publishedLatest(ctx context.Context, roster ScopeRoster) (uint32, error) {
+	latest := uint32(0)
+	ids := make([]string, 0, len(roster.Devices)+len(roster.Revoked))
+	for _, d := range roster.Devices {
+		ids = append(ids, d.ID)
+	}
+	ids = append(ids, roster.Revoked...)
+	for _, device := range ids {
+		wraps, err := m.cfg.Remote.List(ctx, roster.Scope, device)
+		if err != nil {
+			return 0, err
+		}
+		for _, w := range wraps {
+			latest = max(latest, w.Ref.Version)
+		}
+	}
+	return latest, nil
+}
+
 func (m *Manager) publishVersion(ctx context.Context, id Identity, roster ScopeRoster, version uint32, key []byte) error {
 	var wraps []contentkey.WrappedKey
 	own := false
@@ -432,7 +510,7 @@ func (m *Manager) publishVersion(ctx context.Context, id Identity, roster ScopeR
 		own = own || d.ID == id.DeviceID
 	}
 	if !own {
-		return errors.New("minter has no sealing key on verified roster")
+		return ErrNoSealingKey
 	}
 	// A new version must commit all recipients atomically. Recipient snapshots can
 	// differ between minters, so a per-batch recipient anchor cannot elect a winner.

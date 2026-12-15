@@ -50,7 +50,7 @@ import (
 // above as already holding everywhere.
 func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 	a.activeView = msg.View
-	switch msg.View { //nolint:exhaustive // ViewBugReport (ctrl+g), ViewOnboarding (SetInitialView), and ViewDeviceJoinPrompt (device-join poll) are never routed via switchViewMsg
+	switch msg.View { //nolint:exhaustive // ViewBugReport (ctrl+g), ViewOnboarding (SetInitialView), ViewDeviceJoinPrompt (device-join poll) and ViewRecoveryPrompt (recovery-phrase check) are never routed via switchViewMsg
 	case ui.ViewNewSession:
 		if msg.SessionID != "" {
 			cmd := a.enterSessionSetup(msg)

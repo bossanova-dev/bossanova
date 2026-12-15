@@ -82,6 +82,7 @@ func (w *daemonWiring) wireDaemon() {
 		RosterSigner:        rosterSigner,
 		SealedBodyKeys:      sealedBodyKeys,
 		RosterViewerRevoker: rosterViewerRevoker,
+		EncryptionStatus:    w.encryptionStatusSources(),
 
 		TrackerIssueLeaseUpstream:     w.trackerIssueLeaseUpstream,
 		TrackerIssueLeaseSessionToken: w.trackerIssueLeaseSessionToken,

@@ -48,6 +48,9 @@ const (
 	// Settings hub.
 	ViewSecurityAccess
 	ViewDeviceJoinPrompt
+	// ViewRecoveryPrompt asks the person to set up a recovery phrase while
+	// their verified roster has none (BOS-3019).
+	ViewRecoveryPrompt
 )
 
 // switchViewMsg requests the app to switch to a different view.

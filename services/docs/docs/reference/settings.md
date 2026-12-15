@@ -515,16 +515,16 @@ When running a local `bosso` against real WorkOS with `make serve --auth workos`
 
 ### `bosso` (server)
 
-| Variable                        | Notes                                                                                                                                                                                                                                                                            |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BOSSO_DB_DRIVER`               | **Required — there is no default.** The only accepted value is `postgres`. bosso refuses to start and exits non-zero when it is unset, empty, or whitespace-only, and on any other value — including `sqlite`, which was accepted until the SQLite server-side path was deleted. |
-| `BOSSO_DATABASE_URL`            | Runtime Postgres connection string; **required**. Production uses PgBouncer for this connection.                                                                                                                                                                                 |
-| `BOSSO_MIGRATIONS_DATABASE_URL` | Direct Postgres connection string for Goose migrations; **required**. Production bypasses PgBouncer because migrations require session-level DDL.                                                                                                                                |
-| `BOSSO_MULTI_INSTANCE`          | `true` runs bosso as more than one replica                                                                                                                                                                                                                                       |
-| `BOSSO_ADDR`                    | Listen address (default `:8080`)                                                                                                                                                                                                                                                 |
-| `BOSSO_PUBLIC_ORIGIN`           | Public scheme, host and port that clients sign, such as `https://orchestrator.example.com`. Required when device authentication is enabled; bosso refuses to start if it is unset or invalid.                                                                                    |
-| `BOSSO_DEVICE_AUTH`             | Device-signature policy: `verify` (default) checks signatures from known roster devices; `require` also confines WorkOS logins without an approved device signature to device enrollment; `off` ignores device headers. Other values prevent startup.                            |
-| `BOSSO_INSTANCE_ID`             | Distinct stable identity per bosso process; must be set on each process for multi-instance runs                                                                                                                                                                                  |
+| Variable                        | Notes                                                                                                                                                                                                                                                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BOSSO_DB_DRIVER`               | **Required — there is no default.** The only accepted value is `postgres`. bosso refuses to start and exits non-zero when it is unset, empty, or whitespace-only, and on any other value — including `sqlite`, which was accepted until the SQLite server-side path was deleted.                          |
+| `BOSSO_DATABASE_URL`            | Runtime Postgres connection string; **required**. Production uses PgBouncer for this connection.                                                                                                                                                                                                          |
+| `BOSSO_MIGRATIONS_DATABASE_URL` | Direct Postgres connection string for Goose migrations; **required**. Production bypasses PgBouncer because migrations require session-level DDL.                                                                                                                                                         |
+| `BOSSO_MULTI_INSTANCE`          | `true` runs bosso as more than one replica                                                                                                                                                                                                                                                                |
+| `BOSSO_ADDR`                    | Listen address (default `:8080`)                                                                                                                                                                                                                                                                          |
+| `BOSSO_PUBLIC_ORIGIN`           | Public scheme, host and port that clients sign, such as `https://orchestrator.example.com`. Required when device authentication is enabled; bosso refuses to start if it is unset or invalid.                                                                                                             |
+| `BOSSO_DEVICE_AUTH`             | Device-signature policy: `require` (default) enforces approved device signatures and confines WorkOS logins without one to device enrollment; `verify` is the rollback mode that checks supplied signatures while admitting unsigned callers; `off` ignores device headers. Other values prevent startup. |
+| `BOSSO_INSTANCE_ID`             | Distinct stable identity per bosso process; must be set on each process for multi-instance runs                                                                                                                                                                                                           |
 
 #### Local development database
 
@@ -549,7 +549,7 @@ make bin/bosso
 
 `make -C services/bosso dev` runs the same server straight from source. It
 inherits the variables from step 2, so export all of them in that shell too.
-The default `verify` device-auth policy requires a valid `BOSSO_PUBLIC_ORIGIN`;
+The device-auth policy (any value other than `off`) requires a valid `BOSSO_PUBLIC_ORIGIN`;
 keep it aligned with the URL clients use to reach this server.
 
 Whichever way you start it, also `export BOSS_ENV=development`. `BOSS_ENV`

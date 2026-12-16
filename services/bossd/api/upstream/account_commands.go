@@ -70,11 +70,23 @@ func (c *StreamClient) dispatchUpdateAccount(ctx context.Context, cmdID string, 
 // with a success CommandResult carrying no payload (mirrors dispatchRemoveRepo).
 // Dispatched async: removal touches the store and keyring.
 func (c *StreamClient) dispatchRemoveAccount(ctx context.Context, cmdID string, req *pb.RemoveAgentAccountCommand, outbound chan<- *pb.DaemonEvent) *pb.DaemonEvent {
+	return c.dispatchEmptyAccountCommand(ctx, cmdID, outbound, func() error {
+		return c.commandHandler.RemoveAgentAccount(ctx, req.GetId(), req.GetScope())
+	})
+}
+
+func (c *StreamClient) dispatchRemoveSyncedAgentAccount(ctx context.Context, cmdID string, req *pb.RemoveSyncedAgentAccountCommand, outbound chan<- *pb.DaemonEvent) *pb.DaemonEvent {
+	return c.dispatchEmptyAccountCommand(ctx, cmdID, outbound, func() error {
+		return c.commandHandler.PurgeSyncedAgentAccount(ctx, req.GetLocalAgentAccountId(), req.GetSyncedAgentAccountId())
+	})
+}
+
+func (c *StreamClient) dispatchEmptyAccountCommand(ctx context.Context, cmdID string, outbound chan<- *pb.DaemonEvent, run func() error) *pb.DaemonEvent {
 	if c.commandHandler == nil {
 		return commandErr(cmdID, "command handler not wired")
 	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
-		if err := c.commandHandler.RemoveAgentAccount(ctx, req.GetId()); err != nil {
+		if err := run(); err != nil {
 			return commandErrCode(cmdID, err.Error(), classifyCommandError(err))
 		}
 		return commandOK(cmdID, nil)

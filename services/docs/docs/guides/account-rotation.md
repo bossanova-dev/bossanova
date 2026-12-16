@@ -133,6 +133,23 @@ mcp="remove_account"
 `remove_account` is classed as a destructive tool, so the MCP call also requires
 `confirm: true` and is rejected without it.
 
+For an account synced through Bossanova Cloud, `boss account remove` chooses
+whether to remove it only on this machine or everywhere:
+
+- `--this-machine` — remove the local copy and stop syncing the account to this
+  daemon; other daemons keep it.
+- `--everywhere` — delete the account and its encrypted credential from
+  Bossanova Cloud and every daemon.
+
+Passing both flags is an error. For a synced account with neither flag, an
+interactive terminal prompts you to pick one (`t` this machine, `e` everywhere,
+`n` cancel); off a terminal it defaults to `--this-machine` and prints a note
+saying so. Either flag is accepted and ignored for unsynced accounts.
+
+Through MCP, `remove_account` accepts a `scope` argument of `this_machine`
+(default) or `everywhere`, rejects any other value, and echoes the chosen
+`scope` in its JSON result.
+
 ### Register accounts in the TUI
 
 The CLI and the TUI are **equivalent entry points** to the same registry; use
@@ -160,8 +177,10 @@ whichever you prefer. To manage accounts inside the TUI:
    - **`e`** / **`enter`** — edit the selected account's label, status, or
      priority inline.
    - **`x`** — disable or re-enable the selected account.
-   - **`d`** — remove the account (confirm-gated; purges the stored keyring
-     credential).
+   - **`d`** — remove the account (purges the stored keyring credential). For a
+     synced account, opens a three-way prompt: `t` removes from this machine
+     only, `e` removes everywhere (Bossanova Cloud and every daemon), and `n` or
+     `esc` cancels; unsynced accounts keep the yes/no confirm.
    - **`t`** — run a live credential test.
    - **`R`** — reauthenticate the selected account in place: re-run the
      provider's login and replace only its credential, keeping the account's id,

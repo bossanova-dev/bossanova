@@ -14,7 +14,7 @@
 // Part A (deterministic exact-match) is the load-bearing check: it re-derives
 // each signature via capture-baseline.mjs and byte-compares stableStringify()
 // against the committed baseline file. Part B (extension-discovery) asserts the
-// structural contract the generalized cores rely on: the authored draft/methodology/
+// structural contract the generalized cores rely on: the authored draft/
 // polish/knowledge/maintenance extensions and notes built-ins are discovered by name with zero
 // skips, and their roles
 // all resolve in ROLE_SCHEMAS — behaviour-shipping roles included, since BOS-744 derived
@@ -58,15 +58,9 @@ const EXPECTED_EXTENSIONS = [
   },
   {
     core: 'boss-build',
-    role: 'methodology',
-    skill: 'boss-build',
-    names: ['boss-build-ce'],
-  },
-  {
-    core: 'boss-build',
     role: 'polish',
     skill: 'boss-build',
-    names: ['boss-build-comments'],
+    names: ['boss-build-feature-map', 'boss-build-comments'],
   },
   {
     core: 'boss-build',

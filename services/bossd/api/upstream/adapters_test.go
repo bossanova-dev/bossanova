@@ -50,6 +50,9 @@ type fakeSessionCommandServer struct {
 	lastRefreshAcct            *pb.RefreshAgentAccountRequest
 	lastUpdateAcct             *pb.UpdateAgentAccountRequest
 	lastRemoveAcctID           string
+	lastRemoveAcctScope        pb.SyncedAgentAccountRemovalScope
+	lastPurgeSyncedLocalID     string
+	lastPurgeSyncedID          string
 	lastTestAcctID             string
 	lastCloseID                string
 	lastResurrectID            string
@@ -285,6 +288,7 @@ func (f *fakeSessionCommandServer) UpdateAgentAccount(_ context.Context, req *co
 
 func (f *fakeSessionCommandServer) RemoveAgentAccount(_ context.Context, req *connect.Request[pb.RemoveAgentAccountRequest]) (*connect.Response[pb.RemoveAgentAccountResponse], error) {
 	f.lastRemoveAcctID = req.Msg.GetId()
+	f.lastRemoveAcctScope = req.Msg.GetScope()
 	return connect.NewResponse(&pb.RemoveAgentAccountResponse{}), nil
 }
 
@@ -1751,7 +1755,7 @@ func TestCommandHandlerAdapter_RemoveAccount(t *testing.T) {
 	t.Run("missing command server is rejected", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{}
-		if err := adapter.RemoveAgentAccount(context.Background(), "a1"); err == nil || !strings.Contains(err.Error(), "remove_account: command server not wired") {
+		if err := adapter.RemoveAgentAccount(context.Background(), "a1", pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON); err == nil || !strings.Contains(err.Error(), "remove_account: command server not wired") {
 			t.Fatalf("RemoveAgentAccount error = %v, want command server not wired", err)
 		}
 	})
@@ -1759,20 +1763,23 @@ func TestCommandHandlerAdapter_RemoveAccount(t *testing.T) {
 	t.Run("command error is wrapped", func(t *testing.T) {
 		t.Parallel()
 		adapter := &CommandHandlerAdapter{Commands: &errCommandServer{err: errors.New("boom")}}
-		if err := adapter.RemoveAgentAccount(context.Background(), "a1"); err == nil || !strings.Contains(err.Error(), "remove account: boom") {
+		if err := adapter.RemoveAgentAccount(context.Background(), "a1", pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON); err == nil || !strings.Contains(err.Error(), "remove account: boom") {
 			t.Fatalf("RemoveAgentAccount error = %v, want remove account: boom", err)
 		}
 	})
 
-	t.Run("forwards the id and returns nil on success", func(t *testing.T) {
+	t.Run("forwards the id and scope and returns nil on success", func(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSessionCommandServer{}
 		adapter := &CommandHandlerAdapter{Commands: fake}
-		if err := adapter.RemoveAgentAccount(context.Background(), "a1"); err != nil {
+		if err := adapter.RemoveAgentAccount(context.Background(), "a1", pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE); err != nil {
 			t.Fatalf("RemoveAgentAccount returned error: %v", err)
 		}
 		if fake.lastRemoveAcctID != "a1" {
 			t.Fatalf("id not forwarded: %q", fake.lastRemoveAcctID)
+		}
+		if fake.lastRemoveAcctScope != pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE {
+			t.Fatalf("scope not forwarded: %v", fake.lastRemoveAcctScope)
 		}
 	})
 }

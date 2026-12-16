@@ -516,64 +516,6 @@ func (s *Server) UpdateAgentAccount(ctx context.Context, req *connect.Request[pb
 	return connect.NewResponse(&pb.UpdateAgentAccountResponse{Account: accountToProto(account, s.credentialDevices.Readiness())}), nil
 }
 
-// RemoveAgentAccount purges every trace of an account, most-sensitive artifact first:
-// the on-disk credential materialization, then the keyring credential, then the
-// metadata row. A missing credential (domain.ErrCredentialNotFound) is
-// tolerated — D9 accounts may never have stored a blob.
-func (s *Server) RemoveAgentAccount(ctx context.Context, req *connect.Request[pb.RemoveAgentAccountRequest]) (*connect.Response[pb.RemoveAgentAccountResponse], error) {
-	id := strings.TrimSpace(req.Msg.Id)
-	if id == "" {
-		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("id is required"))
-	}
-	// Fail closed when the credential plane is unconfigured, matching AddAgentAccount
-	// and TestAgentAccount. Deleting the row without the ability to purge the keyring
-	// would break the no-orphaned-secret invariant below.
-	if s.accountCreds == nil {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("account credential store not configured"))
-	}
-	// Resolve the account first: the materialization purge is provider-scoped, so
-	// the provider has to be read while the row still exists. This also moves the
-	// unknown-id NotFound ahead of the deletes (it used to come from
-	// s.accounts.Delete); the observable gRPC code is unchanged.
-	account, err := s.accounts.Get(ctx, id)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("account not found: %s", id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("get account: %w", err))
-	}
-	// Purge the on-disk materialization FIRST. The plaintext credential file is
-	// the most sensitive artifact of the three, and it is the only one no later
-	// step can clean up: a failure here aborts the removal with the row still
-	// intact, so the whole operation stays retryable. Swallowing the error would
-	// strand exactly the plaintext secret this ordering exists to remove. The
-	// capability is provider-aware and no-ops for providers that materialize
-	// nothing; nil (unwired) leaves the tree alone, as before. The error carries
-	// path components only — never credential bytes.
-	if s.accountMaterializations != nil {
-		if err := s.accountMaterializations.RemoveMaterialization(ctx, string(account.Provider), id); err != nil {
-			return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("purge account materialization: %w", err))
-		}
-	}
-	// Then the credential, still BEFORE the metadata row. If the row were deleted
-	// first and the keyring delete then failed, the secret would be stranded (the
-	// CLI resolves the now-absent account to CodeNotFound on retry).
-	// Credential-before-row keeps the "no orphaned secret" invariant and leaves
-	// removal retryable on a transient keyring error — a missing credential (D9
-	// accounts) is tolerated.
-	if err := s.accountCreds.Delete(id); err != nil && !errors.Is(err, domain.ErrCredentialNotFound) {
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("delete account credential: %w", err))
-	}
-	if err := s.accounts.Delete(ctx, id); err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("account not found: %s", id))
-		}
-		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("delete account: %w", err))
-	}
-	s.publishAgentAccountsChanged()
-	return connect.NewResponse(&pb.RemoveAgentAccountResponse{}), nil
-}
-
 // TestAgentAccount validates the account's stored credential and, when a provider
 // verification runner is wired, runs a trivial provider invocation. It records
 // the outcome (last_test_ok_at / last_test_error) and never mutates a running

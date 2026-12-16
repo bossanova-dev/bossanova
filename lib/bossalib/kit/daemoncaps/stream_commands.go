@@ -23,13 +23,7 @@ func StreamCommands() []int32 {
 	fields := commandOneof.Fields()
 	out := make([]int32, 0, fields.Len())
 	for i := 0; i < fields.Len(); i++ {
-		field := fields.Get(i)
-		// BOS-2992 part 3 supplies the daemon removal handler; do not advertise
-		// the command until this build can consume it.
-		if field.Name() == "remove_synced_agent_account" {
-			continue
-		}
-		out = append(out, int32(field.Number()))
+		out = append(out, int32(fields.Get(i).Number()))
 	}
 	return out
 }

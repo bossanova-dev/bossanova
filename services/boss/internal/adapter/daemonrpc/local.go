@@ -946,8 +946,8 @@ func (c *LocalClient) UpdateAgentAccount(ctx context.Context, req *pb.UpdateAgen
 	return resp.Msg.Account, nil
 }
 
-func (c *LocalClient) RemoveAgentAccount(ctx context.Context, id string) error {
-	_, err := c.rpc.RemoveAgentAccount(ctx, connect.NewRequest(&pb.RemoveAgentAccountRequest{Id: id}))
+func (c *LocalClient) RemoveAgentAccount(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error {
+	_, err := c.rpc.RemoveAgentAccount(ctx, connect.NewRequest(&pb.RemoveAgentAccountRequest{Id: id, Scope: scope}))
 	return rpcerror.WrapError(err)
 }
 

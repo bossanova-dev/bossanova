@@ -104,6 +104,14 @@ func (r *CredentialRemote) ListAgentAccounts(ctx context.Context) ([]credsync.Ag
 	return result, nil
 }
 
+func (r *CredentialRemote) RemoveSyncedAgentAccount(ctx context.Context, syncedID string, scope pb.SyncedAgentAccountRemovalScope) error {
+	_, err := r.Client.RemoveDaemonSyncedAgentAccount(ctx, credentialRequest(r, &pb.RemoveDaemonSyncedAgentAccountRequest{
+		SyncedAgentAccountId: syncedID,
+		Scope:                scope,
+	}))
+	return credentialError(err)
+}
+
 func (r *CredentialRemote) openCredentialAccountLabel(a *pb.CredentialAgentAccount) (string, bool) {
 	wire := a.GetSealedBody()
 	if wire == nil {

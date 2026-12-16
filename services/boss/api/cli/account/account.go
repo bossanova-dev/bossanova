@@ -796,18 +796,6 @@ func accountSwitch(cmd *cobra.Command, c accountSwitcher, sessionArg, accountArg
 	return nil
 }
 
-func (g *group) runAccountRemove(cmd *cobra.Command, id string) error {
-	c, err := g.newClient(cmd)
-	if err != nil {
-		return err
-	}
-	if err := c.RemoveAgentAccount(cmd.Context(), id); err != nil {
-		return fmt.Errorf("remove account: %w", err)
-	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Removed account %s\n", id)
-	return nil
-}
-
 func (g *group) runAccountTest(cmd *cobra.Command, id string) error {
 	c, err := g.newClient(cmd)
 	if err != nil {
@@ -904,7 +892,7 @@ type Client interface {
 	AddAgentAccount(context.Context, *pb.AddAgentAccountRequest) (*pb.AgentAccount, error)
 	RefreshAgentAccount(context.Context, *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error)
 	UpdateAgentAccount(context.Context, *pb.UpdateAgentAccountRequest) (*pb.AgentAccount, error)
-	RemoveAgentAccount(context.Context, string) error
+	RemoveAgentAccount(context.Context, string, pb.SyncedAgentAccountRemovalScope) error
 	TestAgentAccount(context.Context, string) (*pb.TestAgentAccountResponse, error)
 	SwitchSessionAgentAccount(context.Context, *pb.SwitchSessionAgentAccountRequest) (*pb.SwitchSessionAgentAccountResponse, error)
 }

@@ -108,9 +108,14 @@ Replace an account's stored credential
 - `--test` — Validate the refreshed credential after saving
 - `--token` — Credential token (prefer --credential-file - or stdin to keep it out of shell history)
 
-### `boss account remove <account-id>`
+### `boss account remove <account-id> [flags]`
 
 Remove an account and its stored credential
+
+**Flags:**
+
+- `--everywhere` — For a synced account, delete it from Bossanova Cloud and every daemon
+- `--this-machine` — For a synced account, remove it from this machine only (stops syncing here)
 
 ### `boss account switch <session> <account> [flags]`
 

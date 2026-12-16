@@ -110,7 +110,7 @@ func TestIsExtensionDirName(t *testing.T) {
 		{"boss-plan-compound-engineering", true},
 		{"boss-review-golang", true},
 		{"boss-review-thermonuclear", true},
-		{"boss-build-ce", true},
+		{"boss-build-comments", true},
 		{"boss-build-knowledge", true},
 		// Non-boss / unrelated names are not extensions.
 		{"golang-pro", false},

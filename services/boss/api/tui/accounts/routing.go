@@ -47,7 +47,7 @@ func (m AgentAccountRegisterModel) BeginReauth(id, provider string) (AgentAccoun
 	return m.beginReauth(id, provider)
 }
 
-func (m AgentAccountsListModel) ConfirmActive() bool                   { return m.confirm.Active }
+func (m AgentAccountsListModel) ConfirmActive() bool                   { return m.confirm.Active || m.choice.Active }
 func (m *AgentAccountRegisterModel) SetReauthAgentAccountID(id string) { m.reauthAccountID = id }
 func (m *AgentAccountRegisterModel) SetPrompter(p *TUIPrompter)        { m.prompter = p }
 

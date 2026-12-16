@@ -68,6 +68,8 @@ type fakeDaemon struct {
 	// upstream profiles; accountWrites counts add and refresh calls.
 	upstreamProfileCapability bool
 	accountWrites             int
+	removeAccountReq          *pb.RemoveAgentAccountRequest
+	removeAccountErr          error
 }
 
 func (f *fakeDaemon) AddAgentAccount(_ context.Context, req *connect.Request[pb.AddAgentAccountRequest]) (*connect.Response[pb.AddAgentAccountResponse], error) {

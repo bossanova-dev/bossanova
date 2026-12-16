@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -27,10 +28,15 @@ type daemonCredentialSync struct {
 	mu               sync.Mutex
 	cachedEngine     *credsync.Engine
 	cachedDeviceKey  string
+	loadDeviceKey    func(string) (*ecdh.PrivateKey, error)
 }
 
 func (s *daemonCredentialSync) engine(ctx context.Context) (*credsync.Engine, error) {
-	key, err := upstream.LoadDeviceKey(s.daemonID)
+	loadKey := s.loadDeviceKey
+	if loadKey == nil {
+		loadKey = upstream.LoadDeviceKey
+	}
+	key, err := loadKey(s.daemonID)
 	if err != nil {
 		return nil, err
 	}
@@ -349,6 +355,11 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 	w.proofCheckRuns = proofCheckRunClient{rpc: client}
 	w.hostedProof = &hostedProofClient{rpc: client, token: sessionTokenHolder.Get, reviewOrigin: reviewAppOrigin(cfg.OrchestratorURL)}
 	w.trackerIssueLeaseSessionToken = sessionTokenHolder.Get
+	var remote *upstream.CredentialRemote
+	if client != nil {
+		remote = &upstream.CredentialRemote{Client: client, Token: sessionTokenHolder.Get}
+		w.syncedAccountRemover = remote
+	}
 	namespace := credentialUserNamespace(authToken)
 	var pinned credsync.PinLookup
 	if namespace != "" {
@@ -361,11 +372,11 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 		PinIdentity:    upstream.PinCredentialIdentity,
 		OnTrustChanged: w.onCredentialTrustChanged,
 	})
-	if namespace != "" {
+	if namespace != "" && remote != nil {
 		if err := pinOwnCredentialIdentity(cfg.DaemonID, identityKey); err != nil {
 			log.Warn().Err(err).Msg("credential identity pin unavailable")
 		}
-		w.credentialSync = &daemonCredentialSync{w: w, remote: &upstream.CredentialRemote{Client: client, Token: sessionTokenHolder.Get}, daemonID: cfg.DaemonID, userID: namespace}
+		w.credentialSync = &daemonCredentialSync{w: w, remote: remote, daemonID: cfg.DaemonID, userID: namespace}
 	}
 	w.credentialEnrollment = newCredentialEnrollmentWorker(w.enrollCredentialDevice, w.reconnectCredentialDistribution)
 	w.credentialEnrollment.refresh = func(ctx context.Context) { w.credentialDevices.RefreshReadiness(ctx) }

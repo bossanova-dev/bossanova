@@ -9,6 +9,7 @@ go_library(
         "banner.go",
         "buttons.go",
         "chat_trash_client.go",
+        "choice.go",
         "cloud_access.go",
         "cloud_access_picker.go",
         "cloudpromo.go",
@@ -76,6 +77,7 @@ go_test(
     srcs = [
         "accept_blocker_test.go",
         "buttons_test.go",
+        "choice_test.go",
         "cloud_access_picker_test.go",
         "cloudpromo_test.go",
         "confirm_test.go",

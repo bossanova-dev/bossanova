@@ -598,26 +598,6 @@ test('discoverExtensions finds the committed boss-plan draft extension repo-loca
   assert.equal(found.role, 'draft')
 })
 
-test('discoverExtensions finds the committed boss-build methodology extension repo-local', () => {
-  const out = execFileSync(
-    'node',
-    [
-      'skills-toolbox/skill-extensions.mjs',
-      'discover',
-      '--core',
-      'boss-build',
-      '--role',
-      'methodology',
-      '--json',
-    ],
-    { encoding: 'utf8', cwd: process.cwd() },
-  )
-  const { extensions } = JSON.parse(out)
-  const found = extensions.find((e) => e.name === 'boss-build-ce')
-  assert.ok(found, `expected boss-build-ce in ${JSON.stringify(extensions.map((e) => e.name))}`)
-  assert.equal(found.role, 'methodology')
-})
-
 test('discoverExtensions finds the committed boss-build polish extension repo-local', () => {
   const { status, stdout } = runCli([
     'discover',
@@ -686,8 +666,8 @@ test('validateResult checks the polish envelope', () => {
     errors: ['missing "commitsMade"'],
   })
   assert.deepEqual(
-    validateResult({ ...polish({ commitsMade: [], summary: 'x' }), role: 'methodology' }, 'polish'),
-    { ok: false, errors: ['envelope role "methodology" does not match expected "polish"'] },
+    validateResult({ ...polish({ commitsMade: [], summary: 'x' }), role: 'knowledge' }, 'polish'),
+    { ok: false, errors: ['envelope role "knowledge" does not match expected "polish"'] },
   )
   const failed = { ok: false, extension: 'boss-build-x', role: 'polish', error: 'agent died' }
   assert.deepEqual(validateResult({ ...failed, commitsMade: [], summary: 'x' }, 'polish'), {
@@ -1331,7 +1311,7 @@ test('ROLE_SCHEMAS enumerates every role discovery accepts', () => {
   // Name-exact rather than a count, so a role cannot arrive without a documented contract
   // (docs/skills/extension-contract.md). BOS-744 re-baselined this list from six keys to nine ON
   // PURPOSE: `KNOWN_EXTENSION_ROLES` and `ROLE_SCHEMAS` are now DERIVED from one `EXTENSION_ROLES`
-  // table, so the drift that let discovery accept `draft`/`methodology`/`agent-driver` while
+  // table, so the drift that let discovery accept `draft`/`agent-driver` while
   // `validateResult` answered `unknown role` is no longer expressible.
   // BOS-1376 (2026-10-06): completion expands the validated role registry to ten.
   // BOS-1386: verify (the boss-verify stage's judgment role) makes it eleven.
@@ -1344,7 +1324,6 @@ test('ROLE_SCHEMAS enumerates every role discovery accepts', () => {
     'draft',
     'knowledge',
     'maintenance',
-    'methodology',
     'notes',
     'orchestrate-classify',
     'orchestrate-round',
@@ -1402,21 +1381,6 @@ test('validateResult accepts the behavior-shipping roles that ship no items arra
     validateResult({ ok: true, extension: 'boss-plan-x', role: 'draft', planPath: '' }, 'draft'),
     { ok: false, errors: ['"planPath" is not a non-empty string'] },
   )
-  const taskContract = {
-    taskId: 'Task 1',
-    filesTouched: [],
-    testsAddedOrPassing: [],
-    interfaceSignatures: [],
-    residualRisks: [],
-    decisionsRecorded: [],
-    commitsMade: [],
-  }
-  assert.deepEqual(validateResult(taskContract, 'methodology'), { ok: true, errors: [] })
-  const { commitsMade, ...missingCommits } = taskContract
-  assert.deepEqual(validateResult(missingCommits, 'methodology'), {
-    ok: false,
-    errors: ['missing "commitsMade"'],
-  })
   const surfaceRun = {
     surface: 'tui',
     captureShapes: [],
@@ -1591,6 +1555,39 @@ test('discover --role <unknown> exits non-zero naming the valid roles', () => {
     JSON.parse(ok.stdout).extensions.map((e) => e.name),
     ['bs-plan-drafts'],
   )
+})
+
+test('discover --root reads only the given tree, and an empty root never widens to the working tree', () => {
+  const head = scratchRoot()
+  const trusted = scratchRoot()
+  const verifyExtension = (root, name) =>
+    writeSkill(root, name, ['x-boss-extension:', '  extends: boss-verify', '  role: verify'])
+  verifyExtension(head, 'boss-verify-head-only')
+  verifyExtension(trusted, 'boss-verify-trusted')
+  const script = path.resolve(import.meta.dirname, 'skill-extensions.mjs')
+  const discover = (rootArgs) => {
+    const args = ['discover', '--core', 'boss-verify', '--role', 'verify', ...rootArgs, '--json']
+    try {
+      const stdout = execFileSync('node', [script, ...args], {
+        encoding: 'utf8',
+        cwd: head,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      return { status: 0, names: JSON.parse(stdout).extensions.map((e) => e.name) }
+    } catch (err) {
+      return { status: err.status, stdout: err.stdout ?? '', stderr: err.stderr ?? '' }
+    }
+  }
+  const fromTrusted = discover(['--root', trusted])
+  assert.equal(fromTrusted.status, 0)
+  assert.ok(fromTrusted.names.includes('boss-verify-trusted'))
+  assert.ok(!fromTrusted.names.includes('boss-verify-head-only'))
+  for (const rootArgs of [['--root', ''], ['--root']]) {
+    const run = discover(rootArgs)
+    assert.equal(run.status, 2, `${JSON.stringify(rootArgs)} must be refused`)
+    assert.equal(run.stdout, '', 'a refused root lists no extensions')
+    assert.match(run.stderr, /--root <dir> requires a directory/)
+  }
 })
 
 test('discoverExtensions keeps its per-extension unknown-requested-role skip for programmatic callers', () => {

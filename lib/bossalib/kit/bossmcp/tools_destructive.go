@@ -121,17 +121,10 @@ func registerDestructiveTools(server *mcp.Server, backend Backend, opts Options)
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "remove_account",
-		Description: "Permanently remove an account and its stored credential. Destructive — requires confirm:true.",
+		Description: "Remove an account and its credential. Synced scope: this_machine (default) or everywhere. Destructive — requires confirm:true.",
 		Annotations: destructiveAnnotations(),
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ConfirmIDArgs) (*mcp.CallToolResult, any, error) {
-		if r := requireConfirm(args.Confirm, "remove_account"); r != nil {
-			return r, nil, nil
-		}
-		if err := backend.RemoveAgentAccount(ctx, args.ID); err != nil {
-			return errorResult(err), nil, nil
-		}
-		r, err := jsonResult(map[string]string{"removed_account": args.ID})
-		return r, nil, err
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RemoveAgentAccountArgs) (*mcp.CallToolResult, any, error) {
+		return removeAccount(ctx, backend, args)
 	})
 
 	addTool(server, opts, &mcp.Tool{
@@ -314,7 +307,40 @@ type MergeSessionArgs struct {
 // ConfirmIDArgs is the typed argument struct for confirm-gated id-keyed tools.
 type ConfirmIDArgs struct {
 	ID      string `json:"id" jsonschema:"the resource id"`
-	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true to actually perform the destructive action"`
+	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
+}
+
+type RemoveAgentAccountArgs struct {
+	ID      string `json:"id" jsonschema:"account id"`
+	Scope   string `json:"scope,omitempty" jsonschema:"synced scope: this_machine (default) or everywhere"`
+	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
+}
+
+func removeAccount(ctx context.Context, backend Backend, args RemoveAgentAccountArgs) (*mcp.CallToolResult, any, error) {
+	if r := requireConfirm(args.Confirm, "remove_account"); r != nil {
+		return r, nil, nil
+	}
+	scope, scopeName, err := parseRemoveAccountScope(args.Scope)
+	if err != nil {
+		return errorResult(err), nil, nil
+	}
+	if err := backend.RemoveAgentAccount(ctx, args.ID, scope); err != nil {
+		return errorResult(err), nil, nil
+	}
+	r, err := jsonResult(map[string]string{"removed_account": args.ID, "scope": scopeName})
+	return r, nil, err
+}
+
+func parseRemoveAccountScope(raw string) (pb.SyncedAgentAccountRemovalScope, string, error) {
+	switch raw {
+	case "", "this_machine":
+		return pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON, "this_machine", nil
+	case "everywhere":
+		return pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE, "everywhere", nil
+	default:
+		return pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED, "",
+			fmt.Errorf("invalid scope %q: must be \"this_machine\" or \"everywhere\"", raw)
+	}
 }
 
 // DeleteGitHubCallbackArgs is the typed argument struct for

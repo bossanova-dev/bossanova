@@ -223,7 +223,7 @@ func (c *fakeAccountClient) TestAgentAccount(_ context.Context, id string) (*pb.
 	return &pb.TestAgentAccountResponse{}, nil
 }
 
-func (c *fakeAccountClient) RemoveAgentAccount(_ context.Context, id string) error {
+func (c *fakeAccountClient) RemoveAgentAccount(_ context.Context, id string, _ pb.SyncedAgentAccountRemovalScope) error {
 	c.removedIDs = append(c.removedIDs, id)
 	return c.removeErr
 }

@@ -68,10 +68,9 @@ func updateAccountStatusCmd(c ActionClient, ctx context.Context, id, status stri
 	}
 }
 
-// removeAccountCmd issues RemoveAgentAccount(id), returning an AgentAccountRemovedMsg.
-func removeAccountCmd(c ActionClient, ctx context.Context, id string) tea.Cmd {
+func removeAccountCmd(c ActionClient, ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) tea.Cmd {
 	return func() tea.Msg {
-		err := c.RemoveAgentAccount(ctx, id)
+		err := c.RemoveAgentAccount(ctx, id, scope)
 		return AgentAccountRemovedMsg{ID: id, Err: err}
 	}
 }
@@ -115,6 +114,12 @@ func accountDisablePromptText(acct *pb.AgentAccount, count int, known bool) stri
 	}
 }
 
+const accountRemoveSyncedScopeHelp = "This machine only: the account stops syncing here. Everywhere: deletes it from Bossanova Cloud and every daemon."
+
+func isSyncedAccount(acct *pb.AgentAccount) bool {
+	return acct.GetSyncedAgentAccountId() != ""
+}
+
 // accountRemovePromptText builds the confirm-prompt copy for removing an
 // account. Removal is always confirmed (it purges the keyring credential and is
 // irreversible). When the account is bound (or the count is unknown) the copy
@@ -137,6 +142,27 @@ func accountRemovePromptText(acct *pb.AgentAccount, count int, known bool) strin
 		return base + fmt.Sprintf(" %d running chats are bound to this account and may continue or fail"+
 			" depending on spawn state.", count)
 	}
+}
+
+func accountRemoveSyncedPromptText(acct *pb.AgentAccount, count int, known bool) string {
+	return accountRemovePromptText(acct, count, known) + "\n" + accountRemoveSyncedScopeHelp
+}
+
+func newAccountRemoveChoicePrompt(c ActionClient, ctx context.Context, acct *pb.AgentAccount, count int, known bool) ui.ChoicePrompt {
+	id := acct.GetId()
+	return ui.NewChoicePrompt(
+		accountRemoveSyncedPromptText(acct, count, known),
+		ui.ChoiceOption{
+			Key:    "t",
+			Label:  "this machine",
+			Action: removeAccountCmd(c, ctx, id, pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON),
+		},
+		ui.ChoiceOption{
+			Key:    "e",
+			Label:  "everywhere",
+			Action: removeAccountCmd(c, ctx, id, pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE),
+		},
+	)
 }
 
 // --- Reauthenticate in place (BOS-1142) ---

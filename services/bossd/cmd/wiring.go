@@ -155,6 +155,7 @@ type daemonWiring struct {
 	trackerIssueLeaseKeyScope      func(context.Context, string) (contentkey.KeyRef, error)
 	credentialEnrollment           *credentialEnrollmentWorker
 	credentialSync                 *daemonCredentialSync
+	syncedAccountRemover           server.SyncedAgentAccountRemover
 	persistedDaemonID              string
 	pluginBus                      *eventbus.Bus
 	pluginErrorTrackingDSN         string

@@ -24,6 +24,9 @@ type credentialAccountsClientSpy struct {
 	bearer        string
 	calls         int
 	userListCalls int
+	removeReqs    []*pb.RemoveDaemonSyncedAgentAccountRequest
+	removeBearer  string
+	removeErr     error
 }
 
 func (c *credentialAccountsClientSpy) ListCredentialAgentAccounts(_ context.Context, req *connect.Request[pb.ListCredentialAgentAccountsRequest]) (*connect.Response[pb.ListCredentialAgentAccountsResponse], error) {
@@ -33,6 +36,15 @@ func (c *credentialAccountsClientSpy) ListCredentialAgentAccounts(_ context.Cont
 		return nil, c.err
 	}
 	return connect.NewResponse(&pb.ListCredentialAgentAccountsResponse{Accounts: c.accounts}), nil
+}
+
+func (c *credentialAccountsClientSpy) RemoveDaemonSyncedAgentAccount(_ context.Context, req *connect.Request[pb.RemoveDaemonSyncedAgentAccountRequest]) (*connect.Response[pb.RemoveDaemonSyncedAgentAccountResponse], error) {
+	c.removeReqs = append(c.removeReqs, req.Msg)
+	c.removeBearer = req.Header().Get("Authorization")
+	if c.removeErr != nil {
+		return nil, c.removeErr
+	}
+	return connect.NewResponse(&pb.RemoveDaemonSyncedAgentAccountResponse{}), nil
 }
 
 func (c *credentialAccountsClientSpy) ListSyncedAgentAccounts(context.Context, *connect.Request[pb.ListSyncedAgentAccountsRequest]) (*connect.Response[pb.ListSyncedAgentAccountsResponse], error) {
@@ -133,5 +145,38 @@ func TestCredentialRemoteOpensSealedLabels(t *testing.T) {
 	}
 	if gotUnkeyed[2].LabelUnavailable || gotUnkeyed[2].Label != "Legacy" {
 		t.Fatalf("legacy account without key = %+v, want Legacy", gotUnkeyed[2])
+	}
+}
+
+func TestCredentialRemoteRemoveSyncedAgentAccount(t *testing.T) {
+	client := &credentialAccountsClientSpy{}
+	remote := &CredentialRemote{Client: client, Token: func() string { return "daemon-session-token" }}
+
+	if err := remote.RemoveSyncedAgentAccount(context.Background(), "sync-1", pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON); err != nil {
+		t.Fatalf("RemoveSyncedAgentAccount THIS_DAEMON: %v", err)
+	}
+	if err := remote.RemoveSyncedAgentAccount(context.Background(), "sync-2", pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE); err != nil {
+		t.Fatalf("RemoveSyncedAgentAccount EVERYWHERE: %v", err)
+	}
+	if client.removeBearer != "Bearer daemon-session-token" {
+		t.Fatalf("Authorization = %q, want Bearer daemon-session-token", client.removeBearer)
+	}
+	if len(client.removeReqs) != 2 {
+		t.Fatalf("remove requests = %d, want 2", len(client.removeReqs))
+	}
+	if client.removeReqs[0].GetSyncedAgentAccountId() != "sync-1" || client.removeReqs[0].GetScope() != pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON {
+		t.Fatalf("req[0] = %+v", client.removeReqs[0])
+	}
+	if client.removeReqs[1].GetSyncedAgentAccountId() != "sync-2" || client.removeReqs[1].GetScope() != pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE {
+		t.Fatalf("req[1] = %+v", client.removeReqs[1])
+	}
+
+	client.removeErr = connect.NewError(connect.CodeNotFound, errors.New("already gone"))
+	err := remote.RemoveSyncedAgentAccount(context.Background(), "sync-3", pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON)
+	if connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("connect.CodeOf(err) = %v, want NotFound (err=%v)", connect.CodeOf(err), err)
+	}
+	if !errors.Is(err, credsync.ErrNotFound) {
+		t.Fatalf("err = %v, want credsync.ErrNotFound", err)
 	}
 }

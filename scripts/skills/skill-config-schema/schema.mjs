@@ -24,6 +24,7 @@ export const MODEL_ROLES = [
   'planDrafter',
   'planChild',
   'buildImplementer',
+  'buildImplementerHard',
   'reviewMember',
   'reviewCorrectness',
   'reviewSecurity',

@@ -43,6 +43,9 @@ Tracker issue: <url>
 - <decision + rationale> (every task contract's decisions, the orchestrator's own, the base-drift
   note)
 
+## Implementer routing
+<`implementer-ladder.mjs section` output for Step 5's ledger, verbatim — omitted when it prints nothing>
+
 ## Human follow-up
 - [ ] <anything a human must do or verify outside the worktree — optional, omitted when empty>
 

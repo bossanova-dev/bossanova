@@ -90,7 +90,10 @@ type fakeBackend struct {
 	addAccount           func(ctx context.Context, req *pb.AddAgentAccountRequest) (*pb.AgentAccount, error)
 	refreshAccount       func(ctx context.Context, req *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error)
 	updateAccount        func(ctx context.Context, req *pb.UpdateAgentAccountRequest) (*pb.AgentAccount, error)
-	removeAccount        func(ctx context.Context, id string) error
+	removeAccount        func(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error
+	removeAccountCalls   int
+	removeAccountID      string
+	removeAccountScope   pb.SyncedAgentAccountRemovalScope
 	testAccount          func(ctx context.Context, id string) (*pb.TestAgentAccountResponse, error)
 	switchSessionAccount func(ctx context.Context, req *pb.SwitchSessionAgentAccountRequest) (*pb.SwitchSessionAgentAccountResponse, error)
 	listCheckSnapshots   func(ctx context.Context, sessionID string, limit int32) (*pb.ListCheckSnapshotsResponse, error)
@@ -615,9 +618,12 @@ func (f *fakeBackend) RefreshAgentAccount(ctx context.Context, req *pb.RefreshAg
 	return nil, errNotImpl
 }
 
-func (f *fakeBackend) RemoveAgentAccount(ctx context.Context, id string) error {
+func (f *fakeBackend) RemoveAgentAccount(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error {
+	f.removeAccountCalls++
+	f.removeAccountID = id
+	f.removeAccountScope = scope
 	if f.removeAccount != nil {
-		return f.removeAccount(ctx, id)
+		return f.removeAccount(ctx, id, scope)
 	}
 	return errNotImpl
 }

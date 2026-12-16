@@ -2501,6 +2501,14 @@ message ProxyUpdateAgentAccountResponse {
 message ProxyRemoveAgentAccountRequest {
   string daemon_id = 1;
   string id = 2;
+  // Additive field: consumed by the co-deployed web app and older clients that
+  // omit it (sending UNSPECIFIED). bossd treats UNSPECIFIED as THIS_DAEMON so
+  // removing a synced account stops it syncing back to that daemon, fixing the
+  // reinstall bug for older clients too; the response is empty and no
+  // down-convert transform should undo that bug fix, so no dated API version
+  // bump is owed. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SyncedAgentAccountRemovalScope scope = 3;
 }
 message ProxyRemoveAgentAccountResponse {}
 
@@ -4899,11 +4907,7 @@ message DeleteSyncedAgentAccountRequest {
   int64 expected_version = 2;
 }
 message DeleteSyncedAgentAccountResponse {}
-enum SyncedAgentAccountRemovalScope {
-  SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED = 0;
-  SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON = 1;
-  SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE = 2;
-}
+
 message RemoveDaemonSyncedAgentAccountRequest {
   string synced_agent_account_id = 1;
   SyncedAgentAccountRemovalScope scope = 2;

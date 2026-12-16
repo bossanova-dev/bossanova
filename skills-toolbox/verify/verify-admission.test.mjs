@@ -936,3 +936,35 @@ test('skipReasonText names the rule only when there is one', async () => {
   assert.equal(skipReasonText({ reason: 'draft' }), 'draft')
   assert.equal(skipReasonText({ reason: 'draft', rule: '' }), 'draft')
 })
+
+test('off-review links drop the agent-build requirement for human authors when humans are admitted', async () => {
+  const { offReviewLinks } = await import('./verify-admission.mjs')
+  const bodyOf = (id) => `Tracker issue: https://linear.app/demo/issue/HUM-${id}/title`
+  const author = { login: 'recurser' }
+  const bot = { login: 'dependabot[bot]', is_bot: true }
+  const cases = [
+    { n: 1, author, labels: [], humanAdmit: true, linked: true },
+    { n: 2, author: bot, labels: [], humanAdmit: true, linked: false },
+    { n: 3, author, labels: ['excluded'], humanAdmit: true, linked: false },
+    { n: 4, author, labels: [], humanAdmit: false, linked: false },
+    { n: 5, author, labels: [], humanAdmit: undefined, linked: false },
+    { n: 6, author, labels: [], humanAdmit: true, linked: false, isCrossRepository: true },
+  ]
+  for (const c of cases) {
+    const result = await offReviewLinks(
+      [pr(c.n, { body: bodyOf(c.n), author: c.author, isCrossRepository: c.isCrossRepository })],
+      {
+        included: () => true,
+        rules: {
+          selection: { labels: { exclude: ['excluded'] } },
+          requireLabels: ['agent-build'],
+          excludeLabels: [],
+        },
+        humanAdmit: c.humanAdmit,
+        probe: async () => ({ available: true, labels: c.labels }),
+      },
+    )
+    assert.equal(result.linked.length === 1, c.linked, `case ${c.n}`)
+    if (!c.linked) assert.equal(result.skipped[0].reason, 'ticket-not-selected', `case ${c.n}`)
+  }
+})

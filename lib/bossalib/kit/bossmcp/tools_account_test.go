@@ -85,7 +85,7 @@ func TestAccountTools(t *testing.T) {
 		{
 			tool: "remove_account",
 			args: map[string]any{"id": "acct-1", "confirm": true},
-			backend: &fakeBackend{removeAccount: func(_ context.Context, id string) error {
+			backend: &fakeBackend{removeAccount: func(_ context.Context, id string, _ pb.SyncedAgentAccountRemovalScope) error {
 				if id != "acct-1" {
 					t.Errorf("remove_account id not forwarded: %q", id)
 				}
@@ -116,7 +116,7 @@ func TestAccountTools(t *testing.T) {
 // confirm:true, like every other destructive tool.
 func TestRemoveAccountRequiresConfirm(t *testing.T) {
 	called := false
-	backend := &fakeBackend{removeAccount: func(_ context.Context, _ string) error {
+	backend := &fakeBackend{removeAccount: func(_ context.Context, _ string, _ pb.SyncedAgentAccountRemovalScope) error {
 		called = true
 		return nil
 	}}
@@ -131,6 +131,126 @@ func TestRemoveAccountRequiresConfirm(t *testing.T) {
 	if called {
 		t.Errorf("backend.RemoveAgentAccount must not be called without confirm:true")
 	}
+}
+
+func TestRemoveAccountScope_Accounts_AC304703(t *testing.T) {
+	t.Run("valid scopes forward matching proto enum and echo scope in JSON", func(t *testing.T) {
+		cases := []struct {
+			name      string
+			args      map[string]any
+			wantProto pb.SyncedAgentAccountRemovalScope
+			wantScope string
+		}{
+			{
+				name:      "omitted defaults to this_machine",
+				args:      map[string]any{"id": "acct-1", "confirm": true},
+				wantProto: pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON,
+				wantScope: "this_machine",
+			},
+			{
+				name:      "explicit this_machine",
+				args:      map[string]any{"id": "acct-1", "confirm": true, "scope": "this_machine"},
+				wantProto: pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON,
+				wantScope: "this_machine",
+			},
+			{
+				name:      "explicit everywhere",
+				args:      map[string]any{"id": "acct-1", "confirm": true, "scope": "everywhere"},
+				wantProto: pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE,
+				wantScope: "everywhere",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				backend := &fakeBackend{
+					removeAccount: func(_ context.Context, _ string, _ pb.SyncedAgentAccountRemovalScope) error {
+						return nil
+					},
+				}
+				cs := newConnectedClient(t, backend, Options{})
+				res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+					Name:      "remove_account",
+					Arguments: tc.args,
+				})
+				if err != nil {
+					t.Fatalf("call remove_account: %v", err)
+				}
+				if res.IsError {
+					t.Fatalf("remove_account returned error: %s", textOf(t, res))
+				}
+				if backend.removeAccountCalls != 1 || backend.removeAccountID != "acct-1" || backend.removeAccountScope != tc.wantProto {
+					t.Fatalf("backend got calls=%d id=%q scope=%v, want 1 acct-1 %v",
+						backend.removeAccountCalls, backend.removeAccountID, backend.removeAccountScope, tc.wantProto)
+				}
+				var payload map[string]string
+				if err := json.Unmarshal([]byte(textOf(t, res)), &payload); err != nil {
+					t.Fatalf("unmarshal result %q: %v", textOf(t, res), err)
+				}
+				if payload["removed_account"] != "acct-1" || payload["scope"] != tc.wantScope {
+					t.Errorf("result = %v, want removed_account=acct-1 scope=%q", payload, tc.wantScope)
+				}
+			})
+		}
+	})
+
+	t.Run("unknown scope returns tool error without calling backend", func(t *testing.T) {
+		for _, bad := range []string{"local", "all"} {
+			t.Run(bad, func(t *testing.T) {
+				backend := &fakeBackend{
+					removeAccount: func(_ context.Context, _ string, _ pb.SyncedAgentAccountRemovalScope) error {
+						return nil
+					},
+				}
+				cs := newConnectedClient(t, backend, Options{})
+				res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+					Name:      "remove_account",
+					Arguments: map[string]any{"id": "acct-1", "confirm": true, "scope": bad},
+				})
+				if err != nil {
+					t.Fatalf("call remove_account: %v", err)
+				}
+				if !res.IsError {
+					t.Fatalf("expected tool error for scope %q, got %s", bad, textOf(t, res))
+				}
+				if backend.removeAccountCalls != 0 {
+					t.Errorf("backend.RemoveAgentAccount called %d times for invalid scope %q, want 0", backend.removeAccountCalls, bad)
+				}
+			})
+		}
+	})
+
+	t.Run("missing confirm still rejected even with valid scope", func(t *testing.T) {
+		backend := &fakeBackend{
+			removeAccount: func(_ context.Context, _ string, _ pb.SyncedAgentAccountRemovalScope) error {
+				return nil
+			},
+		}
+		cs := newConnectedClient(t, backend, Options{})
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{
+			Name:      "remove_account",
+			Arguments: map[string]any{"id": "acct-1", "scope": "everywhere"},
+		})
+		if err != nil {
+			t.Fatalf("call remove_account: %v", err)
+		}
+		if !res.IsError {
+			t.Fatalf("expected tool error when confirm is omitted")
+		}
+		if backend.removeAccountCalls != 0 {
+			t.Errorf("backend.RemoveAgentAccount called %d times without confirm, want 0", backend.removeAccountCalls)
+		}
+	})
+
+	t.Run("tool description names both scope options", func(t *testing.T) {
+		descs := listedToolDescriptions(t, Options{})
+		desc := descs["remove_account"]
+		for _, want := range []string{"this_machine", "everywhere"} {
+			if !strings.Contains(desc, want) {
+				t.Errorf("remove_account description %q missing %q", desc, want)
+			}
+		}
+	})
 }
 
 // TestAddAccountNeverEchoesCredential asserts the add_account response carries

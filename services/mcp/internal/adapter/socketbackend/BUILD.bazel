@@ -36,6 +36,7 @@ go_library(
 go_test(
     name = "socketbackend_test",
     srcs = [
+        "accounts_remove_test.go",
         "devices_test.go",
         "repo_move_test.go",
         "socketbackend_notes_test.go",

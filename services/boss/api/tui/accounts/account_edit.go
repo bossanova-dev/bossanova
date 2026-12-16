@@ -92,6 +92,9 @@ type AgentAccountEditModel struct {
 	// removeAccountCmd helpers as the list so the two surfaces cannot drift. It
 	// only opens when not editing a field, so field editing is unaffected.
 	confirm ui.ConfirmPrompt
+	// choice gates three-way removal for cloud-synced accounts using the same
+	// shared prompt builder as accounts_list.go.
+	choice ui.ChoicePrompt
 
 	// testing is set while a live TestAgentAccount RPC fired from this screen is in
 	// flight; testStatus holds its transient result line (testStatusErr colors
@@ -244,15 +247,10 @@ func (m AgentAccountEditModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// A remove confirm prompt intercepts keys while active (it only opens when
-	// not editing a field, so the editing branch below is unaffected).
-	if m.confirm.Active {
-		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			var cmd tea.Cmd
-			m.confirm, cmd = m.confirm.Update(keyMsg)
-			return m, cmd
-		}
-		return m, nil
+	// A remove confirm or synced-remove choice prompt intercepts keys while
+	// active (only opens when not editing a field, so editing is unaffected).
+	if updated, cmd, handled := m.updatePrompt(msg); handled {
+		return updated, cmd
 	}
 
 	// While editing a free-text field, forward all message types (not just
@@ -276,19 +274,7 @@ func (m AgentAccountEditModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.cursor++
 			}
 		case "d":
-			// Remove account (BOS-268) — always behind a confirm because removal
-			// purges the keyring credential and is irreversible. The edit view has
-			// no preloaded session snapshot, so the bound count is unknown and the
-			// prompt uses the generic bound-session warning.
-			if m.account == nil {
-				return m, nil
-			}
-			id := m.account.GetId()
-			count, known := boundSessionCount(nil, false, id)
-			m.confirm = ui.NewConfirmPrompt(
-				accountRemovePromptText(m.account, count, known),
-				removeAccountCmd(m.client, m.ctx, id),
-			)
+			m.openRemovePrompt()
 			return m, nil
 		case "enter", "space":
 			return m.activateRow()
@@ -306,6 +292,44 @@ func (m AgentAccountEditModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	return m, nil
+}
+
+// updatePrompt routes messages while a remove confirm or synced-remove choice
+// prompt is active. Non-key messages are consumed without closing the prompt.
+func (m AgentAccountEditModel) updatePrompt(msg tea.Msg) (AgentAccountEditModel, tea.Cmd, bool) {
+	if !m.confirm.Active && !m.choice.Active {
+		return m, nil, false
+	}
+	keyMsg, ok := msg.(tea.KeyMsg)
+	if !ok {
+		return m, nil, true
+	}
+	var cmd tea.Cmd
+	if m.confirm.Active {
+		m.confirm, cmd = m.confirm.Update(keyMsg)
+	} else {
+		m.choice, cmd = m.choice.Update(keyMsg)
+	}
+	return m, cmd, true
+}
+
+// openRemovePrompt opens the confirmation or synced-scope choice prompt for
+// removing the edited account. The edit view has no preloaded session snapshot,
+// so the bound count is unknown and the prompt uses the generic warning.
+func (m *AgentAccountEditModel) openRemovePrompt() {
+	if m.account == nil {
+		return
+	}
+	id := m.account.GetId()
+	count, known := boundSessionCount(nil, false, id)
+	if isSyncedAccount(m.account) {
+		m.choice = newAccountRemoveChoicePrompt(m.client, m.ctx, m.account, count, known)
+		return
+	}
+	m.confirm = ui.NewConfirmPrompt(
+		accountRemovePromptText(m.account, count, known),
+		removeAccountCmd(m.client, m.ctx, id, pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED),
+	)
 }
 
 // testAccountCmd fires the live TestAgentAccount RPC for the current account and
@@ -490,6 +514,8 @@ func (m AgentAccountEditModel) View() tea.View {
 	switch {
 	case m.confirm.Active:
 		b.WriteString(m.confirm.Footer(m.width))
+	case m.choice.Active:
+		b.WriteString(m.choice.Footer(m.width))
 	case m.editingField >= 0:
 		b.WriteString(ui.ActionBarWidth(m.width, []string{"[enter] save", "[esc] cancel"}))
 	default:

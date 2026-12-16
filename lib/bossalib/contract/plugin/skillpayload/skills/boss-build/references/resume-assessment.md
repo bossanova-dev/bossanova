@@ -68,15 +68,8 @@ The file lives under `$(git rev-parse --git-dir)`, not `/tmp`: it resolves to th
 git directory, so concurrent runs in sibling worktrees cannot overwrite each other's value, and it
 is never committed.
 
-**Label the snapshot for the dispatch unit**, and branch on which of the two forms you read rather
-than assuming the per-task one:
-
-Use the same label in `clear`, the worker brief and `check`; replace `task-N` above for an extension.
-
-- `task-N` — a per-task dispatch. Commit residue as `chore(task-N)` and re-assess task `N`.
-- `ext-<name>` — one whole Tier-1 methodology extension. Recovery is extension-wide: commit residue
-  as `chore(ext-<name>)` and re-assess that extension's entire Step-5 scope, never a single task
-  inside it.
+**Label the snapshot `task-N`** for the dispatch, and use the same label in `clear`, the worker
+brief, `check` and the ladder's `--task`. Commit residue as `chore(task-N)` and re-assess task `N`.
 
 **After the subagent returns**, as a second self-contained invocation — same pathspec:
 

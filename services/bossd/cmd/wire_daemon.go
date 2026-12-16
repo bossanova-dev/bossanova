@@ -138,6 +138,7 @@ func (w *daemonWiring) wireDaemon() {
 		NoteSyncWorker:        noteSyncNudger(w.noteSyncWorker),
 		Broadcasts:            w.broadcasts,
 		BroadcastResolver:     w.broadcastResolver,
+		BroadcastWake:         w.broadcastWake,
 		// Cross-daemon egress (BOS-558): both are zero unless an upstream is
 		// configured, which leaves the send path purely local. DaemonID is the
 		// one persisted id resolved for the reverse stream — the same value the

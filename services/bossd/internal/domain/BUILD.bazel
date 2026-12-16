@@ -52,6 +52,7 @@ go_library(
         "upstream_errors.go",
         "verify.go",
         "viewer_device.go",
+        "waker.go",
         "workflow.go",
         "worktree.go",
     ],
@@ -73,6 +74,7 @@ go_test(
         "broadcast_test.go",
         "caller_test.go",
         "proxy_companion_test.go",
+        "waker_test.go",
     ],
     embed = [":domain"],
 )

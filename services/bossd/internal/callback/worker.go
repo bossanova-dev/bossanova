@@ -92,6 +92,7 @@ type DeliveryWorker struct {
 	pollInterval time.Duration
 	leaseFor     time.Duration
 	telemetry    libtelemetry.Client
+	wake         *domain.Waker
 	rateLimitLog vcs.RateLimitLog // logs a reconcile quota refusal once per window
 }
 
@@ -108,6 +109,9 @@ type WorkerConfig struct {
 	PollInterval time.Duration
 	LeaseFor     time.Duration
 	Telemetry    libtelemetry.Client
+	// Wake, when set, triggers an immediate scan so a fired callback is not
+	// held back until the next poll tick. The ticker remains the fallback.
+	Wake *domain.Waker
 }
 
 // NewDeliveryWorker constructs a DeliveryWorker, applying defaults.
@@ -143,6 +147,7 @@ func NewDeliveryWorker(cfg WorkerConfig) *DeliveryWorker {
 		pollInterval: poll,
 		leaseFor:     lease,
 		telemetry:    cfg.Telemetry,
+		wake:         cfg.Wake,
 	}
 }
 
@@ -158,6 +163,8 @@ func (w *DeliveryWorker) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-w.wake.C():
+			w.scan(ctx)
 		case <-ticker.C:
 			w.scan(ctx)
 			ticks++

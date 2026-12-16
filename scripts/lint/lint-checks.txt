@@ -1,0 +1,113 @@
+# Lint checks run by scripts/lint/run-lint-checks.mjs (`make -C scripts lint`), concurrently.
+# One check per line: node arguments, run from scripts/ unless prefixed `root:` (repo root).
+# Blank lines and # comments are ignored. Every check must be read-only (no generated output
+# another check reads) because they share no ordering; add a guard by adding one line.
+
+lint/lint-scripts.mjs
+# Guidance wording pins are baseline-relative; weight signals remain audit-only.
+root: skills-toolbox/retro/guidance-audit.mjs --gate --baseline scripts/guards/guidance-audit-baseline.json
+guards/check-todo-tickets.mjs
+guards/check-comment-paths.mjs
+guards/docs-layout.mjs
+guards/docs-summary.mjs
+guards/docs-paths.mjs
+guards/check-skill-shell.mjs
+guards/check-ci-request-sites.mjs
+guards/check-skill-node-fences.mjs
+guards/check-skill-pin-locators.mjs
+guards/check-dispatch-contract.mjs
+guards/check-docs-mcp-props.mjs
+guards/check-docs-tool-counts.mjs
+guards/check-docs-absolute-selflinks.mjs
+guards/check-template-literal-comments.mjs
+guards/check-proto-field-names.mjs
+guards/web-feature-boundaries.mjs overrides --check
+guards/web-feature-boundaries.mjs boundaries --check
+guards/web-feature-boundaries.mjs layout --check
+guards/check-web-filenames.mjs
+guards/check-web-e2e-harness-imports.mjs
+guards/check-web-iframe-sandbox.mjs
+guards/check-web-css-colours.mjs
+guards/check-macos-colours.mjs
+guards/check-web-css-scales.mjs
+guards/check-web-css-custom-properties.mjs
+guards/check-settings-readiness-figure.mjs
+guards/check-exec-waitdelay.mjs
+guards/check-go-work-sum-churn.mjs
+guards/check-timing-bounds.mjs
+guards/check-email-course.mjs
+guards/check-price-parity.mjs
+# sync-docs-web-helpers.mjs --check: services/docs/src/vendor/web-helpers/ is a byte copy of
+# lib/web-helpers/src (docs sits outside the pnpm workspace), and no consumer tree re-declares a
+# shared export. Unstamped for the price gate's reason: its inputs live outside scripts/.
+skills/sync-docs-web-helpers.mjs --check
+guards/check-ellipsis-consistency.mjs
+guards/check-cli-flag-parsers.mjs
+guards/bosso-tenant-access-compile.mjs
+guards/check-published-core-identity.mjs
+guards/check-flaky-quarantine.mjs
+guards/check-fixture-rm-retries.mjs
+guards/check-shared-test-fakes.mjs
+guards/check-test-sleeps.mjs
+# Four gates that had no CI home (BOS-1719): check-no-explicit-any.mjs ran only as duplicate steps
+# in the two TS workflows, and check-no-inline-stop-hooks.mjs, check-readme-assets.mjs and
+# check-public-mirror-workflows.mjs only behind their root `make test-*` targets. Running them here
+# gives each one wiring, local `make lint` and CI's scripts job alike. The last two resolve their
+# inputs against the working directory, so they run from the repo root.
+guards/check-no-explicit-any.mjs
+guards/check-web-api-casts.mjs
+guards/check-ts-complexity.mjs
+guards/check-no-inline-stop-hooks.mjs
+guards/check-pinned-buf.mjs
+guards/check-golangci-admission.mjs
+root: scripts/guards/check-readme-assets.mjs
+root: scripts/guards/check-public-mirror-workflows.mjs
+# The guard registry (scripts/guards/): check-registry.mjs proves every registered guard names a
+# proof test, scans at least one tracked file and is reached by its CI job's path filter, and
+# runs the golangci caps check; rules-table.mjs --check fails when the generated rules tables
+# drift from the registry. Both are unstamped: their inputs (CLAUDE.md, docs/philosophy/,
+# .golangci.yml, workflows) live outside scripts/, so a stamp keyed on script content would be
+# warm on exactly the edits that break them.
+guards/check-handwritten-grpc-glue.mjs
+root: scripts/guards/check-part-guides.mjs
+guards/check-registry.mjs
+guards/rules-table.mjs --check
+guards/docs-index.mjs --check
+guards/sqlc-no-slice.mjs
+guards/store-verbs.mjs
+guards/store-only-sql.mjs --check
+guards/store-imports.mjs
+guards/doors-no-store.mjs --check
+guards/proto-at-the-edge.mjs --check
+guards/boss-connect-only-in-adapters.mjs --check
+guards/e2e-harness-imports.mjs --check
+guards/boss-tui-screens-isolated.mjs --check
+guards/boss-tui-screens-no-adapters.mjs --check
+guards/domain-imports.mjs
+guards/bossalib-consumers.mjs
+guards/bossalib-contract-subgroups.mjs
+guards/entity-names.mjs
+root: scripts/guards/script-layout.mjs
+root: scripts/guards/file-size.mjs
+root: scripts/guards/script-file-names.mjs
+root: scripts/guards/warehouse-model-names.mjs
+root: scripts/guards/warehouse-mart-tests.mjs
+guards/glossary.mjs --check
+guards/sweep-schedule.mjs --check
+guards/merging-doc.mjs --check
+guards/boundaries-doc.mjs --check
+guards/feature-map.mjs ownership --check
+guards/feature-map.mjs guides --check
+guards/feature-map.mjs index --check
+guards/feature-surfaces.mjs
+guards/feature-setup-checks.mjs --check
+guards/feature-coverage.mjs lint --check
+guards/feature-coverage.mjs proofs --check
+# check-js-types.mjs runs tsc --checkJs (scripts/tsconfig.json) over scripts/ and skills-toolbox/
+# against a shrink-only baseline; unstamped (~4 s), since a stamp would hash the same files.
+guards/check-js-types.mjs
+# The compiled .boss-skills.json validator (skills-toolbox/skill-config-validate.generated.mjs)
+# must match scripts/skills/skill-config-schema/schema.mjs byte-for-byte. Unstamped: the generated file
+# is not in lint-scripts.mjs's stamp key, so a stamp would be warm on a hand edit to it.
+skills/skill-config-schema/build.mjs --check
+skills/gh-hosts-parser/build.mjs --check

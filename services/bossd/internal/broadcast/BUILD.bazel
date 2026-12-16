@@ -42,6 +42,7 @@ go_test(
         "transition_observers_test.go",
         "worker_contract_test.go",
         "worker_test.go",
+        "worker_wake_test.go",
     ],
     data = ["//services/bossd/migrations:sql"],  # keep: worker_contract_test.go reads migrations/*.sql from disk via runtime.Caller
     embed = [":broadcast"],

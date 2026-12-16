@@ -243,6 +243,8 @@ func (w *daemonWiring) wireStores() error {
 	// reads a session's repo id, once per candidate chat on the fan-out path, so
 	// recomputing display state for every candidate would be pure cost.
 	w.broadcasts = db.NewBroadcastStore(database)
+	w.broadcastWake = domain.NewWaker()
+	w.callbackWake = domain.NewWaker()
 	w.broadcastResolver = broadcast.NewResolver(w.agentChats, w.rawSessions, log.Logger)
 	// Standing broadcast subscriptions (BOS-557): a rule that fires a broadcast
 	// when its owning session reaches a matching outcome. The evaluator fires
@@ -255,7 +257,7 @@ func (w *daemonWiring) wireStores() error {
 	w.broadcastSubscriptions = db.NewBroadcastSubscriptionStore(database)
 	w.broadcastSubscriptionEvaluator = broadcast.NewSubscriptionEvaluator(
 		w.broadcastSubscriptions,
-		broadcast.NewSender(w.broadcasts, w.broadcastResolver, log.Logger),
+		broadcast.NewSender(w.broadcasts, w.broadcastResolver, log.Logger).WithWaker(w.broadcastWake),
 		nil, // default clock
 		log.Logger,
 	).WithSessionStates(w.rawSessions)

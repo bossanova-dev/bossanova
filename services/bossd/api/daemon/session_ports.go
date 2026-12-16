@@ -41,6 +41,7 @@ type sessionStore interface {
 type checkSnapshotReader interface {
 	ListHeadStartsBySession(context.Context, string) ([]domain.CheckSnapshotHeadStart, error)
 	ListBySession(context.Context, string, int) ([]domain.CheckSnapshot, error)
+	ListLatestBySessions(context.Context, []string) (map[string]domain.CheckSnapshot, error)
 	ListBySessionHead(context.Context, string, string) ([]domain.CheckSnapshot, error)
 	ListBySessionHeadNewestFirst(context.Context, string, string, bool, func(domain.CheckSnapshot) bool) error
 	GetAttentionStartsBySessionHead(context.Context, string, string) (int, time.Time, time.Time, bool, error)
@@ -48,6 +49,7 @@ type checkSnapshotReader interface {
 
 type rotationEventReader interface {
 	ListBySession(context.Context, string, int) ([]domain.RotationEvent, error)
+	ListBySessions(context.Context, []string, int) (map[string][]domain.RotationEvent, error)
 	GetByConfirmedAuthInvalidationSince(context.Context, string, string, time.Time) (bool, error)
 }
 

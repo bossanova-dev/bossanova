@@ -191,20 +191,7 @@ func (s *Server) ListSessions(ctx context.Context, req *connect.Request[pb.ListS
 
 	chatsBySession, chatsLoaded := s.chatsBySessionForStatuses(ctx, sessionIDs)
 
-	// BOS-381: re-source provider/account from each session's PRIMARY chat (the
-	// runtime authority) using the already-loaded chats, then hydrate the account
-	// label (reads the re-sourced account_id) and rotation events. Runs here so the
-	// primary-chat re-source reuses the batch load above rather than an N+1 lookup.
-	for _, p := range pbSessions {
-		if primary := primaryChatFromSlice(chatsBySession[p.Id], p.GetAgentSessionId()); primary != nil {
-			applyPrimaryChatIdentity(p, primary)
-		}
-		sess := sessByID[p.Id]
-		// Resolve the non-secret account label for display (best-effort).
-		s.withAccountLabel(ctx, p, sess)
-		// Hydrate recent rotation audit events for the history block (best-effort).
-		s.withRotationEvents(ctx, p, sess)
-	}
+	s.hydrateListAccountIdentity(ctx, pbSessions, sessByID, chatsBySession, sessionIDs)
 
 	// Hydrate the liveness heartbeat + auth-failed attention overlay per session.
 	// Runs after suppressStaleConflictAttention so the auth overlay sees the
@@ -277,8 +264,9 @@ func (s *Server) ListSessions(ctx context.Context, req *connect.Request[pb.ListS
 	s.hydrateSessionLabelsBatch(ctx, pbSessions)
 	pbSessions = filterSessionsByLabels(pbSessions, msg.GetLabelIds())
 
+	batch := s.prefetchAttention(ctx, pbSessions, sessByID, entries)
 	for _, p := range pbSessions {
-		s.hydrateAttention(ctx, p, attentionDeps{row: sessByID[p.Id], display: entries[p.Id], chats: chatsBySession[p.Id]})
+		s.hydrateAttention(ctx, p, attentionDeps{row: sessByID[p.Id], display: entries[p.Id], chats: chatsBySession[p.Id], batch: batch})
 	}
 	// hydrateAttention serves the live PR author and target, so the PR filter
 	// runs after it and a retargeted session matches its new branch.
@@ -382,4 +370,28 @@ func shouldKeepCheckingCompositeOverReview(sess *pb.Session, chatStatus pb.ChatS
 		!sess.GetDisplayIsRepairing() &&
 		sess.GetDisplayLabel() == "checking" &&
 		sess.GetDisplaySpinner()
+}
+
+// hydrateListAccountIdentity re-sources provider/account from each session's
+// PRIMARY chat (BOS-381, the runtime authority) using the already-loaded chats,
+// then hydrates the account label (which reads the re-sourced account_id) and
+// the rotation events. Rotation events come from one batch read and each
+// account label is resolved once per list.
+func (s *Server) hydrateListAccountIdentity(ctx context.Context, pbSessions []*pb.Session, sessByID map[string]*models.Session, chatsBySession map[string][]*domain.AgentChat, sessionIDs []string) {
+	rotationBySession := s.rotationEventsBySession(ctx, sessionIDs)
+	labelMemo := make(map[string]string)
+	for _, p := range pbSessions {
+		if primary := primaryChatFromSlice(chatsBySession[p.Id], p.GetAgentSessionId()); primary != nil {
+			applyPrimaryChatIdentity(p, primary)
+		}
+		sess := sessByID[p.Id]
+		// Resolve the non-secret account label for display (best-effort).
+		s.withAccountLabelMemo(ctx, p, sess, labelMemo)
+		// Hydrate recent rotation audit events for the history block (best-effort).
+		if rotationBySession != nil && sess != nil {
+			p.RotationEvents = rotationEventsToProto(rotationBySession[sess.ID])
+		} else {
+			s.withRotationEvents(ctx, p, sess)
+		}
+	}
 }

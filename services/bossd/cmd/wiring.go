@@ -34,6 +34,7 @@ import (
 	cronpkg "github.com/recurser/bossd/internal/cron"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/deviceroster"
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/domain/questionsignal"
 	daemontelemetry "github.com/recurser/bossd/internal/domain/telemetry"
 	"github.com/recurser/bossd/internal/evidence"
@@ -89,6 +90,8 @@ type daemonWiring struct {
 	bossEnv                        string
 	broadcastEgress                broadcast.EgressPublisher
 	broadcastResolver              *broadcast.Resolver
+	broadcastWake                  *domain.Waker
+	callbackWake                   *domain.Waker
 	broadcastSubscriptionEvaluator *broadcast.SubscriptionEvaluator
 	broadcastSubscriptions         *db.SQLiteBroadcastSubscriptionStore
 	broadcasts                     *db.SQLiteBroadcastStore

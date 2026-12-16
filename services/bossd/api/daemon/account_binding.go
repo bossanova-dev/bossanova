@@ -638,6 +638,13 @@ func primaryChatFromSlice(chats []*domain.AgentChat, agentSessionID string) *dom
 // account_id (which withPrimaryChatIdentity may have re-sourced from the primary
 // chat, BOS-381) so the label matches the account the client would act on.
 func (s *Server) withAccountLabel(ctx context.Context, p *pb.Session, session *models.Session) {
+	s.withAccountLabelMemo(ctx, p, session, nil)
+}
+
+// withAccountLabelMemo is withAccountLabel that resolves each account once per
+// memo, so a list of sessions sharing accounts reads each label one time. A nil
+// memo resolves every call.
+func (s *Server) withAccountLabelMemo(ctx context.Context, p *pb.Session, session *models.Session, memo map[string]string) {
 	if p == nil || s.resolver == nil {
 		return
 	}
@@ -647,14 +654,21 @@ func (s *Server) withAccountLabel(ctx context.Context, p *pb.Session, session *m
 	} else if session != nil && session.AccountID != nil {
 		accountID = *session.AccountID
 	}
-	label, err := s.resolver.Label(ctx, accountID)
-	if err != nil {
-		// Label is best-effort and never returns a hard failure in practice;
-		// on the off chance it does, fall back to a stable non-secret value.
-		if accountID == "" {
-			label = account.UnmanagedLocalCredentialsLabel
-		} else {
-			label = accountID
+	label, seen := memo[accountID]
+	if !seen {
+		var err error
+		label, err = s.resolver.Label(ctx, accountID)
+		if err != nil {
+			// Label is best-effort and never returns a hard failure in practice;
+			// on the off chance it does, fall back to a stable non-secret value.
+			if accountID == "" {
+				label = account.UnmanagedLocalCredentialsLabel
+			} else {
+				label = accountID
+			}
+		}
+		if memo != nil {
+			memo[accountID] = label
 		}
 	}
 	p.AccountLabel = &label
@@ -673,6 +687,21 @@ func (s *Server) withRotationEvents(ctx context.Context, p *pb.Session, session 
 		return
 	}
 	HydrateRotationEvents(ctx, s.rotationEvents, s.logger, p, session.ID)
+}
+
+// rotationEventsBySession reads the capped recent rotation events of every
+// listed session in one query. It returns nil when there is no store or the
+// read fails, and callers then hydrate each session on its own.
+func (s *Server) rotationEventsBySession(ctx context.Context, sessionIDs []string) map[string][]domain.RotationEvent {
+	if s.rotationEvents == nil || len(sessionIDs) == 0 {
+		return nil
+	}
+	evs, err := s.rotationEvents.ListBySessions(ctx, sessionIDs, rotationEventsCap)
+	if err != nil {
+		s.logger.Warn().Err(err).Msg("ListSessions: batch rotation events failed; reading per session")
+		return nil
+	}
+	return evs
 }
 
 func (s *Server) authInvalidationCorroborated(ctx context.Context, p *pb.Session, chats []*domain.AgentChat) bool {

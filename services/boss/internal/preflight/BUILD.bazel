@@ -2,12 +2,16 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "preflight",
-    srcs = ["preflight.go"],
+    srcs = [
+        "preflight.go",
+        "probe_cache.go",
+    ],
     importpath = "github.com/recurser/boss/internal/preflight",
     visibility = ["//services/boss:__subpackages__"],
     deps = [
         "//lib/bossalib/contract/daemon/termnorm",
         "//lib/bossalib/contract/plugin/loginshell",
+        "//lib/bossalib/kit/config",
         "//lib/bossalib/kit/safego",
         "@com_github_rs_zerolog//log",
     ],
@@ -15,6 +19,9 @@ go_library(
 
 go_test(
     name = "preflight_test",
-    srcs = ["preflight_test.go"],
+    srcs = [
+        "preflight_test.go",
+        "probe_cache_test.go",
+    ],
     embed = [":preflight"],
 )

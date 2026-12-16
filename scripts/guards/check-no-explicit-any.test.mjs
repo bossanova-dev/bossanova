@@ -114,6 +114,6 @@ test('the real repository tree is clean (gate is green after BOS-335 Tasks 1-2)'
 
 test('make lint-scripts runs the gate', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-  const makefile = fs.readFileSync(path.join(repoRoot, 'scripts/Makefile'), 'utf8')
-  assert.match(makefile, /^\t@node guards\/check-no-explicit-any\.mjs$/m)
+  const manifest = fs.readFileSync(path.join(repoRoot, 'scripts/lint/lint-checks.txt'), 'utf8')
+  assert.match(manifest, /^guards\/check-no-explicit-any\.mjs$/m)
 })

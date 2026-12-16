@@ -106,6 +106,13 @@ func IsInstalled(dir string) bool {
 
 // Manifest returns a deterministic hash of the embedded boss skill payload.
 func Manifest(fsys fs.FS) (string, error) {
+	if manifest, ok := cheapManifest(fsys); ok {
+		return manifest, nil
+	}
+	return computeManifest(fsys)
+}
+
+func computeManifest(fsys fs.FS) (string, error) {
 	files, err := embeddedFiles(fsys)
 	if err != nil {
 		return "", err
@@ -332,6 +339,19 @@ func driftReport(dir string, fsys fs.FS) (DriftReport, error) {
 }
 
 func needsUpdateLocked(dir string, fsys fs.FS) (bool, error) {
+	if stamp, ok := verifiedPass(dir, fsys); ok {
+		return stamp.Differs, nil
+	}
+	snapshot, canStamp := beginVerified(dir, fsys)
+	needs, err := needsUpdateFull(dir, fsys)
+	if err == nil && canStamp {
+		snapshot.commit(dir, needs)
+	}
+	return needs, err
+}
+
+// needsUpdateFull is the byte-for-byte comparison of every payload file.
+func needsUpdateFull(dir string, fsys fs.FS) (bool, error) {
 	files, err := embeddedFiles(fsys)
 	if err != nil {
 		return false, err
@@ -426,6 +446,18 @@ func needsUpdateLocked(dir string, fsys fs.FS) (bool, error) {
 }
 
 func driftReportLocked(dir string, fsys fs.FS) (DriftReport, error) {
+	if stamp, ok := verifiedPass(dir, fsys); ok && !stamp.Differs {
+		return DriftReport{Installed: true, Compared: stamp.Files, Entries: []DriftEntry{}}, nil
+	}
+	snapshot, canStamp := beginVerified(dir, fsys)
+	report, err := driftReportFull(dir, fsys)
+	if err == nil && canStamp && len(report.Entries) == 0 {
+		snapshot.commit(dir, false)
+	}
+	return report, err
+}
+
+func driftReportFull(dir string, fsys fs.FS) (DriftReport, error) {
 	files, err := embeddedFiles(fsys)
 	if err != nil {
 		return DriftReport{}, err

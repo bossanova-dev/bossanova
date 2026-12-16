@@ -13,6 +13,7 @@ go_library(
         "swap_darwin.go",
         "swap_linux.go",
         "swap_other.go",
+        "verified.go",
     ],
     importpath = "github.com/recurser/bossalib/contract/plugin/skillinstall",
     visibility = ["//visibility:public"],
@@ -44,6 +45,7 @@ go_test(
         "perms_unix_test.go",
         "preserve_test.go",
         "record_test.go",
+        "verified_test.go",
     ],
     embed = [":skillinstall"],
     deps = [

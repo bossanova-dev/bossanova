@@ -98,6 +98,14 @@ type Sender struct {
 	store    SendStore
 	resolver audienceResolver
 	logger   zerolog.Logger
+	wake     *domain.Waker
+}
+
+// WithWaker makes a successful Send nudge the delivery worker, so the resolved
+// audience is delivered without waiting for the next poll. Returns s.
+func (s *Sender) WithWaker(w *domain.Waker) *Sender {
+	s.wake = w
+	return s
 }
 
 // NewSender constructs a Sender over the broadcast store and audience resolver.
@@ -196,6 +204,7 @@ func (s *Sender) Send(ctx context.Context, req SendRequest) (*SendResult, error)
 	// delivers the message twice — under two different broadcast ids, which
 	// defeats the at-least-once dedupe hint carried in the prompt.
 	broadcast.State = domain.BroadcastStateResolved
+	s.wake.Wake()
 	if len(deliveries) == 0 {
 		// Zero targets is a successful send, and an empty batch still resolves the
 		// broadcast and stamps target_count = 0. But a resolved broadcast with no

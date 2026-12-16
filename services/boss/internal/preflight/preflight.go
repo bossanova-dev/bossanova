@@ -166,7 +166,7 @@ type probeRunner func(shell, worktree, line string) error
 // The Issue returned is the first one in agents ORDER, not the first to finish,
 // so which screen a user sees never depends on goroutine scheduling.
 func CheckAgentsResolvable(shell string, agents []string, worktree string) *Issue {
-	return checkAgentsResolvable(shell, agents, worktree, runShell)
+	return checkAgentsResolvable(shell, agents, worktree, defaultProbeCache().wrap(runShell))
 }
 
 // checkAgentsResolvable is the testable body of CheckAgentsResolvable; run is
@@ -203,7 +203,7 @@ func checkAgentsResolvable(shell string, agents []string, worktree string, run p
 // probing a whole startup's worth of agents want CheckAgentsResolvable, which
 // keeps the aggregate cost to one budget.
 func CheckAgentResolvable(shell, agent, worktree string) *Issue {
-	return checkAgentResolvable(shell, agent, worktree, runShell)
+	return checkAgentResolvable(shell, agent, worktree, defaultProbeCache().wrap(runShell))
 }
 
 // checkAgentResolvable verifies the agent CLI resolves through the user's login

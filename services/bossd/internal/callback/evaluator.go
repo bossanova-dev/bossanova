@@ -46,6 +46,7 @@ type Evaluator struct {
 	retirer  *Retirer
 	health   webhookHealth        // optional; nil reconciles every PR every pass
 	required requiredChecksSource // optional; nil requires no named checks
+	wake     *domain.Waker        // optional; nudges the delivery worker after a trigger
 	// rateLimitLog logs each read site's quota refusal once per window.
 	rateLimitLog vcs.RateLimitLog
 
@@ -69,6 +70,11 @@ type requiredChecksSource interface {
 // checks_passed_ready stay unsatisfied on a head whose required checks have not
 // run. Must be called before the evaluator is shared. nil-safe.
 func (e *Evaluator) SetRequiredChecks(src requiredChecksSource) { e.required = src }
+
+// SetWake wires the delivery worker's waker, signalled after each successful
+// trigger so delivery does not wait for the next poll. Must be called before
+// the evaluator is shared. nil-safe.
+func (e *Evaluator) SetWake(w *domain.Waker) { e.wake = w }
 
 // requiredFor returns the check names rp requires on a PR into status's base.
 func (e *Evaluator) requiredFor(ctx context.Context, rp string, status *vcs.PRStatus) []string {
@@ -285,6 +291,7 @@ func (e *Evaluator) EvaluatePR(ctx context.Context, repoOwner, repoName string, 
 				Msg("callback evaluator: trigger failed")
 			return fmt.Errorf("trigger callback %s: %w", cb.ID, err)
 		}
+		e.wake.Wake()
 		e.logger.Info().Str("callback_id", cb.ID).Str("trigger", string(cb.Trigger)).
 			Str("repo", rp).Int("pr", prNumber).Msg("callback evaluator: triggered")
 	}

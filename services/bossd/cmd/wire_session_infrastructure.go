@@ -145,6 +145,7 @@ func (w *daemonWiring) wireSessionInfrastructure() error {
 	w.callbackEvaluator = callback.NewEvaluator(w.githubCallbacks, w.ghProvider, time.Now, log.Logger)
 	w.callbackEvaluator.SetRetirer(w.callbackRetirer)
 	w.callbackEvaluator.SetRequiredChecks(w.checkPolicy)
+	w.callbackEvaluator.SetWake(w.callbackWake)
 
 	// --- Settings + Display Poller ---
 

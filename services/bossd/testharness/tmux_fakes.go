@@ -259,6 +259,20 @@ func (f *CronReadyTmuxFake) cmd(ctx context.Context, name string, args ...string
 		cmd.Stdin = strings.NewReader(b.String())
 		return cmd
 
+	case "list-panes":
+		// One active, live pane per live session, in the production row shape
+		// "#{session_name}\t#{window_active}\t#{pane_active}\t#{pane_dead}".
+		var b strings.Builder
+		for _, sessName := range slices.Sorted(maps.Keys(f.liveSessions)) {
+			if f.liveSessions[sessName] {
+				fmt.Fprintf(&b, "%s\t1\t1\t0\n", sessName)
+			}
+		}
+		f.mu.Unlock()
+		cmd := exec.CommandContext(ctx, "cat")
+		cmd.Stdin = strings.NewReader(b.String())
+		return cmd
+
 	case "show-environment":
 		// args = ["show-environment", "-t", name, key]. Real tmux prints
 		// "KEY=value" for a set variable and exits non-zero otherwise, which

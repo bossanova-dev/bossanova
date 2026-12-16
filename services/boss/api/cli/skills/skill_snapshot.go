@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing/fstest"
 	"time"
@@ -259,7 +260,9 @@ func snapshotSkillFSWithGuardAndGeneration(fsys fs.FS, guard func() (bool, error
 			if err := validateSnapshotSkillPayload(frozen); err != nil {
 				return nil, fmt.Errorf("validate checkout skill snapshot: %w", err)
 			}
-			return frozen, nil
+			// The capture is frozen and its manifest was just computed twice
+			// over, so later manifest and drift checks need not hash it again.
+			return libskillinstall.WithManifest(frozen, frozenManifest), nil
 		}
 	}
 	return nil, fmt.Errorf("checkout skill sources changed during capture after %d attempts", skillSnapshotAttempts)
@@ -364,7 +367,21 @@ type checkoutSkillSourceRewriteClaimIdentity struct {
 	ownerPresent  bool
 }
 
+// checkoutLockPaths memoizes checkoutLockPath for the life of the process. A
+// startup snapshot resolves the same few git-path names around every capture
+// attempt, and each resolution is a git subprocess; the answer cannot change
+// under a running boss command.
+var checkoutLockPaths sync.Map
+
+type checkoutLockKey struct{ repoRoot, lockName string }
+
 func checkoutLockPath(repoRoot, lockName string) (string, error) {
+	key := checkoutLockKey{repoRoot, lockName}
+	if cached, ok := checkoutLockPaths.Load(key); ok {
+		if path, isString := cached.(string); isString {
+			return path, nil
+		}
+	}
 	lockPath, err := checkoutGitOutput(repoRoot, "rev-parse", "--git-path", lockName)
 	if err != nil {
 		return "", fmt.Errorf("find checkout update lock %q: %w", lockName, err)
@@ -372,6 +389,7 @@ func checkoutLockPath(repoRoot, lockName string) (string, error) {
 	if !filepath.IsAbs(lockPath) {
 		lockPath = filepath.Join(repoRoot, lockPath)
 	}
+	checkoutLockPaths.Store(key, lockPath)
 	return lockPath, nil
 }
 

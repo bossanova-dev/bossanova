@@ -319,6 +319,11 @@ func (s *countingAttentionSnapshots) ListBySession(ctx context.Context, id strin
 	return s.store.ListBySession(ctx, id, limit)
 }
 
+func (s *countingAttentionSnapshots) ListLatestBySessions(ctx context.Context, ids []string) (map[string]domain.CheckSnapshot, error) {
+	s.calls++
+	return s.store.ListLatestBySessions(ctx, ids)
+}
+
 func (s *countingAttentionSnapshots) ListBySessionHead(ctx context.Context, id, head string) ([]domain.CheckSnapshot, error) {
 	s.calls++
 	return s.store.ListBySessionHead(ctx, id, head)

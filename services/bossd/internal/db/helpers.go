@@ -48,3 +48,17 @@ func execCommit(ctx context.Context, conn *sql.Conn) error {
 	_, err := conn.ExecContext(ctx, `COMMIT`)
 	return err
 }
+
+// inChunkSize bounds the values one batch IN list binds, well under SQLite's
+// variable limit.
+const inChunkSize = 500
+
+// forEachChunk calls fn with consecutive chunks of at most inChunkSize items.
+func forEachChunk[T any](items []T, fn func([]T) error) error {
+	for start := 0; start < len(items); start += inChunkSize {
+		if err := fn(items[start:min(start+inChunkSize, len(items))]); err != nil {
+			return err
+		}
+	}
+	return nil
+}

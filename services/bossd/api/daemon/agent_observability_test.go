@@ -73,6 +73,16 @@ func (f fakeRotationEventStore) ListBySession(_ context.Context, sessionID strin
 	return out, nil
 }
 
+func (f fakeRotationEventStore) ListBySessions(ctx context.Context, sessionIDs []string, limit int) (map[string][]db.RotationEvent, error) {
+	out := map[string][]db.RotationEvent{}
+	for _, id := range sessionIDs {
+		if evs, _ := f.ListBySession(ctx, id, limit); len(evs) > 0 {
+			out[id] = evs
+		}
+	}
+	return out, nil
+}
+
 func (f fakeRotationEventStore) GetByConfirmedAuthInvalidationSince(_ context.Context, sessionID, chatID string, since time.Time) (bool, error) {
 	for _, ev := range f.events {
 		if ev.SessionID == sessionID &&

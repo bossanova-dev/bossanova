@@ -201,28 +201,40 @@ func hasUserTextBlock(raw json.RawMessage) bool {
 	return false
 }
 
-// chatTitle reads the JSONL file for the given Claude session and returns the
-// latest explicit rename summary when present, otherwise the first user message
-// as a title. explicit is true only for rename-derived titles.
-func chatTitle(worktreePath, claudeID string) (title string, explicit bool) {
+// chatTitleInDir reads the JSONL file for a Claude session from a specific
+// directory. Stateless; useful for testing.
+func chatTitleInDir(projectDir, claudeID string) (title string, explicit bool) {
+	path, ok := titlePathInDir(projectDir, claudeID)
+	if !ok {
+		return "", false
+	}
+	return parseSessionMeta(path)
+}
+
+// titlePathInDir joins the transcript path for a session id, rejecting ids that
+// are not canonical UUIDs before they can reach the join.
+func titlePathInDir(projectDir, claudeID string) (string, bool) {
+	if !agentsession.IsCanonicalUUID(claudeID) {
+		return "", false
+	}
+	return filepath.Join(projectDir, claudeID+".jsonl"), true
+}
+
+// cachedChatTitle returns the latest explicit rename for the given Claude
+// session, otherwise its first user message, as a title; explicit is true only
+// for rename-derived titles. It goes through a titleProbe, so repeated lookups
+// of an unchanged transcript do not re-parse it.
+func cachedChatTitle(p *titleProbe, worktreePath, claudeID string) (title string, explicit bool) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
 		return "", false
 	}
-
 	projectDir := filepath.Join(homeDir, ".claude", "projects", pathToProjectKey(worktreePath))
-	return chatTitleInDir(projectDir, claudeID)
-}
-
-// chatTitleInDir reads the JSONL file for a Claude session from a specific
-// directory. Used by chatTitle and useful for testing.
-func chatTitleInDir(projectDir, claudeID string) (title string, explicit bool) {
-	if !agentsession.IsCanonicalUUID(claudeID) {
+	path, ok := titlePathInDir(projectDir, claudeID)
+	if !ok {
 		return "", false
 	}
-	path := filepath.Join(projectDir, claudeID+".jsonl")
-	summary, explicit := parseSessionMeta(path)
-	return summary, explicit
+	return p.title(path)
 }
 
 // pathToProjectKey converts a filesystem path to a Claude Code project key.
@@ -270,62 +282,6 @@ type jsonlLine struct {
 type jsonlMsg struct {
 	Role    string          `json:"role"`
 	Content json.RawMessage `json:"content"`
-}
-
-// parseSessionMeta scans a JSONL transcript to extract a title. It prefers the
-// last Claude /rename summary line, falling back to the first user message in
-// the bounded opening window.
-func parseSessionMeta(path string) (summary string, explicit bool) {
-	// Clean last before the read: this ~/.claude/projects/<key>/<id>.jsonl path
-	// is built by chatTitleInDir, which rejects traversal in the caller-supplied
-	// session id before the join (G304).
-	cleaned := filepath.Clean(path)
-	f, err := os.Open(cleaned)
-	if err != nil {
-		return "", false
-	}
-	defer func() { _ = f.Close() }()
-
-	var firstUserSummary string
-	var customTitle string
-	var renameSummary string
-	reader := bufio.NewReader(f)
-	for i := 0; ; i++ {
-		lineBytes, err := reader.ReadBytes('\n')
-		if len(lineBytes) == 0 && err != nil {
-			break
-		}
-		var line jsonlLine
-		if err := json.Unmarshal(bytes.TrimSpace(lineBytes), &line); err == nil {
-			if line.Type == "custom-title" {
-				// Claude Code appends a fresh custom-title line on every explicit
-				// rename and never writes an empty one, so keeping the last
-				// non-empty value tracks the user's most recent chosen title.
-				if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(line.CustomTitle))); t != "" {
-					customTitle = t
-				}
-			}
-			if line.Type == "summary" {
-				if t := agentruntime.TruncateSummary(agentruntime.FirstLine(agentruntime.StripXMLTags(line.Summary))); t != "" {
-					renameSummary = t
-				}
-			}
-			if i < maxScanLines && line.Type == "user" && line.Message.Role == "user" && !line.IsMeta && firstUserSummary == "" {
-				firstUserSummary = extractText(line.Message.Content)
-			}
-		}
-		if err != nil {
-			break
-		}
-	}
-
-	if customTitle != "" {
-		return customTitle, true
-	}
-	if renameSummary != "" {
-		return renameSummary, true
-	}
-	return firstUserSummary, false
 }
 
 // extractText pulls the first text content from a user message.

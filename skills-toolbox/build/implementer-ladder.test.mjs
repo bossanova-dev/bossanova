@@ -145,7 +145,82 @@ test('codex skips the hard step its inherited routine step already ran and escal
   ])
 })
 
-test('codex dispatches name the model and no effort', (t) => {
+const THREAD = '01a27da9-4a87-7ad0-bbec-96a7164196ed'
+
+/** A Codex session's env whose rollout records each of `efforts` as a turn's effort, in order. */
+function codexSession(t, ...efforts) {
+  const home = tempDir('implementer-ladder-codex-home-', t)
+  const day = path.join(home, 'sessions', '2026', '12', '16')
+  fs.mkdirSync(day, { recursive: true })
+  const lines = efforts.map((effort) =>
+    JSON.stringify({ type: 'turn_context', payload: { model: 'gpt-5.5', effort } }),
+  )
+  fs.writeFileSync(
+    path.join(day, `rollout-2026-12-16T16-02-56-${THREAD}.jsonl`),
+    `${lines.join('\n')}\n${JSON.stringify({ type: 'event_msg', payload: {} })}\n`,
+  )
+  return { CODEX_HOME: home, CODEX_THREAD_ID: THREAD }
+}
+
+const codex = ['--agent', 'codex', '--self', 'gpt-5.5']
+
+test('a codex session already at high never re-runs its routine step as the high step, and still retries once', (t) => {
+  assert.deepEqual(escalations({ ...repo(t), env: codexSession(t, 'medium', 'high') }, codex), [
+    '0:null@null',
+    '1:gpt-5.5@null',
+    'exhausted',
+  ])
+})
+
+test('a codex session below high, or whose effort is unknown, escalates to high effort', (t) => {
+  const unknown = [
+    codexSession(t, 'high', 'medium'),
+    codexSession(t, 'low'),
+    codexSession(t, null),
+    { CODEX_THREAD_ID: THREAD, CODEX_HOME: tempDir('implementer-ladder-empty-home-', t) },
+    {},
+  ]
+  for (const env of unknown) {
+    assert.deepEqual(
+      escalations({ ...repo(t), env }, codex),
+      ['0:null@null', '2:gpt-5.5@high', 'exhausted'],
+      JSON.stringify(env),
+    )
+  }
+})
+
+test('a codex subagent default in the user or project config stops the ladder assuming inheritance', (t) => {
+  const session = codexSession(t, 'high')
+  const userConfig = (text) => fs.writeFileSync(path.join(session.CODEX_HOME, 'config.toml'), text)
+
+  userConfig('# default_subagent_reasoning_effort = "low"\n[agents]\nmax_depth = 1\n')
+  assert.deepEqual(escalations({ ...repo(t), env: session }, codex), [
+    '0:null@null',
+    '1:gpt-5.5@null',
+    'exhausted',
+  ])
+
+  userConfig('[agents]\ndefault_subagent_reasoning_effort = "low"\n')
+  assert.deepEqual(escalations({ ...repo(t), env: session }, codex), [
+    '0:null@null',
+    '2:gpt-5.5@high',
+    'exhausted',
+  ])
+
+  userConfig('')
+  const project = repo(t)
+  fs.mkdirSync(path.join(project.dir, '.codex'))
+  fs.writeFileSync(
+    path.join(project.dir, '.codex', 'config.toml'),
+    'agents.default_subagent_model = "gpt-5.5-mini"\n',
+  )
+  assert.deepEqual(
+    escalations({ ...project, env: { ...session, CODEX_THREAD_ID: 'other' } }, codex),
+    ['0:null@null', '1:gpt-5.5@null', '2:gpt-5.5@high', 'exhausted'],
+  )
+})
+
+test('codex dispatches name the model and no effort, and start without the parent history', (t) => {
   const r = repo(t)
   const res = ladder(
     r,
@@ -159,7 +234,12 @@ test('codex dispatches name the model and no effort', (t) => {
     '--raise',
     'underspecified',
   )
-  assert.deepEqual([res.json.model, res.json.effort], ['gpt-5.5', null])
+  assert.deepEqual([res.json.model, res.json.effort, res.json.forkTurns], ['gpt-5.5', null, 'none'])
+  ladder(r, 'record', '--task', 'task-1', '--outcome', 'failed')
+  const escalated = ladder(r, 'next', '--task', 'task-1', '--agent', 'codex', '--self', 'gpt-5.5')
+  assert.deepEqual([escalated.json.effort, escalated.json.forkTurns], ['high', 'none'])
+  const onClaude = ladder(r, 'pick', '--task', 'task-2', ...claude)
+  assert.equal('forkTurns' in onClaude.json, false)
 })
 
 test('pick on a resumed task never lowers it and never re-runs a landed one', (t) => {

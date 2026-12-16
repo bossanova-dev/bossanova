@@ -241,7 +241,7 @@ func TestOrgRosterSyncTeammateProofPageKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newProofKeyFixture(t, config.CloudControlFull)
-	f.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: sync}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(f.now))
+	f.useApprovals(RosterCommandKeys{Teammates: sync}, sync)
 	id := teammate.Devices()[0].ID
 	nonce := proofKeyNonce(21)
 	result := f.dispatch(t, f.signed(t, signing, proofKeyDaemon, id, nonce, proofKeyHead))

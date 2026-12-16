@@ -81,9 +81,10 @@ subagent output paths) goes under `$BOSS_VERIFY_RUN_DIR`, which no other run sha
 Every `verify-gate.mjs` verb prints one JSON line. A failed read is **unknown**, never a pass: when
 a verb exits non-zero or prints nothing parseable, report it and stop on that PR.
 
-A dispatch marked with a model role names the model and effort
+Every subagent starts fresh: on Codex, `spawn_agent` passes `fork_turns: "none"` and the brief
+carries everything the subagent needs. A dispatch marked with a model role names the model and effort
 `node "$BOSS_VERIFY_TOOLBOX/skill-models.mjs" dispatch --role <role> --agent <your agent> --self <your model> --root "<trustedRoot>"`
-prints (Claude `model` and `effort`, Codex model and `reasoning_effort`; omit a null field), where
+prints (Claude `model` and `effort`; Codex `model`, `reasoning_effort` and `fork_turns`; omit a null field), where
 `<trustedRoot>` is `facts.trustedRoot` from the latest judge output, even when empty: the model
 config comes from the trusted tree, never this worktree, so a head cannot pick its own graders.
 

@@ -158,10 +158,11 @@ Once Preflight has pinned, read `references/…` and `agents/…` from `$BOSS_BU
    inline fast path (`completion-gate.mjs fast-path` → `verify-gate.mjs merge`) runs only with
    `buildDefaults.verifyFastPath: true`, an enabled `/boss-verify` cron job and a `pass` verdict.
 6. **Await every subagent.** Dispatch with awaited `Task` (Claude) or `spawn_agent` + `wait_agent`
-   (Codex); never background a dispatch and move on. A dispatch marked with a model role names the
-   model and effort
+   (Codex); never background a dispatch and move on. Every Codex `spawn_agent` passes
+   `fork_turns: "none"`: the subagent starts without your history, so its brief carries all it needs.
+   A dispatch marked with a model role names the model and effort
    `node "$BOSS_BUILD_TOOLBOX/skill-models.mjs" dispatch --role <role> --agent <your agent> --self <your model>`
-   prints (Claude `model` and `effort`, Codex model and `reasoning_effort`); omit a null field.
+   prints (Claude `model` and `effort`; Codex `model`, `reasoning_effort` and `fork_turns`); omit a null field.
    Implementers take theirs from Step 5's ladder. Keep bulk output (diffs, CI logs, review
    transcripts) inside subagents that return short summaries. On Codex, after reading each result,
    release the completed subagent using `close_agent` when exposed or the documented host release
@@ -705,7 +706,7 @@ satisfied)`. For each task `task-N`, in order:
    left: Step 12 `BLOCKED`, as from `next` below.
 
 2. **Dispatch** one fresh awaited subagent on the printed `model` and `effort` (Claude `Task`
-   `model` and `effort`; Codex `spawn_agent` model and `reasoning_effort`); omit a null field. Brief
+   `model` and `effort`; Codex `spawn_agent` `model`, `reasoning_effort` and `fork_turns`); omit a null field. Brief
    it with `$PLAN_FILE`, the task, rule 2 and the three contracts below. It writes the failing test
    first, runs only the narrowest command covering the task until it fails for the right reason,
    writes the minimal code, re-runs it green and reviews its task against the plan; full suites are

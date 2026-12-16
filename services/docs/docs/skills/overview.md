@@ -75,10 +75,17 @@ implementer, then on the hard implementer at `high` effort. A step that would ru
 at the same effort as the attempt that just failed is skipped. A task's first failure always gets
 one retry, even when every later step would repeat it (a Sonnet session runs each step on Sonnet at
 `high`). After that the build stops `BLOCKED`. Codex and Antigravity subagents run on the
-session's model unless the dispatch names one. With no `buildImplementer` configured there, the
-routine implementer already runs the hard implementer's model, so Codex goes on to `high` effort
-and Antigravity, which takes no effort, gets the one retry.
+session's model unless the dispatch names one, and Codex subagents also run at the session's
+effort. With no `buildImplementer` configured there, the routine implementer already runs the hard
+implementer's model. Codex then goes on to `high` effort, unless the session already runs at
+`high`. That session, and Antigravity, which takes no effort, get the one retry. When a Codex
+config sets `default_subagent_model` or `default_subagent_reasoning_effort`, the ladder no longer
+assumes a subagent inherits the session's model or effort.
 The pull request lists every task's attempts under `## Implementer routing`.
+
+On Codex, every subagent a boss skill dispatches starts without the dispatching session's history
+(`spawn_agent` with `fork_turns: "none"`), as Claude and Antigravity subagents already do. Reviewers,
+the verify judge and implementers see only their brief, never the orchestrator's reasoning.
 
 To pick a model per role, and per agent, add a `models` block to `.boss-skills.json`. A role it
 names overrides both defaults, including the second-model and second-judge CLIs:

@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	core "github.com/recurser/bossalib/contract/cloud/deviceroster"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/clocktest"
 	"github.com/recurser/bossalib/kit/config"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/deviceroster"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/proofseal"
 	"github.com/recurser/bossd/internal/streamseal"
@@ -96,6 +98,7 @@ func newProofKeyFixture(t *testing.T, mode config.CloudControlMode, approved ...
 				RepoID: "repo-1", PRNumber: 12, HeadSHA: proofKeyHead,
 				PageURL: "https://review.example/review/acme/web/12?head=" + proofKeyHead + "#k=" + proofseal.FragmentKey(pageKey),
 			}},
+			SealingKeys: approvals,
 		},
 		DaemonID: proofKeyDaemon,
 		Logger:   zerolog.Nop(),
@@ -252,5 +255,84 @@ func TestDispatchGetProofPageKeySignedModeConsumesNonceOnce(t *testing.T) {
 	}
 	if result := f.dispatch(t, command); result.GetOk() {
 		t.Fatal("replayed key request accepted")
+	}
+}
+
+// useApprovals verifies signatures through keys and resolves sealing keys
+// through sealing, the two readers the production wiring gives the client.
+func (f *proofKeyFixture) useApprovals(keys RosterCommandKeys, sealing ViewerCommandApprovalReader) {
+	f.client.viewerCommands = NewViewerCommandVerifier(keys, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(f.now))
+	f.client.proofPageKeys.SealingKeys = sealing
+}
+
+// newRosterProofKeyFixture reads both signing and sealing keys from the
+// locally verified device roster.
+func newRosterProofKeyFixture(t *testing.T, roster *deviceroster.Service) *proofKeyFixture {
+	t.Helper()
+	f := newProofKeyFixture(t, config.CloudControlFull)
+	f.useApprovals(RosterCommandKeys{Roster: roster}, roster)
+	return f
+}
+
+func TestDispatchGetProofPageKeySealsToTheRosterBrowsersSealingKey(t *testing.T) {
+	ctx := t.Context()
+	_, remote := terminalRosterFixture(t)
+	roster := terminalRosterService(t, remote, 1)
+	if err := roster.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	browser, sealing := terminalRosterBrowser(t)
+	if err := roster.SignAdd(ctx, browser); err != nil {
+		t.Fatal(err)
+	}
+	f := newRosterProofKeyFixture(t, roster)
+	signer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
+	nonce := proofKeyNonce(0x61)
+
+	result := f.dispatch(t, f.signed(t, signer, proofKeyDaemon, browser.ID, nonce, proofKeyHead))
+	if !result.GetOk() {
+		t.Fatalf("roster browser's request = %v, want the sealed key", result)
+	}
+	pc := streamseal.ProofPageKeyContext{
+		DaemonID: proofKeyDaemon, ViewerDeviceID: browser.ID, SessionID: proofKeySession,
+		PRNumber: 12, HeadSHA: proofKeyHead, RequestNonce: nonce,
+	}
+	sealed := streamseal.SealedProofPageKey{Box: result.GetGetProofPageKey().GetBox(), Signature: result.GetGetProofPageKey().GetSignature()}
+	key, err := streamseal.OpenProofPageKey(sealing, f.identity.Public().(ed25519.PublicKey), pc, sealed)
+	if err != nil || !bytes.Equal(key, f.pageKey) {
+		t.Fatalf("roster browser opened %x, %v; want the page key", key, err)
+	}
+}
+
+func TestDispatchGetProofPageKeyRefusesARosterSignerWithNoApprovedSealingKey(t *testing.T) {
+	for name, device := range map[string]func(core.Device) core.Device{
+		"signing-only device": func(d core.Device) core.Device {
+			d.Kind, d.SealingPub = core.DeviceKindCLI, nil
+			return d
+		},
+		"hosted service": func(d core.Device) core.Device {
+			d.Kind, d.Label = core.DeviceKindHostedService, "Bossanova hosted MCP gateway"
+			return d
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			_, remote := terminalRosterFixture(t)
+			roster := terminalRosterService(t, remote, 1)
+			if err := roster.Sync(ctx); err != nil {
+				t.Fatal(err)
+			}
+			browser, _ := terminalRosterBrowser(t)
+			signerDevice := device(browser)
+			if err := roster.SignAdd(ctx, signerDevice); err != nil {
+				t.Fatal(err)
+			}
+			f := newRosterProofKeyFixture(t, roster)
+			signer := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))
+			result := f.dispatch(t, f.signed(t, signer, proofKeyDaemon, signerDevice.ID, proofKeyNonce(0x62), proofKeyHead))
+			if result.GetOk() || result.GetErrorCode() != pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION || result.GetGetProofPageKey() != nil {
+				t.Fatalf("result = %v, want a failed-precondition refusal with no key", result)
+			}
+		})
 	}
 }

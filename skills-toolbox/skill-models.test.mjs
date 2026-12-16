@@ -6,7 +6,12 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { tempDir } from '../scripts/test-infra/test-tmpdir.mjs'
-import { resolveConfiguredModel, resolveRoleModel, sameDispatch } from './skill-models.mjs'
+import {
+  codexSessionEffort,
+  resolveConfiguredModel,
+  resolveRoleModel,
+  sameDispatch,
+} from './skill-models.mjs'
 
 const SCRIPT_PATH = fileURLToPath(new URL('./skill-models.mjs', import.meta.url))
 
@@ -347,15 +352,21 @@ test('dispatch with --root reads only that tree', (t) => {
   })
 })
 
-test('dispatch names no effort for Codex or Antigravity and keeps their model choice', (t) => {
+test('dispatch starts every Codex subagent without the parent history, names no effort for Codex or Antigravity and keeps their model choice', (t) => {
   const repo = tempDir('skill-models-dispatch-agents-', t)
   fs.writeFileSync(
     path.join(repo, '.boss-skills.json'),
     JSON.stringify({ models: { buildImplementer: { codex: 'gpt-5.5-mini' } } }),
   )
   for (const [agent, self, role, expected] of [
-    ['codex', 'gpt-5.5', 'verifyJudge', { model: 'gpt-5.5', effort: null }],
-    ['codex', 'gpt-5.5', 'buildImplementer', { model: 'gpt-5.5-mini', effort: null }],
+    ['codex', 'gpt-5.5', 'verifyJudge', { model: 'gpt-5.5', effort: null, forkTurns: 'none' }],
+    [
+      'codex',
+      'gpt-5.5',
+      'buildImplementer',
+      { model: 'gpt-5.5-mini', effort: null, forkTurns: 'none' },
+    ],
+    ['codex', 'gpt-5.5', 'reviewGuidelines', { model: null, effort: null, forkTurns: 'none' }],
     ['antigravity', 'pro', 'reviewSecurity', { model: 'pro', effort: null }],
     ['antigravity', 'pro', 'reviewGuidelines', { model: null, effort: null }],
   ]) {
@@ -399,4 +410,46 @@ test('a dispatch naming no model runs the dispatcher model on codex and antigrav
     assert.equal(sameDispatch(inherited, { model: 'flash', effort: null }, context), false, agent)
     assert.equal(sameDispatch(inherited, { model: self, effort: 'high' }, context), false, agent)
   }
+})
+
+test('on codex a dispatch naming no effort runs the session effort, when it is known', () => {
+  const inherited = { model: null, effort: null }
+  const high = { model: 'gpt-5.5', effort: 'high' }
+  const context = { agent: 'codex', self: 'gpt-5.5', env: {} }
+  assert.equal(sameDispatch(inherited, high, { ...context, selfEffort: 'high' }), true)
+  assert.equal(sameDispatch(inherited, high, { ...context, selfEffort: 'medium' }), false)
+  assert.equal(sameDispatch(inherited, high, { ...context, selfEffort: null }), false)
+  assert.equal(sameDispatch(inherited, high, context), false)
+  for (const agent of ['claude', 'antigravity']) {
+    const other = { agent, self: 'gpt-5.5', env: {}, selfEffort: 'high' }
+    assert.equal(sameDispatch(inherited, high, other), false, agent)
+  }
+})
+
+test("the codex session effort is its rollout's latest turn effort, read past long trailing events", (t) => {
+  const home = tempDir('skill-models-codex-home-', t)
+  const thread = '01a27da9-4a87-7ad0-bbec-96a7164196ed'
+  const day = path.join(home, 'sessions', '2026', '12', '16')
+  fs.mkdirSync(day, { recursive: true })
+  const rollout = path.join(day, `rollout-2026-12-16T16-02-56-${thread}.jsonl`)
+  const turn = (effort) => JSON.stringify({ type: 'turn_context', payload: { effort } })
+  const output = JSON.stringify({ type: 'event_msg', payload: { text: 'é'.repeat(1_700_000) } })
+  fs.writeFileSync(rollout, [turn('low'), turn('high'), output, output, ''].join('\n'))
+  const env = { CODEX_HOME: home, CODEX_THREAD_ID: thread }
+  assert.equal(codexSessionEffort(env), 'high')
+
+  fs.appendFileSync(rollout, `${turn('medium')}\n`)
+  assert.equal(codexSessionEffort(env), 'medium')
+
+  fs.appendFileSync(rollout, `${turn(null)}\n`)
+  assert.equal(codexSessionEffort(env), null)
+
+  assert.equal(codexSessionEffort({ CODEX_HOME: home }), null)
+  assert.equal(codexSessionEffort({ CODEX_HOME: home, CODEX_THREAD_ID: 'other' }), null)
+
+  fs.appendFileSync(rollout, `${turn('xhigh')}\n`)
+  const user = tempDir('skill-models-home-', t)
+  fs.mkdirSync(path.join(user, '.codex'))
+  fs.renameSync(path.join(home, 'sessions'), path.join(user, '.codex', 'sessions'))
+  assert.equal(codexSessionEffort({ HOME: user, CODEX_THREAD_ID: thread }), 'xhigh')
 })

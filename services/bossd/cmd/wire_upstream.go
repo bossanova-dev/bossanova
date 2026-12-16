@@ -459,7 +459,7 @@ func (w *daemonWiring) wireUpstream() {
 			CloudControl:             cloudControl,
 			ContentKeys:              sessionKeys,
 			ViewerCommands:           upstream.NewViewerCommandVerifier(w.commandSigningKeys(), w.viewerCommandNonces, cfg.DaemonID, nil),
-			ProofPageKeys:            upstream.ProofPageKeyConfig{IdentityKey: identityKey, Sessions: w.sessions, Links: w.proofPageLinks},
+			ProofPageKeys:            upstream.ProofPageKeyConfig{IdentityKey: identityKey, Sessions: w.sessions, Links: w.proofPageLinks, SealingKeys: terminalSealing.Approvals},
 			TargetObjects:            targets,
 			TerminalSealingSupported: terminalSealing.IsAvailable(),
 			ChatAttachmentSupported:  w.chatUploadMgr != nil,

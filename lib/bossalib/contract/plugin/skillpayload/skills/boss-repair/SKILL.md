@@ -273,7 +273,7 @@ judgement.
    reviewed tree: run each skill in `review.skills`, report-only (no `--fix`), as a fresh awaited
    subagent naming the model and effort
    `node "$BOSS_REPAIR_TOOLBOX/skill-models.mjs" dispatch --role reviewMember --agent <your agent> --self <your model>`
-   prints (omit a null field), whose prompt's first line is `[bs-reviewer-dispatch]` and states `BASE=<review.base>`,
+   prints (omit a null field; Codex passes `fork_turns: "none"`), whose prompt's first line is `[bs-reviewer-dispatch]` and states `BASE=<review.base>`,
    `HEAD=<review.head>`, `PRIOR_VERDICT=<review.priorVerdict>` when present, and `OUT_DIR=` its `review.outDirs` entry (inline once if dispatch fails;
    wait up to `review.hangGuardMs`), then re-run the command once with `--review-verdict <file>`
    for each `review.verdictFiles` entry. When `reasons` also includes `generated-paths-unproven`,
@@ -341,7 +341,8 @@ judgement.
 
 You may run a strategy in a dispatched subagent to keep diffs and CI logs out of your own context —
 await it (this core's `toolbox/bs-dispatch-await.mjs` is the completion oracle), never fire and
-forget. A dispatched worker sees only its brief, so the brief must state rule 7: a cause already on
+forget. A dispatched worker, here or anywhere in this skill, sees only its brief (on Codex,
+`spawn_agent` passes `fork_turns: "none"`), so the brief must state rule 7: a cause already on
 the base is a residual, reported and not fixed. If dispatch is unavailable or fails, do the work
 inline.
 

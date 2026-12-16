@@ -40,7 +40,8 @@ skill does the I/O.
 - **An empty eligible set is success.**
 - **Implementation only.** Children run as `create_session` with `tmux_unattended: true`. Planning,
   recon and plan review never go through that path: run them as a subagent, or as a visible planning
-  chat via `createPlanningChat` (`quick_chat: true`).
+  chat via `createPlanningChat` (`quick_chat: true`). Every subagent starts fresh: on Codex,
+  `spawn_agent` passes `fork_turns: "none"`.
 
 ## Adapter seams
 

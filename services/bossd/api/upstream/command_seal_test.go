@@ -392,15 +392,17 @@ func TestCommandErrorSealing_TerminalEncryption_AC297501(t *testing.T) {
 				c.hostname = "mac-mini"
 				c.daemonID = "daemon"
 				c.deviceRoster = stubEnrolledRoster{hasOther: true}
-				c.viewerCommands = NewViewerCommandVerifier(&viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{
+				approvals := &viewerCommandApprovalStub{approvals: map[string]*domain.ViewerDeviceApproval{
 					"owner": {ViewerDeviceID: "owner", SigningPublicKey: ownerPub},
-				}}, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
+				}}
+				c.viewerCommands = NewViewerCommandVerifier(approvals, newViewerCommandNonceStub(), "daemon", clocktest.New(now))
 				capture := &sharedUsageCapture{}
 				c.usageShare, c.usageRecorder = capture, capture
 				c.proofPageKeys = ProofPageKeyConfig{
 					IdentityKey: identityKey,
 					Sessions:    proofKeySessionStub{"sa": {ID: "sa", RepoID: "a", PRNumber: &pr}},
 					Links:       proofKeyLinkStub{},
+					SealingKeys: approvals,
 				}
 				policy := targetPolicy{machine: config.CloudControlFull, repos: map[string]config.CloudControlMode{"a": config.CloudControlFull, "b": config.CloudControlReadOnly}}
 				if encRequired {

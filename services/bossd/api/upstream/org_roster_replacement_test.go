@@ -37,7 +37,7 @@ func TestOrgRosterRevocationReplacementRetainsCloudIdentity(t *testing.T) {
 		}
 	}
 	proof := newProofKeyFixture(t, config.CloudControlFull)
-	proof.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(proof.now))
+	proof.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 	controls, _, _ := targetClient()
 	controls.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
 	controls.deviceRoster = stubEnrolledRoster{hasOther: true}

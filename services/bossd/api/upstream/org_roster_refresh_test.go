@@ -10,7 +10,6 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
-	"github.com/recurser/bossalib/kit/clocktest"
 	"github.com/recurser/bossalib/kit/config"
 )
 
@@ -154,7 +153,7 @@ func TestOrgRosterRefreshOffReaderRetriesAndJoins(t *testing.T) {
 		controls, handler, _ := targetClient()
 		controls.organizationRoster = roster
 		fixture := newProofKeyFixture(t, config.CloudControlFull)
-		fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
+		fixture.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 		push := &pb.OrchestratorCommand{Cmd: &pb.OrchestratorCommand_OrganizationRosterHead{OrganizationRosterHead: &pb.OrganizationRosterHeadCommand{OrganizationId: "org"}}}
 		if result := controls.dispatchCommand(ctx, push, nil).GetResult(); !result.GetOk() {
 			t.Fatal(result)

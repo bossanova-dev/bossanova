@@ -54,7 +54,8 @@ print the per-environment report and stop. For `--dry-run`, print the candidates
 stop; running an extension would perform the release.
 
 For each candidate in declared order, use the selected `descriptor` from the helper. Read its
-`skillPath` and dispatch a fresh awaited subagent with those instructions, `dir`, and this envelope:
+`skillPath` and dispatch a fresh awaited subagent (on Codex, `spawn_agent` with
+`fork_turns: "none"`) with those instructions, `dir`, and this envelope:
 
 ```json
 {

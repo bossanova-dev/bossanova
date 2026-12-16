@@ -84,7 +84,7 @@ BOSS_FINALIZE_TOOLBOX="$BOSS_FINALIZE_PIN/toolbox"
 ```
 
 Run Steps 1–7 in **one** fresh awaited subagent (`general-purpose`, `model: "sonnet"` — the happy
-path is mechanical), bounded by `BOSS_SKILL_EXTENSION_TIMEOUT_MS` (default 300000 ms) and classified
+path is mechanical; on Codex, `spawn_agent` with `fork_turns: "none"`), bounded by `BOSS_SKILL_EXTENSION_TIMEOUT_MS` (default 300000 ms) and classified
 with `toolbox/bs-dispatch-await.mjs`; never background it. Give it the branch, PR URL and number, base
 branch, the gate commands and the "Done means" list above. It uses the pinned form below
 and never creates or removes the pin. It keeps all bulk output (logs, diffs,

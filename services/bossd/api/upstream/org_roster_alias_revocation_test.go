@@ -88,7 +88,7 @@ func TestOrgRosterRevocationAcrossOrganizationsRejectsEveryIdentity(t *testing.T
 		t.Fatal(err)
 	}
 	proof := newProofKeyFixture(t, config.CloudControlFull)
-	proof.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(proof.now))
+	proof.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 	controls, handler, _ := targetClient()
 	controls.cloudControl = targetPolicy{machine: config.CloudControlFull, encryptionRequired: true}
 	controls.deviceRoster = stubEnrolledRoster{hasOther: true}
@@ -125,7 +125,7 @@ func TestOrgRosterRevocationAcrossOrganizationsRejectsEveryIdentity(t *testing.T
 	if err := roster.Sync(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	proof.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(proof.now))
+	proof.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 	controls.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), "daemon", clocktest.New(proof.now))
 	check(false, 131)
 	if handler.stopCalls.Load() != 2 {

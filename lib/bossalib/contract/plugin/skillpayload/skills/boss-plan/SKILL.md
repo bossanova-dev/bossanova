@@ -118,6 +118,8 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh <step> [--flag value …]
    where the scratch is the only copy of the intended bytes; idle unattended or completed skill pins are left for the Phase 0 reaper; unfinished interactive pins are retained so paused runs can resume.
 6. **Labels merge.** `save_issue` `labels` replaces the whole set: compute it only with
    `plan/plan-label-merge.mjs` from a fresh label read, never by hand.
+7. **Subagents start fresh.** On Codex every `spawn_agent` passes `fork_turns: "none"`; a subagent
+   sees only its brief.
 
 ## Phase 0 — Preflight
 
@@ -292,7 +294,7 @@ plan in its own context and returns only a path and bounded metadata.
 
 3. Dispatch a `general-purpose` subagent naming the model and effort
    `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-models.mjs dispatch --role planDrafter --agent <your agent> --self <your model>`
-   prints (Claude `model` and `effort`, Codex model and `reasoning_effort`; omit a null field). Pass
+   prints (Claude `model` and `effort`; Codex `model`, `reasoning_effort` and `fork_turns`; omit a null field). Pass
    the **path** `<PIN-DIR>/references/headless-drafting-brief.md`, the ticket id and title, the snapshot path,
    `PIN_DIR=<PIN-DIR>`, `PLAN_PATH`, `RUN_SCRATCH`, `<RECON-REF>` as `RECON_REF`, Phase 0's resolved tracker `team`,
    `RUN_SENTINEL`/`RUN_DIR`/`RUN_ID`, and `allowSiblingSplit: true` when

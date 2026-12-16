@@ -14,7 +14,7 @@ or retro state. `--no-dry-run` is a compatibility no-op. Implementation is limit
 
 One lock, one snapshot, the theming dispatch plus one awaited dispatch per currency shard and,
 when due, one follow-through shard; plus one awaited dispatch per discovered `promote` and `maintenance`
-extension. Currency shards judge currency, ladder, detector hits and the rule of the run. Maintenance never touches notes,
+extension, each a fresh worker (on Codex, `spawn_agent` with `fork_turns: "none"`). Currency shards judge currency, ladder, detector hits and the rule of the run. Maintenance never touches notes,
 the snapshot, retro state or the run outcome.
 Unreadable notes or tracker state, malformed output, a failed dispatch or an uncertain recheck
 stops filing and retirement. No note outside the snapshot may be deleted or retagged. Selection

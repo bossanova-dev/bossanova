@@ -75,7 +75,7 @@ After the pin exists, read `references/…`, `scripts/…` and `extensions/…` 
 ## Rules
 
 1. **Independent contexts.** Finders, verifiers and the fixer are fresh, awaited subagents
-   (Claude: `Task`; Codex: `spawn_agent` + `wait_agent`), admitted only in the waves returned by
+   (Claude: `Task`; Codex: `spawn_agent` with `fork_turns: "none"` + `wait_agent`), admitted only in the waves returned by
    `review/dispatch-waves.mjs plan`. Save jobs as JSON `[{id, severity?}]`; finder ids are exactly
    `correctness`, `guidelines`, `security`. Await and read each wave before starting the next.
    On Codex, release each completed worker after reading its result, using `close_agent` when
@@ -144,7 +144,7 @@ candidates in the shape the briefs define, quoting the line it is about. Each fi
 dispatch names the model and effort
 `node "$BOSS_REVIEW_TOOLBOX/skill-models.mjs" dispatch --role <role> --agent <your agent> --self <your model>`
 prints for its role (`reviewCorrectness`, `reviewSecurity`, `reviewGuidelines`, `reviewVerifier`):
-Claude `model` and `effort`, Codex model and `reasoning_effort`, omitting a null field. When the
+Claude `model` and `effort`; Codex `model`, `reasoning_effort` and `fork_turns`, omitting a null field. When the
 caller stated `MODELS_ROOT`, every `skill-models.mjs` call in this skill, the second model's
 included, adds `--root "<MODELS_ROOT>"`.
 

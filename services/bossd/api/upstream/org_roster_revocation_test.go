@@ -59,7 +59,7 @@ func TestOrgRosterRevocationRejectsSignedCommands_DeviceRoster_AC286501(t *testi
 				}
 				fixture := newProofKeyFixture(t, config.CloudControlFull)
 				fixture.client.organizationRoster = roster
-				fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
+				fixture.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 				signed := func(n byte) *pb.OrchestratorCommand {
 					return fixture.signed(t, key, proofKeyDaemon, id, proofKeyNonce(n), proofKeyHead)
 				}
@@ -181,7 +181,7 @@ func TestOrgRosterRevocationFailedMembershipListRefusesSignedCommand(t *testing.
 	}
 	fixture := newProofKeyFixture(t, config.CloudControlFull)
 	fixture.client.organizationRoster = roster
-	fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
+	fixture.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 	signed := func(n byte) *pb.OrchestratorCommand {
 		return fixture.signed(t, key, proofKeyDaemon, teammate.Devices()[0].ID, proofKeyNonce(n), proofKeyHead)
 	}
@@ -207,7 +207,7 @@ func TestOrgRosterRevocationMissingMemberRefusesSignedCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := newProofKeyFixture(t, config.CloudControlFull)
-	fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
+	fixture.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 	signed := func(n byte) *pb.OrchestratorCommand {
 		return fixture.signed(t, key, proofKeyDaemon, teammate.Devices()[0].ID, proofKeyNonce(n), proofKeyHead)
 	}
@@ -242,7 +242,7 @@ func TestOrgRosterRevocationLegacyServerRefusesTeammate(t *testing.T) {
 				t.Fatal("legacy server granted teammate authority")
 			}
 			fixture := newProofKeyFixture(t, config.CloudControlFull)
-			fixture.client.viewerCommands = NewViewerCommandVerifier(RosterCommandKeys{Teammates: roster}, newViewerCommandNonceStub(), proofKeyDaemon, clocktest.New(fixture.now))
+			fixture.useApprovals(RosterCommandKeys{Teammates: roster}, roster)
 			command := fixture.signed(t, key, proofKeyDaemon, teammate.Devices()[0].ID, proofKeyNonce(91), proofKeyHead)
 			if result := fixture.dispatch(t, command); result.GetOk() {
 				t.Fatal("legacy server admitted teammate signed command")

@@ -403,6 +403,12 @@ export function fastPath(
     verdict = 'wait'
     reason = 'judge-unresolved'
   }
+  const trustedRoot = text(judged.facts?.trustedRoot) ? judged.facts.trustedRoot : ''
+  // Extensions come from the base's trusted tree, never the head they judge; without one, wait.
+  if (verdict === 'extensions-required' && !trustedRoot) {
+    verdict = 'wait'
+    reason = 'trusted-tree-unavailable'
+  }
   if (verdict === 'wait') {
     if (!text(token)) return settle(`wait:${reason}`)
     return settle(postStop(post('wait', ['--reason', reason])) ?? `wait:${reason}`)
@@ -420,12 +426,14 @@ export function fastPath(
       return stop(
         !text(claim.reason) || claim.reason === 'claim-held' ? 'claim-lost' : claim.reason,
       )
+    // The judge's model config comes from the base's trusted tree, never the head it judges.
     if (verdict === 'judge-required')
       return {
         runId,
         action: 'judge-required',
         token: claim.token,
         judgeEnvelope: dispatchEnvelope,
+        trustedRoot,
       }
     // The extensions whose applicability check said they apply; the worker runs only these.
     const applicable = judged.facts?.extensionsApplicable
@@ -438,6 +446,14 @@ export function fastPath(
         ? { extensionUiFiles: judged.extensionUiFiles }
         : {}),
       ...(Array.isArray(applicable) ? { extensionsApplicable: applicable } : {}),
+      // The judge facts the worker's `verify-trusted-tree.mjs deps --judge` and discovery read.
+      facts: {
+        trustedRoot,
+        base: { sha: text(judged.facts?.base?.sha) ? judged.facts.base.sha : '' },
+        extensionPaths: Array.isArray(judged.facts?.extensionPaths)
+          ? judged.facts.extensionPaths
+          : [],
+      },
     }
   }
   if (['human', 'defect', 'blocked'].includes(verdict)) {

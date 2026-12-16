@@ -97,20 +97,24 @@ func New(factory cliutil.ClientFactory[Client], syncedRegistry SyncedRegistryFac
 	reauth.Flags().String("codex-bin", "", "codex only: path to the codex CLI; default: this shell’s PATH, then the daemon’s service PATH")
 	reauth.Flags().Duration("timeout", 10*time.Minute, "Deadline for the interactive device login")
 
+	remove := &cobra.Command{
+		Use:   "remove <account-id>",
+		Short: "Remove an account and its stored credential",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return g.runAccountRemove(cmd, args[0])
+		},
+	}
+	remove.Flags().Bool("this-machine", false, "For a synced account, remove it from this machine only (stops syncing here)")
+	remove.Flags().Bool("everywhere", false, "For a synced account, delete it from Bossanova Cloud and every daemon")
+
 	account.AddCommand(
 		ls,
 		add,
 		refresh,
 		reauth,
 		update,
-		&cobra.Command{
-			Use:   "remove <account-id>",
-			Short: "Remove an account and its stored credential",
-			Args:  cobra.ExactArgs(1),
-			RunE: func(cmd *cobra.Command, args []string) error {
-				return g.runAccountRemove(cmd, args[0])
-			},
-		},
+		remove,
 	)
 
 	test := &cobra.Command{

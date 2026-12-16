@@ -25661,6 +25661,17 @@ components:
         id:
           type: string
           title: id
+        scope:
+          title: scope
+          description: |-
+            Additive field: consumed by the co-deployed web app and older clients that
+             omit it (sending UNSPECIFIED). bossd treats UNSPECIFIED as THIS_DAEMON so
+             removing a synced account stops it syncing back to that daemon, fixing the
+             reinstall bug for older clients too; the response is empty and no
+             down-convert transform should undo that bug fix, so no dated API version
+             bump is owed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SyncedAgentAccountRemovalScope'
       title: ProxyRemoveAgentAccountRequest
       additionalProperties: false
       description: ProxyRemoveAgentAccountRequest removes an account from the named daemon.
@@ -27453,6 +27464,14 @@ components:
         id:
           type: string
           title: id
+        scope:
+          title: scope
+          description: |-
+            Additive stream field: older daemons ignore it; older callers send
+             UNSPECIFIED, which updated daemons treat as THIS_DAEMON so removal stops a
+             synced account syncing back to that daemon. No dated API version bump; see
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SyncedAgentAccountRemovalScope'
       title: RemoveAgentAccountCommand
       additionalProperties: false
       description: |-
@@ -27464,6 +27483,15 @@ components:
         id:
           type: string
           title: id
+        scope:
+          title: scope
+          description: |-
+            Additive local socket field: older clients send UNSPECIFIED, which bossd
+             treats as THIS_DAEMON so removing a synced account stops it syncing back
+             to this daemon. Local daemon RPC only, so no dated orchestrator API
+             version bump is needed; see
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+          $ref: '#/components/schemas/bossanova.v1.SyncedAgentAccountRemovalScope'
       title: RemoveAgentAccountRequest
       additionalProperties: false
     bossanova.v1.RemoveAgentAccountResponse:
@@ -33098,6 +33126,10 @@ components:
         - SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED
         - SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON
         - SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE
+      description: |-
+        SyncedAgentAccountRemovalScope selects whether removing a synced agent
+         account excludes only the acting daemon or deletes the account everywhere.
+         Defined here so daemon.proto, stream.proto and orchestrator.proto share it.
     bossanova.v1.SyncedAgentAccountSuggestion:
       type: object
       properties:

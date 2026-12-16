@@ -158,6 +158,7 @@ func (w *daemonWiring) wireDaemon() {
 		AccountSmokeRunner:      w.accountSmokeHook,
 		UsageProbe:              w.accountUsageProbe,
 		AccountMaterializations: w.accountMaterializations,
+		SyncedAccountRemover:    w.syncedAccountRemover,
 		CheckSnapshots:          w.checkSnapshots,
 		AgentRuns:               w.agentRuns,
 		GitHubUsage:             w.ghUsage,

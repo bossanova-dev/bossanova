@@ -152,7 +152,7 @@ func (c *regAcctClient) TestAgentAccount(_ context.Context, _ string) (*pb.TestA
 	return &pb.TestAgentAccountResponse{}, nil
 }
 
-func (c *regAcctClient) RemoveAgentAccount(_ context.Context, id string) error {
+func (c *regAcctClient) RemoveAgentAccount(_ context.Context, id string, _ pb.SyncedAgentAccountRemovalScope) error {
 	c.mu.Lock()
 	c.removedIDs = append(c.removedIDs, id)
 	c.mu.Unlock()

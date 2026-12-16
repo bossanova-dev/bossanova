@@ -159,8 +159,10 @@ Once Preflight has pinned, read `references/…` and `agents/…` from `$BOSS_BU
    `buildDefaults.verifyFastPath: true`, an enabled `/boss-verify` cron job and a `pass` verdict.
 6. **Await every subagent.** Dispatch with awaited `Task` (Claude) or `spawn_agent` + `wait_agent`
    (Codex); never background a dispatch and move on. A dispatch marked with a model role names the
-   model `node "$BOSS_BUILD_TOOLBOX/skill-models.mjs" resolve --role <role> --agent <your agent>`
-   prints; empty output keeps the step's default. Keep bulk output (diffs, CI logs, review
+   model and effort
+   `node "$BOSS_BUILD_TOOLBOX/skill-models.mjs" dispatch --role <role> --agent <your agent> --self <your model>`
+   prints (Claude `model` and `effort`, Codex model and `reasoning_effort`); omit a null field.
+   Implementers take theirs from Step 5's ladder. Keep bulk output (diffs, CI logs, review
    transcripts) inside subagents that return short summaries. On Codex, after reading each result,
    release the completed subagent using `close_agent` when exposed or the documented host release
    primitive; completed agents may retain thread slots. An interrupt is not a release. If no
@@ -216,9 +218,10 @@ command -v git; command -v gh; gh auth status
 
 ```bash
 START_SHA="$(git rev-parse HEAD)"
-# A continuation needs the reviewed-head and route history it is reconciling.
+# A continuation needs the reviewed-head, route and implementer-routing history it is reconciling.
 if [ "${BOSS_BUILD_CONTINUE:-}" != 1 ]; then
   rm -f "$(git rev-parse --git-dir)/boss-build-review-verdict" "$(git rev-parse --git-dir)/boss-build-ready-route"
+  rm -f "$(git rev-parse --git-dir)/boss-build/implementer-routing.jsonl"
   rm -rf "$(git rev-parse --git-dir)/boss-build/review" "$(git rev-parse --git-dir)/boss-build/review-verdict.json"
 fi
 SESSION_BRANCH="$(git branch --show-current)"
@@ -679,30 +682,44 @@ being described as clean. Continue to Step 5 on every exit; an overlap is a reba
 
 Report the phase: `node "$BOSS_BUILD_TOOLBOX/stage-chain.mjs" phase building` (never fatal).
 
-Implement the scope Step 4.5 left (the full plan on a fresh run) through the first methodology tier
-that is available:
+Implement the scope Step 4.5 left (the full plan on a fresh run) task by task, each task keeping a
+feature's code and its tests together. Recompute what is still open from the branch before every
+dispatch; where nothing remains, dispatch nothing and record `not dispatched (scope already
+satisfied)`. For each task `task-N`, in order:
 
-1. **Repo-local methodology extensions** —
-   `node "$BOSS_BUILD_TOOLBOX/skill-extensions.mjs" discover --core boss-build --role methodology --json`.
-   Dispatch each in ascending `order` as an awaited subagent (model role `buildImplementer`) whose instructions are the `SKILL.md`
-   read from its descriptor's `skillPath` (pass `skillPath` and `dir`; never load an extension
-   through the Skill tool — they declare `disable-model-invocation: true`). Hand it `$PLAN_FILE`, the
-   current scope, rule 2, the task contract and the commit contract below.
-2. **A host-native test-first/implementation affordance**, if this environment has one.
-3. **The inline loop**: for each remaining task, a fresh focused subagent (model role `buildImplementer`) writes the failing test,
-   runs the smallest covering command through the verification receipt helper until it fails for the right reason, writes the minimal code,
-   re-runs it green, refactors, and reviews its own task for spec compliance and quality.
+1. **Pick its step** on the implementer ladder:
 
-A tier **ran successfully** when its work is on the branch (the commits it reported are in the log
-range, or you recovered its residue) **and** the scope it was handed is implemented — check the
-plan's criteria against the diff, never the dispatch's word. A tier that falls short (or an
-extension that fails to load) is recorded as `extension <name>: skipped (<reason>)` / `tier <n>:
-skipped (<reason>)` and the next tier gets **only what is still open**. Recompute that remainder
-from the branch before every dispatch; where nothing remains, dispatch nothing and record
-`not dispatched (scope already satisfied)`. One successful extension suppresses tiers 2 and 3.
-For a methodology-extension skip or invalid result, run `node "$BOSS_BUILD_TOOLBOX/notes-record.mjs" add --core boss-build --trigger extension-failed --where "<extension name>"` (never fatal).
+   ```bash
+   BOSS_BUILD_PIN="$(git rev-parse --absolute-git-dir)/boss-skill-pins/boss-build/${BOSS_AGENT_SESSION_ID:-local}"
+   BOSS_BUILD_TOOLBOX="$BOSS_BUILD_PIN/toolbox"
+   [ -f "$BOSS_BUILD_PIN/.boss-skill-pin.json" ] || { echo "BLOCKED: boss-build skill pin missing - re-run Preflight"; exit 1; }
+   ROUTING="$(git rev-parse --git-dir)/boss-build/implementer-routing.jsonl"
+   node "$BOSS_BUILD_TOOLBOX/build/implementer-ladder.mjs" pick --ledger "$ROUTING" --task 'task-N' \
+     --agent '<your agent>' --self '<your model>' --file '<each path the task touches>'
+   ```
 
-**Task contract.** Each implementation subagent returns only: task id, files touched, tests
+   Add `--raise <reason>` only for a listed reason the plan shows (`cross-package-interface`,
+   `concurrency`, `novel-algorithm`, `underspecified`). Configured security and database review
+   areas raise a task by themselves; nothing lowers one. A printed `outcome: landed` is a resumed
+   task already done: dispatch nothing. A printed `exhausted: true` is a resumed task with no step
+   left: Step 12 `BLOCKED`, as from `next` below.
+
+2. **Dispatch** one fresh awaited subagent on the printed `model` and `effort` (Claude `Task`
+   `model` and `effort`; Codex `spawn_agent` model and `reasoning_effort`); omit a null field. Brief
+   it with `$PLAN_FILE`, the task, rule 2 and the three contracts below. It writes the failing test
+   first, runs only the narrowest command covering the task until it fails for the right reason,
+   writes the minimal code, re-runs it green and reviews its task against the plan; full suites are
+   CI's. It may stop early with `status: escalate`, a reason and what it learned.
+3. **Settle and record.** Verify the dispatch (below), then
+   `implementer-ladder.mjs record --ledger "$ROUTING" --task task-N --outcome <outcome> [--note <reason>]`:
+   `landed`, `escalate` (it returned that status), `failed` (a receipt finished failed) or `empty`
+   (its work is not on the branch). After any but `landed`, run `next` with the same `--ledger`,
+   `--task`, `--agent` and `--self`, and dispatch the step it prints with the previous attempt's
+   summary and learnings folded into the brief. `exhausted: true` is Step 12 `BLOCKED`, naming the
+   task and its attempts. A stale receipt spends no step.
+
+**Task contract.** Each implementation subagent returns only: `status` (`done`, or `escalate` with
+its reason and what it learned), task id, files touched, tests
 added/passing, interface signatures, residual risks (checked against the prior art it cited),
 decisions made (with rationale), `verificationReceipts` (receipt ids for every command in `testsAddedOrPassing`), and commits made (short SHA + subject, or _no commit —
 verification only_). Thread only that into the next dispatch; every decision reaches the PR body's
@@ -726,8 +743,8 @@ verification only_). Thread only that into the next dispatch; every decision rea
 
 **Verification contract** (every implementation brief carries it):
 
-- The parent supplies a safe dispatch label (`task-N` or `ext-<name>`) and clears its receipts
-  before dispatch. Run every verification command (tests, lint, gates) in the foreground through
+- The parent supplies the dispatch label `task-N` and clears its receipts before dispatch. Run
+  every verification command (tests, lint, gates) in the foreground through
   `node "$BOSS_BUILD_TOOLBOX/verification-receipt.mjs" run --dispatch <label> --id <id> -- <cmd>`.
 - Run writers (formatters, codegen and autofix) first through `run --writes`. Start gates only
   after every writer has exited; never run a gate alongside a writer. Before returning, `check`
@@ -742,13 +759,12 @@ verification only_). Thread only that into the next dispatch; every decision rea
 HEAD. After it returns, the tree is clean again and the log has advanced by the commits it reported.
 Also run `node "$BOSS_BUILD_TOOLBOX/verification-receipt.mjs" check --dispatch <label> --id <each-reported-id> --wait-ms 540000`
 inside a tool timeout of at least 600 seconds. Read every receipt, including unreported ones.
-Exit 0 admits the verification; exit 1 means a command finished but failed: fold its `summary`
-into the existing one re-dispatch allowance, and do not mark the task done. Exit 2 transfers gate
+Exit 0 admits the verification; exit 1 means a command finished but failed: record the attempt
+`failed`, fold its `summary` into the next step's brief, and do not mark the task done. Exit 2 transfers gate
 ownership to the parent: for a live `pending` receipt, repeat the bounded `check` until it becomes
 terminal; a wait deadline never authorizes restarting that command or replacing its receipt.
 Re-run `stale` commands with the same id in the foreground: they are already terminal and need
-no process settlement, even when the recorded exit failed. A stale failure does not spend the
-re-dispatch allowance. Re-run `absent` or `orphaned` commands only after establishing that their
+no process settlement, even when the recorded exit failed. A stale failure spends no ladder step. Re-run `absent` or `orphaned` commands only after establishing that their
 original gate process is no longer running (a dead wrapper alone does not establish this). Use the recorded `command`
 or, when absent, the closest covering tests from **Verification**, in the foreground through
 `run` with the same receipt id. If the original process cannot be settled, keep verification
@@ -758,7 +774,7 @@ Never substitute a whole-suite rerun. Usage errors must be corrected, never admi
 Residue the contract names: commit it yourself (only those paths) and re-check the task. Residue
 nobody can attribute: stop dispatching and go to Step 12 `BLOCKED`, naming the paths. An empty log
 range with no _verification only_ claim: confirm from the diff whether the work is actually missing;
-if it is, re-dispatch once with what you verified folded in. Exclude the daemon artifacts
+if it is, record the attempt `empty` and escalate with what you verified folded in. Exclude the daemon artifacts
 `.claude/scheduled_tasks.lock` and `.claude/settings.local.json` from every such check. Mechanics:
 [`references/resume-assessment.md`](references/resume-assessment.md#dispatch-snapshot-mechanics).
 
@@ -867,8 +883,8 @@ while IFS= read -r SKILL; do
 done <"$REVIEW_ROOT/skills.txt"
 ```
 
-For each skill in the chain, dispatch one fresh awaited subagent, with your own model named in the
-call (model role `reviewMember`), that runs it and nothing else —
+For each skill in the chain, dispatch one fresh awaited subagent (model role `reviewMember`) that
+runs it and nothing else —
 never add a review of your own around it. Its prompt's **first line is exactly
 `[bs-reviewer-dispatch]`**, and it states `BASE=$REVIEW_BASE`, `HEAD=<current HEAD>`,
 `PLAN_FILE=$PLAN_FILE`, `OUT_DIR=` the path the block printed for that member,
@@ -954,7 +970,9 @@ Every route from Step 6 comes through here.
    `pr-body.mjs merge` builds from its live body. Its review
    sections come from `node "$BOSS_BUILD_TOOLBOX/review-verdict.mjs" render <verdict> --pr-section`
    (`$(git rev-parse --git-dir)/boss-build/review-verdict.json`), pasted verbatim — except under
-   `BOSS_BS_REVIEW=0`, where there is no verdict and Step 6's disabled sections are published. Run
+   `BOSS_BS_REVIEW=0`, where there is no verdict and Step 6's disabled sections are published.
+   `implementer-ladder.mjs section` with Step 5's `--ledger` prints the `## Implementer routing`
+   section, pasted verbatim. Run
    `validateVerifyOnlyEvidence(config, body)` and `validateLocalVerification(config, body)` over the
    body before publishing it. Fix local-verification findings in the body and validate again; they
    never change the route or yield BLOCKED. Write every candidate follow-up as `{text, source}` (plus

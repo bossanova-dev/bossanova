@@ -6,7 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { tempDir } from '../scripts/test-infra/test-tmpdir.mjs'
-import { resolveConfiguredModel, resolveRoleModel } from './skill-models.mjs'
+import { resolveConfiguredModel, resolveRoleModel, sameDispatch } from './skill-models.mjs'
 
 const SCRIPT_PATH = fileURLToPath(new URL('./skill-models.mjs', import.meta.url))
 
@@ -227,4 +227,176 @@ test('resolveConfiguredModel reads from root without falling back to cwd and war
     }),
     'opus[1m]',
   )
+})
+
+function dispatchCli(cwd, env, ...args) {
+  const res = spawnSync(process.execPath, [SCRIPT_PATH, 'dispatch', ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, HOME: cwd, ...env },
+  })
+  return { ...res, spec: res.status === 0 ? JSON.parse(res.stdout) : null }
+}
+
+test('dispatch runs an unconfigured judgement role on the dispatcher model at the family effort', (t) => {
+  const bare = tempDir('skill-models-dispatch-', t)
+  for (const [self, expected] of [
+    ['opus', { model: 'opus', effort: 'medium' }],
+    ['claude-opus-5-5', { model: 'opus', effort: 'medium' }],
+    ['sonnet', { model: 'sonnet', effort: 'high' }],
+    ['fable', { model: 'fable', effort: null }],
+  ]) {
+    const res = dispatchCli(
+      bare,
+      {},
+      '--role',
+      'reviewCorrectness',
+      '--agent',
+      'claude',
+      '--self',
+      self,
+    )
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(res.spec, expected, self)
+  }
+  for (const role of ['planChild', 'reviewMember', 'verifyResolution']) {
+    const res = dispatchCli(bare, {}, '--role', role, '--agent', 'claude', '--self', 'opus')
+    assert.deepEqual(res.spec, { model: 'opus', effort: 'medium' }, role)
+  }
+  const hard = dispatchCli(
+    bare,
+    {},
+    '--role',
+    'buildImplementerHard',
+    '--agent',
+    'claude',
+    '--self',
+    'opus',
+  )
+  assert.deepEqual(hard.spec, { model: 'opus', effort: 'medium' })
+})
+
+test('dispatch leaves a routine role on the harness default and names the effort that model needs', (t) => {
+  const bare = tempDir('skill-models-dispatch-routine-', t)
+  const args = ['--role', 'buildImplementer', '--agent', 'claude', '--self', 'opus']
+  const envSonnet = dispatchCli(bare, { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }, ...args)
+  assert.equal(envSonnet.status, 0, envSonnet.stderr)
+  assert.deepEqual(envSonnet.spec, { model: null, effort: 'high' })
+  assert.deepEqual(dispatchCli(bare, {}, ...args).spec, { model: null, effort: 'medium' })
+  assert.deepEqual(dispatchCli(bare, { CLAUDE_CODE_SUBAGENT_MODEL: '' }, ...args).spec, {
+    model: null,
+    effort: 'medium',
+  })
+})
+
+test('dispatch keeps the verify judge at high effort on any Claude model', (t) => {
+  const repo = tempDir('skill-models-dispatch-judge-', t)
+  assert.deepEqual(
+    dispatchCli(repo, {}, '--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus').spec,
+    { model: 'opus', effort: 'high' },
+  )
+  fs.writeFileSync(
+    path.join(repo, '.boss-skills.json'),
+    JSON.stringify({ models: { verifyJudge: 'sonnet', verifyResolution: 'sonnet' } }),
+  )
+  assert.deepEqual(
+    dispatchCli(repo, {}, '--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus').spec,
+    { model: 'sonnet', effort: 'high' },
+  )
+  assert.deepEqual(
+    dispatchCli(repo, {}, '--role', 'verifyResolution', '--agent', 'claude', '--self', 'opus').spec,
+    { model: 'sonnet', effort: 'high' },
+  )
+})
+
+test('dispatch names a configured model verbatim with its family effort', (t) => {
+  const repo = tempDir('skill-models-dispatch-config-', t)
+  fs.writeFileSync(
+    path.join(repo, '.boss-skills.json'),
+    JSON.stringify({ models: { buildImplementer: 'claude-sonnet-5-5', reviewMember: 'haiku' } }),
+  )
+  const routine = ['--agent', 'claude', '--self', 'opus']
+  const implementer = dispatchCli(
+    repo,
+    { CLAUDE_CODE_SUBAGENT_MODEL: 'opus' },
+    '--role',
+    'buildImplementer',
+    ...routine,
+  )
+  assert.deepEqual(implementer.spec, { model: 'claude-sonnet-5-5', effort: 'high' })
+  assert.deepEqual(dispatchCli(repo, {}, '--role', 'reviewMember', ...routine).spec, {
+    model: 'haiku',
+    effort: null,
+  })
+})
+
+test('dispatch with --root reads only that tree', (t) => {
+  const head = tempDir('skill-models-dispatch-root-', t)
+  const trusted = path.join(head, 'trusted')
+  fs.mkdirSync(trusted)
+  fs.writeFileSync(
+    path.join(head, '.boss-skills.json'),
+    JSON.stringify({ models: { verifyJudge: 'haiku' } }),
+  )
+  fs.writeFileSync(path.join(trusted, '.boss-skills.json'), JSON.stringify({ models: {} }))
+  const args = ['--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus']
+  assert.equal(dispatchCli(head, {}, ...args).spec.model, 'haiku')
+  assert.deepEqual(dispatchCli(head, {}, ...args, '--root', trusted).spec, {
+    model: 'opus',
+    effort: 'high',
+  })
+})
+
+test('dispatch names no effort for Codex or Antigravity and keeps their model choice', (t) => {
+  const repo = tempDir('skill-models-dispatch-agents-', t)
+  fs.writeFileSync(
+    path.join(repo, '.boss-skills.json'),
+    JSON.stringify({ models: { buildImplementer: { codex: 'gpt-5.5-mini' } } }),
+  )
+  for (const [agent, self, role, expected] of [
+    ['codex', 'gpt-5.5', 'verifyJudge', { model: 'gpt-5.5', effort: null }],
+    ['codex', 'gpt-5.5', 'buildImplementer', { model: 'gpt-5.5-mini', effort: null }],
+    ['antigravity', 'pro', 'reviewSecurity', { model: 'pro', effort: null }],
+    ['antigravity', 'pro', 'reviewGuidelines', { model: null, effort: null }],
+  ]) {
+    const res = dispatchCli(
+      repo,
+      { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' },
+      '--role',
+      role,
+      '--agent',
+      agent,
+      '--self',
+      self,
+    )
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(res.spec, expected, `${agent} ${role}`)
+  }
+})
+
+test('dispatch requires a well-formed --self and resolve refuses one', (t) => {
+  const repo = tempDir('skill-models-dispatch-usage-', t)
+  for (const args of [
+    ['--role', 'verifyJudge', '--agent', 'claude'],
+    ['--role', 'verifyJudge', '--agent', 'claude', '--self', '--max'],
+  ]) {
+    const res = dispatchCli(repo, {}, ...args)
+    assert.equal(res.status, 2, args.join(' '))
+    assert.equal(res.stdout, '')
+  }
+  const resolve = resolveCli(repo, '--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus')
+  assert.equal(resolve.status, 2)
+})
+
+test('a dispatch naming no model runs the dispatcher model on codex and antigravity', () => {
+  const inherited = { model: null, effort: null }
+  for (const [agent, self] of [
+    ['codex', 'gpt-5.5'],
+    ['antigravity', 'pro'],
+  ]) {
+    const context = { agent, self, env: {} }
+    assert.equal(sameDispatch(inherited, { model: self, effort: null }, context), true, agent)
+    assert.equal(sameDispatch(inherited, { model: 'flash', effort: null }, context), false, agent)
+    assert.equal(sameDispatch(inherited, { model: self, effort: 'high' }, context), false, agent)
+  }
 })

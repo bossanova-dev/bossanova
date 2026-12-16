@@ -67,6 +67,7 @@ go_test(
     name = "daemonrpc_test",
     srcs = [
         "account_capability_test.go",
+        "account_remove_test.go",
         "agent_login_test.go",
         "create_policy_ref_test.go",
         "credential_devices_test.go",

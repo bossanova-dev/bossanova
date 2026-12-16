@@ -1311,7 +1311,14 @@ message UpdateAgentAccountCommand {
 
 // RemoveAgentAccountCommand removes an account. Replies with CommandResult{ok:true}
 // and no payload.
-message RemoveAgentAccountCommand { string id = 1; }
+message RemoveAgentAccountCommand {
+  string id = 1;
+  // Additive stream field: older daemons ignore it; older callers send
+  // UNSPECIFIED, which updated daemons treat as THIS_DAEMON so removal stops a
+  // synced account syncing back to that daemon. No dated API version bump; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SyncedAgentAccountRemovalScope scope = 2;
+}
 
 // TestAgentAccountCommand runs a live account validation. Fields mirror
 // daemon.proto's TestAgentAccountRequest. Replies with CommandResult carrying a

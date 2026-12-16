@@ -7,8 +7,8 @@ slug: /skills/extensions
 # Extension System
 
 A core `boss-*` skill ships a project-agnostic workflow. The **extension system**
-lets one repository plug in its own behaviour (an extra plan reviewer, an opinionated
-implementation methodology, end-of-run notes) without editing the skill body
+lets one repository plug in its own behaviour (an extra plan reviewer, a pre-review polish
+pass, end-of-run notes) without editing the skill body
 and without forcing that behaviour on any other repo. Extensions live in the
 repository, are discovered at run time, and an absent extension is a silent no-op.
 
@@ -23,8 +23,8 @@ installed globally; the extensions live in the repository.
 ## Naming convention
 
 An extension of a core skill named `<core>` is a skill directory named
-`<core>-<suffix>` under `.claude/skills/`. For example, an implementation methodology for
-`boss-build` is `.claude/skills/boss-build-ce/`.
+`<core>-<suffix>` under `.claude/skills/`. For example, a polish pass for
+`boss-build` is `.claude/skills/boss-build-comments/`.
 
 ## The `x-boss-extension` discovery marker
 
@@ -34,8 +34,8 @@ when its `SKILL.md` frontmatter carries an `x-boss-extension` marker block:
 ```yaml
 x-boss-extension:
   extends: boss-build
-  role: methodology
-  order: 40
+  role: polish
+  order: 50
 ```
 
 - `extends` — the core skill this extension joins. An extension is only accepted when
@@ -74,7 +74,7 @@ to branch on, and a `deliberate` classification.
   "extensions": [],
   "skipped": [
     {
-      "name": "boss-build-ce",
+      "name": "boss-build-comments",
       "reason": "invalid \"modes\" (expected a comma-separated subset of interactive, headless)",
       "code": "invalid-modes",
       "deliberate": false
@@ -118,7 +118,7 @@ specific step of that core's pipeline.
 | `plan-reviewer` | `boss-plan`   | An extra plan-review voice scoped to plan sections.                                               | `boss-plan-<reviewer>`           |
 | `agent-driver`  | —             | A bespoke, code-driven evidence surface. The role stays in the schema; no in-repo core reads it.  | —                                |
 | `draft`         | `boss-plan`   | The plan-drafting methodology `boss-plan` runs to write the plan.                                 | `boss-plan-compound-engineering` |
-| `methodology`   | `boss-build`  | The opinionated implementation loop `boss-build` runs.                                            | `boss-build-ce`                  |
+| `polish`        | `boss-build`  | A pre-review pass that tidies the implemented branch; review sees its commits.                    | `boss-build-comments`            |
 | `notes`         | `boss-build`  | Post-terminal persistence of end-of-run notes to an external store.                               | `boss-build-notes`               |
 | `knowledge`     | `boss-build`  | Pre-PR capture of what the run learned, committed as an artifact inside the PR.                   | `boss-build-knowledge`           |
 | `verify`        | `boss-verify` | A verification judgment on one PR head: `pass` with evidence, `fail` with findings, or `abstain`. | `boss-verify-<verifier>`         |

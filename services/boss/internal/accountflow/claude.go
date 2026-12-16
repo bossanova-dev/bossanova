@@ -430,7 +430,7 @@ func keepOrRemove(ctx context.Context, p Prompter, c AgentAccountClient, id, lab
 	// The operator declined to keep it, so the account is being removed and the
 	// daemon ends up holding nothing — the same "credential is now unreachable"
 	// position as an outright AddAgentAccount failure, and marked the same way.
-	if rerr := c.RemoveAgentAccount(ctx, id); rerr != nil {
+	if rerr := c.RemoveAgentAccount(ctx, id, pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED); rerr != nil {
 		p.Say("warning: could not remove unverified account %s: %v", id, rerr)
 	}
 	if testErr != nil {

@@ -44,7 +44,6 @@
       "services/boss/api/cli/skills:snapshotSkillFSWithGuardAndGeneration": 38,
       "services/boss/api/cli/skills:storeInitCredentials": 31,
       "services/boss/api/tui/accounts:AgentAccountEditModel.Update": 36,
-      "services/boss/api/tui/accounts:AgentAccountsListModel.Update": 33,
       "services/boss/api/tui/attach:Model.Update": 44,
       "services/boss/api/tui/chatpicker:newPlainSummary": 45,
       "services/boss/api/tui/chatpicker:plainParagraphs": 43,

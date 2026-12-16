@@ -20,10 +20,13 @@ import {
 import { commandReader } from './ready-gate.mjs'
 import { runVerb } from '../stage-chain.mjs'
 import { SHARED_INELIGIBLE_REASONS, sharedEligibility } from '../epic/merge-eligibility.mjs'
+import { runCli as trustedTreeCli, trustedTreePath } from '../verify/verify-trusted-tree.mjs'
 
 const HEAD = 'a'.repeat(40),
   MERGED = 'b'.repeat(40),
-  OTHER = 'c'.repeat(40)
+  OTHER = 'c'.repeat(40),
+  BASE_SHA = 'd'.repeat(40),
+  TRUSTED_ROOT = '/trusted/base'
 const body = `## Review coverage
 full
 ## Cross-model review
@@ -766,6 +769,7 @@ test('fast path: extensions-required claims, returns the envelope, then judges w
             headSha: HEAD,
             extensionEnvelope,
             extensionUiFiles,
+            facts: { trustedRoot: TRUSTED_ROOT },
           }
         : { verdict: 'pass', reason: 'verified', headSha: HEAD },
     post: (args) =>
@@ -779,6 +783,7 @@ test('fast path: extensions-required claims, returns the envelope, then judges w
     token: 'tok',
     extensionEnvelope,
     extensionUiFiles,
+    facts: { trustedRoot: TRUSTED_ROOT, base: { sha: '' }, extensionPaths: [] },
   })
   assert.equal(h.record(), null, 'a won claim writes no record')
   assert.deepEqual(h.state.calls, [judge(), postCall('claim')])
@@ -802,6 +807,7 @@ test('fast path: extensions-required carries the applicable extension names when
       headSha: HEAD,
       extensionEnvelope,
       facts: {
+        trustedRoot: TRUSTED_ROOT,
         extensionsApplicable: ['boss-verify-a'],
         extensionsNotApplicable: ['boss-verify-b'],
       },
@@ -810,6 +816,47 @@ test('fast path: extensions-required carries the applicable extension names when
   })
   assert.deepEqual(h.run().extensionsApplicable, ['boss-verify-a'])
 })
+test('fast path: extensions-required without a trusted root waits and never claims the head', (t) => {
+  for (const facts of [undefined, { trustedRoot: '' }]) {
+    const h = fastHarness(t, {
+      judge: {
+        verdict: 'extensions-required',
+        reason: 'extensions-installed',
+        headSha: HEAD,
+        extensionEnvelope: { headSha: HEAD },
+        ...(facts ? { facts } : {}),
+      },
+    })
+    const result = h.run()
+    assert.equal(result.reason, 'wait:trusted-tree-unavailable')
+    assert.equal(result.extensionEnvelope, undefined, 'no extension worker is requested')
+    assert.deepEqual(h.state.calls, [judge()])
+  }
+})
+test('fast path: the extensions-required response feeds the trusted-tree deps reader', (t) => {
+  const tmpRoot = mkdtempSync(join(tmpdir(), 'completion-trusted-root-'))
+  t.after(() => rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const root = trustedTreePath(BASE_SHA, tmpRoot)
+  const extensionPaths = [
+    { name: 'boss-verify-a', skillPath: `${root}/a/SKILL.md`, dir: `${root}/a` },
+  ]
+  const h = fastHarness(t, {
+    judge: {
+      verdict: 'extensions-required',
+      reason: 'extensions-installed',
+      headSha: HEAD,
+      extensionEnvelope: { headSha: HEAD },
+      facts: { trustedRoot: root, base: { sha: BASE_SHA }, extensionPaths },
+    },
+    post: { won: true, token: 'tok' },
+  })
+  const response = join(h.dir, 'fast-path-response.json')
+  writeFileSync(response, JSON.stringify(h.run()))
+  assert.deepEqual(trustedTreeCli(['deps', '--judge', response], { tmpRoot }), {
+    code: 0,
+    out: { root, deps: 'not-needed' },
+  })
+})
 test('fast path: a lost claim records claim-lost and makes no further calls', (t) => {
   const h = fastHarness(t, {
     judge: {
@@ -817,6 +864,7 @@ test('fast path: a lost claim records claim-lost and makes no further calls', (t
       reason: 'extensions-installed',
       headSha: HEAD,
       extensionEnvelope: { headSha: HEAD },
+      facts: { trustedRoot: TRUSTED_ROOT },
     },
     post: { won: false, reason: 'claim-held' },
   })
@@ -826,7 +874,12 @@ test('fast path: a lost claim records claim-lost and makes no further calls', (t
 })
 test('fast path: an invalid extension envelope never claims the head', (t) => {
   const h = fastHarness(t, {
-    judge: { verdict: 'extensions-required', headSha: HEAD, extensionEnvelope: { invalid: ['x'] } },
+    judge: {
+      verdict: 'extensions-required',
+      headSha: HEAD,
+      extensionEnvelope: { invalid: ['x'] },
+      facts: { trustedRoot: TRUSTED_ROOT },
+    },
   })
   assert.equal(h.run().reason, 'extension-envelope-invalid')
   assert.deepEqual(h.state.calls, [judge()])
@@ -1181,6 +1234,7 @@ test('fast path: judge-required claims then settles the supplied areas through t
     action: 'judge-required',
     token: 'tok',
     judgeEnvelope,
+    trustedRoot: '',
   })
   assert.equal(h.record(), null)
   assert.deepEqual(h.state.calls, [judge(), postCall('claim')])
@@ -1200,6 +1254,18 @@ test('fast path: judge-required claims then settles the supplied areas through t
     mergeCall(['--token', 'tok']),
   ])
 })
+test('fast path: judge-required carries the trusted base tree for the judge model', (t) => {
+  const h = fastHarness(t, {
+    judge: {
+      verdict: 'judge-required',
+      headSha: HEAD,
+      judgeEnvelope,
+      facts: { trustedRoot: '/trusted/base' },
+    },
+    post: { won: true, token: 'tok' },
+  })
+  assert.equal(h.run().trustedRoot, '/trusted/base')
+})
 test('fast path: extensions then judge retain the existing claim', (t) => {
   const h = fastHarness(t, { judge: { verdict: 'judge-required', headSha: HEAD, judgeEnvelope } })
   const results = join(h.dir, 'extensions.json')
@@ -1208,6 +1274,7 @@ test('fast path: extensions then judge retain the existing claim', (t) => {
     action: 'judge-required',
     token: 'tok',
     judgeEnvelope,
+    trustedRoot: '',
   })
   assert.deepEqual(h.state.calls, [judge(['--extension-results', results])])
   assert.equal(h.record(), null)

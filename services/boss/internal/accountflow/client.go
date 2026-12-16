@@ -21,7 +21,7 @@ type AgentAccountClient interface {
 	AddAgentAccount(ctx context.Context, req *pb.AddAgentAccountRequest) (*pb.AgentAccount, error)
 	RefreshAgentAccount(ctx context.Context, req *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error)
 	TestAgentAccount(ctx context.Context, id string) (*pb.TestAgentAccountResponse, error)
-	RemoveAgentAccount(ctx context.Context, id string) error
+	RemoveAgentAccount(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error
 }
 
 // Compile-time proof that the real client satisfies the narrow view. This

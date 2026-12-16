@@ -475,7 +475,7 @@ func (q *Queries) SetAgentAccountCooldownIfNotCooling(ctx context.Context, arg S
 
 const setAgentAccountCredentialVersion = `-- name: SetAgentAccountCredentialVersion :execrows
 UPDATE agent_accounts SET synced_credential_version = ?1, updated_at = ?2
-WHERE id = ?3 AND synced_credential_version <= ?1
+WHERE id = ?3 AND upstream_name = '' AND synced_credential_version <= ?1
 `
 
 type SetAgentAccountCredentialVersionParams struct {
@@ -540,7 +540,7 @@ func (q *Queries) SetAgentAccountIdentity(ctx context.Context, arg SetAgentAccou
 const setAgentAccountSync = `-- name: SetAgentAccountSync :execrows
 UPDATE agent_accounts SET synced_agent_account_id = ?1,
  sync_version = ?2, updated_at = ?3
-WHERE id = ?4 AND sync_version < ?2
+WHERE id = ?4 AND upstream_name = '' AND sync_version < ?2
 `
 
 type SetAgentAccountSyncParams struct {
@@ -649,7 +649,7 @@ func (q *Queries) UpdateAgentAccount(ctx context.Context, arg UpdateAgentAccount
 const updateAgentAccountSync = `-- name: UpdateAgentAccountSync :execrows
 UPDATE agent_accounts SET status = COALESCE(?1, status), priority = ?2,
  synced_agent_account_id = ?3, sync_version = ?4, updated_at = ?5
-WHERE id = ?6 AND sync_version < ?4
+WHERE id = ?6 AND upstream_name = '' AND sync_version < ?4
 `
 
 type UpdateAgentAccountSyncParams struct {

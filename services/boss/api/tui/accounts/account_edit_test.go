@@ -639,4 +639,6 @@ func TestAccountEditViewShowsFields(t *testing.T) {
 	}
 }
 
-func (s *stubAccountEditClient) RemoveAgentAccount(context.Context, string) error { return nil }
+func (s *stubAccountEditClient) RemoveAgentAccount(context.Context, string, pb.SyncedAgentAccountRemovalScope) error {
+	return nil
+}

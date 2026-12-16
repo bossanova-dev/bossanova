@@ -2,14 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"connectrpc.com/connect"
+	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossd/api/upstream"
 	"github.com/recurser/bossd/internal/adapter/credmaterialize"
 	"github.com/recurser/bossd/internal/domain"
 )
@@ -143,6 +148,50 @@ func TestAntigravityMCPReposSkipsUntrusted_Accounts_AC263701(t *testing.T) {
 		}
 		if _, ok := cfg.MCPServers["untrusted-server"]; ok {
 			t.Fatalf("untrusted repo server must be absent from mcp_config.json: %s", raw)
+		}
+	})
+}
+
+type syncedRemovalOrchestratorSpy struct {
+	bossanovav1connect.OrchestratorServiceClient
+	req    *bossanovav1.RemoveDaemonSyncedAgentAccountRequest
+	bearer string
+}
+
+func (s *syncedRemovalOrchestratorSpy) RemoveDaemonSyncedAgentAccount(_ context.Context, req *connect.Request[bossanovav1.RemoveDaemonSyncedAgentAccountRequest]) (*connect.Response[bossanovav1.RemoveDaemonSyncedAgentAccountResponse], error) {
+	s.req = req.Msg
+	s.bearer = req.Header().Get("Authorization")
+	return connect.NewResponse(&bossanovav1.RemoveDaemonSyncedAgentAccountResponse{}), nil
+}
+
+func TestSyncedAccountRemoverWiring(t *testing.T) {
+	t.Run("nil when daemon has no upstream", func(t *testing.T) {
+		w := &daemonWiring{}
+		if w.syncedAccountRemover != nil {
+			t.Fatalf("syncedAccountRemover = %v, want nil without upstream", w.syncedAccountRemover)
+		}
+	})
+
+	t.Run("wired from upstream orchestrator client", func(t *testing.T) {
+		spy := &syncedRemovalOrchestratorSpy{}
+		holder := upstream.NewSessionTokenHolder("tok-daemon-1")
+		_, priv, err := ed25519.GenerateKey(nil)
+		if err != nil {
+			t.Fatalf("generate key: %v", err)
+		}
+		w := &daemonWiring{}
+		w.wireCredentialDistribution(&upstream.Config{DaemonID: "daemon-1", OrchestratorURL: "https://cloud.example.com"}, spy, holder, priv, "")
+		if w.syncedAccountRemover == nil {
+			t.Fatalf("syncedAccountRemover = nil, want wired upstream remover")
+		}
+		if err := w.syncedAccountRemover.RemoveSyncedAgentAccount(context.Background(), "sync-42", bossanovav1.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE); err != nil {
+			t.Fatalf("RemoveSyncedAgentAccount: %v", err)
+		}
+		if spy.bearer != "Bearer tok-daemon-1" {
+			t.Fatalf("Authorization = %q, want Bearer tok-daemon-1", spy.bearer)
+		}
+		if spy.req.GetSyncedAgentAccountId() != "sync-42" || spy.req.GetScope() != bossanovav1.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE {
+			t.Fatalf("request = %+v", spy.req)
 		}
 	})
 }

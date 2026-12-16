@@ -95,6 +95,7 @@ export const VENDOR_MAP = {
     'finalize/push-branch.mjs',
     'finalize/route-contract.mjs',
     'build/followup-route.mjs',
+    'build/implementer-ladder.mjs',
     'linear-deps-lib.mjs',
     'linear-gate-lib.mjs',
     'build/named-admission.mjs',

@@ -290,10 +290,9 @@ plan in its own context and returns only a path and bounded metadata.
    `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md` and re-run with
    `--source-ready`. Exit 64 or exit 1 stops. Add nothing to it.
 
-3. Dispatch a `general-purpose` subagent naming the model
-   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-models.mjs resolve --role planDrafter --agent <your agent>`
-   prints, else your own model (planning is judgement; an unnamed model takes the harness's cheaper
-   subagent default). Pass
+3. Dispatch a `general-purpose` subagent naming the model and effort
+   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-models.mjs dispatch --role planDrafter --agent <your agent> --self <your model>`
+   prints (Claude `model` and `effort`, Codex model and `reasoning_effort`; omit a null field). Pass
    the **path** `<PIN-DIR>/references/headless-drafting-brief.md`, the ticket id and title, the snapshot path,
    `PIN_DIR=<PIN-DIR>`, `PLAN_PATH`, `RUN_SCRATCH`, `<RECON-REF>` as `RECON_REF`, Phase 0's resolved tracker `team`,
    `RUN_SENTINEL`/`RUN_DIR`/`RUN_ID`, and `allowSiblingSplit: true` when

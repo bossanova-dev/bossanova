@@ -10,7 +10,7 @@ import (
 
 type ActionClient interface {
 	UpdateAgentAccount(context.Context, *pb.UpdateAgentAccountRequest) (*pb.AgentAccount, error)
-	RemoveAgentAccount(context.Context, string) error
+	RemoveAgentAccount(context.Context, string, pb.SyncedAgentAccountRemovalScope) error
 }
 type EditClient interface {
 	ActionClient
@@ -26,5 +26,5 @@ type RegisterClient interface {
 	AddAgentAccount(context.Context, *pb.AddAgentAccountRequest) (*pb.AgentAccount, error)
 	RefreshAgentAccount(context.Context, *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error)
 	TestAgentAccount(context.Context, string) (*pb.TestAgentAccountResponse, error)
-	RemoveAgentAccount(context.Context, string) error
+	RemoveAgentAccount(context.Context, string, pb.SyncedAgentAccountRemovalScope) error
 }

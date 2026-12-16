@@ -53,14 +53,32 @@ selection filters, extensions, and troubleshooting.
 ## Choose the model for each role
 
 By default the skills name the running model only for judgement work: plan drafting, each review
-run, the correctness and security finders, the verify judge and the resolution lens. Other
-subagents take the agent's subagent default. These include the per-task implementers, the
-guidelines finder and the finding verifiers. On Claude Code, set that default in the repository's
-`.claude/settings.json`:
+run, the correctness and security finders, the hard implementer, the verify judge and the
+resolution lens. Other subagents take the agent's subagent default. These include the routine
+implementers, the guidelines finder and the finding verifiers. On Claude Code, set that default in
+the repository's `.claude/settings.json`:
 
 ```json
-{ "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet" } }
+{ "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", "CLAUDE_CODE_SUBAGENT_EFFORT": "high" } }
 ```
+
+On Claude Code each dispatch also names a reasoning effort: `high` for Sonnet and `medium` for
+Opus, except the verify judge, which always runs at `high`. A subagent on another model than the
+session's does not inherit the session's effort, so the skills name it. Leave
+`CLAUDE_CODE_EFFORT_LEVEL` unset: it overrides every effort a dispatch names.
+
+`boss-build` runs each task's implementer on a ladder. A task starts on the routine implementer
+(`buildImplementer`). It starts on the hard implementer (`buildImplementerHard`) when it touches a
+security or database review area, or when the build raises it for a listed reason. When an
+implementer asks to escalate, fails its checks or lands nothing, the next attempt runs on the hard
+implementer, then on the hard implementer at `high` effort. A step that would run the same model
+at the same effort as the attempt that just failed is skipped. A task's first failure always gets
+one retry, even when every later step would repeat it (a Sonnet session runs each step on Sonnet at
+`high`). After that the build stops `BLOCKED`. Codex and Antigravity subagents run on the
+session's model unless the dispatch names one. With no `buildImplementer` configured there, the
+routine implementer already runs the hard implementer's model, so Codex goes on to `high` effort
+and Antigravity, which takes no effort, gets the one retry.
+The pull request lists every task's attempts under `## Implementer routing`.
 
 To pick a model per role, and per agent, add a `models` block to `.boss-skills.json`. A role it
 names overrides both defaults, including the second-model and second-judge CLIs:
@@ -135,4 +153,4 @@ validates all of it before a skill acts on it.
   on, and what happens when a section is absent or wrong.
 - [Extension System](/skills/extensions) covers extending a core skill's behaviour
   with repo-local add-ons (plan reviewers, verify judges, and
-  implementation methodologies) without editing the skill body.
+  pre-review polish passes) without editing the skill body.

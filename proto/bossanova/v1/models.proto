@@ -1640,6 +1640,15 @@ message AgentAccountIdentity {
   bool is_confident = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
+// SyncedAgentAccountRemovalScope selects whether removing a synced agent
+// account excludes only the acting daemon or deletes the account everywhere.
+// Defined here so daemon.proto, stream.proto and orchestrator.proto share it.
+enum SyncedAgentAccountRemovalScope {
+  SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED = 0;
+  SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON = 1;
+  SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE = 2;
+}
+
 // AuthCheck is the durable record of the last daemon-owned credential
 // verification for one account (BOS-1141). Every field is redacted metadata:
 // a closed-set outcome, a closed-set failure-class token, the check time, and

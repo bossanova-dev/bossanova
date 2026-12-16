@@ -76,7 +76,7 @@ const SAMPLE_PATHS = [
   ['.github/workflows/ci.yml', ['always-human-path']],
   ['infra/environments/main.tf', ['always-human-path']],
   ['services/bossd/internal/db/session_store.go', []],
-  ['.claude/skills/boss-build-ce/SKILL.md', ['human-review:asks']],
+  ['.claude/skills/boss-build-feature-map/SKILL.md', ['human-review:asks']],
   ['docs/skills/factory.md', []],
   ['services/bosso/api/orchestrator/agentaccounts/credentials.go', ['human-review:security']],
   ['services/bossd/internal/devicekey/devicekey.go', ['human-review:security']],

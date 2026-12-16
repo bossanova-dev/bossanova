@@ -34,8 +34,10 @@ test('injected extension drift reports DRIFT for boss-build', async () => {
   try {
     const srcSkills = join(REPO_ROOT, '.claude', 'skills')
     const dstSkills = join(tmp, '.claude', 'skills')
-    // Copy only one of the two authored boss-build extensions (drop boss-build-knowledge).
-    cpSync(join(srcSkills, 'boss-build-ce'), join(dstSkills, 'boss-build-ce'), { recursive: true })
+    // Copy only one of the authored boss-build extensions (drop boss-build-knowledge).
+    cpSync(join(srcSkills, 'boss-build-comments'), join(dstSkills, 'boss-build-comments'), {
+      recursive: true,
+    })
     const { ok, findings } = await checkExtensionParity({ root: tmp })
     assert.equal(ok, false)
     const drift = findings.find((f) => f.includes('DRIFT') && f.includes('boss-build-knowledge'))

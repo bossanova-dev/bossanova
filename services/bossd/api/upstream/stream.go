@@ -592,9 +592,7 @@ type SessionCommandHandler interface {
 	// UpdateAgentAccount mutates account metadata (present-only semantics: only the
 	// optional fields the command sets are applied). Async.
 	UpdateAgentAccount(ctx context.Context, cmd *pb.UpdateAgentAccountCommand) (*pb.UpdateAgentAccountResponse, error)
-	// RemoveAgentAccount deletes the metadata row and purges the keyring credential.
-	// Async.
-	RemoveAgentAccount(ctx context.Context, id string) error
+	accountRemovalCommands
 	// TestAgentAccount validates the account's stored credential (and runs a provider
 	// smoke check when a runner is wired), recording the outcome. Async.
 	TestAgentAccount(ctx context.Context, cmd *pb.TestAgentAccountCommand) (*pb.TestAgentAccountResponse, error)

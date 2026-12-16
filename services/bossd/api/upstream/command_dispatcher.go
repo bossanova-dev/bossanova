@@ -197,6 +197,8 @@ func (c *StreamClient) dispatchCommand(
 		return c.dispatchSyncSessionWebhookFullOrgs(cmdID, cmd.GetSyncSessionWebhookFullOrgs())
 	case *pb.OrchestratorCommand_ApplyAgentAccountSync:
 		return c.dispatchApplyAgentAccountSync(ctx, cmdID, cmd.GetApplyAgentAccountSync(), outbound)
+	case *pb.OrchestratorCommand_RemoveSyncedAgentAccount:
+		return c.dispatchRemoveSyncedAgentAccount(ctx, cmdID, cmd.GetRemoveSyncedAgentAccount(), outbound)
 	case *pb.OrchestratorCommand_UpdateAccount:
 		return c.dispatchUpdateAccount(ctx, cmdID, cmd.GetUpdateAccount(), outbound)
 	case *pb.OrchestratorCommand_RemoveAccount:

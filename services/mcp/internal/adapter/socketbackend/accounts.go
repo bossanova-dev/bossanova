@@ -55,8 +55,8 @@ func (b *Backend) RefreshAgentAccount(ctx context.Context, req *pb.RefreshAgentA
 	return resp.Msg, nil
 }
 
-func (b *Backend) RemoveAgentAccount(ctx context.Context, id string) error {
-	_, err := b.rpc.RemoveAgentAccount(ctx, connect.NewRequest(&pb.RemoveAgentAccountRequest{Id: id}))
+func (b *Backend) RemoveAgentAccount(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error {
+	_, err := b.rpc.RemoveAgentAccount(ctx, connect.NewRequest(&pb.RemoveAgentAccountRequest{Id: id, Scope: scope}))
 	return err
 }
 

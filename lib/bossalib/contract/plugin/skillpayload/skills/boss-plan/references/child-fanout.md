@@ -44,8 +44,9 @@ Run `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-child-fanout.mj
    dispatch).
 3. `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh dispatch-mark --run-dir <RUN_DIR> --name child-<CHILD-ID>`, then
    `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-child-fanout.mjs record .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.fanout-ledger.json <CHILD-ID> dispatched --scratch .linear-plans/run-<CHILD-SCRATCH-ID>`
-   **before** dispatching a `general-purpose` subagent naming the model
-   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-models.mjs resolve --role planChild --agent <your agent>` prints, else your own model, with the
+   **before** dispatching a `general-purpose` subagent naming the model and effort
+   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node skill-models.mjs dispatch --role planChild --agent <your agent> --self <your model>`
+   prints (omit a null field), with the
    [brief](#child-planner-brief) and Phase 0's `<RECON-REF>` as `RECON_REF`, so a dispatch-tool error finds the child `dispatched` and earns its
    transport retry.
 

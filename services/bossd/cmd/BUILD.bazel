@@ -288,6 +288,7 @@ go_test(
         "//services/bossd/internal/credsync",
         "//services/bossd/internal/db",
         "//services/bossd/internal/dbtest",
+        "//services/bossd/internal/devicekey",
         "//services/bossd/internal/deviceroster",
         "//services/bossd/internal/domain",
         "//services/bossd/internal/domain/agenttelemetry",

@@ -51,9 +51,9 @@ It prints one JSON object. Act on its `action`:
 - `extensions-required` — the head is claimed with `token` and no record exists yet. Run the
   worker below, then call `fast-path` again with the same `--envelope` and `--out` plus
   `--extension-results "$VERIFY_RESULTS_FILE" --token "<token>"`. That call may request the judge.
-- `judge-required` — retain `token` and run the judge worker below with `judgeEnvelope`. Call
-  `fast-path` again with `--judge-areas "$JUDGE_AREAS_FILE" --token "<token>"` and the same
-  `--envelope` and `--out`. Also retain `--extension-results` when extensions ran. This call
+- `judge-required` — retain `token` and `trustedRoot`, and run the judge worker below with
+  `judgeEnvelope`. Call `fast-path` again with `--judge-areas "$JUDGE_AREAS_FILE" --token "<token>"`
+  and the same `--envelope` and `--out`. Also retain `--extension-results` when extensions ran. This call
   settles; an unresolved judge releases the claim with a wait whose reason is `judge-unresolved`.
 
 `--dry-run` reaches `verify-gate.mjs post` and `merge` and writes no record; use it only to
@@ -61,11 +61,16 @@ exercise the verb against a real PR outside a real run.
 
 ## Extension worker
 
-Dispatch one awaited worker. It discovers
-`node "$BOSS_BUILD_TOOLBOX/skill-extensions.mjs" discover --core boss-verify --role verify --json`,
+Dispatch one awaited worker. Save the complete fast-path response to a run-temp JSON file.
+Extensions come from the base's trusted tree, never this worktree, so the head under judgement
+cannot change the extensions that judge it. Run
+`node "$BOSS_BUILD_TOOLBOX/verify/verify-trusted-tree.mjs" deps --judge <response-file>` with up to
+six minutes, and take its returned `root`, else the response's `facts.trustedRoot`. The worker
+discovers
+`node "$BOSS_BUILD_TOOLBOX/skill-extensions.mjs" discover --core boss-verify --role verify --json --root "<root>"`,
 reads each descriptor's `skillPath`, resolves its resources from `dir`, and runs the extensions named
 in the fast path's `extensionsApplicable` (every discovered one when it is absent) in
-`(order, name)` order. Save the complete fast-path response to a run-temp JSON file. For each
+`(order, name)` order. For each
 extension, run `node "$BOSS_BUILD_TOOLBOX/verify/verify-extension-envelope.mjs" --judge <response-file> --out <extension-context-file>`,
 adding `--builtin` only when its descriptor has `builtin: true`. Give each the envelope
 `{role: "verify", core: "boss-verify", context: <written context>, runTmp, outPath}` and bound it
@@ -76,8 +81,11 @@ the worker before the second `fast-path` call.
 
 ## Judge worker
 
-Dispatch one fresh awaited subagent, with your own model named in the call, separate from this
-build agent and every review finder.
+Dispatch one fresh awaited subagent (model role `verifyJudge`, rule 6), separate from this build
+agent and every review finder. Add `--root "<trustedRoot>"` to rule 6's `skill-models.mjs dispatch`
+call, where `<trustedRoot>` is the `judge-required` response's `trustedRoot`, even when empty: the
+judge's model config comes from the base's trusted tree, so the head under judgement never picks
+its own judge.
 It follows the `judge.md` prompt reference belonging to the installed `boss-verify` core,
 never the PR's worktree. Pass only `judgeEnvelope`, the worktree at its `headSha`, and the run-temp
 `$JUDGE_AREAS_FILE` output path. It reads the diff range and envelope facts alone; title, body

@@ -141,11 +141,12 @@ Plan the three finders with `review/dispatch-waves.mjs plan --kind finder` (supp
 and `--jobs`), then dispatch each returned wave over `BASE_SHA...HEAD_SHA` with read access to the
 whole repo: **correctness**, **guidelines** (the files collected above), and **security**. Each returns
 candidates in the shape the briefs define, quoting the line it is about. Each finder and verifier
-dispatch names the model `node "$BOSS_REVIEW_TOOLBOX/skill-models.mjs" resolve --role <role> --agent <your agent>`
-prints for its role (`reviewCorrectness`, `reviewSecurity`, `reviewGuidelines`, `reviewVerifier`).
-Without one, correctness and security name your own model; guidelines and the verifiers take the
-harness's subagent default. When the caller stated `MODELS_ROOT`, every resolve in this skill,
-the second model's included, adds `--root "<MODELS_ROOT>"`.
+dispatch names the model and effort
+`node "$BOSS_REVIEW_TOOLBOX/skill-models.mjs" dispatch --role <role> --agent <your agent> --self <your model>`
+prints for its role (`reviewCorrectness`, `reviewSecurity`, `reviewGuidelines`, `reviewVerifier`):
+Claude `model` and `effort`, Codex model and `reasoning_effort`, omitting a null field. When the
+caller stated `MODELS_ROOT`, every `skill-models.mjs` call in this skill, the second model's
+included, adds `--root "<MODELS_ROOT>"`.
 
 **Second model** (on unless `review.secondModel` is `false`): run
 `node "$BOSS_REVIEW_TOOLBOX/review/second-model.mjs" pick --self <your agent>` to probe the

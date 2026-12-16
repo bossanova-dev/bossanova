@@ -7313,8 +7313,13 @@ func (x *UpdateAgentAccountCommand) GetSealedBody() *SealedBody {
 // RemoveAgentAccountCommand removes an account. Replies with CommandResult{ok:true}
 // and no payload.
 type RemoveAgentAccountCommand struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Additive stream field: older daemons ignore it; older callers send
+	// UNSPECIFIED, which updated daemons treat as THIS_DAEMON so removal stops a
+	// synced account syncing back to that daemon. No dated API version bump; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	Scope         SyncedAgentAccountRemovalScope `protobuf:"varint,2,opt,name=scope,proto3,enum=bossanova.v1.SyncedAgentAccountRemovalScope" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7354,6 +7359,13 @@ func (x *RemoveAgentAccountCommand) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *RemoveAgentAccountCommand) GetScope() SyncedAgentAccountRemovalScope {
+	if x != nil {
+		return x.Scope
+	}
+	return SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED
 }
 
 // TestAgentAccountCommand runs a live account validation. Fields mirror
@@ -13934,9 +13946,10 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"sealedBody:\x04\x98\xf4\x18\x02B\b\n" +
 	"\x06_labelB\v\n" +
 	"\t_priorityB\t\n" +
-	"\a_status\"+\n" +
+	"\a_status\"o\n" +
 	"\x19RemoveAgentAccountCommand\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\")\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12B\n" +
+	"\x05scope\x18\x02 \x01(\x0e2,.bossanova.v1.SyncedAgentAccountRemovalScopeR\x05scope\")\n" +
 	"\x17TestAgentAccountCommand\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"]\n" +
 	"\x18ListAgentAccountsCommand\x12\x1a\n" +
@@ -14634,17 +14647,18 @@ var file_bossanova_v1_stream_proto_goTypes = []any{
 	(*TrackerIssue)(nil),                 // 204: bossanova.v1.TrackerIssue
 	(MoveDirection)(0),                   // 205: bossanova.v1.MoveDirection
 	(CronJobConcurrencyPolicy)(0),        // 206: bossanova.v1.CronJobConcurrencyPolicy
-	(MergeStrategy)(0),                   // 207: bossanova.v1.MergeStrategy
-	(*SecretUpdate)(nil),                 // 208: bossanova.v1.SecretUpdate
-	(*PRListQuery)(nil),                  // 209: bossanova.v1.PRListQuery
-	(*ChatStatusReport)(nil),             // 210: bossanova.v1.ChatStatusReport
-	(*NoteTagSet)(nil),                   // 211: bossanova.v1.NoteTagSet
-	(*BroadcastSelector)(nil),            // 212: bossanova.v1.BroadcastSelector
-	(*UsageSnapshot)(nil),                // 213: bossanova.v1.UsageSnapshot
-	(*DaemonSettingsUpdate)(nil),         // 214: bossanova.v1.DaemonSettingsUpdate
-	(*DaemonSettings)(nil),               // 215: bossanova.v1.DaemonSettings
-	(*AgentModel)(nil),                   // 216: bossanova.v1.AgentModel
-	(*QuestionChoices)(nil),              // 217: bossanova.v1.QuestionChoices
+	(SyncedAgentAccountRemovalScope)(0),  // 207: bossanova.v1.SyncedAgentAccountRemovalScope
+	(MergeStrategy)(0),                   // 208: bossanova.v1.MergeStrategy
+	(*SecretUpdate)(nil),                 // 209: bossanova.v1.SecretUpdate
+	(*PRListQuery)(nil),                  // 210: bossanova.v1.PRListQuery
+	(*ChatStatusReport)(nil),             // 211: bossanova.v1.ChatStatusReport
+	(*NoteTagSet)(nil),                   // 212: bossanova.v1.NoteTagSet
+	(*BroadcastSelector)(nil),            // 213: bossanova.v1.BroadcastSelector
+	(*UsageSnapshot)(nil),                // 214: bossanova.v1.UsageSnapshot
+	(*DaemonSettingsUpdate)(nil),         // 215: bossanova.v1.DaemonSettingsUpdate
+	(*DaemonSettings)(nil),               // 216: bossanova.v1.DaemonSettings
+	(*AgentModel)(nil),                   // 217: bossanova.v1.AgentModel
+	(*QuestionChoices)(nil),              // 218: bossanova.v1.QuestionChoices
 }
 var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	10,  // 0: bossanova.v1.DaemonEvent.snapshot:type_name -> bossanova.v1.DaemonSnapshot
@@ -14855,58 +14869,59 @@ var file_bossanova_v1_stream_proto_depIdxs = []int32{
 	156, // 205: bossanova.v1.UpdateCronJobCommand.sealed_body:type_name -> bossanova.v1.SealedBody
 	156, // 206: bossanova.v1.AddAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
 	156, // 207: bossanova.v1.UpdateAgentAccountCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	207, // 208: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
-	208, // 209: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
-	208, // 210: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
-	151, // 211: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
-	209, // 212: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
-	151, // 213: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
-	210, // 214: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
-	151, // 215: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
-	156, // 216: bossanova.v1.CreateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	211, // 217: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
-	156, // 218: bossanova.v1.UpdateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	156, // 219: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	150, // 220: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
-	212, // 221: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
-	151, // 222: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
-	156, // 223: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
-	212, // 224: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
-	151, // 225: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
-	156, // 226: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	99,  // 227: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
-	100, // 228: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
-	101, // 229: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
-	102, // 230: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
-	111, // 231: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
-	112, // 232: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
-	103, // 233: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
-	104, // 234: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
-	105, // 235: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
-	106, // 236: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
-	109, // 237: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
-	110, // 238: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
-	113, // 239: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
-	107, // 240: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
-	108, // 241: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
-	115, // 242: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
-	154, // 243: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
-	213, // 244: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
-	151, // 245: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
-	156, // 246: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
-	213, // 247: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
-	151, // 248: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
-	156, // 249: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	214, // 250: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
-	215, // 251: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
-	216, // 252: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
-	217, // 253: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
-	156, // 254: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
-	255, // [255:255] is the sub-list for method output_type
-	255, // [255:255] is the sub-list for method input_type
-	255, // [255:255] is the sub-list for extension type_name
-	255, // [255:255] is the sub-list for extension extendee
-	0,   // [0:255] is the sub-list for field type_name
+	207, // 208: bossanova.v1.RemoveAgentAccountCommand.scope:type_name -> bossanova.v1.SyncedAgentAccountRemovalScope
+	208, // 209: bossanova.v1.UpdateRepoCommand.merge_strategy:type_name -> bossanova.v1.MergeStrategy
+	209, // 210: bossanova.v1.UpdateRepoCommand.linear_key:type_name -> bossanova.v1.SecretUpdate
+	209, // 211: bossanova.v1.UpdateRepoCommand.sentry_key:type_name -> bossanova.v1.SecretUpdate
+	151, // 212: bossanova.v1.UpdateRepoCommand.expected_updated_at:type_name -> google.protobuf.Timestamp
+	210, // 213: bossanova.v1.ListRepoPRsCommand.query:type_name -> bossanova.v1.PRListQuery
+	151, // 214: bossanova.v1.EmptyTrashCommand.older_than:type_name -> google.protobuf.Timestamp
+	211, // 215: bossanova.v1.ReportChatStatusCommand.reports:type_name -> bossanova.v1.ChatStatusReport
+	151, // 216: bossanova.v1.CreateGitHubCallbackCommand.expires_at:type_name -> google.protobuf.Timestamp
+	156, // 217: bossanova.v1.CreateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	212, // 218: bossanova.v1.UpdateNoteCommand.tags:type_name -> bossanova.v1.NoteTagSet
+	156, // 219: bossanova.v1.UpdateNoteCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	156, // 220: bossanova.v1.SendChatMessageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	150, // 221: bossanova.v1.WebhookEvent.headers:type_name -> bossanova.v1.WebhookEvent.HeadersEntry
+	213, // 222: bossanova.v1.BroadcastEgress.selector:type_name -> bossanova.v1.BroadcastSelector
+	151, // 223: bossanova.v1.BroadcastEgress.expires_at:type_name -> google.protobuf.Timestamp
+	156, // 224: bossanova.v1.BroadcastEgress.sealed_body:type_name -> bossanova.v1.SealedBody
+	213, // 225: bossanova.v1.BroadcastCommand.selector:type_name -> bossanova.v1.BroadcastSelector
+	151, // 226: bossanova.v1.BroadcastCommand.expires_at:type_name -> google.protobuf.Timestamp
+	156, // 227: bossanova.v1.BroadcastCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	99,  // 228: bossanova.v1.TerminalClientMessage.attach:type_name -> bossanova.v1.TerminalAttachCommand
+	100, // 229: bossanova.v1.TerminalClientMessage.input:type_name -> bossanova.v1.TerminalInputCommand
+	101, // 230: bossanova.v1.TerminalClientMessage.resize:type_name -> bossanova.v1.TerminalResizeCommand
+	102, // 231: bossanova.v1.TerminalClientMessage.close:type_name -> bossanova.v1.TerminalCloseCommand
+	111, // 232: bossanova.v1.TerminalClientMessage.ready:type_name -> bossanova.v1.TerminalReady
+	112, // 233: bossanova.v1.TerminalClientMessage.ping:type_name -> bossanova.v1.TerminalPing
+	103, // 234: bossanova.v1.TerminalClientMessage.upload_start:type_name -> bossanova.v1.TerminalUploadStart
+	104, // 235: bossanova.v1.TerminalClientMessage.upload_chunk:type_name -> bossanova.v1.TerminalUploadChunk
+	105, // 236: bossanova.v1.TerminalClientMessage.upload_finish:type_name -> bossanova.v1.TerminalUploadFinish
+	106, // 237: bossanova.v1.TerminalClientMessage.upload_cancel:type_name -> bossanova.v1.TerminalUploadCancel
+	109, // 238: bossanova.v1.TerminalServerMessage.data:type_name -> bossanova.v1.TerminalDataChunk
+	110, // 239: bossanova.v1.TerminalServerMessage.exited:type_name -> bossanova.v1.TerminalAttachExited
+	113, // 240: bossanova.v1.TerminalServerMessage.pong:type_name -> bossanova.v1.TerminalPong
+	107, // 241: bossanova.v1.TerminalServerMessage.upload_ack:type_name -> bossanova.v1.TerminalUploadAck
+	108, // 242: bossanova.v1.TerminalServerMessage.upload_result:type_name -> bossanova.v1.TerminalUploadResult
+	115, // 243: bossanova.v1.TerminalServerMessage.sealed_key:type_name -> bossanova.v1.TerminalSealedKey
+	154, // 244: bossanova.v1.AgentAccountInventory.accounts:type_name -> bossanova.v1.AgentAccount
+	214, // 245: bossanova.v1.AgentAccountUsageReport.usage:type_name -> bossanova.v1.UsageSnapshot
+	151, // 246: bossanova.v1.AgentAccountUsageReport.throttled_until_at:type_name -> google.protobuf.Timestamp
+	156, // 247: bossanova.v1.AgentAccountUsageReport.sealed_body:type_name -> bossanova.v1.SealedBody
+	214, // 248: bossanova.v1.ApplyAgentAccountUsageCommand.usage:type_name -> bossanova.v1.UsageSnapshot
+	151, // 249: bossanova.v1.ApplyAgentAccountUsageCommand.throttled_until_at:type_name -> google.protobuf.Timestamp
+	156, // 250: bossanova.v1.ApplyAgentAccountUsageCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	215, // 251: bossanova.v1.UpdateDaemonSettingsCommand.update:type_name -> bossanova.v1.DaemonSettingsUpdate
+	216, // 252: bossanova.v1.DaemonSettingsResult.settings:type_name -> bossanova.v1.DaemonSettings
+	217, // 253: bossanova.v1.AgentModelsResult.models:type_name -> bossanova.v1.AgentModel
+	218, // 254: bossanova.v1.AnswerChatQuestionCommand.choices:type_name -> bossanova.v1.QuestionChoices
+	156, // 255: bossanova.v1.AnswerChatQuestionCommand.sealed_body:type_name -> bossanova.v1.SealedBody
+	256, // [256:256] is the sub-list for method output_type
+	256, // [256:256] is the sub-list for method input_type
+	256, // [256:256] is the sub-list for extension type_name
+	256, // [256:256] is the sub-list for extension extendee
+	0,   // [0:256] is the sub-list for field type_name
 }
 
 func init() { file_bossanova_v1_stream_proto_init() }

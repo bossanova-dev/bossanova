@@ -43,6 +43,7 @@ type accountsStub struct {
 	updateReqs    []*pb.UpdateAgentAccountRequest
 	updateErr     error
 	removeIDs     []string
+	removeScopes  []pb.SyncedAgentAccountRemovalScope
 	removeErr     error
 }
 
@@ -73,8 +74,9 @@ func (s *accountsStub) UpdateAgentAccount(_ context.Context, req *pb.UpdateAgent
 	return &pb.AgentAccount{Id: req.GetId(), Status: req.GetStatus()}, nil
 }
 
-func (s *accountsStub) RemoveAgentAccount(_ context.Context, id string) error {
+func (s *accountsStub) RemoveAgentAccount(_ context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error {
 	s.removeIDs = append(s.removeIDs, id)
+	s.removeScopes = append(s.removeScopes, scope)
 	return s.removeErr
 }
 

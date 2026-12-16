@@ -10,6 +10,16 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
+type accountRemovalCommands interface {
+	RemoveAgentAccount(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error
+	PurgeSyncedAgentAccount(ctx context.Context, localID, syncedID string) error
+}
+
+type accountRemovalServer interface {
+	RemoveAgentAccount(context.Context, *connect.Request[pb.RemoveAgentAccountRequest]) (*connect.Response[pb.RemoveAgentAccountResponse], error)
+	PurgeSyncedAgentAccount(ctx context.Context, localID, syncedID string) error
+}
+
 // errUpstreamProfileOverCloud refuses a third-party profile on the cloud command
 // path. A profile's key must stay between the operator's machine, the daemon
 // keyring and the vendor, so it is never relayed through bosso, sealed or not;
@@ -86,12 +96,25 @@ func (a *CommandHandlerAdapter) UpdateAgentAccount(ctx context.Context, cmd *pb.
 // RemoveAgentAccount implements SessionCommandHandler.RemoveAgentAccount by delegating to
 // the daemon's RemoveAgentAccount connect handler. The RemoveAgentAccountResponse carries
 // no payload, so the response is discarded.
-func (a *CommandHandlerAdapter) RemoveAgentAccount(ctx context.Context, id string) error {
+func (a *CommandHandlerAdapter) RemoveAgentAccount(ctx context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error {
 	if a.Commands == nil {
 		return errors.New("remove_account: command server not wired")
 	}
-	if _, err := a.Commands.RemoveAgentAccount(ctx, connect.NewRequest(&pb.RemoveAgentAccountRequest{Id: id})); err != nil {
+	if _, err := a.Commands.RemoveAgentAccount(ctx, connect.NewRequest(&pb.RemoveAgentAccountRequest{
+		Id:    id,
+		Scope: scope,
+	})); err != nil {
 		return fmt.Errorf("remove account: %w", err)
+	}
+	return nil
+}
+
+func (a *CommandHandlerAdapter) PurgeSyncedAgentAccount(ctx context.Context, localID, syncedID string) error {
+	if a.Commands == nil {
+		return errors.New("remove_synced_agent_account: command server not wired")
+	}
+	if err := a.Commands.PurgeSyncedAgentAccount(ctx, localID, syncedID); err != nil {
+		return fmt.Errorf("purge synced agent account: %w", err)
 	}
 	return nil
 }

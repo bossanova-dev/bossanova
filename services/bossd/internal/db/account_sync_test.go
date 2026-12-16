@@ -46,3 +46,43 @@ func TestAccountSyncConcurrentVersionsStayAtomic(t *testing.T) {
 		t.Fatalf("duplicate overwrote state: %+v", got)
 	}
 }
+
+func TestAccountSyncIgnoresThirdPartyUpstreamProfile(t *testing.T) {
+	store := NewAgentAccountStore(setupTestDB(t))
+	ctx := context.Background()
+	a, err := store.Create(ctx, CreateAgentAccountParams{
+		Provider:        domain.AgentAccountProviderClaude,
+		Label:           "deepseek",
+		UpstreamName:    "deepseek",
+		UpstreamBaseURL: "https://api.deepseek.com/anthropic",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := store.UpdateSync(ctx, domain.ApplyAgentAccountSync{
+		LocalAgentAccountID:  a.ID,
+		SyncedAgentAccountID: "forged-sync-id",
+		Version:              1,
+		DesiredStatus:        string(domain.AgentAccountStatusDisabled),
+		Priority:             99,
+	})
+	if err != nil {
+		t.Fatalf("UpdateSync: %v", err)
+	}
+	if applied {
+		t.Fatal("UpdateSync applied to third-party upstream profile, want ignored")
+	}
+	if err := store.SetSync(ctx, a.ID, "forged-sync-id", 1); err != nil {
+		t.Fatalf("SetSync: %v", err)
+	}
+	if err := store.SetCredentialVersion(ctx, a.ID, 1); err == nil {
+		t.Fatal("SetCredentialVersion succeeded on third-party upstream profile, want error")
+	}
+	got, err := store.Get(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SyncedAgentAccountID != "" || got.SyncVersion != 0 || got.SyncedCredentialVersion != 0 || got.Status != domain.AgentAccountStatusActive || got.Priority != 0 {
+		t.Fatalf("third-party upstream profile modified by sync: %+v", got)
+	}
+}

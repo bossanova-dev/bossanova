@@ -152,6 +152,7 @@ type fakeCommandHandler struct {
 	testAccountResult    *pb.TestAgentAccountResponse
 	testAccountID        string // last id passed to TestAgentAccount
 	removeAccountID      string // last id passed to RemoveAgentAccount
+	accountRemove        accountRemoveRecord
 	// Read-tier parity knobs (BOS-401).
 	listChatsResult          *pb.ListChatsResponse
 	listChatsSession         string // last sessionID passed to ListChats
@@ -389,8 +390,8 @@ func (f *fakeCommandHandler) UpdateAgentAccount(_ context.Context, cmd *pb.Updat
 	f.updateAccountCmd = cmd
 	return f.updateAccountResult, f.returnErr
 }
-func (f *fakeCommandHandler) RemoveAgentAccount(_ context.Context, id string) error {
-	f.removeAccountID = id
+func (f *fakeCommandHandler) RemoveAgentAccount(_ context.Context, id string, scope pb.SyncedAgentAccountRemovalScope) error {
+	f.removeAccountID, f.accountRemove.removeScope = id, scope
 	return f.returnErr
 }
 func (f *fakeCommandHandler) TestAgentAccount(_ context.Context, cmd *pb.TestAgentAccountCommand) (*pb.TestAgentAccountResponse, error) {

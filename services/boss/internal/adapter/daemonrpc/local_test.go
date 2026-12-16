@@ -43,6 +43,8 @@ type fakeDaemonRPC struct {
 	lastNoteGetReq    *pb.GetNoteRequest
 	lastNoteUpdateReq *pb.UpdateNoteRequest
 	lastNoteDeleteReq *pb.DeleteNoteRequest
+
+	lastRemoveAccountReq *pb.RemoveAgentAccountRequest
 }
 
 var _ bossanovav1connect.DaemonServiceClient = (*fakeDaemonRPC)(nil)

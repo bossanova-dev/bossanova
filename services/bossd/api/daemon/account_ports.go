@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -72,6 +73,10 @@ type UsageProbeRecorder interface {
 // adapter no-op for providers that materialize nothing.
 type AgentAccountMaterializations interface {
 	RemoveMaterialization(ctx context.Context, provider, accountID string) error
+}
+
+type SyncedAgentAccountRemover interface {
+	RemoveSyncedAgentAccount(ctx context.Context, syncedID string, scope pb.SyncedAgentAccountRemovalScope) error
 }
 
 func (s *Server) publishAccountCredential(ctx context.Context, a *domain.AgentAccount) {

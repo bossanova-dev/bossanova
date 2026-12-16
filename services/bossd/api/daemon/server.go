@@ -167,10 +167,9 @@ type Server struct {
 	// including probes started by independent ListAgentAccounts RPCs.
 	usageProbeSlots     chan struct{}
 	usageProbeSlotsOnce sync.Once
-	// accountMaterializations purges an account's on-disk credential
-	// materialization. Optional, may be nil — RemoveAgentAccount then behaves as it
-	// did before the capability existed.
+	// accountMaterializations and syncedAccountRemover are optional; see account_ports.go.
 	accountMaterializations AgentAccountMaterializations
+	syncedAccountRemover    SyncedAgentAccountRemover
 	checkSnapshots          checkSnapshotReader
 	agentRuns               agentRunStore
 	gitHubUsage             GitHubUsageReader
@@ -524,10 +523,9 @@ type Config struct {
 	// UsageProbe refreshes cached account usage metadata for list refreshes.
 	// Optional, may be nil; refresh then falls back to cached values.
 	UsageProbe UsageProbeRecorder
-	// AgentAccountMaterializations purges an account's on-disk credential
-	// materialization on removal. Optional, may be nil; RemoveAgentAccount then
-	// leaves the materialized tree alone, exactly as it did before.
+	// AccountMaterializations and SyncedAccountRemover are optional; see account_ports.go.
 	AccountMaterializations AgentAccountMaterializations
+	SyncedAccountRemover    SyncedAgentAccountRemover
 	CheckSnapshots          checkSnapshotReader
 	AgentRuns               agentRunStore
 	GitHubUsage             GitHubUsageReader // nil: GetGitHubUsage fails FailedPrecondition
@@ -736,6 +734,7 @@ func New(cfg Config) *Server {
 		accountSmoke:            cfg.AccountSmokeRunner,
 		usageProbe:              cfg.UsageProbe,
 		accountMaterializations: cfg.AccountMaterializations,
+		syncedAccountRemover:    cfg.SyncedAccountRemover,
 
 		checkSnapshots:       cfg.CheckSnapshots,
 		agentRuns:            cfg.AgentRuns,

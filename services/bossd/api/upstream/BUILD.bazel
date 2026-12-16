@@ -155,6 +155,7 @@ go_test(
     name = "upstream_test",
     srcs = [
         "account_inventory_test.go",
+        "account_remove_test.go",
         "account_sync_test.go",
         "account_upstream_profile_test.go",
         "adapters_cron_test.go",

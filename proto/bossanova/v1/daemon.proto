@@ -2695,6 +2695,12 @@ message UpdateAgentAccountResponse {
 
 message RemoveAgentAccountRequest {
   string id = 1;
+  // Additive local socket field: older clients send UNSPECIFIED, which bossd
+  // treats as THIS_DAEMON so removing a synced account stops it syncing back
+  // to this daemon. Local daemon RPC only, so no dated orchestrator API
+  // version bump is needed; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  SyncedAgentAccountRemovalScope scope = 2;
 }
 
 message RemoveAgentAccountResponse {}

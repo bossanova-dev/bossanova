@@ -115,6 +115,9 @@ type AgentAccountsListModel struct {
 	confirmAccountID string
 	confirmRemoving  bool
 
+	choice          ui.ChoicePrompt
+	choiceAccountID string
+
 	// sessions is a best-effort snapshot loaded once in Init (batched alongside
 	// fetchAccounts) so disable/remove prompts can state how many live chats are
 	// bound to the target account. sessionsKnown gates the count: when false
@@ -213,36 +216,7 @@ func (m AgentAccountsListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 
 	case AgentAccountsLoadedMsg:
-		m.loading = false
-		// Only a *manual* usage refresh is a user action worth an event; the
-		// initial Init load and the post-action re-fetches are not. Which one
-		// this is comes off msg.Refresh, never off m.refreshing: the flag is
-		// shared, so keying on it would let an unrelated load that merely
-		// happened to land first consume the in-flight refresh — clearing the
-		// spinner early, attributing that load's status to account_refreshed,
-		// and emitting nothing at all when the real refresh returned.
-		// account_refreshed itself is captured at the app root
-		// (App.handleAccountsLoadedResult), which keys off the same msg.Refresh
-		// flag: [esc] is unguarded here too, so a refresh the operator walked
-		// away from must still report. Clearing the in-flight flag stays here —
-		// it is this model's own spinner state.
-		if msg.Refresh {
-			m.refreshing = false
-		}
-		if msg.Err != nil {
-			m.err = msg.Err
-			if msg.Refresh {
-				m.setStatus(ui.RPCStatusMessage("Usage refresh failed", msg.Err), true)
-			}
-		} else {
-			m.err = nil
-			m.accounts = msg.Accounts
-			m.rebuildTable()
-			m.applyHighlight()
-			if msg.Refresh {
-				m.setStatus("Usage refreshed.", false)
-			}
-		}
+		m.applyAccountsLoaded(msg)
 		return m, nil
 
 	case accountTestedMsg:
@@ -332,6 +306,9 @@ func (m AgentAccountsListModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if m.confirm.Active {
 			return m.updateConfirm(msg)
+		}
+		if m.choice.Active {
+			return m.updateChoice(msg)
 		}
 		return m.updateNormal(msg)
 
@@ -482,11 +459,16 @@ func (m AgentAccountsListModel) updateNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd
 			return m, nil
 		}
 		count, known := boundSessionCount(m.sessions, m.sessionsKnown, id)
+		if isSyncedAccount(acct) {
+			m.choiceAccountID = id
+			m.choice = newAccountRemoveChoicePrompt(m.client, m.ctx, acct, count, known)
+			return m, nil
+		}
 		m.confirmAccountID = id
 		m.confirmRemoving = true
 		m.confirm = ui.NewConfirmPrompt(
 			accountRemovePromptText(acct, count, known),
-			removeAccountCmd(m.client, m.ctx, id),
+			removeAccountCmd(m.client, m.ctx, id, pb.SyncedAgentAccountRemovalScope_SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED),
 		)
 		return m, nil
 
@@ -533,6 +515,54 @@ func (m AgentAccountsListModel) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cm
 		} else {
 			m.disabling[id] = true
 		}
+		m.rebuildTable()
+	}
+	return m, cmd
+}
+
+func (m *AgentAccountsListModel) applyAccountsLoaded(msg AgentAccountsLoadedMsg) {
+	m.loading = false
+	// Only a *manual* usage refresh is a user action worth an event; the
+	// initial Init load and the post-action re-fetches are not. Which one
+	// this is comes off msg.Refresh, never off m.refreshing: the flag is
+	// shared, so keying on it would let an unrelated load that merely
+	// happened to land first consume the in-flight refresh — clearing the
+	// spinner early, attributing that load's status to account_refreshed,
+	// and emitting nothing at all when the real refresh returned.
+	// account_refreshed itself is captured at the app root
+	// (App.handleAccountsLoadedResult), which keys off the same msg.Refresh
+	// flag: [esc] is unguarded here too, so a refresh the operator walked
+	// away from must still report. Clearing the in-flight flag stays here —
+	// it is this model's own spinner state.
+	if msg.Refresh {
+		m.refreshing = false
+	}
+	if msg.Err != nil {
+		m.err = msg.Err
+		if msg.Refresh {
+			m.setStatus(ui.RPCStatusMessage("Usage refresh failed", msg.Err), true)
+		}
+		return
+	}
+	m.err = nil
+	m.accounts = msg.Accounts
+	m.rebuildTable()
+	m.applyHighlight()
+	if msg.Refresh {
+		m.setStatus("Usage refreshed.", false)
+	}
+}
+
+func (m AgentAccountsListModel) updateChoice(msg tea.KeyMsg) (AgentAccountsListModel, tea.Cmd) {
+	id := m.choiceAccountID
+
+	var cmd tea.Cmd
+	m.choice, cmd = m.choice.Update(msg)
+	if !m.choice.Active {
+		m.choiceAccountID = ""
+	}
+	if cmd != nil && id != "" {
+		m.removing[id] = true
 		m.rebuildTable()
 	}
 	return m, cmd
@@ -808,11 +838,14 @@ func (m AgentAccountsListModel) View() tea.View {
 	b.WriteString(lipgloss.NewStyle().Padding(0, 1).Render(m.table.View()))
 	b.WriteString("\n")
 
-	// The disable/remove confirm prompt takes over the footer while active
-	// (mirrors cron_list.go): danger-styled prompt + confirm/cancel action bar.
 	if m.confirm.Active {
 		b.WriteString("\n")
 		b.WriteString(m.confirm.Footer(m.width))
+		return tea.NewView(b.String())
+	}
+	if m.choice.Active {
+		b.WriteString("\n")
+		b.WriteString(m.choice.Footer(m.width))
 		return tea.NewView(b.String())
 	}
 

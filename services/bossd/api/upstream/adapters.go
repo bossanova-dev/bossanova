@@ -199,7 +199,7 @@ type SessionCommandServer interface {
 	AddAgentAccount(context.Context, *connect.Request[pb.AddAgentAccountRequest]) (*connect.Response[pb.AddAgentAccountResponse], error)
 	RefreshAgentAccount(context.Context, *connect.Request[pb.RefreshAgentAccountRequest]) (*connect.Response[pb.RefreshAgentAccountResponse], error)
 	UpdateAgentAccount(context.Context, *connect.Request[pb.UpdateAgentAccountRequest]) (*connect.Response[pb.UpdateAgentAccountResponse], error)
-	RemoveAgentAccount(context.Context, *connect.Request[pb.RemoveAgentAccountRequest]) (*connect.Response[pb.RemoveAgentAccountResponse], error)
+	accountRemovalServer
 	TestAgentAccount(context.Context, *connect.Request[pb.TestAgentAccountRequest]) (*connect.Response[pb.TestAgentAccountResponse], error)
 	ListChats(context.Context, *connect.Request[pb.ListChatsRequest]) (*connect.Response[pb.ListChatsResponse], error)
 	ListTrashedChats(context.Context, *connect.Request[pb.ListTrashedChatsRequest]) (*connect.Response[pb.ListTrashedChatsResponse], error)

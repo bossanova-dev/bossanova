@@ -231,14 +231,7 @@ test('discoverExtensions silently omits notes extensions for established roles',
     '  role: notes',
   ])
 
-  const establishedRoles = [
-    'surface',
-    'plan-reviewer',
-    'agent-driver',
-    'draft',
-    'methodology',
-    'knowledge',
-  ]
+  const establishedRoles = ['surface', 'plan-reviewer', 'agent-driver', 'draft', 'knowledge']
   for (const role of establishedRoles) {
     const discovered = discoverExtensions({ core: 'boss-build', root, role })
     assert.deepEqual(discovered, { extensions: [], skipped: [] }, role)
@@ -358,7 +351,7 @@ test('ROLE_SCHEMAS has the exact validated consumer-role ratchet', () => {
   // BOS-744 re-baselines it six → nine ON PURPOSE. `KNOWN_EXTENSION_ROLES` and `ROLE_SCHEMAS` are
   // no longer two hand-maintained literals that can drift: both are derived from one
   // `EXTENSION_ROLES` table, so every role discovery accepts necessarily declares a result schema.
-  // `draft`, `methodology` and `agent-driver` therefore appear here — they ship BEHAVIOUR rather
+  // `draft` and `agent-driver` therefore appear here — they ship BEHAVIOUR rather
   // than an `items[]` findings array, and their schemas describe the named top-level fields their
   // documented results carry, which is what stopped `validateResult` answering `unknown role` for a
   // role discovery had just handed the core.
@@ -376,7 +369,6 @@ test('ROLE_SCHEMAS has the exact validated consumer-role ratchet', () => {
     'draft',
     'knowledge',
     'maintenance',
-    'methodology',
     'notes',
     'orchestrate-classify',
     'orchestrate-round',

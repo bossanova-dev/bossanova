@@ -1561,7 +1561,7 @@ func (c *RemoteClient) UpdateAgentAccount(_ context.Context, _ *pb.UpdateAgentAc
 	return nil, rpcerror.WrapError(errLocalOnly("UpdateAgentAccount"))
 }
 
-func (c *RemoteClient) RemoveAgentAccount(_ context.Context, _ string) error {
+func (c *RemoteClient) RemoveAgentAccount(_ context.Context, _ string, _ pb.SyncedAgentAccountRemovalScope) error {
 	return rpcerror.WrapError(errLocalOnly("RemoveAgentAccount"))
 }
 

@@ -479,10 +479,9 @@ test('make lint reaches check-timing-bounds through lint-scripts', () => {
 
   assert.match(recipe(rootMakefile, 'lint'), /\$\(MAKE\) lint-scripts(?:\s|$)/)
   assert.match(recipe(rootMakefile, 'lint-scripts'), /\$\(MAKE\) -C scripts lint(?:\s|$)/)
-  assert.match(
-    recipe(scriptsMakefile, 'lint'),
-    /(?:^|\n)\t@?node guards\/check-timing-bounds\.mjs(?:\s|$)/,
-  )
+  assert.match(recipe(scriptsMakefile, 'lint'), /lint\/run-lint-checks\.mjs lint\/lint-checks\.txt/)
+  const manifest = fs.readFileSync(new URL('../lint/lint-checks.txt', import.meta.url), 'utf8')
+  assert.match(manifest, /^guards\/check-timing-bounds\.mjs$/m)
 })
 
 test('the default corpus is exactly *_test.go and *.test.mjs', () => {

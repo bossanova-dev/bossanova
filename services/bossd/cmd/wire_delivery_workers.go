@@ -209,6 +209,7 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 		Gate:       w.callbackRetirer,
 		Logger:     log.Logger,
 		Telemetry:  w.telemetryClient,
+		Wake:       w.callbackWake,
 	})
 	callbackWorkerDone := safego.Go(log.Logger, func() { callbackWorker.Run(w.pollerCtx) })
 	w.trackDone("callback-delivery-worker", callbackWorkerDone)
@@ -241,6 +242,7 @@ func (w *daemonWiring) wireDeliveryWorkers() {
 		Reconciler:   w.broadcastSubscriptionEvaluator,
 		Logger:       log.Logger,
 		Telemetry:    w.telemetryClient,
+		Wake:         w.broadcastWake,
 	})
 	broadcastWorkerDone := safego.Go(log.Logger, func() { broadcastWorker.Run(w.pollerCtx) })
 	w.trackDone("broadcast-delivery-worker", broadcastWorkerDone)

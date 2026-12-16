@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -136,8 +137,9 @@ func TestStageIsAtomicOverExistingTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read staged directory: %v", err)
 	}
-	if len(entries) != 1 || entries[0].Name() != filepath.Base(staged) {
-		t.Fatalf("staged directory entries = %v, want only %q", entryNames(entries), filepath.Base(staged))
+	want := []string{filepath.Base(staged), daemonbin.StampName}
+	if got := entryNames(entries); !reflect.DeepEqual(got, want) {
+		t.Fatalf("staged directory entries = %v, want %v (no temp files left behind)", got, want)
 	}
 }
 

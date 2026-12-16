@@ -474,8 +474,7 @@ func (m *mockSessionStore) SetRepairAlertCleared(_ context.Context, _ string) er
 	return nil
 }
 
-// --- mock tmux command factory ---
-// Uses scripts that write to temp files to simulate tmux has-session and capture-pane.
+// --- mock tmux command factory (list-panes arm: tmux_poller_panes_test.go) ---
 
 type mockTmuxFactory struct {
 	mu       sync.Mutex
@@ -511,6 +510,9 @@ type mockTmuxFactory struct {
 func (f *mockTmuxFactory) factory(ctx context.Context, name string, args ...string) *exec.Cmd {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if cmd := f.listPanesCmd(ctx, args); cmd != nil {
+		return cmd
+	}
 
 	if len(args) > 0 {
 		switch args[0] {
@@ -544,8 +546,7 @@ func (f *mockTmuxFactory) factory(ctx context.Context, name string, args ...stri
 					f.killed = map[string]bool{}
 				}
 				f.killed[sessName] = true
-				// The pane is now gone: reflect that so a later has-session probe
-				// reports the reaped session absent.
+				// The pane is gone: a later liveness probe reports it absent.
 				delete(f.sessions, sessName)
 			}
 			return exec.CommandContext(ctx, "true")
@@ -573,12 +574,9 @@ func (f *mockTmuxFactory) factory(ctx context.Context, name string, args ...stri
 			}
 			return exec.CommandContext(ctx, "false")
 		case "list-sessions":
-			// Without this arm the fall-through below runs `true`, whose empty
-			// stdout parses as "no live sessions" — a reaper suite would then
-			// be uniformly green while proving nothing. Emit the real
-			// production format instead:
-			// "#{session_name}\t#{session_created}\t#{session_attached}"
-			// with session_created as Unix seconds.
+			// Emit the production format ("#{session_name}\t#{session_created}\t
+			// #{session_attached}", created as Unix seconds); the `true`
+			// fall-through would parse as "no live sessions" and prove nothing.
 			if f.listSessionsStderr != "" {
 				return exec.CommandContext(ctx, "sh", "-c",
 					`printf '%s\n' "$1" >&2; exit 1`, "sh", f.listSessionsStderr)

@@ -68,6 +68,9 @@ func NeedsStage(sourcePath, stagedPath string) (bool, string, error) {
 		return true, ReasonStagedNotExecutable, nil
 	}
 
+	if stampVouches(sourcePath, stagedPath, sourceInfo, stagedInfo) {
+		return false, "", nil
+	}
 	sourceHash, err := fileSHA256(sourcePath)
 	if err != nil {
 		return false, "", fmt.Errorf("hash source binary: %w", err)
@@ -79,6 +82,7 @@ func NeedsStage(sourcePath, stagedPath string) (bool, string, error) {
 	if sourceHash != stagedHash {
 		return true, ReasonContentMismatch, nil
 	}
+	recordMatch(sourcePath, stagedPath, sourceHash, sourceInfo, stagedInfo)
 
 	return false, "", nil
 }
@@ -156,9 +160,9 @@ type Staleness struct {
 }
 
 // Inspect classifies the staged binary against its source and against the
-// running daemon. It is a pure comparison and never writes: no code path here
-// calls Stage, so no re-stage loop and no silent dev-build downgrade is
-// expressible.
+// running daemon. It never stages: no code path here calls Stage, so no
+// re-stage loop and no silent dev-build downgrade is expressible. The one thing
+// it may write is the best-effort stamp that lets the next call skip hashing.
 //
 // A zero daemonStartedAt means "unknown" and leaves RunningKnown false. On
 // error the returned Staleness has both known flags false, so an error can
@@ -224,8 +228,13 @@ func Inspect(sourcePath, stagedPath string, daemonStartedAt time.Time) (Stalenes
 		return result, nil
 	}
 
-	// Equal sizes: hash to confirm, so a same-version `brew reinstall` never
-	// produces a false warning.
+	// Equal sizes: a stamp left by Stage vouches for the pair while neither
+	// file has been replaced; otherwise hash to confirm, so a same-version
+	// `brew reinstall` never produces a false warning.
+	if stampVouches(sourcePath, stagedPath, sourceInfo, stagedInfo) {
+		result.StagedKnown = true
+		return finishInspect(result), nil
+	}
 	sourceHash, err := fileSHA256(sourcePath)
 	if err != nil {
 		return Staleness{DaemonStartedAt: daemonStartedAt, Reason: ReasonSourceUnavailable}, fmt.Errorf("hash source binary: %w", err)
@@ -237,6 +246,15 @@ func Inspect(sourcePath, stagedPath string, daemonStartedAt time.Time) (Stalenes
 
 	result.StagedKnown = true
 	result.StagedBehindSource = sourceHash != stagedHash
+	if !result.StagedBehindSource {
+		recordMatch(sourcePath, stagedPath, sourceHash, sourceInfo, stagedInfo)
+	}
+	return finishInspect(result), nil
+}
+
+// finishInspect picks the reason once StagedKnown and StagedBehindSource are
+// settled.
+func finishInspect(result Staleness) Staleness {
 	switch {
 	case result.StagedBehindSource:
 		result.Reason = ReasonContentMismatch
@@ -247,7 +265,7 @@ func Inspect(sourcePath, stagedPath string, daemonStartedAt time.Time) (Stalenes
 		// RunningKnown is false so a zero start time never reads as healthy.
 		result.Reason = ""
 	}
-	return result, nil
+	return result
 }
 
 // Stage atomically copies sourcePath to stagedPath with executable permissions.
@@ -285,7 +303,8 @@ func Stage(sourcePath, stagedPath string) error {
 		}
 	}()
 
-	if _, err := io.Copy(temporary, source); err != nil {
+	hash := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(temporary, hash), source); err != nil {
 		_ = temporary.Close()
 		return fmt.Errorf("copy source binary: %w", err)
 	}
@@ -301,6 +320,9 @@ func Stage(sourcePath, stagedPath string) error {
 	}
 	committed = true
 
+	if stagedInfo, err := os.Stat(stagedPath); err == nil {
+		recordMatch(sourcePath, stagedPath, fmt.Sprintf("%x", hash.Sum(nil)), sourceInfo, stagedInfo)
+	}
 	return nil
 }
 

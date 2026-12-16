@@ -16,6 +16,7 @@ type ProofPageLinks interface {
 	Upsert(ctx context.Context, link domain.ProofPageLink) error
 	GetNewest(ctx context.Context, repoID string, prNumber int) (domain.ProofPageLink, error)
 	GetByHead(ctx context.Context, repoID string, prNumber int, headSHA string) (domain.ProofPageLink, error)
+	ListByHeads(ctx context.Context, keys []domain.ProofPageLinkKey) (map[domain.ProofPageLinkKey]domain.ProofPageLink, error)
 }
 
 const noProofPageLink = "this daemon has published no hosted proof page for that pull request"

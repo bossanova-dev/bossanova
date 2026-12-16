@@ -13,8 +13,8 @@
       "lib/bossalib/apiversion:transformUnarySessionResponse": 45,
       "lib/bossalib/contract/plugin/agentruntime:Runner.StartWithOptions": 43,
       "lib/bossalib/contract/plugin/plugin/agentrunnertest:checkMethod": 123,
-      "lib/bossalib/contract/plugin/skillinstall:driftReportLocked": 48,
-      "lib/bossalib/contract/plugin/skillinstall:needsUpdateLocked": 48,
+      "lib/bossalib/contract/plugin/skillinstall:driftReportFull": 48,
+      "lib/bossalib/contract/plugin/skillinstall:needsUpdateFull": 48,
       "lib/bossalib/kit/bossmcp:registerDestructiveTools": 49,
       "lib/bossalib/kit/bossmcp:registerMutatingTools": 142,
       "lib/bossalib/kit/bossmcp:registerReadTools": 91,
@@ -139,9 +139,8 @@
       "services/bosso/api/stream:Handler.readerLoop": 47,
       "services/bosso/api/webhook:Handler.ServeStripe": 34,
       "services/bosso/cmd:run": 104,
-      "services/bosso/internal/billing:OrganizationService.ListMemberDirectory": 35,
       "services/bosso/internal/domain/cloudsession:Advance": 39,
-      "services/bosso/internal/live:RedisOwnershipStore.ClaimDaemon": 58,
+      "services/bosso/internal/live:RedisOwnershipStore.ClaimDaemonReporting": 58,
       "services/bosso/internal/live:RedisOwnershipStore.claimConflicts": 33,
       "services/bosso/internal/triggers/triggerlaunch:Worker.place": 34
     }

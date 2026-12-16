@@ -54,6 +54,7 @@ type attentionDeps struct {
 	repo         *models.Repo
 	repairLoaded bool
 	chats        []*domain.AgentChat
+	batch        *attentionBatch
 }
 
 // SessionAttention returns the current RPC attention for daemon policies.
@@ -133,7 +134,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	if d.display != nil {
 		head = d.display.HeadSHA
 	}
-	local := s.localHeadPage(ctx, row, head)
+	local := s.localHeadPage(ctx, row, head, d.batch)
 	s.hydrateLatestProof(p, row, head, local)
 	in := attention.Input{HasPR: row.PRNumber != nil, PRState: attention.PRStateOpen, DismissedAlertKey: row.DismissedAlertKey, StateSince: row.UpdatedAt, HasTrackerLink: p.GetTrackerUrl() != ""}
 	if row.StateEnteredAt != nil {
@@ -141,12 +142,7 @@ func (s *Server) hydrateAttention(ctx context.Context, p *pb.Session, d attentio
 	}
 	if e := d.display; e != nil {
 		p.PrProofDigest = s.proofDigest(row.ID, e.HeadSHA)
-		var checks []vcs.CheckResult
-		if s.checkSnapshots != nil {
-			if snaps, err := s.checkSnapshots.ListBySession(ctx, row.ID, 1); err == nil && len(snaps) > 0 && snaps[0].HeadSHA == e.HeadSHA {
-				checks = snapshotChecks(snaps[0])
-			}
-		}
+		checks := s.latestSnapshotChecks(ctx, row.ID, e.HeadSHA, d.batch)
 		in = sessionattention.Derive(sessionattention.Facts{HasPR: in.HasPR, IsPartial: e.IsPartial, PR: &sessionattention.PR{HeadSHA: e.HeadSHA, Status: e.Status, Checks: checks}, DismissedAlertKey: row.DismissedAlertKey}).Input
 		in.StateSince = row.UpdatedAt
 		if row.StateEnteredAt != nil {

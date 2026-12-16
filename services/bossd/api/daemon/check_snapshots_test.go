@@ -35,6 +35,20 @@ func (f *fakeCheckSnapshotStore) ListBySession(_ context.Context, _ string, limi
 	return f.snaps, nil
 }
 
+func (f *fakeCheckSnapshotStore) ListLatestBySessions(ctx context.Context, sessionIDs []string) (map[string]db.CheckSnapshot, error) {
+	out := map[string]db.CheckSnapshot{}
+	for _, id := range sessionIDs {
+		snaps, err := f.ListBySession(ctx, id, 1)
+		if err != nil {
+			return nil, err
+		}
+		if len(snaps) > 0 {
+			out[id] = snaps[0]
+		}
+	}
+	return out, nil
+}
+
 func (f *fakeCheckSnapshotStore) ListBySessionHead(_ context.Context, sessionID, headSHA string) ([]db.CheckSnapshot, error) {
 	if f.err != nil {
 		return nil, f.err

@@ -2,9 +2,6 @@ package status
 
 import (
 	"context"
-	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +14,6 @@ import (
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/domain"
-	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 	"github.com/recurser/bossd/internal/domain/questionsignal"
 	"github.com/rs/zerolog"
 )
@@ -107,6 +103,10 @@ type captureEntry struct {
 	// changed AND ticks where only the spinner redrew — and clears on the first
 	// SUBSTANTIVE change, which is when `substantiveAt` stops being a seed.
 	seeded bool
+
+	// verdicts holds the pane-pure plugin answers for `content`; see
+	// paneVerdicts. Nil until a poll tick has asked.
+	verdicts *paneVerdicts
 }
 
 // NewTmuxStatusPoller creates a new poller. sessions may be nil in tests that
@@ -227,6 +227,7 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 	}
 
 	now := time.Now()
+	panes := p.paneStates(ctx, chats)
 
 	// Filter to chats whose tmux session is alive right now. Chats whose DB
 	// tmux reference no longer exists must actively report STOPPED; otherwise
@@ -243,7 +244,8 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 			p.tracker.SetStalled(chat.AgentSessionID, false)
 			continue
 		}
-		if !p.tmux.HasSession(ctx, *chat.TmuxSessionName) {
+		alive, dead := p.paneLiveness(ctx, panes, *chat.TmuxSessionName)
+		if !alive {
 			tmuxName := *chat.TmuxSessionName
 			p.tracker.Update(chat.AgentSessionID, pb.ChatStatus_CHAT_STATUS_STOPPED, now)
 			p.recordAgentRunStopped(ctx, chat, db.AgentRunStopStopped, now)
@@ -258,7 +260,7 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 		// true. Capture the final tail ONCE at death, then reap the pane so it
 		// can't linger, and report STOPPED. The KillSession runs unconditionally
 		// (even if capture failed) so a dead pane never survives as a zombie.
-		if dead, _ := p.tmux.PaneDead(ctx, *chat.TmuxSessionName); dead {
+		if dead {
 			tmuxName := *chat.TmuxSessionName
 			if tail, err := p.tmux.CapturePane(ctx, *chat.TmuxSessionName); err == nil {
 				p.tracker.SetCapturedOutput(chat.AgentSessionID, boundedTail(tail, capturedTailMaxBytes))
@@ -309,7 +311,8 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 			continue
 		}
 
-		p.refreshChatTitle(ctx, chat)
+		sess := p.sessionOf(chat)
+		p.refreshChatTitleFor(ctx, chat, sess)
 
 		// Detect the login-required terminal shape from the SAME captured pane
 		// content (genuine agent output, not pipe-pane mtime) and record/clear
@@ -328,8 +331,9 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 		// plugin RPCs / DB queries and we hold the mutex only briefly below.
 		// A usage-limit banner wins over every other signal (plan D-C), so
 		// resolve it first and let it short-circuit the status switch.
-		paneLimited, limitResetAt := p.limitState(ctx, chat, content)
-		paneShowsQuestion, questionSuppressed := p.questionState(ctx, chat, content)
+		verdicts := p.verdictsFor(agentSessionID, content)
+		paneLimited, limitResetAt := p.limitStateMemo(ctx, chat, content, verdicts)
+		paneShowsQuestion, questionSuppressed := p.questionStateFor(ctx, chat, sess, content, verdicts)
 
 		// Normalize the volatile spinner regions out of the SAME already-captured
 		// content and read off whether a live spinner is on screen. One pure
@@ -426,6 +430,7 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 			normalized:    normalizedContent,
 			substantiveAt: substantiveAt,
 			seeded:        lastOutputSeeded,
+			verdicts:      verdicts,
 		}
 		p.mu.Unlock()
 
@@ -436,7 +441,7 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 		if wouldBeIdle {
 			var working bool
 			working, holdUntil, backgroundOnly = backgroundHoldVerdict(
-				p.paneShowsWorking(ctx, chat, content), spinnerPresent,
+				p.paneShowsWorkingMemo(ctx, chat, content, verdicts), spinnerPresent,
 				statusdetect.HasLiveBackgroundTasks([]byte(content)),
 				p.tracker.backgroundAgentsUntil(agentSessionID), prev.at, now)
 			if working {
@@ -454,7 +459,7 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 		// background subagent has a finished main transcript by design, so it
 		// is not judged by it.
 		if status == pb.ChatStatus_CHAT_STATUS_WORKING && !paneLimited && !backgroundOnly {
-			p.tracker.SetStalled(agentSessionID, p.progressStalled(ctx, chat, now))
+			p.tracker.SetStalled(agentSessionID, p.progressStalled(ctx, chat, sess, now))
 		} else {
 			p.tracker.SetStalled(agentSessionID, false)
 		}
@@ -464,113 +469,6 @@ func (p *TmuxStatusPoller) pollOnce(ctx context.Context) {
 		} else {
 			p.tracker.Update(agentSessionID, status, lastOutputAt)
 		}
-	}
-}
-
-func (p *TmuxStatusPoller) recordAgentRunStopped(ctx context.Context, chat *domain.AgentChat, reason string, stoppedAt time.Time) {
-	if p.agentRuns == nil || chat == nil || chat.AgentSessionID == "" {
-		return
-	}
-	run, ok := p.openAgentRunAt(ctx, chat.SessionID, chat.AgentSessionID, stoppedAt)
-	if !ok {
-		return
-	}
-	if err := p.agentRuns.MarkStopped(ctx, run.ID, reason, stoppedAt); err != nil {
-		if !errors.Is(err, domain.ErrNotFound) {
-			p.logger.Warn().Err(err).Str("agent_session", chat.AgentSessionID).Str("agent_run", run.ID).Str("reason", reason).Msg("pollOnce: failed to record agent run stop")
-		}
-		return
-	}
-	p.recordAgentRunTelemetry(ctx, chat, run)
-}
-
-func (p *TmuxStatusPoller) clearObservedTmuxSessionName(ctx context.Context, agentSessionID, tmuxSessionName string) {
-	if agentSessionID == "" || tmuxSessionName == "" {
-		return
-	}
-	clearer, ok := p.chats.(tmuxSessionNameConditionalClearer)
-	if !ok {
-		return
-	}
-	if err := clearer.SetTmuxSessionNameClearedIf(ctx, agentSessionID, tmuxSessionName); err != nil && !errors.Is(err, domain.ErrNotFound) {
-		p.logger.Warn().Err(err).Str("agent_session", agentSessionID).Str("tmux_session", tmuxSessionName).Msg("pollOnce: failed to clear stopped tmux session name")
-	}
-}
-
-func (p *TmuxStatusPoller) recordAgentRunTelemetry(ctx context.Context, chat *domain.AgentChat, run domain.AgentRun) {
-	if p.agentRuns == nil || p.sessions == nil || chat == nil || chat.AgentSessionID == "" || chat.SessionID == "" {
-		return
-	}
-	if run.ID == "" {
-		return
-	}
-	sess, err := p.sessions.Get(ctx, chat.SessionID)
-	if err != nil || sess == nil || sess.WorktreePath == "" {
-		return
-	}
-	counts, err := tallyInteractiveAgentRun(ctx, p.agentClients[chat.AgentName], sess.WorktreePath, chat, run.StartedAt)
-	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			p.logger.Warn().Err(err).Str("agent_session", chat.AgentSessionID).Msg("pollOnce: failed to tally interactive agent run telemetry")
-		}
-		return
-	}
-	if err := p.agentRuns.RecordTelemetry(ctx, run.ID, domain.AgentRunTelemetryFromCounts(counts)); err != nil && !errors.Is(err, domain.ErrNotFound) {
-		p.logger.Warn().Err(err).Str("agent_session", chat.AgentSessionID).Str("agent_run", run.ID).Msg("pollOnce: failed to record interactive agent run telemetry")
-	}
-}
-
-func (p *TmuxStatusPoller) openAgentRunAt(ctx context.Context, sessionID, agentSessionID string, observedAt time.Time) (domain.AgentRun, bool) {
-	if p.agentRuns == nil || sessionID == "" || agentSessionID == "" {
-		return domain.AgentRun{}, false
-	}
-	runs, err := p.agentRuns.List(ctx, domain.AgentRunFilter{
-		SessionID:         sessionID,
-		IncludeOpen:       true,
-		IncludeAllReasons: true,
-		IncludeBackfilled: true,
-	})
-	if err != nil {
-		p.logger.Warn().Err(err).Str("session", sessionID).Str("agent_session", agentSessionID).Msg("pollOnce: failed to lookup agent run start")
-		return domain.AgentRun{}, false
-	}
-	var selected domain.AgentRun
-	for _, run := range runs {
-		if run.AgentSessionID != agentSessionID || run.StoppedAt != nil {
-			continue
-		}
-		if !observedAt.IsZero() && run.StartedAt.After(observedAt) {
-			continue
-		}
-		if selected.ID == "" || run.StartedAt.After(selected.StartedAt) {
-			selected = run
-		}
-	}
-	return selected, selected.ID != ""
-}
-
-func tallyInteractiveAgentRun(ctx context.Context, client agent.RunnerClient, worktreePath string, chat *domain.AgentChat, since time.Time) (agenttelemetry.Counts, error) {
-	if chat == nil || chat.AgentSessionID == "" {
-		return agenttelemetry.Counts{}, os.ErrNotExist
-	}
-	switch chat.AgentName {
-	case "claude":
-		transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, chatResumeSessionID(chat))
-		if err != nil {
-			return agenttelemetry.Counts{}, err
-		}
-		return agenttelemetry.TallyClaudePathWithChildrenSince(transcript, filepath.Dir(transcript), chatResumeSessionID(chat), since)
-	case "codex":
-		transcripts, err := agenttelemetry.CodexTranscriptPaths(chatResumeSessionID(chat))
-		if err != nil {
-			return agenttelemetry.Counts{}, err
-		}
-		return agenttelemetry.TallyCodexPathsSince(transcripts, since)
-	default:
-		if counts, ok := agent.TallyRunUsage(ctx, client, worktreePath, chatResumeSessionID(chat), since, time.Time{}); ok {
-			return counts, nil
-		}
-		return agenttelemetry.Counts{}, os.ErrNotExist
 	}
 }
 
@@ -584,6 +482,11 @@ func tallyInteractiveAgentRun(ctx context.Context, client agent.RunnerClient, wo
 // message instead of "New chat" in the web UI (which only reads
 // chat.Title from the database, with no filesystem fallback).
 func (p *TmuxStatusPoller) refreshChatTitle(ctx context.Context, chat *domain.AgentChat) {
+	p.refreshChatTitleFor(ctx, chat, p.sessionOf(chat))
+}
+
+// refreshChatTitleFor is refreshChatTitle with the tick's shared session load.
+func (p *TmuxStatusPoller) refreshChatTitleFor(ctx context.Context, chat *domain.AgentChat, cs *chatSession) {
 	if chat == nil || p.sessions == nil {
 		return
 	}
@@ -592,8 +495,8 @@ func (p *TmuxStatusPoller) refreshChatTitle(ctx context.Context, chat *domain.Ag
 		p.logMissingAgentOnce(chat.AgentName)
 		return
 	}
-	sess, err := p.sessions.Get(ctx, chat.SessionID)
-	if err != nil || sess == nil || sess.WorktreePath == "" {
+	sess := cs.get(ctx)
+	if sess == nil {
 		return
 	}
 	resp, err := client.GetChatTitle(ctx, &pb.GetChatTitleRequest{
@@ -787,6 +690,13 @@ func (p *TmuxStatusPoller) Bootstrap(ctx context.Context) {
 // surfaces the question (it was an explicit signal) but can't be reconciled
 // without a client until the TTL ages it out.
 func (p *TmuxStatusPoller) questionState(ctx context.Context, chat *domain.AgentChat, content string) (paneShowsQuestion, questionSuppressed bool) {
+	return p.questionStateFor(ctx, chat, p.sessionOf(chat), content, &paneVerdicts{})
+}
+
+// questionStateFor is questionState with the tick's shared session load and its
+// pane-pure verdict memo, which spares the HasQuestionPrompt RPC on a pane
+// that has not changed since the last tick.
+func (p *TmuxStatusPoller) questionStateFor(ctx context.Context, chat *domain.AgentChat, cs *chatSession, content string, v *paneVerdicts) (paneShowsQuestion, questionSuppressed bool) {
 	if chat == nil {
 		return false, false
 	}
@@ -811,18 +721,14 @@ func (p *TmuxStatusPoller) questionState(ctx context.Context, chat *domain.Agent
 
 	if !structured {
 		// Regex fallback — byte-for-byte the historical behavior.
-		hpResp, err := client.HasQuestionPrompt(ctx, &pb.HasQuestionPromptRequest{PaneContent: []byte(content)})
-		if err != nil || hpResp == nil || !hpResp.GetHasPrompt() {
+		if !p.hasQuestionPromptMemo(ctx, client, content, v) {
 			return false, false
 		}
 		paneShowsQuestion = true
 	}
 
-	if p.sessions == nil {
-		return paneShowsQuestion, false
-	}
-	sess, err := p.sessions.Get(ctx, chat.SessionID)
-	if err != nil || sess == nil || sess.WorktreePath == "" {
+	sess := cs.get(ctx)
+	if sess == nil {
 		return paneShowsQuestion, false
 	}
 	luResp, err := client.LastTurnIsUser(ctx, &pb.LastTurnIsUserRequest{
@@ -847,6 +753,12 @@ func (p *TmuxStatusPoller) questionState(ctx context.Context, chat *domain.Agent
 // chat's AgentName it fails open to "not working" — a missing plugin can never
 // pin a chat in WORKING.
 func (p *TmuxStatusPoller) paneShowsWorking(ctx context.Context, chat *domain.AgentChat, content string) bool {
+	return p.paneShowsWorkingMemo(ctx, chat, content, &paneVerdicts{})
+}
+
+// paneShowsWorkingMemo is paneShowsWorking reusing the answer already given for
+// byte-identical pane content.
+func (p *TmuxStatusPoller) paneShowsWorkingMemo(ctx context.Context, chat *domain.AgentChat, content string, v *paneVerdicts) bool {
 	if chat == nil {
 		return false
 	}
@@ -855,8 +767,15 @@ func (p *TmuxStatusPoller) paneShowsWorking(ctx context.Context, chat *domain.Ag
 		p.logMissingAgentOnce(chat.AgentName)
 		return false
 	}
+	if v.workingKnown {
+		return v.isWorking
+	}
 	resp, err := client.HasWorkingIndicator(ctx, &pb.HasWorkingIndicatorRequest{PaneContent: []byte(content)})
-	return err == nil && resp != nil && resp.GetIsWorking()
+	if err != nil || resp == nil {
+		return false
+	}
+	v.workingKnown, v.isWorking = true, resp.GetIsWorking()
+	return v.isWorking
 }
 
 // limitState resolves whether the captured pane content shows a usage-limit
@@ -867,6 +786,13 @@ func (p *TmuxStatusPoller) paneShowsWorking(ctx context.Context, chat *domain.Ag
 // limited" — a missing plugin can never pin a chat in LIMITED. resetAt carries
 // the parsed reset time when the banner supplied one, and is zero otherwise.
 func (p *TmuxStatusPoller) limitState(ctx context.Context, chat *domain.AgentChat, content string) (limited bool, resetAt time.Time) {
+	return p.limitStateMemo(ctx, chat, content, &paneVerdicts{})
+}
+
+// limitStateMemo is limitState skipping the RPC for a pane already known not to
+// be limited. A limited answer is never reused: its reset time is parsed
+// relative to the wall clock.
+func (p *TmuxStatusPoller) limitStateMemo(ctx context.Context, chat *domain.AgentChat, content string, v *paneVerdicts) (limited bool, resetAt time.Time) {
 	if chat == nil {
 		return false, time.Time{}
 	}
@@ -875,8 +801,15 @@ func (p *TmuxStatusPoller) limitState(ctx context.Context, chat *domain.AgentCha
 		p.logMissingAgentOnce(chat.AgentName)
 		return false, time.Time{}
 	}
+	if v.notLimited {
+		return false, time.Time{}
+	}
 	resp, err := client.DetectUsageLimit(ctx, &pb.DetectUsageLimitRequest{PaneContent: []byte(content)})
-	if err != nil || resp == nil || !resp.GetLimited() {
+	if err != nil || resp == nil {
+		return false, time.Time{}
+	}
+	if !resp.GetLimited() {
+		v.notLimited = true
 		return false, time.Time{}
 	}
 	if r := resp.GetResetAt(); r != nil {
@@ -893,7 +826,7 @@ func (p *TmuxStatusPoller) limitState(ctx context.Context, chat *domain.AgentCha
 // timestamp, and the IDLE/UNSPECIFIED/UNKNOWN phases all fail OPEN. A false
 // stall banner on a healthy long build costs more operator trust than the
 // silent stall this detects.
-func (p *TmuxStatusPoller) progressStalled(ctx context.Context, chat *domain.AgentChat, now time.Time) bool {
+func (p *TmuxStatusPoller) progressStalled(ctx context.Context, chat *domain.AgentChat, cs *chatSession, now time.Time) bool {
 	if chat == nil || p.sessions == nil {
 		return false
 	}
@@ -906,8 +839,8 @@ func (p *TmuxStatusPoller) progressStalled(ctx context.Context, chat *domain.Age
 	if !ok {
 		return false
 	}
-	sess, err := p.sessions.Get(ctx, chat.SessionID)
-	if err != nil || sess == nil || sess.WorktreePath == "" {
+	sess := cs.get(ctx)
+	if sess == nil {
 		return false
 	}
 	resp, err := prober.ProbeProgressLiveness(ctx, &pb.ProbeProgressLivenessRequest{
@@ -961,4 +894,18 @@ func (p *TmuxStatusPoller) logMissingAgentOnce(name string) {
 	p.missingLogged[name] = struct{}{}
 	p.mu.Unlock()
 	p.logger.Warn().Str("agent", name).Msg("tmux poller: no AgentRunnerClient for agent name; question detection disabled for chats with this agent")
+}
+
+// hasQuestionPromptMemo is the regex-path HasQuestionPrompt call, answered from
+// the memo when the same pane bytes were already judged.
+func (p *TmuxStatusPoller) hasQuestionPromptMemo(ctx context.Context, client agent.RunnerClient, content string, v *paneVerdicts) bool {
+	if v.questionKnown {
+		return v.hasPrompt
+	}
+	resp, err := client.HasQuestionPrompt(ctx, &pb.HasQuestionPromptRequest{PaneContent: []byte(content)})
+	if err != nil || resp == nil {
+		return false
+	}
+	v.questionKnown, v.hasPrompt = true, resp.GetHasPrompt()
+	return v.hasPrompt
 }

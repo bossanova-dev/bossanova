@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"strings"
 )
 
 const createCheckSnapshot = `-- name: CreateCheckSnapshot :exec
@@ -315,6 +316,62 @@ type ListCheckSnapshotsBySessionHeadParams struct {
 
 func (q *Queries) ListCheckSnapshotsBySessionHead(ctx context.Context, arg ListCheckSnapshotsBySessionHeadParams) ([]SessionCheckSnapshot, error) {
 	rows, err := q.db.QueryContext(ctx, listCheckSnapshotsBySessionHead, arg.SessionID, arg.HeadSha)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SessionCheckSnapshot
+	for rows.Next() {
+		var i SessionCheckSnapshot
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.PolledAt,
+			&i.HeadSha,
+			&i.RawJson,
+			&i.ComputedStatus,
+			&i.StatusRunStartedAt,
+			&i.VerifiedRunStartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLatestCheckSnapshotsBySessions = `-- name: ListLatestCheckSnapshotsBySessions :many
+SELECT c.id, c.session_id, c.polled_at, c.head_sha, c.raw_json, c.computed_status, c.status_run_started_at, c.verified_run_started_at FROM sessions s
+JOIN session_check_snapshots c ON c.id = (
+    SELECT l.id FROM session_check_snapshots l
+    WHERE l.session_id = s.id
+    ORDER BY l.polled_at DESC, l.id DESC
+    LIMIT 1
+)
+WHERE s.id IN (/*SLICE:session_ids*/?)
+`
+
+// The newest snapshot of each listed session. Driven from sessions so each
+// session is one lookup on session_check_snapshots_session_polled instead of a
+// scan of its whole poll history.
+func (q *Queries) ListLatestCheckSnapshotsBySessions(ctx context.Context, sessionIds []string) ([]SessionCheckSnapshot, error) {
+	query := listLatestCheckSnapshotsBySessions
+	var queryParams []interface{}
+	if len(sessionIds) > 0 {
+		for _, v := range sessionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(sessionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

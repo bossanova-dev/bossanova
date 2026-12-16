@@ -56,3 +56,16 @@ UPDATE session_check_snapshots SET status_run_started_at = ?, verified_run_start
 -- name: MarkCheckSnapshotRunStartsUntracked :exec
 UPDATE session_check_snapshots SET status_run_started_at = NULL, verified_run_started_at = NULL
 WHERE session_id = @session_id AND head_sha = @head_sha AND polled_at > @polled_at;
+
+-- name: ListLatestCheckSnapshotsBySessions :many
+-- The newest snapshot of each listed session. Driven from sessions so each
+-- session is one lookup on session_check_snapshots_session_polled instead of a
+-- scan of its whole poll history.
+SELECT c.* FROM sessions s
+JOIN session_check_snapshots c ON c.id = (
+    SELECT l.id FROM session_check_snapshots l
+    WHERE l.session_id = s.id
+    ORDER BY l.polled_at DESC, l.id DESC
+    LIMIT 1
+)
+WHERE s.id IN (sqlc.slice('session_ids'));

@@ -291,7 +291,7 @@ func (w *daemonWiring) wireUpstream() {
 			// deliberately holds no egress publisher — see its file comment.
 			Broadcasts: broadcast.NewIngress(
 				w.broadcasts,
-				broadcast.NewSender(w.broadcasts, w.broadcastResolver, log.Logger),
+				broadcast.NewSender(w.broadcasts, w.broadcastResolver, log.Logger).WithWaker(w.broadcastWake),
 				w.persistedDaemonID,
 				nil, // time.Now
 				log.Logger,

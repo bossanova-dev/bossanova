@@ -139,6 +139,27 @@ func (s *SQLiteCheckSnapshotStore) ListBySession(ctx context.Context, sessionID 
 	return mapRows(rows, checkSnapshotFromRow), nil
 }
 
+// ListLatestBySessions returns what ListBySession(id, 1) returns for each
+// session in one query per chunk of ids. Sessions with no snapshot are absent
+// from the map.
+func (s *SQLiteCheckSnapshotStore) ListLatestBySessions(ctx context.Context, sessionIDs []string) (map[string]domain.CheckSnapshot, error) {
+	out := make(map[string]domain.CheckSnapshot, len(sessionIDs))
+	err := forEachChunk(sessionIDs, func(ids []string) error {
+		rows, err := s.queries.ListLatestCheckSnapshotsBySessions(ctx, ids)
+		if err != nil {
+			return fmt.Errorf("list latest check snapshots by sessions: %w", err)
+		}
+		for _, row := range rows {
+			out[row.SessionID] = checkSnapshotFromRow(row)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func checkSnapshotFromRow(row sqlcgen.SessionCheckSnapshot) domain.CheckSnapshot {
 	return domain.CheckSnapshot{ID: row.ID, SessionID: row.SessionID, PolledAt: textTime(row.PolledAt), HeadSHA: row.HeadSha, RawJSON: row.RawJson, ComputedStatus: int(row.ComputedStatus)}
 }

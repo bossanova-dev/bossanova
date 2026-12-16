@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"strings"
 )
 
 const getLatestProofPageLink = `-- name: GetLatestProofPageLink :one
@@ -56,6 +57,77 @@ func (q *Queries) GetProofPageLink(ctx context.Context, arg GetProofPageLinkPara
 		&i.PublishedAt,
 	)
 	return i, err
+}
+
+const listProofPageLinksByHeads = `-- name: ListProofPageLinksByHeads :many
+SELECT repo_id, pr_number, head_sha, page_url, published_at FROM proof_page_links
+WHERE repo_id IN (/*SLICE:repo_ids*/?)
+  AND pr_number IN (/*SLICE:pr_numbers*/?)
+  AND head_sha IN (/*SLICE:head_shas*/?)
+`
+
+type ListProofPageLinksByHeadsParams struct {
+	RepoIds   []string
+	PrNumbers []int64
+	HeadShas  []string
+}
+
+// A superset of the (repo, pull request, head) triples asked for: the three
+// value lists are matched independently on the primary key, and the caller
+// keeps the exact triples.
+func (q *Queries) ListProofPageLinksByHeads(ctx context.Context, arg ListProofPageLinksByHeadsParams) ([]ProofPageLink, error) {
+	query := listProofPageLinksByHeads
+	var queryParams []interface{}
+	if len(arg.RepoIds) > 0 {
+		for _, v := range arg.RepoIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:repo_ids*/?", strings.Repeat(",?", len(arg.RepoIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:repo_ids*/?", "NULL", 1)
+	}
+	if len(arg.PrNumbers) > 0 {
+		for _, v := range arg.PrNumbers {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:pr_numbers*/?", strings.Repeat(",?", len(arg.PrNumbers))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:pr_numbers*/?", "NULL", 1)
+	}
+	if len(arg.HeadShas) > 0 {
+		for _, v := range arg.HeadShas {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:head_shas*/?", strings.Repeat(",?", len(arg.HeadShas))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:head_shas*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProofPageLink
+	for rows.Next() {
+		var i ProofPageLink
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.PrNumber,
+			&i.HeadSha,
+			&i.PageUrl,
+			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertProofPageLink = `-- name: UpsertProofPageLink :exec

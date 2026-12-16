@@ -17,8 +17,8 @@ import (
 // head wins, and a row for any other head is never read. The URL keeps its
 // #k= key fragment: the local socket serves it whole, and the cloud redaction
 // strips it before bosso.
-func (s *Server) localHeadPage(ctx context.Context, row *models.Session, head string) string {
-	if s.proofPageLinks == nil || row == nil || row.PRNumber == nil || head == "" {
+func (s *Server) localHeadPage(ctx context.Context, row *models.Session, head string, batch *attentionBatch) string {
+	if _, ok := localHeadPageKey(row, head); !ok || s.proofPageLinks == nil {
 		return ""
 	}
 	if s.evidence != nil {
@@ -26,7 +26,7 @@ func (s *Server) localHeadPage(ctx context.Context, row *models.Session, head st
 			return ""
 		}
 	}
-	link, err := s.proofPageLinks.GetByHead(ctx, row.RepoID, *row.PRNumber, head)
+	link, err := s.proofPageLink(ctx, row, head, batch)
 	if err != nil {
 		if !errors.Is(err, domain.ErrNotFound) {
 			s.logger.Warn().Err(err).Str("session_id", row.ID).Int("pr_number", *row.PRNumber).Msg("read this daemon's proof page link failed")

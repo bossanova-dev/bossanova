@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"strings"
 )
 
 const createRotationEvent = `-- name: CreateRotationEvent :exec
@@ -78,6 +79,71 @@ type ListRotationEventsBySessionParams struct {
 
 func (q *Queries) ListRotationEventsBySession(ctx context.Context, arg ListRotationEventsBySessionParams) ([]RotationEvent, error) {
 	rows, err := q.db.QueryContext(ctx, listRotationEventsBySession, arg.SessionID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RotationEvent
+	for rows.Next() {
+		var i RotationEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.ChatID,
+			&i.Provider,
+			&i.TriggerKind,
+			&i.FromAccount,
+			&i.ToAccount,
+			&i.ResetAt,
+			&i.Outcome,
+			&i.Detail,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRotationEventsBySessions = `-- name: ListRotationEventsBySessions :many
+SELECT id, session_id, chat_id, provider, trigger_kind, from_account, to_account, reset_at, outcome, detail, created_at FROM rotation_events e
+WHERE e.session_id IN (/*SLICE:session_ids*/?)
+  AND (
+    SELECT COUNT(*) FROM rotation_events newer
+    WHERE newer.session_id = e.session_id
+      AND (newer.created_at > e.created_at OR (newer.created_at = e.created_at AND newer.id > e.id))
+  ) < CAST(? AS INTEGER)
+ORDER BY e.session_id, e.created_at DESC, e.id DESC
+`
+
+type ListRotationEventsBySessionsParams struct {
+	SessionIds []string
+	Column2    int64
+}
+
+// Newest-first events per session, capped per session: an event is kept when
+// fewer than the cap events of its session are newer. Rotation events are audit
+// rows written only when an account rotates, so a session's history is small.
+func (q *Queries) ListRotationEventsBySessions(ctx context.Context, arg ListRotationEventsBySessionsParams) ([]RotationEvent, error) {
+	query := listRotationEventsBySessions
+	var queryParams []interface{}
+	if len(arg.SessionIds) > 0 {
+		for _, v := range arg.SessionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", strings.Repeat(",?", len(arg.SessionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:session_ids*/?", "NULL", 1)
+	}
+	queryParams = append(queryParams, arg.Column2)
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

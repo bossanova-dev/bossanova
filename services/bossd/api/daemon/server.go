@@ -129,6 +129,7 @@ type Server struct {
 	// than panicking when they are absent.
 	broadcasts        broadcastStore
 	broadcastResolver *bcastsvc.Resolver
+	broadcastWake     *domain.Waker
 	// broadcastEgress publishes a broadcast whose audience reaches beyond this
 	// daemon up the reverse stream for bosso to route (BOS-558); daemonID is
 	// this daemon's PERSISTED id, stamped on those events as the origin. Both
@@ -466,12 +467,11 @@ type Config struct {
 	// into a broadcast's delivery rows. Shares the daemon's chat and session
 	// stores. May be nil alongside Broadcasts.
 	BroadcastResolver *bcastsvc.Resolver
+	// BroadcastWake nudges the broadcast delivery worker after a send resolves.
+	BroadcastWake *domain.Waker
 	// BroadcastEgress publishes a broadcast whose selector reaches beyond this
-	// daemon up the daemon->bosso reverse stream, so bosso can route it to the
-	// daemons that can resolve targets for it (BOS-558). Interface-typed so a
-	// test can script one; may be nil, which means the upstream stream is not
-	// wired and a send stays local — a publish is never required for the RPC to
-	// succeed.
+	// daemon up the reverse stream so bosso can route it (BOS-558). May be nil:
+	// the upstream stream is then unwired and a send stays local.
 	BroadcastEgress bcastsvc.EgressPublisher
 	// DaemonID is this daemon's PERSISTED id (upstream.ResolveDaemonID), never
 	// a per-process value. It is stamped on every egress event as the origin,
@@ -701,6 +701,7 @@ func New(cfg Config) *Server {
 
 		broadcasts:                cfg.Broadcasts,
 		broadcastResolver:         cfg.BroadcastResolver,
+		broadcastWake:             cfg.BroadcastWake,
 		broadcastEgress:           cfg.BroadcastEgress,
 		daemonID:                  cfg.DaemonID,
 		notes:                     cfg.Notes,

@@ -11,3 +11,15 @@ type ProofPageLink struct {
 	PageURL     string
 	PublishedAt time.Time
 }
+
+// ProofPageLinkKey names one head of a repository's pull request.
+type ProofPageLinkKey struct {
+	RepoID   string
+	PRNumber int
+	HeadSHA  string
+}
+
+// Key returns the (repository, pull request, head) the link was published for.
+func (l ProofPageLink) Key() ProofPageLinkKey {
+	return ProofPageLinkKey{RepoID: l.RepoID, PRNumber: l.PRNumber, HeadSHA: l.HeadSHA}
+}

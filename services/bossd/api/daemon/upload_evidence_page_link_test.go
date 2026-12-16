@@ -49,6 +49,16 @@ func (m *memoryProofPageLinks) GetByHead(ctx context.Context, repoID string, prN
 	return link, nil
 }
 
+func (m *memoryProofPageLinks) ListByHeads(ctx context.Context, keys []domain.ProofPageLinkKey) (map[domain.ProofPageLinkKey]domain.ProofPageLink, error) {
+	out := map[domain.ProofPageLinkKey]domain.ProofPageLink{}
+	for _, k := range keys {
+		if link, err := m.GetByHead(ctx, k.RepoID, k.PRNumber, k.HeadSHA); err == nil {
+			out[k] = link
+		}
+	}
+	return out, nil
+}
+
 func getProofPageLink(t *testing.T, s *Server, req *pb.GetProofPageLinkRequest) (*pb.GetProofPageLinkResponse, error) {
 	t.Helper()
 	route, handler := bossanovav1connect.NewDaemonServiceHandler(s)

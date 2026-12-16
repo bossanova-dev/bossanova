@@ -131,7 +131,7 @@ func (s *Server) SendBroadcast(ctx context.Context, req *connect.Request[pb.Send
 	// send path and the subscription send path drift.
 	originChatID := strings.TrimSpace(msg.GetOriginChatId())
 	expiresAt := time.Now().UTC().Add(expiresIn)
-	result, err := bcastsvc.NewSender(store, s.broadcastResolver, s.logger).
+	result, err := bcastsvc.NewSender(store, s.broadcastResolver, s.logger).WithWaker(s.broadcastWake).
 		Send(ctx, bcastsvc.SendRequest{
 			Selector:      sel,
 			Message:       msg.GetMessage(),

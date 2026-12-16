@@ -63,6 +63,10 @@ type Server struct {
 	// value is usable, so it needs no setup in newServer.
 	progress progressProbe
 
+	// titles memoizes transcript titles for GetChatTitle, which the daemon calls
+	// on its poll tick for every live chat. Zero value is usable.
+	titles titleProbe
+
 	// initProber reads the stream-json system/init event backing
 	// DescribeMCPSurface. Nil means the live prober, which spawns a real claude
 	// process; tests replace it so they never exec claude.
@@ -389,7 +393,7 @@ func (s *Server) ListIgnoredDirtyFiles(_ context.Context, _ *bossanovav1.ListIgn
 }
 
 func (s *Server) GetChatTitle(_ context.Context, req *bossanovav1.GetChatTitleRequest) (*bossanovav1.GetChatTitleResponse, error) {
-	title, explicit := chatTitle(req.WorkDir, req.SessionId)
+	title, explicit := cachedChatTitle(&s.titles, req.WorkDir, req.SessionId)
 	return &bossanovav1.GetChatTitleResponse{
 		Supported: true,
 		Title:     title,

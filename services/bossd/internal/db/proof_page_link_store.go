@@ -59,6 +59,40 @@ func (s *ProofPageLinkStore) GetByHead(ctx context.Context, repoID string, prNum
 	return proofPageLinkFromRow(row), nil
 }
 
+// ListByHeads returns the link this daemon published for each requested head,
+// keyed by head, in one query per chunk of keys. A head with no link is absent
+// from the map, where GetByHead returns domain.ErrNotFound.
+func (s *ProofPageLinkStore) ListByHeads(ctx context.Context, keys []domain.ProofPageLinkKey) (map[domain.ProofPageLinkKey]domain.ProofPageLink, error) {
+	wanted := make(map[domain.ProofPageLinkKey]struct{}, len(keys))
+	for _, k := range keys {
+		wanted[k] = struct{}{}
+	}
+	out := make(map[domain.ProofPageLinkKey]domain.ProofPageLink, len(keys))
+	err := forEachChunk(keys, func(chunk []domain.ProofPageLinkKey) error {
+		var params sqlcgen.ListProofPageLinksByHeadsParams
+		for _, k := range chunk {
+			params.RepoIds = append(params.RepoIds, k.RepoID)
+			params.PrNumbers = append(params.PrNumbers, int64(k.PRNumber))
+			params.HeadShas = append(params.HeadShas, k.HeadSHA)
+		}
+		rows, err := sqlcgen.New(s.db).ListProofPageLinksByHeads(ctx, params)
+		if err != nil {
+			return fmt.Errorf("list proof page links by heads: %w", err)
+		}
+		for _, row := range rows {
+			link := proofPageLinkFromRow(row)
+			if _, ok := wanted[link.Key()]; ok {
+				out[link.Key()] = link
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func proofPageLinkFromRow(row sqlcgen.ProofPageLink) domain.ProofPageLink {
 	return domain.ProofPageLink{
 		RepoID: row.RepoID, PRNumber: int(row.PrNumber), HeadSHA: row.HeadSha,

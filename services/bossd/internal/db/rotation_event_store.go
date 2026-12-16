@@ -17,6 +17,7 @@ type RotationEvent = domain.RotationEvent
 type RotationEventStore interface {
 	Create(context.Context, domain.RotationEvent) error
 	ListBySession(context.Context, string, int) ([]domain.RotationEvent, error)
+	ListBySessions(context.Context, []string, int) (map[string][]domain.RotationEvent, error)
 	GetByConfirmedAuthInvalidationSince(context.Context, string, string, time.Time) (bool, error)
 }
 
@@ -55,6 +56,31 @@ func (s *SQLiteRotationEventStore) ListBySession(ctx context.Context, sessionID 
 		return nil, fmt.Errorf("list rotation events: %w", err)
 	}
 	return mapRows(rows, rotationEventFromRow), nil
+}
+
+// ListBySessions returns what ListBySession returns for each session in one
+// query per chunk of ids: newest first, at most limit per session. Sessions
+// with no events are absent from the map.
+func (s *SQLiteRotationEventStore) ListBySessions(ctx context.Context, sessionIDs []string, limit int) (map[string][]domain.RotationEvent, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	out := make(map[string][]domain.RotationEvent, len(sessionIDs))
+	err := forEachChunk(sessionIDs, func(ids []string) error {
+		rows, err := s.queries.ListRotationEventsBySessions(ctx, sqlcgen.ListRotationEventsBySessionsParams{SessionIds: ids, Column2: int64(limit)})
+		if err != nil {
+			return fmt.Errorf("list rotation events by sessions: %w", err)
+		}
+		for _, row := range rows {
+			ev := rotationEventFromRow(row)
+			out[ev.SessionID] = append(out[ev.SessionID], ev)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *SQLiteRotationEventStore) GetByConfirmedAuthInvalidationSince(ctx context.Context, sessionID, chatID string, since time.Time) (bool, error) {

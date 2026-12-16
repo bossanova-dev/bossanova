@@ -43,6 +43,7 @@ go_test(
         "retire_test.go",
         "usage_label_test.go",
         "worker_test.go",
+        "worker_wake_test.go",
     ],
     data = ["//services/bossd/migrations:sql"],  # keep: tests read migrations/*.sql from disk via runtime.Caller
     embed = [":callback"],

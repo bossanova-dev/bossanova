@@ -2,6 +2,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 # gazelle:exclude openapiversion_test.go
 # gazelle:exclude webversion_test.go
+# gazelle:exclude macversion_test.go
 
 go_library(
     name = "apiversion",
@@ -99,8 +100,9 @@ go_test(
     ],
     data = glob(["testdata/**"]),
     embed = [":apiversion"],
-    # keep: webversion_test.go reads services/web/src/shared/lib/api/api.ts and
-    # openapiversion_test.go reads services/docs/openapi/*.yaml; both escape the
+    # keep: webversion_test.go reads services/web/src/shared/lib/api/api.ts,
+    # macversion_test.go reads lib/bossanova-kit/Sources/BossClient/CloudBackend.swift and
+    # openapiversion_test.go reads services/docs/openapi/*.yaml; all three escape the
     # bossalib module and are absent from the Bazel sandbox. Excluded from `bazel test`;
     # still covered by `make test`. See docs/solutions/build-systems/bazel-sandbox-patterns.md.
     tags = ["manual"],

@@ -171,7 +171,7 @@ test('an additive rule parks an api-contract change a describer calls breaking o
   }
 })
 
-test("Bossanova's own rules merge a high head and a tested UI head, and park an unproven one", () => {
+test("Bossanova's own rules merge every passing head, UI and TUI included", () => {
   const { verifyDefaults } = JSON.parse(REPO_CONFIG)
   assert.ok(verifyDefaults.merge, 'the repository declares its merge rules')
   assert.deepEqual(outcome(decide(['services/bossd/internal/x.go'], verifyDefaults)), [
@@ -179,19 +179,15 @@ test("Bossanova's own rules merge a high head and a tested UI head, and park an 
     'verified',
   ])
   const ui = ['services/web/src/routes/Home.tsx']
-  assert.deepEqual(outcome(decide(ui, verifyDefaults, { uiTests: { covered: true } })), [
-    'pass',
-    'verified',
-  ])
-  assert.deepEqual(outcome(decide(ui, verifyDefaults, { uiTests: { covered: false } })), [
-    'human',
-    'human-review:ui',
-  ])
   const tui = ['services/boss/api/tui/x.go', ...ui]
-  assert.deepEqual(outcome(decide(tui, verifyDefaults, { uiTests: { covered: true } })), [
-    'human',
-    'human-review:ui',
-  ])
+  for (const [label, paths, covered] of [
+    ['tested UI', ui, true],
+    ['untested UI', ui, false],
+    ['TUI', tui, true],
+  ]) {
+    const r = decide(paths, verifyDefaults, { uiTests: { covered } })
+    assert.deepEqual(outcome(r), ['pass', 'verified'], label)
+  }
 })
 
 /**

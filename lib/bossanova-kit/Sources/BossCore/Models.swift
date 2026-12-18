@@ -201,16 +201,30 @@ public struct ChatMessage: Sendable, Equatable, Identifiable, Codable {
 }
 
 public struct Transcript: Sendable, Equatable, Codable {
+  /// How many of a chat's newest messages a read asks for, as the web's `TRANSCRIPT_LIMIT`. A long
+  /// chat's whole transcript is megabytes, read again on every poll; the terminal has all of it.
+  public static let readLimit = 400
+
   public var messages: [ChatMessage]
   /// False when the chat has no transcript yet; `reason` says why.
   public var exists: Bool
   public var reason: String
+  /// True until a read answers, so a chat still loading is not mistaken for one with nothing said.
+  public var isAwaitingAnswer = false
 
-  public init(messages: [ChatMessage] = [], exists: Bool = true, reason: String = "") {
+  private enum CodingKeys: String, CodingKey {
+    case messages, exists, reason
+  }
+
+  public init(messages: [ChatMessage] = [], exists: Bool = true, reason: String = "", isAwaitingAnswer: Bool = false) {
     self.messages = messages
     self.exists = exists
     self.reason = reason
+    self.isAwaitingAnswer = isAwaitingAnswer
   }
+
+  /// The value a chat's transcript holds before its first read answers.
+  public static let awaitingAnswer = Transcript(exists: false, isAwaitingAnswer: true)
 }
 
 /// A machine running bossd. The web calls these daemons.

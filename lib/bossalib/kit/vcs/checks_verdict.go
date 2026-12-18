@@ -214,6 +214,23 @@ func EvaluateChecksRequiring(headSHA string, checks []CheckResult, readErr error
 	return v
 }
 
+// FailedChecks returns the checks EvaluateChecks counts as failed, in order:
+// completed, classified ordinary checks (verify holds excluded) whose
+// conclusion is failure, cancelled or timed out.
+func FailedChecks(checks []CheckResult) []CheckResult {
+	var out []CheckResult
+	for _, c := range checks {
+		if IsVerifyHold(c) || c.Status != CheckStatusCompleted || c.Unclassified || c.Conclusion == nil {
+			continue
+		}
+		if conclusion := *c.Conclusion; conclusion == CheckConclusionFailure ||
+			conclusion == CheckConclusionCancelled || conclusion == CheckConclusionTimedOut {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
 // count tallies one ordinary check and reports whether it counts as a run.
 func (v *CheckVerdict) count(c CheckResult) bool {
 	v.Total++

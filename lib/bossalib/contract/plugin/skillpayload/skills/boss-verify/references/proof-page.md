@@ -16,16 +16,20 @@ output:
 
 ## Which verdicts get a page
 
-By default (`proofDefaults.pages: "all"`), every terminal verdict gets a page. With
-`proofDefaults.pages: "parked"` in the trusted base tree's config, only a `human` verdict gets
-one, and a `pass`, `blocked` or `defect` note keeps the level with a null page and uploads
-nothing; `"none"` publishes no page. A PR cannot enable pages for itself.
+A page is for a person to read, so by default (`proofDefaults.pages: "parked"`) only a head verify
+hands to a person gets one: the verdict as posted is `human`, which includes a `blocked` or `defect`
+head whose repair is exhausted. A `pass` is merged by verify itself, and a `blocked` or `defect`
+goes back to repair, so their notes keep the level with a null page and upload nothing, and no
+proof-author runs. A `pass` that verify cannot merge, because the merge policy or a tier leaves it
+to a person, is already a `human` park and gets its page. In the trusted base tree's config,
+`proofDefaults.pages: "all"` gives every terminal verdict a page and `"none"` publishes no page.
+A PR cannot enable pages for itself.
 
 ## Who writes the page
 
 `proofDefaults.author`, read from the trusted base config like `pages`, says which pages the
-[proof-author](proof-author.md) writes: `"all"` (default), `"parked"` (only `human` verdicts) or
-`"none"`.
+[proof-author](proof-author.md) writes: `"parked"` (default, only `human` verdicts), `"all"` or
+`"none"`. An author runs only where `pages` also writes a page.
 
 - **Dispatched.** `post --proof-spec <file>` adds the `proof-spec/1` the author wrote from the
   `proof-bundle` output.

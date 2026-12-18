@@ -450,6 +450,48 @@ public struct DeviceEnrolment: Sendable, Equatable, Codable {
     }
     return admitter.signingPub == approverSigningPublicKey
   }
+
+  /// The signing key of the device that admitted the active roster entry for `deviceID`, when that
+  /// device is `admitterDeviceID`.
+  ///
+  /// A verified roster binds every device id to its signing key (`DeviceRoster.deviceID`), so an id
+  /// learned over an authenticated channel authenticates the key this returns.
+  public static func admitterSigningPublicKey(
+    roster: VerifiedRoster,
+    deviceID: String,
+    admitterDeviceID: String
+  ) -> Data? {
+    guard !admitterDeviceID.isEmpty,
+      let device = roster.devices.first(where: { $0.id == deviceID && $0.isActive }),
+      let admitter = roster.admittingDevice(for: device),
+      admitter.id == admitterDeviceID
+    else {
+      return nil
+    }
+    return admitter.signingPub
+  }
+
+  /// Pins this machine's own daemon as the join anchor for `deviceID` when `roster` shows that
+  /// daemon admitted it. The daemon names itself over its local socket, the same local-user
+  /// boundary that let it approve the join, so its key is trusted for the reason a compared code
+  /// would establish. A daemon that reports no id, or one that did not sign the admission, pins
+  /// nothing.
+  public static func anchorToLocalDaemon(
+    roster: VerifiedRoster,
+    deviceID: String,
+    daemon: any LocalDeviceApprover,
+    store: any DeviceJoinAnchorStore,
+    environment: CloudEnvironment,
+    accountScope: String
+  ) async {
+    guard !accountScope.isEmpty,
+      let daemonID = try? await daemon.ownRosterDeviceID(),
+      let key = admitterSigningPublicKey(roster: roster, deviceID: deviceID, admitterDeviceID: daemonID)
+    else {
+      return
+    }
+    try? store.save(key, environment: environment, accountScope: accountScope)
+  }
 }
 
 public protocol DeviceEnrolmentStore: Sendable {

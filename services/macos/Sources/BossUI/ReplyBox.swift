@@ -162,8 +162,8 @@ struct ReplyCompose {
 
 /// The reply box (features/chat/components/ReplyBox.tsx): borderless on the reply fill with a soft
 /// shadow, the text over the picked files over a bar with the paperclip and the round send. Return
-/// sends and Option-Return starts a new line, as in Messages; Escape leaves the box for the chat
-/// list where there is one. Send waits for files still uploading.
+/// sends; Shift-Return and Option-Return start a new line, as on the web and in Messages; Escape
+/// leaves the box for the chat list where there is one. Send waits for files still uploading.
 struct ReplyBox: View {
   @Binding var text: String
   var placeholder = "Reply…"
@@ -203,6 +203,7 @@ struct ReplyBox: View {
         .accessibilityLabel("Message")
         .focused(focus)
         .onSubmit { if !files.isUploading { send() } }
+        .startsLineOnShiftReturn()
         .onKeyPress(.escape) {
           // Focus moves once: unfocusing the box as well as focusing the list leaves it on nothing.
           if let leave { leave() } else { focus.wrappedValue = false }
@@ -254,6 +255,21 @@ struct ReplyBox: View {
 }
 
 extension View {
+  /// Shift-Return starts a line at the cursor, as on the web. A multi-line field's editor turns it
+  /// into the same insert-newline command as Return, which SwiftUI answers with `onSubmit`, so the
+  /// key is answered here first; Option-Return already reaches the editor as a line break. The key
+  /// goes to the editor holding the keyboard, in the key window or else the one that has it.
+  func startsLineOnShiftReturn() -> some View {
+    onKeyPress(.return, phases: [.down, .repeat]) { press in
+      let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
+      guard press.modifiers == .shift,
+        let editor = windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first(where: \.isFieldEditor)
+      else { return .ignored }
+      editor.insertNewlineIgnoringFieldEditor(nil)
+      return .handled
+    }
+  }
+
   /// The reply box's card (ReplyBox.css `.chat-reply`): the reply fill, the group radius and the
   /// main shadow.
   func replyCard() -> some View {

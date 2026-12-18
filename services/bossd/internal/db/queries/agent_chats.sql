@@ -61,6 +61,10 @@ UPDATE github_callbacks SET state = sqlc.arg(state), last_event = sqlc.narg(last
 WHERE target_chat_id = sqlc.arg(target_chat_id) AND state IN (sqlc.arg(active_state), sqlc.arg(leased_state), sqlc.arg(triggered_state))
 AND NOT (trigger_event = sqlc.arg(merge_trigger) AND pr_number IS sqlc.narg(own_pr_number) AND repo_owner = sqlc.arg(own_owner) COLLATE NOCASE AND repo_name = sqlc.arg(own_name) COLLATE NOCASE);
 
+-- name: MarkAgentChatCallbacksMergeOnly :exec
+UPDATE github_callbacks SET is_merge_only = 1, updated_at = sqlc.arg(updated_at)
+WHERE target_chat_id = sqlc.arg(target_chat_id) AND state IN (sqlc.arg(active_state), sqlc.arg(leased_state), sqlc.arg(triggered_state));
+
 -- name: DeleteAgentChatByAgentSessionID :exec
 DELETE FROM agent_chats WHERE agent_session_id = ? AND trashed_at IS NULL;
 

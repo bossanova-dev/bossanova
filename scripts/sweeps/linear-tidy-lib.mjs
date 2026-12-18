@@ -6,8 +6,9 @@
 // logic runs with zero network under `node --test`.
 //
 // Two behaviours (see .claude/skills/bs-sweep-tidy-linear/SKILL.md):
-//   1. Auto-close: a non-terminal ticket whose matched `[BOS-NNN]` PRs have ALL
-//      merged is moved to Done. Any non-merged matched PR (or none) → untouched.
+//   1. Auto-close: a non-terminal ticket whose matched PRs (a `[BOS-NNN]` title tag
+//      or a `Tracker issue:` body line) have ALL merged is moved to Done. Any
+//      non-merged matched PR (or none) → untouched.
 //      Conflicting PR states → escalate, never guess.
 //   2. Parent rollup: a parent is moved to reflect its children — started
 //      when any child has started (target the least-advanced STARTED open child),
@@ -89,13 +90,38 @@ export function parseLinearTag(title) {
   return ids
 }
 
-// Group PRs (from `gh pr list --json number,title,state,url`) by the Linear
-// identifier(s) tagged in each title. A PR tagging several tickets appears under
-// each; an untagged PR is dropped. Returns Map<identifier, PR[]>.
+// Match the ticket a PR body names on its `Tracker issue: <Linear issue URL>` line,
+// which PRs opened by hand or by a boss session often carry instead of a title tag.
+// Only that whole line counts, so a body that mentions or links another ticket in
+// prose never closes it. A trailing `\r` is allowed for bodies written with CRLF.
+const TRACKER_RE =
+  /^[ \t]*Tracker issue:[ \t]*<?https:\/\/linear\.app\/[^/\s]+\/issue\/(BOS-\d+)(?:[/?#][^\s>]*)?>?[ \t\r]*$/gim
+
+export function parseTrackerLine(body) {
+  const ids = []
+  for (const m of String(body ?? '').matchAll(TRACKER_RE)) {
+    const id = m[1].toUpperCase()
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
+// Every ticket a PR names: its title tags, then its body's tracker line, deduplicated.
+export function linkedTickets(pr) {
+  const ids = parseLinearTag(pr?.title)
+  for (const id of parseTrackerLine(pr?.body)) {
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
+// Group PRs (from `gh pr list --json number,title,body,state,url`) by every ticket
+// each names. A PR naming several tickets appears under each; one naming none is
+// dropped. Returns Map<identifier, PR[]>.
 export function groupPrsByTicket(prs) {
   const byTicket = new Map()
   for (const pr of Array.isArray(prs) ? prs : []) {
-    for (const id of parseLinearTag(pr?.title)) {
+    for (const id of linkedTickets(pr)) {
       if (!byTicket.has(id)) byTicket.set(id, [])
       byTicket.get(id).push(pr)
     }
@@ -365,24 +391,17 @@ export function computePlanningReconcile(
 //   - workflowStates → name→id map (the Done target for auto-close, the Todo target
 //     for the planning-queue reconcile)
 //   - non-terminal issues + their (bounded) children → close tickets AND rollup
-//     parents in a single query. children(first: 100) bounds the page explicitly
-//     (the linear-deps-lib.mjs lesson: an unstated size can paginate real nodes
-//     out and silently under-report).
+//     parents in a single query. The issues are paged (readOpenIssues follows
+//     `endCursor` with TIDY_ISSUES_PAGE_QUERY), every page read before any write.
+//     children(first: 100) bounds the page explicitly (the linear-deps-lib.mjs
+//     lesson: an unstated size can paginate real nodes out and silently under-report).
 //   - each issue's labels + attachments → the planning-queue reconcile (behaviour 3)
 //     needs the label set (agent-build / needs-human / agent-plan) and whether an
 //     implementation-plan attachment is present. Bounded pages for the same reason.
 //   - issueLabels(agent-plan, agent-build) → the label ids the relabel mutation
 //     needs, resolved once per read rather than per issue.
-export const TIDY_READ_QUERY = `
-  query TidyReads($first: Int!) {
-    workflowStates(first: 100) {
-      nodes { id name type }
-    }
-    issueLabels(first: 50, filter: { name: { in: ${JSON.stringify([LABEL_NAMES.agentPlan, LABEL_NAMES.agentBuild])} } }) {
-      nodes { id name }
-    }
-    issues(first: $first, filter: { state: { type: { in: ["backlog", "unstarted", "started"] } } }) {
-      nodes {
+const OPEN_ISSUES_FILTER = '{ state: { type: { in: ["backlog", "unstarted", "started"] } } }'
+const ISSUE_PAGE_SELECTION = `nodes {
         id
         identifier
         state { id name type }
@@ -393,10 +412,36 @@ export const TIDY_READ_QUERY = `
           pageInfo { hasNextPage }
         }
       }
-      pageInfo { hasNextPage }
+      pageInfo { hasNextPage endCursor }`
+export const TIDY_READ_QUERY = `
+  query TidyReads($first: Int!) {
+    workflowStates(first: 100) {
+      nodes { id name type }
+    }
+    issueLabels(first: 50, filter: { name: { in: ${JSON.stringify([LABEL_NAMES.agentPlan, LABEL_NAMES.agentBuild])} } }) {
+      nodes { id name }
+    }
+    issues(first: $first, filter: ${OPEN_ISSUES_FILTER}) {
+      ${ISSUE_PAGE_SELECTION}
     }
   }
 `
+
+// Every later page of the open-issue read. The first page rides on TIDY_READ_QUERY
+// with the workflow states and labels; the rest need only the issues, from the
+// cursor the previous page ended on.
+export const TIDY_ISSUES_PAGE_QUERY = `
+  query TidyIssuesPage($first: Int!, $after: String!) {
+    issues(first: $first, after: $after, filter: ${OPEN_ISSUES_FILTER}) {
+      ${ISSUE_PAGE_SELECTION}
+    }
+  }
+`
+
+// How many issue pages one run reads. At the default 250 a page that is 2,000 open
+// issues; a board past it is tidied up to the cap and the rest escalated as
+// board-truncated, so a runaway board (or a cursor that never advances) cannot loop.
+export const TIDY_MAX_ISSUE_PAGES = 8
 
 const MOVE_MUTATION = `
   mutation TidyMove($id: String!, $stateId: String!) {
@@ -471,31 +516,105 @@ export function parseTidyData(data) {
 
 // --- Injectable I/O wrappers ------------------------------------------------
 
-// Default `gh` PR read: one repo-scoped title search over ALL states. Injectable
-// so tests never shell out. Returns the parsed PR array.
-export function defaultReadPullRequests({ execFileSync, limit = 800 } = {}) {
-  const out = execFileSync(
-    'gh',
-    [
-      'pr',
-      'list',
-      '--search',
-      '[BOS- in:title',
-      '--state',
-      'all',
-      '--limit',
-      String(limit),
-      '--json',
-      'number,title,state,url',
-    ],
-    { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-  )
-  return JSON.parse(out)
+// GitHub search returns at most 1,000 results, and the `[BOS-` title search alone
+// matches thousands of PRs, so an unbounded search is always cut short. The two
+// searches therefore read only PRs updated in this many days, plus every open PR.
+// What that gives up: a ticket whose PRs all merged before the window is no longer
+// closed, and an old CLOSED-unmerged PR beside a recent merged one no longer forces a
+// close-conflict escalation (the old PR is unread, so the ticket simply closes).
+export const PR_LOOKBACK_DAYS = 14
+const PR_SEARCHES = ['[BOS- in:title', '"Tracker issue" in:body']
+const PR_FIELDS = 'number,title,body,state,url'
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// Default `gh` PR read: every open PR, then the tagged-title and tracker-line searches
+// over all states updated since the lookback date (UTC), merged by PR number.
+// Injectable so tests never shell out. Returns the parsed PR array.
+//
+// A read that fills its page may have been cut short, and an omitted unmerged PR could
+// leave only merged ones visible, making a ticket look all-merged and be WRONGLY
+// closed. So a full page on any read throws, and the gate mutates nothing.
+export function defaultReadPullRequests({ execFileSync, limit = 1000, now = new Date() } = {}) {
+  const since = new Date(now.getTime() - PR_LOOKBACK_DAYS * DAY_MS).toISOString().slice(0, 10)
+  const reads = [
+    { label: 'open PR list', args: ['--state', 'open'] },
+    ...PR_SEARCHES.map((search) => ({
+      label: `search ${search}`,
+      args: ['--search', `${search} updated:>=${since}`, '--state', 'all'],
+    })),
+  ]
+  const byNumber = new Map()
+  for (const { label, args } of reads) {
+    const out = execFileSync(
+      'gh',
+      ['pr', 'list', ...args, '--limit', String(limit), '--json', PR_FIELDS],
+      { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
+    )
+    const prs = JSON.parse(out)
+    if (Array.isArray(prs) && prs.length >= limit) {
+      throw new Error(
+        `gh ${label} returned ${prs.length} results (limit ${limit}); the set may be truncated, refusing to tidy on a possibly-incomplete PR list`,
+      )
+    }
+    for (const pr of Array.isArray(prs) ? prs : []) byNumber.set(pr.number, pr)
+  }
+  return [...byNumber.values()]
+}
+
+// --- Paged issue read --------------------------------------------------------
+
+// Read the board: TIDY_READ_QUERY for the states, labels and first issue page, then
+// TIDY_ISSUES_PAGE_QUERY from each page's `endCursor` while `hasNextPage` holds.
+// Returns the first read's data with every page's issues joined into `issues.nodes`,
+// so parseTidyData sees one board, plus the number of reads.
+//
+// `issues.pageInfo.hasNextPage` stays true when the read stopped short of the end: at
+// `maxPages`, on a page that claims more but gives no cursor, or on a cursor that does
+// not advance. runTidy then escalates board-truncated and tidies only what it read.
+export async function readOpenIssues({
+  linearReadImpl,
+  first = 250,
+  maxPages = TIDY_MAX_ISSUE_PAGES,
+}) {
+  const data = await linearReadImpl({ query: TIDY_READ_QUERY, variables: { first } })
+  // Keyed by id: an issue that moves while the read pages can appear on two pages,
+  // and the later (fresher) copy replaces the earlier in place.
+  const byId = new Map()
+  const add = (nodes) => {
+    for (const n of nodes ?? []) byId.set(n?.id, n)
+  }
+  add(data?.issues?.nodes)
+  let pageInfo = data?.issues?.pageInfo ?? {}
+  let reads = 1
+  const seenCursors = new Set()
+  while (pageInfo.hasNextPage && reads < maxPages) {
+    const after = pageInfo.endCursor
+    if (typeof after !== 'string' || after === '' || seenCursors.has(after)) break
+    seenCursors.add(after)
+    const page = await linearReadImpl({
+      query: TIDY_ISSUES_PAGE_QUERY,
+      variables: { first, after },
+    })
+    reads += 1
+    add(page?.issues?.nodes)
+    pageInfo = page?.issues?.pageInfo ?? {}
+  }
+  return {
+    data: {
+      ...data,
+      issues: {
+        nodes: [...byId.values()],
+        pageInfo: { hasNextPage: Boolean(pageInfo.hasNextPage) },
+      },
+    },
+    reads,
+  }
 }
 
 // --- Orchestrator ----------------------------------------------------------
 
-// Run the whole tidy: ONE gh read + ONE Linear read, compute deltas, then apply
+// Run the whole tidy: ONE gh read (three gh calls) + the paged Linear read (one read
+// per 250 open issues, at most TIDY_MAX_ISSUE_PAGES), compute deltas, then apply
 // (unless dryRun) and report. I/O is injected so the budget (read call counts)
 // and every branch are asserted with fixtures and zero network.
 //
@@ -508,6 +627,7 @@ export async function runTidy({
   apiKey,
   dryRun = false,
   first = 250,
+  maxPages = TIDY_MAX_ISSUE_PAGES,
   readPullRequests,
   linearReadImpl,
   linearWriteImpl,
@@ -522,8 +642,8 @@ export async function runTidy({
   counts.prReads += 1
   const prs = await readPullRequests()
 
-  counts.linearReads += 1
-  const data = await linearReadImpl({ query: TIDY_READ_QUERY, variables: { first } })
+  const { data, reads } = await readOpenIssues({ linearReadImpl, first, maxPages })
+  counts.linearReads += reads
   const { tickets, parents, doneStateId, todoStateId, labelIdsByName, hasNextPage } =
     parseTidyData(data)
 
@@ -564,8 +684,8 @@ export async function runTidy({
 
   const escalations = [...closeEscalate, ...rollupEscalate, ...reconcileEscalate]
 
-  // The issue read is one bounded page. If the non-terminal issue set exceeds it,
-  // the unread tail would silently under-tidy (tickets never close, parents never
+  // The issue read is paged but capped (see readOpenIssues). If it stopped before the
+  // end, the unread tail would silently under-tidy (tickets never close, parents never
   // roll up). Surface it as a residual so the agent wakes rather than a clean run
   // masking the gap — the same "never silently under-report" bias as the query's
   // explicit page bounds.
@@ -573,7 +693,7 @@ export async function runTidy({
     escalations.push({
       kind: 'board-truncated',
       identifier: '(board)',
-      reason: `non-terminal issue set exceeds one read page (first=${first}); the remainder was not read this run`,
+      reason: `non-terminal issue set was not read to the end (${reads} page(s) of first=${first}, cap ${maxPages}); the remainder was not read this run`,
     })
   }
 

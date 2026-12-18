@@ -23,10 +23,11 @@ struct SessionPageHost {
   /// this task, where the backend dependency is the empty test one. The page's keys are read here
   /// first, so those views find them already open on this fake.
   static func open(
-    _ sessionID: String, width: CGFloat = 1400, _ page: @escaping (Session, AppModel) -> some View,
+    _ sessionID: String, width: CGFloat = 1400, height: CGFloat = 900, world: FakeBackend.World = .preview,
+    _ page: @escaping (Session, AppModel) -> some View,
     _ body: (SessionPageHost) async throws -> Void
   ) async throws {
-    let fake = FakeBackend.preview()
+    let fake = FakeBackend(world)
     try await withDependencies {
       $0.backend = BackendRouter(fake)
       $0.date = .constant(FakeBackend.previewNow)
@@ -51,7 +52,7 @@ struct SessionPageHost {
         try await Task.sleep(for: .milliseconds(25))
       }
       let window = NSWindow(
-        contentRect: CGRect(x: -20000, y: -20000, width: width, height: 900), styleMask: [.titled], backing: .buffered,
+        contentRect: CGRect(x: -20000, y: -20000, width: width, height: height), styleMask: [.titled], backing: .buffered,
         defer: false)
       // Swift owns the window, so closing it must not free it too.
       window.isReleasedWhenClosed = false

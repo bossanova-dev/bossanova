@@ -186,15 +186,20 @@ export const externalInputRules = [
     ledgerModules: [],
   },
   {
-    // //services/boss/internal/adapter/cloudrpc:cloudrpc_test declares
+    // //services/boss/internal/adapter/cloudrpc:cloudrpc_test and
+    // //services/mcp-gateway/internal/adapter/proxybackend:proxybackend_test declare
     // //services/bosso/api/orchestrator:testdata/web-command-arms.json as a `data` dep;
-    // services/boss/internal/adapter/cloudrpc/viewer_command_control_arms_test.go reads it.
+    // services/boss/internal/adapter/cloudrpc/viewer_command_control_arms_test.go and
+    // services/mcp-gateway/internal/adapter/proxybackend/command_arms_fixture_test.go read it.
     match: (f) =>
       f.startsWith('services/bosso/api/orchestrator/') &&
       (!f.slice('services/bosso/api/orchestrator/'.length).includes('/') ||
         f.startsWith('services/bosso/api/orchestrator/testdata/')),
     samplePath: 'services/bosso/api/orchestrator/testdata/web-command-arms.json',
-    patterns: ['//services/boss/internal/adapter/cloudrpc/...'],
+    patterns: [
+      '//services/boss/internal/adapter/cloudrpc/...',
+      '//services/mcp-gateway/internal/adapter/proxybackend/...',
+    ],
     ledgerModules: [],
   },
 ]

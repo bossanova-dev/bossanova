@@ -231,6 +231,7 @@ export const VENDOR_MAP = {
     'repair/receipt-carry.mjs',
     'repair/repair-blockers.mjs',
     'verify/verify-draft.mjs',
+    'verify/verify-findings.mjs',
     'verify/verify-gate.mjs',
     'skill-config.mjs',
     // runDescribers runs here too, so describers need the kit (see boss-verify).

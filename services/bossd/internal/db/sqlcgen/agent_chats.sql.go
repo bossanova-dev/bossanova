@@ -412,6 +412,30 @@ func (q *Queries) MarkAgentChatCallbacksCanceled(ctx context.Context, arg MarkAg
 	return err
 }
 
+const markAgentChatCallbacksMergeOnly = `-- name: MarkAgentChatCallbacksMergeOnly :exec
+UPDATE github_callbacks SET is_merge_only = 1, updated_at = ?1
+WHERE target_chat_id = ?2 AND state IN (?3, ?4, ?5)
+`
+
+type MarkAgentChatCallbacksMergeOnlyParams struct {
+	UpdatedAt      string
+	TargetChatID   string
+	ActiveState    string
+	LeasedState    string
+	TriggeredState string
+}
+
+func (q *Queries) MarkAgentChatCallbacksMergeOnly(ctx context.Context, arg MarkAgentChatCallbacksMergeOnlyParams) error {
+	_, err := q.db.ExecContext(ctx, markAgentChatCallbacksMergeOnly,
+		arg.UpdatedAt,
+		arg.TargetChatID,
+		arg.ActiveState,
+		arg.LeasedState,
+		arg.TriggeredState,
+	)
+	return err
+}
+
 const markAgentChatReclaimed = `-- name: MarkAgentChatReclaimed :execresult
 UPDATE agent_chats SET reclaimed_at = ?, reclaim_reason = ?, start_error = NULL, tmux_session_name = NULL WHERE agent_session_id = ? AND trashed_at IS NULL
 `

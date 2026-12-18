@@ -579,6 +579,84 @@ func (s *SQLiteGitHubCallbackStore) MarkGroupTriggered(ctx context.Context, id, 
 	return githubCallbackFromRow(row), nil
 }
 
+// RecordBlockedNotice sets an ACTIVE, unexpired, not merge-only callback's
+// blocked notice head and trigger and, when params.Message is set, inserts a
+// triggered notice row that names it, in one transaction. The callback stays
+// active. It returns the notice (nil when none was queued),
+// ErrGitHubCallbackTriggerConflict when the callback is not active, is
+// merge-only or already records this head and trigger, or domain.ErrNotFound
+// if absent.
+func (s *SQLiteGitHubCallbackStore) RecordBlockedNotice(ctx context.Context, params RecordGitHubCallbackBlockedNoticeParams) (*domain.GitHubCallback, error) {
+	head := strings.TrimSpace(params.HeadSHA)
+	if head == "" {
+		return nil, fmt.Errorf("%w: blocked notice needs a head sha", ErrGitHubCallbackInvalid)
+	}
+	if !validGitHubCallbackTrigger(params.Trigger) {
+		return nil, fmt.Errorf("%w: unknown blocked notice trigger %q", ErrGitHubCallbackInvalid, params.Trigger)
+	}
+	trigger := string(params.Trigger)
+	nowStr := sqlutil.FormatTime(params.Now)
+	conn, err := beginImmediate(ctx, s.db, "github callback blocked notice")
+	if err != nil {
+		return nil, err
+	}
+	committed := false
+	defer closeImmediate(ctx, conn, &committed)
+
+	q := sqlcgen.New(conn)
+	n, err := q.MarkGitHubCallbackBlockedNoticeHead(ctx, sqlcgen.MarkGitHubCallbackBlockedNoticeHeadParams{
+		BlockedNoticeHeadSha:      &head,
+		BlockedNoticeTriggerEvent: &trigger,
+		UpdatedAt:                 nowStr,
+		ID:                        params.CallbackID,
+		ExpectedState:             string(domain.GitHubCallbackStateActive),
+		ExpiresAt:                 nowStr,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("record github callback blocked head: %w", err)
+	}
+	if n == 0 {
+		if _, gerr := q.GetGitHubCallback(ctx, params.CallbackID); gerr != nil {
+			return nil, notFound(gerr)
+		}
+		return nil, ErrGitHubCallbackTriggerConflict
+	}
+
+	var notice *domain.GitHubCallback
+	if params.Message != "" {
+		wait, err := q.GetGitHubCallback(ctx, params.CallbackID)
+		if err != nil {
+			return nil, notFound(err)
+		}
+		id, err := sqlutil.NewID()
+		if err != nil {
+			return nil, fmt.Errorf("new github callback blocked notice id: %w", err)
+		}
+		row, err := q.CreateGitHubCallbackBlockedNotice(ctx, sqlcgen.CreateGitHubCallbackBlockedNoticeParams{
+			ID:                      id,
+			TargetChatID:            wait.TargetChatID,
+			RepoOwner:               wait.RepoOwner,
+			RepoName:                wait.RepoName,
+			PrNumber:                wait.PrNumber,
+			TriggerEvent:            trigger,
+			State:                   string(domain.GitHubCallbackStateTriggered),
+			Message:                 params.Message,
+			TriggeredAt:             &nowStr,
+			BlockedGithubCallbackID: &wait.ID,
+			ExpiresAt:               sqlutil.FormatTime(params.Now.Add(GitHubCallbackDefaultExpiry)),
+		})
+		if err != nil {
+			return nil, fmt.Errorf("insert github callback blocked notice: %w", err)
+		}
+		notice = githubCallbackFromRow(row)
+	}
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return nil, fmt.Errorf("commit github callback blocked notice: %w", err)
+	}
+	committed = true
+	return notice, nil
+}
+
 func (s *SQLiteGitHubCallbackStore) MarkDelivered(ctx context.Context, id, owner string, now time.Time) error {
 	nowStr := sqlutil.FormatTime(now)
 	// The expires_at > now guard keeps delivery consistent with the terminal
@@ -647,6 +725,17 @@ func githubCallbackFromRow(row sqlcgen.GithubCallback) *domain.GitHubCallback {
 		LeaseOwner: row.LeaseOwner, LeaseDeadlineAt: optionalTextTime(row.LeaseDeadlineAt), AttemptCount: int(row.AttemptCount),
 		NextAttemptAt: optionalTextTime(row.NextAttemptAt), TriggeredAt: optionalTextTime(row.TriggeredAt), DeliveredAt: optionalTextTime(row.DeliveredAt),
 		LastError: row.LastError, LastEvent: row.LastEvent, ExpiresAt: sqlutil.ParseTime(row.ExpiresAt),
+		BlockedNoticeHeadSHA: row.BlockedNoticeHeadSha, BlockedGitHubCallbackID: row.BlockedGithubCallbackID,
+		BlockedNoticeTrigger: optionalGitHubCallbackTrigger(row.BlockedNoticeTriggerEvent), IsMergeOnly: row.IsMergeOnly,
 		CreatedAt: sqlutil.ParseTime(row.CreatedAt), UpdatedAt: sqlutil.ParseTime(row.UpdatedAt),
 	}
+}
+
+// optionalGitHubCallbackTrigger maps a nullable trigger column to its domain type.
+func optionalGitHubCallbackTrigger(s *string) *domain.GitHubCallbackTrigger {
+	if s == nil {
+		return nil
+	}
+	t := domain.GitHubCallbackTrigger(*s)
+	return &t
 }

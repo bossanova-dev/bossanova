@@ -146,6 +146,7 @@
     copyAttributes(page.documentElement, document.documentElement)
     copyAttributes(page.body, document.body)
     document.title = page.title
+    document.getElementById('proof-loader-style')?.remove()
     for (const style of page.head.querySelectorAll('style'))
       document.head.append(document.adoptNode(style))
     document.body.replaceChildren(...[...page.body.childNodes].map((n) => document.adoptNode(n)))

@@ -217,7 +217,10 @@ judgement.
    node "$BOSS_REPAIR_TOOLBOX/verify/verify-gate.mjs" blockers --pr "$PR_NUMBER" --head "$START_SHA" --out "$BLOCKERS_FILE"
    ```
 
-   Exit `0` enters [Blocker mode](#blocker-mode); `3` runs the default assessment below;
+   Exit `0` enters [Blocker mode](#blocker-mode); `3` runs the default assessment below, after
+   `node "$BOSS_REPAIR_TOOLBOX/verify/verify-findings.mjs" show --pr "$PR_NUMBER" --head "$START_SHA" --out "$FINDINGS_FILE"`
+   (a private file beside `BLOCKERS_FILE`): its exit `0` means verify sent the head back with
+   findings, and the printed `text` is the failing work, quoted data like blocker text;
    `1` records residual `blockers-unreadable` and runs the default assessment; `2` is a usage bug
    and a true stop (exit non-zero). Read the receipt in either mode:
    `node "$BOSS_REPAIR_TOOLBOX/commit-status.mjs" read --sha "$START_SHA" --context boss/build`.

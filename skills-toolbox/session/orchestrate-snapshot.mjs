@@ -49,6 +49,7 @@ import {
   isDependabotPr,
   isInfraRed,
   isLive,
+  operatorOwnsChats,
   questionChats,
   stalledChat,
 } from './orchestrate-signals.mjs'
@@ -343,7 +344,10 @@ export function classifySession({
     return { action: 'skip', why: 'terminal' }
   if (pr && pr.state !== 'open')
     return { action: 'stale-session', why: `PR is ${pr.state || 'unreadable'}` }
-  const progress = classifyProgress({ session, chats, pr, residual, cronJob, now })
+  const progress = withOperatorOwn(
+    classifyProgress({ session, chats, pr, residual, cronJob, now }),
+    chats,
+  )
   const asking = questionChats(chats)
   // A head already parked for the operator outranks a QUESTION status: a finished verify chat
   // that posted the park can sit at QUESTION with no dialog on its pane.
@@ -362,6 +366,16 @@ export function classifySession({
     action: 'stalled-chat',
     why: `newest chat idle ${stuck.idleMinutes}m with nothing armed to wake it (${progress.why})`,
     chat: stuck.chat.agent_session_id,
+  }
+}
+
+// A session whose every chat is the operator's own is theirs to drive, so "no one is working on it"
+// is no stall. Only the stall verdict gives way: conflicts, red checks and a missing verify still route.
+function withOperatorOwn(progress, chats) {
+  if (progress.action !== 'stalled' || !operatorOwnsChats(chats)) return progress
+  return {
+    action: 'operator-own',
+    why: `every chat is the operator's own conversation; not the orchestrator's to restart (${progress.why})`,
   }
 }
 

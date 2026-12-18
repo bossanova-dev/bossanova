@@ -542,6 +542,18 @@ type ScheduleGitHubCallbackRetryParams struct {
 	PreserveAttemptCount bool
 }
 
+// RecordGitHubCallbackBlockedNoticeParams records that the chat behind an
+// active merged wait knows the PR is blocked at HeadSHA, for the reason Trigger
+// names. A non-empty Message also queues a notice row for the delivery worker;
+// an empty one records the block only, for a block the chat hears another way.
+type RecordGitHubCallbackBlockedNoticeParams struct {
+	CallbackID string
+	HeadSHA    string
+	Trigger    domain.GitHubCallbackTrigger
+	Message    string
+	Now        time.Time
+}
+
 // GitHubCallbackStore persists one-shot GitHub callbacks and their delivery
 // lifecycle. State transitions are compare-and-swap guarded so concurrent
 // evaluators/delivery workers cannot double-trigger a group or double-deliver a

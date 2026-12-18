@@ -136,7 +136,7 @@ test('the timeout override takes plain positive digits only', () => {
     assert.equal(proofAuthorTimeoutMs({ BOSS_PROOF_AUTHOR_TIMEOUT_MS: raw }), fallback, raw)
 })
 
-test('the policies come from the trusted base tree and default to all', () => {
+test('the policies come from the trusted base tree and default to parked', () => {
   const trusted = () => ({ ok: true, root: '/trusted' })
   const read = (proofDefaults) =>
     readProofPolicies({
@@ -144,17 +144,23 @@ test('the policies come from the trusted base tree and default to all', () => {
       trustedTree: trusted,
       loadConfig: () => ({ proofDefaults }),
     })
-  assert.deepEqual(read({ author: 'parked', pages: 'all' }), { pages: 'all', author: 'parked' })
-  assert.deepEqual(read({ author: 'none' }), { pages: 'all', author: 'none' })
-  assert.deepEqual(read({ author: 'sometimes' }), { pages: 'all', author: 'all' })
+  assert.deepEqual(read({ author: 'all', pages: 'all' }), { pages: 'all', author: 'all' })
+  assert.deepEqual(read({ author: 'none' }), { pages: 'parked', author: 'none' })
+  assert.deepEqual(read({ author: 'sometimes' }), { pages: 'parked', author: 'parked' })
+  assert.deepEqual(read(undefined), { pages: 'parked', author: 'parked' })
   assert.deepEqual(
     readProofPolicies({
       baseSha: HEAD,
       trustedTree: () => ({ ok: false }),
       loadConfig: () => ({ proofDefaults: { author: 'none' } }),
     }),
-    { pages: 'all', author: 'all' },
+    { pages: 'parked', author: 'parked' },
   )
+  const verdicts = ['pass', 'blocked', 'defect', 'human']
+  const covered = (policy) => verdicts.filter((verdict) => policyAllows(policy, verdict))
+  assert.deepEqual(covered('parked'), ['human'], 'a merge or a repair send-back needs no page')
+  assert.deepEqual(covered('all'), verdicts)
+  assert.deepEqual(covered('none'), [])
   assert.equal(policyAllows('all', 'pass'), true)
   assert.equal(policyAllows('parked', 'human'), true)
   assert.equal(policyAllows('parked', 'pass'), false)

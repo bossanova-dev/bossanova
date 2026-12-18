@@ -11,6 +11,7 @@ import {
   CLAIM_STALE_AFTER_MS,
 } from './verify-gate.mjs'
 import { isCannotAssess, VERIFY_CONTEXT, VERIFY_DESCRIPTIONS } from './verify-vocabulary.mjs'
+import { findingsReport, statusFindings } from './verify-findings.mjs'
 
 export const CEILING_MS = 570000
 const DEFAULT_CHUNK_MS = 480000
@@ -94,9 +95,18 @@ export async function awaitVerdict({
     if (claim.kind === 'stale') return { outcome: 'stale', token: claim.token }
     if (claim.kind === 'terminal' || claim.kind === 'waiting') {
       const line = verdictLine({ state: status.state, description: status.description, head })
-      return line
-        ? { outcome: 'verdict', state: status.state, description: status.description, line }
-        : { outcome: 'unknown', why: 'unrecognized-status' }
+      if (!line) return { outcome: 'unknown', why: 'unrecognized-status' }
+      // This run did not judge the head, so the peer's finding text is read here: the status
+      // carries only a count, and whoever fixes the PR needs the text itself.
+      const findings = statusFindings({ read, status, pr, head, repo })
+      const report = findingsReport(findings)
+      return {
+        outcome: 'verdict',
+        state: status.state,
+        description: status.description,
+        line: report ? `${line}\n\n${report}` : line,
+        ...(findings.outcome === 'none' ? {} : { findings }),
+      }
     }
     if (claim.kind !== 'foreign' || !claim.token)
       return { outcome: 'unknown', why: 'no-followable-claim' }

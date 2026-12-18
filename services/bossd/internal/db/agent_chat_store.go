@@ -229,7 +229,8 @@ func (s *SQLiteAgentChatStore) MarkStartFailed(ctx context.Context, agentSession
 // it beside that replacement, even after a relaunch clears the mark
 // (UpdateTmuxSessionName). A merge watch on the session's own PR, its number in
 // the session's repository, survives, because nothing rivals the chat once that
-// PR merges.
+// PR merges. It survives merge-only: it queues no blocked notice, which would
+// tell the chat to fix and push beside its replacement.
 func (s *SQLiteAgentChatStore) MarkReclaimed(ctx context.Context, agentSessionID, reason string) error {
 	conn, err := beginImmediate(ctx, s.db, "agent_chat")
 	if err != nil {
@@ -259,6 +260,12 @@ func (s *SQLiteAgentChatStore) MarkReclaimed(ctx context.Context, agentSessionID
 		MergeTrigger: string(models.GitHubCallbackTriggerMerged), OwnPrNumber: own.PrNumber, OwnOwner: ownOwner, OwnName: ownName,
 	}); err != nil {
 		return fmt.Errorf("cancel reclaimed agent_chat callbacks: %w", err)
+	}
+	if err := q.MarkAgentChatCallbacksMergeOnly(ctx, sqlcgen.MarkAgentChatCallbacksMergeOnlyParams{
+		UpdatedAt: now, TargetChatID: agentSessionID,
+		ActiveState: string(models.GitHubCallbackStateActive), LeasedState: string(models.GitHubCallbackStateLeased), TriggeredState: string(models.GitHubCallbackStateTriggered),
+	}); err != nil {
+		return fmt.Errorf("mark reclaimed agent_chat merge waits merge-only: %w", err)
 	}
 	if err := execCommit(ctx, conn); err != nil {
 		return fmt.Errorf("commit agent_chat reclaim: %w", err)

@@ -360,6 +360,7 @@ go_test(
         "keep_current_test.go",
         "list_agents_test.go",
         "list_repo_prs_test.go",
+        "list_sessions_active_chat_test.go",
         "list_sessions_batch_test.go",
         "list_sessions_display_status_test.go",
         "liveness_status_test.go",

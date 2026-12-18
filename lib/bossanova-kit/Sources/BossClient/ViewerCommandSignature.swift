@@ -58,9 +58,6 @@ public enum ViewerCommand {
     guard !daemonID.isEmpty else {
       throw ViewerCommandError.missingDaemonID
     }
-    guard let cmd = command.cmd else {
-      throw ViewerCommandError.missingCommandArm
-    }
 
     let statementNonce: Data
     if let nonce {
@@ -72,27 +69,49 @@ public enum ViewerCommand {
       statementNonce = try generateNonce()
     }
 
-    var cleanCommand = Bossanova_V1_OrchestratorCommand()
-    cleanCommand.cmd = cmd
-
-    var statement = Bossanova_V1_ViewerCommandStatement()
-    statement.daemonID = daemonID
-    statement.viewerDeviceID = keys.deviceID
-    statement.nonce = statementNonce
-    statement.issuedAt = Google_Protobuf_Timestamp(date: now)
-    statement.command = cleanCommand
-
-    let statementBytes = try statement.serializedData()
-    var signingInput = Data(capacity: Self.signingDomain.utf8.count + statementBytes.count)
-    signingInput.append(contentsOf: Self.signingDomain.utf8)
-    signingInput.append(statementBytes)
-
-    let signature = try keys.sign(signingInput)
+    let statementBytes = try statement(
+      daemonID: daemonID, viewerDeviceID: keys.deviceID, nonce: statementNonce, issuedAt: now, command: command)
+    let signature = try keys.sign(signingInput(statementBytes))
     var envelope = Bossanova_V1_ViewerCommandSignature()
     envelope.statement = statementBytes
     envelope.signature = signature
 
     return DeviceSignature.base64URLEncode(try envelope.serializedData())
+  }
+
+  /// The serialized `ViewerCommandStatement` a device signs: the command reduced to its `cmd` arm
+  /// (so `commandID` and `viewerSignature` are unset, matching `verifyViewerCommandArm` in
+  /// `services/bossd/internal/streamseal/command.go`), bound to `daemonID`, `viewerDeviceID`, a
+  /// nonce and its issue time.
+  static func statement(
+    daemonID: String,
+    viewerDeviceID: String,
+    nonce: Data,
+    issuedAt: Date,
+    command: Bossanova_V1_OrchestratorCommand
+  ) throws -> Data {
+    guard let cmd = command.cmd else {
+      throw ViewerCommandError.missingCommandArm
+    }
+    var cleanCommand = Bossanova_V1_OrchestratorCommand()
+    cleanCommand.cmd = cmd
+
+    var statement = Bossanova_V1_ViewerCommandStatement()
+    statement.daemonID = daemonID
+    statement.viewerDeviceID = viewerDeviceID
+    statement.nonce = nonce
+    statement.issuedAt = Google_Protobuf_Timestamp(date: issuedAt)
+    statement.command = cleanCommand
+    return try statement.serializedData()
+  }
+
+  /// `signingDomain || statement`, the bytes Ed25519 signs (`ViewerCommandSigningInput` in
+  /// `services/bossd/internal/streamseal/command.go`).
+  static func signingInput(_ statement: Data) -> Data {
+    var input = Data(capacity: Self.signingDomain.utf8.count + statement.count)
+    input.append(contentsOf: Self.signingDomain.utf8)
+    input.append(statement)
+    return input
   }
 
   /// Mirrors `ProxyUpdateSession` in `services/bosso/api/orchestrator/sessions/proxy.go`.
@@ -176,6 +195,65 @@ public enum ViewerCommand {
     arm.description_p = request.description_p
     var command = Bossanova_V1_OrchestratorCommand()
     command.createSessionLabel = arm
+    return command
+  }
+
+  /// Mirrors `dispatchGetChatTranscript` in `services/bosso/api/orchestrator/chats/transcript.go`.
+  public static func getChatTranscript(
+    _ request: Bossanova_V1_ProxyGetChatTranscriptRequest
+  ) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_GetChatTranscriptCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    arm.maxMessages = request.maxMessages
+    arm.shouldIncludeActivity = request.shouldIncludeActivity
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.getChatTranscript = arm
+    return command
+  }
+
+  /// Mirrors `ProxyStopChat` in `services/bosso/api/orchestrator/chats/proxy_chat_agent.go`.
+  public static func stopChat(_ request: Bossanova_V1_ProxyStopChatRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_StopChatCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.stopChat = arm
+    return command
+  }
+
+  /// Mirrors `ProxyRecordChat` in `services/bosso/api/orchestrator/chats/proxy.go`.
+  public static func recordChat(_ request: Bossanova_V1_ProxyRecordChatRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_RecordChatCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    arm.title = request.title
+    arm.resume = request.resume
+    arm.agentName = request.agentName
+    arm.model = request.model
+    arm.effort = request.effort
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.recordChat = arm
+    return command
+  }
+
+  /// Mirrors the session-scoped `ProxyDeleteChat` in `services/bosso/api/orchestrator/chats/proxy.go`.
+  public static func deleteChat(_ request: Bossanova_V1_ProxyDeleteChatRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_DeleteChatCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.deleteChat = arm
+    return command
+  }
+
+  /// Mirrors `ProxyRestoreChat` in `services/bosso/api/orchestrator/chats/proxy.go`.
+  public static func restoreChat(_ request: Bossanova_V1_ProxyRestoreChatRequest) -> Bossanova_V1_OrchestratorCommand {
+    var arm = Bossanova_V1_RestoreChatCommand()
+    arm.sessionID = request.sessionID
+    arm.agentSessionID = request.agentSessionID
+    var command = Bossanova_V1_OrchestratorCommand()
+    command.restoreChat = arm
     return command
   }
 

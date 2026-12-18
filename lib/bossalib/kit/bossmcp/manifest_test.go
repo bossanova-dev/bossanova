@@ -381,9 +381,12 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// create_cron_job and update_cron_job gained `effort`, and start_chat gained
 	// `model` and `effort`, for parity with the CLI flags. They were paid for out
 	// of the start_chat and record_chat descriptions, which restated each other.
+	// RE-PINNED DOWN 2026-12-18 (PR 5178): 98 tools / 75,595 bytes (-4 bytes),
+	// same method. register_github_callback says a merged wait also hears its
+	// blocked PR; a terser description pays for it.
 	const (
 		maxToolCount   = 98
-		maxSchemaBytes = 75599
+		maxSchemaBytes = 75595
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

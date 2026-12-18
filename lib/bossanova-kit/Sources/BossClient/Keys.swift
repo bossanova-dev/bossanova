@@ -10,7 +10,23 @@ import Synchronization
 public final class BackendRouter: Observable, Sendable {
   private struct State {
     var backend: any BossBackend
-    var listeners: [UUID: AsyncStream<any BossBackend>.Continuation] = [:]
+    var generation = 0
+    var listeners: [UUID: AsyncStream<(any BossBackend, Int)>.Continuation] = [:]
+    var recent = Recent()
+  }
+
+  /// The last value each resource showed, so a view opened again draws at once while it reads
+  /// afresh. Bounded, and emptied whenever the backend changes.
+  private struct Recent {
+    static let capacity = 32
+    var values: [ResourceID: any Sendable] = [:]
+    var order: [ResourceID] = []
+
+    mutating func set(_ id: ResourceID, _ value: any Sendable) {
+      if values.updateValue(value, forKey: id) != nil { order.removeAll { $0 == id } }
+      order.append(id)
+      if order.count > Self.capacity { values[order.removeFirst()] = nil }
+    }
   }
 
   private let observationRegistrar = ObservationRegistrar()
@@ -29,25 +45,50 @@ public final class BackendRouter: Observable, Sendable {
     let listeners = observationRegistrar.withMutation(of: self, keyPath: \.current) {
       state.withLock { s in
         s.backend = backend
-        return Array(s.listeners.values)
+        s.generation += 1
+        s.recent = Recent()
+        return (Array(s.listeners.values), s.generation)
       }
     }
-    for l in listeners { l.yield(backend) }
+    for l in listeners.0 { l.yield((backend, listeners.1)) }
   }
 
   /// The current backend, then each one that replaces it.
   public func values() -> AsyncStream<any BossBackend> {
-    let (stream, continuation) = AsyncStream<any BossBackend>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let generations = backends()
+    return AsyncStream { continuation in
+      let task = Task {
+        for await (backend, _) in generations { continuation.yield(backend) }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  /// Each backend with the generation it serves, so a late answer from a replaced backend is
+  /// never remembered as the new one's.
+  func backends() -> AsyncStream<(any BossBackend, Int)> {
+    let (stream, continuation) = AsyncStream<(any BossBackend, Int)>.makeStream(bufferingPolicy: .bufferingNewest(1))
     let id = UUID()
     let first = state.withLock { s in
       s.listeners[id] = continuation
-      return s.backend
+      return (s.backend, s.generation)
     }
     continuation.yield(first)
     continuation.onTermination = { [weak self] _ in
       self?.state.withLock { _ = $0.listeners.removeValue(forKey: id) }
     }
     return stream
+  }
+
+  func recent<Value>(_ id: ResourceID, as: Value.Type) -> Value? {
+    state.withLock { $0.recent.values[id] as? Value }
+  }
+
+  func remember(_ id: ResourceID, _ value: some Sendable, generation: Int) {
+    state.withLock { s in
+      if s.generation == generation { s.recent.set(id, value) }
+    }
   }
 }
 
@@ -142,9 +183,15 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
     Self(id, once: fetch, cleared: cleared) { b in Poll.every(interval) { try await fetch(b) } }
   }
 
+  /// Opening a reader shows the resource's last value, if this backend served one, and leaves
+  /// the fresh read to the subscription that always follows; only an explicit `load()` reads.
   public func load(context: LoadContext<Value>, continuation: LoadContinuation<Value>) {
-    guard let once else {
-      continuation.resumeReturningInitialValue()
+    guard let once, case .userInitiated = context else {
+      if let last = router.recent(id, as: Value.self) {
+        continuation.resume(returning: last)
+      } else {
+        continuation.resumeReturningInitialValue()
+      }
       return
     }
     let backend = router.current
@@ -159,12 +206,15 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
 
   public func subscribe(context: LoadContext<Value>, subscriber: SharedSubscriber<Value>) -> SharedSubscription {
     let router = self.router
+    let id = self.id
     let source = self.source
     let cleared = self.cleared ?? context.initialValue
+    // The opening load did not read, so the reader is loading until this subscription answers.
+    if once != nil, router.recent(id, as: Value.self) == nil { subscriber.yieldLoading() }
     let task = Task {
       var inner: Task<Void, Never>?
       var isFirst = true
-      for await backend in router.values() {
+      for await (backend, generation) in router.backends() {
         inner?.cancel()
         // Another backend's data must not stand in for this one's, even when it cannot answer.
         if !isFirst, let cleared { subscriber.yield(cleared) }
@@ -175,6 +225,7 @@ public struct RemoteKey<Value: Sendable & Equatable>: SharedReaderKey {
             do {
               for try await v in source(backend) {
                 failures = 0
+                router.remember(id, v, generation: generation)
                 subscriber.yield(v)
               }
               // A stream the server closed cleanly reconnects too, after a short pause.
@@ -224,12 +275,12 @@ extension SharedReaderKey where Self == RemoteKey<ChatList>.Default {
 }
 
 extension SharedReaderKey where Self == RemoteKey<Transcript>.Default {
-  /// A chat's transcript, polled every 4 seconds.
+  /// A chat's transcript, polled every 4 seconds. Until a read answers it is awaiting one.
   public static func transcript(_ sessionID: String, _ chatID: String) -> Self {
     Self[
       .polled(ResourceID("transcript", sessionID, chatID), every: .seconds(4)) {
         try await $0.transcript(sessionID: sessionID, chatID: chatID)
-      }, default: Transcript(messages: [], exists: false)]
+      }, default: .awaitingAnswer]
   }
 }
 

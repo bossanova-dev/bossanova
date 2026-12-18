@@ -512,14 +512,17 @@ export function admissionFacts(pr, policy) {
 /**
  * The trust tier judge holds PR view `pr` to under the base tip's admission `policy`
  * (verifyAdmissionPolicy of the base revision's config, never the working tree's, so a head cannot
- * admit itself, skip its review or grant itself merge-on-pass). Null without a policy, which keeps
+ * admit itself, skip its review or grant itself automatic merge). Null without a policy, which keeps
  * today's rules. Otherwise `{class, admitted, review, merge}`: `review` is what stands behind a
  * missing receipt (`receipt`: the `no-receipt` park; `verify`: verify's own review; `none`: no agent
- * ever reads the PR), and `merge` is who merges a pass (`auto` or `human`). Judge has no attachment
- * linkage, so the class is asked with `linked: false` (see prClass). A PR the policy does not admit
- * keeps today's review rule, except a fork: whatever its policy says, it never runs an extension or
- * reaches a session, and a person merges it. Merge authority never depends on admission, so opting
- * a human or bot PR out (after verify's own review receipted it) cannot turn its merge automatic.
+ * ever reads the PR), and `merge` is who merges a pass (`auto` or `human`): `auto` when the base
+ * policy's class sets `merge: "auto"` and the PR is not opted out with the `optOut` label. The
+ * `mergeOnPass` label no longer decides it. Judge has no attachment linkage, so the class is asked
+ * with `linked: false` (see prClass). A PR the policy does not admit keeps today's review rule,
+ * except a fork: whatever its policy says, it never runs an extension or reaches a session, and a
+ * person merges it. Merge authority never depends on admission, and opting a human or bot PR out
+ * (after verify's own review receipted it) leaves its merge to a person, so an opt-out never grants
+ * more than staying in.
  * @returns {null | {class: 'fork' | 'boss' | 'bot' | 'human', admitted: boolean, review: 'receipt' | 'verify' | 'none', merge: 'auto' | 'human'}}
  */
 export function judgeTier(pr, policy) {
@@ -530,7 +533,9 @@ export function judgeTier(pr, policy) {
   if (cls === 'boss') return { class: cls, admitted: !optedOut, review: 'receipt', merge: 'auto' }
   const admitted = !optedOut && (policy[cls]?.admit === true || hits.includes('optIn'))
   if (cls === 'fork') return { class: cls, admitted, review: 'none', merge: 'human' }
-  const merge = policy[cls]?.merge === 'auto' && hits.includes('mergeOnPass') ? 'auto' : 'human'
+  // Merge authority is the base tip's `merge: "auto"` alone. A label is not trusted config (anyone
+  // who can label a PR could grant merge), so no label upgrades `human`; only `optOut` narrows it.
+  const merge = !optedOut && policy[cls]?.merge === 'auto' ? 'auto' : 'human'
   return { class: cls, admitted, review: admitted ? 'verify' : 'receipt', merge }
 }
 

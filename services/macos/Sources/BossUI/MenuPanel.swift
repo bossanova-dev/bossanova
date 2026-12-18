@@ -62,14 +62,39 @@ extension View {
   }
 }
 
-/// What a view inside a menu panel can ask of it: to close, and to hear the keys nothing in the
-/// panel took, which a menu's arrow keys move through its rows with.
+/// What a view inside a menu panel can ask of it: to close, to hear the keys nothing in the
+/// panel took, which a menu's arrow keys move through its rows with, and to hear keys before a
+/// search field in it does.
 @MainActor
 final class MenuPanelContext {
   let dismiss: () -> Void
   var onKey: ((NSEvent) -> Bool)?
+  /// Offered every key first, a field's included: a field's editor keeps the arrows, Return and
+  /// Space for itself, and SwiftUI's `onKeyPress` on the field never hears them.
+  var onFieldKey: ((NSEvent) -> Bool)?
 
   init(dismiss: @escaping () -> Void) { self.dismiss = dismiss }
+}
+
+extension View {
+  /// Hears the menu panel's keys before a search field in it does, so a menu moves through the
+  /// rows its field narrows while the field keeps the typing. `handle` says whether it took the key.
+  func menuPanelKeys(_ handle: @escaping (NSEvent) -> Bool) -> some View {
+    background(MenuPanelKeys(handle: handle))
+  }
+}
+
+/// Hands the panel the latest `handle`, which reads the view's state as it is now.
+private struct MenuPanelKeys: NSViewRepresentable {
+  let handle: (NSEvent) -> Bool
+
+  final class Holder: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  }
+
+  func makeNSView(context: Context) -> Holder { Holder() }
+
+  func updateNSView(_ view: Holder, context: Context) { context.environment.menuPanel?.onFieldKey = handle }
 }
 
 extension EnvironmentValues {
@@ -172,6 +197,7 @@ final class MenuPanelPresenter {
     panel.appearance = parent.appearance
     panel.onCancel = { [weak self] in self?.close() }
     panel.onKey = { [weak self] event in self?.context.onKey?(event) ?? false }
+    panel.onFieldKey = { [weak self] event in self?.context.onFieldKey?(event) ?? false }
     let host = NSHostingView(rootView: root)
     host.sizingOptions = []
     panel.contentView = host
@@ -278,6 +304,7 @@ final class MenuPanelPresenter {
 final class MenuPanelWindow: NSPanel {
   var onCancel: () -> Void = {}
   var onKey: (NSEvent) -> Bool = { _ in false }
+  var onFieldKey: (NSEvent) -> Bool = { _ in false }
 
   init() {
     super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -293,12 +320,16 @@ final class MenuPanelWindow: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { false }
 
-  /// Escape closes the panel wherever the keyboard is in it, a search field included, as the
-  /// web's menus close; a field still composing input keeps it to cancel that.
+  /// The panel's content hears each key before the field holding the keyboard does, and Escape
+  /// it leaves closes the panel wherever the keyboard is in it, as the web's menus close; a field
+  /// still composing input keeps every key, to finish or cancel that.
   override func sendEvent(_ event: NSEvent) {
-    if event.type == .keyDown, event.keyCode == UInt16(kVK_Escape), !((firstResponder as? NSTextView)?.hasMarkedText() ?? false) {
-      onCancel()
-      return
+    if event.type == .keyDown, !((firstResponder as? NSTextView)?.hasMarkedText() ?? false) {
+      if onFieldKey(event) { return }
+      if event.keyCode == UInt16(kVK_Escape) {
+        onCancel()
+        return
+      }
     }
     super.sendEvent(event)
   }

@@ -223,6 +223,7 @@ test('ask closes the question chat when the relay prompt was not submitted', () 
         id: 'q1',
         questions: [question('Alpha')],
         runBoss: boss.runBoss,
+        readPane: () => '',
       }),
     /DELIVERY_STATE_UNCONFIRMED/,
   )
@@ -470,8 +471,12 @@ test('the ask command a batch carries opens its question chat', (t) => {
   )
 })
 
-const askWith = (/** @type {(string | null)[]} */ statuses) => {
-  const boss = fakeBoss({ statuses })
+const askWith = (
+  /** @type {(string | null)[]} */ statuses,
+  /** @type {Record<string, unknown>} */ extra = {},
+  /** @type {Parameters<typeof fakeBoss>[0]} */ bossOptions = {},
+) => {
+  const boss = fakeBoss({ statuses, ...bossOptions })
   const attempt = () =>
     ask({
       session: 'sess-1',
@@ -480,6 +485,8 @@ const askWith = (/** @type {(string | null)[]} */ statuses) => {
       questions: [question('Alpha')],
       runBoss: boss.runBoss,
       clock: fakeClock(),
+      readPane: () => '',
+      ...extra,
     })
   return { boss, attempt }
 }
@@ -490,6 +497,91 @@ test('ask fails and closes the chat when its dialog never appears', () => {
   const { boss, attempt } = askWith(['WORKING', 'IDLE'])
   assert.throws(attempt, /no dialog.*NOT asked/)
   closedLast(boss.calls)
+})
+
+// The pane a failed question chat left behind: the agent refused instead of opening the dialog.
+const refusedPane = `${Array.from({ length: 60 }, (_, i) => `older row ${i}`).join('\n')}\n\nI can't open that dialog here.\nReply sent as text instead.\n`
+
+test('ask puts the dead chat’s pane tail in its error before it closes the chat', () => {
+  /** @type {{ chat: string, host?: string }[]} */
+  const reads = []
+  /** @type {boolean[]} */
+  const closedBeforeRead = []
+  const { boss, attempt } = askWith(['WORKING', 'IDLE'], {
+    host: 'build-host',
+    readPane: (/** @type {{ chat: string, host?: string }} */ target) => {
+      reads.push(target)
+      closedBeforeRead.push(boss.calls.some((call) => call.includes('delete')))
+      return refusedPane
+    },
+  })
+  assert.throws(attempt, (error) => {
+    const message = /** @type {Error} */ (error).message
+    assert.match(message, /no dialog.*NOT asked/)
+    assert.ok(message.includes("I can't open that dialog here."), message)
+    assert.ok(message.includes('Reply sent as text instead.'), message)
+    // Only the last 30 non-empty rows come back.
+    assert.ok(message.includes('older row 59'), message)
+    assert.ok(!message.includes('older row 29\n'), message)
+    return true
+  })
+  assert.deepEqual(reads, [{ chat: QUESTION_CHAT, host: 'build-host' }])
+  assert.deepEqual(closedBeforeRead, [false])
+  assert.deepEqual(boss.calls.at(-1)?.slice(-3), ['delete', QUESTION_CHAT, '--json'])
+})
+
+test('ask reads the pane when the relay prompt was not submitted too', () => {
+  const { boss, attempt } = askWith(
+    ['QUESTION'],
+    { readPane: () => refusedPane },
+    {
+      delivery: 'DELIVERY_STATE_UNCONFIRMED',
+    },
+  )
+  assert.throws(attempt, /DELIVERY_STATE_UNCONFIRMED[^]*Reply sent as text instead\./)
+  closedLast(boss.calls)
+})
+
+test('ask still surfaces its own error and closes the chat when the pane cannot be read', () => {
+  const { boss, attempt } = askWith(['WORKING', 'IDLE'], {
+    readPane: () => {
+      throw new Error('no tmux pane for chat')
+    },
+  })
+  assert.throws(attempt, (error) => {
+    const message = /** @type {Error} */ (error).message
+    assert.match(
+      message,
+      /^question chat \S+ showed no dialog within 120s \(status IDLE\); it is closed and the operator was NOT asked$/,
+    )
+    return true
+  })
+  closedLast(boss.calls)
+})
+
+test('the CLI prints the pane tail of a question chat that never showed its dialog', (t) => {
+  const file = path.join(tempDir('orchestrate-ask-', t), 'questions.json')
+  writeFileSync(file, JSON.stringify([question('Alpha')]))
+  const boss = fakeBoss({ statuses: ['WORKING', 'IDLE'] })
+  const stderr = []
+  const original = process.stderr.write
+  process.stderr.write = (/** @type {string} */ text) => (stderr.push(text), true)
+  let exit
+  try {
+    exit = run(
+      ['ask', '--session', 's', '--reply-to', ORCHESTRATOR, '--id', 'q1', '--questions', file],
+      {
+        runBoss: boss.runBoss,
+        write: () => {},
+        clock: fakeClock(),
+        readPane: () => refusedPane,
+      },
+    )
+  } finally {
+    process.stderr.write = original
+  }
+  assert.equal(exit, 1)
+  assert.match(stderr.join(''), /NOT asked[^]*Reply sent as text instead\./)
 })
 
 test('ask fails when the question chat is reaped while its dialog waits', () => {
@@ -522,6 +614,7 @@ test('the CLI exits non-zero when the operator never saw the question', (t) => {
     runBoss: boss.runBoss,
     write: (text) => out.push(text),
     clock: fakeClock(),
+    readPane: () => '',
   })
   assert.equal(exit, 1)
   assert.deepEqual(out, [])

@@ -102,3 +102,20 @@ AND repo_name = sqlc.arg(repo_name) AND pr_number = sqlc.arg(pr_number)
 AND state IN ('active', 'leased') AND expires_at > sqlc.arg(expires_at)
 AND (CAST(sqlc.narg(group_id) AS TEXT) IS NULL OR group_id IS NULL OR group_id != sqlc.narg(group_id))
 ORDER BY created_at, id;
+
+-- name: MarkGitHubCallbackBlockedNoticeHead :execrows
+UPDATE github_callbacks
+		 SET blocked_notice_head_sha = sqlc.arg(blocked_notice_head_sha), blocked_notice_trigger_event = sqlc.arg(blocked_notice_trigger_event),
+		     updated_at = sqlc.arg(updated_at)
+		 WHERE id = sqlc.arg(id) AND state = sqlc.arg(expected_state) AND expires_at > sqlc.arg(expires_at) AND is_merge_only = 0
+		   AND (blocked_notice_head_sha IS NULL OR blocked_notice_head_sha != sqlc.arg(blocked_notice_head_sha)
+		     OR blocked_notice_trigger_event IS NULL OR blocked_notice_trigger_event != sqlc.arg(blocked_notice_trigger_event));
+
+-- name: CreateGitHubCallbackBlockedNotice :one
+INSERT INTO github_callbacks
+			(id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message,
+			 should_require_transition, has_observed_baseline, attempt_count, triggered_at, last_event,
+			 blocked_github_callback_id, expires_at, created_at, updated_at)
+		 VALUES (sqlc.arg(id), sqlc.arg(target_chat_id), sqlc.arg(repo_owner), sqlc.arg(repo_name), sqlc.arg(pr_number), sqlc.arg(trigger_event), sqlc.arg(state), sqlc.arg(message),
+			 0, 0, 0, sqlc.arg(triggered_at), sqlc.arg(trigger_event), sqlc.arg(blocked_github_callback_id), sqlc.arg(expires_at), sqlc.arg(triggered_at), sqlc.arg(triggered_at))
+		 RETURNING *;

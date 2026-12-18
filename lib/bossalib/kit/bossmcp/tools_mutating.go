@@ -610,7 +610,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "register_github_callback",
-		Description: "Register a durable one-shot GitHub PR callback: when the given PR reaches the trigger state, the message is delivered once as a prompt to the target chat. Delivery is a signal, not proof: verify the PR's actual state. The message body is a secret: stored verbatim, never echoed back. Expiry defaults to 24h, max 30 days.",
+		Description: "Register a durable one-shot GitHub PR callback: when the PR reaches the trigger state, the message goes once to the target chat. A merged wait is also told once per head if checks fail or the PR closes unmerged. Delivery is a signal: verify PR state. The message is secret, never echoed. Expiry 24h default, max 30d.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RegisterGitHubCallbackArgs) (*mcp.CallToolResult, any, error) {
 		if strings.TrimSpace(args.Message) == "" {

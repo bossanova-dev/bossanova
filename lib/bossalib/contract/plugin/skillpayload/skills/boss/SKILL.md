@@ -125,6 +125,8 @@ From a shell, use the CLI (`boss callback add|list|remove`, documented in `refer
 - `list_github_callbacks` — list callbacks, optionally filtered by chat, repo, PR, trigger, or state.
 - `delete_github_callback` — remove a callback by id (requires `confirm: true`).
 
+A `merged` wait is also told, without firing, as soon as its PR can no longer merge until someone acts: a check failed on the head (named, with its description) or the PR was closed unmerged. The notice comes once per blocked head and names the head SHA and the PR; the `merged` wait stays armed, so fix the PR, push, and you still hear the merge. A chat whose own `checks_failed` or `closed` callback fires on that block hears it there instead.
+
 The `message` you register is a secret: it is delivered verbatim to the target chat when the callback fires, and is never echoed back by any list/inspect surface.
 
 **Delivery is a signal, not proof.** A fired callback tells you the event was observed — it does not guarantee the PR is still in that state by the time you act. Always re-verify the PR's actual state (e.g. `gh pr view <n> --json state,mergeStateStatus,statusCheckRollup`) before taking an irreversible step such as deploying or merging.

@@ -48,5 +48,29 @@ extension KeyboardFocusTests {
         #expect(page.model.selectedSessionID == nil)
       }
     }
+
+    /// Esc from the reply box, then Esc again, as the operator leaves a chat for the sessions; the
+    /// arrows then walk the sessions without a click first.
+    @Test(arguments: [SessionsLayout.board, .list])
+    func theArrowsMoveThroughTheSessionsAfterEscapingAChat(layout: SessionsLayout) async throws {
+      try await open("s-question") { page in
+        page.model.layout = layout
+        for _ in 0..<4 where page.model.selectedSessionID != nil {
+          ChatListKeysTests.key(53, "\u{1b}", in: page.window)
+          for _ in 0..<12 where page.model.selectedSessionID != nil { try await Task.sleep(for: .milliseconds(25)) }
+        }
+        // Builds the sessions here, inside the fake's dependencies, so they read its sessions.
+        page.window.contentView?.layoutSubtreeIfNeeded()
+        try #require(page.model.selectedSessionID == nil, "Esc leads back to the sessions")
+        let before = page.model.highlightedSessionID
+
+        for _ in 0..<40 where page.model.highlightedSessionID == before {
+          ChatListKeysTests.key(125, "\u{F701}", in: page.window)
+          try await Task.sleep(for: .milliseconds(25))
+        }
+
+        #expect(page.model.highlightedSessionID != before, "↓ moves the highlight")
+      }
+    }
   }
 }

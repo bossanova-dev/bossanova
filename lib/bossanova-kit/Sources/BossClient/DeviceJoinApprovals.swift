@@ -19,6 +19,8 @@ public typealias ThisMachine = ViewerApprovals & DeviceJoinApprovals & RecoveryP
 /// request is this account's own, still pending, and carries exactly `requesterPayload`.
 public protocol LocalDeviceApprover: Sendable {
   func approveOwnDeviceJoin(id: String, requesterPayload: String) async throws
+  /// This daemon's own roster device id (`dev_…`), or nil from a daemon too old to report one.
+  func ownRosterDeviceID() async throws -> String?
 }
 
 public enum DeviceJoinApprovalError: Error, Sendable, Equatable, LocalizedError {

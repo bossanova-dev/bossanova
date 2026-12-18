@@ -26,7 +26,8 @@ extension CloudBackend {
     req.label = label
     req.priority = Int32(clamping: priority)
     req.credential = credential
-    _ = try call(await client.proxyAddAgentAccount(request: req, headers: [:]))
+    let (sealed, headers) = try await sealedAndSigned(req, for: .machine(machineID), arm: ViewerCommand.addAccount)
+    _ = try call(await client.proxyAddAgentAccount(request: sealed, headers: headers))
   }
 
   public func updateAgentAccount(machineID: String, id: String, _ edit: AgentAccountEdit) async throws {
@@ -37,21 +38,24 @@ extension CloudBackend {
     if let priority = edit.priority { req.priority = Int32(clamping: priority) }
     if let status = edit.status { req.status = status }
     req.allowedModels = edit.allowedModels
-    _ = try call(await client.proxyUpdateAgentAccount(request: req, headers: [:]))
+    let (sealed, headers) = try await sealedAndSigned(req, for: .machine(machineID), arm: ViewerCommand.updateAccount)
+    _ = try call(await client.proxyUpdateAgentAccount(request: sealed, headers: headers))
   }
 
   public func removeAgentAccount(machineID: String, id: String) async throws {
     var req = Bossanova_V1_ProxyRemoveAgentAccountRequest()
     req.daemonID = machineID
     req.id = id
-    _ = try call(await client.proxyRemoveAgentAccount(request: req, headers: [:]))
+    let headers = try await signed(ViewerCommand.removeAccount(req), for: .machine(machineID))
+    _ = try call(await client.proxyRemoveAgentAccount(request: req, headers: headers))
   }
 
   public func testAgentAccount(machineID: String, id: String) async throws -> AccountTestResult {
     var req = Bossanova_V1_ProxyTestAgentAccountRequest()
     req.daemonID = machineID
     req.id = id
-    let r = try call(await client.proxyTestAgentAccount(request: req, headers: [:]))
+    let headers = try await signed(ViewerCommand.testAccount(req), for: .machine(machineID))
+    let r = try call(await client.proxyTestAgentAccount(request: req, headers: headers))
     return AccountTestResult(account: r.hasAccount ? AgentAccountInfo(r.account) : nil, liveSmokeRan: r.liveSmokeRan, detail: r.detail)
   }
 

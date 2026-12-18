@@ -386,7 +386,14 @@ test('the author runs only where both policies cover the verdict', async (t) => 
     [{ author: 'none' }, false],
     [{ author: 'parked', verdict: 'pass' }, false],
     [{ author: 'parked', verdict: 'human' }, true],
-    [{ verdict: 'pass' }, true],
+    [{ verdict: 'pass' }, false],
+    [{ verdict: 'blocked' }, false],
+    [{ verdict: 'defect' }, false],
+    [{ verdict: 'human' }, true],
+    [{ author: 'all', verdict: 'pass' }, false],
+    [{ pages: 'all', verdict: 'pass' }, false],
+    [{ author: 'all', pages: 'all', verdict: 'pass' }, true],
+    [{ author: 'all', pages: 'all', verdict: 'defect' }, true],
     [{ pages: 'parked', verdict: 'pass' }, false],
     [{ pages: 'none' }, false],
   ]) {
@@ -403,6 +410,43 @@ test('the author runs only where both policies cover the verdict', async (t) => 
     assert.equal(result.proof.author !== undefined, runs, label)
     assert.equal(w.recorded.length, 1, `${label} still records`)
   }
+})
+
+test('the author follows the verdict as posted, not the verdict the judge output carries', async (t) => {
+  // A blocked head whose repair is exhausted is posted as a park a person reads.
+  const escalated = authorWorld(t, { verdict: 'blocked' })
+  await proofAfterPost(
+    escalated.ctx,
+    escalated.proof,
+    { verdict: 'human', posted: true },
+    escalated.actions,
+  )
+  assert.equal(escalated.bundles.length, 1)
+  assert.equal(escalated.recorded[0].handoff, 'human')
+  // A pass verify merges itself is never read by a person, even where the judge said `human`.
+  const merged = authorWorld(t, { verdict: 'human' })
+  await proofAfterPost(merged.ctx, merged.proof, { verdict: 'pass', posted: true }, merged.actions)
+  assert.equal(merged.bundles.length, 0)
+  assert.equal(merged.recorded[0].handoff, 'pass')
+})
+
+test('the detached proof process is told the verdict as posted', (t) => {
+  const spawned = []
+  const logDir = tempDir('verify-after-post-log-', t)
+  spawnProof({
+    pr: 7,
+    headSha: HEAD,
+    files: { judge: '/tmp/j.json' },
+    handoff: 'human',
+    cwd: logDir,
+    env: {},
+    logDir,
+    spawn: (_cmd, args) => {
+      spawned.push(args)
+      return { unref() {} }
+    },
+  })
+  assert.deepEqual(spawned[0].slice(spawned[0].indexOf('--verdict')), ['--verdict', 'human'])
 })
 
 test('the author stays out of in-process posts, given specs, dry runs and standing pages', async (t) => {

@@ -337,6 +337,10 @@ public struct BackendError: Error, Sendable, Equatable, LocalizedError {
   public static let deviceNotVerified = BackendError(
     .forbidden,
     "This Mac cannot open chats, terminals or transcripts on cloud machines until it is enrolled as a device. Open Settings → Security & access → Enrol this Mac.")
+
+  /// The account requires approved devices and none has approved this Mac yet.
+  public static let deviceNotApproved = BackendError(
+    .forbidden, "This Mac needs approval from one of your other devices before it can show sessions.")
 }
 
 extension BossBackend {

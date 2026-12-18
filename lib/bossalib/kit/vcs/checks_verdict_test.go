@@ -734,3 +734,33 @@ func TestMergeDispatchedChecks(t *testing.T) {
 		}
 	})
 }
+
+// FailedChecks names exactly the checks the verdict counts as failed: a
+// completed boss/verify defect is a failure, a verify park is not.
+func TestFailedChecksMatchesVerdictFailures(t *testing.T) {
+	conclusion := func(c CheckConclusion) *CheckConclusion { return &c }
+	checks := []CheckResult{
+		{Name: "build", Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionSuccess)},
+		{Name: "lint", Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionFailure)},
+		{Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionFailure), Description: "defect: 2 finding(s), needs human"},
+		{Name: "e2e", Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionTimedOut)},
+		{Name: "flaky", Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionFailure), Unclassified: true},
+		{Name: "docs", Status: CheckStatusInProgress},
+		{Name: "skipped", Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionSkipped)},
+	}
+	parked := CheckResult{Name: VerifyStatusContext, Status: CheckStatusCompleted, Conclusion: conclusion(CheckConclusionFailure), Description: "needs human: human-review"}
+
+	var names []string
+	for _, c := range FailedChecks(checks) {
+		names = append(names, c.Name)
+	}
+	if want := []string{"lint", VerifyStatusContext, "e2e"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("FailedChecks = %v, want %v", names, want)
+	}
+	if got, want := len(FailedChecks(checks)), EvaluateChecks("", checks, nil).Failed; got != want {
+		t.Fatalf("FailedChecks has %d checks, verdict counts %d failed", got, want)
+	}
+	if got := FailedChecks([]CheckResult{parked}); len(got) != 0 {
+		t.Fatalf("FailedChecks(verify park) = %v, want none", got)
+	}
+}

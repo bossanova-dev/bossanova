@@ -34,6 +34,40 @@ import Testing
     #expect(MarkdownBlock.parse("```\nlet x = 1") == [.code(language: "", text: "let x = 1")])
   }
 
+  @Test func aPipeTableBecomesATableBlock() {
+    let text = """
+      The batch is still running.
+
+      | Rotation | Staging | Production |
+      |---|:---:|--:|
+      | 01 Kestra `a\\|b` token | done | done |
+      | 07, 08 | not started |
+      | x | y | z | extra |
+      Both APIs return 200.
+      """
+    #expect(MarkdownBlock.parse(text) == [
+      .paragraph("The batch is still running."),
+      .table(
+        header: ["Rotation", "Staging", "Production"],
+        alignments: [.leading, .center, .trailing],
+        rows: [
+          ["01 Kestra `a|b` token", "done", "done"],
+          ["07, 08", "not started", ""],
+          ["x", "y", "z"],
+        ]),
+      .paragraph("Both APIs return 200."),
+    ])
+  }
+
+  @Test func aTableNeedsAMatchingDelimiterRow() {
+    #expect(MarkdownBlock.parse("a | b\nnot a rule") == [.paragraph("a | b\nnot a rule")])
+    #expect(MarkdownBlock.parse("| a | b |\n|---|") == [.paragraph("| a | b |\n|---|")])
+    #expect(MarkdownBlock.parse("intro\na | b\n--- | ---\n1 | 2") == [
+      .paragraph("intro"),
+      .table(header: ["a", "b"], alignments: [.leading, .leading], rows: [["1", "2"]]),
+    ])
+  }
+
   @Test func plainTextIsOneParagraph() {
     #expect(MarkdownBlock.parse("one\ntwo") == [.paragraph("one\ntwo")])
     #expect(MarkdownBlock.parse("#hashtag not a heading") == [.paragraph("#hashtag not a heading")])

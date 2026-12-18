@@ -170,6 +170,8 @@ struct MenuItemFrame<Content: View>: View {
   var isEnabled = true
   /// Lit whatever the pointer does: a row the panel's own keys moved to, or an open submenu's.
   var isHighlighted = false
+  /// Ringed as a highlighted session card is: the row the panel's own keys moved to.
+  var isKeyed = false
   var action: () -> Void = {}
   @ViewBuilder let content: (_ isLit: Bool, _ run: @escaping () -> Void) -> Content
   @State var id = UUID()
@@ -193,7 +195,8 @@ struct MenuItemFrame<Content: View>: View {
       .font(.system(size: Scale.fsSmall))
       .lineLimit(1)
       .frame(height: Scale.hCtlLg)
-      .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(isLit ? Palette.menuHover : Color.clear))
+      .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(isLit || isKeyed ? Palette.menuHover : Color.clear))
+      .overlay { if isKeyed { RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Palette.focusRing, lineWidth: 1) } }
       .padding(.horizontal, Scale.sp6)
       .onHover { on in
         isHovered = on

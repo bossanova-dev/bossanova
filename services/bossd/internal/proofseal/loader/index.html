@@ -5,22 +5,142 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark light" />
     <title>Proof page</title>
+    <style id="proof-loader-style">
+      :root {
+        --bg: #0c0e14;
+        --bg-elev-1: #12151c;
+        --bg-elev-2: #181c25;
+        --text: #b3bcd0;
+        --text-h: #f3f5fa;
+        --border: #232838;
+        color-scheme: dark;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #fafafa;
+          --bg-elev-1: #ffffff;
+          --bg-elev-2: #f4f5f8;
+          --text: #444b5c;
+          --text-h: #0d1117;
+          --border: #e6e8ee;
+          color-scheme: light;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Inter',
+          system-ui,
+          'Segoe UI',
+          Roboto,
+          'Helvetica Neue',
+          sans-serif;
+      }
+      .proof-loader {
+        max-width: 808px;
+        margin: 0 auto;
+        padding: 24px 24px 96px;
+      }
+      .proof-loader h1 {
+        margin: 24px 0 8px;
+        color: var(--text-h);
+        font-size: 18px;
+        line-height: 1.3;
+      }
+      .proof-loader p {
+        margin: 0;
+      }
+      .proof-skeleton {
+        display: grid;
+        gap: 16px;
+      }
+      .proof-skeleton span {
+        display: block;
+        border-radius: 6px;
+        background: var(--bg-elev-2);
+        animation: proof-pulse 1.6s ease-in-out infinite;
+      }
+      .proof-skeleton .head {
+        width: 45%;
+        height: 16px;
+      }
+      .proof-skeleton .banner {
+        height: 132px;
+        margin-top: 8px;
+        background: var(--bg-elev-1);
+        border: 1px solid var(--border);
+      }
+      .proof-skeleton .nav {
+        width: 70%;
+        height: 12px;
+      }
+      .proof-skeleton .card {
+        height: 220px;
+        background: var(--bg-elev-1);
+        border: 1px solid var(--border);
+      }
+      .proof-visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      @keyframes proof-pulse {
+        50% {
+          opacity: 0.55;
+        }
+      }
+      @media (max-width: 640px) {
+        .proof-loader {
+          padding: 16px 16px 64px;
+        }
+        .proof-skeleton .banner {
+          height: 168px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .proof-skeleton span {
+          animation: none;
+        }
+      }
+    </style>
     <script src="proof-shim.js" defer></script>
   </head>
   <body>
-    <p data-proof-state="opening" hidden>Opening the proof page…</p>
-    <main data-proof-state="missing-key" hidden>
+    <div class="proof-loader" data-proof-state="opening" role="status" hidden>
+      <p class="proof-visually-hidden">Opening the proof page…</p>
+      <div class="proof-skeleton" aria-hidden="true">
+        <span class="head"></span>
+        <span class="banner"></span>
+        <span class="nav"></span>
+        <span class="card"></span>
+        <span class="card"></span>
+      </div>
+    </div>
+    <main class="proof-loader" data-proof-state="missing-key" hidden>
       <h1>This link is missing its key</h1>
       <p>
         A proof page is encrypted, and its key is the part of the link after the #. Open the page
         from the full link in its pull request.
       </p>
     </main>
-    <main data-proof-state="unavailable" hidden>
+    <main class="proof-loader" data-proof-state="unavailable" hidden>
       <h1>This proof page could not be opened</h1>
       <p>Reload the page to try again.</p>
     </main>
-    <noscript>This proof page is encrypted and needs JavaScript to open.</noscript>
+    <noscript>
+      <main class="proof-loader">
+        <p>This proof page is encrypted and needs JavaScript to open.</p>
+      </main>
+    </noscript>
   </body>
 </html>

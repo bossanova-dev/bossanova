@@ -457,9 +457,10 @@ struct QuoteCard: View {
       .padding(.horizontal, Scale.sp6)
       .padding(.vertical, Scale.sp2)
       .focused(focused, equals: quote.id)
-      // As on the web: Return sends the replies (Option-Return starts a new line), and Escape in
-      // an empty reply drops the quote.
+      // As on the web: Return sends the replies (Shift-Return and Option-Return start a new line),
+      // and Escape in an empty reply drops the quote.
       .onSubmit(send)
+      .startsLineOnShiftReturn()
       .onExitCommand {
         if quote.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { replies.draft.remove(quote.id) }
       }

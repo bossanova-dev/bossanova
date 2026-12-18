@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "callback",
     srcs = [
+        "blocked.go",
         "evaluator.go",
         "intconv.go",
         "interests.go",
@@ -33,6 +34,7 @@ go_library(
 go_test(
     name = "callback_test",
     srcs = [
+        "evaluator_blocked_test.go",
         "evaluator_cancelled_test.go",
         "evaluator_rate_limit_test.go",
         "evaluator_required_checks_test.go",

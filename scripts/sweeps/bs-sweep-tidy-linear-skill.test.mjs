@@ -72,6 +72,35 @@ test('tidy gate wakes an agent with a residual ambiguous case', () => {
   }
 })
 
+test('tidy gate tidies an issue on the second page of a paged board', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-sweep-tidy-paged-'))
+  try {
+    const fixture = emptyFixture()
+    fixture.data.issues.pageInfo = { hasNextPage: true, endCursor: 'page-2' }
+    fixture.issuePages = {
+      'page-2': {
+        nodes: [
+          {
+            id: 'paged',
+            identifier: 'BOS-2001',
+            state: { id: 'review', name: 'In Review', type: 'started' },
+            children: { nodes: [] },
+          },
+        ],
+        pageInfo: { hasNextPage: false, endCursor: 'page-2-end' },
+      },
+    }
+    fixture.prs = [{ number: 2001, title: '[BOS-2001] second-page work', state: 'MERGED' }]
+    const result = runGate(dir, fixture)
+    // Clean tidy (exit 1, no agent): the page-two ticket would close, nothing truncated.
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stdout, /close {4}would BOS-2001: In Review -> Done/)
+    assert.doesNotMatch(result.stdout, /board-truncated/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+})
+
 test('tidy gate reports evaluation failure when Linear credentials are unavailable', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bs-sweep-tidy-unavailable-'))
   try {

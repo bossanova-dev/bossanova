@@ -822,6 +822,96 @@ test('a chat showing a dialog is read, then approved or nudged', () => {
   assert.notEqual(classify(building, [liveChat, own], null).action, 'question-chat')
 })
 
+test("an operator's own chat showing a question is left alone, the orchestrator's finish chat is not", () => {
+  // The operator talks to this chat directly and already sees its `? question` status.
+  const tax = chatRow({
+    agent_session_id: 'c-tax',
+    role: 'operator',
+    title: 'Tax return',
+    status: 'QUESTION',
+  })
+  assert.notEqual(classify(building, [tax], prState()).action, 'question-chat')
+  const coordinator = chatRow({
+    agent_session_id: 'c-coord',
+    role: 'coordinator',
+    status: 'QUESTION',
+  })
+  assert.notEqual(classify(building, [coordinator], prState()).action, 'question-chat')
+  // The orchestrator started this operator-role chat, and a permission prompt can hold it.
+  const finish = chatRow({
+    agent_session_id: 'c-finish',
+    role: 'operator',
+    title: FINISH_CHAT_TITLE,
+    status: 'QUESTION',
+  })
+  const verdict = classify(building, [finish], prState())
+  assert.equal(verdict.action, 'question-chat')
+  assert.equal(verdict.chat, 'c-finish')
+  // Agent-role chats still route, and the operator's chat beside them does not hide that.
+  for (const role of ['repair', 'verify', 'build']) {
+    const held = chatRow({ agent_session_id: `c-${role}`, role, status: 'QUESTION' })
+    const row = classify(building, [tax, held], prState())
+    assert.equal(row.action, 'question-chat', role)
+    assert.equal(row.chat, `c-${role}`, role)
+  }
+})
+
+test("a session whose every chat is the operator's own is not stalled, whatever its PR looks like", () => {
+  const idleOperator = (id, role = 'operator') =>
+    chatRow({
+      agent_session_id: id,
+      role,
+      title: 'Design chat',
+      last_output_at: '2026-11-06T08:00:00Z',
+      last_substantive_output_at: '2026-11-06T08:00:00Z',
+    })
+  const own = [idleOperator('c-design'), idleOperator('c-copy', 'coordinator')]
+  const session = { state: 'IMPLEMENTING_PLAN', last_agent_activity_at: '2026-11-06T08:00:00Z' }
+  const draft = prState({
+    is_draft: true,
+    has_build_receipt: false,
+    checks: [],
+    check_verdict: { state: 'green', failed_count: 0, pending_count: 0 },
+  })
+  // A draft PR and a plan session with no PR: the human is driving, so nothing is the orchestrator's.
+  for (const pr of [draft, null]) {
+    const verdict = classify(session, own, pr)
+    assert.equal(verdict.action, 'operator-own', pr ? 'draft PR' : 'no PR')
+    assert.match(verdict.why, /operator/)
+  }
+  // A build chat beside them is the orchestrator's to judge: the session still stalls when idle.
+  const build = chatRow({
+    agent_session_id: 'c-build',
+    created_at: '2026-11-06T07:00:00Z',
+    last_output_at: '2026-11-06T07:30:00Z',
+    last_substantive_output_at: '2026-11-06T07:30:00Z',
+  })
+  for (const pr of [draft, null])
+    assert.equal(
+      classify(session, [build, ...own], pr).action,
+      'stalled',
+      pr ? 'draft PR' : 'no PR',
+    )
+  // The orchestrator's own finish chat is orchestrator work, not the operator's.
+  const finish = chatRow({
+    agent_session_id: 'c-finish',
+    role: 'operator',
+    title: FINISH_CHAT_TITLE,
+    last_output_at: '2026-11-06T08:00:00Z',
+    last_substantive_output_at: '2026-11-06T08:00:00Z',
+  })
+  assert.equal(classify(session, [...own, finish], draft).action, 'stalled')
+  // PR-state routing is unchanged: a ready PR with no verify, a conflict and a red check still route.
+  const ready = prState({ has_build_receipt: true, checks: [], verify_phase: { kind: '' } })
+  assert.equal(classify(session, own, ready).action, 'verify')
+  assert.equal(classify(session, own, prState({ merge_state_status: 'dirty' })).action, 'repair')
+  assert.equal(
+    classify(session, own, prState({ check_verdict: { state: 'failing', failed_count: 1 } }))
+      .action,
+    'repair',
+  )
+})
+
 test('a finished verify chat left at QUESTION on a policy-parked head awaits the operator', () => {
   const verifyChat = chatRow({ agent_session_id: 'c-verify', role: 'verify', status: 'QUESTION' })
   for (const reason of [

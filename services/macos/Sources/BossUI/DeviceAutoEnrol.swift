@@ -64,6 +64,15 @@ extension AppModel {
     }
   }
 
+  /// Asks the account's other devices to approve this Mac through the request Settings shows,
+  /// unless one is already under way or this Mac is enrolled. The session list calls it when the
+  /// cloud refuses this Mac as unapproved, which can happen long after the one automatic attempt.
+  func requestDeviceApproval(cloud: CloudBackend, transport: (any DeviceJoinTransport)? = nil) {
+    guard let account, account.isSignedIn, account.enrolment == nil else { return }
+    let enrol = deviceEnrolModel(account: account, cloud: cloud, transport: transport)
+    if enrol.phase == .idle { enrol.start() }
+  }
+
   static func autoEnrolKey(environment: CloudEnvironment, accountScope: String) -> String {
     "autoEnrolStarted.\(environment.name).\(accountScope)"
   }

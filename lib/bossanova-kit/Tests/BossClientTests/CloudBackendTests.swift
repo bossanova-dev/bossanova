@@ -172,6 +172,39 @@ final class RenewingWorkOS: URLProtocol, @unchecked Sendable {
     #expect(CloudBackend.map(ConnectError(code: .permissionDenied, message: "choose a plan")).kind == .forbidden)
     #expect(CloudBackend.map(ConnectError(code: .unauthenticated, message: "expired")).kind == .unauthenticated)
   }
+
+  /// google.rpc.ErrorInfo on the wire: reason (1), domain (2), then a metadata entry (3) to skip.
+  static func errorInfo(reason: String, domain: String) -> Data {
+    func field(_ tag: UInt8, _ bytes: [UInt8]) -> [UInt8] { [tag, UInt8(bytes.count)] + bytes }
+    let entry = field(0x0A, Array("k".utf8)) + field(0x12, Array("v".utf8))
+    return Data(field(0x0A, Array(reason.utf8)) + field(0x12, Array(domain.utf8)) + field(0x1A, entry))
+  }
+
+  static func refusal(_ details: [ConnectError.Detail]) -> BackendError {
+    CloudBackend.map(ConnectError(code: .permissionDenied, message: "device approval required", details: details))
+  }
+
+  @Test func anUnapprovedDeviceRefusalIsTyped() {
+    let detail = ConnectError.Detail(
+      type: "google.rpc.ErrorInfo", payload: Self.errorInfo(reason: "DEVICE_NOT_APPROVED", domain: "bossanova.dev"))
+    #expect(Self.refusal([detail]) == .deviceNotApproved)
+  }
+
+  @Test func otherRefusalsStayGenericForbidden() {
+    let generic = BackendError(.forbidden, "device approval required")
+    let notApproved = Self.errorInfo(reason: "DEVICE_NOT_APPROVED", domain: "bossanova.dev")
+    let cases: [[ConnectError.Detail]] = [
+      [],
+      [.init(type: "google.rpc.ErrorInfo", payload: Self.errorInfo(reason: "PLAN_REQUIRED", domain: "bossanova.dev"))],
+      [.init(type: "google.rpc.ErrorInfo", payload: Self.errorInfo(reason: "DEVICE_NOT_APPROVED", domain: "example.com"))],
+      [.init(type: "google.rpc.DebugInfo", payload: notApproved)],
+      [.init(type: "google.rpc.ErrorInfo", payload: notApproved.dropLast(12))],
+      [.init(type: "google.rpc.ErrorInfo", payload: nil)],
+    ]
+    for details in cases {
+      #expect(Self.refusal(details) == generic)
+    }
+  }
 }
 
 @Suite struct ProofViewMintTests {

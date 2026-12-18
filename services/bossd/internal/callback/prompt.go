@@ -45,6 +45,9 @@ const (
 // and is never logged.
 func BuildCallbackPrompt(cb *domain.GitHubCallback, verifiedState string) string {
 	prURL := fmt.Sprintf("https://github.com/%s/%s/pull/%d", cb.RepoOwner, cb.RepoName, cb.PRNumber)
+	if cb.BlockedGitHubCallbackID != nil {
+		return buildBlockedNoticePrompt(cb, prURL)
+	}
 	verified := "verified"
 	if verifiedState != string(cb.Trigger) {
 		verified += " " + verifiedState
@@ -68,5 +71,24 @@ func BuildCallbackPrompt(cb *domain.GitHubCallback, verifiedState string) string
 	b.WriteString(registeredMessageEnd)
 	b.WriteString("\n")
 
+	return b.String()
+}
+
+// buildBlockedNoticePrompt renders a notice the evaluator queued for a merged
+// wait whose PR cannot merge until someone acts. Its body is daemon-written,
+// so it is not framed as registered data.
+func buildBlockedNoticePrompt(cb *domain.GitHubCallback, prURL string) string {
+	waitID := *cb.BlockedGitHubCallbackID
+	var b strings.Builder
+	fmt.Fprintf(&b, "GitHub callback: merge blocked (%s) · %s/%s#%d · id %s · merged wait %s\n", cb.Trigger, cb.RepoOwner, cb.RepoName, cb.PRNumber, cb.ID, waitID)
+	fmt.Fprintf(&b, "%s\n\n", prURL)
+	b.WriteString("Your merged callback on this PR cannot fire until someone acts.\n")
+	b.WriteString(cb.Message)
+	b.WriteString("\nRead the failed checks and any review findings on the PR, then fix and push, or report why you cannot.\n")
+	fmt.Fprintf(&b, "Merged callback %s stays armed and still fires when the PR merges. A block on a new head is reported again.\n", waitID)
+	b.WriteString("Signal only — re-verify PR and session state before acting.\n")
+	if cb.AttemptCount > 0 {
+		fmt.Fprintf(&b, "REPEAT DELIVERY — attempt %d for callback id %s; an already-actioned callback needs no further action.\n", cb.AttemptCount+1, cb.ID)
+	}
 	return b.String()
 }

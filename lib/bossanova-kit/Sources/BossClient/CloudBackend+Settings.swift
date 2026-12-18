@@ -260,7 +260,9 @@ extension CloudBackend {
   }
 
   public func scheduledJobs() async throws -> [ScheduledJob] {
-    try call(await client.proxyListCronJobs(request: .init(), headers: [:])).jobs.map {
+    let req = Bossanova_V1_ProxyListCronJobsRequest()
+    let headers = try await signed(ViewerCommand.listCronJobs(req), for: .everyMachine)
+    return try call(await client.proxyListCronJobs(request: req, headers: headers)).jobs.map {
       ScheduledJob($0.job, machineID: $0.daemonID, machineName: $0.daemonHostname)
     }
   }
@@ -285,14 +287,16 @@ extension CloudBackend {
     req.id = job.id
     req.isEnabled = enabled
     req.organizationID = await organizationID(for: job)
-    _ = try call(await client.proxyUpdateCronJob(request: req, headers: [:]))
+    let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.updateCronJob)
+    _ = try call(await client.proxyUpdateCronJob(request: sealed, headers: headers))
   }
 
   public func runJobNow(_ job: ScheduledJob) async throws -> String? {
     var req = Bossanova_V1_ProxyRunCronJobNowRequest()
     req.daemonID = job.machineID
     req.id = job.id
-    let r = try call(await client.proxyRunCronJobNow(request: req, headers: [:]))
+    let headers = try await signed(ViewerCommand.runCronJobNow(req), for: .machine(job.machineID))
+    let r = try call(await client.proxyRunCronJobNow(request: req, headers: headers))
     return r.skippedReason.isEmpty ? nil : r.skippedReason
   }
 
@@ -309,7 +313,8 @@ extension CloudBackend {
       req.schedule = job.schedule
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
-      stored = try call(await client.proxyCreateCronJob(request: req, headers: [:])).job
+      let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.createCronJob)
+      stored = try call(await client.proxyCreateCronJob(request: sealed, headers: headers)).job
     } else {
       var req = Bossanova_V1_ProxyUpdateCronJobRequest()
       req.organizationID = organizationID
@@ -320,7 +325,8 @@ extension CloudBackend {
       req.schedule = job.schedule
       req.timezone = job.timezone
       req.isEnabled = job.isEnabled
-      stored = try call(await client.proxyUpdateCronJob(request: req, headers: [:])).job
+      let (sealed, headers) = try await sealedAndSigned(req, for: .machine(job.machineID), arm: ViewerCommand.updateCronJob)
+      stored = try call(await client.proxyUpdateCronJob(request: sealed, headers: headers)).job
     }
     return ScheduledJob(stored, machineID: job.machineID, machineName: job.machineName)
   }
@@ -329,7 +335,8 @@ extension CloudBackend {
     var req = Bossanova_V1_ProxyDeleteCronJobRequest()
     req.daemonID = job.machineID
     req.id = job.id
-    _ = try call(await client.proxyDeleteCronJob(request: req, headers: [:]))
+    let headers = try await signed(ViewerCommand.deleteCronJob(req), for: .machine(job.machineID))
+    _ = try call(await client.proxyDeleteCronJob(request: req, headers: headers))
   }
 
   public func notes(organizationID: String) async throws -> [OrganizationNote] {
@@ -423,7 +430,8 @@ extension CloudBackend {
       req.serveScript = s.serveScript
     }
     if let u = s.updatedAt { req.expectedUpdatedAt = Google_Protobuf_Timestamp(millisecondsOf: u) }
-    _ = try call(await client.proxyUpdateRepo(request: req, headers: [:]))
+    let headers = try await signed(ViewerCommand.updateRepo(req), for: .machine(machineID))
+    _ = try call(await client.proxyUpdateRepo(request: req, headers: headers))
   }
 
   static func machineSettings(_ d: Bossanova_V1_DaemonSettings) -> MachineSettings {
@@ -462,7 +470,8 @@ extension CloudBackend {
     var req = Bossanova_V1_ProxyUpdateDaemonSettingsRequest()
     req.daemonID = machineID
     req.update = u
-    _ = try call(await client.proxyUpdateDaemonSettings(request: req, headers: [:]))
+    let headers = try await signed(ViewerCommand.updateDaemonSettings(req), for: .machine(machineID))
+    _ = try call(await client.proxyUpdateDaemonSettings(request: req, headers: headers))
   }
 
   public func setEncryptionRequired(machineID: String, _ on: Bool) async throws -> MachineSettings {
@@ -472,6 +481,7 @@ extension CloudBackend {
     var req = Bossanova_V1_ProxyUpdateDaemonSettingsRequest()
     req.daemonID = machineID
     req.update = u
-    return Self.machineSettings(try call(await client.proxyUpdateDaemonSettings(request: req, headers: [:])).settings)
+    let headers = try await signed(ViewerCommand.updateDaemonSettings(req), for: .machine(machineID))
+    return Self.machineSettings(try call(await client.proxyUpdateDaemonSettings(request: req, headers: headers)).settings)
   }
 }

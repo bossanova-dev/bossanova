@@ -222,6 +222,7 @@ func (s *Server) ListSessions(ctx context.Context, req *connect.Request[pb.ListS
 	for _, p := range pbSessions {
 		_, hasDisplayEntry := entries[p.Id]
 		chatStatus, _, ok, agg := s.chatStatusAndWaitingAggregate(ctx, chatsBySession[p.Id], chatsLoaded)
+		p.HasActiveChat = ok && chatIsActive(chatStatus)
 		if !ok || (!hasDisplayEntry && chatStatus == pb.ChatStatus_CHAT_STATUS_STOPPED) {
 			continue
 		}
@@ -393,5 +394,19 @@ func (s *Server) hydrateListAccountIdentity(ctx context.Context, pbSessions []*p
 		} else {
 			s.withRotationEvents(ctx, p, sess)
 		}
+	}
+}
+
+// chatIsActive reports whether a session's aggregated chat status means one of
+// its chats is running: working, waiting on a callback it armed, at a question,
+// or rate-limited. An idle or stopped chat is not active, so the session reads
+// as idle on the web Sessions board.
+func chatIsActive(st pb.ChatStatus) bool {
+	switch st {
+	case pb.ChatStatus_CHAT_STATUS_WORKING, pb.ChatStatus_CHAT_STATUS_WAITING,
+		pb.ChatStatus_CHAT_STATUS_QUESTION, pb.ChatStatus_CHAT_STATUS_LIMITED:
+		return true
+	default:
+		return false
 	}
 }

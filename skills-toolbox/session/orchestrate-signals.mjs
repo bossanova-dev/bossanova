@@ -4,6 +4,7 @@
 // dependabot's.
 
 import { QUESTION_TITLE_PREFIX } from './orchestrate-ask.mjs'
+import { FINISH_CHAT_TITLE } from './orchestrate-finish.mjs'
 
 const MINUTE = 60 * 1000
 // How long the newest chat of an in-progress session may sit idle, with nothing armed to wake it,
@@ -38,12 +39,27 @@ export function isLive(chat) {
 // The orchestrator's own question chats (orchestrate-ask) show a dialog on purpose.
 const isOwnQuestion = (chat) => String(chat.title ?? '').startsWith(QUESTION_TITLE_PREFIX)
 
-/** The chats showing a dialog (`QUESTION`), other than the orchestrator's own question chats. */
-export function questionChats(chats = []) {
-  return chats.filter((chat) => chat.status === 'QUESTION' && !isOwnQuestion(chat))
+const OPERATOR_ROLES = new Set(['operator', 'coordinator'])
+
+// An operator-role chat the orchestrator did not start is the operator's own conversation: they see
+// its `? question` status themselves. The ones the orchestrator starts can be held by a permission
+// prompt, so they keep the route.
+const isOperatorsOwn = (chat) => OPERATOR_ROLES.has(chat.role) && chat.title !== FINISH_CHAT_TITLE
+
+/**
+ * Whether the session has chats and every one is the operator's own conversation: a design or copy
+ * session the human drives, which the orchestrator neither nudges nor restarts.
+ */
+export function operatorOwnsChats(chats = []) {
+  return chats.length > 0 && chats.every(isOperatorsOwn)
 }
 
-const OPERATOR_ROLES = new Set(['operator', 'coordinator'])
+/** The chats showing a dialog (`QUESTION`), other than the orchestrator's own question chats and the operator's own conversations. */
+export function questionChats(chats = []) {
+  return chats.filter(
+    (chat) => chat.status === 'QUESTION' && !isOwnQuestion(chat) && !isOperatorsOwn(chat),
+  )
+}
 
 const timeOf = (value) => {
   const parsed = Date.parse(value ?? '')

@@ -24,6 +24,7 @@ const ACTION_ORDER = [
   'held',
   'awaiting-operator',
   'finalizing',
+  'operator-own',
   'ok',
   'dependabot',
   'done',

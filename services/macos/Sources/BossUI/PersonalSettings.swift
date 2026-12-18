@@ -153,9 +153,6 @@ struct PreferencesPage: View {
         SettingsRow("Ordering", description: "Which sessions come first in the list") {
           SettingsSelect(label: "Ordering", selection: $model.ordering, options: SessionOrdering.allCases.map { ($0, $0.label) })
         }
-        SettingsRow("Show idle sessions", description: "List sessions nothing is happening in") {
-          SettingsToggle(label: "Show idle sessions", isOn: $model.showIdle)
-        }
         SettingsRow("Board or list", description: "How the Sessions page lays out by default") {
           SettingsSelect(label: "Board or list", selection: $model.layout, options: SessionsLayout.allCases.map { ($0, $0.label) })
         }

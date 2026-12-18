@@ -112,9 +112,12 @@ struct FilterChip: View {
     }
     .font(.system(size: Scale.fsMini))
     .lineLimit(1)
-    .fixedSize()
-    .frame(height: Scale.hCtlSm)
-    .clipShape(RoundedRectangle(cornerRadius: Scale.rControl))
+    // Width alone is fixed, so each segment fills the chip's height as a flex item does.
+    .fixedSize(horizontal: true, vertical: false)
+    // `.ui-fchip` clips its segments inside its border, so the ring sits on the bar behind it.
+    .frame(height: Scale.hCtlSm - 2 * Scale.strokeHair)
+    .clipShape(RoundedRectangle(cornerRadius: Scale.rControl - Scale.strokeHair))
+    .padding(Scale.strokeHair)
     .overlay(RoundedRectangle(cornerRadius: Scale.rControl).strokeBorder(Token.ring, lineWidth: Scale.strokeHair))
   }
 
@@ -122,7 +125,8 @@ struct FilterChip: View {
 }
 
 extension View {
-  /// A chip segment's box: 6pt either side, the chip's height, on `--btn`.
+  /// A chip segment's box: 6pt either side, the chip's height, on `--btn`; the chip's clip rounds
+  /// the end segments' corners.
   fileprivate func chipSegment(isLit: Bool = false) -> some View {
     padding(.horizontal, Scale.sp6)
       .frame(maxHeight: .infinity)

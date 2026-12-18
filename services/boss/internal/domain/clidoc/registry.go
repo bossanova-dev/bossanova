@@ -436,7 +436,9 @@ func newRegistry() map[string]Prose {
 				"that ALREADY satisfies its trigger fires on the next evaluation rather " +
 				"than waiting for a fresh event unless `--on-transition` is set. Delivery only " +
 				"signals that the event fired — always verify the PR's actual state " +
-				"before acting on it. Callbacks expire after 24h by default and may not " +
+				"before acting on it. A `merged` wait is also told once per head, and stays " +
+				"armed, when a check fails or the PR closes unmerged. " +
+				"Callbacks expire after 24h by default and may not " +
 				"outlive 30 days.",
 		},
 		"boss callback add": {

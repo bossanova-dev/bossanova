@@ -42,7 +42,7 @@ public struct SessionDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         if model.isDetailsShown, !model.isDetailsOverReview {
-          ResizeHandle(width: $detailsWidth, range: .details, column: .trailing, label: "Resize the details panel", showsLine: false)
+          ResizeHandle(width: $detailsWidth, range: .details, column: .trailing, label: "Resize the details panel")
           InspectorView(session: s, model: model).frame(width: ColumnRange.details.clamp(detailsWidth))
         }
       }

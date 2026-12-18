@@ -82,6 +82,10 @@ public final class AppModel {
   /// arrows go on through what Find left, as on the web.
   public var listFocusRequest = 0
 
+  /// The view tab the keyboard is on after v, ringed as a highlighted card is; nil while the
+  /// board or the list has the keyboard (ViewTabKeys.swift).
+  public var focusedViewTab: SidebarItem?
+
   /// Opens Find in view with the keyboard in it.
   public func find() {
     if selectedSessionID != nil { selectedSessionID = nil }
@@ -123,12 +127,6 @@ public final class AppModel {
   public private(set) var showsSavedFilter = false
   // Preferences, kept between launches.
   public var ordering: SessionOrdering = .quickest { didSet { prefs.set(ordering.rawValue, forKey: "ordering") } }
-  public var showIdle = true {
-    didSet {
-      prefs.set(showIdle, forKey: "showIdle")
-      push(PreferencesPatch(showIdle: showIdle), if: showIdle != oldValue)
-    }
-  }
   public var grouping: ListGrouping = .status { didSet { prefs.set(grouping.rawValue, forKey: "grouping") } }
   /// The board until chosen otherwise, as the web defaults (services/web/src/features/sessions/lib/displayOptions.ts).
   public var layout: SessionsLayout = .board {
@@ -200,6 +198,8 @@ public final class AppModel {
   /// Each chat's unsent reply by chat id, as the web's chatDrafts.ts keeps it: a reply outlives a
   /// chat switch and the chat view's layout change.
   public var replyDrafts: [String: String] = [:]
+  /// Each chat's sent replies its transcript has not shown yet, by chat id, as the web's outbox.
+  public var outbox: [String: [OutboxEntry]] = [:]
   /// Settings opens on the Scheduler when the command menu asks for it.
   public var opensSchedulerInSettings = false
   /// Settings opens on this page when another view asks for it (for example, Enrol this Mac).
@@ -319,7 +319,6 @@ public final class AppModel {
     self.account = account
     prefs = preferences
     ordering = preferences.string(forKey: "ordering").flatMap(SessionOrdering.init) ?? .quickest
-    showIdle = preferences.object(forKey: "showIdle") as? Bool ?? true
     grouping = preferences.string(forKey: "grouping").flatMap(ListGrouping.init) ?? .status
     layout = preferences.string(forKey: "layout").flatMap(SessionsLayout.init) ?? .board
     properties = preferences.stringArray(forKey: "rowProperties").map(RowProperty.parse) ?? RowProperty.defaults
@@ -511,7 +510,6 @@ public final class AppModel {
     theme = p.theme
     opensOnReviewPage = p.opensOnReviewPage
     layout = p.layout
-    showIdle = p.showIdle
     pinnedActions = p.pinnedActions
     notifyAllOrganizations = p.isNotifyAllOrgs
   }
@@ -1132,9 +1130,11 @@ public final class AppModel {
 
   /// The web's bare keys on the sessions list (shared/lib/shortcuts.ts `sessions`): n or c for a
   /// new session, f to add a filter, j and k to move through `columns` (the board's drawn columns,
-  /// or the list as one), ? for the shortcuts. Returns whether the key did anything.
+  /// or the list as one), v for the view tabs, ? for the shortcuts. Returns whether the key did
+  /// anything.
   public func handleListKey(_ key: String, columns: [[String]]) -> Bool {
     guard !Self.isTextEntry(NSApp?.keyWindow?.firstResponder) else { return false }
+    if focusedViewTab != nil, let handled = handleViewTabLetter(key) { return handled }
     switch key {
     case "j": moveSelection(.down, in: columns)
     case "k": moveSelection(.up, in: columns)
@@ -1142,6 +1142,7 @@ public final class AppModel {
       guard capabilities.contains(.machineContent) else { return false }
       isNewSessionShown = true
     case "f": isFilterMenuShown = true
+    case Self.viewTabsKey: focusViewTabs()
     case "?": isShortcutsShown = true
     default: return false
     }

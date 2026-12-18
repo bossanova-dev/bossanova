@@ -13,6 +13,7 @@ import {
   isTerminalStateName,
   isStartedStateName,
   parseLinearTag,
+  parseTrackerLine,
   groupPrsByTicket,
   computeCloseable,
   computeRollups,
@@ -20,6 +21,12 @@ import {
   computePlanningReconcile,
   parseTidyData,
   runTidy,
+  readOpenIssues,
+  TIDY_ISSUES_PAGE_QUERY,
+  TIDY_MAX_ISSUE_PAGES,
+  TIDY_READ_QUERY,
+  defaultReadPullRequests,
+  PR_LOOKBACK_DAYS,
 } from './linear-tidy-lib.mjs'
 
 const st = (name, type = 'unstarted', id = `state-${name}`) => ({ id, name, type })
@@ -97,6 +104,56 @@ test('groupPrsByTicket: multi-tag PR indexed under each; untagged dropped', () =
   )
   assert.equal(g.size, 2) // PR 3 dropped
   assert.deepEqual(groupPrsByTicket(null).size, 0)
+})
+
+// --- parseTrackerLine --------------------------------------------------------
+
+test('parseTrackerLine: reads only a whole Tracker issue line, never a Linear link in prose', () => {
+  const url = 'https://linear.app/bossanova-dev/issue/BOS-3055/codex-subagents-run-as-forks'
+  assert.deepEqual(parseTrackerLine(`Tracker issue: ${url}\n\nBody text.`), ['BOS-3055'])
+  assert.deepEqual(parseTrackerLine(`Intro.\n  tracker issue: <${url}>  \nMore.`), ['BOS-3055'])
+  assert.deepEqual(parseTrackerLine(`Tracker issue: ${url}\r\n\r\nBody.`), ['BOS-3055'])
+  assert.deepEqual(
+    parseTrackerLine('Tracker issue: https://linear.app/bossanova-dev/issue/bos-9'),
+    ['BOS-9'],
+  )
+  assert.deepEqual(parseTrackerLine(`Tracker issue: ${url}\nTracker issue: ${url}`), ['BOS-3055'])
+  assert.deepEqual(parseTrackerLine(`Follows ${url}, and see BOS-12.`), [])
+  assert.deepEqual(parseTrackerLine(`Tracker issue: ${url} and BOS-12 too`), [])
+  assert.deepEqual(parseTrackerLine('Tracker issue: https://github.com/o/r/issues/5'), [])
+  assert.deepEqual(parseTrackerLine('Tracker issue: https://linear.app/other/issue/HUM-5/slug'), [])
+  assert.deepEqual(parseTrackerLine(null), [])
+})
+
+test('groupPrsByTicket: a PR is matched by its title tag or its tracker line', () => {
+  const tracked = (number, title, state, id) => ({
+    ...pr(number, title, state),
+    body: `Tracker issue: https://linear.app/bossanova-dev/issue/${id}/slug\n\nWhat it does.`,
+  })
+  const g = groupPrsByTicket([
+    tracked(5113, 'feat: make org encryption automatic (BOS-3013)', 'MERGED', 'BOS-3013'),
+    tracked(5114, '[BOS-40] quote inline', 'MERGED', 'BOS-40'),
+    tracked(5115, '[BOS-1] both', 'OPEN', 'BOS-2'),
+    { ...pr(5116, 'docs: no tag', 'MERGED'), body: 'Follows BOS-77 and linear.app/x/issue/BOS-77' },
+  ])
+  assert.deepEqual(
+    g.get('BOS-3013').map((p) => p.number),
+    [5113],
+  )
+  assert.deepEqual(
+    g.get('BOS-40').map((p) => p.number),
+    [5114],
+  )
+  assert.deepEqual(
+    g.get('BOS-1').map((p) => p.number),
+    [5115],
+  )
+  assert.deepEqual(
+    g.get('BOS-2').map((p) => p.number),
+    [5115],
+  )
+  assert.equal(g.has('BOS-77'), false)
+  assert.equal(g.size, 4)
 })
 
 // --- computeCloseable -------------------------------------------------------
@@ -876,6 +933,146 @@ test('runTidy: a truncated issue page escalates board-truncated (never a silent 
   assert.ok(result.escalations.some((e) => e.kind === 'board-truncated'))
 })
 
+// --- runTidy: paged issue read -----------------------------------------------
+
+// An open, childless issue in `In Review`: closeable when a merged PR tags it.
+const openIssue = (n) => ({
+  id: `i-${n}`,
+  identifier: `BOS-${n}`,
+  state: st('In Review', 'started'),
+  children: { nodes: [] },
+})
+
+// A board split into issue pages. Page 0 rides on TIDY_READ_QUERY with the states;
+// page k (k ≥ 1) is served by TIDY_ISSUES_PAGE_QUERY for cursor `cursorOf(k)`. Every
+// read is recorded so a test can assert the cursors followed and the read count.
+function pagedBoard(pages, { cursorOf = (k) => `c${k}` } = {}) {
+  const reads = []
+  const pageAt = (k) => ({
+    nodes: pages[k],
+    pageInfo:
+      k + 1 < pages.length
+        ? { hasNextPage: true, endCursor: cursorOf(k + 1) }
+        : { hasNextPage: false, endCursor: `end${k}` },
+  })
+  const linearReadImpl = async ({ query, variables }) => {
+    reads.push({ query, after: variables.after ?? null })
+    if (query === TIDY_READ_QUERY) return { ...fixtureData(), issues: pageAt(0) }
+    assert.equal(query, TIDY_ISSUES_PAGE_QUERY)
+    const k = pages.findIndex((_, i) => i > 0 && cursorOf(i) === variables.after)
+    assert.ok(k > 0, `unknown cursor ${variables.after}`)
+    return { issues: pageAt(k) }
+  }
+  return { linearReadImpl, reads }
+}
+
+const recordWrites =
+  (writes) =>
+  async ({ variables }) => {
+    writes.push(variables)
+    return { issueUpdate: { success: true } }
+  }
+
+test('runTidy: tidies issues on the second page of the open-issue read', async () => {
+  const { linearReadImpl, reads } = pagedBoard([[openIssue(1)], [openIssue(2)]])
+  const writes = []
+  const result = await runTidy({
+    apiKey: 'k',
+    dryRun: false,
+    first: 1,
+    linearReadImpl,
+    linearWriteImpl: recordWrites(writes),
+    readPullRequests: async () => [
+      pr(10, '[BOS-1] page one', 'MERGED'),
+      pr(20, '[BOS-2] page two', 'MERGED'),
+    ],
+  })
+  // The second page was read from the first page's cursor…
+  assert.deepEqual(
+    reads.map((r) => r.after),
+    [null, 'c1'],
+  )
+  assert.equal(result.counts.linearReads, 2)
+  // …and its ticket closed like any first-page ticket, with no board-truncated.
+  assert.deepEqual(
+    result.closed.map((c) => c.identifier),
+    ['BOS-1', 'BOS-2'],
+  )
+  assert.deepEqual(writes, [
+    { id: 'i-1', stateId: 's-done' },
+    { id: 'i-2', stateId: 's-done' },
+  ])
+  assert.deepEqual(result.escalations, [])
+})
+
+test('runTidy: a board exactly at the page cap raises no board-truncated', async () => {
+  const pages = Array.from({ length: TIDY_MAX_ISSUE_PAGES }, (_, k) => [openIssue(k + 1)])
+  const { linearReadImpl, reads } = pagedBoard(pages)
+  const result = await runTidy({
+    apiKey: 'k',
+    dryRun: true,
+    first: 1,
+    linearReadImpl,
+    readPullRequests: async () => [],
+  })
+  assert.equal(reads.length, TIDY_MAX_ISSUE_PAGES)
+  assert.deepEqual(result.escalations, [])
+})
+
+test('runTidy: a board over the page cap escalates board-truncated and writes nothing past it', async () => {
+  const { linearReadImpl, reads } = pagedBoard([[openIssue(1)], [openIssue(2)], [openIssue(3)]])
+  const writes = []
+  const result = await runTidy({
+    apiKey: 'k',
+    dryRun: false,
+    first: 1,
+    maxPages: 2,
+    linearReadImpl,
+    linearWriteImpl: recordWrites(writes),
+    readPullRequests: async () => [
+      pr(10, '[BOS-1] page one', 'MERGED'),
+      pr(20, '[BOS-2] page two', 'MERGED'),
+      pr(30, '[BOS-3] page three', 'MERGED'),
+    ],
+  })
+  // The cap stops the read: page three is never fetched…
+  assert.equal(reads.length, 2)
+  // …so BOS-3 is not closed, though its PR merged, and the tail is escalated once.
+  assert.deepEqual(
+    writes.map((w) => w.id),
+    ['i-1', 'i-2'],
+  )
+  assert.deepEqual(
+    result.escalations.map((e) => e.kind),
+    ['board-truncated'],
+  )
+})
+
+test('readOpenIssues: a cursor that does not advance stops the read as truncated', async () => {
+  // Every page points at cursor `same`, so a naive loop would never end.
+  const { linearReadImpl, reads } = pagedBoard([[openIssue(1)], [openIssue(2)], [openIssue(3)]], {
+    cursorOf: () => 'same',
+  })
+  const { data, reads: count } = await readOpenIssues({ first: 1, linearReadImpl })
+  assert.equal(count, 2)
+  assert.equal(reads.length, 2)
+  assert.equal(data.issues.pageInfo.hasNextPage, true)
+})
+
+test('readOpenIssues: an issue repeated across pages is kept once', async () => {
+  // A ticket that moves while the read pages can show up on two pages.
+  const { linearReadImpl } = pagedBoard([
+    [openIssue(1), openIssue(2)],
+    [openIssue(2), openIssue(3)],
+  ])
+  const { data } = await readOpenIssues({ first: 2, linearReadImpl })
+  assert.deepEqual(
+    data.issues.nodes.map((n) => n.identifier),
+    ['BOS-1', 'BOS-2', 'BOS-3'],
+  )
+  assert.equal(data.issues.pageInfo.hasNextPage, false)
+})
+
 test('runTidy: a write returning success:false fails loud (no silent partial close)', async () => {
   await assert.rejects(
     runTidy({
@@ -1280,4 +1477,122 @@ test('runTidy: reconcile escalates a no-plan ticket when the agent-plan label is
   assert.deepEqual(result.reclassified.toAgentPlan, [])
   assert.deepEqual(writes, [])
   assert.ok(result.escalations.some((e) => e.kind === 'no-agent-plan-label'))
+})
+
+// --- defaultReadPullRequests ---------------------------------------------------
+
+const FIELDS = ['--json', 'number,title,body,state,url']
+
+test('defaultReadPullRequests: reads open PRs and both searches since the window, merged by number', () => {
+  const calls = []
+  const pages = [
+    [pr(1, 'open, untagged', 'OPEN')],
+    [pr(2, '[BOS-2] a', 'MERGED'), pr(3, '[BOS-3] b', 'OPEN')],
+    [pr(3, '[BOS-3] b', 'OPEN'), pr(4, 'untagged', 'MERGED')],
+  ]
+  const prs = defaultReadPullRequests({
+    now: new Date('2026-12-17T03:00:00Z'),
+    execFileSync: (cmd, args) => {
+      calls.push([cmd, ...args])
+      return JSON.stringify(pages[calls.length - 1])
+    },
+  })
+  assert.deepEqual(
+    prs.map((p) => p.number),
+    [1, 2, 3, 4],
+  )
+  assert.deepEqual(calls, [
+    ['gh', 'pr', 'list', '--state', 'open', '--limit', '1000', ...FIELDS],
+    [
+      'gh',
+      'pr',
+      'list',
+      '--search',
+      '[BOS- in:title updated:>=2026-12-03',
+      '--state',
+      'all',
+      '--limit',
+      '1000',
+      ...FIELDS,
+    ],
+    [
+      'gh',
+      'pr',
+      'list',
+      '--search',
+      '"Tracker issue" in:body updated:>=2026-12-03',
+      '--state',
+      'all',
+      '--limit',
+      '1000',
+      ...FIELDS,
+    ],
+  ])
+})
+
+test('defaultReadPullRequests: the window starts PR_LOOKBACK_DAYS before now, in UTC', () => {
+  assert.equal(PR_LOOKBACK_DAYS, 14)
+  const searches = []
+  defaultReadPullRequests({
+    now: new Date('2026-01-10T23:30:00-05:00'), // 2026-01-11T04:30Z
+    execFileSync: (cmd, args) => {
+      const i = args.indexOf('--search')
+      if (i >= 0) searches.push(args[i + 1])
+      return '[]'
+    },
+  })
+  assert.deepEqual(searches, [
+    '[BOS- in:title updated:>=2025-12-28',
+    '"Tracker issue" in:body updated:>=2025-12-28',
+  ])
+})
+
+test('defaultReadPullRequests: a full page on any read throws rather than tidy a partial set', () => {
+  for (const full of [0, 1, 2]) {
+    let call = 0
+    assert.throws(
+      () =>
+        defaultReadPullRequests({
+          limit: 2,
+          execFileSync: () => {
+            const page = call === full ? [pr(1, 'a', 'OPEN'), pr(2, 'b', 'OPEN')] : []
+            call += 1
+            return JSON.stringify(page)
+          },
+        }),
+      /returned 2 results \(limit 2\)/,
+    )
+  }
+  const one = defaultReadPullRequests({
+    limit: 2,
+    execFileSync: () => JSON.stringify([pr(1, 'a', 'OPEN')]),
+  })
+  assert.deepEqual(
+    one.map((p) => p.number),
+    [1],
+  )
+})
+
+test("runTidy: a ticket named only by a merged PR's tracker line is closed", async () => {
+  const writes = []
+  const result = await runTidy({
+    apiKey: 'k',
+    dryRun: false,
+    readPullRequests: async () => [
+      {
+        ...pr(10, 'fix(api): no title tag', 'MERGED'),
+        body: 'Tracker issue: https://linear.app/bossanova-dev/issue/BOS-1/slug\n\nBody.',
+      },
+    ],
+    linearReadImpl: async () => fixtureData(),
+    linearWriteImpl: async ({ variables }) => {
+      writes.push(variables)
+      return { issueUpdate: { success: true } }
+    },
+  })
+  assert.deepEqual(
+    result.closed.map((c) => `${c.identifier}:${c.prs.join(',')}`),
+    ['BOS-1:10'],
+  )
+  assert.ok(writes.some((w) => w.id === 'i-close' && w.stateId === 's-done'))
 })

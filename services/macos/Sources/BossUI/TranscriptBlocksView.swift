@@ -27,6 +27,14 @@ struct TranscriptBlockView: View {
 /// the column wide. A reply to a review page shows as its quotes and replies, never its tags.
 struct UserBubble: View {
   let text: String
+  @State var isExpanded = false
+
+  /// A message this long folds to `foldedLines` lines until the reader opens it. The transcript's
+  /// rows are laid out as they scroll into view and the rest measured by estimate; a few rows
+  /// thousands of lines tall among one-line replies throw that estimate out, and the page grows
+  /// tenfold under the reader's scrolling. The web, laying all its rows out at once, has no such limit.
+  static let foldedLines = 24
+  var isLong: Bool { text.utf8.count > 4_000 || text.utf8.lazy.filter { $0 == UInt8(ascii: "\n") }.count >= 40 }
 
   var body: some View {
     TrailingFraction(fraction: 0.75) {
@@ -34,7 +42,18 @@ struct UserBubble: View {
         if let quoted = QuotedReply.parse(text) {
           QuotedBody(reply: quoted)
         } else {
-          Text(verbatim: text).lineSpacing(Metrics.chatLineSpacing)
+          VStack(alignment: .leading, spacing: Scale.sp6) {
+            Text(verbatim: text)
+              .lineSpacing(Metrics.chatLineSpacing)
+              .lineLimit(isLong && !isExpanded ? Self.foldedLines : nil)
+            if isLong {
+              Button(isExpanded ? "Show less" : "Show all") { isExpanded.toggle() }
+                .buttonStyle(.plain)
+                .font(.system(size: Scale.fsMini))
+                .foregroundStyle(Token.link)
+                .linkCursor()
+            }
+          }
         }
       }
       .foregroundStyle(Palette.body)

@@ -22,10 +22,12 @@ struct BossanovaApp: App {
   init() {
     if Self.launchesInBackground { MainActor.assumeIsolated { _ = NSApplication.shared.setActivationPolicy(.accessory) } }
     MainActor.assumeIsolated { Palette.paintWindowGrounds() }
-    let account = MainActor.assumeIsolated { AccountModel(local: { LocalDaemonBackend() }) }
     // UI tests and demos run against the fixed preview world with a pinned clock.
     let fake = ProcessInfo.processInfo.environment["BOSS_FAKE_BACKEND"] != nil
     isFake = fake
+    let account = MainActor.assumeIsolated {
+      AccountModel(local: { LocalDaemonBackend() }, localDeviceApprover: fake ? nil : LocalDaemonBackend())
+    }
     let preview = fake ? FakeBackend.preview() : nil
     let backend = preview ?? MainActor.assumeIsolated { account.initialBackend() }
     if !fake, let snapshot = SessionSnapshot.load() { SessionList.launchValue = snapshot }

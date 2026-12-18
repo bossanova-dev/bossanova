@@ -69,18 +69,25 @@ struct SessionsHeader: View {
 
   var tabs: some View {
     HStack(spacing: 4) {
+      ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: Scale.sp4) {
           ForEach(BuiltinView.allCases, id: \.self) { v in
             ViewTab(
               title: v.label, icon: nil, count: v == .needs ? SessionGrouping.needsYouCount(list.sessions) : nil,
-              isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v
+              isOn: model.savedViewID == nil && model.quick.isEmpty && model.view == v,
+              isFocused: model.focusedViewTab == .view(v)
             ) { model.show(.view(v)) }
+            .id(SidebarItem.view(v))
           }
           ForEach(savedViews.sortedByName(\.name)) { v in
-            ViewTab(title: v.name, icon: nil, count: nil, isOn: model.savedViewID == v.id && model.quick.isEmpty) {
+            ViewTab(
+              title: v.name, icon: nil, count: nil, isOn: model.savedViewID == v.id && model.quick.isEmpty,
+              isFocused: model.focusedViewTab == .saved(v.id)
+            ) {
               model.open(v)
             }
+            .id(SidebarItem.saved(v.id))
             .help(v.description)
             .contextMenu { SavedViewMenu(model: model, view: v) }
           }
@@ -98,6 +105,11 @@ struct SessionsHeader: View {
           .roundItem()
           .help("Save as a new view")
         }
+      }
+      // ← and → can ring a tab scrolled out of sight; it scrolls into view.
+      .onChange(of: model.focusedViewTab) {
+        if let tab = model.focusedViewTab { proxy.scrollTo(tab) }
+      }
       }
       FilterMenu(model: model, sessions: sessions, names: names)
         .roundItem(isFilled: true)
@@ -230,10 +242,12 @@ struct ViewTab: View {
   let icon: WebIconName?
   let count: Int?
   let isOn: Bool
+  /// The keyboard is on the tab, after v.
+  var isFocused = false
   let action: () -> Void
 
   var body: some View {
-    WebTab(isOn: isOn, action: action) {
+    WebTab(isOn: isOn, isFocused: isFocused, action: action) {
       if let icon { Image(web: icon, size: Scale.iconSm).foregroundStyle(Palette.secondary) }
       Text(title)
       if let count, count > 0 {
@@ -272,7 +286,6 @@ struct DisplayMenuItems: View {
     MenuSectionTitle("Ordering")
     ForEach(SessionOrdering.allCases, id: \.self) { o in MenuCheckRow(o.label, isOn: model.ordering == o) { model.ordering = o } }
     MenuSeparator()
-    Toggle("Show idle sessions", isOn: $model.showIdle)
     SubmenuRow(key: "properties", title: "Properties") {
       MenuList {
         ForEach(RowProperty.allCases) { p in

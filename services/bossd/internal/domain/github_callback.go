@@ -51,7 +51,18 @@ type GitHubCallback struct {
 	DeliveredAt             *time.Time
 	LastError               *string
 	LastEvent               *string
-	ExpiresAt               time.Time
-	CreatedAt               time.Time
-	UpdatedAt               time.Time
+	// BlockedNoticeHeadSHA and BlockedNoticeTrigger, on a merged wait, are the
+	// head and the block (closed or checks_failed) the waiting chat has
+	// already been told about.
+	BlockedNoticeHeadSHA *string
+	BlockedNoticeTrigger *GitHubCallbackTrigger
+	// BlockedGitHubCallbackID marks a blocked notice: it names the merged wait
+	// whose PR the notice reports as blocked. Nil on every registered callback.
+	BlockedGitHubCallbackID *string
+	// IsMergeOnly marks a merged wait a chat reclaim kept: it wakes its chat
+	// for the merge alone and queues no blocked notice.
+	IsMergeOnly bool
+	ExpiresAt   time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }

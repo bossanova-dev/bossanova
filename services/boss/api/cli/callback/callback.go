@@ -763,7 +763,9 @@ func (g *group) callbackCmd() *cobra.Command {
 			"when a GitHub pull request reaches a chosen state (merged, closed, checks passed, " +
 			"checks failed, ready for review, or checks passed while ready for review). " +
 			"Delivery is a signal that the event fired — always verify the " +
-			"PR's actual state before acting on it.",
+			"PR's actual state before acting on it. A merged wait is also told, " +
+			"once per blocked head and without firing, when a check fails or the PR " +
+			"is closed unmerged, so it can fix the PR and still hear the merge.",
 	}
 
 	add := &cobra.Command{

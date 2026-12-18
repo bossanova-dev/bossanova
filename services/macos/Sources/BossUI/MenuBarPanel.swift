@@ -25,9 +25,9 @@ public struct MenuBarContent: View {
   }
 
   /// The list's groups by status, whatever the window groups by, so Needs you comes first: in the
-  /// list's ordering, past its idle toggle, unfiltered, as the Dock badge counts.
+  /// list's ordering, idle ones included, unfiltered, as the Dock badge counts.
   static func groups(_ sessions: [Session], model: AppModel) -> [ListGroup] {
-    SessionGrouping.listGroups(sessions, grouping: .status, ordering: model.ordering, showIdle: model.showIdle)
+    SessionGrouping.listGroups(sessions, grouping: .status, ordering: model.ordering)
   }
 
   var groups: [ListGroup] { Self.groups(list.sessions, model: model) }
@@ -69,7 +69,7 @@ public struct MenuBarContent: View {
     if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
       ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: Metrics.menuBarEmptyHeight)
     } else if list.sessions.isEmpty, let error = $list.loadError {
-      EmptyState(title: "No sessions could be loaded", message: error.localizedDescription, isDanger: true)
+      LoadErrorState(error: error, model: model, isCompact: true)
         .frame(height: Metrics.menuBarEmptyHeight)
     } else if list.sessions.isEmpty {
       EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")

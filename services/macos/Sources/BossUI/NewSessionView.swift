@@ -454,6 +454,10 @@ struct ShortcutsView: View {
       (["n", "c"], "New session"), (["f"], "Add a filter"), (["⌘F"], "Find in this view"), (["↑", "↓", "j", "k"], "Move selection"),
       (["←", "→"], "Board: move between columns"), (["↩", "→"], "Open selected"), (["⌘1", "⌘2", "⌘3"], "All sessions, Needs you, Working"),
     ]),
+    ("Views", [
+      ([AppModel.viewTabsKey], "Go to the view tabs"), (["←", "→"], "Move between views"), (["↩"], "Open view"),
+      (["Esc", "↓"], "Back to sessions"),
+    ]),
     ("Session",
       SessionAction.allCases.filter { !$0.key.isEmpty }.map { ([$0.key], $0.label) } + [
         ([AppModel.verifyAgainKey], "Verify again"), (["n"], "New chat"), (["c"], "New session"), (["Esc", "←"], "Back to sessions"), (["⌥⌘I"], "Show or hide details"),

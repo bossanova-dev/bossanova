@@ -45,6 +45,9 @@ public final class AccountModel {
   @ObservationIgnored let enrolmentStore: any DeviceEnrolmentStore
   @ObservationIgnored let deviceKeyStore: DeviceKeyStoreFactory
   @ObservationIgnored let joinAnchorStore: any DeviceJoinAnchorStore
+  /// This Mac's bossd, which names its own roster device so an enrolment it admitted can pin it as
+  /// the join anchor; nil where there is none, such as screenshot runs.
+  @ObservationIgnored let localDeviceApprover: (any LocalDeviceApprover)?
   @ObservationIgnored let enrolmentRefresher: EnrolmentRefresher
   @ObservationIgnored let resetTruster: ResetTruster
   @ObservationIgnored var activeTokens: CloudTokens?
@@ -60,6 +63,7 @@ public final class AccountModel {
     enrolmentStore: any DeviceEnrolmentStore = KeychainDeviceEnrolmentStore(),
     deviceKeyStore: @escaping DeviceKeyStoreFactory = { KeychainDeviceKeyStore(environment: $0) },
     joinAnchorStore: any DeviceJoinAnchorStore = KeychainDeviceJoinAnchorStore(),
+    localDeviceApprover: (any LocalDeviceApprover)? = nil,
     enrolmentRefresher: @escaping EnrolmentRefresher = AccountModel.defaultEnrolmentRefresher,
     resetTruster: @escaping ResetTruster = AccountModel.defaultResetTruster
   ) {
@@ -69,6 +73,7 @@ public final class AccountModel {
     self.enrolmentStore = enrolmentStore
     self.deviceKeyStore = deviceKeyStore
     self.joinAnchorStore = joinAnchorStore
+    self.localDeviceApprover = localDeviceApprover
     self.enrolmentRefresher = enrolmentRefresher
     self.resetTruster = resetTruster
   }
@@ -221,6 +226,13 @@ public final class AccountModel {
     }
   }
 
+  /// Drops a sign-in the cloud no longer renews and starts a fresh one on the same cloud.
+  public func signInAgain() {
+    let env = environment ?? .production
+    signOut()
+    signIn(env)
+  }
+
   /// Shows the account `t` signed in to, then reads through it once this Mac's saved views have
   /// joined it. A sign-out while they move cancels the flow, and the cloud is never installed.
   func adopt(_ t: CloudTokens) async {
@@ -247,26 +259,27 @@ public final class AccountModel {
     }
   }
 
+  /// Whether the sign-in a refresh started for is still the active one after an await.
+  private func isStillSignedIn(environment: CloudEnvironment, accountScope: String) -> Bool {
+    !Task.isCancelled && isSignedIn
+      && activeTokens?.environment == environment
+      && activeTokens.flatMap(Self.accountScope(for:)) == accountScope
+  }
+
   func refreshEnrolment(cloud: CloudBackend, tokens: CloudTokens) async {
     guard let scope = Self.accountScope(for: tokens) else { return }
     let read: RosterRead
     do {
       read = try await enrolmentRefresher(cloud, tokens)
     } catch RosterError.unknownEntryKind {
-      if !Task.isCancelled, isSignedIn,
-        activeTokens?.environment == tokens.environment,
-        activeTokens.flatMap(Self.accountScope(for:)) == scope
-      {
+      if isStillSignedIn(environment: tokens.environment, accountScope: scope) {
         isRosterUpgradeRequired = true
       }
       return
     } catch {
       return
     }
-    guard !Task.isCancelled, isSignedIn,
-      activeTokens?.environment == tokens.environment,
-      activeTokens.flatMap(Self.accountScope(for:)) == scope
-    else { return }
+    guard isStillSignedIn(environment: tokens.environment, accountScope: scope) else { return }
     isRosterUpgradeRequired = false
     let keys: DeviceKeys?
     do {
@@ -300,6 +313,21 @@ public final class AccountModel {
       }
     } else {
       adopted = nil
+    }
+    // A Mac this daemon admitted before the app pinned local approvals is enrolled with no anchor,
+    // so no terminal opens; the daemon names itself over the local socket and fills the gap.
+    if case .verified(let verified) = read, let adopted, let localDeviceApprover,
+      joinAnchorStore.load(environment: tokens.environment, accountScope: scope) == nil
+    {
+      await DeviceEnrolment.anchorToLocalDaemon(
+        roster: verified,
+        deviceID: adopted.deviceID,
+        daemon: localDeviceApprover,
+        store: joinAnchorStore,
+        environment: tokens.environment,
+        accountScope: scope
+      )
+      guard isStillSignedIn(environment: tokens.environment, accountScope: scope) else { return }
     }
     guard adopted != enrolment else { return }
     if let adopted, let keys {

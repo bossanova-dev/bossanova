@@ -66,6 +66,7 @@ public final class FakeBackend: BossBackend, Sendable {
     var world: World
     var chatListeners: [UUID: (String, AsyncThrowingStream<ChatList, Error>.Continuation)] = [:]
     var chatSubscriptions = 0
+    var transcriptReads = 0
     var calls: [String] = []
     var failure: BackendError?
     var onSetEncryptionRequired: (@Sendable (String, Bool) throws -> MachineSettings)?
@@ -82,6 +83,8 @@ public final class FakeBackend: BossBackend, Sendable {
   public var world: World { state.withLock { $0.world } }
   /// How many chat streams were opened, to prove readers share subscriptions.
   public var chatSubscriptions: Int { state.withLock { $0.chatSubscriptions } }
+  /// How many transcript reads were made, to prove opening a chat reads it once.
+  public var transcriptReads: Int { state.withLock { $0.transcriptReads } }
   /// The writes made, in order, e.g. `rename s1 New title`.
   public var calls: [String] { state.withLock { $0.calls } }
 
@@ -140,7 +143,8 @@ public final class FakeBackend: BossBackend, Sendable {
   }
 
   public func transcript(sessionID: String, chatID: String) async throws -> Transcript {
-    try read { $0.transcripts[chatID] ?? Transcript(messages: [], exists: false, reason: "No transcript yet") }
+    state.withLock { $0.transcriptReads += 1 }
+    return try read { $0.transcripts[chatID] ?? Transcript(messages: [], exists: false, reason: "No transcript yet") }
   }
 
   public func machines() async throws -> [Machine] { try read(\.machines) }

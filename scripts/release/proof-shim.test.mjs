@@ -54,14 +54,15 @@ function seal(key, name, plain) {
   ])
 }
 
-async function openPage(objects, fragment) {
+async function openPage(objects, fragment, { colorScheme = 'dark', stall = [] } = {}) {
   const stored = { 'index.html': LOADER, 'proof-shim.js': SHIM, ...objects }
-  const context = await browser.newContext()
+  const context = await browser.newContext({ colorScheme })
   const requested = []
   await context.route(`${HOST}/**`, (route) => {
     const url = new URL(route.request().url())
     requested.push(url.href)
     const name = decodeURIComponent(url.pathname.slice(PAGE_DIR.length)) || 'index.html'
+    if (stall.includes(name)) return
     const body = url.pathname.startsWith(PAGE_DIR) ? stored[name] : undefined
     const headers = {
       'Content-Security-Policy': contentSecurityPolicy(FRAME_ANCESTORS),
@@ -117,6 +118,7 @@ test('@sessions.AC278801 the reader opens the golden page and swaps its screensh
     hex: VECTORS.find((v) => v.name === 'screenshots/a.png.enc').plaintext,
   })
   assert.equal(await page.locator('[data-proof-state]').count(), 0)
+  assert.equal(await page.locator('#proof-loader-style').count(), 0)
   assert.ok(requested.some((u) => u.endsWith('/screenshots/a.png.enc')))
   assert.ok(
     requested.every((u) => !u.includes(GOLDEN_KEY)),
@@ -242,4 +244,34 @@ test('@sessions.AC278801 a page that cannot be fetched says so instead of blamin
   t.after(close)
   await page.waitForSelector('[data-proof-state="unavailable"]:not([hidden])')
   assert.doesNotMatch(await page.innerText('body'), new RegExp(MISSING_KEY))
+})
+
+const backgroundOf = (page, selector) =>
+  page.$eval(selector, (el) => getComputedStyle(el).backgroundColor)
+
+for (const [colorScheme, background] of [
+  ['dark', 'rgb(12, 14, 20)'],
+  ['light', 'rgb(250, 250, 250)'],
+]) {
+  test(`while a page opens the loader shows a skeleton on the proof page's ${colorScheme} background`, async (t) => {
+    const { page, close } = await openPage(goldenObjects(), `#k=${GOLDEN_KEY}`, {
+      colorScheme,
+      stall: ['page.html.enc'],
+    })
+    t.after(close)
+    await page.waitForSelector('[data-proof-state="opening"]:not([hidden]) .proof-skeleton span')
+    assert.equal(await backgroundOf(page, 'body'), background)
+    assert.equal(await backgroundOf(page, 'html'), background)
+    assert.ok((await page.locator('.proof-skeleton span').count()) > 1)
+    assert.equal(await page.getAttribute('[data-proof-state="opening"]', 'role'), 'status')
+    assert.deepEqual(await page.evaluate(() => window.proofViolations), [])
+  })
+}
+
+test('a link without its key explains itself on the proof page background', async (t) => {
+  const { page, close } = await openPage(goldenObjects(), '', { colorScheme: 'light' })
+  t.after(close)
+  await page.waitForSelector('[data-proof-state="missing-key"]:not([hidden])')
+  assert.equal(await backgroundOf(page, 'body'), 'rgb(250, 250, 250)')
+  assert.equal(await page.locator('[data-proof-state="opening"]:not([hidden])').count(), 0)
 })

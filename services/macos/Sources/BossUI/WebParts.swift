@@ -306,6 +306,8 @@ struct WebTab<Label: View>: View {
   let isOn: Bool
   /// The tab a view being named shows until it is created (`.ui-tab.is-new`): dashed, no ground.
   var isDashed = false
+  /// The keyboard is on the tab: the ring a highlighted card wears (SessionBoard's card).
+  var isFocused = false
   let action: () -> Void
   @ViewBuilder let label: Label
   @State var isHovered = false
@@ -330,6 +332,7 @@ struct WebTab<Label: View>: View {
               .shadow(color: isOn ? .clear : Palette.cardShadow, radius: colorScheme == .dark ? 1 : 1.5, y: 0.5)
               .overlay(shape.strokeBorder(isHovered && !isOn ? Token.ringStrong : Token.ring, lineWidth: 0.5))
           }
+          if isFocused { RoundedRectangle(cornerRadius: Scale.hCtl / 2 - 1).strokeBorder(Palette.focusRing, lineWidth: 1) }
         }
         .contentShape(Rectangle())
     }

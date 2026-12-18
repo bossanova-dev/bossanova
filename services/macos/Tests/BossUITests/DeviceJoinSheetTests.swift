@@ -263,8 +263,8 @@ import Testing
     notifier.handle(model.pendingDeviceJoins)
     #expect(deliveries.count == 2)
     #expect(deliveries.map(\.title) == [
-      "Sam Ortiz wants to add MacBook Pro",
-      "Dana Whitlock wants to add Safari on iPad",
+      "Sam Ortiz (sam@acme.dev) wants to add MacBook Pro",
+      "Dana Whitlock (dana@acme.dev) wants to add Safari on iPad",
     ])
     #expect(deliveries.map(\.identifier) == [
       "device-join-join-older",
@@ -508,6 +508,21 @@ import Testing
     let fallbackSheet = DeviceJoinSheetModel(request: controlsOnly, machine: FakeBackend.preview())
     #expect(fallbackSheet.displayDeviceLabel == "this device")
     #expect(DeviceJoinNotifier.notificationTitle(for: controlsOnly) == "Someone wants to add a new device")
+  }
+
+  @Test func theNotificationNamesTheRequesterByEmail() {
+    let named = PendingDeviceJoin(
+      id: "join-named", requesterName: "Dana Whitlock", requesterEmail: "dana@acme.dev", deviceLabel: "Safari on iPhone")
+    let namedTitle = DeviceJoinNotifier.notificationTitle(for: named)
+    #expect(namedTitle.contains("Dana Whitlock") && namedTitle.contains("dana@acme.dev"))
+
+    let emailOnly = PendingDeviceJoin(id: "join-email", requesterEmail: "sam@acme.dev", deviceLabel: "Safari on iPhone")
+    let emailTitle = DeviceJoinNotifier.notificationTitle(for: emailOnly)
+    #expect(emailTitle.contains("sam@acme.dev") && !emailTitle.contains("Someone"))
+
+    let hostile = PendingDeviceJoin(id: "join-hostile-email", requesterEmail: "sam@acme.dev\n\u{202E}", deviceLabel: "Mac")
+    let hostileTitle = DeviceJoinNotifier.notificationTitle(for: hostile)
+    #expect(!hostileTitle.contains("\n") && !hostileTitle.contains("\u{202E}"))
   }
 
   @Test("Try again retries the action that failed rather than always calling begin")

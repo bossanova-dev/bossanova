@@ -10,8 +10,9 @@ import SwiftUI
 /// Drives the Mac app's requester-side device join flow: creating a join request, asking this
 /// Mac's own daemon to approve it, polling every two seconds while visible (or for as long as the
 /// request lives, when the model drives its own polling), showing the six-digit comparison code,
-/// adopting enrolment only from the verified roster, and saving the join anchor only when the user
-/// confirms the code matches and the committing approver signed the roster admission.
+/// adopting enrolment only from the verified roster, and saving the join anchor only when the
+/// admitting approver is authenticated: the user confirmed its code matches, or it is this Mac's own
+/// daemon naming itself over the local socket.
 @MainActor
 @Observable
 public final class DeviceEnrolModel {
@@ -570,6 +571,16 @@ public final class DeviceEnrolModel {
       )
     {
       try? joinAnchorStore.save(approverKey, environment: environment, accountScope: accountScope)
+    } else if let localApprover {
+      await DeviceEnrolment.anchorToLocalDaemon(
+        roster: roster,
+        deviceID: enrolment.deviceID,
+        daemon: localApprover,
+        store: joinAnchorStore,
+        environment: environment,
+        accountScope: accountScope
+      )
+      guard isCurrentAttempt(currentAttempt, requester: req) else { return }
     }
 
     attemptID &+= 1

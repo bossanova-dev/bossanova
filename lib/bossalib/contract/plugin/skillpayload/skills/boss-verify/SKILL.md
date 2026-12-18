@@ -154,15 +154,18 @@ on `claim` or `wait`. A notes-write failure is reported separately and never cha
 
 Save each judge output to a run-temp file. On that same `post`, pass `--judge <file>` with the output
 whose verdict you post, plus `--intent <file>` when **Say what it does** recorded one. After the
-verdict lands, `post` records the head's [proof](references/proof-page.md). Pages default to `all`
-verdicts; base `proofDefaults.pages: "parked"` limits them to `human` parks and `"none"` opts out.
+verdict lands, `post` records the head's [proof](references/proof-page.md). A page exists only for a
+head verify hands to a person, a `human` post (including a `blocked` or `defect` that exhausted repair), and
+not for a `pass` it merges itself or a send-back it repairs. Base `proofDefaults.pages: "all"` pages every
+terminal verdict and `"none"` opts out.
 Report `proof`; it never changes the verdict. When `post` returns `proofMissing`, report it as a
 warning beside the verdict naming each problem's part, reason and `detail`, never as a clean result.
 
-**Write the page.** When base `proofDefaults.author` (`"all"` by default, `"parked"` for `human`
-only, `"none"`) covers the verdict, before a `post` with `--judge <file>` run
+**Write the page.** Before a `post` with `--judge <file>` run
 `node "$BOSS_VERIFY_TOOLBOX/verify/verify-gate.mjs" proof-bundle --pr <n> --head <sha> --judge <file> --out <run-temp dir>`
-(zero tokens, never writes to the forge). On `written: true`, dispatch one fresh awaited subagent
+(zero tokens, never writes to the forge). It answers `written: false, reason: author-policy` when the
+base `proofDefaults` (`pages` and `author`, `"parked"` by default, so `human` only) write no page for
+the verdict, which skips the author for a `pass` bound for merge. Otherwise, on `written: true`, dispatch one fresh awaited subagent
 (model role `verifyProofAuthor`) in its own context, never the judge's or an extension's, with
 [the proof-author prompt](references/proof-author.md); give it only the printed `bundle` and `media` paths, the
 worktree at `headSha` (read-only) and the `spec` path to write. The PR text, commit subjects, notes, chat transcripts and captions in those
@@ -184,7 +187,11 @@ When `post --verdict claim` returns `won: false` with `reason: claim-held` or no
 
 - Run `node "$BOSS_VERIFY_TOOLBOX/verify/verify-await.mjs" await --pr <n> --head <sha>`;
   add `--token <token>` when the claim result carried a token, and repeat while `outcome: continue`. Each chunk fits one tool call; the claim's timestamp bounds the wait.
-- `verdict`, `merged`, `closed` or `head-moved` → print its `line` as the final report and stop.
+- `verdict`, `merged`, `closed` or `head-moved` → print its `line` as the final report and stop. For
+  a send-back or park, `line` already carries the peer's finding text, quoted from the comment its
+  status links (`findings` holds the parsed entries); never shorten it to the status description,
+  and put the same text in any message to the session that fixes the PR. A `line` that says the
+  findings could not be read still names the comment to open.
 - `mine` → the claim is this run’s; continue from **Judge** with that token on every later write.
 - `stale` → run `post --verdict claim` again. `won: true` → continue from **Judge** with
   that token on every later write; otherwise await again. The claim helper records a stale takeover.

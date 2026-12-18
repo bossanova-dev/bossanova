@@ -59,6 +59,23 @@ extension KeyboardFocusTests {
       #expect(sent == 1)
     }
 
+    @Test func shiftReturnStartsALineAndSendsNothing() async throws {
+      var sent = 0
+      let replies = draft(reply: "")
+      let (window, editor) = try await editor(replies) { sent += 1 }
+      defer { window.close() }
+      let field = try #require(editor)
+
+      field.insertText("a", replacementRange: field.selectedRange())
+      ChatListKeysTests.key(36, "\r", modifiers: .shift, in: window)
+      try await Task.sleep(for: .milliseconds(50))
+      field.insertText("b", replacementRange: field.selectedRange())
+      try await Task.sleep(for: .milliseconds(50))
+
+      #expect(replies.draft.quotes.first?.reply == "a\nb")
+      #expect(sent == 0)
+    }
+
     @Test func escapeInAnEmptyReplyDropsTheQuote() async throws {
       let replies = draft(reply: "")
       let (window, editor) = try await editor(replies) {}

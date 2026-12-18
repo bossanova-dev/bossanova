@@ -20,18 +20,19 @@ public struct SessionListView: View {
   @SharedReader(.machines) var machines
   @SharedReader(.organizations) var organizations
   @SharedReader(.favorites) var favorites
+  @SharedReader(.savedViews) var savedViews
 
   public init(model: AppModel) {
     self.model = model
   }
 
   var visible: [Session] { model.visible(list.sessions, repositories: repositories) }
-  /// The sessions on the page: the visible ones past Display options' idle toggle.
-  var onPage: [Session] { SessionGrouping.unfiltered(visible, showIdle: model.showIdle) }
+  /// The sessions on the page: the visible ones, idle ones included.
+  var onPage: [Session] { SessionGrouping.unfiltered(visible, showIdle: true) }
   var isBoard: Bool { model.shownLayout == .board }
   var groups: [ListGroup] {
     SessionGrouping.boardGroups(
-      visible: onPage, unfiltered: SessionGrouping.unfiltered(list.sessions, showIdle: model.showIdle),
+      visible: onPage, unfiltered: SessionGrouping.unfiltered(list.sessions, showIdle: true),
       grouping: model.grouping, ordering: model.ordering, layout: model.shownLayout, repositories: repositories)
   }
   var columns: BoardColumns {
@@ -47,7 +48,7 @@ public struct SessionListView: View {
 
   /// Sessions the filters and Find leave off the page, which Clear filters brings back.
   var hiddenCount: Int {
-    model.isFiltered ? SessionGrouping.hiddenCount(list.sessions, visible: visible, showIdle: model.showIdle) : 0
+    model.isFiltered ? SessionGrouping.hiddenCount(list.sessions, visible: visible, showIdle: true) : 0
   }
   var snoozed: [Session] { list.sessions.filter(\.snoozedUntilChange) }
 
@@ -73,8 +74,13 @@ public struct SessionListView: View {
         ideal: model.shownLayout == .board ? 860 : Metrics.listWidth, max: model.shownLayout == .board ? 1600 : 720)
       // The web's list keys: the arrows and j and k move the highlight, Enter opens it. On the
       // board ← and → change column; in the list → opens, as Enter does.
-      .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in
+      .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return, .escape]) { press in
+        // After v the keys walk the view tabs until Esc, ↓ or Enter hands them back.
+        if model.focusedViewTab != nil {
+          return model.handleViewTabKey(press.key, saved: savedViews) ? .handled : .ignored
+        }
         switch (press.key, isBoard) {
+        case (.escape, _): return .ignored
         case (.upArrow, _): model.moveSelection(.up, in: grid)
         case (.downArrow, _): model.moveSelection(.down, in: grid)
         case (.leftArrow, true): model.moveSelection(.left, in: grid)
@@ -92,6 +98,17 @@ public struct SessionListView: View {
       // the results. With nothing found the keyboard stays in the box.
       .onChange(of: model.listFocusRequest) {
         if model.highlightFirst(in: grid) { isListFocused = true }
+      }
+      // Arriving here, at launch or back from a session, the keys walk the sessions at once rather
+      // than after a click; an open Find in view keeps the keyboard. Focus set on appear is lost,
+      // so it waits a turn.
+      .task {
+        await Task.yield()
+        if !model.isFindShown { isListFocused = true }
+      }
+      // The view tabs borrow the list's keys, so the ring goes when the list loses them.
+      .onChange(of: isListFocused) { _, focused in
+        if !focused { model.focusedViewTab = nil }
       }
   }
 
@@ -123,7 +140,7 @@ public struct SessionListView: View {
     if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
       ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
     } else if list.sessions.isEmpty, let error = $list.loadError {
-      EmptyState(title: "No sessions could be loaded", message: error.localizedDescription, isDanger: true)
+      LoadErrorState(error: error, model: model)
     } else if list.sessions.isEmpty {
       EmptyState(title: "No sessions are registered", message: "Start one with New session, or run `boss` in a repository.")
     } else if drawn.isEmpty, columns.hidden.isEmpty || model.isFiltered {
@@ -335,6 +352,76 @@ struct EmptyState<Actions: View>: View {
     .padding(Scale.sp24)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// A list that could not load. When the cloud refuses the stored sign-in, it offers a fresh one in
+/// place, and when it refuses this Mac as unapproved, the approval request, because the message
+/// alone leaves nothing to click. The menu bar panel is too short for the request itself, so there
+/// it sends the person to Security & access.
+struct LoadErrorState: View {
+  let error: any Error
+  let model: AppModel
+  var isCompact = false
+  @Environment(\.openSettings) var openSettings
+
+  var body: some View {
+    if (error as? BackendError) == .deviceNotApproved, let account = model.account, account.isSignedIn,
+      let cloud = model.router.current as? CloudBackend
+    {
+      if isCompact {
+        EmptyState(title: "This Mac is not approved yet", message: error.localizedDescription) {
+          Button("Approve this Mac…") {
+            model.requestDeviceApproval(cloud: cloud)
+            model.requestedSettingsPage = .security
+            openSettings()
+            NSApp.activate()
+          }
+          .pillButton(.accent, small: true)
+        }
+      } else {
+        DeviceApprovalPane(model: model, account: account, cloud: cloud)
+      }
+    } else {
+      EmptyState(title: "No sessions could be loaded", message: error.localizedDescription, isDanger: true) {
+        if let account = model.account, (error as? BackendError)?.kind == .unauthenticated {
+          Button("Sign In Again") { account.signInAgain() }.pillButton(.accent, small: true)
+        }
+      }
+    }
+  }
+}
+
+/// The request Settings shows, started as the pane appears, for an account that shows sessions only
+/// to approved devices. Once another device approves this Mac, the backend swaps and the list reads
+/// again by itself.
+struct DeviceApprovalPane: View {
+  let model: AppModel
+  let account: AccountModel
+  let cloud: CloudBackend
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: Scale.sp16) {
+        VStack(alignment: .leading, spacing: Scale.sp6) {
+          Text("Approve this Mac")
+            .font(.system(size: Scale.fsLarge, weight: .semibold))
+            .foregroundStyle(Palette.title)
+          Text("Your account shows sessions only on approved devices. Approve this Mac from one of your other devices, using the steps below.")
+            .font(.system(size: Scale.fsSmall))
+            .foregroundStyle(Palette.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, Scale.sp16)
+        CloudDeviceEnrolSection(model: model, account: account, cloud: cloud)
+          .id(CloudDeviceEnrolSection.Identity(account: account, cloud: cloud))
+      }
+      .frame(maxWidth: SettingsMetrics.column, alignment: .leading)
+      .padding(Scale.sp24)
+      .frame(maxWidth: .infinity)
+    }
+    .defaultScrollAnchor(.center, for: .alignment)
+    .onAppear { model.requestDeviceApproval(cloud: cloud) }
   }
 }
 

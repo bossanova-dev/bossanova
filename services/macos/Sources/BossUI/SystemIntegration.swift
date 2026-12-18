@@ -151,8 +151,15 @@ public final class DeviceJoinNotifier {
 
   public static func notificationTitle(for request: PendingDeviceJoin) -> String {
     let name = DeviceJoinSheetModel.sanitizeDisplayText(request.requesterName)
+    let email = DeviceJoinSheetModel.sanitizeDisplayText(request.requesterEmail)
     let label = DeviceJoinSheetModel.sanitizeDisplayText(request.deviceLabel)
-    let who = name.isEmpty ? "Someone" : name
+    let who =
+      switch (name.isEmpty, email.isEmpty) {
+      case (true, true): "Someone"
+      case (true, false): email
+      case (false, true): name
+      case (false, false): name == email ? name : "\(name) (\(email))"
+      }
     let device = label.isEmpty ? "a new device" : label
     return "\(who) wants to add \(device)"
   }

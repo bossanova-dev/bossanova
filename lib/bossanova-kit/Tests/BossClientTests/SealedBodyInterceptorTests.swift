@@ -14,71 +14,6 @@ import Testing
 
 @testable import BossClient
 
-private final class FakeContentKeys: ContentKeyProvider {
-  enum Mode: Sendable { case ready, rotationPending, throwing, throwingError(any Error) }
-  struct Failure: Error {}
-
-  static let organizationRef = KeyRef(scopeKind: .organization, scopeID: "org-1", version: 1)
-  static let userRef = KeyRef(scopeKind: .user, scopeID: "user-1", version: 1)
-  static let organizationKey = Data(repeating: 0x42, count: 32)
-  static let userKey = Data(repeating: 0x24, count: 32)
-
-  private struct State {
-    var organization = Mode.ready
-    var user = Mode.ready
-    var hasKeys = true
-  }
-
-  private let state = Mutex(State())
-
-  var organization: Mode {
-    get { state.withLock { $0.organization } }
-    set { state.withLock { $0.organization = newValue } }
-  }
-  var user: Mode {
-    get { state.withLock { $0.user } }
-    set { state.withLock { $0.user = newValue } }
-  }
-  var hasKeys: Bool {
-    get { state.withLock { $0.hasKeys } }
-    set { state.withLock { $0.hasKeys = newValue } }
-  }
-
-  static func lookup(_ ref: KeyRef) -> Data? {
-    switch ref {
-    case organizationRef: organizationKey
-    case userRef: userKey
-    default: nil
-    }
-  }
-
-  func prepare() async {}
-
-  func key(for ref: KeyRef) async -> Data? {
-    hasKeys ? Self.lookup(ref) : nil
-  }
-
-  func sealingKey(organizationID: String) async throws -> SealingKey {
-    switch organization {
-    case .throwing: throw Failure()
-    case .throwingError(let error): throw error
-    case .rotationPending: return .rotationPending
-    case .ready:
-      guard organizationID == Self.organizationRef.scopeID else { return .rotationPending }
-      return .ready(key: SymmetricKey(data: Self.organizationKey), ref: Self.organizationRef)
-    }
-  }
-
-  func userSealingKey() async throws -> SealingKey {
-    switch user {
-    case .throwing: throw Failure()
-    case .throwingError(let error): throw error
-    case .rotationPending: return .rotationPending
-    case .ready: return .ready(key: SymmetricKey(data: Self.userKey), ref: Self.userRef)
-    }
-  }
-}
-
 private let service = "/bossanova.v1.OrchestratorService/"
 
 @Suite struct SealedBodyInterceptorTests {
@@ -109,6 +44,7 @@ private let service = "/bossanova.v1.OrchestratorService/"
   ) throws -> RecordingHTTPClient {
     var session = Bossanova_V1_ProxyGetSessionResponse()
     session.session.id = "s1"
+    session.session.daemonID = "d1"
     session.session.organizationID = sessionOrganization ?? ""
     var daemons = Bossanova_V1_ListDaemonsResponse()
     var daemon = Bossanova_V1_DaemonInfo()
@@ -165,14 +101,16 @@ private let service = "/bossanova.v1.OrchestratorService/"
   }
 
 
-  @Test func chatSendIsSealedUnderTheSessionOrganizationWhichIsCached() async throws {
+  /// Each send reads the session once, for the machine its signature names and the organization
+  /// it is sealed under; the sealer never reads it again.
+  @Test func chatSendIsSealedUnderTheSessionOrganizationReadOncePerSend() async throws {
     let recorder = try Self.recorder()
     let backend = try Self.backend(recorder)
 
     _ = try await backend.sendMessage(sessionID: "s1", chatID: "c1", text: "marker-send-one")
     _ = try await backend.sendMessage(sessionID: "s1", chatID: "c1", text: "marker-send-two")
 
-    #expect(recorder.paths.filter { $0 == service + "ProxyGetSession" }.count == 1)
+    #expect(recorder.paths.filter { $0 == service + "ProxyGetSession" }.count == 2)
     let bodies = recorder.bodies(for: "ProxySendChatMessage")
     #expect(bodies.count == 2)
     let first = try Self.expectSealed(
@@ -391,17 +329,23 @@ private let service = "/bossanova.v1.OrchestratorService/"
     #expect(recorder.bodies(for: "ProxyUpdateCronJob").isEmpty)
   }
 
+  /// A session with no organization is refused by the sealer; a session read that fails surfaces
+  /// that failure, since neither the signature nor the seal can be made without it.
   @Test func unresolvableOrFailingSessionLookupRefusesWithNothingSent() async throws {
-    for recorder in [try Self.recorder(sessionOrganization: nil), try Self.recorder(sessionLookupFails: true)] {
+    let refusals: [(RecordingHTTPClient, String)] = [
+      (try Self.recorder(sessionOrganization: nil), SealedBodySealer.organizationUnresolvedMessage),
+      (try Self.recorder(sessionLookupFails: true), "bosso is down"),
+    ]
+    for (recorder, message) in refusals {
       let backend = try Self.backend(recorder)
       let send = await #expect(throws: BackendError.self) {
         _ = try await backend.sendMessage(sessionID: "s1", chatID: "c1", text: "marker")
       }
-      #expect(send?.message == SealedBodySealer.organizationUnresolvedMessage)
+      #expect(send?.message == message)
       let answer = await #expect(throws: BackendError.self) {
         try await backend.answerQuestion(sessionID: "s1", chatID: "c1", questionID: "q1", answer: .text("marker"))
       }
-      #expect(answer?.message == SealedBodySealer.organizationUnresolvedMessage)
+      #expect(answer?.message == message)
       #expect(recorder.bodies(for: "ProxySendChatMessage").isEmpty)
       #expect(recorder.bodies(for: "ProxyAnswerChatQuestion").isEmpty)
     }

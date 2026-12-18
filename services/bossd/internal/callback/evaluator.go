@@ -23,6 +23,7 @@ type evaluatorStore interface {
 	MarkBaselineObserved(ctx context.Context, id string, now time.Time) error
 	MarkGroupTriggered(ctx context.Context, id, event string, now time.Time) (*domain.GitHubCallback, error)
 	MarkUnreachable(ctx context.Context, id, event string, now time.Time) error
+	RecordBlockedNotice(ctx context.Context, params db.RecordGitHubCallbackBlockedNoticeParams) (*domain.GitHubCallback, error)
 }
 
 // prStatusProvider is the subset of vcs.Provider the evaluator queries for
@@ -271,6 +272,7 @@ func (e *Evaluator) EvaluatePR(ctx context.Context, repoOwner, repoName string, 
 	satisfied := satisfiedTriggers(status, checks, required, runsSettled)
 	checkState := vcs.EvaluateChecksRequiring("", checks, nil, required).State
 	now := e.now()
+	var fired []*domain.GitHubCallback
 	for _, cb := range cbs {
 		if !satisfied[cb.Trigger] {
 			if err := e.evaluateUnsatisfiedCallback(ctx, cb, rp, prNumber, status, checkState, reading.dispatchedErr, now); err != nil {
@@ -291,14 +293,22 @@ func (e *Evaluator) EvaluatePR(ctx context.Context, repoOwner, repoName string, 
 				Msg("callback evaluator: trigger failed")
 			return fmt.Errorf("trigger callback %s: %w", cb.ID, err)
 		}
+		fired = append(fired, cb)
 		e.wake.Wake()
 		e.logger.Info().Str("callback_id", cb.ID).Str("trigger", string(cb.Trigger)).
 			Str("repo", rp).Int("pr", prNumber).Msg("callback evaluator: triggered")
 	}
-	if e.retirer != nil && status != nil && (status.State == vcs.PRStateMerged || status.State == vcs.PRStateClosed) {
-		return e.retirer.reconcilePR(ctx, cbs)
+	// After the trigger pass, so a merged wait a grouped sibling cancelled gets
+	// no notice, and a chat counts as hearing the block only from a callback
+	// that fired rather than one a sibling cancelled first.
+	var noticeErr error
+	if block, ok := readMergeBlock(status, checks, satisfied); ok {
+		noticeErr = e.noticeBlockedMergeWaits(ctx, cbs, block, fired, now)
 	}
-	return nil
+	if e.retirer != nil && status != nil && (status.State == vcs.PRStateMerged || status.State == vcs.PRStateClosed) {
+		return errors.Join(noticeErr, e.retirer.reconcilePR(ctx, cbs))
+	}
+	return noticeErr
 }
 
 func (e *Evaluator) evaluateUnsatisfiedCallback(

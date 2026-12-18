@@ -207,28 +207,32 @@ type FixAttempt struct {
 }
 
 type GithubCallback struct {
-	ID                      string
-	GroupID                 *string
-	TargetChatID            string
-	RepoOwner               string
-	RepoName                string
-	PrNumber                int64
-	TriggerEvent            string
-	State                   string
-	Message                 string
-	LeaseOwner              *string
-	LeaseDeadlineAt         *string
-	AttemptCount            int64
-	NextAttemptAt           *string
-	TriggeredAt             *string
-	DeliveredAt             *string
-	LastError               *string
-	LastEvent               *string
-	ExpiresAt               string
-	CreatedAt               string
-	UpdatedAt               string
-	ShouldRequireTransition bool
-	HasObservedBaseline     bool
+	ID                        string
+	GroupID                   *string
+	TargetChatID              string
+	RepoOwner                 string
+	RepoName                  string
+	PrNumber                  int64
+	TriggerEvent              string
+	State                     string
+	Message                   string
+	LeaseOwner                *string
+	LeaseDeadlineAt           *string
+	AttemptCount              int64
+	NextAttemptAt             *string
+	TriggeredAt               *string
+	DeliveredAt               *string
+	LastError                 *string
+	LastEvent                 *string
+	ExpiresAt                 string
+	CreatedAt                 string
+	UpdatedAt                 string
+	ShouldRequireTransition   bool
+	HasObservedBaseline       bool
+	BlockedNoticeHeadSha      *string
+	BlockedNoticeTriggerEvent *string
+	BlockedGithubCallbackID   *string
+	IsMergeOnly               bool
 }
 
 type Note struct {

@@ -190,15 +190,11 @@ test('access-put is selected only by trusted base config and hooks still win @se
   assert.equal(discoverProofPublisher({ ...common, loadConfig }).publisher.kind, 'hook')
 })
 
-test('proof page policy defaults to all, supports parked/none opt-out, and rejects deferred faults @sessions.AC254502', (t) => {
-  for (const config of [
-    undefined,
-    {},
-    { proofDefaults: { pages: 'all' } },
-    { proofDefaults: { pages: true } },
-  ])
-    assert.equal(proofPagesFor(config), 'all')
+test('proof page policy defaults to parked, keeps all/none opt-ins, and rejects deferred faults @sessions.AC254502', (t) => {
+  for (const config of [undefined, {}, { proofDefaults: { pages: true } }])
+    assert.equal(proofPagesFor(config), 'parked')
   assert.equal(proofPagesFor({ proofDefaults: { pages: 'parked' } }), 'parked')
+  assert.equal(proofPagesFor({ proofDefaults: { pages: 'all' } }), 'all')
   assert.equal(proofPagesFor({ proofDefaults: { pages: 'none' } }), 'none')
   const root = tempDir('proof-policy-', t)
   fs.writeFileSync(
@@ -213,7 +209,7 @@ test('proof page policy defaults to all, supports parked/none opt-out, and rejec
       trustedTree: () => ({ ok: true, root: '/base' }),
       loadConfig: () => config,
     }),
-    'all',
+    'parked',
   )
 })
 
@@ -247,7 +243,7 @@ test('proof page policy reads only the trusted root and falls back on unavailabl
       },
     },
   ])
-    assert.equal(readProofPages({ ...input, ...override }), 'all')
+    assert.equal(readProofPages({ ...input, ...override }), 'parked')
 })
 const judged = {
   verdict: 'human',

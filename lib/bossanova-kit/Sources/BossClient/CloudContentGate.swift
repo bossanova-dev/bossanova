@@ -7,12 +7,14 @@ public struct CloudContentGate: Sendable, Equatable {
   private enum Mode: Sendable, Equatable {
     case keyless
     case enrolled(DeviceEnrolment, DeviceKeys)
-    case admitsAll
+    case admitsAll(DeviceKeys?)
 
     static func == (lhs: Mode, rhs: Mode) -> Bool {
       switch (lhs, rhs) {
-      case (.keyless, .keyless), (.admitsAll, .admitsAll):
+      case (.keyless, .keyless):
         return true
+      case (.admitsAll(let lhsKeys), .admitsAll(let rhsKeys)):
+        return lhsKeys?.deviceID == rhsKeys?.deviceID
       case (.enrolled(let lhsEnrolment, let lhsKeys), .enrolled(let rhsEnrolment, let rhsKeys)):
         return lhsEnrolment == rhsEnrolment
           && lhsKeys.deviceID == rhsKeys.deviceID
@@ -98,7 +100,13 @@ public struct CloudContentGate: Sendable, Equatable {
     return CloudContentGate(mode: .enrolled(enrolment, keys))
   }
 
-  internal static let admitsAll = CloudContentGate(mode: .admitsAll)
+  internal static let admitsAll = CloudContentGate(mode: .admitsAll(nil))
+
+  /// Admits every procedure and signs with `keys`: the enrolled gate's signing with none of its
+  /// refusals, so a test can watch a procedure the enrolled gate still holds back leave signed.
+  internal static func admittingAll(keys: DeviceKeys) -> CloudContentGate {
+    CloudContentGate(mode: .admitsAll(keys))
+  }
 
   public var enrolment: DeviceEnrolment? {
     if case .enrolled(let enrolment, _) = mode {
@@ -108,10 +116,11 @@ public struct CloudContentGate: Sendable, Equatable {
   }
 
   public var deviceKeys: DeviceKeys? {
-    if case .enrolled(_, let keys) = mode {
-      return keys
+    switch mode {
+    case .enrolled(_, let keys): return keys
+    case .admitsAll(let keys): return keys
+    case .keyless: return nil
     }
-    return nil
   }
 
   public var admitsSessionActions: Bool {

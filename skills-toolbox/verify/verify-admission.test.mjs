@@ -467,26 +467,41 @@ test("judgeTier: no base policy keeps today's rules; a policy tiers each class b
     const t = judgeTier(p, at)
     return `${t.class}/${t.admitted}/${t.review}/${t.merge}`
   }
+  const auto = policy({ human: { admit: true, merge: 'auto' } })
   const cases = [
     [boss, open, 'boss/true/receipt/auto'],
     [human, open, 'human/true/verify/human'],
+    // A label is not trusted config: it never upgrades a class the base config leaves to a person.
     [labelled(human, 'boss-merge-on-pass'), open, 'human/true/verify/human'],
-    [
-      labelled(human, 'BOSS-MERGE-ON-PASS'),
-      policy({ human: { admit: true, merge: 'auto' } }),
-      'human/true/verify/auto',
-    ],
-    [human, policy({ human: { admit: true, merge: 'auto' } }), 'human/true/verify/human'],
+    [human, auto, 'human/true/verify/auto'],
+    [labelled(human, 'BOSS-MERGE-ON-PASS'), auto, 'human/true/verify/auto'],
     [labelled(human, 'boss-no-verify'), open, 'human/false/receipt/human'],
+    [labelled(human, 'boss-no-verify'), auto, 'human/false/receipt/human'],
+    [labelled(human, 'boss-no-verify', 'boss-merge-on-pass'), auto, 'human/false/receipt/human'],
     [human, policy({ human: { admit: false } }), 'human/false/receipt/human'],
     [human, policy({}), 'human/true/verify/human'],
-    [bot, open, 'bot/false/receipt/human'],
-    [labelled(bot, 'boss-no-verify', 'boss-merge-on-pass'), open, 'bot/false/receipt/auto'],
-    [labelled(bot, 'boss-verify'), open, 'bot/true/verify/human'],
-    [labelled(bot, 'boss-verify', 'boss-merge-on-pass'), open, 'bot/true/verify/auto'],
+    [bot, open, 'bot/false/receipt/auto'],
+    [bot, policy({ bot: { merge: 'human' } }), 'bot/true/verify/human'],
+    [
+      labelled(bot, 'boss-merge-on-pass'),
+      policy({ bot: { merge: 'human' } }),
+      'bot/true/verify/human',
+    ],
+    [labelled(bot, 'boss-verify'), open, 'bot/true/verify/auto'],
+    [bot, policy({ bot: { admit: true, merge: 'auto' } }), 'bot/true/verify/auto'],
+    [
+      labelled(bot, 'boss-no-verify'),
+      policy({ bot: { admit: true, merge: 'auto' } }),
+      'bot/false/receipt/human',
+    ],
     [fork, open, 'fork/false/none/human'],
     [labelled(fork, 'boss-verify', 'boss-merge-on-pass'), open, 'fork/true/none/human'],
     [fork, policy({ fork: { admit: true } }), 'fork/true/none/human'],
+    [
+      labelled(fork, 'boss-verify'),
+      policy({ human: { merge: 'auto' }, bot: { merge: 'auto' }, fork: { admit: true } }),
+      'fork/true/none/human',
+    ],
   ]
   for (const [p, at, want] of cases) assert.equal(tier(p, at), want, want)
 })

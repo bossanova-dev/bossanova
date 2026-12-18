@@ -605,16 +605,26 @@ test('non-parked verdicts publish deterministic pages under the trusted all poli
   }
 })
 
-test('non-parked verdicts publish by default and keep null pages only under trusted parked/none opt-out @sessions.AC254502', async (t) => {
+test('non-parked verdicts upload nothing by default or under trusted parked/none, and no author bundle is cut @sessions.AC254502', async (t) => {
   for (const verdict of ['pass', 'blocked', 'defect']) {
-    for (const policy of ['parked', 'none']) {
+    for (const policy of ['default', 'parked', 'none']) {
       await t.test(`${verdict} with ${policy}`, async (t) => {
         const { head, base, out, w, deps } = await setup(t, {}, null, {
           headPages: true,
         })
-        deps.proof = { loadConfig: () => ({ proofDefaults: { pages: policy } }) }
+        deps.proof = {
+          loadConfig: () => (policy === 'default' ? {} : { proofDefaults: { pages: policy } }),
+        }
         const dir = tempDir('verify-proof-run-', t)
         const judge = judgeFile(dir, { head, base, verdict })
+        const bundled = await main(
+          ['proof-bundle', '--pr', '7', '--head', head, '--judge', judge, '--out', dir].concat([
+            '--repo',
+            'acme/widgets',
+          ]),
+          deps,
+        )
+        assert.deepEqual(bundled, { written: false, reason: 'author-policy' })
         const result = await main(
           post(head, verdict, ['--judge', judge, ...verdictArgs(dir, head, verdict)]),
           deps,
@@ -631,6 +641,26 @@ test('non-parked verdicts publish by default and keep null pages only under trus
       })
     }
   }
+})
+
+test('a head verify hands to a person gets a page and an author bundle with no policy configured @sessions.AC248601', async (t) => {
+  const { head, base, out, w, deps } = await setup(t)
+  const dir = tempDir('verify-proof-run-', t)
+  const judge = judgeFile(dir, { head, base, verdict: 'human' })
+  const bundled = await main(
+    ['proof-bundle', '--pr', '7', '--head', head, '--judge', judge, '--out', dir].concat([
+      '--repo',
+      'acme/widgets',
+    ]),
+    deps,
+  )
+  assert.equal(bundled.written, true)
+  const result = await main(post(head, 'human', ['--judge', judge]), deps)
+  const url = `https://proof.example/acme/widgets/7/${head}/${PAGE_OBJECT}`
+  assert.deepEqual(result.proof.page, { published: true, url, publisher: 'hook' })
+  assert.equal(calls(out).length, 2)
+  const note = w.writes.find((x) => x.body?.includes('boss-proof-note'))
+  assert.deepEqual(parseProofLine(note.body), { head, page: url, level: 'moderate' })
 })
 
 test('a session that cannot say whether it is a trial gets no proof page, bundle or note', async (t) => {

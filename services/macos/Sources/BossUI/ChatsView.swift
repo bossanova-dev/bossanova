@@ -107,6 +107,8 @@ struct ChatsView: View {
         .focusable()
         .focused($isChatListFocused)
         .focusEffectDisabled()
+        // Esc leads back to the sessions from here too, as it does wherever no field holds the keys.
+        .onExitCommand { model.selectedSessionID = nil }
         .onKeyPress(.upArrow) { moveChat(-1) }
         .onKeyPress(.downArrow) { moveChat(1) }
         .onKeyPress(keys: [.return, .rightArrow]) { _ in
@@ -343,6 +345,29 @@ struct TranscriptView: View {
 
   var isOnePane: Bool { model.windowLayout == .compact }
 
+  static let loadingCopy = "Loading the conversation…"
+  static let emptyChatCopy = "The agent hasn't said anything yet. Type a message below to start."
+  /// Over a transcript cut to its newest messages, as the web's `.chat-tx-note`.
+  static let earlierTurnsNote = "Earlier turns are not shown here. Open the terminal for all of them."
+
+  /// What an empty conversation says: why its last read failed, that it is still loading, why the
+  /// read has no transcript (a miss, or one this Mac cannot open), that the transcript is on its
+  /// way, or that nothing has been said yet.
+  var emptyTranscriptCopy: String { Self.emptyCopy(transcript, loadError: $transcript.loadError) }
+
+  static func emptyCopy(_ transcript: Transcript, loadError: (any Error)?) -> String {
+    if let loadError { return loadError.localizedDescription }
+    if transcript.isAwaitingAnswer { return loadingCopy }
+    if !transcript.reason.isEmpty { return transcript.reason }
+    return transcript.exists ? "Catching up…" : emptyChatCopy
+  }
+
+  var isCutToNewest: Bool { transcript.messages.count >= Transcript.readLimit }
+
+  /// Replies sent from here that the transcript has not shown yet: the agent records one only when
+  /// it takes it up, so each shows from the moment it is sent.
+  var pending: [OutboxEntry] { model.outbox[chat.id] ?? [] }
+
   /// The columns' padding: a pane's own, else the web's, narrower in a one-pane window.
   var inset: (top: CGFloat, side: CGFloat, bottom: CGFloat, reply: CGFloat) {
     if let pad = compose?.inset { return (pad, pad, pad, pad) }
@@ -384,11 +409,18 @@ struct TranscriptView: View {
           LazyVStack(alignment: .leading, spacing: 0) {
             if let start = compose?.start {
               start.empty
-            } else if transcript.messages.isEmpty {
-              Text(transcript.exists ? "Catching up…" : "The agent hasn't said anything yet. Type a message below to start.")
+            } else if transcript.messages.isEmpty, pending.isEmpty {
+              Text(emptyTranscriptCopy)
                 .foregroundStyle(Palette.secondary)
                 .padding(.top, 40)
                 .frame(maxWidth: .infinity)
+            }
+            if isCutToNewest {
+              Text(Self.earlierTurnsNote)
+                .font(.system(size: Scale.fsMini))
+                .foregroundStyle(Palette.tertiary)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, Scale.sp18)
             }
             // `.chat-tx-stamp`: when the conversation began, over its first message.
             if let stamp = TranscriptFolding.stamp(transcript.messages, now: now) {
@@ -404,6 +436,7 @@ struct TranscriptView: View {
             ForEach(shown) { block in
               TranscriptBlockView(block: block, isLive: block.id == liveWork, now: now) { quoteInReply($0) }.id(block.id)
             }
+            ForEach(pending) { UserBubble(text: $0.text) }
             if let compose { compose.trailing(send) }
             Color.clear.frame(height: 1).id("end")
           }
@@ -420,6 +453,11 @@ struct TranscriptView: View {
         .defaultScrollAnchor(.top, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .onChange(of: transcript.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
+        .onChange(of: pending.count) { proxy.scrollTo("end", anchor: .bottom) }
+        .onChange(of: transcript.messages) {
+          let kept = ChatOutbox.reconcile(pending, with: transcript.messages)
+          if kept != pending { model.outbox[chat.id] = kept }
+        }
         .task(id: chat.id) {
           proxy.scrollTo("end", anchor: .bottom)
           // Once more after the first layout, when the estimated rows above have their real heights.
@@ -503,11 +541,15 @@ struct TranscriptView: View {
     let message = files.sendsPaths ? LocalAttachments.message(paths: ready, text: composed.message) : composed.message
     let uploads = files.sendsPaths ? [] : ready
     let record = compose?.start?.record
+    let entry = OutboxEntry(text: message, hasFiles: !uploads.isEmpty, messages: transcript.messages)
+    let chatID = chat.id
+    model.outbox[chatID, default: []].append(entry)
     Task {
       // A failed send gives the words and files back, unless new words were typed meanwhile.
       var isSent = await record?() ?? true
       if isSent { isSent = await model.send(message, session: session, chatID: chat.id, uploadIDs: uploads) }
       if !isSent {
+        model.outbox[chatID]?.removeAll { $0.id == entry.id }
         if draft.isEmpty { draft = text }
         files.putBack(taken)
         composed.giveBack()
@@ -805,8 +847,8 @@ struct NewChatView: View {
   }
 }
 
-/// An agent's message: paragraphs and list items with inline markdown, headings, quotes, and code
-/// in monospaced, horizontally scrolling blocks.
+/// An agent's message: paragraphs and list items with inline markdown, headings, quotes, tables,
+/// and code in monospaced, horizontally scrolling blocks.
 struct MarkdownText: View {
   let text: String
 
@@ -828,7 +870,7 @@ struct MarkdownText: View {
   static func gap(after previous: MarkdownBlock, before next: MarkdownBlock) -> CGFloat {
     switch (previous, next) {
     case (.listItem, .listItem): Scale.sp4
-    case (.listItem, _), (.code, _), (.quote, _): Scale.sp12
+    case (.listItem, _), (.code, _), (.quote, _), (.table, _): Scale.sp12
     default: Metrics.chatBlockGap
     }
   }
@@ -859,6 +901,56 @@ struct MarkdownText: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(RoundedRectangle(cornerRadius: Scale.rControl).fill(Token.codeBg))
+    case .table(let header, let alignments, let rows):
+      table(header: header, alignments: alignments, rows: rows)
+    }
+  }
+
+  /// The web's `.chat-prose table`: small text in ruled cells, its long cells wrapping to fit the column.
+  func table(header: [String], alignments: [MarkdownBlock.TableAlignment], rows: [[String]]) -> some View {
+    Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+      tableRule(columns: header.count)
+      tableRow(header, alignments: alignments).fontWeight(.semibold)
+      tableRule(columns: header.count)
+      ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+        tableRow(row, alignments: alignments)
+        tableRule(columns: header.count)
+      }
+    }
+    .font(.system(size: Scale.fsSmall))
+    .lineSpacing(0)
+    .fixedSize(horizontal: false, vertical: true)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// A row of cells between vertical rules, which the grid stretches to the row's height.
+  func tableRow(_ cells: [String], alignments: [MarkdownBlock.TableAlignment]) -> some View {
+    GridRow {
+      ForEach(Array(cells.enumerated()), id: \.offset) { column, cell in
+        let alignment = Self.alignment(alignments[column])
+        Rectangle().fill(Token.border2).frame(width: 1).gridCellUnsizedAxes(.vertical)
+        inline(cell)
+          .multilineTextAlignment(alignment.text)
+          .padding(.vertical, Scale.sp4)
+          .padding(.horizontal, Scale.sp10)
+          .gridColumnAlignment(alignment.column)
+      }
+      Rectangle().fill(Token.border2).frame(width: 1).gridCellUnsizedAxes(.vertical)
+    }
+  }
+
+  /// A horizontal rule across every cell and the rules between them.
+  func tableRule(columns: Int) -> some View {
+    GridRow {
+      Rectangle().fill(Token.border2).frame(height: 1).gridCellUnsizedAxes(.horizontal).gridCellColumns(columns * 2 + 1)
+    }
+  }
+
+  static func alignment(_ a: MarkdownBlock.TableAlignment) -> (text: TextAlignment, column: HorizontalAlignment) {
+    switch a {
+    case .leading: (.leading, .leading)
+    case .center: (.center, .center)
+    case .trailing: (.trailing, .trailing)
     }
   }
 

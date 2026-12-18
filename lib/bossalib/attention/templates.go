@@ -267,8 +267,9 @@ const ParkCodePartialDecision = "partial-decision"
 const ParkCodeLedgerOpen = "ledger-open"
 
 // ParkCodeHumanMerge is the verify park code for a PR verify passed whose
-// admission policy leaves the merge to a person: a human, bot or fork PR
-// without merge-on-pass. Approving the park merges it.
+// admission policy leaves the merge to a person: a human or bot PR whose
+// class does not set merge "auto", an opted-out one, or a fork PR. Approving
+// the park merges it.
 const ParkCodeHumanMerge = "human-merge"
 
 // ParkCodeApprovalRequired is the verify park code for a PR verify judged

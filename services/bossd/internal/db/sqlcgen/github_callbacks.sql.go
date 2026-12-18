@@ -14,7 +14,7 @@ INSERT INTO github_callbacks
 			(id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event,
 			 state, message, should_require_transition, has_observed_baseline, attempt_count,
 			 expires_at, created_at, updated_at)
-		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, 0, ?11, ?12, ?13) RETURNING id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, 0, ?11, ?12, ?13) RETURNING id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline, blocked_notice_head_sha, blocked_notice_trigger_event, blocked_github_callback_id, is_merge_only
 `
 
 type CreateGitHubCallbackParams struct {
@@ -73,6 +73,80 @@ func (q *Queries) CreateGitHubCallback(ctx context.Context, arg CreateGitHubCall
 		&i.UpdatedAt,
 		&i.ShouldRequireTransition,
 		&i.HasObservedBaseline,
+		&i.BlockedNoticeHeadSha,
+		&i.BlockedNoticeTriggerEvent,
+		&i.BlockedGithubCallbackID,
+		&i.IsMergeOnly,
+	)
+	return i, err
+}
+
+const createGitHubCallbackBlockedNotice = `-- name: CreateGitHubCallbackBlockedNotice :one
+INSERT INTO github_callbacks
+			(id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message,
+			 should_require_transition, has_observed_baseline, attempt_count, triggered_at, last_event,
+			 blocked_github_callback_id, expires_at, created_at, updated_at)
+		 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
+			 0, 0, 0, ?9, ?6, ?10, ?11, ?9, ?9)
+		 RETURNING id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline, blocked_notice_head_sha, blocked_notice_trigger_event, blocked_github_callback_id, is_merge_only
+`
+
+type CreateGitHubCallbackBlockedNoticeParams struct {
+	ID                      string
+	TargetChatID            string
+	RepoOwner               string
+	RepoName                string
+	PrNumber                int64
+	TriggerEvent            string
+	State                   string
+	Message                 string
+	TriggeredAt             *string
+	BlockedGithubCallbackID *string
+	ExpiresAt               string
+}
+
+func (q *Queries) CreateGitHubCallbackBlockedNotice(ctx context.Context, arg CreateGitHubCallbackBlockedNoticeParams) (GithubCallback, error) {
+	row := q.db.QueryRowContext(ctx, createGitHubCallbackBlockedNotice,
+		arg.ID,
+		arg.TargetChatID,
+		arg.RepoOwner,
+		arg.RepoName,
+		arg.PrNumber,
+		arg.TriggerEvent,
+		arg.State,
+		arg.Message,
+		arg.TriggeredAt,
+		arg.BlockedGithubCallbackID,
+		arg.ExpiresAt,
+	)
+	var i GithubCallback
+	err := row.Scan(
+		&i.ID,
+		&i.GroupID,
+		&i.TargetChatID,
+		&i.RepoOwner,
+		&i.RepoName,
+		&i.PrNumber,
+		&i.TriggerEvent,
+		&i.State,
+		&i.Message,
+		&i.LeaseOwner,
+		&i.LeaseDeadlineAt,
+		&i.AttemptCount,
+		&i.NextAttemptAt,
+		&i.TriggeredAt,
+		&i.DeliveredAt,
+		&i.LastError,
+		&i.LastEvent,
+		&i.ExpiresAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ShouldRequireTransition,
+		&i.HasObservedBaseline,
+		&i.BlockedNoticeHeadSha,
+		&i.BlockedNoticeTriggerEvent,
+		&i.BlockedGithubCallbackID,
+		&i.IsMergeOnly,
 	)
 	return i, err
 }
@@ -96,7 +170,7 @@ func (q *Queries) DeleteGitHubCallback(ctx context.Context, arg DeleteGitHubCall
 }
 
 const getGitHubCallback = `-- name: GetGitHubCallback :one
-SELECT id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline FROM github_callbacks WHERE id = ?1
+SELECT id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline, blocked_notice_head_sha, blocked_notice_trigger_event, blocked_github_callback_id, is_merge_only FROM github_callbacks WHERE id = ?1
 `
 
 func (q *Queries) GetGitHubCallback(ctx context.Context, id string) (GithubCallback, error) {
@@ -125,6 +199,10 @@ func (q *Queries) GetGitHubCallback(ctx context.Context, id string) (GithubCallb
 		&i.UpdatedAt,
 		&i.ShouldRequireTransition,
 		&i.HasObservedBaseline,
+		&i.BlockedNoticeHeadSha,
+		&i.BlockedNoticeTriggerEvent,
+		&i.BlockedGithubCallbackID,
+		&i.IsMergeOnly,
 	)
 	return i, err
 }
@@ -253,7 +331,7 @@ func (q *Queries) ListGitHubCallbackGroupTriggers(ctx context.Context, arg ListG
 }
 
 const listGitHubCallbacks = `-- name: ListGitHubCallbacks :many
-SELECT id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline FROM github_callbacks
+SELECT id, group_id, target_chat_id, repo_owner, repo_name, pr_number, trigger_event, state, message, lease_owner, lease_deadline_at, attempt_count, next_attempt_at, triggered_at, delivered_at, last_error, last_event, expires_at, created_at, updated_at, should_require_transition, has_observed_baseline, blocked_notice_head_sha, blocked_notice_trigger_event, blocked_github_callback_id, is_merge_only FROM github_callbacks
 WHERE (CAST(?1 AS TEXT) IS NULL OR target_chat_id = ?1)
 AND (CAST(?2 AS TEXT) IS NULL OR repo_owner = ?2)
 AND (CAST(?3 AS TEXT) IS NULL OR repo_name = ?3)
@@ -311,6 +389,10 @@ func (q *Queries) ListGitHubCallbacks(ctx context.Context, arg ListGitHubCallbac
 			&i.UpdatedAt,
 			&i.ShouldRequireTransition,
 			&i.HasObservedBaseline,
+			&i.BlockedNoticeHeadSha,
+			&i.BlockedNoticeTriggerEvent,
+			&i.BlockedGithubCallbackID,
+			&i.IsMergeOnly,
 		); err != nil {
 			return nil, err
 		}
@@ -339,6 +421,39 @@ type MarkGitHubCallbackBaselineObservedParams struct {
 
 func (q *Queries) MarkGitHubCallbackBaselineObserved(ctx context.Context, arg MarkGitHubCallbackBaselineObservedParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, markGitHubCallbackBaselineObserved, arg.UpdatedAt, arg.ID, arg.State)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markGitHubCallbackBlockedNoticeHead = `-- name: MarkGitHubCallbackBlockedNoticeHead :execrows
+UPDATE github_callbacks
+		 SET blocked_notice_head_sha = ?1, blocked_notice_trigger_event = ?2,
+		     updated_at = ?3
+		 WHERE id = ?4 AND state = ?5 AND expires_at > ?6 AND is_merge_only = 0
+		   AND (blocked_notice_head_sha IS NULL OR blocked_notice_head_sha != ?1
+		     OR blocked_notice_trigger_event IS NULL OR blocked_notice_trigger_event != ?2)
+`
+
+type MarkGitHubCallbackBlockedNoticeHeadParams struct {
+	BlockedNoticeHeadSha      *string
+	BlockedNoticeTriggerEvent *string
+	UpdatedAt                 string
+	ID                        string
+	ExpectedState             string
+	ExpiresAt                 string
+}
+
+func (q *Queries) MarkGitHubCallbackBlockedNoticeHead(ctx context.Context, arg MarkGitHubCallbackBlockedNoticeHeadParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, markGitHubCallbackBlockedNoticeHead,
+		arg.BlockedNoticeHeadSha,
+		arg.BlockedNoticeTriggerEvent,
+		arg.UpdatedAt,
+		arg.ID,
+		arg.ExpectedState,
+		arg.ExpiresAt,
+	)
 	if err != nil {
 		return 0, err
 	}

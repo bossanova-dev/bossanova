@@ -12,6 +12,11 @@ extension LocalDaemonBackend: LocalDeviceApprover {
     req.requesterPayload = requesterPayload
     _ = try deviceJoinCall(await client.approveLocalDeviceJoin(request: req, headers: [:]))
   }
+
+  public func ownRosterDeviceID() async throws -> String? {
+    let roster = try call(await client.listRosterDevices(request: .init(), headers: [:]))
+    return roster.ownDeviceID.isEmpty ? nil : roster.ownDeviceID
+  }
 }
 
 extension LocalDaemonBackend: DeviceJoinApprovals {

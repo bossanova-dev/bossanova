@@ -29,7 +29,9 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import { isMainModule } from '../main-module.mjs'
+import { DEFAULT_REMOTE_PATH } from './orchestrate-dump.mjs'
 import { DEFAULT_STATE_DIR } from './orchestrate-outage.mjs'
+import { chatPane, paneTail } from './orchestrate-pane.mjs'
 
 /**
  * @typedef {{ label: string, description?: string }} QuestionOption
@@ -156,13 +158,22 @@ export function parseAnswer(message) {
 
 const onHost = (/** @type {string | undefined} */ host) => (host ? ['--host', host] : [])
 
+// How much of a dead question chat's pane an error carries: what the agent said instead of
+// opening its dialog.
+export const PANE_TAIL_LINES = 30
+/** @typedef {(target: { chat: string, host?: string }) => string} PaneReader */
+/** @type {PaneReader} */
+const readChatPane = ({ chat, host }) =>
+  chatPane({ host, chat, remotePath: DEFAULT_REMOTE_PATH }).read(PANE_TAIL_LINES)
+
 /**
  * Opens a question chat in `session`, sends it the relay prompt and confirms the operator can see
  * it: the prompt was submitted and the chat shows its dialog (`confirmDialog`). A relay that fails
  * either is closed, so asking again cannot raise two dialogs, and the error says the operator was
- * not asked.
+ * not asked. The chat's pane tail is read first, best effort, and rides in that error, because
+ * closing the chat destroys the only evidence of why it never asked.
  * @param {{ session: string, replyTo: string, id: string, questions: unknown, topic?: string,
- *   agent?: string, host?: string, runBoss: BossRunner, clock?: Clock }} options
+ *   agent?: string, host?: string, runBoss: BossRunner, clock?: Clock, readPane?: PaneReader }} options
  * @returns {{ chat: string, id: string }}
  */
 export function ask({
@@ -175,6 +186,7 @@ export function ask({
   host,
   runBoss,
   clock = realClock,
+  readPane = readChatPane,
 }) {
   validateId(id)
   const asked = validateQuestions(questions)
@@ -195,6 +207,22 @@ export function ask({
       // Best effort: the error below already tells the caller the relay did not start.
     }
   }
+  // Reads the pane, then closes the chat, and returns the error to throw: `message`, then the pane.
+  const giveUp = (/** @type {string} */ message) => {
+    let tail = ''
+    try {
+      tail = paneTail(readPane({ chat, host }), PANE_TAIL_LINES)
+    } catch {
+      // Best effort: without a pane the error below stands alone.
+    }
+    close()
+    return Object.assign(
+      new Error(tail ? `${message}\nquestion chat pane tail:\n${tail}` : message),
+      {
+        hasPaneTail: Boolean(tail),
+      },
+    )
+  }
   let state
   try {
     const sent = JSON.parse(
@@ -205,15 +233,12 @@ export function ask({
     close()
     throw error
   }
-  if (state !== SUBMITTED) {
-    close()
-    throw new Error(`relay prompt to question chat ${chat} was ${state}; it is closed, ask again`)
-  }
+  if (state !== SUBMITTED)
+    throw giveUp(`relay prompt to question chat ${chat} was ${state}; it is closed, ask again`)
   try {
     confirmDialog({ session, chat, host, runBoss, clock })
   } catch (error) {
-    close()
-    throw new Error(
+    throw giveUp(
       `${/** @type {Error} */ (error).message}; it is closed and the operator was NOT asked`,
     )
   }
@@ -606,7 +631,7 @@ export function bossRunner(bossBin) {
 /**
  * @param {string[]} argv
  * @param {{ write: (text: string) => void, runBoss?: BossRunner, clock?: Clock,
- *   env: Record<string, string | undefined> }} io
+ *   readPane?: PaneReader, env: Record<string, string | undefined> }} io
  */
 function main(argv, io) {
   const { values, positionals } = parseArgs({
@@ -643,6 +668,7 @@ function main(argv, io) {
         host: values.host,
         runBoss,
         clock: io.clock,
+        readPane: io.readPane,
       }),
     )
     return 0
@@ -685,14 +711,16 @@ function main(argv, io) {
  * Runs one verb and returns its exit code: 0 done, 1 failed, 64 usage.
  * @param {string[]} argv
  * @param {{ write?: (text: string) => void, runBoss?: BossRunner, clock?: Clock,
- *   env?: Record<string, string | undefined> }} [io]
+ *   readPane?: PaneReader, env?: Record<string, string | undefined> }} [io]
  */
 export function run(argv, io = {}) {
   try {
     return main(argv, { write: (text) => process.stdout.write(text), env: process.env, ...io })
   } catch (error) {
+    // Other errors carry a command's multi-line output; the pane tail is the one rest worth printing.
+    const { message, hasPaneTail } = /** @type {Error & { hasPaneTail?: boolean }} */ (error)
     process.stderr.write(
-      `orchestrate-ask: ${String(/** @type {Error} */ (error).message).split('\n')[0]}\n`,
+      `orchestrate-ask: ${hasPaneTail ? message : String(message).split('\n')[0]}\n`,
     )
     return 1
   }

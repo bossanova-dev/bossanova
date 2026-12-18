@@ -60,6 +60,39 @@ Two things worth knowing before you pick one:
   check mergeability, approvals, or branch-protection requirements, so check
   those separately before merging.
 
+## A merged wait hears when its PR is blocked
+
+A `merged` callback cannot fire while the PR is stuck, so Bossanova also tells
+its chat, without firing it, as soon as an evaluation finds the PR blocked:
+
+- a check on the current head failed, timed out or was cancelled, including a
+  failed commit status such as `boss/verify`; or
+- the PR was closed without being merged.
+
+The notice names the PR, its head SHA and each failed check with its
+description, and links the PR so the chat can read the findings. Each block
+comes once per head: the same head failing again stays quiet, a new head that
+fails is reported again, and closing the PR is reported even after its head's
+failed checks were. A PR that merges is never reported as blocked. The
+`merged` callback stays `active`, so once the chat pushes a fix and the PR
+merges, the callback still fires.
+
+The notice reuses the reading the evaluator already takes for the PR's
+callbacks. It adds no GitHub reads and no polling. It does not cover merge
+conflicts, which the daemon's conflict repair handles, or a `boss/verify` park
+(`needs human: …`), which waits for a person rather than the chat.
+
+A chat whose own callback for the same block fires on that evaluation hears the
+block from that callback only: a `checks_failed` callback covers failed checks,
+and a `closed` callback covers closing. A chat with only a `checks_failed`
+callback still gets a notice when the PR closes. A `merged` callback that a
+grouped sibling cancels on the same evaluation gets no notice. When automation
+replaces a chat, its `merged` callback on the session's own PR stays armed for
+the merge but sends no more notices, even after the chat is relaunched: the
+replacement chat owns the fix. In
+`boss callback list` the notice appears as its own `checks_failed` or `closed`
+row for the chat.
+
 ## Delivery is a signal, not a guarantee
 
 The prompt a callback delivers only says the trigger evaluated true at

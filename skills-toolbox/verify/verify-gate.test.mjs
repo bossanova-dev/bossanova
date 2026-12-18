@@ -12012,12 +12012,32 @@ test('judge reads the tier from the base tip, never the working tree', async () 
     review: 'verify',
     merge: 'human',
   })
-  // Only the base can grant merge on pass, and only with the label.
+  // Only the base can grant automatic merge, and with no label: a head asking for it on its own
+  // (no label, working tree says auto, base says human) is still a person's merge.
+  const unlabelled = world({
+    pr: handView(),
+    baseConfig: admissionText({ human: { admit: true } }),
+  })
+  const r3 = await judge(
+    { pr: 7, repo: REPO },
+    deps(unlabelled, { loadConfig: workingTreeAdmits(head) }),
+  )
+  assert.deepEqual([r3.verdict, r3.reason], ['human', 'human-merge'])
   const granted = world({
-    pr: handView({ labels: [{ name: 'boss-merge-on-pass' }] }),
+    pr: handView(),
     baseConfig: admissionText({ human: { admit: true, merge: 'auto' } }),
   })
   assert.equal((await judge({ pr: 7, repo: REPO }, deps(granted))).verdict, 'pass')
+  const grantedBot = world({
+    pr: handView({ author: { login: 'app/dependabot', is_bot: true } }),
+    baseConfig: admissionText({ bot: { admit: true, merge: 'auto' } }),
+  })
+  assert.equal((await judge({ pr: 7, repo: REPO }, deps(grantedBot))).verdict, 'pass')
+  const fork = world({
+    pr: handView({ isCrossRepository: true }),
+    baseConfig: admissionText({ human: { merge: 'auto' }, fork: { admit: true } }),
+  })
+  assert.equal((await judge({ pr: 7, repo: REPO }, deps(fork))).verdict, 'human')
 })
 
 test('judge: an admitted human head with no receipt is review-required, an unadmitted one parks', async () => {
@@ -13177,7 +13197,7 @@ test('decideVerdict: identical findings, red checks and conflicts block human, b
   }
 })
 
-test('admission merge authority: human and bot passes require both auto policy and merge-on-pass label', () => {
+test('admission merge authority: a human or bot pass merges on the base policy alone, never on a label', () => {
   for (const cls of ['human', 'bot']) {
     for (const merge of ['human', 'auto']) {
       for (const labelled of [false, true]) {
@@ -13188,11 +13208,33 @@ test('admission merge authority: human and bot passes require both auto policy a
         })
         const tier = judgeTier(pr, policy)
         const result = decideVerdict(greenFacts({ tier }))
-        const auto = merge === 'auto' && labelled
+        const auto = merge === 'auto'
         assert.equal(result.verdict, auto ? 'pass' : 'human', `${cls}/${merge}/${labelled}`)
         if (!auto) assert.equal(result.reason, 'human-merge')
       }
     }
+  }
+})
+
+test('admission merge authority: a fork never merges and an opt-out leaves the merge to a person', () => {
+  const policy = verifyAdmissionPolicy(
+    admissionConfig({
+      human: { admit: true, merge: 'auto' },
+      bot: { admit: true, merge: 'auto' },
+      fork: { admit: true },
+    }),
+  )
+  const person = { login: 'alice', __typename: 'User' }
+  const heads = [
+    handPr(7, { author: person, isCrossRepository: true }),
+    handPr(7, { author: dependabot, isCrossRepository: true }),
+    handPr(7, { author: person, labels: ['boss-no-verify'] }),
+    handPr(7, { author: dependabot, labels: ['boss-no-verify', 'boss-merge-on-pass'] }),
+  ]
+  for (const pr of heads) {
+    const result = decideVerdict(greenFacts({ tier: judgeTier(pr, policy) }))
+    assert.equal(result.verdict, 'human')
+    assert.equal(result.reason, 'human-merge')
   }
 })
 

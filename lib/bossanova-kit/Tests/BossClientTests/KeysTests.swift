@@ -86,6 +86,75 @@ import Testing
     }
   }
 
+  @Test func aTranscriptReadsAsAwaitingUntilItsBackendAnswers() async throws {
+    var world = FakeBackend.World.preview
+    world.transcripts["c-await"] = Transcript(messages: [], exists: false)
+    let down = FakeBackend(FakeBackend.World())
+    down.fail(with: BackendError(.offline, "bossd is not responding"))
+    let router = BackendRouter(FakeBackend(world))
+    try await withDependencies { $0.backend = router } operation: {
+      @SharedReader(.transcript("s-await", "c-await")) var transcript
+      #expect(await eventually { !transcript.isAwaitingAnswer })
+      router.set(down)
+      // An empty chat and one whose read has not answered must not look alike.
+      #expect(await eventually { transcript.isAwaitingAnswer })
+    }
+  }
+
+  @Test func openingAChatReadsItsTranscriptOnce() async throws {
+    var world = FakeBackend.World.preview
+    world.transcripts["c-once"] = Transcript(messages: [ChatMessage(id: 1, role: .user, text: "hello")])
+    let fake = FakeBackend(world)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      @SharedReader(.transcript("s-once", "c-once")) var transcript
+      #expect(await eventually { !transcript.messages.isEmpty })
+      try await Task.sleep(for: .milliseconds(300))
+      #expect(fake.transcriptReads == 1)
+    }
+  }
+
+  @Test func aReaderIsLoadingUntilItsFirstReadAnswers() async throws {
+    try await withDependencies { $0.backend = BackendRouter(FakeBackend(.preview)) } operation: {
+      @SharedReader(.repositories) var repositories
+      #expect($repositories.isLoading)
+      #expect(await eventually { !$repositories.isLoading && !repositories.isEmpty })
+    }
+  }
+
+  @Test func reopeningAChatShowsItsLastTranscriptAtOnce() async throws {
+    var world = FakeBackend.World.preview
+    world.transcripts["c-again"] = Transcript(messages: [ChatMessage(id: 1, role: .user, text: "hello")])
+    let fake = FakeBackend(world)
+    try await withDependencies { $0.backend = BackendRouter(fake) } operation: {
+      do {
+        @SharedReader(.transcript("s-again", "c-again")) var first
+        #expect(await eventually { !first.messages.isEmpty })
+      }
+      fake.fail(with: BackendError(.offline, "bossd is not responding"))
+      @SharedReader(.transcript("s-again", "c-again")) var again
+      #expect(again.messages == [ChatMessage(id: 1, role: .user, text: "hello")])
+    }
+  }
+
+  @Test func anotherBackendNeverShowsTheLastOnesTranscript() async throws {
+    var world = FakeBackend.World.preview
+    world.transcripts["c-mine"] = Transcript(messages: [ChatMessage(id: 1, role: .user, text: "private")])
+    let down = FakeBackend(FakeBackend.World())
+    down.fail(with: BackendError(.offline, "bossd is not responding"))
+    let router = BackendRouter(FakeBackend(world))
+    try await withDependencies { $0.backend = router } operation: {
+      do {
+        @SharedReader(.transcript("s-mine", "c-mine")) var first
+        #expect(await eventually { !first.messages.isEmpty })
+      }
+      router.set(down)
+      @SharedReader(.transcript("s-mine", "c-mine")) var again
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(again.isAwaitingAnswer)
+      #expect(again.messages.isEmpty)
+    }
+  }
+
   @Test func swappingTheBackendNotifiesObserversOfCurrent() {
     let router = BackendRouter(FakeBackend(.preview, capabilities: .all))
     let changed = Mutex(false)

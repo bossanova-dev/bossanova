@@ -108,7 +108,7 @@ func TestUnattendedLaunchCarriesPolicy_Respawn(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				client := &trustRecordingAgentClient{listAgentsFakeClient: &listAgentsFakeClient{}}
 				builder := liveArgvBuilder{clients: map[string]agent.RunnerClient{"claude": client}}
-				if _, err := builder.BuildInteractive(context.Background(), "claude", "a1", false, wt, "", "", "", "", nil, false, bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_UNSPECIFIED, tc.policy); err != nil {
+				if _, err := builder.BuildInteractive(context.Background(), "claude", "a1", false, wt, "", "", "", "", nil, false, bossanovav1.ProjectTrustDecision_PROJECT_TRUST_DECISION_UNSPECIFIED, tc.policy, ""); err != nil {
 					t.Fatalf("BuildInteractive: %v", err)
 				}
 				got := client.last.GetUnattendedPermissionPolicy()

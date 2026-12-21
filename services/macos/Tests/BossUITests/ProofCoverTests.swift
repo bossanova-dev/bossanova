@@ -8,9 +8,7 @@ import Testing
 @MainActor
 @Suite struct ProofCoverTests {
   static func host<V: View>(_ view: V) -> (NSWindow, LayoutCount) {
-    let window = NSWindow(
-      contentRect: CGRect(x: -20000, y: -20000, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = OffscreenWindow(width: 900, height: 700)
     let host = LayoutCountingHost(rootView: view)
     window.contentView = host
     window.orderFront(nil)

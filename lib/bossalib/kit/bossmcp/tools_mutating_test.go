@@ -358,13 +358,16 @@ func TestMutatingTools(t *testing.T) {
 		},
 		{
 			tool: "update_repo",
-			args: map[string]any{"id": "r1", "linear_api_key": "lin_secret", "sentry_api_key": "sen_secret", "sentry_org": "myorg"},
+			args: map[string]any{"id": "r1", "linear_api_key": "lin_secret", "sentry_api_key": "sen_secret", "sentry_org": "myorg", "default_subagent_pool": ""},
 			backend: &fakeBackend{updateRepo: func(_ context.Context, req *pb.UpdateRepoRequest) (*pb.Repo, error) {
 				if req.GetLinearApiKey() != "lin_secret" || req.GetSentryApiKey() != "sen_secret" || req.GetSentryOrg() != "myorg" {
 					t.Errorf("update_repo secrets not forwarded: %+v", req)
 				}
 				if req.WorktreeBaseDir != nil {
 					t.Errorf("update_repo set worktree_base_dir without the argument: %q", req.GetWorktreeBaseDir())
+				}
+				if req.DefaultSubagentPool == nil || req.GetDefaultSubagentPool() != "" {
+					t.Errorf("update_repo default_subagent_pool must arrive present and empty to clear: %v", req.DefaultSubagentPool)
 				}
 				return &pb.Repo{Id: "repo-ur-secrets"}, nil
 			}},

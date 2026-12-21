@@ -312,7 +312,7 @@ type ConfirmIDArgs struct {
 
 type RemoveAgentAccountArgs struct {
 	ID      string `json:"id" jsonschema:"account id"`
-	Scope   string `json:"scope,omitempty" jsonschema:"synced scope: this_machine (default) or everywhere"`
+	Scope   string `json:"scope,omitempty" jsonschema:"this_machine (default) or everywhere"`
 	Confirm bool   `json:"confirm,omitempty" jsonschema:"must be true to confirm"`
 }
 

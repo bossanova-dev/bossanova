@@ -120,6 +120,12 @@ type SwitchAgentAccountParams struct {
 	// rotated away from, used only on the Auto path for the notice wording. Zero
 	// when the banner carried no parseable reset time.
 	PreviousResetAt time.Time
+	// BeforeRestart runs after every refusal (target eligibility, mid-turn) and
+	// before the pane is stopped. A subagent-pool change persists its binding
+	// here, so a refused restart leaves the old pool in force while the pane that
+	// is still running keeps sending the old pool's model id. An error aborts
+	// the switch with nothing consumed.
+	BeforeRestart func(ctx context.Context) error
 }
 
 // SwitchAgentAccountResult reports the outcome of a manual account switch.
@@ -256,19 +262,8 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 	if err != nil {
 		return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("load target account %q: %w", p.TargetAccountID, err))
 	}
-	if target.Status == AgentAccountDisabled {
-		return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("%w: account %q is disabled", ErrAgentAccountDisabled, target.Label))
-	}
-	if target.Status == AgentAccountFailed {
-		return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("%w: account %q", ErrAgentAccountFailed, target.Label))
-	}
-	if target.Status == AgentAccountAuthInvalid {
-		return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("%w: account %q; re-authenticate it before switching",
-			ErrAgentAccountAuthInvalid, target.Label))
-	}
-	if target.Status == AgentAccountCooling || (target.CooldownUntil != nil && target.CooldownUntil.After(l.switchNow())) {
-		return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("%w: account %q is cooling until %s",
-			ErrAgentAccountCooling, target.Label, coolingUntilText(target.CooldownUntil)))
+	if err := l.switchTargetRefusal(target); err != nil {
+		return SwitchAgentAccountResult{}, notAttempted(err)
 	}
 	current, err := binding.SessionAgentAccount(ctx, p.SessionID)
 	if err != nil {
@@ -326,6 +321,19 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 	resumeFeasible := isSameAccountRespawn || resumeFeasibleCrossAccount(provider)
 	resumable := resumeFeasible && hasResume &&
 		l.switchTranscriptExists(ctx, chat.AgentName, session.WorktreePath, resumeID)
+
+	if err := p.runBeforeRestart(ctx); err != nil {
+		return SwitchAgentAccountResult{}, notAttempted(err)
+	}
+	// The hook may have recorded a new subagent binding on the chat row. The
+	// respawn carries the chat's binding, so read the row as it now stands.
+	if p.BeforeRestart != nil {
+		fresh, err := l.agentChats.GetByAgentSessionID(ctx, p.AgentSessionID)
+		if err != nil || fresh == nil {
+			return SwitchAgentAccountResult{}, notAttempted(fmt.Errorf("re-read agent chat %s: %w", p.AgentSessionID, err))
+		}
+		chat = fresh
+	}
 
 	// 5. STOP the current chat pane. A headless chat (no tmux name) is a no-op.
 	//
@@ -430,6 +438,11 @@ func (l *Lifecycle) SwitchAgentAccount(ctx context.Context, p SwitchAgentAccount
 	// from, persisting that stale binding onto the new chat row (BOS-1135).
 	respawn.AccountID = &p.TargetAccountID
 	respawn.Role = chat.Role
+	// The pool counterpart: a fresh row has none of its own to read, so it carries
+	// the chat's own subagent binding (or inherits, as the chat did). Without it
+	// the replacement would stamp the session's subagent model while the proxy
+	// routes it to whatever the row says.
+	respawn.Subagent = chat.SubagentForReplacement()
 	// Carry the chat's OWN provider and model alongside it. The resumable path
 	// reads both off the row StartTmuxChat loads; the fresh path has no row, so
 	// without them the respawn dispatches under the parent SESSION's agent and
@@ -603,6 +616,35 @@ func switchResumeID(chat *domain.AgentChat) (string, bool) {
 		return "", false
 	}
 	return chat.AgentSessionID, true
+}
+
+// switchTargetRefusal is why target cannot take a chat now, or nil: it is
+// disabled, failed, rejected by its provider, or cooling.
+func (l *Lifecycle) switchTargetRefusal(target switchAccount) error {
+	switch {
+	case target.Status == AgentAccountDisabled:
+		return fmt.Errorf("%w: account %q is disabled", ErrAgentAccountDisabled, target.Label)
+	case target.Status == AgentAccountFailed:
+		return fmt.Errorf("%w: account %q", ErrAgentAccountFailed, target.Label)
+	case target.Status == AgentAccountAuthInvalid:
+		return fmt.Errorf("%w: account %q; re-authenticate it before switching",
+			ErrAgentAccountAuthInvalid, target.Label)
+	case target.Status == AgentAccountCooling || (target.CooldownUntil != nil && target.CooldownUntil.After(l.switchNow())):
+		return fmt.Errorf("%w: account %q is cooling until %s",
+			ErrAgentAccountCooling, target.Label, coolingUntilText(target.CooldownUntil))
+	}
+	return nil
+}
+
+// runBeforeRestart runs the caller's BeforeRestart hook, if any.
+func (p SwitchAgentAccountParams) runBeforeRestart(ctx context.Context) error {
+	if p.BeforeRestart == nil {
+		return nil
+	}
+	if err := p.BeforeRestart(ctx); err != nil {
+		return fmt.Errorf("before restart: %w", err)
+	}
+	return nil
 }
 
 // coolingUntilText renders a cooldown time for the ErrAgentAccountCooling message,

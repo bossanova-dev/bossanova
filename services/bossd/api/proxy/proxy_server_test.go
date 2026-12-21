@@ -86,6 +86,11 @@ func (f *fakeFailover) repairs() []repairCall {
 	return append([]repairCall(nil), f.repairCalls...)
 }
 
+// SubagentRoute never routes: the base fake has no subagent pool.
+func (f *fakeFailover) SubagentRoute(_ context.Context, target string, _ func() string) (string, error) {
+	return target, nil
+}
+
 func (f *fakeFailover) PrepareFailover(_ context.Context, _ string, status int) (domain.FailoverResult, error) {
 	f.prepareCalls++
 	f.lastStatus = status

@@ -801,6 +801,10 @@ message UpdateRepoRequest {
   // Absent leaves the command unchanged; empty clears it.
   optional string serve_script = 24;
   optional bool can_auto_rotate = 25;
+  // Default subagent pool for the repo's new sessions (see
+  // Repo.default_subagent_pool). Absent leaves it unchanged; empty or
+  // "anthropic" clears it; any other value must name an upstream pool.
+  optional string default_subagent_pool = 26;
 }
 
 message UpdateRepoResponse {
@@ -949,6 +953,17 @@ message CreateSessionRequest {
   // with instead of the PR base tip. A trial-policy verdict always parks and
   // never merges. Requires is_verify_only. Set at creation and never changes.
   string policy_ref = 25;
+  // pool binds the session's main agent to the best usable account of the named
+  // pool (a third-party upstream name, or "anthropic"), where the default
+  // account policy would skip every third-party account. Mutually exclusive
+  // with account_id. Claude sessions only for a third-party pool.
+  optional string pool = 26;
+  // subagent_pool runs the session's no-model subagents on another pool (a
+  // third-party upstream name, or "anthropic" when the main agent runs on a
+  // third-party pool). Unset or empty = the main agent's pool. Claude sessions
+  // only; refused when it equals the main pool, when the pool's default model
+  // id is one the main agent's requests can carry, or when the pool is unknown.
+  optional string subagent_pool = 27;
 }
 
 message CreateSessionResponse {
@@ -1388,6 +1403,12 @@ message SwitchSessionAgentAccountRequest {
   string account_id = 2;                 // target account id; "" = system default ("account 0")
   optional string agent_session_id = 3;  // which chat to switch; if unset, the session's primary live chat
   bool force = 4;                        // interrupt a mid-turn (WORKING) chat
+  // subagent_pool changes the chat's subagent pool instead of its account:
+  // account_id is ignored when it is set. "" runs subagents on the main pool;
+  // a pool name binds the best usable key in it. It takes effect when the chat
+  // restarts, because the pane's settings are fixed at start; the daemon
+  // restarts the chat, as it does for an account switch.
+  optional string subagent_pool = 5;
 }
 
 message SwitchSessionAgentAccountResponse {
@@ -1525,6 +1546,12 @@ message RecordChatRequest {
   // already exists.
   optional string model = 7;
   optional string effort = 8;
+  // pool and subagent_pool set a NEW chat's own main-agent pool and subagent
+  // pool, with the semantics they have on CreateSessionRequest. Unset inherits
+  // the session's binding; subagent_pool "" is an explicit "same pool as the
+  // main agent". Ignored when the chat already exists.
+  optional string pool = 9;
+  optional string subagent_pool = 10;
 }
 
 message RecordChatResponse {

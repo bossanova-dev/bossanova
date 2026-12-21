@@ -2,11 +2,9 @@ package agent
 
 import (
 	"context"
-
-	"github.com/recurser/bossd/internal/domain"
-
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +18,7 @@ import (
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 )
 
@@ -182,6 +181,7 @@ func (r *PluginRunner) PreflightHeadlessCapabilityProfile(ctx context.Context, w
 	if !ok {
 		return ErrHeadlessCapabilityProfileUnsupported
 	}
+	extraEnv, _ = liftSubagentModel(extraEnv)
 	_, err := client.PreflightHeadlessRun(ctx, &bossanovav1.PreflightHeadlessRunRequest{
 		Model:                     model,
 		Effort:                    effort,
@@ -211,7 +211,12 @@ func (r *PluginRunner) startWithBossSession(ctx context.Context, workDir, plan s
 	}
 	logPath := r.logPathFor(logKey)
 	startedAt := time.Now()
+	// The subagent pool's model id travels as a typed request field so it
+	// reaches the plugin's --settings file; the marker never reaches the child
+	// environment. The caller's map is left untouched.
+	extraEnv, subagentModel := liftSubagentModel(extraEnv)
 	req := &bossanovav1.StartAgentRunRequest{
+		SubagentModel:              subagentModel,
 		WorkDir:                    workDir,
 		Plan:                       plan,
 		ResumeId:                   resume,
@@ -529,4 +534,14 @@ func (r *PluginRunner) rememberedRunStartedAt(agentSessionID string) time.Time {
 	r.logMu.Lock()
 	defer r.logMu.Unlock()
 	return r.starts[agentSessionID]
+}
+
+// liftSubagentModel returns env without the bossd-internal subagent-model
+// marker and the marker's value, copying env only when the marker is present.
+func liftSubagentModel(env map[string]string) (map[string]string, string) {
+	if _, ok := env[domain.SubagentModelEnvKey]; !ok {
+		return env, ""
+	}
+	clone := maps.Clone(env)
+	return clone, domain.TakeSubagentModel(clone)
 }

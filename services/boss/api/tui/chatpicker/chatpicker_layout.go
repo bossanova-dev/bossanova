@@ -17,6 +17,7 @@ func (m Model) AttentionAction() ui.AttentionActionState      { return m.attenti
 func (m Model) TextEntryActive() bool                         { return m.textEntryActive() }
 func (m Model) ModalOrBusy() bool {
 	return m.pickingAgent ||
+		m.poolStage != poolStageNone ||
 		m.pickingAccount ||
 		m.confirm != confirmNone ||
 		m.attentionAction.Active() ||

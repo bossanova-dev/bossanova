@@ -91,11 +91,14 @@ type Options struct {
 
 // Harness provides a fully wired bossd daemon for E2E tests.
 type Harness struct {
-	DB              *sql.DB
-	Repos           db.RepoStore
-	Sessions        db.SessionStore
-	FixAttempts     db.FixAttemptStore
-	AgentChats      db.AgentChatStore
+	DB          *sql.DB
+	Repos       db.RepoStore
+	Sessions    db.SessionStore
+	FixAttempts db.FixAttemptStore
+	AgentChats  interface {
+		db.AgentChatStore
+		db.ChatSubagentStore
+	}
 	CronJobs        db.CronJobStore
 	GithubCallbacks db.GitHubCallbackStore
 	// Notes lets downstream tests seed and assert on the notes primitive

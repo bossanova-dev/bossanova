@@ -239,6 +239,12 @@ message Repo {
   // co-deployed with bosso; older CLI and Mac app releases see empty scripts.
   // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 31 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The vendor pool new sessions of this repository send their no-model
+  // subagents to when the create request does not choose one; empty = no
+  // default. A pool name is not secret. Additive field: older clients ignore
+  // it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string default_subagent_pool = 32 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
@@ -297,6 +303,10 @@ message RepoSettings {
   // Read-only here: trust changes only on the machine (boss repo update
   // --trusted), never through the orchestrator.
   bool is_trusted = 17 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Projection of Repo.default_subagent_pool. Additive output field older
+  // clients ignore; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string default_subagent_pool = 19 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   // A body sealed as a bossanova.v1.Repo (id plus scripts): bossd seals its
   // get_repo result as a Repo projection, and bosso relays a daemon Repo's
   // sealed body here unchanged. Clients open it as Repo. Additive field; no
@@ -830,6 +840,14 @@ message Session {
   // No dated API bump: additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool is_orchestrator = 113 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+
+  // Where the session's no-model subagents run. subagent_pool names the pool
+  // ("anthropic" or an upstream pool); empty = the main agent's own pool.
+  // subagent_model is the model id the pool's subagent requests carry. Both are
+  // read-only and non-secret; a chat may override them (AgentChat.subagent_pool).
+  // Additive, so older clients ignore them and no dated apiversion bump is needed.
+  string subagent_pool = 114 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string subagent_model = 115 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -1437,6 +1455,13 @@ message AgentChat {
   // so older clients ignore it.
   // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 16 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The chat's OWN subagent pool. Absent = it inherits the session's
+  // (Session.subagent_pool); present and empty = explicitly the main agent's
+  // pool. subagent_model is the model id that pool's requests carry, empty
+  // unless the chat has its own pool. Read-only and non-secret. Additive, so
+  // older clients ignore them and no dated apiversion bump is needed.
+  optional string subagent_pool = 17 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  string subagent_model = 18 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ChatRole is the purpose a chat was created for. Automation may replace an
@@ -1627,6 +1652,13 @@ message AgentAccount {
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   string upstream_name = 27 [(bossanova.v1.seal) = SEAL_PART_BODY];
   string upstream_base_url = 28 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // Why a third-party profile account has not been shared with the user's
+  // other machines, with the fix, as a sentence to show as is; "" when nothing
+  // holds it or the daemon has not tried yet. It can name a device label from
+  // the roster, so clients render it as plain text. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  string credential_sync_hold_reason = 29 [(bossanova.v1.seal) = SEAL_PART_BODY];
 
   // NO credential field. Ever.
 }
@@ -2194,6 +2226,11 @@ message AgentCredentialDevice {
   bytes request_signature = 11;
   // Set only by the local daemon; bosso never supplies a fingerprint.
   string fingerprint = 12;
+  // Set only by the orchestrator when listing: true when this device's daemon
+  // is online now and advertises agent_account.upstream_pool, so its build can
+  // open third-party profile blobs. An orchestrator that predates the field
+  // leaves it false, which keeps profiles local.
+  bool is_upstream_profile_readable = 13;
 }
 message ListAgentCredentialDevicesRequest {}
 message ListAgentCredentialDevicesResponse { repeated AgentCredentialDevice devices = 1; }

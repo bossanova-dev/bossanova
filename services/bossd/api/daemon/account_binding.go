@@ -429,18 +429,11 @@ func (s *Server) resolveChatAccountEnvForSpawn(
 			Msg("account: resolve chat spawn env failed; refusing to spawn on the ambient CLI login")
 		return nil, err
 	}
-	if sameAgentSessionChat(sess, chat) && chat.AccountID == nil && sess != nil && sess.AccountID != nil {
-		proxySess := *sess
-		proxySess.AccountID = &accountID
-		env = s.lifecycle.ApplyFailoverProxyEnv(&proxySess, env)
-	} else {
-		env = s.lifecycle.ApplyFailoverProxyEnvForChat(sess, chat, accountID, env)
-	}
+	env = s.lifecycle.ApplyChatFailoverProxyEnv(sess, chat, accountID, env)
 	if err := account.RefuseUnproxiedUpstream(accountID, chat.AgentName, env); err != nil {
 		return nil, err
 	}
-	env = s.lifecycle.ApplyCompanionProxyEnv(ctx, sess, chat.AgentName, env)
-	return env, nil
+	return s.lifecycle.ApplyCompanionProxyEnv(ctx, sess, chat.AgentName, env)
 }
 
 // inServiceChatAccount replaces a chat's binding to a disabled or suspended

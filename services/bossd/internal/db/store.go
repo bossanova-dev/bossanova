@@ -807,6 +807,28 @@ type ProxyTokenStore interface {
 	DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
+// SessionSubagentStore writes a session's subagent binding. The SQLite session
+// store implements it and wrappers that sit in front of it forward it; the
+// daemon's wiring test asserts the production chain still does.
+type SessionSubagentStore interface {
+	// SetSubagentBinding replaces the whole binding; the zero binding clears it.
+	SetSubagentBinding(ctx context.Context, sessionID string, b models.SubagentBinding) error
+	// SetSubagentAgentAccountID moves the binding to another account of the same
+	// pool. It writes nothing, and reports false, when the session's pool is no
+	// longer pool, so a rotation that lost a race with a rebind cannot undo it.
+	SetSubagentAgentAccountID(ctx context.Context, sessionID, pool, accountID string) (bool, error)
+}
+
+// ChatSubagentStore is SessionSubagentStore for chat rows.
+type ChatSubagentStore interface {
+	// SetSubagentBinding replaces the chat's own binding. A nil binding returns
+	// the chat to inheriting its session's; the zero binding is an explicit
+	// "same pool as the main agent".
+	SetSubagentBinding(ctx context.Context, agentSessionID string, b *models.SubagentBinding) error
+	// SetSubagentAgentAccountID is SessionSubagentStore.SetSubagentAgentAccountID for a chat.
+	SetSubagentAgentAccountID(ctx context.Context, agentSessionID, pool, accountID string) (bool, error)
+}
+
 // RunResumeCommitter atomically installs a replacement only while the original
 // run still owns an unarchived session. A late completion or archive wins.
 type RunResumeCommitter interface {

@@ -28,6 +28,33 @@ func (f *accountCapabilityRPC) RefreshAgentAccount(context.Context, *connect.Req
 	return nil, errAccountWriteReached
 }
 
+// A daemon that only stores profiles would reject an add-a-key request as an
+// unreadable credential, so the request never reaches one.
+func TestLocalClient_AccountWritesRefuseAnAddRequestTheDaemonCannotFill(t *testing.T) {
+	add := []byte(`{"kind":"anthropic_compatible_add","name":"deepseek","api_key":"sk-vendor"}`)
+	for name, rpc := range map[string]*accountCapabilityRPC{
+		"profiles only": {capabilityRPC: capabilityRPC{capabilities: []string{daemoncaps.AgentAccountUpstreamProfile}}},
+		"missing":       {capabilityRPC: capabilityRPC{capabilities: []string{daemoncaps.CreateSessionPolicyRef}}},
+		"legacy":        {capabilityRPC: capabilityRPC{probeErr: connect.NewError(connect.CodeUnimplemented, errors.New("unknown method"))}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := (&LocalClient{rpc: rpc}).AddAgentAccount(context.Background(), &pb.AddAgentAccountRequest{Provider: "claude", Label: "ds1", Credential: add})
+			if connect.CodeOf(err) != connect.CodeUnimplemented || rpc.writes != 0 {
+				t.Fatalf("err = %v, writes = %d, want Unimplemented before the write", err, rpc.writes)
+			}
+		})
+	}
+	capable := &accountCapabilityRPC{capabilityRPC: capabilityRPC{capabilities: []string{daemoncaps.AgentAccountUpstreamProfile, daemoncaps.AgentAccountUpstreamPool}}}
+	if err := writeAdd(&LocalClient{rpc: capable}, add); !errors.Is(err, errAccountWriteReached) {
+		t.Fatalf("capable daemon: err = %v, want the write to reach it", err)
+	}
+}
+
+func writeAdd(c *LocalClient, cred []byte) error {
+	_, err := c.AddAgentAccount(context.Background(), &pb.AddAgentAccountRequest{Provider: "claude", Label: "ds1", Credential: cred})
+	return err
+}
+
 // An older daemon stores a third-party profile as a Claude OAuth token and
 // sends the vendor key to Anthropic, so the profile is never sent to one.
 func TestLocalClient_AccountWritesRefuseAProfileTheDaemonCannotCarry_Accounts_AC301501(t *testing.T) {

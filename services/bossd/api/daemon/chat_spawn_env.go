@@ -62,7 +62,7 @@ func (s *Server) chatSpawnEnv(
 	defaultAccountID string,
 	use accountUseRecording,
 ) (map[string]string, error) {
-	accountEnv, err := s.resolveChatAccountEnvForSpawn(ctx, sess, chat, defaultAccountID, use)
+	accountEnv, err := s.resolveChatSpawnEnv(ctx, sess, chat, defaultAccountID, use)
 	if err != nil {
 		return nil, err
 	}

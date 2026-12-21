@@ -138,3 +138,79 @@ func TestRecorder_RecordNoEligibleDedupsPerEpisode(t *testing.T) {
 		t.Fatal("nil recorder RecordNoEligible must report false")
 	}
 }
+
+// ledgerAuditStore is an AuditStore that behaves like the real one: Create adds
+// a row, ListBySession returns the newest rows first and honours the limit.
+type ledgerAuditStore struct{ rows []AuditEvent }
+
+func (l *ledgerAuditStore) Create(_ context.Context, ev AuditEvent) error {
+	l.rows = append([]AuditEvent{ev}, l.rows...)
+	return nil
+}
+
+func (l *ledgerAuditStore) ListBySession(_ context.Context, _ string, limit int) ([]AuditEvent, error) {
+	if limit > len(l.rows) {
+		limit = len(l.rows)
+	}
+	return append([]AuditEvent(nil), l.rows[:limit]...), nil
+}
+
+// TestRecorder_EpisodeDedupIsPerPool: the main agent's pool and a subagent pool
+// of one session are separate episodes. An exhausted or no-eligible event of
+// one is never suppressed by the other's, and interleaving them records each
+// episode once.
+func TestRecorder_EpisodeDedupIsPerPool(t *testing.T) {
+	t.Parallel()
+	until := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Minute)
+	exhausted := func(pool string) AuditEvent {
+		return AuditEvent{
+			SessionID: "s1", Provider: "claude", Trigger: "ROTATION_TRIGGER_USAGE_LIMITED",
+			Outcome: "ROTATION_OUTCOME_EXHAUSTED", ResetAt: &until,
+			Detail: PoolDetail(pool, "all accounts cooling until 12:00"),
+		}
+	}
+	store := &ledgerAuditStore{}
+	r := NewRecorder(store, zerolog.Nop())
+	ctx := context.Background()
+
+	steps := []struct {
+		pool string
+		want bool
+	}{
+		{"", true},         // main episode starts
+		{"deepseek", true}, // another pool's episode is not the main one
+		{"", false},        // main again: same episode, though a subagent row is newer
+		{"deepseek", false},
+		{"zai", true}, // a third pool is its own episode
+	}
+	for i, st := range steps {
+		if got := r.RecordExhausted(ctx, exhausted(st.pool)); got != st.want {
+			t.Fatalf("step %d (pool %q): recorded = %v, want %v", i, st.pool, got, st.want)
+		}
+	}
+	if len(store.rows) != 3 {
+		t.Fatalf("rows = %d, want one per pool episode (3)", len(store.rows))
+	}
+
+	// A rotation of one pool ends that pool's episode and only that one's.
+	rotated := AuditEvent{SessionID: "s1", Outcome: "ROTATION_OUTCOME_ROTATED", Detail: PoolDetail("deepseek", "failover proxy: replayed")}
+	if err := store.Create(ctx, rotated); err != nil {
+		t.Fatal(err)
+	}
+	if !r.RecordExhausted(ctx, exhausted("deepseek")) {
+		t.Fatal("exhausted after that pool's own rotation is a new episode")
+	}
+	if r.RecordExhausted(ctx, exhausted("")) {
+		t.Fatal("a subagent pool's rotation must not end the main pool's episode")
+	}
+	// The no-eligible sibling keys the same way.
+	noEligible := func(pool string) AuditEvent {
+		return AuditEvent{SessionID: "s1", Outcome: "ROTATION_OUTCOME_STATUS_ONLY_NO_ELIGIBLE_ACCOUNT", Detail: PoolDetail(pool, NoEligibleAgentAccountDetail)}
+	}
+	if !r.RecordNoEligible(ctx, noEligible("")) || !r.RecordNoEligible(ctx, noEligible("zai")) {
+		t.Fatal("no-eligible episodes of different pools must each record")
+	}
+	if r.RecordNoEligible(ctx, noEligible("")) || r.RecordNoEligible(ctx, noEligible("zai")) {
+		t.Fatal("a repeat within each pool's episode must dedup")
+	}
+}

@@ -33,6 +33,7 @@ const (
 	reasonRepoAddr = "repository coordinates bosso routes by (threat model: repo_origin_url header)"
 	reasonComputed = "label computed from session state (threat model: review queue header)"
 	reasonRepoName = "repository name bosso lists and deduplicates repositories by, beside origin_url"
+	reasonPool     = "name of a vendor pool the operator chose, listed in the pool settings; account coordinates, not user content"
 	reasonSentry   = "Sentry organization slug bosso reads to report has_sentry_key; account coordinates, not user content"
 )
 
@@ -110,8 +111,10 @@ var statedResultHeaders = map[string]string{
 	"ProofConfidence.lowered_by":                  reasonCodes,
 	"RepairDoctorCheck.name":                      reasonToken,
 	"RepairLogSnapshot.hostname":                  "machine name bosso labels multi-daemon logs with",
+	"Repo.default_subagent_pool":                  reasonPool,
 	"Repo.display_name":                           reasonRepoName,
 	"Repo.sentry_org":                             reasonSentry,
+	"RepoSettings.default_subagent_pool":          reasonPool,
 	"RepoSettings.display_name":                   reasonRepoName,
 	"RepoSettings.sentry_org":                     reasonSentry,
 	"Repo.default_base_branch":                    "the repository's target branch",

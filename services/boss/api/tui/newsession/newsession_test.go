@@ -39,6 +39,9 @@ type stubClient struct {
 	agentsErr         error
 	accounts          []*pb.AgentAccount // returned by ListAgentAccounts if the wizard asks for accounts
 	accountsProvider  string             // captures the provider arg of the last ListAgentAccounts call
+	accountsErr       error              // returned by ListAgentAccounts
+	poolSupport       bool               // what SupportsUpstreamPool reports
+	poolSupportErr    error              // returned by SupportsUpstreamPool
 }
 
 func (s *stubClient) ListRepos(context.Context) ([]*pb.Repo, error) {

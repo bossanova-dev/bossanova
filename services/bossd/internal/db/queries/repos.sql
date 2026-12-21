@@ -54,6 +54,7 @@ can_auto_delete_branches = COALESCE(CAST(sqlc.narg(can_auto_delete_branches) AS 
 should_keep_branches_current = COALESCE(CAST(sqlc.narg(should_keep_branches_current) AS BOOLEAN), should_keep_branches_current),
 merge_strategy = COALESCE(sqlc.narg(merge_strategy), merge_strategy),
 sentry_org = COALESCE(sqlc.narg(sentry_org), sentry_org),
+default_subagent_pool = COALESCE(sqlc.narg(default_subagent_pool), default_subagent_pool),
 is_trusted = COALESCE(CAST(sqlc.narg(is_trusted) AS BOOLEAN), is_trusted),
 linear_api_key = CASE WHEN CAST(sqlc.arg(set_keys) AS BOOLEAN) THEN sqlc.arg(linear_api_key) ELSE linear_api_key END,
 sentry_api_key = CASE WHEN CAST(sqlc.arg(set_keys) AS BOOLEAN) THEN sqlc.arg(sentry_api_key) ELSE sentry_api_key END,

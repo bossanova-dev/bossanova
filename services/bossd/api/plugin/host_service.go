@@ -1283,13 +1283,18 @@ func (s *HostServiceServer) StartAgentRun(ctx context.Context, req *bossanovav1.
 		// Redacted: this string becomes an RPC message an operator reads.
 		return nil, grpcstatus.Errorf(codes.FailedPrecondition, "resolve account env: %s", account.RedactedMessage(accountErr))
 	}
+	runEnv := s.envOverlay(mergeAccountOverProof(s.resolveProofEnvFor(repo), accountEnv), sess.WorktreePath, repo)
+	// The subagent pool's model id rides a typed field to the plugin's settings
+	// file; the internal marker never reaches the child environment.
+	subagentModel := domain.TakeSubagentModel(runEnv)
 	startReq := &bossanovav1.StartAgentRunRequest{
-		WorkDir:  sess.WorktreePath,
-		Plan:     req.GetPrompt(),
-		LogPath:  bossalog.AgentLogFile(s.agentLogsDir, "repair-"+sessionID),
-		Model:    sess.Model,
-		Effort:   sess.EffectiveEffort,
-		ExtraEnv: s.envOverlay(mergeAccountOverProof(s.resolveProofEnvFor(repo), accountEnv), sess.WorktreePath, repo),
+		WorkDir:       sess.WorktreePath,
+		Plan:          req.GetPrompt(),
+		LogPath:       bossalog.AgentLogFile(s.agentLogsDir, "repair-"+sessionID),
+		Model:         sess.Model,
+		Effort:        sess.EffectiveEffort,
+		SubagentModel: subagentModel,
+		ExtraEnv:      runEnv,
 		// The repair run is headless: an untrusted (or unresolved) repo revokes
 		// any pre-trust of the worktree's own agent configuration (BOS-1562).
 		ProjectTrust:             repotrust.ProjectTrustFor(repo, sess.WorktreePath),

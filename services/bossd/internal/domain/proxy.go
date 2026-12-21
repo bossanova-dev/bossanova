@@ -22,6 +22,12 @@ var ErrBearerUnavailable = errors.New("bound account bearer temporarily unavaila
 // the auth-failure path acts on, and forwards nothing.
 var ErrUpstreamAuthAbsent = errors.New("bound account upstream auth absent")
 
+// ErrFailoverSuperseded marks a failover commit that did not write because the
+// binding it rotated changed while the replay was in flight. The replayed
+// request was served, but the account that served it is no longer the
+// binding's, so the proxy must not remember its credential for later requests.
+var ErrFailoverSuperseded = errors.New("failover superseded by a binding change")
+
 // SentinelAPIKey is a FIXED, non-credential marker injected as ANTHROPIC_API_KEY
 // for proxied Claude sessions (BOS-326). The interactive Claude REPL ignores
 // CLAUDE_CODE_OAUTH_TOKEN and authenticates only from the keychain unless an
@@ -70,6 +76,43 @@ func ParseProxyCompanionTarget(targetID string) (sessionID string, ok bool) {
 	return sessionID, sessionID != "" && !strings.ContainsRune(sessionID, '\x00')
 }
 
+const proxySubagentTargetPrefix = "subagent\x00"
+
+// ProxyTargetForSubagent returns the failover-proxy target for the subagent
+// traffic of target, a session or chat target. The proxy keys its sticky
+// credential and every Failover call on it, so a subagent pool's account, its
+// rotation and its audit stay apart from the main agent's, which keeps the
+// plain target.
+func ProxyTargetForSubagent(target string) string {
+	return proxySubagentTargetPrefix + target
+}
+
+// ParseProxySubagentTarget decodes a subagent target into the target it
+// belongs to, or returns ok=false for any other target.
+func ParseProxySubagentTarget(targetID string) (target string, ok bool) {
+	if !strings.HasPrefix(targetID, proxySubagentTargetPrefix) {
+		return "", false
+	}
+	target = strings.TrimPrefix(targetID, proxySubagentTargetPrefix)
+	return target, target != ""
+}
+
+// SubagentModelEnvKey marks a spawn env whose Claude process should run its
+// no-model subagents under a model id of their own. Its value is that id, not a
+// secret. It is a hand-off inside bossd: the launch edge lifts it out of the
+// env into the plugin request, which writes CLAUDE_CODE_SUBAGENT_MODEL into
+// the agent's --settings file (the only place that beats a repository's own
+// settings), so it never reaches the child's environment.
+const SubagentModelEnvKey = "BOSS_SUBAGENT_MODEL"
+
+// TakeSubagentModel removes the subagent model marker from env and returns its
+// value, "" when there is none. env is edited in place.
+func TakeSubagentModel(env map[string]string) string {
+	model := env[SubagentModelEnvKey]
+	delete(env, SubagentModelEnvKey)
+	return model
+}
+
 // FailoverResult carries a proxy failover decision from PrepareFailover to the
 // replay + CommitFailover. Auth is the next account's upstream auth — a SECRET
 // that must never be logged; it lives only long enough for the proxy to rewrite
@@ -81,6 +124,8 @@ type FailoverResult struct {
 	FromAccountID string
 	Provider      string
 	Trigger       string // ROTATION_TRIGGER_USAGE_LIMITED (429) | ROTATION_TRIGGER_AUTH_INVALIDATED (401)
+	// Pool names the subagent pool that rotated; "" is the main agent's.
+	Pool string
 }
 
 // IsCanonicalProxyToken reports whether token is exactly 64 lowercase hex chars

@@ -157,6 +157,14 @@ type ChatInput struct {
 	// wins: these only displace the session seed.
 	AgentName *string
 	Model     *string
+	// Subagent, when non-nil, is the chat's OWN subagent binding for this spawn,
+	// the pool counterpart of AccountID: a fresh row that replaces another chat
+	// carries the replaced chat's own binding, since there is no row to read it
+	// from. Nil inherits the session's. A non-nil zero binding is an own binding
+	// that runs subagents on the main pool. A resumed chat's own row still wins
+	// (spawnSubagentBinding). Take the value from
+	// domain.AgentChat.SubagentForReplacement; do not infer it from the session.
+	Subagent *models.SubagentBinding
 	// ResumeAgentSessionID, when set, resumes this prior agent session instead
 	// of minting a fresh one (claude `--resume <id>`), preserving the agent's
 	// memory of earlier attempts. The id is reused as the bossd correlation key
@@ -670,15 +678,8 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 	// returns no binding at all while GetByAgentSessionID reports not-found,
 	// before the fallback is ever read. The Step 6 -> Step 7 gap is therefore
 	// NOT covered by it.
-	var spawnChat *domain.AgentChat
-	if chatBoundAccount {
-		spawnChat = &domain.AgentChat{
-			SessionID:      sessionID,
-			AgentSessionID: agentSessionID,
-			AgentName:      spawnAgentName,
-			AccountID:      spawnAccountID,
-		}
-	}
+	spawnSubagent := spawnSubagentBinding(resumedChat, input.Subagent)
+	spawnChat := synthesizeSpawnChat(sessionID, agentSessionID, spawnAgentName, spawnAccountID, chatBoundAccount, spawnSubagent)
 	// BOS-1142: resolved before argv and before any pane exists, so a bound
 	// account whose credentials cannot be injected refuses the chat rather than
 	// starting it on the agent CLI's ambient login.
@@ -705,7 +706,9 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 		}()
 	}
 	appendPrompt, promptClasses := buildAppendSystemPromptFromFacts(launchFacts, ResolveSubagentGrantForSpawn(l.logger))
+	subagentModel := domain.TakeSubagentModel(tmuxEnv)
 	cmdResp, err := client.BuildInteractiveCommand(ctx, &bossanovav1.BuildInteractiveCommandRequest{
+		SubagentModel:        subagentModel,
 		SessionId:            providerSessionID,
 		Resume:               resuming,
 		LogPath:              logPath,
@@ -911,6 +914,7 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 		AgentName:      spawnAgentName,
 		Title:          title,
 		AccountID:      spawnAccountID,
+		Subagent:       spawnSubagent,
 		Model:          spawnModel,
 		Role:           input.Role,
 	}); err != nil {

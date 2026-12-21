@@ -908,6 +908,15 @@ message CreateSessionCommand {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 22 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // Mirror CreateSessionRequest.{pool,subagent_pool}: the third-party pool (or
+  // "anthropic") the main agent runs on, and the pool its no-model subagents run
+  // on. Pool names are not secret. bosso sends them only to a daemon that
+  // advertises daemoncaps.SessionPools, because an older daemon would drop them
+  // and silently create the session on the default pool. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string pool = 23 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string subagent_pool = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // WakeChatCommand asks the daemon to bring a chat's tmux+claude back to
@@ -1169,6 +1178,13 @@ message RecordChatCommand {
   // A new chat's model and effort; empty inherits (see ProxyRecordChatRequest).
   string model = 6;
   string effort = 7;
+  // A new chat's main-agent pool and subagent pool, with the semantics of
+  // RecordChatRequest.{pool,subagent_pool}: unset inherits the session's
+  // binding. bosso sends them only to a daemon that advertises
+  // daemoncaps.SessionPools. Additive field: older clients ignore it; no dated
+  // API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string pool = 8;
+  optional string subagent_pool = 9;
 }
 
 // DeleteChatCommand asks the daemon to delete a chat, which moves it to its
@@ -1364,6 +1380,9 @@ message UpdateRepoCommand {
   optional bool should_keep_branches_current = 14;
   optional bool can_auto_delete_branches = 15;
   optional bool can_auto_rotate = 16;
+  // Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
+  // older daemon drops it, so bosso sends it only when set.
+  optional string default_subagent_pool = 17;
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses

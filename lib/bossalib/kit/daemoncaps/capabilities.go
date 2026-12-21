@@ -44,6 +44,22 @@ const SealedNoteCommands = "sealed_note_commands"
 // OAuth token and sends the vendor key to Anthropic.
 const AgentAccountUpstreamProfile = "agent_account.upstream_profile"
 
+// AgentAccountUpstreamPool identifies support for adding a key to a third-party
+// pool by name: the daemon fills the endpoint, auth scheme and model map from
+// the pool's stored profile and refuses an unknown pool name unless the request
+// says it is a new pool. A daemon with only AgentAccountUpstreamProfile rejects
+// that request. Credential sync also reads it as "opens third-party profile
+// blobs", since this capability shipped with the profile credential kind; a
+// daemon must never advertise it without that.
+const AgentAccountUpstreamPool = "agent_account.upstream_pool"
+
+// SessionPools identifies support for a session's or chat's main-agent pool and
+// subagent pool (CreateSessionRequest.pool and subagent_pool, RecordChatRequest.
+// pool and subagent_pool). A daemon without it drops the fields and starts the
+// session on the default Anthropic pool, so a caller that asked for a vendor
+// pool must be refused instead.
+const SessionPools = "session.pools"
+
 // requiredFeatures names each capability's feature and the call a refusal skips.
 var requiredFeatures = map[string][2]string{
 	MergeExpectedHeadSHA:        {"the merge head pin", "merge"},
@@ -52,6 +68,8 @@ var requiredFeatures = map[string][2]string{
 	SealedUserCommands:          {"sealed user-scoped command bodies", "sealed command"},
 	SealedNoteCommands:          {"sealed repository note bodies", "sealed command"},
 	AgentAccountUpstreamProfile: {"third-party upstream accounts", "account credential write"},
+	AgentAccountUpstreamPool:    {"adding a key to a third-party pool by name", "account credential write"},
+	SessionPools:                {"choosing a session's main-agent and subagent pools", "session create"},
 }
 
 // Prober is the capability RPC implemented by a daemon client.
@@ -73,10 +91,14 @@ func Require(ctx context.Context, probe Prober, capability string) error {
 }
 
 // RequireForAgentAccountCredential refuses to send a third-party upstream profile
-// to a daemon that does not advertise AgentAccountUpstreamProfile. provider is
-// empty when the caller does not know it, as on refresh. Any other credential
-// needs no probe.
+// to a daemon that does not advertise AgentAccountUpstreamProfile, and an
+// add-a-key-to-a-pool request to one that does not advertise
+// AgentAccountUpstreamPool. provider is empty when the caller does not know it,
+// as on refresh. Any other credential needs no probe.
 func RequireForAgentAccountCredential(ctx context.Context, probe Prober, provider string, credential []byte) error {
+	if agentcred.DeclaresUpstreamAdd(credential) {
+		return Require(ctx, probe, AgentAccountUpstreamPool)
+	}
 	if !agentcred.DeclaresUpstreamProfile(credential) && (provider != "claude" || !agentcred.IsUpstreamProfileBlob(credential)) {
 		return nil
 	}

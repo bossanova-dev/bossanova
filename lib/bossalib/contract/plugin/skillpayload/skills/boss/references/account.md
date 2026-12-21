@@ -12,18 +12,20 @@ Register an agent account
 
 **Flags:**
 
-- `--auth-scheme` — --upstream only: how the key is sent (bearer|x_api_key) (default: bearer)
-- `--base-url` — --upstream only: the endpoint's https base URL, e.g. https://api.deepseek.com/anthropic
+- `--auth-scheme` — --upstream/--preset only: how the key is sent (bearer|x_api_key); default: the pool's, else the preset's, else bearer
+- `--base-url` — --upstream/--preset only: the endpoint's https base URL (an existing pool must already use it)
 - `--codex-bin` — codex only: path to the codex CLI; default: this shell’s PATH, then the daemon’s service PATH
 - `--credential-file` — Read the credential from a file (or '-' for stdin); preferred over --token
 - `--label` — Human label, unique per provider (required for the non-interactive flag path)
-- `--model-map` — --upstream only: endpoint model ids, e.g. default=deepseek-v4-flash,opus=deepseek-v4-pro (default is required)
+- `--model` — --upstream/--preset only: the one model every Claude tier uses; default: the preset's first model. Curated, first is the default; deepseek: deepseek-flash, deepseek-v4-pro; zai: glm-5.4; kimi: kimi-k3, kimi-k3.1-pro; openrouter: z-ai/glm-5.4, moonshotai/kimi-k3.1-pro, deepseek/deepseek-v4.1-flash, minimax/minimax-m4, qwen/qwen4-max. An id outside the list is allowed; the add-time check judges it. A custom pool needs --base-url and --model
+- `--new-pool` — --upstream/--preset only: create the pool; required when other pools exist and the name is not one of them, so a typo cannot start a second pool
+- `--preset` — claude only: fill a third-party pool's endpoint, auth scheme and model from a preset (deepseek|zai|kimi|openrouter|custom); the pool name defaults to the preset name, plus the model for a preset with several. The key comes from --token-stdin, --credential-file or --token
 - `--priority` — Sort order; lower = preferred (default: 0)
 - `--provider` — Account provider (antigravity|claude|codex) (or pass as a positional arg)
 - `--timeout` — Deadline for an interactive registration walkthrough (default: 10m0s)
 - `--token` — Credential token (prefer --credential-file - or stdin to keep it out of shell history)
 - `--token-stdin` — claude only: read the setup token from stdin instead of running the walkthrough
-- `--upstream` — claude only: add a third-party Anthropic-compatible account in this pool (e.g. deepseek); its key comes from --token-stdin, --credential-file or --token
+- `--upstream` — claude only: add a key to this third-party Anthropic-compatible pool (e.g. zai). An existing pool needs only its name and the key; a new pool needs --preset, or --base-url and --model
 
 ### `boss account devices`
 
@@ -117,7 +119,7 @@ Remove an account and its stored credential
 - `--everywhere` — For a synced account, delete it from Bossanova Cloud and every daemon
 - `--this-machine` — For a synced account, remove it from this machine only (stops syncing here)
 
-### `boss account switch <session> <account> [flags]`
+### `boss account switch <session> [<account>] [flags]`
 
 Stop a session's live chat, rebind it to the chosen account, and resume
 
@@ -125,6 +127,7 @@ Stop a session's live chat, rebind it to the chosen account, and resume
 
 - `--chat` — Target a specific agent chat (agent session id); default: the session's primary live chat
 - `--force` — Interrupt a mid-turn / WORKING chat
+- `--subagent-pool` — Move the chat's no-model subagents to this pool (a pool name, "anthropic", or "same" for the main agent's own pool). Changes only the subagent pool, so no <account> is given; the chat restarts to apply it
 
 ### `boss account test <account-id> [flags]`
 

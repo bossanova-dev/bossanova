@@ -206,6 +206,12 @@ func (s *routerClientFixture) ListAgentAccounts(context.Context, string, bool) (
 	return s.accounts, nil
 }
 
+// SupportsUpstreamPool reports a daemon with no pool support, so the wizard and
+// the chat picker offer no pool step to a fixture that never configured one.
+func (s *routerClientFixture) SupportsUpstreamPool(context.Context) (bool, error) {
+	return false, nil
+}
+
 func (s *routerClientFixture) GetSessionTimeline(context.Context, string) ([]*pb.TimelineStep, error) {
 	return nil, nil
 }

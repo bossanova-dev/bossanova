@@ -23,6 +23,11 @@ func (b *Backend) CreateSession(ctx context.Context, req *pb.CreateSessionReques
 			return nil, err
 		}
 	}
+	if req.Pool != nil || req.SubagentPool != nil {
+		if err := daemoncaps.Require(ctx, b.rpc, daemoncaps.SessionPools); err != nil {
+			return nil, err
+		}
+	}
 	stream, err := b.rpc.CreateSession(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

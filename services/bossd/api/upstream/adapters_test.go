@@ -696,6 +696,43 @@ func TestSessionCreatorAdapter_Create_EmptyAgentNameStaysNil(t *testing.T) {
 	}
 }
 
+// Dropping the pools would start the session on the default pool when the
+// caller chose another.
+func TestSessionCreatorAdapter_Create_CarriesThePoolChoice(t *testing.T) {
+	ptr := func(v string) *string { return &v }
+	tests := []struct {
+		name         string
+		pool         *string
+		subagentPool *string
+	}{
+		{"neither", nil, nil},
+		{"main pool", ptr("zai"), nil},
+		{"subagent pool", nil, ptr("anthropic")},
+		{"both", ptr("zai"), ptr("kimi")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeStreamCreateSessioner{}
+			adapter := &SessionCreatorAdapter{Server: fake, Logger: zerolog.Nop()}
+			ch, err := adapter.Create(context.Background(), &pb.CreateSessionCommand{RepoId: "r1", Title: "x", Pool: tc.pool, SubagentPool: tc.subagentPool}, "cmd-pool")
+			if err != nil {
+				t.Fatalf("Create returned error: %v", err)
+			}
+			drainCreateChunks(t, ch)
+			if !equalOptionalString(fake.lastReq.Pool, tc.pool) || !equalOptionalString(fake.lastReq.SubagentPool, tc.subagentPool) {
+				t.Fatalf("pool/subagent_pool = %v/%v, want %v/%v", fake.lastReq.Pool, fake.lastReq.SubagentPool, tc.pool, tc.subagentPool)
+			}
+		})
+	}
+}
+
+func equalOptionalString(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
 func TestSessionCreatorAdapter_Create_TerminalErrorChunk(t *testing.T) {
 	fake := &fakeStreamCreateSessioner{
 		responses: []*pb.CreateSessionResponse{
@@ -861,6 +898,11 @@ func TestCommandHandlerAdapter_RecordChat_OptionalFieldMapping(t *testing.T) {
 			name: "named agent, model and effort reach the daemon",
 			cmd:  &pb.RecordChatCommand{SessionId: "s1", AgentSessionId: "as1", Title: "title", Resume: true, AgentName: "codex", Model: "gpt-x", Effort: "high"},
 			want: &pb.RecordChatRequest{SessionId: "s1", AgentSessionId: "as1", Title: "title", Resume: true, AgentName: ptr("codex"), Model: ptr("gpt-x"), Effort: ptr("high")},
+		},
+		{
+			name: "pools reach the daemon, an explicit empty subagent pool included",
+			cmd:  &pb.RecordChatCommand{SessionId: "s1", AgentSessionId: "as1", Title: "title", Pool: ptr("zai"), SubagentPool: ptr("")},
+			want: &pb.RecordChatRequest{SessionId: "s1", AgentSessionId: "as1", Title: "title", Pool: ptr("zai"), SubagentPool: ptr("")},
 		},
 	}
 

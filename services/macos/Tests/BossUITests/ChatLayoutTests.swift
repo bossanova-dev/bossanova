@@ -24,10 +24,7 @@ extension KeyboardFocusTests {
         $0.date = .constant(FakeBackend.designNow)
       } operation: {
         let model = AppModel(preferences: UserDefaults(suiteName: "chat-layout-\(UUID().uuidString)")!)
-        let window = NSWindow(
-          contentRect: CGRect(x: -20000, y: -20000, width: 1000, height: 700), styleMask: [.titled], backing: .buffered,
-          defer: false)
-        window.isReleasedWhenClosed = false
+        let window = OffscreenWindow(width: 1000, height: 700)
         window.contentView = NSHostingView(
           rootView: ChatsView(session: session, model: model)
             .defaultAppStorage(UserDefaults(suiteName: "chat-layout-\(UUID().uuidString)")!))

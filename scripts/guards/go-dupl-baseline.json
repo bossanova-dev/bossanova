@@ -25,8 +25,8 @@
       "internal/daemonlife/launchd.go|internal/daemonlife/launchd.go": 1
     },
     "services/bossd": {
-      "api/upstream/account_commands.go|api/upstream/account_commands.go": 6,
-      "api/upstream/account_commands.go|api/upstream/command_dispatcher.go": 40,
+      "api/upstream/account_commands.go|api/upstream/account_commands.go": 3,
+      "api/upstream/account_commands.go|api/upstream/command_dispatcher.go": 31,
       "api/upstream/command_dispatcher.go|api/upstream/command_dispatcher.go": 74,
       "api/upstream/command_dispatcher.go|api/upstream/repo_setup_command.go": 5,
       "internal/db/agent_run_store.go|internal/db/agent_run_store.go": 1,

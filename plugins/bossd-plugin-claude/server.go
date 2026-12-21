@@ -132,7 +132,7 @@ func (s *Server) StartAgentRun(_ context.Context, req *bossanovav1.StartAgentRun
 	// would propagate to runner.Start's procCtx and SIGTERM the just-started
 	// claude process within milliseconds. The runner owns subprocess
 	// lifecycle via its own Stop()/cancel paths.
-	sid, err := s.runner.StartWithPolicy(context.Background(), req.WorkDir, req.Plan, resume, req.SessionId, req.LogPath, req.GetModel(), req.GetEffort(), req.GetExtraEnv(), req.GetShouldTrustProjectConfig(), req.GetUnattendedPermissionPolicy())
+	sid, err := s.runner.StartWithSettings(context.Background(), req.WorkDir, req.Plan, resume, req.SessionId, req.LogPath, req.GetModel(), req.GetEffort(), req.GetExtraEnv(), req.GetShouldTrustProjectConfig(), req.GetUnattendedPermissionPolicy(), req.GetSubagentModel())
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "start run: %v", err)
 	}
@@ -243,15 +243,21 @@ func (s *Server) BuildInteractiveCommand(ctx context.Context, req *bossanovav1.B
 	}
 	var policySettings writtenPolicySettings
 	defer policySettings.cleanupOnError(&retErr)
-	if s.runner != nil && s.runner.dangerouslySkipPermissions {
+	skipPermissions := s.runner != nil && s.runner.dangerouslySkipPermissions
+	if skipPermissions {
 		args = append(args, "--dangerously-skip-permissions")
-	} else if policy := req.GetUnattendedPermissionPolicy(); policy != nil {
+	}
+	var policy *bossanovav1.UnattendedPermissionPolicy
+	if !skipPermissions {
+		policy = req.GetUnattendedPermissionPolicy()
+	}
+	if subagentModel := req.GetSubagentModel(); policy != nil || strings.TrimSpace(subagentModel) != "" {
 		var err error
-		policySettings, err = writeUnattendedPolicySettings(policy, req.GetWorktreePath(), req.GetLogPath(), req.GetSessionId())
+		policySettings, err = writeLaunchSettings(policy, subagentModel, req.GetWorktreePath(), req.GetLogPath(), req.GetSessionId())
 		if err != nil {
-			return nil, status.Errorf(codes.Internal, "write unattended permission policy: %v", err)
+			return nil, status.Errorf(codes.Internal, "write launch settings: %v", err)
 		}
-		args = append(args, unattendedPolicyArgs(policySettings.path)...)
+		args = append(args, launchSettingsArgs(policySettings.path, policy != nil)...)
 	}
 	// The declaration is set in the same branch that appends the flag, so it
 	// cannot drift from what actually reached argv: no append, no claim.

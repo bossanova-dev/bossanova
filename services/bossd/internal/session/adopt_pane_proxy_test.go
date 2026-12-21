@@ -146,6 +146,8 @@ type adoptSweepCfg struct {
 	bakedURL    string // default canonical at proxyPort with paneTok
 	unbound     bool   // when true, force lc.proxyPort = 0 after building
 	emptyEnv    bool   // when true, the pane has no ANTHROPIC_BASE_URL at all
+	// chatSubagentPool, when set, gives the chat its own subagent binding.
+	chatSubagentPool string
 }
 
 func newAdoptSweepLifecycle(t *testing.T, cfg adoptSweepCfg) (*Lifecycle, *recordingRegistrar) {
@@ -178,6 +180,11 @@ func newAdoptSweepLifecycle(t *testing.T, cfg adoptSweepCfg) (*Lifecycle, *recor
 		AccountID:       cfg.chatAccount,
 		TmuxSessionName: &name,
 	}}}
+	if cfg.chatSubagentPool != "" {
+		chats.chatsWithTmux[0].SubagentPool = &cfg.chatSubagentPool
+		chats.chatsWithTmux[0].SubagentAccountID = strptr("pool-acct")
+		chats.chatsWithTmux[0].SubagentModel = "pool-model"
+	}
 
 	reg := &recordingRegistrar{}
 	lc := &Lifecycle{
@@ -213,6 +220,11 @@ func TestAdoptSurvivingPaneProxyTokens(t *testing.T) {
 			name: "same-agent unbound chat inherits session account -> SESSION shape",
 			cfg:  adoptSweepCfg{enabled: true, hasSession: true, sessAccount: strptr("acct-sess")},
 			want: []adoptCall{{kind: "session", token: paneTok, sessionID: "sess-1"}},
+		},
+		{
+			name: "unbound chat with its own subagent pool -> CHAT shape on the session account",
+			cfg:  adoptSweepCfg{enabled: true, hasSession: true, sessAccount: strptr("acct-sess"), chatSubagentPool: "vendor-a"},
+			want: []adoptCall{{kind: "chat", token: paneTok, sessionID: "sess-1", agentSessionID: "agent-01", accountID: "acct-sess"}},
 		},
 		{
 			name: "chat-bound -> CHAT shape with chat account",

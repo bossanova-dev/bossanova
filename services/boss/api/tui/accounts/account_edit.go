@@ -10,6 +10,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	"github.com/recurser/boss/api/tui/ui"
+	"github.com/recurser/boss/internal/domain/display"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -570,7 +571,11 @@ func accountDetailRows(a *pb.AgentAccount, now time.Time, sync syncRegistry) []u
 	for _, window := range visibleModelWindows(u) {
 		rows = append(rows, ui.KeyValue{Key: "Usage " + window.GetModelName(), Value: accountUsageWindowDetail(u, window.GetUtil(), window.GetResetsAt(), now)})
 	}
-	return append(rows, sync.detailRows(a)...)
+	rows = append(rows, sync.detailRows(a)...)
+	if reason := display.SyncHoldReason(a); reason != "" {
+		rows = append(rows, ui.KeyValue{Key: "Not synced", Value: reason})
+	}
+	return rows
 }
 
 // accountEditKeyWidth is the key column shared by the details and the editable

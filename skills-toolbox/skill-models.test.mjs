@@ -8,8 +8,11 @@ import { fileURLToPath } from 'node:url'
 import { tempDir } from '../scripts/test-infra/test-tmpdir.mjs'
 import {
   codexSessionEffort,
+  isVendorSubagentModel,
   resolveConfiguredModel,
+  resolveDispatch,
   resolveRoleModel,
+  resolveSubagentPoolRoles,
   sameDispatch,
 } from './skill-models.mjs'
 
@@ -452,4 +455,161 @@ test("the codex session effort is its rollout's latest turn effort, read past lo
   fs.mkdirSync(path.join(user, '.codex'))
   fs.renameSync(path.join(home, 'sessions'), path.join(user, '.codex', 'sessions'))
   assert.equal(codexSessionEffort({ HOME: user, CODEX_THREAD_ID: thread }), 'xhigh')
+})
+
+test('a vendor subagent model is any CLAUDE_CODE_SUBAGENT_MODEL that is not an Anthropic alias or claude- id', () => {
+  for (const vendor of ['glm-5.4', 'kimi-k2', 'anthropic/claude-sonnet-4', 'gpt-5.5']) {
+    assert.equal(isVendorSubagentModel(vendor), true, vendor)
+  }
+  for (const anthropic of [
+    'opus',
+    'sonnet',
+    'haiku',
+    'fable',
+    'opus[1m]',
+    'sonnet[1m]',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5[1m]',
+  ]) {
+    assert.equal(isVendorSubagentModel(anthropic), false, anthropic)
+  }
+  for (const none of [undefined, null, '', '  ']) {
+    assert.equal(isVendorSubagentModel(none), false, String(none))
+  }
+})
+
+test('resolveSubagentPoolRoles defaults to the build implementer and warns on a malformed value', () => {
+  assert.deepEqual(resolveSubagentPoolRoles(undefined), {
+    roles: ['buildImplementer'],
+    warning: null,
+  })
+  assert.deepEqual(resolveSubagentPoolRoles([]), { roles: [], warning: null })
+  assert.deepEqual(resolveSubagentPoolRoles(['buildImplementer', 'epicChild']), {
+    roles: ['buildImplementer', 'epicChild'],
+    warning: null,
+  })
+  for (const bad of ['buildImplementer', {}, 7, ['nope'], ['buildImplementer', 3]]) {
+    const resolved = resolveSubagentPoolRoles(bad)
+    assert.deepEqual(resolved.roles, ['buildImplementer'], JSON.stringify(bad))
+    assert.match(resolved.warning ?? '', /subagentPoolRoles/)
+  }
+})
+
+/**
+ * The Claude dispatch for `role` in a checkout whose `.boss-skills.json` is `config`.
+ * @param {import('node:test').TestContext} t
+ */
+function poolDispatch(t, config, role, subagentModel, agent = 'claude') {
+  const cwd = tempDir('skill-models-pool-', t)
+  if (config) fs.writeFileSync(path.join(cwd, '.boss-skills.json'), JSON.stringify(config))
+  const warnings = []
+  const env = subagentModel === undefined ? {} : { CLAUDE_CODE_SUBAGENT_MODEL: subagentModel }
+  const spec = resolveDispatch({
+    role,
+    agent,
+    self: 'opus',
+    cwd,
+    env,
+    stderr: (chunk) => warnings.push(chunk),
+  })
+  return { spec, warnings: warnings.join('') }
+}
+
+const ROUTINE_REVIEW_ROLES = [
+  'reviewGuidelines',
+  'reviewVerifier',
+  'verifyIntent',
+  'verifyProofAuthor',
+  'verifyExtension',
+  'verifySecondJudge',
+]
+
+test('with a vendor pool active only the allowlisted roles stay on it; the rest name sonnet', (t) => {
+  for (const role of ROUTINE_REVIEW_ROLES) {
+    const { spec, warnings } = poolDispatch(t, null, role, 'glm-5.4')
+    assert.deepEqual(spec, { model: 'sonnet', effort: 'high' }, role)
+    assert.equal(warnings, '')
+  }
+  assert.deepEqual(poolDispatch(t, null, 'buildImplementer', 'glm-5.4').spec, {
+    model: null,
+    effort: null,
+  })
+  assert.deepEqual(poolDispatch(t, null, 'reviewVerifier', 'anthropic/claude-sonnet-4').spec, {
+    model: 'sonnet',
+    effort: 'high',
+  })
+})
+
+test('a configured model beats the pool fallback, and judgement roles keep naming the dispatcher', (t) => {
+  const config = { models: { reviewGuidelines: 'haiku' } }
+  assert.deepEqual(poolDispatch(t, config, 'reviewGuidelines', 'glm-5.4').spec, {
+    model: 'haiku',
+    effort: null,
+  })
+  assert.deepEqual(poolDispatch(t, null, 'reviewCorrectness', 'glm-5.4').spec, {
+    model: 'opus',
+    effort: 'medium',
+  })
+  assert.deepEqual(poolDispatch(t, null, 'epicChild', 'glm-5.4').spec, {
+    model: 'opus[1m]',
+    effort: 'medium',
+  })
+})
+
+test('without a vendor pool a routine role keeps naming no model', (t) => {
+  for (const subagentModel of [undefined, '', 'sonnet', 'opus[1m]', 'claude-sonnet-5-5']) {
+    const { spec } = poolDispatch(t, null, 'reviewVerifier', subagentModel)
+    assert.equal(spec.model, null, String(subagentModel))
+  }
+})
+
+test('subagentPoolRoles replaces the default allowlist', (t) => {
+  const config = { subagentPoolRoles: ['reviewGuidelines'] }
+  assert.deepEqual(poolDispatch(t, config, 'reviewGuidelines', 'glm-5.4').spec, {
+    model: null,
+    effort: null,
+  })
+  assert.deepEqual(poolDispatch(t, config, 'buildImplementer', 'glm-5.4').spec, {
+    model: 'sonnet',
+    effort: 'high',
+  })
+  assert.deepEqual(poolDispatch(t, { subagentPoolRoles: [] }, 'buildImplementer', 'glm-5.4').spec, {
+    model: 'sonnet',
+    effort: 'high',
+  })
+})
+
+test('a malformed subagentPoolRoles warns and uses the default allowlist', (t) => {
+  for (const bad of ['buildImplementer', ['nope']]) {
+    const config = { subagentPoolRoles: bad }
+    const builder = poolDispatch(t, config, 'buildImplementer', 'glm-5.4')
+    assert.equal(builder.spec.model, null, JSON.stringify(bad))
+    assert.match(builder.warnings, /subagentPoolRoles/)
+    assert.equal(poolDispatch(t, config, 'reviewVerifier', 'glm-5.4').spec.model, 'sonnet')
+  }
+})
+
+test('the vendor pool fallback applies to claude only', (t) => {
+  assert.deepEqual(poolDispatch(t, null, 'reviewVerifier', 'glm-5.4', 'codex').spec, {
+    model: null,
+    effort: null,
+    forkTurns: 'none',
+  })
+  assert.deepEqual(poolDispatch(t, null, 'reviewVerifier', 'glm-5.4', 'antigravity').spec, {
+    model: null,
+    effort: null,
+  })
+})
+
+test('a dispatch that names sonnet under a vendor pool runs on sonnet, not the pool', () => {
+  const env = { CLAUDE_CODE_SUBAGENT_MODEL: 'glm-5.4' }
+  const named = { model: 'sonnet', effort: 'high' }
+  const pooled = { model: null, effort: null }
+  const context = { agent: 'claude', self: 'opus', env }
+  assert.equal(sameDispatch(named, pooled, context), false)
+  assert.equal(sameDispatch(named, { model: 'sonnet', effort: 'high' }, context), true)
+  assert.equal(
+    sameDispatch(named, { model: 'sonnet', effort: 'high' }, { ...context, self: 'sonnet' }),
+    true,
+  )
 })

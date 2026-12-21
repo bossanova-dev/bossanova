@@ -17,6 +17,7 @@ go_library(
         "chatpicker_labels.go",
         "chatpicker_layout.go",
         "chatpicker_messages.go",
+        "chatpicker_pool.go",
         "chatpicker_rows.go",
         "chatpicker_summary.go",
         "chatpicker_switch.go",
@@ -28,6 +29,7 @@ go_library(
     importpath = "github.com/recurser/boss/api/tui/chatpicker",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/attention",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -69,6 +71,7 @@ go_test(
         "chatpicker_messages_test.go",
         "chatpicker_mixed_attention_test.go",
         "chatpicker_phase_polling_test.go",
+        "chatpicker_pool_test.go",
         "chatpicker_replaced_test.go",
         "chatpicker_session_phase_test.go",
         "chatpicker_spinner_test.go",

@@ -384,9 +384,30 @@ func TestToolSurfaceSizeRatchet(t *testing.T) {
 	// RE-PINNED DOWN 2026-12-18 (PR 5178): 98 tools / 75,595 bytes (-4 bytes),
 	// same method. register_github_callback says a merged wait also hears its
 	// blocked PR; a terser description pays for it.
+	// RE-PINNED DOWN 2026-12-21: 98 tools / 75,576 bytes (-19 bytes), same
+	// method. add_account gains the preset and new_pool arguments of `boss
+	// account add --preset/--new-pool`; account tool descriptions and argument
+	// docs that restated each other pay for them.
+	// RE-PINNED DOWN 2026-12-21: 98 tools / 75,500 bytes (-76 bytes), same
+	// method. create_session, start_chat and switch_account gain pool and
+	// subagent_pool arguments (boss new --pool/--subagent-pool); create_session's
+	// and update_note's prose and argument docs, and get_note's description,
+	// shed words that restated the argument names to pay for them.
+	// RE-PINNED DOWN 2026-12-21: 98 tools / 75,484 bytes (-16 bytes), same
+	// method. add_account gains the model argument of `boss account add
+	// --model`, and model_map becomes an advanced alternative; argument docs
+	// that restated each other pay for it.
+	// RE-PINNED DOWN 2026-12-21: 98 tools / 75,460 bytes (-10 bytes), same
+	// method. update_repo gains default_subagent_pool (boss repo update
+	// --subagent-pool); its own argument docs that restated the argument names
+	// pay for it.
+	// RE-PINNED DOWN 2026-12-21: 98 tools / 75,447 bytes (-13 bytes), same
+	// method. create_session's subagent_pool says an omitted value follows the
+	// repo's default pool; the detach argument doc that restated its purpose
+	// pays for it.
 	const (
 		maxToolCount   = 98
-		maxSchemaBytes = 75595
+		maxSchemaBytes = 75447
 	)
 
 	const perTurnCost = "Every tool's name, description and input schema is resident in the cached prompt prefix and is re-paid on EVERY turn of EVERY session, on both providers — Codex cannot even shed it to a subagent."

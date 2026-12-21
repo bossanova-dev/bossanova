@@ -25,11 +25,7 @@ extension KeyboardFocusTests {
 
     /// The reply field's editor once the card's field has the keyboard.
     func editor(_ replies: ProofReplies, send: @escaping () -> Void) async throws -> (NSWindow, NSTextView?) {
-      // Off-screen, so a test run never draws over the person's work; Swift owns the window.
-      let window = NSWindow(
-        contentRect: CGRect(x: -20000, y: -20000, width: 400, height: 200), styleMask: [.titled], backing: .buffered,
-        defer: false)
-      window.isReleasedWhenClosed = false
+      let window = OffscreenWindow(width: 400, height: 200)
       window.contentView = NSHostingView(rootView: Host(replies: replies, send: send))
       window.orderFront(nil)
       var editor: NSTextView?

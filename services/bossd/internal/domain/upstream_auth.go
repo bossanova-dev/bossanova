@@ -55,3 +55,15 @@ func (a UpstreamAuth) GoString() string { return a.String() }
 // spawn whose env still carries the marker must be refused, never started on
 // the machine's own Claude login. Its value is the pool name, not a secret.
 const UpstreamProfileEnvKey = "BOSS_UPSTREAM_PROFILE"
+
+// UpstreamModelEnv is the part of a profile account's spawn env that makes
+// Claude Code's model aliases resolve to the profile's ids. It is shared by a
+// main agent on the pool and by the Claude children of a non-Claude agent, so
+// both send ids the vendor serves. It never carries the key.
+func UpstreamModelEnv(profile *agentcred.UpstreamProfile) map[string]string {
+	return map[string]string{
+		"ANTHROPIC_DEFAULT_OPUS_MODEL":   profile.Models.For("opus"),
+		"ANTHROPIC_DEFAULT_SONNET_MODEL": profile.Models.For("sonnet"),
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL":  profile.Models.For("haiku"),
+	}
+}

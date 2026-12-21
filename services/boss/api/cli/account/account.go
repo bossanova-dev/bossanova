@@ -29,28 +29,31 @@ import (
 // underlying timestamp is nil/zero. There is NO credential field — the secret
 // blob never crosses this boundary.
 type accountJSON struct {
-	ID                        string   `json:"id"`
-	Provider                  string   `json:"provider"`
-	Label                     string   `json:"label"`
-	Status                    string   `json:"status"`
-	Priority                  int32    `json:"priority"`
-	Health                    string   `json:"health"`
-	CredentialSyncBlockReason string   `json:"credential_sync_block_reason"`
-	Tier                      string   `json:"tier"`
-	AllowedModels             []string `json:"allowed_models"`
-	CooldownUntil             string   `json:"cooldown_until"`
-	LastUsedAt                string   `json:"last_used_at"`
-	LastTestOkAt              string   `json:"last_test_ok_at"`
-	LastTestError             string   `json:"last_test_error"`
-	CreatedAt                 string   `json:"created_at"`
-	UpdatedAt                 string   `json:"updated_at"`
-	Util5h                    float64  `json:"util_5h"`
-	Reset5h                   string   `json:"reset_5h"`
-	Util7d                    float64  `json:"util_7d"`
-	Reset7d                   string   `json:"reset_7d"`
-	UsageStatus               string   `json:"usage_status"`
-	PlanTier                  string   `json:"plan_tier"`
-	UsageFetchedAt            string   `json:"usage_fetched_at"`
+	ID                        string `json:"id"`
+	Provider                  string `json:"provider"`
+	Label                     string `json:"label"`
+	Status                    string `json:"status"`
+	Priority                  int32  `json:"priority"`
+	Health                    string `json:"health"`
+	CredentialSyncBlockReason string `json:"credential_sync_block_reason"`
+	// Why a third-party account is not yet on the user's other machines, with
+	// the fix; empty when nothing holds it. Additive.
+	CredentialSyncHoldReason string   `json:"credential_sync_hold_reason"`
+	Tier                     string   `json:"tier"`
+	AllowedModels            []string `json:"allowed_models"`
+	CooldownUntil            string   `json:"cooldown_until"`
+	LastUsedAt               string   `json:"last_used_at"`
+	LastTestOkAt             string   `json:"last_test_ok_at"`
+	LastTestError            string   `json:"last_test_error"`
+	CreatedAt                string   `json:"created_at"`
+	UpdatedAt                string   `json:"updated_at"`
+	Util5h                   float64  `json:"util_5h"`
+	Reset5h                  string   `json:"reset_5h"`
+	Util7d                   float64  `json:"util_7d"`
+	Reset7d                  string   `json:"reset_7d"`
+	UsageStatus              string   `json:"usage_status"`
+	PlanTier                 string   `json:"plan_tier"`
+	UsageFetchedAt           string   `json:"usage_fetched_at"`
 	// Credential-check state (BOS-1141/BOS-1142). These are deliberately three
 	// separate fields rather than one rolled-up string: "never checked" and
 	// "checked, found nothing wrong" are opposite facts, and a consumer that
@@ -88,6 +91,7 @@ func accountToJSON(a *pb.AgentAccount) accountJSON {
 		Priority:                  a.GetPriority(),
 		Health:                    a.GetHealth(),
 		CredentialSyncBlockReason: a.GetCredentialSyncBlockReason(),
+		CredentialSyncHoldReason:  display.SyncHoldReason(a),
 		Tier:                      a.GetTier(),
 		AllowedModels:             a.GetAllowedModels(),
 		CooldownUntil:             cliutil.Rfc3339OrEmpty(a.GetCooldownUntil()),
@@ -230,6 +234,9 @@ func accountLS(cmd *cobra.Command, c accountLister, registry SyncedRegistryFacto
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), legend)
 	}
 
+	writeSyncHolds(cmd.OutOrStdout(), accounts)
+	writeAccountPools(cmd.OutOrStdout(), accounts)
+
 	// BOS-327: steer the operator to the real remedy when a provider has accounts
 	// but none ELIGIBLE — rotation cannot switch onto a disabled or unhealthy
 	// account, and the rotation history's "no eligible account — status only" line
@@ -242,6 +249,25 @@ func accountLS(cmd *cobra.Command, c accountLister, registry SyncedRegistryFacto
 		}
 	}
 	return nil
+}
+
+// writeSyncHolds prints, under the table, why each held third-party account is
+// not on the user's other machines, so the reason and its fix sit next to the
+// row they explain. Accounts nothing holds add no line.
+func writeSyncHolds(w io.Writer, accounts []*pb.AgentAccount) {
+	var lines []string
+	for _, a := range accounts {
+		if reason := display.SyncHoldReason(a); reason != "" {
+			lines = append(lines, fmt.Sprintf("%s: %s", cliutil.OrDash(a.GetLabel()), reason))
+		}
+	}
+	if len(lines) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintln(w)
+	for _, line := range lines {
+		_, _ = fmt.Fprintln(w, line)
+	}
 }
 
 // noEligibleAccountHints returns one hint line per provider that has ≥1 account
@@ -574,14 +600,14 @@ func (g *group) runAccountAddDispatch(cmd *cobra.Command, args []string) error {
 	if provider == "claude" && cmd.Flags().Changed("codex-bin") {
 		return errors.New("--codex-bin is codex only; use it with boss account add codex")
 	}
-	if cmd.Flags().Changed("upstream") {
+	if cmd.Flags().Changed("upstream") || cmd.Flags().Changed("preset") {
 		return g.runAccountAddUpstream(cmd, provider)
 	}
-	for _, flag := range []string{"base-url", "auth-scheme", "model-map"} {
+	for _, flag := range []string{"base-url", "auth-scheme", "model", "model-map", "new-pool"} {
 		if cmd.Flags().Changed(flag) {
-			// Without --upstream the key would be stored as a Claude token and
-			// sent to Anthropic.
-			return fmt.Errorf("--%s needs --upstream", flag)
+			// Without --upstream or --preset the key would be stored as a
+			// Claude token and sent to Anthropic.
+			return fmt.Errorf("--%s needs --upstream or --preset", flag)
 		}
 	}
 	// Non-interactive path: a credential source pins the BOS-160 flag behavior.
@@ -755,22 +781,31 @@ func switchTargetAccountID(arg string) string {
 	}
 }
 
-// runAccountSwitch is the cobra RunE for `boss account switch <session> <account>`.
+// runAccountSwitch is the cobra RunE for `boss account switch <session> [<account>]`.
 func (g *group) runAccountSwitch(cmd *cobra.Command, args []string) error {
 	c, err := g.newClient(cmd)
 	if err != nil {
 		return err
 	}
-	return accountSwitch(cmd, c, args[0], args[1])
+	return accountSwitch(cmd, c, args[0], args[1:]...)
 }
 
 // accountSwitch stops the session's live chat, rebinds it to the chosen
 // account, and respawns with resume. It is split from runAccountSwitch so tests
-// can drive it with a fake accountSwitcher without a live daemon.
-func accountSwitch(cmd *cobra.Command, c accountSwitcher, sessionArg, accountArg string) error {
+// can drive it with a fake accountSwitcher without a live daemon. accountArgs
+// is the positional <account>: one value, or none when --subagent-pool stands in.
+func accountSwitch(cmd *cobra.Command, c accountSwitcher, sessionArg string, accountArgs ...string) error {
+	accountArg := ""
+	if len(accountArgs) > 0 {
+		accountArg = accountArgs[0]
+	}
 	req := &pb.SwitchSessionAgentAccountRequest{
 		SessionId: sessionArg,
 		AccountId: switchTargetAccountID(accountArg),
+	}
+	isPoolChange, err := subagentPoolRequest(cmd, req, accountArg, len(accountArgs) > 0)
+	if err != nil {
+		return err
 	}
 	if force, _ := cmd.Flags().GetBool("force"); force {
 		req.Force = true
@@ -792,7 +827,11 @@ func accountSwitch(cmd *cobra.Command, c accountSwitcher, sessionArg, accountArg
 		}
 		return fmt.Errorf("switch account: %w", err)
 	}
-	_, _ = fmt.Fprintln(cmd.OutOrStdout(), resp.GetNoticeText())
+	notice := resp.GetNoticeText()
+	if isPoolChange {
+		notice = subagentSwitchNotice(notice)
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), notice)
 	return nil
 }
 

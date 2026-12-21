@@ -34,3 +34,19 @@ func (c *LocalClient) RefreshAgentAccount(ctx context.Context, req *pb.RefreshAg
 	}
 	return resp.Msg, nil
 }
+
+// SupportsUpstreamPool reports whether the running daemon can add a key to a
+// third-party pool by name, so a screen can say so before it asks for a key
+// instead of after. A daemon that cannot is an answer, not an error; only a
+// failed probe is an error.
+func (c *LocalClient) SupportsUpstreamPool(ctx context.Context) (bool, error) {
+	err := daemoncaps.Require(ctx, c.rpc, daemoncaps.AgentAccountUpstreamPool)
+	switch {
+	case err == nil:
+		return true, nil
+	case connect.CodeOf(err) == connect.CodeUnimplemented:
+		return false, nil
+	default:
+		return false, rpcerror.WrapError(err)
+	}
+}

@@ -28,7 +28,9 @@ type daemonCredentialSync struct {
 	mu               sync.Mutex
 	cachedEngine     *credsync.Engine
 	cachedDeviceKey  string
-	loadDeviceKey    func(string) (*ecdh.PrivateKey, error)
+	// holds outlives the engine, which is rebuilt when the device key changes.
+	holds         *credsync.ProfileHolds
+	loadDeviceKey func(string) (*ecdh.PrivateKey, error)
 }
 
 func (s *daemonCredentialSync) engine(ctx context.Context) (*credsync.Engine, error) {
@@ -57,7 +59,7 @@ func (s *daemonCredentialSync) engine(ctx context.Context) (*credsync.Engine, er
 		return nil, err
 	}
 	s.cachedDeviceKey = string(key.PublicKey().Bytes())
-	s.cachedEngine = credsync.NewEngine(credsync.Config{UserID: s.userID, DaemonID: s.daemonID, BootstrapDaemonID: bootstrap.RootDaemonID, DeviceKey: key, IdentityKey: identityKey, Roster: daemonCredentialRoster{w: s.w}}, s.remote, s, trust)
+	s.cachedEngine = credsync.NewEngine(credsync.Config{UserID: s.userID, DaemonID: s.daemonID, BootstrapDaemonID: bootstrap.RootDaemonID, DeviceKey: key, IdentityKey: identityKey, Roster: daemonCredentialRoster{w: s.w}, Holds: s.holds}, s.remote, s, trust)
 	return s.cachedEngine, nil
 }
 func (s *daemonCredentialSync) Receive(ctx context.Context, id string) error {
@@ -106,27 +108,30 @@ func (s *daemonCredentialSync) Lookup(ctx context.Context, id string) (credsync.
 	return credsync.LocalCredential{}, credsync.ErrNotFound
 }
 func (s *daemonCredentialSync) Read(_ context.Context, id string) ([]byte, error) {
-	blob, err := s.w.accountCreds.Load(id)
-	if err == nil && agentcred.DeclaresUpstreamProfile(blob) {
-		return nil, errUpstreamProfileNotSynced
-	}
-	return blob, err
+	return s.w.accountCreds.Load(id)
 }
-
-// errUpstreamProfileNotSynced keeps a third-party profile, key and endpoint
-// included, on the daemon that added it. An older peer would read the blob as
-// an Anthropic OAuth token and send it to api.anthropic.com.
-var errUpstreamProfileNotSynced = errors.New("third-party upstream accounts are not shared across daemons")
 
 func (s *daemonCredentialSync) SetVersion(ctx context.Context, id string, v int64) error {
 	return s.w.accounts.SetCredentialVersion(ctx, id, v)
 }
 func (s *daemonCredentialSync) Install(ctx context.Context, meta credsync.AgentAccountMetadata, blob []byte, v int64) (installErr error) {
-	// A received profile would land in the Anthropic pool, since its row comes
-	// from synced metadata that carries no upstream.
-	if agentcred.DeclaresUpstreamProfile(blob) || (meta.Provider == "claude" && agentcred.IsUpstreamProfileBlob(blob)) {
-		return errUpstreamProfileNotSynced
+	// The engine opens only blobs whose authenticated kind matches their
+	// contents, so a profile arrives here only from a peer that knows profiles.
+	// This daemon still decides for itself: a profile installs only through the
+	// pool check, and a plain credential never lands on a pool account.
+	if agentcred.DeclaresUpstreamProfile(blob) {
+		return s.installUpstreamProfile(ctx, meta, blob, v)
 	}
+	if meta.Provider == "claude" && agentcred.IsUpstreamProfileBlob(blob) {
+		return errMalformedUpstreamProfile
+	}
+	return s.installCredential(ctx, meta, nil, blob, v)
+}
+
+// installCredential links or creates the local row for a synced account and
+// saves its credential. pool is nil for every provider credential and the
+// profile for a third-party account, which places the new row in its pool.
+func (s *daemonCredentialSync) installCredential(ctx context.Context, meta credsync.AgentAccountMetadata, pool *agentcred.UpstreamProfile, blob []byte, v int64) (installErr error) {
 	created := false
 	createdLocalID := ""
 	defer func() {
@@ -146,8 +151,11 @@ func (s *daemonCredentialSync) Install(ctx context.Context, meta credsync.AgentA
 		if local.SyncedCredentialVersion > v {
 			return credsync.ErrRollback
 		}
+		if err := s.checkLinkedPool(ctx, local.LocalID, pool); err != nil {
+			return err
+		}
 	} else {
-		localID, createErr := s.createSyncedAccount(ctx, meta)
+		localID, createErr := s.createSyncedAccount(ctx, meta, pool)
 		if createErr != nil {
 			return createErr
 		}
@@ -158,14 +166,20 @@ func (s *daemonCredentialSync) Install(ctx context.Context, meta credsync.AgentA
 	return s.saveSyncedCredential(ctx, local.LocalID, created, blob, v)
 }
 
-func (s *daemonCredentialSync) createSyncedAccount(ctx context.Context, meta credsync.AgentAccountMetadata) (string, error) {
+func (s *daemonCredentialSync) createSyncedAccount(ctx context.Context, meta credsync.AgentAccountMetadata, pool *agentcred.UpstreamProfile) (string, error) {
 	if meta.LabelUnavailable {
 		return "", errors.New("credential sync: sealed account label unavailable")
 	}
+	poolName, poolBaseURL := "", ""
+	if pool != nil {
+		poolName, poolBaseURL = pool.Name, pool.BaseURL.String()
+	}
 	a, err := s.w.accounts.Create(ctx, domain.CreateAgentAccountParams{
-		Provider: domain.AgentAccountProvider(meta.Provider),
-		Label:    meta.Label,
-		Priority: meta.Priority,
+		Provider:        domain.AgentAccountProvider(meta.Provider),
+		Label:           meta.Label,
+		Priority:        meta.Priority,
+		UpstreamName:    poolName,
+		UpstreamBaseURL: poolBaseURL,
 	})
 	if err != nil {
 		return "", err
@@ -376,7 +390,7 @@ func (w *daemonWiring) wireCredentialDistribution(cfg *upstream.Config, client b
 		if err := pinOwnCredentialIdentity(cfg.DaemonID, identityKey); err != nil {
 			log.Warn().Err(err).Msg("credential identity pin unavailable")
 		}
-		w.credentialSync = &daemonCredentialSync{w: w, remote: remote, daemonID: cfg.DaemonID, userID: namespace}
+		w.credentialSync = &daemonCredentialSync{w: w, remote: remote, daemonID: cfg.DaemonID, userID: namespace, holds: credsync.NewProfileHolds()}
 	}
 	w.credentialEnrollment = newCredentialEnrollmentWorker(w.enrollCredentialDevice, w.reconnectCredentialDistribution)
 	w.credentialEnrollment.refresh = func(ctx context.Context) { w.credentialDevices.RefreshReadiness(ctx) }
@@ -471,4 +485,13 @@ func (g daemonRefreshGate) publishRefresh(ctx context.Context, id string, blob [
 		}
 	}
 	return err
+}
+
+// credentialProfileHolds is the sync engine's record of held profiles, or nil
+// when credential sync is not configured.
+func credentialProfileHolds(s *daemonCredentialSync) *credsync.ProfileHolds {
+	if s == nil {
+		return nil
+	}
+	return s.holds
 }

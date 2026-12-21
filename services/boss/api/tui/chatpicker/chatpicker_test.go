@@ -54,6 +54,7 @@ type chatPickerStub struct {
 	// ListAgentAccounts; switchResp / switchErr drive SwitchSessionAgentAccount; and
 	// switchCalls records the requests the TUI dispatched.
 	accounts    []*pb.AgentAccount
+	poolSupport bool // what SupportsUpstreamPool reports
 	switchResp  *pb.SwitchSessionAgentAccountResponse
 	switchErr   error
 	switchCalls []*pb.SwitchSessionAgentAccountRequest
@@ -213,6 +214,10 @@ func (s *chatPickerStub) listCallbackCalls() []*pb.ListGitHubCallbacksRequest {
 
 func (s *chatPickerStub) ListAgentAccounts(context.Context, string, bool) ([]*pb.AgentAccount, error) {
 	return s.accounts, nil
+}
+
+func (s *chatPickerStub) SupportsUpstreamPool(context.Context) (bool, error) {
+	return s.poolSupport, nil
 }
 
 func (s *chatPickerStub) GetSessionTimeline(context.Context, string) ([]*pb.TimelineStep, error) {

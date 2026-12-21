@@ -84,7 +84,10 @@ func TestCompanionProxyEnv_Accounts_AC30(t *testing.T) {
 			}
 			base := map[string]string{"CODEX_HOME": "/codex", "HOME": "/home"}
 			before := map[string]string{"CODEX_HOME": "/codex", "HOME": "/home"}
-			got := f.lc.ApplyCompanionProxyEnv(context.Background(), &models.Session{ID: f.sessionID, AgentName: agent}, agent, base)
+			got, err := f.lc.ApplyCompanionProxyEnv(context.Background(), &models.Session{ID: f.sessionID, AgentName: agent}, agent, base)
+			if err != nil {
+				t.Fatalf("unpooled companion env is never an error: %v", err)
+			}
 			enabled := mode == "enabled" || mode == "rotated" || mode == "disabled account"
 			if enabled {
 				if got["ANTHROPIC_API_KEY"] != domain.SentinelAPIKey || got["ANTHROPIC_BASE_URL"] != "http://127.0.0.1:5555/s/companion-path" {

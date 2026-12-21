@@ -339,7 +339,7 @@ func (l *Lifecycle) relaunchDroppedRun(ctx context.Context, s *models.Session, c
 	if tmuxHosted {
 		// This path already checked all live chats. Preserve dead chat pointers
 		// instead of running generic stale-row cleanup, which means parked.
-		newID, err = l.StartTmuxChat(ctx, s.ID, ChatInput{Prompt: prompt, Delivery: DeliverySubmit, AccountID: spawn.AccountID, AgentName: &spawn.AgentName, Model: &spawn.Model, Role: domain.AgentChatRoleBuild}, title, HookOpts{AllowSiblingChat: true})
+		newID, err = l.StartTmuxChat(ctx, s.ID, ChatInput{Prompt: prompt, Delivery: DeliverySubmit, AccountID: spawn.AccountID, Subagent: chat.SubagentForReplacement(), AgentName: &spawn.AgentName, Model: &spawn.Model, Role: domain.AgentChatRoleBuild}, title, HookOpts{AllowSiblingChat: true})
 	} else {
 		repo := RepoForSessionEnv(ctx, l.repos, s.RepoID, s.ID, "dropped run resume", l.logger)
 		env, e := l.resolveAccountEnvForChat(ctx, spawn, chat)
@@ -349,7 +349,7 @@ func (l *Lifecycle) relaunchDroppedRun(ctx context.Context, s *models.Session, c
 		env = dotenv.OverlayWithRepo(mergeEnv(env, l.resolveProofEnvFor(repo)), s.WorktreePath, repo)
 		newID, err = l.startHeadlessReplacementRun(ctx, spawn, repo, s.WorktreePath, prompt, nil, env)
 		if err == nil {
-			_, err = l.agentChats.Create(ctx, db.CreateAgentChatParams{SessionID: s.ID, AgentSessionID: newID, AgentName: spawn.AgentName, Model: spawn.Model, AccountID: spawn.AccountID, Title: title, Role: domain.AgentChatRoleBuild})
+			_, err = l.agentChats.Create(ctx, db.CreateAgentChatParams{SessionID: s.ID, AgentSessionID: newID, AgentName: spawn.AgentName, Model: spawn.Model, AccountID: spawn.AccountID, Subagent: chat.SubagentForReplacement(), Title: title, Role: domain.AgentChatRoleBuild})
 			if err != nil {
 				l.stopDroppedReplacement(ctx, spawn.AgentName, newID, s.ID)
 			}

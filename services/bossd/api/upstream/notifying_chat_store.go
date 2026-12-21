@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -25,6 +26,16 @@ type AgentChatStore interface {
 	ListWithTmuxSession(ctx context.Context) ([]*domain.AgentChat, error)
 	ListRoutableChats(ctx context.Context) ([]*domain.AgentChat, error)
 }
+
+// chatSubagentStore is the chat store's subagent-pool writes. It sits beside
+// AgentChatStore, which stays within its method budget: the SQLite chat store
+// implements both, and the notifier forwards them when its inner store does.
+type chatSubagentStore interface {
+	SetSubagentBinding(ctx context.Context, agentSessionID string, b *models.SubagentBinding) error
+	SetSubagentAgentAccountID(ctx context.Context, agentSessionID, pool, accountID string) (bool, error)
+}
+
+var errNoSubagentStore = errors.New("the chat store cannot hold a subagent binding")
 
 // ChatChangeKind classifies a chat-store mutation for downstream consumers.
 type ChatChangeKind int
@@ -62,7 +73,10 @@ type NotifyingAgentChatStore struct {
 	OnChange func(kind ChatChangeKind, chat *domain.AgentChat)
 }
 
-var _ AgentChatStore = (*NotifyingAgentChatStore)(nil)
+var (
+	_ AgentChatStore    = (*NotifyingAgentChatStore)(nil)
+	_ chatSubagentStore = (*NotifyingAgentChatStore)(nil)
+)
 
 // NewNotifyingAgentChatStore wraps inner. OnChange is unset by default;
 // callers wire it after constructing dependent subsystems (e.g. the
@@ -140,6 +154,35 @@ func (s *NotifyingAgentChatStore) UpdateAgentAccountIDByAgentSessionID(ctx conte
 	}
 	s.notifyAfterUpdate(ctx, agentSessionID)
 	return nil
+}
+
+// SetSubagentBinding forwards the chat's own subagent binding and notifies, so
+// a listing shows the new pool without waiting for the next snapshot.
+func (s *NotifyingAgentChatStore) SetSubagentBinding(ctx context.Context, agentSessionID string, b *models.SubagentBinding) error {
+	inner, ok := s.inner.(chatSubagentStore)
+	if !ok {
+		return errNoSubagentStore
+	}
+	if err := inner.SetSubagentBinding(ctx, agentSessionID, b); err != nil {
+		return err
+	}
+	s.notifyAfterUpdate(ctx, agentSessionID)
+	return nil
+}
+
+// SetSubagentAgentAccountID forwards a pool-scoped account move and notifies
+// only when a row changed.
+func (s *NotifyingAgentChatStore) SetSubagentAgentAccountID(ctx context.Context, agentSessionID, pool, accountID string) (bool, error) {
+	inner, ok := s.inner.(chatSubagentStore)
+	if !ok {
+		return false, errNoSubagentStore
+	}
+	wrote, err := inner.SetSubagentAgentAccountID(ctx, agentSessionID, pool, accountID)
+	if err != nil || !wrote {
+		return wrote, err
+	}
+	s.notifyAfterUpdate(ctx, agentSessionID)
+	return true, nil
 }
 
 // UpdateResumedChat forwards the in-place resume rebind and then notifies with

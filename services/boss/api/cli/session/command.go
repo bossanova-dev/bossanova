@@ -145,6 +145,15 @@ func (g *Group) NewCmd() *cobra.Command {
 	cmd.Flags().String("model", "", "Agent model id to run this session under (e.g. an Opus id); empty = agent default")
 	cmd.Flags().String("effort", "", "Agent reasoning effort to run this session under; empty = agent default")
 	cmd.Flags().String("account", "", "Account id or label to run this session under (empty = system default)")
+	cmd.Flags().String("pool", "",
+		"Run the main agent on the best usable key of this pool (a third-party pool name, or anthropic). "+
+			"Claude only; mutually exclusive with --account. Non-interactive --repo + --prompt path only")
+	cmd.Flags().String("subagent-pool", "",
+		"Where the session's subagents run: a third-party pool name, or anthropic. Claude session: its no-model subagents "+
+			"run on this pool while the main agent keeps its own; must differ from the main pool; explicit-tier, inherit, "+
+			"Explore and Plan subagents stay on the main pool. Codex or antigravity session: every Claude child it starts "+
+			"runs on this pool, on keys of that pool only. Omitted: the repo's default subagent pool, if it has one; "+
+			"--subagent-pool= (empty): none, even then. Non-interactive --repo + --prompt path only")
 	cmd.Flags().Bool("detach", false,
 		"A no-op on the non-interactive --repo + --prompt path, which always runs "+
 			"unattended (BOSS_UNATTENDED=true; skills take their headless branch), prints session-id as soon as the session exists, prints chat-id later "+

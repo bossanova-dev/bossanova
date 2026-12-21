@@ -42,10 +42,19 @@ const (
 	// registerStateError: the flow returned an error; the operator reads it and
 	// presses esc to leave.
 	registerStateError
+	// registerStateVendor: the add-a-vendor-key flow (vendor_add.go) owns the
+	// screen. It is entered from the provider chooser's last row and hosted here
+	// so it needs no route of its own.
+	registerStateVendor
 )
 
 // registerProviders is the ordered provider chooser (alphabetical).
 var registerProviders = []string{"antigravity", "claude", "codex"}
+
+// vendorChoiceLabel is the provider chooser's last row, after registerProviders:
+// Claude with a third-party Anthropic-compatible key instead of an Anthropic
+// login.
+const vendorChoiceLabel = "claude with a vendor key (Z.ai, Kimi, DeepSeek, OpenRouter, custom)"
 
 // progressTailMax bounds how many trailing Say lines the progress log renders so
 // a long walkthrough stays concise (acceptance: bounded log tail).
@@ -130,6 +139,10 @@ type AgentAccountRegisterModel struct {
 	done      bool
 	cancelled bool
 
+	// vendor is the add-a-vendor-key flow, live while state is
+	// registerStateVendor.
+	vendor vendorAdd
+
 	returnView ui.View
 	width      int
 	height     int
@@ -174,6 +187,10 @@ func (m AgentAccountRegisterModel) flowRunning() bool {
 	switch m.state {
 	case registerStateProgress, registerStateHandoff, registerStateAwaitText, registerStateAwaitSecret, registerStateAwaitConfirm:
 		return true
+	case registerStateVendor:
+		// Only while a daemon call is owed a result; the form steps are a normal
+		// back/cancel screen.
+		return m.vendor.busy()
 	case registerStateProvider, registerStateDone, registerStateError:
 		return false
 	default:
@@ -190,6 +207,9 @@ func (m AgentAccountRegisterModel) Done() bool { return m.done }
 // (BOS-660). The y/n confirmation prompt is deliberately excluded: it consumes
 // no free text, so it is a normal back/cancel screen.
 func (m AgentAccountRegisterModel) textEntryActive() bool {
+	if m.state == registerStateVendor {
+		return m.vendor.textEntry()
+	}
 	return m.state == registerStateAwaitText || m.state == registerStateAwaitSecret
 }
 
@@ -203,6 +223,9 @@ func (m AgentAccountRegisterModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		return m, nil
+
+	case vendorLoadedMsg, vendorAddedMsg:
+		return m.updateVendor(msg)
 
 	case ProgressMsg:
 		m.appendProgress(msg.Line)
@@ -230,6 +253,10 @@ func (m AgentAccountRegisterModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleKey(msg)
 	}
 
+	if m.state == registerStateVendor {
+		return m.updateVendor(msg)
+	}
+
 	// Forward everything else (paste/IME) to the active input while a text or
 	// secret prompt is showing so text entry behaves normally. Same predicate
 	// App consults before aliasing ctrl+x, kept as one definition so the two
@@ -244,6 +271,10 @@ func (m AgentAccountRegisterModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // handleKey routes key presses by state. Esc/ctrl+c always tears the flow down.
 func (m AgentAccountRegisterModel) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.state == registerStateVendor {
+		// The vendor flow owns esc: after an add it means "done", not "cancel".
+		return m.updateVendor(msg)
+	}
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		return m.teardown(), nil
@@ -289,10 +320,14 @@ func (m AgentAccountRegisterModel) handleProviderKey(msg tea.KeyMsg) (tea.Model,
 			m.providerCursor--
 		}
 	case "down", "j":
-		if m.providerCursor < len(registerProviders)-1 {
+		// The chooser is registerProviders plus the vendor row.
+		if m.providerCursor < len(registerProviders) {
 			m.providerCursor++
 		}
 	case "enter", "space":
+		if m.providerCursor == len(registerProviders) {
+			return m.startVendor()
+		}
 		next, cmd := m.startFlow(registerProviders[m.providerCursor])
 		return next, cmd
 	}
@@ -624,6 +659,9 @@ func (m AgentAccountRegisterModel) teardown() AgentAccountRegisterModel {
 	if m.cancel != nil {
 		m.cancel()
 	}
+	if m.vendor.cancel != nil {
+		m.vendor.cancel()
+	}
 	m.cancelled = true
 	return m
 }
@@ -655,6 +693,13 @@ func (m *AgentAccountRegisterModel) drainProgress() {
 func (m AgentAccountRegisterModel) View() tea.View {
 	if m.state == registerStateProvider {
 		return tea.NewView(m.providerView())
+	}
+	if m.state == registerStateVendor {
+		// The App sets the size directly, not by message, so the flow takes the
+		// host's current width at render time.
+		v := m.vendor
+		v.width = m.width
+		return tea.NewView(v.view())
 	}
 
 	var b strings.Builder
@@ -744,7 +789,7 @@ func (m AgentAccountRegisterModel) providerView() string {
 	b.WriteString("\n\n")
 	b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(ui.ColorMuted).Render("Choose a provider:"))
 	b.WriteString("\n")
-	for i, p := range registerProviders {
+	for i, p := range append(append([]string(nil), registerProviders...), vendorChoiceLabel) {
 		cursor := "  "
 		line := p
 		if i == m.providerCursor {

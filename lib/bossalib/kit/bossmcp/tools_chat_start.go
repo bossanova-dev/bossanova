@@ -30,6 +30,8 @@ func registerChatStartTools(server *mcp.Server, backend Backend, opts Options) {
 			AgentName:      optionalString(args.AgentName),
 			Model:          optionalString(args.Model),
 			Effort:         optionalString(args.Effort),
+			Pool:           args.Pool,
+			SubagentPool:   args.SubagentPool,
 		})
 		if err != nil {
 			return errorResult(err), nil, nil

@@ -24,6 +24,12 @@ func (m Model) handleWindowSize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 	m.height = msg.Height
 	m.buildRepoTable()
 	m.buildAgentTable()
+	if m.mainPoolStepApplies() {
+		m.buildPoolTable()
+	}
+	if m.poolStepApplies() {
+		m.buildSubagentPoolTable()
+	}
 	m.buildTypeTable()
 	m.buildPRTable()
 	m.buildIssueTable()

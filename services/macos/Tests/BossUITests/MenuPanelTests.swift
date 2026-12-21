@@ -154,9 +154,7 @@ final class MenuPanelHost {
   }
 
   init() {
-    window = NSWindow(
-      contentRect: CGRect(x: -20000, y: -20000, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    window = OffscreenWindow(width: 600, height: 400)
     window.contentView = NSHostingView(rootView: Page(host: self))
     window.orderFront(nil)
   }

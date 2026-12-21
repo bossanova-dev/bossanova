@@ -69,6 +69,12 @@ func (b *Backend) TestAgentAccount(ctx context.Context, id string) (*pb.TestAgen
 }
 
 func (b *Backend) SwitchSessionAgentAccount(ctx context.Context, req *pb.SwitchSessionAgentAccountRequest) (*pb.SwitchSessionAgentAccountResponse, error) {
+	if req.SubagentPool != nil {
+		// A daemon without the field would take this for a switch to the system default.
+		if err := daemoncaps.Require(ctx, b.rpc, daemoncaps.SessionPools); err != nil {
+			return nil, err
+		}
+	}
 	resp, err := b.rpc.SwitchSessionAgentAccount(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

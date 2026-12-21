@@ -42,6 +42,7 @@ format-unlocked:
 
 GO_TEST_MAKEFILE := $(lastword $(MAKEFILE_LIST))
 include $(dir $(lastword $(MAKEFILE_LIST)))../../mk/go-test.mk
+include $(dir $(GO_TEST_MAKEFILE))../../mk/codesign.mk
 
 ## dev: Run the boss CLI TUI in dev mode (generates protos first if needed)
 dev:
@@ -51,6 +52,7 @@ dev:
 ## build: Build the boss binary
 build:
 	go build -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/boss
+	@$(CODESIGN_LOCAL) $(BIN) com.bossanova.boss
 
 ## clean: Remove build artifacts
 clean:

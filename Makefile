@@ -86,13 +86,11 @@ export TURBO_CACHE_DIR ?= $(HOME)/.cache/bossanova-turbo
 export TURBO_DAEMON ?= false
 export TURBO_TELEMETRY_DISABLED ?= 1
 
-# Codesign identity for local macOS builds. Default '-' is ad-hoc, which produces
-# an unstable code identity so macOS keychain "Always Allow" entries don't
-# survive rebuilds. Override with a stable self-signed identity (e.g.
-# `export CODESIGN_IDENTITY=bossanova.dev`) to make Keychain ACLs persist.
-# CI release builds sign with an Apple Developer ID in the release workflow,
-# which supersedes this variable.
-CODESIGN_IDENTITY ?= -
+# Codesign for local macOS builds (CODESIGN_LOCAL, see mk/codesign.mk). Leave
+# CODESIGN_IDENTITY unset to auto-pick your Apple Development identity, or set it
+# in .env. CI release builds sign with an Apple Developer ID in the release
+# workflow, which supersedes this.
+include mk/codesign.mk
 
 # Version info injected via ldflags
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")

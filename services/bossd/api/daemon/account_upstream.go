@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 
@@ -34,6 +36,114 @@ func parseUpstreamCredential(provider string, credential []byte) (*agentcred.Ups
 	return profile, nil
 }
 
+// resolveUpstreamAdd turns an add-a-key-to-a-pool request into the full
+// profile credential the rest of add stores and checks. Any other credential
+// passes through unchanged.
+//
+// A name that already has a pool takes the pool's stored endpoint, auth scheme
+// and model map for whatever the request left blank, and keeps what it stated
+// for checkUpstreamPool to compare. A name no pool has yet is refused when
+// other pools exist unless the request says it is a new pool, so a mistyped
+// name cannot silently start a second pool; the refusal lists the pools there
+// are. A request that names a preset is the explicit choice to start that
+// provider's pool, so it needs no new-pool flag and joins the pool when one by
+// that name already exists.
+func (s *Server) resolveUpstreamAdd(ctx context.Context, provider string, credential []byte) ([]byte, error) {
+	if !agentcred.DeclaresUpstreamAdd(credential) {
+		return credential, nil
+	}
+	if domain.AgentAccountProvider(provider) != domain.AgentAccountProviderClaude {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("third-party upstream accounts are claude only"))
+	}
+	add, err := agentcred.ParseUpstreamAdd(credential)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	members, err := s.upstreamPoolMembers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var profile *agentcred.UpstreamProfile
+	switch peers := members[add.Name]; {
+	case len(peers) > 0:
+		if add.NewPool && !add.FromPreset {
+			return nil, connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("upstream %q already exists; add the key to it without the new-pool option", add.Name))
+		}
+		peer, err := s.firstPoolPeerProfile(peers)
+		if err != nil {
+			return nil, err
+		}
+		if peer == nil {
+			// No stored profile to fill from, so the request must state it all;
+			// checkUpstreamPool still compares the endpoint.
+			profile, err = add.ForNewPool()
+		} else {
+			profile, err = add.ForExistingPool(peer)
+		}
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	case len(members) > 0 && !add.NewPool && !add.FromPreset:
+		return nil, connect.NewError(connect.CodeFailedPrecondition, unknownUpstreamPoolError(add.Name, members))
+	default:
+		profile, err = add.ForNewPool()
+		if err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+	}
+	blob, err := profile.Blob()
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errors.New("encode upstream profile"))
+	}
+	return blob, nil
+}
+
+// upstreamPoolMembers groups the Claude accounts that sit in a third-party pool
+// by pool name.
+func (s *Server) upstreamPoolMembers(ctx context.Context) (map[string][]*domain.AgentAccount, error) {
+	accounts, err := s.accounts.ListByProvider(ctx, domain.AgentAccountProviderClaude)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("list accounts for upstream pool lookup: %w", err))
+	}
+	members := map[string][]*domain.AgentAccount{}
+	for _, a := range accounts {
+		if a.UpstreamName != "" {
+			members[a.UpstreamName] = append(members[a.UpstreamName], a)
+		}
+	}
+	return members, nil
+}
+
+// firstPoolPeerProfile returns the first readable stored profile among a pool's
+// accounts, or nil when none is readable.
+func (s *Server) firstPoolPeerProfile(peers []*domain.AgentAccount) (*agentcred.UpstreamProfile, error) {
+	for _, a := range peers {
+		peer, err := s.poolPeerProfile(a.ID)
+		if err != nil {
+			return nil, err
+		}
+		if peer != nil {
+			return peer, nil
+		}
+	}
+	return nil, nil
+}
+
+// unknownUpstreamPoolError names the pools there are, with their key counts.
+func unknownUpstreamPoolError(name string, members map[string][]*domain.AgentAccount) error {
+	pools := make([]string, 0, len(members))
+	for pool, accounts := range members {
+		noun := "keys"
+		if len(accounts) == 1 {
+			noun = "key"
+		}
+		pools = append(pools, fmt.Sprintf("%s (%d %s)", pool, len(accounts), noun))
+	}
+	slices.Sort(pools)
+	return fmt.Errorf("upstream %q does not exist; existing pools: %s; to add a key to one of them use its name, or pass --new-pool (MCP: new_pool) to create %q", name, strings.Join(pools, ", "), name)
+}
+
 // upstreamPool is the (name, base URL) pair an account's columns record; both
 // are empty for Anthropic.
 func upstreamPool(profile *agentcred.UpstreamProfile) (name, baseURL string) {
@@ -44,7 +154,7 @@ func upstreamPool(profile *agentcred.UpstreamProfile) (name, baseURL string) {
 }
 
 // checkUpstreamPool refuses a profile whose pool already holds another account
-// on a different endpoint or with different model ids: rotation inside a pool
+// on a different endpoint, auth scheme or model ids: rotation inside a pool
 // must never move a request, and its key's peers, to another host, and a
 // spawned child keeps the model ids of the account it started on, so a swap to
 // a peer with other ids would send it models the peer does not know. Maps are
@@ -72,9 +182,13 @@ func (s *Server) checkUpstreamPool(ctx context.Context, profile *agentcred.Upstr
 		if err != nil {
 			return err
 		}
+		if peer != nil && peer.Scheme != profile.Scheme {
+			return connect.NewError(connect.CodeFailedPrecondition,
+				fmt.Errorf("upstream %q already sends its key as %s; every account in a pool shares one auth scheme", name, peer.Scheme))
+		}
 		if peer != nil && peer.Models.Resolved() != profile.Models.Resolved() {
 			return connect.NewError(connect.CodeFailedPrecondition,
-				fmt.Errorf("upstream %q already uses other model ids; every account in a pool shares one --model-map", name))
+				fmt.Errorf("upstream %q already uses another model; every account in a pool shares one model", name))
 		}
 	}
 	return nil
@@ -95,6 +209,28 @@ func (s *Server) poolPeerProfile(accountID string) (*agentcred.UpstreamProfile, 
 		return nil, nil
 	}
 	return peer, nil
+}
+
+// WithCheckedUpstreamPool runs the add-time pool check for a profile that
+// credential sync received, then store, under the lock local adds and refreshes
+// hold, so a sync cannot slip a mismatched account in beside one being added.
+// selfID is the local row being updated, or "" when sync creates one. Nothing
+// pings the endpoint: the sending daemon already did, and a sync that arrives
+// while this machine is offline must not drop the key. A key the vendor rejects
+// surfaces through the proxy's normal 401 handling.
+func (s *Server) WithCheckedUpstreamPool(ctx context.Context, profile *agentcred.UpstreamProfile, selfID string, store func() error) error {
+	s.addAccountMu.Lock()
+	defer s.addAccountMu.Unlock()
+	if err := s.checkUpstreamPool(ctx, profile, selfID); err != nil {
+		return err
+	}
+	return store()
+}
+
+// CheckSameUpstream refuses a received profile that would move an existing
+// account to another pool or endpoint.
+func CheckSameUpstream(a *domain.AgentAccount, profile *agentcred.UpstreamProfile) error {
+	return checkSameUpstream(a, profile)
 }
 
 // checkSameUpstream refuses a refresh that would move an account to another

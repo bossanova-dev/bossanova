@@ -130,7 +130,7 @@ func (s *Server) recordNewChat(ctx context.Context, msg *pb.RecordChatRequest) (
 	if msg.GetResume() && !s.resumable(ctx, agentName, msg.SessionId, msg.AgentSessionId) {
 		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("%w: %s", errResumeChatGone, msg.AgentSessionId))
 	}
-	chat, err := s.agentChats.Create(ctx, domain.CreateAgentChatParams{
+	params := domain.CreateAgentChatParams{
 		SessionID:      msg.SessionId,
 		AgentSessionID: msg.AgentSessionId,
 		AgentName:      agentName,
@@ -138,7 +138,11 @@ func (s *Server) recordNewChat(ctx context.Context, msg *pb.RecordChatRequest) (
 		Model:          model,
 		Effort:         effort,
 		Role:           recordChatRole(msg.GetRole()),
-	})
+	}
+	if err := s.bindNewChatPools(ctx, msg, agentName, model, &params); err != nil {
+		return nil, err
+	}
+	chat, err := s.agentChats.Create(ctx, params)
 	if err != nil {
 		return nil, recordChatCreateError(err, msg.AgentSessionId)
 	}
@@ -268,7 +272,7 @@ func (s *Server) ensureChatTmuxSession(ctx context.Context, chat *domain.AgentCh
 		// BOS-1142: a bound account whose credentials cannot be injected refuses
 		// the attach instead of downgrading it to the ambient CLI login. The
 		// closure runs before argv is built, so nothing has been created yet.
-		accountEnv, err := s.resolveChatAccountEnvForSpawn(ctx, sess, chat, defaultAccountID, recordAccountUse)
+		accountEnv, err := s.resolveChatSpawnEnv(ctx, sess, chat, defaultAccountID, recordAccountUse)
 		if err != nil {
 			return nil, err
 		}

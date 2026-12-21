@@ -106,3 +106,11 @@ func TestNewDispatcherLookup_NilChatsStoreSurvives(t *testing.T) {
 		t.Fatalf("expected error when both stores miss / nil")
 	}
 }
+
+func (f *fakeDispatcherChatStore) SetSubagentBinding(context.Context, string, *models.SubagentBinding) error {
+	return nil
+}
+
+func (f *fakeDispatcherChatStore) SetSubagentAgentAccountID(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}

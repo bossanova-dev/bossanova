@@ -128,43 +128,6 @@ func (l *Lifecycle) forgetProxyBearer(sessionID string) {
 	l.proxyRegistrar.ForgetBearer(sessionID)
 }
 
-// retargetChatProxyToken moves the chat-scoped failover-proxy token that the
-// spawn env was built with onto the agent session id the chat row now carries.
-//
-// It closes the one gap chat-scoped proxy targets open on a resume that REKEYS
-// the row (BOS-1135). The env is materialized before the replacement run
-// exists, so resolveAccountEnvForChat can only key the token on the chat's
-// CURRENT (prior) id; the replacement process then bakes that URL into its
-// environment permanently. Once syncResumedPrimaryChat moves the row to the new
-// id, the frozen URL resolves to a target no row answers to: chatProxyBinding
-// returns not-found, currentBearerForChat returns no bearer, and the proxy
-// forwards the sentinel API key, which upstream rejects. Re-pointing the SAME
-// token — rather than minting a second one the running process could never
-// learn — is what keeps the resumed run authenticated.
-//
-// Call it only AFTER the rekey has been persisted: until then the prior id is
-// still the correct target, so the ordering leaves no window in which neither
-// id resolves. Guarded on the same discriminator resolveAccountEnvForChat uses,
-// so a spawn that never took the chat-scoped branch never retargets; the
-// registrar is a no-op for an unregistered chat either way.
-//
-// priorAgentSessionID is taken from the caller rather than read back off chat.
-// The chat is only the ACCOUNT authority here: by the time this runs the rekey
-// has already happened, and a store that hands out a pointer into its own row
-// (the in-memory test store does) would have mutated chat.AgentSessionID to the
-// new id underneath us — silently turning the retarget into a no-op against
-// exactly the store shape the test uses to prove it.
-func (l *Lifecycle) retargetChatProxyToken(sessionID string, chat *domain.AgentChat, priorAgentSessionID, newAgentSessionID string) {
-	if l.proxyRegistrar == nil || chat == nil || chat.AccountID == nil {
-		return
-	}
-	if sessionID == "" || priorAgentSessionID == "" || newAgentSessionID == "" ||
-		priorAgentSessionID == newAgentSessionID {
-		return
-	}
-	l.proxyRegistrar.RetargetChatToken(sessionID, priorAgentSessionID, newAgentSessionID, *chat.AccountID)
-}
-
 // ForgetAllProxyBearers clears every session's sticky failover-proxy bearer
 // after an account credential refresh, so no session keeps forwarding a stale
 // swapped bearer for the just-changed credential. Dual-nil-safe: a no-op both
@@ -285,6 +248,9 @@ func (l *Lifecycle) proxyBaseURLForChat(sess *models.Session, chat *domain.Agent
 // Claude process keeps its frozen ANTHROPIC_BASE_URL + sentinel and still needs
 // translation. It never logs the token.
 func (l *Lifecycle) CurrentUpstream(ctx context.Context, sessionID string) (domain.UpstreamAuth, error) {
+	if base, ok := domain.ParseProxySubagentTarget(sessionID); ok {
+		return l.currentSubagentUpstream(ctx, base)
+	}
 	if id, ok := domain.ParseProxyCompanionTarget(sessionID); ok {
 		return l.currentCompanionBearer(ctx, id)
 	}
@@ -345,12 +311,23 @@ func isAbsentLookup(err error) bool {
 }
 
 func (l *Lifecycle) currentBearerForAccount(ctx context.Context, logID, accountID string) (domain.UpstreamAuth, error) {
+	return l.currentBearerForPoolAccount(ctx, logID, accountID, nil)
+}
+
+// currentBearerForPoolAccount is currentBearerForAccount for an account that
+// must belong to *pool (a third-party upstream name, "" for Anthropic); nil
+// accepts any pool. An account in another pool is the same definite absence as
+// a removed one, so a request is never signed with a key of the wrong pool.
+func (l *Lifecycle) currentBearerForPoolAccount(ctx context.Context, logID, accountID string, pool *string) (domain.UpstreamAuth, error) {
 	acct, err := l.accountGetter(ctx, accountID)
 	if err != nil {
 		return domain.UpstreamAuth{}, upstreamLookupError(fmt.Errorf("current bearer: get account %s: %w", accountID, err))
 	}
 	if acct == nil {
 		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: account %s: %w", accountID, domain.ErrUpstreamAuthAbsent)
+	}
+	if pool != nil && acct.UpstreamName != *pool {
+		return domain.UpstreamAuth{}, fmt.Errorf("current bearer: account %s is not in pool %q: %w", accountID, *pool, domain.ErrUpstreamAuthAbsent)
 	}
 	// Retry a transient Materialize failure a few times before giving up: the
 	// common cause is the claude plugin subprocess restarting, so its
@@ -602,6 +579,9 @@ func (l *Lifecycle) PrepareFailover(ctx context.Context, sessionID string, statu
 // (not merely cooled) and the session rotates to a healthy account, exactly like
 // a 401. Same fail-safe contract as PrepareFailover throughout.
 func (l *Lifecycle) PrepareFailoverKind(ctx context.Context, sessionID string, kind rotation.SignalKind, trigger string) (domain.FailoverResult, error) {
+	if base, ok := domain.ParseProxySubagentTarget(sessionID); ok {
+		return l.prepareSubagentFailover(ctx, base, kind, trigger)
+	}
 	if id, ok := domain.ParseProxyCompanionTarget(sessionID); ok {
 		if !l.failoverProxyEnabled() {
 			return domain.FailoverResult{}, nil
@@ -852,7 +832,7 @@ func (l *Lifecycle) probeAccountUsage(ctx context.Context, accountID string) (do
 // that outcome tells the operator to "enable or re-authenticate one" — actively
 // wrong advice about an account that is active, healthy, and merely got a 429 we
 // could not confirm.
-func (l *Lifecycle) recordNonRotateAudit(ctx context.Context, sessionID, chatID, provider, trigger, fromAccountID string, outcome rotation.Outcome, suppressed bool) {
+func (l *Lifecycle) recordNonRotateAudit(ctx context.Context, sessionID, chatID, provider, trigger, fromAccountID, pool string, outcome rotation.Outcome, suppressed bool) {
 	if l.rotationRecorder == nil {
 		return
 	}
@@ -870,13 +850,13 @@ func (l *Lifecycle) recordNonRotateAudit(ctx context.Context, sessionID, chatID,
 		resetAt := outcome.ResumeAt
 		ev.ResetAt = &resetAt
 		ev.Outcome = "ROTATION_OUTCOME_EXHAUSTED"
-		ev.Detail = "all accounts cooling until " + resetAt.Format("15:04")
+		ev.Detail = poolDetail(pool, "all accounts cooling until "+resetAt.Format("15:04"))
 		l.rotationRecorder.RecordExhausted(ctx, ev)
 	case rotation.OutcomeNoEligibleAgentAccount:
 		ev.Outcome = "ROTATION_OUTCOME_STATUS_ONLY_NO_ELIGIBLE_ACCOUNT"
-		ev.Detail = rotation.NoEligibleAgentAccountDetail
+		ev.Detail = poolDetail(pool, rotation.NoEligibleAgentAccountDetail)
 		if suppressed {
-			ev.Detail = unconfirmedCapNoAlternateDetail
+			ev.Detail = poolDetail(pool, unconfirmedCapNoAlternateDetail)
 		}
 		l.rotationRecorder.RecordNoEligible(ctx, ev)
 	default:
@@ -889,6 +869,9 @@ func (l *Lifecycle) recordNonRotateAudit(ctx context.Context, sessionID, chatID,
 // bearer, so sessions.account_id reflects the account that served the request
 // and exactly one AuditEvent is recorded. A non-rotating result is a no-op.
 func (l *Lifecycle) CommitFailover(ctx context.Context, sessionID string, r domain.FailoverResult) error {
+	if base, ok := domain.ParseProxySubagentTarget(sessionID); ok {
+		return l.commitSubagentFailover(ctx, base, r)
+	}
 	if id, ok := domain.ParseProxyCompanionTarget(sessionID); ok {
 		if !r.Rotate {
 			return nil

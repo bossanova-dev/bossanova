@@ -25,6 +25,8 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/models"
+
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/rotation"
 )
@@ -191,7 +193,20 @@ func NewResolver(reg Registry, mat Materializer, log zerolog.Logger, opts ...Res
 // the un-interrogable ambient login, and rotation/verification re-checks it on
 // use. Do not "fix" this back to skipping failed-health accounts in the fallback.
 func (r *Resolver) DefaultAgentAccountID(ctx context.Context, provider, model string, now time.Time) (string, error) {
-	return r.selectDefault(ctx, provider, model, "", now)
+	return r.selectInPool(ctx, provider, "", model, "", now)
+}
+
+// PickInPool returns the best account of provider in the named pool, applying
+// the same two-tier selection as DefaultAgentAccountID. pool is a third-party
+// upstream name, or "" or models.AnthropicPool for the Anthropic accounts, so
+// DefaultAgentAccountID is exactly PickInPool for the Anthropic pool.
+//
+// It is how a pool is chosen on purpose: the default skips every third-party
+// account, so a vendor key binds only through this call or by being named.
+// exclude skips one account, to find the next best key. It returns "" when the
+// pool has no active, bindable account, and never an account of another pool.
+func (r *Resolver) PickInPool(ctx context.Context, provider, pool, model, exclude string, now time.Time) (string, error) {
+	return r.selectInPool(ctx, provider, pool, model, exclude, now)
 }
 
 // DefaultAgentAccountIDExcluding returns the best eligible account for provider at
@@ -204,14 +219,18 @@ func (r *Resolver) DefaultAgentAccountID(ctx context.Context, provider, model st
 // available to switch to". A blank exclude makes it identical to
 // DefaultAgentAccountID.
 func (r *Resolver) DefaultAgentAccountIDExcluding(ctx context.Context, provider, model, exclude string, now time.Time) (string, error) {
-	return r.selectDefault(ctx, provider, model, exclude, now)
+	return r.selectInPool(ctx, provider, "", model, exclude, now)
 }
 
-// selectDefault holds the shared two-tier selection loop behind DefaultAgentAccountID
-// and DefaultAgentAccountIDExcluding. It skips any account whose ID == exclude (only
-// when exclude != "") in BOTH tiers; with a blank exclude it is byte-identical to
-// the pre-refactor DefaultAgentAccountID.
-func (r *Resolver) selectDefault(ctx context.Context, provider, model, exclude string, now time.Time) (string, error) {
+// selectInPool holds the shared two-tier selection loop behind DefaultAgentAccountID,
+// DefaultAgentAccountIDExcluding and PickInPool. It skips any account whose ID == exclude
+// (only when exclude != "") in BOTH tiers, and any account outside the pool in both:
+// pool "" (or the Anthropic pool name) selects the Anthropic accounts, which is what the
+// default has always meant.
+func (r *Resolver) selectInPool(ctx context.Context, provider, pool, model, exclude string, now time.Time) (string, error) {
+	if pool == models.AnthropicPool {
+		pool = ""
+	}
 	if r == nil || r.reg == nil {
 		return SystemDefaultAgentAccountID, nil
 	}
@@ -234,7 +253,7 @@ func (r *Resolver) selectDefault(ctx context.Context, provider, model, exclude s
 		// (which can be a transient injection blip worth retrying), this is a
 		// confirmed provider rejection, so "least bad" must never land here.
 		// With no other candidate the loop falls through to the system default.
-		if a.AuthInvalid || a.Suspended || a.CredentialSyncBlocked != "" || a.UpstreamName != "" {
+		if a.AuthInvalid || a.Suspended || a.CredentialSyncBlocked != "" || a.UpstreamName != pool {
 			continue
 		}
 		if !fallbackFound || r.moreEligibleFallback(a, fallback, now, model) {

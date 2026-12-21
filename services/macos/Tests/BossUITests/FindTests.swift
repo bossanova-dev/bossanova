@@ -16,10 +16,7 @@ extension KeyboardFocusTests {
     @Test func findPutsTheKeyboardInTheBoxWithItsTextSelected() async throws {
       let model = AppModel(preferences: UserDefaults(suiteName: "find-\(UUID().uuidString)")!)
       model.search = "abc"
-      let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 900, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
-      // Off-screen, so a test run never draws over the person's work; Swift owns the window, so
-      // closing it must not free it too.
-      window.isReleasedWhenClosed = false
+      let window = OffscreenWindow(width: 900, height: 120)
       window.contentView = NSHostingView(rootView: SessionsHeader(model: model, sessions: [], names: [:], crumb: nil))
       window.orderFront(nil)
       defer { window.close() }
@@ -52,10 +49,7 @@ extension KeyboardFocusTests {
         let repo = try #require(byRepo.first { $0.value.count > 1 }?.key)
         let model = AppModel(preferences: UserDefaults(suiteName: "find-\(UUID().uuidString)")!)
         model.layout = .list
-        let window = NSWindow(
-          contentRect: CGRect(x: -20000, y: -20000, width: 1100, height: 800), styleMask: [.titled], backing: .buffered,
-          defer: false)
-        window.isReleasedWhenClosed = false
+        let window = OffscreenWindow(width: 1100, height: 800)
         window.contentView = NSHostingView(rootView: SessionListView(model: model))
         window.orderFront(nil)
         defer {

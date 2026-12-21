@@ -229,7 +229,7 @@ func TestRecordChat_TmuxSpawnFailureReturnsInternal(t *testing.T) {
 func newEnsureRollbackTestServer(t *testing.T, chats db.AgentChatStore, sess *models.Session, tmuxer *fakeTmuxClient, resolver *fakeInteractiveSessionResolver) *Server {
 	t.Helper()
 	srv := &Server{environmentOverlay: dotenv.OverlayWithRepo,
-		agentChats: chats,
+		agentChats: dbChatStore{chats},
 		logger:     zerolog.Nop(),
 		sessions:   &sessionStoreFake{sess: sess},
 		chatTmux: tmux.NewClient(tmux.WithCommandFactory(func(ctx context.Context, _ string, args ...string) *exec.Cmd {

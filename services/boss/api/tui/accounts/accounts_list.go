@@ -873,6 +873,10 @@ func (m AgentAccountsListModel) View() tea.View {
 		b.WriteString(footer)
 		b.WriteString("\n")
 	}
+	if footer := renderSyncHoldFooter(m.selectedAccount(), m.width); footer != "" {
+		b.WriteString(footer)
+		b.WriteString("\n")
+	}
 	b.WriteString(ui.ActionBarWidth(m.width,
 		[]string{"[e/enter]dit", "[a]dd", "[t]est", "[R]eauth", "[r]efresh", "[space] toggle", "[d] remove"},
 		[]string{"[esc] back"},

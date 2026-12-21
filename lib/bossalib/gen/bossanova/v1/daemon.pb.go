@@ -2424,8 +2424,12 @@ type UpdateRepoRequest struct {
 	// Absent leaves the command unchanged; empty clears it.
 	ServeScript   *string `protobuf:"bytes,24,opt,name=serve_script,json=serveScript,proto3,oneof" json:"serve_script,omitempty"`
 	CanAutoRotate *bool   `protobuf:"varint,25,opt,name=can_auto_rotate,json=canAutoRotate,proto3,oneof" json:"can_auto_rotate,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Default subagent pool for the repo's new sessions (see
+	// Repo.default_subagent_pool). Absent leaves it unchanged; empty or
+	// "anthropic" clears it; any other value must name an upstream pool.
+	DefaultSubagentPool *string `protobuf:"bytes,26,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3,oneof" json:"default_subagent_pool,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateRepoRequest) Reset() {
@@ -2596,6 +2600,13 @@ func (x *UpdateRepoRequest) GetCanAutoRotate() bool {
 		return *x.CanAutoRotate
 	}
 	return false
+}
+
+func (x *UpdateRepoRequest) GetDefaultSubagentPool() string {
+	if x != nil && x.DefaultSubagentPool != nil {
+		return *x.DefaultSubagentPool
+	}
+	return ""
 }
 
 type UpdateRepoResponse struct {
@@ -3379,7 +3390,18 @@ type CreateSessionRequest struct {
 	// .boss-skills.json and verify extensions this session's boss-verify judges
 	// with instead of the PR base tip. A trial-policy verdict always parks and
 	// never merges. Requires is_verify_only. Set at creation and never changes.
-	PolicyRef     string `protobuf:"bytes,25,opt,name=policy_ref,json=policyRef,proto3" json:"policy_ref,omitempty"`
+	PolicyRef string `protobuf:"bytes,25,opt,name=policy_ref,json=policyRef,proto3" json:"policy_ref,omitempty"`
+	// pool binds the session's main agent to the best usable account of the named
+	// pool (a third-party upstream name, or "anthropic"), where the default
+	// account policy would skip every third-party account. Mutually exclusive
+	// with account_id. Claude sessions only for a third-party pool.
+	Pool *string `protobuf:"bytes,26,opt,name=pool,proto3,oneof" json:"pool,omitempty"`
+	// subagent_pool runs the session's no-model subagents on another pool (a
+	// third-party upstream name, or "anthropic" when the main agent runs on a
+	// third-party pool). Unset or empty = the main agent's pool. Claude sessions
+	// only; refused when it equals the main pool, when the pool's default model
+	// id is one the main agent's requests can carry, or when the pool is unknown.
+	SubagentPool  *string `protobuf:"bytes,27,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3585,6 +3607,20 @@ func (x *CreateSessionRequest) GetLabelIds() []string {
 func (x *CreateSessionRequest) GetPolicyRef() string {
 	if x != nil {
 		return x.PolicyRef
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetPool() string {
+	if x != nil && x.Pool != nil {
+		return *x.Pool
+	}
+	return ""
+}
+
+func (x *CreateSessionRequest) GetSubagentPool() string {
+	if x != nil && x.SubagentPool != nil {
+		return *x.SubagentPool
 	}
 	return ""
 }
@@ -6824,8 +6860,14 @@ type SwitchSessionAgentAccountRequest struct {
 	AccountId      string                 `protobuf:"bytes,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`                        // target account id; "" = system default ("account 0")
 	AgentSessionId *string                `protobuf:"bytes,3,opt,name=agent_session_id,json=agentSessionId,proto3,oneof" json:"agent_session_id,omitempty"` // which chat to switch; if unset, the session's primary live chat
 	Force          bool                   `protobuf:"varint,4,opt,name=force,proto3" json:"force,omitempty"`                                                // interrupt a mid-turn (WORKING) chat
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// subagent_pool changes the chat's subagent pool instead of its account:
+	// account_id is ignored when it is set. "" runs subagents on the main pool;
+	// a pool name binds the best usable key in it. It takes effect when the chat
+	// restarts, because the pane's settings are fixed at start; the daemon
+	// restarts the chat, as it does for an account switch.
+	SubagentPool  *string `protobuf:"bytes,5,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SwitchSessionAgentAccountRequest) Reset() {
@@ -6884,6 +6926,13 @@ func (x *SwitchSessionAgentAccountRequest) GetForce() bool {
 		return x.Force
 	}
 	return false
+}
+
+func (x *SwitchSessionAgentAccountRequest) GetSubagentPool() string {
+	if x != nil && x.SubagentPool != nil {
+		return *x.SubagentPool
+	}
+	return ""
 }
 
 type SwitchSessionAgentAccountResponse struct {
@@ -7531,8 +7580,14 @@ type RecordChatRequest struct {
 	// Unset or empty inherits the session's when the chat runs the session's
 	// agent, else that agent's configured default. Ignored when the chat
 	// already exists.
-	Model         *string `protobuf:"bytes,7,opt,name=model,proto3,oneof" json:"model,omitempty"`
-	Effort        *string `protobuf:"bytes,8,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	Model  *string `protobuf:"bytes,7,opt,name=model,proto3,oneof" json:"model,omitempty"`
+	Effort *string `protobuf:"bytes,8,opt,name=effort,proto3,oneof" json:"effort,omitempty"`
+	// pool and subagent_pool set a NEW chat's own main-agent pool and subagent
+	// pool, with the semantics they have on CreateSessionRequest. Unset inherits
+	// the session's binding; subagent_pool "" is an explicit "same pool as the
+	// main agent". Ignored when the chat already exists.
+	Pool          *string `protobuf:"bytes,9,opt,name=pool,proto3,oneof" json:"pool,omitempty"`
+	SubagentPool  *string `protobuf:"bytes,10,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7619,6 +7674,20 @@ func (x *RecordChatRequest) GetModel() string {
 func (x *RecordChatRequest) GetEffort() string {
 	if x != nil && x.Effort != nil {
 		return *x.Effort
+	}
+	return ""
+}
+
+func (x *RecordChatRequest) GetPool() string {
+	if x != nil && x.Pool != nil {
+		return *x.Pool
+	}
+	return ""
+}
+
+func (x *RecordChatRequest) GetSubagentPool() string {
+	if x != nil && x.SubagentPool != nil {
+		return *x.SubagentPool
 	}
 	return ""
 }
@@ -25247,8 +25316,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x05repos\x18\x01 \x03(\v2\x12.bossanova.v1.RepoR\x05repos\"#\n" +
 	"\x11RemoveRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"\x14\n" +
-	"\x12RemoveRepoResponse\"\xf1\n" +
-	"\n" +
+	"\x12RemoveRepoResponse\"\xc4\v\n" +
 	"\x11UpdateRepoRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12)\n" +
@@ -25274,7 +25342,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"is_trusted\x18\x17 \x01(\bH\rR\tisTrusted\x88\x01\x01\x12&\n" +
 	"\fserve_script\x18\x18 \x01(\tH\x0eR\vserveScript\x88\x01\x01\x12+\n" +
-	"\x0fcan_auto_rotate\x18\x19 \x01(\bH\x0fR\rcanAutoRotate\x88\x01\x01B\x0f\n" +
+	"\x0fcan_auto_rotate\x18\x19 \x01(\bH\x0fR\rcanAutoRotate\x88\x01\x01\x127\n" +
+	"\x15default_subagent_pool\x18\x1a \x01(\tH\x10R\x13defaultSubagentPool\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x11\n" +
 	"\x0f_can_auto_mergeB\x1c\n" +
 	"\x1a_can_auto_merge_dependabotB\x11\n" +
@@ -25290,7 +25359,8 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x12_worktree_base_dirB\r\n" +
 	"\v_is_trustedB\x0f\n" +
 	"\r_serve_scriptB\x12\n" +
-	"\x10_can_auto_rotateJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
+	"\x10_can_auto_rotateB\x18\n" +
+	"\x16_default_subagent_poolJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\x0e\x10\x0fJ\x04\b\n" +
 	"\x10\vJ\x04\b\r\x10\x0e\"<\n" +
 	"\x12UpdateRepoResponse\x12&\n" +
 	"\x04repo\x18\x01 \x01(\v2\x12.bossanova.v1.RepoR\x04repo\"*\n" +
@@ -25331,7 +25401,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06source\x18\x03 \x01(\tH\x00R\x06source\x88\x01\x01B\t\n" +
 	"\a_source\"O\n" +
 	"\x19ListTrackerIssuesResponse\x122\n" +
-	"\x06issues\x18\x01 \x03(\v2\x1a.bossanova.v1.TrackerIssueR\x06issues\"\xb4\b\n" +
+	"\x06issues\x18\x01 \x03(\v2\x1a.bossanova.v1.TrackerIssueR\x06issues\"\x92\t\n" +
 	"\x14CreateSessionRequest\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
@@ -25366,7 +25436,9 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x0eis_verify_only\x18\x17 \x01(\bR\fisVerifyOnly\x12\x1b\n" +
 	"\tlabel_ids\x18\x18 \x03(\tR\blabelIds\x12\x1d\n" +
 	"\n" +
-	"policy_ref\x18\x19 \x01(\tR\tpolicyRefB\f\n" +
+	"policy_ref\x18\x19 \x01(\tR\tpolicyRef\x12\x17\n" +
+	"\x04pool\x18\x1a \x01(\tH\vR\x04pool\x88\x01\x01\x12(\n" +
+	"\rsubagent_pool\x18\x1b \x01(\tH\fR\fsubagentPool\x88\x01\x01B\f\n" +
 	"\n" +
 	"_pr_numberB\x0e\n" +
 	"\f_branch_nameB\r\n" +
@@ -25378,7 +25450,9 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\x06_modelB\t\n" +
 	"\a_effortB\r\n" +
 	"\v_account_idB\x1b\n" +
-	"\x19_should_run_setup_command\"\xaf\x01\n" +
+	"\x19_should_run_setup_commandB\a\n" +
+	"\x05_poolB\x10\n" +
+	"\x0e_subagent_pool\"\xaf\x01\n" +
 	"\x15CreateSessionResponse\x12D\n" +
 	"\fsetup_output\x18\x02 \x01(\v2\x1f.bossanova.v1.SetupScriptOutputH\x00R\vsetupOutput\x12G\n" +
 	"\x0fsession_created\x18\x03 \x01(\v2\x1c.bossanova.v1.SessionCreatedH\x00R\x0esessionCreatedB\a\n" +
@@ -25600,15 +25674,17 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"_pr_number\"K\n" +
 	"\x18RefreshSessionPRResponse\x12/\n" +
-	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionR\asession\"\xba\x01\n" +
+	"\asession\x18\x01 \x01(\v2\x15.bossanova.v1.SessionR\asession\"\xf6\x01\n" +
 	" SwitchSessionAgentAccountRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\tR\taccountId\x12-\n" +
 	"\x10agent_session_id\x18\x03 \x01(\tH\x00R\x0eagentSessionId\x88\x01\x01\x12\x14\n" +
-	"\x05force\x18\x04 \x01(\bR\x05forceB\x13\n" +
-	"\x11_agent_session_id\"\x81\x01\n" +
+	"\x05force\x18\x04 \x01(\bR\x05force\x12(\n" +
+	"\rsubagent_pool\x18\x05 \x01(\tH\x01R\fsubagentPool\x88\x01\x01B\x13\n" +
+	"\x11_agent_session_idB\x10\n" +
+	"\x0e_subagent_pool\"\x81\x01\n" +
 	"!SwitchSessionAgentAccountResponse\x12\x18\n" +
 	"\aresumed\x18\x01 \x01(\bR\aresumed\x12!\n" +
 	"\ftarget_label\x18\x02 \x01(\tR\vtargetLabel\x12\x1f\n" +
@@ -25650,7 +25726,7 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"older_than\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampH\x00R\tolderThan\x88\x01\x01B\r\n" +
 	"\v_older_than\"9\n" +
 	"\x12EmptyTrashResponse\x12#\n" +
-	"\rdeleted_count\x18\x01 \x01(\x05R\fdeletedCount\"\xb6\x02\n" +
+	"\rdeleted_count\x18\x01 \x01(\x05R\fdeletedCount\"\x94\x03\n" +
 	"\x11RecordChatRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
@@ -25661,10 +25737,15 @@ const file_bossanova_v1_daemon_proto_rawDesc = "" +
 	"agent_name\x18\x05 \x01(\tH\x00R\tagentName\x88\x01\x01\x12*\n" +
 	"\x04role\x18\x06 \x01(\x0e2\x16.bossanova.v1.ChatRoleR\x04role\x12\x19\n" +
 	"\x05model\x18\a \x01(\tH\x01R\x05model\x88\x01\x01\x12\x1b\n" +
-	"\x06effort\x18\b \x01(\tH\x02R\x06effort\x88\x01\x01B\r\n" +
+	"\x06effort\x18\b \x01(\tH\x02R\x06effort\x88\x01\x01\x12\x17\n" +
+	"\x04pool\x18\t \x01(\tH\x03R\x04pool\x88\x01\x01\x12(\n" +
+	"\rsubagent_pool\x18\n" +
+	" \x01(\tH\x04R\fsubagentPool\x88\x01\x01B\r\n" +
 	"\v_agent_nameB\b\n" +
 	"\x06_modelB\t\n" +
-	"\a_effort\"A\n" +
+	"\a_effortB\a\n" +
+	"\x05_poolB\x10\n" +
+	"\x0e_subagent_pool\"A\n" +
 	"\x12RecordChatResponse\x12+\n" +
 	"\x04chat\x18\x01 \x01(\v2\x17.bossanova.v1.AgentChatR\x04chat\"1\n" +
 	"\x10ListChatsRequest\x12\x1d\n" +

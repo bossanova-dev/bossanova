@@ -49,6 +49,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.pickingAgent {
 		return m.updateAgentSelect(msg)
 	}
+	if m.poolStage != poolStageNone {
+		return m.updatePoolSelect(msg)
+	}
 	if m.pickingAccount {
 		return m.updateSwitchAccountSelect(msg)
 	}
@@ -154,19 +157,15 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // keyNewChat handles [n]ew chat: open the agent picker when more than one
-// runner is loaded, otherwise go straight to a fresh attach.
+// runner is loaded, otherwise go on to the pool step (a Claude chat on a daemon
+// with a vendor pool) or straight to a fresh attach.
 func (m Model) keyNewChat() (tea.Model, tea.Cmd) {
 	if len(m.agents) > 1 {
 		m.pickingAgent = true
 		m.buildAgentTable()
 		return m, nil
 	}
-	return m, func() tea.Msg {
-		return ui.SwitchViewMsg{
-			View:      ui.ViewAttach,
-			SessionID: m.sessionID,
-		}
-	}
+	return m.startNewChat("", false)
 }
 
 // keyNewTab handles [t]erminal: open the worktree in a new terminal tab.

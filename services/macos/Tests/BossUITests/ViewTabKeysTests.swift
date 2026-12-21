@@ -40,10 +40,7 @@ extension KeyboardFocusTests {
         }
         let model = AppModel(preferences: UserDefaults(suiteName: "tabs-\(UUID().uuidString)")!)
         model.layout = .board
-        let window = NSWindow(
-          contentRect: CGRect(x: -20000, y: -20000, width: 1100, height: 800), styleMask: [.titled], backing: .buffered,
-          defer: false)
-        window.isReleasedWhenClosed = false
+        let window = OffscreenWindow(width: 1100, height: 800)
         window.contentView = NSHostingView(rootView: SessionListView(model: model))
         window.orderFront(nil)
         defer {

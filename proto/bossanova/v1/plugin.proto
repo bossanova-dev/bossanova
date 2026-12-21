@@ -622,6 +622,12 @@ message StartAgentRunRequest {
   // Scoped tool-permission policy for this unattended run; unset preserves
   // existing behaviour.
   UnattendedPermissionPolicy unattended_permission_policy = 14;
+  // subagent_model is the model id the agent should stamp on its no-model
+  // subagents, written into the agent's flag-settings env (Claude:
+  // CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+  // the agent's own default. Agents with no subagent model setting ignore it;
+  // bossd sends it only to Claude.
+  string subagent_model = 15;
 }
 message StartAgentRunResponse {
   string session_id = 1;   // resolved session ID
@@ -782,6 +788,13 @@ message BuildInteractiveCommandRequest {
   // Scoped tool-permission policy for an unattended interactive launch; unset
   // for attended chats and older bossd binaries, preserving existing behaviour.
   UnattendedPermissionPolicy unattended_permission_policy = 21;
+  // subagent_model is the model id the agent should stamp on its no-model
+  // subagents, written into the agent's flag-settings env (Claude:
+  // CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+  // the agent's own default. Agents with no subagent model setting ignore it;
+  // bossd sends it only to Claude. It travels here, not in config_home_env,
+  // which deliberately carries only the home selectors.
+  string subagent_model = 22;
 }
 message BuildInteractiveCommandResponse {
   repeated string argv = 1;

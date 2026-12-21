@@ -191,16 +191,17 @@ func IsUpstreamProfileBlob(blob []byte) bool {
 }
 
 // DeclaresUpstreamProfile reports whether blob is a JSON object tagged as a
-// third-party profile. Unlike IsUpstreamProfileBlob it needs no provider, so
-// paths that see only a blob (a cloud command, a credential-sync read) can
-// refuse a profile without mistaking a Codex or Antigravity JSON credential
-// for one. It reads only the first JSON value, so trailing bytes, which
+// third-party profile or a request to add a key to a third-party pool. Unlike
+// IsUpstreamProfileBlob it needs no provider, so paths that see only a blob (a
+// cloud command, a credential-sync read) can refuse a profile without mistaking
+// a Codex or Antigravity JSON credential for one. It reads only the first JSON value, so trailing bytes, which
 // ParseUpstreamProfile refuses, cannot hide a profile from these guards.
 func DeclaresUpstreamProfile(blob []byte) bool {
 	var tagged struct {
 		Kind string `json:"kind"`
 	}
-	return json.NewDecoder(bytes.NewReader(blob)).Decode(&tagged) == nil && tagged.Kind == upstreamProfileKind
+	return json.NewDecoder(bytes.NewReader(blob)).Decode(&tagged) == nil &&
+		(tagged.Kind == upstreamProfileKind || tagged.Kind == upstreamAddKind)
 }
 
 // ParseUpstreamProfile parses and validates a stored profile blob.

@@ -18,10 +18,7 @@ import Testing
     defer { SessionList.launchValue = SessionList() }
     let clock = ContinuousClock()
     let start = clock.now
-    let window = NSWindow(
-      contentRect: CGRect(x: -20000, y: -20000, width: 1440, height: 900), styleMask: [.titled, .resizable],
-      backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = OffscreenWindow(width: 1440, height: 900, styleMask: [.titled, .resizable])
     let host = NSHostingView(rootView: RootView(model: AppModel(preferences: UserDefaults(suiteName: "budget-\(UUID())")!), opaqueColumns: true, showsFirstRun: false))
     window.contentView = host
     window.layoutIfNeeded()

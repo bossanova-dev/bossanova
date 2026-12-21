@@ -8673,6 +8673,16 @@ components:
         upstreamBaseUrl:
           type: string
           title: upstream_base_url
+        credentialSyncHoldReason:
+          type: string
+          title: credential_sync_hold_reason
+          description: |-
+            Why a third-party profile account has not been shared with the user's
+             other machines, with the fix, as a sentence to show as is; "" when nothing
+             holds it or the daemon has not tried yet. It can name a device label from
+             the roster, so clients render it as plain text. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: AgentAccount
       additionalProperties: false
       description: |-
@@ -8818,6 +8828,20 @@ components:
              so older clients ignore it.
              See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
+          description: |-
+            The chat's OWN subagent pool. Absent = it inherits the session's
+             (Session.subagent_pool); present and empty = explicitly the main agent's
+             pool. subagent_model is the model id that pool's requests carry, empty
+             unless the chat has its own pool. Read-only and non-secret. Additive, so
+             older clients ignore them and no dated apiversion bump is needed.
+        subagentModel:
+          type: string
+          title: subagent_model
       title: AgentChat
       additionalProperties: false
       description: AgentChat represents an agent conversation associated with a session.
@@ -8956,6 +8980,14 @@ components:
           type: string
           title: fingerprint
           description: Set only by the local daemon; bosso never supplies a fingerprint.
+        isUpstreamProfileReadable:
+          type: boolean
+          title: is_upstream_profile_readable
+          description: |-
+            Set only by the orchestrator when listing: true when this device's daemon
+             is online now and advertises agent_account.upstream_pool, so its build can
+             open third-party profile blobs. An orchestrator that predates the field
+             leaves it false, which keeps profiles local.
       title: AgentCredentialDevice
       additionalProperties: false
       description: AgentCredentialDevice carries public enrollment evidence. Fingerprints are computed locally.
@@ -10642,6 +10674,16 @@ components:
             Scoped tool-permission policy for an unattended interactive launch; unset
              for attended chats and older bossd binaries, preserving existing behaviour.
           $ref: '#/components/schemas/bossanova.v1.UnattendedPermissionPolicy'
+        subagentModel:
+          type: string
+          title: subagent_model
+          description: |-
+            subagent_model is the model id the agent should stamp on its no-model
+             subagents, written into the agent's flag-settings env (Claude:
+             CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+             the agent's own default. Agents with no subagent model setting ignore it;
+             bossd sends it only to Claude. It travels here, not in config_home_env,
+             which deliberately carries only the home selectors.
       title: BuildInteractiveCommandRequest
       additionalProperties: false
     bossanova.v1.BuildInteractiveCommandRequest.ConfigHomeEnvEntry:
@@ -13078,6 +13120,24 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        pool:
+          type:
+            - string
+            - "null"
+          title: pool
+          description: |-
+            Mirror CreateSessionRequest.{pool,subagent_pool}: the third-party pool (or
+             "anthropic") the main agent runs on, and the pool its no-model subagents run
+             on. Pool names are not secret. bosso sends them only to a daemon that
+             advertises daemoncaps.SessionPools, because an older daemon would drop them
+             and silently create the session on the default pool. Additive field: older
+             clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
       title: CreateSessionCommand
       additionalProperties: false
       description: |-
@@ -13331,6 +13391,27 @@ components:
              .boss-skills.json and verify extensions this session's boss-verify judges
              with instead of the PR base tip. A trial-policy verdict always parks and
              never merges. Requires is_verify_only. Set at creation and never changes.
+        pool:
+          type:
+            - string
+            - "null"
+          title: pool
+          description: |-
+            pool binds the session's main agent to the best usable account of the named
+             pool (a third-party upstream name, or "anthropic"), where the default
+             account policy would skip every third-party account. Mutually exclusive
+             with account_id. Claude sessions only for a third-party pool.
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
+          description: |-
+            subagent_pool runs the session's no-model subagents on another pool (a
+             third-party upstream name, or "anthropic" when the main agent runs on a
+             third-party pool). Unset or empty = the main agent's pool. Claude sessions
+             only; refused when it equals the main pool, when the pool's default model
+             id is one the main agent's requests can carry, or when the pool is unknown.
       title: CreateSessionRequest
       additionalProperties: false
     bossanova.v1.CreateSessionResponse:
@@ -14095,6 +14176,26 @@ components:
             Resolved per-machine "encryption required" switch advertised by the daemon.
              Presentation only; the daemon enforces locally. Additive field: older
              clients ignore it and no dated API bump is needed. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        isSessionPoolSupported:
+          type: boolean
+          title: is_session_pool_supported
+          description: |-
+            True when the daemon honours a session's or chat's main-agent pool and
+             subagent pool (ProxyCreateSessionRequest.pool, ProxyRecordChatRequest.pool).
+             False for an older daemon, which would drop them; the web hides the pool
+             choices for it. Additive field: older clients ignore it; no dated API bump.
+             See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        isUpstreamAddSupported:
+          type: boolean
+          title: is_upstream_add_supported
+          description: |-
+            True when the daemon opens a sealed ProxyAddAgentAccountRequest that adds a
+             key to a third-party model pool (daemoncaps.AgentAccountUpstreamPool). False
+             for an older daemon, which would store the request as a login token; the web
+             hides the third-party model form for it. Presentation only: bossd refuses an
+             unsealed or unencrypted add whatever bosso advertises. Additive field: older
+             clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: DaemonInfo
       additionalProperties: false
@@ -24186,6 +24287,24 @@ components:
              Additive field: older clients ignore it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        pool:
+          type:
+            - string
+            - "null"
+          title: pool
+          description: |-
+            The third-party pool (a vendor name, or "anthropic") the main agent runs on,
+             and the pool its no-model subagents run on. Mirror CreateSessionRequest.
+             {pool,subagent_pool}. Unset keeps today's behaviour. bosso refuses them for a
+             daemon that does not advertise the capability (DaemonInfo.
+             is_session_pool_supported). Additive field: older clients ignore it; no
+             dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
       title: ProxyCreateSessionRequest
       additionalProperties: false
       description: |-
@@ -25401,6 +25520,13 @@ components:
         shouldRefresh:
           type: boolean
           title: should_refresh
+        shouldIncludeUpstreamPresets:
+          type: boolean
+          title: should_include_upstream_presets
+          description: |-
+            Asks bosso to attach the third-party model presets to the response. Additive
+             field: older bosso ignores it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyManageListAgentAccountsRequest
       additionalProperties: false
       description: |-
@@ -25435,6 +25561,17 @@ components:
              confirmed its live usage probe. The web requires this acknowledgement for
              refreshes, so an older bosso that silently ignores should_refresh cannot
              make a passive list look like a completed usage refresh.
+        upstreamPresets:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.UpstreamPreset'
+          title: upstream_presets
+          description: |-
+            The third-party model presets, from the one Go table (agentcred.
+             UpstreamPresets), when the request set should_include_upstream_presets.
+             Public data, so it travels unsealed. Additive field: older clients ignore it;
+             no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyManageListAgentAccountsResponse
       additionalProperties: false
     bossanova.v1.ProxyMergeSessionRequest:
@@ -25605,6 +25742,23 @@ components:
             - string
             - "null"
           title: effort
+        pool:
+          type:
+            - string
+            - "null"
+          title: pool
+          description: |-
+            pool and subagent_pool set a NEW chat's main-agent pool and subagent pool
+             (a vendor name, or "anthropic"). Unset inherits the session's binding;
+             subagent_pool "" is an explicit "same pool as the main agent". Ignored when
+             the chat already exists. bosso refuses them for a daemon that does not
+             advertise the capability. Additive field: older clients ignore it; no dated
+             API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
       title: ProxyRecordChatRequest
       additionalProperties: false
     bossanova.v1.ProxyRecordChatResponse:
@@ -26491,6 +26645,15 @@ components:
             - boolean
             - "null"
           title: can_auto_rotate
+        defaultSubagentPool:
+          type:
+            - string
+            - "null"
+          title: default_subagent_pool
+          description: |-
+            Absent leaves it unchanged; empty or "anthropic" clears it. Additive:
+             older clients omit it and observe no change, so no version transform is
+             needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: ProxyUpdateRepoRequest
       additionalProperties: false
       description: |-
@@ -26952,6 +27115,22 @@ components:
         effort:
           type: string
           title: effort
+        pool:
+          type:
+            - string
+            - "null"
+          title: pool
+          description: |-
+            A new chat's main-agent pool and subagent pool, with the semantics of
+             RecordChatRequest.{pool,subagent_pool}: unset inherits the session's
+             binding. bosso sends them only to a daemon that advertises
+             daemoncaps.SessionPools. Additive field: older clients ignore it; no dated
+             API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
       title: RecordChatCommand
       additionalProperties: false
       description: |-
@@ -27010,6 +27189,21 @@ components:
             - string
             - "null"
           title: effort
+        pool:
+          type:
+            - string
+            - "null"
+          title: pool
+          description: |-
+            pool and subagent_pool set a NEW chat's own main-agent pool and subagent
+             pool, with the semantics they have on CreateSessionRequest. Unset inherits
+             the session's binding; subagent_pool "" is an explicit "same pool as the
+             main agent". Ignored when the chat already exists.
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
       title: RecordChatRequest
       additionalProperties: false
     bossanova.v1.RecordChatResponse:
@@ -27944,6 +28138,15 @@ components:
              co-deployed with bosso; older CLI and Mac app releases see empty scripts.
              See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
+        defaultSubagentPool:
+          type: string
+          title: default_subagent_pool
+          description: |-
+            The vendor pool new sessions of this repository send their no-model
+             subagents to when the create request does not choose one; empty = no
+             default. A pool name is not secret. Additive field: older clients ignore
+             it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -28190,6 +28393,13 @@ components:
           description: |-
             Read-only here: trust changes only on the machine (boss repo update
              --trusted), never through the orchestrator.
+        defaultSubagentPool:
+          type: string
+          title: default_subagent_pool
+          description: |-
+            Projection of Repo.default_subagent_pool. Additive output field older
+             clients ignore; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
         sealedBody:
           title: sealed_body
           description: |-
@@ -30861,6 +31071,18 @@ components:
              Plaintext header so the orchestrator can sort and filter on it.
              No dated API bump: additive output field older clients ignore. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+        subagentPool:
+          type: string
+          title: subagent_pool
+          description: |-
+            Where the session's no-model subagents run. subagent_pool names the pool
+             ("anthropic" or an upstream pool); empty = the main agent's own pool.
+             subagent_model is the model id the pool's subagent requests carry. Both are
+             read-only and non-secret; a chat may override them (AgentChat.subagent_pool).
+             Additive, so older clients ignore them and no dated apiversion bump is needed.
+        subagentModel:
+          type: string
+          title: subagent_model
       title: Session
       additionalProperties: false
       description: Session represents a coding-agent session.
@@ -32387,6 +32609,15 @@ components:
             Scoped tool-permission policy for this unattended run; unset preserves
              existing behaviour.
           $ref: '#/components/schemas/bossanova.v1.UnattendedPermissionPolicy'
+        subagentModel:
+          type: string
+          title: subagent_model
+          description: |-
+            subagent_model is the model id the agent should stamp on its no-model
+             subagents, written into the agent's flag-settings env (Claude:
+             CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+             the agent's own default. Agents with no subagent model setting ignore it;
+             bossd sends it only to Claude.
       title: StartAgentRunRequest
       additionalProperties: false
     bossanova.v1.StartAgentRunRequest.ExtraEnvEntry:
@@ -32923,6 +33154,17 @@ components:
           type: boolean
           title: force
           description: interrupt a mid-turn (WORKING) chat
+        subagentPool:
+          type:
+            - string
+            - "null"
+          title: subagent_pool
+          description: |-
+            subagent_pool changes the chat's subagent pool instead of its account:
+             account_id is ignored when it is set. "" runs subagents on the main pool;
+             a pool name binds the best usable key in it. It takes effect when the chat
+             restarts, because the pane's settings are fixed at start; the daemon
+             restarts the chat, as it does for an account switch.
       title: SwitchSessionAgentAccountRequest
       additionalProperties: false
     bossanova.v1.SwitchSessionAgentAccountResponse:
@@ -35267,6 +35509,14 @@ components:
             - boolean
             - "null"
           title: can_auto_rotate
+        defaultSubagentPool:
+          type:
+            - string
+            - "null"
+          title: default_subagent_pool
+          description: |-
+            Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
+             older daemon drops it, so bosso sends it only when set.
       title: UpdateRepoCommand
       additionalProperties: false
       description: |-
@@ -35385,6 +35635,15 @@ components:
             - boolean
             - "null"
           title: can_auto_rotate
+        defaultSubagentPool:
+          type:
+            - string
+            - "null"
+          title: default_subagent_pool
+          description: |-
+            Default subagent pool for the repo's new sessions (see
+             Repo.default_subagent_pool). Absent leaves it unchanged; empty or
+             "anthropic" clears it; any other value must name an upstream pool.
       title: UpdateRepoRequest
       additionalProperties: false
     bossanova.v1.UpdateRepoResponse:
@@ -36100,6 +36359,48 @@ components:
       title: UpsertProofCheckRunResponse
       additionalProperties: false
       description: UpsertProofCheckRunResponse identifies the check run bosso wrote.
+    bossanova.v1.UpstreamModelChoice:
+      type: object
+      properties:
+        id:
+          type: string
+          title: id
+        poolName:
+          type: string
+          title: pool_name
+      title: UpstreamModelChoice
+      additionalProperties: false
+      description: |-
+        UpstreamModelChoice is one curated model of a preset and the pool a key added
+         for it joins.
+    bossanova.v1.UpstreamPreset:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: selector the add request names, e.g. "zai"
+        title:
+          type: string
+          title: title
+          description: display name, e.g. "Z.ai GLM"
+        baseUrl:
+          type: string
+          title: base_url
+          description: empty for custom
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.UpstreamModelChoice'
+          title: models
+          description: Curated models, default first. A model outside the list is allowed.
+      title: UpstreamPreset
+      additionalProperties: false
+      description: |-
+        UpstreamPreset is a third-party model provider the web offers when it adds a
+         key: its endpoint is known, and each curated model names the pool a key for it
+         joins. A preset with no models (custom) asks the user for the base URL and one
+         model id. It holds no key and nothing about the caller.
     bossanova.v1.UsageModelWindow:
       type: object
       properties:

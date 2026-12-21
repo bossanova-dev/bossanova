@@ -78,7 +78,7 @@ func (s *Server) ListAgentAccounts(ctx context.Context, req *connect.Request[pb.
 	}
 	out := make([]*pb.AgentAccount, 0, len(accounts))
 	for _, a := range accounts {
-		out = append(out, accountToProto(a, s.credentialDevices.Readiness()))
+		out = append(out, s.accountProto(a))
 	}
 	return connect.NewResponse(&pb.ListAgentAccountsResponse{
 		Accounts:     out,
@@ -169,6 +169,10 @@ func (s *Server) AddAgentAccount(ctx context.Context, req *connect.Request[pb.Ad
 	}
 
 	credential := normalizeCredentialBlobForSave(provider, msg.Credential)
+	credential, err := s.resolveUpstreamAdd(ctx, provider, credential)
+	if err != nil {
+		return nil, err
+	}
 	profile, err := parseUpstreamCredential(provider, credential)
 	if err != nil {
 		return nil, err
@@ -220,7 +224,7 @@ func (s *Server) AddAgentAccount(ctx context.Context, req *connect.Request[pb.Ad
 	s.recordAccountIdentity(ctx, account, identity)
 	s.publishAccountCredential(ctx, account)
 	s.publishAgentAccountsChanged()
-	return connect.NewResponse(&pb.AddAgentAccountResponse{Account: accountToProto(account, s.credentialDevices.Readiness())}), nil
+	return connect.NewResponse(&pb.AddAgentAccountResponse{Account: s.accountProto(account)}), nil
 }
 
 func (s *Server) rejectDuplicateCredential(ctx context.Context, provider string, credential []byte, excludeAccountID string) error {
@@ -321,14 +325,14 @@ func (s *Server) RefreshAgentAccount(ctx context.Context, req *connect.Request[p
 				s.deleteRefreshedCredentialOnNotFound(id, err)
 				return nil, err
 			}
-			testResp.Msg.Account = accountToProto(account, s.credentialDevices.Readiness())
+			testResp.Msg.Account = s.accountProto(account)
 		} else if !smokeIndeterminate {
 			account, err := s.failAccountHealth(ctx, id)
 			if err != nil {
 				s.deleteRefreshedCredentialOnNotFound(id, err)
 				return nil, err
 			}
-			testResp.Msg.Account = accountToProto(account, s.credentialDevices.Readiness())
+			testResp.Msg.Account = s.accountProto(account)
 		}
 		s.publishAccountCredential(ctx, account)
 		s.publishAgentAccountsChanged()
@@ -346,7 +350,7 @@ func (s *Server) RefreshAgentAccount(ctx context.Context, req *connect.Request[p
 	s.publishAccountCredential(ctx, account)
 	s.publishAgentAccountsChanged()
 	return connect.NewResponse(&pb.RefreshAgentAccountResponse{
-		Account: accountToProto(account, s.credentialDevices.Readiness()),
+		Account: s.accountProto(account),
 		Detail:  "credential refreshed",
 	}), nil
 }
@@ -513,7 +517,7 @@ func (s *Server) UpdateAgentAccount(ctx context.Context, req *connect.Request[pb
 		s.relabelAccountIdentity(ctx, account, previousLabel)
 	}
 	s.publishAgentAccountsChanged()
-	return connect.NewResponse(&pb.UpdateAgentAccountResponse{Account: accountToProto(account, s.credentialDevices.Readiness())}), nil
+	return connect.NewResponse(&pb.UpdateAgentAccountResponse{Account: s.accountProto(account)}), nil
 }
 
 // TestAgentAccount validates the account's stored credential and, when a provider
@@ -658,7 +662,7 @@ func (s *Server) recordAndRespond(ctx context.Context, id string, liveSmokeRan b
 	}
 	s.publishAgentAccountsChanged()
 	return connect.NewResponse(&pb.TestAgentAccountResponse{
-		Account:      accountToProto(account, s.credentialDevices.Readiness()),
+		Account:      s.accountProto(account),
 		LiveSmokeRan: liveSmokeRan,
 		Detail:       respDetail,
 	}), nil

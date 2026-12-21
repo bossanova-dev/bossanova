@@ -2732,8 +2732,14 @@ type StartAgentRunRequest struct {
 	// Scoped tool-permission policy for this unattended run; unset preserves
 	// existing behaviour.
 	UnattendedPermissionPolicy *UnattendedPermissionPolicy `protobuf:"bytes,14,opt,name=unattended_permission_policy,json=unattendedPermissionPolicy,proto3" json:"unattended_permission_policy,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// subagent_model is the model id the agent should stamp on its no-model
+	// subagents, written into the agent's flag-settings env (Claude:
+	// CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+	// the agent's own default. Agents with no subagent model setting ignore it;
+	// bossd sends it only to Claude.
+	SubagentModel string `protobuf:"bytes,15,opt,name=subagent_model,json=subagentModel,proto3" json:"subagent_model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartAgentRunRequest) Reset() {
@@ -2848,6 +2854,13 @@ func (x *StartAgentRunRequest) GetUnattendedPermissionPolicy() *UnattendedPermis
 		return x.UnattendedPermissionPolicy
 	}
 	return nil
+}
+
+func (x *StartAgentRunRequest) GetSubagentModel() string {
+	if x != nil {
+		return x.SubagentModel
+	}
+	return ""
 }
 
 type StartAgentRunResponse struct {
@@ -3463,8 +3476,15 @@ type BuildInteractiveCommandRequest struct {
 	// Scoped tool-permission policy for an unattended interactive launch; unset
 	// for attended chats and older bossd binaries, preserving existing behaviour.
 	UnattendedPermissionPolicy *UnattendedPermissionPolicy `protobuf:"bytes,21,opt,name=unattended_permission_policy,json=unattendedPermissionPolicy,proto3" json:"unattended_permission_policy,omitempty"`
-	unknownFields              protoimpl.UnknownFields
-	sizeCache                  protoimpl.SizeCache
+	// subagent_model is the model id the agent should stamp on its no-model
+	// subagents, written into the agent's flag-settings env (Claude:
+	// CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+	// the agent's own default. Agents with no subagent model setting ignore it;
+	// bossd sends it only to Claude. It travels here, not in config_home_env,
+	// which deliberately carries only the home selectors.
+	SubagentModel string `protobuf:"bytes,22,opt,name=subagent_model,json=subagentModel,proto3" json:"subagent_model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BuildInteractiveCommandRequest) Reset() {
@@ -3607,6 +3627,13 @@ func (x *BuildInteractiveCommandRequest) GetUnattendedPermissionPolicy() *Unatte
 		return x.UnattendedPermissionPolicy
 	}
 	return nil
+}
+
+func (x *BuildInteractiveCommandRequest) GetSubagentModel() string {
+	if x != nil {
+		return x.SubagentModel
+	}
+	return ""
 }
 
 type BuildInteractiveCommandResponse struct {
@@ -6869,7 +6896,7 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x1aUnattendedPermissionPolicy\x12#\n" +
 	"\rworktree_path\x18\x01 \x01(\tR\fworktreePath\x128\n" +
 	"\x18allowed_command_prefixes\x18\x02 \x03(\tR\x16allowedCommandPrefixes\x12,\n" +
-	"\x12is_network_allowed\x18\x03 \x01(\bR\x10isNetworkAllowed\"\x89\x06\n" +
+	"\x12is_network_allowed\x18\x03 \x01(\bR\x10isNetworkAllowed\"\xb0\x06\n" +
 	"\x14StartAgentRunRequest\x12\x19\n" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12\x12\n" +
 	"\x04plan\x18\x02 \x01(\tR\x04plan\x12 \n" +
@@ -6883,7 +6910,8 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\x06effort\x18\v \x01(\tR\x06effort\x12G\n" +
 	"\rproject_trust\x18\f \x01(\x0e2\".bossanova.v1.ProjectTrustDecisionR\fprojectTrust\x12=\n" +
 	"\x1bshould_trust_project_config\x18\r \x01(\bR\x18shouldTrustProjectConfig\x12j\n" +
-	"\x1cunattended_permission_policy\x18\x0e \x01(\v2(.bossanova.v1.UnattendedPermissionPolicyR\x1aunattendedPermissionPolicy\x1a;\n" +
+	"\x1cunattended_permission_policy\x18\x0e \x01(\v2(.bossanova.v1.UnattendedPermissionPolicyR\x1aunattendedPermissionPolicy\x12%\n" +
+	"\x0esubagent_model\x18\x0f \x01(\tR\rsubagentModel\x1a;\n" +
 	"\rExtraEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\f\n" +
@@ -6929,7 +6957,7 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\bwork_dir\x18\x01 \x01(\tR\aworkDir\x12(\n" +
 	"\x10agent_session_id\x18\x02 \x01(\tR\x0eagentSessionId\"?\n" +
 	"\x1aRemoveAgentRunHookResponse\x12!\n" +
-	"\fis_supported\x18\x01 \x01(\bR\visSupported\"\x87\b\n" +
+	"\fis_supported\x18\x01 \x01(\bR\visSupported\"\xae\b\n" +
 	"\x1eBuildInteractiveCommandRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
@@ -6947,7 +6975,8 @@ const file_bossanova_v1_plugin_proto_rawDesc = "" +
 	"\rproject_trust\x18\x11 \x01(\x0e2\".bossanova.v1.ProjectTrustDecisionR\fprojectTrust\x125\n" +
 	"\x17is_claude_proxy_enabled\x18\x14 \x01(\bR\x14isClaudeProxyEnabled\x12,\n" +
 	"\x12hook_receipt_token\x18\x13 \x01(\tR\x10hookReceiptToken\x12j\n" +
-	"\x1cunattended_permission_policy\x18\x15 \x01(\v2(.bossanova.v1.UnattendedPermissionPolicyR\x1aunattendedPermissionPolicy\x1a@\n" +
+	"\x1cunattended_permission_policy\x18\x15 \x01(\v2(.bossanova.v1.UnattendedPermissionPolicyR\x1aunattendedPermissionPolicy\x12%\n" +
+	"\x0esubagent_model\x18\x16 \x01(\tR\rsubagentModel\x1a@\n" +
 	"\x12ConfigHomeEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\t\x10\n" +

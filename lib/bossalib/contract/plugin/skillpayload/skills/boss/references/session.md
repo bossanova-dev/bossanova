@@ -164,10 +164,12 @@ Use --json on the non-interactive path for a machine-readable envelope instead o
 - `--model` — Agent model id to run this session under (e.g. an Opus id); empty = agent default
 - `--no-attach` — Alias for --detach
 - `--policy-ref` — Trial verify policy for a --verify-only session: boss-verify judges with the .boss-skills.json and verify extensions on origin/<ref> instead of the PR base, and every verdict parks without merging. Requires --verify-only
+- `--pool` — Run the main agent on the best usable key of this pool (a third-party pool name, or anthropic). Claude only; mutually exclusive with --account. Non-interactive --repo + --prompt path only
 - `--pr` — Create the session on an existing pull request's head branch, bound to that PR, instead of a fresh branch. Mutually exclusive with --quick-chat and --defer-pr. Non-interactive --repo + --prompt path only (default: 0)
 - `--prompt` — Initial prompt / plan for the session (enables non-interactive mode when combined with --repo)
 - `--quick-chat` — Create a session with no worktree, branch, or PR, in the repository checkout. The agent starts when you attach; unattended runs want --defer-pr. Mutually exclusive with --defer-pr. Non-interactive --repo + --prompt path only
 - `--repo` — Repository id, name, or local path (enables non-interactive mode when combined with --prompt)
+- `--subagent-pool` — Where the session's subagents run: a third-party pool name, or anthropic. Claude session: its no-model subagents run on this pool while the main agent keeps its own; must differ from the main pool; explicit-tier, inherit, Explore and Plan subagents stay on the main pool. Codex or antigravity session: every Claude child it starts runs on this pool, on keys of that pool only. Omitted: the repo's default subagent pool, if it has one; --subagent-pool= (empty): none, even then. Non-interactive --repo + --prompt path only
 - `--title` — Session title (optional, auto-derived from prompt when absent)
 - `--tmux-unattended` — Host the session in a durable tmux pane that survives a daemon restart and is attach-safe (independent of --detach, which only governs whether this command attaches a chat pane before it exits). Not needed for unattended mode: every --repo + --prompt run already gets BOSS_UNATTENDED=true
 - `--tracker-id` — External issue id to bind this session to (e.g. PROJ-42)

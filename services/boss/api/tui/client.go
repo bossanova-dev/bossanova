@@ -21,6 +21,7 @@ type Client interface {
 	accounts.ListClient
 	accounts.EditClient
 	accounts.RegisterClient
+	accounts.VendorClient
 	attach.Client
 	bugreport.Client
 	// chatpicker.Client also carries chattrash.Client (ui.ChatTrashClient).

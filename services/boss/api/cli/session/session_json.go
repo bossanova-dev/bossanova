@@ -93,6 +93,9 @@ type sessionDetailJSON struct {
 	WorktreePath        string `json:"worktree_path"`
 	AccountID           string `json:"account_id"`
 	AccountLabel        string `json:"account_label"`
+	// SubagentPool is where no-model subagents run: "" = the main pool.
+	SubagentPool  string `json:"subagent_pool"`
+	SubagentModel string `json:"subagent_model"`
 	// DisplayStatus reuses displayStatusName so the JSON speaks the same
 	// vocabulary as the TUI and `boss session checks` ("passing", "failing", …).
 	DisplayStatus string `json:"display_status"`
@@ -197,6 +200,8 @@ func newSessionDetailJSON(s *pb.Session) sessionDetailJSON {
 		WorktreePath:           s.GetWorktreePath(),
 		AccountID:              s.GetAccountId(),
 		AccountLabel:           s.GetAccountLabel(),
+		SubagentPool:           s.GetSubagentPool(),
+		SubagentModel:          s.GetSubagentModel(),
 		DisplayStatus:          displayStatusName(s.GetDisplayStatus()),
 		DisplayLabel:           s.GetDisplayLabel(),
 		LastCheckState:         strings.TrimPrefix(s.GetLastCheckState().String(), "CHECKS_OVERALL_"),

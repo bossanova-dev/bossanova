@@ -99,6 +99,7 @@ type Failover interface {
 	// 401; zero or any other error, with a retryable 503. The returned auth is a
 	// SECRET and is never logged.
 	CurrentUpstream(ctx context.Context, sessionID string) (domain.UpstreamAuth, error)
+	SubagentRouter
 	// PrepareFailover decides + materializes the next account's bearer for a
 	// session whose upstream request returned status (429/401). Rotate=false ⇒
 	// pass the original response through unchanged. It never persists the
@@ -986,7 +987,7 @@ func (p *ProxyServer) Deregister(sessionID string) {
 	delete(p.sessionToToken, sessionID)
 	delete(p.companionToToken, sessionID)
 	delete(p.companionAccount, sessionID)
-	delete(p.sessionBearer, sessionID)
+	p.dropBearersLocked(sessionID)
 	// Evict this session's pass-through counters too, so an ended session's
 	// history does not linger until the sweep (bounds memory on churn) and its
 	// display id is freed. The display id for a plain session is the session id;
@@ -1002,7 +1003,7 @@ func (p *ProxyServer) Deregister(sessionID string) {
 		if targetID == "" || targetID == sessionID {
 			continue
 		}
-		delete(p.sessionBearer, targetID)
+		p.dropBearersLocked(targetID)
 		// The agentSessionID is recovered from the target rather than tracked
 		// separately, so the chat bookkeeping survives a rebuild that only ever
 		// saw the target string.
@@ -1024,10 +1025,10 @@ func (p *ProxyServer) Deregister(sessionID string) {
 func (p *ProxyServer) ForgetBearer(sessionID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	delete(p.sessionBearer, sessionID)
+	p.dropBearersLocked(sessionID)
 	for hash := range p.sessionHashes[sessionID] {
 		if target := p.hashToTarget[hash]; target != "" {
-			delete(p.sessionBearer, target)
+			p.dropBearersLocked(target)
 		}
 	}
 }
@@ -1878,7 +1879,7 @@ func (p *ProxyServer) RetargetChatToken(sessionID, priorAgentSessionID, newAgent
 	// target stops resolving in the same statement that installs the new one —
 	// there is never a moment where both are live.
 	p.registerTargetLocked(proxyTokenHash(tok), sessionID, domain.ProxyTargetForChat(newAgentSessionID, accountID))
-	delete(p.sessionBearer, domain.ProxyTargetForChat(priorAgentSessionID, accountID))
+	p.dropBearersLocked(domain.ProxyTargetForChat(priorAgentSessionID, accountID))
 	p.persistProxyTokenLocked(chatProxyTokenRecord(tok, sessionID, newAgentSessionID, accountID))
 }
 
@@ -2067,13 +2068,18 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	//      unchanged.
 	// A managed-sentinel request whose auth cannot be resolved is never
 	// forwarded (refuseUnresolvedSentinel).
-	initialAuth := p.bearerForSession(sessionID)
+	routeID, ok := p.subagentRoute(w, r, sessionID, buffered, canFailover)
+	if !ok {
+		return
+	}
+	initialAuth := p.bearerForSession(routeID)
 	if initialAuth.IsZero() && !hasClientAuth(r) {
-		b, berr := p.failover.CurrentUpstream(r.Context(), sessionID)
+		b, berr := p.failover.CurrentUpstream(r.Context(), routeID)
 		if berr == nil {
 			initialAuth = b
 		}
-		if initialAuth.IsZero() && isManagedSentinel(r) {
+		// A subagent-routed request never falls back to the sentinel key.
+		if initialAuth.IsZero() && (isManagedSentinel(r) || routeID != sessionID) {
 			p.refuseUnresolvedSentinel(w, sessionID, berr)
 			return
 		}
@@ -2123,7 +2129,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 			// enum ROTATION_TRIGGER_AUTH_INVALIDATED. Using a string without a
 			// proto enum entry would hydrate back to ROTATION_TRIGGER_UNSPECIFIED
 			// via pb.RotationTrigger_value in account_binding.go.
-			res, ferr := p.failover.PrepareFailoverKind(r.Context(), sessionID, domain.AuthInvalidated, "ROTATION_TRIGGER_AUTH_INVALIDATED")
+			res, ferr := p.failover.PrepareFailoverKind(r.Context(), routeID, domain.AuthInvalidated, "ROTATION_TRIGGER_AUTH_INVALIDATED")
 			if ferr != nil {
 				// Redaction-safe: the error never carries the token. Not double-logged:
 				// with Rotate=false this response falls through to the single
@@ -2132,7 +2138,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 			}
 			if res.Rotate {
 				_ = resp.Body.Close()
-				p.replayAndCommit(w, r, upstreamPath, buffered, sessionID, res)
+				p.replayAndCommit(w, r, upstreamPath, buffered, sessionID, routeID, res)
 				return
 			}
 		}
@@ -2148,7 +2154,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if canFailover && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusUnauthorized) {
-		res, ferr := p.failover.PrepareFailover(r.Context(), sessionID, resp.StatusCode)
+		res, ferr := p.failover.PrepareFailover(r.Context(), routeID, resp.StatusCode)
 		if ferr != nil {
 			// Redaction-safe: PrepareFailover's error never carries the token. Not
 			// double-logged: with Rotate=false this response falls through to the
@@ -2158,7 +2164,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 		if res.Rotate {
 			// Discard the rejected response; replay with the next bearer.
 			_ = resp.Body.Close()
-			p.replayAndCommit(w, r, upstreamPath, buffered, sessionID, res)
+			p.replayAndCommit(w, r, upstreamPath, buffered, sessionID, routeID, res)
 			return
 		}
 	}
@@ -2175,7 +2181,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 	if canFailover && resp.StatusCode == http.StatusOK && isSSEContentType(resp.Header.Get("Content-Type")) {
 		rotate, sseErrType, reconstructed := p.peekSSEForRateLimit(resp)
 		if rotate {
-			res, ferr := p.failover.PrepareFailoverKind(r.Context(), sessionID, domain.UsageLimited, "ROTATION_TRIGGER_USAGE_LIMITED")
+			res, ferr := p.failover.PrepareFailoverKind(r.Context(), routeID, domain.UsageLimited, "ROTATION_TRIGGER_USAGE_LIMITED")
 			if ferr != nil {
 				// Redaction-safe: the error never carries the token. Not double-logged:
 				// with Rotate=false this stream falls through to the single
@@ -2187,7 +2193,7 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 				// bearer. reconstructed is the same *http.Response as resp with its body
 				// re-prepended, so closing it releases the upstream connection.
 				_ = reconstructed.Body.Close()
-				p.replayAndCommit(w, r, upstreamPath, buffered, sessionID, res)
+				p.replayAndCommit(w, r, upstreamPath, buffered, sessionID, routeID, res)
 				return
 			}
 		}
@@ -2218,12 +2224,6 @@ func (p *ProxyServer) handleProxy(w http.ResponseWriter, r *http.Request) {
 		p.logPassthrough(sessionID, r.Method, upstreamPath, resp.StatusCode, reason, "")
 	}
 	p.copyResponse(w, resp)
-}
-
-// isSSEContentType reports whether a Content-Type header names a Server-Sent-Event
-// stream (e.g. "text/event-stream" or "text/event-stream; charset=utf-8").
-func isSSEContentType(ct string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(ct)), "text/event-stream")
 }
 
 // sseDecision is the outcome of classifying one SSE frame during the peek.
@@ -2363,24 +2363,6 @@ func classifySSEFrame(frame []byte) (sseDecision, string) {
 	}
 }
 
-// parseSSEFrame extracts the `event:` name and the concatenated `data:` payload
-// from one SSE frame. Multiple data lines are joined with "\n" per the SSE spec
-// (valid inter-token whitespace for a JSON value split across lines). Only these
-// two fields are read — never any auth header or token.
-func parseSSEFrame(frame []byte) (eventName, data string) {
-	var dataParts []string
-	for _, raw := range bytes.Split(frame, []byte("\n")) {
-		line := bytes.TrimRight(raw, "\r")
-		switch {
-		case bytes.HasPrefix(line, []byte("event:")):
-			eventName = strings.TrimSpace(string(line[len("event:"):]))
-		case bytes.HasPrefix(line, []byte("data:")):
-			dataParts = append(dataParts, strings.TrimSpace(string(line[len("data:"):])))
-		}
-	}
-	return eventName, strings.Join(dataParts, "\n")
-}
-
 // replayAndCommit replays the buffered request with the rotated bearer
 // (res.Token) and streams the result to the client, persisting the sticky rebind
 // on a successful replay. A replay is "successful" only when its status line is
@@ -2388,7 +2370,7 @@ func parseSSEFrame(frame []byte) (eventName, data string) {
 // rotated account that is also rate-limited does not get audited/rebound as if
 // it served the request. It assumes res.Rotate is true and the original rejected
 // response has already been discarded by the caller.
-func (p *ProxyServer) replayAndCommit(w http.ResponseWriter, r *http.Request, upstreamPath string, buffered []byte, sessionID string, res domain.FailoverResult) {
+func (p *ProxyServer) replayAndCommit(w http.ResponseWriter, r *http.Request, upstreamPath string, buffered []byte, sessionID, routeID string, res domain.FailoverResult) {
 	replay, rerr := p.forward(r, upstreamPath, newBodyReader(upstreamBody(buffered, res.Auth)), res.Auth)
 	if rerr != nil {
 		p.logger.Warn().Err(rerr).Str("session", sessionID).Msg("failover proxy: replay request failed")
@@ -2438,12 +2420,14 @@ func (p *ProxyServer) replayAndCommit(w http.ResponseWriter, r *http.Request, up
 		// prepare + replay legitimately stay on r.Context() (abort if the client
 		// goes away before success).
 		commitCtx, cancelCommit := context.WithTimeout(context.WithoutCancel(r.Context()), commitTimeout)
-		cerr := p.failover.CommitFailover(commitCtx, sessionID, res)
+		cerr := p.failover.CommitFailover(commitCtx, routeID, res)
 		cancelCommit()
-		if cerr != nil {
+		if errors.Is(cerr, domain.ErrFailoverSuperseded) {
+			p.logger.Warn().Err(cerr).Str("session", sessionID).Msg("failover proxy: binding changed during the replay; swap not made sticky")
+		} else if cerr != nil {
 			p.logger.Error().Err(cerr).Str("session", sessionID).Msg("failover proxy: commit failover failed; swap not made sticky")
 		} else {
-			p.rememberBearer(sessionID, res.Auth)
+			p.rememberBearer(routeID, res.Auth)
 			p.logger.Info().Str("session", sessionID).Int("replayed_status", replay.StatusCode).
 				Msg("failover proxy: replayed with next account, no pane respawn")
 		}

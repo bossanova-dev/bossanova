@@ -14,6 +14,10 @@ func (c *StreamClient) dispatchAddAccount(ctx context.Context, cmdID string, req
 	if c.commandHandler == nil {
 		return commandErr(cmdID, "command handler not wired")
 	}
+	ctx, refusal := c.admitVendorCredential(ctx, req.GetCredential())
+	if refusal != "" {
+		return commandErrCode(cmdID, refusal, pb.CommandResult_ERROR_CODE_FAILED_PRECONDITION)
+	}
 	return c.runAsyncCommand(ctx, outbound, func() *pb.DaemonEvent {
 		out, err := c.commandHandler.AddAgentAccount(ctx, req)
 		if err != nil {

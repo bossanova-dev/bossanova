@@ -580,7 +580,7 @@ func TestPurgeSyncedAgentAccountMismatchedOrUnsyncedIsNoop_Accounts_AC304602(t *
 	if err := creds.Save(upstreamRow.ID, []byte(`{"kind":"anthropic_compatible","name":"deepseek","base_url":"https://api.deepseek.com/anthropic","auth_scheme":"bearer","api_key":"sk-vendor"}`)); err != nil {
 		t.Fatalf("save upstream cred: %v", err)
 	}
-	mustSyncAccount(t, accts, upstreamRow.ID, "sync-upstream-forged")
+	mustSyncAccount(t, accts, upstreamRow.ID, "sync-upstream-real")
 	rec.mu.Lock()
 	rec.log = nil
 	rec.mu.Unlock()
@@ -595,7 +595,7 @@ func TestPurgeSyncedAgentAccountMismatchedOrUnsyncedIsNoop_Accounts_AC304602(t *
 		{name: "non-empty synced id against unsynced row", localID: unsynced.Id, syncedID: "sync-real"},
 		{name: "empty synced id against unsynced row", localID: unsynced.Id, syncedID: ""},
 		{name: "empty local id", localID: "", syncedID: "sync-real"},
-		{name: "third-party upstream profile account", localID: upstreamRow.ID, syncedID: "sync-upstream-forged"},
+		{name: "third-party upstream profile account with another synced id", localID: upstreamRow.ID, syncedID: "sync-upstream-forged"},
 	}
 
 	for _, tc := range cases {
@@ -616,6 +616,44 @@ func TestPurgeSyncedAgentAccountMismatchedOrUnsyncedIsNoop_Accounts_AC304602(t *
 		if _, err := accts.Get(ctx, id); err != nil {
 			t.Errorf("account row for %s deleted on no-op purge: %v", id, err)
 		}
+	}
+}
+
+// A synced third-party profile is purged like any other synced account: the
+// registry removal bosso relays must also delete the vendor key on this daemon.
+func TestPurgeSyncedAgentAccountPurgesAThirdPartyProfile_Accounts_AC301505(t *testing.T) {
+	rec := &eventRecorder{}
+	creds := newFakeCredStore()
+	creds.deleteHook = func(string) { rec.record("cred-delete") }
+	srv, accts := newAccountServer(t, creds, nil)
+	srv.accounts = recordingAccountStore{AgentAccountStore: accts, rec: rec}
+	srv.accountMaterializations = &fakeAccountMaterializations{rec: rec}
+	srv.syncedAccountRemover = &fakeSyncedAccountRemover{rec: rec}
+	srv.agentAccountsChanged = func() { rec.record("publish") }
+	ctx := context.Background()
+	row, err := accts.Create(ctx, db.CreateAgentAccountParams{Provider: "claude", Label: "ds", UpstreamName: "deepseek", UpstreamBaseURL: "https://api.deepseek.com/anthropic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := creds.Save(row.ID, profileBlob(t, "deepseek", deepseekURL, "sk-vendor")); err != nil {
+		t.Fatal(err)
+	}
+	mustSyncCredentialAccount(t, accts, row.ID, "sync-ds")
+	rec.mu.Lock()
+	rec.log = nil
+	rec.mu.Unlock()
+
+	if err := srv.PurgeSyncedAgentAccount(ctx, row.ID, "sync-ds"); err != nil {
+		t.Fatalf("PurgeSyncedAgentAccount: %v", err)
+	}
+	if _, ok := creds.blobs[row.ID]; ok {
+		t.Error("vendor key still present after purge")
+	}
+	if _, err := accts.Get(ctx, row.ID); err == nil {
+		t.Error("account row still present after purge")
+	}
+	if got := rec.steps(); !equalSteps(got, []string{"purge", "cred-delete", "row-delete", "publish"}) {
+		t.Errorf("order = %v", got)
 	}
 }
 

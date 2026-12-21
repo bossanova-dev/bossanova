@@ -26,15 +26,15 @@ build: $(addprefix $(BIN_DIR)/,$(SERVICE_BINS))
 
 $(BIN_DIR)/boss: $(GEN_STAMP) $(BOSS_SKILL_DIRS) $(BOSS_SKILL_FILES) $(BOSS_HERMES_PLUGIN_DIRS) $(BOSS_HERMES_PLUGIN_FILES) $(PROJECTCONFIG_SCHEMA)
 	go build -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/boss ./services/boss/cmd/boss
-	@if [ "$$(uname)" = "Darwin" ]; then codesign -s "$(CODESIGN_IDENTITY)" --force $(BIN_DIR)/boss; fi
+	@$(CODESIGN_LOCAL) $(BIN_DIR)/boss com.bossanova.boss
 
 $(BIN_DIR)/bossd: $(GEN_STAMP) $(BOSSD_MIGRATION_DIRS) $(BOSSD_MIGRATION_FILES) $(PROOFSEAL_LOADER_FILES)
 	go build -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/bossd ./services/bossd/cmd
-	@if [ "$$(uname)" = "Darwin" ]; then codesign -s "$(CODESIGN_IDENTITY)" --force $(BIN_DIR)/bossd; fi
+	@$(CODESIGN_LOCAL) $(BIN_DIR)/bossd com.bossanova.bossd
 
 $(BIN_DIR)/mcp: $(GEN_STAMP)
 	go build -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/mcp ./services/mcp/cmd
-	@if [ "$$(uname)" = "Darwin" ]; then codesign -s "$(CODESIGN_IDENTITY)" --force $(BIN_DIR)/mcp; fi
+	@$(CODESIGN_LOCAL) $(BIN_DIR)/mcp com.bossanova.mcp
 
 ifneq ($(wildcard services/bosso/go.mod),)
 $(BIN_DIR)/bosso: $(GEN_STAMP) $(BOSSO_MIGRATION_DIRS) $(BOSSO_MIGRATION_FILES)
@@ -76,15 +76,15 @@ build-docs:
 ## Per-module build targets (no generate dep — CI uses committed gen code)
 build-boss:
 	go build -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/boss ./services/boss/cmd/boss
-	@if [ "$$(uname)" = "Darwin" ]; then codesign -s "$(CODESIGN_IDENTITY)" --force $(BIN_DIR)/boss; fi
+	@$(CODESIGN_LOCAL) $(BIN_DIR)/boss com.bossanova.boss
 
 build-bossd:
 	go build -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/bossd ./services/bossd/cmd
-	@if [ "$$(uname)" = "Darwin" ]; then codesign -s "$(CODESIGN_IDENTITY)" --force $(BIN_DIR)/bossd; fi
+	@$(CODESIGN_LOCAL) $(BIN_DIR)/bossd com.bossanova.bossd
 
 build-mcp:
 	go build -ldflags '$(LDFLAGS)' -o $(BIN_DIR)/mcp ./services/mcp/cmd
-	@if [ "$$(uname)" = "Darwin" ]; then codesign -s "$(CODESIGN_IDENTITY)" --force $(BIN_DIR)/mcp; fi
+	@$(CODESIGN_LOCAL) $(BIN_DIR)/mcp com.bossanova.mcp
 
 ifneq ($(wildcard services/mcp-gateway/go.mod),)
 build-mcp-gateway:
@@ -170,13 +170,14 @@ macos-design-world:
 macos-parity:
 	node --no-warnings scripts/dev/macos-parity.mjs
 
-## macos-test: Run the native app's Swift package tests (BossanovaKit and the Mac layer) and check the real window at every layout width
+## macos-test: Run the native app's Swift package tests (BossanovaKit and the Mac layer) and check the real window at every layout width, failing if a test shows a window or takes focus
+MACOS_WINDOW_WATCH = swift run --package-path services/macos bossanova-window-watch
 macos-test:
 	node --no-warnings scripts/dev/macos-web-icons.mjs --check
 	node --no-warnings scripts/dev/macos-web-tokens.mjs --check
 	swift test --package-path lib/bossanova-kit
-	swift test --package-path services/macos
-	swift run --package-path services/macos bossanova-snapshots --check-widths
+	$(MACOS_WINDOW_WATCH) swift test --package-path services/macos
+	$(MACOS_WINDOW_WATCH) swift run --package-path services/macos bossanova-snapshots --check-widths
 
 ## macos-icons: Regenerate the Mac app's copy of the web's icons from services/web/src/shared/ui/iconParts.ts
 macos-icons:

@@ -79,6 +79,10 @@ type Repo struct {
 	LinearAPIKey              string
 	SentryAPIKey              string
 	SentryOrg                 string
+	// DefaultSubagentPool names the vendor pool new sessions of this repo send
+	// their no-model subagents to when the request does not choose one; empty
+	// means no default (Anthropic never needs one, so it is never stored).
+	DefaultSubagentPool string
 	// IsTrusted records that the local user trusts this repo's own
 	// configuration: only a trusted repo's agents get Codex project trust and
 	// the global proof secrets (BOS-1562). Set locally only — the orchestrator
@@ -151,8 +155,14 @@ type Session struct {
 	HookToken     *string
 	// AccountID binds the session to a rotation account; nil/empty = the
 	// system-default account 0 (no injected env, D9).
-	AccountID        *string
-	IsTmuxUnattended bool
+	AccountID *string
+	// SubagentPool, SubagentAccountID and SubagentModel bind the session's
+	// no-model subagents to a pool other than the main agent's; see
+	// SubagentBinding. Empty SubagentPool = the same pool as the main agent.
+	SubagentPool      string
+	SubagentAccountID *string
+	SubagentModel     string
+	IsTmuxUnattended  bool
 	// Detach = this session's initial run is a durable, tmux-hosted --detach
 	// autonomous pass; drives unattended-class recovery. False for a detach run
 	// that fell back to the paneless headless path.
@@ -254,4 +264,38 @@ type Session struct {
 	// session's PR number changes. BaseBranch stays the creation-time base.
 	PRAuthorLogin  string
 	PRTargetBranch string
+}
+
+// AnthropicPool is the pool name of the Anthropic accounts, the ones with no
+// third-party upstream. A subagent binding names it when the main agent runs on
+// a third-party pool and its subagents should run on Anthropic.
+const AnthropicPool = "anthropic"
+
+// SubagentBinding is where a Claude session's or chat's no-model subagents run
+// when that is not the main agent's pool. The zero value is "same as the main
+// agent".
+type SubagentBinding struct {
+	// Pool is a third-party upstream name or AnthropicPool.
+	Pool string
+	// AccountID is the account in Pool the subagents' requests use now. It
+	// follows rotation inside the pool and never leaves it.
+	AccountID string
+	// Model is the id Claude Code stamps on a subagent that names no model
+	// (its CLAUDE_CODE_SUBAGENT_MODEL). The failover proxy matches it exactly.
+	Model string
+}
+
+// IsSet reports whether subagents run on a pool of their own.
+func (b SubagentBinding) IsSet() bool { return b.Pool != "" }
+
+// SubagentBinding is the session's own binding.
+func (s *Session) SubagentBinding() SubagentBinding {
+	if s == nil || s.SubagentPool == "" {
+		return SubagentBinding{}
+	}
+	b := SubagentBinding{Pool: s.SubagentPool, Model: s.SubagentModel}
+	if s.SubagentAccountID != nil {
+		b.AccountID = *s.SubagentAccountID
+	}
+	return b
 }

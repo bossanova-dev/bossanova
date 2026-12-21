@@ -116,11 +116,12 @@ type UpdateRepoArgs struct {
 	CanAutoMerge              *bool   `json:"can_auto_merge,omitempty" jsonschema:"mark a passing draft PR ready for review (does not merge)"`
 	CanAutoMergeDependabot    *bool   `json:"can_auto_merge_dependabot,omitempty" jsonschema:"allow auto-merge for dependabot PRs"`
 	CanAutoRepair             *bool   `json:"can_auto_repair,omitempty" jsonschema:"auto-repair PRs (failing checks, conflicts, review feedback)"`
-	ShouldKeepBranchesCurrent *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase in-flight session branches when the base advances (force-push with lease); opt-in, each rebase re-runs CI"`
-	LinearAPIKey              *string `json:"linear_api_key,omitempty" jsonschema:"Linear API key for this repo; write-only, never returned"`
-	SentryAPIKey              *string `json:"sentry_api_key,omitempty" jsonschema:"Sentry auth token for this repo; write-only, never returned"`
-	SentryOrg                 *string `json:"sentry_org,omitempty" jsonschema:"Sentry organization slug (issues are listed org-wide)"`
+	ShouldKeepBranchesCurrent *bool   `json:"should_keep_branches_current,omitempty" jsonschema:"rebase session branches when the base advances; opt-in, re-runs CI"`
+	LinearAPIKey              *string `json:"linear_api_key,omitempty" jsonschema:"Linear API key; write-only"`
+	SentryAPIKey              *string `json:"sentry_api_key,omitempty" jsonschema:"Sentry auth token; write-only"`
+	SentryOrg                 *string `json:"sentry_org,omitempty" jsonschema:"Sentry organization slug"`
 	WorktreeBaseDir           *string `json:"worktree_base_dir,omitempty" jsonschema:"absolute dir new session worktrees are created under"`
+	DefaultSubagentPool       *string `json:"default_subagent_pool,omitempty" jsonschema:"subagent pool for new sessions; empty or anthropic clears"`
 }
 
 // createSessionOutput is the create_session tool's structured result. The
@@ -170,20 +171,22 @@ type CreateSessionArgs struct {
 	Prompt           string  `json:"prompt" jsonschema:"the plan/prompt for the session"`
 	Title            string  `json:"title,omitempty" jsonschema:"session title; auto-derived from the first line of the prompt when omitted"`
 	Agent            string  `json:"agent,omitempty" jsonschema:"agent runner plugin name (empty = server default)"`
-	Account          *string `json:"account,omitempty" jsonschema:"Account id or label to run this session under; empty = system default"`
+	Account          *string `json:"account,omitempty" jsonschema:"account id or label; empty = system default"`
+	Pool             *string `json:"pool,omitempty" jsonschema:"main agent pool: name or anthropic; Claude only; not with account"`
+	SubagentPool     *string `json:"subagent_pool,omitempty" jsonschema:"subagent pool: name or anthropic. Claude: no-model subagents, not the main pool. Codex/antigravity: all Claude children. Omitted = repo default; empty = none"`
 	BaseBranch       string  `json:"base_branch,omitempty" jsonschema:"base branch to create the session from (empty = repo default)"`
-	BranchName       *string `json:"branch_name,omitempty" jsonschema:"explicit branch name (e.g. a tracker's suggested branch); an active owner is attached (see DEDUP)"`
+	BranchName       *string `json:"branch_name,omitempty" jsonschema:"explicit branch name; an active owner is attached (see DEDUP)"`
 	ForceBranch      bool    `json:"force_branch,omitempty" jsonschema:"remove any existing branch with the same name before creating"`
-	Force            bool    `json:"force,omitempty" jsonschema:"bypass tracker-issue dedup and create a second session for a tracker/PR/branch that already has an active one"`
+	Force            bool    `json:"force,omitempty" jsonschema:"bypass tracker-issue dedup and create a second session for a tracker already owned"`
 	IsQuickChat      bool    `json:"quick_chat,omitempty" jsonschema:"quick chat session: no worktree, branch, or PR"`
-	Detach           bool    `json:"detach,omitempty" jsonschema:"run the initial agent pass headlessly (claude --print / codex exec) instead of leaving the session idle until attach; set true for unattended orchestration"`
-	Attended         bool    `json:"attended,omitempty" jsonschema:"create the session idle, launching no agent, for a human to boss attach and drive; without it a prompt-carrying create runs headless"`
-	IsTmuxUnattended bool    `json:"tmux_unattended,omitempty" jsonschema:"run the session in a durable tmux-hosted pane that survives a daemon restart and is attach-safe (used by /boss-epic); a distinct autonomous-unattended path from detach's headless runs"`
-	DeferPR          bool    `json:"defer_pr,omitempty" jsonschema:"create a worktree-backed session but do NOT open a draft PR up front; a PR is opened at finalize only if the run produces commits. Meaningful only alongside detach/tmux_unattended (which install the finalize hook); use for read-only/planning sessions"`
+	Detach           bool    `json:"detach,omitempty" jsonschema:"run the initial agent pass headlessly, not idle until attach"`
+	Attended         bool    `json:"attended,omitempty" jsonschema:"create the session idle with no agent, for a human to attach; otherwise a prompt-carrying create runs headless"`
+	IsTmuxUnattended bool    `json:"tmux_unattended,omitempty" jsonschema:"run in a durable tmux pane that survives a daemon restart and is attach-safe (used by /boss-epic); distinct from detach's headless runs"`
+	DeferPR          bool    `json:"defer_pr,omitempty" jsonschema:"open no draft PR up front; one opens at finalize only if the run commits. Only with detach/tmux_unattended; for read-only/planning sessions"`
 	Model            string  `json:"model,omitempty" jsonschema:"model id; empty=default"`
 	Effort           string  `json:"effort,omitempty" jsonschema:"reasoning effort; empty=default"`
 	PRNumber         *int32  `json:"pr_number,omitempty" jsonschema:"target an existing PR; an active session that owns its branch is attached to (see DEDUP)"`
-	TrackerID        *string `json:"tracker_id,omitempty" jsonschema:"external issue id (e.g. FRE-1176). If an active session already owns this tracker id (with no branch collision), create_session fails with AlreadyExists — pass force:true to create a second session for the same tracker"`
+	TrackerID        *string `json:"tracker_id,omitempty" jsonschema:"external issue id (e.g. FRE-1176); fails AlreadyExists if an active session owns it, unless force:true"`
 	TrackerURL       *string `json:"tracker_url,omitempty" jsonschema:"URL to the issue in the external tracker"`
 	TrackerSource    *string `json:"tracker_source,omitempty" jsonschema:"tracker source: linear or sentry"`
 	VerifyOnly       bool    `json:"verify_only,omitempty" jsonschema:"requires pr_number: adopt the PR to verify it; automatic repair never acts on the session."`
@@ -214,11 +217,13 @@ type RefreshSessionPRArgs struct {
 // the agent_session_id itself, so callers supply only the target session and
 // optional chat metadata.
 type StartChatArgs struct {
-	SessionID string `json:"session_id" jsonschema:"the existing session to start the new chat in"`
-	Title     string `json:"title,omitempty" jsonschema:"chat title (optional; a default is derived when omitted)"`
-	AgentName string `json:"agent_name,omitempty" jsonschema:"agent runner plugin name; empty inherits the session's agent"`
-	Model     string `json:"model,omitempty" jsonschema:"agent model id; empty inherits"`
-	Effort    string `json:"effort,omitempty" jsonschema:"reasoning effort; empty inherits"`
+	SessionID    string  `json:"session_id" jsonschema:"the existing session to start the new chat in"`
+	Title        string  `json:"title,omitempty" jsonschema:"chat title (default derived when omitted)"`
+	AgentName    string  `json:"agent_name,omitempty" jsonschema:"agent runner plugin name; empty inherits the session's agent"`
+	Model        string  `json:"model,omitempty" jsonschema:"agent model id; empty inherits"`
+	Effort       string  `json:"effort,omitempty" jsonschema:"reasoning effort; empty inherits"`
+	Pool         *string `json:"pool,omitempty" jsonschema:"main agent pool: name or anthropic; Claude only"`
+	SubagentPool *string `json:"subagent_pool,omitempty" jsonschema:"no-model subagents' pool: name or anthropic; empty = main pool; omitted = the session's; Claude only"`
 }
 
 // RecordChatArgs is the typed argument struct for record_chat.
@@ -276,10 +281,11 @@ type SendChatMessageArgs struct {
 
 // SwitchAgentAccountArgs is the typed argument struct for switch_account.
 type SwitchAgentAccountArgs struct {
-	SessionID      string `json:"session_id" jsonschema:"the session whose live chat to switch"`
-	AccountID      string `json:"account_id" jsonschema:"account id or label; empty for system default"`
-	AgentSessionID string `json:"agent_session_id,omitempty" jsonschema:"optional specific chat; defaults to the session's primary live chat"`
-	Force          bool   `json:"force,omitempty" jsonschema:"interrupt a mid-turn chat"`
+	SessionID      string  `json:"session_id" jsonschema:"the session whose live chat to switch"`
+	AccountID      *string `json:"account_id,omitempty" jsonschema:"account id or label; empty = system default; omit with subagent_pool"`
+	AgentSessionID string  `json:"agent_session_id,omitempty" jsonschema:"a specific chat; default: the session's primary live chat"`
+	Force          bool    `json:"force,omitempty" jsonschema:"interrupt a mid-turn chat"`
+	SubagentPool   *string `json:"subagent_pool,omitempty" jsonschema:"pool for the chat's subagents instead of an account: name, anthropic or empty (main pool); restarts the chat"`
 }
 
 // UpdateCronJobArgs is the typed argument struct for update_cron_job. Optional
@@ -302,17 +308,21 @@ type UpdateCronJobArgs struct {
 
 // AddAgentAccountArgs is the typed argument struct for add_account. It maps 1:1 onto
 // pb.AddAgentAccountRequest, except the upstream fields, which mirror boss
-// account add --upstream and build the third-party profile sent as the
-// credential. The credential is inbound only — no response ever returns it.
+// account add --upstream, --preset and --new-pool and build the third-party
+// add request sent as the credential. The credential is inbound only — no
+// response ever returns it.
 type AddAgentAccountArgs struct {
 	Provider   string            `json:"provider" jsonschema:"account provider (antigravity|claude|codex)"`
-	Label      string            `json:"label" jsonschema:"human label, unique per provider"`
-	Priority   int32             `json:"priority,omitempty" jsonschema:"sort order; lower = preferred"`
+	Label      string            `json:"label" jsonschema:"label, unique per provider"`
+	Priority   int32             `json:"priority,omitempty" jsonschema:"lower = preferred"`
 	Credential string            `json:"credential,omitempty" jsonschema:"Claude setup token, Codex auth.json, antigravity-oauth-token JSON, or upstream API key; never returned"`
-	Upstream   string            `json:"upstream,omitempty" jsonschema:"claude only: third-party pool name, e.g. deepseek"`
+	Preset     string            `json:"preset,omitempty" jsonschema:"claude only: deepseek|zai|kimi|openrouter|custom; fills base_url, auth_scheme, model"`
+	Upstream   string            `json:"upstream,omitempty" jsonschema:"claude only: pool to add the key to; an existing pool needs only this"`
+	NewPool    bool              `json:"new_pool,omitempty" jsonschema:"needed to start a new pool once any exists"`
 	BaseURL    string            `json:"base_url,omitempty" jsonschema:"https base URL"`
-	AuthScheme string            `json:"auth_scheme,omitempty" jsonschema:"bearer (default) or x_api_key"`
-	ModelMap   map[string]string `json:"model_map,omitempty" jsonschema:"model ids: default (required), opus, sonnet, haiku"`
+	AuthScheme string            `json:"auth_scheme,omitempty" jsonschema:"bearer|x_api_key; optional"`
+	Model      string            `json:"model,omitempty" jsonschema:"one model for every tier; default: the preset's first (list_accounts shows presets)"`
+	ModelMap   map[string]string `json:"model_map,omitempty" jsonschema:"advanced, instead of model"`
 }
 
 // RefreshAgentAccountArgs is the typed argument struct for refresh_account. It maps
@@ -321,7 +331,7 @@ type AddAgentAccountArgs struct {
 type RefreshAgentAccountArgs struct {
 	ID            string `json:"id" jsonschema:"the account id"`
 	Credential    string `json:"credential,omitempty" jsonschema:"new credential blob; never returned"`
-	TestAfterSave bool   `json:"test_after_save,omitempty" jsonschema:"validate the refreshed credential after saving"`
+	TestAfterSave bool   `json:"test_after_save,omitempty" jsonschema:"validate the new credential after saving"`
 }
 
 // UpdateAgentAccountArgs is the typed argument struct for update_account. Optional
@@ -330,9 +340,9 @@ type RefreshAgentAccountArgs struct {
 type UpdateAgentAccountArgs struct {
 	ID            string   `json:"id" jsonschema:"the account id"`
 	Label         *string  `json:"label,omitempty" jsonschema:"new label"`
-	Priority      *int32   `json:"priority,omitempty" jsonschema:"new priority (lower = preferred)"`
+	Priority      *int32   `json:"priority,omitempty" jsonschema:"new priority (lower wins)"`
 	Status        *string  `json:"status,omitempty" jsonschema:"new status (active|disabled)"`
-	AllowedModels []string `json:"allowed_models,omitempty" jsonschema:"replace the allowed-models set when non-empty"`
+	AllowedModels []string `json:"allowed_models,omitempty" jsonschema:"replaces the set when non-empty"`
 }
 
 // UpdateSettingsArgs is the typed argument struct for update_settings. Optional

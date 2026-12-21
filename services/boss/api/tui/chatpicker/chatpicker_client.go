@@ -18,7 +18,6 @@ type Client interface {
 	GetChatStatuses(ctx context.Context, sessionID string) ([]*pb.ChatStatusEntry, error)
 	UpdateChatTitle(ctx context.Context, agentSessionID, title string) error
 	ArchiveSession(ctx context.Context, req *pb.ArchiveSessionRequest) (*pb.ArchiveSessionResponse, error)
-	ListAgentAccounts(ctx context.Context, provider string, refresh bool) ([]*pb.AgentAccount, error)
 	SwitchSessionAgentAccount(ctx context.Context, req *pb.SwitchSessionAgentAccountRequest) (*pb.SwitchSessionAgentAccountResponse, error)
 	WakeChat(ctx context.Context, sessionID, agentSessionID string, forceFresh bool) (*pb.WakeChatResponse, error)
 	DeleteChat(ctx context.Context, agentSessionID string, reason pb.DeleteChatRequest_DeletionReason) error
@@ -28,6 +27,9 @@ type Client interface {
 	DismissSessionAlert(ctx context.Context, sessionID, alertKey string) (*pb.Session, error)
 	ResumeSessionRun(ctx context.Context, sessionID string) (*pb.Session, error)
 	OperatorMergeSession(ctx context.Context, id, head string, approve bool, waives []string) (*pb.OperatorMergeSessionResponse, error)
+	// PoolLister is ListAgentAccounts and SupportsUpstreamPool: the pool step is
+	// offered only where the daemon honours a pool named on a new chat.
+	ui.PoolLister
 	ui.BlockerAcceptClient
 	ui.ChatTrashClient
 }

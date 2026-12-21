@@ -1733,6 +1733,47 @@ public nonisolated enum Bossanova_V1_CronJobConcurrencyPolicy: SwiftProtobuf.Enu
 
 }
 
+/// SyncedAgentAccountRemovalScope selects whether removing a synced agent
+/// account excludes only the acting daemon or deletes the account everywhere.
+/// Defined here so daemon.proto, stream.proto and orchestrator.proto share it.
+public nonisolated enum Bossanova_V1_SyncedAgentAccountRemovalScope: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case thisDaemon // = 1
+  case everywhere // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .thisDaemon
+    case 2: self = .everywhere
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .thisDaemon: return 1
+    case .everywhere: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Bossanova_V1_SyncedAgentAccountRemovalScope] = [
+    .unspecified,
+    .thisDaemon,
+    .everywhere,
+  ]
+
+}
+
 /// TriggerPlacementMode chooses how a trigger picks its daemon.
 public nonisolated enum Bossanova_V1_TriggerPlacementMode: SwiftProtobuf.Enum, Swift.CaseIterable {
   public typealias RawValue = Int
@@ -2394,6 +2435,16 @@ public nonisolated struct Bossanova_V1_Repo: @unchecked Sendable {
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
+  /// The vendor pool new sessions of this repository send their no-model
+  /// subagents to when the create request does not choose one; empty = no
+  /// default. A pool name is not secret. Additive field: older clients ignore
+  /// it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var defaultSubagentPool: String {
+    get {_storage._defaultSubagentPool}
+    set {_uniqueStorage()._defaultSubagentPool = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2539,6 +2590,14 @@ public nonisolated struct Bossanova_V1_RepoSettings: @unchecked Sendable {
   public var isTrusted: Bool {
     get {_storage._isTrusted}
     set {_uniqueStorage()._isTrusted = newValue}
+  }
+
+  /// Projection of Repo.default_subagent_pool. Additive output field older
+  /// clients ignore; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var defaultSubagentPool: String {
+    get {_storage._defaultSubagentPool}
+    set {_uniqueStorage()._defaultSubagentPool = newValue}
   }
 
   /// A body sealed as a bossanova.v1.Repo (id plus scripts): bossd seals its
@@ -3656,6 +3715,21 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
   public var isOrchestrator: Bool {
     get {_storage._isOrchestrator}
     set {_uniqueStorage()._isOrchestrator = newValue}
+  }
+
+  /// Where the session's no-model subagents run. subagent_pool names the pool
+  /// ("anthropic" or an upstream pool); empty = the main agent's own pool.
+  /// subagent_model is the model id the pool's subagent requests carry. Both are
+  /// read-only and non-secret; a chat may override them (AgentChat.subagent_pool).
+  /// Additive, so older clients ignore them and no dated apiversion bump is needed.
+  public var subagentPool: String {
+    get {_storage._subagentPool}
+    set {_uniqueStorage()._subagentPool = newValue}
+  }
+
+  public var subagentModel: String {
+    get {_storage._subagentModel}
+    set {_uniqueStorage()._subagentModel = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -4858,6 +4932,25 @@ public nonisolated struct Bossanova_V1_AgentChat: @unchecked Sendable {
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
 
+  /// The chat's OWN subagent pool. Absent = it inherits the session's
+  /// (Session.subagent_pool); present and empty = explicitly the main agent's
+  /// pool. subagent_model is the model id that pool's requests carry, empty
+  /// unless the chat has its own pool. Read-only and non-secret. Additive, so
+  /// older clients ignore them and no dated apiversion bump is needed.
+  public var subagentPool: String {
+    get {_storage._subagentPool ?? String()}
+    set {_uniqueStorage()._subagentPool = newValue}
+  }
+  /// Returns true if `subagentPool` has been explicitly set.
+  public var hasSubagentPool: Bool {_storage._subagentPool != nil}
+  /// Clears the value of `subagentPool`. Subsequent reads from it will return its default value.
+  public mutating func clearSubagentPool() {_uniqueStorage()._subagentPool = nil}
+
+  public var subagentModel: String {
+    get {_storage._subagentModel}
+    set {_uniqueStorage()._subagentModel = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5059,6 +5152,13 @@ public nonisolated struct Bossanova_V1_CronJob: @unchecked Sendable {
   public var hasSealedBody: Bool {_storage._sealedBody != nil}
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
+
+  /// Opaque agent reasoning-effort level each fire's session runs under; "" =
+  /// the agent's default. Additive field: older clients ignore it.
+  public var effort: String {
+    get {_storage._effort}
+    set {_uniqueStorage()._effort = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -5445,6 +5545,31 @@ public nonisolated struct Bossanova_V1_AgentAccount: @unchecked Sendable {
   public var hasReportedLabelSealedBody: Bool {_storage._reportedLabelSealedBody != nil}
   /// Clears the value of `reportedLabelSealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearReportedLabelSealedBody() {_uniqueStorage()._reportedLabelSealedBody = nil}
+
+  /// Third-party upstream pool ("" = Anthropic) and its endpoint, display
+  /// metadata only; the key stays in the daemon keyring. Additive fields: older
+  /// clients ignore them; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var upstreamName: String {
+    get {_storage._upstreamName}
+    set {_uniqueStorage()._upstreamName = newValue}
+  }
+
+  public var upstreamBaseURL: String {
+    get {_storage._upstreamBaseURL}
+    set {_uniqueStorage()._upstreamBaseURL = newValue}
+  }
+
+  /// Why a third-party profile account has not been shared with the user's
+  /// other machines, with the fix, as a sentence to show as is; "" when nothing
+  /// holds it or the daemon has not tried yet. It can name a device label from
+  /// the roster, so clients render it as plain text. Additive field: older
+  /// clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  public var credentialSyncHoldReason: String {
+    get {_storage._credentialSyncHoldReason}
+    set {_uniqueStorage()._credentialSyncHoldReason = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -6519,72 +6644,102 @@ public nonisolated struct Bossanova_V1_TriggerFilterFieldSpec: Sendable {
 }
 
 /// AgentCredentialDevice carries public enrollment evidence. Fingerprints are computed locally.
-public nonisolated struct Bossanova_V1_AgentCredentialDevice: Sendable {
+public nonisolated struct Bossanova_V1_AgentCredentialDevice: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  public var daemonID: String = String()
+  public var daemonID: String {
+    get {_storage._daemonID}
+    set {_uniqueStorage()._daemonID = newValue}
+  }
 
-  public var status: String = String()
+  public var status: String {
+    get {_storage._status}
+    set {_uniqueStorage()._status = newValue}
+  }
 
-  public var devicePublicKey: Data = Data()
+  public var devicePublicKey: Data {
+    get {_storage._devicePublicKey}
+    set {_uniqueStorage()._devicePublicKey = newValue}
+  }
 
-  public var identityPublicKey: Data = Data()
+  public var identityPublicKey: Data {
+    get {_storage._identityPublicKey}
+    set {_uniqueStorage()._identityPublicKey = newValue}
+  }
 
   public var requestedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_requestedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_requestedAt = newValue}
+    get {_storage._requestedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._requestedAt = newValue}
   }
   /// Returns true if `requestedAt` has been explicitly set.
-  public var hasRequestedAt: Bool {self._requestedAt != nil}
+  public var hasRequestedAt: Bool {_storage._requestedAt != nil}
   /// Clears the value of `requestedAt`. Subsequent reads from it will return its default value.
-  public mutating func clearRequestedAt() {self._requestedAt = nil}
+  public mutating func clearRequestedAt() {_uniqueStorage()._requestedAt = nil}
 
   public var expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_expiresAt = newValue}
+    get {_storage._expiresAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._expiresAt = newValue}
   }
   /// Returns true if `expiresAt` has been explicitly set.
-  public var hasExpiresAt: Bool {self._expiresAt != nil}
+  public var hasExpiresAt: Bool {_storage._expiresAt != nil}
   /// Clears the value of `expiresAt`. Subsequent reads from it will return its default value.
-  public mutating func clearExpiresAt() {self._expiresAt = nil}
+  public mutating func clearExpiresAt() {_uniqueStorage()._expiresAt = nil}
 
   public var approvedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_approvedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_approvedAt = newValue}
+    get {_storage._approvedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._approvedAt = newValue}
   }
   /// Returns true if `approvedAt` has been explicitly set.
-  public var hasApprovedAt: Bool {self._approvedAt != nil}
+  public var hasApprovedAt: Bool {_storage._approvedAt != nil}
   /// Clears the value of `approvedAt`. Subsequent reads from it will return its default value.
-  public mutating func clearApprovedAt() {self._approvedAt = nil}
+  public mutating func clearApprovedAt() {_uniqueStorage()._approvedAt = nil}
 
-  public var approvedByDaemonID: String = String()
+  public var approvedByDaemonID: String {
+    get {_storage._approvedByDaemonID}
+    set {_uniqueStorage()._approvedByDaemonID = newValue}
+  }
 
-  public var approvalSignature: Data = Data()
+  public var approvalSignature: Data {
+    get {_storage._approvalSignature}
+    set {_uniqueStorage()._approvalSignature = newValue}
+  }
 
   public var revokedAt: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_revokedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_revokedAt = newValue}
+    get {_storage._revokedAt ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._revokedAt = newValue}
   }
   /// Returns true if `revokedAt` has been explicitly set.
-  public var hasRevokedAt: Bool {self._revokedAt != nil}
+  public var hasRevokedAt: Bool {_storage._revokedAt != nil}
   /// Clears the value of `revokedAt`. Subsequent reads from it will return its default value.
-  public mutating func clearRevokedAt() {self._revokedAt = nil}
+  public mutating func clearRevokedAt() {_uniqueStorage()._revokedAt = nil}
 
-  public var requestSignature: Data = Data()
+  public var requestSignature: Data {
+    get {_storage._requestSignature}
+    set {_uniqueStorage()._requestSignature = newValue}
+  }
 
   /// Set only by the local daemon; bosso never supplies a fingerprint.
-  public var fingerprint: String = String()
+  public var fingerprint: String {
+    get {_storage._fingerprint}
+    set {_uniqueStorage()._fingerprint = newValue}
+  }
+
+  /// Set only by the orchestrator when listing: true when this device's daemon
+  /// is online now and advertises agent_account.upstream_pool, so its build can
+  /// open third-party profile blobs. An orchestrator that predates the field
+  /// leaves it false, which keeps profiles local.
+  public var isUpstreamProfileReadable: Bool {
+    get {_storage._isUpstreamProfileReadable}
+    set {_uniqueStorage()._isUpstreamProfileReadable = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
-  fileprivate var _requestedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _approvedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-  fileprivate var _revokedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 public nonisolated struct Bossanova_V1_ListAgentCredentialDevicesRequest: Sendable {
@@ -7266,6 +7421,10 @@ nonisolated extension Bossanova_V1_CronJobConcurrencyPolicy: SwiftProtobuf._Prot
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CRON_JOB_CONCURRENCY_POLICY_UNSPECIFIED\0\u{1}CRON_JOB_CONCURRENCY_POLICY_SKIP\0\u{1}CRON_JOB_CONCURRENCY_POLICY_CANCEL_IN_PROGRESS\0\u{1}CRON_JOB_CONCURRENCY_POLICY_ALLOW_CONCURRENT\0")
 }
 
+nonisolated extension Bossanova_V1_SyncedAgentAccountRemovalScope: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_UNSPECIFIED\0\u{1}SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_THIS_DAEMON\0\u{1}SYNCED_AGENT_ACCOUNT_REMOVAL_SCOPE_EVERYWHERE\0")
+}
+
 nonisolated extension Bossanova_V1_TriggerPlacementMode: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TRIGGER_PLACEMENT_MODE_UNSPECIFIED\0\u{1}TRIGGER_PLACEMENT_MODE_SPECIFIC_DAEMON\0\u{1}TRIGGER_PLACEMENT_MODE_FIRST_AVAILABLE\0")
 }
@@ -7380,7 +7539,7 @@ nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Repo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -7409,6 +7568,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
     var _hasLinearApiKey_p: Bool = false
     var _hasSentryApiKey_p: Bool = false
     var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _defaultSubagentPool: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -7445,6 +7605,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       _hasLinearApiKey_p = source._hasLinearApiKey_p
       _hasSentryApiKey_p = source._hasSentryApiKey_p
       _sealedBody = source._sealedBody
+      _defaultSubagentPool = source._defaultSubagentPool
     }
   }
 
@@ -7489,6 +7650,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         case 29: try { try decoder.decodeSingularBoolField(value: &_storage._hasLinearApiKey_p) }()
         case 30: try { try decoder.decodeSingularBoolField(value: &_storage._hasSentryApiKey_p) }()
         case 31: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 32: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
         default: break
         }
       }
@@ -7579,6 +7741,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._sealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 31)
       } }()
+      if !_storage._defaultSubagentPool.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._defaultSubagentPool, fieldNumber: 32)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -7614,6 +7779,7 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._hasLinearApiKey_p != rhs_storage._hasLinearApiKey_p {return false}
         if _storage._hasSentryApiKey_p != rhs_storage._hasSentryApiKey_p {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -7664,7 +7830,7 @@ nonisolated extension Bossanova_V1_SecretUpdate: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RepoSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -7684,6 +7850,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
     var _canAutoDeleteBranches: Bool = false
     var _canAutoRotate: Bool = false
     var _isTrusted: Bool = false
+    var _defaultSubagentPool: String = String()
     var _sealedBody: Bossanova_V1_SealedBody? = nil
 
       // This property is used as the initial default value for new instances of the type.
@@ -7712,6 +7879,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       _canAutoDeleteBranches = source._canAutoDeleteBranches
       _canAutoRotate = source._canAutoRotate
       _isTrusted = source._isTrusted
+      _defaultSubagentPool = source._defaultSubagentPool
       _sealedBody = source._sealedBody
     }
   }
@@ -7749,6 +7917,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         case 16: try { try decoder.decodeSingularBoolField(value: &_storage._canAutoRotate) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._isTrusted) }()
         case 18: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 19: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
         default: break
         }
       }
@@ -7815,6 +7984,9 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       try { if let v = _storage._sealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
       } }()
+      if !_storage._defaultSubagentPool.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._defaultSubagentPool, fieldNumber: 19)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -7841,6 +8013,7 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         if _storage._canAutoDeleteBranches != rhs_storage._canAutoDeleteBranches {return false}
         if _storage._canAutoRotate != rhs_storage._canAutoRotate {return false}
         if _storage._isTrusted != rhs_storage._isTrusted {return false}
+        if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         return true
       }
@@ -7942,7 +8115,7 @@ nonisolated extension Bossanova_V1_HTTPEndpoint: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -8058,6 +8231,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
     var _repairQueuedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _sealedBody: Bossanova_V1_SealedBody? = nil
     var _isOrchestrator: Bool = false
+    var _subagentPool: String = String()
+    var _subagentModel: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8181,6 +8356,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       _repairQueuedAt = source._repairQueuedAt
       _sealedBody = source._sealedBody
       _isOrchestrator = source._isOrchestrator
+      _subagentPool = source._subagentPool
+      _subagentModel = source._subagentModel
     }
   }
 
@@ -8312,6 +8489,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         case 111: try { try decoder.decodeSingularMessageField(value: &_storage._repairQueuedAt) }()
         case 112: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 113: try { try decoder.decodeSingularBoolField(value: &_storage._isOrchestrator) }()
+        case 114: try { try decoder.decodeSingularStringField(value: &_storage._subagentPool) }()
+        case 115: try { try decoder.decodeSingularStringField(value: &_storage._subagentModel) }()
         default: break
         }
       }
@@ -8663,6 +8842,12 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       if _storage._isOrchestrator != false {
         try visitor.visitSingularBoolField(value: _storage._isOrchestrator, fieldNumber: 113)
       }
+      if !_storage._subagentPool.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._subagentPool, fieldNumber: 114)
+      }
+      if !_storage._subagentModel.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._subagentModel, fieldNumber: 115)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8785,6 +8970,8 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._repairQueuedAt != rhs_storage._repairQueuedAt {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         if _storage._isOrchestrator != rhs_storage._isOrchestrator {return false}
+        if _storage._subagentPool != rhs_storage._subagentPool {return false}
+        if _storage._subagentModel != rhs_storage._subagentModel {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -10466,7 +10653,7 @@ nonisolated extension Bossanova_V1_MergeBlock.Gate: SwiftProtobuf._ProtoNameProv
 
 nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentChat"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{3}agent_session_id\0\u{1}title\0\u{3}daemon_id\0\u{3}created_at\0\u{3}tmux_session_name\0\u{3}agent_name\0\u{3}provider_session_id\0\u{3}start_error\0\u{3}owner_user_id\0\u{1}role\0\u{3}reclaimed_at\0\u{3}reclaim_reason\0\u{3}trashed_at\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{3}agent_session_id\0\u{1}title\0\u{3}daemon_id\0\u{3}created_at\0\u{3}tmux_session_name\0\u{3}agent_name\0\u{3}provider_session_id\0\u{3}start_error\0\u{3}owner_user_id\0\u{1}role\0\u{3}reclaimed_at\0\u{3}reclaim_reason\0\u{3}trashed_at\0\u{3}sealed_body\0\u{3}subagent_pool\0\u{3}subagent_model\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -10485,6 +10672,8 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
     var _reclaimReason: String = String()
     var _trashedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _subagentPool: String? = nil
+    var _subagentModel: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10511,6 +10700,8 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
       _reclaimReason = source._reclaimReason
       _trashedAt = source._trashedAt
       _sealedBody = source._sealedBody
+      _subagentPool = source._subagentPool
+      _subagentModel = source._subagentModel
     }
   }
 
@@ -10545,6 +10736,8 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
         case 14: try { try decoder.decodeSingularStringField(value: &_storage._reclaimReason) }()
         case 15: try { try decoder.decodeSingularMessageField(value: &_storage._trashedAt) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 17: try { try decoder.decodeSingularStringField(value: &_storage._subagentPool) }()
+        case 18: try { try decoder.decodeSingularStringField(value: &_storage._subagentModel) }()
         default: break
         }
       }
@@ -10605,6 +10798,12 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
       try { if let v = _storage._sealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
       } }()
+      try { if let v = _storage._subagentPool {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 17)
+      } }()
+      if !_storage._subagentModel.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._subagentModel, fieldNumber: 18)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10630,6 +10829,8 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
         if _storage._reclaimReason != rhs_storage._reclaimReason {return false}
         if _storage._trashedAt != rhs_storage._trashedAt {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._subagentPool != rhs_storage._subagentPool {return false}
+        if _storage._subagentModel != rhs_storage._subagentModel {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -10641,7 +10842,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CronJob"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}last_run_session_id\0\u{3}last_run_at\0\u{3}last_run_outcome\0\u{3}next_run_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}last_run_status\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}last_run_agent_name\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}consecutive_failed_fire_count\0\u{3}last_fire_error\0\u{3}last_fire_failed_at\0\u{3}sealed_body\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}name\0\u{1}prompt\0\u{1}schedule\0\u{1}timezone\0\u{3}is_enabled\0\u{3}last_run_session_id\0\u{3}last_run_at\0\u{3}last_run_outcome\0\u{3}next_run_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}last_run_status\0\u{3}agent_name\0\u{1}model\0\u{3}gate_command\0\u{3}should_run_setup_command\0\u{3}is_zero_output\0\u{3}last_run_agent_name\0\u{3}concurrency_policy\0\u{3}managed_by\0\u{3}consecutive_failed_fire_count\0\u{3}last_fire_error\0\u{3}last_fire_failed_at\0\u{3}sealed_body\0\u{1}effort\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -10670,6 +10871,7 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
     var _lastFireError: String = String()
     var _lastFireFailedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _sealedBody: Bossanova_V1_SealedBody? = nil
+    var _effort: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10706,6 +10908,7 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
       _lastFireError = source._lastFireError
       _lastFireFailedAt = source._lastFireFailedAt
       _sealedBody = source._sealedBody
+      _effort = source._effort
     }
   }
 
@@ -10750,6 +10953,7 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
         case 24: try { try decoder.decodeSingularStringField(value: &_storage._lastFireError) }()
         case 25: try { try decoder.decodeSingularMessageField(value: &_storage._lastFireFailedAt) }()
         case 26: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
+        case 27: try { try decoder.decodeSingularStringField(value: &_storage._effort) }()
         default: break
         }
       }
@@ -10840,6 +11044,9 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
       try { if let v = _storage._sealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
       } }()
+      if !_storage._effort.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._effort, fieldNumber: 27)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10875,6 +11082,7 @@ nonisolated extension Bossanova_V1_CronJob: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._lastFireError != rhs_storage._lastFireError {return false}
         if _storage._lastFireFailedAt != rhs_storage._lastFireFailedAt {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
+        if _storage._effort != rhs_storage._effort {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -11110,7 +11318,7 @@ nonisolated extension Bossanova_V1_GitHubCallback: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentAccount"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}provider\0\u{1}label\0\u{2}\u{2}status\0\u{1}priority\0\u{3}cooldown_until\0\u{3}last_used_at\0\u{1}health\0\u{1}tier\0\u{3}allowed_models\0\u{3}last_test_ok_at\0\u{3}last_test_error\0\u{3}created_at\0\u{3}updated_at\0\u{1}usage\0\u{3}auth_check\0\u{1}identity\0\u{3}synced_agent_account_id\0\u{3}sync_version\0\u{3}synced_credential_version\0\u{3}credential_sync_block_reason\0\u{3}normalized_label_hash\0\u{3}sealed_body\0\u{3}synced_label_sealed_body\0\u{3}reported_label_sealed_body\0\u{b}email\0\u{c}\u{4}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}provider\0\u{1}label\0\u{2}\u{2}status\0\u{1}priority\0\u{3}cooldown_until\0\u{3}last_used_at\0\u{1}health\0\u{1}tier\0\u{3}allowed_models\0\u{3}last_test_ok_at\0\u{3}last_test_error\0\u{3}created_at\0\u{3}updated_at\0\u{1}usage\0\u{3}auth_check\0\u{1}identity\0\u{3}synced_agent_account_id\0\u{3}sync_version\0\u{3}synced_credential_version\0\u{3}credential_sync_block_reason\0\u{3}normalized_label_hash\0\u{3}sealed_body\0\u{3}synced_label_sealed_body\0\u{3}reported_label_sealed_body\0\u{3}upstream_name\0\u{3}upstream_base_url\0\u{3}credential_sync_hold_reason\0\u{b}email\0\u{c}\u{4}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -11138,6 +11346,9 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
     var _sealedBody: Bossanova_V1_SealedBody? = nil
     var _syncedLabelSealedBody: Bossanova_V1_SealedBody? = nil
     var _reportedLabelSealedBody: Bossanova_V1_SealedBody? = nil
+    var _upstreamName: String = String()
+    var _upstreamBaseURL: String = String()
+    var _credentialSyncHoldReason: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -11173,6 +11384,9 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
       _sealedBody = source._sealedBody
       _syncedLabelSealedBody = source._syncedLabelSealedBody
       _reportedLabelSealedBody = source._reportedLabelSealedBody
+      _upstreamName = source._upstreamName
+      _upstreamBaseURL = source._upstreamBaseURL
+      _credentialSyncHoldReason = source._credentialSyncHoldReason
     }
   }
 
@@ -11216,6 +11430,9 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
         case 24: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 25: try { try decoder.decodeSingularMessageField(value: &_storage._syncedLabelSealedBody) }()
         case 26: try { try decoder.decodeSingularMessageField(value: &_storage._reportedLabelSealedBody) }()
+        case 27: try { try decoder.decodeSingularStringField(value: &_storage._upstreamName) }()
+        case 28: try { try decoder.decodeSingularStringField(value: &_storage._upstreamBaseURL) }()
+        case 29: try { try decoder.decodeSingularStringField(value: &_storage._credentialSyncHoldReason) }()
         default: break
         }
       }
@@ -11303,6 +11520,15 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
       try { if let v = _storage._reportedLabelSealedBody {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
       } }()
+      if !_storage._upstreamName.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._upstreamName, fieldNumber: 27)
+      }
+      if !_storage._upstreamBaseURL.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._upstreamBaseURL, fieldNumber: 28)
+      }
+      if !_storage._credentialSyncHoldReason.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._credentialSyncHoldReason, fieldNumber: 29)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -11337,6 +11563,9 @@ nonisolated extension Bossanova_V1_AgentAccount: SwiftProtobuf.Message, SwiftPro
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         if _storage._syncedLabelSealedBody != rhs_storage._syncedLabelSealedBody {return false}
         if _storage._reportedLabelSealedBody != rhs_storage._reportedLabelSealedBody {return false}
+        if _storage._upstreamName != rhs_storage._upstreamName {return false}
+        if _storage._upstreamBaseURL != rhs_storage._upstreamBaseURL {return false}
+        if _storage._credentialSyncHoldReason != rhs_storage._credentialSyncHoldReason {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -12796,88 +13025,153 @@ nonisolated extension Bossanova_V1_TriggerFilterFieldSpec: SwiftProtobuf.Message
 
 nonisolated extension Bossanova_V1_AgentCredentialDevice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentCredentialDevice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{1}status\0\u{3}device_public_key\0\u{3}identity_public_key\0\u{3}requested_at\0\u{3}expires_at\0\u{3}approved_at\0\u{3}approved_by_daemon_id\0\u{3}approval_signature\0\u{3}revoked_at\0\u{3}request_signature\0\u{1}fingerprint\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{1}status\0\u{3}device_public_key\0\u{3}identity_public_key\0\u{3}requested_at\0\u{3}expires_at\0\u{3}approved_at\0\u{3}approved_by_daemon_id\0\u{3}approval_signature\0\u{3}revoked_at\0\u{3}request_signature\0\u{1}fingerprint\0\u{3}is_upstream_profile_readable\0")
+
+  fileprivate class _StorageClass {
+    var _daemonID: String = String()
+    var _status: String = String()
+    var _devicePublicKey: Data = Data()
+    var _identityPublicKey: Data = Data()
+    var _requestedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _expiresAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _approvedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _approvedByDaemonID: String = String()
+    var _approvalSignature: Data = Data()
+    var _revokedAt: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _requestSignature: Data = Data()
+    var _fingerprint: String = String()
+    var _isUpstreamProfileReadable: Bool = false
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _daemonID = source._daemonID
+      _status = source._status
+      _devicePublicKey = source._devicePublicKey
+      _identityPublicKey = source._identityPublicKey
+      _requestedAt = source._requestedAt
+      _expiresAt = source._expiresAt
+      _approvedAt = source._approvedAt
+      _approvedByDaemonID = source._approvedByDaemonID
+      _approvalSignature = source._approvalSignature
+      _revokedAt = source._revokedAt
+      _requestSignature = source._requestSignature
+      _fingerprint = source._fingerprint
+      _isUpstreamProfileReadable = source._isUpstreamProfileReadable
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.daemonID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.status) }()
-      case 3: try { try decoder.decodeSingularBytesField(value: &self.devicePublicKey) }()
-      case 4: try { try decoder.decodeSingularBytesField(value: &self.identityPublicKey) }()
-      case 5: try { try decoder.decodeSingularMessageField(value: &self._requestedAt) }()
-      case 6: try { try decoder.decodeSingularMessageField(value: &self._expiresAt) }()
-      case 7: try { try decoder.decodeSingularMessageField(value: &self._approvedAt) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.approvedByDaemonID) }()
-      case 9: try { try decoder.decodeSingularBytesField(value: &self.approvalSignature) }()
-      case 10: try { try decoder.decodeSingularMessageField(value: &self._revokedAt) }()
-      case 11: try { try decoder.decodeSingularBytesField(value: &self.requestSignature) }()
-      case 12: try { try decoder.decodeSingularStringField(value: &self.fingerprint) }()
-      default: break
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._daemonID) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._status) }()
+        case 3: try { try decoder.decodeSingularBytesField(value: &_storage._devicePublicKey) }()
+        case 4: try { try decoder.decodeSingularBytesField(value: &_storage._identityPublicKey) }()
+        case 5: try { try decoder.decodeSingularMessageField(value: &_storage._requestedAt) }()
+        case 6: try { try decoder.decodeSingularMessageField(value: &_storage._expiresAt) }()
+        case 7: try { try decoder.decodeSingularMessageField(value: &_storage._approvedAt) }()
+        case 8: try { try decoder.decodeSingularStringField(value: &_storage._approvedByDaemonID) }()
+        case 9: try { try decoder.decodeSingularBytesField(value: &_storage._approvalSignature) }()
+        case 10: try { try decoder.decodeSingularMessageField(value: &_storage._revokedAt) }()
+        case 11: try { try decoder.decodeSingularBytesField(value: &_storage._requestSignature) }()
+        case 12: try { try decoder.decodeSingularStringField(value: &_storage._fingerprint) }()
+        case 13: try { try decoder.decodeSingularBoolField(value: &_storage._isUpstreamProfileReadable) }()
+        default: break
+        }
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.daemonID.isEmpty {
-      try visitor.visitSingularStringField(value: self.daemonID, fieldNumber: 1)
-    }
-    if !self.status.isEmpty {
-      try visitor.visitSingularStringField(value: self.status, fieldNumber: 2)
-    }
-    if !self.devicePublicKey.isEmpty {
-      try visitor.visitSingularBytesField(value: self.devicePublicKey, fieldNumber: 3)
-    }
-    if !self.identityPublicKey.isEmpty {
-      try visitor.visitSingularBytesField(value: self.identityPublicKey, fieldNumber: 4)
-    }
-    try { if let v = self._requestedAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
-    } }()
-    try { if let v = self._expiresAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
-    } }()
-    try { if let v = self._approvedAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
-    } }()
-    if !self.approvedByDaemonID.isEmpty {
-      try visitor.visitSingularStringField(value: self.approvedByDaemonID, fieldNumber: 8)
-    }
-    if !self.approvalSignature.isEmpty {
-      try visitor.visitSingularBytesField(value: self.approvalSignature, fieldNumber: 9)
-    }
-    try { if let v = self._revokedAt {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-    } }()
-    if !self.requestSignature.isEmpty {
-      try visitor.visitSingularBytesField(value: self.requestSignature, fieldNumber: 11)
-    }
-    if !self.fingerprint.isEmpty {
-      try visitor.visitSingularStringField(value: self.fingerprint, fieldNumber: 12)
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._daemonID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._daemonID, fieldNumber: 1)
+      }
+      if !_storage._status.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._status, fieldNumber: 2)
+      }
+      if !_storage._devicePublicKey.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._devicePublicKey, fieldNumber: 3)
+      }
+      if !_storage._identityPublicKey.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._identityPublicKey, fieldNumber: 4)
+      }
+      try { if let v = _storage._requestedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+      } }()
+      try { if let v = _storage._expiresAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+      } }()
+      try { if let v = _storage._approvedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+      } }()
+      if !_storage._approvedByDaemonID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._approvedByDaemonID, fieldNumber: 8)
+      }
+      if !_storage._approvalSignature.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._approvalSignature, fieldNumber: 9)
+      }
+      try { if let v = _storage._revokedAt {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+      } }()
+      if !_storage._requestSignature.isEmpty {
+        try visitor.visitSingularBytesField(value: _storage._requestSignature, fieldNumber: 11)
+      }
+      if !_storage._fingerprint.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._fingerprint, fieldNumber: 12)
+      }
+      if _storage._isUpstreamProfileReadable != false {
+        try visitor.visitSingularBoolField(value: _storage._isUpstreamProfileReadable, fieldNumber: 13)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Bossanova_V1_AgentCredentialDevice, rhs: Bossanova_V1_AgentCredentialDevice) -> Bool {
-    if lhs.daemonID != rhs.daemonID {return false}
-    if lhs.status != rhs.status {return false}
-    if lhs.devicePublicKey != rhs.devicePublicKey {return false}
-    if lhs.identityPublicKey != rhs.identityPublicKey {return false}
-    if lhs._requestedAt != rhs._requestedAt {return false}
-    if lhs._expiresAt != rhs._expiresAt {return false}
-    if lhs._approvedAt != rhs._approvedAt {return false}
-    if lhs.approvedByDaemonID != rhs.approvedByDaemonID {return false}
-    if lhs.approvalSignature != rhs.approvalSignature {return false}
-    if lhs._revokedAt != rhs._revokedAt {return false}
-    if lhs.requestSignature != rhs.requestSignature {return false}
-    if lhs.fingerprint != rhs.fingerprint {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._daemonID != rhs_storage._daemonID {return false}
+        if _storage._status != rhs_storage._status {return false}
+        if _storage._devicePublicKey != rhs_storage._devicePublicKey {return false}
+        if _storage._identityPublicKey != rhs_storage._identityPublicKey {return false}
+        if _storage._requestedAt != rhs_storage._requestedAt {return false}
+        if _storage._expiresAt != rhs_storage._expiresAt {return false}
+        if _storage._approvedAt != rhs_storage._approvedAt {return false}
+        if _storage._approvedByDaemonID != rhs_storage._approvedByDaemonID {return false}
+        if _storage._approvalSignature != rhs_storage._approvalSignature {return false}
+        if _storage._revokedAt != rhs_storage._revokedAt {return false}
+        if _storage._requestSignature != rhs_storage._requestSignature {return false}
+        if _storage._fingerprint != rhs_storage._fingerprint {return false}
+        if _storage._isUpstreamProfileReadable != rhs_storage._isUpstreamProfileReadable {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

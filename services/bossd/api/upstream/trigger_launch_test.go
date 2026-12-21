@@ -208,6 +208,8 @@ func TestLaunchTriggerSessionClassifiesEveryCreateSessionRequestField(t *testing
 		"tracker_issue":            "unused",
 		"tracker_source":           "unused",
 		"account_id":               "unused",
+		"pool":                     "unused",
+		"subagent_pool":            "unused",
 		"label_ids":                "unused",
 	}
 	requestFields := (&pb.CreateSessionRequest{}).ProtoReflect().Descriptor().Fields()

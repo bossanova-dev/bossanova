@@ -68,7 +68,8 @@ func (m *Model) buildAgentTable() {
 
 // updateAgentSelect handles key input while the agent-select sub-phase is
 // showing. Esc cancels back to the chat picker; Enter confirms the
-// selection and transitions to ViewAttach with the chosen agent override.
+// selection and goes on to the pool step or ViewAttach with the chosen agent
+// override.
 func (m Model) updateAgentSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
@@ -94,14 +95,7 @@ func (m Model) updateAgentSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.statusMsg = ui.RPCStatusMessage("Couldn't save default agent", err)
 			}
 		}
-		sessionID := m.sessionID
-		return m, func() tea.Msg {
-			return ui.SwitchViewMsg{
-				View:      ui.ViewAttach,
-				SessionID: sessionID,
-				AgentName: agentName,
-			}
-		}
+		return m.startNewChat(agentName, true)
 	default:
 		var cmd tea.Cmd
 		m.agentTable, cmd = m.agentTable.Update(msg)

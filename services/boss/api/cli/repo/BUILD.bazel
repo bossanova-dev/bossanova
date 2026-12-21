@@ -51,6 +51,7 @@ go_test(
         "repo_factory_test.go",
         "repo_serve_script_test.go",
         "repo_show_test.go",
+        "repo_subagent_pool_test.go",
         "repo_update_test.go",
         "skills_project_integration_test.go",
     ],

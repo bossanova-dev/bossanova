@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/recurser/bossalib/models"
+
 type CreateSessionParams struct {
 	RepoID       string
 	Title        string
@@ -15,7 +17,10 @@ type CreateSessionParams struct {
 	EffectiveEffort string
 	// AccountID binds the session to a rotation account; nil/empty = the
 	// system-default account 0 (no injected env, D9).
-	AccountID    *string
+	AccountID *string
+	// Subagent is the session's subagent binding; the zero value runs the
+	// subagents on the main agent's pool.
+	Subagent     models.SubagentBinding
 	PRNumber     *int
 	IsVerifyOnly bool
 	PolicyRef    string

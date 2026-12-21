@@ -343,6 +343,7 @@ func (s *SQLiteSessionStore) Create(ctx context.Context, params CreateSessionPar
 		AccountID: params.AccountID, PrNumber: sessionInt64(params.PRNumber), PrUrl: params.PRURL,
 		TrackerID: params.TrackerID, TrackerUrl: params.TrackerURL, CreatedAt: now, UpdatedAt: now,
 		IsVerifyOnly: params.IsVerifyOnly, PolicyRef: params.PolicyRef,
+		SubagentPoolName: params.Subagent.Pool, SubagentAccountID: nullableAccountID(params.Subagent.AccountID), SubagentModel: params.Subagent.Model,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("insert session: %w", err)
@@ -833,6 +834,9 @@ func sessionFromRow(row sqlcgen.Session) *domain.Session {
 		LastAttemptHeadSHA:          row.LastAttemptHeadSha,
 		RotationAttemptCount:        int(row.RotationAttemptCount),
 		AccountID:                   row.AccountID,
+		SubagentPool:                row.SubagentPoolName,
+		SubagentAccountID:           row.SubagentAccountID,
+		SubagentModel:               row.SubagentModel,
 		ListRank:                    row.ListRank,
 		DismissedAlertKey:           row.DismissedAlertKey,
 		RunBlockedReason:            row.RunBlockedReason,

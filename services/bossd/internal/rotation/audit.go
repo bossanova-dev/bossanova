@@ -2,6 +2,7 @@ package rotation
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -26,6 +27,34 @@ type AuditEvent struct {
 	Outcome     string // proto enum name, e.g. "ROTATION_OUTCOME_ROTATED"
 	Detail      string
 	CreatedAt   time.Time
+}
+
+// subagentPoolDetailPrefix opens the detail of an event about a subagent pool.
+// The audit row carries no other pool column, so the detail is what tells a
+// subagent pool's events from the main agent's.
+const subagentPoolDetailPrefix = "subagent pool "
+
+// PoolDetail names the subagent pool in an audit detail; the main agent's events
+// (pool "") keep their text.
+func PoolDetail(pool, detail string) string {
+	if pool == "" {
+		return detail
+	}
+	return subagentPoolDetailPrefix + pool + ": " + detail
+}
+
+// PoolOfDetail is the subagent pool an audit detail names, "" for the main
+// agent's events. It is the inverse of PoolDetail.
+func PoolOfDetail(detail string) string {
+	rest, ok := strings.CutPrefix(detail, subagentPoolDetailPrefix)
+	if !ok {
+		return ""
+	}
+	pool, _, ok := strings.Cut(rest, ": ")
+	if !ok {
+		return ""
+	}
+	return pool
 }
 
 // AuditStore is the narrow persistence port the Recorder needs. The db package
@@ -103,22 +132,37 @@ func (r *Recorder) RecordNoEligible(ctx context.Context, ev AuditEvent) bool {
 	return r.recordIfNewEpisode(ctx, ev)
 }
 
-// recordIfNewEpisode persists ev unless the newest row for the session is
-// already the same outcome in the same reset minute (a still-running episode).
+// episodeLookback is how many of a session's newest rows the episode check
+// reads to find the newest row of the event's own pool. Rows of other pools
+// interleave with it, so one row is not enough.
+const episodeLookback = 50
+
+// recordIfNewEpisode persists ev unless the newest row for the same session and
+// pool is already the same outcome in the same reset minute (a still-running
+// episode). The main agent's pool and each subagent pool are separate episodes:
+// another pool's row neither suppresses ev nor ends this pool's episode.
 // Returns true when a new episode event was recorded. Shared by the exhausted
 // and no-eligible sibling recorders so both dedup identically. (BOS-176/484)
 func (r *Recorder) recordIfNewEpisode(ctx context.Context, ev AuditEvent) bool {
 	if r == nil {
 		return false
 	}
-	recent, err := r.store.ListBySession(ctx, ev.SessionID, 1)
+	recent, err := r.store.ListBySession(ctx, ev.SessionID, episodeLookback)
 	if err != nil {
 		r.logger.Error().Err(err).Str("session_id", ev.SessionID).
 			Msg("rotation audit: episode lookup failed; recording anyway")
 	}
-	if err == nil && len(recent) == 1 && recent[0].Outcome == ev.Outcome &&
-		sameMinute(recent[0].ResetAt, ev.ResetAt) {
-		return false // same episode — dedup
+	if err == nil {
+		pool := PoolOfDetail(ev.Detail)
+		for _, row := range recent {
+			if PoolOfDetail(row.Detail) != pool {
+				continue
+			}
+			if row.Outcome == ev.Outcome && sameMinute(row.ResetAt, ev.ResetAt) {
+				return false // same episode — dedup
+			}
+			break // the pool's newest row is not this episode
+		}
 	}
 	r.Record(ctx, ev)
 	return true

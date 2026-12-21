@@ -251,6 +251,11 @@ func shot(_ screen: NativeScreen) -> Shot {
 @MainActor
 func allShots() -> [Shot] { NativeScreen.allCases.map(shot) }
 
+/// A window no screen constrains, so one placed off every screen stays there.
+final class OffscreenWindow: NSWindow {
+  override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+
 @MainActor
 final class Snapshotter: NSObject, NSApplicationDelegate {
   let out: URL
@@ -312,11 +317,14 @@ final class Snapshotter: NSObject, NSApplicationDelegate {
     model.selectedSessionID = "s12644"
     model.detailTab = .chats
     model.isInspectorShown = true
-    let window = NSWindow(
-      contentRect: CGRect(x: -20000, y: -20000, width: 1440, height: 900),
+    let window = OffscreenWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 1440, height: 900),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered,
       defer: false)
     window.isReleasedWhenClosed = false
+    // A titled window's init pulls it onto a screen whatever origin it is given; once made, its
+    // override lets it stay off every screen, so the check never draws over the person's work.
+    window.setFrameOrigin(CGPoint(x: -20000, y: -20000))
     window.contentView = NSHostingView(rootView: RootView(model: model, showsFirstRun: false))
     window.orderFrontRegardless()
     defer { window.close() }

@@ -191,6 +191,10 @@ func (g *Group) runNew(cmd *cobra.Command) error {
 		n, _ := cmd.Flags().GetInt32("pr")
 		prNumber = &n
 	}
+	pool, subagentPool, err := poolFlags(cmd, repo != "" && prompt != "")
+	if err != nil {
+		return cliutil.EmitJSONFailure(cmd, asJSON, err)
+	}
 	if err := validateBaseBranchFlag(baseBranch, cmd.Flags().Changed("base-branch"), prNumber, quickChat, repo != "" && prompt != ""); err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, err)
 	}
@@ -261,6 +265,8 @@ func (g *Group) runNew(cmd *cobra.Command) error {
 			Model:          model,
 			Effort:         effort,
 			Account:        accountArg,
+			Pool:           pool,
+			SubagentPool:   subagentPool,
 			TmuxUnattended: tmuxUnattended,
 			DeferPR:        deferPR,
 			QuickChat:      quickChat,
@@ -335,6 +341,8 @@ func newDetachRequest(opts newSessionOpts) *pb.CreateSessionRequest {
 	if opts.Account != nil {
 		req.AccountId = opts.Account
 	}
+	req.Pool = opts.Pool
+	req.SubagentPool = opts.SubagentPool
 	// The tracker fields are `optional` in the proto, so an omitted flag must
 	// leave the field nil: a present-but-empty pointer is a different wire
 	// signal, and the daemon's tracker-id dedup keys on presence.
@@ -369,6 +377,10 @@ type newSessionOpts struct {
 	Effort     string
 	// Account carries flag PRESENCE: nil = absent, non-nil (even "") = explicit.
 	Account *string
+	// Pool binds the main agent to a pool's best key; SubagentPool runs its
+	// no-model subagents on another. Both nil when the flag is absent.
+	Pool         *string
+	SubagentPool *string
 	// TmuxUnattended requests a durable tmux-hosted pane that survives a daemon
 	// restart. Independent of Detach — see newDetachRequest.
 	TmuxUnattended bool
@@ -391,29 +403,6 @@ type newSessionOpts struct {
 	TrackerURL    string
 	// PrNumber binds an existing PR's head; nil creates a fresh branch.
 	PrNumber *int32
-}
-
-// validatePRFlag rejects a --pr the request cannot honour: a non-positive
-// number, a pairing with --quick-chat or --defer-pr, or the interactive path,
-// which has no PR picker to carry it.
-func validatePRFlag(pr *int32, quickChat, deferPR, nonInteractive bool) error {
-	if pr == nil {
-		return nil
-	}
-	switch {
-	case *pr <= 0:
-		return cliutil.CodedError(cliutil.CodeInvalidArgument, fmt.Errorf("--pr must be a positive pull request number, got %d", *pr))
-	case quickChat:
-		return cliutil.CodedError(cliutil.CodeInvalidArgument, fmt.Errorf(
-			"--pr and --quick-chat are mutually exclusive: a quick chat has no branch to check the PR out on"))
-	case deferPR:
-		return cliutil.CodedError(cliutil.CodeInvalidArgument, fmt.Errorf(
-			"--pr and --defer-pr are mutually exclusive: --pr names a PR that already exists"))
-	case !nonInteractive:
-		return cliutil.CodedError(cliutil.CodeInvalidArgument, fmt.Errorf(
-			"--pr is supported only on the non-interactive --repo + --prompt path"))
-	}
-	return nil
 }
 
 // deriveSessionTitle builds a session title from the prompt for the
@@ -1049,6 +1038,7 @@ func printSessionShowHeader(sess *pb.Session) {
 	fmt.Printf("  Branch:   %s\n", sess.BranchName)
 	fmt.Printf("  State:    %s\n", display.StateLabel(sess.State))
 	fmt.Printf("  Account:  %s\n", accountShowLabel(sess.GetAccountId(), sess.GetAccountLabel()))
+	fmt.Printf("  Subagent: %s\n", sessionSubagentLabel(sess))
 	fmt.Printf("  Agent:    %s\n", recordedSessionSettingLabel(sess.GetAgentName()))
 	fmt.Printf("  Model:    %s\n", recordedSessionSettingLabel(sess.GetEffectiveModel()))
 	fmt.Printf("  Effort:   %s\n", recordedSessionSettingLabel(sess.GetEffectiveEffort()))
@@ -1298,6 +1288,10 @@ type chatJSON struct {
 	// without this flag a nanosecond-identical value across rows cannot be told
 	// from a real collision of simultaneous observations.
 	LastOutputSeeded bool `json:"last_output_seeded"`
+	// SubagentPool is the chat's own subagent pool: nil when it inherits its
+	// session's, "" when it runs them on the main pool, else the pool name.
+	SubagentPool  *string `json:"subagent_pool"`
+	SubagentModel string  `json:"subagent_model"`
 }
 
 // newChatsJSON left-joins the statuses onto the chats by agent_session_id.
@@ -1321,6 +1315,8 @@ func newChatsJSON(chats []*pb.AgentChat, statuses map[string]*pb.ChatStatusEntry
 			SpinnerPresent:          st.GetSpinnerPresent(),
 			LastSubstantiveOutputAt: cliutil.Rfc3339OrEmpty(st.GetLastSubstantiveOutputAt()),
 			LastOutputSeeded:        st.GetLastOutputSeeded(),
+			SubagentPool:            chat.SubagentPool,
+			SubagentModel:           chat.GetSubagentModel(),
 		})
 	}
 	return out
@@ -1365,8 +1361,10 @@ func printChatsTable(cmd *cobra.Command, chats []*pb.AgentChat, statuses map[str
 	statusCells := make([]string, len(chats))
 	lastOutputs := make([]string, len(chats))
 	livenessCells := make([]string, len(chats))
+	subagentCells := make([]string, len(chats))
 	for i, chat := range chats {
 		ids[i] = chat.AgentSessionId
+		subagentCells[i] = chatSubagentLabel(chat)
 		t := chat.Title
 		if t == "" {
 			t = "New chat"
@@ -1411,11 +1409,12 @@ func printChatsTable(cmd *cobra.Command, chats []*pb.AgentChat, statuses map[str
 		{Title: "STATUS", Width: display.MaxColWidth("STATUS", statusCells, chatStatusCellMax)},
 		{Title: "LAST OUTPUT", Width: display.MaxColWidth("LAST OUTPUT", lastOutputs, 12)},
 		{Title: "LIVENESS", Width: display.MaxColWidth("LIVENESS", livenessCells, 16)},
+		{Title: "SUBAGENTS", Width: display.MaxColWidth("SUBAGENTS", subagentCells, 24)},
 	}
 
 	rows := make([]table.Row, len(chats))
 	for i := range chats {
-		rows[i] = table.Row{ids[i], titles[i], createds[i], statusCells[i], lastOutputs[i], livenessCells[i]}
+		rows[i] = table.Row{ids[i], titles[i], createds[i], statusCells[i], lastOutputs[i], livenessCells[i], subagentCells[i]}
 	}
 
 	t := table.New(

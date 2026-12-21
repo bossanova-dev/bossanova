@@ -25,6 +25,9 @@ go_library(
         "keyvalue.go",
         "meter.go",
         "nav.go",
+        "poolchoice.go",
+        "poolchoice_chat.go",
+        "poolchoice_repo_default.go",
         "providers.go",
         "relative_time.go",
         "rename.go",
@@ -43,6 +46,7 @@ go_library(
     importpath = "github.com/recurser/boss/api/tui/ui",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/attention",
         "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/contract/daemon/alertstate",
@@ -52,6 +56,7 @@ go_library(
         "//lib/bossalib/kit/config",
         "//lib/bossalib/kit/telemetry",
         "//lib/bossalib/kit/vcs",
+        "//lib/bossalib/models",
         "//lib/bossalib/sessionreason",
         "//services/boss/internal/auth",
         "//services/boss/internal/domain/display",
@@ -92,6 +97,7 @@ go_test(
         "keyvalue_test.go",
         "meter_test.go",
         "nav_test.go",
+        "poolchoice_test.go",
         "rename_test.go",
         "session_title_test.go",
         "status_attention_test.go",
@@ -110,6 +116,7 @@ go_test(
     ),  # keep: nav_test parses the View enum
     embed = [":ui"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/attention",
         "//lib/bossalib/contract/cloud/deviceroster",
         "//lib/bossalib/displaystatus",

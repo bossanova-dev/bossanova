@@ -11,12 +11,28 @@ import (
 	"errors"
 )
 
-// CredentialAAD binds ciphertext to its owner, registry row and monotonic versions.
+// CredentialKind names what a distributed credential holds. The zero kind is
+// every provider credential a daemon has always distributed. Any other kind is
+// bound into the ciphertext's authenticated context, so a daemon that predates
+// the kind computes a different context and cannot open the blob: it learns
+// nothing and installs nothing, whatever bosso delivers to it.
+type CredentialKind string
+
+// CredentialKindUpstreamProfile marks a third-party Anthropic-compatible
+// profile (endpoint, auth scheme, model map and vendor key). A daemon that
+// stored one as a Claude OAuth token would send the vendor key to Anthropic.
+const CredentialKindUpstreamProfile CredentialKind = "upstream_profile"
+
+// CredentialAAD binds ciphertext to its owner, registry row, monotonic versions
+// and kind.
 type CredentialAAD struct {
 	UserID               string
 	SyncedAgentAccountID string
 	CredentialVersion    int64
 	KeyGeneration        int64
+	// Kind is empty for a plain provider credential, whose context bytes stay
+	// exactly as older daemons compute them.
+	Kind CredentialKind
 }
 
 // NewCredentialKey creates a per-user AES-256 credential key.
@@ -71,7 +87,13 @@ func (a CredentialAAD) bytes() []byte {
 		data = append(data, field...)
 	}
 	data = binary.BigEndian.AppendUint64(data, uint64(a.CredentialVersion))
-	return binary.BigEndian.AppendUint64(data, uint64(a.KeyGeneration))
+	data = binary.BigEndian.AppendUint64(data, uint64(a.KeyGeneration))
+	if a.Kind == "" {
+		return data
+	}
+	data = append(data, "kind\x00"...)
+	data = binary.BigEndian.AppendUint32(data, uint32(len(a.Kind)))
+	return append(data, a.Kind...)
 }
 func credentialCipher(ck []byte) (cipher.AEAD, error) {
 	if len(ck) != 32 {

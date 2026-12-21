@@ -168,7 +168,7 @@ type argvBuilder interface {
 	// BOS-1562). Only a real launch decides (repotrust.ProjectTrustFor); anything
 	// that merely renders argv sends UNSPECIFIED, because a revoke sent from a
 	// preview would strip a trusted repo's trust.
-	BuildInteractive(ctx context.Context, agentName, agentSessionID string, resume bool, worktreePath, logPath, appendSystemPrompt, model, effort string, configHomeEnv map[string]string, isClaudeProxyEnabled bool, trust bossanovav1.ProjectTrustDecision, unattendedPolicy *bossanovav1.UnattendedPermissionPolicy) (*bossanovav1.BuildInteractiveCommandResponse, error)
+	BuildInteractive(ctx context.Context, agentName, agentSessionID string, resume bool, worktreePath, logPath, appendSystemPrompt, model, effort string, configHomeEnv map[string]string, isClaudeProxyEnabled bool, trust bossanovav1.ProjectTrustDecision, unattendedPolicy *bossanovav1.UnattendedPermissionPolicy, subagentModel string) (*bossanovav1.BuildInteractiveCommandResponse, error)
 }
 
 type interactiveSessionResolution struct {
@@ -431,7 +431,10 @@ func spawnChatTmux(ctx context.Context, deps spawnDeps, in spawnInput) (res spaw
 		}
 	}
 	model, effort := in.launchModelAndEffort()
-	cmdResp, err := deps.Argv.BuildInteractive(ctx, in.Chat.AgentName, resumeID, resume, in.WorktreePath, in.LogPath, in.AppendSystemPrompt, model, effort, configHomeEnv(sessionEnv, in.WorktreePath), sessionEnv["ANTHROPIC_API_KEY"] == domain.SentinelAPIKey, repotrust.ProjectTrustFor(in.Repo, in.WorktreePath), unattendedPermissionPolicyIf(in.IsUnattended, in.WorktreePath, in.Repo))
+	// The subagent model marker is bossd's hand-off to the plugin: it leaves the
+	// pane env here and reaches Claude through its settings file.
+	subagentModel := domain.TakeSubagentModel(sessionEnv)
+	cmdResp, err := deps.Argv.BuildInteractive(ctx, in.Chat.AgentName, resumeID, resume, in.WorktreePath, in.LogPath, in.AppendSystemPrompt, model, effort, configHomeEnv(sessionEnv, in.WorktreePath), sessionEnv["ANTHROPIC_API_KEY"] == domain.SentinelAPIKey, repotrust.ProjectTrustFor(in.Repo, in.WorktreePath), unattendedPermissionPolicyIf(in.IsUnattended, in.WorktreePath, in.Repo), subagentModel)
 	if err != nil {
 		return spawnResult{}, fmt.Errorf("build interactive command for agent %q: %w", in.Chat.AgentName, err)
 	}
@@ -666,7 +669,7 @@ type liveArgvBuilder struct {
 // BuildInteractive resolves argv for (agentName, resume) by calling the
 // matching plugin's BuildInteractiveCommand RPC. Plugins own their own CLI
 // shape and per-plugin settings, so spawnChatTmux stays agnostic to either.
-func (b liveArgvBuilder) BuildInteractive(ctx context.Context, agentName, agentSessionID string, resume bool, worktreePath, logPath, appendSystemPrompt, model, effort string, configHomeEnv map[string]string, isClaudeProxyEnabled bool, trust bossanovav1.ProjectTrustDecision, unattendedPolicy *bossanovav1.UnattendedPermissionPolicy) (*bossanovav1.BuildInteractiveCommandResponse, error) {
+func (b liveArgvBuilder) BuildInteractive(ctx context.Context, agentName, agentSessionID string, resume bool, worktreePath, logPath, appendSystemPrompt, model, effort string, configHomeEnv map[string]string, isClaudeProxyEnabled bool, trust bossanovav1.ProjectTrustDecision, unattendedPolicy *bossanovav1.UnattendedPermissionPolicy, subagentModel string) (*bossanovav1.BuildInteractiveCommandResponse, error) {
 	name := agentName
 	if name == "" {
 		name = defaultLegacyAgent
@@ -690,6 +693,7 @@ func (b liveArgvBuilder) BuildInteractive(ctx context.Context, agentName, agentS
 		IsClaudeProxyEnabled:       isClaudeProxyEnabled,
 		ProjectTrust:               trust,
 		UnattendedPermissionPolicy: unattendedPolicy,
+		SubagentModel:              subagentModel,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("agent %q BuildInteractiveCommand: %w", name, err)

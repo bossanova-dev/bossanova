@@ -152,6 +152,7 @@ func repoToProto(r *models.Repo) *pb.Repo {
 		HasSentryApiKey:                 r.SentryAPIKey != "",
 		SentryOrg:                       protoString(r.SentryOrg),
 		IsTrusted:                       r.IsTrusted,
+		DefaultSubagentPool:             r.DefaultSubagentPool,
 		CreatedAt:                       timestamppb.New(r.CreatedAt),
 		UpdatedAt:                       timestamppb.New(r.UpdatedAt),
 	}
@@ -208,6 +209,7 @@ func repoToRepoSettings(r *models.Repo) *pb.RepoSettings {
 		CanAutoDeleteBranches:           r.CanAutoDeleteBranches,
 		CanAutoRotate:                   r.CanAutoRotate,
 		IsTrusted:                       r.IsTrusted,
+		DefaultSubagentPool:             r.DefaultSubagentPool,
 		SentryOrg:                       protoString(r.SentryOrg),
 		HasLinearKey:                    r.LinearAPIKey != "",
 		HasSentryKey:                    r.SentryAPIKey != "",
@@ -280,6 +282,8 @@ func SessionToProto(s *models.Session) *pb.Session {
 	if s.AccountID != nil {
 		p.AccountId = protoStringPtr(s.AccountID)
 	}
+	p.SubagentPool = s.SubagentPool
+	p.SubagentModel = s.SubagentModel
 	if s.ArchivedAt != nil {
 		p.ArchivedAt = timestamppb.New(*s.ArchivedAt)
 	}
@@ -418,6 +422,8 @@ func agentChatToProto(c *domain.AgentChat) *pb.AgentChat {
 	if c.TrashedAt != nil {
 		out.TrashedAt = timestamppb.New(*c.TrashedAt)
 	}
+	out.SubagentPool = protoStringPtr(c.SubagentPool)
+	out.SubagentModel = c.SubagentModel
 	return out
 }
 

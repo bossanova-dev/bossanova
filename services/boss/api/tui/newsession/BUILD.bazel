@@ -11,6 +11,7 @@ go_library(
         "newsession_handlers.go",
         "newsession_keys.go",
         "newsession_messages.go",
+        "newsession_pool.go",
         "newsession_setup_watch.go",
         "newsession_setupoutput.go",
         "newsession_tables.go",
@@ -19,6 +20,7 @@ go_library(
     importpath = "github.com/recurser/boss/api/tui/newsession",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/daemon/trackerprompt",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/config",
@@ -40,6 +42,8 @@ go_test(
     srcs = [
         "newsession_conflict_test.go",
         "newsession_issue_activation_test.go",
+        "newsession_pool_repo_default_test.go",
+        "newsession_pool_test.go",
         "newsession_sentry_test.go",
         "newsession_setup_watch_test.go",
         "newsession_setupoutput_test.go",
@@ -77,6 +81,7 @@ exports_files(
         "newsession_handlers.go",
         "newsession_keys.go",
         "newsession_messages.go",
+        "newsession_pool.go",
         "newsession_setupoutput.go",
         "newsession_tables.go",
         "newsession_view.go",

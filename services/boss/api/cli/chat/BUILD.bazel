@@ -27,6 +27,7 @@ go_test(
         "chat_action_client_test.go",
         "chat_delete_test.go",
         "chat_new_command_test.go",
+        "chat_new_pool_test.go",
         "chat_role_test.go",
         "chat_test.go",
         "chat_trash_test.go",

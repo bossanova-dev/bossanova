@@ -338,7 +338,7 @@ func TestAccountArgStructsMatchProto(t *testing.T) {
 		// mapping onto a proto field.
 		assembled []string
 	}{
-		{"add_account", reflect.TypeOf(AddAgentAccountArgs{}), reflect.TypeOf(pb.AddAgentAccountRequest{}), []string{"auth_scheme", "base_url", "model_map", "upstream"}},
+		{"add_account", reflect.TypeOf(AddAgentAccountArgs{}), reflect.TypeOf(pb.AddAgentAccountRequest{}), []string{"auth_scheme", "base_url", "model", "model_map", "new_pool", "preset", "upstream"}},
 		{"refresh_account", reflect.TypeOf(RefreshAgentAccountArgs{}), reflect.TypeOf(pb.RefreshAgentAccountRequest{}), nil},
 		{"update_account", reflect.TypeOf(UpdateAgentAccountArgs{}), reflect.TypeOf(pb.UpdateAgentAccountRequest{}), nil},
 	}
@@ -464,5 +464,32 @@ func TestAccountToolSchemasExposeAntigravity(t *testing.T) {
 				t.Errorf("add_account credential schema missing antigravity-oauth-token: %q", credProp.Description)
 			}
 		}
+	}
+}
+
+func TestListAccountsReportsWhyAVendorAccountIsNotSynced_Accounts_AC301505(t *testing.T) {
+	const reason = "Not synced to your other machines: laptop is offline or runs an older boss; it syncs once every machine is updated and online."
+	backend := &fakeBackend{listAccounts: func(context.Context, string, bool) ([]*pb.AgentAccount, error) {
+		return []*pb.AgentAccount{
+			{Id: "held", Provider: "claude", Label: "zai", UpstreamName: "zai", CredentialSyncHoldReason: reason},
+			{Id: "plain", Provider: "claude", Label: "work"},
+		}, nil
+	}}
+	cs := newConnectedClient(t, backend, Options{})
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "list_accounts"})
+	if err != nil || res.IsError {
+		t.Fatalf("list_accounts: %v %v", err, res)
+	}
+	var out struct {
+		Accounts []struct {
+			ID     string `json:"id"`
+			Reason string `json:"credential_sync_hold_reason"`
+		} `json:"accounts"`
+	}
+	if err := json.Unmarshal([]byte(textOf(t, res)), &out); err != nil {
+		t.Fatalf("list_accounts result is not JSON: %v", err)
+	}
+	if len(out.Accounts) != 2 || out.Accounts[0].Reason != reason || out.Accounts[1].Reason != "" {
+		t.Fatalf("list_accounts accounts = %+v, want the hold reason on the held account only", out.Accounts)
 	}
 }

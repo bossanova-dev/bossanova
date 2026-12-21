@@ -254,6 +254,11 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     @available(iOS 13, *)
     func `separateSyncedAgentAccounts`(request: Bossanova_V1_SeparateSyncedAgentAccountsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_SeparateSyncedAgentAccountsResponse>
 
+    /// Additive registry RPC; older clients never call it and observe no change.
+    /// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    @available(iOS 13, *)
+    func `deleteSyncedAgentAccount`(request: Bossanova_V1_DeleteSyncedAgentAccountRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_DeleteSyncedAgentAccountResponse>
+
     /// Read-tier MCP gateway parity (BOS-401). Session-scoped reads route to the
     /// owning daemon via FindSessionDaemon; session-less reads aggregate across the
     /// caller's Ready daemons via the shared resolver.
@@ -636,6 +641,15 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     /// ListSyncedAgentAccounts, which also carries every member daemon's reports.
     @available(iOS 13, *)
     func `listCredentialAgentAccounts`(request: Bossanova_V1_ListCredentialAgentAccountsRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_ListCredentialAgentAccountsResponse>
+
+    /// RemoveDaemonSyncedAgentAccount records the calling daemon's removal of a
+    /// synced agent account: THIS_DAEMON excludes only the caller, and EVERYWHERE
+    /// deletes the synced account and tells other member daemons to drop their
+    /// local copies. Additive daemon-token RPC; older daemons never call it and
+    /// observe no change. See
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+    @available(iOS 13, *)
+    func `removeDaemonSyncedAgentAccount`(request: Bossanova_V1_RemoveDaemonSyncedAgentAccountRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_RemoveDaemonSyncedAgentAccountResponse>
 
     /// SyncDaemonNotes mirrors a batch of a daemon's local notes into bosso. It
     /// authenticates the daemon session, the same principal as
@@ -1494,6 +1508,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     }
 
     @available(iOS 13, *)
+    public func `deleteSyncedAgentAccount`(request: Bossanova_V1_DeleteSyncedAgentAccountRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_DeleteSyncedAgentAccountResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/DeleteSyncedAgentAccount", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
     public func `proxyListChats`(request: Bossanova_V1_ProxyListChatsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ProxyListChatsResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ProxyListChats", idempotencyLevel: .unknown, request: request, headers: headers)
     }
@@ -1906,6 +1925,11 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
     @available(iOS 13, *)
     public func `listCredentialAgentAccounts`(request: Bossanova_V1_ListCredentialAgentAccountsRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_ListCredentialAgentAccountsResponse> {
         return await self.client.unary(path: "/bossanova.v1.OrchestratorService/ListCredentialAgentAccounts", idempotencyLevel: .unknown, request: request, headers: headers)
+    }
+
+    @available(iOS 13, *)
+    public func `removeDaemonSyncedAgentAccount`(request: Bossanova_V1_RemoveDaemonSyncedAgentAccountRequest, headers: Connect.Headers = [:]) async -> ResponseMessage<Bossanova_V1_RemoveDaemonSyncedAgentAccountResponse> {
+        return await self.client.unary(path: "/bossanova.v1.OrchestratorService/RemoveDaemonSyncedAgentAccount", idempotencyLevel: .unknown, request: request, headers: headers)
     }
 
     @available(iOS 13, *)
@@ -2397,6 +2421,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let updateSyncedAgentAccount = Connect.MethodSpec(name: "UpdateSyncedAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let linkSyncedAgentAccounts = Connect.MethodSpec(name: "LinkSyncedAgentAccounts", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let separateSyncedAgentAccounts = Connect.MethodSpec(name: "SeparateSyncedAgentAccounts", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let deleteSyncedAgentAccount = Connect.MethodSpec(name: "DeleteSyncedAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListChats = Connect.MethodSpec(name: "ProxyListChats", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyListTrashedChats = Connect.MethodSpec(name: "ProxyListTrashedChats", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let proxyRestoreChat = Connect.MethodSpec(name: "ProxyRestoreChat", service: "bossanova.v1.OrchestratorService", type: .unary)
@@ -2480,6 +2505,7 @@ public final class Bossanova_V1_OrchestratorServiceClient: Bossanova_V1_Orchestr
             public static let acquireAgentCredentialRefreshLease = Connect.MethodSpec(name: "AcquireAgentCredentialRefreshLease", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let releaseAgentCredentialRefreshLease = Connect.MethodSpec(name: "ReleaseAgentCredentialRefreshLease", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let listCredentialAgentAccounts = Connect.MethodSpec(name: "ListCredentialAgentAccounts", service: "bossanova.v1.OrchestratorService", type: .unary)
+            public static let removeDaemonSyncedAgentAccount = Connect.MethodSpec(name: "RemoveDaemonSyncedAgentAccount", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let syncDaemonNotes = Connect.MethodSpec(name: "SyncDaemonNotes", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let issueGitHubInstallationToken = Connect.MethodSpec(name: "IssueGitHubInstallationToken", service: "bossanova.v1.OrchestratorService", type: .unary)
             public static let upsertProofCheckRun = Connect.MethodSpec(name: "UpsertProofCheckRun", service: "bossanova.v1.OrchestratorService", type: .unary)

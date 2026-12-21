@@ -42,6 +42,9 @@ type UpdateRepoParams struct {
 	LinearAPIKey              *string
 	SentryAPIKey              *string
 	SentryOrg                 *string
+	// DefaultSubagentPool sets the repo's default subagent pool (models.Repo.
+	// DefaultSubagentPool); a pointer to "" clears it.
+	DefaultSubagentPool *string
 	// IsTrusted toggles local trust (models.Repo.IsTrusted).
 	IsTrusted *bool
 	// ExpectedUpdatedAt, when non-nil, enables an optimistic-concurrency guard:

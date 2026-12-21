@@ -40,7 +40,13 @@ func (s *SQLiteAgentChatStore) Create(ctx context.Context, params CreateAgentCha
 		value := string(params.Role)
 		role = &value
 	}
+	var subPool, subAccount *string
+	var subModel string
+	if b := params.Subagent; b != nil {
+		subPool, subAccount, subModel = &b.Pool, nullableAccountID(b.AccountID), b.Model
+	}
 	row, err := sqlcgen.New(s.db).CreateAgentChat(ctx, sqlcgen.CreateAgentChatParams{
+		SubagentPoolName: subPool, SubagentAccountID: subAccount, SubagentModel: subModel,
 		ID: id, SessionID: params.SessionID, AgentSessionID: params.AgentSessionID, ProviderSessionID: params.ProviderSessionID,
 		AgentName: agentName, Title: params.Title, AccountID: params.AccountID, Model: params.Model, Effort: params.Effort, Role: role, CreatedAt: sqlutil.TimeNow(),
 	})
@@ -402,7 +408,8 @@ func agentChatFromRow(row sqlcgen.AgentChat) *domain.AgentChat {
 		Seq: row.Rowid, ID: row.ID, SessionID: row.SessionID, AgentSessionID: row.AgentSessionID,
 		ProviderSessionID: row.ProviderSessionID, AgentName: row.AgentName, Title: row.Title,
 		DaemonID: row.DaemonID, TmuxSessionName: row.TmuxSessionName, StartError: row.StartError,
-		AccountID: row.AccountID, Model: row.Model, Effort: row.Effort, Role: domain.ParseAgentChatRole(textValue(row.Role)),
+		AccountID: row.AccountID, SubagentPool: row.SubagentPoolName, SubagentAccountID: row.SubagentAccountID, SubagentModel: row.SubagentModel,
+		Model: row.Model, Effort: row.Effort, Role: domain.ParseAgentChatRole(textValue(row.Role)),
 		ReclaimReason: row.ReclaimReason, CreatedAt: textTime(row.CreatedAt),
 	}
 	// Preserve the legacy representation of a non-NULL, invalid timestamp as a zero time pointer.

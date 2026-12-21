@@ -44,6 +44,12 @@ func (r *Runner) StartWithProjectConfigTrust(ctx context.Context, workDir, plan 
 // permission policy is supplied with dangerous mode off, writes its flag
 // settings file outside the worktree before launching Claude.
 func (r *Runner) StartWithPolicy(ctx context.Context, workDir, plan string, resume *string, sessionID, logPath, model, effort string, extraEnv map[string]string, trusted bool, policy *bossanovav1.UnattendedPermissionPolicy) (string, error) {
+	return r.StartWithSettings(ctx, workDir, plan, resume, sessionID, logPath, model, effort, extraEnv, trusted, policy, "")
+}
+
+// StartWithSettings is StartWithPolicy plus the subagent pool's model id, which
+// lands in the same --settings file as env.CLAUDE_CODE_SUBAGENT_MODEL.
+func (r *Runner) StartWithSettings(ctx context.Context, workDir, plan string, resume *string, sessionID, logPath, model, effort string, extraEnv map[string]string, trusted bool, policy *bossanovav1.UnattendedPermissionPolicy, subagentModel string) (string, error) {
 	opts := map[string]string{
 		"model": model, "effort": effort,
 	}
@@ -59,13 +65,21 @@ func (r *Runner) StartWithPolicy(ctx context.Context, workDir, plan string, resu
 		}
 	}
 	var policySettings writtenPolicySettings
-	if policy != nil && !r.dangerouslySkipPermissions {
+	withPolicy := policy != nil && !r.dangerouslySkipPermissions
+	if withPolicy || strings.TrimSpace(subagentModel) != "" {
+		var rules *bossanovav1.UnattendedPermissionPolicy
+		if withPolicy {
+			rules = policy
+		}
 		var err error
-		policySettings, err = writeUnattendedPolicySettings(policy, workDir, logPath, sessionID)
+		policySettings, err = writeLaunchSettings(rules, subagentModel, workDir, logPath, sessionID)
 		if err != nil {
-			return "", fmt.Errorf("write unattended permission policy: %w", err)
+			return "", fmt.Errorf("write launch settings: %w", err)
 		}
 		opts[unattendedPolicySettingsOpt] = policySettings.path
+		if withPolicy {
+			opts[launchSettingsPermissionsOpt] = "true"
+		}
 	}
 	sid, err := r.StartWithOptions(ctx, workDir, plan, resume, sessionID, logPath, extraEnv, opts, agentruntime.StartOptions{
 		ShouldTrustProjectConfig: trusted,
@@ -219,8 +233,9 @@ func (r *Runner) buildArgv(in agentruntime.BuildArgvInput) []string {
 	}
 	if r.dangerouslySkipPermissions {
 		args = append(args, "--dangerously-skip-permissions")
-	} else if settingsPath := in.Options[unattendedPolicySettingsOpt]; settingsPath != "" {
-		args = append(args, unattendedPolicyArgs(settingsPath)...)
+	}
+	if settingsPath := in.Options[unattendedPolicySettingsOpt]; settingsPath != "" {
+		args = append(args, launchSettingsArgs(settingsPath, in.Options[launchSettingsPermissionsOpt] != "")...)
 	}
 	if model := resolveClaudeModel(in.Options["model"], r.model); model != "" {
 		args = append(args, "--model", model)

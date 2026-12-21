@@ -24,9 +24,18 @@ type syncCloud struct {
 	rolls                           int
 	conflict                        bool
 	rollErrorBefore, rollErrorAfter bool
+	profileReaders                  map[string]bool
 }
 
-func (c *syncCloud) ListDevices(context.Context) ([]Device, error) { return c.devices, nil }
+// ListDevices reports each device's profile-reader verdict the way bosso does:
+// from the live, per-device flag, never from a second lookup.
+func (c *syncCloud) ListDevices(context.Context) ([]Device, error) {
+	listed := append([]Device(nil), c.devices...)
+	for i := range listed {
+		listed[i].IsUpstreamProfileReadable = c.profileReaders[listed[i].DaemonID]
+	}
+	return listed, nil
+}
 func (c *syncCloud) GetKeySeal(context.Context) (int64, []byte, error) {
 	return c.generation, c.seals[c.caller], nil
 }

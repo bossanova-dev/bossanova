@@ -1,0 +1,85 @@
+{
+  "note": "What the web builds for a third-party model key, and what ParseUpstreamAdd must accept of it. The web test builds each request from its input; the Go test parses each request.",
+  "cases": [
+    {
+      "name": "a key for a pool the machine already has",
+      "input": {
+        "choice": { "kind": "pool", "name": "zai" },
+        "model": "",
+        "baseUrl": "",
+        "apiKey": "sk-fake-fixture"
+      },
+      "request": {
+        "kind": "anthropic_compatible_add",
+        "name": "zai",
+        "api_key": "sk-fake-fixture"
+      },
+      "parsed": { "name": "zai", "fromPreset": false }
+    },
+    {
+      "name": "a preset with its default model",
+      "input": {
+        "choice": { "kind": "preset", "name": "zai" },
+        "model": "glm-5.4",
+        "baseUrl": "",
+        "apiKey": "sk-fake-fixture"
+      },
+      "request": {
+        "kind": "anthropic_compatible_add",
+        "preset": "zai",
+        "model": "glm-5.4",
+        "api_key": "sk-fake-fixture"
+      },
+      "parsed": { "name": "zai", "fromPreset": true }
+    },
+    {
+      "name": "a preset with a model of its list",
+      "input": {
+        "choice": { "kind": "preset", "name": "kimi" },
+        "model": "kimi-k3.1-pro",
+        "baseUrl": "",
+        "apiKey": "sk-fake-fixture"
+      },
+      "request": {
+        "kind": "anthropic_compatible_add",
+        "preset": "kimi",
+        "model": "kimi-k3.1-pro",
+        "api_key": "sk-fake-fixture"
+      },
+      "parsed": { "name": "kimi-k3-1-pro", "fromPreset": true }
+    },
+    {
+      "name": "a preset with a model typed in",
+      "input": {
+        "choice": { "kind": "preset", "name": "openrouter" },
+        "model": " vendor/some-new-model ",
+        "baseUrl": "",
+        "apiKey": "sk-fake-fixture"
+      },
+      "request": {
+        "kind": "anthropic_compatible_add",
+        "preset": "openrouter",
+        "model": "vendor/some-new-model",
+        "api_key": "sk-fake-fixture"
+      },
+      "parsed": { "name": "openrouter-some-new-model", "fromPreset": true }
+    },
+    {
+      "name": "a custom endpoint",
+      "input": {
+        "choice": { "kind": "preset", "name": "custom" },
+        "model": "m-1",
+        "baseUrl": " https://api.example.com/anthropic ",
+        "apiKey": " sk-fake-fixture "
+      },
+      "request": {
+        "kind": "anthropic_compatible_add",
+        "preset": "custom",
+        "model": "m-1",
+        "base_url": "https://api.example.com/anthropic",
+        "api_key": "sk-fake-fixture"
+      },
+      "parsed": { "name": "custom-example", "fromPreset": true }
+    }
+  ]
+}

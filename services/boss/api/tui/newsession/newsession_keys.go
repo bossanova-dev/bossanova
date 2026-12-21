@@ -34,6 +34,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.keyRepoSelect(msg)
 	case newSessionPhaseAgentSelect:
 		return m.keyAgentSelect(msg)
+	case newSessionPhasePoolSelect:
+		return m.keyPoolSelect(msg)
+	case newSessionPhaseSubagentPoolSelect:
+		return m.keySubagentPoolSelect(msg)
 	case newSessionPhaseTypeSelect:
 		return m.keyTypeSelect(msg)
 	case newSessionPhasePRSelect:
@@ -105,8 +109,13 @@ func (m Model) keyAgentSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) keyTypeSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		// Go back to the most-recent picker: agent select, then repo
+		// Go back to the most-recent picker: the subagent and main pool
+		// steps when they were offered, then agent select, then repo
 		// select; else cancel.
+		if m.poolStepApplies() {
+			m.enterSubagentPoolSelect()
+			return m, nil
+		}
 		if len(m.agents) > 1 {
 			m.phase = newSessionPhaseAgentSelect
 			m.buildAgentTable()

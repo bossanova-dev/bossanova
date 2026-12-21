@@ -48,9 +48,7 @@ extension KeyboardFocusTests {
     /// Hosts `view` off-screen, puts the keyboard in its one reply box, presses Return and waits
     /// for a message to go out. Returns the chat calls the fake saw.
     func pressReturn(in view: some View, fake: FakeBackend, when ready: () -> Bool = { true }) async throws -> [String] {
-      let window = NSWindow(
-        contentRect: CGRect(x: -20000, y: -20000, width: 420, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
-      window.isReleasedWhenClosed = false
+      let window = OffscreenWindow(width: 420, height: 800)
       window.contentView = NSHostingView(rootView: view.defaultAppStorage(UserDefaults(suiteName: "proof-chat-\(UUID().uuidString)")!))
       window.orderFront(nil)
       defer { window.close() }

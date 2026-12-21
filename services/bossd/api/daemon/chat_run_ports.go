@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -17,6 +18,7 @@ type agentChatStore interface {
 	UpdateTmuxSessionName(context.Context, string, *string) error
 	UpdateProviderSessionID(context.Context, string, *string) error
 	UpdateAgentAccountIDByAgentSessionID(context.Context, string, *string) error
+	SetSubagentBinding(context.Context, string, *models.SubagentBinding) error
 	DeleteByAgentSessionID(context.Context, string) error
 }
 

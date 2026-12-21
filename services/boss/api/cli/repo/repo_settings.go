@@ -20,6 +20,7 @@ type repoSettings struct {
 	ShouldKeepBranchesCurrent       bool    `json:"shouldKeepBranchesCurrent"`
 	MergeStrategy                   string  `json:"mergeStrategy"`
 	WorktreeBaseDir                 string  `json:"worktreeBaseDir"`
+	DefaultSubagentPool             string  `json:"defaultSubagentPool"`
 	SetupScript                     *string `json:"setupScript"`
 	ServeScript                     *string `json:"serveScript"`
 	SentryOrg                       string  `json:"sentryOrg"`
@@ -35,7 +36,7 @@ func repoSettingsFor(c Client, r *pb.Repo) repoSettings {
 		CanAutoMergeDependabot: r.CanAutoMergeDependabot, CanAutoRepair: r.CanAutoRepair,
 		ShouldArchiveSessionsAfterMerge: r.ShouldArchiveSessionsAfterMerge,
 		CanAutoDeleteBranches:           r.CanAutoDeleteBranches, ShouldKeepBranchesCurrent: r.ShouldKeepBranchesCurrent,
-		MergeStrategy: r.MergeStrategy, WorktreeBaseDir: r.WorktreeBaseDir, SetupScript: r.SetupScript, ServeScript: r.ServeScript,
+		MergeStrategy: r.MergeStrategy, WorktreeBaseDir: r.WorktreeBaseDir, DefaultSubagentPool: r.DefaultSubagentPool, SetupScript: r.SetupScript, ServeScript: r.ServeScript,
 		SentryOrg: r.SentryOrg, HasLinearAPIKey: r.LinearApiKey != "", HasSentryAuthToken: r.SentryApiKey != "",
 	}
 	if _, remote := c.(*cloudrpc.RemoteClient); !remote {
@@ -49,4 +50,13 @@ func secretPresence(value string) string {
 		return "set"
 	}
 	return "not set"
+}
+
+// defaultSubagentPoolText names a repo's default subagent pool for display; an
+// empty default means sessions run their subagents wherever the main agent does.
+func defaultSubagentPoolText(pool string) string {
+	if pool == "" {
+		return "none"
+	}
+	return pool
 }

@@ -53,11 +53,7 @@ struct SessionPageHost {
       {
         try await Task.sleep(for: .milliseconds(25))
       }
-      let window = NSWindow(
-        contentRect: CGRect(x: -20000, y: -20000, width: width, height: height), styleMask: [.titled], backing: .buffered,
-        defer: false)
-      // Swift owns the window, so closing it must not free it too.
-      window.isReleasedWhenClosed = false
+      let window = OffscreenWindow(width: width, height: height)
       let host = LayoutCountingHost(
         rootView: page(session, model).defaultAppStorage(UserDefaults(suiteName: "page-\(UUID().uuidString)")!))
       window.contentView = host

@@ -3,6 +3,7 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "models",
     srcs = [
+        "agent_account_pool.go",
         "broadcast.go",
         "convert.go",
         "cron_job.go",
@@ -15,6 +16,7 @@ go_library(
     importpath = "github.com/recurser/bossalib/models",
     visibility = ["//visibility:public"],
     deps = [
+        "//lib/bossalib/agentcred",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/machine",
         "@org_golang_google_protobuf//types/known/timestamppb",

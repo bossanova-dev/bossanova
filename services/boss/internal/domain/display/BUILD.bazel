@@ -6,6 +6,7 @@ go_library(
         "account.go",
         "account_labels.go",
         "account_sync.go",
+        "account_sync_hold.go",
         "chat.go",
         "chat_status.go",
         "chat_title.go",
@@ -30,6 +31,7 @@ go_library(
 go_test(
     name = "display_test",
     srcs = [
+        "account_sync_hold_test.go",
         "account_sync_test.go",
         "repo_naming_test.go",
     ],

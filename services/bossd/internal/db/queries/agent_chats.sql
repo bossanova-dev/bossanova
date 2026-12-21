@@ -1,6 +1,6 @@
 -- name: CreateAgentChat :one
-INSERT INTO agent_chats (id, session_id, agent_session_id, provider_session_id, agent_name, title, start_error, account_id, model, effort, role, created_at)
-VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO agent_chats (id, session_id, agent_session_id, provider_session_id, agent_name, title, start_error, account_id, model, effort, role, created_at, subagent_pool_name, subagent_account_id, subagent_model)
+VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: GetAgentChatByAgentSessionID :one
 SELECT * FROM agent_chats WHERE agent_session_id = ? AND trashed_at IS NULL;
@@ -32,6 +32,12 @@ UPDATE agent_chats SET provider_session_id = ? WHERE agent_session_id = ? AND tr
 
 -- name: UpdateAgentChatAccountIDByAgentSessionID :exec
 UPDATE agent_chats SET account_id = ? WHERE agent_session_id = ? AND trashed_at IS NULL;
+
+-- name: SetAgentChatSubagentBinding :execrows
+UPDATE agent_chats SET subagent_pool_name = ?, subagent_account_id = ?, subagent_model = ? WHERE agent_session_id = ? AND trashed_at IS NULL;
+
+-- name: SetAgentChatSubagentAccountID :execrows
+UPDATE agent_chats SET subagent_account_id = ? WHERE agent_session_id = ? AND trashed_at IS NULL AND subagent_pool_name = ?;
 
 -- name: UpdateAgentChatResumed :execresult
 UPDATE agent_chats SET

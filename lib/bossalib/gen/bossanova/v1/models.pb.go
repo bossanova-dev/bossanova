@@ -2630,9 +2630,15 @@ type Repo struct {
 	// restore plaintext for an older client. Web and the hosted MCP gateway are
 	// co-deployed with bosso; older CLI and Mac app releases see empty scripts.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,31,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SealedBody *SealedBody `protobuf:"bytes,31,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	// The vendor pool new sessions of this repository send their no-model
+	// subagents to when the create request does not choose one; empty = no
+	// default. A pool name is not secret. Additive field: older clients ignore
+	// it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	DefaultSubagentPool string `protobuf:"bytes,32,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3" json:"default_subagent_pool,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Repo) Reset() {
@@ -2847,6 +2853,13 @@ func (x *Repo) GetSealedBody() *SealedBody {
 	return nil
 }
 
+func (x *Repo) GetDefaultSubagentPool() string {
+	if x != nil {
+		return x.DefaultSubagentPool
+	}
+	return ""
+}
+
 // SecretUpdate carries a secret mutation. value is required iff action == SET
 // and is ignored otherwise. Never populated on read/aggregate responses.
 type SecretUpdate struct {
@@ -2932,6 +2945,10 @@ type RepoSettings struct {
 	// Read-only here: trust changes only on the machine (boss repo update
 	// --trusted), never through the orchestrator.
 	IsTrusted bool `protobuf:"varint,17,opt,name=is_trusted,json=isTrusted,proto3" json:"is_trusted,omitempty"`
+	// Projection of Repo.default_subagent_pool. Additive output field older
+	// clients ignore; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	DefaultSubagentPool string `protobuf:"bytes,19,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3" json:"default_subagent_pool,omitempty"`
 	// A body sealed as a bossanova.v1.Repo (id plus scripts): bossd seals its
 	// get_repo result as a Repo projection, and bosso relays a daemon Repo's
 	// sealed body here unchanged. Clients open it as Repo. Additive field; no
@@ -3089,6 +3106,13 @@ func (x *RepoSettings) GetIsTrusted() bool {
 		return x.IsTrusted
 	}
 	return false
+}
+
+func (x *RepoSettings) GetDefaultSubagentPool() string {
+	if x != nil {
+		return x.DefaultSubagentPool
+	}
+	return ""
 }
 
 func (x *RepoSettings) GetSealedBody() *SealedBody {
@@ -3684,8 +3708,15 @@ type Session struct {
 	// No dated API bump: additive output field older clients ignore. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	IsOrchestrator bool `protobuf:"varint,113,opt,name=is_orchestrator,json=isOrchestrator,proto3" json:"is_orchestrator,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Where the session's no-model subagents run. subagent_pool names the pool
+	// ("anthropic" or an upstream pool); empty = the main agent's own pool.
+	// subagent_model is the model id the pool's subagent requests carry. Both are
+	// read-only and non-secret; a chat may override them (AgentChat.subagent_pool).
+	// Additive, so older clients ignore them and no dated apiversion bump is needed.
+	SubagentPool  string `protobuf:"bytes,114,opt,name=subagent_pool,json=subagentPool,proto3" json:"subagent_pool,omitempty"`
+	SubagentModel string `protobuf:"bytes,115,opt,name=subagent_model,json=subagentModel,proto3" json:"subagent_model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -4507,6 +4538,20 @@ func (x *Session) GetIsOrchestrator() bool {
 		return x.IsOrchestrator
 	}
 	return false
+}
+
+func (x *Session) GetSubagentPool() string {
+	if x != nil {
+		return x.SubagentPool
+	}
+	return ""
+}
+
+func (x *Session) GetSubagentModel() string {
+	if x != nil {
+		return x.SubagentModel
+	}
+	return ""
 }
 
 // ProofPageProblem is why verify could not publish a PR head's review page.
@@ -6859,7 +6904,14 @@ type AgentChat struct {
 	// title, which is the intended fail-closed result. sealed_body is additive,
 	// so older clients ignore it.
 	// See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,16,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	SealedBody *SealedBody `protobuf:"bytes,16,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	// The chat's OWN subagent pool. Absent = it inherits the session's
+	// (Session.subagent_pool); present and empty = explicitly the main agent's
+	// pool. subagent_model is the model id that pool's requests carry, empty
+	// unless the chat has its own pool. Read-only and non-secret. Additive, so
+	// older clients ignore them and no dated apiversion bump is needed.
+	SubagentPool  *string `protobuf:"bytes,17,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
+	SubagentModel string  `protobuf:"bytes,18,opt,name=subagent_model,json=subagentModel,proto3" json:"subagent_model,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7004,6 +7056,20 @@ func (x *AgentChat) GetSealedBody() *SealedBody {
 		return x.SealedBody
 	}
 	return nil
+}
+
+func (x *AgentChat) GetSubagentPool() string {
+	if x != nil && x.SubagentPool != nil {
+		return *x.SubagentPool
+	}
+	return ""
+}
+
+func (x *AgentChat) GetSubagentModel() string {
+	if x != nil {
+		return x.SubagentModel
+	}
+	return ""
 }
 
 // CronJob represents a scheduled prompt that fires on a cron expression.
@@ -7571,8 +7637,15 @@ type AgentAccount struct {
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	UpstreamName    string `protobuf:"bytes,27,opt,name=upstream_name,json=upstreamName,proto3" json:"upstream_name,omitempty"`
 	UpstreamBaseUrl string `protobuf:"bytes,28,opt,name=upstream_base_url,json=upstreamBaseUrl,proto3" json:"upstream_base_url,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Why a third-party profile account has not been shared with the user's
+	// other machines, with the fix, as a sentence to show as is; "" when nothing
+	// holds it or the daemon has not tried yet. It can name a device label from
+	// the roster, so clients render it as plain text. Additive field: older
+	// clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	CredentialSyncHoldReason string `protobuf:"bytes,29,opt,name=credential_sync_hold_reason,json=credentialSyncHoldReason,proto3" json:"credential_sync_hold_reason,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *AgentAccount) Reset() {
@@ -7790,6 +7863,13 @@ func (x *AgentAccount) GetUpstreamName() string {
 func (x *AgentAccount) GetUpstreamBaseUrl() string {
 	if x != nil {
 		return x.UpstreamBaseUrl
+	}
+	return ""
+}
+
+func (x *AgentAccount) GetCredentialSyncHoldReason() string {
+	if x != nil {
+		return x.CredentialSyncHoldReason
 	}
 	return ""
 }
@@ -9932,9 +10012,14 @@ type AgentCredentialDevice struct {
 	RevokedAt          *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
 	RequestSignature   []byte                 `protobuf:"bytes,11,opt,name=request_signature,json=requestSignature,proto3" json:"request_signature,omitempty"`
 	// Set only by the local daemon; bosso never supplies a fingerprint.
-	Fingerprint   string `protobuf:"bytes,12,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Fingerprint string `protobuf:"bytes,12,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// Set only by the orchestrator when listing: true when this device's daemon
+	// is online now and advertises agent_account.upstream_pool, so its build can
+	// open third-party profile blobs. An orchestrator that predates the field
+	// leaves it false, which keeps profiles local.
+	IsUpstreamProfileReadable bool `protobuf:"varint,13,opt,name=is_upstream_profile_readable,json=isUpstreamProfileReadable,proto3" json:"is_upstream_profile_readable,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *AgentCredentialDevice) Reset() {
@@ -10049,6 +10134,13 @@ func (x *AgentCredentialDevice) GetFingerprint() string {
 		return x.Fingerprint
 	}
 	return ""
+}
+
+func (x *AgentCredentialDevice) GetIsUpstreamProfileReadable() bool {
+	if x != nil {
+		return x.IsUpstreamProfileReadable
+	}
+	return false
 }
 
 type ListAgentCredentialDevicesRequest struct {
@@ -11388,8 +11480,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	" \x01(\tR\x06detail\x129\n" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAtB\v\n" +
-	"\t_reset_at\"\xe4\n" +
-	"\n" +
+	"\t_reset_at\"\x9e\v\n" +
 	"\x04Repo\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12#\n" +
@@ -11424,13 +11515,14 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x12has_linear_api_key\x18\x1d \x01(\bB\x04\x90\xf4\x18\x01R\x0fhasLinearApiKey\x121\n" +
 	"\x12has_sentry_api_key\x18\x1e \x01(\bB\x04\x90\xf4\x18\x01R\x0fhasSentryApiKey\x12?\n" +
 	"\vsealed_body\x18\x1f \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBodyB\x0f\n" +
+	"sealedBody\x128\n" +
+	"\x15default_subagent_pool\x18  \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPoolB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
 	"\r_serve_scriptJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x14\x10\x15J\x04\b\x10\x10\x11J\x04\b\x13\x10\x14\"g\n" +
 	"\fSecretUpdate\x122\n" +
 	"\x06action\x18\x01 \x01(\x0e2\x1a.bossanova.v1.SecretActionR\x06action\x12\x19\n" +
 	"\x05value\x18\x02 \x01(\tH\x00R\x05value\x88\x01\x01B\b\n" +
-	"\x06_value\"\xdc\a\n" +
+	"\x06_value\"\x96\b\n" +
 	"\fRepoSettings\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\vdisplayName\x12,\n" +
@@ -11452,7 +11544,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x18can_auto_delete_branches\x18\x0f \x01(\bB\x04\x90\xf4\x18\x01R\x15canAutoDeleteBranches\x12,\n" +
 	"\x0fcan_auto_rotate\x18\x10 \x01(\bB\x04\x90\xf4\x18\x01R\rcanAutoRotate\x12#\n" +
 	"\n" +
-	"is_trusted\x18\x11 \x01(\bB\x04\x90\xf4\x18\x01R\tisTrusted\x12?\n" +
+	"is_trusted\x18\x11 \x01(\bB\x04\x90\xf4\x18\x01R\tisTrusted\x128\n" +
+	"\x15default_subagent_pool\x18\x13 \x01(\tB\x04\x90\xf4\x18\x01R\x13defaultSubagentPool\x12?\n" +
 	"\vsealed_body\x18\x12 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBodyB\x0f\n" +
 	"\r_setup_scriptB\x0f\n" +
@@ -11466,7 +11559,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"sealedBody\"4\n" +
 	"\fHTTPEndpoint\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x10\n" +
-	"\x03url\x18\x02 \x01(\tR\x03url\"\x8a7\n" +
+	"\x03url\x18\x02 \x01(\tR\x03url\"\xe27\n" +
 	"\aSession\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
 	"\arepo_id\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x1a\n" +
@@ -11599,7 +11692,9 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x10repair_queued_at\x18o \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x02H\x18R\x0erepairQueuedAt\x88\x01\x01\x12?\n" +
 	"\vsealed_body\x18p \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12-\n" +
-	"\x0fis_orchestrator\x18q \x01(\bB\x04\x90\xf4\x18\x01R\x0eisOrchestratorB\x13\n" +
+	"\x0fis_orchestrator\x18q \x01(\bB\x04\x90\xf4\x18\x01R\x0eisOrchestrator\x12)\n" +
+	"\rsubagent_pool\x18r \x01(\tB\x04\x90\xf4\x18\x02R\fsubagentPool\x12+\n" +
+	"\x0esubagent_model\x18s \x01(\tB\x04\x90\xf4\x18\x02R\rsubagentModelB\x13\n" +
 	"\x11_agent_session_idB\f\n" +
 	"\n" +
 	"_pr_numberB\t\n" +
@@ -11840,7 +11935,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rGATE_CONFLICT\x10\x05\x12\x12\n" +
 	"\x0eGATE_BASE_SYNC\x10\x06\x12\x0e\n" +
 	"\n" +
-	"GATE_DRAFT\x10\a\"\xfa\x05\n" +
+	"GATE_DRAFT\x10\a\"\xe9\x06\n" +
 	"\tAgentChat\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12#\n" +
 	"\n" +
@@ -11864,7 +11959,10 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\n" +
 	"trashed_at\x18\x0f \x01(\v2\x1a.google.protobuf.TimestampB\x04\x90\xf4\x18\x01R\ttrashedAt\x12?\n" +
 	"\vsealed_body\x18\x10 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBody\"\xc8\n" +
+	"sealedBody\x12.\n" +
+	"\rsubagent_pool\x18\x11 \x01(\tB\x04\x90\xf4\x18\x02H\x00R\fsubagentPool\x88\x01\x01\x12+\n" +
+	"\x0esubagent_model\x18\x12 \x01(\tB\x04\x90\xf4\x18\x02R\rsubagentModelB\x10\n" +
+	"\x0e_subagent_pool\"\xc8\n" +
 	"\n" +
 	"\aCronJob\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +
@@ -11933,7 +12031,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x19should_require_transition\x18\x15 \x01(\bB\x04\x90\xf4\x18\x01R\x17shouldRequireTransition\x128\n" +
 	"\x15has_observed_baseline\x18\x16 \x01(\bB\x04\x90\xf4\x18\x01R\x13hasObservedBaseline\x12?\n" +
 	"\vsealed_body\x18\x17 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBody\"\xda\v\n" +
+	"sealedBody\"\x9f\f\n" +
 	"\fAgentAccount\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12 \n" +
 	"\bprovider\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\bprovider\x12\x1a\n" +
@@ -11967,7 +12065,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x18synced_label_sealed_body\x18\x19 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\x15syncedLabelSealedBody\x12[\n" +
 	"\x1areported_label_sealed_body\x18\x1a \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\x17reportedLabelSealedBody\x12)\n" +
 	"\rupstream_name\x18\x1b \x01(\tB\x04\x90\xf4\x18\x02R\fupstreamName\x120\n" +
-	"\x11upstream_base_url\x18\x1c \x01(\tB\x04\x90\xf4\x18\x02R\x0fupstreamBaseUrl:\x04\x98\xf4\x18\x02J\x04\b\x04\x10\x05R\x05email\"w\n" +
+	"\x11upstream_base_url\x18\x1c \x01(\tB\x04\x90\xf4\x18\x02R\x0fupstreamBaseUrl\x12C\n" +
+	"\x1bcredential_sync_hold_reason\x18\x1d \x01(\tB\x04\x90\xf4\x18\x02R\x18credentialSyncHoldReason:\x04\x98\xf4\x18\x02J\x04\b\x04\x10\x05R\x05email\"w\n" +
 	"\x14AgentAccountIdentity\x12\x18\n" +
 	"\x04kind\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x04kind\x12\x1c\n" +
 	"\x06digest\x18\x02 \x01(\tB\x04\x90\xf4\x18\x01R\x06digest\x12'\n" +
@@ -12146,7 +12245,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12A\n" +
 	"\toperators\x18\x03 \x03(\x0e2#.bossanova.v1.TriggerFilterOperatorR\toperators\x12\x1b\n" +
-	"\tis_prefix\x18\x04 \x01(\bR\bisPrefix\"\xcb\x04\n" +
+	"\tis_prefix\x18\x04 \x01(\bR\bisPrefix\"\x8c\x05\n" +
 	"\x15AgentCredentialDevice\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12*\n" +
@@ -12163,7 +12262,8 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"revoked_at\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12+\n" +
 	"\x11request_signature\x18\v \x01(\fR\x10requestSignature\x12 \n" +
-	"\vfingerprint\x18\f \x01(\tR\vfingerprint\"#\n" +
+	"\vfingerprint\x18\f \x01(\tR\vfingerprint\x12?\n" +
+	"\x1cis_upstream_profile_readable\x18\r \x01(\bR\x19isUpstreamProfileReadable\"#\n" +
 	"!ListAgentCredentialDevicesRequest\"c\n" +
 	"\"ListAgentCredentialDevicesResponse\x12=\n" +
 	"\adevices\x18\x01 \x03(\v2#.bossanova.v1.AgentCredentialDeviceR\adevices\"\x93\x01\n" +
@@ -12909,6 +13009,7 @@ func file_bossanova_v1_models_proto_init() {
 		(*VCSEvent_PrMerged)(nil),
 		(*VCSEvent_PrClosed)(nil),
 	}
+	file_bossanova_v1_models_proto_msgTypes[36].OneofWrappers = []any{}
 	file_bossanova_v1_models_proto_msgTypes[50].OneofWrappers = []any{
 		(*Trigger_Http)(nil),
 		(*Trigger_Github)(nil),

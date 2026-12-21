@@ -21,6 +21,10 @@ type Device struct {
 	DevicePublicKey, IdentityPublicKey, ApprovalSignature []byte
 	// ExpiresAt is a pending row's enrollment deadline; it is not approval evidence.
 	ExpiresAt time.Time `json:"-"`
+	// IsUpstreamProfileReadable is bosso's live verdict that this device is online
+	// and runs a build that opens third-party profile blobs. It is not approval
+	// evidence, and a bosso that does not report it leaves it false.
+	IsUpstreamProfileReadable bool `json:"-"`
 }
 
 // KeySeal is an opaque box destined for one enrolled daemon.
@@ -119,4 +123,6 @@ type Config struct {
 	IdentityKey                         ed25519.PrivateKey
 	DeviceKey                           *ecdh.PrivateKey
 	Roster                              CredentialRoster
+	// Holds records why a profile stays local. Optional.
+	Holds *ProfileHolds
 }

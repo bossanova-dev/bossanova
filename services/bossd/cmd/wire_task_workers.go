@@ -5,6 +5,7 @@ import (
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/config"
+	"github.com/recurser/bossalib/models"
 	"github.com/rs/zerolog/log"
 
 	"github.com/recurser/bossd/api/upstream"
@@ -46,7 +47,7 @@ func (w *daemonWiring) wireTaskWorkers() {
 				Session: &bossanovav1.Session{Id: sessionID},
 			},
 		})
-	}, w.accountResolver, log.Logger)
+	}, w.accountResolver, log.Logger, taskorchestrator.WithRepoSubagentBinder(w.repoSubagentBinder()))
 	w.orchestrator = taskorchestrator.New(
 		w.pluginHost, w.repos, w.taskMappings, sessionCreator, w.ghProvider,
 		w.worktrees, w.livenessChecker, taskorchestrator.DefaultPollInterval, log.Logger,
@@ -133,4 +134,18 @@ func (w *daemonWiring) wireTaskWorkers() {
 	)
 	w.lifecycle.SetQuestionSignals(w.questionSignals)
 
+}
+
+// repoSubagentBinder gives task-created sessions their repo's default subagent
+// pool through the daemon server's pool checks. The server is built after the
+// task workers, so the binder reads it through subagentPoolServer; before it is
+// published (and never after) sessions are left on the main agent's pool.
+func (w *daemonWiring) repoSubagentBinder() taskorchestrator.RepoSubagentBinderFunc {
+	return taskorchestrator.RepoSubagentBinderFunc(func(ctx context.Context, repoID, agentName, mainAccountID, model string) models.SubagentBinding {
+		srv := w.subagentPoolServer.Load()
+		if srv == nil {
+			return models.SubagentBinding{}
+		}
+		return srv.DefaultSubagentBinding(ctx, repoID, agentName, mainAccountID, model)
+	})
 }

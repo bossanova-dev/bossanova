@@ -103,6 +103,7 @@ func (w *daemonWiring) wireDaemon() {
 			}
 			return w.credentialSync.Publish(ctx, syncedID, localID)
 		},
+		ProfileHolds:          credentialProfileHolds(w.credentialSync),
 		EvidenceBucketOpener:  evidenceDestinations{Uploader: r2upload.New(proofenvkeyring.New(log.Logger)), hosted: w.hostedProof},
 		ChatTmux:              w.tmuxClient,
 		ProtectedRootsProbe:   tccprobe.Probe,
@@ -259,6 +260,7 @@ func (w *daemonWiring) wireDaemon() {
 	w.streamAttentionServer.Store(w.srv)
 
 	w.archiveSeam.Store(w.srv)
+	w.subagentPoolServer.Store(w.srv)
 
 	// Every automatic archiver below goes through the server's deferral seam
 	// (BOS-1380), not straight to ArchiveSessionAndNotify: a session whose chat

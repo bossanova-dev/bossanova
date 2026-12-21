@@ -205,3 +205,25 @@ func RefuseUnproxiedUpstream(accountID, provider string, env map[string]string) 
 	return undeterminedInjection(accountID, provider,
 		"third-party upstream accounts run only through the failover proxy, which is disabled or not bound for this spawn", nil)
 }
+
+// RefuseUnproxiedSubagent refuses a spawn that asked for subagents on their own
+// pool but whose env has no failover proxy in front of it: the pool's key never
+// enters a child env and its model id would reach Anthropic, so the spawn must
+// not start. env is the final account env, after the proxy overlay had its
+// chance.
+func RefuseUnproxiedSubagent(accountID, provider, pool string, env map[string]string) error {
+	if env["ANTHROPIC_API_KEY"] == domain.SentinelAPIKey {
+		return nil
+	}
+	return undeterminedInjection(accountID, provider,
+		"subagents on pool "+pool+" run only through the failover proxy, which is disabled or not bound for this spawn", nil)
+}
+
+// RefuseUnproxiedCompanion refuses a spawn of a non-Claude agent whose Claude
+// children were asked to run on a vendor pool but have no failover proxy in
+// front of them: the pool's key never enters a child env, and without the proxy
+// the children would run on the machine's own Claude login instead of the pool.
+func RefuseUnproxiedCompanion(provider, pool string) error {
+	return undeterminedInjection("", provider,
+		"Claude children on pool "+pool+" run only through the failover proxy, which is disabled or not bound for this spawn", nil)
+}

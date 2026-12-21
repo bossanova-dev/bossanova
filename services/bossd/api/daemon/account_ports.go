@@ -87,3 +87,12 @@ func (s *Server) publishAccountCredential(ctx context.Context, a *domain.AgentAc
 		s.logger.Warn().Err(err).Str("account_id", a.ID).Msg("credential distribution deferred")
 	}
 }
+
+// accountProto is the wire form of an account as this daemon lists it: its
+// metadata, live sharing readiness and, for a third-party profile kept local,
+// the reason it is not yet on the user's other machines.
+func (s *Server) accountProto(a *domain.AgentAccount) *pb.AgentAccount {
+	p := accountToProto(a, s.credentialDevices.Readiness())
+	p.CredentialSyncHoldReason = s.profileHolds.Reason(a.ID)
+	return p
+}

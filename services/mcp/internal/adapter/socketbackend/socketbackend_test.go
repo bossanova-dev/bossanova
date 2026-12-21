@@ -63,13 +63,20 @@ type fakeDaemon struct {
 	runCostReq        *pb.GetRunCostRequest
 	// omitPolicyRefCapability models a daemon that predates trial policy refs.
 	omitPolicyRefCapability bool
-	createCalls             int
+	// sessionPoolsCapability advertises session.pools; poolCalls counts the
+	// pool-bearing calls that reached the handlers.
+	sessionPoolsCapability bool
+	poolCalls              int
+	createCalls            int
 	// upstreamProfileCapability models a daemon that stores third-party
 	// upstream profiles; accountWrites counts add and refresh calls.
 	upstreamProfileCapability bool
-	accountWrites             int
-	removeAccountReq          *pb.RemoveAgentAccountRequest
-	removeAccountErr          error
+	// upstreamPoolCapability models a daemon that fills an add-a-key request
+	// from the pool's stored profile.
+	upstreamPoolCapability bool
+	accountWrites          int
+	removeAccountReq       *pb.RemoveAgentAccountRequest
+	removeAccountErr       error
 }
 
 func (f *fakeDaemon) AddAgentAccount(_ context.Context, req *connect.Request[pb.AddAgentAccountRequest]) (*connect.Response[pb.AddAgentAccountResponse], error) {
@@ -619,8 +626,14 @@ func (f *fakeDaemon) GetDaemonCapabilities(context.Context, *connect.Request[pb.
 	if f.upstreamProfileCapability {
 		capabilities = append(capabilities, daemoncaps.AgentAccountUpstreamProfile)
 	}
+	if f.upstreamPoolCapability {
+		capabilities = append(capabilities, daemoncaps.AgentAccountUpstreamPool)
+	}
 	if !f.omitPolicyRefCapability {
 		capabilities = append(capabilities, daemoncaps.CreateSessionPolicyRef)
+	}
+	if f.sessionPoolsCapability {
+		capabilities = append(capabilities, daemoncaps.SessionPools)
 	}
 	return connect.NewResponse(&pb.GetDaemonCapabilitiesResponse{Capabilities: capabilities}), nil
 }
@@ -917,6 +930,43 @@ func TestAccountWritesRefuseAProfileTheDaemonCannotCarry_Accounts_AC301501(t *te
 	legacy := &fakeDaemon{legacyNoHeadPin: true}
 	if err := write(legacy, []byte("sk-ant-oat01-token")); err != nil || legacy.accountWrites != 2 || legacy.capabilityProbeCalls != 0 {
 		t.Fatalf("OAuth token on a legacy daemon: err=%v writes=%d probes=%d, want 2 writes and no probe", err, legacy.accountWrites, legacy.capabilityProbeCalls)
+	}
+}
+
+// A daemon that only stores profiles rejects an add-a-key request instead of
+// reading it as one, so the request reaches a daemon that fills it from the
+// pool or none at all.
+func TestAccountWritesRefuseAnAddRequestTheDaemonCannotFill(t *testing.T) {
+	add := []byte(`{"kind":"anthropic_compatible_add","name":"deepseek","api_key":"sk-vendor"}`)
+	for name, fake := range map[string]*fakeDaemon{
+		"profiles only": {upstreamProfileCapability: true},
+		"missing":       {},
+		"legacy":        {legacyNoHeadPin: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			socketPath := shortSocketPath(t)
+			serveFakeDaemonAt(t, fake, socketPath)
+			backend, err := New(socketPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := backend.AddAgentAccount(context.Background(), &pb.AddAgentAccountRequest{Provider: "claude", Label: "ds1", Credential: add}); connect.CodeOf(err) != connect.CodeUnimplemented {
+				t.Fatalf("err = %v, want Unimplemented before the write", err)
+			}
+			if fake.accountWrites != 0 {
+				t.Fatalf("the add request reached a daemon that does not advertise %s", daemoncaps.AgentAccountUpstreamPool)
+			}
+		})
+	}
+	capable := &fakeDaemon{upstreamProfileCapability: true, upstreamPoolCapability: true}
+	socketPath := shortSocketPath(t)
+	serveFakeDaemonAt(t, capable, socketPath)
+	backend, err := New(socketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backend.AddAgentAccount(context.Background(), &pb.AddAgentAccountRequest{Provider: "claude", Label: "ds1", Credential: add}); err != nil || capable.accountWrites != 1 {
+		t.Fatalf("capable daemon: err=%v writes=%d, want the write to reach it", err, capable.accountWrites)
 	}
 }
 

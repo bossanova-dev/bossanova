@@ -100,7 +100,10 @@ func (s *Server) PurgeSyncedAgentAccount(ctx context.Context, localID, syncedID 
 		}
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("get account: %w", err))
 	}
-	if account.UpstreamName != "" || account.SyncedAgentAccountID != syncedID {
+	// A third-party profile account syncs like any other, so a removal bosso
+	// relays purges it here too; otherwise its vendor key would outlive the
+	// account on every daemon. The synced id still has to match the row.
+	if account.SyncedAgentAccountID != syncedID {
 		return nil
 	}
 	if s.accountCreds == nil {
@@ -150,6 +153,7 @@ func (s *Server) purgeLocalAgentAccount(ctx context.Context, account *domain.Age
 		}
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("delete account: %w", err))
 	}
+	s.profileHolds.Clear(id)
 	s.publishAgentAccountsChanged()
 	return nil
 }

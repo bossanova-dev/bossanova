@@ -172,6 +172,7 @@ func buildUpdateRepoCommand(req *pb.ProxyUpdateRepoRequest) *pb.OrchestratorComm
 		ShouldKeepBranchesCurrent:       req.ShouldKeepBranchesCurrent,
 		CanAutoDeleteBranches:           req.CanAutoDeleteBranches,
 		CanAutoRotate:                   req.CanAutoRotate,
+		DefaultSubagentPool:             req.DefaultSubagentPool,
 		SentryOrg:                       req.SentryOrg,
 		LinearKey:                       req.LinearKey,
 		SentryKey:                       req.SentryKey,

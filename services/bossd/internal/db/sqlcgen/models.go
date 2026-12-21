@@ -58,6 +58,9 @@ type AgentChat struct {
 	ReclaimReason     *string
 	Effort            string
 	TrashedAt         *string
+	SubagentPoolName  *string
+	SubagentAccountID *string
+	SubagentModel     string
 	Rowid             int64
 }
 
@@ -337,6 +340,7 @@ type Repo struct {
 	IsTrusted                       bool
 	HasKeyringSecrets               bool
 	ServeScript                     *string
+	DefaultSubagentPool             string
 }
 
 type RotationEvent struct {
@@ -429,6 +433,9 @@ type Session struct {
 	PolicyRef                       string
 	ResurrectedAt                   *string
 	IsOrchestrator                  bool
+	SubagentPoolName                string
+	SubagentAccountID               *string
+	SubagentModel                   string
 }
 
 type SessionCheckSnapshot struct {

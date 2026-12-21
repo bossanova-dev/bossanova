@@ -230,6 +230,11 @@ type Lifecycle struct {
 	// and are skipped. Wired in production to account.Resolver.DefaultAgentAccountID.
 	defaultAccountResolver func(ctx context.Context, provider, model string, now time.Time) (string, error)
 
+	// poolAgentAccountResolver picks the best account of a named vendor pool. It binds
+	// the Claude children of a non-Claude session whose subagent pool is a vendor
+	// pool (companion_proxy.go). Wired in production to account.Resolver.PickInPool.
+	poolAgentAccountResolver func(ctx context.Context, provider, pool, model, exclude string, now time.Time) (string, error)
+
 	// agents maps an agent plugin name (matching session.AgentName) to its
 	// AgentRunnerClient — used for ConfigureFinalizeHook,
 	// BuildInteractiveCommand, and other RPCs that aren't on AgentRunner.
@@ -577,6 +582,22 @@ func (l *Lifecycle) ApplyFailoverProxyEnvForChat(sess *models.Session, chat *dom
 		return base
 	}
 	return applyFailoverProxyOverlay(proxyURL, base)
+}
+
+// ApplyChatFailoverProxyEnv is the proxy overlay for a chat spawn, with the
+// target shape decided by chat.OwnsProxyTarget. A chat that owns neither an
+// account nor a subagent pool, and runs its session's agent on a bound account,
+// keeps the session-scoped target; every other chat gets a chat-scoped one,
+// whose main binding resolves to the session's current account when the chat has
+// none of its own. accountID is the account the spawn resolved, which the target
+// carries as its fallback.
+func (l *Lifecycle) ApplyChatFailoverProxyEnv(sess *models.Session, chat *domain.AgentChat, accountID string, base map[string]string) map[string]string {
+	if !chat.OwnsProxyTarget() && sameAgentSessionChat(sess, chat) && sess.AccountID != nil {
+		proxySess := *sess
+		proxySess.AccountID = &accountID
+		return l.ApplyFailoverProxyEnv(&proxySess, base)
+	}
+	return l.ApplyFailoverProxyEnvForChat(sess, chat, accountID, base)
 }
 
 func applyFailoverProxyOverlay(proxyURL string, base map[string]string) map[string]string {

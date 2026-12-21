@@ -8,9 +8,7 @@ import Testing
 @MainActor
 @Suite struct SpinningIconTests {
   static func icon(on: Bool) throws -> (NSWindow, SpinningIcon.Icon) {
-    let window = NSWindow(
-      contentRect: CGRect(x: -20000, y: -20000, width: 80, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = OffscreenWindow(width: 80, height: 80)
     window.contentView = NSHostingView(rootView: SpinningIcon(name: .spin, size: Scale.iconLg, color: Palette.secondary, isOn: on))
     window.orderFront(nil)
     window.contentView?.layoutSubtreeIfNeeded()

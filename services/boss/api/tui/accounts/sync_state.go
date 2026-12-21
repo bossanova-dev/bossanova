@@ -251,3 +251,18 @@ func (m *AgentAccountsListModel) SetSyncedRegistry(c SyncedRegistryClient, webAc
 func (m *AgentAccountEditModel) SetSyncedRegistry(c SyncedRegistryClient, webAccountsURL string) {
 	m.sync = newSyncRegistry(c, webAccountsURL)
 }
+
+// renderSyncHoldFooter says, under the table, why the selected third-party
+// account has not reached the user's other machines and what fixes it. It is
+// empty when nothing holds the account.
+func renderSyncHoldFooter(a *pb.AgentAccount, width int) string {
+	reason := display.SyncHoldReason(a)
+	if reason == "" {
+		return ""
+	}
+	style := lipgloss.NewStyle().Padding(0, 2)
+	if width > style.GetHorizontalPadding() {
+		style = style.Width(width)
+	}
+	return style.Render(ui.StyleStatusWarning.Render(reason))
+}

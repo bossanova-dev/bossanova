@@ -201,6 +201,7 @@ type daemonWiring struct {
 	streamCancel                   context.CancelFunc
 	streamClient                   *upstream.StreamClient
 	streamHydrator                 *streamSessionHydrator
+	subagentPoolServer             atomic.Pointer[server.Server]
 	taskMappings                   *db.SQLiteTaskMappingStore
 	telemetryClient                *daemontelemetry.Client
 	terminalReapObserver           *status.TerminalReapObserver

@@ -52,6 +52,42 @@ func (c *credentialAccountsClientSpy) ListSyncedAgentAccounts(context.Context, *
 	return nil, connect.NewError(connect.CodePermissionDenied, errors.New("daemon credentials cannot call this procedure"))
 }
 
+type deviceListClient struct {
+	bossanovav1connect.OrchestratorServiceClient
+	devices []*pb.AgentCredentialDevice
+	bearer  string
+}
+
+func (c *deviceListClient) ListAgentCredentialDevices(_ context.Context, req *connect.Request[pb.ListAgentCredentialDevicesRequest]) (*connect.Response[pb.ListAgentCredentialDevicesResponse], error) {
+	c.bearer = req.Header().Get("Authorization")
+	return connect.NewResponse(&pb.ListAgentCredentialDevicesResponse{Devices: c.devices}), nil
+}
+
+// Credential sync learns which devices open profile blobs from the device
+// listing it already makes with the daemon token, never from ListDaemons, which
+// that token cannot call. The embedded client is nil, so any other call panics.
+func TestCredentialRemoteListDevicesCarriesProfileReadability_Accounts_AC301505(t *testing.T) {
+	client := &deviceListClient{devices: []*pb.AgentCredentialDevice{
+		{DaemonId: "current", IsUpstreamProfileReadable: true},
+		{DaemonId: "older, offline or from an older bosso"},
+	}}
+	remote := &CredentialRemote{Client: client, Token: func() string { return "daemon-session-token" }}
+	got, err := remote.ListDevices(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	readable := map[string]bool{}
+	for _, d := range got {
+		readable[d.DaemonID] = d.IsUpstreamProfileReadable
+	}
+	if want := map[string]bool{"current": true, "older, offline or from an older bosso": false}; !reflect.DeepEqual(readable, want) {
+		t.Fatalf("readable = %v, want %v", readable, want)
+	}
+	if client.bearer != "Bearer daemon-session-token" {
+		t.Fatalf("Authorization = %q, want the daemon session token", client.bearer)
+	}
+}
+
 func TestCredentialRemoteListsAccountsThroughDaemonProcedure_Accounts_AC223701(t *testing.T) {
 	client := &credentialAccountsClientSpy{accounts: []*pb.CredentialAgentAccount{
 		{SyncedAgentAccountId: "in", Provider: "claude", Label: "work", DesiredStatus: "active", Priority: 3, IsInScope: true},

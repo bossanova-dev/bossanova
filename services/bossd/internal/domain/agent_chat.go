@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"github.com/recurser/bossalib/models"
+)
 
 // AgentChatRole is the purpose a chat was created for. It is identity, set
 // once at creation, unlike Title, which agents and operators rewrite freely.
@@ -66,6 +70,13 @@ type AgentChat struct {
 	// AccountID binds the chat to a rotation account; nil/empty = the
 	// system-default account 0 (no injected env, D9).
 	AccountID *string
+	// SubagentPool, SubagentAccountID and SubagentModel are the chat's own
+	// subagent binding (models.SubagentBinding). A nil SubagentPool inherits the
+	// session's binding, as a nil AccountID inherits its account; a pool of ""
+	// is a chat whose subagents explicitly run on its main pool.
+	SubagentPool      *string
+	SubagentAccountID *string
+	SubagentModel     string
 	// Model is the per-chat agent model id. Empty string means "inherit the
 	// agent CLI default" (BOS-381 moves model authority from the session to the
 	// chat). bossd never enumerates valid models; the agent CLI validates it.
@@ -90,6 +101,56 @@ type AgentChat struct {
 	// to the millisecond, so two chats can share it; Seq orders them. Zero for
 	// a chat that was never read from the store.
 	Seq int64
+}
+
+// OwnSubagentBinding returns the chat's own subagent binding and whether the
+// chat has one. A chat without one runs on its session's.
+func (c *AgentChat) OwnSubagentBinding() (models.SubagentBinding, bool) {
+	if c == nil || c.SubagentPool == nil {
+		return models.SubagentBinding{}, false
+	}
+	b := models.SubagentBinding{Pool: *c.SubagentPool, Model: c.SubagentModel}
+	if c.SubagentAccountID != nil {
+		b.AccountID = *c.SubagentAccountID
+	}
+	if b.Pool == "" {
+		b = models.SubagentBinding{}
+	}
+	return b, true
+}
+
+// SubagentForReplacement is the subagent binding a chat that replaces this one
+// is created with: nil when this chat inherits its session's binding, else a
+// copy of its own, which is the zero binding for "own, explicitly empty". Every
+// path that replaces a chat row (a fresh respawn after a switch, a relaunched
+// dropped run) takes the binding from here, so the replacement runs where the
+// chat ran. A nil chat inherits.
+func (c *AgentChat) SubagentForReplacement() *models.SubagentBinding {
+	own, ok := c.OwnSubagentBinding()
+	if !ok {
+		return nil
+	}
+	return &own
+}
+
+// OwnsProxyTarget reports whether the chat's failover-proxy target must be
+// scoped to the chat rather than to its session: the chat carries its own
+// account, or its own subagent pool. A session-scoped target resolves its main
+// binding from the session row and its subagent binding from the session row
+// too, so a chat whose subagent pool differs from the session's would send its
+// subagents to the session's pool. A chat-scoped target reads both from the chat
+// (and the session for whatever the chat does not own), so the main binding of a
+// chat without an account of its own still follows the session's account. Every
+// spawn, adopt and retarget path decides its target shape through this method.
+func (c *AgentChat) OwnsProxyTarget() bool {
+	if c == nil {
+		return false
+	}
+	if c.AccountID != nil {
+		return true
+	}
+	own, ok := c.OwnSubagentBinding()
+	return ok && own.IsSet()
 }
 
 // IsRetired reports whether the chat's pane is gone for a reason bossd

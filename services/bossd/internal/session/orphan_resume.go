@@ -258,7 +258,7 @@ func (l *Lifecycle) resumeOrphanedRun(ctx context.Context, claimStore db.OrphanR
 	// that existed when the env was materialized — has to follow it. The
 	// replacement process has already frozen that URL, so the token is moved
 	// rather than re-minted, and only now that the rekey is persisted (BOS-1135).
-	l.retargetChatProxyToken(session.ID, spawnChat, priorAgentSessionID, newID)
+	l.retargetChatProxyToken(spawnSess, spawnChat, priorAgentSessionID, newID)
 
 	// Re-arm completion for the NEW run only. The original orphaned run's exit
 	// map was lost to the restart; the new StartByAgent process is tracked by the

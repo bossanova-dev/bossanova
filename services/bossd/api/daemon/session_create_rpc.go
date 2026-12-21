@@ -75,8 +75,34 @@ func (s *Server) resolveSessionAgentAccount(ctx context.Context, msg *pb.CreateS
 	if err != nil {
 		return "", "", connect.NewError(connect.CodeFailedPrecondition, err)
 	}
+	if pool := msg.GetPool(); pool != "" {
+		if msg.GetAccountId() != "" {
+			return "", "", connect.NewError(connect.CodeInvalidArgument,
+				errors.New("pool and account_id both choose the main agent's account; set one"))
+		}
+		accountID, err = s.resolveMainPoolAccount(ctx, pool, agentName, msg.GetModel())
+		return agentName, accountID, err
+	}
 	accountID, err = s.resolveSessionAccount(ctx, msg.AccountId, agentName, msg.GetModel())
 	return agentName, accountID, err
+}
+
+// validateRequestedBranchName refuses a branch_name git would reject. It
+// becomes a path component of the worktree directory, so this runs before
+// anything is stored or touched on disk.
+func (s *Server) validateRequestedBranchName(ctx context.Context, msg *pb.CreateSessionRequest) error {
+	branch := msg.GetBranchName()
+	if branch == "" {
+		return nil
+	}
+	err := s.checkBranchName(ctx, branch)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, domain.ErrInvalidBranchName):
+		return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("branch_name: %w", err))
+	}
+	return connect.NewError(connect.CodeInternal, err)
 }
 
 // StreamCreateSession holds the full CreateSession body. Each result frame is
@@ -103,15 +129,8 @@ func (s *Server) StreamCreateSession(ctx context.Context, msg *pb.CreateSessionR
 	if err := validateCreateSessionFields(msg); err != nil {
 		return err
 	}
-	// branch_name becomes a path component of the worktree directory; refuse a
-	// name git would reject before anything is stored or touched on disk.
-	if branch := msg.GetBranchName(); branch != "" {
-		if err := s.checkBranchName(ctx, branch); err != nil {
-			if errors.Is(err, domain.ErrInvalidBranchName) {
-				return connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("branch_name: %w", err))
-			}
-			return connect.NewError(connect.CodeInternal, err)
-		}
+	if err := s.validateRequestedBranchName(ctx, msg); err != nil {
+		return err
 	}
 	if zeroOutput {
 		// Zero output never checks out a branch, and quick chat is a different
@@ -361,7 +380,13 @@ func (s *Server) StreamCreateSession(ctx context.Context, msg *pb.CreateSessionR
 		return err
 	}
 
+	subagent, err := s.resolveNewSessionSubagent(ctx, repo, agentName, accountID, msg)
+	if err != nil {
+		return err
+	}
+
 	createParams := domain.CreateSessionParams{
+		Subagent:   subagent,
 		RepoID:     msg.RepoId,
 		Title:      msg.Title,
 		Plan:       plan,

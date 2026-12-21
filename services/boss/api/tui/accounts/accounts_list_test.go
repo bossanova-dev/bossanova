@@ -909,3 +909,32 @@ func (s *accountsStub) MoveSession(context.Context, *pb.MoveSessionRequest) (*pb
 func (*accountsStub) DismissSessionAlert(context.Context, string, string) (*pb.Session, error) {
 	return nil, nil
 }
+
+const vendorHoldReason = "Not synced to your other machines: laptop is offline or runs an older boss; it syncs once every machine is updated and online."
+
+func TestAccountsList_ShowsWhyTheSelectedVendorAccountIsNotSynced_Accounts_AC301505(t *testing.T) {
+	held := &pb.AgentAccount{Id: "acc-zai", Provider: "claude", Label: "zai", Status: "active", Health: "ok", UpstreamName: "zai", CredentialSyncHoldReason: vendorHoldReason}
+	plain := &pb.AgentAccount{Id: "acc-work", Provider: "claude", Label: "work", Status: "active", Health: "ok"}
+	stub := &accountsStub{accounts: []*pb.AgentAccount{held, plain}}
+	m := seedAccountsList(t, stub)
+
+	if got := stripANSI(m.View().Content); !strings.Contains(got, vendorHoldReason) {
+		t.Fatalf("list does not say why the selected vendor account is not synced:\n%s", got)
+	}
+	m.table.SetCursor(1)
+	if got := stripANSI(m.View().Content); strings.Contains(got, "Not synced") {
+		t.Fatalf("an account nothing holds shows a sync reason:\n%s", got)
+	}
+}
+
+func TestAccountEditDetailsShowTheSyncHoldReasonAsPlainText_Accounts_AC301505(t *testing.T) {
+	a := &pb.AgentAccount{Id: "acc-zai", Provider: "claude", Label: "zai", Status: "active", Health: "ok", UpstreamName: "zai", CredentialSyncHoldReason: "Not synced to your other machines: lap\x1b[31mtop is offline."}
+	got := stripANSI(newAccountEditModel(&stubAccountEditClient{}, a).View().Content)
+	if !strings.Contains(got, "Not synced:") || !strings.Contains(got, "lap[31mtop is offline.") {
+		t.Fatalf("details do not show the hold reason as plain text:\n%s", got)
+	}
+	plain := stripANSI(newAccountEditModel(&stubAccountEditClient{}, &pb.AgentAccount{Id: "p", Provider: "claude", Label: "work", Status: "active", Health: "ok"}).View().Content)
+	if strings.Contains(plain, "Not synced") {
+		t.Fatalf("an account nothing holds shows a sync reason:\n%s", plain)
+	}
+}

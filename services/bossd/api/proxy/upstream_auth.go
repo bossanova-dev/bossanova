@@ -86,3 +86,19 @@ func rewriteModel(body []byte, models agentcred.ModelMap) []byte {
 	}
 	return bytes.TrimSpace(out.Bytes())
 }
+
+// topLevelModel returns the request body's top-level "model" string, or "" when
+// the body is not a JSON object or carries no string model.
+func topLevelModel(body []byte) string {
+	var fields struct {
+		Model json.RawMessage `json:"model"`
+	}
+	if json.Unmarshal(body, &fields) != nil {
+		return ""
+	}
+	var model string
+	if json.Unmarshal(fields.Model, &model) != nil {
+		return ""
+	}
+	return model
+}

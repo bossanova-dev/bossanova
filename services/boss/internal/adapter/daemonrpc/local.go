@@ -260,6 +260,9 @@ func (c *LocalClient) CreateSession(ctx context.Context, req *pb.CreateSessionRe
 	if err := c.requirePolicyRefCapability(ctx, req); err != nil {
 		return nil, err
 	}
+	if err := c.requireSessionPools(ctx, createNamesPool(req)); err != nil {
+		return nil, err
+	}
 	stream, err := c.rpc.CreateSession(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, rpcerror.WrapError(mapClientErr(err))
@@ -545,6 +548,9 @@ func (c *LocalClient) EmptyTrash(ctx context.Context, req *pb.EmptyTrashRequest)
 // --- Claude Chat Tracking ---
 
 func (c *LocalClient) RecordChat(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
+	if err := c.requireSessionPools(ctx, recordChatNamesPool(req)); err != nil {
+		return nil, err
+	}
 	resp, err := c.rpc.RecordChat(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)
@@ -960,6 +966,9 @@ func (c *LocalClient) TestAgentAccount(ctx context.Context, id string) (*pb.Test
 }
 
 func (c *LocalClient) SwitchSessionAgentAccount(ctx context.Context, req *pb.SwitchSessionAgentAccountRequest) (*pb.SwitchSessionAgentAccountResponse, error) {
+	if err := c.requireSessionPools(ctx, switchNamesPool(req)); err != nil {
+		return nil, err
+	}
 	resp, err := c.rpc.SwitchSessionAgentAccount(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, rpcerror.WrapError(err)

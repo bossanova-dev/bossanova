@@ -1809,6 +1809,20 @@ message DaemonInfo {
   // clients ignore it and no dated API bump is needed. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   bool is_encryption_required = 12;
+  // True when the daemon honours a session's or chat's main-agent pool and
+  // subagent pool (ProxyCreateSessionRequest.pool, ProxyRecordChatRequest.pool).
+  // False for an older daemon, which would drop them; the web hides the pool
+  // choices for it. Additive field: older clients ignore it; no dated API bump.
+  // See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_session_pool_supported = 13;
+  // True when the daemon opens a sealed ProxyAddAgentAccountRequest that adds a
+  // key to a third-party model pool (daemoncaps.AgentAccountUpstreamPool). False
+  // for an older daemon, which would store the request as a login token; the web
+  // hides the third-party model form for it. Presentation only: bossd refuses an
+  // unsealed or unencrypted add whatever bosso advertises. Additive field: older
+  // clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool is_upstream_add_supported = 14;
 }
 
 // DaemonRef is the minimal identity needed to filter sessions served by a
@@ -2051,6 +2065,15 @@ message ProxyCreateSessionRequest {
   // Additive field: older clients ignore it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 24 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The third-party pool (a vendor name, or "anthropic") the main agent runs on,
+  // and the pool its no-model subagents run on. Mirror CreateSessionRequest.
+  // {pool,subagent_pool}. Unset keeps today's behaviour. bosso refuses them for a
+  // daemon that does not advertise the capability (DaemonInfo.
+  // is_session_pool_supported). Additive field: older clients ignore it; no
+  // dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string pool = 25 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  optional string subagent_pool = 26 [(bossanova.v1.seal) = SEAL_PART_HEADER];
 }
 
 // ProxyCreateSessionResponse is streamed from orchestrator to the client as
@@ -2136,6 +2159,14 @@ message ProxyRecordChatRequest {
   // when the chat already exists.
   optional string model = 6;
   optional string effort = 7;
+  // pool and subagent_pool set a NEW chat's main-agent pool and subagent pool
+  // (a vendor name, or "anthropic"). Unset inherits the session's binding;
+  // subagent_pool "" is an explicit "same pool as the main agent". Ignored when
+  // the chat already exists. bosso refuses them for a daemon that does not
+  // advertise the capability. Additive field: older clients ignore it; no dated
+  // API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string pool = 8;
+  optional string subagent_pool = 9;
 }
 message ProxyRecordChatResponse { AgentChat chat = 1; }
 
@@ -2434,6 +2465,10 @@ message ProxyManageListAgentAccountsRequest {
   string daemon_id = 1;
   string provider = 2;
   bool should_refresh = 3;
+  // Asks bosso to attach the third-party model presets to the response. Additive
+  // field: older bosso ignores it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  bool should_include_upstream_presets = 4;
 }
 message ProxyManageListAgentAccountsResponse {
   repeated AgentAccount accounts = 1;
@@ -2442,6 +2477,31 @@ message ProxyManageListAgentAccountsResponse {
   // refreshes, so an older bosso that silently ignores should_refresh cannot
   // make a passive list look like a completed usage refresh.
   bool has_refreshed = 2;
+  // The third-party model presets, from the one Go table (agentcred.
+  // UpstreamPresets), when the request set should_include_upstream_presets.
+  // Public data, so it travels unsealed. Additive field: older clients ignore it;
+  // no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  repeated UpstreamPreset upstream_presets = 3;
+}
+
+// UpstreamPreset is a third-party model provider the web offers when it adds a
+// key: its endpoint is known, and each curated model names the pool a key for it
+// joins. A preset with no models (custom) asks the user for the base URL and one
+// model id. It holds no key and nothing about the caller.
+message UpstreamPreset {
+  string name = 1;     // selector the add request names, e.g. "zai"
+  string title = 2;    // display name, e.g. "Z.ai GLM"
+  string base_url = 3; // empty for custom
+  // Curated models, default first. A model outside the list is allowed.
+  repeated UpstreamModelChoice models = 4;
+}
+
+// UpstreamModelChoice is one curated model of a preset and the pool a key added
+// for it joins.
+message UpstreamModelChoice {
+  string id = 1;
+  string pool_name = 2;
 }
 
 // ProxyAddAgentAccountRequest registers a new account on the named daemon. The
@@ -2574,6 +2634,10 @@ message ProxyUpdateRepoRequest {
   optional bool should_keep_branches_current = 15;
   optional bool can_auto_delete_branches = 16;
   optional bool can_auto_rotate = 17;
+  // Absent leaves it unchanged; empty or "anthropic" clears it. Additive:
+  // older clients omit it and observe no change, so no version transform is
+  // needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+  optional string default_subagent_pool = 18;
 }
 message ProxyUpdateRepoResponse { RepoSettings settings = 1; }
 

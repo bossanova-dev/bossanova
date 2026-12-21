@@ -84,6 +84,12 @@ func (m *Model) advanceFromRepo() Model {
 // daemon applies its default-account policy.
 func (m *Model) advanceToType() Model {
 	m.resolveInitialAccount()
+	if m.poolStepApplies() {
+		m.enterPoolStep()
+		return *m
+	}
+	// A choice made for an earlier agent does not carry to one without the step.
+	m.clearPoolChoice()
 	m.phase = newSessionPhaseTypeSelect
 	m.buildTypeTable()
 	return *m
@@ -226,6 +232,8 @@ func (m *Model) startCreating() tea.Cmd {
 		account := m.selectedAccount
 		req.AccountId = &account
 	}
+
+	m.applyPoolChoice(req)
 
 	switch m.selectedType {
 	case sessionTypeQuickChat:

@@ -279,9 +279,9 @@ func (l *Lifecycle) adoptSurvivingPaneProxyTokens(ctx context.Context) {
 		}
 
 		// Mirror the spawn token-shape discriminator: a same-agent chat that
-		// inherited the session's account takes the SESSION token shape; every
-		// other case takes the CHAT shape.
-		if sameAgentSessionChat(sess, chat) && chat.AccountID == nil && sess.AccountID != nil {
+		// inherited the session's account and owns no subagent pool takes the
+		// SESSION token shape; every other case takes the CHAT shape.
+		if sameAgentSessionChat(sess, chat) && !chat.OwnsProxyTarget() && sess.AccountID != nil {
 			l.proxyRegistrar.AdoptToken(token, sess.ID)
 		} else {
 			l.proxyRegistrar.AdoptTokenForChat(sess.ID, chat.AgentSessionID, accountID, token)

@@ -352,43 +352,71 @@ vendor, such as DeepSeek, in place of Anthropic. Claude Code still runs the
 session. Bossanova sends its requests to the vendor with the vendor's key and
 maps Claude model names onto the vendor's models.
 
-Register one with the vendor's base URL, auth scheme and a model map. The
-`default` model is required; leave out `opus`, `sonnet` or `haiku` and it falls
-back to `default`:
+A pool is one vendor endpoint serving one model. Every Claude model tier (Opus,
+Sonnet and Haiku) goes to that model. Pick a preset, then add a key; the preset
+fills the endpoint and auth scheme and uses its first model unless you name
+another with `--model`:
 
 ```bash
-printf '%s' "$DEEPSEEK_API_KEY" | boss account add claude \
-  --label ds1 \
-  --upstream deepseek \
-  --base-url https://api.deepseek.com/anthropic \
-  --auth-scheme bearer \
-  --model-map default=deepseek-chat,opus=deepseek-reasoner \
-  --token-stdin
+printf '%s' "$ZAI_API_KEY" | boss account add claude --label zai-1 --preset zai --token-stdin
+printf '%s' "$OPENROUTER_API_KEY" | boss account add claude --label or-1 \
+  --preset openrouter --model minimax/minimax-m4 --token-stdin
 ```
 
-- `--upstream` names the pool. Accounts with the same upstream name rotate
-  among themselves, and every account in a pool must use the same base URL
-  and send each Claude model name to the same model. To change a pool's model
-  map, remove its accounts with `boss account remove` and add them again with
-  the new `--model-map`.
-- `--base-url` must use `https`.
-- `--auth-scheme` is `bearer` (an `Authorization: Bearer` header, the default)
-  or `x_api_key` (an `x-api-key` header).
-- Before anything is stored, the daemon sends one minimal request to the
-  endpoint. A rejected key or an unreachable endpoint fails the add.
+| Preset       | Vendor          | Endpoint                             | Models (first is the default)                                                                                      |
+| ------------ | --------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `zai`        | Z.ai GLM        | `https://api.z.ai/api/anthropic`     | `glm-5.4`                                                                                                          |
+| `kimi`       | Kimi (Moonshot) | `https://api.moonshot.ai/anthropic`  | `kimi-k3`, `kimi-k3.1-pro`                                                                                         |
+| `deepseek`   | DeepSeek        | `https://api.deepseek.com/anthropic` | `deepseek-flash`, `deepseek-v4-pro`                                                                                |
+| `openrouter` | OpenRouter      | `https://openrouter.ai/api`          | `z-ai/glm-5.4`, `moonshotai/kimi-k3.1-pro`, `deepseek/deepseek-v4.1-flash`, `minimax/minimax-m4`, `qwen/qwen4-max` |
+| `custom`     | any             | give `--base-url`                    | give `--model`                                                                                                     |
 
-The MCP `add_account` tool takes the same settings as its `upstream`,
-`base_url`, `auth_scheme` and `model_map` fields, with the vendor key as
-`credential`. Neither tool prints the key back. Third-party accounts are added
-on the daemon's own machine only. The command refuses `--remote`, the hosted
-MCP gateway offers no account tools, and the cloud refuses the profile.
+A model outside the list is allowed; the add-time check below tells you whether
+the vendor serves it. The pool is named after the preset, plus the model when
+the preset has several, so two models of one vendor never share a pool: `zai`,
+`kimi-k3`, `openrouter-glm-5-4`. A custom pool needs `--upstream <name>`,
+`--base-url` and `--model`.
 
-`boss account ls` shows the pool in its `UPSTREAM` column, and the MCP
-`list_accounts` tool returns `upstream_name` and `upstream_base_url`. A third-party account
-is never chosen as a default, so bind one by name:
+Add every further key to a pool by its name, with nothing else; the daemon takes
+the endpoint and model from the pool's first key:
 
 ```bash
-boss session new --account ds1
+printf '%s' "$ZAI_API_KEY_2" | boss account add claude --label zai-2 --upstream zai --token-stdin
+```
+
+- `--upstream` names the pool and `--preset` fills it; `--upstream` wins when
+  both name it. Every account in a pool must use the same base URL, auth scheme
+  and model, so a `--base-url`, `--auth-scheme` or `--model` you do give has to
+  match the pool's. To change a pool's model, remove its accounts with
+  `boss account remove` and add them again.
+- A pool name that no account uses yet starts a new pool. Once any pool
+  exists, that needs `--new-pool`, so a mistyped name cannot start a second
+  pool; the refusal lists the pools there are.
+- `--base-url` must use `https`. `--auth-scheme` is `bearer` (an
+  `Authorization: Bearer` header, the default) or `x_api_key` (an `x-api-key`
+  header).
+- Before anything is stored, the daemon sends one minimal request to the
+  endpoint. A rejected key, an unreachable endpoint or a model the vendor does
+  not serve fails the add.
+
+The MCP `add_account` tool takes the same fields: `preset`, `upstream`,
+`new_pool`, `base_url`, `auth_scheme` and `model`, with the vendor key as
+`credential`. Neither tool prints the key back. The command refuses `--remote` and the
+hosted MCP gateway offers no account tools, so a key is never typed into a
+remote command. Once added, the profile syncs end to end encrypted to your
+other enrolled daemons (see the last item of the list below), and the cloud holds only
+sealed bytes it cannot read.
+
+`boss account ls` shows the pool in its `UPSTREAM` column and prints a pools
+table under the accounts: each pool's endpoint, key count, ready keys and
+health (`ok` when every key is ready, `degraded` when some are, `down` when
+none are). The MCP `list_accounts` tool returns the accounts under `accounts`,
+the same summary under `pools`, and the presets with their model lists under
+`presets`; each account carries `upstream_name` and `upstream_base_url`. A
+third-party account is never chosen as a default, so bind one by name:
+
+```bash
+boss session new --account zai-1
 ```
 
 How it runs:
@@ -411,8 +439,111 @@ How it runs:
 - Usage meters show as unsupported, because the vendor has no subscription
   usage endpoint. Scheduled credential checks leave the account eligible, and
   `boss account test` repeats the add-time request.
-- Third-party accounts are not shared with your other daemons and are not
-  listed in the cloud.
+- Through Bossanova Cloud, a third-party account is shared with your other
+  enrolled daemons, end to end encrypted: the key is sealed on this machine
+  and opens only on your daemons, so Bossanova Cloud never sees it. A
+  receiving daemon runs the same pool check as a local add and refuses a
+  profile whose endpoint or model disagrees with the pool it already has.
+  Removing a synced account removes it, key included, from every machine.
+  The key syncs only once every machine you have enrolled is online and runs
+  a boss that reads third-party keys. Until then it stays on this machine and keeps
+  working, and `boss account ls`, the accounts screens and the web accounts
+  page say which machine is holding it back.
+
+### Subagent pools
+
+A Claude session or chat takes its main agent from one pool and its subagents
+from another, for example an Opus main agent with subagents on a vendor pool:
+
+```bash
+boss new --repo myrepo --prompt "..." --subagent-pool zai
+boss new --repo myrepo --prompt "..." --pool zai --subagent-pool anthropic
+boss chat new <session-id> --subagent-pool zai
+```
+
+`--pool` binds the main agent to the best usable key of a pool (`anthropic`
+names the Anthropic accounts) and excludes `--account`. `--subagent-pool` binds
+the subagents the same way. The MCP `create_session`, `start_chat` and
+`switch_account` tools take `pool` and `subagent_pool`. `--pool` is
+Claude-only, and a chat's own `--subagent-pool` wins over its session's;
+`--subagent-pool=` with an empty value keeps a chat's subagents on the main
+pool.
+
+Only subagents that name no model of their own move: Claude Code gives them the
+pool's model id, and the proxy sends exactly those requests to the pool. The
+main agent, subagents with an explicit model, `inherit`, Explore and Plan stay
+on the main pool. The pool's key never enters the session's environment; the
+model id reaches Claude Code through its launch settings.
+
+- A subagent pool must differ from the main pool, must exist (the refusal lists
+  the pools), and must serve a default model id the main agent cannot also send.
+  When the main agent runs on a vendor pool, `anthropic` runs subagents on
+  `claude-sonnet-5-5`. A model you ask the main agent to run counts too (a
+  vendor main started with `--model claude-sonnet-5-5` cannot have Anthropic
+  subagents); a model changed inside the pane with `/model` cannot be seen.
+  Switching a chat's main account to a pool that serves the subagents' model id
+  is refused before anything changes; run `boss account switch <session>
+--subagent-pool same` (or `anthropic`) first.
+- A usage cap or rejected key rotates only within the subagent pool and never
+  moves or cools the main account, and the reverse. With no key left in the
+  pool the subagent gets the error; nothing falls back to the main pool.
+- A removed subagent account gets the proxy's own 401 and an unreadable one a
+  retryable 503. A request body over 8 MiB is never read for its model, so it
+  goes to the main account.
+- Change a running chat's subagent pool with `boss account switch <session>
+--subagent-pool <pool|anthropic|same>` or the MCP `switch_account` tool's
+  `subagent_pool` argument, leaving the account out. The call moves only the
+  subagents and refuses an account beside the flag; `keep` still works in the
+  account's place. `same` puts the subagents back on the main pool. The pool is
+  fixed when the pane starts, so the chat restarts to apply it, resuming its
+  conversation. A daemon that predates the setting is refused rather than sent
+  the request.
+- `boss show` prints a `Subagent:` line and `boss chats` a `SUBAGENTS` column;
+  `--json` and the MCP `get_session` and `list_chats` carry `subagent_pool` and
+  `subagent_model`. A chat that follows its session's pool reads `session` (null
+  in JSON), and one pinned to the main pool reads `main`.
+
+#### A default subagent pool for a repository
+
+Set a repository's default and every new session of it that does not choose a
+subagent pool runs its subagents there. Repositories have no default until you
+set one:
+
+<CommandTabs
+chat='"run subagents on the zai pool for myrepo by default"'
+cli="boss repo update myrepo --subagent-pool zai"
+mcp="update_repo"
+/>
+
+`--subagent-pool=` with an empty value, or `anthropic`, clears it. The default
+must name a pool the machine has. `--subagent-pool` on `boss new` still wins,
+and `--subagent-pool=` there starts one session on the main pool. A default
+never stops a session from starting: if the pool has since been removed, has no
+usable key, or the session's agent cannot use one, the session starts without a
+subagent pool and the daemon log says why. `boss repo show` prints the default.
+
+#### Claude children of a Codex or antigravity session
+
+A Codex or antigravity session starts Claude children of its own (`claude -p`).
+`--subagent-pool` on such a session (the MCP `create_session` `agent` and
+`subagent_pool` fields too) runs all of them on that pool:
+
+```bash
+boss new --repo myrepo --agent codex --prompt "..." --subagent-pool zai
+```
+
+The children go through the failover proxy with the pool's model ids and never
+see its key, and rotate only inside the pool. With no key left the child gets
+the error, a removed key gives it the proxy's own 401, and a pool that needs
+the proxy while it is off refuses the session's start. Nothing falls back to an
+Anthropic account. Without the flag, or with `anthropic`, the children use your
+Anthropic accounts as before. A chat cannot choose its own: a Codex or
+antigravity chat follows its session's pool.
+
+The new session screens in the TUI and the web ask for it too: choosing Codex or
+antigravity shows one picker, headed as where the agent's Claude subagents run,
+with Anthropic (default) first and each vendor pool after it. There is no
+main-agent pool for these agents, because they run on their own account.
 
 Claude Code sends some Anthropic-only request features. A vendor that does not
 support one of them returns an error mid-session. A request body over 8 MiB

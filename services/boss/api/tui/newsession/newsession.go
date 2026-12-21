@@ -23,6 +23,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"github.com/recurser/bossalib/agentcred"
 	"github.com/recurser/bossalib/kit/config"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -124,6 +125,18 @@ type Model struct {
 	initialAccountSet bool
 	// accountPicked is true only for an explicit present-empty `--account=`.
 	accountPicked bool
+
+	// Vendor pools and the pool choices (newsession_pool.go). pool and
+	// subagentPool are the wire values: "" is the default of the main step and
+	// sends nothing; nil is the default of the subagent step, which sends nothing
+	// either, while a pointer to "" is the explicit "Same as main agent".
+	// poolStepDone is set once the user has passed the subagent step.
+	pools             []agentcred.PoolSummary
+	pool              string
+	subagentPool      ui.PoolPick
+	poolStepDone      bool
+	poolTable         ui.Table
+	subagentPoolTable ui.Table
 
 	// Tables
 	repoTable            ui.Table
@@ -232,7 +245,7 @@ func (m Model) Init() tea.Cmd {
 	if m.watchingSetup {
 		return tea.Batch(openSetupWatch(m.client, m.ctx, m.acceptedSess.GetId(), m.streamID), m.spinner.Tick)
 	}
-	return tea.Batch(fetchRepos(m.client, m.ctx), fetchAgents(m.client, m.ctx), m.spinner.Tick)
+	return tea.Batch(fetchRepos(m.client, m.ctx), fetchAgents(m.client, m.ctx), fetchPools(m.client, m.ctx), m.spinner.Tick)
 }
 
 // Update routes each message to a named handler. The arm order below is the
@@ -244,7 +257,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A wizard abandoned before setup re-entry can still deliver its RPC
 		// results and search ticks. They do not belong to this watcher.
 		switch msg.(type) {
-		case ReposMsg, agentsMsg, PrsMsg, IssuesMsg, searchIssuesTickMsg:
+		case ReposMsg, agentsMsg, poolsMsg, PrsMsg, IssuesMsg, searchIssuesTickMsg:
 			return m, nil
 		}
 	}
@@ -255,6 +268,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleRepos(msg)
 	case agentsMsg:
 		return m.handleAgents(msg)
+	case poolsMsg:
+		return m.handlePools(msg), nil
 	case PrsMsg:
 		return m.handlePRs(msg)
 	case IssuesMsg:
@@ -352,6 +367,14 @@ func (m Model) View() tea.View {
 
 	if m.phase == newSessionPhaseAgentSelect {
 		return tea.NewView(m.renderAgentSelect())
+	}
+
+	if m.phase == newSessionPhasePoolSelect {
+		return tea.NewView(m.renderPoolSelect())
+	}
+
+	if m.phase == newSessionPhaseSubagentPoolSelect {
+		return tea.NewView(m.renderSubagentPoolSelect())
 	}
 
 	if m.phase == newSessionPhaseTypeSelect {

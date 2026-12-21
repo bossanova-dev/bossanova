@@ -50,6 +50,17 @@ type chatStoreFake struct {
 	updateProviderErr error
 }
 
+// ListBySession is the chat the fake holds, as the real store's list of the
+// session it belongs to.
+func (f *chatStoreFake) ListBySession(_ context.Context, _ string) ([]*domain.AgentChat, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.chat == nil {
+		return nil, nil
+	}
+	return []*domain.AgentChat{f.chat}, nil
+}
+
 func (f *chatStoreFake) GetByAgentSessionID(_ context.Context, _ string) (*domain.AgentChat, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

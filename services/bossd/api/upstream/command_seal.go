@@ -17,7 +17,7 @@ import (
 const sealedCommandRefusal = "this machine could not open the command's sealed content"
 
 func advertisedCapabilities() []string {
-	return []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands, daemoncaps.SealedNoteCommands}
+	return []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands, daemoncaps.SealedNoteCommands, daemoncaps.SessionPools, daemoncaps.AgentAccountUpstreamPool}
 }
 
 var errSealedCommand = errors.New("sealed command body cannot be opened")

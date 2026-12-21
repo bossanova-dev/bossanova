@@ -163,10 +163,11 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			CanAutoRepair:             args.CanAutoRepair,
 			ShouldKeepBranchesCurrent: args.ShouldKeepBranchesCurrent,
 			// Optional *string args map straight through; nil stays unset.
-			WorktreeBaseDir: args.WorktreeBaseDir,
-			LinearApiKey:    args.LinearAPIKey,
-			SentryApiKey:    args.SentryAPIKey,
-			SentryOrg:       args.SentryOrg,
+			WorktreeBaseDir:     args.WorktreeBaseDir,
+			DefaultSubagentPool: args.DefaultSubagentPool,
+			LinearApiKey:        args.LinearAPIKey,
+			SentryApiKey:        args.SentryAPIKey,
+			SentryOrg:           args.SentryOrg,
 		}
 		out, err := backend.UpdateRepo(ctx, req)
 		if err != nil {
@@ -179,7 +180,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "create_session",
-		Description: "Create a new bossanova session for a repo with a prompt; drains setup and returns the final session (its agent_session_id is the primary chat id — no sqlite read needed). The bootstrap runs in the background, so the create continues on the daemon even if this call is cancelled; agent_launched means an agent process launched, not proof the prompt was consumed. This path has no turn-start observation, so verify work began with `get_chat_statuses`. DEDUP: if an active session already owns the target branch or PR (via pr_number/branch_name), the daemon ATTACHES to that existing session instead of creating one — the result then has attached_existing=true and the supplied prompt is NOT run; deliver it via send_chat_message with the returned agent_session_id (force does NOT bypass this branch/PR attach). By DEFAULT a create with a prompt runs unattended (the CLI's implicit --detach): agent_launched=true, env BOSS_UNATTENDED=true so skills run headless; no env arg needed. To instead create the session idle awaiting a human `boss attach`, pass attended:true — the result then reports agent_launched=false with a next_action hint. The composite tracker_issue field is web-only, not exposed here.\nZERO-CHANGE SESSIONS: planning-only work should use a subagent; for visible no-worktree/no-PR conversation use quick_chat. For read-only worktree planning without an up-front draft PR, set defer_pr:true with detach or tmux_unattended.",
+		Description: "Create a new bossanova session for a repo with a prompt; drains setup and returns the final session (its agent_session_id is the primary chat id). The bootstrap runs in the background, so the create continues on the daemon even if this call is cancelled; agent_launched means an agent process launched, not proof the prompt was consumed, so check `get_chat_statuses`. DEDUP: if an active session already owns the target branch or PR (via pr_number/branch_name), the daemon ATTACHES to it instead of creating one — the result then has attached_existing=true and the prompt is NOT run; deliver it via send_chat_message with the returned agent_session_id (force does NOT bypass this attach). By DEFAULT a create with a prompt runs unattended (the CLI's implicit --detach): agent_launched=true, BOSS_UNATTENDED=true so skills run headless. To create the session idle awaiting a human `boss attach`, pass attended:true — the result then reports agent_launched=false with a next_action hint. tracker_issue is web-only, not exposed.\nZERO-CHANGE SESSIONS: planning-only work should use a subagent; for a visible no-worktree/no-PR conversation use quick_chat. For read-only worktree planning without an up-front draft PR, set defer_pr:true with detach or tmux_unattended.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args CreateSessionArgs) (*mcp.CallToolResult, any, error) {
 		// Refuse before the RPC, as `boss new --verify-only` does without --pr,
@@ -243,6 +244,8 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 		if args.Account != nil {
 			req.AccountId = args.Account
 		}
+		req.Pool = args.Pool
+		req.SubagentPool = args.SubagentPool
 		if args.Model != "" {
 			req.Model = &args.Model
 		}
@@ -442,7 +445,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "add_account",
-		Description: "Register an agent account. The credential is stored in the keyring and never returned.",
+		Description: "Register an agent account.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args AddAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		return addAccount(ctx, backend, args)
@@ -450,7 +453,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "refresh_account",
-		Description: "Replace an account's credential in place; it is stored in the keyring and never returned.",
+		Description: "Replace an account's credential in place.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RefreshAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.RefreshAgentAccountRequest{
@@ -468,7 +471,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_account",
-		Description: "Update account metadata; only fields present apply. A non-empty allowed_models replaces the set.",
+		Description: "Update account metadata; only fields present apply.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args UpdateAgentAccountArgs) (*mcp.CallToolResult, any, error) {
 		req := &pb.UpdateAgentAccountRequest{
@@ -489,7 +492,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "test_account",
-		Description: "Check an account's credential (plus a trivial CLI run where supported); records the outcome.",
+		Description: "Check an account's credential (trivial CLI run where supported) and record the outcome.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args IDArgs) (*mcp.CallToolResult, any, error) {
 		out, err := backend.TestAgentAccount(ctx, args.ID)
@@ -545,13 +548,21 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "switch_account",
-		Description: "Rebind the session's live chat to another account and respawn it with resume. An empty account_id means the system default (account 0); omit agent_session_id for the primary live chat. A mid-turn (WORKING) chat needs force; a cooling or disabled target is refused with a reason.",
+		Description: "Rebind the session's live chat to another account and respawn it with resume. A mid-turn chat needs force; a cooling or disabled target is refused.",
 		Annotations: &mcp.ToolAnnotations{},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args SwitchAgentAccountArgs) (*mcp.CallToolResult, any, error) {
+		// A bare call would otherwise be an explicit switch to the system
+		// default, so the account is required unless only a pool is moving.
+		if args.AccountID == nil && args.SubagentPool == nil {
+			return errorResult(fmt.Errorf("account_id is required unless subagent_pool is given")), nil, nil
+		}
 		req := &pb.SwitchSessionAgentAccountRequest{
-			SessionId: args.SessionID,
-			AccountId: args.AccountID,
-			Force:     args.Force,
+			SessionId:    args.SessionID,
+			Force:        args.Force,
+			SubagentPool: args.SubagentPool,
+		}
+		if args.AccountID != nil {
+			req.AccountId = *args.AccountID
 		}
 		if args.AgentSessionID != "" {
 			req.AgentSessionId = proto.String(args.AgentSessionID)
@@ -793,7 +804,7 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "update_note",
-		Description: "Update a note's body and/or tags; each field is optional and an omitted one is left alone. SUPPLYING tags REPLACES the note's entire tag set — it does not append to it — and supplying an EMPTY list CLEARS every tag, so omit tags entirely to leave the existing ones untouched. A supplied body replaces the stored body verbatim (non-empty, 64 KiB cap); tags are normalised on write (trimmed, lowercased, de-duplicated). The updated note, body included, is returned in full. " + noteRepoIDRouting,
+		Description: "Update a note's body and/or tags; an omitted field is left alone. SUPPLYING tags REPLACES the whole tag set (it does not append) and an EMPTY list CLEARS every tag; omit tags to keep them. A supplied body replaces the stored body verbatim (non-empty, 64 KiB cap); tags are normalised on write (trimmed, lowercased, de-duplicated). Returns the updated note in full. " + noteRepoIDRouting,
 		// Idempotent like every other update_* tool: replaying the same body/tag
 		// set converges on the same note.
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},

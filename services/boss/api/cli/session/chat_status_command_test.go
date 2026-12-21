@@ -151,6 +151,8 @@ func TestCLI_Chats_JSONEmitsNoSettledBoolean(t *testing.T) {
 		"status": true, "last_output_at": true, "waiting_reason": true, "phase": true,
 		"spinner_present": true, "last_substantive_output_at": true,
 		"last_output_seeded": true, "reclaimed_at": true, "reclaim_reason": true,
+		// Read back from the chat row verbatim: where its subagents run.
+		"subagent_pool": true, "subagent_model": true,
 	}
 	// Booleans the daemon computes and the CLI copies through verbatim. A
 	// boolean NOT listed here is a verdict the CLI invented, which is the thing

@@ -121,6 +121,7 @@ Update repository settings
 - `--refresh-origin` — Re-read the checkout's origin remote and store it as the repository's origin (after a rename or transfer)
 - `--serve-script` — Set serve script (empty string to clear)
 - `--setup-script` — Set setup script (empty string to clear)
+- `--subagent-pool` — Set the vendor pool new sessions of this repository send their subagents to when none is chosen (empty string or anthropic to clear)
 - `--trusted` — Trust this repository's own configuration: Codex project trust, Claude project configuration, and proof secrets for its sessions (--trusted=false revokes)
 - `--worktree-base-dir` — Set the absolute directory new session worktrees are created under (applies to new sessions)
 

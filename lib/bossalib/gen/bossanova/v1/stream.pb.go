@@ -5157,7 +5157,16 @@ type CreateSessionCommand struct {
 	// under the content key of the organization it records for the target.
 	// Additive field: older clients ignore it; no dated API bump. See
 	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-	SealedBody    *SealedBody `protobuf:"bytes,22,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	SealedBody *SealedBody `protobuf:"bytes,22,opt,name=sealed_body,json=sealedBody,proto3" json:"sealed_body,omitempty"`
+	// Mirror CreateSessionRequest.{pool,subagent_pool}: the third-party pool (or
+	// "anthropic") the main agent runs on, and the pool its no-model subagents run
+	// on. Pool names are not secret. bosso sends them only to a daemon that
+	// advertises daemoncaps.SessionPools, because an older daemon would drop them
+	// and silently create the session on the default pool. Additive field: older
+	// clients ignore it; no dated API bump. See
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	Pool          *string `protobuf:"bytes,23,opt,name=pool,proto3,oneof" json:"pool,omitempty"`
+	SubagentPool  *string `protobuf:"bytes,24,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5344,6 +5353,20 @@ func (x *CreateSessionCommand) GetSealedBody() *SealedBody {
 		return x.SealedBody
 	}
 	return nil
+}
+
+func (x *CreateSessionCommand) GetPool() string {
+	if x != nil && x.Pool != nil {
+		return *x.Pool
+	}
+	return ""
+}
+
+func (x *CreateSessionCommand) GetSubagentPool() string {
+	if x != nil && x.SubagentPool != nil {
+		return *x.SubagentPool
+	}
+	return ""
 }
 
 // WakeChatCommand asks the daemon to bring a chat's tmux+claude back to
@@ -6393,8 +6416,15 @@ type RecordChatCommand struct {
 	Resume         bool                   `protobuf:"varint,4,opt,name=resume,proto3" json:"resume,omitempty"`
 	AgentName      string                 `protobuf:"bytes,5,opt,name=agent_name,json=agentName,proto3" json:"agent_name,omitempty"`
 	// A new chat's model and effort; empty inherits (see ProxyRecordChatRequest).
-	Model         string `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
-	Effort        string `protobuf:"bytes,7,opt,name=effort,proto3" json:"effort,omitempty"`
+	Model  string `protobuf:"bytes,6,opt,name=model,proto3" json:"model,omitempty"`
+	Effort string `protobuf:"bytes,7,opt,name=effort,proto3" json:"effort,omitempty"`
+	// A new chat's main-agent pool and subagent pool, with the semantics of
+	// RecordChatRequest.{pool,subagent_pool}: unset inherits the session's
+	// binding. bosso sends them only to a daemon that advertises
+	// daemoncaps.SessionPools. Additive field: older clients ignore it; no dated
+	// API bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
+	Pool          *string `protobuf:"bytes,8,opt,name=pool,proto3,oneof" json:"pool,omitempty"`
+	SubagentPool  *string `protobuf:"bytes,9,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6474,6 +6504,20 @@ func (x *RecordChatCommand) GetModel() string {
 func (x *RecordChatCommand) GetEffort() string {
 	if x != nil {
 		return x.Effort
+	}
+	return ""
+}
+
+func (x *RecordChatCommand) GetPool() string {
+	if x != nil && x.Pool != nil {
+		return *x.Pool
+	}
+	return ""
+}
+
+func (x *RecordChatCommand) GetSubagentPool() string {
+	if x != nil && x.SubagentPool != nil {
+		return *x.SubagentPool
 	}
 	return ""
 }
@@ -7586,8 +7630,11 @@ type UpdateRepoCommand struct {
 	ShouldKeepBranchesCurrent *bool   `protobuf:"varint,14,opt,name=should_keep_branches_current,json=shouldKeepBranchesCurrent,proto3,oneof" json:"should_keep_branches_current,omitempty"`
 	CanAutoDeleteBranches     *bool   `protobuf:"varint,15,opt,name=can_auto_delete_branches,json=canAutoDeleteBranches,proto3,oneof" json:"can_auto_delete_branches,omitempty"`
 	CanAutoRotate             *bool   `protobuf:"varint,16,opt,name=can_auto_rotate,json=canAutoRotate,proto3,oneof" json:"can_auto_rotate,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	// Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
+	// older daemon drops it, so bosso sends it only when set.
+	DefaultSubagentPool *string `protobuf:"bytes,17,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3,oneof" json:"default_subagent_pool,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *UpdateRepoCommand) Reset() {
@@ -7730,6 +7777,13 @@ func (x *UpdateRepoCommand) GetCanAutoRotate() bool {
 		return *x.CanAutoRotate
 	}
 	return false
+}
+
+func (x *UpdateRepoCommand) GetDefaultSubagentPool() string {
+	if x != nil && x.DefaultSubagentPool != nil {
+		return *x.DefaultSubagentPool
+	}
+	return ""
 }
 
 // RemoveRepoCommand asks the daemon to remove a repo. Successful responses
@@ -13707,7 +13761,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"5\n" +
 	"\x14AttachSessionCommand\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\xa2\b\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\x8c\t\n" +
 	"\x14CreateSessionCommand\x12\x1d\n" +
 	"\arepo_id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x06repoId\x12\x1a\n" +
 	"\x05title\x18\x02 \x01(\tB\x04\x90\xf4\x18\x02R\x05title\x12\x18\n" +
@@ -13738,7 +13792,10 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\bdefer_pr\x18\x13 \x01(\bB\x04\x90\xf4\x18\x01R\adeferPr\x12*\n" +
 	"\x0eis_verify_only\x18\x15 \x01(\bB\x04\x90\xf4\x18\x01R\fisVerifyOnly\x12?\n" +
 	"\vsealed_body\x18\x16 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
-	"sealedBodyB\f\n" +
+	"sealedBody\x12\x1d\n" +
+	"\x04pool\x18\x17 \x01(\tB\x04\x90\xf4\x18\x01H\tR\x04pool\x88\x01\x01\x12.\n" +
+	"\rsubagent_pool\x18\x18 \x01(\tB\x04\x90\xf4\x18\x01H\n" +
+	"R\fsubagentPool\x88\x01\x01B\f\n" +
 	"\n" +
 	"_pr_numberB\x0e\n" +
 	"\f_branch_nameB\r\n" +
@@ -13748,7 +13805,9 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0f_tracker_sourceB\b\n" +
 	"\x06_modelB\t\n" +
 	"\a_effortB\r\n" +
-	"\v_account_id\"\\\n" +
+	"\v_account_idB\a\n" +
+	"\x05_poolB\x10\n" +
+	"\x0e_subagent_pool\"\\\n" +
 	"\x0fWakeChatCommand\x12(\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tR\x0eagentSessionId\x12\x1f\n" +
 	"\vforce_fresh\x18\x02 \x01(\bR\n" +
@@ -13840,7 +13899,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\averdict\x18\x01 \x01(\x0e2 .bossanova.v1.TriggerGateVerdictR\averdict\x12!\n" +
 	"\ffailure_kind\x18\x02 \x01(\tR\vfailureKind\x12\x1b\n" +
 	"\texit_code\x18\x03 \x01(\x05R\bexitCode\x12\x16\n" +
-	"\x06output\x18\x04 \x01(\tR\x06output\"\xd7\x01\n" +
+	"\x06output\x18\x04 \x01(\tR\x06output\"\xb5\x02\n" +
 	"\x11RecordChatCommand\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12(\n" +
@@ -13850,7 +13909,11 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\n" +
 	"agent_name\x18\x05 \x01(\tR\tagentName\x12\x14\n" +
 	"\x05model\x18\x06 \x01(\tR\x05model\x12\x16\n" +
-	"\x06effort\x18\a \x01(\tR\x06effort\"\\\n" +
+	"\x06effort\x18\a \x01(\tR\x06effort\x12\x17\n" +
+	"\x04pool\x18\b \x01(\tH\x00R\x04pool\x88\x01\x01\x12(\n" +
+	"\rsubagent_pool\x18\t \x01(\tH\x01R\fsubagentPool\x88\x01\x01B\a\n" +
+	"\x05_poolB\x10\n" +
+	"\x0e_subagent_pool\"\\\n" +
 	"\x11DeleteChatCommand\x12(\n" +
 	"\x10agent_session_id\x18\x01 \x01(\tR\x0eagentSessionId\x12\x1d\n" +
 	"\n" +
@@ -13958,7 +14021,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0eGetRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\".\n" +
 	"\x13GetRepoSetupCommand\x12\x17\n" +
-	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"\x83\t\n" +
+	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"\xd6\t\n" +
 	"\x11UpdateRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12&\n" +
@@ -13980,7 +14043,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x1cshould_keep_branches_current\x18\x0e \x01(\bH\tR\x19shouldKeepBranchesCurrent\x88\x01\x01\x12<\n" +
 	"\x18can_auto_delete_branches\x18\x0f \x01(\bH\n" +
 	"R\x15canAutoDeleteBranches\x88\x01\x01\x12+\n" +
-	"\x0fcan_auto_rotate\x18\x10 \x01(\bH\vR\rcanAutoRotate\x88\x01\x01B\x0f\n" +
+	"\x0fcan_auto_rotate\x18\x10 \x01(\bH\vR\rcanAutoRotate\x88\x01\x01\x127\n" +
+	"\x15default_subagent_pool\x18\x11 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x0f\n" +
 	"\r_setup_scriptB\x11\n" +
 	"\x0f_merge_strategyB\x11\n" +
@@ -13992,7 +14056,8 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\r_serve_scriptB\x1f\n" +
 	"\x1d_should_keep_branches_currentB\x1b\n" +
 	"\x19_can_auto_delete_branchesB\x12\n" +
-	"\x10_can_auto_rotate\",\n" +
+	"\x10_can_auto_rotateB\x18\n" +
+	"\x16_default_subagent_pool\",\n" +
 	"\x11RemoveRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"^\n" +
 	"\x12ListRepoPRsCommand\x12\x17\n" +
@@ -15112,6 +15177,7 @@ func file_bossanova_v1_stream_proto_init() {
 	file_bossanova_v1_stream_proto_msgTypes[26].OneofWrappers = []any{}
 	file_bossanova_v1_stream_proto_msgTypes[36].OneofWrappers = []any{}
 	file_bossanova_v1_stream_proto_msgTypes[37].OneofWrappers = []any{}
+	file_bossanova_v1_stream_proto_msgTypes[41].OneofWrappers = []any{}
 	file_bossanova_v1_stream_proto_msgTypes[46].OneofWrappers = []any{}
 	file_bossanova_v1_stream_proto_msgTypes[47].OneofWrappers = []any{}
 	file_bossanova_v1_stream_proto_msgTypes[52].OneofWrappers = []any{}

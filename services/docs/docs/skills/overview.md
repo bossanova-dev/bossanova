@@ -113,6 +113,11 @@ Sonnet. `epicChild` is the session model `boss-epic` starts each child on, a ses
 as `opus[1m]` (the default). Verify reads the block from its trusted base
 tree, so a pull request cannot choose the models that judge it.
 
+When a vendor subagent pool is active (`CLAUDE_CODE_SUBAGENT_MODEL` names a non-Anthropic model),
+only the roles listed in `subagentPoolRoles` run on it; the default is
+`["buildImplementer"]`. Every other role that has no model in `models` runs on `sonnet` instead, and
+a role set in `models` keeps its model.
+
 The [config reference](config.md) lists every role.
 
 ## The adapter model

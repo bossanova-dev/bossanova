@@ -19,6 +19,7 @@ format:
 
 GO_TEST_MAKEFILE := $(lastword $(MAKEFILE_LIST))
 include $(dir $(lastword $(MAKEFILE_LIST)))../../mk/go-test.mk
+include $(dir $(GO_TEST_MAKEFILE))../../mk/codesign.mk
 
 ## BOSSD_DEV_LOG: file the `dev` target appends bossd's stdout+stderr to, so a
 ## dev-mode daemon (which otherwise logs only to the terminal) leaves a durable
@@ -46,6 +47,7 @@ dev:
 	$(MAKE) -C ../.. generate
 	$(MAKE) -C ../mcp build
 	go build -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd
+	@$(CODESIGN_LOCAL) $(BIN) com.bossanova.bossd
 	@mkdir -p $(dir $(BOSSD_DEV_LOG))
 	@echo "bossd dev log → $(BOSSD_DEV_LOG)"
 	@hard=$$(ulimit -Hn); \
@@ -58,6 +60,7 @@ dev:
 ## build: Build the bossd binary
 build:
 	go build -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd
+	@$(CODESIGN_LOCAL) $(BIN) com.bossanova.bossd
 
 ## clean: Remove build artifacts
 clean:

@@ -115,6 +115,7 @@ func (a App) handleSwitchView(msg ui.SwitchViewMsg) (tea.Model, tea.Cmd) {
 		a.attach = attach.NewModel(a.client, a.ctx, a.ptyManager, msg.SessionID, msg.ResumeID, attachprocess.OS{})
 		a.attach.SetTelemetry(a.telemetry)
 		a.attach.SetOverrideAgent(msg.AgentName)
+		a.attach.SetOverridePools(msg.Pool, msg.SubagentPool)
 		a.attach.SetArmedNote(msg.ArmedNote)
 		return a, a.attach.Init()
 	case ui.ViewLogin:

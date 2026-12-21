@@ -836,7 +836,7 @@ func TestAdvertisesSealedCommandBodies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("buildSnapshot: %v", err)
 	}
-	for _, want := range []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands, daemoncaps.SealedNoteCommands} {
+	for _, want := range []string{daemoncaps.SealedCommandBodies, daemoncaps.SealedUserCommands, daemoncaps.SealedNoteCommands, daemoncaps.SessionPools, daemoncaps.AgentAccountUpstreamPool} {
 		if !slices.Contains(snap.GetCapabilities(), want) {
 			t.Fatalf("snapshot capabilities = %v, want %q", snap.GetCapabilities(), want)
 		}

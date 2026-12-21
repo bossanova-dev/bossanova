@@ -12,12 +12,15 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
-// runAccountAddUpstream registers a third-party Anthropic-compatible account.
-// The profile, key included, is built here and rides the existing credential
-// bytes, so the daemon validates the same blob it stores.
+// runAccountAddUpstream adds a key to a third-party Anthropic-compatible pool.
+// The request, key included, is built here and rides the existing credential
+// bytes. It names the pool and carries only what the user stated, plus the
+// preset's values; the daemon fills the rest from an existing pool's stored
+// profile and refuses an unknown pool name unless --new-pool says it is new.
+// A pool is a provider plus one model, which every Claude tier is routed to.
 func (g *group) runAccountAddUpstream(cmd *cobra.Command, provider string) error {
 	if provider != "claude" {
-		return errors.New("--upstream is claude only")
+		return errors.New("--upstream and --preset are claude only")
 	}
 	if g.remoteURL(cmd) != "" {
 		// A vendor key goes straight to the daemon, never through the cloud
@@ -35,24 +38,28 @@ func (g *group) runAccountAddUpstream(cmd *cobra.Command, provider string) error
 	name, _ := cmd.Flags().GetString("upstream")
 	baseURL, _ := cmd.Flags().GetString("base-url")
 	scheme, _ := cmd.Flags().GetString("auth-scheme")
+	model, _ := cmd.Flags().GetString("model")
 	modelMap, _ := cmd.Flags().GetStringToString("model-map")
+	newPool, _ := cmd.Flags().GetBool("new-pool")
 	models, err := agentcred.ParseModelMap(modelMap)
 	if err != nil {
 		return err
 	}
-	profile, err := agentcred.NewUpstreamProfile(agentcred.UpstreamProfileInput{
+	presetName, _ := cmd.Flags().GetString("preset")
+	add, err := agentcred.BuildUpstreamAdd(presetName, model, agentcred.UpstreamAddInput{
 		Name:       name,
 		BaseURL:    baseURL,
 		AuthScheme: agentcred.AuthScheme(scheme),
 		APIKey:     key,
 		Models:     models,
+		NewPool:    newPool,
 	})
 	if err != nil {
 		return err
 	}
-	blob, err := profile.Blob()
+	blob, err := add.Blob()
 	if err != nil {
-		return fmt.Errorf("encode upstream profile: %w", err)
+		return fmt.Errorf("encode upstream request: %w", err)
 	}
 	priority, _ := cmd.Flags().GetInt32("priority")
 	c, err := g.newClient(cmd)
@@ -68,7 +75,7 @@ func (g *group) runAccountAddUpstream(cmd *cobra.Command, provider string) error
 	if err != nil {
 		return fmt.Errorf("add account: %w", err)
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Added account %s (upstream %s)\n", account.GetId(), profile.Name)
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Added account %s (upstream %s)\n", account.GetId(), add.Name)
 	return nil
 }
 

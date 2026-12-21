@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -501,14 +502,14 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 
 	addTool(server, opts, &mcp.Tool{
 		Name:        "list_accounts",
-		Description: "List accounts and cached usage. Credentials are never returned.",
+		Description: "List accounts, cached usage and pool health. Credentials are never returned.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ListAgentAccountsArgs) (*mcp.CallToolResult, any, error) {
 		out, err := backend.ListAgentAccounts(ctx, args.Provider, args.Refresh)
 		if err != nil {
 			return errorResult(err), nil, nil
 		}
-		r, err := jsonResult(out)
+		r, err := jsonResult(newAccountListResult(out, time.Now()))
 		return r, nil, err
 	})
 
@@ -616,9 +617,8 @@ func registerReadTools(server *mcp.Server, backend Backend, opts Options) {
 	})
 
 	addTool(server, opts, &mcp.Tool{
-		Name: "get_note",
-		Description: "Get a single note by id, including its body and normalised tags. The body is returned in " +
-			"full — it is the payload the note exists to carry, not a secret. " + noteRepoIDRouting,
+		Name:        "get_note",
+		Description: "Get a single note by id, including its full body and normalised tags. " + noteRepoIDRouting,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args GetNoteArgs) (*mcp.CallToolResult, any, error) {
 		out, err := backend.GetNote(ctx, args.RepoID, args.ID)
@@ -796,8 +796,8 @@ type ListBroadcastSubscriptionsArgs struct {
 
 // ListAgentAccountsArgs is the typed argument struct for list_accounts.
 type ListAgentAccountsArgs struct {
-	Provider string `json:"provider,omitempty" jsonschema:"optional provider filter (antigravity|claude|codex); empty returns all"`
-	Refresh  bool   `json:"refresh,omitempty" jsonschema:"force a live usage probe of each account before returning (default: cached values plus age)"`
+	Provider string `json:"provider,omitempty" jsonschema:"provider filter (antigravity|claude|codex); empty returns all"`
+	Refresh  bool   `json:"refresh,omitempty" jsonschema:"force a live usage probe first (default: cached values plus age)"`
 }
 
 // ListSessionsArgs is the typed argument struct for list_sessions.

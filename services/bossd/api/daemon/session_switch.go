@@ -49,6 +49,9 @@ func (s *Server) SwitchSessionAgentAccount(ctx context.Context, req *connect.Req
 	if err != nil {
 		return nil, err
 	}
+	if msg.SubagentPool != nil {
+		return s.switchChatSubagentPool(ctx, msg, agentSessionID, agentName)
+	}
 	requested := msg.AccountId
 	targetAccountID, err := s.resolveSessionAccount(ctx, &requested, agentName, "")
 	if err != nil {
@@ -151,6 +154,22 @@ func ExpireSwitchBudgetForTest(ctx context.Context, budget time.Duration) error 
 // leader's result. Rare and non-destructive, and pinned by test so it is a
 // chosen semantic rather than a discovered one.
 func (s *Server) executeAccountSwitch(ctx context.Context, sessionID, agentSessionID, targetAccountID string, force bool) (session.SwitchAgentAccountResult, error) {
+	// Every change of a chat's main account passes the subagent collision check
+	// here, before the primitive stops or rebinds anything.
+	if err := s.refuseSubagentCollisionOnMainSwitch(ctx, sessionID, agentSessionID, targetAccountID); err != nil {
+		return session.SwitchAgentAccountResult{}, err
+	}
+	return s.executeSwitch(ctx, session.SwitchAgentAccountParams{
+		SessionID:       sessionID,
+		AgentSessionID:  agentSessionID,
+		TargetAccountID: targetAccountID,
+		Force:           force,
+	})
+}
+
+// executeSwitch is executeAccountSwitch for a fully formed parameter set.
+func (s *Server) executeSwitch(ctx context.Context, params session.SwitchAgentAccountParams) (session.SwitchAgentAccountResult, error) {
+	sessionID, agentSessionID := params.SessionID, params.AgentSessionID
 	switchFn := s.switchAccountFn
 	if switchFn == nil {
 		switchFn = s.lifecycle.SwitchAgentAccount
@@ -184,12 +203,7 @@ func (s *Server) executeAccountSwitch(ctx context.Context, sessionID, agentSessi
 			// budgetCtx is detached from whichever caller happened to WIN the
 			// race to be leader and bounded only by the budget, so no caller's
 			// departure can cancel work a healthy joiner is still waiting on.
-			flightRes, switchErr := switchFn(budgetCtx, session.SwitchAgentAccountParams{
-				SessionID:       sessionID,
-				AgentSessionID:  agentSessionID,
-				TargetAccountID: targetAccountID,
-				Force:           force,
-			})
+			flightRes, switchErr := switchFn(budgetCtx, params)
 			if switchErr != nil {
 				return session.SwitchAgentAccountResult{}, switchErr
 			}

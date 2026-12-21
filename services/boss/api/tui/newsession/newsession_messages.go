@@ -21,15 +21,17 @@ const (
 type newSessionPhase int
 
 const (
-	newSessionPhaseLoading     newSessionPhase = iota // Fetching repos
-	newSessionPhaseRepoSelect                         // Table-based repo picker
-	newSessionPhaseAgentSelect                        // Table-based agent picker (multi-agent installs)
-	newSessionPhaseTypeSelect                         // Table-based session type picker
-	newSessionPhasePRSelect                           // Table-based PR picker
-	newSessionPhaseIssueSelect                        // Table-based issue picker (Linear)
-	newSessionPhaseForm                               // Main huh form active
-	newSessionPhaseCreating                           // Waiting for CreateSession RPC
-	newSessionPhaseDone                               // Terminal
+	newSessionPhaseLoading            newSessionPhase = iota // Fetching repos
+	newSessionPhaseRepoSelect                                // Table-based repo picker
+	newSessionPhaseAgentSelect                               // Table-based agent picker (multi-agent installs)
+	newSessionPhasePoolSelect                                // Table-based main-agent pool picker (Claude, vendor pools exist)
+	newSessionPhaseSubagentPoolSelect                        // Table-based subagent pool picker (same condition)
+	newSessionPhaseTypeSelect                                // Table-based session type picker
+	newSessionPhasePRSelect                                  // Table-based PR picker
+	newSessionPhaseIssueSelect                               // Table-based issue picker (Linear)
+	newSessionPhaseForm                                      // Main huh form active
+	newSessionPhaseCreating                                  // Waiting for CreateSession RPC
+	newSessionPhaseDone                                      // Terminal
 )
 
 // ReposMsg carries the result of a ListRepos RPC call.

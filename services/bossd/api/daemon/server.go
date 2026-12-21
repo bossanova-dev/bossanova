@@ -24,6 +24,7 @@ import (
 	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/agent"
 	bcastsvc "github.com/recurser/bossd/internal/broadcast"
+	"github.com/recurser/bossd/internal/credsync"
 	"github.com/recurser/bossd/internal/cron"
 	"github.com/recurser/bossd/internal/detach"
 	"github.com/recurser/bossd/internal/domain"
@@ -161,6 +162,7 @@ type Server struct {
 	claudeOrganizations    account.ClaudeOrganizationResolver
 	agentAccountsChanged   func()
 	credentialPublisher    func(context.Context, string, string) error
+	profileHolds           *credsync.ProfileHolds
 	addAccountMu           sync.Mutex
 	accountSmoke           AgentAccountSmokeRunner
 	usageProbe             UsageProbeRecorder
@@ -516,6 +518,9 @@ type Config struct {
 	// AgentAccountsChanged invalidates the upstream metadata inventory after account changes.
 	AgentAccountsChanged func()
 	CredentialPublisher  func(context.Context, string, string) error
+	// ProfileHolds is the credential-sync engine's record of third-party
+	// profiles it kept local. Optional, may be nil; no account then shows a reason.
+	ProfileHolds *credsync.ProfileHolds
 	// AgentAccountSmokeRunner runs TestAgentAccount provider verification. Optional, may be nil;
 	// when nil, TestAgentAccount records live_smoke_ran=false with an unavailable
 	// detail.
@@ -723,6 +728,7 @@ func New(cfg Config) *Server {
 		claudeOrganizations:     cfg.ClaudeOrganizations,
 		agentAccountsChanged:    cfg.AgentAccountsChanged,
 		credentialPublisher:     cfg.CredentialPublisher,
+		profileHolds:            cfg.ProfileHolds,
 		credentialDevices:       cfg.CredentialDevices,
 		viewerApprovals:         cfg.ViewerApprovals,
 		rosterDevices:           cfg.RosterDevices,
@@ -1045,39 +1051,4 @@ func (s *Server) ListAgents(ctx context.Context, _ *connect.Request[pb.ListAgent
 		})
 	}
 	return connect.NewResponse(out), nil
-}
-
-// ListPlugins returns the runtime status of every plugin the daemon
-// attempted to load this run. Loaded plugins are reported alongside
-// disabled and failed entries so an operator with a typo'd path or a
-// stale binary on disk can debug it without grepping the daemon log.
-func (s *Server) ListPlugins(_ context.Context, _ *connect.Request[pb.ListPluginsRequest]) (*connect.Response[pb.ListPluginsResponse], error) {
-	out := &pb.ListPluginsResponse{}
-	if s.pluginHost == nil {
-		return connect.NewResponse(out), nil
-	}
-	for _, p := range s.pluginHost.AllPlugins() {
-		out.Plugins = append(out.Plugins, &pb.InstalledPlugin{
-			Name:         p.Name,
-			Path:         p.Path,
-			Enabled:      p.Enabled,
-			Status:       installedPluginStatus(p),
-			Capabilities: append([]string(nil), p.Capabilities...),
-			Error:        p.Error,
-		})
-	}
-	return connect.NewResponse(out), nil
-}
-
-// installedPluginStatus collapses (Enabled, Loaded, Error) into the
-// proto enum surfaced to the CLI.
-func installedPluginStatus(p plugin.Status) pb.InstalledPlugin_Status {
-	switch {
-	case p.Loaded:
-		return pb.InstalledPlugin_STATUS_LOADED
-	case !p.Enabled:
-		return pb.InstalledPlugin_STATUS_DISABLED
-	default:
-		return pb.InstalledPlugin_STATUS_LOAD_FAILED
-	}
 }

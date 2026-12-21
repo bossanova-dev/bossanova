@@ -20,12 +20,15 @@ type accountRemovalServer interface {
 	PurgeSyncedAgentAccount(ctx context.Context, localID, syncedID string) error
 }
 
-// errUpstreamProfileOverCloud refuses a third-party profile on the cloud command
-// path. A profile's key must stay between the operator's machine, the daemon
-// keyring and the vendor, so it is never relayed through bosso, sealed or not;
-// add such accounts over the local socket.
+// errUpstreamProfileOverCloud refuses a third-party profile on every cloud
+// command path that has no sealed body to carry it. A profile's key must stay
+// between the operator's browser or machine, the daemon keyring and the vendor;
+// the one cloud path that may carry it is an add inside a sealed command body
+// on a machine that requires encryption (admitVendorCredential). Refresh, and
+// any add that did not pass that check, are refused; add such accounts over the
+// local socket.
 var errUpstreamProfileOverCloud = connect.NewError(connect.CodeFailedPrecondition,
-	errors.New("third-party upstream accounts can only be added on the daemon's machine (boss account add --upstream), not through the cloud"))
+	errors.New("third-party upstream accounts can only be added on the daemon's machine (boss account add --upstream), or from the web over a sealed command, not through the cloud in plaintext"))
 
 // AddAgentAccount implements SessionCommandHandler.AddAgentAccount, translating the stream
 // command into the daemon's AddAgentAccountRequest. The credential blob is inbound
@@ -35,8 +38,8 @@ func (a *CommandHandlerAdapter) AddAgentAccount(ctx context.Context, cmd *pb.Add
 	if a.Commands == nil {
 		return nil, errors.New("add_account: command server not wired")
 	}
-	if agentcred.DeclaresUpstreamProfile(cmd.GetCredential()) {
-		return nil, errUpstreamProfileOverCloud
+	if err := vendorCredentialRefusal(ctx, cmd.GetCredential()); err != nil {
+		return nil, err
 	}
 	resp, err := a.Commands.AddAgentAccount(ctx, connect.NewRequest(&pb.AddAgentAccountRequest{
 		Provider:   cmd.GetProvider(),

@@ -447,7 +447,7 @@ func (d *demotionStores) served(t *testing.T) *pb.Session {
 	s := &Server{
 		repos:          d.repos,
 		sessions:       d.sessions,
-		agentChats:     d.chats,
+		agentChats:     dbChatStore{d.chats},
 		displayTracker: d.display,
 		chatStatus:     d.chatState,
 	}

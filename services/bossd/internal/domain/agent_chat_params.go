@@ -1,5 +1,7 @@
 package domain
 
+import "github.com/recurser/bossalib/models"
+
 type CreateAgentChatParams struct {
 	SessionID         string
 	AgentSessionID    string
@@ -9,6 +11,9 @@ type CreateAgentChatParams struct {
 	// AccountID binds the chat to a rotation account; nil/empty = the
 	// system-default account 0 (no injected env, D9).
 	AccountID *string
+	// Subagent is the chat's own subagent binding; nil inherits the session's.
+	// A non-nil zero binding records "same pool as the main agent".
+	Subagent *models.SubagentBinding
 	// Model is the per-chat agent model id; empty inherits the agent CLI
 	// default (BOS-381). bossd never enumerates valid models.
 	Model string

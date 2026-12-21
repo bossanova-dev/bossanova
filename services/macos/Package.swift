@@ -11,6 +11,7 @@ let package = Package(
     .library(name: "BossDaemon", targets: ["BossDaemon"]),
     .library(name: "BossUI", targets: ["BossUI"]),
     .executable(name: "bossanova-snapshots", targets: ["BossSnapshots"]),
+    .executable(name: "bossanova-window-watch", targets: ["BossWindowWatch"]),
   ],
   dependencies: [
     .package(path: "../../lib/bossanova-kit"),
@@ -52,6 +53,7 @@ let package = Package(
         .product(name: "Dependencies", package: "swift-dependencies"),
       ]
     ),
+    .executableTarget(name: "BossWindowWatch"),
     .testTarget(
       name: "BossUITests",
       dependencies: [

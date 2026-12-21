@@ -53,6 +53,7 @@ other flags.`,
 	update.Flags().String("serve-script", "", "Set serve script (empty string to clear)")
 	update.Flags().String("merge-strategy", "", "Set merge strategy (merge, rebase, squash)")
 	update.Flags().String("worktree-base-dir", "", "Set the absolute directory new session worktrees are created under (applies to new sessions)")
+	update.Flags().String("subagent-pool", "", "Set the vendor pool new sessions of this repository send their subagents to when none is chosen (empty string or anthropic to clear)")
 	update.Flags().Bool("auto-merge", false, "Enable auto-merge")
 	update.Flags().Bool("no-auto-merge", false, "Disable auto-merge")
 	update.Flags().Bool("auto-merge-dependabot", false, "Enable auto-merge for Dependabot PRs")

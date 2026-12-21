@@ -87,6 +87,11 @@ func (g *group) chatCmd() *cobra.Command {
 	newChat.Flags().String("agent", "", "Agent plugin to run (empty inherits the session's agent)")
 	newChat.Flags().String("model", "", "Agent model id (empty inherits the session's model when the chat runs the session's agent, else the agent's default)")
 	newChat.Flags().String("effort", "", "Agent reasoning effort, such as low or high (empty inherits like --model)")
+	newChat.Flags().String("pool", "",
+		"Run this chat's main agent on the best usable key of this pool (a third-party pool name, or anthropic). Claude only")
+	newChat.Flags().String("subagent-pool", "",
+		"Run this chat's no-model subagents on this pool (a third-party pool name, or anthropic). Claude only; "+
+			"must differ from the main pool. --subagent-pool= (empty) keeps subagents on the main pool even when the session sets one")
 	newChat.Flags().Bool(cliutil.JSONFlagName, false, "Emit the new chat as a machine-readable JSON envelope")
 
 	// show subcommand
@@ -297,6 +302,22 @@ func (g *group) runChatNew(cmd *cobra.Command, sessionID string) error {
 		return nil
 	}
 
+	// --pool and --subagent-pool carry flag PRESENCE: an absent --subagent-pool
+	// leaves the chat on its session's subagent pool, an explicit empty one
+	// pins it to the main pool.
+	var pool, subagentPool *string
+	if cmd.Flags().Changed("pool") {
+		v, _ := cmd.Flags().GetString("pool")
+		if v == "" {
+			return cliutil.EmitJSONFailure(cmd, asJSON, cliutil.CodedError(cliutil.CodeInvalidArgument, fmt.Errorf("--pool needs a pool name (or anthropic)")))
+		}
+		pool = &v
+	}
+	if cmd.Flags().Changed("subagent-pool") {
+		v, _ := cmd.Flags().GetString("subagent-pool")
+		subagentPool = &v
+	}
+
 	// The caller does not get to supply the id — registering a pre-existing
 	// agent_session_id is `record_chat`'s job, not this command's.
 	id := uuid.NewString()
@@ -308,6 +329,8 @@ func (g *group) runChatNew(cmd *cobra.Command, sessionID string) error {
 		Role:           role,
 		Model:          unsetIfEmpty("model"),
 		Effort:         unsetIfEmpty("effort"),
+		Pool:           pool,
+		SubagentPool:   subagentPool,
 	})
 	if err != nil {
 		return cliutil.EmitJSONFailure(cmd, asJSON, fmt.Errorf("start chat: %w", err))

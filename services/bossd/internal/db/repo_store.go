@@ -403,7 +403,7 @@ func (s *SQLiteRepoStore) update(ctx context.Context, q sqlcgen.DBTX, id string,
 		CanAutoRepair: params.CanAutoRepair, CanAutoRotate: params.CanAutoRotate,
 		ShouldArchiveSessionsAfterMerge: params.ShouldArchiveSessionsAfterMerge,
 		CanAutoDeleteBranches:           params.CanAutoDeleteBranches, ShouldKeepBranchesCurrent: params.ShouldKeepBranchesCurrent,
-		SentryOrg: params.SentryOrg, IsTrusted: params.IsTrusted,
+		SentryOrg: params.SentryOrg, DefaultSubagentPool: params.DefaultSubagentPool, IsTrusted: params.IsTrusted,
 		SetKeys: keys.setKeys, LinearApiKey: keys.linearAPIKey, SentryApiKey: keys.sentryAPIKey, HasKeyringSecrets: keys.hasKeyringSecrets,
 	}
 	if params.SetupScript != nil {
@@ -509,7 +509,7 @@ func repoFromRow(row sqlcgen.Repo) *domain.Repo {
 		CanAutoRepair: row.CanAutoRepair, CanAutoRotate: row.CanAutoRotate,
 		ShouldArchiveSessionsAfterMerge: row.ShouldArchiveSessionsAfterMerge, CanAutoDeleteBranches: row.CanAutoDeleteBranches,
 		ShouldKeepBranchesCurrent: row.ShouldKeepBranchesCurrent, MergeStrategy: models.ParseMergeStrategy(row.MergeStrategy),
-		LinearAPIKey: row.LinearApiKey, SentryAPIKey: row.SentryApiKey, SentryOrg: row.SentryOrg, IsTrusted: row.IsTrusted,
+		LinearAPIKey: row.LinearApiKey, SentryAPIKey: row.SentryApiKey, SentryOrg: row.SentryOrg, DefaultSubagentPool: row.DefaultSubagentPool, IsTrusted: row.IsTrusted,
 		CreatedAt: textTime(row.CreatedAt), UpdatedAt: textTime(row.UpdatedAt),
 	}
 }

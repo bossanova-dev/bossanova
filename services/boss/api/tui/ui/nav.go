@@ -61,6 +61,8 @@ type SwitchViewMsg struct {
 	ResumeID       string           // Claude Code session UUID to resume (ViewAttach only)
 	ChatID         string           // agent session ID of the chat to select once the list loads (ViewChatPicker only)
 	AgentName      string           // optional per-chat agent override (ViewAttach only); empty = inherit session
+	Pool           string           // optional pool for a new chat's main agent (ViewAttach only); empty = follow the session
+	SubagentPool   *string          // optional pool for a new chat's subagents (ViewAttach only); nil = follow the session, a pointer to "" = the chat's own main pool
 	ArmedNote      string           // what a waiting chat is parked on, shown while launching (ViewAttach only)
 	ReturnView     View             // optional view to return to when the target view is cancelled
 	FirstRepo      bool             // true when add-repo was opened from the zero-repo home empty state (return home on cancel)

@@ -5,11 +5,17 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/daemoncaps"
 )
 
 // --- Chats ---
 
 func (b *Backend) RecordChat(ctx context.Context, req *pb.RecordChatRequest) (*pb.AgentChat, error) {
+	if req.Pool != nil || req.SubagentPool != nil {
+		if err := daemoncaps.Require(ctx, b.rpc, daemoncaps.SessionPools); err != nil {
+			return nil, err
+		}
+	}
 	resp, err := b.rpc.RecordChat(ctx, connect.NewRequest(req))
 	if err != nil {
 		return nil, err

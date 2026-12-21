@@ -294,6 +294,7 @@ func (w *daemonWiring) wireRotation() {
 	// (BOS-481): mirrors the spawn's DefaultAgentAccountID for a surviving pane whose
 	// chat and session both lack a persisted binding.
 	w.lifecycle.SetDefaultAgentAccountResolver(w.accountResolver.DefaultAgentAccountID)
+	w.lifecycle.SetPoolAgentAccountResolver(w.accountResolver.PickInPool)
 	// Probe-skipping pane repair for a 401 the failover proxy minted itself
 	// (BOS-982). The proxy attributes its own unknown-token rejection to a live
 	// pane and lands here; the account was never consulted for that 401, so the

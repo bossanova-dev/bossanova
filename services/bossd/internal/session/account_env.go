@@ -30,7 +30,11 @@ func (l *Lifecycle) resolveAccountEnv(ctx context.Context, sess *models.Session)
 	if err := account.RefuseUnproxiedUpstream(boundAccountID(sess.AccountID), sess.AgentName, base); err != nil {
 		return nil, err
 	}
-	return l.ApplyCompanionProxyEnv(ctx, sess, sess.AgentName, base), nil
+	base, err := l.ApplySubagentEnv(sess, nil, base)
+	if err != nil {
+		return nil, err
+	}
+	return l.ApplyCompanionProxyEnv(ctx, sess, sess.AgentName, base)
 }
 
 func boundAccountID(id *string) string {
@@ -60,9 +64,12 @@ func boundAccountID(id *string) string {
 // currentBearerForChat → agent_chats.account_id, which is the binding the
 // switch DID write.
 //
-// chat is the account authority, not merely the chat being spawned: pass nil
-// (or a chat with no account of its own) when the account came from the
-// session seed, and the session-scoped overlay is applied exactly as before.
+// chat is the binding authority, not merely the chat being spawned: pass nil
+// (or a chat that owns neither an account nor a subagent pool) when both came
+// from the session seed, and the session-scoped overlay is applied exactly as
+// before. A chat that owns only a subagent pool gets a chat-scoped target whose
+// main binding is the session's account, so its subagent requests resolve
+// through the chat's pool while its main requests keep following the session.
 // It does not have to correspond to a persisted agent_chats row yet — a fresh
 // respawn resolves its env before Step 7 creates the row. TokenForChat carries
 // the supplied account id as the target's fallback, but that fallback is only
@@ -87,29 +94,36 @@ func (l *Lifecycle) resolveAccountEnvForChat(ctx context.Context, spawnSess *mod
 			return nil, err
 		}
 	}
-	if chat == nil || chat.AgentSessionID == "" || chat.AccountID == nil {
-		// No chat-scoped authority to key a target on: the account came from the
-		// session seed. Degrade to the session-scoped overlay, which is
-		// byte-identical to resolveAccountEnv.
+	if chat == nil || chat.AgentSessionID == "" || !chat.OwnsProxyTarget() {
+		// No chat-scoped authority to key a target on: the account and the
+		// subagent pool come from the session seed. Degrade to the session-scoped
+		// overlay, which is byte-identical to resolveAccountEnv.
 		//
-		// The discriminator is `chat.AccountID == nil` and nothing more, matching
-		// Server.resolveChatAccountEnvForSpawn (account_binding.go) exactly — the
-		// one place this shape is already proven. A non-nil pointer to "" is an
-		// EXPLICIT account-0/unmanaged binding, not an absent one, and the
-		// codebase honours that distinction elsewhere; testing the pointee here
-		// too would be a third, wider definition of "chat-bound" that only this
-		// function held. It would also be inert: proxyBaseURLForChat returns ""
-		// for an empty accountID exactly as proxyBaseURL does for an empty
-		// sessions.account_id, so both arms leave base untouched either way.
+		// The discriminator is domain.AgentChat.OwnsProxyTarget, shared with
+		// Server.resolveChatAccountEnvForSpawn (account_binding.go) and the adopt
+		// and retarget paths. A non-nil pointer to "" is an EXPLICIT
+		// account-0/unmanaged binding, not an absent one, and OwnsProxyTarget
+		// honours that; proxyBaseURLForChat returns "" for an empty accountID
+		// exactly as proxyBaseURL does for an empty sessions.account_id, so both
+		// arms leave base untouched either way.
 		base = l.ApplyFailoverProxyEnv(spawnSess, base)
 		if err := account.RefuseUnproxiedUpstream(boundAccountID(spawnSess.AccountID), spawnSess.AgentName, base); err != nil {
 			return nil, err
 		}
-		return l.ApplyCompanionProxyEnv(ctx, spawnSess, spawnSess.AgentName, base), nil
+		base, err := l.ApplySubagentEnv(spawnSess, chat, base)
+		if err != nil {
+			return nil, err
+		}
+		return l.ApplyCompanionProxyEnv(ctx, spawnSess, spawnSess.AgentName, base)
 	}
-	base = l.ApplyFailoverProxyEnvForChat(spawnSess, chat, *chat.AccountID, base)
-	if err := account.RefuseUnproxiedUpstream(*chat.AccountID, spawnSess.AgentName, base); err != nil {
+	accountID := chatProxyAccountID(spawnSess, chat)
+	base = l.ApplyFailoverProxyEnvForChat(spawnSess, chat, accountID, base)
+	if err := account.RefuseUnproxiedUpstream(accountID, spawnSess.AgentName, base); err != nil {
 		return nil, err
 	}
-	return l.ApplyCompanionProxyEnv(ctx, spawnSess, spawnSess.AgentName, base), nil
+	base, err := l.ApplySubagentEnv(spawnSess, chat, base)
+	if err != nil {
+		return nil, err
+	}
+	return l.ApplyCompanionProxyEnv(ctx, spawnSess, spawnSess.AgentName, base)
 }

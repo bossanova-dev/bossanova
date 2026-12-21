@@ -253,6 +253,9 @@ type Model struct {
 	// creation time. Empty inherits the parent session's AgentName. Set
 	// by the chat picker before pushing onto the attach view.
 	overrideAgent string
+	// overridePools is the pool choice for a new chat (RecordChat's pool and
+	// subagent_pool). Unset fields inherit the session's binding.
+	overridePools chatPools
 	// recordedAgent is authoritative for existing chats in mixed-agent sessions.
 	recordedAgent string
 	// armedNote is the chat picker's armed line for a waiting chat (BOS-1517),
@@ -304,6 +307,12 @@ func (m *Model) SetTelemetry(client telemetry.Client) {
 // SetOverrideAgent supplies a per-chat agent override that's forwarded as
 // RecordChat's agent_name. Empty inherits the parent session's AgentName.
 func (m *Model) SetOverrideAgent(name string) { m.overrideAgent = name }
+
+// SetOverridePools sets a new chat's RecordChat pool and subagent_pool: empty or nil
+// inherits the session's binding, and a subagentPool of "" is sent as explicit empty.
+func (m *Model) SetOverridePools(pool string, subagentPool *string) {
+	m.overridePools = chatPools{pool: pool, subagentPool: subagentPool}
+}
 
 // SetArmedNote supplies what a waiting chat is parked on, shown as a second
 // line while launching. Empty leaves the launching view unchanged.
@@ -365,7 +374,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.launchID = attachLaunchSeq.Add(1)
 		launchID := m.launchID
 		return m, func() tea.Msg {
-			chat, err := m.client.RecordChat(m.ctx, operatorChatRequest(m.sessionID, agentSessionID, m.overrideAgent, resume))
+			chat, err := m.client.RecordChat(m.ctx, operatorChatRequest(m.sessionID, agentSessionID, m.overrideAgent, resume, m.overridePools))
 			return chatRecordedMsg{
 				session:     msg.session,
 				chat:        chat,

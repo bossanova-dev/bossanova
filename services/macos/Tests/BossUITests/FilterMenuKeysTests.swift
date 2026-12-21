@@ -63,10 +63,7 @@ extension KeyboardFocusTests {
         model.layout = layout
         let list = SharedReader(.sessions)
         for _ in 0..<400 where list.wrappedValue.sessions.isEmpty { try await Task.sleep(for: .milliseconds(25)) }
-        let window = NSWindow(
-          contentRect: CGRect(x: -20000, y: -20000, width: 1400, height: 900), styleMask: [.titled], backing: .buffered,
-          defer: false)
-        window.isReleasedWhenClosed = false
+        let window = OffscreenWindow(width: 1400, height: 900)
         window.contentView = NSHostingView(
           rootView: SessionListView(model: model).defaultAppStorage(UserDefaults(suiteName: "filter-keys-\(UUID().uuidString)")!))
         window.orderFront(nil)

@@ -761,3 +761,63 @@ func TestAccountLSCodexAmbientLoginVerdicts_Accounts_AC223901_AC223902_AC223903(
 // supersededClass is the wire literal the daemon writes for a shared refresh
 // chain (display.AuthCheckClassSuperseded).
 const supersededClass = "credential_superseded"
+
+const syncHoldReasonForTest = "Not synced to your other machines: laptop is offline or runs an older boss; it syncs once every machine is updated and online."
+
+func TestAccountLSTextShowsWhyAVendorAccountIsNotSynced_Accounts_AC301505(t *testing.T) {
+	held := &pb.AgentAccount{Id: "held", Provider: "claude", Label: "zai-main", Status: "active", Health: "ok", UpstreamName: "zai", CredentialSyncHoldReason: strings.Replace(syncHoldReasonForTest, "laptop", "lap\x1btop", 1)}
+	plain := &pb.AgentAccount{Id: "plain", Provider: "claude", Label: "work", Status: "active", Health: "ok"}
+
+	ls := findLSSubcommand(t)
+	var out bytes.Buffer
+	ls.SetOut(&out)
+	if err := accountLS(ls, &accountLSStub{accounts: []*pb.AgentAccount{held, plain}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if want := "zai-main: " + syncHoldReasonForTest + "\n"; !strings.Contains(got, want) {
+		t.Errorf("account ls does not print the hold reason with its fix:\n%s", got)
+	}
+	if strings.Contains(got, "\x1b") {
+		t.Errorf("a control sequence in the reason reached the terminal: %q", got)
+	}
+	if strings.Contains(got, "work: ") {
+		t.Errorf("an account nothing holds got a reason line:\n%s", got)
+	}
+
+	ls = findLSSubcommand(t)
+	out.Reset()
+	ls.SetOut(&out)
+	if err := accountLS(ls, &accountLSStub{accounts: []*pb.AgentAccount{plain}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Not synced") {
+		t.Errorf("a list with no held account mentions a hold:\n%s", out.String())
+	}
+}
+
+func TestAccountLSJSONCarriesTheSyncHoldReason_Accounts_AC301505(t *testing.T) {
+	ls := findLSSubcommand(t)
+	if err := ls.Flags().Set("json", "true"); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	ls.SetOut(&out)
+	accounts := []*pb.AgentAccount{
+		{Id: "held", Provider: "claude", CredentialSyncHoldReason: syncHoldReasonForTest},
+		{Id: "plain", Provider: "claude"},
+	}
+	if err := accountLS(ls, &accountLSStub{accounts: accounts}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(out.Bytes(), &rows); err != nil {
+		t.Fatalf("output is not JSON: %v\n%s", err, out.String())
+	}
+	if rows[0]["credential_sync_hold_reason"] != syncHoldReasonForTest {
+		t.Errorf("held account credential_sync_hold_reason = %v", rows[0]["credential_sync_hold_reason"])
+	}
+	if reason, ok := rows[1]["credential_sync_hold_reason"]; !ok || reason != "" {
+		t.Errorf("an account nothing holds must carry an empty reason, got %v (present=%v)", reason, ok)
+	}
+}

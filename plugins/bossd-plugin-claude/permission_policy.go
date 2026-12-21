@@ -15,10 +15,17 @@ import (
 
 const (
 	unattendedPolicySettingsOpt = "unattended_policy_settings_path"
-	policySettingsFilePrefix    = "claude-policy-"
-	policySettingsFileSuffix    = ".json"
-	fallbackPolicyDirPrefix     = "bossd-claude-policy-"
-	stalePolicySettingsAge      = 24 * time.Hour
+	// launchSettingsPermissionsOpt marks a settings file that carries the
+	// unattended permission rules, so argv adds --permission-mode only then.
+	launchSettingsPermissionsOpt = "launch_settings_has_permissions"
+	// subagentModelEnvVar is the Claude Code variable whose value stamps every
+	// no-model subagent request. Never the *_FORCE variant: that would also
+	// override explicit per-agent models.
+	subagentModelEnvVar      = "CLAUDE_CODE_SUBAGENT_MODEL"
+	policySettingsFilePrefix = "claude-policy-"
+	policySettingsFileSuffix = ".json"
+	fallbackPolicyDirPrefix  = "bossd-claude-policy-"
+	stalePolicySettingsAge   = 24 * time.Hour
 )
 
 // policySettingsDefaultDir resolves the default private cache directory used
@@ -56,8 +63,12 @@ func (w *writtenPolicySettings) cleanupOnError(errp *error) {
 	}
 }
 
+// claudePolicySettings is the single --settings document of a launch. Claude
+// does not merge env across several --settings files (the last one wins), so
+// the unattended permission rules and the subagent-model env share this file.
 type claudePolicySettings struct {
-	Permissions claudePolicyPermissions `json:"permissions"`
+	Permissions claudePolicyPermissions `json:"permissions,omitzero"`
+	Env         map[string]string       `json:"env,omitempty"`
 }
 
 type claudePolicyPermissions struct {
@@ -68,6 +79,15 @@ type claudePolicyPermissions struct {
 // permission policy settings file.
 func unattendedPolicyArgs(settingsPath string) []string {
 	return []string{"--settings", settingsPath, "--permission-mode", "acceptEdits"}
+}
+
+// launchSettingsArgs returns the --settings flags for a rendered launch
+// settings file; --permission-mode acceptEdits only accompanies permission rules.
+func launchSettingsArgs(settingsPath string, withPermissions bool) []string {
+	if withPermissions {
+		return unattendedPolicyArgs(settingsPath)
+	}
+	return []string{"--settings", settingsPath}
 }
 
 // buildUnattendedPolicySettings renders a Claude flag-settings document from
@@ -115,6 +135,14 @@ func buildUnattendedPolicySettings(policy *bossanovav1.UnattendedPermissionPolic
 // beside logPath (or in the private cache directory when logPath is empty or
 // inside the worktree) and returns its path and cleanup handle.
 func writeUnattendedPolicySettings(policy *bossanovav1.UnattendedPermissionPolicy, fallbackWorktree, logPath, sessionID string) (writtenPolicySettings, error) {
+	return writeLaunchSettings(policy, "", fallbackWorktree, logPath, sessionID)
+}
+
+// writeLaunchSettings renders the launch's single --settings file: the
+// unattended permission rules when policy is non-nil and, when subagentModel is
+// set, env.CLAUDE_CODE_SUBAGENT_MODEL. It carries a model id only, never a
+// credential.
+func writeLaunchSettings(policy *bossanovav1.UnattendedPermissionPolicy, subagentModel, fallbackWorktree, logPath, sessionID string) (writtenPolicySettings, error) {
 	worktree := strings.TrimSpace(policy.GetWorktreePath())
 	if worktree == "" {
 		worktree = strings.TrimSpace(fallbackWorktree)
@@ -132,7 +160,14 @@ func writeUnattendedPolicySettings(policy *bossanovav1.UnattendedPermissionPolic
 		sweepStalePolicySettings(dir, time.Now())
 	}
 
-	payload, err := json.MarshalIndent(buildUnattendedPolicySettings(policy, fallbackWorktree), "", "  ")
+	var doc claudePolicySettings
+	if policy != nil {
+		doc = buildUnattendedPolicySettings(policy, fallbackWorktree)
+	}
+	if m := strings.TrimSpace(subagentModel); m != "" {
+		doc.Env = map[string]string{subagentModelEnvVar: m}
+	}
+	payload, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		cleanupDirOnErr()
 		return writtenPolicySettings{}, fmt.Errorf("marshal policy settings: %w", err)

@@ -53,6 +53,8 @@ type e2eUpstreams struct {
 	vendor    []e2eHit
 	anthropic []e2eHit
 	limited   map[string]bool
+	// onHit, when set, runs for every request before it is answered.
+	onHit func(e2eHit)
 }
 
 func (u *e2eUpstreams) limit(key string) {
@@ -72,7 +74,11 @@ func (u *e2eUpstreams) handler(into *[]e2eHit, limits bool) http.HandlerFunc {
 		u.mu.Lock()
 		*into = append(*into, hit)
 		limited := limits && u.limited[strings.TrimPrefix(hit.auth, "Bearer ")]
+		onHit := u.onHit
 		u.mu.Unlock()
+		if onHit != nil {
+			onHit(hit)
+		}
 		if limited {
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"rate_limit_error","message":"limited"}}`)
@@ -95,9 +101,11 @@ type e2eDaemon struct {
 	accounts *db.SQLiteAgentAccountStore
 	creds    *accountcred.Store
 	sessions *db.SQLiteSessionStore
+	chats    *db.SQLiteAgentChatStore
 	repoID   string
 	proxy    *proxy.ProxyServer
 	base     string
+	lc       *session.Lifecycle
 }
 
 // newE2EDaemon wires the production failover chain: the SQLite account store,
@@ -121,7 +129,8 @@ func newE2EDaemon(t *testing.T) *e2eDaemon {
 	materializer := accountwiring.NewMaterializer(
 		map[string]agent.RunnerClient{"claude": e2eClaudeRunner{}}, accounts, creds, zerolog.Nop())
 
-	lc := session.NewLifecycle(sessions, repos, db.NewAgentChatStore(database), db.NewCronJobStore(database),
+	chats := db.NewAgentChatStore(database)
+	lc := session.NewLifecycle(sessions, repos, chats, db.NewCronJobStore(database),
 		nil, nil, nil, nil, zerolog.Nop())
 	on := true
 	lc.SetRotationConfig(config.ManagedAgentAccountsConfig{Enabled: &on, FailoverProxy: &on})
@@ -156,8 +165,8 @@ func newE2EDaemon(t *testing.T) *e2eDaemon {
 		t.Fatalf("create repo: %v", err)
 	}
 	return &e2eDaemon{
-		ctx: ctx, upstream: up, vendor: vendor, accounts: accounts, creds: creds, sessions: sessions,
-		repoID: repo.ID, proxy: ps, base: "http://127.0.0.1:" + strconv.Itoa(ps.Port()),
+		ctx: ctx, upstream: up, vendor: vendor, accounts: accounts, creds: creds, sessions: sessions, chats: chats,
+		repoID: repo.ID, proxy: ps, base: "http://127.0.0.1:" + strconv.Itoa(ps.Port()), lc: lc,
 	}
 }
 

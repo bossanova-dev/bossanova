@@ -34,6 +34,10 @@ func credentialError(err error) error {
 	}
 	return err
 }
+
+// ListDevices carries bosso's per-device IsUpstreamProfileReadable verdict (from
+// daemoncaps.AgentAccountUpstreamPool, the first build that opens third-party
+// profile blobs; the older daemoncaps.AgentAccountUpstreamProfile does not).
 func (r *CredentialRemote) ListDevices(ctx context.Context) ([]credsync.Device, error) {
 	out, err := r.Client.ListAgentCredentialDevices(ctx, credentialRequest(r, &pb.ListAgentCredentialDevicesRequest{}))
 	if err != nil {
@@ -41,10 +45,11 @@ func (r *CredentialRemote) ListDevices(ctx context.Context) ([]credsync.Device, 
 	}
 	var result []credsync.Device
 	for _, d := range out.Msg.Devices {
-		result = append(result, credsync.Device{DaemonID: d.DaemonId, Status: d.Status, ApprovedByDaemonID: d.ApprovedByDaemonId, DevicePublicKey: d.DevicePublicKey, IdentityPublicKey: d.IdentityPublicKey, ApprovalSignature: d.ApprovalSignature})
+		result = append(result, credsync.Device{DaemonID: d.DaemonId, Status: d.Status, ApprovedByDaemonID: d.ApprovedByDaemonId, DevicePublicKey: d.DevicePublicKey, IdentityPublicKey: d.IdentityPublicKey, ApprovalSignature: d.ApprovalSignature, IsUpstreamProfileReadable: d.IsUpstreamProfileReadable})
 	}
 	return result, nil
 }
+
 func (r *CredentialRemote) GetKeySeal(ctx context.Context) (int64, []byte, error) {
 	out, err := r.Client.GetAgentCredentialKeySeal(ctx, credentialRequest(r, &pb.GetAgentCredentialKeySealRequest{}))
 	if err != nil {

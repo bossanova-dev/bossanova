@@ -47,7 +47,10 @@ func TestAccountSyncConcurrentVersionsStayAtomic(t *testing.T) {
 	}
 }
 
-func TestAccountSyncIgnoresThirdPartyUpstreamProfile(t *testing.T) {
+// A third-party profile account syncs like any other account: its registry
+// state and credential version are recorded. The credential itself travels only
+// as an end-to-end encrypted blob of its own kind (internal/credsync).
+func TestAccountSyncAppliesToThirdPartyUpstreamProfile(t *testing.T) {
 	store := NewAgentAccountStore(setupTestDB(t))
 	ctx := context.Background()
 	a, err := store.Create(ctx, CreateAgentAccountParams{
@@ -61,28 +64,22 @@ func TestAccountSyncIgnoresThirdPartyUpstreamProfile(t *testing.T) {
 	}
 	applied, err := store.UpdateSync(ctx, domain.ApplyAgentAccountSync{
 		LocalAgentAccountID:  a.ID,
-		SyncedAgentAccountID: "forged-sync-id",
+		SyncedAgentAccountID: "sync-ds",
 		Version:              1,
 		DesiredStatus:        string(domain.AgentAccountStatusDisabled),
 		Priority:             99,
 	})
-	if err != nil {
-		t.Fatalf("UpdateSync: %v", err)
+	if err != nil || !applied {
+		t.Fatalf("UpdateSync = %v, %v; want applied", applied, err)
 	}
-	if applied {
-		t.Fatal("UpdateSync applied to third-party upstream profile, want ignored")
-	}
-	if err := store.SetSync(ctx, a.ID, "forged-sync-id", 1); err != nil {
-		t.Fatalf("SetSync: %v", err)
-	}
-	if err := store.SetCredentialVersion(ctx, a.ID, 1); err == nil {
-		t.Fatal("SetCredentialVersion succeeded on third-party upstream profile, want error")
+	if err := store.SetCredentialVersion(ctx, a.ID, 1); err != nil {
+		t.Fatalf("SetCredentialVersion: %v", err)
 	}
 	got, err := store.Get(ctx, a.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SyncedAgentAccountID != "" || got.SyncVersion != 0 || got.SyncedCredentialVersion != 0 || got.Status != domain.AgentAccountStatusActive || got.Priority != 0 {
-		t.Fatalf("third-party upstream profile modified by sync: %+v", got)
+	if got.SyncedAgentAccountID != "sync-ds" || got.SyncVersion != 1 || got.SyncedCredentialVersion != 1 || got.UpstreamName != "deepseek" || got.UpstreamBaseURL != "https://api.deepseek.com/anthropic" {
+		t.Fatalf("synced profile account = %+v", got)
 	}
 }

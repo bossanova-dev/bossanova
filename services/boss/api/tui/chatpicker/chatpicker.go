@@ -27,6 +27,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/recurser/bossalib/agentcred"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/telemetry"
 )
@@ -145,6 +146,19 @@ type Model struct {
 	agentTable   ui.Table
 	pickingAgent bool // true while showing the one-shot agent picker
 
+	// Vendor pools and the new chat's pool choice (chatpicker_pool.go). The
+	// pool step follows the agent step for a Claude chat when the daemon has a
+	// vendor pool; newChatPool and newChatSubagentPool are each step's pick: nil
+	// follows the session, a pointer to "" is an explicit empty value.
+	pools                   []agentcred.PoolSummary
+	poolAccounts            []*pb.AgentAccount
+	poolStage               poolStage
+	poolTable               ui.Table
+	newChatAgent            string
+	newChatAfterAgentPicker bool
+	newChatPool             ui.PoolPick
+	newChatSubagentPool     ui.PoolPick
+
 	// preferredAgent is the configured default agent (Settings.DefaultAgent),
 	// seeded by App at construction and re-seeded from each confirmed pick. It
 	// takes precedence over the session's own agent as the picker's default
@@ -255,7 +269,7 @@ func newChatRenameInput() textinput.Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.fetchSession(), fetchAgents(m.client, m.ctx), m.fetchTrashedChats(), m.spinner.Tick, tickCmd())
+	return tea.Batch(m.fetchSession(), fetchAgents(m.client, m.ctx), m.fetchTrashedChats(), m.spinner.Tick, tickCmd(), fetchPools(m.client, m.ctx))
 }
 
 // hasPR reports whether the current session has a known pull-request number.
@@ -407,6 +421,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case agentsMsg:
 		return m.handleAgents(msg)
 
+	case poolsMsg:
+		return m.handlePools(msg), nil
+
 	case ChatsListedMsg:
 		return m.handleChatsListed(msg)
 
@@ -500,6 +517,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if rows := m.agentTable.Rows(); len(rows) > 0 {
 				m.agentTable.SetCursor(min(max(cursor, 0), len(rows)-1))
 			}
+		case m.poolStage != poolStageNone:
+			m.buildPoolTable()
 		case m.pickingAccount:
 			cursor := m.switchAccountTable.Cursor()
 			m.buildSwitchAccountTable()
@@ -552,6 +571,8 @@ func (m Model) View() tea.View {
 		return tea.NewView(m.renderLoading())
 	case m.pickingAgent:
 		return tea.NewView(m.renderAgentSelect())
+	case m.poolStage != poolStageNone:
+		return tea.NewView(m.renderPoolSelect())
 	case m.pickingAccount:
 		return tea.NewView(m.renderSwitchAccounts())
 	}

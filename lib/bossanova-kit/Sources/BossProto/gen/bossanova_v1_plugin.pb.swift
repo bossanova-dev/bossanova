@@ -1399,6 +1399,13 @@ public nonisolated struct Bossanova_V1_StartAgentRunRequest: Sendable {
   /// Clears the value of `unattendedPermissionPolicy`. Subsequent reads from it will return its default value.
   public mutating func clearUnattendedPermissionPolicy() {self._unattendedPermissionPolicy = nil}
 
+  /// subagent_model is the model id the agent should stamp on its no-model
+  /// subagents, written into the agent's flag-settings env (Claude:
+  /// CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+  /// the agent's own default. Agents with no subagent model setting ignore it;
+  /// bossd sends it only to Claude.
+  public var subagentModel: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1720,6 +1727,17 @@ public nonisolated struct Bossanova_V1_BuildInteractiveCommandRequest: @unchecke
   public var hasUnattendedPermissionPolicy: Bool {_storage._unattendedPermissionPolicy != nil}
   /// Clears the value of `unattendedPermissionPolicy`. Subsequent reads from it will return its default value.
   public mutating func clearUnattendedPermissionPolicy() {_uniqueStorage()._unattendedPermissionPolicy = nil}
+
+  /// subagent_model is the model id the agent should stamp on its no-model
+  /// subagents, written into the agent's flag-settings env (Claude:
+  /// CLAUDE_CODE_SUBAGENT_MODEL). It is not a secret. Empty leaves subagents on
+  /// the agent's own default. Agents with no subagent model setting ignore it;
+  /// bossd sends it only to Claude. It travels here, not in config_home_env,
+  /// which deliberately carries only the home selectors.
+  public var subagentModel: String {
+    get {_storage._subagentModel}
+    set {_uniqueStorage()._subagentModel = newValue}
+  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4276,7 +4294,7 @@ nonisolated extension Bossanova_V1_UnattendedPermissionPolicy: SwiftProtobuf.Mes
 
 nonisolated extension Bossanova_V1_StartAgentRunRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".StartAgentRunRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}work_dir\0\u{1}plan\0\u{3}resume_id\0\u{3}session_id\0\u{3}log_path\0\u{1}model\0\u{3}extra_env\0\u{3}headless_capability_profile\0\u{2}\u{3}effort\0\u{3}project_trust\0\u{3}should_trust_project_config\0\u{3}unattended_permission_policy\0\u{b}managed_mcp_config_path\0\u{b}is_strict_managed_mcp_config\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}work_dir\0\u{1}plan\0\u{3}resume_id\0\u{3}session_id\0\u{3}log_path\0\u{1}model\0\u{3}extra_env\0\u{3}headless_capability_profile\0\u{2}\u{3}effort\0\u{3}project_trust\0\u{3}should_trust_project_config\0\u{3}unattended_permission_policy\0\u{3}subagent_model\0\u{b}managed_mcp_config_path\0\u{b}is_strict_managed_mcp_config\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -4296,6 +4314,7 @@ nonisolated extension Bossanova_V1_StartAgentRunRequest: SwiftProtobuf.Message, 
       case 12: try { try decoder.decodeSingularEnumField(value: &self.projectTrust) }()
       case 13: try { try decoder.decodeSingularBoolField(value: &self.shouldTrustProjectConfig) }()
       case 14: try { try decoder.decodeSingularMessageField(value: &self._unattendedPermissionPolicy) }()
+      case 15: try { try decoder.decodeSingularStringField(value: &self.subagentModel) }()
       default: break
       }
     }
@@ -4342,6 +4361,9 @@ nonisolated extension Bossanova_V1_StartAgentRunRequest: SwiftProtobuf.Message, 
     try { if let v = self._unattendedPermissionPolicy {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
     } }()
+    if !self.subagentModel.isEmpty {
+      try visitor.visitSingularStringField(value: self.subagentModel, fieldNumber: 15)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -4358,6 +4380,7 @@ nonisolated extension Bossanova_V1_StartAgentRunRequest: SwiftProtobuf.Message, 
     if lhs.projectTrust != rhs.projectTrust {return false}
     if lhs.shouldTrustProjectConfig != rhs.shouldTrustProjectConfig {return false}
     if lhs._unattendedPermissionPolicy != rhs._unattendedPermissionPolicy {return false}
+    if lhs.subagentModel != rhs.subagentModel {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -4728,7 +4751,7 @@ nonisolated extension Bossanova_V1_RemoveAgentRunHookResponse: SwiftProtobuf.Mes
 
 nonisolated extension Bossanova_V1_BuildInteractiveCommandRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".BuildInteractiveCommandRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}resume\0\u{3}log_path\0\u{3}initial_prompt\0\u{3}initial_command\0\u{3}worktree_path\0\u{3}append_system_prompt\0\u{1}model\0\u{4}\u{5}config_home_env\0\u{1}effort\0\u{3}initial_input_path\0\u{3}hook_port\0\u{3}project_trust\0\u{4}\u{2}hook_receipt_token\0\u{3}is_claude_proxy_enabled\0\u{3}unattended_permission_policy\0\u{b}mcp_config_path\0\u{b}strict_mcp_config\0\u{b}managed_mcp_config_path\0\u{b}strict_managed_mcp_config\0\u{b}should_trust_project_config\0\u{b}should_revoke_project_trust\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{c}\u{1}\u{c}\u{12}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}resume\0\u{3}log_path\0\u{3}initial_prompt\0\u{3}initial_command\0\u{3}worktree_path\0\u{3}append_system_prompt\0\u{1}model\0\u{4}\u{5}config_home_env\0\u{1}effort\0\u{3}initial_input_path\0\u{3}hook_port\0\u{3}project_trust\0\u{4}\u{2}hook_receipt_token\0\u{3}is_claude_proxy_enabled\0\u{3}unattended_permission_policy\0\u{3}subagent_model\0\u{b}mcp_config_path\0\u{b}strict_mcp_config\0\u{b}managed_mcp_config_path\0\u{b}strict_managed_mcp_config\0\u{b}should_trust_project_config\0\u{b}should_revoke_project_trust\0\u{c}\u{9}\u{1}\u{c}\u{a}\u{1}\u{c}\u{b}\u{1}\u{c}\u{c}\u{1}\u{c}\u{12}\u{1}")
 
   fileprivate class _StorageClass {
     var _sessionID: String = String()
@@ -4747,6 +4770,7 @@ nonisolated extension Bossanova_V1_BuildInteractiveCommandRequest: SwiftProtobuf
     var _isClaudeProxyEnabled: Bool = false
     var _hookReceiptToken: String = String()
     var _unattendedPermissionPolicy: Bossanova_V1_UnattendedPermissionPolicy? = nil
+    var _subagentModel: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -4773,6 +4797,7 @@ nonisolated extension Bossanova_V1_BuildInteractiveCommandRequest: SwiftProtobuf
       _isClaudeProxyEnabled = source._isClaudeProxyEnabled
       _hookReceiptToken = source._hookReceiptToken
       _unattendedPermissionPolicy = source._unattendedPermissionPolicy
+      _subagentModel = source._subagentModel
     }
   }
 
@@ -4807,6 +4832,7 @@ nonisolated extension Bossanova_V1_BuildInteractiveCommandRequest: SwiftProtobuf
         case 19: try { try decoder.decodeSingularStringField(value: &_storage._hookReceiptToken) }()
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._isClaudeProxyEnabled) }()
         case 21: try { try decoder.decodeSingularMessageField(value: &_storage._unattendedPermissionPolicy) }()
+        case 22: try { try decoder.decodeSingularStringField(value: &_storage._subagentModel) }()
         default: break
         }
       }
@@ -4867,6 +4893,9 @@ nonisolated extension Bossanova_V1_BuildInteractiveCommandRequest: SwiftProtobuf
       try { if let v = _storage._unattendedPermissionPolicy {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 21)
       } }()
+      if !_storage._subagentModel.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._subagentModel, fieldNumber: 22)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -4892,6 +4921,7 @@ nonisolated extension Bossanova_V1_BuildInteractiveCommandRequest: SwiftProtobuf
         if _storage._isClaudeProxyEnabled != rhs_storage._isClaudeProxyEnabled {return false}
         if _storage._hookReceiptToken != rhs_storage._hookReceiptToken {return false}
         if _storage._unattendedPermissionPolicy != rhs_storage._unattendedPermissionPolicy {return false}
+        if _storage._subagentModel != rhs_storage._subagentModel {return false}
         return true
       }
       if !storagesAreEqual {return false}

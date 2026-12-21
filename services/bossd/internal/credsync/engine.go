@@ -175,8 +175,13 @@ func (e *Engine) Publish(ctx context.Context, syncedID, localID string) error {
 	if err != nil {
 		return err
 	}
+	err = e.requireProfileReaders(ctx, plain)
+	e.noteProfileHold(localID, err)
+	if err != nil {
+		return err
+	}
 	blob := Blob{SyncedAgentAccountID: syncedID, CredentialVersion: local.SyncedCredentialVersion + 1, KeyGeneration: e.generation}
-	blob.Ciphertext, err = EncryptCredential(e.key, plain, e.aad(blob))
+	blob.Ciphertext, err = e.seal(e.key, plain, blob)
 	if err != nil {
 		return err
 	}
@@ -220,7 +225,7 @@ func (e *Engine) receive(ctx context.Context, syncedID string) error {
 	if !missing && !local.IsAuthInvalid && (local.SyncedCredentialVersion == 0 || local.SyncedCredentialVersion == blob.CredentialVersion) {
 		return nil
 	}
-	plain, err := DecryptCredential(e.key, blob.Ciphertext, e.aad(blob))
+	plain, err := e.open(blob)
 	if err != nil {
 		return err
 	}
@@ -328,13 +333,13 @@ func (e *Engine) roll(ctx context.Context, revokedID string, devices []Device) e
 		if blob.KeyGeneration != e.generation {
 			return ErrRollback
 		}
-		plain, err := DecryptCredential(e.key, blob.Ciphertext, e.aad(blob))
+		plain, err := e.open(blob)
 		if err != nil {
 			return err
 		}
 		blob.KeyGeneration = generation
 		blob.CredentialVersion++
-		blob.Ciphertext, err = EncryptCredential(key, plain, e.aad(blob))
+		blob.Ciphertext, err = e.seal(key, plain, blob)
 		if err != nil {
 			return err
 		}
@@ -379,7 +384,7 @@ func (e *Engine) PublishRefresh(ctx context.Context, syncedID, localID string, p
 	if current.CredentialVersion < local.SyncedCredentialVersion {
 		return ErrRollback
 	}
-	remotePlain, err := DecryptCredential(e.key, current.Ciphertext, e.aad(current))
+	remotePlain, err := e.open(current)
 	if err != nil {
 		return err
 	}
@@ -398,7 +403,7 @@ func (e *Engine) PublishRefresh(ctx context.Context, syncedID, localID string, p
 		return ErrCredentialReplaced
 	}
 	blob := Blob{SyncedAgentAccountID: syncedID, CredentialVersion: current.CredentialVersion + 1, KeyGeneration: e.generation}
-	blob.Ciphertext, err = EncryptCredential(e.key, plain, e.aad(blob))
+	blob.Ciphertext, err = e.seal(e.key, plain, blob)
 	if err != nil {
 		return err
 	}
@@ -446,7 +451,7 @@ func (e *Engine) ResolveRefreshVersion(ctx context.Context, syncedID, localID st
 	if current.CredentialVersion < local.SyncedCredentialVersion {
 		return 0, ErrRollback
 	}
-	remotePlain, err := DecryptCredential(e.key, current.Ciphertext, e.aad(current))
+	remotePlain, err := e.open(current)
 	if err != nil {
 		return 0, err
 	}
@@ -470,6 +475,9 @@ func (e *Engine) convergeLocked(ctx context.Context, syncedID, localID string) (
 	if err != nil {
 		return 0, err
 	}
+	if kindOf(plain) != "" {
+		return 0, ErrProfileNotConverged
+	}
 	fingerprint, err := refreshFingerprint(plain)
 	if err != nil {
 		return 0, fmt.Errorf("credential sync: read local credential for %s; reauthenticate this daemon's account: %w: %w", syncedID, ErrLocalCredentialUnrefreshable, err)
@@ -487,7 +495,7 @@ func (e *Engine) convergeLocked(ctx context.Context, syncedID, localID string) (
 			if current.KeyGeneration != e.generation {
 				return 0, fmt.Errorf("credential sync: read published credential for %s: published generation %d, device generation %d: %w", syncedID, current.KeyGeneration, e.generation, ErrRollback)
 			}
-			remotePlain, err := DecryptCredential(e.key, current.Ciphertext, e.aad(current))
+			remotePlain, err := e.open(current)
 			var remoteFingerprint []byte
 			if err == nil {
 				remoteFingerprint, err = refreshFingerprint(remotePlain)
@@ -501,7 +509,7 @@ func (e *Engine) convergeLocked(ctx context.Context, syncedID, localID string) (
 			version = current.CredentialVersion
 		}
 		blob := Blob{SyncedAgentAccountID: syncedID, CredentialVersion: version + 1, KeyGeneration: e.generation}
-		blob.Ciphertext, err = EncryptCredential(e.key, plain, e.aad(blob))
+		blob.Ciphertext, err = e.seal(e.key, plain, blob)
 		if err != nil {
 			return 0, err
 		}

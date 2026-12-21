@@ -75,3 +75,46 @@ func UnsupportedCommandText(hostname string) string {
 	}
 	return fmt.Sprintf("boss on %s is too old to do this from here", hostname)
 }
+
+// SessionPoolsUnsupportedText is what an operator reads when the machine they
+// start a session or chat on is too old to honour a pool choice. The session is
+// not created: the machine would run it on the default pool instead. hostname
+// may be empty.
+func SessionPoolsUnsupportedText(hostname string) string {
+	if hostname == "" {
+		return "this machine's boss is too old to run a session on a chosen pool; update it, or start the session without a pool"
+	}
+	return fmt.Sprintf("boss on %s is too old to run a session on a chosen pool; update it, or start the session without a pool", hostname)
+}
+
+// RepoSubagentPoolUnsupportedText is what an operator reads when the machine
+// they set a repository's default subagent pool on is too old to store it. The
+// setting is not changed. hostname may be empty.
+func RepoSubagentPoolUnsupportedText(hostname string) string {
+	if hostname == "" {
+		return "this machine's boss is too old to keep a default subagent pool for a repository; update it first"
+	}
+	return fmt.Sprintf("boss on %s is too old to keep a default subagent pool for a repository; update it first", hostname)
+}
+
+// UpstreamAddNeedsEncryptionText is what an operator reads when the web asks a
+// machine to add a third-party model key while its Encryption required switch is
+// off. The key would reach the machine, but the web refuses to send one to a
+// machine that does not require encryption, and the machine refuses it too.
+// hostname may be empty.
+func UpstreamAddNeedsEncryptionText(hostname string) string {
+	where := "this machine"
+	if hostname != "" {
+		where = hostname
+	}
+	return fmt.Sprintf("a third-party model key can only be added from the web when Encryption required is on for %s, "+
+		"so the key stays sealed end to end; turn it on in the daemon's settings in the web app "+
+		"(or run `boss settings --encryption-required` on it), or add the key with the CLI or TUI: "+
+		"boss account add claude --preset <preset>", where)
+}
+
+// UpstreamAddUnsealedText is what bossd answers a third-party model key that did
+// not arrive in a sealed command body. Whatever relayed it saw the key, so it is
+// refused and the key should be treated as exposed.
+const UpstreamAddUnsealedText = "a third-party model key must arrive sealed end to end and this one did not, so nothing was stored; " +
+	"add the key with the CLI or TUI on the machine instead: boss account add claude --preset <preset>"

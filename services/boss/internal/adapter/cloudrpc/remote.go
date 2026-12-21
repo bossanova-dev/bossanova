@@ -155,6 +155,7 @@ func (c *RemoteClient) UpdateRepo(ctx context.Context, req *pb.UpdateRepoRequest
 		CanAutoRepair:                   req.CanAutoRepair,
 		ShouldArchiveSessionsAfterMerge: req.ShouldArchiveSessionsAfterMerge,
 		SentryOrg:                       req.SentryOrg,
+		DefaultSubagentPool:             req.DefaultSubagentPool,
 		ExpectedUpdatedAt:               req.GetExpectedUpdatedAt(),
 	}
 	if req.MergeStrategy != nil {
@@ -240,6 +241,7 @@ func remoteSettingsToRepo(s *pb.RepoSettings) *pb.Repo {
 		CanAutoRepair:                   s.GetCanAutoRepair(),
 		ShouldArchiveSessionsAfterMerge: s.GetShouldArchiveSessionsAfterMerge(),
 		SentryOrg:                       s.GetSentryOrg(),
+		DefaultSubagentPool:             s.GetDefaultSubagentPool(),
 		UpdatedAt:                       s.GetUpdatedAt(),
 	}
 	if s.SetupScript != nil {
@@ -1551,6 +1553,12 @@ func (c *RemoteClient) ListAgentAccounts(_ context.Context, _ string, _ bool) ([
 
 func (c *RemoteClient) AddAgentAccount(_ context.Context, _ *pb.AddAgentAccountRequest) (*pb.AgentAccount, error) {
 	return nil, rpcerror.WrapError(errLocalOnly("AddAgentAccount"))
+}
+
+// SupportsUpstreamPool refuses: a vendor key goes straight to a local daemon,
+// never through the cloud orchestrator.
+func (c *RemoteClient) SupportsUpstreamPool(context.Context) (bool, error) {
+	return false, errLocalOnly("adding a vendor key")
 }
 
 func (c *RemoteClient) RefreshAgentAccount(_ context.Context, _ *pb.RefreshAgentAccountRequest) (*pb.RefreshAgentAccountResponse, error) {

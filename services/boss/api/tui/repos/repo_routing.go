@@ -36,6 +36,7 @@ func (m RepoSettingsModel) TextEntryActive() bool     { return m.textEntryActive
 func (m RepoSettingsModel) ModalOrBusy() bool {
 	return m.trustConfirm ||
 		m.orgPickerOpen ||
+		m.subagentPool.open ||
 		m.orgSaving ||
 		m.cloud.confirm != "" ||
 		m.cloud.picker.Open ||

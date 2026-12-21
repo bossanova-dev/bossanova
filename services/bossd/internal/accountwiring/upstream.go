@@ -54,12 +54,9 @@ func profileSpawnEnv(acct *domain.AgentAccount, blob []byte) (map[string]string,
 // aliases resolve to the profile's ids, and the marker tells the failover proxy
 // overlay to take over auth. It never carries the key.
 func upstreamSpawnEnv(profile *agentcred.UpstreamProfile) map[string]string {
-	return map[string]string{
-		domain.UpstreamProfileEnvKey:     profile.Name,
-		"ANTHROPIC_DEFAULT_OPUS_MODEL":   profile.Models.For("opus"),
-		"ANTHROPIC_DEFAULT_SONNET_MODEL": profile.Models.For("sonnet"),
-		"ANTHROPIC_DEFAULT_HAIKU_MODEL":  profile.Models.For("haiku"),
-	}
+	env := domain.UpstreamModelEnv(profile)
+	env[domain.UpstreamProfileEnvKey] = profile.Name
+	return env
 }
 
 // UpstreamAuth resolves the credential the failover proxy presents for a

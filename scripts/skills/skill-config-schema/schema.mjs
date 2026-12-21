@@ -703,6 +703,9 @@ export const schema = object({
       additionalProperties: false,
       'x-unknown': 'warn',
     },
+    // A malformed list warns and falls back to the default roles in skills-toolbox/skill-models.mjs,
+    // which owns the value shape (an array of MODEL_ROLES names).
+    subagentPoolRoles: known,
     buildDefaults: object({
       'x-msg': { type: 'buildDefaults must be an object when present' },
       properties: {

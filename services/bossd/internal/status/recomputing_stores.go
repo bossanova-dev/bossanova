@@ -28,6 +28,7 @@ type sessionResurrectStore interface {
 type SessionStore interface {
 	sessionTrackerStore
 	sessionResurrectStore
+	db.SessionSubagentStore
 	Create(ctx context.Context, params db.CreateSessionParams) (*models.Session, error)
 	Get(ctx context.Context, id string) (*models.Session, error)
 	List(ctx context.Context, repoID string) ([]*models.Session, error)

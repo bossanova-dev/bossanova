@@ -55,8 +55,14 @@ func TestAccountSwitchCommandShape(t *testing.T) {
 	if err := sw.Args(sw, []string{"sess", "acct"}); err != nil {
 		t.Errorf("expected two positional args to be accepted, got %v", err)
 	}
-	if err := sw.Args(sw, []string{"only-one"}); err == nil {
-		t.Errorf("expected one positional arg to be rejected")
+	if err := sw.Args(sw, []string{"only-one"}); err != nil {
+		t.Errorf("one positional arg is the --subagent-pool form, got %v", err)
+	}
+	if err := sw.Args(sw, nil); err == nil {
+		t.Errorf("expected no positional args to be rejected")
+	}
+	if err := sw.Args(sw, []string{"a", "b", "c"}); err == nil {
+		t.Errorf("expected three positional args to be rejected")
 	}
 }
 

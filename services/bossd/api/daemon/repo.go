@@ -306,6 +306,13 @@ func (s *Server) UpdateRepo(ctx context.Context, req *connect.Request[pb.UpdateR
 		}
 		params.WorktreeBaseDir = &dir
 	}
+	if msg.DefaultSubagentPool != nil {
+		pool, err := s.validDefaultSubagentPool(ctx, msg.GetDefaultSubagentPool())
+		if err != nil {
+			return nil, err
+		}
+		params.DefaultSubagentPool = &pool
+	}
 	if msg.ExpectedUpdatedAt != nil {
 		t := msg.ExpectedUpdatedAt.AsTime()
 		params.ExpectedUpdatedAt = &t

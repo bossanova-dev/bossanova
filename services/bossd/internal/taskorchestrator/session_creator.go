@@ -131,6 +131,9 @@ type lifecycleSessionCreator struct {
 	// interactive path would pick. A resolver error never fails creation — the
 	// session is created unbound (account 0).
 	defaultAccount DefaultAgentAccountResolver
+	// subagentBinder, when non-nil, gives task-created sessions their repo's
+	// default subagent pool. It never fails creation; see RepoSubagentBinder.
+	subagentBinder RepoSubagentBinder
 	logger         zerolog.Logger
 }
 
@@ -189,7 +192,8 @@ func NewSessionCreatorWithNotifier(
 // NewSessionCreatorWithAgentAccountResolver is like NewSessionCreatorWithNotifier
 // but also takes a DefaultAgentAccountResolver so task-created sessions apply the
 // creation-time default-account policy. A nil resolver preserves the prior
-// (unbound) behavior.
+// (unbound) behavior. Options add further collaborators, e.g.
+// WithRepoSubagentBinder.
 func NewSessionCreatorWithAgentAccountResolver(
 	sessions db.SessionStore,
 	lifecycle SessionStarter,
@@ -198,8 +202,9 @@ func NewSessionCreatorWithAgentAccountResolver(
 	onSessionDeleted func(context.Context, string),
 	defaultAccount DefaultAgentAccountResolver,
 	logger zerolog.Logger,
+	opts ...SessionCreatorOption,
 ) SessionCreator {
-	return &lifecycleSessionCreator{
+	c := &lifecycleSessionCreator{
 		sessions:             sessions,
 		lifecycle:            lifecycle,
 		defaultAgentProvider: defaultAgentProvider,
@@ -208,6 +213,10 @@ func NewSessionCreatorWithAgentAccountResolver(
 		defaultAccount:       defaultAccount,
 		logger:               logger.With().Str("component", "session-creator").Logger(),
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 func (c *lifecycleSessionCreator) resolveAgentName(requested string) string {
@@ -318,6 +327,8 @@ func (c *lifecycleSessionCreator) CreateSession(ctx context.Context, opts Create
 			BranchName:      branchName,
 		}
 		params.AccountID = c.resolveDefaultAccountID(ctx, agentName, opts.Model)
+		// After the account: the pool check may depend on the main account.
+		params.Subagent = c.defaultSubagentBinding(ctx, opts.RepoID, agentName, params.AccountID, opts.Model)
 		sess, err = c.sessions.Create(ctx, params)
 	}
 	if err != nil {

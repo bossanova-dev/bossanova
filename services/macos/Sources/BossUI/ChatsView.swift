@@ -563,19 +563,10 @@ struct TranscriptView: View {
 struct ActivityLine: View {
   let text: String
   let isSpinning: Bool
-  @State var angle = 0.0
-  @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   var body: some View {
     HStack(spacing: Scale.sp6) {
-      if isSpinning {
-        Image(web: .sparkle, size: Scale.iconLg)
-          .rotationEffect(.degrees(angle))
-          .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { angle = 360 }
-          }
-      }
+      if isSpinning { SpinningIcon(name: .sparkle, size: Scale.iconLg, color: Palette.secondary) }
       Text(text)
     }
     .font(.system(size: Scale.fsMini))

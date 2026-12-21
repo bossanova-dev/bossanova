@@ -513,9 +513,11 @@ type WorktreeManager interface {
 
 	// InjectPRNumbers rewrites the commit subjects on branch between its
 	// merge-base with baseRef and HEAD, inserting "[#<prNumber>]" into any
-	// conventional-commit subject that lacks it, then force-pushes the rewrite
-	// to origin. Idempotent: already-tagged subjects are left untouched and no
-	// push happens when nothing changes. Requires a clean working tree.
+	// subject that carries no PR tag at all, then force-pushes the rewrite to
+	// origin. A subject already tagged for any PR (a stacked branch's borrowed
+	// commits) is left byte-identical. Idempotent: when no subject needs a tag
+	// there is no rebase and no force-push, only a plain push. Requires a clean
+	// working tree.
 	InjectPRNumbers(ctx context.Context, worktreePath, branch string, prNumber int, baseRef string) error
 
 	// Status runs `git status --porcelain` in the given worktree and returns
@@ -3005,7 +3007,25 @@ var (
 	// (The prefix RE above may stay loose: its looseness is neutralised by the
 	// whole-subject equality check that follows it.)
 	draftPRPlaceholderTagRE = regexp.MustCompile(`^(\[#[0-9]+\] )+`)
+
+	// anyPRTagRE matches a PR tag for any PR number anywhere in a subject.
+	// InjectPRNumbers' pre-scan uses it, and injectPRTagExec feeds the same
+	// pattern to `grep -Eq`, so the two cannot disagree about what "tagged"
+	// means.
+	anyPRTagRE = regexp.MustCompile(anyPRTagPattern)
 )
+
+// anyPRTagPattern is a PR tag ("[#<digits>]") as a POSIX ERE that Go's regexp,
+// BSD grep -E and GNU grep -E all read the same way. It contains no single
+// quote, so injectPRTagExec can embed it in a single-quoted shell word.
+//
+// A subject that matches is already tagged, whichever PR the number names. A
+// stacked branch carries its parent PR's commits, already tagged for the
+// parent; adding this PR's tag in front of theirs produced subjects like
+// "feat(x): [#13344] [#13343] add y" and force-pushed a rewrite of commits
+// that had already been reviewed. A stray tag is never replaced or
+// supplemented.
+const anyPRTagPattern = `\[#[0-9]+\]`
 
 // IsDraftPRPlaceholderSubject reports whether subject is the draft-PR
 // bootstrap placeholder commit (DraftPRPlaceholderCommitSubject), tolerating
@@ -3047,7 +3067,9 @@ func IsDraftPRPlaceholderSubject(subject string) bool {
 // daemon so cron runs satisfy the commit-message PR-tag policy without spawning
 // a separate finalize chat. It rebases the branch onto its merge-base with
 // baseRef and, via a per-commit --exec, inserts "[#<prNumber>]" into each
-// conventional-commit subject missing it, then force-pushes the rewrite.
+// subject that carries no PR tag (anyPRTagPattern), then force-pushes the
+// rewrite. Subjects already tagged for any PR, including another PR's commits
+// on a stacked branch, stay byte-identical.
 //
 // All git hooks are disabled for the rewrite — the husky commit-msg hook is
 // absent or broken in session worktrees — and GPG signing is forced off so an
@@ -3075,8 +3097,9 @@ func (m *Manager) InjectPRNumbers(ctx context.Context, worktreePath, branch stri
 	tag := "[#" + strconv.Itoa(prNumber) + "]"
 
 	// Pre-scan the subjects: skip the rebase entirely when every commit already
-	// carries the tag. A no-op `--exec` rebase still rewrites committer dates
-	// (new SHAs), so this guard keeps a re-run a true no-op.
+	// carries a PR tag (this PR's or another's). A no-op `--exec` rebase still
+	// rewrites committer dates (new SHAs), so this guard keeps a re-run, and a
+	// stacked branch whose commits are all tagged, a true no-op.
 	subjects, err := runGit(ctx, worktreePath, "log", "--format=%s", baseSHA+"..HEAD")
 	if err != nil {
 		return fmt.Errorf("list commit subjects since base: %w", err)
@@ -3098,7 +3121,7 @@ func (m *Manager) InjectPRNumbers(ctx context.Context, worktreePath, branch stri
 		if trimmed == "" || IsDraftPRPlaceholderSubject(trimmed) {
 			continue
 		}
-		if !strings.Contains(s, tag) {
+		if !anyPRTagRE.MatchString(s) {
 			needsTag = true
 			break
 		}
@@ -3151,7 +3174,8 @@ func remoteBranchHead(ctx context.Context, worktreePath, branch string) (string,
 
 // injectPRTagExec builds the shell command git runs after each replayed commit
 // during InjectPRNumbers' rebase. It mirrors add-pr-numbers.sh: skip if the
-// subject already has the tag, otherwise insert it after the conventional
+// subject already has a PR tag for any PR (anyPRTagPattern, the same pattern
+// the pre-scan uses), otherwise insert tag after the conventional
 // "type(scope): " (or "type: ") prefix, falling back to appending it. The
 // message is amended via stdin (-F -) so no subject quoting is needed, and
 // --no-verify skips the worktree's commit-msg hook.
@@ -3178,7 +3202,7 @@ func injectPRTagExec(tag string) string {
 	return "s=$(git log -1 --format=%s); " +
 		"p=$(printf '%s' \"$s\" | sed -E '" + stripPlaceholderTagSed + "'); " +
 		"if [ \"$p\" = '" + DraftPRPlaceholderCommitSubject + "' ]; then exit 0; fi; " +
-		"if printf '%s' \"$s\" | grep -qF '" + tag + "'; then exit 0; fi; " +
+		"if printf '%s' \"$s\" | grep -Eq '" + anyPRTagPattern + "'; then exit 0; fi; " +
 		"n=$(printf '%s' \"$s\" | sed 's/): /): " + tag + " /'); " +
 		"if [ \"$n\" = \"$s\" ]; then n=$(printf '%s' \"$s\" | sed 's/^\\([a-z][a-z]*\\): /\\1: " + tag + " /'); fi; " +
 		"if [ \"$n\" = \"$s\" ]; then n=\"$s " + tag + "\"; fi; " +

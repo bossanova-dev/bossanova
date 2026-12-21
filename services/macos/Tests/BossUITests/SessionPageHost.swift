@@ -16,6 +16,8 @@ struct SessionPageHost {
   let model: AppModel
   let fake: FakeBackend
   let session: Session
+  /// The page's layout passes, which stop once it is still.
+  let layouts: LayoutCount
 
   /// Hosts `page` for `sessionID` and runs `body` once its reply box holds the keyboard.
   ///
@@ -56,8 +58,9 @@ struct SessionPageHost {
         defer: false)
       // Swift owns the window, so closing it must not free it too.
       window.isReleasedWhenClosed = false
-      window.contentView = NSHostingView(
+      let host = LayoutCountingHost(
         rootView: page(session, model).defaultAppStorage(UserDefaults(suiteName: "page-\(UUID().uuidString)")!))
+      window.contentView = host
       window.orderFront(nil)
       defer {
         // Drops the page's views now, and with them their reads of this fake, so the next test
@@ -72,7 +75,7 @@ struct SessionPageHost {
       }
       window.makeFirstResponder(try #require(reply, "the reply box appears"))
       try #require(editor(in: window) != nil, "the reply box holds the keyboard")
-      try await body(SessionPageHost(window: window, model: model, fake: fake, session: session))
+      try await body(SessionPageHost(window: window, model: model, fake: fake, session: session, layouts: host.count))
       withExtendedLifetime((sessions, shown, chats, transcripts)) {}
     }
   }

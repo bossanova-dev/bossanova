@@ -732,7 +732,6 @@ struct ProofFrame: NSViewRepresentable {
 /// What the review page's box shows until the page draws (the web's ProofCover and
 /// SummarySkeleton): the theme's ground and the summary's shape, pulsing.
 struct ProofCover: View {
-  @State var isDim = false
   @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   var body: some View {
@@ -764,15 +763,12 @@ struct ProofCover: View {
         }
         .frame(maxWidth: 880)
         .padding(Scale.sp24)
-        .opacity(isDim ? 0.5 : 1)
+        // The ground's colour over the shape at half strength draws the shape at half opacity.
+        .overlay { PulsingVeil(color: Palette.content, isOn: !reduceMotion) }
         .accessibilityHidden(true)
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Loading the review page")
-    .onAppear {
-      guard !reduceMotion else { return }
-      withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { isDim = true }
-    }
   }
 
   func block(height: CGFloat, fraction: CGFloat = 1) -> some View {
@@ -780,5 +776,69 @@ struct ProofCover: View {
       RoundedRectangle(cornerRadius: Scale.r3xs).fill(Palette.skeleton).frame(width: geo.size.width * fraction, height: height)
     }
     .frame(height: height)
+  }
+}
+
+/// A veil of one colour fading to half strength and back, as the web pulses its skeletons. The fade
+/// is a Core Animation on the veil's own layer: a SwiftUI animation repeating forever has the
+/// window's whole view graph update every frame, which a long conversation beside it cannot afford.
+struct PulsingVeil: NSViewRepresentable {
+  let color: Color
+  var isOn = true
+
+  func makeNSView(context: Context) -> Veil { Veil() }
+
+  func updateNSView(_ veil: Veil, context: Context) {
+    veil.color = color
+    veil.needsDisplay = true
+    veil.pulses = isOn
+  }
+
+  final class Veil: NSView {
+    static let pulseKey = "pulse"
+    var color: Color?
+    var pulses = false {
+      didSet { if pulses != oldValue { updatePulse() } }
+    }
+
+    init() {
+      super.init(frame: .zero)
+      wantsLayer = true
+      layer?.opacity = 0
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not decoded") }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    /// Called again when the appearance changes, so the veil follows light and dark.
+    override func updateLayer() {
+      layer?.backgroundColor = color.map { Token.appKit($0).cgColor }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// A layer leaving its window drops its animations, so a return starts the pulse again.
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      updatePulse()
+    }
+
+    func updatePulse() {
+      guard let layer else { return }
+      guard pulses, window != nil else {
+        layer.removeAnimation(forKey: Self.pulseKey)
+        return
+      }
+      guard layer.animation(forKey: Self.pulseKey) == nil else { return }
+      let pulse = CABasicAnimation(keyPath: "opacity")
+      pulse.fromValue = 0
+      pulse.toValue = 0.5
+      pulse.duration = 0.8
+      pulse.autoreverses = true
+      pulse.repeatCount = .infinity
+      pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      layer.add(pulse, forKey: Self.pulseKey)
+    }
   }
 }

@@ -798,9 +798,7 @@ public struct DeviceEnrolSection: View {
           "Preparing this Mac…",
           description: "Creating a join request with this Mac’s device keys."
         ) {
-          Image(web: .spin, size: Scale.iconLg)
-            .foregroundStyle(Palette.secondary)
-            .spinning(true)
+          SpinningIcon(name: .spin, size: Scale.iconLg, color: Palette.secondary)
             .accessibilityHidden(true)
         }
 
@@ -809,9 +807,7 @@ public struct DeviceEnrolSection: View {
           "Approving this Mac…",
           description: "Bossanova on this Mac is approving it. No code to compare."
         ) {
-          Image(web: .spin, size: Scale.iconLg)
-            .foregroundStyle(Palette.secondary)
-            .spinning(true)
+          SpinningIcon(name: .spin, size: Scale.iconLg, color: Palette.secondary)
             .accessibilityHidden(true)
         }
 

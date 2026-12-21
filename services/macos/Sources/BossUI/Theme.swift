@@ -110,6 +110,9 @@ public enum Token {
       blue: CGFloat(v & 0xff) / 255, alpha: alpha)
   }
 
+  /// A token as AppKit draws it, for an AppKit view that tints its own image.
+  static func appKit(_ color: Color) -> NSColor { NSColor(color) }
+
   /// `normal`, or `strong` under Increase Contrast: text and status colours step one token up.
   static func increased(_ normal: Color, to strong: Color) -> Color {
     let n = NSColor(normal)

@@ -4,11 +4,11 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 func TestStyledMatch(t *testing.T) {
-	em := vt.NewEmulator(30, 3)
+	em := cvt.NewEmulator(30, 3)
 	t.Cleanup(func() {
 		if err := em.Close(); err != nil {
 			t.Errorf("close emulator: %v", err)
@@ -39,7 +39,7 @@ func TestStyledMatch(t *testing.T) {
 }
 
 func TestStyledMatchFirstOccurrenceAndDefaults(t *testing.T) {
-	em := vt.NewEmulator(20, 2)
+	em := cvt.NewEmulator(20, 2)
 	t.Cleanup(func() {
 		if err := em.Close(); err != nil {
 			t.Errorf("close emulator: %v", err)

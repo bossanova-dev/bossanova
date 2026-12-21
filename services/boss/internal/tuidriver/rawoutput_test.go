@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 // syncBuffer is a thread-safe io.Writer wrapper so the readLoop goroutine and
@@ -99,7 +99,7 @@ func TestReadLoopDoesNotForwardEmptySuccessfulRead(t *testing.T) {
 			n   int
 			err error
 		}{{n: 0, err: nil}, {err: io.EOF}}},
-		vt:     vt.NewEmulator(80, 24),
+		vt:     cvt.NewEmulator(80, 24),
 		rawOut: raw,
 		done:   make(chan struct{}),
 	}

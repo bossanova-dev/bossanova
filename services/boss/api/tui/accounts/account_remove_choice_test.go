@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/cvt"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/charmbracelet/x/vt"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 )
@@ -308,7 +308,7 @@ func TestAccountRemoveChoice_RenderedPrompt(t *testing.T) {
 	m = updated.(AgentAccountsListModel)
 
 	raw := m.View().Content
-	em := vt.NewEmulator(120, 24)
+	em := cvt.NewEmulator(120, 24)
 	if _, err := em.Write([]byte(strings.ReplaceAll(raw, "\n", "\r\n"))); err != nil {
 		t.Fatalf("vt write: %v", err)
 	}

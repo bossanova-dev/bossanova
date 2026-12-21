@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 type responseWriteRecorder struct{ writes []int }
@@ -28,7 +28,7 @@ func TestResponseLoopForwardsTerminalResponses(t *testing.T) {
 	defer func() { _ = reader.Close() }()
 	defer func() { _ = writer.Close() }()
 
-	emulator := vt.NewEmulator(80, 24)
+	emulator := cvt.NewEmulator(80, 24)
 	d := &Driver{
 		pty:      writer,
 		vt:       emulator,
@@ -65,7 +65,7 @@ func TestResponseLoopForwardsTerminalResponses(t *testing.T) {
 func TestResponseLoopDoesNotForwardEmptyTerminalResponse(t *testing.T) {
 	// A closed emulator returns (0, io.EOF). responseLoop must exit without
 	// forwarding an empty response to the PTY.
-	emulator := vt.NewEmulator(80, 24)
+	emulator := cvt.NewEmulator(80, 24)
 	if err := emulator.Close(); err != nil {
 		t.Fatalf("Close emulator: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestResponseLoopDoesNotForwardEmptyTerminalResponse(t *testing.T) {
 // TestWaitForPollsAtDocumentedInterval keeps an unmet predicate from spinning
 // while it waits for the screen to change.
 func TestWaitForPollsAtDocumentedInterval(t *testing.T) {
-	d := &Driver{vt: vt.NewEmulator(80, 24)}
+	d := &Driver{vt: cvt.NewEmulator(80, 24)}
 	calls := 0
 	if err := d.WaitFor(110*time.Millisecond, func(string) bool {
 		calls++

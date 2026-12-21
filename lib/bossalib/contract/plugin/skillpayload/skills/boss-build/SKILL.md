@@ -1168,7 +1168,8 @@ Tokens:
 `do-not-merge-marked`; every route — `claim-deleted`, `notes-before-lock-release`,
 `stop-hooks-removed`, `completion-phase-done`, `lock-released`; optional — `blocked-pr-left-draft`,
 `entry-state-restored`, `already-satisfied-closed`,
-`no-change-breadcrumb-written`, `no-change-parked`, `pr-merged-by-completion`.
+`no-change-breadcrumb-written`, `no-change-parked`, `pr-merged-by-completion`,
+`blocked-run-finished`.
 
 ## Step 10: Settle
 
@@ -1281,6 +1282,28 @@ may change it.
       --target-url "$PR_URL" || echo "warning: boss/build receipt not posted — bookkeeping only, work state unaffected" >&2
   else
     echo "warning: boss/build receipt not posted — fetch failed or HEAD is not origin/$SESSION_BRANCH" >&2
+  fi
+  ```
+
+- **End an earlier block** (`REVIEW_READY` / `PARTIAL` with `BOSS_SESSION_ID` set, after the
+  Receipt): an earlier pass that ended `BLOCKED` left the session Blocked, and only the run's own
+  chat — which this pass is — can move it. When the session reads `BLOCKED`, run a plain finish
+  (never fatal) and stamp `blocked-run-finished` on exit 0; bossd then finalizes from Blocked,
+  readies the PR and clears the blocked reason and repair budget. That finalize re-runs PR-tag
+  injection on this head, so this is safe only with a bossd whose injection leaves commits already
+  tagged for any PR untouched (an older one stacks a second tag on a stacked branch's borrowed
+  commits and force-pushes the rewrite over the reviewed head). `OUTCOME` never changes.
+
+  ```bash
+  if [ -n "${BOSS_SESSION_ID:-}" ] &&
+    [ "$(boss show "$BOSS_SESSION_ID" --json 2>/dev/null |
+      node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).session?.state??""))}catch{}})')" = BLOCKED ]; then
+    if boss session finish --json; then
+      node "$BOSS_BUILD_TOOLBOX/finalize/route-contract.mjs" stamp --receipt "$BOSS_BUILD_ROUTE_RECEIPT" \
+        --token blocked-run-finished --run-id "$BLI_RUNID"
+    else
+      echo "warning: earlier block not finished — the session stays Blocked" >&2
+    fi
   fi
   ```
 

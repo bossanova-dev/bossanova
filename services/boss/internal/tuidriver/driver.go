@@ -19,14 +19,14 @@ import (
 
 	creackpty "github.com/creack/pty/v2"
 
-	"github.com/charmbracelet/x/vt"
+	"charm.land/cvt"
 )
 
 // Driver controls a TUI process running in a PTY.
 type Driver struct {
 	cmd      *exec.Cmd
 	pty      io.ReadWriteCloser
-	vt       *vt.Emulator
+	vt       *cvt.Emulator
 	mu       sync.Mutex // protects vt.Write, vt.String
 	width    int
 	height   int
@@ -82,7 +82,7 @@ func New(opts Options) (*Driver, error) {
 		return nil, fmt.Errorf("start pty: %w", err)
 	}
 
-	em := vt.NewEmulator(opts.Width, opts.Height)
+	em := cvt.NewEmulator(opts.Width, opts.Height)
 
 	d := &Driver{
 		cmd:      cmd,

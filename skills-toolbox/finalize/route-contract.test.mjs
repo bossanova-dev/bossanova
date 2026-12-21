@@ -38,6 +38,7 @@ test('terminal routes cover exactly the four published outcomes', () => {
     'no-change-breadcrumb-written',
     'no-change-parked',
     'pr-merged-by-completion',
+    'blocked-run-finished',
   ])
   for (const [outcome, tokens] of Object.entries(TERMINAL_ROUTES)) {
     assert.ok(tokens.length > 0, `${outcome} must owe at least one token`)
@@ -280,4 +281,34 @@ test('NO_CHANGE accepts no-change-parked and rejects it alongside already-satisf
   assert.equal(conflict.ok, false)
   assert.equal(conflict.honestOutcome, 'ROUTE_UNSATISFIED')
   assert.equal(conflict.error, 'conflicting no-change dispositions')
+})
+
+test('blocked-run-finished belongs to REVIEW_READY or PARTIAL, after stop-hooks-removed', () => {
+  const finishedAfterHooks = (outcome) => {
+    const stamps = TERMINAL_ROUTES[outcome].map((token) => ({ token }))
+    stamps.splice(stamps.findIndex(({ token }) => token === 'stop-hooks-removed') + 1, 0, {
+      token: 'blocked-run-finished',
+    })
+    return stamps
+  }
+  for (const outcome of ['REVIEW_READY', 'PARTIAL']) {
+    const result = assertRouteSatisfied(outcome, finishedAfterHooks(outcome))
+    assert.equal(result.ok, true, outcome)
+    assert.equal(result.honestOutcome, outcome)
+
+    const early = TERMINAL_ROUTES[outcome].map((token) => ({ token }))
+    early.splice(
+      early.findIndex(({ token }) => token === 'stop-hooks-removed'),
+      0,
+      { token: 'blocked-run-finished' },
+    )
+    const before = assertRouteSatisfied(outcome, early)
+    assert.equal(before.honestOutcome, 'ROUTE_UNSATISFIED')
+    assert.equal(before.error, 'blocked-run-finished before stop-hooks-removed')
+  }
+  for (const outcome of ['BLOCKED', 'NO_CHANGE']) {
+    const result = assertRouteSatisfied(outcome, finishedAfterHooks(outcome))
+    assert.equal(result.honestOutcome, 'ROUTE_UNSATISFIED')
+    assert.equal(result.error, 'blocked-run-finished outside REVIEW_READY or PARTIAL')
+  }
 })

@@ -13,8 +13,8 @@ go_library(
     deps = [
         "@com_github_charmbracelet_ultraviolet//:ultraviolet",
         "@com_github_charmbracelet_x_ansi//:ansi",
-        "@com_github_charmbracelet_x_vt//:vt",
         "@com_github_creack_pty_v2//:pty",
+        "@land_charm_cvt//:cvt",
     ],
 )
 
@@ -45,6 +45,6 @@ go_test(
     ],
     deps = [
         "@com_github_charmbracelet_ultraviolet//:ultraviolet",
-        "@com_github_charmbracelet_x_vt//:vt",
+        "@land_charm_cvt//:cvt",
     ],
 )

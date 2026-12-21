@@ -165,7 +165,6 @@ struct WorkFold: View {
   let label: String
   let isLive: Bool
   @State var isOpen = false
-  @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   static let icons: [String: WebIconName] = [
     "Read": .eye, "Edited": .pencil, "Wrote": .pencil, "Added": .pencil, "Deleted": .pencil, "Searched": .search,
@@ -176,7 +175,7 @@ struct WorkFold: View {
     VStack(alignment: .leading, spacing: 0) {
       Button { isOpen.toggle() } label: {
         HStack(spacing: Scale.sp3) {
-          if isLive { Image(web: .sparkle, size: Scale.iconSm).spinning(!reduceMotion).padding(Scale.sp3) }
+          if isLive { SpinningIcon(name: .sparkle, size: Scale.iconSm, color: Token.chatText3).padding(Scale.sp3) }
           Text(label)
           Image(web: .caretR, size: Scale.iconSm).rotationEffect(.degrees(isOpen ? 90 : 0)).padding(Scale.sp3)
         }

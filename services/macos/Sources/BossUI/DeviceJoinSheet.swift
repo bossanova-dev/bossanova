@@ -556,9 +556,7 @@ public struct DeviceJoinSheet: View {
 
         case .loadingCode:
           HStack(spacing: Scale.sp8) {
-            Image(web: .spin, size: Scale.iconLg)
-              .foregroundStyle(Palette.secondary)
-              .spinning(true)
+            SpinningIcon(name: .spin, size: Scale.iconLg, color: Palette.secondary)
               .accessibilityHidden(true)
             Text(sheetModel.codeStatusText)
               .font(.system(size: Scale.fsSmall))

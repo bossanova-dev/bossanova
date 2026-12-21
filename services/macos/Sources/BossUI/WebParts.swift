@@ -94,7 +94,6 @@ struct StatusPill: View {
   let text: String
   let intent: DisplayIntent
   var spinner = false
-  @Environment(\.accessibilityReduceMotion) var reduceMotion
 
   init(text: String, intent: DisplayIntent, spinner: Bool = false) {
     self.text = text
@@ -131,7 +130,7 @@ struct StatusPill: View {
       let parts = Self.split(text)
       HStack(spacing: Scale.sp4) {
         if spinner {
-          Image(web: .spin, size: Scale.iconXs).spinning(!reduceMotion)
+          SpinningIcon(name: .spin, size: Scale.iconXs, color: colors.text)
         } else if let glyph = parts.glyph {
           Text(glyph).font(.system(size: Scale.fsMini, weight: .semibold))
         }

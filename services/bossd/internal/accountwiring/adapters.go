@@ -29,6 +29,7 @@ import (
 	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/adapter/accountcred"
 	"github.com/recurser/bossd/internal/adapter/credmaterialize"
+	"github.com/recurser/bossd/internal/adapter/upstreamquota"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/domain"
@@ -284,6 +285,7 @@ type materializerAdapter struct {
 	store   AgentAccountStore
 	creds   CredentialStore
 	codex   *credmaterialize.Materializer
+	quota   upstreamquota.Reader
 	log     zerolog.Logger
 }
 
@@ -722,12 +724,7 @@ func (m *materializerAdapter) ProbeUsageSnapshot(ctx context.Context, accountID 
 		return domain.UsageSnapshot{}, fmt.Errorf("load account credential for usage probe: %w", err)
 	}
 	if isUpstreamProfileAccount(acct, blob) {
-		// The probe reads Anthropic's subscription limits with an OAuth token; a
-		// third-party key must never be sent there, and the vendor has no such
-		// endpoint. Report the probe as unsupported so rotation fails open.
-		return usageSnapshotFromRateLimitStatus(&bossanovav1.RateLimitStatus{
-			Status: bossanovav1.RateLimitPlanStatus_RATE_LIMIT_PLAN_STATUS_UNSUPPORTED,
-		}, time.Now().UTC()), nil
+		return m.probeUpstreamUsage(ctx, blob)
 	}
 	mat, err := client.MaterializeAgentAccount(ctx, &bossanovav1.MaterializeAgentAccountRequest{CredentialBlob: blob})
 	if err != nil {
@@ -824,6 +821,19 @@ func usageSnapshotFromRateLimitStatus(status *bossanovav1.RateLimitStatus, now t
 		snap.ModelWindows = append(snap.ModelWindows, modelWindow)
 	}
 	return snap
+}
+
+// upstreamUsageStatus is the plan status of a third-party quota reading, where
+// reported is false when the vendor gave none.
+func upstreamUsageStatus(snap domain.UsageSnapshot, reported bool) string {
+	switch {
+	case !reported:
+		return bossanovav1.RateLimitPlanStatus_RATE_LIMIT_PLAN_STATUS_UNSUPPORTED.String()
+	case snap.Util5h >= 1 || snap.Util7d >= 1:
+		return bossanovav1.RateLimitPlanStatus_RATE_LIMIT_PLAN_STATUS_RATE_LIMITED.String()
+	default:
+		return bossanovav1.RateLimitPlanStatus_RATE_LIMIT_PLAN_STATUS_ACTIVE.String()
+	}
 }
 
 // --- Lifecycle rotation adapters -----------------------------------------

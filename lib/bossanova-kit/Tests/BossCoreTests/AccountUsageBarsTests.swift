@@ -37,6 +37,7 @@ import Testing
     #expect(bars.map(\.percent) == ["12%", "90%"])
     #expect(bars.map(\.severity) == [.ok, .critical])
     #expect(bars.map(\.resetsIn) == ["4h", ""])
+    #expect(bars.map(\.resetsAt) == [now + 4.5 * hour, nil])
   }
 
   @Test(arguments: [(0.699, UsageBar.Severity.ok), (0.7, .warn), (0.899, .warn), (0.9, .critical)])
@@ -63,6 +64,7 @@ import Testing
     ]
     let a = account(u)
     let bars = try #require(a.usageBars(now: now))
+    #expect(a.accountWindows(now: now)?.map(\.id) == ["5h", "7d"])
     #expect(bars.dropFirst(2).map(\.label) == ["Fable", "Sonnet"])
     #expect(bars.dropFirst(2).map(\.severity) == [.critical, .ok])
     #expect(a.usageTitle(now: now).contains("Fable weekly window 92% used, resets in 1h"))

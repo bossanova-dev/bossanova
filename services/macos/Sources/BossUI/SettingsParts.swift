@@ -709,6 +709,21 @@ struct StatusDot: View {
   let text: String
   let intent: DisplayIntent
 
+  var body: some View {
+    HStack(spacing: Scale.sp6) {
+      StatusMark(intent: intent)
+      Text(text).foregroundStyle(Palette.cardSecondary)
+    }
+    .font(.system(size: Scale.fsMini, weight: .medium))
+    .fixedSize()
+  }
+}
+
+/// The dot alone, named by its label; with none, text beside it says the status.
+struct StatusMark: View {
+  let intent: DisplayIntent
+  var label: String?
+
   var dot: Color {
     switch intent {
     case .success: Token.green
@@ -720,12 +735,11 @@ struct StatusDot: View {
   }
 
   var body: some View {
-    HStack(spacing: Scale.sp6) {
-      Circle().fill(dot).frame(width: Scale.icon2xs, height: Scale.icon2xs)
-      Text(text).foregroundStyle(Palette.cardSecondary)
-    }
-    .font(.system(size: Scale.fsMini, weight: .medium))
-    .fixedSize()
+    Circle().fill(dot).frame(width: Scale.icon2xs, height: Scale.icon2xs)
+      .accessibilityElement()
+      .accessibilityLabel(label ?? "")
+      .accessibilityHidden(label == nil)
+      .help(label ?? "")
   }
 }
 

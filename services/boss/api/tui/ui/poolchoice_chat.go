@@ -3,8 +3,8 @@ package ui
 // The pool rows of a new chat in an existing session. Unlike a new session, a
 // chat has a binding to inherit: unset pool and subagent_pool fields follow the
 // session, and an explicit empty subagent_pool means the chat's own main pool.
-// So the default row is "Session default (...)" and carries nothing, and every
-// other row carries what its label says. A row the request cannot express is
+// So the default row is named after the session's pool and carries nothing, and
+// every other row carries what its label says. A row the request cannot express is
 // left out rather than shown with a label that would not hold.
 
 import (
@@ -13,11 +13,6 @@ import (
 	"github.com/recurser/bossalib/agentcred"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
-)
-
-const (
-	poolLabelChatDefaultPrefix = "Session default ("
-	poolLabelAnthropicName     = "Anthropic"
 )
 
 // ChatInherit is what a new chat takes from its session when its own request
@@ -65,11 +60,17 @@ func claudeAgentName(name string) string {
 	return name
 }
 
-func sessionDefaultLabel(pool string) string {
+// sessionPoolOption is the row that follows the session: it is named after the
+// session's pool, shows that pool's keys and carries nothing.
+func sessionPoolOption(pools []agentcred.PoolSummary, pool string) PoolOption {
 	if pool == "" || pool == models.AnthropicPool {
-		pool = poolLabelAnthropicName
+		return PoolOption{Inherit: true, Label: poolLabelSubagentAnthropic}
 	}
-	return poolLabelChatDefaultPrefix + pool + ")"
+	o := PoolOption{Inherit: true, Label: pool}
+	if i := slices.IndexFunc(pools, func(p agentcred.PoolSummary) bool { return p.Name == pool }); i >= 0 {
+		o.Pool = &pools[i]
+	}
+	return o
 }
 
 // ChatMainPoolOptions lists where a new chat's main agent can run: the session's
@@ -80,7 +81,7 @@ func sessionDefaultLabel(pool string) string {
 func ChatMainPoolOptions(pools []agentcred.PoolSummary, inh ChatInherit) []PoolOption {
 	vendors := vendorPoolOptions(pools, inh.MainPool)
 	sortPoolOptions(vendors)
-	return append([]PoolOption{{Inherit: true, Label: sessionDefaultLabel(inh.MainPool)}}, vendors...)
+	return append([]PoolOption{sessionPoolOption(pools, inh.MainPool)}, vendors...)
 }
 
 // ChatSubagentPoolOptions lists where a new chat's subagents can run, given the
@@ -107,7 +108,7 @@ func ChatSubagentPoolOptions(pools []agentcred.PoolSummary, inh ChatInherit, mai
 	case mainName:
 		first = PoolOption{Label: poolLabelSubagentSame}
 	default:
-		first = PoolOption{Inherit: true, Label: sessionDefaultLabel(inherited)}
+		first = sessionPoolOption(pools, inherited)
 	}
 	var opts []PoolOption
 	if inherited != "" && inherited != mainName {

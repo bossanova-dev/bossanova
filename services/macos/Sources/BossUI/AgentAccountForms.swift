@@ -319,14 +319,7 @@ struct UsageMeters: View {
           ForEach(bars) { bar in
             GridRow {
               Text(bar.label)
-              Capsule().fill(Token.border)
-                .overlay(alignment: .leading) {
-                  GeometryReader { g in Capsule().fill(Self.fill(bar.severity)).frame(width: g.size.width * bar.fraction) }
-                }
-                .frame(width: 120, height: 6)
-                .accessibilityElement()
-                .accessibilityLabel(bar.longLabel)
-                .accessibilityValue(bar.percent)
+              UsageMeter(bar: bar).frame(width: 120)
               Text(bar.percent).monospacedDigit().frame(minWidth: 36, alignment: .trailing)
             }
             if !bar.resetsIn.isEmpty {
@@ -347,12 +340,30 @@ struct UsageMeters: View {
     .frame(minWidth: 200, alignment: .trailing)
     .help(account.usageTitle(now: now))
   }
+}
 
-  static func fill(_ severity: UsageBar.Severity) -> Color {
-    switch severity {
-    case .ok: .bossAccent
-    case .warn: .bossWarning
-    case .critical: .bossDanger
+/// One window's meter (`.usage-bar-meter`): its fill, and the tint of it behind, carry how full the
+/// window is, in the status dots' colours.
+struct UsageMeter: View {
+  let bar: UsageBar
+
+  var fill: Color {
+    switch bar.severity {
+    case .ok: Token.accent
+    case .warn: Token.yellow
+    case .critical: Token.red
     }
+  }
+
+  var body: some View {
+    Capsule().fill(fill.opacity(0.22))
+      .overlay(alignment: .leading) {
+        GeometryReader { g in Capsule().fill(fill).frame(width: g.size.width * bar.fraction) }
+      }
+      .clipShape(Capsule())
+      .frame(height: 6)
+      .accessibilityElement()
+      .accessibilityLabel(bar.longLabel)
+      .accessibilityValue(bar.percent)
   }
 }

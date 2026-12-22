@@ -4,10 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 
 	"github.com/recurser/bossalib/agentcred"
 	"github.com/recurser/bossd/internal/account"
 	"github.com/recurser/bossd/internal/adapter/credmaterialize"
+	"github.com/recurser/bossd/internal/adapter/upstreamquota"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
 )
@@ -57,6 +62,28 @@ func upstreamSpawnEnv(profile *agentcred.UpstreamProfile) map[string]string {
 	env := domain.UpstreamModelEnv(profile)
 	env[domain.UpstreamProfileEnvKey] = profile.Name
 	return env
+}
+
+// probeUpstreamUsage reads a third-party account's quota from its own vendor.
+// The Claude plugin's probe reads Anthropic's limits, so a vendor key must never
+// reach it. A vendor that reports no quota is unsupported, which rotation fails
+// open on. No error here is an auth verdict: a key the vendor refuses for quota
+// may still serve requests.
+func (m *materializerAdapter) probeUpstreamUsage(ctx context.Context, blob []byte) (domain.UsageSnapshot, error) {
+	profile, err := agentcred.ParseUpstreamProfile(blob)
+	if err != nil {
+		return domain.UsageSnapshot{}, fmt.Errorf("parse upstream profile for usage probe: %w", err)
+	}
+	snap, ok, err := m.quota.Read(ctx, profile)
+	if throttled := (*upstreamquota.ThrottledError)(nil); errors.As(err, &throttled) {
+		return domain.UsageSnapshot{}, grpcstatus.Error(codes.ResourceExhausted, throttled.Error())
+	}
+	if err != nil {
+		return domain.UsageSnapshot{}, fmt.Errorf("upstream usage probe: %w", err)
+	}
+	now := time.Now().UTC()
+	snap.Status, snap.FetchedAt = upstreamUsageStatus(snap, ok), &now
+	return snap, nil
 }
 
 // UpstreamAuth resolves the credential the failover proxy presents for a

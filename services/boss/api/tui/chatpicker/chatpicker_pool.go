@@ -5,9 +5,9 @@ package chatpicker
 // asks which pool its main agent runs on and which pool its subagents that name
 // no model run on. The table is shared with the new-session wizard
 // (ui/poolchoice.go); the rows are not, because a chat has its session's binding
-// to inherit (ui/poolchoice_chat.go). Each step's first row, "Session default
-// (...)", sends nothing so the chat follows its session; every other row sends
-// what its label says, including the explicit empty subagent pool that means the
+// to inherit (ui/poolchoice_chat.go). Each step's first row, named after the
+// session's pool, sends nothing so the chat follows its session; every other row
+// sends what its label says, including the explicit empty subagent pool that means the
 // chat's own main pool. A chat on any other agent, or a daemon with no vendor
 // pool, goes straight to attach.
 

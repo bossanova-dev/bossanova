@@ -337,8 +337,8 @@ func reconcileContradictedCooldown(
 // authProbeResult classifies the bound account's usage probe for the chat
 // rotator's auth path. Two answers say nothing about the credential, so they
 // are inconclusive: a zero snapshot (no plugin loaded or no credential store, so
-// nothing was probed) and a third-party account's probe, which never reads the
-// vendor key and always reports unsupported. Reading either as healthy would
+// nothing was probed) and a third-party account's probe, which reads at most the
+// vendor's quota and never proves the key serves requests. Reading either as healthy would
 // respawn a pane whose key may be revoked. An Anthropic account's unsupported
 // probe stays healthy: the claude plugin answers unsupported for a working
 // OAuth token whose response lacks the rate-limit headers.

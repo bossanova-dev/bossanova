@@ -82,7 +82,7 @@ func TestNewChatPools_OfferedForClaudeWithAVendorPool(t *testing.T) {
 		t.Fatalf("stage = %d, want the main pool step", m.poolStage)
 	}
 	view := m.View().Content
-	for _, want := range []string{"Session default (Anthropic)", "glm", "pool this agent runs on"} {
+	for _, want := range []string{"Anthropic", "glm", "pool this agent runs on"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("view missing %q:\n%s", want, view)
 		}
@@ -123,7 +123,7 @@ func TestNewChatPools_HiddenAfterPickingANonClaudeAgent(t *testing.T) {
 func TestNewChatPools_DefaultsSendNeither(t *testing.T) {
 	m := seedPoolPicker(t, "claude", []string{"claude"}, true, "glm")
 	m, _ = poolKey(t, m, keyPress('n'))
-	m, _ = poolKey(t, m, keyEnter) // Session default (Anthropic)
+	m, _ = poolKey(t, m, keyEnter) // Anthropic
 	if m.poolStage != poolStageSubagent {
 		t.Fatalf("stage = %d, want the subagent step", m.poolStage)
 	}
@@ -154,7 +154,7 @@ func TestNewChatPools_ChoicesTravelOnTheSwitch(t *testing.T) {
 	t.Run("Anthropic subagents on a vendor main", func(t *testing.T) {
 		m := seedPoolPicker(t, "claude", []string{"claude"}, true, "glm", "deepseek")
 		m, _ = poolKey(t, m, keyPress('n'))
-		m, _ = poolKey(t, m, keyDown) // deepseek (Session default, deepseek, glm)
+		m, _ = poolKey(t, m, keyDown) // deepseek (Anthropic, deepseek, glm)
 		m, _ = poolKey(t, m, keyDown) // glm
 		m, _ = poolKey(t, m, keyEnter)
 		view := m.View().Content
@@ -277,18 +277,18 @@ func TestNewChatPools_SubagentRowsInASessionWithASubagentPool(t *testing.T) {
 		row  string
 		want string
 	}{
-		{"Session default (zai)", "<unset>"},
+		{"zai", "<unset>"},
 		{"Same as main agent", ""},
 		{"glm", "glm"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.row, func(t *testing.T) {
 			m := seedPoolPickerFor(t, boundTo("", "zai"), []string{"claude"}, true, "glm", "zai")
-			mainRows, subRows, sw := chatPoolSteps(t, m, "Session default (Anthropic)", tc.row)
-			if want := []string{"Session default (Anthropic)", "glm", "zai"}; !sameLabels(mainRows, want) {
+			mainRows, subRows, sw := chatPoolSteps(t, m, "Anthropic", tc.row)
+			if want := []string{"Anthropic", "glm", "zai"}; !sameLabels(mainRows, want) {
 				t.Fatalf("main rows = %v, want %v", mainRows, want)
 			}
-			if want := []string{"Session default (zai)", "glm", "Same as main agent"}; !sameLabels(subRows, want) {
+			if want := []string{"zai", "glm", "Same as main agent"}; !sameLabels(subRows, want) {
 				t.Fatalf("subagent rows = %v, want %v", subRows, want)
 			}
 			if sw.Pool != "" || derefPool(sw.SubagentPool) != tc.want {
@@ -302,7 +302,7 @@ func TestNewChatPools_SubagentRowsInASessionWithASubagentPool(t *testing.T) {
 // is "Same as main agent" and carries nothing.
 func TestNewChatPools_SubagentDefaultIsSameAsMainWhenTheSessionHasNoSubagentPool(t *testing.T) {
 	m := seedPoolPickerFor(t, boundTo("", ""), []string{"claude"}, true, "glm", "zai")
-	_, subRows, sw := chatPoolSteps(t, m, "Session default (Anthropic)", "Same as main agent")
+	_, subRows, sw := chatPoolSteps(t, m, "Anthropic", "Same as main agent")
 	if want := []string{"Same as main agent", "glm", "zai"}; !sameLabels(subRows, want) {
 		t.Fatalf("subagent rows = %v, want %v", subRows, want)
 	}
@@ -319,14 +319,14 @@ func TestNewChatPools_MainRowsInASessionBoundToAVendor(t *testing.T) {
 		row      string
 		wantPool string
 	}{
-		{"Session default (zai)", ""},
+		{"zai", ""},
 		{"glm", "glm"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.row, func(t *testing.T) {
 			m := seedPoolPickerFor(t, boundTo("zai", ""), []string{"claude"}, true, "glm", "zai")
 			mainRows, subRows, sw := chatPoolSteps(t, m, tc.row, "Same as main agent")
-			if want := []string{"Session default (zai)", "glm"}; !sameLabels(mainRows, want) {
+			if want := []string{"zai", "glm"}; !sameLabels(mainRows, want) {
 				t.Fatalf("main rows = %v, want %v (no Anthropic row)", mainRows, want)
 			}
 			if slices.Contains(mainRows, "Anthropic (rotating)") {
@@ -370,7 +370,7 @@ func TestNewChatPools_ADifferentAgentThanTheSessionInheritsNothing(t *testing.T)
 	if m.poolStage != poolStageMain {
 		t.Fatalf("stage = %d, want the main pool step", m.poolStage)
 	}
-	if want := []string{"Session default (Anthropic)", "glm", "zai"}; !sameLabels(poolRowLabels(m), want) {
+	if want := []string{"Anthropic", "glm", "zai"}; !sameLabels(poolRowLabels(m), want) {
 		t.Fatalf("main rows = %v, want %v", poolRowLabels(m), want)
 	}
 	m, _ = poolKey(t, m, keyEnter)
@@ -382,11 +382,11 @@ func TestNewChatPools_ADifferentAgentThanTheSessionInheritsNothing(t *testing.T)
 func TestNewChatPools_RowsAreAlphabeticalAfterTheDefault(t *testing.T) {
 	m := seedPoolPickerFor(t, boundTo("", "zai"), []string{"claude"}, true, "zai", "Beta", "alpha")
 	m, _ = poolKey(t, m, keyPress('n'))
-	if want := []string{"Session default (Anthropic)", "alpha", "Beta", "zai"}; !sameLabels(poolRowLabels(m), want) {
+	if want := []string{"Anthropic", "alpha", "Beta", "zai"}; !sameLabels(poolRowLabels(m), want) {
 		t.Fatalf("main rows = %v, want %v", poolRowLabels(m), want)
 	}
 	m, _ = poolKey(t, m, keyEnter)
-	if want := []string{"Session default (zai)", "alpha", "Beta", "Same as main agent"}; !sameLabels(poolRowLabels(m), want) {
+	if want := []string{"zai", "alpha", "Beta", "Same as main agent"}; !sameLabels(poolRowLabels(m), want) {
 		t.Fatalf("subagent rows = %v, want %v", poolRowLabels(m), want)
 	}
 }

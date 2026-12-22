@@ -120,8 +120,11 @@
     }
   },
   "models": {
-    "reviewGuidelines": { "antigravity": "flash" },
-    "reviewVerifier": { "antigravity": "flash" }
+    "reviewGuidelines": { "antigravity": "flash", "claude": "sonnet" },
+    "reviewVerifier": { "antigravity": "flash", "claude": "sonnet" },
+    "reviewMember": { "claude": "sonnet" },
+    "reviewCorrectness": { "claude": "sonnet" },
+    "reviewSecurity": { "claude": "sonnet" }
   },
   "review": {
     "secondModel": ["antigravity", "codex", "claude"]

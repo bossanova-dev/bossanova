@@ -1,0 +1,22 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "upstreamquota",
+    srcs = ["quota.go"],
+    importpath = "github.com/recurser/bossd/internal/adapter/upstreamquota",
+    visibility = ["//services/bossd:__subpackages__"],
+    deps = [
+        "//lib/bossalib/agentcred",
+        "//services/bossd/internal/domain",
+    ],
+)
+
+go_test(
+    name = "upstreamquota_test",
+    srcs = ["quota_test.go"],
+    embed = [":upstreamquota"],
+    deps = [
+        "//lib/bossalib/agentcred",
+        "//services/bossd/internal/domain",
+    ],
+)

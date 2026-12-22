@@ -27,6 +27,8 @@ import { classifyLines, pushPaths } from '../dev/workflow-yaml-lib.mjs'
 const repoRoot = path.dirname(fileURLToPath(new URL('../../Makefile', import.meta.url)))
 
 export const workflowRouteRules = [
+  // Writes CI caches on main pushes and tests nothing, so there is no local target.
+  { workflow: 'seed-ci-caches.yml', requiredTarget: null },
   { workflow: 'test-docs.yml', requiredTarget: null },
   { workflow: 'test-hermes-plugin.yml', requiredTarget: 'test-hermes-plugin' },
   // Swift needs macOS and Xcode, so `make test` does not route to it; `make macos-test` runs it.

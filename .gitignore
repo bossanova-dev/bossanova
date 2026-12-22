@@ -55,6 +55,7 @@ infra/environments/tfplan.meta
 *.log
 .boss/
 .worktrees/
+.claude/scratch/
 .claude/worktrees/
 docs/handoffs/
 

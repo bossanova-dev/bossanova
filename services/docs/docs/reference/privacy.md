@@ -301,6 +301,9 @@ session to that account by name.
   output and diffs) goes through the local failover proxy to the vendor's
   endpoint, under the vendor's privacy policy and retention terms. None of it
   goes to Anthropic or Boss Cloud.
+- **Quota reads.** While a Z.ai account is active, `bossd` asks Z.ai how much of
+  the plan is used, on the same schedule as your other accounts. The request
+  carries the key and nothing from your work, and goes only to Z.ai.
 - **Data residency.** Some vendors process and store data outside your
   country. DeepSeek, for example, is operated from the People's Republic of
   China, where its terms and local law govern access to what you send. Do not

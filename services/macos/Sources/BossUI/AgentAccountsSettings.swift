@@ -6,9 +6,10 @@ import SwiftUI
 
 /// The agent accounts the caller's daemons rotate through, as the web's Agent accounts page
 /// (services/web/src/features/accounts/pages/AccountsSettings.tsx): the registry's link
-/// suggestions, then a Synced card and a Local to one daemon card, one row per account reading
-/// `name · plan`, where it applies and its priority, and one status word. Each row's menu edits,
-/// tests and removes it; Add account and the edit form open as sheets with the web's fields.
+/// suggestions, then a Synced card and a Local to one daemon card, one row per account: a status
+/// dot, `name · plan` over where it applies and its priority or what is wrong with it, and its
+/// 5-hour and weekly usage in columns. Each row's menu edits, tests and removes it; Add account
+/// and the edit form open as sheets with the web's fields.
 /// Signed out, bossd keeps no registry, so every account is this Mac's own.
 struct AgentAccountsPage: View {
   let model: AppModel
@@ -73,7 +74,7 @@ private struct AgentAccountsContentPage: View {
       AccountSuggestionsSection(suggestions: registry?.shownSuggestions ?? [], machines: machines, isBusy: isBusy) { s, link in
         if link && s.settingsDiffer { sheet = .link(s) } else { suggest(s, keep: link ? s.preferred : nil) }
       }
-      SettingsSection("Synced") {
+      SettingsSection("Synced", actions: { if !groups.synced.isEmpty { AccountUsageHeads() } }) {
         ForEach(groups.synced) { row($0) }
         SettingsEmptyRow(note: syncedNote(groups)) {
           Button { refreshUsage() } label: { ButtonLabel(title: "Refresh usage", icon: .history) }
@@ -86,7 +87,7 @@ private struct AgentAccountsContentPage: View {
         }
       }
       if !groups.local.isEmpty {
-        SettingsSection("Local to one daemon") { ForEach(groups.local) { row($0) } }
+        SettingsSection("Local to one daemon", actions: { AccountUsageHeads() }) { ForEach(groups.local) { row($0) } }
       }
     }
     .task(id: online.map(\.id)) {
@@ -116,18 +117,21 @@ private struct AgentAccountsContentPage: View {
 
   func row(_ d: AccountDisplayRow) -> some View {
     let status = d.status(now: now)
-    return SettingsRow(d.title, description: d.description(machines, inUse: d.inUse(useCounts))) {
-      HStack(spacing: Scale.sp12) {
-        StatusDot(text: status.text, intent: status.intent)
-        RowMenuButton(label: "Actions for \(d.name)") {
-          if let editable = d.editable {
-            Button("Edit") { sheet = .edit(editable, d.synced) }
+    return HStack(spacing: Scale.sp12) {
+      StatusMark(intent: status.intent, label: status.isActive ? status.text : nil)
+      SettingsRow(d.title, description: d.description(machines, inUse: d.inUse(useCounts), status: status)) {
+        HStack(spacing: Scale.sp12) {
+          AccountUsageColumns(account: d.row.account, now: now)
+          RowMenuButton(label: "Actions for \(d.name)") {
+            if let editable = d.editable {
+              Button("Edit") { sheet = .edit(editable, d.synced) }
+            }
+            Button("Test") { if d.isSynced { sheet = .test(d) } else { test(d.row) } }
+            MenuSeparator()
+            Button("Remove…", role: .destructive) { sheet = .remove(d) }
           }
-          Button("Test") { if d.isSynced { sheet = .test(d) } else { test(d.row) } }
-          MenuSeparator()
-          Button("Remove…", role: .destructive) { sheet = .remove(d) }
+          .disabled(isBusy || (d.isSynced && d.members.isEmpty))
         }
-        .disabled(isBusy || (d.isSynced && d.members.isEmpty))
       }
     }
   }
@@ -246,6 +250,62 @@ private struct AgentAccountsContentPage: View {
       }
       isBusy = false
     }
+  }
+}
+
+/// The width of the two usage columns (`.set-acct-cols`), the same in the header band and each row.
+private let usageColumnsWidth: CGFloat = 224
+
+/// The usage columns' names, in a card's header band over the rows' meters.
+private struct AccountUsageHeads: View {
+  var body: some View {
+    HStack(spacing: Scale.sp16) {
+      Text("5-hour used").frame(maxWidth: .infinity, alignment: .leading)
+      Text("Weekly used").frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .font(.system(size: Scale.fsMini))
+    .foregroundStyle(Palette.cardSecondary)
+    .frame(width: usageColumnsWidth)
+    // The band ends 10pt in and a row 16pt in, after its menu and the gap before it.
+    .padding(.trailing, Scale.sp16 + Scale.hCtl + Scale.sp12 - Scale.sp10)
+  }
+}
+
+/// An account's 5-hour and weekly windows, one per column, so the same window lines up from row
+/// to row. Per-model windows stay on the account's edit sheet.
+private struct AccountUsageColumns: View {
+  let account: AgentAccountInfo
+  let now: Date
+
+  var body: some View {
+    Group {
+      if let windows = account.accountWindows(now: now) {
+        HStack(spacing: Scale.sp16) { ForEach(windows) { window($0) } }
+      } else {
+        Text("No usage data").foregroundStyle(Palette.cardSecondary).frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }
+    .font(.system(size: Scale.fsMini).monospacedDigit())
+    .frame(width: usageColumnsWidth)
+  }
+
+  func window(_ bar: UsageBar) -> some View {
+    VStack(spacing: Scale.sp5) {
+      HStack(spacing: Scale.sp6) {
+        Text(bar.percent).foregroundStyle(Palette.cardBody).accessibilityHidden(true)
+        Spacer(minLength: 0)
+        if !bar.resetsIn.isEmpty {
+          Text(bar.resetsIn).foregroundStyle(Palette.cardSecondary).accessibilityLabel("resets in \(bar.resetsIn)")
+        }
+      }
+      UsageMeter(bar: bar)
+    }
+    .help(Self.title(bar, now: now))
+  }
+
+  static func title(_ bar: UsageBar, now: Date) -> String {
+    let used = "\(bar.id == "5h" ? "5-hour" : "Weekly"): \(bar.percent) used"
+    return bar.resetsAt.map { "\(used), resets \(AccountDisplayRow.resetClock($0, now: now))" } ?? used
   }
 }
 

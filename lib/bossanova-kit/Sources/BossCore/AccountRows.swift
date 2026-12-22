@@ -73,7 +73,7 @@ public struct AccountDisplayRow: Sendable, Equatable, Identifiable {
   }
 }
 
-/// A row's status word after its dot.
+/// A row's status: its words, and its dot's colour.
 public struct AccountStatus: Sendable, Equatable {
   public var text: String
   public var intent: DisplayIntent
@@ -82,6 +82,9 @@ public struct AccountStatus: Sendable, Equatable {
     self.text = text
     self.intent = intent
   }
+
+  public static let active = AccountStatus("Active", .success)
+  public var isActive: Bool { self == .active }
 }
 
 /// How much the last credential check says: never ran, passed, could not conclude, or the provider
@@ -132,6 +135,7 @@ extension SyncedAgentAccount {
 }
 
 extension AccountDisplayRow {
+  static let allDaemonsScope = "All your daemons"
   static let providerNames = ["claude": "Claude", "codex": "Codex"]
 
   public var name: String { row.account.label.isEmpty ? row.account.id : row.account.label }
@@ -146,7 +150,7 @@ extension AccountDisplayRow {
   /// Where it applies: its one machine, every daemon, or the chosen ones, offline ones marked.
   public func scope(_ machines: [Machine]) -> String {
     guard let synced else { return "Only on \(row.machineName.isEmpty ? row.machineID : row.machineName)" }
-    if synced.syncScope != SyncedAgentAccount.selectedDaemons { return "All your daemons" }
+    if synced.syncScope != SyncedAgentAccount.selectedDaemons { return Self.allDaemonsScope }
     var names: [String] = []
     for m in synced.members where synced.isInScope(m) {
       let machine = machines.first { $0.id == m.machineID }
@@ -160,14 +164,20 @@ extension AccountDisplayRow {
   /// How many live sessions use the row's account, across every member.
   public func inUse(_ counts: [String: Int]) -> Int { members.reduce(0) { $0 + (counts[$1.account.id] ?? 0) } }
 
-  /// Where it applies, its priority, and the sessions using it.
-  public func description(_ machines: [Machine], inUse: Int) -> String {
-    var parts = [scope(machines), "priority \(row.account.priority)"]
+  /// Where it applies, its priority, and the sessions using it. Anything but Active leads the line
+  /// instead, since the dot is only a colour. To keep it to one line the priority gives way, and the
+  /// scope stays only where it names a machine, which tells two machines' accounts of one name apart.
+  public func description(_ machines: [Machine], inUse: Int, status: AccountStatus) -> String {
+    let scope = scope(machines)
+    var parts =
+      status.isActive
+      ? [scope, "priority \(row.account.priority)"]
+      : [status.text] + (scope == Self.allDaemonsScope ? [] : [scope])
     if inUse > 0 { parts.append("in use by \(inUse) \(inUse == 1 ? "session" : "sessions")") }
     return parts.joined(separator: " · ")
   }
 
-  /// The row's one status word: disabled first, then a credential problem, then a limit, which
+  /// The row's one status: disabled first, then a credential problem, then a limit, which
   /// lifts on its own, then a check that could not conclude.
   public func status(now: Date, calendar: Calendar = .current) -> AccountStatus {
     let a = row.account
@@ -175,10 +185,10 @@ extension AccountDisplayRow {
     let health = synced?.health(members) ?? a.healthStatus
     if health.intent == .danger { return AccountStatus(Self.sentence(health.text), .danger) }
     if let until = a.rateLimitedUntil(now: now) {
-      return AccountStatus("Rate limited · resets \(Self.resetClock(until, now: now, calendar: calendar))", .warning)
+      return AccountStatus("Rate limited until \(Self.resetClock(until, now: now, calendar: calendar))", .warning)
     }
     if health.intent == .warning { return AccountStatus(Self.sentence(health.text), .warning) }
-    return AccountStatus("Active", .success)
+    return .active
   }
 
   /// The member a synced account is edited through: the first one in its sync scope.

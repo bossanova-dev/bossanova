@@ -1,6 +1,6 @@
 import Foundation
 
-/// One usage meter on an account's edit page, as the web's UsageBars draws it
+/// One usage meter on an account's edit page or in its list row, as the web's UsageBars draws it
 /// (services/web/src/features/accounts/accountUsage.ts): a window, how full it is, and when it
 /// resets.
 public struct UsageBar: Sendable, Equatable, Identifiable {
@@ -15,6 +15,8 @@ public struct UsageBar: Sendable, Equatable, Identifiable {
   public var severity: Severity
   /// "4h", "3d"; empty for a past or unknown reset, or a window that reads 0%.
   public var resetsIn: String
+  /// When it resets; nil whenever `resetsIn` is empty.
+  public var resetsAt: Date?
 }
 
 extension AgentAccountInfo {
@@ -31,17 +33,22 @@ extension AgentAccountInfo {
     }
   }
 
-  /// The 5-hour and 7-day windows, then each model's weekly window that has use, by name; nil
-  /// when the usage cannot be believed.
-  public func usageBars(now: Date) -> [UsageBar]? {
+  /// The 5-hour and 7-day windows; nil when the usage cannot be believed.
+  public func accountWindows(now: Date) -> [UsageBar]? {
     guard let usage = usableUsage else { return nil }
-    let models = usage.modelWindows.filter { $0.util > 0 }.sorted { $0.name < $1.name }.map {
-      Self.bar(id: "model:\($0.name)", label: $0.name, longLabel: "\($0.name) weekly window", $0.util, $0.resetsAt, now)
-    }
     return [
       Self.bar(id: "5h", label: "5h", longLabel: "5-hour window", usage.util5h, usage.reset5h, now),
       Self.bar(id: "7d", label: "7d", longLabel: "7-day window", usage.util7d, usage.reset7d, now),
-    ] + models
+    ]
+  }
+
+  /// Both account windows, then each model's weekly window that has use, by name.
+  public func usageBars(now: Date) -> [UsageBar]? {
+    guard let usage, let windows = accountWindows(now: now) else { return nil }
+    let models = usage.modelWindows.filter { $0.util > 0 }.sorted { $0.name < $1.name }.map {
+      Self.bar(id: "model:\($0.name)", label: $0.name, longLabel: "\($0.name) weekly window", $0.util, $0.resetsAt, now)
+    }
+    return windows + models
   }
 
   /// Every window spelled out, for VoiceOver and the meters' tooltip.
@@ -61,7 +68,8 @@ extension AgentAccountInfo {
     // A window that reads 0% has nothing to reset, even when a sliver rounded down.
     let resetsIn = percent == "0%" ? "" : compactTimeUntil(reset, now: now)
     return UsageBar(
-      id: id, label: label, longLabel: longLabel, fraction: fraction, percent: percent, severity: severity, resetsIn: resetsIn)
+      id: id, label: label, longLabel: longLabel, fraction: fraction, percent: percent, severity: severity, resetsIn: resetsIn,
+      resetsAt: resetsIn.isEmpty ? nil : reset)
   }
 
   /// A 0…1 share as a whole percentage, rounding halves to even as Go's `%.0f` does.

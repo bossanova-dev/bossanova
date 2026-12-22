@@ -42,7 +42,7 @@ func chatLabels(opts []PoolOption) []string {
 func TestChatSubagentPoolOptionsForAnAnthropicSubagentSession(t *testing.T) {
 	pools := []agentcred.PoolSummary{{Name: "zai"}, {Name: "glm"}}
 	opts := ChatSubagentPoolOptions(pools, ChatInherit{MainPool: "zai", SubagentPool: "anthropic"}, "")
-	want := []string{"Session default (Anthropic)", "glm", "Same as main agent"}
+	want := []string{"Anthropic", "glm", "Same as main agent"}
 	got := chatLabels(opts)
 	if len(got) != len(want) {
 		t.Fatalf("labels = %v, want %v", got, want)
@@ -54,5 +54,20 @@ func TestChatSubagentPoolOptionsForAnAnthropicSubagentSession(t *testing.T) {
 	}
 	if !opts[0].Inherit || opts[1].Inherit || opts[2].Value != "" || opts[2].Inherit {
 		t.Fatalf("rows = %+v, want the default to inherit and Same as main agent to carry an empty value", opts)
+	}
+}
+
+// The row that follows a vendor session reads like that vendor's own row, keys
+// and health included, but still sends nothing.
+func TestChatMainPoolOptionsNameTheSessionsPool(t *testing.T) {
+	pools := []agentcred.PoolSummary{{Name: "glm", Keys: 1}, {Name: "zai", Keys: 2, Ready: 1, Health: "degraded"}}
+
+	first := ChatMainPoolOptions(pools, ChatInherit{MainPool: "zai"})[0]
+	if !first.Inherit || first.Label != "zai" || first.Pool == nil || first.Pool.Keys != 2 {
+		t.Fatalf("first row = %+v, want an inheriting zai row with its keys", first)
+	}
+	first = ChatMainPoolOptions(pools, ChatInherit{})[0]
+	if !first.Inherit || first.Label != "Anthropic" || first.Pool != nil {
+		t.Fatalf("first row = %+v, want an inheriting Anthropic row", first)
 	}
 }

@@ -436,8 +436,10 @@ How it runs:
   login prompt. While the account only
   cannot be read, for example during a plugin restart, its requests get a
   retryable 503 and also go nowhere.
-- Usage meters show as unsupported, because the vendor has no subscription
-  usage endpoint. Scheduled credential checks leave the account eligible, and
+- A Z.ai key on a GLM Coding Plan fills UTIL5H and UTIL7D from the plan's own
+  5-hour and weekly windows. Z.ai does not document that endpoint, so if it
+  changes the meters go back to `—`. They stay `—` for a Z.ai key with no plan
+  and for every other vendor. Scheduled credential checks leave the account eligible, and
   `boss account test` repeats the add-time request.
 - Through Bossanova Cloud, a third-party account is shared with your other
   enrolled daemons, end to end encrypted: the key is sealed on this machine

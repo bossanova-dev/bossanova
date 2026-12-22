@@ -53,17 +53,17 @@ import Testing
   }
 
   @Test func theDescriptionSaysWhereItAppliesAndItsPriority() {
-    #expect(local { $0.priority = 3 }.description(machines, inUse: 0) == "Only on delta · priority 3")
-    #expect(synced(SyncedAgentAccount.allDaemons).description(machines, inUse: 0) == "All your daemons · priority 2")
-    #expect(synced(SyncedAgentAccount.selectedDaemons).description(machines, inUse: 0) == "delta, cloud (offline) · priority 2")
+    #expect(local { $0.priority = 3 }.description(machines, inUse: 0, status: .active) == "Only on delta · priority 3")
+    #expect(synced(SyncedAgentAccount.allDaemons).description(machines, inUse: 0, status: .active) == "All your daemons · priority 2")
+    #expect(synced(SyncedAgentAccount.selectedDaemons).description(machines, inUse: 0, status: .active) == "delta, cloud (offline) · priority 2")
   }
 
   @Test func inUseCountsEveryMembersLiveSessions() {
     let s = synced(SyncedAgentAccount.allDaemons)
     let count = s.inUse(["a": 1, "b": 1])
     #expect(count == 2)
-    #expect(s.description(machines, inUse: count) == "All your daemons · priority 2 · in use by 2 sessions")
-    #expect(local().description(machines, inUse: 1).hasSuffix("in use by 1 session"))
+    #expect(s.description(machines, inUse: count, status: .active) == "All your daemons · priority 2 · in use by 2 sessions")
+    #expect(local().description(machines, inUse: 1, status: .active).hasSuffix("in use by 1 session"))
   }
 
   @Test func liveBoundSessionsCountTowardTheirAccount() {
@@ -170,12 +170,12 @@ import Testing
 
   @Test func aSpentWindowIsRateLimitedUntilItResets() {
     let s = spent
-    #expect(local { $0.usage = s }.status(now: now, calendar: calendar) == AccountStatus("Rate limited · resets 14:20", .warning))
+    #expect(local { $0.usage = s }.status(now: now, calendar: calendar) == AccountStatus("Rate limited until 14:20", .warning))
   }
 
   @Test func theDaemonsCooldownWinsAndALapsedOneIsIgnored() {
     let at = now + 45 * minute
-    #expect(local { $0.cooldownUntil = at }.status(now: now, calendar: calendar).text == "Rate limited · resets 14:45")
+    #expect(local { $0.cooldownUntil = at }.status(now: now, calendar: calendar).text == "Rate limited until 14:45")
     let lapsed = now - minute
     #expect(local { $0.cooldownUntil = lapsed }.status(now: now, calendar: calendar).text == "Active")
   }
@@ -194,6 +194,21 @@ import Testing
 
   @Test func aQuarantinedSyncedAccountIsACredentialProblem() {
     #expect(synced(SyncedAgentAccount.allDaemons, quarantined: true).status(now: now, calendar: calendar) == AccountStatus("Quarantined", .danger))
+  }
+
+  func described(_ d: AccountDisplayRow, inUse: Int = 0) -> String {
+    d.description(machines, inUse: inUse, status: d.status(now: now, calendar: calendar))
+  }
+
+  @Test func aRowThatIsNotActiveLeadsWithItsStatusAndDropsThePriority() {
+    let at = now + 45 * minute
+    #expect(described(local { $0.cooldownUntil = at }, inUse: 1) == "Rate limited until 14:45 · Only on delta · in use by 1 session")
+    #expect(described(local { $0.status = "disabled" }) == "Disabled · Only on delta")
+  }
+
+  @Test func aRowThatIsNotActiveNamesMachinesOnlyWhenItIsNotOnAllOfThem() {
+    #expect(described(synced(SyncedAgentAccount.allDaemons, quarantined: true)) == "Quarantined")
+    #expect(described(synced(SyncedAgentAccount.selectedDaemons, quarantined: true)) == "Quarantined · delta, cloud (offline)")
   }
 
   @Test func aLimitLiftingOnALaterDayNamesTheDay() {

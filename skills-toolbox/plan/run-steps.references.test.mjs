@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
+import { createLinearAdapter } from '../tracker/linear.mjs'
 
 process.env.BOSS_GATE_OUTCOME_FILE = join(tempDir('gate-outcome-suite-'), 'outcomes.tsv')
 
@@ -160,10 +161,14 @@ test('dispatch-wait forwards leg-deadline and resolved leg-timeout to the await 
   ]
   const env = { ...process.env, BOSS_PLAN_TOOLBOX: fake }
 
-  const r = spawnSync('bash', [...baseArgs, '--extension', 'boss-plan-premises', '--leg-deadline'], {
-    encoding: 'utf8',
-    env,
-  })
+  const r = spawnSync(
+    'bash',
+    [...baseArgs, '--extension', 'boss-plan-premises', '--leg-deadline'],
+    {
+      encoding: 'utf8',
+      env,
+    },
+  )
   assert.equal(r.status, 0, r.stderr)
   const forwarded = JSON.parse(r.stdout)
   assert.ok(forwarded.includes('--leg-deadline'))
@@ -172,7 +177,10 @@ test('dispatch-wait forwards leg-deadline and resolved leg-timeout to the await 
   const bare = spawnSync('bash', [...baseArgs, '--leg-deadline'], { encoding: 'utf8', env })
   assert.equal(bare.status, 64)
 
-  writeFileSync(join(fake, 'plan/plan-extension-leg.mjs'), 'process.stdout.write("not-a-number\\n")')
+  writeFileSync(
+    join(fake, 'plan/plan-extension-leg.mjs'),
+    'process.stdout.write("not-a-number\\n")',
+  )
   const nonNumeric = spawnSync(
     'bash',
     [...baseArgs, '--extension', 'boss-plan-premises', '--leg-deadline'],
@@ -232,26 +240,8 @@ test('epic-verify uses system Bash to check child guards and canonical plan path
   assert.deepEqual(stored.payload.childPlanPaths, expected)
 })
 
-test('fanout-init emits one sentinel context and ext-paths resolves declared artifacts', (t) => {
+test('ext-paths resolves declared artifacts', (t) => {
   const f = fixture(t)
-  const row = (id) => ({
-    id,
-    uuid: `uuid-${id}`,
-    title: `Title ${id}`,
-    status: 'Backlog',
-    statusType: 'unstarted',
-    labels: [{ name: 'agent-plan' }],
-    priority: { value: 3 },
-    description: 'notes',
-    attachments: [],
-    relations: { blockedBy: [] },
-  })
-  f.put('fanout-route.json', JSON.stringify({ parent: row(issue), children: [row('TCK-2')] }))
-  const r = f.run('fanout-init', '--run-scratch', f.dir, '--issue', issue, '--parallel', '2')
-  assert.equal(r.status, 0, r.stderr)
-  assert.match(r.stdout, /RUN_ID=\S+/)
-  assert.match(r.stdout, /RUN_DIR=\S+/)
-  assert.ok(existsSync(f.file('fanout-ledger.json')))
   const ext = f.run(
     'ext-paths',
     '--run-scratch-id',
@@ -279,19 +269,209 @@ test('fanout-init emits one sentinel context and ext-paths resolves declared art
   )
 })
 
-test('draft-verify supports fanout guards without writing the shared draft sentinel', (t) => {
+/**
+ * A toolbox whose tracker, lease and session calls are stubs and whose guards are the real ones.
+ * @param {ReturnType<typeof fixture>} f
+ * @param {Record<string, string>} stubs
+ */
+function epicToolbox(f, stubs) {
+  const fake = join(f.dir, 'epic-toolbox')
+  for (const dir of ['plan', 'tracker', 'session']) mkdirSync(join(fake, dir), { recursive: true })
+  for (const path of [
+    'bs-run-sentinel.mjs',
+    'plan/run-steps',
+    'plan/plan-child-fanout.mjs',
+    'plan/plan-draft-manifest.mjs',
+    'plan/plan-draft-tier.mjs',
+    'plan/plan-original-notes.mjs',
+    'plan/plan-run-guards.mjs',
+  ])
+    if (!stubs[path]) symlinkSync(join(toolbox, path), join(fake, path))
+  for (const [path, source] of Object.entries(stubs)) writeFileSync(join(fake, path), source)
+  return (step, ...args) =>
+    spawnSync('/bin/bash', [join(fake, 'plan/run-steps', `${step}.sh`), ...args], {
+      cwd: f.dir,
+      encoding: 'utf8',
+      env: { ...process.env, TMPDIR: f.dir, BOSS_PLAN_TOOLBOX: fake },
+    })
+}
+
+const child = (id, extra = {}) => ({
+  id,
+  uuid: `uuid-${id}`,
+  title: `Title ${id}`,
+  status: 'Backlog',
+  statusType: 'unstarted',
+  labels: [{ name: 'agent-plan' }],
+  priority: { value: 3 },
+  createdAt: '2026-01-01T00:00:00Z',
+  description: notes,
+  attachments: [],
+  relations: { blockedBy: [] },
+  ...extra,
+})
+
+const epicLedger = (f, ids) =>
+  JSON.stringify({
+    version: 2,
+    parentId: issue,
+    parentUuid: `uuid-${issue}`,
+    parentTitle: 'Epic',
+    order: ids,
+    siblingIds: ids,
+    children: Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          title: `Title ${id}`,
+          uuid: `uuid-${id}`,
+          planPath: join(f.dir, `${id}.md`),
+          status: 'queued',
+          reason: null,
+        },
+      ]),
+    ),
+    skipped: [],
+    warnings: [],
+  })
+const METADATA = {
+  planPath: 'plan.md',
+  descriptionSummary: description,
+  estimate: 3,
+  priority: 3,
+  labels: ['chore'],
+}
+const childStatus = (f, id) =>
+  JSON.parse(readFileSync(f.file('fanout-ledger.json'), 'utf8')).children[id]
+
+test('fanout-init snapshots every queued child and fails only the one it cannot read', (t) => {
   const f = fixture(t)
-  const r = f.run(
+  const real = join(toolbox, 'plan/plan-child-fanout.mjs')
+  const run = epicToolbox(f, {
+    'plan/plan-child-fanout.mjs': `
+      import { spawnSync } from 'node:child_process'
+      import { writeFileSync } from 'node:fs'
+      const args = process.argv.slice(2)
+      if (args[0] === 'init') writeFileSync(args[2], ${JSON.stringify(epicLedger(f, ['TCK-2', 'TCK-3']))})
+      else process.exit(spawnSync(process.execPath, [${JSON.stringify(real)}, ...args]).status)`,
+    'tracker/cli.mjs': `
+      import { writeFileSync } from 'node:fs'
+      const [verb, , id, , out] = process.argv.slice(2)
+      if (verb !== 'read-issue' || id === 'TCK-3') process.exit(2)
+      writeFileSync(out, ${JSON.stringify(JSON.stringify({ description: notes }))})
+      console.log(JSON.stringify({ id }))`,
+  })
+  const r = run('fanout-init', '--run-scratch', f.dir, '--issue', issue)
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /^RUN_SENTINEL=\S+\nRUN_ID=\S+\nRUN_DIR=\S+\n$/)
+  assert.equal(childStatus(f, 'TCK-2').status, 'queued')
+  assert.equal(readFileSync(join(f.dir, 'TCK-2.image-guard-orig.md'), 'utf8'), notes)
+  assert.deepEqual(
+    [childStatus(f, 'TCK-3').status, childStatus(f, 'TCK-3').reason],
+    ['failed', 'snapshot'],
+  )
+})
+
+test('a drafter that dies after one child keeps that draft and fails the rest', (t) => {
+  const f = fixture(t)
+  const run = epicToolbox(f, {})
+  f.put('fanout-ledger.json', epicLedger(f, [issue, 'TCK-2']))
+  const plan = join(f.dir, `${issue}.md`)
+  writeFileSync(plan, description)
+  f.put('premises.json', '[]')
+  const drafted = f.run(
     'draft-verify',
     ...f.args,
     '--plan',
-    f.file('plan.md'),
+    plan,
     '--estimate',
     '3',
-    '--verify-only',
+    '--name',
+    `draft-${issue}`,
   )
-  assert.equal(r.status, 0, r.stderr)
+  assert.equal(drafted.status, 0, drafted.stderr)
   assert.equal(JSON.parse(f.sentinel().stdout).status, 'missing')
+  f.put('draft-returned.json', JSON.stringify(METADATA))
+  const r = run('fanout-drafts', ...f.args)
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(childStatus(f, issue).status, 'queued', r.stderr)
+  assert.equal(childStatus(f, 'TCK-2').reason, 'no-draft')
+  assert.equal(existsSync(f.values.RUN_DIR), false)
+  assert.equal(run('fanout-drafts', ...f.args).status, 64)
+  assert.equal(childStatus(f, issue).status, 'queued')
+})
+
+test('epic-child-gate proceeds on a held claim, stops on a lost one and skips a moved child', (t) => {
+  const f = fixture(t)
+  const scratch = '.linear-plans/run-test'
+  mkdirSync(join(f.dir, scratch), { recursive: true })
+  const token = 'a'.repeat(32)
+  const claim = (value) => ({
+    body: createLinearAdapter({}).formatClaimComment(value, null, { scope: 'plan' }),
+    createdAt: new Date().toISOString(),
+  })
+  const run = epicToolbox(f, {
+    'plan/plan-claim.mjs': `
+      import { existsSync } from 'node:fs'
+      if (existsSync('renewal-due')) console.log('claim comment')
+      process.exit(existsSync('renewal-due') ? 5 : existsSync('lease-held') ? 3 : 0)`,
+    'tracker/cli.mjs': `
+      import { copyFileSync } from 'node:fs'
+      const [verb, , , , out] = process.argv.slice(2)
+      copyFileSync(verb === 'read-issue' ? 'fresh.json' : 'comments.json', out)`,
+    'session/claim-owner-status.mjs': `
+      import { writeFileSync } from 'node:fs'
+      writeFileSync(process.argv.at(-1), '{"sessions":{}}')`,
+  })
+  const put = (name, value) => writeFileSync(join(f.dir, name), JSON.stringify(value))
+  const ledger = `${scratch}/${issue}.fanout-ledger.json`
+  writeFileSync(join(f.dir, ledger), epicLedger(f, ['TCK-2']))
+  const outcome = () => JSON.parse(readFileSync(join(f.dir, ledger), 'utf8')).children['TCK-2']
+  put(`${scratch}/${issue}.claim-receipt.json`, {
+    version: 1,
+    scope: 'plan',
+    issueId: issue,
+    token,
+    released: false,
+    commentIds: [],
+  })
+  put(`${scratch}/TCK-2.precheck.json`, child('TCK-2'))
+  put('fresh.json', child('TCK-2'))
+  put('comments.json', [claim(token)])
+  const gate = () =>
+    run('epic-child-gate', '--run-scratch', scratch, '--issue', issue, '--child', 'TCK-2')
+  const held = gate()
+  assert.equal(held.status, 0, held.stdout + held.stderr)
+
+  put('comments.json', [claim('b'.repeat(32))])
+  assert.equal(gate().status, 3)
+  put('comments.json', [claim(token)])
+  writeFileSync(join(f.dir, 'lease-held'), '')
+  assert.equal(gate().status, 3)
+  assert.equal(outcome().status, 'queued')
+  rmSync(join(f.dir, 'lease-held'))
+
+  writeFileSync(join(f.dir, 'renewal-due'), '')
+  const runDir = ['--run-dir', f.values.RUN_DIR]
+  assert.equal(run('dispatch-mark', ...runDir).status, 0)
+  const wait = run(
+    ...['dispatch-wait', ...runDir, '--run-id', f.values.RUN_ID, '--heartbeat', 'beat.json'],
+    ...['--claim-receipt', `${scratch}/${issue}.claim-receipt.json`],
+  )
+  for (const due of [gate(), wait])
+    assert.deepEqual([due.status, due.stdout], [5, 'claim comment\n'], due.stderr)
+  rmSync(join(f.dir, 'renewal-due'))
+
+  for (const [reason, change] of [
+    ['state-moved', { status: 'In Progress' }],
+    ['needs-human', { labels: ['agent-plan', 'needs-human'] }],
+  ]) {
+    writeFileSync(join(f.dir, ledger), epicLedger(f, ['TCK-2']))
+    put('fresh.json', child('TCK-2', change))
+    const moved = gate()
+    assert.equal(moved.status, 4, moved.stdout + moved.stderr)
+    assert.deepEqual([outcome().status, outcome().reason], ['failed', reason])
+  }
 })
 
 test('draft-verify requires an estimate before writing a sentinel', (t) => {
@@ -300,31 +480,21 @@ test('draft-verify requires an estimate before writing a sentinel', (t) => {
   assert.equal(JSON.parse(f.sentinel().stdout).status, 'missing')
 })
 
-for (const verifyOnly of [false, true]) {
-  for (const failure of ['missing', 'stale', 'over-budget']) {
-    test(`draft-verify refuses ${failure} tier on ${verifyOnly ? 'verify-only' : 'sentinel'} path`, (t) => {
-      const f = fixture(t)
-      if (failure === 'missing') rmSync(f.file('draft-tier.json'))
-      if (failure === 'stale')
-        f.put('draft-tier.json', JSON.stringify({ estimate: 5, tier: 'full', history: [] }))
-      if (failure === 'over-budget') f.put('plan.md', 'x'.repeat(24577))
-      const result = f.run(
-        'draft-verify',
-        ...f.args,
-        '--plan',
-        f.file('plan.md'),
-        '--estimate',
-        '3',
-        ...(verifyOnly ? ['--verify-only'] : []),
-      )
-      assert.notEqual(result.status, 0)
-      assert.match(
-        result.stderr,
-        failure === 'over-budget' ? /plan-over-tier-budget/ : new RegExp(`draft-tier-${failure}`),
-      )
-      assert.equal(JSON.parse(f.sentinel().stdout).status, 'missing')
-    })
-  }
+for (const failure of ['missing', 'stale', 'over-budget']) {
+  test(`draft-verify refuses ${failure} tier`, (t) => {
+    const f = fixture(t)
+    if (failure === 'missing') rmSync(f.file('draft-tier.json'))
+    if (failure === 'stale')
+      f.put('draft-tier.json', JSON.stringify({ estimate: 5, tier: 'full', history: [] }))
+    if (failure === 'over-budget') f.put('plan.md', 'x'.repeat(24577))
+    const result = f.run('draft-verify', ...f.args, '--plan', f.file('plan.md'), '--estimate', '3')
+    assert.notEqual(result.status, 0)
+    assert.match(
+      result.stderr,
+      failure === 'over-budget' ? /plan-over-tier-budget/ : new RegExp(`draft-tier-${failure}`),
+    )
+    assert.equal(JSON.parse(f.sentinel().stdout).status, 'missing')
+  })
 }
 
 test('child dispatch names preserve uppercase tracker identifiers across mark and wait', (t) => {

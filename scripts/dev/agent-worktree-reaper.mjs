@@ -39,28 +39,11 @@ const MAX_LOG_BYTES = 1024 ** 2
 const CLAIM_ENV = 'AGENT_WORKTREE_REAPER_CLAIM'
 const AGENT_DIR = /^agent-([A-Za-z0-9_-]+)$/
 const META_FILE = /^agent-([A-Za-z0-9_-]+)\.meta\.json$/
-// Ignored content any checkout regenerates (dependencies, build and test outputs, generated hooks),
-// so a forced removal loses nothing. Every other ignored file, such as verification evidence,
-// handoff notes, plans or a .env, may be the only copy of a subagent's work.
-const REGENERABLE_DIRS = new Set([
-  'node_modules',
-  '.turbo',
-  'bin',
-  'build',
-  'dist',
-  'coverage',
-  'test-results',
-  'playwright-report',
-])
-const REGENERABLE_FILES = new Set(['.generate.stamp', '.DS_Store'])
-
 /**
  * @typedef {import('./worktree-reaper.mjs').WorktreeFacts} WorktreeFacts
  * @typedef {import('./worktree-reaper.mjs').OutputBase} OutputBase
  * @typedef {{ metaPath: string, worktreePath: string, branch: string, unfinished: boolean, parentLastActiveMs: number }} AgentMeta
  * @typedef {WorktreeFacts & {
- *   landed: boolean,
- *   ignoredWork: string[],
  *   holdsWorktree: boolean,
  *   meta: AgentMeta | null,
  *   metaNamesIt: boolean,
@@ -85,44 +68,13 @@ function mtimeMs(path) {
   }
 }
 
-/**
- * Whether an ignored path, as `git status --ignored=matching` names it (a folder ends in a slash),
- * is a regenerable cache: it lies in a REGENERABLE_DIRS folder, is husky's generated hook folder, or
- * is one of REGENERABLE_FILES. Bazel's top-level links are checked on disk, in ignoredWork.
- */
-export function isRegenerable(entry) {
-  const parts = entry.replace(/\/$/, '').split('/')
-  const folders = entry.endsWith('/') ? parts : parts.slice(0, -1)
-  if (folders.some((part) => REGENERABLE_DIRS.has(part))) return true
-  if (parts[0] === '.husky' && parts[1] === '_') return true
-  return REGENERABLE_FILES.has(parts[parts.length - 1])
-}
-
-/** Ignored files and folders in the worktree at `path` that are not regenerable caches. */
-export function ignoredWork(path) {
-  // `matching` names each path an ignore rule matched, a matched folder once, and nothing else.
-  return git(
-    ['status', '--porcelain', '-z', '--ignored=matching', '--untracked-files=normal'],
-    path,
-  )
-    .split('\0')
-    .filter((line) => line.startsWith('!! '))
-    .map((line) => line.slice(3))
-    .filter((entry) => !isRegenerable(entry) && !isBazelLink(path, entry))
-}
-
-/** A top-level bazel-* symlink; a real file or folder of that name may hold work. */
-function isBazelLink(root, entry) {
-  return /^bazel-[^/]+$/.test(entry) && fs.lstatSync(join(root, entry)).isSymbolicLink()
-}
-
 function isWithin(path, dir) {
   return path === dir || path.startsWith(dir + sep)
 }
 
 function realpathOr(path) {
   try {
-    return fs.realpathSync(path)
+    return fs.realpathSync.native(path)
   } catch {
     return path
   }
@@ -311,8 +263,6 @@ export function reapAgentWorktrees({
     const inside = (path) => isWithin(path, worktree.path) || isWithin(realpathOr(path), base.path)
     return {
       ...base,
-      landed: looseCommitsLanded(base.path, ['--remotes']),
-      ignoredWork: ignoredWork(base.path),
       // Fresh each look, prunable records included: a nested tree goes with a forced removal.
       holdsWorktree: listWorktrees(commonDir).some(
         (other) => other.path !== worktree.path && inside(other.path),
@@ -394,7 +344,7 @@ export function reapAgentWorktrees({
 
 function samePath(path, realPath) {
   try {
-    return fs.realpathSync(path) === realPath
+    return fs.realpathSync.native(path) === realPath
   } catch {
     return path === realPath
   }

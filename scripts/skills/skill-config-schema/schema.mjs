@@ -22,7 +22,6 @@ export const PLAN_SECTION_REQUIRED_KINDS = ['always', 'needs-human', 'open-quest
 export const VERIFY_HUMAN_REVIEW_CATEGORIES = ['database', 'security', 'ui']
 export const MODEL_ROLES = [
   'planDrafter',
-  'planChild',
   'buildImplementer',
   'buildImplementerHard',
   'reviewMember',

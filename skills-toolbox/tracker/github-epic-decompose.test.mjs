@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createGithubAdapter } from './github.mjs'
+import { issueSnapshotProblems } from './issue-snapshot.mjs'
 import { DEFAULT_CONFIG, withTrackerDefaults } from '../skill-config.mjs'
 import {
   epicPhase25WritePlan,
@@ -307,4 +308,19 @@ test('hand-assembled sub-issues enumerate without inventing an epic spec store',
   assert.equal(result.children.length, 1)
   const parent = await h.adapter.runOperation('get-issue', { id: 'GH-1' })
   assert.equal(detectEpicParent(parent).isEpicParent, false)
+})
+
+test('an epic batch can snapshot a GitHub child', async (t) => {
+  const h = tracker(t)
+  const child = await h.adapter.runOperation('create-issue', {
+    title: 'Queued child',
+    description: 'Human notes',
+    parentId: 'GH-1',
+    state: 'boss:unplanned',
+    labels: ['agent-plan'],
+  })
+  const snapshot = await h.adapter.readIssueSnapshot(child.id)
+  assert.deepEqual(issueSnapshotProblems(snapshot), [])
+  assert.equal(snapshot.description, 'Human notes')
+  assert.equal(snapshot.parentId, 'GH-1')
 })

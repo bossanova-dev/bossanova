@@ -80,7 +80,7 @@ reason must be one non-empty line. For a pass that needs no push, use the confir
 head. A `no-review` item is fixed only after receipt-carry posts a `boss/build` receipt for that
 head; use that head as its commit. Otherwise record the reasons receipt-carry returned.
 
-Before carrying findings, record the code-fix outcomes; leave `no-review` not-fixable until the
+Before receipt-carry runs, record the code-fix outcomes; leave `no-review` not-fixable until the
 receipt is posted, then update it. Validate and publish the final file after receipt processing:
 
 ```bash
@@ -100,51 +100,3 @@ The encoded JSON is the validated outcomes envelope above. The two head fields n
 blockers head and the confirmed pushed head. Downstream readers use this trailer to recover what
 repair could not fix. The pass report also includes a `Blockers` section with one line per id:
 `fixed <short sha>` or `not fixable: <reason>`.
-
-## Carry and supersede
-
-Both default and blocker modes preserve the standing review's findings before invoking
-receipt-carry. Generate a JSON findings array with:
-
-```bash
-node "$BOSS_REPAIR_TOOLBOX/repair/repair-blockers.mjs" carry --pr "$PR_NUMBER" --out "$CARRY_FINDINGS_FILE"
-```
-
-In every mode, carry drops findings marked fixed by writer-authored posted repair outcomes.
-In blocker mode add `--outcomes "$OUTCOMES_FILE"` to include this run's not-yet-posted outcomes too. Optional `--repo <owner/name>` selects the repository. The helper uses verify's standing
-report selection: the most recently updated writer-authored `<!-- bs-review -->` comment with a
-valid findings trailer. It also drops stable ids with trusted verify-resolution entries marked `resolved`, only when
-the marker head is an ancestor of `HEAD` and the finding assertion head is an ancestor of that
-marker. Non-writer markers and `present` or `unsure` entries discharge nothing.
-A posted fix counts when its commit, or a patch-equivalent of it, is in `HEAD`. Missing or
-folded historical fixes keep the finding carried. Local outcomes remain valid after a required
-rebase or fold when `blockersHead` is the head of a trusted posted blocker set on this PR with
-exactly the same ids, `pushedHead` equals `HEAD`, and the fix reaches `HEAD`. An unreadable `HEAD` is a read failure. A read failure exits `1`; never
-replace it with an empty array.
-
-Pass `--carry-findings "$CARRY_FINDINGS_FILE"` on every receipt-carry invocation, including the
-one after delta review. On `re-review`, run the fresh report-only review of the pushed delta,
-then re-run carry and receipt-carry with the returned verdict files. On `post` or `blocked`, after
-that fresh review, upsert the returned `reportFile`; its trailer merges fresh findings and all
-carried findings the delta review did not resolve. A `carry` or `refused` decision upserts nothing. Never supersede the standing
-report from outcomes alone or without a fresh delta review.
-
-Upsert the single review comment, following the same writer-owned selection as build publication.
-Use the returned report file as `REPORT_FILE`:
-
-```bash
-ME="$(gh api user --jq '.login')" || exit 1
-CID=$(gh pr view "$PR_NUMBER" --json comments \
-  | jq -r --arg me "$ME" '[.comments[]
-      | select(.body | startswith("<!-- bs-review -->"))
-      | select((.author.login // "") == $me)
-      | .url][-1] // ""')
-if [ -n "$CID" ]; then
-  gh api -X PATCH "repos/{owner}/{repo}/issues/comments/${CID##*-}" -F body=@"$REPORT_FILE"
-else
-  gh pr comment "$PR_NUMBER" --body-file "$REPORT_FILE"
-fi
-```
-
-Report publication failures as residuals. A push alone never clears a sticky review finding;
-only the superseding writer-authored report does.

@@ -23,12 +23,9 @@ record the controversial ones as open questions.
   exactly `Implementation plan (<ISSUE-ID>)` — free-form Markdown, no
   required headings, ending in `## Original notes` (the ticket as it read before planning, verbatim).
   It is the plan; nothing is committed to the repo.
-- **A short description** that points at the plan rather than copying it: `## Summary`,
-  `## Key changes` (the paths the change touches — dependency linking reads them), `## Why this needs
-a human` and `## Open Questions` only when they apply, `## Planning` (with a `- Contract: v1`
-  stamp, dependency notes, any `- Atomic-5:` justification), and `## Original notes` verbatim. The
-  drafting brief has the template. On a `writePlan` tracker this description is composed and gated
-  locally; the stored issue description stays unchanged.
+- **A short description** that points at the plan rather than copying it. The drafting brief has
+  the template; its `## Key changes` paths drive dependency linking. On a `writePlan` tracker it is
+  composed and gated locally; the stored issue description stays unchanged.
 - **Labels**: computed by `plan/plan-label-merge.mjs`, where an existing label's spelling always
   wins — the existing set, plus content labels that genuinely apply (`bug`, `feature`,
   `improvement`, `docs`), plus exactly one of `agent-build` (the default) or `needs-human` (only
@@ -81,7 +78,6 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh <step> [--flag value …]
 
 | Question                                     | Ask                                                                                   |
 | -------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Which named steps are available?             | `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh steps`                                  |
 | Is this repo configured for planning?        | `resolveTrackerTeam` → `isConfiguredForPlanning(config, {team})` (`skill-config.mjs`) |
 | Write the complete issue snapshot            | `node tracker/cli.mjs read-issue --id <id> --out-file <path>`                         |
 | Is the ticket already planned?               | `node plan/plan-run-guards.mjs idempotence <payload> --selected-id <id>`              |
@@ -96,7 +92,7 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh <step> [--flag value …]
 | Did the description land as written?         | `node plan/plan-writeback-verify.mjs --intended … --stored … --read-receipt …`        |
 | What scratch names may I use?                | `node plan/plan-scratch-paths.mjs families`                                           |
 | Is a tracker failure safe to retry?          | `node tracker/cli.mjs classify-outcome --observed "<err>" --operation read\|write`    |
-| Plan an epic's `agent-plan` children?        | `node plan/plan-child-fanout.mjs route …` (`references/child-fanout.md`)              |
+| Plan an epic's `agent-plan` children?        | `node plan/plan-child-fanout.mjs route …` (`references/epic-batch.md`)                |
 
 ## Rules
 
@@ -116,7 +112,7 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh <step> [--flag value …]
    the same ticket) or tidy a peer's files. The run's skill pin is the declared sibling exception.
 5. **Leave nothing behind**, on every terminal path — except after a write-back `drift` verdict,
    where the scratch is the only copy of the intended bytes; idle unattended or completed skill pins are left for the Phase 0 reaper; unfinished interactive pins are retained so paused runs can resume.
-6. **Labels merge.** `save_issue` `labels` replaces the whole set: compute it only with
+6. **Labels merge.** A `moveState` `labels` write replaces the whole set: compute it only with
    `plan/plan-label-merge.mjs` from a fresh label read, never by hand.
 7. **Subagents start fresh.** On Codex every `spawn_agent` passes `fork_turns: "none"`; a subagent
    sees only its brief.
@@ -173,25 +169,17 @@ Inspect `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs opera
 `operations --require preparePlanAttachment,finalizePlanAttachment,readPlanAttachment,deletePlanAttachment,listChildren`
 through the same CLI. Exit 2 names what is missing: stop before any write.
 
-When `listChildren` names the Linear command helper `tracker/linear-children.mjs`, validate its
-API credential before any ticket claim, including named tickets:
-
-```bash
-bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/linear-children.mjs preflight
-```
-
-A non-zero exit stops before any tracker write. This read-only viewer lookup validates the
-credential used by the mandatory child listing, separately from MCP authentication.
 Confirm the tracker answers a cheap read. A failed
 read: classify it with `--operation read` and follow its action line (a retryable edge error is not
 "tracker unreachable").
 
 When `tracker/cli.mjs operations` lists a `preflight` operation, run it with
 `tracker/cli.mjs invoke-operation preflight` instead of the MCP preflight and team listing. A
-non-zero exit is the stop reason, verbatim.
+non-zero exit is the stop reason, verbatim. Pass its `result` to `resolveTrackerTeam` as both
+`preflight` and `visibleTeams`.
 
-**Team.** `--team <name>` is a skill argument, never a ticket id. When config names no team, the
-cheap read is `listTeams` (`limit=50`, through `resolvedServer` — directly or via the harness's
+**Team.** `--team <name>` is a skill argument, never a ticket id. Without a `preflight` operation,
+when config names no team, the cheap read is `listTeams` (`limit=50`, through `resolvedServer` — directly or via the harness's
 generic MCP dispatcher such as `call_mcp_tool` against `<mcp_servers>`; an adapter without it gives
 `visibleTeams: null`), classified with `trackerMcpPreflight` (`tracker/preflight.mjs`, `probeOk` =
 it succeeded, including any lazy `<mcp_servers>` entries as `<server>__<tool>` in `availableTools`).
@@ -206,9 +194,8 @@ and gate on `isConfiguredForPlanning(config, {team})`. Unconfigured ⇒ print `m
 First report the phase: `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node stage-chain.mjs phase planning` (one JSON line, never fatal).
 
 - **Arguments**: `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-child-fanout.mjs args -- <args>` parses the ticket
-  ref, `--team`, the selection flags and `--parallel N` (child planners at once on the fan-out route;
-  1..8, default 4) — non-zero ⇒ `BLOCKED: <its stderr>`.
-- **A named ticket**: `get_issue` it, whatever its state. Interactive re-planning follows
+  ref, `--team` and the selection flags — non-zero ⇒ `BLOCKED: <its stderr>`.
+- **A named ticket**: `getIssue` it, whatever its state. Interactive re-planning follows
   `references/interactive-mode.md`. Headless stops on Done/Canceled.
 - **Selection flags** (`--label`, `--exclude-label`, `--assignee`, `--creator`, `--project` and their
   `--exclude-` forms) are filters, never ticket ids: classify arguments with
@@ -218,19 +205,21 @@ First report the phase: `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node stage
   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs list-unplanned --team <team> <selectionArgs>`,
   whether or not a selection is configured. Selection flags take precedence over the plan-stage
   entry, then shared keys; another stage's entry (for example `stages.build`) never applies. The
-  verb requires `agent-plan` and excludes `needs-human`. It already excludes candidates holding a
-  live peer plan claim and names each exclusion on stderr. The tracker claim is the only peer
-  signal: never inspect peer run scratch or `boss ls` to choose a head. A non-zero exit stops the run quoting its
-  stderr; never read the unplanned list through another path. The output is unordered: rank by
-  priority (Urgent first, None last), then oldest. Interactive confirms with the user (plan / skip /
-  pick another / cancel); headless takes the head. An empty queue reports and stops.
+  verb requires `agent-plan`, excludes `needs-human` and live peer plan claims, and names each
+  exclusion on stderr. Never inspect peer run scratch or `boss ls` to choose a head. A non-zero exit stops the run quoting its
+  stderr; never read the unplanned list through another path. The output is units in build
+  order. Claim and route an `epic` unit as its `parent`; keep its `children` ids for the
+  epic batch. Interactive confirms with the user (plan / skip / pick
+  another / cancel); headless takes the first. When a headless sweep's unit is refused (claim `held` or
+  `LOST`; route `epic-claimed`, `epic-noop` or `abort`), release it and list again with
+  `--passed <ID,ID>`, all units refused so far. An empty queue reports and stops.
 
 **Claim before routing.** Run
 `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs read-issue --id <ISSUE-ID> --out-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.precheck.json`.
 Exit 0 continues; exit 2 uses the [snapshot fallback](references/planning-claims.md#claim-before-drafting);
 exit 64 means fix the call. Then run the planning claim protocol in
 [planning claims](references/planning-claims.md#claim-before-drafting). It applies to named tickets,
-single tickets, fan-out parents and epic resumes; acquire the issue lease before posting the comment claim. A planning claim must never use build scope.
+single tickets, epics and epic resumes; acquire the issue lease before posting the comment claim. A planning claim must never use build scope.
 
 **Route the selected issue** — named or sweep head — after claiming. Enumerate the selected
 issue's hydrated children into the route bundle:
@@ -239,13 +228,14 @@ issue's hydrated children into the route bundle:
 bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh children-input --mode fanout --run-scratch .linear-plans/run-<RUN-SCRATCH-ID> --issue <ISSUE-ID> --parent <ISSUE-ID>
 ```
 
-Stop on a listing failure; a failed read is never an empty child list. The unchanged
-`{parent, children, relationWarnings}` result carries complete parent (`labels` required — `route`
-refuses a parent with no `labels` array) and per-child payloads. Print any `relationWarnings`
+Add `--named` for a named ticket. Stop on a listing failure; a failed read is never an empty child
+list. The `{parent, children, relationWarnings}` result carries complete parent (`route`
+refuses one with no `labels` array) and per-child payloads. Print any `relationWarnings`
 in the route summary; they never stop the run. `single` ⇒ continue below;
-`fan-out` ⇒ [`references/child-fanout.md`](references/child-fanout.md) instead of the precheck and Phases
-2–5; `epic-resume` ⇒ [`references/epic.md`](references/epic.md#resume); `epic-noop` ⇒ report its
-`reasons`, no writes, outcome `noop`; `abort` ⇒ report, no writes, outcome `blocked`.
+`epic-batch` ⇒ [`references/epic-batch.md`](references/epic-batch.md) instead of the precheck and Phases
+2–5; `epic-resume` ⇒ [`references/epic.md`](references/epic.md#resume). `epic-claimed` (a peer holds
+the epic), `epic-noop`, `abort` ⇒ release, report the `reasons`, no writes; the outcome is `blocked`
+for `abort`, else `noop`.
 
 Then, for a `single` route, run the idempotence precheck against the selection snapshot already written:
 
@@ -253,10 +243,22 @@ Then, for a `single` route, run the idempotence precheck against the selection s
 bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-run-guards.mjs idempotence .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.precheck.json --selected-id <ISSUE-ID>
 ```
 
-`action: "noop"` (already planned with a valid description and plan attachment) ⇒ delete the scratch,
+`action: "noop"` (already planned; interactive: see the re-plan rule for `skippedPlanning`) ⇒ delete the scratch,
 print one line, route through Phase 6/7 with outcome `noop` and no planning writes. `action: "plan"` ⇒ log its `reasons` and continue;
 `fetched-issue-id-mismatch` means re-select. Exit 2 (`unreadable-input`) means re-run `read-issue`
 or stop closed; never treat unreadable input as `plan`.
+
+**Size it** (headless only; interactive runs plan in full). Judge the ticket you hold, with no recon.
+`--clear` means it says what to change and how to tell it is done, and needs no person or access
+outside the repository. A ticket with children is never clear. `--redact` means its text holds
+anything rule 2 above keeps out. Doubt means plan.
+
+```bash
+bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-draft-tier.mjs route --run-scratch .linear-plans/run-<RUN-SCRATCH-ID> --issue <ISSUE-ID> --issue-json .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.precheck.json --estimate <n> --sensitive <none|auth|permissions|money|migration|deletion|public-contract> --clear <yes|no> --open-question <yes|no> --redact <yes|no>
+```
+
+`direct` ⇒ [`references/direct-route.md`](references/direct-route.md)
+instead of Phases 2–5; `light` and `full` continue.
 
 ## Phase 2 — Draft
 
@@ -288,7 +290,7 @@ plan in its own context and returns only a path and bounded metadata.
    bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh snapshot --run-scratch .linear-plans/run-<RUN-SCRATCH-ID> --issue <ISSUE-ID> --uuid <issue UUID>
    ```
 
-   Exit 2 ⇒ byte-copy the Phase 1 `get_issue` description to
+   Exit 2 ⇒ byte-copy the Phase 1 `getIssue` description to
    `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md` and re-run with
    `--source-ready`. Exit 64 or exit 1 stops. Add nothing to it.
 
@@ -363,11 +365,12 @@ Steps 5 and 7) is the single drafting spec for both modes — plan body and desc
 plan lives at `PLAN_PATH`, the `plan-slug.mjs plan-path` output
 (`.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>-<slug>.md`, where `<slug>` is the hyphenated title). Every query-bearing upload URL in it is query-stripped. Headless open
 questions are only genuinely controversial forks; a non-empty list adds `agent-question` and an
-`## Open Questions` section. Config-first helpers take `(config, description)`:
-`validatePlanDescription`, `parseAcceptanceCriteria`, `parsePremises`, `validateVerifyOnlyEvidence`,
-`extractKeyChangeAreas`.
+`## Open Questions` section.
 
 ## Phase 3.5 — Extension plan reviewers
+
+Skip when `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-draft-tier.mjs show --run-scratch .linear-plans/run-<RUN-SCRATCH-ID> --issue <ISSUE-ID>`
+prints `planReviewers: false`.
 
 Run any repo-local `boss-plan-*` extensions with `discover --core boss-plan --role plan-reviewer`
 over the draft (additive, non-fatal, a no-op when none are installed), holding each dispatch in-turn
@@ -471,7 +474,9 @@ Then:
    description only when stderr names a missing `writeDescription` op), plus labels, estimate,
    priority and the planned state. A rejected estimate: retry without it and warn. A failure
    `classify-outcome` calls `indeterminate`:
-   read the issue back before any retry; if it did not land, retry once without `--base-file`.
+   read the issue back before any retry; if it did not land, retry once with the same command.
+   On a `stored description changed` refusal, at this save or step 4(f), write nothing more for this
+   ticket (never drop `--base-file` or send it inline) and exit non-zero.
    If that retry fails the same way, split it: save everything except
    labels, then step 2's `labels` output in a labels-only write, and name the split in the run report.
    The save response can echo the pre-write issue; it is never evidence of what landed. Step 5's
@@ -628,10 +633,8 @@ Then:
 
 ## Phase 5 — Clean up
 
-Everything this run wrote — the plan text, rejected structure artifacts, epic child plans,
-image and attachment guard scratch, signed upload headers and the epic spec — is inside this
-run directory. Plan storage deletes each upload header after its PUT; cleanup also covers an
-aborted upload that stranded one. The step checks that removal actually completed.
+Everything this run wrote is inside this run directory, including any upload header an aborted
+upload stranded. The step checks that removal actually completed.
 
 ```bash
 bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh cleanup --run-scratch .linear-plans/run-<RUN-SCRATCH-ID>
@@ -643,16 +646,16 @@ run directory by grepping a ticket id; use the `RUN_ID` you were handed.
 
 ## Phase 6 — Report
 
-Issue id and title; the attachment id and title; final labels, estimate, priority; the state change;
+Issue id and title; the route and its reason; the attachment id and title; final labels, estimate, priority; the state change;
 the write-back verdict and read route; the dependency verdict (`<verdict> compared=N edges=M`) and any
 transitive-block warning; premise drift; predicted verify park codes, labels and action; for an epic,
-the parent and child ids; for a child fan-out, the per-child table and the parent-flip result ([`references/child-fanout.md`](references/child-fanout.md)).
+the parent and child ids; for an epic batch, the per-child table and the epic's own write; each unit
+a sweep passed over and why. If it planned none it ends `blocked` on any `abort`, else `noop`.
 
 On every terminal path, first run `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-claim.mjs release --receipt "$CLAIM_RECEIPT"`
-per the planning claim protocol, then delete its printed `commentId`, when non-null, through
+per the planning claim protocol, then delete each of its printed `commentIds` through
 `deleteComment` when the adapter declares that optional operation. Remove scratch last. Release is best-effort and never
-fatal: a stranded plan claim forfeits when its owner session is archived or closed, otherwise after two hours; build arbitration ignores it. Release also
-before selecting the next candidate. See [planning claims](references/planning-claims.md).
+fatal; [planning claims](references/planning-claims.md) says when a stranded claim forfeits.
 
 On every terminal path, unless `BOSS_NOTES_SUPPRESSED=1`, run `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node notes-record.mjs flush --core boss-plan --outcome "<outcome>" --mode "<mode>"` once (unsampled, never fatal), then continue.
 
@@ -681,6 +684,5 @@ marks its pin completed after this helper settles; `ask` keeps the pin live whil
 
 For an unattended planning cron, register
 `node ~/.claude/skills/boss-plan/toolbox/cron-gates/boss-plan.mjs [selection flags]` (Codex:
-`~/.codex/skills/...`) as the job's gate command, with the same flags in the job's prompt: it exits 0 only when an unplanned `agent-plan` issue
-without `needs-human` matches the selection, exits `1` (`gated`) for no work and `69` (`gate_failed`) when it cannot evaluate (Linear uses bossd-injected `LINEAR_API_KEY`; GitHub uses the host’s own `gh` login with `gh` on the daemon’s `PATH`), and costs zero agent tokens otherwise. Interactive runs are
-not gated.
+`~/.codex/skills/...`) as the job's gate command, with the same flags in the job's prompt. It costs no
+agent tokens when no `agent-plan` work matches.

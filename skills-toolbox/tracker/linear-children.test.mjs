@@ -40,78 +40,6 @@ const issue = (identifier, extra = {}) => ({
   inverseRelations: connection(),
   ...extra,
 })
-test('child-reader preflight validates command credentials before planning can claim', async (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'linear-preflight-test-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
-  const file = path.join(dir, 'args.json')
-  writeFileSync(file, '{}')
-  const argv = ['preflight', '--args-file', file]
-  let requests = 0
-  const fetchImpl = async (_url, options) => {
-    requests++
-    const request = JSON.parse(options.body)
-    assert.match(request.query, /viewer/)
-    assert.doesNotMatch(request.query, /mutation/)
-    return { ok: true, json: async () => ({ data: { viewer: { id: 'viewer-id' } } }) }
-  }
-  for (const key of [undefined, '', '  ']) {
-    let output = '',
-      errors = ''
-    assert.equal(
-      await main(argv, {
-        env: key === undefined ? {} : { LINEAR_API_KEY: key },
-        fetchImpl,
-        write: (s) => {
-          output += s
-        },
-        errWrite: (s) => {
-          errors += s
-        },
-      }),
-      2,
-    )
-    assert.equal(output, '')
-    assert.match(errors, /LINEAR_API_KEY/)
-  }
-  assert.equal(requests, 0)
-  let output = ''
-  assert.equal(
-    await main(['preflight'], {
-      env: { LINEAR_API_KEY: 'private-test-key' },
-      fetchImpl,
-      write: (s) => {
-        output += s
-      },
-      errWrite: assert.fail,
-    }),
-    0,
-  )
-  assert.deepEqual(JSON.parse(output), { ok: true })
-  assert.equal(requests, 1)
-  assert.doesNotMatch(output, /private-test-key|viewer-id/)
-  for (const response of [
-    { ok: false, status: 401, text: async () => 'Unauthorized' },
-    { ok: true, json: async () => ({ data: { viewer: {} } }) },
-  ]) {
-    output = ''
-    let errors = ''
-    assert.equal(
-      await main(argv, {
-        env: { LINEAR_API_KEY: 'private-test-key' },
-        fetchImpl: async () => response,
-        write: (s) => {
-          output += s
-        },
-        errWrite: (s) => {
-          errors += s
-        },
-      }),
-      2,
-    )
-    assert.equal(output, '')
-    assert.ok(errors)
-  }
-})
 function fixture({ pages = [['APP-2', 'APP-3']], overrides = {} } = {}) {
   const calls = []
   const issues = {
@@ -179,7 +107,7 @@ test('hydrates full descriptions and both relation directions in page order', as
       ...result,
       config: withTrackerDefaults({ ...DEFAULT_CONFIG, trackerConfig: { linear: {} } }),
     }).verdict,
-    'fan-out',
+    'epic-batch',
   )
   child.description += '\n' + siblingMarker('APP-9', 'next')
   const split = siblingSplitPlan({

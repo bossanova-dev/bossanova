@@ -397,8 +397,10 @@ func (s *Server) StreamCreateSession(ctx context.Context, msg *pb.CreateSessionR
 		// headless run path passes session.Model straight to StartByAgent, so
 		// this is what makes `create_session {model:…}` / `boss new --model`
 		// run `claude … --model <id>`.
-		Model:           msg.GetModel(),
-		EffectiveModel:  effectiveAgentSetting(agentName, "model", msg.GetModel()),
+		Model: msg.GetModel(),
+		// The record of what the first chat runs. An unattended stage default
+		// stays off Model, which later chats in the session inherit.
+		EffectiveModel:  effectiveAgentSetting(agentName, "model", session.FirstRunModel(agentName, plan, msg.GetModel(), msg.GetDetach() || msg.GetIsTmuxUnattended())),
 		EffectiveEffort: effectiveAgentSetting(agentName, "effort", msg.GetEffort()),
 		PRNumber:        prNumber,
 		IsVerifyOnly:    msg.GetIsVerifyOnly(),

@@ -1,5 +1,5 @@
 import { runFetchBlockerGraph } from './blocker-graph-verb.mjs'
-import { listPlanCandidates } from './plan-candidates.mjs'
+import { candidateRow, listPlanCandidates } from './plan-candidates.mjs'
 // skills-toolbox/tracker/cli.mjs
 // Thin shell entrypoint that routes the boss-build spine's executable claim
 // helpers through the resolved tracker adapter, so the skill names a tracker-agnostic
@@ -71,10 +71,12 @@ import { listPlanCandidates } from './plan-candidates.mjs'
 //     is a caller bug to fix, never a condition to fall back from.
 //   node tracker/cli.mjs list-planned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>]
 //   list-unplanned excludes live peer plan claims when the adapter supports planClaimSelection.
-//   node tracker/cli.mjs list-unplanned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>]
+//   node tracker/cli.mjs list-unplanned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>] [--passed <ID,ID>]
 //     -> stdout: a JSON array of candidates in build order (identifier, title, priority, estimate,
 //        createdAt, state, label names, attachments as a plain array, rankWork's rank, blockerVerdict,
 //        openBlockers), then a newline. Raw relations are omitted; openBlockers lists open blockers.
+//        list-unplanned prints units instead: {kind: 'issue', ...candidate} or {kind: 'epic',
+//        identifier, parent, children: [candidate]}, whose identifier is the parent to plan.
 //     The worker's NARROWED candidate read for the build (list-planned) or plan (list-unplanned)
 //     stage, executed through the adapter's OPTIONAL executable `selectPlanned` capability. The
 //     query uses stageSelectionQuery, matching the cron gate's state, labels and selection flags.
@@ -115,7 +117,6 @@ import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync }
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { resolveTrackerAdapter } from './adapter.mjs'
-import { openBlockers } from '../linear-deps-lib.mjs'
 import { resolveOperation, emitOperation, runInvokeOperation } from './operation-runner.mjs'
 import {
   OPTIONAL_TRACKER_OPERATIONS,
@@ -242,7 +243,7 @@ capabilities:
       --team scopes a repo with no configured team; a configured team wins (warning).
 
   list-planned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>]
-  list-unplanned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>]
+  list-unplanned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>] [--passed <ID,ID>]
       Plan selection excludes live peer claims when supported (diagnostics on stderr). Print a JSON
       array, filtered exactly as that stage's cron gate filters: stage state AND stage label
       AND NOT needs-human, narrowed by the config selection and these selection flags
@@ -251,6 +252,8 @@ capabilities:
       --project --exclude-project
       Nodes come in build order with rank, blockerVerdict (blocked/unblocked/unknown) and
       openBlockers; raw relations are omitted. Without blockerVerdict capability, all are unknown.
+      list-unplanned prints units: kind "issue" is one candidate; kind "epic" names the parent
+      to plan and holds its candidates in children. --passed omits units this run was refused.
       --team scopes a repo with no configured team; a configured team wins (warning).
       OPTIONAL: an adapter without selectPlanned exits 2 with a diagnostic and no stdout.
 
@@ -270,6 +273,7 @@ capabilities:
 
 const LIST_PLANNED_MAX_LIMIT = 250
 const LIST_STAGE_FLAGS = new Set(['state', 'limit', 'team'])
+const LIST_UNPLANNED_FLAGS = new Set([...LIST_STAGE_FLAGS, 'passed'])
 
 // The --team both team-scoped verbs accept: the run's resolved team, used only when the config
 // names none. A configured team always wins; a differing flag is reported on stderr and dropped,
@@ -344,7 +348,10 @@ async function runListStage(
     errWrite(`${verb}: ${oneLine(message)}\n`)
     return 2
   }
-  const { flags, error } = parseStageFlags(rest, LIST_STAGE_FLAGS)
+  const { flags, error } = parseStageFlags(
+    rest,
+    stage === 'plan' ? LIST_UNPLANNED_FLAGS : LIST_STAGE_FLAGS,
+  )
   if (error) return fail(error)
   let adapter
   try {
@@ -376,7 +383,10 @@ async function runListStage(
   try {
     nodes =
       stage === 'plan'
-        ? await listPlanCandidates(adapter, query, errWrite, { tolerated })
+        ? await listPlanCandidates(adapter, query, errWrite, {
+            tolerated,
+            passed: flags.passed?.split(','),
+          })
         : await adapter.selectPlanned(query)
   } catch (err) {
     return fail(`selectPlanned failed: ${err?.message ?? err}`)
@@ -384,19 +394,7 @@ async function runListStage(
   if (!Array.isArray(nodes)) {
     return fail('selectPlanned returned a non-array result, so the candidate list cannot be read')
   }
-  const candidates = nodes.map((issue) => {
-    const { inverseRelations, relations, ...node } = issue
-    const blockerVerdict = adapter.blockerVerdict?.(issue) ?? 'unknown'
-    return {
-      ...node,
-      blockerVerdict,
-      openBlockers:
-        blockerVerdict === 'blocked'
-          ? openBlockers(issue).map((blocker) => blocker.identifier)
-          : [],
-    }
-  })
-  write(JSON.stringify(candidates) + '\n')
+  write(JSON.stringify(nodes.map((node) => candidateRow(adapter, node))) + '\n')
   return 0
 }
 

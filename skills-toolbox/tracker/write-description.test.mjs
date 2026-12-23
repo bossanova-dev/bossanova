@@ -5,20 +5,18 @@ import os from 'node:os'
 import path from 'node:path'
 import { runCli } from './cli.mjs'
 import { applyDescriptionPatch } from './description-patch.mjs'
-import { buildLinearOperationMap } from './linear.mjs'
-import { createGithubAdapter } from './github.mjs'
 
 const base = '## Planning\n- existing\n\n## Original notes\n' + 'source notes\n'.repeat(100)
 const body = base.replace('- existing\n', '- existing\n- dependency ✅\n')
 const replacement = { tool: 'mcp__stub__save_issue', summary: '{id, description} -> saved' }
 const patch = { tool: 'mcp__stub__save_issue', summary: '{id, patch} -> saved' }
 
-function fixture(run) {
+async function fixture(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'description-write-'))
   try {
     fs.writeFileSync(path.join(dir, 'base.md'), base)
     fs.writeFileSync(path.join(dir, 'body.md'), body)
-    run(dir)
+    await run(dir)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
   }
@@ -97,16 +95,6 @@ test('unreadable and invalid UTF-8 bases exit 2 with one diagnostic and no descr
     }
   }))
 
-test('Linear declares the optional patch operation while GitHub omits it', () => {
-  assert.match(buildLinearOperationMap('stub').patchDescription.summary, /^\{id, patch\}/)
-  assert.equal(buildLinearOperationMap('stub').patchDescription.tool, 'mcp__stub__save_issue')
-  assert.equal(
-    createGithubAdapter({ config: { trackerConfig: { github: { repository: 'owner/repo' } } } })
-      .operationMap.patchDescription,
-    undefined,
-  )
-})
-
 test('link-only anchor neighbourhood emits a byte-exact replacement descriptor', () =>
   fixture((dir) => {
     const linkedBase = '- [A-1](u1)\n- [A-2](u2)\n' + base
@@ -118,4 +106,43 @@ test('link-only anchor neighbourhood emits a byte-exact replacement descriptor',
     assert.equal(result.descriptor.mode, 'replace')
     assert.equal(result.descriptor.patchFallback, 'link-anchor')
     assert.deepEqual(result.descriptor.args, { id: 'ISSUE-1', description: intended })
+  }))
+
+test('a description edited since the base was read is not overwritten', () =>
+  fixture(async (dir) => {
+    let stored = base
+    const run = async () => {
+      let out = '',
+        err = ''
+      const code = await runCli(
+        [
+          'write-description',
+          '--id',
+          'ISSUE-1',
+          '--body-file',
+          path.join(dir, 'body.md'),
+          '--base-file',
+          path.join(dir, 'base.md'),
+        ],
+        {
+          write: (s) => {
+            out += s
+          },
+          errWrite: (s) => {
+            err += s
+          },
+          resolveAdapter: () => ({
+            operationMap: { writeDescription: replacement },
+            readDescription: async () => ({ description: stored }),
+          }),
+        },
+      )
+      return { code, out, err }
+    }
+    assert.equal((await run()).code, 0)
+    stored = `${base}A note typed while the plan was drafted.\n`
+    const refused = await run()
+    assert.equal(refused.code, 2)
+    assert.equal(refused.out, '')
+    assert.match(refused.err, /changed since/)
   }))

@@ -54,6 +54,7 @@ go_test(
         "session_creator_detach_test.go",
         "session_creator_subagent_test.go",
         "session_creator_test.go",
+        "stage_model_test.go",
     ],
     embed = [":taskorchestrator"],
     deps = [

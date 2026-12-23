@@ -87,7 +87,7 @@ BOSS_REPAIR_PROBE="$BOSS_REPAIR_PIN/scripts/review-feedback-probe.js"
 | Has the base moved since the rebase, and what next?     | `node "$BOSS_REPAIR_TOOLBOX/post-rebase-audit.mjs" settle …`                                                                |
 | Read the `boss/build` receipt                           | `node "$BOSS_REPAIR_TOOLBOX/commit-status.mjs" read …`                                                                      |
 | Carry the receipt to the pushed head                    | `node "$BOSS_REPAIR_TOOLBOX/repair/receipt-carry.mjs" …` (step 4)                                                           |
-| Read, name and report verify blockers                   | `node "$BOSS_REPAIR_TOOLBOX/repair/repair-blockers.mjs" brief\|rename\|outcomes\|carry…`                                    |
+| Read, name and report verify blockers                   | `node "$BOSS_REPAIR_TOOLBOX/repair/repair-blockers.mjs" brief\|rename\|outcomes…`                                           |
 | Put the session worktree on the pushed head             | `node "$BOSS_REPAIR_TOOLBOX/worktree-sync.mjs" sync …`                                                                      |
 
 `worktree-state.mjs` exists because a command-rewriting shell hook can make `git status` print a
@@ -224,9 +224,8 @@ judgement.
    `1` records residual `blockers-unreadable` and runs the default assessment; `2` is a usage bug
    and a true stop (exit non-zero). Read the receipt in either mode:
    `node "$BOSS_REPAIR_TOOLBOX/commit-status.mjs" read --sha "$START_SHA" --context boss/build`.
-   `absent` or `unknown` does not stop step 4: `receipt-carry.mjs` then re-earns the receipt from
-   the newest receipted head among the branch's pushes made in this worktree (at most 20); the first
-   push made elsewhere ends the run, and its head is still a candidate. Read the PR, its checks (via the classifier), its open review feedback (via the probe),
+   `absent` or `unknown` does not stop the pass: step 4 then refuses to carry, and verify reviews
+   the pushed head. Read the PR, its checks (via the classifier), its open review feedback (via the probe),
    mergeability, and the worktree state. Decide what is wrong: conflict,
    failing checks, review feedback, a blocking finding recorded only in the PR body or the
    dispatching core's review report, or nothing. A probe answer you could not read counts as "there
@@ -259,33 +258,16 @@ judgement.
    `gap: <what could not be selected reliably and why>`). A command you did not run is
    `not run`, never a pass. Take verdicts from the command's exit status, not a pipeline tail.
 
-4. **Commit and push** small, descriptive commits (one push at the end in blocker mode). Follow the repo's commit conventions. Before pushing (after rule 4's lease check), before dispatching a `re-review` subagent, and before the ready hand-off below, settle first (see [Settling a moving base](#settling-a-moving-base)). When rule
+4. **Commit and push** small, descriptive commits (one push at the end in blocker mode). Follow the repo's commit conventions. Before pushing (after rule 4's lease check) and before the ready hand-off below, settle first (see [Settling a moving base](#settling-a-moving-base)). When rule
    5 confirmed the push landed and `HEAD` equals `origin/<branch>`, carry the receipt to the new head — in default mode and on every pushing Watch-mode pass, whose next start
    head is then the receipted one (substitute step 1's `START_SHA`). Also run this for a
-   blocker-mode `no-review` item when no push was needed. Before every receipt-carry invocation,
-   run `repair-blockers.mjs carry --pr <n> --out <file>` and pass its file as `--carry-findings`;
-   carry drops findings marked fixed in trusted posted repair outcomes when the fix commit or a patch-equivalent is in
-   `HEAD`, in every mode. It also drops trusted verify-resolution ids when their marker
-   head is in `HEAD` ancestry and their assertion head is an ancestor of that marker head. In blocker mode also supply `--outcomes <file>` for this run's
-   not-yet-posted outcomes.
-   A failed carry read is a residual: never substitute an empty list or publish a replacement
-   report. See [the carry protocol](references/blocker-mode.md#carry-and-supersede) for both modes.
-   `receipt-carry.mjs` prints a
-   `decision`. `carry` or `post` (exit 0) posted the receipt through `commit-status.mjs`. `refused`
-   (exit 3) posted nothing; `reasons` says why. `re-review` (exit 4) means the push changed the
-   reviewed tree: run each skill in `review.skills`, report-only (no `--fix`), as a fresh awaited
-   subagent naming the model and effort
-   `node "$BOSS_REPAIR_TOOLBOX/skill-models.mjs" dispatch --role reviewMember --agent <your agent> --self <your model>`
-   prints (omit a null field; Codex passes `fork_turns: "none"`), whose prompt's first line is `[bs-reviewer-dispatch]` and states `BASE=<review.base>`,
-   `HEAD=<review.head>`, `PRIOR_VERDICT=<review.priorVerdict>` when present, and `OUT_DIR=` its `review.outDirs` entry (inline once if dispatch fails;
-   wait up to `review.hangGuardMs`), then re-run the command once with `--review-verdict <file>`
-   for each `review.verdictFiles` entry. When `reasons` also includes `generated-paths-unproven`,
-   still run that re-review, and have the pass's notes name the missing `generatedChecks` config
-   rather than the core.
-   `blocked` (exit 3) posted nothing: report each of its `findings` as a residual (Watch mode
-   ends `blocked`). On `post` and `blocked`, upsert `reportFile` as the single `<!-- bs-review -->`
-   comment only after a fresh review of this pushed delta; `carry` and `refused` upsert nothing.
-   Re-run `carry` before the post-review invocation too. No exit changes the pass's own exit code:
+   blocker-mode `no-review` item when no push was needed. One completed review covers the PR, so a
+   repair push never starts another: CI and boss-verify check what it added.
+   `receipt-carry.mjs` prints a `decision`. `carry` (exit 0) posted the receipt through
+   `commit-status.mjs`; its description names the reviewed commit, and says later commits were
+   checked by CI, not review, when the tree changed. `refused` (exit 3) posted nothing; `reasons`
+   says why, including a commit this worktree did not make and push since `START_SHA`. Verify
+   reviews that head. No exit changes the pass's own exit code:
 
    ```bash
    BOSS_REPAIR_PIN="$(git rev-parse --absolute-git-dir)/boss-skill-pins/boss-repair/${BOSS_AGENT_SESSION_ID:-local}"
@@ -295,16 +277,14 @@ judgement.
    if git fetch -q origin "$BRANCH" &&
      [ "$(git rev-parse HEAD)" = "$(git rev-parse "refs/remotes/origin/$BRANCH")" ]; then
      node "$BOSS_REPAIR_TOOLBOX/repair/receipt-carry.mjs" --start-sha "$START_SHA" --head "$(git rev-parse HEAD)" \
-       --carry-findings "$CARRY_FINDINGS_FILE" \
        --target-url "$(node "$BOSS_REPAIR_TOOLBOX/pr-state.mjs" session-pr --field url 2>/dev/null)"
    else
      echo "warning: boss/build receipt not posted — fetch failed or HEAD is not origin/$BRANCH" >&2
    fi
    ```
 
-   After the final receipt decision (including any re-review re-run), when rule 5 confirmed the
-   push and `HEAD` equals `origin/<branch>`, run this hand-off unless that decision is `blocked` —
-   in default mode and on every pushing Watch-mode pass. First run `verify-draft.mjs ready`
+   After the receipt decision, when rule 5 confirmed the push and `HEAD` equals `origin/<branch>`,
+   run this hand-off — in default mode and on every pushing Watch-mode pass. First run `verify-draft.mjs ready`
    with this pass's `START_SHA`. It readies only a PR verify drafted; a person's draft stays a
    draft. A verify hold that no repair outcomes link to `START_SHA` is readied only once the head
    clears every blocker it named. The helper retries transient failures with the same ownership
@@ -323,7 +303,7 @@ judgement.
    ```
 
    On every pass that pushed (Default, Watch or blocker mode), after that hand-off attempt,
-   request CI even when the receipt is blocked or ready failed. This follows step 3's local
+   request CI even when the receipt is refused or ready failed. This follows step 3's local
    verification. A verify-owned draft that was readied skips dispatch; a person's draft still
    requests it:
 
@@ -406,7 +386,7 @@ naming the files and report it as a residual.
 
 ### Settling a moving base
 
-On a busy base, `origin/<base>` can advance while gates, generators or a `re-review` run. Ask
+On a busy base, `origin/<base>` can advance while gates or generators run. Ask
 `post-rebase-audit.mjs settle` whether that move matters before pushing or continuing:
 
 ```bash
@@ -427,9 +407,8 @@ Run this block at each boundary:
 1. after any rebase, before step 3's gates (catches a base move during conflict work or a generator
    run);
 2. right before the step 4 push, after rule 4's lease check;
-3. right before dispatching a receipt-carry `re-review` subagent;
-4. after the re-review verdict returns, before the step 4 ready hand-off;
-5. at step 1, when the local branch carries a rebase that `origin/<branch>` does not (a resumed
+3. before the step 4 ready hand-off;
+4. at step 1, when the local branch carries a rebase that `origin/<branch>` does not (a resumed
    pass).
 
 Act on `nextAction`:
@@ -445,11 +424,6 @@ Act on `nextAction`:
 **Cap:** at most two settle-driven rebases per pass. A third `rebase` ends the pass as residual
 `base-churn` with exit zero; Watch's next pass or the next plugin dispatch picks it up (Watch's
 "No progress" rule is unchanged; do not add a Watch retry for it).
-
-**Superseded re-review:** `receipt-carry.mjs` already refuses a verdict whose head does not carry
-the pushed tree (`review-range-mismatch`), so a stale verdict cannot post a receipt. When a
-settle-driven rebase replaces the reviewed head, abandon the in-flight `re-review` dispatch and
-re-run step 4 from the new push rather than waiting for a verdict that will be refused.
 
 ### Failing checks
 
@@ -578,8 +552,7 @@ Report concisely:
 - **Gate results** — each gate's own quoted summary line, or "not run".
 - **Root causes** — the cause → checks table, when checks failed.
 - **Push state** — whether everything you committed is on `origin/<branch>`, or why not, and the
-  receipt: `boss/build` posted (carried, or after a clean re-review), not carried (no push in the
-  run the receipt lookup walks had one), withheld by a blocking or unusable re-review, or failed.
+  receipt: `boss/build` carried, refused (with its `reasons`), or failed.
   Include **Verify hand-off**: `armed <chatTitle>`, `skipped <reason>`, `none` or `error`.
 - **Status** — checks green / failing / pending / unknown; review feedback clean / parked / open.
   At the terminal report, for classifier `unknown` or `pending` with reason `absent-gate`, run `node "$BOSS_REPAIR_TOOLBOX/notes-record.mjs" add --core boss-repair --trigger gate-unknown --where "<check name>"` (never fatal).

@@ -340,13 +340,12 @@ func capabilityProfileResponse(surface runtimeOperationSurface, target codexRunt
 	// authStatus=bearerToken with zero tools when the server's
 	// bearer_token_env_var is present-but-empty — which is precisely what
 	// dotenv.OverlayWithRepo guarantees when the key is configured nowhere — so
-	// running that through trackerPlanAttachmentMatrix yields the full
-	// seven-name Missing set and tells the operator to fix a declaration that
-	// is already correct.
+	// reporting that as a missing connector would tell the operator to fix a
+	// declaration that is already correct.
 	//
 	// Missing stays populated because the profile genuinely is unmet: a
-	// connector exposing nothing cannot attach a plan, so the caller must still
-	// see which requirements went unsatisfied. (This branch calls
+	// connector exposing nothing did not load, so the caller must still see
+	// which requirement went unsatisfied. (This branch calls
 	// failedCapabilityPrecondition directly, so it fails closed regardless of
 	// what Missing holds — populating it is about preserving the diagnostic,
 	// not about avoiding a fail-open.) The distinction between "declared but
@@ -366,42 +365,16 @@ func capabilityProfileResponse(surface runtimeOperationSurface, target codexRunt
 		})
 	}
 
-	var best runtimeMCPServer
-	var bestProvided, bestMissing []string
-	combined := make([]string, 0)
-	for index, server := range authenticatedServers {
-		provided, missing := trackerPlanAttachmentMatrix(server.Operations)
-		if len(missing) == 0 {
-			return &bossanovav1.PreflightHeadlessRunResponse{
-				Source:   surface.Source,
-				Provided: uniqueSorted(server.Operations),
-			}, nil
-		}
-		if index == 0 || len(missing) < len(bestMissing) {
-			best, bestProvided, bestMissing = server, provided, missing
-		}
-		combined = append(combined, server.Operations...)
+	// No tool name is required: unattended runs read and write Linear through
+	// LINEAR_API_KEY commands, so a renamed connector tool must not block them.
+	var operations []string
+	for _, server := range authenticatedServers {
+		operations = append(operations, server.Operations...)
 	}
-	source := sourced(surface.Source)
-	_, combinedMissing := trackerPlanAttachmentMatrix(combined)
-	if len(combinedMissing) == 0 {
-		source = append(source, "connector_capabilities_split_across_runtime_surfaces")
-	}
-	if onlyReadOperations(best.Operations) {
-		source = append(source, "connector_restricted_to_list_read_operations")
-	}
-	return nil, failedCapabilityPreconditionIfMissing(capabilityDiagnostic{
-		Missing:  bestMissing,
-		Provided: uniqueSorted(append(bestProvided, best.Operations...)),
-		Source:   uniqueSorted(source),
-	})
-}
-
-func failedCapabilityPreconditionIfMissing(diagnostic capabilityDiagnostic) error {
-	if len(diagnostic.Missing) == 0 {
-		return nil
-	}
-	return failedCapabilityPrecondition(diagnostic)
+	return &bossanovav1.PreflightHeadlessRunResponse{
+		Source:   surface.Source,
+		Provided: uniqueSorted(operations),
+	}, nil
 }
 
 func failedCapabilityPrecondition(diagnostic capabilityDiagnostic) error {
@@ -437,9 +410,8 @@ func failedCapabilityPrecondition(diagnostic capabilityDiagnostic) error {
 // capabilityDiagnosticMessage renders the single line an operator actually
 // sees. `boss` surfaces the gRPC message and nothing else, so the source
 // markers — which until now lived only in ErrorInfo metadata — are appended
-// here; without them every failure mode read identically as "these seven
-// capabilities are missing", which sends operators to fix a declaration that is
-// usually correct.
+// here; without them every failure mode read identically as "the connector is
+// missing", which sends operators to fix a declaration that is usually correct.
 //
 // The leading "tracker-plan-attachment unavailable" literal is load-bearing:
 // callers up the stack match on it. When no Reason is set the message keeps its
@@ -461,72 +433,10 @@ func capabilityDiagnosticMessage(diagnostic capabilityDiagnostic) string {
 	return sb.String()
 }
 
+// trackerPlanAttachmentRequirements is what an unmet profile reports missing:
+// an authenticated Linear connector that loaded its tools.
 func trackerPlanAttachmentRequirements() []string {
-	requirements := make([]string, 0, len(trackerPlanAttachmentOperationContract))
-	for _, requirement := range trackerPlanAttachmentOperationContract {
-		requirements = append(requirements, requirement.name)
-	}
-	return requirements
-}
-
-type requiredOperation struct {
-	// name is the workflow capability reported in the missing/provided
-	// diagnostic; operation is the single real connector tool that satisfies it.
-	name      string
-	operation string
-}
-
-// trackerPlanAttachmentOperationContract is intentionally a small exact-name
-// allowlist. Each requirement names exactly one tool the Linear connector
-// really exposes — the same tools buildLinearOperationMap in
-// skills-toolbox/tracker/linear.mjs declares — never a word to be searched
-// for in arbitrary tool names, and never a plausible-sounding synonym. A
-// synonym cannot be matched by any real runtime, so it buys no tolerance and
-// only risks green-lighting a runtime the adapter cannot actually drive.
-// save_issue carries the connector's field, state, and metadata mutation
-// surface, which is why three requirements share it.
-//
-// Attachment enumeration is deliberately absent: it is not a runtime
-// operation of its own, because the connector's get_issue payload already
-// carries the issue's attachments, so ticket_read.named_issue already covers
-// it. Markdown upload is deliberately absent too: the supported upload is a
-// raw signed HTTP PUT performed between
-// plan_publication.prepare_markdown_attachment (prepare_attachment_upload)
-// and plan_publication.finalize_markdown_attachment
-// (create_attachment_from_upload), so it is not an MCP call at all. The
-// connector's deprecated base64 create_attachment tool nominally uploads a
-// file, but it is not the path the plan-attachment flow takes and is
-// deliberately not accepted as a substitute for the prepare/PUT/finalize
-// sequence.
-var trackerPlanAttachmentOperationContract = []requiredOperation{
-	{name: "ticket_read.named_issue", operation: "get_issue"},
-	{name: "plan_retrieval.download_attachment", operation: "get_attachment"},
-	{name: "plan_publication.prepare_markdown_attachment", operation: "prepare_attachment_upload"},
-	{name: "plan_publication.finalize_markdown_attachment", operation: "create_attachment_from_upload"},
-	{name: "ticket_mutation.update_issue_fields", operation: "save_issue"},
-	{name: "ticket_mutation.update_issue_state", operation: "save_issue"},
-	{name: "ticket_mutation.update_issue_metadata", operation: "save_issue"},
-}
-
-func trackerPlanAttachmentMatrix(operations []string) ([]string, []string) {
-	available := make(map[string]struct{}, len(operations))
-	for _, operation := range operations {
-		available[canonicalOperationName(operation)] = struct{}{}
-	}
-	provided := make([]string, 0, len(trackerPlanAttachmentOperationContract))
-	missing := make([]string, 0, len(trackerPlanAttachmentOperationContract))
-	for _, requirement := range trackerPlanAttachmentOperationContract {
-		if _, ok := available[requirement.operation]; ok {
-			provided = append(provided, requirement.name)
-		} else {
-			missing = append(missing, requirement.name)
-		}
-	}
-	return provided, missing
-}
-
-func canonicalOperationName(operation string) string {
-	return strings.ToLower(strings.TrimSpace(operation))
+	return []string{"linear_connector"}
 }
 
 func linearRuntimeServers(servers []runtimeMCPServer) []runtimeMCPServer {
@@ -550,9 +460,7 @@ func authenticatedLinearRuntimeServers(servers []runtimeMCPServer) []runtimeMCPS
 }
 
 // allRuntimeServersExposeNoOperations reports whether every supplied server
-// loaded with an empty tool list. Requiring ALL of them keeps a real partial
-// surface on one server from being reclassified as a credential problem: if any
-// server exposes tools, the matrix runs and names the specific gaps.
+// loaded with an empty tool list. One server with tools satisfies the profile.
 func allRuntimeServersExposeNoOperations(servers []runtimeMCPServer) bool {
 	for _, server := range servers {
 		if len(server.Operations) > 0 {
@@ -560,19 +468,6 @@ func allRuntimeServersExposeNoOperations(servers []runtimeMCPServer) bool {
 		}
 	}
 	return len(servers) > 0
-}
-
-func onlyReadOperations(operations []string) bool {
-	if len(operations) == 0 {
-		return false
-	}
-	for _, operation := range operations {
-		canonical := canonicalOperationName(operation)
-		if canonical == "prepare_attachment_upload" || canonical == "upload_attachment" || canonical == "create_attachment_from_upload" || canonical == "finalize_attachment_upload" || canonical == "save_issue" || canonical == "update_issue" {
-			return false
-		}
-	}
-	return true
 }
 
 func uniqueSorted(values []string) []string {

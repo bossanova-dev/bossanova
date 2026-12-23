@@ -1,23 +1,23 @@
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
-  MAX_DISPATCH_ATTEMPTS,
-  PARALLEL_DEFAULT,
+  EPIC_BATCH_CAP,
   fanoutSummary,
   initFanoutLedger,
-  nextFanoutStep,
   parentFlipDecision,
   parsePlanArgs,
   recordChildOutcome,
   routeSelectedIssue,
+  runCli,
   writeLedgerFile,
 } from './plan-child-fanout.mjs'
+import { formatClaimComment } from '../linear-claim.mjs'
 import { requiredPlanSections, withTrackerDefaults, DEFAULT_CONFIG } from '../skill-config.mjs'
 
 // The CLI never records a gate outcome, but it imports a module that can; pin the destination so
@@ -66,22 +66,8 @@ const PARENT = issue('ABC-1', { labels: [{ name: 'agent-plan' }] })
 
 // --- parsePlanArgs ------------------------------------------------------------------------------
 
-test('parsePlanArgs: no args is the sweep at the default width', () => {
-  assert.deepEqual(parsePlanArgs([]), {
-    mode: 'sweep',
-    ticketId: null,
-    parallel: PARALLEL_DEFAULT,
-  })
-  assert.equal(PARALLEL_DEFAULT, 4)
-})
-
-test('parsePlanArgs: a named ticket with --parallel 6', () => {
-  assert.deepEqual(parsePlanArgs(['ABC-1', '--parallel', '6']), {
-    mode: 'named',
-    ticketId: 'ABC-1',
-    parallel: 6,
-  })
-  assert.equal(parsePlanArgs(['--parallel=2', 'ABC-1']).parallel, 2)
+test('parsePlanArgs: no args is the sweep', () => {
+  assert.deepEqual(parsePlanArgs([]), { mode: 'sweep', ticketId: null })
 })
 
 test('parsePlanArgs: a pasted Linear URL resolves to its id', () => {
@@ -97,19 +83,8 @@ test('parsePlanArgs: --team and selection flags pass through rather than being r
   assert.ok(parsed.selectionFlags, 'selection flags are returned for resolve-selection')
 })
 
-test('parsePlanArgs: --parallel out of range or non-integer throws', () => {
-  for (const bad of ['0', '9', '2.5', 'x', '']) {
-    assert.throws(
-      () => parsePlanArgs(['--parallel', bad]),
-      /--parallel must be an integer between 1 and 8/,
-      `--parallel ${JSON.stringify(bad)} must throw`,
-    )
-  }
-  assert.throws(() => parsePlanArgs(['--parallel']), /--parallel must be an integer/)
-})
-
 test('parsePlanArgs: an unknown flag, a stray word or two tickets throw', () => {
-  assert.throws(() => parsePlanArgs(['--paralel', '3']), /unknown flag --paralel/)
+  assert.throws(() => parsePlanArgs(['--parallel', '3']), /unknown flag --parallel/)
   assert.throws(() => parsePlanArgs(['not-a-ticket']), /not a ticket id or Linear URL/)
   assert.throws(() => parsePlanArgs(['ABC-1', 'ABC-2']), /at most one ticket/)
 })
@@ -125,6 +100,64 @@ test('routeSelectedIssue: a spec-attachment parent resumes even when children ca
   assert.equal(route.verdict, 'epic-resume')
 })
 
+test('routeSelectedIssue: a planned spec parent plans the children queued under it since', () => {
+  const parent = issue('ABC-1', {
+    status: 'Todo',
+    attachments: [{ id: 'spec-1', title: 'Epic spec (ABC-1)' }],
+  })
+  const verdict = (children) => routeSelectedIssue({ parent, children, config: CONFIG }).verdict
+  assert.equal(
+    verdict([planned('ABC-2'), issue('ABC-3', { labels: ['agent-plan'] })]),
+    'epic-batch',
+  )
+  assert.equal(verdict([planned('ABC-2')]), 'epic-resume')
+})
+
+test('routeSelectedIssue: a queued parent whose children are all planned is planned only when named', () => {
+  const children = [planned('ABC-2')]
+  const bundle = { parent: PARENT, children, config: CONFIG }
+  assert.equal(routeSelectedIssue({ ...bundle, named: true }).verdict, 'single')
+  assert.equal(routeSelectedIssue(bundle).verdict, 'epic-batch')
+  // A hand-filed buildable child shows no batch ran, so the parent's own work is still planned.
+  const handFiled = [issue('ABC-3', { status: 'Todo', labels: ['agent-build'] })]
+  assert.equal(routeSelectedIssue({ ...bundle, children: handFiled }).verdict, 'single')
+  const epic = { ...PARENT, labels: [...PARENT.labels, 'epic'] }
+  assert.equal(
+    routeSelectedIssue({ ...bundle, parent: epic, children: handFiled }).verdict,
+    'epic-batch',
+  )
+  const ledger = initFanoutLedger({ parent: PARENT, children, config: CONFIG })
+  assert.deepEqual(ledger.order, [])
+  assert.equal(parentFlipDecision({ ledger, parent: PARENT, config: CONFIG }).flip, true)
+})
+
+test('an epic batch that stopped after its first child is finished, never planned as a ticket', () => {
+  const start = parentFlipDecision({
+    ledger: ledgerOf(1),
+    parent: PARENT,
+    config: CONFIG,
+    start: true,
+  })
+  assert.deepEqual(
+    { write: start.write, labels: start.labels, state: start.state },
+    { write: true, labels: ['agent-plan', 'epic'], state: null },
+  )
+  const parent = { ...PARENT, labels: start.labels }
+  const direct = { labels: ['agent-build'] }
+  for (const child of [
+    issue('ABC-2', { ...direct, status: 'Todo' }),
+    issue('ABC-2', { ...direct, status: 'In Progress', statusType: 'started' }),
+    issue('ABC-2', { ...direct, status: 'Done', statusType: 'completed' }),
+  ]) {
+    const bundle = { parent, children: [child], config: CONFIG }
+    assert.equal(routeSelectedIssue(bundle).verdict, 'epic-batch', child.status)
+    const end = parentFlipDecision({ ledger: initFanoutLedger(bundle), parent, config: CONFIG })
+    assert.deepEqual([end.flip, end.labels, end.state], [true, ['epic'], 'Todo'], child.status)
+  }
+  const unplanned = { parent, children: [issue('ABC-2')], config: CONFIG }
+  assert.equal(routeSelectedIssue(unplanned).verdict, 'epic-noop')
+})
+
 test('routeSelectedIssue: two spec attachments abort', () => {
   const parent = issue('ABC-1', {
     attachments: [
@@ -135,15 +168,15 @@ test('routeSelectedIssue: two spec attachments abort', () => {
   assert.equal(routeSelectedIssue({ parent, children: [], config: CONFIG }).verdict, 'abort')
 })
 
-test('routeSelectedIssue: one Agent-Plan-spelled child fans out', () => {
+test('routeSelectedIssue: one Agent-Plan-spelled child makes an epic batch', () => {
   const children = [issue('ABC-2', { labels: ['Agent-Plan'] }), issue('ABC-3')]
   const route = routeSelectedIssue({ parent: PARENT, children, config: CONFIG })
-  assert.equal(route.verdict, 'fan-out')
+  assert.equal(route.verdict, 'epic-batch')
   assert.equal(route.labelledCount, 1)
   assert.equal(route.childCount, 2)
 })
 
-test('routeSelectedIssue: an archived labelled child does not fan out', () => {
+test('routeSelectedIssue: an archived labelled child does not make an epic batch', () => {
   const children = [issue('ABC-2', { labels: ['agent-plan'], archivedAt: '2026-01-02T00:00:00Z' })]
   assert.equal(routeSelectedIssue({ parent: PARENT, children, config: CONFIG }).verdict, 'single')
 })
@@ -177,7 +210,7 @@ test('routeSelectedIssue: a config that renames agentPlan is honoured', () => {
   const relabelled = [issue('ABC-2', { labels: ['Needs Plan'] })]
   assert.equal(
     routeSelectedIssue({ parent: PARENT, children: relabelled, config: renamed }).verdict,
-    'fan-out',
+    'epic-batch',
   )
 })
 
@@ -204,9 +237,16 @@ test('initFanoutLedger: unlabelled, closed and already-planned children are skip
     issue('ABC-5', { labels: label, status: 'Canceled', statusType: 'canceled' }),
     planned('ABC-6', { labels: label }),
     issue('ABC-7', { labels: ['agent-plan', 'needs-human'] }),
+    issue('ABC-8', { labels: label, status: 'In Progress', statusType: 'started' }),
   ]
-  const ledger = initFanoutLedger({ parent: PARENT, children, config: CONFIG })
+  const ledger = initFanoutLedger({
+    parent: PARENT,
+    children,
+    config: CONFIG,
+    runScratch: '.linear-plans/run-1',
+  })
   assert.deepEqual(ledger.order, ['ABC-2'])
+  assert.equal(ledger.children['ABC-2'].planPath, '.linear-plans/run-1/ABC-2-title-abc-2.md')
   assert.deepEqual(
     ledger.skipped.map(({ id, reason }) => [id, reason]),
     [
@@ -215,12 +255,20 @@ test('initFanoutLedger: unlabelled, closed and already-planned children are skip
       ['ABC-5', 'done'],
       ['ABC-6', 'already-planned'],
       ['ABC-7', 'needs-human'],
+      ['ABC-8', 'not-unplanned'],
     ],
   )
   assert.equal(ledger.children['ABC-2'].uuid, 'uuid-ABC-2')
   assert.equal(ledger.children['ABC-2'].status, 'queued')
-  assert.deepEqual(ledger.siblingIds, ['ABC-2', 'ABC-3', 'ABC-4', 'ABC-5', 'ABC-6', 'ABC-7'])
-  assert.equal(ledger.parallel, 4)
+  assert.deepEqual(ledger.siblingIds, [
+    'ABC-2',
+    'ABC-3',
+    'ABC-4',
+    'ABC-5',
+    'ABC-6',
+    'ABC-7',
+    'ABC-8',
+  ])
 })
 
 test('initFanoutLedger: a blocker is ordered before its dependent even at lower priority', () => {
@@ -250,12 +298,31 @@ test('initFanoutLedger: priority, then oldest, then id; None sorts last', () => 
   assert.deepEqual(ledger.order, ['ABC-4', 'ABC-5', 'ABC-6', 'ABC-7', 'ABC-3', 'ABC-2'])
 })
 
-test('initFanoutLedger: earlierSiblings is exactly the prefix of the order', () => {
-  const children = ['ABC-2', 'ABC-3', 'ABC-4'].map((id) => issue(id, { labels: label }))
-  const ledger = initFanoutLedger({ parent: PARENT, children, config: CONFIG })
-  ledger.order.forEach((id, index) => {
-    assert.deepEqual(ledger.children[id].earlierSiblings, ledger.order.slice(0, index))
-  })
+test('initFanoutLedger: the cap keeps the first six and leaves the rest and the parent queued', () => {
+  const children = Array.from({ length: EPIC_BATCH_CAP + 2 }, (_, i) =>
+    issue(`ABC-${i + 2}`, { labels: label }),
+  )
+  const claimed = new Set(['ABC-2'])
+  let ledger = initFanoutLedger({ parent: PARENT, children, config: CONFIG, claimed })
+  assert.deepEqual(ledger.order, ['ABC-3', 'ABC-4', 'ABC-5', 'ABC-6', 'ABC-7', 'ABC-8'])
+  assert.deepEqual(
+    ledger.skipped.map(({ id, reason }) => [id, reason]),
+    [
+      ['ABC-2', 'claimed'],
+      ['ABC-9', 'batch-full'],
+    ],
+  )
+  for (const id of ledger.order) ledger = recordChildOutcome(ledger, id, 'planned').ledger
+  const decision = parentFlipDecision({ ledger, parent: PARENT, config: CONFIG })
+  assert.equal(decision.flip, false)
+  assert.match(decision.reasons[0], /2 child\(ren\) still queued/)
+})
+
+test('initFanoutLedger: a sweep plans only the children it selected', () => {
+  const children = ['ABC-2', 'ABC-3'].map((id) => issue(id, { labels: label }))
+  const ledger = initFanoutLedger({ parent: PARENT, children, config: CONFIG, only: ['ABC-3'] })
+  assert.deepEqual(ledger.order, ['ABC-3'])
+  assert.equal(ledger.skipped[0].reason, 'not-selected')
 })
 
 test('initFanoutLedger: a blocker outside the eligible set never stalls the order', () => {
@@ -279,141 +346,25 @@ test('initFanoutLedger: an existing cycle yields priority order plus a warning, 
   assert.match(ledger.warnings[0], /cycle .*ABC-2, ABC-3.*priority order/)
 })
 
-test('initFanoutLedger: an out-of-range width throws', () => {
-  assert.throws(
-    () => initFanoutLedger({ parent: PARENT, children: [], config: CONFIG, parallel: 9 }),
-    /parallel must be an integer between 1 and 8/,
-  )
-})
-
-// --- nextFanoutStep -----------------------------------------------------------------------------
-
-const ledgerOf = (count, parallel = 4) =>
+const ledgerOf = (count) =>
   initFanoutLedger({
     parent: PARENT,
     children: Array.from({ length: count }, (_, i) => issue(`ABC-${i + 2}`, { labels: label })),
     config: CONFIG,
-    parallel,
   })
-
-const dispatchAll = (ledger, ids, now) =>
-  ids.reduce(
-    (current, id, index) =>
-      recordChildOutcome(current, id, 'dispatched', { scratch: `s-${id}`, now: now + index })
-        .ledger,
-    ledger,
-  )
-
-test('nextFanoutStep: six queued at width 4 launches four', () => {
-  const { step } = nextFanoutStep(ledgerOf(6), { now: 1 })
-  assert.deepEqual(step.launch, ['ABC-2', 'ABC-3', 'ABC-4', 'ABC-5'])
-  assert.equal(step.poll, null)
-  assert.equal(step.complete, false)
-})
-
-test('nextFanoutStep: four in flight launches nothing and polls the oldest-polled, round-robin', () => {
-  let ledger = ledgerOf(6)
-  ledger = dispatchAll(ledger, ['ABC-2', 'ABC-3', 'ABC-4', 'ABC-5'], 100)
-  const seen = []
-  for (let i = 0; i < 5; i += 1) {
-    const result = nextFanoutStep(ledger, { now: 1000 + i })
-    assert.deepEqual(result.step.launch, [])
-    seen.push(result.step.poll)
-    ledger = result.ledger
-  }
-  assert.deepEqual(seen, ['ABC-2', 'ABC-3', 'ABC-4', 'ABC-5', 'ABC-2'])
-})
-
-test('nextFanoutStep: one planned frees exactly one slot', () => {
-  let ledger = dispatchAll(ledgerOf(6), ['ABC-2', 'ABC-3', 'ABC-4', 'ABC-5'], 100)
-  ledger = recordChildOutcome(ledger, 'ABC-3', 'planned').ledger
-  const { step } = nextFanoutStep(ledger, { now: 2000 })
-  assert.deepEqual(step.launch, ['ABC-6'])
-})
-
-test('nextFanoutStep: complete only when nothing is queued or in flight', () => {
-  let ledger = ledgerOf(2)
-  assert.equal(nextFanoutStep(ledger).step.complete, false)
-  ledger = dispatchAll(ledger, ['ABC-2', 'ABC-3'], 1)
-  assert.equal(nextFanoutStep(ledger).step.complete, false)
-  ledger = recordChildOutcome(ledger, 'ABC-2', 'planned').ledger
-  assert.equal(nextFanoutStep(ledger).step.complete, false)
-  ledger = recordChildOutcome(ledger, 'ABC-3', 'failed', { reason: 'not-planned' }).ledger
-  const { step } = nextFanoutStep(ledger)
-  assert.equal(step.complete, true)
-  assert.equal(step.poll, null)
-  assert.deepEqual(step.launch, [])
-})
-
-test('nextFanoutStep: an empty fan-out is complete at once', () => {
-  assert.equal(nextFanoutStep(ledgerOf(0)).step.complete, true)
-})
-
-test('nextFanoutStep: parallel 1 serialises', () => {
-  let ledger = ledgerOf(3, 1)
-  assert.deepEqual(nextFanoutStep(ledger).step.launch, ['ABC-2'])
-  ledger = dispatchAll(ledger, ['ABC-2'], 1)
-  assert.deepEqual(nextFanoutStep(ledger).step.launch, [])
-  ledger = recordChildOutcome(ledger, 'ABC-2', 'planned').ledger
-  assert.deepEqual(nextFanoutStep(ledger).step.launch, ['ABC-3'])
-})
-
-test('nextFanoutStep: does not mutate its input', () => {
-  const ledger = dispatchAll(ledgerOf(2), ['ABC-2'], 1)
-  const before = JSON.stringify(ledger)
-  nextFanoutStep(ledger, { now: 5 })
-  assert.equal(JSON.stringify(ledger), before)
-})
 
 // --- recordChildOutcome -------------------------------------------------------------------------
 
-test('recordChildOutcome: illegal transitions throw', () => {
-  let ledger = ledgerOf(2)
-  assert.throws(
-    () => recordChildOutcome(ledger, 'ABC-2', 'planned'),
-    /illegal transition.*queued → planned/,
-  )
-  ledger = dispatchAll(ledger, ['ABC-2'], 1)
-  assert.throws(() => recordChildOutcome(ledger, 'ABC-2', 'dispatched'), /dispatched → dispatched/)
-  ledger = recordChildOutcome(ledger, 'ABC-2', 'planned').ledger
-  assert.throws(() => recordChildOutcome(ledger, 'ABC-2', 'dispatched'), /planned → dispatched/)
+test('recordChildOutcome: a recorded, unknown or skipped child and a bad outcome throw', () => {
+  const ledger = recordChildOutcome(ledgerOf(2), 'ABC-2', 'planned').ledger
   assert.throws(() => recordChildOutcome(ledger, 'ABC-2', 'failed'), /planned → failed/)
-  assert.throws(() => recordChildOutcome(ledger, 'ABC-9', 'dispatched'), /not in this ledger/)
+  assert.throws(() => recordChildOutcome(ledger, 'ABC-9', 'planned'), /not in this ledger/)
   assert.throws(() => recordChildOutcome(ledger, 'ABC-3', 'bogus'), /unknown outcome/)
-})
-
-test('recordChildOutcome: a skipped child cannot be recorded', () => {
-  const ledger = initFanoutLedger({ parent: PARENT, children: [issue('ABC-2')], config: CONFIG })
+  const none = initFanoutLedger({ parent: PARENT, children: [issue('ABC-2')], config: CONFIG })
   assert.throws(
-    () => recordChildOutcome(ledger, 'ABC-2', 'dispatched'),
+    () => recordChildOutcome(none, 'ABC-2', 'planned'),
     /was skipped \(no-agent-plan-label\)/,
   )
-})
-
-test('recordChildOutcome: a first transport death re-queues; the second fails with attempts 2', () => {
-  let ledger = dispatchAll(ledgerOf(1), ['ABC-2'], 1)
-  let result = recordChildOutcome(ledger, 'ABC-2', 'failed', { reason: 'transport' })
-  assert.equal(result.child.status, 'queued')
-  assert.equal(result.child.attempts, 1)
-  assert.equal(result.child.scratch, 's-ABC-2', 'the retry keeps the same scratch')
-  ledger = result.ledger
-  assert.deepEqual(nextFanoutStep(ledger).step.launch, ['ABC-2'])
-  ledger = recordChildOutcome(ledger, 'ABC-2', 'dispatched', { now: 9 }).ledger
-  assert.equal(ledger.children['ABC-2'].scratch, 's-ABC-2')
-  result = recordChildOutcome(ledger, 'ABC-2', 'failed', { reason: 'transport' })
-  assert.equal(result.child.status, 'failed')
-  assert.equal(result.child.attempts, MAX_DISPATCH_ATTEMPTS)
-  assert.equal(result.child.attempts, 2)
-  assert.equal(result.child.reason, 'transport')
-})
-
-test('recordChildOutcome: a non-transport failure fails at once', () => {
-  const ledger = dispatchAll(ledgerOf(1), ['ABC-2'], 1)
-  const { child } = recordChildOutcome(ledger, 'ABC-2', 'failed', {
-    reason: 'plan-attachment-missing',
-  })
-  assert.equal(child.status, 'failed')
-  assert.equal(child.attempts, 1)
 })
 
 test('writeLedgerFile: a thrown serialisation leaves the existing file untouched and no temp', () => {
@@ -441,7 +392,6 @@ test('fanoutSummary: rows cover planned, failed and skipped children', () => {
     ],
     config: CONFIG,
   })
-  ledger = dispatchAll(ledger, ['ABC-2', 'ABC-3'], 1)
   ledger = recordChildOutcome(ledger, 'ABC-2', 'planned').ledger
   ledger = recordChildOutcome(ledger, 'ABC-3', 'failed', { reason: 'description-invalid' }).ledger
   const summary = fanoutSummary(ledger)
@@ -459,7 +409,6 @@ test('fanoutSummary: rows cover planned, failed and skipped children', () => {
 
 const finishedLedger = (outcomes) => {
   let ledger = ledgerOf(outcomes.length)
-  ledger = dispatchAll(ledger, ledger.order, 1)
   ledger.order.forEach((id, index) => {
     ledger = recordChildOutcome(ledger, id, outcomes[index], { reason: 'x' }).ledger
   })
@@ -476,10 +425,10 @@ test('parentFlipDecision: any failed child means no parent write', () => {
   assert.match(decision.reasons[0], /1 child\(ren\) failed \(ABC-3\)/)
 })
 
-test('parentFlipDecision: an unfinished fan-out means no parent write', () => {
+test('parentFlipDecision: an unfinished batch means no parent write', () => {
   const decision = parentFlipDecision({ ledger: ledgerOf(2), parent: PARENT, config: CONFIG })
   assert.equal(decision.flip, false)
-  assert.match(decision.reasons[0], /still queued or in flight/)
+  assert.match(decision.reasons[0], /2 child\(ren\) still queued/)
 })
 
 test('parentFlipDecision: all planned adds epic, strips queue labels and moves unplanned → planned', () => {
@@ -527,7 +476,7 @@ test('parentFlipDecision: label and state names come from config', () => {
 })
 
 test('parentFlipDecision: a parent already in another state keeps it', () => {
-  const parent = issue('ABC-1', { status: 'In Progress', labels: ['epic'] })
+  const parent = issue('ABC-1', { status: 'In Progress', labels: ['epic', 'agent-plan'] })
   const decision = parentFlipDecision({
     ledger: finishedLedger(['planned']),
     parent,
@@ -536,7 +485,16 @@ test('parentFlipDecision: a parent already in another state keeps it', () => {
   assert.equal(decision.flip, true)
   assert.equal(decision.state, null)
   assert.deepEqual(decision.labels, ['epic'])
-  assert.equal(decision.write, false, 'nothing to change means no write')
+})
+
+test('parentFlipDecision: a parent that is not queued itself is never written', () => {
+  const decision = parentFlipDecision({
+    ledger: finishedLedger(['planned']),
+    parent: issue('ABC-1', { labels: ['feature'] }),
+    config: CONFIG,
+  })
+  assert.equal(decision.flip, false)
+  assert.equal(decision.write, undefined)
 })
 
 test('parentFlipDecision: a payload for a different issue throws', () => {
@@ -553,79 +511,104 @@ test('parentFlipDecision: a payload for a different issue throws', () => {
 
 // --- CLI ----------------------------------------------------------------------------------------
 
-const runCliIn = (cwd, args) => {
-  const stdout = execFileSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8' })
-  const lines = stdout.trim().split('\n')
-  assert.equal(lines.length, 1, `one JSON object on stdout, got: ${stdout}`)
-  return JSON.parse(lines[0])
-}
+const runCliIn = (cwd, args) => JSON.parse(execFileSync(process.execPath, [CLI, ...args], { cwd }))
 
-test('CLI: every verb round-trips through files and prints one JSON object', () => {
+// `claims` maps an issue id to its planning-claim comments.
+const runWithClaims = async (t, cwd, args, claims) => {
+  const read = []
+  const out = []
+  t.mock.method(process.stdout, 'write', (text) => out.push(text) > 0)
+  const code = await runCli(args, {
+    cwd,
+    now: Date.parse('2026-01-01T01:00:00Z'),
+    resolveAdapter: () => ({
+      readClaimComments: async (id) => {
+        read.push(id)
+        return { id, identifier: id, comments: claims[id] ?? [] }
+      },
+    }),
+  })
+  t.mock.restoreAll()
+  return { code, read, result: JSON.parse(out.join('')) }
+}
+const claim = (createdAt) => [
+  {
+    id: 'c1',
+    body: formatClaimComment('a'.repeat(32), 'other-session', { scope: 'plan' }),
+    createdAt,
+  },
+]
+const LIVE = '2026-01-01T00:30:00Z'
+const EXPIRED = '2025-12-31T22:59:00Z'
+
+test('CLI: route stops a child whose parent another run has claimed, until the claim expires', async (t) => {
+  const dir = tempDir('fanout-cli-')
+  const bundle = join(dir, 'ABC-2.fanout-route.json')
+  const child = { ...issue('ABC-2', { labels: label }), parentId: 'ABC-1' }
+  writeFileSync(bundle, JSON.stringify({ parent: child, children: [] }))
+  const route = async (createdAt) =>
+    (await runWithClaims(t, dir, ['route', bundle], { 'ABC-1': claim(createdAt) })).result
+  assert.equal((await route(LIVE)).verdict, 'epic-claimed')
+  assert.equal((await route(EXPIRED)).verdict, 'single')
+  const queued = [issue('ABC-3', { labels: label })]
+  writeFileSync(bundle, JSON.stringify({ parent: child, children: queued }))
+  assert.equal((await route(LIVE)).verdict, 'epic-batch', "the grandparent's run leaves this out")
+})
+
+test('CLI: an epic batch leaves out a child another run holds, then records and flips', async (t) => {
   const dir = tempDir('fanout-cli-')
   const bundle = join(dir, 'ABC-1.fanout-route.json')
   const ledger = join(dir, 'ABC-1.fanout-ledger.json')
   const parentFile = join(dir, 'parent.json')
-  writeFileSync(
-    bundle,
-    JSON.stringify({
-      parent: PARENT,
-      children: [
-        issue('ABC-2', { labels: label, relations: { blockedBy: ['ABC-3'] } }),
-        issue('ABC-3', { labels: label }),
-        issue('ABC-4'),
-      ],
-    }),
-  )
+  const children = Array.from({ length: 10 }, (_, i) => issue(`ABC-${i + 2}`, { labels: label }))
+  writeFileSync(bundle, JSON.stringify({ parent: PARENT, children }))
   writeFileSync(parentFile, JSON.stringify(PARENT))
+  assert.equal(runCliIn(dir, ['route', bundle]).verdict, 'epic-batch')
 
-  assert.equal(runCliIn(dir, ['args', '--', 'ABC-1', '--parallel', '3']).parallel, 3)
-  assert.equal(runCliIn(dir, ['route', bundle]).verdict, 'fan-out')
-  const init = runCliIn(dir, ['init', bundle, ledger, '--parallel', '1'])
-  assert.deepEqual(init.order, ['ABC-3', 'ABC-2'])
-  assert.deepEqual(
-    init.skipped.map((row) => row.reason),
-    ['no-agent-plan-label'],
-  )
-  assert.ok(existsSync(ledger))
+  const args = ['init', bundle, ledger, '--children', 'ABC-2,ABC-3']
+  const { read, result } = await runWithClaims(t, dir, args, {
+    'ABC-2': claim(LIVE),
+    'ABC-3': claim(EXPIRED),
+  })
+  assert.deepEqual(result.order, ['ABC-3'])
+  assert.equal(result.skipped.find((row) => row.id === 'ABC-2').reason, 'claimed')
+  assert.deepEqual(read, ['ABC-2', 'ABC-3'], 'children outside the batch cost no claim read')
 
-  assert.deepEqual(runCliIn(dir, ['next', ledger]).launch, ['ABC-3'])
-  assert.equal(
-    runCliIn(dir, ['record', ledger, 'ABC-3', 'dispatched', '--scratch', 's3']).status,
-    'dispatched',
-  )
-  assert.equal(runCliIn(dir, ['next', ledger]).poll, 'ABC-3')
   assert.equal(runCliIn(dir, ['record', ledger, 'ABC-3', 'planned']).status, 'planned')
-  assert.deepEqual(runCliIn(dir, ['next', ledger]).launch, ['ABC-2'])
-  runCliIn(dir, ['record', ledger, 'ABC-2', 'dispatched'])
-  runCliIn(dir, ['record', ledger, 'ABC-2', 'planned'])
-  assert.equal(runCliIn(dir, ['next', ledger]).complete, true)
   assert.equal(runCliIn(dir, ['summary', ledger]).ok, true)
-  const flip = runCliIn(dir, ['parent-flip', ledger, parentFile])
-  assert.equal(flip.flip, true)
-  assert.deepEqual(flip.labels, ['epic'])
-  assert.equal(flip.state, 'Todo')
+  assert.equal(runCliIn(dir, ['parent-flip', ledger, parentFile]).flip, false)
 })
 
-test('CLI: bad input exits 1 naming it; a bad verb exits 2', () => {
+test('parentFlipDecision: a sweep never writes a parent a person marked needs-human', () => {
+  const ledger = initFanoutLedger({
+    parent: PARENT,
+    children: [planned('ABC-2')],
+    config: CONFIG,
+    only: [],
+  })
+  const parent = issue('ABC-1', { labels: ['agent-plan', 'needs-human'] })
+  assert.equal(parentFlipDecision({ ledger, parent: PARENT, config: CONFIG }).flip, true)
+  assert.equal(parentFlipDecision({ ledger, parent, config: CONFIG }).flip, false)
+})
+
+test('CLI: an unreadable claim fails closed', async (t) => {
+  const dir = tempDir('fanout-cli-')
+  const bundle = join(dir, 'ABC-2.fanout-route.json')
+  writeFileSync(bundle, JSON.stringify({ parent: { ...PARENT, parentId: 'ABC-9' }, children: [] }))
+  t.mock.method(process.stderr, 'write', () => true)
+  const resolveAdapter = () => ({
+    readClaimComments: async () => {
+      throw new Error('tracker down')
+    },
+  })
+  assert.equal(await runCli(['route', bundle], { cwd: dir, resolveAdapter }), 1)
+})
+
+test('CLI: bad input exits 1; a bad verb exits 2', () => {
   const dir = tempDir('fanout-cli-bad-')
-  const ledger = join(dir, 'ledger.json')
-  writeFileSync(ledger, JSON.stringify(ledgerOf(1)))
-  const run = (args) => {
-    try {
-      execFileSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' })
-      return { status: 0, stderr: '' }
-    } catch (error) {
-      return { status: error.status, stderr: String(error.stderr) }
-    }
-  }
-  const illegal = run(['record', ledger, 'ABC-2', 'planned'])
-  assert.equal(illegal.status, 1)
-  assert.match(illegal.stderr, /illegal transition/)
-  assert.equal(run(['record', ledger, 'ABC-2', 'planned']).status, 1)
-  assert.equal(run(['route', join(dir, 'missing.json')]).status, 1)
-  assert.equal(run(['args', '--parallel', '9']).status, 1)
-  assert.equal(run(['frobnicate']).status, 2)
-  assert.equal(run([]).status, 2)
+  const run = (args) => spawnSync(process.execPath, [CLI, ...args], { cwd: dir }).status
+  assert.equal(run(['route', join(dir, 'missing.json')]), 1)
+  assert.equal(run(['frobnicate']), 2)
 })
 
 test('parentFlipDecision: nothing planned now or earlier leaves the parent untouched', () => {
@@ -635,12 +618,6 @@ test('parentFlipDecision: nothing planned now or earlier leaves the parent untou
   const decision = parentFlipDecision({ ledger, parent: PARENT, config: CONFIG })
   assert.equal(decision.flip, false)
   assert.match(decision.reasons[0], /no child was planned/)
-})
-
-test('initFanoutLedger: already-planned siblings are permitted edge targets', () => {
-  const children = [issue('ABC-2', { labels: label }), planned('ABC-3', { labels: label })]
-  const ledger = initFanoutLedger({ parent: PARENT, children, config: CONFIG })
-  assert.deepEqual(ledger.children['ABC-2'].plannedSiblings, ['ABC-3'])
 })
 
 test('parentFlipDecision: a resume whose children were all planned earlier still flips', () => {
@@ -706,7 +683,7 @@ test('routeSelectedIssue and initFanoutLedger: refuse a parent with no labels ar
   )
 })
 
-test('parentFlipDecision: refuses a parent with no labels array and accepts empty arrays', () => {
+test('parentFlipDecision: refuses a parent with no labels array and accepts both label shapes', () => {
   const ledger = finishedLedger(['planned'])
   const badParents = [
     withoutLabels(issue('ABC-1')),
@@ -722,13 +699,16 @@ test('parentFlipDecision: refuses a parent with no labels array and accepts empt
     )
   }
 
-  for (const empty of [issue('ABC-1', { labels: [] }), issue('ABC-1', { labels: { nodes: [] } })]) {
-    const decision = parentFlipDecision({ ledger, parent: empty, config: CONFIG })
+  for (const queued of [
+    issue('ABC-1', { labels: ['agent-plan'] }),
+    issue('ABC-1', { labels: { nodes: [{ name: 'agent-plan' }] } }),
+  ]) {
+    const decision = parentFlipDecision({ ledger, parent: queued, config: CONFIG })
     assert.equal(decision.flip, true)
     assert.equal(decision.write, true)
     assert.deepEqual(decision.labels, ['epic'])
     assert.deepEqual(decision.added, ['epic'])
-    assert.deepEqual(decision.removed, [])
+    assert.deepEqual(decision.removed, ['agent-plan'])
   }
 })
 
@@ -813,8 +793,8 @@ test('read-issue-shaped and MCP-shaped parents produce identical route verdicts 
       children: [issue('ABC-2')],
     },
     {
-      name: 'fan-out',
-      expectedVerdict: 'fan-out',
+      name: 'epic-batch',
+      expectedVerdict: 'epic-batch',
       parentOpts: { labels: ['agent-plan'] },
       children: [issue('ABC-2', { labels: ['agent-plan'] }), issue('ABC-3')],
     },
@@ -853,7 +833,7 @@ test('read-issue-shaped and MCP-shaped parents produce identical route verdicts 
       },
     },
     {
-      name: 'in-progress parent already labelled epic',
+      name: 'in-progress parent that is not queued',
       ledger: finishedLedger(['planned']),
       parentOpts: {
         status: 'In Progress',

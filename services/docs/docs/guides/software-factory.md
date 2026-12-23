@@ -74,10 +74,17 @@ Every ticket scan skips tickets that carry `needs-human`.
 ### boss-plan
 
 `boss-plan` picks the highest-priority Backlog ticket that has `agent-plan`. It
+first decides how much planning the ticket needs. A small ticket whose description
+already says what to change goes straight to build with no plan attached, and a
+slightly larger one gets a short plan. For every other ticket it
 writes an implementation plan and attaches it to the ticket natively, then sets a
 summary, an estimate and a priority. A buildable ticket leaves with `agent-build`
 in Todo. A ticket that needs a decision first leaves with
 `needs-human` and a comment saying why.
+
+When an epic has two or more tickets waiting in the plan queue, one run plans up to
+six of them together. It claims the epic while it works, so no other run plans the
+same tickets.
 
 ### boss-build and boss-review
 
@@ -87,6 +94,8 @@ worktree. Before it publishes anything, it runs `boss-review`: parallel finders
 (plus a second model from the other coding agent) propose issues, a fresh
 verifier checks each one against the code, and only verified serious issues the
 change introduced block the PR. Those get one fix pass and a re-review of the fix.
+Commits the run makes and pushes after that review, such as a CI fix, are checked by
+CI and not reviewed again.
 
 The run ends with a review-ready PR, a `boss/build` success status on its commit,
 and the ticket in In Review. When the PR's checks settle, build hands the PR to the
@@ -218,8 +227,8 @@ You need:
 - for Linear, a Linear MCP server in the repository's `.mcp.json`, authenticated in your agent
   (see [Skill Configuration](../skills/config.md#declaring-the-tracker-mcp-server));
 - for Linear, a Linear API key on the repository in boss: open Settings (`s`), Repos (`r`), your
-  repository, then **Linear**. Gates are Node scripts, and bossd hands them this key
-  as `LINEAR_API_KEY`.
+  repository, then **Linear**. bossd hands this key to the gates and to
+  every session as `LINEAR_API_KEY`, and the skills use it to read and write tickets.
 
 For GitHub Issues, your `gh` login replaces the Linear key and tracker MCP server.
 Registering a GitHub-tracked repository with bossd creates any missing required state,

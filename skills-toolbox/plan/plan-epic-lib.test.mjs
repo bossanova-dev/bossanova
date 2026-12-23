@@ -1347,10 +1347,10 @@ test('reconcileEpicChildren: truncated live child description names hydration in
     res.errors.some(
       (e) =>
         e.includes('description appears truncated') &&
-        e.includes('get_issue') &&
-        e.includes('not list_issues'),
+        e.includes('getIssue') &&
+        e.includes('not a list read'),
     ),
-    'errors must direct the caller to hydrate children with get_issue',
+    'errors must direct the caller to hydrate children with getIssue',
   )
   assert.ok(
     !res.errors.some((e) => e.includes('carries no epic-child marker')),

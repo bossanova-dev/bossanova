@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/recurser/bossalib/kit/vcs"
 )
@@ -213,6 +214,7 @@ func (p *Provider) buildCheckSet(rows []checkRow) vcs.CheckSet {
 			}
 			if r.Name == vcs.BuildReceiptContext && status == vcs.CheckStatusCompleted && conclusion != nil && *conclusion == vcs.CheckConclusionSuccess {
 				set.HasBuildReceipt = true
+				set.ReceiptUnreviewed = strings.Contains(r.Description, vcs.ReviewDisabledReceipt)
 			}
 			// A provenance receipt (a commit status a boss skill posts to say
 			// who produced the head) is not a gate. Counting it would turn a

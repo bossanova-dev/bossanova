@@ -62,7 +62,6 @@ function green() {
     pushedHead: HEAD,
     localHead: HEAD,
     upstreamHead: HEAD,
-    treeDrift: 'none',
     launchOrigin: 'standalone',
     watchers: 'own-chat-only',
     archiveAfterMerge: false,
@@ -90,7 +89,6 @@ const falseCases = [
   ['crossModelReview', 'error: absent', 'cross-model-error'],
   ['ciWaitState', 'timeout', 'ci-not-settled'],
   ['checkVerdict', { state: 'failing', observedSHA: HEAD }, 'ci-not-green-on-head'],
-  ['treeDrift', 'changed', 'tree-changed-since-review'],
   ['launchOrigin', 'epic-child', 'epic-child'],
   ['watchers', 'foreign-pr-watcher', 'foreign-pr-watcher'],
 ]
@@ -112,7 +110,6 @@ const unknownCases = [
   ['crossModelReview', 'cross-model-unknown'],
   ['ciWaitState', 'ci-not-settled'],
   ['checkVerdict', 'ci-not-green-on-head'],
-  ['treeDrift', 'tree-drift-unknown'],
   ['launchOrigin', 'launch-origin-unknown'],
   ['watchers', 'pr-watchers-unknown'],
 ]
@@ -132,7 +129,6 @@ for (const [field, value, reason] of [
   ['reviewVerdict', 'disabled', 'review-not-clean'],
   ['reviewCoverage', {}, 'coverage-unknown'],
   ['crossModelReview', [], 'cross-model-unknown'],
-  ['treeDrift', true, 'tree-drift-unknown'],
   ['launchOrigin', true, 'launch-origin-unknown'],
   ['watchers', true, 'pr-watchers-unknown'],
 ]) {
@@ -366,12 +362,11 @@ test('INELIGIBLE_REASONS no longer lists the archive-after-merge reasons', () =>
   assert.equal(INELIGIBLE_REASONS.includes('archive-after-merge'), false)
   assert.equal(INELIGIBLE_REASONS.includes('archive-after-merge-unknown'), false)
 })
-test('envelope reads live PR, env, cron consent, archive and tree drift through spawn seam', (t) => {
+test('envelope reads live PR, env, cron consent and archive through spawn seam', (t) => {
   const h = harness(t),
     envelope = h.envelope()
   assert.equal(envelope.mergeAuthorized, true)
   assert.equal(envelope.sessionId, 'session')
-  assert.equal(envelope.treeDrift, 'none')
   assert.equal(envelope.verifyConsent, 'present')
   assert.equal('mergeCommand' in envelope, false)
   assert.equal('attemptFile' in envelope, false)
@@ -730,7 +725,6 @@ for (const [label, changes, reason] of [
   ['CI not settled', { ciWaitState: 'pending' }, 'ci-not-settled'],
   ['epic-child launch', { launchOrigin: 'epic-child' }, 'epic-child'],
   ['review not clean', { reviewVerdict: 'capped' }, 'review-not-clean'],
-  ['tree drift', { treeDrift: 'changed' }, 'tree-changed-since-review'],
   ['no verify cron', { verifyConsent: 'absent' }, 'no-verify-cron'],
   ['unknown consent', { verifyConsent: 'unknown' }, 'verify-consent-unknown'],
 ])
@@ -1110,7 +1104,6 @@ function parityFixtures() {
       ['reviewVerdict', {}],
       ['reviewCoverage', {}],
       ['crossModelReview', []],
-      ['treeDrift', true],
       ['launchOrigin', true],
       ['watchers', true],
     ].map(([field, value]) => [`malformed ${field}`, { ...green(), [field]: value }]),
@@ -1153,7 +1146,6 @@ function parityFixtures() {
           title: 'Feature (partial 1/2)',
         }),
         ciWaitState: 'timeout',
-        treeDrift: 'changed',
       },
     ],
   ]
@@ -1165,7 +1157,7 @@ test('SHARED_INELIGIBLE_REASONS is one vocabulary with INELIGIBLE_REASONS', () =
 })
 test('sharedEligibility matches the shared subset of computeEligibility on every fixture', () => {
   const fixtures = parityFixtures()
-  assert.ok(fixtures.length > 60, `expected the full fixture set, got ${fixtures.length}`)
+  assert.ok(fixtures.length > 55, `expected the full fixture set, got ${fixtures.length}`)
   let sawShared = 0
   for (const [label, fixture] of fixtures) {
     const expected = computeEligibility(fixture).ineligibleReasons.filter((reason) =>

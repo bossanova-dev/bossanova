@@ -480,6 +480,7 @@ go_test(
         "singleton_test.go",
         "spawn_chat_tmux_permission_policy_test.go",
         "spawn_chat_tmux_test.go",
+        "stage_model_test.go",
         "subagent_binding_fakes_test.go",
         "subagent_main_change_test.go",
         "subagent_pool_resolve_test.go",

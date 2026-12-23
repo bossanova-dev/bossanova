@@ -181,6 +181,22 @@ test('claim-aware gate skips fully claimed queues and admits an unclaimed candid
       )
   }
 })
+
+test('the gate has no work while every candidate belongs to a claimed epic', async () => {
+  const claim = { body: `bs-plan-claim:${'a'.repeat(32)}`, createdAt: new Date().toISOString() }
+  const parent = { identifier: 'APP-9', state: { type: 'unstarted' }, planClaimComments: [claim] }
+  const tracker = {
+    planClaimSelection: true,
+    hasWork: async () => true,
+    selectPlanned: async () =>
+      ['APP-1', 'APP-2'].map((identifier) => ({ identifier, planClaimComments: [], parent })),
+  }
+  const gate = () => evaluateBossPlanGate({ config: configWith(), tracker })
+  assert.equal((await gate()).hasWork, false)
+  parent.planClaimComments = []
+  assert.equal((await gate()).hasWork, true)
+})
+
 test('empty queues and teamless Linear configs keep the cheap gate answer', async () => {
   for (const hasWork of [false, true]) {
     const tracker = {

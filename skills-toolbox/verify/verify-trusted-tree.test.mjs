@@ -161,10 +161,18 @@ test('reaping removes stale deps and abandoned staging but judge materialization
   const abandoned = deps + '.partial-abandoned'
   mkdirSync(abandoned)
   utimesSync(abandoned, new Date(1), new Date(1))
+  const interrupted = join(
+    f.dir,
+    `boss-verify-trusted-${process.getuid?.() ?? 'user'}`,
+    '.reaping-0',
+  )
+  mkdirSync(interrupted)
+  utimesSync(interrupted, new Date(1), new Date(1))
   assert.deepEqual(
     reapTrustedTrees({ tmpRoot: f.dir, keep: [plain.root] }).sort(),
-    [deps, abandoned].sort(),
+    [deps, abandoned, interrupted].sort(),
   )
+  assert.equal(existsSync(interrupted), false)
 })
 
 test('deps CLI declines absent extensions, missing locks, and mismatched roots without installing', (t) => {

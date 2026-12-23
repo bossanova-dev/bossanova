@@ -31,18 +31,11 @@ func (s *Server) recordInteractiveAgentRunStart(ctx context.Context, sess *model
 
 	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), interactiveAgentRunRecordTimeout)
 	defer cancel()
-	// Both session fallbacks go through the agent-aware helper: a run record
-	// that credits a claude model id to a codex run is wrong in the telemetry
-	// AND in the cost join that reads it (BOS-1281). A cross-agent chat with no
-	// model of its own records "" — the same "the runner resolved its own
-	// default" answer the spawn path stores.
-	model := chat.Model
-	if model == "" {
-		model = session.EffectiveModelForAgent(sess.AgentName, sess.EffectiveModel, chat.AgentName)
-	}
-	if model == "" {
-		model = session.EffectiveModelForAgent(sess.AgentName, sess.Model, chat.AgentName)
-	}
+	// Resolved as the launch resolves it, so a claude model id is never
+	// credited to a codex run (BOS-1281). A cross-agent chat with no model of
+	// its own and nothing pinned records "": the runner's own default.
+	// Not sess.EffectiveModel, which can be the main chat's stage default.
+	model := effectiveAgentSetting(chat.AgentName, "model", session.ChatModel(chat.Model, chat.AgentName, chat.Role, sess.AgentName, sess.Model))
 	effort := chat.Effort
 	if effort == "" {
 		effort = session.EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, chat.AgentName)

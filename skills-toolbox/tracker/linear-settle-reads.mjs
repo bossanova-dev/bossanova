@@ -38,11 +38,12 @@ async function readIssue(options, query, after = null) {
   return issue
 }
 
-/** @param {{apiKey?: string, fetchImpl?: typeof fetch, endpoint?: string, issueId: string}} options */
+/** @param {{apiKey?: string, fetchImpl?: typeof fetch, endpoint?: string, issueId: string, pageCap?: number}} options */
 export async function linearReadClaimComments(options) {
   const comments = []
+  const cap = options.pageCap ?? COMMENT_PAGE_CAP
   let after = null
-  for (let page = 1; page <= COMMENT_PAGE_CAP; page++) {
+  for (let page = 1; page <= cap; page++) {
     const issue = await readIssue(options, COMMENTS_QUERY, after)
     const connection = issue.comments
     if (
@@ -61,8 +62,7 @@ export async function linearReadClaimComments(options) {
       comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       return { id: issue.id, identifier: issue.identifier, comments }
     }
-    if (page === COMMENT_PAGE_CAP)
-      throw new Error(`tracker/linear: comments exceed ${COMMENT_PAGE_CAP} page cap`)
+    if (page === cap) throw new Error(`tracker/linear: comments exceed ${cap} page cap`)
     requireString(connection.pageInfo.endCursor, 'comments endCursor')
     after = connection.pageInfo.endCursor
   }

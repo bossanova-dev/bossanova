@@ -50,7 +50,7 @@ func (g *group) cronCmd() *cobra.Command {
 	add.Flags().String("prompt-file", "", "Read the prompt from a file (or '-' for stdin)")
 	add.Flags().String("agent", "", "Agent runner plugin name (empty = claude)")
 	add.Flags().String("gate", "", "Gate command run before each fire (empty = no gate)")
-	add.Flags().String("model", "", "Agent model id (empty = plugin default)")
+	add.Flags().String("model", "", "Agent model id (empty = pinned plugin model, else sonnet for a Claude /boss-plan, /boss-verify or /boss-repair prompt, else the agent's default)")
 	add.Flags().String("effort", "", "Agent reasoning effort each fire runs under, such as low or high (empty = plugin default)")
 	add.Flags().String("tz", "", "IANA timezone name (empty = daemon-local)")
 	add.Flags().Bool("enabled", true, "Whether the job is enabled")

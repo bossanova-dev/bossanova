@@ -359,8 +359,11 @@ SIGTERM'd branch. (Source: `cronBranchName` in
 ## Model and reasoning effort
 
 Set a job's model and reasoning effort to run each fire's session at lower
-effort or on a cheaper model than your interactive sessions. Both default to
-the agent's own default.
+effort or on a cheaper model than your interactive sessions. Without an
+effort, the job runs at the agent's own default. Without a model, a Claude job
+whose prompt is `/boss-plan`, `/boss-verify` or `/boss-repair` runs on
+`sonnet`, unless the daemon's Claude plugin settings pin a model. Every other
+job runs on the agent's own default model.
 
 <CommandTabs
 chat='"run the nightly dependency sweep at low effort"'

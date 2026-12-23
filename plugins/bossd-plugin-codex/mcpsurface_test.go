@@ -281,11 +281,6 @@ func TestPreflightHeadlessRunVerdictsUnchangedByMCPSurface(t *testing.T) {
 			wantSource: codexOperationRegistrySource,
 		},
 		{
-			name:    "read-restricted surface fails",
-			servers: []runtimeMCPServer{{Name: "bossanova-linear", AuthStatus: "oauth", Operations: readOnlyLinearConnectorOperations(), IsDeclared: true}},
-			wantErr: true,
-		},
-		{
 			name:    "declared but empty fails",
 			servers: []runtimeMCPServer{{Name: "bossanova-linear", AuthStatus: "bearerToken", IsDeclared: true}},
 			wantErr: true,

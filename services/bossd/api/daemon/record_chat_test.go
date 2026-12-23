@@ -167,6 +167,22 @@ func TestRecordChat_RoleDefaultsToOperatorAndHonoursAnExplicitRole(t *testing.T)
 	}
 }
 
+func TestRecordChat_VerifyChatDefaultsToSonnet(t *testing.T) {
+	t.Setenv("BOSS_SETTINGS_PATH", filepath.Join(t.TempDir(), "settings.json"))
+	srv, chats := newRecordChatTestServer(&models.Session{ID: "s1", AgentName: "claude", Model: "opus"})
+	if _, err := srv.RecordChat(context.Background(), connect.NewRequest(&pb.RecordChatRequest{
+		SessionId:      "s1",
+		AgentSessionId: "0199a3c1-7b2e-7d40-9c55-1a2b3c4d5e71",
+		Title:          "verify",
+		Role:           pb.ChatRole_CHAT_ROLE_VERIFY,
+	})); err != nil {
+		t.Fatalf("RecordChat: %v", err)
+	}
+	if got := chats.created.Model; got != "sonnet" {
+		t.Errorf("chat model = %q, want sonnet", got)
+	}
+}
+
 // TestRecordChat_OverrideWinsEvenWhenSessionDiffers exercises the case
 // where both the session and the override are non-empty but distinct.
 // The override must win — this is the whole point of the field.

@@ -374,18 +374,28 @@ function writeTempBody(body) {
   return file
 }
 
+// Linear's own operations execute. A descriptor test needs an adapter whose operations only emit.
+const descriptorAdapter = {
+  operationMap: Object.fromEntries(
+    ['createIssue', 'updateComment', 'writeDescription'].map((key) => [
+      key,
+      { tool: `mcp__fixture__${key}`, summary: buildLinearOperationMap('linear')[key].summary },
+    ]),
+  ),
+}
+
 test('update-comment writes the JSON descriptor with the tool name and {id, body} args, exits 0', () => {
   const bodyFile = writeTempBody('progress update')
   try {
     let out = ''
     const code = runCli(['update-comment', '--id', 'comment-1', '--body-file', bodyFile], {
       write: (s) => (out += s),
-      env: { LINEAR_API_KEY: 'k' },
+      resolveAdapter: () => descriptorAdapter,
     })
     assert.equal(code, 0)
     assert.equal(out.endsWith('\n'), true)
     const descriptor = JSON.parse(out)
-    assert.equal(descriptor.tool, 'mcp__bossanova-linear__save_comment')
+    assert.equal(descriptor.tool, 'mcp__fixture__updateComment')
     assert.deepEqual(descriptor.args, { id: 'comment-1', body: 'progress update' })
   } finally {
     fs.rmSync(path.dirname(bodyFile), { recursive: true, force: true })
@@ -399,7 +409,7 @@ test('update-comment passes the body verbatim (trailing newline and marker line 
     let out = ''
     const code = runCli(['update-comment', '--id', 'comment-1', '--body-file', bodyFile], {
       write: (s) => (out += s),
-      env: { LINEAR_API_KEY: 'k' },
+      resolveAdapter: () => descriptorAdapter,
     })
     assert.equal(code, 0)
     const descriptor = JSON.parse(out)
@@ -519,12 +529,12 @@ test('write-description emits the descriptor with the tool name, {id, descriptio
     let out = ''
     const code = runCli(['write-description', '--id', 'ISSUE-1', '--body-file', bodyFile], {
       write: (s) => (out += s),
-      env: { LINEAR_API_KEY: 'k' },
+      resolveAdapter: () => descriptorAdapter,
     })
     assert.equal(code, 0)
     assert.equal(out.endsWith('\n'), true)
     const descriptor = JSON.parse(out)
-    assert.equal(descriptor.tool, 'mcp__bossanova-linear__save_issue')
+    assert.equal(descriptor.tool, 'mcp__fixture__writeDescription')
     assert.deepEqual(descriptor.args, { id: 'ISSUE-1', description: body })
     assert.equal(descriptor.bytes, fs.statSync(bodyFile).size)
     // The explicit outcome the caller branches on. Without it a caller has only exit 0,
@@ -545,7 +555,7 @@ test('write-description reports the BYTE count on disk, not the character count,
       let out = ''
       const code = runCli(['write-description', '--id', 'ISSUE-1', '--body-file', bodyFile], {
         write: (s) => (out += s),
-        env: { LINEAR_API_KEY: 'k' },
+        resolveAdapter: () => descriptorAdapter,
       })
       assert.equal(code, 0)
       const descriptor = JSON.parse(out)
@@ -571,7 +581,7 @@ test('write-description passes the body verbatim, byte for byte, including its t
     let out = ''
     const code = runCli(['write-description', '--id', 'ISSUE-1', '--body-file', bodyFile], {
       write: (s) => (out += s),
-      env: { LINEAR_API_KEY: 'k' },
+      resolveAdapter: () => descriptorAdapter,
     })
     assert.equal(code, 0)
     assert.equal(JSON.parse(out).args.description, body)
@@ -997,6 +1007,7 @@ test('list-unplanned queries the plan stage: unplanned AND agent-plan AND NOT ne
 
 for (const verb of ['list-planned', 'list-unplanned']) {
   test(`${verb} emits compact blocker verdicts with only open identifiers`, async () => {
+    const kind = verb === 'list-unplanned' ? { kind: 'issue' } : {}
     const issue = (identifier, type) => ({ identifier, state: { type } })
     const nodes = [
       {
@@ -1023,16 +1034,18 @@ for (const verb of ['list-planned', 'list-unplanned']) {
       assert.equal(code, 0)
       assert.deepEqual(JSON.parse(out), [
         {
+          ...kind,
           identifier: 'DEMO-1',
           blockerVerdict: hasVerdict ? 'blocked' : 'unknown',
           openBlockers: hasVerdict ? ['DEMO-2'] : [],
         },
         {
+          ...kind,
           identifier: 'DEMO-5',
           blockerVerdict: hasVerdict ? 'unblocked' : 'unknown',
           openBlockers: [],
         },
-        { identifier: 'DEMO-6', blockerVerdict: 'unknown', openBlockers: [] },
+        { ...kind, identifier: 'DEMO-6', blockerVerdict: 'unknown', openBlockers: [] },
       ])
     }
   })
@@ -1799,8 +1812,7 @@ test('operations with no flags lists the real Linear adapter operation map', () 
   const parsed = JSON.parse(out)
   assert.equal(parsed.outcome, 'operations-listed')
   for (const key of [...ATTACHMENT_OPS, 'getIssue', 'writeDescription']) {
-    assert.equal(typeof parsed.operationMap[key]?.tool, 'string', key)
-    assert.ok(parsed.operationMap[key].tool.length > 0, key)
+    assert.equal(parsed.operationMap[key]?.transport, 'command', key)
     assert.equal(typeof parsed.operationMap[key].summary, 'string', key)
   }
 })
@@ -1812,16 +1824,6 @@ test('operations --require over the four attachment ops exits 0 against the real
   const parsed = JSON.parse(out)
   assert.equal(parsed.outcome, 'operations-present')
   assert.deepEqual(Object.keys(parsed.operationMap), ATTACHMENT_OPS)
-  assert.match(parsed.operationMap.readPlanAttachment.tool, /__get_attachment$/)
-  assert.match(parsed.operationMap.deletePlanAttachment.tool, /__delete_attachment$/)
-})
-
-test('operations --require listTeams exits 0 against the real Linear adapter (BOS-1393)', () => {
-  const { code, out, err } = operations(['--require', 'listTeams'])
-  assert.equal(code, 0, err)
-  const parsed = JSON.parse(out)
-  assert.equal(parsed.outcome, 'operations-present')
-  assert.match(parsed.operationMap.listTeams.tool, /__list_teams$/)
 })
 
 test('operations --require is repeatable and comma-joined, and de-duplicates names', () => {
@@ -2189,7 +2191,7 @@ test('create-issue emits configured team, roles, exact body bytes and parent', a
       '--parent',
       'APP-9',
     ]
-    const result = await retroCli(args, { operationMap: buildLinearOperationMap('test') }, config)
+    const result = await retroCli(args, descriptorAdapter, config)
     assert.equal(result.code, 0, result.err)
     const descriptor = JSON.parse(result.out)
     assert.deepEqual(descriptor.args, {
@@ -2203,21 +2205,21 @@ test('create-issue emits configured team, roles, exact body bytes and parent', a
     assert.equal(Object.hasOwn(descriptor.args, 'project'), false)
     const withProject = await retroCli(
       [...args, '--project', 'project-id'],
-      { operationMap: buildLinearOperationMap('test') },
+      descriptorAdapter,
       config,
     )
     assert.equal(JSON.parse(withProject.out).args.project, 'project-id')
     assert.equal((await retroCli([...args, '--project', ''], {}, config)).code, 64)
     assert.equal(descriptor.bytes, Buffer.byteLength(body))
     assert.equal(descriptor.outcome, 'descriptor-emitted')
-    assert.equal(descriptor.tool, 'mcp__test__save_issue')
+    assert.equal(descriptor.tool, 'mcp__fixture__createIssue')
     assert.equal((await retroCli(args, {}, config)).code, 2)
     assert.equal((await retroCli([...args, '--wat', 'x'], {}, config)).code, 64)
     assert.equal(
       (
         await retroCli(
           args.map((v) => (v === 'unplanned' ? 'unknown' : v)),
-          { operationMap: buildLinearOperationMap('test') },
+          descriptorAdapter,
           config,
         )
       ).code,
@@ -2225,11 +2227,7 @@ test('create-issue emits configured team, roles, exact body bytes and parent', a
     )
     for (const content of ['', Buffer.from([0xff])]) {
       fs.writeFileSync(bodyFile, content)
-      const failure = await retroCli(
-        args,
-        { operationMap: buildLinearOperationMap('test') },
-        config,
-      )
+      const failure = await retroCli(args, descriptorAdapter, config)
       assert.equal(failure.code, 2)
       assert.equal(failure.out, '')
     }
@@ -2341,10 +2339,6 @@ test('concurrent planning tokens elect exactly one winner until the two hour bou
       null,
     )
   }
-  assert.equal(
-    buildLinearOperationMap('tracker').deleteComment.tool,
-    'mcp__tracker__delete_comment',
-  )
 })
 
 test('claim scope requires a value', () => {
@@ -2379,7 +2373,7 @@ test('create-issue resolves github repository as its team', async () => {
     })
     const result = await retroCli(
       ['create-issue', '--title', 'Child', '--body-file', bodyFile, '--state-role', 'unplanned'],
-      { operationMap: buildLinearOperationMap('test') },
+      descriptorAdapter,
       config,
     )
     assert.equal(result.code, 0, result.err)
@@ -2447,15 +2441,32 @@ test('list-unplanned excludes claimed candidates with diagnostics and fails clos
       return [
         { identifier: 'APP-1', planClaimComments: [claim] },
         { identifier: 'APP-2', planClaimComments: [] },
+        ...['APP-3', 'APP-4'].map((identifier) => ({
+          identifier,
+          planClaimComments: [],
+          relations: { nodes: [] },
+          parent: { identifier: 'APP-9', labels: { nodes: [] }, planClaimComments: [] },
+        })),
       ]
     },
   }
   const result = await listStage('list-unplanned', [], { adapter })
   assert.equal(result.code, 0)
   assert.deepEqual(
-    JSON.parse(result.out).map((row) => row.identifier),
-    ['APP-2'],
+    JSON.parse(result.out).map((unit) => [unit.kind, unit.identifier]),
+    [
+      ['issue', 'APP-2'],
+      ['epic', 'APP-9'],
+    ],
   )
+  assert.deepEqual(
+    JSON.parse(result.out)[1].children.map((row) => [row.identifier, row.blockerVerdict]),
+    [
+      ['APP-3', 'unknown'],
+      ['APP-4', 'unknown'],
+    ],
+  )
+  assert.doesNotMatch(result.out, /"relations"/)
   assert.match(result.err, /excluded APP-1 \(live peer plan claim, 0m old\)/)
   assert.equal(query.planClaims, true)
   const build = await listStage('list-planned', [], { adapter })

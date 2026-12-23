@@ -300,7 +300,7 @@ test('a ready gate refusal is unusable and posts nothing', (t) => {
   f.verdict(file)
   const report = f.record(
     {},
-    { readyGateReport: () => ({ ready: false, reasons: ['tree-changed-since-review'] }) },
+    { readyGateReport: () => ({ ready: false, reasons: ['review-not-clean'] }) },
   )
   assert.equal(report.decision, DECISIONS.UNUSABLE)
   assert.equal(report.reason, 'extension-failed')

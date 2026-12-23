@@ -35,7 +35,7 @@ function ladder({ dir, ledger, env = { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' } },
 
 const claude = ['--agent', 'claude', '--self', 'opus']
 
-test('a routine task starts on the subagent default model at high effort', (t) => {
+test('a routine task starts on sonnet at high effort', (t) => {
   const r = repo(t)
   const res = ladder(r, 'pick', '--task', 'task-1', ...claude, '--file', 'web/app.tsx')
   assert.equal(res.status, 0, res.stderr)
@@ -46,7 +46,7 @@ test('a routine task starts on the subagent default model at high effort', (t) =
       effort: res.json.effort,
       reasons: res.json.reasons,
     },
-    { step: 0, model: null, effort: 'high', reasons: [] },
+    { step: 0, model: 'sonnet', effort: 'high', reasons: [] },
   )
 })
 
@@ -113,23 +113,9 @@ test('a configured hard implementer model is honoured, and a step that would rep
   assert.deepEqual(escalations(r, claude), ['0:haiku@null', '1:sonnet@high', 'exhausted'])
 })
 
-test('with no subagent model set, the routine step already runs the session model, so next skips to high effort', (t) => {
-  const r = { ...repo(t), env: {} }
-  assert.deepEqual(escalations(r, ['--agent', 'claude', '--self', 'claude-opus-5-5']), [
-    '0:null@medium',
-    '2:opus@high',
-    'exhausted',
-  ])
-})
-
 test('a sonnet session, whose every step repeats the same dispatch, still retries a failed task once', (t) => {
   const sonnet = ['--agent', 'claude', '--self', 'claude-sonnet-5-5']
-  assert.deepEqual(escalations(repo(t), sonnet), ['0:null@high', '1:sonnet@high', 'exhausted'])
-  assert.deepEqual(escalations({ ...repo(t), env: {} }, sonnet), [
-    '0:null@high',
-    '1:sonnet@high',
-    'exhausted',
-  ])
+  assert.deepEqual(escalations(repo(t), sonnet), ['0:sonnet@high', '1:sonnet@high', 'exhausted'])
 })
 
 test('codex skips the hard step its inherited routine step already ran and escalates to high effort; antigravity, which takes no effort, retries once', (t) => {
@@ -285,7 +271,7 @@ test('section renders one routing line per task for the PR body', (t) => {
     [
       '## Implementer routing',
       '',
-      '- task-1: step 0 default model@high escalate (needs a lock order) → step 1 opus@medium landed',
+      '- task-1: step 0 sonnet@high escalate (needs a lock order) → step 1 opus@medium landed',
       '- task-2: step 1 opus@medium landed; started: review area authentication: api/auth/x.go',
       '',
     ].join('\n'),

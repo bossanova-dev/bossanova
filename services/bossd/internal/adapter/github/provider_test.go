@@ -2392,6 +2392,15 @@ func TestGetCheckSet_BuildReceiptSeenForAnyState(t *testing.T) {
 	}
 }
 
+func TestGetCheckSet_ReadsReceiptThatSaysNoReviewRan(t *testing.T) {
+	body := `[{"name":"boss/build","state":"SUCCESS","workflow":"","description":"` + vcs.ReviewDisabledReceipt + `; checked by CI only"}]`
+	p := New(zerolog.Nop(), WithRunGH(perPRFixtureGH(func(context.Context, ...string) (string, error) { return body, nil })))
+	got, err := p.GetCheckSet(context.Background(), "owner/repo", 42)
+	if err != nil || !got.HasBuildReceipt || !got.ReceiptUnreviewed {
+		t.Fatalf("got %+v err=%v, want a receipt marked unreviewed", got, err)
+	}
+}
+
 const postStatusSHA = "0123456789abcdef0123456789abcdef01234567"
 
 func recordingProvider(calls *[][]string) *Provider {

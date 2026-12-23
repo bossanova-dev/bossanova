@@ -27,7 +27,7 @@ import {
   reconcilePremiseAnnotations,
   validateDraftMetadata,
 } from './plan-run-guards.mjs'
-import { DEFAULT_CONFIG, requiredPlanSections } from '../skill-config.mjs'
+import { DEFAULT_CONFIG, requiredPlanSections, withTrackerDefaults } from '../skill-config.mjs'
 
 // Pin this suite's gate-outcome destination. Why, and the test enforcing it: gate-outcome.test.mjs.
 process.env.BOSS_GATE_OUTCOME_FILE = path.join(tempDir('gate-outcome-suite-'), 'outcomes.tsv')
@@ -41,7 +41,7 @@ function claimReceipt(dir, token) {
       scope: 'plan',
       issueId: 'BOS-1',
       token,
-      commentId: null,
+      commentIds: [],
       released: false,
     }),
   )
@@ -670,6 +670,25 @@ test('planIdempotencePrecheck noops only when all three conjuncts hold', () => {
       action: 'plan',
       reasons: ['plan-attachment-missing'],
     },
+  )
+})
+
+test('planIdempotencePrecheck does not plan a ticket that skipped planning again', () => {
+  const skipped = { description: 'Fix the typo.', attachments: [] }
+  assert.deepEqual(
+    planIdempotencePrecheck({
+      issue: issue({ ...skipped, labels: ['agent-build'] }),
+      config: withTrackerDefaults(TEST_CONFIG),
+    }),
+    { action: 'noop', reasons: [], skippedPlanning: true },
+  )
+  // Queued again, it is planned again.
+  assert.equal(
+    planIdempotencePrecheck({
+      issue: issue({ ...skipped, labels: ['agent-build', 'agent-plan'] }),
+      config: withTrackerDefaults(TEST_CONFIG),
+    }).action,
+    'plan',
   )
 })
 

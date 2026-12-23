@@ -14,7 +14,7 @@ with exit 2. Parent payloads (route bundle, parent flip) also require the comple
 `plan/plan-child-fanout.mjs` refuses a parent with no `labels` array. Preserve the adapter's UUID for
 later description reads.
 
-The claim's token and posted comment id live only in
+The claim's token and posted comment ids live only in
 `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.claim-receipt.json`. Set `CLAIM_RECEIPT` to that
 path in each shell call; never carry ownership state in shell variables or invent another file.
 Start the receipt, then acquire its issue lease before posting any comment:
@@ -30,13 +30,13 @@ bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-claim.mjs acquire --
 - Exit 0 (`acquired`): retain the lease for the whole planning run; continue to the comment claim.
 - Exit 3 (`held`): post nothing. Refresh comments and gather owner evidence with the helper below,
   including `--release-forfeited-leases`. If any peer's `lease.verdict` is `released`, retry acquire
-  once. Otherwise treat this as `LOST` with no comment to delete: headless sweeps end `noop`;
+  once. Otherwise treat this as `LOST` with no comment to delete: headless sweeps take the next unit;
   named-ticket or interactive runs report the peer from `peers`. A second held result is `LOST`.
 - Exit 4 (`unavailable`): record its reason in the run report and continue to the comment claim.
 - Exit 2: correct the usage error or abort closed; never treat it as graceful degradation.
 
-The lease defaults to 7200 seconds. Per-child epic claims use their own receipt under their
-own run scratch; the parent keeps its lease until the parent run ends.
+The lease defaults to 7200 seconds. An [epic batch](epic-batch.md) holds one claim, on the epic, and
+none on its children, and renews it as it goes.
 Then format the comment with
 `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-claim.mjs comment --receipt "$CLAIM_RECEIPT" --session-id "${BOSS_SESSION_ID:-}"`.
 Post that body through `writeComment`, then immediately persist its returned id with
@@ -59,17 +59,16 @@ Use the same helper after refreshing comments on the lease-held route. Exit 2 re
 unreadable comments or usage before continuing; a failed owner lookup contributes no evidence.
 Planning claims never use build scope.
 
-- Exit 0 (`WON`): continue. Plan claims forfeit after two hours, or immediately when the owner
+- Exit 0 (`WON`): continue. Plan claims forfeit two hours after their last renewal, or immediately when the owner
   session is proven archived or closed. An unknown or unreadable owner adds no forfeiture evidence;
   NOT_FOUND, MERGED and ORPHANED retain the age rule. Surviving claims arbitrate in the adapter's claim order: earliest `createdAt` then token, or lowest comment id on trackers whose `created_at` is too coarse, such as GitHub.
-- Exit 3 (`LOST`): release through the receipt below. Headless sweeps end `noop`. Selection already
-  skipped claimed heads, so losing means a peer claimed the same head concurrently; the next
-  scheduled run selects the next available head. Name every non-terminal peer from the evidence's
+- Exit 3 (`LOST`): release through the receipt below. Headless sweeps take the next unit
+  (SKILL.md Phase 1). Name every non-terminal peer from the evidence's
   `peers`: token prefix, owner session (or none), `ageMinutes`, and minutes until the two-hour
   forfeit (`max(0, 120 - ageMinutes)`). Interactive or named-ticket runs report the peer; only
   an explicit interactive confirmation permits continuing unclaimed.
 - Exit 4 (`NO_WINNER`): release, then run `start` again on the same receipt for a fresh token
-  and retry claiming once; a repeat ends `noop`.
+  and retry claiming once; a repeat counts as `LOST`.
 - Exit 2 naming an unsupported `claimScopes` plan capability: warn, continue unclaimed and omit
   `--claim-receipt` at rechecks. Release through the receipt first. Other errors stop closed; never format a build claim as a fallback.
 
@@ -79,15 +78,13 @@ Release always includes the lease, even when no comment was posted or deletion i
 bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-claim.mjs release --receipt "$CLAIM_RECEIPT"
 ```
 
-The helper prints `{lease,commentId}` and records the release in the receipt. Use that printed
-`commentId`, when non-null, to delete exactly this run's comment through optional `deleteComment`.
-If the deletion happens in a later shell call, invoke `release` again to obtain the recorded id;
-never carry the id across calls. Lease release and comment deletion are best-effort, never fatal,
+The helper prints `{lease,commentIds}` and records the release in the receipt. Delete exactly those
+comments, newest first, through optional `deleteComment`. If the deletion happens in a later shell
+call, invoke `release` again to obtain the recorded ids; never carry them across calls. Lease release and comment deletion are best-effort, never fatal,
 and run before retrying or selecting another head, every terminal Phase 6 notes flush, and every
 Phase 2 abort before scratch removal or `exit 1`. Remove scratch last, after deletion has been
 attempted. If deletion is unavailable or fails, report that the comment claim expires; never delete
-a peer's claim, including forfeited terminal peers. Release through each parent and child receipt
-on terminal paths.
+a peer's claim, including forfeited terminal peers. Release on every terminal path.
 
 ## Recheck at write boundaries
 
@@ -97,8 +94,7 @@ each attachment prepare after all reviewers and gates, run
 Exit 0 continues; exit 2 uses the fallback above; exit 64 means fix the call. Refresh comments into
 `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.claim-comments.json` as well. When holding a planning
 claim, refresh `CLAIM_LIVENESS` through the owner evidence helper above. Keep the original
-selection payload unchanged. Child planners use these names under their own run scratch and their
-own selected issue id; the parent claim remains held until the parent run ends.
+selection payload unchanged. An epic batch runs `epic-child-gate` for each child in place of this.
 
 Invoke `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan/plan-run-guards.mjs recheck "$PRECHECK" "$RECHECK" --selected-id "<ISSUE-ID>"`.
 `PRECHECK` is the original selection artifact and `RECHECK` the new bare payload. If the run holds

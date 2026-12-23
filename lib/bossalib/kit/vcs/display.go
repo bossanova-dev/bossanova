@@ -39,7 +39,9 @@ type DisplayInfo struct {
 	// BuildReceiptSeen reports a boss/build status in any state on the current
 	// head. Seen without HasBuildReceipt is an unsuccessful receipt, which
 	// retires the tracker's carry latch.
-	BuildReceiptSeen    bool
+	BuildReceiptSeen bool
+	// ReceiptUnreviewed mirrors CheckSet's, for the carry latch.
+	ReceiptUnreviewed   bool
 	Status              DisplayStatus
 	HasFailures         bool
 	HasChangesRequested bool

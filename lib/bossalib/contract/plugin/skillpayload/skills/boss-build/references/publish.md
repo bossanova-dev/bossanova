@@ -130,8 +130,7 @@ The body is `$(git rev-parse --git-dir)/boss-build/review-report.md` (`review-ve
 as a draft so a human or a later run can pick it up; nothing marks it finished:
 
 - the body's `## Review findings` (from `render --pr-section`) lists every blocking finding at
-  `file:line`, followed by the gate's `reasons`; for `tree-changed-since-review` or
-  `tree-drift-unknown`, name the reviewed head and the head that shipped;
+  `file:line`, followed by the gate's `reasons`;
 
 - the `<!-- bs-review -->` comment is still upserted (the report, which states an unusable verdict too);
 - the ticket's blocker comment carries cause 3, the gate's reasons, the same blocking findings,
@@ -145,7 +144,7 @@ Only when all three hold: **T1** at least one in-scope criterion satisfied by th
 on a branch whose review produced a verdict (an `error` verdict or `BOSS_BS_REVIEW=0` supports
 nothing, and `0/<total>` is never PARTIAL); **T2** the branch is green (a settled CI reading on the
 readied PR); **T3** everything left undone is an unmet in-scope criterion (no blocking finding
-outside those criteria, no unattributed residue, the reviewed tip shipped). On the PARTIAL route (Step 9 persists it) `ready-gate.mjs` admits a capped review; T3 is
+outside those criteria, no unattributed residue). On the PARTIAL route (Step 9 persists it) `ready-gate.mjs` admits a capped review; T3 is
 what makes that admission honest. A failed T1/T3 on a green branch is REVIEW_READY
 with the items published only when the gate is `ready`, else BLOCKED cause 3; a failed T2 is
 BLOCKED.

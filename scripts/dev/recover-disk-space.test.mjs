@@ -2,6 +2,7 @@
 import { tempDir } from '../test-infra/test-tmpdir.mjs'
 
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -11,19 +12,27 @@ import {
   copiedTerraformProviders,
   expireLogs,
   expiredFiles,
+  findIdleOutputBases,
   findOrphanOutputBases,
   findStaleTempDirs,
+  idleRepoInstalls,
+  leftoverWorktreeCaches,
   golangciCacheDir,
   parseSwapUsage,
   removeEmptyDirs,
+  removePaths,
   removeTree,
+  retireOutputBase,
   recoverGolangciCaches,
   run,
   stalePlaywrightBuilds,
   stalePuppeteerBuilds,
   staleDerivedData,
+  staleDeviceSupport,
   trimGoCache,
+  trimGoModCache,
 } from './recover-disk-space.mjs'
+import { reapWorktrees } from './worktree-reaper.mjs'
 
 const NOW = Date.UTC(2026, 9, 20)
 const HOUR = 60 * 60 * 1000
@@ -36,6 +45,30 @@ function fixture(t, prefix = 'recover-disk-space-') {
   })
   return dir
 }
+
+// An empty host: every folder `run` can reach, including the ones it would otherwise take from the
+// machine, is inside one fixture.
+function host(t, env = {}) {
+  const home = fixture(t, 'recover-disk-space-home-')
+  const temp = join(home, 'tmp')
+  fs.mkdirSync(temp)
+  return {
+    home,
+    temp,
+    env: {
+      RECOVER_WORKTREE_ROOTS: join(home, 'worktrees'),
+      BAZEL_OUTPUT_USER_ROOT: join(home, 'bazel'),
+      BOSS_GOLANGCI_SLOT_DIR: join(home, 'slots'),
+      ...env,
+    },
+    system: { temp: [temp], scratch: temp, bazel: join(home, 'shared-bazel') },
+  }
+}
+
+const noTools = (command) => {
+  throw Object.assign(new Error(`spawn ${command} ENOENT`), { code: 'ENOENT' })
+}
+const reap = (options) => reapWorktrees({ ...options, cwds: [], sessions: new Set() })
 
 function outputBase(root, name, { workspace, pid } = {}) {
   const path = join(root, name)
@@ -65,6 +98,132 @@ test('finds output bases of deleted workspaces and keeps live or busy ones', (t)
   const result = findOrphanOutputBases(root, { isAlive: (pid) => pid === 4242 })
   assert.deepEqual(result.orphans.map((entry) => entry.path).sort(), [orphan, deadServer].sort())
   assert.deepEqual(result.busy, [{ path: busy, workspace: gone, pid: 4242 }])
+})
+
+test('finds output bases no build has used lately, sparing live servers and recent builds', (t) => {
+  const root = fixture(t)
+  const workspace = fixture(t, 'recover-disk-space-workspace-')
+  const base = (letter, builtMs, options) => {
+    const path = outputBase(root, letter.repeat(32), { workspace, ...options })
+    fs.writeFileSync(join(path, 'command.log'), '')
+    age(join(path, 'command.log'), builtMs)
+    age(path, 30 * DAY)
+    return path
+  }
+  const idle = base('a', 4 * DAY, { pid: 4343 })
+  base('b', 2 * DAY)
+  base('c', 4 * DAY, { pid: 4242 })
+  base('d', 4 * DAY, { workspace: join(workspace, 'gone') })
+  assert.deepEqual(findIdleOutputBases(root, { now: NOW, isAlive: (pid) => pid === 4242 }), [idle])
+})
+
+test('an idle output base leaves its usual path before deletion starts, unless a build came back', (t) => {
+  const root = fixture(t)
+  const add = (letter) => {
+    const path = outputBase(root, letter.repeat(32), { workspace: root })
+    fs.writeFileSync(join(path, 'command.log'), '')
+    age(join(path, 'command.log'), 4 * DAY)
+    return path
+  }
+  const idle = add('a')
+  const rebuilt = add('b')
+  age(join(rebuilt, 'command.log'), 0)
+  let pathFreeDuringRemoval = false
+  const remove = (path) => {
+    pathFreeDuringRemoval = !fs.existsSync(idle)
+    removeTree(path)
+  }
+  assert.equal(retireOutputBase(idle, { now: NOW, remove }), true)
+  assert.equal(pathFreeDuringRemoval, true)
+  assert.equal(retireOutputBase(rebuilt, { now: NOW, remove }), false)
+  assert.deepEqual(fs.readdirSync(root), ['b'.repeat(32)])
+})
+
+test('a blank wait setting means its default, not zero', (t) => {
+  let waits
+  run({
+    ...host(t, { RECOVER_LANDED_WORKTREE_IDLE_DAYS: ' ', RECOVER_BAZEL_IDLE_DAYS: '' }),
+    dryRun: true,
+    exec: () => '',
+    write: () => {},
+    reap: ({ landedIdleMs }) => {
+      waits = landedIdleMs
+    },
+  })
+  assert.equal(waits, 2 * DAY)
+})
+
+test('keeps the newest device symbols for each model and removes the older versions', (t) => {
+  const xcode = fixture(t)
+  const add = (...parts) => {
+    const path = join(xcode, ...parts)
+    fs.mkdirSync(path, { recursive: true })
+    return path
+  }
+  const old = add('iOS DeviceSupport', 'iPhone15,2 27.9.1 (24A446)')
+  add('iOS DeviceSupport', 'iPhone15,2 27.10.1 (24B156)')
+  add('iOS DeviceSupport', 'iPhone12,1 26.0 (23A1)')
+  add('iOS DeviceSupport', 'notes')
+  add('watchOS DeviceSupport', 'Watch6,11 26.6.1 (23U95)')
+  add('Archives', 'App 1.0 (1)')
+  add('Archives', 'App 2.0 (2)')
+  assert.deepEqual(staleDeviceSupport(xcode), [old])
+})
+
+test('finds only installed folders in leftovers, never inside a tree git still tracks', (t) => {
+  const root = fixture(t)
+  const add = (path, ms = 8 * DAY) => {
+    const full = join(root, path)
+    fs.mkdirSync(full, { recursive: true })
+    age(full, ms)
+    return full
+  }
+  const left = add('repo/gone/services/web/node_modules')
+  add('repo/gone/services/web/bin')
+  add('repo/busy/node_modules', DAY)
+  add('repo/dave/live/node_modules')
+  fs.writeFileSync(join(root, 'repo/dave/live/.git'), 'gitdir: elsewhere')
+  const beside = add('repo/dave/removed/node_modules')
+  assert.deepEqual(leftoverWorktreeCaches(root, { now: NOW }).sort(), [beside, left].sort())
+})
+
+test('empties only ignored dependency folders of repositories idle for 30 days', (t) => {
+  const root = fs.realpathSync(fixture(t))
+  const old = `@${Math.floor((NOW - 40 * DAY) / 1000)} +0000`
+  const repo = (name, { edited = false, tracked = false } = {}) => {
+    const path = join(root, name)
+    const git = (...args) =>
+      execFileSync('git', args, {
+        cwd: path,
+        env: { ...process.env, GIT_COMMITTER_DATE: old, GIT_AUTHOR_DATE: old },
+      })
+    fs.mkdirSync(join(path, 'web', 'node_modules'), { recursive: true })
+    fs.writeFileSync(join(path, 'web', 'node_modules', 'index.js'), '')
+    fs.mkdirSync(join(path, 'data'))
+    fs.writeFileSync(join(path, 'data', 'only-copy'), '')
+    fs.writeFileSync(join(path, '.gitignore'), tracked ? 'data/\n' : 'node_modules/\ndata/\n')
+    git('init', '-q', '-b', 'main')
+    git('config', 'user.email', 'test@example.com')
+    git('config', 'user.name', 'Test')
+    git('config', 'commit.gpgsign', 'false')
+    git('add', '.')
+    git('commit', '-q', '-m', 'init')
+    age(join(path, '.git', 'HEAD'), 40 * DAY)
+    age(join(path, 'web', 'node_modules'), 40 * DAY)
+    if (edited) fs.writeFileSync(join(path, 'notes.txt'), 'today')
+    return join(path, 'web', 'node_modules')
+  }
+  const idle = repo('idle')
+  repo('edited', { edited: true })
+  repo('vendored', { tracked: true })
+  const busy = repo('busy')
+  assert.deepEqual(
+    idleRepoInstalls([root], { now: NOW, cwds: [join(busy, '..')] }).map((path) =>
+      path.replace(/\/$/, ''),
+    ),
+    [idle],
+  )
+  assert.deepEqual(idleRepoInstalls([root], { now: NOW, cwds: null }), [])
 })
 
 test('skips output bases owned by another user', (t) => {
@@ -283,8 +442,8 @@ test('the Go cache trim spares entries a build used within the last two hours', 
   assert.equal(fs.existsSync(stale), false)
 })
 
-test('a cleanup run trims the Go build cache before worktree reaping, even when reaping fails', (t) => {
-  const home = fixture(t, 'recover-disk-space-home-')
+test('a failing step is reported and every later step still runs', (t) => {
+  const { home, env, system, temp } = host(t, { GO_CACHE_MAX_GIB: '0' })
   const dir = fixture(t, 'recover-disk-space-gocache-')
   fs.writeFileSync(
     join(dir, 'README'),
@@ -295,34 +454,112 @@ test('a cleanup run trims the Go build cache before worktree reaping, even when 
   fs.writeFileSync(stale, 'x')
   const old = new Date(Date.now() - 3 * HOUR)
   fs.utimesSync(stale, old, old)
+  const leftover = join(temp, 'probe-AbCdEf')
+  fs.mkdirSync(leftover)
+  fs.utimesSync(leftover, new Date(0), new Date(0))
   const exec = (command, args) => {
     if (command === 'go' && args.join(' ') === 'env GOCACHE') return `${dir}\n`
-    throw Object.assign(new Error(`unexpected ${command}`), { code: 'ENOENT' })
+    return noTools(command)
   }
   let staleAtReap
-  const reap = () => {
-    staleAtReap = fs.existsSync(stale)
-    throw new Error('reaping failed')
+  const lines = []
+
+  const failed = run({
+    env,
+    home,
+    system,
+    exec,
+    write: (line) => lines.push(line),
+    reap: () => {
+      staleAtReap = fs.existsSync(stale)
+      throw new Error('reaping failed\nwith a long trace')
+    },
+  })
+
+  assert.deepEqual(failed, ['worktrees'])
+  assert.ok(lines.includes('worktrees: skipped: reaping failed'))
+  assert.equal(staleAtReap, false, 'the Go cache was trimmed first')
+  assert.equal(fs.existsSync(leftover), false, 'a later step ran')
+})
+
+for (const os of /** @type {const} */ (['darwin', 'linux'])) {
+  test(`a run completes on an empty ${os} home with no tools installed`, (t) => {
+    const lines = []
+    const failed = run({
+      ...host(t),
+      os,
+      exec: noTools,
+      reap,
+      write: (line) => lines.push(line),
+    })
+    assert.deepEqual(failed, [], lines.join('\n'))
+    assert.deepEqual(
+      lines.filter((line) => line.includes('skipped')),
+      [],
+    )
+  })
+}
+
+test('a run removes the new leftovers, and a dry run lists each once', (t) => {
+  const { home, env, system } = host(t)
+  const longAgo = new Date(0)
+  const old = (path) => {
+    fs.mkdirSync(path, { recursive: true })
+    fs.utimesSync(path, longAgo, longAgo)
+    return path
+  }
+  const repo = (name, date) => {
+    const path = join(env.RECOVER_WORKTREE_ROOTS, name)
+    const git = (...args) =>
+      execFileSync('git', args, {
+        cwd: path,
+        env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+      })
+    fs.mkdirSync(path, { recursive: true })
+    fs.writeFileSync(join(path, '.gitignore'), '.next/\n')
+    git('init', '-q', '-b', 'main')
+    git('config', 'user.email', 'test@example.com')
+    git('config', 'user.name', 'Test')
+    git('config', 'commit.gpgsign', 'false')
+    git('add', '.')
+    git('commit', '-q', '-m', 'init')
+    if (date) fs.utimesSync(join(path, '.git', 'HEAD'), longAgo, longAgo)
+    return old(join(path, '.next'))
+  }
+  const builds = [repo('idle', '@946684800 +0000'), repo('active', '')]
+  const ndk = (version) => {
+    const path = join(home, 'Android', 'Sdk', 'ndk', version)
+    fs.mkdirSync(path, { recursive: true })
+    fs.writeFileSync(join(path, 'source.properties'), '')
+    return old(path)
+  }
+  const leftovers = [...builds, ndk('26.0.1')]
+  const newest = ndk('27.0.1')
+  const sweep = (dryRun) => {
+    const lines = []
+    run({
+      dryRun,
+      env,
+      home,
+      system,
+      os: 'linux',
+      exec: noTools,
+      reap: () => {},
+      usage: () => ({ cwds: [], servers: [] }),
+      write: (line) => lines.push(line),
+    })
+    return lines
   }
 
-  assert.throws(
-    () =>
-      run({
-        env: {
-          GO_CACHE_MAX_GIB: '0',
-          RECOVER_WORKTREE_ROOTS: join(home, 'worktrees'),
-          BAZEL_OUTPUT_USER_ROOT: join(home, 'bazel'),
-        },
-        home,
-        exec,
-        write: () => {},
-        reap,
-      }),
-    /reaping failed/,
-  )
-
-  assert.equal(staleAtReap, false)
-  assert.equal(fs.existsSync(stale), false)
+  const listed = sweep(true)
+  for (const path of leftovers) {
+    const mentions = listed.filter((line) => line.replace(/\/$/, '').endsWith(path))
+    assert.equal(mentions.length, 1, `${path}\n${listed.join('\n')}`)
+    assert.equal(fs.existsSync(path), true, 'a dry run removes nothing')
+  }
+  sweep(false)
+  for (const path of leftovers) assert.equal(fs.existsSync(path), false, path)
+  assert.equal(fs.existsSync(newest), true)
 })
 
 test('finds Terraform provider copies but not cache links, and keeps the rest of .terraform', (t) => {
@@ -396,4 +633,65 @@ test('a DerivedData project with a recent build log is not stale, however old it
   age(project, 30 * DAY)
   age(join(project, 'Logs', 'Build'), 1 * DAY)
   assert.deepEqual(staleDerivedData(root, { now: NOW }), [])
+})
+
+test('a folder that came into use after it was found is kept', (t) => {
+  const root = fixture(t)
+  const [idle, busy] = ['idle', 'busy'].map((name) => {
+    fs.mkdirSync(join(root, name))
+    return join(root, name)
+  })
+  const lines = []
+  removePaths('caches', [idle, busy], {
+    dryRun: false,
+    write: (line) => lines.push(line),
+    still: (path) => path !== busy,
+  })
+  assert.equal(fs.existsSync(idle), false)
+  assert.equal(fs.existsSync(busy), true)
+  assert.match(lines.at(-1), /removed 1 of 2/)
+})
+
+test('a module cache nobody can size is left alone', (t) => {
+  const lines = []
+  const modCache = fixture(t)
+  const calls = []
+  const exec = (command, args) => {
+    calls.push([command, ...args].join(' '))
+    if (command === 'go') return `${modCache}\n`
+    throw Object.assign(new Error('spawn du ENOENT'), { code: 'ENOENT' })
+  }
+  trimGoModCache({
+    dryRun: false,
+    env: { GO_MODCACHE_MAX_GIB: '0' },
+    exec,
+    write: (line) => lines.push(line),
+  })
+  assert.equal(calls.includes('go clean -modcache'), false)
+  assert.doesNotMatch(lines.join('\n'), /GiB/, 'claims no size')
+})
+
+test('worktrees are left alone when the Bazel servers using them are unknown', (t) => {
+  const { home, env, system } = host(t)
+  let reaped = false
+  const failed = run({
+    env,
+    home,
+    os: 'linux',
+    exec: () => {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+    },
+    write: () => {},
+    reap: () => {
+      reaped = true
+    },
+    system: {
+      ...system,
+      get bazel() {
+        throw new Error('no such user')
+      },
+    },
+  })
+  assert.equal(reaped, false)
+  assert.deepEqual(failed, ['bazel output roots', 'worktrees'])
 })

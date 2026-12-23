@@ -1156,13 +1156,25 @@ service OrchestratorService {
   }
 
   // Cloud billing and access. User-authenticated.
+  //
+  // A new account has no trusted device until a daemon enrolls, and a daemon
+  // needs a paid plan to enroll. So GetCloudAccessStatus, CreateCheckoutSession
+  // and RefreshCloudEntitlements declare AUTHZ_LEVEL_DEVICE_ENROLLMENT, which
+  // admits a signed-in user whose device is unapproved. Permission and handler
+  // checks still apply. The billing portal still needs an approved device.
+  //
+  // No API version bump: the three calls only turn require-mode refusals into
+  // successes for unapproved users. The web is co-deployed, the version-skewed
+  // boss CLI and TUI simply stop being refused, approved and verify/off callers
+  // see no change, and no response transform can carry an admission change; see
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   rpc GetCloudAccessStatus(GetCloudAccessStatusRequest) returns (GetCloudAccessStatusResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "billing:read";
   }
   rpc CreateCheckoutSession(CreateCheckoutSessionRequest) returns (CreateCheckoutSessionResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "billing:manage";
   }
@@ -1172,7 +1184,7 @@ service OrchestratorService {
     option (bossanova.v1.permission) = "billing:manage";
   }
   rpc RefreshCloudEntitlements(RefreshCloudEntitlementsRequest) returns (RefreshCloudEntitlementsResponse) {
-    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_USER;
+    option (bossanova.v1.authz_level) = AUTHZ_LEVEL_DEVICE_ENROLLMENT;
     option (bossanova.v1.entitlement) = ENTITLEMENT_NONE;
     option (bossanova.v1.permission) = "billing:read";
   }

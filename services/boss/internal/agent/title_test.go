@@ -7,87 +7,9 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 )
-
-func TestPathToProjectKey(t *testing.T) {
-	tests := []struct {
-		name string
-		path string
-		want string
-	}{
-		{
-			name: "simple path",
-			path: "/Users/dave/foo",
-			want: "-Users-dave-foo",
-		},
-		{
-			name: "dotfile directory",
-			path: "/Users/dave/Code/.worktrees/boss/my-branch",
-			want: "-Users-dave-Code--worktrees-boss-my-branch",
-		},
-		{
-			name: "multiple dots in path",
-			path: "/Users/dave/.config/.local/share",
-			want: "-Users-dave--config--local-share",
-		},
-		{
-			name: "dot in filename",
-			path: "/Users/dave/my.project/src",
-			want: "-Users-dave-my-project-src",
-		},
-		{
-			name: "real worktree path",
-			path: "/Users/dave/Code/.worktrees/boss/blk-894-intelligent-home-screen-show-selection",
-			want: "-Users-dave-Code--worktrees-boss-blk-894-intelligent-home-screen-show-selection",
-		},
-		{
-			name: "no dots",
-			path: "/Users/dave/Documents/Code/bossanova",
-			want: "-Users-dave-Documents-Code-bossanova",
-		},
-		{
-			name: "windows path",
-			path: `C:\Users\dave\Code\.worktrees\foo`,
-			want: "C--Users-dave-Code--worktrees-foo",
-		},
-		{
-			// Regression: a repo registered with a trailing slash must encode
-			// to the same key as its clean form, or --resume silently breaks
-			// (Claude keys off the normalized getcwd, which has no trailing /).
-			name: "trailing slash",
-			path: "/Users/dave/Documents/Code/bossanova/",
-			want: "-Users-dave-Documents-Code-bossanova",
-		},
-		{
-			name: "redundant slashes",
-			path: "/Users/dave//Code/foo",
-			want: "-Users-dave-Code-foo",
-		},
-		{
-			// Regression (the "Session ID already in use" bug): Claude folds "_"
-			// to "-", so a worktree containing an underscore must too, or
-			// TranscriptExists misses the file and the attach picks --session-id
-			// (create) over --resume and collides with the existing transcript.
-			name: "underscore in path",
-			path: "/Users/dave/.bossanova/worktrees/bossanova/dave/bos-465-harden-bossd-rlimit_nofile-so-dev-mode",
-			want: "-Users-dave--bossanova-worktrees-bossanova-dave-bos-465-harden-bossd-rlimit-nofile-so-dev-mode",
-		},
-		{
-			name: "assorted non-alphanumerics all fold to dash",
-			path: "/Users/dave/Code/a_b c@d~e",
-			want: "-Users-dave-Code-a-b-c-d-e",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := PathToProjectKey(tt.path)
-			if got != tt.want {
-				t.Errorf("PathToProjectKey(%q) = %q, want %q", tt.path, got, tt.want)
-			}
-		})
-	}
-}
 
 func TestChatTitleInDir_StringContent(t *testing.T) {
 	dir := t.TempDir()
@@ -720,6 +642,43 @@ func TestTranscriptAbsentOrEmptyInDir(t *testing.T) {
 		if transcriptAbsentOrEmptyInDir(locked, id) {
 			t.Errorf("unreadable parent dir: got true, want false — a read failure must never delete")
 		}
+	}
+}
+
+// A used chat in a repo registered through a symlink must never read as
+// "transcript absent": attach deletes such a chat when the user leaves it.
+func TestTranscriptAbsentOrEmptyFollowsSymlinkedWorktree(t *testing.T) {
+	const id = "0199a3c1-7b2e-7d40-9c55-000000000009"
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	realRepo := filepath.Join(root, "Code", "answers")
+	if err := os.MkdirAll(realRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "Code"), filepath.Join(root, "Linked")); err != nil {
+		t.Fatal(err)
+	}
+	linkedRepo := filepath.Join(root, "Linked", "answers")
+	if !TranscriptAbsentOrEmpty(linkedRepo, id) {
+		t.Fatal("chat with no transcript = present, want absent")
+	}
+
+	dir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(realRepo))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONL(t, filepath.Join(dir, id+".jsonl"), map[string]any{
+		"type": "user", "message": map[string]any{"role": "user", "content": "plan the epic"},
+	})
+	if TranscriptAbsentOrEmpty(linkedRepo, id) {
+		t.Error("used chat behind a symlink = absent, want present")
+	}
+	if got := ChatTitle(linkedRepo, id); got != "plan the epic" {
+		t.Errorf("ChatTitle through a symlink = %q, want %q", got, "plan the epic")
 	}
 }
 

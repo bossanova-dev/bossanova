@@ -2270,11 +2270,9 @@ message BroadcastSelectorClause {
   repeated string session_ids = 2 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // Session.id
   repeated string repo_ids    = 3 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // Session.repo_id
   repeated string agent_names = 4 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // AgentChat.agent_name
-  // No wire message carries a chat's account today (AgentChat has no
-  // account_id), so this dimension is resolved daemon-side from the
-  // agent_chats.account_id column. The delivery child either keeps resolving it
-  // there or adds account_id to AgentChat. The "" default account is not
-  // addressable.
+  // Matched against AgentChat.account_id, the chat's own binding, which the
+  // daemon reads from the agent_chats.account_id column. The "" default account
+  // is not addressable.
   repeated string account_ids = 5 [(bossanova.v1.seal) = SEAL_PART_HEADER];
   repeated string daemon_ids  = 6 [(bossanova.v1.seal) = SEAL_PART_HEADER];   // AgentChat.daemon_id (the "" local daemon is not addressable)
 }

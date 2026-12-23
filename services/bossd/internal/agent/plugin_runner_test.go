@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/rs/zerolog"
 
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
-	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 )
 
 // fakeAgentClient implements AgentRunnerClient for tests. Each method
@@ -549,7 +549,7 @@ func TestPluginRunner_ExitErrorRecordsClaudeSidecarsFromTranscriptDirectory(t *t
 		if err := os.WriteFile(req.LogPath, []byte("raw pane output\n"), 0o600); err != nil {
 			return nil, err
 		}
-		transcript, err := agenttelemetry.ClaudeTranscriptPath(workDir, "parent")
+		transcript, err := claudetranscript.Path(workDir, "parent")
 		if err != nil {
 			return nil, err
 		}

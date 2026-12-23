@@ -36,18 +36,41 @@ func shouldShowUnmanagedSwitchOption(accounts []*pb.AgentAccount, currentAccount
 	return len(accounts) == 0 || currentAccountID == ""
 }
 
-func (m Model) currentSwitchAccountID() string {
-	if m.session == nil {
-		return ""
+// currentSwitchAccount returns the account the chat being switched runs on, ""
+// for the unmanaged local credentials. The chat's own binding wins: sibling
+// chats and chats on another agent can each run on a different account than the
+// session. known is false when neither the chat nor the session says.
+func (m Model) currentSwitchAccount() (accountID string, known bool) {
+	var chat *pb.AgentChat
+	for _, c := range m.chats {
+		if c.GetAgentSessionId() == m.switchTargetChatID {
+			chat = c
+			break
+		}
 	}
-	return m.session.GetAccountId()
+	if chat != nil && chat.AccountId != nil {
+		return chat.GetAccountId(), true
+	}
+	if m.session == nil {
+		return "", false
+	}
+	// The session's account belongs to its own agent, so a chat on another
+	// agent with no binding runs on the unmanaged credentials.
+	chatAgent, sessionAgent := chat.GetAgentName(), m.session.GetAgentName()
+	if chatAgent != "" && sessionAgent != "" && chatAgent != sessionAgent {
+		return "", true
+	}
+	return m.session.GetAccountId(), true
 }
 
 // buildSwitchAccountTable populates m.switchAccountTable. Registered accounts
 // are always shown; the unmanaged row is only shown when it is the fallback or
-// current binding.
+// current binding. The chat's current account reads "current" in STATUS and
+// starts selected; a cooldown or failed health still shows in its own column.
 func (m *Model) buildSwitchAccountTable() {
-	showUnmanaged := shouldShowUnmanagedSwitchOption(m.switchAccounts, m.currentSwitchAccountID())
+	currentID, currentKnown := m.currentSwitchAccount()
+	currentRow := -1
+	showUnmanaged := shouldShowUnmanagedSwitchOption(m.switchAccounts, currentID)
 	rowCount := len(m.switchAccounts)
 	if showUnmanaged {
 		rowCount++
@@ -61,6 +84,9 @@ func (m *Model) buildSwitchAccountTable() {
 	if showUnmanaged {
 		labels[0] = display.UnmanagedLocalCredentialsLabel
 		statuses[0] = "system"
+		if currentKnown && currentID == "" {
+			currentRow = 0
+		}
 		offset = 1
 	}
 	now := time.Now()
@@ -78,6 +104,12 @@ func (m *Model) buildSwitchAccountTable() {
 				statuses[row] = reason
 			}
 		}
+		if currentKnown && a.GetId() == currentID {
+			currentRow = row
+		}
+	}
+	if currentRow >= 0 {
+		statuses[currentRow] = "current"
 	}
 
 	rcols := []ui.ResponsiveColumn{
@@ -92,67 +124,82 @@ func (m *Model) buildSwitchAccountTable() {
 	cols := ui.FittedColumns(fitted)
 	rows := make([]table.Row, len(labels))
 	for i := range labels {
-		indicator := ""
-		if i == 0 {
-			indicator = ui.CursorChevron
+		status := ui.StyleSubtle.Render(statuses[i])
+		if i == currentRow {
+			status = statuses[i]
 		}
 		accountIndex := i - offset
 		if accountIndex >= 0 && switchAccountDisabledReason(m.switchAccounts[accountIndex], now) != "" {
 			rows[i] = ui.ProjectRow(fitted, table.Row{
-				indicator,
+				"", // the table draws the chevron
 				ui.StyleSubtle.Render(labels[i]),
 				ui.StyleSubtle.Render(providers[i]),
-				ui.StyleSubtle.Render(statuses[i]),
+				status,
 				ui.StyleSubtle.Render(healths[i]),
 				ui.StyleSubtle.Render(cooldowns[i]),
 			})
 			continue
 		}
 		rows[i] = ui.ProjectRow(fitted, table.Row{
-			indicator,
+			"",
 			labels[i],
 			providers[i],
-			ui.StyleSubtle.Render(statuses[i]),
+			status,
 			ui.StyleSubtle.Render(healths[i]),
 			ui.StyleSubtle.Render(cooldowns[i]),
 		})
 	}
 
 	m.switchAccountTable = ui.NewBossTable(cols, rows, len(rows)+1)
-	m.switchAccountTable.SetCursor(0)
+	m.switchAccountTable.SetCursor(max(currentRow, 0))
 	m.switchAccountTable.SetWidth(ui.ColumnsWidth(cols))
 }
 
+// selectedSwitchAccount returns the account under the picker's cursor, nil for
+// the unmanaged local credentials row.
+func (m Model) selectedSwitchAccount() *pb.AgentAccount {
+	idx := m.switchAccountTable.Cursor()
+	currentID, _ := m.currentSwitchAccount()
+	if shouldShowUnmanagedSwitchOption(m.switchAccounts, currentID) {
+		idx--
+	}
+	if idx < 0 || idx >= len(m.switchAccounts) {
+		return nil
+	}
+	return m.switchAccounts[idx]
+}
+
 // updateSwitchAccountSelect handles key input while the switch-account picker
-// is showing. Esc cancels back to the chat list; Enter confirms the account,
-// then either fires the RPC directly or — when the target chat is mid-turn
-// (WORKING) — routes through the confirm dialog first (which forces the switch).
+// is showing. Esc cancels back to the chat list. Enter on the current account
+// closes the picker; on another one it either fires the RPC directly or — when
+// the target chat is mid-turn (WORKING) — routes through the confirm dialog
+// first (which forces the switch).
 func (m Model) updateSwitchAccountSelect(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.pickingAccount = false
 		return m, nil
 	case "enter", " ", "space":
-		idx := m.switchAccountTable.Cursor()
-		showUnmanaged := shouldShowUnmanagedSwitchOption(m.switchAccounts, m.currentSwitchAccountID())
-		if showUnmanaged && idx == 0 {
-			m.switchSelectedAccount = ""
-		} else {
-			accountIndex := idx
-			if showUnmanaged {
-				accountIndex--
-			}
-			if accountIndex < 0 || accountIndex >= len(m.switchAccounts) {
-				m.switchSelectedAccount = ""
-			} else {
-				account := m.switchAccounts[accountIndex]
-				if reason := switchAccountDisabledReason(account, time.Now()); reason != "" {
-					m.statusMsg = fmt.Sprintf("%s is %s — can't switch to it right now", ui.AgentAccountRowLabel(account), reason)
-					return m, nil
-				}
-				m.switchSelectedAccount = account.GetId()
-			}
+		account := m.selectedSwitchAccount()
+		label := display.UnmanagedLocalCredentialsLabel
+		if account != nil {
+			label = ui.AgentAccountRowLabel(account)
 		}
+		// Enter lands on the current account by default, so it must change
+		// nothing. The daemon can't be left to decide: it reads a chat with no
+		// binding of its own as unmanaged, and would restart it on the session's
+		// account.
+		if currentID, known := m.currentSwitchAccount(); known && account.GetId() == currentID {
+			m.pickingAccount = false
+			m.statusMsg = ""
+			m.switchNotice = "already on " + label
+			return m, nil
+		}
+		if reason := switchAccountDisabledReason(account, time.Now()); reason != "" {
+			m.statusMsg = fmt.Sprintf("%s is %s — can't switch to it right now", label, reason)
+			return m, nil
+		}
+		m.switchSelectedAccount = account.GetId()
 		m.pickingAccount = false
 		// The TUI knows the chat's live status locally, so gate the interrupt on
 		// a confirm dialog when the target chat is mid-turn rather than sending

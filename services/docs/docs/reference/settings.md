@@ -686,14 +686,15 @@ as hostnames. Instance IDs must be lowercase DNS labels. bosso refuses to start
 when the template is missing or puts `{instance}` anywhere but the host.
 
 bosso listens only for plaintext HTTP/2 (h2c) on `BOSSO_ADDR`. Put a reverse
-proxy in front of it to terminate TLS, and have the proxy refuse
-`/internal/*` and `/webhooks/internal/*`, which only bosso instances call on
-each other. bosso itself answers 404 on those paths to any request that
-carries `X-Forwarded-For` or `Forwarded`. It cannot tell a proxy that adds
-neither header from a peer, so behind such a proxy the shared
-`BOSSO_INTERNAL_ROUTING_TOKEN` is the only check left. Point
-`BOSSO_WEBHOOK_ROUTING_URL` at the bosso instances directly, never through the
-proxy.
+proxy in front of it to terminate TLS. The daemon connects through a WebSocket
+at `/ws/daemon`, so the proxy must pass WebSocket upgrades on `/ws/*` to bosso
+over HTTP/1.1. Have the proxy also refuse `/internal/*` and
+`/webhooks/internal/*`, which only bosso instances call on each other. bosso
+itself answers 404 on those paths to any request that carries `X-Forwarded-For`
+or `Forwarded`. It cannot tell a proxy that adds neither header from a peer, so
+behind such a proxy the shared `BOSSO_INTERNAL_ROUTING_TOKEN` is the only check
+left. Point `BOSSO_WEBHOOK_ROUTING_URL` at the bosso instances directly, never
+through the proxy.
 
 Per-client rate limits key on the connecting address, so set
 `BOSSO_TRUSTED_PROXY_CIDRS` to the proxy's addresses, as comma-separated CIDRs,

@@ -17,6 +17,7 @@ go_library(
     visibility = ["//visibility:public"],
     deps = [
         "//lib/bossalib/contract/plugin/agenterr",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/plugin",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/log",
@@ -65,6 +66,7 @@ go_test(
     embed = [":plugin"],
     rundir = ".",  # keep: migration paths are rooted at runtime.Caller runfile paths
     deps = [
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/plugin",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/log",
@@ -77,7 +79,6 @@ go_test(
         "//services/bossd/internal/agent",
         "//services/bossd/internal/db",
         "//services/bossd/internal/domain",
-        "//services/bossd/internal/domain/agenttelemetry",
         "//services/bossd/internal/ghusage",
         "//services/bossd/internal/plugin",
         "//services/bossd/internal/session",

@@ -49,7 +49,9 @@ const (
 	AuthzLevel_AUTHZ_LEVEL_ORG_MEMBER AuthzLevel = 5
 	// A user who owns the organization their token claims.
 	AuthzLevel_AUTHZ_LEVEL_ORG_OWNER AuthzLevel = 6
-	// A user whose device may still be waiting for roster approval.
+	// A user whose device may still be waiting for roster approval. The name is
+	// narrower than its use: besides enrollment calls, it is declared on the
+	// billing calls a new customer needs before any device can be trusted.
 	AuthzLevel_AUTHZ_LEVEL_DEVICE_ENROLLMENT AuthzLevel = 7
 	// A daemon session token whose device may still be waiting for roster approval.
 	AuthzLevel_AUTHZ_LEVEL_DAEMON_DEVICE_ENROLLMENT AuthzLevel = 8

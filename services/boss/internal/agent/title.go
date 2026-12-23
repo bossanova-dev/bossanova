@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 )
 
 const maxScanLines = 50
@@ -52,13 +54,11 @@ const ellipsis = "…"
 // the first user message as a title. Returns "" if the file doesn't exist
 // or no user message is found.
 func ChatTitle(worktreePath, agentSessionID string) string {
-	homeDir, err := os.UserHomeDir()
+	path, err := claudetranscript.Path(worktreePath, agentSessionID)
 	if err != nil {
 		return ""
 	}
-
-	projectDir := filepath.Join(homeDir, ".claude", "projects", PathToProjectKey(worktreePath))
-	return chatTitleInDir(projectDir, agentSessionID)
+	return chatTitleInDir(filepath.Dir(path), agentSessionID)
 }
 
 // chatTitleInDir reads the JSONL file for a Claude session from a specific
@@ -82,12 +82,11 @@ func chatTitleInDir(projectDir, agentSessionID string) string {
 // path with a trailing slash) makes a rich transcript look title-less, and
 // keying deletion off that lost real chats.
 func TranscriptAbsentOrEmpty(worktreePath, agentSessionID string) bool {
-	homeDir, err := os.UserHomeDir()
+	path, err := claudetranscript.Path(worktreePath, agentSessionID)
 	if err != nil {
 		return false
 	}
-	projectDir := filepath.Join(homeDir, ".claude", "projects", PathToProjectKey(worktreePath))
-	return transcriptAbsentOrEmptyInDir(projectDir, agentSessionID)
+	return transcriptAbsentOrEmptyInDir(filepath.Dir(path), agentSessionID)
 }
 
 // transcriptAbsentOrEmptyInDir is the testable core of TranscriptAbsentOrEmpty.
@@ -101,37 +100,10 @@ func transcriptAbsentOrEmptyInDir(projectDir, agentSessionID string) bool {
 	return !info.IsDir() && info.Size() == 0
 }
 
-// PathToProjectKey converts a filesystem path to a Claude Code project key.
-// Claude Code replaces EVERY non-alphanumeric character (path separators, ".",
-// "_", ":", spaces, …) with "-".
-// e.g. "/Users/dave/Code/.worktrees/rlimit_nofile" → "-Users-dave-Code--worktrees-rlimit-nofile"
-func PathToProjectKey(path string) string {
-	// Claude Code derives the key from the process working directory (getcwd),
-	// which is always normalized, so Clean first. Without this a stored path
-	// with a trailing slash (e.g. a repo registered as ".../bossanova/")
-	// encodes to "...-bossanova-" and never matches Claude's "...-bossanova"
-	// key, silently defeating --resume and forcing a --session-id fresh start.
-	//
-	// Claude folds ANY non-alphanumeric char to "-", not just separators and ".".
-	// An earlier version enumerated "/ \\ . :" and missed "_", so a worktree like
-	// ".../rlimit_nofile-..." keyed to ".../rlimit_nofile-..." while Claude wrote
-	// ".../rlimit-nofile-...": TranscriptExists missed the file, the attach fell
-	// back to --session-id (create), and it collided with the existing transcript
-	// ("Session ID already in use"). Matching Claude's full rule fixes the whole
-	// class. Keep in sync with plugins/bossd-plugin-claude/transcript.go
-	// pathToProjectKey (module boundaries forbid sharing one copy).
-	return projectKeyNonAlnum.ReplaceAllString(filepath.Clean(path), "-")
-}
-
-// projectKeyNonAlnum matches every character Claude Code folds to "-" when
-// deriving a project key: anything that is not an ASCII letter or digit.
-var projectKeyNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
-
 // jsonlLine is a minimal representation of a JSONL line for parsing.
 //
 // NOTE: this struct and parseSessionMeta are duplicated in
-// plugins/bossd-plugin-claude/transcript.go — keep the two copies in sync
-// (same drift caveat as PathToProjectKey / pathToProjectKey).
+// plugins/bossd-plugin-claude/transcript.go — keep the two copies in sync.
 type jsonlLine struct {
 	Type    string   `json:"type"`
 	Message jsonlMsg `json:"message"`

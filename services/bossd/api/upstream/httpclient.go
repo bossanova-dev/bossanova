@@ -1,15 +1,13 @@
 package upstream
 
 import (
-	"context"
-	"crypto/tls"
-	"net"
 	"net/http"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"golang.org/x/net/http2"
+
+	"github.com/recurser/bossalib/wstunnel"
 )
 
 // HTTP/2 client keepalive values. These mirror the server-side keepalive in
@@ -32,30 +30,16 @@ const (
 	HTTP2PingTimeout     = 10 * time.Second
 )
 
-// h2c dial bounds for the cleartext (local-dev) path. The TLS path inherits
-// these from net/http's DefaultTransport dialer (via http.DefaultTransport
-// .Clone()); the h2c path builds its own dialer and would otherwise have NO
-// connect timeout, so a routed-but-unreachable orchestrator could wedge a
-// reconnect dial on the OS default TCP connect timeout (minutes) instead of
-// failing fast and letting the stream's reconnect loop retry. Values mirror
-// net/http's DefaultTransport dialer.
-const (
-	h2cDialTimeout   = 30 * time.Second
-	h2cDialKeepAlive = 30 * time.Second
-	// Match net/http's default idle lifetime so retired h2c pools drain once
-	// requests that were active during Redial finish.
-	h2cIdleConnTimeout = 90 * time.Second
-)
-
-// h2cDialer builds the bounded dialer used by the cleartext h2c transport.
-func h2cDialer() *net.Dialer {
-	return &net.Dialer{Timeout: h2cDialTimeout, KeepAlive: h2cDialKeepAlive}
-}
+// Match net/http's default idle lifetime so retired pools drain once requests
+// that were active during Redial finish.
+const idleConnTimeout = 90 * time.Second
 
 // BuildUpstreamHTTPClient constructs the *http.Client the daemon uses to talk
-// to the orchestrator. It always speaks HTTP/2 (ConnectRPC bidi streams
-// require it) and always enables HTTP/2 keepalive PINGs so half-open streams
-// are detected and reconnected.
+// to the orchestrator. It speaks HTTP/2 (ConnectRPC bidi streams require it)
+// inside a WebSocket, so the connection passes a proxy that cannot carry
+// full-duplex HTTP/2, and it sends every request to orchestratorURL. HTTP/2
+// keepalive PINGs detect half-open streams, and they are the traffic that stops
+// a proxy from dropping the WebSocket as idle.
 //
 // No client-level Timeout is set: DaemonStream and TerminalStream are
 // long-lived, and http.Client.Timeout is a hard wall on the whole request
@@ -65,20 +49,33 @@ func h2cDialer() *net.Dialer {
 // keepalive above, not by a blunt client timeout.
 func BuildUpstreamHTTPClient(orchestratorURL string) *http.Client {
 	return &http.Client{Transport: newRedialTransport(func() http.RoundTripper {
-		if strings.HasPrefix(orchestratorURL, "http://") {
-			return &http2.Transport{
-				IdleConnTimeout: h2cIdleConnTimeout, //nolint:staticcheck // Standalone h2c pools need their own idle lifetime until this transport migrates to net/http.
-				ReadIdleTimeout: HTTP2ReadIdleTimeout,
-				PingTimeout:     HTTP2PingTimeout,
-				AllowHTTP:       true,
-				DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-					return h2cDialer().DialContext(ctx, network, addr)
-				},
-			}
-		}
-		tr, _ := buildHTTPSUpstreamTransport()
+		tr := wstunnel.NewTransport(orchestratorURL, newUpgradeClient())
+		tr.IdleConnTimeout = idleConnTimeout //nolint:staticcheck // The tunnel pool needs its own idle lifetime until this transport migrates to net/http.
+		tr.ReadIdleTimeout = HTTP2ReadIdleTimeout
+		tr.PingTimeout = HTTP2PingTimeout
 		return tr
 	})}
+}
+
+// newUpgradeClient dials the WebSocket. It follows no redirect: the tunnel
+// carries every later bearer token, so it must stay on the configured origin.
+func newUpgradeClient() *http.Client {
+	return &http.Client{
+		Transport:     newUpgradeTransport(),
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+}
+
+// newUpgradeTransport is a copy of http.DefaultTransport, so HTTPS_PROXY and
+// NO_PROXY apply to the WebSocket dial.
+func newUpgradeTransport() *http.Transport {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		// http.DefaultTransport is always *http.Transport in std net/http; this
+		// defensive fallback keeps the assertion checked for forcetypeassert.
+		base = &http.Transport{Proxy: http.ProxyFromEnvironment}
+	}
+	return base.Clone()
 }
 
 // RedialTransport replaces the connection pool for subsequent requests without
@@ -119,14 +116,10 @@ func closeTransportIdleConnections(tr http.RoundTripper) {
 	}
 }
 
-func buildHTTPSUpstreamTransport() (*http.Transport, *http2.Transport) {
-	base, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
-		// http.DefaultTransport is always *http.Transport in std net/http; this
-		// defensive fallback keeps the assertion checked for forcetypeassert.
-		base = &http.Transport{}
-	}
-	tr := base.Clone()
+// buildKeepaliveHTTPSTransport is http.DefaultTransport with the upstream
+// connection's HTTP/2 keepalive.
+func buildKeepaliveHTTPSTransport() (*http.Transport, *http2.Transport) {
+	tr := newUpgradeTransport()
 	h2tr, err := http2.ConfigureTransports(tr)
 	if err != nil {
 		// Clone of http.DefaultTransport has no custom TLSNextProto state, so

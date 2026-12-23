@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/db/sqlcgen"
 	"github.com/recurser/bossd/internal/domain"
 
@@ -36,6 +38,8 @@ type backfillSession struct {
 	Effort           string
 	CreatedAt        time.Time
 	ArchivedAt       *time.Time
+	// ClaudeProjectKeys are the ~/.claude/projects folders its runs may be in.
+	ClaudeProjectKeys []string
 }
 
 type backfillProviderSession struct {
@@ -170,6 +174,7 @@ func (s *SQLiteAgentRunStore) backfillSessions(ctx context.Context) ([]backfillS
 				archivedAt := textTime(*row.ArchivedAt)
 				sess.ArchivedAt = &archivedAt
 			}
+			sess.ClaudeProjectKeys = claudetranscript.ProjectKeys(sess.WorktreePath)
 			byID[sess.ID] = len(out)
 			out = append(out, sess)
 			idx = len(out) - 1
@@ -501,7 +506,7 @@ func matchBackfillSession(candidate backfillCandidate, sessions []backfillSessio
 		if candidate.WorktreePath != "" && !agenttelemetry.SameWorkDir(candidate.WorktreePath, session.WorktreePath) {
 			continue
 		}
-		if candidate.WorktreePath == "" && (candidate.AgentName != "claude" || candidate.ProjectKey != projectKey(session.WorktreePath)) {
+		if candidate.WorktreePath == "" && (candidate.AgentName != "claude" || !slices.Contains(session.ClaudeProjectKeys, candidate.ProjectKey)) {
 			continue
 		}
 		if !sessionCoversBackfillCandidate(session, candidate) {
@@ -551,16 +556,4 @@ func sessionCoversBackfillCandidate(session backfillSession, candidate backfillC
 		return false
 	}
 	return true
-}
-
-func projectKey(path string) string {
-	var b strings.Builder
-	for _, r := range filepath.Clean(path) {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		} else {
-			b.WriteByte('-')
-		}
-	}
-	return b.String()
 }

@@ -53,7 +53,9 @@ public nonisolated enum Bossanova_V1_AuthzLevel: SwiftProtobuf.Enum, Swift.CaseI
   /// A user who owns the organization their token claims.
   case orgOwner // = 6
 
-  /// A user whose device may still be waiting for roster approval.
+  /// A user whose device may still be waiting for roster approval. The name is
+  /// narrower than its use: besides enrollment calls, it is declared on the
+  /// billing calls a new customer needs before any device can be trusted.
   case deviceEnrollment // = 7
 
   /// A daemon session token whose device may still be waiting for roster approval.

@@ -22,6 +22,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/rs/zerolog"
@@ -41,7 +42,6 @@ import (
 	"github.com/recurser/bossd/internal/adapter/tmux"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
-	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 	"github.com/recurser/bossd/internal/domain/questionsignal"
 )
 
@@ -11097,9 +11097,9 @@ func TestSignalSessionRunCompleteTalliesClaudePrimaryChatWhenSessionAgentIsCodex
 	worktreePath := filepath.Join(home, "worktree")
 	agentSessionID := "claude-primary"
 	providerSessionID := "claude-provider-primary"
-	transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, providerSessionID)
+	transcript, err := claudetranscript.Path(worktreePath, providerSessionID)
 	if err != nil {
-		t.Fatalf("ClaudeTranscriptPath: %v", err)
+		t.Fatalf("claudetranscript.Path: %v", err)
 	}
 	childDir := filepath.Join(filepath.Dir(transcript), providerSessionID, "subagents")
 	if err := os.MkdirAll(childDir, 0o700); err != nil {

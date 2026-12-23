@@ -10,11 +10,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/recurser/bossalib/contract/plugin/agentruntime"
 	"github.com/recurser/bossalib/contract/plugin/agentsession"
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -76,11 +76,7 @@ func transcriptPath(worktreePath, agentSessionID string) (string, error) {
 	if !agentsession.IsCanonicalUUID(agentSessionID) {
 		return "", fmt.Errorf("invalid claude session id %q: want a canonical lowercase UUID", agentSessionID)
 	}
-	root, err := claudeProjectsRoot()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(root, pathToProjectKey(worktreePath), agentSessionID+".jsonl"), nil
+	return claudetranscript.Path(worktreePath, agentSessionID)
 }
 
 // lastTurnIsUser reports whether the most recent meaningful entry in the
@@ -225,49 +221,17 @@ func titlePathInDir(projectDir, claudeID string) (string, bool) {
 // for rename-derived titles. It goes through a titleProbe, so repeated lookups
 // of an unchanged transcript do not re-parse it.
 func cachedChatTitle(p *titleProbe, worktreePath, claudeID string) (title string, explicit bool) {
-	homeDir, err := os.UserHomeDir()
+	path, err := transcriptPath(worktreePath, claudeID)
 	if err != nil {
-		return "", false
-	}
-	projectDir := filepath.Join(homeDir, ".claude", "projects", pathToProjectKey(worktreePath))
-	path, ok := titlePathInDir(projectDir, claudeID)
-	if !ok {
 		return "", false
 	}
 	return p.title(path)
 }
 
-// pathToProjectKey converts a filesystem path to a Claude Code project key.
-// Claude Code replaces EVERY non-alphanumeric character (path separators, ".",
-// "_", ":", spaces, …) with "-".
-// e.g. "/Users/dave/Code/.worktrees/rlimit_nofile" → "-Users-dave-Code--worktrees-rlimit-nofile"
-func pathToProjectKey(path string) string {
-	// Claude Code derives the key from the process working directory (getcwd),
-	// which is always normalized, so Clean first. Without this a stored path
-	// with a trailing slash (e.g. a repo registered as ".../bossanova/")
-	// encodes to "...-bossanova-" and never matches Claude's "...-bossanova"
-	// key, silently defeating --resume and forcing a --session-id fresh start.
-	//
-	// Claude folds ANY non-alphanumeric char to "-", not just separators and ".".
-	// An earlier version enumerated "/ \\ . :" and missed "_", so a worktree like
-	// ".../rlimit_nofile-..." keyed to ".../rlimit_nofile-..." while Claude wrote
-	// ".../rlimit-nofile-...": TranscriptExists missed the file, the attach fell
-	// back to --session-id (create), and it collided with the existing transcript
-	// ("Session ID already in use"). Matching Claude's full rule fixes the whole
-	// class. Keep in sync with services/boss/internal/agent/title.go
-	// PathToProjectKey (module boundaries forbid sharing one copy).
-	return projectKeyNonAlnum.ReplaceAllString(filepath.Clean(path), "-")
-}
-
-// projectKeyNonAlnum matches every character Claude Code folds to "-" when
-// deriving a project key: anything that is not an ASCII letter or digit.
-var projectKeyNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
-
 // jsonlLine is a minimal representation of a JSONL line for parsing.
 //
 // NOTE: this struct and parseSessionMeta are duplicated in
-// services/boss/internal/agent/title.go — keep the two copies in sync
-// (same drift caveat as pathToProjectKey / PathToProjectKey).
+// services/boss/internal/agent/title.go — keep the two copies in sync.
 type jsonlLine struct {
 	Type        string   `json:"type"`
 	Message     jsonlMsg `json:"message"`

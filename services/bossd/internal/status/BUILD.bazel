@@ -23,6 +23,7 @@ go_library(
     importpath = "github.com/recurser/bossd/internal/status",
     visibility = ["//services/bossd:__subpackages__"],
     deps = [
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/statusdetect",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -84,6 +85,7 @@ go_test(
     shard_count = 4,  # keep: 81s unsharded under --config=race on an M-series laptop, about 200s with the 2.5x laptop-to-CI headroom scripts/guards/race-budgets.json budgets for, too close to the medium (300s) ceiling
     deps = [
         "//lib/bossalib/attention",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/statusdetect",
         "//lib/bossalib/displaystatus",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
@@ -98,7 +100,6 @@ go_test(
         "//services/bossd/internal/db",
         "//services/bossd/internal/dbtest",
         "//services/bossd/internal/domain",
-        "//services/bossd/internal/domain/agenttelemetry",
         "//services/bossd/internal/domain/questionsignal",
         "@com_github_rs_zerolog//:zerolog",
         "@org_golang_google_grpc//codes",

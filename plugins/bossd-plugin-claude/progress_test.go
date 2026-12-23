@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -620,7 +621,7 @@ func TestProbeProgressLiveness_ViaServer(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	dir := filepath.Join(home, ".claude", "projects", pathToProjectKey(work))
+	dir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(work))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -669,7 +670,7 @@ func TestProbeProgressLiveness_ViaServerDatesAQuestionFromItsAsk(t *testing.T) {
 	work := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	dir := filepath.Join(home, ".claude", "projects", pathToProjectKey(work))
+	dir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(work))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

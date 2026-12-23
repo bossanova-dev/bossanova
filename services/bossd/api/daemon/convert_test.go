@@ -390,6 +390,18 @@ func TestAgentChatToProto(t *testing.T) {
 	}
 }
 
+// TestAgentChatToProtoAccountID checks that an unset binding stays distinct from
+// an explicit system-default one: clients read absent as "follow the session".
+func TestAgentChatToProtoAccountID(t *testing.T) {
+	bound, unmanaged := "acct-1", ""
+	for name, want := range map[string]*string{"unset": nil, "bound": &bound, "system default": &unmanaged} {
+		got := agentChatToProto(&domain.AgentChat{ID: "chat-1", AccountID: want}).AccountId
+		if (got == nil) != (want == nil) || (got != nil && *got != *want) {
+			t.Errorf("%s: AccountId = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestAgentChatToProtoSanitizesInvalidUTF8(t *testing.T) {
 	now := time.Date(2025, 1, 15, 12, 0, 0, 0, time.UTC)
 	startError := "send plan failed: " + string([]byte{0xff, 0xfe}) + " not seen"

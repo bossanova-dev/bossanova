@@ -6912,6 +6912,12 @@ type AgentChat struct {
 	// older clients ignore them and no dated apiversion bump is needed.
 	SubagentPool  *string `protobuf:"bytes,17,opt,name=subagent_pool,json=subagentPool,proto3,oneof" json:"subagent_pool,omitempty"`
 	SubagentModel string  `protobuf:"bytes,18,opt,name=subagent_model,json=subagentModel,proto3" json:"subagent_model,omitempty"`
+	// The chat's OWN rotation account. Absent = the chat has no binding of its
+	// own, so one running the session's agent uses Session.account_id; present
+	// and empty = explicitly the system-default account. Read-only and
+	// non-secret. Additive, so older clients ignore it and no dated apiversion
+	// bump is needed.
+	AccountId     *string `protobuf:"bytes,19,opt,name=account_id,json=accountId,proto3,oneof" json:"account_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7068,6 +7074,13 @@ func (x *AgentChat) GetSubagentPool() string {
 func (x *AgentChat) GetSubagentModel() string {
 	if x != nil {
 		return x.SubagentModel
+	}
+	return ""
+}
+
+func (x *AgentChat) GetAccountId() string {
+	if x != nil && x.AccountId != nil {
+		return *x.AccountId
 	}
 	return ""
 }
@@ -11935,7 +11948,7 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\rGATE_CONFLICT\x10\x05\x12\x12\n" +
 	"\x0eGATE_BASE_SYNC\x10\x06\x12\x0e\n" +
 	"\n" +
-	"GATE_DRAFT\x10\a\"\xe9\x06\n" +
+	"GATE_DRAFT\x10\a\"\xa2\a\n" +
 	"\tAgentChat\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12#\n" +
 	"\n" +
@@ -11961,8 +11974,11 @@ const file_bossanova_v1_models_proto_rawDesc = "" +
 	"\vsealed_body\x18\x10 \x01(\v2\x18.bossanova.v1.SealedBodyB\x04\x90\xf4\x18\x01R\n" +
 	"sealedBody\x12.\n" +
 	"\rsubagent_pool\x18\x11 \x01(\tB\x04\x90\xf4\x18\x02H\x00R\fsubagentPool\x88\x01\x01\x12+\n" +
-	"\x0esubagent_model\x18\x12 \x01(\tB\x04\x90\xf4\x18\x02R\rsubagentModelB\x10\n" +
-	"\x0e_subagent_pool\"\xc8\n" +
+	"\x0esubagent_model\x18\x12 \x01(\tB\x04\x90\xf4\x18\x02R\rsubagentModel\x12(\n" +
+	"\n" +
+	"account_id\x18\x13 \x01(\tB\x04\x90\xf4\x18\x02H\x01R\taccountId\x88\x01\x01B\x10\n" +
+	"\x0e_subagent_poolB\r\n" +
+	"\v_account_id\"\xc8\n" +
 	"\n" +
 	"\aCronJob\x12\x14\n" +
 	"\x02id\x18\x01 \x01(\tB\x04\x90\xf4\x18\x01R\x02id\x12\x1d\n" +

@@ -81,29 +81,37 @@ function main() {
   }
   if (action === 'syntax')
     throw new Error('syntax is a file-list only action; use lint-scripts.mjs to check syntax')
-  // Preserve the existing suite boundaries: tests in the two trees share temporary
-  // repository fixtures and must not race each other across tree roots.
-  const batches =
+  const prettier = path.join(values.root, 'node_modules/prettier/bin/prettier.cjs')
+  process.exitCode =
     action === 'test'
-      ? [...SCRIPT_TREES, '.claude/skills/verify'].map((tree) =>
-          files.filter((file) => file.startsWith(`${tree}/`)),
-        )
-      : [files]
-  for (const batch of batches.filter((batch) => batch.length)) {
-    const reporter = /(?:^|\s)--test-reporter(?:=|\s|$)/.test(process.env.NODE_OPTIONS || '')
-      ? []
-      : ['--test-reporter=tap']
-    const args =
-      action === 'test'
-        ? ['--test', `--test-concurrency=${testConcurrency()}`, ...reporter, ...batch]
-        : [path.join(values.root, 'node_modules/prettier/bin/prettier.cjs'), '--write', ...batch]
-    const result = spawnSync(process.execPath, args, { cwd: values.root, stdio: 'inherit' })
-    if (result.error) throw result.error
-    if (result.status !== 0) {
-      process.exitCode = result.status ?? 1
-      return
-    }
+      ? runTestBatches(values.root, files)
+      : run(values.root, [prettier, '--write'], files)
+}
+
+/** Runs `node <args> <files>` and returns its exit status. */
+function run(root, args, files) {
+  const result = spawnSync(process.execPath, [...args, ...files], { cwd: root, stdio: 'inherit' })
+  if (result.error) throw result.error
+  return result.status ?? 1
+}
+
+/** Preserves the existing suite boundaries: tests in the two trees share temporary repository
+ * fixtures and must not race each other across tree roots. Stops at the first failing tree. */
+export function runTestBatches(root, files) {
+  const reporter = /(?:^|\s)--test-reporter(?:=|\s|$)/.test(process.env.NODE_OPTIONS || '')
+    ? []
+    : ['--test-reporter=tap']
+  for (const tree of [...SCRIPT_TREES, '.claude/skills/verify']) {
+    const batch = files.filter((file) => file.startsWith(`${tree}/`))
+    if (!batch.length) continue
+    const status = run(
+      root,
+      ['--test', `--test-concurrency=${testConcurrency()}`, ...reporter],
+      batch,
+    )
+    if (status !== 0) return status
   }
+  return 0
 }
 
 if (isMainModule(import.meta.url)) main()

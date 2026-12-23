@@ -4951,6 +4951,20 @@ public nonisolated struct Bossanova_V1_AgentChat: @unchecked Sendable {
     set {_uniqueStorage()._subagentModel = newValue}
   }
 
+  /// The chat's OWN rotation account. Absent = the chat has no binding of its
+  /// own, so one running the session's agent uses Session.account_id; present
+  /// and empty = explicitly the system-default account. Read-only and
+  /// non-secret. Additive, so older clients ignore it and no dated apiversion
+  /// bump is needed.
+  public var accountID: String {
+    get {_storage._accountID ?? String()}
+    set {_uniqueStorage()._accountID = newValue}
+  }
+  /// Returns true if `accountID` has been explicitly set.
+  public var hasAccountID: Bool {_storage._accountID != nil}
+  /// Clears the value of `accountID`. Subsequent reads from it will return its default value.
+  public mutating func clearAccountID() {_uniqueStorage()._accountID = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -10653,7 +10667,7 @@ nonisolated extension Bossanova_V1_MergeBlock.Gate: SwiftProtobuf._ProtoNameProv
 
 nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AgentChat"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{3}agent_session_id\0\u{1}title\0\u{3}daemon_id\0\u{3}created_at\0\u{3}tmux_session_name\0\u{3}agent_name\0\u{3}provider_session_id\0\u{3}start_error\0\u{3}owner_user_id\0\u{1}role\0\u{3}reclaimed_at\0\u{3}reclaim_reason\0\u{3}trashed_at\0\u{3}sealed_body\0\u{3}subagent_pool\0\u{3}subagent_model\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{3}agent_session_id\0\u{1}title\0\u{3}daemon_id\0\u{3}created_at\0\u{3}tmux_session_name\0\u{3}agent_name\0\u{3}provider_session_id\0\u{3}start_error\0\u{3}owner_user_id\0\u{1}role\0\u{3}reclaimed_at\0\u{3}reclaim_reason\0\u{3}trashed_at\0\u{3}sealed_body\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}account_id\0")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -10674,6 +10688,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
     var _sealedBody: Bossanova_V1_SealedBody? = nil
     var _subagentPool: String? = nil
     var _subagentModel: String = String()
+    var _accountID: String? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10702,6 +10717,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
       _sealedBody = source._sealedBody
       _subagentPool = source._subagentPool
       _subagentModel = source._subagentModel
+      _accountID = source._accountID
     }
   }
 
@@ -10738,6 +10754,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 17: try { try decoder.decodeSingularStringField(value: &_storage._subagentPool) }()
         case 18: try { try decoder.decodeSingularStringField(value: &_storage._subagentModel) }()
+        case 19: try { try decoder.decodeSingularStringField(value: &_storage._accountID) }()
         default: break
         }
       }
@@ -10804,6 +10821,9 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
       if !_storage._subagentModel.isEmpty {
         try visitor.visitSingularStringField(value: _storage._subagentModel, fieldNumber: 18)
       }
+      try { if let v = _storage._accountID {
+        try visitor.visitSingularStringField(value: v, fieldNumber: 19)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10831,6 +10851,7 @@ nonisolated extension Bossanova_V1_AgentChat: SwiftProtobuf.Message, SwiftProtob
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         if _storage._subagentPool != rhs_storage._subagentPool {return false}
         if _storage._subagentModel != rhs_storage._subagentModel {return false}
+        if _storage._accountID != rhs_storage._accountID {return false}
         return true
       }
       if !storagesAreEqual {return false}

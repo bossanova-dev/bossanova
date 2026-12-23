@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "wstunnel",
+    srcs = ["wstunnel.go"],
+    importpath = "github.com/recurser/bossalib/wstunnel",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@com_github_coder_websocket//:websocket",
+        "@org_golang_x_net//http2",
+    ],
+)

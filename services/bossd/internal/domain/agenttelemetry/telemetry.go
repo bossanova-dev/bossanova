@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -63,8 +62,6 @@ type redactedError struct {
 
 func (e *redactedError) Error() string { return e.msg }
 func (e *redactedError) Unwrap() error { return e.err }
-
-var claudeProjectKeyRe = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 type Counts struct {
 	ParentModelCallCount int64
@@ -297,18 +294,6 @@ func TallyClaudeSinceContext(ctx context.Context, r io.Reader, since time.Time) 
 
 func TallyClaudePath(path string) (Counts, error) {
 	return TallyClaudePathForSession(path, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
-}
-
-func ClaudeTranscriptPath(worktreePath, sessionID string) (string, error) {
-	if strings.ContainsAny(sessionID, `/\`) || strings.Contains(sessionID, "..") {
-		return "", fmt.Errorf("invalid claude session id %q", sessionID)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	projectKey := claudeProjectKeyRe.ReplaceAllString(filepath.Clean(worktreePath), "-")
-	return filepath.Join(home, ".claude", "projects", projectKey, sessionID+".jsonl"), nil
 }
 
 func TallyClaudePathForSession(path, sessionID string) (Counts, error) {

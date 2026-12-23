@@ -424,6 +424,7 @@ func agentChatToProto(c *domain.AgentChat) *pb.AgentChat {
 	}
 	out.SubagentPool = protoStringPtr(c.SubagentPool)
 	out.SubagentModel = c.SubagentModel
+	out.AccountId = protoStringPtr(c.AccountID)
 	return out
 }
 

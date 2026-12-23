@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 )
 
@@ -40,13 +41,13 @@ func seedClaudeWorkDirStore(t *testing.T) {
 	t.Setenv("HOME", home)
 	at := func(minutes int) time.Time { return workDirsBase.Add(time.Duration(minutes) * time.Minute) }
 
-	seedClaudeTranscript(t, home, pathToProjectKey("/work/trees/feature"), "s1", at(60), userLine("/work/trees/feature"))
-	seedClaudeTranscript(t, home, pathToProjectKey("/src/other"), "s1", at(50), userLine("/src/other"))
+	seedClaudeTranscript(t, home, claudetranscript.ProjectKey("/work/trees/feature"), "s1", at(60), userLine("/work/trees/feature"))
+	seedClaudeTranscript(t, home, claudetranscript.ProjectKey("/src/other"), "s1", at(50), userLine("/src/other"))
 	seedClaudeTranscript(t, home, "-no-cwd", "s1", at(40), `{"type":"summary","summary":"x"}`, `{"type":"user","message":{"role":"user","content":"hi"}}`)
 	seedClaudeTranscript(t, home, "-moved", "s1", at(35), userLine("/work/trees/moved"))
-	seedClaudeTranscript(t, home, pathToProjectKey("/src/my_app"), "newest", at(30), `{"type":"summary","summary":"x"}`)
-	seedClaudeTranscript(t, home, pathToProjectKey("/src/my_app"), "older", at(20), `{"type":"assistant"}`, userLine("/src/my_app"))
-	seedClaudeTranscript(t, home, pathToProjectKey("/src/zzz"), "s1", at(10), userLine("/src/zzz"))
+	seedClaudeTranscript(t, home, claudetranscript.ProjectKey("/src/my_app"), "newest", at(30), `{"type":"summary","summary":"x"}`)
+	seedClaudeTranscript(t, home, claudetranscript.ProjectKey("/src/my_app"), "older", at(20), `{"type":"assistant"}`, userLine("/src/my_app"))
+	seedClaudeTranscript(t, home, claudetranscript.ProjectKey("/src/zzz"), "s1", at(10), userLine("/src/zzz"))
 }
 
 func listClaudeWorkDirs(t *testing.T, ctx context.Context, req *bossanovav1.ListRecentWorkDirsRequest) *bossanovav1.ListRecentWorkDirsResponse {

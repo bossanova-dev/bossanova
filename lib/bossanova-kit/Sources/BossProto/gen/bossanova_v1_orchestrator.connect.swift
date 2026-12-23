@@ -834,6 +834,18 @@ public protocol Bossanova_V1_OrchestratorServiceClientInterface: Sendable {
     func `disconnectGitHubAppRepo`(request: Bossanova_V1_DisconnectGitHubAppRepoRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_DisconnectGitHubAppRepoResponse>
 
     /// Cloud billing and access. User-authenticated.
+    ///
+    /// A new account has no trusted device until a daemon enrolls, and a daemon
+    /// needs a paid plan to enroll. So GetCloudAccessStatus, CreateCheckoutSession
+    /// and RefreshCloudEntitlements declare AUTHZ_LEVEL_DEVICE_ENROLLMENT, which
+    /// admits a signed-in user whose device is unapproved. Permission and handler
+    /// checks still apply. The billing portal still needs an approved device.
+    ///
+    /// No API version bump: the three calls only turn require-mode refusals into
+    /// successes for unapproved users. The web is co-deployed, the version-skewed
+    /// boss CLI and TUI simply stop being refused, approved and verify/off callers
+    /// see no change, and no response transform can carry an admission change; see
+    /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
     @available(iOS 13, *)
     func `getCloudAccessStatus`(request: Bossanova_V1_GetCloudAccessStatusRequest, headers: Connect.Headers) async -> ResponseMessage<Bossanova_V1_GetCloudAccessStatusResponse>
 

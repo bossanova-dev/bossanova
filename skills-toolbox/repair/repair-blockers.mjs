@@ -1,18 +1,15 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { resolveBossBinary } from '../boss-binary.mjs'
 import { isMainModule } from '../main-module.mjs'
 import {
-  buildBlockers,
   validateBlockerFile,
   validateOutcomeFile,
   encodeOutcomesTrailer,
 } from '../verify/verify-blockers.mjs'
-import { commandReader, readOperatorMarkers, repoFor } from '../verify/verify-gate.mjs'
-import { resolutionMarkersAfter } from '../verify/verify-resolution.mjs'
 
 const line = (value) => typeof value === 'string' && value.trim() !== '' && !/[\r\n]/.test(value)
 const jsonFile = (file) => JSON.parse(readFileSync(file, 'utf8'))
@@ -139,189 +136,18 @@ export function outcomesComment(input) {
   )
 }
 
-function gitRelations(git, head) {
-  const memo = (fn) => {
-    const cache = new Map()
-    return (...args) => {
-      const key = JSON.stringify(args)
-      if (!cache.has(key)) cache.set(key, fn(...args))
-      return cache.get(key)
-    }
-  }
-  const isAncestor = memo(
-    (commit, descendant = head) => git(['merge-base', '--is-ancestor', commit, descendant]).ok,
-  )
-  const cherry = (args, single) => {
-    const r = git(['cherry', ...args])
-    const lines = r.output ? r.output.split('\n') : []
-    return (
-      r.ok &&
-      (!single || lines.length === 1) &&
-      lines.every((line) => /^- [0-9a-f]{40}$/.test(line))
-    )
-  }
-  return {
-    isAncestor,
-    reaches: memo((commit) => isAncestor(commit) || cherry([head, commit, `${commit}^`], true)),
-    precedes: memo(
-      (older, newer) =>
-        Boolean(older) && (isAncestor(older, newer) || cherry([newer, older], false)),
-    ),
-    canonical: memo((assertion) => {
-      const subject = git(['show', '-s', '--format=%s', assertion])
-      const prefix =
-        subject.ok && subject.output.match(/^boss-repair: tree of pushed head ([0-9a-f]{12})$/)?.[1]
-      if (!prefix) return assertion
-      const objects = git(['rev-parse', `--disambiguate=${prefix}`])
-      if (!objects.ok || !/^[0-9a-f]{40}$/.test(objects.output)) return null
-      const resolved = git(['rev-parse', '--verify', '--quiet', `${objects.output}^{commit}`])
-      if (!resolved.ok || !/^[0-9a-f]{40}$/.test(resolved.output)) return null
-      const namedTree = git(['rev-parse', '--verify', `${resolved.output}^{tree}`])
-      const syntheticTree = git(['rev-parse', '--verify', `${assertion}^{tree}`])
-      return namedTree.ok && syntheticTree.ok && namedTree.output === syntheticTree.output
-        ? resolved.output
-        : null
-    }),
-  }
-}
-
-function postedBlockersMatch(markers, local, pr) {
-  return markers.some((m) => {
-    if (m.kind !== 'blockers' || m.head !== local.blockersHead || m.blockerFile?.pr !== pr)
-      return false
-    const expected = new Set(m.blockerFile.blockers.map((b) => b.id))
-    if (expected.size !== m.blockerFile.blockers.length) return false
-    for (const o of local.outcomes) if (!expected.delete(o.id)) return false
-    return expected.size === 0
-  })
-}
-
-/**
- * @param {((commit: string, descendant?: string) => boolean) | {
- *   isAncestor: (commit: string, descendant?: string) => boolean,
- *   reaches: (commit: string) => boolean,
- *   precedes: (older: string | null, newer: string) => boolean,
- *   canonical: (assertion: string) => string | null
- * }} relations
- */
-export function carryFindings(
-  findings,
-  outcomes = [],
-  relations = (_commit, _descendant = undefined) => false,
-  currentOutcomes = [],
-  resolutions = [],
-) {
-  const { isAncestor, reaches, precedes, canonical } =
-    typeof relations === 'function'
-      ? {
-          isAncestor: relations,
-          reaches: relations,
-          precedes: relations,
-          canonical: (head) => head,
-        }
-      : relations
-  const fixes = [...outcomes, ...currentOutcomes].filter(
-    (o) => o.outcome === 'fixed' && reaches(o.commit),
-  )
-  const latestResolutions = new Map(
-    resolutions.filter((r) => isAncestor(r.head)).map((r) => [r.id, r]),
-  )
-  return findings.filter(
-    (f) =>
-      !buildBlockers({ reviewFindings: [{ ...f, verified: true, fixed: false }] }).some((b) => {
-        const resolution = latestResolutions.get(b.id)
-        return (
-          (resolution?.status === 'resolved' &&
-            f.assertionHead &&
-            isAncestor(f.assertionHead, resolution.head)) ||
-          fixes.some(
-            (o) =>
-              o.id === b.id &&
-              (currentOutcomes.includes(o) ||
-                !f.assertionHead ||
-                (o.blockersHead && precedes(canonical(f.assertionHead), o.blockersHead))),
-          )
-        )
-      }),
-  )
-}
-
-export async function main(argv, { read = commandReader(), git = runGit } = {}) {
+export async function main(argv) {
   const [command, ...args] = argv
-  if (!['brief', 'rename', 'outcomes', 'carry'].includes(command))
-    throw new TypeError('expected brief, rename, outcomes or carry')
-  const allowed =
-    command === 'carry'
-      ? ['pr', 'repo', 'outcomes', 'out']
-      : command === 'outcomes'
-        ? ['blockers', 'outcomes']
-        : ['blockers']
+  if (!['brief', 'rename', 'outcomes'].includes(command))
+    throw new TypeError('expected brief, rename or outcomes')
+  const allowed = command === 'outcomes' ? ['blockers', 'outcomes'] : ['blockers']
   const { values } = parseArgs({
     args,
     strict: true,
     allowPositionals: false,
     options: Object.fromEntries(allowed.map((k) => [k, { type: 'string' }])),
   })
-  const required =
-    command === 'carry'
-      ? ['pr', 'out']
-      : command === 'outcomes'
-        ? ['blockers', 'outcomes']
-        : ['blockers']
-  for (const key of required) if (!line(values[key])) throw new TypeError(`missing --${key}`)
-  if (command === 'carry') {
-    const pr = Number(values.pr)
-    if (!Number.isSafeInteger(pr) || pr < 1) throw new TypeError('invalid --pr')
-    const degraded = []
-    const repo = repoFor(read, values.repo, degraded)
-    if (!repo) throw new Error('cannot read repository')
-    const result = readOperatorMarkers(read, repo, pr, degraded)
-    if (!result.readable || !('markers' in result))
-      throw new Error('cannot read standing review report')
-    const standing = (result.markers ?? [])
-      .filter((m) => m.kind === 'review-findings')
-      .sort((a, b) => b.at - a.at || b.id - a.id)[0]
-    const outcomes = (result.markers ?? [])
-      .filter((m) => m.kind === 'repair-outcomes')
-      .flatMap((m) => m.outcomes.map((o) => ({ ...o, blockersHead: m.blockersHead })))
-    let local
-    if (values.outcomes) {
-      local = jsonFile(values.outcomes)
-      const { errors } = validateOutcomeFile(local)
-      if (errors.length) throw new Error(errors.join('; '))
-    }
-    const head = git(['rev-parse', 'HEAD'])
-    if (!head.ok || !line(head.output)) throw new Error('cannot read HEAD')
-    const relations = gitRelations(git, head.output)
-    if (local && local.pushedHead !== head.output)
-      throw new Error('local outcomes pushedHead does not equal HEAD')
-    if (
-      local &&
-      !relations.isAncestor(local.blockersHead) &&
-      !postedBlockersMatch(result.markers ?? [], local, pr)
-    )
-      throw new Error(
-        'local outcomes blockersHead is neither an ancestor of HEAD nor a posted blockers head',
-      )
-    writeFileSync(
-      values.out,
-      JSON.stringify(
-        carryFindings(
-          (standing?.findings ?? []).map((f) => ({
-            ...f,
-            assertionHead: f.assertionHead ?? standing.head,
-          })),
-          outcomes,
-          relations,
-          local?.outcomes ?? [],
-          resolutionMarkersAfter(result.markers, standing)
-            .sort((a, b) => a.at - b.at || a.id - b.id)
-            .flatMap((m) => m.entries.map((e) => ({ ...e, head: m.head }))),
-        ),
-      ) + '\n',
-    )
-    return JSON.stringify({ out: values.out, ...(degraded.length ? { degraded } : {}) }) + '\n'
-  }
+  for (const key of allowed) if (!line(values[key])) throw new TypeError(`missing --${key}`)
   const blockers = checkedBlockers(jsonFile(values.blockers))
   if (command === 'brief') return blockerBrief(blockers)
   if (command === 'rename') {

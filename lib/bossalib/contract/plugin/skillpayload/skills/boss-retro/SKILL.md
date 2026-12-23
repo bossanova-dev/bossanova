@@ -230,14 +230,15 @@ Run phase 7 in `dry-run` mode before teardown.
 ## 5. File and follow through — write mode
 
 Use `tracker/cli.mjs operations` to resolve each operation's transport. For enforced promises only,
-read the issue's current full description through `getIssue`,
-apply `retro-notes.mjs mark-enforced <description-file> <key> <ISO-time>`, and update that exact
-issue through the adapter's `writeDescription` operation via
-`tracker/cli.mjs write-description --id <issue-id> --body-file <updated-description>`.
+read the issue's current description into a base file with
+`tracker/cli.mjs read-description --id <issue-id> --out-file <base>` (byte-copy `getIssue`'s when
+the adapter declares no `readDescription`), redirect `retro-notes.mjs mark-enforced <base> <key>
+<ISO-time>` into the updated file, and save it with
+`tracker/cli.mjs write-description --id <issue-id> --body-file <updated-description> --base-file <base>`.
 For `outcome: descriptor-emitted`, execute the emitted `{tool, args}` through `resolvedServer`;
 for `outcome: operation-executed`, use `result` without making another write.
 Re-read to verify the marker for either transport.
-Never replace a peer's changed description: re-read immediately before updating and recompute.
+On a `stored description changed` refusal, re-read the base and recompute; never drop `--base-file`.
 An unconfirmed promise gets no mutation. A refile gets no enforced marker.
 
 Before creating tickets fetch marked deltas since the recorded time and call
@@ -275,8 +276,8 @@ For `attachment`, read `getIssue` attachments before uploading;
 a matching title is idempotent. Use `preparePlanAttachment` to obtain the upload URL and headers,
 `plan-attachment.mjs put <file> <url> <headers-json-file>` to upload the exact bytes, then
 `finalizePlanAttachment`. Re-read the issue to settle a failed or indeterminate finalize.
-Retry only a proven absence, once; unreadable state stops. Read the attachment by id through
-`readPlanAttachment`; a signed URL is verified using `plan-attachment.mjs verify <file> <url>`.
+Retry only a proven absence, once; unreadable state stops. Read the attachment back with
+`readPlanAttachment` `{id, outFile}` and compare its `sha256` with the local notes file's.
 An unverified attachment retains every associated note.
 
 ## 6. Retire and report

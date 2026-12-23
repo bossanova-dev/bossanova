@@ -30,7 +30,7 @@ node "$BOSS_BUILD_TOOLBOX/build/completion-gate.mjs" envelope \
   --callbacks-available "$COMPLETION_CALLBACKS_AVAILABLE" --out "$COMPLETION_ENVELOPE_FILE"
 ```
 
-The helper reads live PR/repo/session state, the current head and upstream, reviewed-tree drift,
+The helper reads live PR/repo/session state, the current head and upstream,
 watchers and merge consent before cleanup. Consent is an enabled cron job for this repo whose
 prompt runs `/boss-verify` (`boss cron ls --repo <repo_id> --json`); none is `no-verify-cron`, an
 unreadable listing or a standalone session with no repo id is `verify-consent-unknown`. Unknown

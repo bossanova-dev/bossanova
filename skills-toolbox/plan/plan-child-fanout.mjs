@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 // skills-toolbox/plan/plan-child-fanout.mjs
 //
-// The deterministic core of boss-plan's CHILD FAN-OUT route: `/boss-plan <PARENT>` on an issue
-// whose sub-issues carry the planning-queue label plans each of those children with its own
-// awaited child-planner dispatch, at most `--parallel` at a time, instead of planning the
-// container as one ticket. Every decision that can be computed is computed here; the skill prose
-// only does I/O (tracker reads, dispatches, holds) and feeds this module files.
+// The deterministic core of boss-plan's EPIC BATCH route: an issue whose sub-issues carry the
+// planning-queue label has those children planned together in one session, one recon and one
+// drafter for the set, instead of being planned as one ticket itself. Every decision that can be
+// computed is computed here; the skill prose only does I/O and feeds this module files.
 //
-//   parsePlanArgs        `/boss-plan [<ID|Linear URL>] [--parallel N] [--team T] [selection flags]`
-//   routeSelectedIssue   single | fan-out | epic-resume | epic-noop | abort, for the selected issue
-//   initFanoutLedger     eligible children, their planning order, and why every other one is skipped
-//   nextFanoutStep       which children to launch into free slots and which in-flight one to poll
-//   recordChildOutcome   the only legal status transitions (queued → dispatched → planned | failed)
+//   parsePlanArgs        `/boss-plan [<ID|Linear URL>] [--team T] [selection flags]`
+//   routeSelectedIssue   single | epic-batch | epic-resume | epic-noop | abort
+//   initFanoutLedger     this run's batch, its planning order, and why every other child is skipped
+//   recordChildOutcome   the only legal status transitions (queued → planned | failed)
 //   fanoutSummary        the per-child report rows
-//   parentFlipDecision   the one parent write, computed only when every eligible child planned
+//   parentFlipDecision   the parent's epic label before the first child write, then its last write
+//                        once nothing is left to plan
 //
-// The ledger file is the run's only fan-out state, and `next` / `record` are its only mutators,
-// each writing it atomically (write-then-rename) so a crash mid-write never leaves half a ledger.
+// The CLI's `route` and `init` also read planning claims. Each side of a race claims its own issue
+// first and then reads the other's, so an epic run and an explicit child run can never both go on.
+//
+// The ledger file is the run's only batch state and `record` its only mutator, written atomically
+// (write-then-rename) so a crash mid-write never leaves half a ledger.
 //
 // PROJECT-AGNOSTIC BY CONSTRUCTION. This module ships inside the published `boss-plan` core. Every
 // label and state name resolves through `labelName` / `stateName` against the caller's config; no
@@ -32,29 +34,46 @@ import {
 } from '../epic/bs-epic-lib.mjs'
 import { buildGraph, readyTickets } from '../epic/dag-scheduler.mjs'
 import { labelKey } from '../label-identity.mjs'
+import { hasLivePlanClaim } from '../linear-claim.mjs'
 import { isMainModule } from '../main-module.mjs'
 import { detectEpicParent, readLabels, readState } from './plan-epic-phase25.mjs'
 import { planIdempotencePrecheck } from './plan-run-guards.mjs'
+import { issueSlug } from './plan-slug.mjs'
 import { hasSelectionFlags, parseSelectionFlags } from '../selection.mjs'
 import { labelName, loadSkillConfig, stateName } from '../skill-config.mjs'
+import { resolveTrackerAdapter } from '../tracker/adapter.mjs'
 
-/** Same bounds and default as boss-epic's `--parallel` (`parseEpicArgs`). */
-export const PARALLEL_DEFAULT = 4
-export const PARALLEL_MIN = 1
-export const PARALLEL_MAX = 8
-
-/** A child dispatch that dies on transport is retried once; the second death fails it. */
-export const MAX_DISPATCH_ATTEMPTS = 2
+/** Children one run plans. The rest keep their queue label for a later sweep. */
+export const EPIC_BATCH_CAP = 6
 
 export const SKIP_REASONS = Object.freeze({
   archived: 'archived',
   done: 'done',
   alreadyPlanned: 'already-planned',
+  underWay: 'under-way',
   noAgentPlanLabel: 'no-agent-plan-label',
   needsHuman: 'needs-human',
+  notUnplanned: 'not-unplanned',
+  notSelected: 'not-selected',
+  claimed: 'claimed',
+  batchFull: 'batch-full',
 })
 
-export const CHILD_STATUSES = Object.freeze(['queued', 'dispatched', 'planned', 'failed'])
+// Skipped by this run only: the child still waits in the planning queue.
+const STILL_QUEUED = new Set([
+  SKIP_REASONS.notSelected,
+  SKIP_REASONS.claimed,
+  SKIP_REASONS.batchFull,
+])
+
+// Nothing is left for a planner to do on the child.
+const PAST_PLANNING = new Set([
+  SKIP_REASONS.alreadyPlanned,
+  SKIP_REASONS.underWay,
+  SKIP_REASONS.done,
+])
+
+export const CHILD_STATUSES = Object.freeze(['queued', 'planned', 'failed'])
 
 // A label carried by some trackers' agent-readiness workflows that is not a pipeline role in the
 // skill config. It is stripped from the parent alongside the role labels because a parent that
@@ -79,41 +98,24 @@ const fail = (message) => {
 
 // --- args --------------------------------------------------------------------------------------
 
-function parseParallel(raw) {
-  const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : Number.NaN
-  if (!Number.isInteger(n) || n < PARALLEL_MIN || n > PARALLEL_MAX) {
-    throw new Error(
-      `parsePlanArgs: --parallel must be an integer between ${PARALLEL_MIN} and ${PARALLEL_MAX}, got ${raw}`,
-    )
-  }
-  return n
-}
-
 /**
  * Parse boss-plan's own arguments. At most one positional, a bare ticket id or a pasted Linear
- * issue URL (`parseTicketRef`); none means the unplanned sweep. `--parallel N` is an integer in
- * [1, 8], default 4. `--team <name>` and the shared selection flags are passed through, so this
- * never rejects an argument boss-plan already accepted. Throws on an out-of-range or non-integer
- * `--parallel`, an unknown flag, a second positional, or a positional that is not a ticket ref.
+ * issue URL (`parseTicketRef`); none means the unplanned sweep. `--team <name>` and the shared
+ * selection flags are passed through. Throws on an unknown flag, a second positional, or a
+ * positional that is not a ticket ref.
  *
  * @param {string[]} argv
- * @returns {{mode: 'named'|'sweep', ticketId: string|null, parallel: number, team?: string,
- *            selectionFlags?: object}}
+ * @returns {{mode: 'named'|'sweep', ticketId: string|null, team?: string, selectionFlags?: object}}
  */
 export function parsePlanArgs(argv = []) {
   const selection = parseSelectionFlags(Array.isArray(argv) ? argv : [])
   if (selection.error) throw new Error(`parsePlanArgs: ${selection.error}`)
   const rest = selection.positionals
   let ticketId = null
-  let parallel = PARALLEL_DEFAULT
   let team = null
   for (let i = 0; i < rest.length; i += 1) {
     const arg = String(rest[i])
-    if (arg === '--parallel') {
-      parallel = parseParallel(rest[(i += 1)])
-    } else if (arg.startsWith('--parallel=')) {
-      parallel = parseParallel(arg.slice('--parallel='.length))
-    } else if (arg === '--team') {
+    if (arg === '--team') {
       const raw = rest[(i += 1)]
       if (typeof raw !== 'string' || raw.trim() === '' || raw.startsWith('--') || team !== null) {
         throw new Error(`parsePlanArgs: --team requires one non-empty team name, got ${raw}`)
@@ -135,7 +137,6 @@ export function parsePlanArgs(argv = []) {
   return {
     mode: ticketId === null ? 'sweep' : 'named',
     ticketId,
-    parallel,
     ...(team === null ? {} : { team }),
     ...(hasSelectionFlags(selection.flags) ? { selectionFlags: selection.flags } : {}),
   }
@@ -173,19 +174,53 @@ const uuidOf = (issue) => {
   return null
 }
 
+function isClosed(ticket, config) {
+  if (BLOCKER_CLEARED_STATE_TYPES.has(ticket.stateType)) return true
+  let done = null
+  try {
+    done = stateName(config, 'done')
+  } catch {
+    done = null
+  }
+  return done !== null && ticket.stateName !== null && labelKey(ticket.stateName) === labelKey(done)
+}
+
+const precheck = (child, config) =>
+  planIdempotencePrecheck({ issue: child, selectedID: normalizeTicket(child).id, config })
+
+/** Why this child is not waiting to be planned, or null when it is. */
+function skipReason(child, config) {
+  const ticket = normalizeTicket(child)
+  if (isArchived(child)) return SKIP_REASONS.archived
+  if (isClosed(ticket, config)) return SKIP_REASONS.done
+  if (precheck(child, config).action === 'noop') return SKIP_REASONS.alreadyPlanned
+  if (!hasLabel(child, labelName(config, 'agentPlan'))) {
+    return ticket.stateType === 'started' ? SKIP_REASONS.underWay : SKIP_REASONS.noAgentPlanLabel
+  }
+  if (hasLabel(child, labelName(config, 'needsHuman'))) return SKIP_REASONS.needsHuman
+  if (labelKey(ticket.stateName) !== labelKey(stateName(config, 'unplanned'))) {
+    return SKIP_REASONS.notUnplanned
+  }
+  return null
+}
+
 /**
  * Decide how boss-plan treats the issue it selected. Precedence:
- *   `epic-resume` — a boss-plan-built epic parent (`detectEpicParent`); `abort` when ambiguous.
- *   `fan-out`     — at least one non-archived child carries the planning-queue label.
+ *   `abort`       — an ambiguous epic parent (`detectEpicParent`).
+ *   `epic-resume` — a boss-plan-built epic parent, unless it is already planned and a child was
+ *                   queued under it since.
+ *   `epic-batch`  — a live child carries the planning-queue label; or the parent itself is queued
+ *                   and its children are past planning, so only the parent write is left. Never
+ *                   for a parent a person `named`.
  *   `epic-noop`   — the issue carries the epic label and has children, none labelled: nothing to
  *                   plan, and planning the container as one ticket would be wrong.
  *   `single`      — everything else; today's single-ticket path.
  *
- * @param {{parent: object, children: object[], config: object}} input
- * @returns {{verdict: 'single'|'fan-out'|'epic-resume'|'epic-noop'|'abort', parentId: string,
+ * @param {{parent: object, children: object[], config: object, named?: boolean}} input
+ * @returns {{verdict: 'single'|'epic-batch'|'epic-resume'|'epic-noop'|'abort', parentId: string,
  *            childCount: number, labelledCount: number, reasons: string[]}}
  */
-export function routeSelectedIssue({ parent, children, config } = {}) {
+export function routeSelectedIssue({ parent, children, config, named = false } = {}) {
   assertBundle({ parent, children })
   const parentId = normalizeTicket(parent).id
   const agentPlan = labelName(config, 'agentPlan')
@@ -195,7 +230,11 @@ export function routeSelectedIssue({ parent, children, config } = {}) {
   const base = { parentId, childCount: live.length, labelledCount: labelled.length }
 
   const epic = detectEpicParent(parent)
-  if (epic.isEpicParent) {
+  const parentUnplanned = labelKey(readState(parent)) === labelKey(stateName(config, 'unplanned'))
+  if (
+    epic.isEpicParent &&
+    (epic.ambiguous || parentUnplanned || !live.some((child) => skipReason(child, config) === null))
+  ) {
     return {
       ...base,
       verdict: epic.ambiguous ? 'abort' : 'epic-resume',
@@ -205,11 +244,27 @@ export function routeSelectedIssue({ parent, children, config } = {}) {
   if (labelled.length > 0) {
     return {
       ...base,
-      verdict: 'fan-out',
+      verdict: 'epic-batch',
       reasons: [`${labelled.length} of ${live.length} child(ren) carry "${agentPlan}"`],
     }
   }
-  if (live.length > 0 && hasLabel(parent, epicLabel)) {
+  const isEpic = hasLabel(parent, epicLabel)
+  const reasons = live.map((child) => skipReason(child, config))
+  const alreadyPlanned = live.filter((_, index) => reasons[index] === SKIP_REASONS.alreadyPlanned)
+  // A child can be hand-filed past planning, so on a parent not labelled an epic only a planned one
+  // shows a batch ran here.
+  const batchRan = isEpic
+    ? alreadyPlanned.length > 0 ||
+      (live.length > 0 && reasons.every((reason) => PAST_PLANNING.has(reason)))
+    : alreadyPlanned.some((child) => !precheck(child, config).skippedPlanning)
+  if (!named && hasLabel(parent, agentPlan) && batchRan) {
+    return {
+      ...base,
+      verdict: 'epic-batch',
+      reasons: [`no child is left to plan; the parent still carries "${agentPlan}"`],
+    }
+  }
+  if (live.length > 0 && isEpic) {
     return {
       ...base,
       verdict: 'epic-noop',
@@ -293,106 +348,77 @@ function planningOrder(tickets) {
   return { order, warnings: [] }
 }
 
-function isClosed(ticket, config) {
-  if (BLOCKER_CLEARED_STATE_TYPES.has(ticket.stateType)) return true
-  let done = null
-  try {
-    done = stateName(config, 'done')
-  } catch {
-    done = null
-  }
-  return done !== null && ticket.stateName !== null && labelKey(ticket.stateName) === labelKey(done)
-}
-
 /**
- * Build the fan-out ledger from the hydrated route bundle. Eligible = carries the planning-queue
- * label, not closed (state type completed/canceled, or the configured done state), not
- * `needs-human` (the unplanned sweep's own exclusion) and not already planned
- * (`planIdempotencePrecheck` → `noop`). Every other child lands in `skipped` with its reason.
+ * Build this run's ledger from the hydrated route bundle. Every child outside the batch lands in
+ * `skipped` with its reason. `only` limits the batch to the ids a sweep selected; `claimed` names
+ * children another run holds, which are dropped before the cap is applied.
  *
- * @param {{parent: object, children: object[], config: object, parallel?: number}} input
+ * @param {{parent: object, children: object[], config: object, runScratch?: string,
+ *          only?: string[]|null, claimed?: Set<string>}} input
  * @returns {object} the ledger
  */
-export function initFanoutLedger({ parent, children, config, parallel = PARALLEL_DEFAULT } = {}) {
+export function initFanoutLedger({
+  parent,
+  children,
+  config,
+  runScratch = '',
+  only = null,
+  claimed = new Set(),
+} = {}) {
   assertBundle({ parent, children })
-  if (!Number.isInteger(parallel) || parallel < PARALLEL_MIN || parallel > PARALLEL_MAX) {
-    fail(`parallel must be an integer between ${PARALLEL_MIN} and ${PARALLEL_MAX}, got ${parallel}`)
-  }
   const parentTicket = normalizeTicket(parent)
-  const agentPlan = labelName(config, 'agentPlan')
-  const needsHuman = labelName(config, 'needsHuman')
   const skipped = []
   const eligible = []
   const siblingIds = []
 
   for (const child of children) {
     const ticket = normalizeTicket(child)
-    const row = { id: ticket.id, title: ticket.title ?? '' }
-    if (isArchived(child)) {
-      skipped.push({ ...row, reason: SKIP_REASONS.archived })
-      continue
-    }
-    siblingIds.push(ticket.id)
-    if (isClosed(ticket, config)) {
-      skipped.push({ ...row, reason: SKIP_REASONS.done })
-    } else if (
-      planIdempotencePrecheck({ issue: child, selectedID: ticket.id, config }).action === 'noop'
-    ) {
-      skipped.push({ ...row, reason: SKIP_REASONS.alreadyPlanned })
-    } else if (!hasLabel(child, agentPlan)) {
-      skipped.push({ ...row, reason: SKIP_REASONS.noAgentPlanLabel })
-    } else if (hasLabel(child, needsHuman)) {
-      skipped.push({ ...row, reason: SKIP_REASONS.needsHuman })
-    } else {
-      eligible.push({ ...ticket, uuid: uuidOf(child) })
+    if (!isArchived(child)) siblingIds.push(ticket.id)
+    let reason = skipReason(child, config)
+    if (reason === null && only && !only.includes(ticket.id)) reason = SKIP_REASONS.notSelected
+    if (reason === null && claimed.has(ticket.id)) reason = SKIP_REASONS.claimed
+    if (reason === null) eligible.push({ ...ticket, uuid: uuidOf(child) })
+    else skipped.push({ id: ticket.id, title: ticket.title ?? '', reason })
+  }
+
+  const planned = planningOrder(eligible)
+  const order = planned.order.slice(0, EPIC_BATCH_CAP)
+  const byId = new Map(eligible.map((ticket) => [ticket.id, ticket]))
+  for (const id of planned.order.slice(EPIC_BATCH_CAP)) {
+    skipped.push({ id, title: byId.get(id).title ?? '', reason: SKIP_REASONS.batchFull })
+  }
+  const entries = {}
+  for (const id of order) {
+    const { title, uuid } = byId.get(id)
+    entries[id] = {
+      title: title ?? '',
+      uuid,
+      planPath: join(runScratch, `${issueSlug(id, title)}.md`),
+      status: 'queued',
+      reason: null,
     }
   }
 
-  const { order, warnings } = planningOrder(eligible)
-  const byId = new Map(eligible.map((ticket) => [ticket.id, ticket]))
-  const entries = {}
-  order.forEach((id, index) => {
-    const ticket = byId.get(id)
-    entries[id] = {
-      title: ticket.title ?? '',
-      uuid: ticket.uuid,
-      status: 'queued',
-      earlierSiblings: order.slice(0, index),
-      // Already-planned siblings run no concurrent planner, so an edge toward one cannot race.
-      plannedSiblings: skipped
-        .filter((row) => row.reason === SKIP_REASONS.alreadyPlanned)
-        .map((row) => row.id),
-      scratch: null,
-      dispatchedAt: null,
-      lastPolledAt: null,
-      attempts: 0,
-      reason: null,
-    }
-  })
-
   return {
-    version: 1,
+    version: 2,
+    sweep: only !== null,
     parentId: parentTicket.id,
     parentUuid: uuidOf(parent),
     parentTitle: parentTicket.title ?? '',
-    parallel,
     order,
     siblingIds,
     children: entries,
     skipped,
-    warnings,
+    warnings: planned.warnings,
   }
 }
 
-// --- next / record -----------------------------------------------------------------------------
+// --- record ------------------------------------------------------------------------------------
 
 function assertLedger(ledger) {
   if (!isPlainObject(ledger)) fail('the ledger must be an object')
   if (!Array.isArray(ledger.order) || !isPlainObject(ledger.children)) {
     fail('the ledger carries no order/children — was it written by `init`?')
-  }
-  if (!Number.isInteger(ledger.parallel) || ledger.parallel < PARALLEL_MIN) {
-    fail(`the ledger parallel is not a positive integer: ${ledger.parallel}`)
   }
   for (const id of ledger.order) {
     const child = ledger.children[id]
@@ -402,82 +428,17 @@ function assertLedger(ledger) {
   }
 }
 
-const idsWithStatus = (ledger, status) =>
-  ledger.order.filter((id) => ledger.children[id].status === status)
-
 /**
- * One scheduling step. `launch` fills the free slots (`parallel` minus in-flight) with queued
- * children in planning order — the caller dispatches each and `record`s it `dispatched`. `poll` is
- * the in-flight child polled longest ago (never-polled first, then oldest dispatch, then planning
- * order); its `lastPolledAt` is stamped, so successive steps round-robin across in-flight ids.
- * `complete` is true only when nothing is queued or in flight.
- *
- * Pure: returns the stepped ledger rather than mutating the input.
- *
- * @param {object} ledger
- * @param {{now?: number}} [options]
- * @returns {{ledger: object, step: {launch: string[], poll: string|null, complete: boolean,
- *            inFlight: number, queued: number}}}
- */
-export function nextFanoutStep(ledger, { now = Date.now() } = {}) {
-  assertLedger(ledger)
-  const next = structuredClone(ledger)
-  const dispatched = idsWithStatus(next, 'dispatched')
-  const queued = idsWithStatus(next, 'queued')
-  const free = Math.max(0, next.parallel - dispatched.length)
-  const launch = queued.slice(0, free)
-  const position = new Map(next.order.map((id, index) => [id, index]))
-  const pollKey = (id) => {
-    const child = next.children[id]
-    return [
-      child.lastPolledAt ?? Number.NEGATIVE_INFINITY,
-      child.dispatchedAt ?? Number.NEGATIVE_INFINITY,
-      position.get(id),
-    ]
-  }
-  const poll =
-    [...dispatched].sort((a, b) => {
-      const left = pollKey(a)
-      const right = pollKey(b)
-      for (let i = 0; i < left.length; i += 1) {
-        if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1
-      }
-      return 0
-    })[0] ?? null
-  if (poll !== null) next.children[poll].lastPolledAt = now
-  return {
-    ledger: next,
-    step: {
-      launch,
-      poll,
-      complete: dispatched.length === 0 && queued.length === 0,
-      inFlight: dispatched.length,
-      queued: queued.length,
-    },
-  }
-}
-
-/**
- * Apply one child outcome. Legal transitions only:
- *   queued     → dispatched            (`attempts` + 1, `dispatchedAt` stamped)
- *   dispatched → planned               (the caller verified `idempotence` → `noop`)
- *   dispatched → failed                (any reason; reason `transport` on a first attempt instead
- *                                       re-queues the child, keeping its scratch, for one retry)
- *   queued     → failed                (a pre-dispatch failure, e.g. an unreadable snapshot)
- * Anything else — an unknown child, a terminal child, `planned → dispatched` — throws.
+ * Apply one child outcome. `queued → planned` (its writes verified) and `queued → failed` are the
+ * only legal transitions; an unknown, skipped or terminal child throws.
  *
  * @param {object} ledger
  * @param {string} childId
- * @param {'dispatched'|'planned'|'failed'} outcome
- * @param {{reason?: string|null, scratch?: string|null, now?: number}} [options]
+ * @param {'planned'|'failed'} outcome
+ * @param {{reason?: string|null}} [options]
  * @returns {{ledger: object, child: object}}
  */
-export function recordChildOutcome(
-  ledger,
-  childId,
-  outcome,
-  { reason = null, scratch = null, now = Date.now() } = {},
-) {
+export function recordChildOutcome(ledger, childId, outcome, { reason = null } = {}) {
   assertLedger(ledger)
   const next = structuredClone(ledger)
   const child = next.children[childId]
@@ -489,30 +450,14 @@ export function recordChildOutcome(
         : `child ${childId} is not in this ledger`,
     )
   }
-  const from = child.status
-  const illegal = () => fail(`illegal transition for ${childId}: ${from} → ${outcome}`)
-
-  if (outcome === 'dispatched') {
-    if (from !== 'queued') illegal()
-    child.status = 'dispatched'
-    child.attempts += 1
-    child.dispatchedAt = now
-    child.lastPolledAt = null
-    child.scratch = scratch ?? child.scratch
-    child.reason = null
-  } else if (outcome === 'planned') {
-    if (from !== 'dispatched') illegal()
-    child.status = 'planned'
-    child.reason = reason
-  } else if (outcome === 'failed') {
-    if (from !== 'dispatched' && from !== 'queued') illegal()
-    const retry =
-      from === 'dispatched' && reason === 'transport' && child.attempts < MAX_DISPATCH_ATTEMPTS
-    child.status = retry ? 'queued' : 'failed'
-    child.reason = retry ? 'transport (retry pending)' : (reason ?? 'unspecified')
-  } else {
-    fail(`unknown outcome ${outcome} — expected dispatched, planned or failed`)
+  if (outcome !== 'planned' && outcome !== 'failed') {
+    fail(`unknown outcome ${outcome} — expected planned or failed`)
   }
+  if (child.status !== 'queued') {
+    fail(`illegal transition for ${childId}: ${child.status} → ${outcome}`)
+  }
+  child.status = outcome
+  child.reason = outcome === 'failed' ? (reason ?? 'unspecified') : reason
   return { ledger: next, child: { id: childId, ...child } }
 }
 
@@ -520,11 +465,11 @@ export function recordChildOutcome(
 
 /**
  * The per-child report: every ledger child in planning order, then every skipped child.
- * `ok` is true only when the fan-out is complete and nothing failed.
+ * `ok` is true only when the batch is complete and nothing failed.
  */
 export function fanoutSummary(ledger) {
   assertLedger(ledger)
-  const counts = { planned: 0, failed: 0, queued: 0, dispatched: 0, skipped: 0 }
+  const counts = { planned: 0, failed: 0, queued: 0, skipped: 0 }
   const rows = []
   for (const id of ledger.order) {
     const child = ledger.children[id]
@@ -537,7 +482,7 @@ export function fanoutSummary(ledger) {
     counts.skipped += 1
     rows.push({ id: row.id, title: row.title ?? '', outcome: `skipped: ${row.reason}` })
   }
-  const complete = counts.queued === 0 && counts.dispatched === 0
+  const complete = counts.queued === 0
   return {
     parentId: ledger.parentId,
     complete,
@@ -548,18 +493,21 @@ export function fanoutSummary(ledger) {
 }
 
 /**
- * The single parent write, last, and only on full success: labels = existing ∪ {epic} minus the
- * planning-queue, build-exposure and needs-human labels (read-merge-write — `save_issue` `labels`
- * replaces the set), and the planned state only when the parent sits in the unplanned state. The
- * description, estimate and attachments are never part of it. Any queued, in-flight or failed
- * child ⇒ `flip: false`, as does a run where no child was ever planned (every labelled child
- * skipped as needs-human or archived); already-planned children count, so a resume still flips.
+ * The single parent write, last: labels = existing ∪ {epic} minus the planning-queue,
+ * build-exposure and needs-human labels (read-merge-write — `moveState` `labels` replaces the
+ * set), and the planned state only when the parent sits in the unplanned state. The description,
+ * estimate and attachments are never part of it. A parent that is not itself queued is never
+ * written, nor is one a sweep finds labelled needs-human. Any child still queued (here or for a
+ * later sweep) or failed ⇒ `flip: false`, as does an epic where no child was ever planned.
  *
- * @param {{ledger: object, parent: object, config: object}} input
+ * `start` asks for the write a batch makes before its first child write: the epic label alone. A run
+ * that stops part-way then leaves an epic, not a ticket the next sweep would plan beside its children.
+ *
+ * @param {{ledger: object, parent: object, config: object, start?: boolean}} input
  * @returns {{flip: boolean, write?: boolean, id?: string, labels?: string[], state?: string|null,
  *            added?: string[], removed?: string[], reasons: string[]}}
  */
-export function parentFlipDecision({ ledger, parent, config } = {}) {
+export function parentFlipDecision({ ledger, parent, config, start = false } = {}) {
   const summary = fanoutSummary(ledger)
   if (!isPlainObject(parent)) fail('the parent payload must be an issue object')
   const parentIds = [parent.identifier, parent.id, parent.uuid].filter(
@@ -573,12 +521,36 @@ export function parentFlipDecision({ ledger, parent, config } = {}) {
   if (!hasLabelsField(parent)) {
     fail('the parent payload carries no labels array')
   }
-  if (!summary.complete) {
+  const agentPlan = labelName(config, 'agentPlan')
+  if (!hasLabel(parent, agentPlan)) {
+    return { flip: false, reasons: [`the parent carries no "${agentPlan}" label — untouched`] }
+  }
+  const needsHuman = labelName(config, 'needsHuman')
+  if (ledger.sweep === true && hasLabel(parent, needsHuman)) {
+    return { flip: false, reasons: [`the parent carries "${needsHuman}" — untouched by a sweep`] }
+  }
+  const epicLabel = labelName(config, 'epic')
+  const isEpic = hasLabel(parent, epicLabel)
+  if (start) {
+    const added = isEpic ? [] : [epicLabel]
     return {
       flip: false,
-      reasons: [
-        `${summary.counts.queued + summary.counts.dispatched} child(ren) still queued or in flight`,
-      ],
+      write: !isEpic,
+      id: ledger.parentId,
+      labels: [...readLabels(parent), ...added],
+      state: null,
+      added,
+      removed: [],
+      reasons: [`the parent ${isEpic ? 'already carries' : 'gains'} "${epicLabel}"`],
+    }
+  }
+  const skipped = Array.isArray(ledger.skipped) ? ledger.skipped : []
+  const waiting =
+    summary.counts.queued + skipped.filter((row) => STILL_QUEUED.has(row?.reason)).length
+  if (waiting > 0) {
+    return {
+      flip: false,
+      reasons: [`${waiting} child(ren) still queued — the parent is untouched`],
     }
   }
   if (summary.counts.failed > 0) {
@@ -591,21 +563,20 @@ export function parentFlipDecision({ ledger, parent, config } = {}) {
     }
   }
 
-  const alreadyPlanned = (Array.isArray(ledger.skipped) ? ledger.skipped : []).filter(
-    (row) => row?.reason === SKIP_REASONS.alreadyPlanned,
-  ).length
-  if (summary.counts.planned === 0 && alreadyPlanned === 0) {
+  const alreadyPlanned = skipped.filter((row) => row?.reason === SKIP_REASONS.alreadyPlanned).length
+  const live = skipped.filter((row) => row?.reason !== SKIP_REASONS.archived)
+  const allPast = live.length > 0 && live.every((row) => PAST_PLANNING.has(row?.reason))
+  if (summary.counts.planned === 0 && alreadyPlanned === 0 && !(isEpic && allPast)) {
     return {
       flip: false,
       reasons: ['no child was planned this run or earlier — the parent is untouched'],
     }
   }
 
-  const epicLabel = labelName(config, 'epic')
   const strip = [
-    labelName(config, 'agentPlan'),
+    agentPlan,
     labelName(config, 'agentBuild'),
-    labelName(config, 'needsHuman'),
+    needsHuman,
     ...EXTRA_PARENT_STRIP_LABELS,
   ]
   const stripKeys = new Set(strip.map(labelKey))
@@ -630,7 +601,7 @@ export function parentFlipDecision({ ledger, parent, config } = {}) {
     added,
     removed,
     reasons: [
-      `all ${summary.counts.planned} eligible child(ren) planned (${alreadyPlanned} already planned)`,
+      `${summary.counts.planned} child(ren) planned (${alreadyPlanned} already planned)`,
       state === null
         ? `the parent is in "${currentState}", not "${unplanned}" — its state is kept`
         : `the parent moves "${unplanned}" → "${planned}"`,
@@ -681,16 +652,72 @@ function flagValue(argv, flag) {
 }
 
 const USAGE =
-  'usage: plan-child-fanout.mjs args [--] <argv…> | route <bundle.json> | init <bundle.json> <ledger.json> [--parallel N] | next <ledger.json> | record <ledger.json> <child-id> <dispatched|planned|failed> [--reason r] [--scratch dir] | summary <ledger.json> | parent-flip <ledger.json> <parent.json>'
+  'usage: plan-child-fanout.mjs args [--] <argv…> | route <bundle.json> [--named] | init <bundle.json> <ledger.json> [--children id,id] | record <ledger.json> <child-id> <planned|failed> [--reason r] | summary <ledger.json> | parent-flip <ledger.json> <parent.json> [--start]'
+
+// Age alone decides, so a claim whose owner died still counts until it goes stale.
+async function claimReader({ env, resolveAdapter, now }) {
+  const adapter = resolveAdapter({ env })
+  if (typeof adapter.readClaimComments !== 'function') return null
+  return async (id) => {
+    const { comments } = await adapter.readClaimComments(id)
+    return hasLivePlanClaim(comments, { now: new Date(now).toISOString() })
+  }
+}
+
+/**
+ * The child's side of the race: a live planning claim on the parent means an epic run is planning
+ * this issue now. A parent named by URL sits in another repository, where no run can claim it.
+ */
+async function epicClaimVerdict(bundle, reader) {
+  const epicId = bundle.parent?.parentId
+  if (typeof epicId !== 'string' || epicId === '' || epicId.includes('://')) return null
+  const isClaimed = await reader()
+  if (!isClaimed) return { claimCheck: 'unsupported' }
+  if (!(await isClaimed(epicId))) return null
+  return {
+    verdict: 'epic-claimed',
+    epicId,
+    reasons: [`${epicId} has a live planning claim, so its epic run plans this issue`],
+  }
+}
+
+/**
+ * The epic's side: drop each child another run holds. Only children that would enter the batch are
+ * read, so a 30-child epic costs a few reads rather than thirty.
+ */
+async function initUnclaimed(input, reader) {
+  const claimed = new Set()
+  const read = new Set()
+  for (;;) {
+    const ledger = initFanoutLedger({ ...input, claimed })
+    const unread = ledger.order.filter((id) => !read.has(id))
+    if (unread.length === 0) return ledger
+    const isClaimed = await reader()
+    if (!isClaimed) return ledger
+    for (const id of unread) {
+      read.add(id)
+      if (await isClaimed(id)) claimed.add(id)
+    }
+  }
+}
 
 /**
  * CLI. Every verb prints exactly one JSON object on stdout. Exit 0 on any verdict, 1 on bad input
  * (named on stderr), 2 on a usage error.
  */
-export function runCli(argv, { now = Date.now(), cwd = process.cwd() } = {}) {
+export async function runCli(
+  argv,
+  {
+    now = Date.now(),
+    cwd = process.cwd(),
+    env = process.env,
+    resolveAdapter = resolveTrackerAdapter,
+  } = {},
+) {
   const [cmd, first, second, third] = argv
   const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`)
   const config = () => loadSkillConfig({ cwd })
+  const reader = () => claimReader({ env, resolveAdapter, now })
   try {
     if (cmd === 'args') {
       const rest = argv.slice(1)
@@ -699,35 +726,39 @@ export function runCli(argv, { now = Date.now(), cwd = process.cwd() } = {}) {
     }
     if (cmd === 'route' && first) {
       const bundle = readJSON(first)
-      print(routeSelectedIssue({ ...bundle, config: config() }))
+      const route = routeSelectedIssue({
+        ...bundle,
+        config: config(),
+        named: argv.includes('--named'),
+      })
+      const single = route.verdict === 'single'
+      print({ ...route, ...(single ? await epicClaimVerdict(bundle, reader) : null) })
       return 0
     }
     if (cmd === 'init' && first && second) {
       const bundle = readJSON(first)
-      const raw = flagValue(argv, '--parallel')
-      const parallel = raw === null ? PARALLEL_DEFAULT : parseParallel(raw)
-      const ledger = initFanoutLedger({ ...bundle, parallel, config: config() })
+      const only = flagValue(argv, '--children')
+      const ledger = await initUnclaimed(
+        {
+          ...bundle,
+          config: config(),
+          runScratch: dirname(second),
+          only: only === null ? null : only.split(','),
+        },
+        reader,
+      )
       writeLedgerFile(second, ledger)
       print({
         parentId: ledger.parentId,
-        parallel: ledger.parallel,
         order: ledger.order,
         skipped: ledger.skipped,
         warnings: ledger.warnings,
       })
       return 0
     }
-    if (cmd === 'next' && first) {
-      const { ledger, step } = nextFanoutStep(readJSON(first), { now })
-      writeLedgerFile(first, ledger)
-      print(step)
-      return 0
-    }
     if (cmd === 'record' && first && second && third) {
       const { ledger, child } = recordChildOutcome(readJSON(first), second, third, {
         reason: flagValue(argv, '--reason'),
-        scratch: flagValue(argv, '--scratch'),
-        now,
       })
       writeLedgerFile(first, ledger)
       print(child)
@@ -739,7 +770,12 @@ export function runCli(argv, { now = Date.now(), cwd = process.cwd() } = {}) {
     }
     if (cmd === 'parent-flip' && first && second) {
       print(
-        parentFlipDecision({ ledger: readJSON(first), parent: readJSON(second), config: config() }),
+        parentFlipDecision({
+          ledger: readJSON(first),
+          parent: readJSON(second),
+          config: config(),
+          start: argv.includes('--start'),
+        }),
       )
       return 0
     }
@@ -752,5 +788,5 @@ export function runCli(argv, { now = Date.now(), cwd = process.cwd() } = {}) {
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = runCli(process.argv.slice(2))
+  process.exitCode = await runCli(process.argv.slice(2))
 }

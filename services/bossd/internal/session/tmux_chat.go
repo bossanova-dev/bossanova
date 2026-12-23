@@ -601,6 +601,15 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 			modelBound = true
 		}
 	}
+	// A cross-agent spawn must never inherit the SESSION's model: model ids are
+	// provider-scoped, so a codex chat under a claude session would come back up
+	// as `codex --model <claude model id>` and fail after the account switch had
+	// already killed its old pane. A model the chat row or an explicit override
+	// supplied has already won above. Resolved before the account, so account
+	// selection sees the model that will run (BOS-1135).
+	if !modelBound {
+		spawnModel = ChatModel("", spawnAgentName, launchRole(resumedChat, input.Role), sess.AgentName, sess.Model)
+	}
 	// A binding to a disabled or suspended account is stale. Launch on the
 	// provider's default instead, and when the binding came from the session
 	// seed, move the seed too so the session's next chat starts there as well.
@@ -615,17 +624,6 @@ func (l *Lifecycle) StartTmuxChat(ctx context.Context, sessionID string, input C
 				return "", err
 			}
 		}
-	}
-	// A cross-agent spawn must never inherit the SESSION's model: model ids are
-	// provider-scoped, so a codex chat under a claude session would come back up
-	// as `codex --model <claude model id>` and fail — after the account switch
-	// already killed its old pane, leaving the chat dead rather than degraded.
-	// Only the session SEED is reset; a model the chat row or an explicit
-	// override supplied has already won above. Mirrors EffectiveEffortForAgent
-	// on the next line, which resets effort across agents the same way, and must
-	// land after the spawnAgentName resolution it reads (BOS-1135).
-	if !modelBound {
-		spawnModel = EffectiveModelForAgent(sess.AgentName, sess.Model, spawnAgentName)
 	}
 	spawnEffort := chatEffort(resumedChat, EffectiveEffortForAgent(sess.AgentName, sess.EffectiveEffort, spawnAgentName))
 	// Re-select the runner plugin when the chat's provider differs from the
@@ -2044,6 +2042,9 @@ func (l *Lifecycle) startTmuxChat(
 	input.Role = domain.AgentChatRoleBuild
 	if opts.CronJobID != "" || opts.IsTmuxUnattended || opts.Detach || isUnattendedSession(session) {
 		input.Delivery = DeliverySubmit
+		// On the chat, not the session, where a person's later chat inherits it.
+		model := FirstRunModel(session.AgentName, session.Plan, session.Model, true)
+		input.Model = &model
 	}
 	// Unattended/cron sessions wire their session-keyed Stop hook earlier in
 	// StartSession (opts.HookToken); pass an empty HookOpts so StartTmuxChat

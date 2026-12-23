@@ -22,9 +22,26 @@ export const LIST_PLANNED_QUERY = `
   }
 `
 
+const planClaims = (first) =>
+  `comments(first: ${first}, filter: { body: { contains: "${PLAN_CLAIM_MARKER}:" } }) { nodes { id body createdAt } }`
+
+// GraphQL merges this parent selection with the rank facts' own.
 export const LIST_PLAN_CANDIDATES_QUERY = LIST_PLANNED_QUERY.replace(
   'attachments {',
   `description
-        comments(first: 50, filter: { body: { contains: "${PLAN_CLAIM_MARKER}:" } }) { nodes { id body createdAt } }
+        ${planClaims(50)}
+        parent { state { type } labels { nodes { name } } ${planClaims(10)} }
         attachments {`,
 )
+
+/** The claim evidence `planClaimSelection` promises, for a row and for its parent. */
+export function planClaimFacts({ comments, parent }) {
+  if (!Array.isArray(comments?.nodes) || (parent && !Array.isArray(parent.comments?.nodes)))
+    throw new Error('tracker/linear selectPlanned: unreadable plan claim comments')
+  if (!parent) return { planClaimComments: comments.nodes }
+  const { comments: parentComments, ...facts } = parent
+  return {
+    planClaimComments: comments.nodes,
+    parent: { ...facts, planClaimComments: parentComments.nodes },
+  }
+}

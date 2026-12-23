@@ -10,6 +10,7 @@ import test from 'node:test'
 import { removeTree } from './recover-disk-space.mjs'
 import {
   discoverRepos,
+  ignoredPaths,
   liveSessionBranches,
   reapWorktrees,
   salvageWorktree,
@@ -321,4 +322,79 @@ test('a worktree whose submodule has changes is kept, because salvage cannot sav
   const lines = reap(fixture, { now: NOW + 40 * DAY, salvageAfterMs: 30 * DAY })
   assert.equal(fs.existsSync(join(w.withsub, 'vendored', 'lib.txt')), true)
   assert.ok(lines.some((line) => line.includes('could not salvage it')))
+})
+
+/** Three-day-old worktrees with a commit each, all on a remote except those in `unpushed`. */
+function landedWorktrees(t, names, unpushed = []) {
+  const fixture = repoWithWorktrees(t, names)
+  const remote = join(fixture.root, 'remote.git')
+  git(fixture.root, 'init', '-q', '--bare', remote)
+  git(fixture.repo, 'remote', 'add', 'origin', remote)
+  fs.writeFileSync(join(fixture.repo, '.git', 'info', 'exclude'), 'node_modules/\n.env\n')
+  for (const name of names) {
+    git(fixture.worktrees[name], 'commit', '-q', '--allow-empty', '-m', name)
+    if (!unpushed.includes(name)) git(fixture.repo, 'push', '-q', 'origin', name)
+  }
+  fixture.age()
+  return fixture
+}
+
+test('a worktree with nothing to lose goes after the short wait; any doubt keeps the long one', (t) => {
+  const fixture = landedWorktrees(t, ['pushed', 'cached', 'secret', 'local', 'dirty'], ['local'])
+  const { worktrees: w, repo } = fixture
+  fs.mkdirSync(join(w.cached, 'node_modules'))
+  fs.writeFileSync(join(w.cached, 'node_modules', 'index.js'), '')
+  fs.writeFileSync(join(w.secret, '.env'), 'TOKEN=1\n')
+  fs.writeFileSync(join(w.dirty, 'notes.txt'), 'unsaved\n')
+
+  const remaining = () => Object.keys(w).filter((name) => fs.existsSync(w[name]))
+  reap(fixture, { minIdleMs: 7 * DAY, landedIdleMs: 4 * DAY })
+  assert.deepEqual(remaining(), ['pushed', 'cached', 'secret', 'local', 'dirty'])
+
+  reap(fixture, { minIdleMs: 7 * DAY, landedIdleMs: 2 * DAY })
+  assert.deepEqual(remaining(), ['secret', 'local', 'dirty'])
+  assert.equal(git(repo, 'rev-parse', '--verify', '-q', 'refs/heads/pushed').length, 40)
+})
+
+test('the short wait never overrides a process or live session using the worktree', (t) => {
+  const fixture = landedWorktrees(t, ['busy', 'session'])
+  const { worktrees: w } = fixture
+  reap(fixture, {
+    minIdleMs: 7 * DAY,
+    landedIdleMs: 0,
+    cwds: [w.busy],
+    sessions: new Set(['session']),
+  })
+  assert.deepEqual(
+    [w.busy, w.session].map((path) => fs.existsSync(path)),
+    [true, true],
+  )
+})
+
+test('a worktree someone starts using during the run is kept', (t) => {
+  const fixture = landedWorktrees(t, ['opened', 'claimed'])
+  const { worktrees: w } = fixture
+  let looks = 0
+  reap(fixture, {
+    minIdleMs: 7 * DAY,
+    landedIdleMs: 2 * DAY,
+    cwds: () => (looks++ === 0 ? [] : [w.opened]),
+    sessions: () => new Set(looks > 1 ? ['claimed'] : []),
+  })
+  assert.deepEqual(
+    [w.opened, w.claimed].map((path) => fs.existsSync(path)),
+    [true, true],
+  )
+})
+
+test('listing ignored paths leaves the index alone, so it cannot block a commit', (t) => {
+  const repo = fs.realpathSync(tempDir('worktree-reaper-index-', t))
+  git(repo, 'init', '-q', '-b', 'main')
+  fs.writeFileSync(join(repo, 'file'), 'x')
+  git(repo, 'add', '.')
+  // A changed mtime is what makes a plain status rewrite the index.
+  fs.utimesSync(join(repo, 'file'), new Date(0), new Date(0))
+  const index = fs.readFileSync(join(repo, '.git', 'index'))
+  ignoredPaths(repo)
+  assert.deepEqual(fs.readFileSync(join(repo, '.git', 'index')), index)
 })

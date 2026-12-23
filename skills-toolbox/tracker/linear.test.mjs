@@ -429,45 +429,11 @@ test('normalizeTicket flattens a raw GraphQL issue', () => {
   assert.deepEqual(ticket.labels, ['agent-build'])
 })
 
-test('buildLinearOperationMap derives agent-driven MCP tools from the configured server', () => {
+test('no Linear operation a run depends on names an MCP tool the vendor can rename', () => {
   const operationMap = buildLinearOperationMap('acme-tracker')
-  assert.equal(operationMap.selectPlanned.tool, 'mcp__acme-tracker__list_issues')
-  assert.equal(operationMap.moveState.tool, 'mcp__acme-tracker__save_issue')
-  assert.equal(operationMap.readComments.tool, 'mcp__acme-tracker__list_comments')
-  assert.match(
-    operationMap.readComments.summary,
-    /\{id, body, createdAt\}/,
-    'readComments must document that it surfaces comment ids — updateComment is unreachable without them',
-  )
-  assert.equal(operationMap.writeComment.tool, 'mcp__acme-tracker__save_comment')
-  assert.equal(operationMap.updateComment.tool, 'mcp__acme-tracker__save_comment')
-  assert.equal(operationMap.readLabels.tool, 'mcp__acme-tracker__get_issue')
-  assert.equal(operationMap.extractImages.tool, 'mcp__acme-tracker__extract_images')
-  assert.equal(operationMap.createLabel.tool, 'mcp__acme-tracker__create_issue_label')
-  assert.equal(operationMap.setPriorityEstimate.tool, 'mcp__acme-tracker__save_issue')
-  assert.equal(operationMap.appendDependency.tool, 'mcp__acme-tracker__save_issue')
-  assert.equal(operationMap.appendRelatedTo.tool, 'mcp__acme-tracker__save_issue')
-  assert.match(
-    operationMap.appendRelatedTo.summary,
-    /relatedTo/,
-    'appendRelatedTo must document the relatedTo payload — it shares save_issue with appendDependency, so the summary is the only thing distinguishing a non-blocking edge from a blocking one',
-  )
-  assert.equal(
-    operationMap.preparePlanAttachment.tool,
-    'mcp__acme-tracker__prepare_attachment_upload',
-  )
-  assert.equal(
-    operationMap.finalizePlanAttachment.tool,
-    'mcp__acme-tracker__create_attachment_from_upload',
-  )
-  assert.equal(operationMap.readPlanAttachment.tool, 'mcp__acme-tracker__get_attachment')
-  assert.equal(operationMap.deletePlanAttachment.tool, 'mcp__acme-tracker__delete_attachment')
-  assert.equal(operationMap.writeDescription.tool, 'mcp__acme-tracker__save_issue')
-  assert.equal(operationMap.listTeams.tool, 'mcp__acme-tracker__list_teams')
-  assert.match(operationMap.listTeams.summary, /resolveTrackerTeam/)
-  for (const key of REQUIRED_TRACKER_OPERATIONS) {
-    assert.match(operationMap[key].tool, /^mcp__acme-tracker__/)
-  }
+  const mcpBacked = Object.keys(operationMap).filter((key) => operationMap[key].tool)
+  assert.deepEqual(mcpBacked, ['extractImages'])
+  for (const key of REQUIRED_TRACKER_OPERATIONS) assert.ok(operationMap[key].command, key)
 })
 
 test('buildLinearOperationMap updateComment summary mentions updating in place and the id argument', () => {
@@ -478,10 +444,7 @@ test('buildLinearOperationMap updateComment summary mentions updating in place a
 
 test('buildLinearOperationMap writeDescription names the description argument key (BOS-1198)', () => {
   // TrackerOperation carries no argument-shape field, so the summary is the ONLY place
-  // the descriptor emitter's argument key is stated. writeDescription shares save_issue
-  // with four other ops, so the tool name alone distinguishes nothing: a summary that
-  // named some other key would emit a save the tracker accepts and that leaves the
-  // description untouched.
+  // the descriptor emitter's argument key is stated.
   const operationMap = buildLinearOperationMap('acme-tracker')
   assert.match(operationMap.writeDescription.summary, /^\{id, description\}/)
   assert.match(
@@ -489,20 +452,7 @@ test('buildLinearOperationMap writeDescription names the description argument ke
     /from a file/,
     'the summary must state that the bytes come from a file — that is the capability, not a detail',
   )
-  // BOS-1333: save_issue takes the description inline, so executing the descriptor re-emits the
-  // bytes. The summary must not promise a retype-free write that the tool cannot give.
-  assert.doesNotMatch(operationMap.writeDescription.summary, /never retyped/)
   assert.match(operationMap.writeDescription.summary, /read back/)
-})
-
-test('buildLinearOperationMap contains the single-comment progress protocol trio', () => {
-  const operationMap = buildLinearOperationMap('acme-tracker')
-  for (const key of ['readComments', 'writeComment', 'updateComment']) {
-    assert.equal(typeof operationMap[key].tool, 'string')
-    assert.notEqual(operationMap[key].tool, '')
-    assert.equal(typeof operationMap[key].summary, 'string')
-    assert.notEqual(operationMap[key].summary, '')
-  }
 })
 
 test('createLinearAdapter builds its operation map from trackerConfig.mcpServer', () => {
@@ -516,7 +466,7 @@ test('createLinearAdapter builds its operation map from trackerConfig.mcpServer'
       }),
     )
     const adapter = createLinearAdapter({ apiKey: 'k', fetchImpl: async () => {}, cwd: dir })
-    assert.equal(adapter.operationMap.selectPlanned.tool, 'mcp__acme-tracker__list_issues')
+    assert.equal(adapter.operationMap.extractImages.tool, 'mcp__acme-tracker__ExtractImages')
     assert.doesNotThrow(() => assertConforms(adapter))
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
@@ -537,7 +487,7 @@ test('createLinearAdapter reads the linear config block when another tracker is 
       }),
     )
     const adapter = createLinearAdapter({ apiKey: 'k', fetchImpl: async () => {}, cwd: dir })
-    assert.equal(adapter.operationMap.selectPlanned.tool, 'mcp__linear-tools__list_issues')
+    assert.equal(adapter.operationMap.extractImages.tool, 'mcp__linear-tools__ExtractImages')
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -560,7 +510,7 @@ test('createLinearAdapter defaults mcpServer to the adapter name, zero-config in
     )
     // Zero-config (BOS-1393): no .boss-skills.json synthesizes the default linear block.
     const zero = createLinearAdapter({ apiKey: 'k', fetchImpl: async () => {}, cwd: dirs[0] })
-    assert.equal(zero.operationMap.listTeams.tool, 'mcp__linear__list_teams')
+    assert.equal(zero.operationMap.extractImages.tool, 'mcp__linear__ExtractImages')
     const adapter = createLinearAdapter({ apiKey: 'k', fetchImpl: async () => {}, cwd: dirs[1] })
     assert.ok(adapter, 'a team-only config is enough: mcpServer defaults to "linear"')
     // Another tracker selected: nothing is synthesized for linear, so the adapter still refuses.
@@ -707,11 +657,10 @@ test('buildLinearOperationMap raises for a non-string, so no mcp__[object Object
   }
 
   // The correct call is untouched, and no reachable value can mint the broken namespace.
-  const operationMap = buildLinearOperationMap('bossanova-linear')
-  for (const [name, op] of Object.entries(operationMap)) {
-    assert.doesNotMatch(op.tool, /\[object Object\]/, `${name} must carry a real tool name`)
-    assert.match(op.tool, /^mcp__bossanova-linear__/, `${name} must use the supplied server name`)
-  }
+  assert.match(
+    buildLinearOperationMap('bossanova-linear').extractImages.tool,
+    /^mcp__bossanova-linear__/,
+  )
 })
 
 // --- selectPlanned: the executable, filtered candidate read (BOS-1294, BOS-1378) --------------
@@ -1955,7 +1904,6 @@ test('selectMarked refuses incomplete pages, invalid filters and absent credenti
   )
   const adapter = createLinearAdapter({ apiKey: 'key', cwd: repoRoot })
   assert.throws(() => adapter.selectMarked({ unexpected: true }), /unknown/)
-  assert.equal(buildLinearOperationMap('test').createIssue.tool, 'mcp__test__save_issue')
 })
 
 test('selectMarked exposes tracker-neutral resolution and validates state and dates', async () => {
@@ -2079,7 +2027,18 @@ test('Linear adapter carries selection descriptions and configured review state 
 
 test('planClaims adds filtered comments without changing the build query', async () => {
   const comments = [{ id: 'c1', body: 'bs-plan-claim:abc', createdAt: '2026-11-08T12:00:00Z' }]
-  const { impl, calls } = fakeFetch([{ identifier: 'APP-1', comments: { nodes: comments } }])
+  const { impl, calls } = fakeFetch([
+    {
+      identifier: 'APP-1',
+      comments: { nodes: comments },
+      parent: {
+        identifier: 'APP-9',
+        state: { type: 'started' },
+        labels: { nodes: [{ name: 'needs-human' }] },
+        comments: { nodes: comments },
+      },
+    },
+  ])
   const rows = await linearSelectPlanned({
     apiKey: 'k',
     fetchImpl: impl,
@@ -2089,6 +2048,12 @@ test('planClaims adds filtered comments without changing the build query', async
   })
   assert.deepEqual(rows[0].planClaimComments, comments)
   assert.equal(Object.hasOwn(rows[0], 'comments'), false)
+  assert.deepEqual(rows[0].parent, {
+    identifier: 'APP-9',
+    state: { type: 'started' },
+    labels: { nodes: [{ name: 'needs-human' }] },
+    planClaimComments: comments,
+  })
   assert.match(
     calls[0].body.query,
     /comments\(first: 50, filter: \{ body: \{ contains: "bs-plan-claim:" \} \}\)/,

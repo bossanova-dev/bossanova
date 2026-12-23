@@ -12,6 +12,8 @@ const issue = {
   description: 'original\nbody',
   state: { name: 'Planned', type: 'unstarted' },
   team: { name: 'Team' },
+  estimate: 5,
+  priority: 2,
   labels: {
     nodes: [{ name: 'agent-build' }, { name: 'epic' }],
     pageInfo: { hasNextPage: false },
@@ -36,6 +38,8 @@ test('reads complete issue without changing description bytes', async () => {
     status: 'Planned',
     state: issue.state,
     team: 'Team',
+    estimate: 5,
+    priority: 2,
     labels: ['agent-build', 'epic'],
     attachments: issue.attachments.nodes,
   })
@@ -184,6 +188,8 @@ test('omits relations without throwing when connections or targets are incomplet
     status: 'Planned',
     state: issue.state,
     team: 'Team',
+    estimate: 5,
+    priority: 2,
     labels: ['agent-build', 'epic'],
     attachments: issue.attachments.nodes,
   }

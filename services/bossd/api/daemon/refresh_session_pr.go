@@ -182,6 +182,7 @@ func (s *Server) refreshSessionPRSnapshot(ctx context.Context, repo *models.Repo
 	info := vcs.ComputeDisplayStatusWith(prStatus, checkSet.Checks, reviews, vcs.DisplayOptions{DraftHeldByBossd: sess.State.HoldsBossdDraft(), Required: required})
 	info.HasBuildReceipt = checkSet.HasBuildReceipt
 	info.BuildReceiptSeen = checkSet.BuildReceiptSeen
+	info.ReceiptUnreviewed = checkSet.ReceiptUnreviewed
 	info.HeadSHA = prStatus.HeadSHA
 	if prStatus.State == vcs.PRStateOpen {
 		info.IsPartial = vcs.IsPartialMarked(prStatus.Title, prStatus.Body)

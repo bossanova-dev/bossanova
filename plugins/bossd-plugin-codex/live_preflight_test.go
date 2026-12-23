@@ -68,11 +68,6 @@ func TestLivePreflightTrackerPlanAttachment(t *testing.T) {
 		if len(resp.GetProvided()) == 0 {
 			t.Fatalf("Provided is empty; the connector reported no operations. resp=%+v", resp)
 		}
-		for _, required := range []string{"get_issue", "save_issue", "prepare_attachment_upload", "create_attachment_from_upload", "get_attachment"} {
-			if !containsFold(resp.GetProvided(), required) {
-				t.Errorf("Provided %v missing the real connector tool %q", resp.GetProvided(), required)
-			}
-		}
 		t.Logf("live connector operations: %v", resp.GetProvided())
 	})
 
@@ -227,15 +222,6 @@ func liveCodexHome(t *testing.T, workDir string) string {
 		t.Fatalf("write CODEX_HOME config.toml: %v", err)
 	}
 	return home
-}
-
-func containsFold(values []string, want string) bool {
-	for _, value := range values {
-		if strings.EqualFold(strings.TrimSpace(value), want) {
-			return true
-		}
-	}
-	return false
 }
 
 func requireLiveCodex(t *testing.T) {

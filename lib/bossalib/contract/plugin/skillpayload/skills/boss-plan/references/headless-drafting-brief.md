@@ -76,7 +76,10 @@ Triage precedes code recon: use only the ticket, its evidence attachments and ci
   `## Planning` (the plan may repeat it) and `agentBuild: false`.
 
 After triage, select and record the drafting tier; keep recon, tests and the plan within the
-limits it prints. Re-triage runs `select` again. Keep a reporter-set priority, otherwise rank
+limits it prints. Re-triage runs `select` again. When the code shows the change touches auth,
+permissions, money, a data migration, data deletion or a public contract, add
+`--sensitive <auth|permissions|money|migration|deletion|public-contract>` (one is enough): that, or
+an estimate over 2, raises a `light` route to `full`, and nothing lowers it. Keep a reporter-set priority, otherwise rank
 against the planned backlog.
 
 ```bash

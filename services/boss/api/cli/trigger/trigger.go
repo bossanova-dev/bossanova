@@ -451,7 +451,7 @@ func addTriggerConfigFlags(cmd *cobra.Command, update bool) {
 	f.String("prompt-file", "", "Read the prompt from a file (or '-' for stdin)")
 	f.String("skill", "", "Skill to invoke as a slash command, without the leading '/'")
 	f.String("agent", "", "Agent runner plugin name (empty = claude)")
-	f.String("model", "", "Agent model id (empty = plugin default)")
+	f.String("model", "", "Agent model id (empty = pinned plugin model, else sonnet for a Claude /boss-plan, /boss-verify or /boss-repair prompt, else the agent's default)")
 	f.String("effort", "", "Agent reasoning-effort level (empty = plugin default)")
 	f.String("base-branch", "", "Branch the session's worktree is cut from (empty = repo default)")
 	f.String("daemon", "", "Launch only on this daemon id")

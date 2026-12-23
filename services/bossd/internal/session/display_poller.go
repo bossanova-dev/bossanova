@@ -574,10 +574,12 @@ func (p *DisplayPoller) pollSession(ctx context.Context, repo *models.Repo, sess
 	info := vcs.ComputeDisplayStatusWith(prStatus, checks, reviews, vcs.DisplayOptions{Required: requiredChecksPolicy(ctx, p.required, repo.LocalPath)})
 	info.HasBuildReceipt = checkSet.HasBuildReceipt
 	info.BuildReceiptSeen = checkSet.BuildReceiptSeen
+	info.ReceiptUnreviewed = checkSet.ReceiptUnreviewed
 	// Carry the receipt BEFORE Set, so Ready shows on this same tick and the
 	// tracker latch moves to the carried head.
-	if p.maybeCarryReceipt(ctx, repo, sess, prNumber, prStatus.HeadSHA, checkSet) {
+	if carried, unreviewed := p.maybeCarryReceipt(ctx, repo, sess, prNumber, prStatus.HeadSHA, checkSet); carried {
 		info.HasBuildReceipt = true
+		info.ReceiptUnreviewed = unreviewed
 	}
 	if conflict && !vcs.ParkHoldsConflict(checks) {
 		info.Status = vcs.DisplayStatusConflict
@@ -605,40 +607,36 @@ func (p *DisplayPoller) pollSession(ctx context.Context, repo *models.Repo, sess
 	return true
 }
 
-// carriedReceiptDescriptionPrefix marks a boss/build receipt bossd carried
-// forward rather than one a skill posted. Documented in
-// docs/skills/commit-status-receipts.md.
-const carriedReceiptDescriptionPrefix = "carried by bossd from "
-
 // maybeCarryReceipt posts a carried boss/build receipt on head when the
 // session's own worktree pushed it on top of the last receipted head
 // (BOS-1452) and head carries the same content as that receipted head, and
 // reports whether a receipt is now on head. The receipt is carried only
 // across content-identical commits (same tree, e.g. an empty commit): a head
 // whose content changed after review is unreviewed, so bossd never receipts it
-// and verify parks it as no-receipt; whether anything else may receipt it is
-// the ready gate's call (skills-toolbox/build/ready-gate.mjs), not this poller's.
+// and verify reviews it; whether anything else may receipt it is the ready
+// gate's call (skills-toolbox/build/ready-gate.mjs), not this poller's.
 // Conditions are checked cheapest first; the git probes run only for a
 // session whose head moved off a latched receipt with no boss/build status of
 // its own. A failed probe or post is never fatal: it claims no receipt and the
-// next poll retries.
-func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo, sess *models.Session, prNumber int, head string, checkSet vcs.CheckSet) bool {
+// next poll retries. unreviewed reports that the carried receipt repeats
+// its source's note that no review ran.
+func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo, sess *models.Session, prNumber int, head string, checkSet vcs.CheckSet) (carried, unreviewed bool) {
 	if p.receiptPoster == nil || p.receiptProbe == nil {
-		return false
+		return false, false
 	}
 	prev := p.tracker.Get(sess.ID)
 	if prev == nil || prev.ReceiptHeadSHA == "" {
-		return false
+		return false, false
 	}
 	from := prev.ReceiptHeadSHA
 	if head == "" || head == from {
-		return false
+		return false, false
 	}
 	if checkSet.BuildReceiptSeen {
-		return false
+		return false, false
 	}
 	if sess.WorktreePath == "" || sess.BranchName == "" {
-		return false
+		return false, false
 	}
 	pushed, err := p.receiptProbe.SessionPushedHead(ctx, sess.WorktreePath, sess.BranchName, from, head)
 	if err != nil || !pushed {
@@ -649,7 +647,7 @@ func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo
 			Str("from", from).
 			Str("to", head).
 			Msg("display poller: head not carried; not this session's own push on the receipted head")
-		return false
+		return false, false
 	}
 	// SessionPushedHead already proved strict descent, so "same patch" reduces
 	// to tree equality: any commit that changed content is unreviewed.
@@ -661,12 +659,12 @@ func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo
 			Str("from", from).
 			Str("to", head).
 			Msg("display poller: head not carried; content differs from the receipted head or the tree probe failed")
-		return false
+		return false, false
 	}
 	err = p.receiptPoster.PostCommitStatus(ctx, repo.OriginURL, head, vcs.CommitStatus{
 		Context:     vcs.BuildReceiptContext,
 		State:       "success",
-		Description: carriedReceiptDescriptionPrefix + shortSHA(from),
+		Description: carriedReceiptDescription(from, prev.ReceiptUnreviewed),
 	})
 	if err != nil {
 		p.logger.Warn().Err(err).
@@ -675,7 +673,7 @@ func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo
 			Str("from", from).
 			Str("to", head).
 			Msg("display poller: post carried boss/build receipt failed; will retry next poll")
-		return false
+		return false, false
 	}
 	if inv, ok := p.provider.(vcs.ReadInvalidator); ok {
 		inv.InvalidatePR(repo.OriginURL, prNumber)
@@ -686,15 +684,7 @@ func (p *DisplayPoller) maybeCarryReceipt(ctx context.Context, repo *models.Repo
 		Str("from", from).
 		Str("to", head).
 		Msg("carried boss/build receipt")
-	return true
-}
-
-// shortSHA is the first 12 characters of sha (all of it when shorter).
-func shortSHA(sha string) string {
-	if len(sha) > 12 {
-		return sha[:12]
-	}
-	return sha
+	return true, prev.ReceiptUnreviewed
 }
 
 // maybeClearStaleFixLoopBlock auto-unblocks a session sitting in Blocked with

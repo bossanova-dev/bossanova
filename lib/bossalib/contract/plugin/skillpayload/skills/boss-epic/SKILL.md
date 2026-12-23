@@ -216,9 +216,10 @@ assumeCleared, assumeClearedAndMerge, selectionFlags?, baseBranch?}` (`--label`/
 
 When `tracker/cli.mjs operations` lists a `preflight` operation, run it with
 `tracker/cli.mjs invoke-operation preflight` instead of the MCP preflight and team listing. A
-non-zero exit is the stop reason, verbatim.
+non-zero exit is the stop reason, verbatim. Pass its `result` to `resolveTrackerTeam` as both
+`preflight` and `visibleTeams`.
 
-3. **Tracker** — a cheap `selectPlanned` read (when config names no team, `listTeams` with
+3. **Tracker** (no `preflight` operation) — a cheap `selectPlanned` read (when config names no team, `listTeams` with
    `limit=50` instead), classified with `trackerMcpPreflight` so a failure says
    whether to fix the repo's declaration (`absent`) or credentials/network (`unreachable`). Log
    `tracker preflight: <status> (declared: <true|false|no report>)` either way and call tracker
@@ -259,7 +260,7 @@ non-zero exit is the stop reason, verbatim.
    '
    ```
 
-   Then `resolveTrackerTeam(config, {preflight, visibleTeams: <raw list_teams result>, teamFlag})`
+   Then `resolveTrackerTeam(config, {preflight, visibleTeams: <raw listTeams result>, teamFlag})`
    (`skill-config.mjs`; `--team <name>` is an argument, never a ticket id): unconfigured stops
    cleanly with its `message` and no writes; otherwise use `team` for the `selectPlanned` read, and
    when its `source` is not `config`, append ` --team <team>` to every child `/boss-build` prompt.
@@ -298,9 +299,8 @@ degraded, partial, inventoryHint}`. Report `transport: <cli|mcp>` in the opening
 1. **Gather.** Parent: when `tracker/cli.mjs operations` lists `listChildren`, run
    `tracker/cli.mjs invoke-operation listChildren --args-file <file>` with `{parentId}` and use its
    `parent` and hydrated `children` as the per-child payloads (no separate per-child read).
-   Otherwise `get_issue` the parent, `list_issues parentId=<id> limit=250`, then
-   `get_issue includeRelations=true` each unique child once. List: `get_issue includeRelations=true`
-   each id. Several roots: read **every** root and its children first (fail closed on an unreadable
+   Otherwise `getIssue` the parent and list its children, then `getIssue` each unique child once with
+   its relations. List: `getIssue` each id with its relations. Several roots: read **every** root and its children first (fail closed on an unreadable
    root) and combine with `buildCombinedRun({parentIds, childrenByParent})`. `schedule` normalizes each
    child. Print any `relationWarnings` from `listChildren` alongside the schedule table; they never
    stop the run.
@@ -328,7 +328,7 @@ externalBlockersByTicket, clearedForMerge}`; `ready` is an ordered id array.
    Done ids and both operator override sets clear for launch, alongside state `externallyCleared`.
    `readyTickets` is the single cascade-skip authority.
 
-5. **External blockers.** For each id in `externalBlockersByTicket`, `get_issue` its listed blockers: completed/canceled
+5. **External blockers.** For each id in `externalBlockersByTicket`, `getIssue` its listed blockers: completed/canceled
    clears it; otherwise its dependents park. Re-check every cycle. A blocker owned by a session
    outside this epic is `cannot-evaluate-here` (neither cleared nor blocked, never counted as
    mergeable). Persist resolved cleared ids in state `externallyCleared`; keep operator overrides unchanged.

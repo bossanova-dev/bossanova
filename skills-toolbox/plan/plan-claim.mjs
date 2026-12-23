@@ -3,12 +3,25 @@ import { basename, dirname, relative, isAbsolute } from 'node:path'
 import { parseArgs } from 'node:util'
 import { generateClaimToken } from '../tracker/cli.mjs'
 import { resolveTrackerAdapter } from '../tracker/adapter.mjs'
-import { loadClaimComments, loadClaimLiveness } from '../linear-claim.mjs'
+import {
+  foldRenewals,
+  loadClaimComments,
+  loadClaimLiveness,
+  parseClaimComments,
+  PLAN_CLAIM_RENEWABLE_MS,
+  PLAN_CLAIM_STALE_AFTER_MS,
+} from '../linear-claim.mjs'
 import { runIssueLease } from '../issue-lease.mjs'
 import { isMainModule } from '../main-module.mjs'
 import { planScratchToken } from './plan-scratch-paths.mjs'
 
-/** @typedef {{version: number, scope: string, issueId: string, token: string, commentId: string|null, released: boolean}} ClaimReceipt */
+/** @typedef {{version: number, scope: string, issueId: string, token: string, commentIds: string[], released: boolean}} ClaimReceipt */
+
+// Half the claim's life, so a caller that checks only every few minutes still renews in time.
+const RENEW_AFTER_MS = PLAN_CLAIM_STALE_AFTER_MS / 2
+const RENEWAL_DUE = 5
+const CLAIM_LOST = 3
+const VERBS = ['start', 'acquire', 'comment', 'record-comment', 'verdict', 'renew', 'release']
 
 /** Validate a concrete receipt path before any filesystem access. */
 export function assertClaimReceiptPath(path) {
@@ -39,10 +52,8 @@ export function readClaimReceipt(path) {
     receipt.issueId !== issueId ||
     !/^[a-f0-9]{32}$/.test(receipt.token) ||
     typeof receipt.released !== 'boolean' ||
-    !(
-      receipt.commentId === null ||
-      (typeof receipt.commentId === 'string' && /^\S+$/.test(receipt.commentId))
-    )
+    !Array.isArray(receipt.commentIds) ||
+    !receipt.commentIds.every((id) => typeof id === 'string' && /^\S+$/.test(id))
   )
     throw new Error('invalid planning claim receipt')
   return receipt
@@ -78,14 +89,8 @@ export function main(argv, deps = {}) {
       },
     })
     const command = positionals[0]
-    if (
-      positionals.length !== 1 ||
-      !['start', 'acquire', 'comment', 'record-comment', 'verdict', 'release'].includes(command) ||
-      !values.receipt
-    )
-      throw new Error(
-        'expected start|acquire|comment|record-comment|verdict|release --receipt <path>',
-      )
+    if (positionals.length !== 1 || !VERBS.includes(command) || !values.receipt)
+      throw new Error(`expected ${VERBS.join('|')} --receipt <path>`)
     const path = values.receipt
     const issueId = assertClaimReceiptPath(path)
     const emit = (value) => write(`${typeof value === 'string' ? value : JSON.stringify(value)}\n`)
@@ -99,13 +104,13 @@ export function main(argv, deps = {}) {
         scope: 'plan',
         issueId,
         token: generateClaimToken(),
-        commentId: null,
+        commentIds: [],
         released: false,
       })
       return 0
     }
     if (command === 'release' && !existsSync(path)) {
-      emit({ lease: 'none', commentId: null })
+      emit({ lease: 'none', commentIds: [] })
       return 0
     }
     const receipt = readClaimReceipt(path)
@@ -129,7 +134,7 @@ export function main(argv, deps = {}) {
         }
         emit({
           lease: outcome.result ?? { verdict: 'unavailable', reason: outcome.error },
-          commentId: receipt.commentId,
+          commentIds: receipt.commentIds,
         })
         return 0
       }
@@ -140,24 +145,57 @@ export function main(argv, deps = {}) {
     if (command === 'record-comment') {
       if (!values.id || !/^\S+$/.test(values.id))
         throw new Error('expected --id <commentId> without whitespace')
-      if (receipt.commentId !== null && receipt.commentId !== values.id)
-        throw new Error('receipt already records a different comment id')
-      receipt.commentId = values.id
+      receipt.commentIds = [...new Set([...receipt.commentIds, values.id])]
       save(path, receipt)
       return 0
     }
     const adapter = (deps.resolveAdapter ?? resolveTrackerAdapter)(process.env)
     if (!adapter.claimScopes?.includes('plan'))
       throw new Error('tracker adapter missing claimScopes plan capability')
+    const body = () =>
+      adapter.formatClaimComment(
+        receipt.token,
+        values['session-id'] ?? process.env.BOSS_SESSION_ID ?? null,
+        { scope: 'plan' },
+      )
     if (command === 'comment') {
-      emit(
-        adapter.formatClaimComment(
-          receipt.token,
-          values['session-id'] ?? process.env.BOSS_SESSION_ID ?? null,
-          { scope: 'plan' },
+      emit(body())
+      return 0
+    }
+    if (command === 'renew') {
+      if (!values.comments) throw new Error('renew requires --comments <file|json>')
+      const [mine] = foldRenewals(
+        parseClaimComments(loadClaimComments(values.comments), { scope: 'plan' }).filter(
+          (claim) => claim.token === receipt.token,
         ),
       )
-      return 0
+      const ageMs = mine ? Math.max(0, Date.now() - Date.parse(mine.renewedAt)) : Infinity
+      // A recorded comment that is gone was deleted, so its age is unknown and a peer may have taken over.
+      const lapsed = mine
+        ? mine.lapsed || ageMs > PLAN_CLAIM_RENEWABLE_MS
+        : receipt.commentIds.length > 0
+      if (lapsed) {
+        errWrite('plan-claim: our claim lapsed before it was renewed\n')
+        return CLAIM_LOST
+      }
+      if (ageMs >= RENEW_AFTER_MS) {
+        emit(body())
+        return RENEWAL_DUE
+      }
+      // The lease ends with the comment, so neither outlives the other when this run dies.
+      const ttlSeconds = Math.ceil((PLAN_CLAIM_STALE_AFTER_MS - ageMs) / 1000)
+      const outcome = runIssueLease(
+        {
+          command: 'acquire',
+          issue: receipt.issueId,
+          scope: 'plan',
+          token: receipt.token,
+          ttlSeconds,
+        },
+        deps,
+      )
+      errWrite(`${JSON.stringify(outcome.result ?? { reason: outcome.error })}\n`)
+      return outcome.status
     }
     if (command === 'verdict') {
       if (!values.comments) throw new Error('verdict requires --comments <file|json>')

@@ -297,6 +297,11 @@ func (v CheckVerdict) DemonstratedPass() bool {
 // It is provenance, never a CI gate.
 const BuildReceiptContext = "boss/build"
 
+// ReviewDisabledReceipt is what a receipt's description says when it was posted
+// with review turned off (skills-toolbox/commit-status.mjs REVIEW_DISABLED). A
+// carried receipt repeats it.
+const ReviewDisabledReceipt = "review disabled (BOSS_BS_REVIEW=0)"
+
 // VerifyStatusContext is the commit-status context the verify stage
 // (skills-toolbox/verify/verify-gate.mjs VERIFY_CONTEXT) writes on a PR head. GitHub
 // contexts are case-sensitive, so it is matched exactly.

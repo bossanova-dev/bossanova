@@ -16,7 +16,7 @@ suggested split, `needs-human`):
 - its honest size is ≥ 5 and it is not atomic (an atomic 5 keeps `- Atomic-5:`);
 - the orchestrator passed `allowSiblingSplit: true`. It passes it only for a parented issue when
   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs operations --require createIssue,appendDependency`
-  exits 0, on the single-ticket route and to each fan-out child planner. A child drafted inside
+  exits 0, on the single-ticket route and to an epic batch's drafter. A child drafted inside
   [`epic.md`](epic.md) build step 2 never gets it: that decomposition is already being shaped;
 - the other parts number 1 to `SIBLING_MAX` (5). More means the source was epic-sized: use
   `- Oversized-child:`.
@@ -103,7 +103,7 @@ After write-back verification (step 5), file the siblings:
    bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs link-dependency --issue <id> --blocked-by <id>
    ```
 
-5. Read every sibling back (`get_issue`, or `listChildren` on the parent), write
+5. Read every sibling back (`getIssue`, or `listChildren` on the parent), write
    `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.siblings-readback.json` as `{key: issue}` (`null`
    for a sibling the read did not find), and verify that each exists, sits under the parent and
    carries its marker:
@@ -125,10 +125,3 @@ After write-back verification (step 5), file the siblings:
 Any failure, at any point, leaves `needs-human` on the source. Never loop, retry a create blind, or
 delete a sibling. The run report (Phase 6) names every sibling id that exists, created or reused,
 the `verify` problems, and whether the exposure flipped.
-
-## Fan-out child planners
-
-A child planner ([`child-fanout.md`](child-fanout.md)) may create new sibling shells under the
-parent and write edges to and from them, each behind the blocker-graph screen and through the
-`link-dependency` helper: nobody else knows the new shells yet, so no concurrent planner can write
-an opposing edge. Every other rule in its brief stands.

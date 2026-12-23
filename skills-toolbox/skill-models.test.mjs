@@ -69,7 +69,7 @@ function resolveCli(cwd, ...args) {
   })
 }
 
-test('CLI prints the configured model, nothing when unset, and warns on an unknown role key', (t) => {
+test('CLI prints the configured model, else the Claude default, and warns on an unknown role key', (t) => {
   const repo = tempDir('skill-models-', t)
   const models = { verifyJudge: 'opus', reviewSecondModel: { antigravity: 'gemini-3-pro' }, x: 'y' }
   fs.writeFileSync(path.join(repo, '.boss-skills.json'), JSON.stringify({ models }))
@@ -84,7 +84,7 @@ test('CLI prints the configured model, nothing when unset, and warns on an unkno
 
   const unset = resolveCli(repo, '--role', 'reviewSecondModel', '--agent', 'claude')
   assert.equal(unset.status, 0, unset.stderr)
-  assert.equal(unset.stdout, '')
+  assert.equal(unset.stdout, 'sonnet\n')
 })
 
 test('CLI with --root reads only that tree, so a head config cannot pick its own graders', (t) => {
@@ -114,22 +114,22 @@ test('CLI with --root reads only that tree, so a head config cannot pick its own
 
   const noFile = resolveCli(head, '--role', 'verifyJudge', '--agent', 'claude', '--root', bare)
   assert.equal(noFile.status, 0, noFile.stderr)
-  assert.equal(noFile.stdout, '')
+  assert.equal(noFile.stdout, 'sonnet\n')
 
   for (const root of ['', '.', path.join(head, 'missing')]) {
     const res = resolveCli(head, '--role', 'verifyJudge', '--agent', 'claude', '--root', root)
     assert.equal(res.status, 0, res.stderr)
-    assert.equal(res.stdout, '', JSON.stringify(root))
+    assert.equal(res.stdout, 'sonnet\n', JSON.stringify(root))
     assert.match(res.stderr, /is not an absolute directory; using the skill's default model/)
   }
 })
 
-test('CLI prints nothing and exits 0 when the config cannot load', (t) => {
+test('CLI prints the built-in default and exits 0 when the config cannot load', (t) => {
   const repo = tempDir('skill-models-broken-', t)
   fs.writeFileSync(path.join(repo, '.boss-skills.json'), '{ not json')
   const res = resolveCli(repo, '--role', 'verifyJudge', '--agent', 'claude')
   assert.equal(res.status, 0)
-  assert.equal(res.stdout, '')
+  assert.equal(res.stdout, 'sonnet\n')
   assert.match(res.stderr, /^skill-models: .*not valid JSON.*using the skill's default model/)
 })
 
@@ -246,74 +246,52 @@ function dispatchCli(cwd, env, ...args) {
   return { ...res, spec: res.status === 0 ? JSON.parse(res.stdout) : null }
 }
 
-test('dispatch runs an unconfigured judgement role on the dispatcher model at the family effort', (t) => {
+test('an unconfigured claude role names its built-in default', (t) => {
   const bare = tempDir('skill-models-dispatch-', t)
+  const opus = { model: 'opus', effort: 'medium' }
+  const sonnet = { model: 'sonnet', effort: 'high' }
+  for (const [role, expected] of [
+    ['planDrafter', opus],
+    ['buildImplementer', sonnet],
+    ['reviewCorrectness', sonnet],
+    ['verifyResolution', sonnet],
+  ]) {
+    const res = dispatchCli(bare, {}, '--role', role, '--agent', 'claude', '--self', 'sonnet')
+    assert.equal(res.status, 0, res.stderr)
+    assert.deepEqual(res.spec, expected, role)
+  }
+})
+
+test('dispatch runs the hard implementer on the dispatcher model at the family effort', (t) => {
+  const bare = tempDir('skill-models-dispatch-hard-', t)
   for (const [self, expected] of [
     ['opus', { model: 'opus', effort: 'medium' }],
     ['claude-opus-5-5', { model: 'opus', effort: 'medium' }],
     ['sonnet', { model: 'sonnet', effort: 'high' }],
     ['fable', { model: 'fable', effort: null }],
   ]) {
-    const res = dispatchCli(
-      bare,
-      {},
-      '--role',
-      'reviewCorrectness',
-      '--agent',
-      'claude',
-      '--self',
-      self,
-    )
-    assert.equal(res.status, 0, res.stderr)
-    assert.deepEqual(res.spec, expected, self)
+    const args = ['--role', 'buildImplementerHard', '--agent', 'claude', '--self', self]
+    assert.deepEqual(dispatchCli(bare, {}, ...args).spec, expected, self)
   }
-  for (const role of ['planChild', 'reviewMember', 'verifyResolution']) {
-    const res = dispatchCli(bare, {}, '--role', role, '--agent', 'claude', '--self', 'opus')
-    assert.deepEqual(res.spec, { model: 'opus', effort: 'medium' }, role)
-  }
-  const hard = dispatchCli(
-    bare,
-    {},
-    '--role',
-    'buildImplementerHard',
-    '--agent',
-    'claude',
-    '--self',
-    'opus',
-  )
-  assert.deepEqual(hard.spec, { model: 'opus', effort: 'medium' })
-})
-
-test('dispatch leaves a routine role on the harness default and names the effort that model needs', (t) => {
-  const bare = tempDir('skill-models-dispatch-routine-', t)
-  const args = ['--role', 'buildImplementer', '--agent', 'claude', '--self', 'opus']
-  const envSonnet = dispatchCli(bare, { CLAUDE_CODE_SUBAGENT_MODEL: 'sonnet' }, ...args)
-  assert.equal(envSonnet.status, 0, envSonnet.stderr)
-  assert.deepEqual(envSonnet.spec, { model: null, effort: 'high' })
-  assert.deepEqual(dispatchCli(bare, {}, ...args).spec, { model: null, effort: 'medium' })
-  assert.deepEqual(dispatchCli(bare, { CLAUDE_CODE_SUBAGENT_MODEL: '' }, ...args).spec, {
-    model: null,
-    effort: 'medium',
-  })
 })
 
 test('dispatch keeps the verify judge at high effort on any Claude model', (t) => {
   const repo = tempDir('skill-models-dispatch-judge-', t)
   assert.deepEqual(
     dispatchCli(repo, {}, '--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus').spec,
-    { model: 'opus', effort: 'high' },
+    { model: 'sonnet', effort: 'high' },
   )
   fs.writeFileSync(
     path.join(repo, '.boss-skills.json'),
-    JSON.stringify({ models: { verifyJudge: 'sonnet', verifyResolution: 'sonnet' } }),
+    JSON.stringify({ models: { verifyJudge: 'opus', verifyResolution: 'opus' } }),
   )
   assert.deepEqual(
     dispatchCli(repo, {}, '--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus').spec,
-    { model: 'sonnet', effort: 'high' },
+    { model: 'opus', effort: 'high' },
   )
   assert.deepEqual(
     dispatchCli(repo, {}, '--role', 'verifyResolution', '--agent', 'claude', '--self', 'opus').spec,
-    { model: 'sonnet', effort: 'high' },
+    { model: 'opus', effort: 'medium' },
   )
 })
 
@@ -350,7 +328,7 @@ test('dispatch with --root reads only that tree', (t) => {
   const args = ['--role', 'verifyJudge', '--agent', 'claude', '--self', 'opus']
   assert.equal(dispatchCli(head, {}, ...args).spec.model, 'haiku')
   assert.deepEqual(dispatchCli(head, {}, ...args, '--root', trusted).spec, {
-    model: 'opus',
+    model: 'sonnet',
     effort: 'high',
   })
 })
@@ -540,15 +518,16 @@ test('with a vendor pool active only the allowlisted roles stay on it; the rest 
   })
 })
 
-test('a configured model beats the pool fallback, and judgement roles keep naming the dispatcher', (t) => {
+test('a configured model beats the pool, and judgement roles are never pooled', (t) => {
   const config = { models: { reviewGuidelines: 'haiku' } }
   assert.deepEqual(poolDispatch(t, config, 'reviewGuidelines', 'glm-5.4').spec, {
     model: 'haiku',
     effort: null,
   })
-  assert.deepEqual(poolDispatch(t, null, 'reviewCorrectness', 'glm-5.4').spec, {
-    model: 'opus',
-    effort: 'medium',
+  const pooled = { subagentPoolRoles: ['reviewCorrectness'] }
+  assert.deepEqual(poolDispatch(t, pooled, 'reviewCorrectness', 'glm-5.4').spec, {
+    model: 'sonnet',
+    effort: 'high',
   })
   assert.deepEqual(poolDispatch(t, null, 'epicChild', 'glm-5.4').spec, {
     model: 'opus[1m]',
@@ -556,10 +535,22 @@ test('a configured model beats the pool fallback, and judgement roles keep namin
   })
 })
 
-test('without a vendor pool a routine role keeps naming no model', (t) => {
+test('without a vendor pool an allowlisted role names its default', (t) => {
   for (const subagentModel of [undefined, '', 'sonnet', 'opus[1m]', 'claude-sonnet-5-5']) {
-    const { spec } = poolDispatch(t, null, 'reviewVerifier', subagentModel)
-    assert.equal(spec.model, null, String(subagentModel))
+    const { spec } = poolDispatch(t, null, 'buildImplementer', subagentModel)
+    assert.equal(spec.model, 'sonnet', String(subagentModel))
+  }
+})
+
+test('with an Anthropic subagent pool under a vendor main pool, no role names the vendor-mapped sonnet', (t) => {
+  const cwd = tempDir('skill-models-pool-', t)
+  const env = {
+    CLAUDE_CODE_SUBAGENT_MODEL: 'claude-sonnet-5-5',
+    ANTHROPIC_DEFAULT_SONNET_MODEL: 'glm-5.4',
+  }
+  for (const role of ['buildImplementer', ...ROUTINE_REVIEW_ROLES]) {
+    const spec = resolveDispatch({ role, agent: 'claude', self: 'glm-5.4', cwd, env })
+    assert.deepEqual(spec, { model: null, effort: 'high' }, role)
   }
 })
 

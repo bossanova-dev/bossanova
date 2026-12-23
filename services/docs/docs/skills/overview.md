@@ -52,15 +52,21 @@ selection filters, extensions, and troubleshooting.
 
 ## Choose the model for each role
 
-By default the skills name the running model only for judgement work: plan drafting, each review
-run, the correctness and security finders, the hard implementer, the verify judge and the
-resolution lens. Other subagents take the agent's subagent default. These include the routine
-implementers, the guidelines finder and the finding verifiers. On Claude Code, set that default in
-the repository's `.claude/settings.json`:
+On Claude Code each role has a built-in model:
 
-```json
-{ "env": { "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet", "CLAUDE_CODE_SUBAGENT_EFFORT": "high" } }
-```
+- Plan drafting (`planDrafter`) runs on `opus`.
+- The routine implementer (`buildImplementer`) and every review and verify role run on `sonnet`.
+  The verify judge is one of them.
+- The hard implementer (`buildImplementerHard`) runs on the build session's own model.
+- Each child session that `boss-epic` starts (`epicChild`) runs on `opus[1m]`.
+
+These models apply even when `CLAUDE_CODE_SUBAGENT_MODEL` names another Anthropic model. To change
+one, use the `models` block below.
+
+Codex and Antigravity have no built-in models. There, the judgement roles run on the running
+agent's own model: plan drafting, child planning, each review run, the correctness and security
+finders, the hard implementer, the verify judge and the resolution lens. Other subagents take the
+agent's subagent default.
 
 On Claude Code each dispatch also names a reasoning effort: `high` for Sonnet and `medium` for
 Opus, except the verify judge, which always runs at `high`. A subagent on another model than the
@@ -88,7 +94,7 @@ On Codex, every subagent a boss skill dispatches starts without the dispatching 
 the verify judge and implementers see only their brief, never the orchestrator's reasoning.
 
 To pick a model per role, and per agent, add a `models` block to `.boss-skills.json`. A role it
-names overrides both defaults, including the second-model and second-judge CLIs:
+names overrides its default, including the second-model and second-judge CLIs:
 
 ```json
 {
@@ -115,8 +121,8 @@ tree, so a pull request cannot choose the models that judge it.
 
 When a vendor subagent pool is active (`CLAUDE_CODE_SUBAGENT_MODEL` names a non-Anthropic model),
 only the roles listed in `subagentPoolRoles` run on it; the default is
-`["buildImplementer"]`. Every other role that has no model in `models` runs on `sonnet` instead, and
-a role set in `models` keeps its model.
+`["buildImplementer"]`. Every other role keeps its built-in model, and a role set in `models` keeps
+the model set there.
 
 The [config reference](config.md) lists every role.
 

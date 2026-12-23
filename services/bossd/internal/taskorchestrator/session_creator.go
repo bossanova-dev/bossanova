@@ -322,7 +322,7 @@ func (c *lifecycleSessionCreator) CreateSession(ctx context.Context, opts Create
 			PRURL:           opts.PRURL,
 			AgentName:       agentName,
 			Model:           opts.Model,
-			EffectiveModel:  effectiveAgentSetting(agentName, "model", opts.Model),
+			EffectiveModel:  effectiveAgentSetting(agentName, "model", session.FirstRunModel(agentName, opts.Plan, opts.Model, opts.CronJobID != "" || opts.Detach)),
 			EffectiveEffort: effectiveAgentSetting(agentName, "effort", opts.Effort),
 			BranchName:      branchName,
 		}

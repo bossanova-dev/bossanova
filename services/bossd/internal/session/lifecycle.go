@@ -2623,6 +2623,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 	// session — Detach=false keeps such sessions off this branch.
 	var claudeSessionID string
 	headlessRun := false
+	firstRunModel := ""
 	// Set by the headless branch when it mints a question-hook token (BOS-486);
 	// flipped true once the poll fallback that will eventually release the token
 	// is genuinely armed. See the defer in that branch.
@@ -2697,7 +2698,8 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 		if !ok {
 			return fmt.Errorf("headless launch for agent %q requires a launch-options-aware agent dispatcher", resolvedAgentName)
 		}
-		claudeSessionID, err = launchRunner.StartByAgentWithHeadlessLaunchOptions(ctx, session.AgentName, result.WorktreePath, session.Plan, nil, "", session.Model, session.EffectiveEffort, headlessEnv, agent.HeadlessLaunchOptions{
+		firstRunModel = FirstRunModel(session.AgentName, session.Plan, session.Model, true)
+		claudeSessionID, err = launchRunner.StartByAgentWithHeadlessLaunchOptions(ctx, session.AgentName, result.WorktreePath, session.Plan, nil, "", firstRunModel, session.EffectiveEffort, headlessEnv, agent.HeadlessLaunchOptions{
 			HeadlessCapabilityProfile:  opts.HeadlessCapabilityProfile,
 			BossSessionID:              session.ID,
 			EffectiveModel:             session.EffectiveModel,
@@ -2797,7 +2799,7 @@ func (l *Lifecycle) StartSession(ctx context.Context, sessionID string, opts Sta
 				AgentName:      session.AgentName,
 				Title:          chatlabel.Title(chatlabel.RoleBuild, ""),
 				AccountID:      session.AccountID,
-				Model:          session.Model,
+				Model:          firstRunModel,
 				Role:           domain.AgentChatRoleBuild,
 			}); err != nil {
 				return fmt.Errorf("create agent_chats row for headless run of session %s: %w", sessionID, err)

@@ -43,6 +43,7 @@ export const VENDOR_MAP = {
     'retro/retro-write.mjs',
     'skill-extensions.mjs',
     'tracker/cli.mjs',
+    'tracker/linear-operations.mjs',
   ],
   'boss-release': [
     'skill-pin.mjs',
@@ -124,6 +125,7 @@ export const VENDOR_MAP = {
     'toolbox-drift.mjs',
     'tracker/adapter.mjs',
     'tracker/cli.mjs',
+    'tracker/linear-operations.mjs',
     'tracker/preflight.mjs',
     'verify/verify-gate.mjs',
     'verify/verify-session.mjs',
@@ -157,6 +159,7 @@ export const VENDOR_MAP = {
     'skill-extensions.mjs',
     'tracker/adapter.mjs',
     'tracker/cli.mjs',
+    'tracker/linear-operations.mjs',
     'tracker/preflight.mjs',
   ],
   'boss-plan': [
@@ -208,6 +211,7 @@ export const VENDOR_MAP = {
     'stage-chain.mjs',
     'toolbox-drift.mjs',
     'tracker/cli.mjs',
+    'tracker/linear-operations.mjs',
   ],
   'boss-repair': [
     'verify/verify-ci-media.mjs',

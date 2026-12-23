@@ -31,7 +31,7 @@ of ≤ 3 ⇒ `needs-human` ("too large to auto-plan"), never one oversized ticke
   grandchildren `boss-epic` never schedules — plan it as one ticket; a non-atomic ≥ 5 follows
   [`sibling-split.md`](sibling-split.md)).
 - An explicitly named source in another state: classify with `detectEpicParent(issue)` over one
-  `get_issue` payload (attachments **and** description). `isEpicParent` ⇒ it is an existing epic: go to
+  `getIssue` payload (attachments **and** description). `isEpicParent` ⇒ it is an existing epic: go to
   [Resume](#resume), never a single-ticket plan. `ambiguous` (two or more `Epic spec (…)` attachments)
   ⇒ abort loudly; a human deletes all but one. Neither store ⇒ plan it as one ticket.
 - Resolve the storage route from [`plan-storage.md`](plan-storage.md) **before the first epic write**.
@@ -91,7 +91,7 @@ keyChanges[], blockedByKeys[], estimate, priority, layer, agentBuild, openQuesti
    single-record storage (supplying ids is an error). Execute its ops **in emitted order**, minus skipped stages (and, on a resume, minus every child
    `reconcileEpicChildren` does not report `missing`):
    - **Stage 1, label strip:** read the parent's labels and save them minus `agent-build` /
-     `needs-human` (`save_issue` `labels` replaces the whole set). From this first write on, the
+     `needs-human` (a `moveState` `labels` write replaces the whole set). From this first write on, the
      parent is not `boss-build`-selectable.
    - **Stage 2, spec store, exactly once:** if either store already holds a spec, skip stages 2 and
      3 and resume against the stored spec. Otherwise write `serializeEpicSpec(spec)` to
@@ -164,7 +164,9 @@ keyChanges[], blockedByKeys[], estimate, priority, layer, agentBuild, openQuesti
    `## Child tickets`, `## Planning`, verbatim `## Original notes` — in
    `.linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.epic-overview.md`, run the secret, image-parity and
    `plan-contract-guard.mjs --mode epic-parent` gates. On the attachment route attach it and read it
-   back, re-assert unplanned, and save it as the parent description (still unplanned). On the
+   back, re-assert unplanned, and save it as the parent description (still unplanned) with
+   `write-description --base-file <ISSUE-ID>.snapshot-source.md` (a resume that took no snapshot
+   `read-description`s that file before composing). On the
    single-record route write it with `writePlan` on the parent, titled
    `Implementation plan (<ISSUE-ID>)`, read it back with `readPlanAttachment`, and re-assert unplanned;
    skip the description save. An overview exceeding the comment limit fails closed. Then link each child against the
@@ -198,8 +200,9 @@ in the route summary; they never stop the run. Join with `reconcileEpicChildren(
 - **aligned** — create exactly what `missing` names, drafted from the persisted metadata;
 - **one rename** (`repairs`) — on single-record storage, write nothing, report the required marker
   repair and stop with the parent unplanned for a human: marker-rename repair is unsupported because
-  it rewrites an existing child body. On the attachment route, rewrite that child's marker to `epicChildMarker(specKey)`, preserving the
-  rest of its description byte for byte; never re-point the spec key;
+  it rewrites an existing child body. On the attachment route, `read-description` the child into a base
+  file, rewrite only that child's marker to `epicChildMarker(specKey)` in a copy and save the copy with
+  `write-description --base-file`; never re-point the spec key;
 - **ambiguous** (`ok: false`) — write nothing, report `errors`. A refusal is never "no children".
   An unmarked hand-filed sub-issue is ignored while `missing` is empty.
 

@@ -142,7 +142,7 @@ func (g *Group) NewCmd() *cobra.Command {
 		"Branch to cut the session's worktree from and open its draft PR against (empty = the repo's default base branch). "+
 			"Must exist on origin. Mutually exclusive with --pr and --quick-chat. Non-interactive --repo + --prompt path only")
 	cmd.Flags().String("title", "", "Session title (optional, auto-derived from prompt when absent)")
-	cmd.Flags().String("model", "", "Agent model id to run this session under (e.g. an Opus id); empty = agent default")
+	cmd.Flags().String("model", "", "Agent model id to run this session under (e.g. an Opus id); empty = agent default, except that a Claude --prompt of /boss-plan, /boss-verify or /boss-repair runs sonnet unless a plugin model is pinned")
 	cmd.Flags().String("effort", "", "Agent reasoning effort to run this session under; empty = agent default")
 	cmd.Flags().String("account", "", "Account id or label to run this session under (empty = system default)")
 	cmd.Flags().String("pool", "",

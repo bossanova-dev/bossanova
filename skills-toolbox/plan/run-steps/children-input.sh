@@ -5,7 +5,9 @@ scratch=
 issue=
 parent=
 source_title=
+named=()
 while [ "$#" -gt 0 ]; do
+  if [ "$1" = --named ]; then named=(--named); shift; continue; fi
   [ "$#" -ge 2 ] && [ -n "$2" ] || exit 64
   case "$1" in
     --mode) mode=$2 ;; --run-scratch) scratch=$2 ;; --issue) issue=$2 ;;
@@ -24,7 +26,7 @@ node "$BOSS_PLAN_TOOLBOX/tracker/cli.mjs" invoke-operation listChildren --args-f
 case "$mode" in
   fanout)
     mv -- "$listing" "$prefix.fanout-route.json"
-    node "$BOSS_PLAN_TOOLBOX/plan/plan-child-fanout.mjs" route "$prefix.fanout-route.json"
+    node "$BOSS_PLAN_TOOLBOX/plan/plan-child-fanout.mjs" route "$prefix.fanout-route.json" ${named[@]+"${named[@]}"}
     ;;
   epic)
     jq '.parent' "$listing" >"$prefix.epic-reverify-payload-parent.json"

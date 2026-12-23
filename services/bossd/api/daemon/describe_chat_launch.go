@@ -64,10 +64,7 @@ func (s *Server) DescribeChatLaunch(ctx context.Context, req *connect.Request[pb
 	// own previewed as the plugin default while StartTmuxChat seeds it from the
 	// session, and a cross-agent chat would inherit a provider-scoped id it must
 	// not carry. One helper call fixes both.
-	model := chat.Model
-	if model == "" {
-		model = session.EffectiveModelForAgent(sess.AgentName, sess.Model, chat.AgentName)
-	}
+	model := session.ChatModel(chat.Model, chat.AgentName, chat.Role, sess.AgentName, sess.Model)
 	// A preview neither pre-trusts nor revokes the worktree — persisted trust
 	// is a side effect of a real launch — but a launch that would run untrusted
 	// carries a per-process override in its argv, so the preview asks for that

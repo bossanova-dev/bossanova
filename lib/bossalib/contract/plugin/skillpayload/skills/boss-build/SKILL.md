@@ -17,9 +17,8 @@ Print exactly one, as the first token of its own line, followed by the ticket id
 summary (cost extraction matches a line-leading token).
 
 - `REVIEW_READY` — PR pushed, green and ready; ticket moved to the **in-review** state; PR URL
-  commented on the ticket. Requires `ready-gate.mjs` → `ready` on the pushed head:
-  a clean review and no commit after the reviewed head that changed its tree. Human review is the
-  next gate. An opted-in, verified Step 12 completion merge keeps the token and prints
+  commented on the ticket. Requires `ready-gate.mjs` → `ready`: one completed, clean
+  review. Human review is the next gate. An opted-in, verified Step 12 completion merge keeps the token and prints
   `REVIEW_READY <ticket> <pr-url> merged <sha> — <summary>`; the ticket moves to `.done`.
 - `PARTIAL` — branch green and pushed, at least one in-scope acceptance criterion satisfied on a
   branch whose review produced a verdict, and everything left undone is an unmet in-scope criterion. Ticket stays
@@ -27,8 +26,7 @@ summary (cost extraction matches a line-leading token).
   PARTIAL route (Step 9).
 - `BLOCKED` — **(1)** quality gates are still red after the repair cap, **(2)** the branch cannot be
   pushed, or **(3)** the review is not clean — `ready-gate.mjs` is not ready: blocking findings left
-  after the review's one fix pass, an unusable or never-run review, or commits after the reviewed
-  head that no review saw. Ticket stays **in-progress** with a blocker comment (`file:line`, what was
+  after the review's one fix pass, or an unusable or never-run review. Ticket stays **in-progress** with a blocker comment (`file:line`, what was
   tried); PR left draft (`gh pr ready --undo` if this run readied it). Cause 3 lists every blocking
   finding at `file:line` in that comment and in the PR's `## Review findings`, and still upserts the
   `<!-- bs-review -->` comment ([`references/publish.md`](references/publish.md)). An unmet
@@ -125,7 +123,7 @@ Once Preflight has pinned, read `references/…` and `agents/…` from `$BOSS_BU
 | Are the checks green / is the merge state blocking?                    | `node pr-check-state.mjs classify\|merge-state …`                                                                                                       |
 | Wait for CI without guessing                                           | `node ci-wait.mjs run --pr <n>` (daemon-first; callback-watches.md step 5)                                                                              |
 | May I stop watching CI?                                                | `node callback/ci-watch.mjs classify …`                                                                                                                 |
-| May this head be readied / receipted?                                  | `node build/ready-gate.mjs [--base <branch>]` (reads the Step 9 route file)                                                                             |
+| May this head be readied / receipted?                                  | `node build/ready-gate.mjs` (reads the Step 9 route file)                                                                                               |
 | Opt-in inline verify and merge a green REVIEW_READY PR                 | `node build/completion-gate.mjs envelope\|fast-path`                                                                                                    |
 | Where does a follow-up go?                                             | `node build/followup-route.mjs route --candidates <file> --notes-out <file>`                                                                            |
 | Update a published PR body without duplicating it                      | `node build/pr-body.mjs merge --body-file <live> --update-file <sections>`                                                                              |
@@ -338,9 +336,10 @@ drift or an `absent`, `mode` or `broken-symlink` capability, or no toolbox at al
 
 When `tracker/cli.mjs operations` lists a `preflight` operation, run it with
 `tracker/cli.mjs invoke-operation preflight` instead of the MCP preflight and team listing. A
-non-zero exit is the stop reason, verbatim.
+non-zero exit is the stop reason, verbatim. Pass its `result` to `resolveTrackerTeam` as both
+`preflight` and `visibleTeams`.
 
-**Tracker.** Make one cheap read through the adapter (e.g. the backlog team's statuses; when config
+**Tracker** (no `preflight` operation). Make one cheap read through the adapter (e.g. the backlog team's statuses; when config
 names no team, the `listTeams` call with `limit=50` — an adapter without it gives
 `visibleTeams: null`), then classify it with `trackerMcpPreflight` (`toolbox/tracker/preflight.mjs`),
 passing your **own tool list** — never a harness config file. Harnesses expose MCP tools either as
@@ -374,7 +373,7 @@ server for this harness (fix the repo), `unreachable` means it did not answer (f
 credentials/network).
 
 **Team.** `--team <name>` is a skill argument, never a ticket id. Classify with
-`resolveTrackerTeam(config, {preflight, visibleTeams: <raw list_teams result>, teamFlag})`
+`resolveTrackerTeam(config, {preflight, visibleTeams: <raw listTeams result>, teamFlag})`
 (`skill-config.mjs`): unconfigured stops `NO_CHANGE: <message>` with no writes; otherwise use `team`
 for `selectPlanned` and pass `--team <team>` to `list-planned`.
 
@@ -903,7 +902,7 @@ This context never reviews the diff itself. A replacement skill retains its inde
 contract; an unavailable skill with no fallback produces the missing verdict error.
 
 **Classify** from the verdict files only — never the returned prose. Every pass this run is pooled,
-so a later re-review never clears a blocking finding; a later pass may resolve earlier
+so a later pass never clears a blocking finding; a later pass may resolve earlier
 non-blocking findings it confirmed gone:
 
 ```bash
@@ -921,7 +920,7 @@ and `none` go straight to Step 7 so the work is pushed and visible; their termin
 `node "$BOSS_BUILD_TOOLBOX/notes-record.mjs" add --core boss-build --trigger dispatch-failed --where "boss-build Step 6 review"` (never fatal).
 
 `BOSS_BS_REVIEW=0` is the one way to skip review: dispatch nothing, write `REVIEW_VERDICT=disabled`
-(the ready gate waives the review, not the reviewed-tree check), and publish `## Review coverage`
+(the ready gate waives the review, not the recorded reviewed head), and publish `## Review coverage`
 `none: review did not run (disabled by BOSS_BS_REVIEW=0)` and `## Cross-model review`
 `skipped: disabled`.
 
@@ -958,11 +957,11 @@ Every route from Step 6 comes through here.
    left the worktree; name the SHAs) is `BLOCKED` cause 2: publish the blocker comment with both
    coverage tokens ([`references/publish.md`](references/publish.md)) and go to Step 12.
 
-2. **Did the reviewed tree ship?** `git fetch -q origin "$SESSION_BRANCH"`; if `FETCH_HEAD` is not
-   `REVIEWED_HEAD` (someone pushed on top, or the push rebased), either re-review the new tip as
-   Step 9's re-review does, or publish
-   `none: review coverage unknown (branch tip moved after review: <A> → <B>)`. Never
-   claim coverage of a tree that was not reviewed.
+2. **Did the head move after the review?** `git fetch -q origin "$SESSION_BRANCH"`; if `FETCH_HEAD` is not
+   `REVIEWED_HEAD` (the push rebased or added commits), the review stands and is not re-run: add
+   `reviewed at <REVIEWED_HEAD>; later commits checked by CI, not review` as the second line of
+   `## Review coverage`. Never claim the review saw them. Step 12's receipt refuses a head holding
+   anyone else's commits, and verify reviews it.
 
 3. **PR.** Compose the body in a temp file outside the worktree
    ([`references/publish.md`](references/publish.md) has the template), then create a **draft**
@@ -1023,7 +1022,6 @@ BASE_BRANCH="$BASE_BRANCH" node "$BOSS_BUILD_TOOLBOX/finalize/cli.mjs" inject-pr
 git push --force-with-lease origin "$SESSION_BRANCH"
 test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/remotes/origin/$SESSION_BRANCH")" || exit 1  # HEAD == what was pushed
 node "$BOSS_BUILD_TOOLBOX/ci/ci-request.mjs" request --pr "$PR_NUMBER" --head "$(git rev-parse HEAD)"
-node "$BOSS_BUILD_TOOLBOX/build/ready-gate.mjs" remap-reviewed-head --base "$BASE_BRANCH"
 ```
 
 The tag-and-push block runs alone: no tests, gates or other git commands start in this worktree
@@ -1056,7 +1054,7 @@ Add repair and readiness-rebase test re-runs to `## Local verification` as
 phase-labelled bullets (repair row `<command>: <result>` ⇒ ``repair: `<command>` → <result>``); fix findings from
 `validateLocalVerification(config, body)` and validate again before `gh pr ready`. Green CI on the head is the full test run; do not repeat it locally. Then
 decide, asking the gate first on the head you would ready:
-`node "$BOSS_BUILD_TOOLBOX/build/ready-gate.mjs"` (base: the PR's; exit 0 `ready`, 3 not ready with
+`node "$BOSS_BUILD_TOOLBOX/build/ready-gate.mjs"` (exit 0 `ready`, 3 not ready with
 `reasons`; any other exit is not ready). Before asking, persist the route: write `partial` to
 `$(git rev-parse --git-dir)/boss-build-ready-route` only when the criteria point to the PARTIAL route
 below, and remove that file otherwise. The gate reads it on every later ask, so no flag is carried.
@@ -1083,22 +1081,11 @@ below, and remove that file otherwise. The gate reads it on every later ask, so 
 - **Only unmet in-scope criteria remain**, at least one criterion met, the review produced a
   verdict, and nothing else open ⇒ `PARTIAL` when the gate, on the persisted PARTIAL route, says `ready` (T3 in
   [`references/publish.md`](references/publish.md)).
-- **Re-review.** A commit after the reviewed head (a boss-repair fix, a conflict resolution, a
-  Step 10 fix) is unreviewed, not a defect. When `tree-changed-since-review` is the gate's only
-  reason, run `node "$BOSS_BUILD_TOOLBOX/build/ready-gate.mjs" remap-reviewed-head` (base: the PR's),
-  record its `outcome` under `## Autonomous decisions`, and re-read the persisted `REVIEWED_HEAD`.
-  `carried` (only generated paths changed) needs no review: re-run the relevant tests and ask the
-  gate again. `narrowed` and `unmatched` name `reviewCommits`, the rebased commits whose own change
-  differs; give that list to the reviewer as the change to judge. Otherwise re-run Step 6 over the new tip (`REVIEW_BASE` = that persisted `REVIEWED_HEAD` when it is an
-  ancestor of `HEAD`, else the whole branch) as a new pass — Step 6 pools it with every earlier pass,
-  never clearing a blocking finding; a later pass may resolve earlier non-blocking findings it
-  confirmed gone. Re-publish the review sections and comment,
-  persist the tip after that review's own fix commits as `REVIEWED_HEAD`, re-run Step 8's
-  tag-and-push block and CI wait, and ask the gate again. At most two re-reviews per run; drift after that is `BLOCKED` cause 3 like any other
-  not-ready reason.
-- **Not `ready`** otherwise — the review or re-review is not clean, or the drift or verdict is
-  unknown ⇒ `BLOCKED` cause 3: publish per [`references/publish.md`](references/publish.md), never
-  ready.
+- **One review round.** Commits after the reviewed head (a boss-repair fix, a conflict resolution,
+  a Step 10 fix) get no further review: CI decides them, and the receipt names the reviewed head.
+  Never claim the review saw them.
+- **Not `ready`** — the review is not clean, or the verdict or reviewed head is unknown ⇒
+  `BLOCKED` cause 3: publish per [`references/publish.md`](references/publish.md), never ready.
 
 Readying, on every non-BLOCKED route:
 
@@ -1134,9 +1121,6 @@ if [ "$MERGEABLE" != "MERGEABLE" ] || [ "$MERGE_STATE" = "DIRTY" ] || [ "$MERGE_
   MERGE_STATE="$(printf '%s' "$PR_STATE" | jq -r .mergeStateStatus)"
   test "$MERGEABLE" = "MERGEABLE" || exit 1
   test "$MERGE_STATE" != "DIRTY" || exit 1
-  # Re-ask the gate on the rebased head. Not ready (a conflict resolution no review saw is
-  # tree-changed-since-review) returns to the Step 9 decision above and is never readied.
-  node "$BOSS_BUILD_TOOLBOX/build/ready-gate.mjs" || exit 1
 fi
 # Ready the PR — the finalize adapter's readyPr capability (isDraft==true guard; command: gh pr ready).
 if [ "$(printf '%s' "$PR_STATE" | jq -r .isDraft)" = "true" ]; then gh pr ready "$PR_NUMBER"; fi
@@ -1153,7 +1137,7 @@ POST_READY_VERDICT="$(node "$BOSS_BUILD_TOOLBOX/pr-check-state.mjs" merge-state 
 test "$(printf '%s' "$POST_READY_VERDICT" | jq -r .blocking)" = "false" || exit 1
 ```
 
-Then, on `REVIEW_READY`, post the `boss/build` receipt on this head (the Step 12 **Receipt** block) before the state move: verify judges every In Review head and parks one with no receipt. Then move the ticket `.inProgress → .inReview` (not on `PARTIAL`), apply State-move confirmation above, comment the PR URL on the ticket, and publish what the route owes — findings ledger, or
+Then, on `REVIEW_READY`, post the `boss/build` receipt on this head (the Step 12 **Receipt** block) before the state move: verify judges every In Review head and reviews one with no receipt. Then move the ticket `.inProgress → .inReview` (not on `PARTIAL`), apply State-move confirmation above, comment the PR URL on the ticket, and publish what the route owes — findings ledger, or
 the PARTIAL title/body/marker — per [`references/publish.md`](references/publish.md). The CI reading
 that makes a route green is `CI_WAIT_STATE=settled`; `timeout`/`unknown` is not green. A red reading
 after readying unwinds first (body back to the plain form, `gh pr ready --undo`), then reports
@@ -1191,9 +1175,7 @@ bounded poll, capped by `policy.settleCap` (3) cycles. Then by source:
 - **Human change requests and red CI** go back to Step 8 and spend a cycle. `UNSTABLE` with no
   failing check and no open thread is pending, not red.
 - Feedback you cannot fix: respond per finding and stay `REVIEW_READY`. Re-quarantine (draft, blocker
-  comment, `BLOCKED`) only when a `BLOCKED` cause actually holds. Every Step 10 push re-asks
-  `ready-gate.mjs` (it reads the persisted route); not ready ⇒ unwind (`gh pr ready --undo`, ticket
-  back to `.inProgress`, followed by State-move confirmation above) and return to the Step 9 decision, whose re-review may clear it.
+  comment, `BLOCKED`) only when a `BLOCKED` cause actually holds.
 
 ## Step 11: Evidence (verify stage)
 

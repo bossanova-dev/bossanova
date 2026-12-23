@@ -225,6 +225,9 @@ type CheckSet struct {
 	// BuildReceiptSeen is true when any boss/build status, in any state, is on
 	// the head. A receipt carrier must not post over an existing one.
 	BuildReceiptSeen bool
+	// ReceiptUnreviewed is true when the success receipt says no
+	// review ran (ReviewDisabledReceipt).
+	ReceiptUnreviewed bool
 	// RawChecks holds the pre-reconciliation check slice (after any dispatched
 	// check merge) when ReadCheckSet reconciled cancelled workflow checks. Nil
 	// when no reconciliation ran.

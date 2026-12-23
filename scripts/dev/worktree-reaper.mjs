@@ -10,11 +10,32 @@ import * as fs from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
 
+import { lsofPaths, procCwds } from './disk-fs-lib.mjs'
+
 const DAY = 24 * 60 * 60 * 1000
 const MAX_DEPTH = 3
 const MAX_SALVAGE_BYTES = 256 * 1024 ** 2
 // Churn the repository never commits, so it is not work that removal could lose.
 const IGNORED_CHANGES = new Set(['go.work.sum'])
+// Ignored content any checkout regenerates (dependencies, build and test outputs, generated hooks),
+// so a forced removal loses nothing. Every other ignored file, such as verification evidence,
+// handoff notes, plans or a .env, may be the only copy of a subagent's work.
+const REGENERABLE_DIRS = new Set([
+  'node_modules',
+  '.build',
+  '.swiftpm',
+  '.venv',
+  '__pycache__',
+  '.turbo',
+  'bin',
+  'build',
+  'dist',
+  'coverage',
+  'test-results',
+  'playwright-report',
+])
+const REGENERABLE_FILES = new Set(['.generate.stamp', '.DS_Store'])
+
 const UPSTREAMS = [
   'refs/remotes/origin/HEAD',
   'refs/remotes/origin/main',
@@ -30,6 +51,8 @@ const UPSTREAMS = [
  *   changes: number,
  *   headOnRef: boolean,
  *   looseLanded: boolean,
+ *   landed: boolean,
+ *   ignoredWork: string[],
  *   lastActiveMs: number,
  *   inUse: boolean | null,
  *   liveSession: boolean | null,
@@ -39,7 +62,7 @@ const UPSTREAMS = [
 
 /**
  * Why a worktree stays. A salvageable hold guards work that salvage can save before removal.
- * @type {Array<{ reason: string, salvageable?: boolean, holds: (facts: WorktreeFacts, ctx: { now: number, minIdleMs: number }) => boolean }>}
+ * @type {Array<{ reason: string, salvageable?: boolean, holds: (facts: WorktreeFacts, ctx: { now: number, minIdleMs: number, landedIdleMs: number }) => boolean }>}
  */
 const HOLDS = [
   { reason: 'locked', holds: (f) => f.locked },
@@ -56,9 +79,15 @@ const HOLDS = [
   { reason: 'boss sessions could not be listed', holds: (f) => f.liveSession === null },
   {
     reason: 'used recently',
-    holds: (f, { now, minIdleMs }) => now - f.lastActiveMs < minIdleMs,
+    holds: (f, { now, minIdleMs, landedIdleMs }) =>
+      now - f.lastActiveMs < (nothingToLose(f) ? Math.min(landedIdleMs, minIdleMs) : minIdleMs),
   },
 ]
+
+/** Every commit is on a remote or upstream, and only files a checkout regenerates would go. */
+function nothingToLose(facts) {
+  return facts.landed && facts.changes === 0 && facts.ignoredWork.length === 0
+}
 
 /** The holds that keep a worktree; an empty list means it can go. */
 export function holdsOn(facts, ctx) {
@@ -197,10 +226,7 @@ export function processCwds() {
     if (typeof error.stdout !== 'string' || error.stdout === '') return null
     out = error.stdout
   }
-  return out
-    .split('\n')
-    .filter((line) => line.startsWith('n/'))
-    .map((line) => line.slice(1))
+  return [...lsofPaths(out), ...procCwds().values()]
 }
 
 function sleepSync(ms) {
@@ -250,6 +276,49 @@ function sessionBranchesOnce(env, home) {
   }
 }
 
+/**
+ * Whether an ignored path, as `git status --ignored=matching` names it (a folder ends in a slash),
+ * is a regenerable cache: it lies in a REGENERABLE_DIRS folder, is husky's generated hook folder, or
+ * is one of REGENERABLE_FILES. Bazel's top-level links are checked on disk, in ignoredWork.
+ */
+export function isRegenerable(entry) {
+  const parts = entry.replace(/\/$/, '').split('/')
+  const folders = entry.endsWith('/') ? parts : parts.slice(0, -1)
+  if (folders.some((part) => REGENERABLE_DIRS.has(part))) return true
+  if (parts[0] === '.husky' && parts[1] === '_') return true
+  return REGENERABLE_FILES.has(parts[parts.length - 1])
+}
+
+/** Paths an ignore rule matches in the checkout at `path`; a folder ends in a slash. */
+export function ignoredPaths(path) {
+  // `matching` names each path an ignore rule matched, a matched folder once, and nothing else.
+  // Without the flag a status refreshes the index, and its lock can fail a commit running there.
+  return git(
+    [
+      '--no-optional-locks',
+      'status',
+      '--porcelain',
+      '-z',
+      '--ignored=matching',
+      '--untracked-files=normal',
+    ],
+    path,
+  )
+    .split('\0')
+    .filter((line) => line.startsWith('!! '))
+    .map((line) => line.slice(3))
+}
+
+/** Ignored files and folders in the worktree at `path` that are not regenerable caches. */
+export function ignoredWork(path) {
+  return ignoredPaths(path).filter((entry) => !isRegenerable(entry) && !isBazelLink(path, entry))
+}
+
+/** A top-level bazel-* symlink; a real file or folder of that name may hold work. */
+function isBazelLink(root, entry) {
+  return /^bazel-[^/]+$/.test(entry) && fs.lstatSync(join(root, entry)).isSymbolicLink()
+}
+
 function isWithin(path, dir) {
   return path === dir || path.startsWith(dir + sep)
 }
@@ -260,7 +329,8 @@ function isWithin(path, dir) {
  * @returns {WorktreeFacts}
  */
 export function worktreeFacts(worktree, { cwds, sessions, outputBases }) {
-  const path = fs.realpathSync(worktree.path)
+  // Native, because lsof on macOS names a folder by its case on disk, not by the case git was given.
+  const path = fs.realpathSync.native(worktree.path)
   const changed = git(
     ['status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none'],
     path,
@@ -301,6 +371,8 @@ export function worktreeFacts(worktree, { cwds, sessions, outputBases }) {
     changes,
     headOnRef,
     looseLanded,
+    landed: looseCommitsLanded(path, ['--remotes']),
+    ignoredWork: ignoredWork(path),
     lastActiveMs,
     inUse: cwds === null ? null : cwds.some((cwd) => isWithin(cwd, path)),
     liveSession:
@@ -400,14 +472,21 @@ export function reapWorktrees({
   dryRun = false,
   now = Date.now(),
   minIdleMs = 7 * DAY,
+  landedIdleMs = 2 * DAY,
   salvageAfterMs = 30 * DAY,
   salvageDir = join(homedir(), '.cache', 'bossanova', 'reaped'),
-  cwds = processCwds(),
-  sessions = liveSessionBranches(),
+  cwds = processCwds,
+  sessions = liveSessionBranches,
   sizeKiB = kib,
   write,
 }) {
-  const ctx = { now, minIdleMs }
+  const ctx = { now, minIdleMs, landedIdleMs }
+  const usage = () => ({
+    cwds: typeof cwds === 'function' ? cwds() : cwds,
+    sessions: typeof sessions === 'function' ? sessions() : sessions,
+    outputBases,
+  })
+  const firstLook = usage()
   let reaped = 0
   let reapedKiB = 0
   let kept = 0
@@ -416,7 +495,7 @@ export function reapWorktrees({
       if (worktree.prunable) continue
       let facts
       try {
-        facts = worktreeFacts(worktree, { cwds, sessions, outputBases })
+        facts = worktreeFacts(worktree, firstLook)
       } catch (error) {
         kept++
         write(
@@ -424,11 +503,25 @@ export function reapWorktrees({
         )
         continue
       }
-      const holds = holdsOn(facts, ctx)
-      const salvage =
+      let holds = holdsOn(facts, ctx)
+      const salvageable = () =>
         holds.length > 0 &&
         holds.every((hold) => hold.salvageable) &&
         now - facts.lastActiveMs >= salvageAfterMs
+      if (!dryRun && (holds.length === 0 || salvageable())) {
+        // Earlier removals can take most of an hour, long enough for someone to start using this one.
+        try {
+          facts = worktreeFacts(worktree, usage())
+          holds = holdsOn(facts, ctx)
+        } catch (error) {
+          kept++
+          write(
+            `worktrees: kept ${worktree.path}: could not re-inspect it (${error.message.split('\n')[0]})`,
+          )
+          continue
+        }
+      }
+      const salvage = salvageable()
       if (holds.length > 0 && !salvage) {
         kept++
         write(`worktrees: kept ${facts.path}: ${holds.map((hold) => hold.reason).join(', ')}`)

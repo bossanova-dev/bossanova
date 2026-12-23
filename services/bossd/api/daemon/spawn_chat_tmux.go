@@ -215,10 +215,8 @@ type spawnInput struct {
 	// Model is the CHAT's opaque agent model id. Every caller passes
 	// chat.Model, so a re-ensured (RecordChat) or woken (WakeChat) pane
 	// launches on the model the chat was created with. A chat with no model of
-	// its own launches on SessionModel when it runs the session's agent, as
-	// StartTmuxChat seeds it and DescribeChatLaunch previews it (BOS-1281);
-	// session.EffectiveModelForAgent keeps a session's model from crossing
-	// into another agent's chat.
+	// its own resolves through session.ChatModel, as StartTmuxChat seeds it and
+	// DescribeChatLaunch previews it (BOS-1281).
 	Model string
 	// SessionModel is the parent session's model id ("" = plugin default).
 	SessionModel string
@@ -737,13 +735,12 @@ func configHomeEnv(env map[string]string, worktreePath string) map[string]string
 	return out
 }
 
-// launchModelAndEffort is what the chat launches on: its own model and effort,
-// else the session's for the session's agent, else that agent's default.
+// launchModelAndEffort is what the chat launches on. The model is
+// session.ChatModel's; the effort is the chat's own, else the session's for the
+// session's agent, else that agent's default.
 func (in spawnInput) launchModelAndEffort() (model, effort string) {
-	model, effort = in.Model, in.Chat.Effort
-	if model == "" {
-		model = session.EffectiveModelForAgent(in.SessionAgentName, in.SessionModel, in.Chat.AgentName)
-	}
+	model = session.ChatModel(in.Model, in.Chat.AgentName, in.Chat.Role, in.SessionAgentName, in.SessionModel)
+	effort = in.Chat.Effort
 	if effort == "" {
 		effort = session.EffectiveEffortForAgent(in.SessionAgentName, in.SessionEffectiveEffort, in.Chat.AgentName)
 	}

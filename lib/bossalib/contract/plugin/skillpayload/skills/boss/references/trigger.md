@@ -38,7 +38,7 @@ An http create prints the endpoint and the signing secret ONCE — store it now;
 - `--idempotency-header` — Request header carrying the idempotency key (http only; empty = Idempotency-Key)
 - `--json` — Emit the trigger as a stable JSON schema
 - `--methods` — Accepted HTTP methods, e.g. POST,PUT (http only; empty = POST)
-- `--model` — Agent model id (empty = plugin default)
+- `--model` — Agent model id (empty = pinned plugin model, else sonnet for a Claude /boss-plan, /boss-verify or /boss-repair prompt, else the agent's default)
 - `--name` — Trigger name (required)
 - `--org` — Organization id (default: your only organization; required when you belong to several)
 - `--payload-field` — Payload field copied into the prompt context, e.g. body.ref; repeat for several
@@ -173,7 +173,7 @@ Change only the settings whose flags are given; everything else is kept, includi
 - `--idempotency-header` — Request header carrying the idempotency key (http only; empty = Idempotency-Key)
 - `--json` — Emit the trigger as a stable JSON schema
 - `--methods` — Accepted HTTP methods, e.g. POST,PUT (http only; empty = POST)
-- `--model` — Agent model id (empty = plugin default)
+- `--model` — Agent model id (empty = pinned plugin model, else sonnet for a Claude /boss-plan, /boss-verify or /boss-repair prompt, else the agent's default)
 - `--name` — Trigger name
 - `--no-gate` — Remove the gate
 - `--org` — Organization id (default: your only organization; required when you belong to several)

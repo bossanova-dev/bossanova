@@ -25,7 +25,7 @@ function fixture(t) {
       scope: 'plan',
       issueId: 'APP-1',
       token: me,
-      commentId: null,
+      commentIds: [],
       released: false,
     }),
   )

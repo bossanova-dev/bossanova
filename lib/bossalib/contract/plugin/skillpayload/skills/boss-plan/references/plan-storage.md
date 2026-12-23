@@ -90,30 +90,20 @@ When `writePlan` is absent, use the attachment protocol before any issue update:
 4. Call `finalizePlanAttachment` with the prepare response `assetUrl` and title
    `Implementation plan (<ISSUE-ID>)`; retain the returned attachment **id** and exact title for
    the completion report.
-5. **Read the artifact back before trusting it.** Immediately after finalization, invoke
-   `readPlanAttachment` with the retained attachment **id** **in the mode that returns content**
-   (`format="content"`). The other mode, `format="url"`, returns a URL and **no content at all**, so
-   a read-back specified against it is not merely weak — it is unexecutable, and a run that reports
-   it as satisfied verified nothing.
-   **An attachment record's own `url` field is never a body source.** The bare
-   `attachment(id) { url }` shape the tracker's API exposes is **unsigned**: fetching it answers an
-   authorization error whose short JSON body is small-but-present, which is exactly what a
-   presence test scores as a healthy attachment. Only the content mode above, or a **signed** URL
-   the tracker just issued, carries the stored bytes.
-   **That signed URL has exactly one source: `readPlanAttachment` in its `format="url"` mode.** It is
-   the same mode disqualified just above — disqualified _as the read-back_, because it returns no
-   bytes, which is a different question from where a fetchable URL comes from. Call it on the
-   retained id to obtain the `<signed-url>` the digest command below takes, and treat that URL as
-   seconds-lived exactly like the upload one. Where that mode is absent, or hands back the bare
-   unsigned record `url` instead of a freshly signed one, the content-mode comparison below is the
-   whole recipe — there is no third source, and inventing one repeats the unsigned-url mistake.
-   **Compare the digest, not the size.** Require the stored bytes to equal the local plan file:
-   `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan-attachment.mjs verify "$PLAN_FILE" <signed-url>` fetches the
-   signed URL and compares SHA-256 against the file, printing `verify: match …` on stdout and
-   exiting 0, or naming both digests and both byte counts on stderr and exiting 1. It never puts the
-   stored body in your context. Where only the content mode is available, write its returned bytes
-   to a scratch file inside this run's own scratch directory and compare
-   that file's SHA-256 with the plan file's. A **digest mismatch is a confirmed-unreadable artifact**
+5. **Read the artifact back before trusting it.** Immediately after finalization, read the retained
+   attachment **id** with `readPlanAttachment` and compare the stored bytes with the plan file.
+   **Compare the digest, not the size.**
+   - A `command` operation takes `{id, outFile}`, with `outFile` inside this run's own scratch
+     directory, and answers with the stored bytes' `sha256`. It must equal the plan file's SHA-256.
+   - An `mcp` operation must be called in the mode that returns content, never one that returns only
+     a URL. Write the returned bytes to a scratch file and compare its SHA-256. Where the tracker
+     hands back a freshly **signed** URL instead,
+     `bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node plan-attachment.mjs verify "$PLAN_FILE" <signed-url>`
+     compares without putting the body in your context.
+
+   **An attachment record's own `url` field is never a body source.** It is **unsigned**: fetching
+   it answers an authorization error whose short body a presence test would score as healthy.
+   A **digest mismatch is a confirmed-unreadable artifact**
    and takes the same delete-then-SAFE branch as an empty read below: the row exists over bytes that
    are not the plan. On a
    transport error, retry the read **once**; a second transport error is an unverified artifact and
@@ -124,6 +114,7 @@ When `writePlan` is absent, use the attachment protocol before any issue update:
    run. Delete that orphaned row with `deletePlanAttachment` on the retained id, then take the SAFE
    branch. Delete only on a confirmed-unreadable read — never on a transport error, which would
    destroy a healthy artifact.
+
 6. **Supersede stale duplicate plan attachments only after verified read-back.** After the
    read-back succeeds, write a **fresh** attachment list (the tracker's issue read, as
    returned) to `.linear-plans/run-<RUN-SCRATCH-ID>/<RUN-ISSUE-ID>.attachment-list-<n>.json`.
@@ -163,11 +154,10 @@ The write follows the adapter's declared transport. `write-description` reads an
 body. For an MCP operation it prints a `{tool, args}` record for you to execute through the
 tracker's own interface, with no raw API call. For a command operation it performs the write and
 prints `outcome: operation-executed` with its `result`; do not make another write.
-With `--base-file` and a declared `patchDescription` operation, the descriptor carries only an
-anchored delta computed from the code-written stored description. The helper simulates every
-operation and proves the result equals the body file before emitting it. Otherwise it emits the
-full replacement. The Phase 4 step 5 write-back check (`plan-writeback-verify.mjs`) remains the
-authority on what landed:
+With `--base-file` and a declared `readDescription` operation, the helper first re-reads the stored
+description and refuses to write unless it still equals that base: a write replaces the whole text,
+so an edit made since would be lost. The Phase 4 step 5 write-back check
+(`plan-writeback-verify.mjs`) remains the authority on what landed:
 
 ```bash
 bash <PIN-DIR>/toolbox/plan/boss-plan-run.sh node tracker/cli.mjs write-description --id <ISSUE-ID> --body-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.image-guard-new.md --base-file .linear-plans/run-<RUN-SCRATCH-ID>/<ISSUE-ID>.snapshot-source.md
@@ -180,14 +170,8 @@ On success the verb exits 0 and prints one JSON line. Branch on `outcome`: `oper
 means the write already ran and `result` is its answer; continue to the same read-back verification
 below. `descriptor-emitted` means execute the MCP descriptor described here:
 
-- `tool` — the adapter's `patchDescription` or `writeDescription` tool name. Execute `{tool, args}` as the description of
-  the single tracker save; the remaining metadata fields ride the same save.
-- `args.patch` — the anchored delta in `mode: patch`; execute the returned operations unchanged.
-- `args.description` — the file's bytes, verbatim, in `mode: replace`.
-- `mode` — informational: `patch` or `replace`; always execute the returned `{tool, args}`.
-- `patchBytes` — the serialized patch's byte count, present in patch mode.
-- `patchFallback` — why a supplied base could not produce a patch (absent capability, unsafe or
-  uneconomical delta, or a reference-bearing anchor); replacement mode still sends the intended body.
+- `tool`, `args` — execute them unchanged as the description of the single tracker save; the
+  remaining metadata fields ride the same save.
 - `bytes` — the body's size **measured on disk** with `stat(2)`, not counted from a decoded string, so
   a multi-byte body reports its true size. Report this number; never substitute one you derived.
 - `outcome` — `descriptor-emitted`. Branch on this, not on the exit status alone: an explicit success
@@ -267,7 +251,7 @@ single-read behavior are unchanged. Unreadable comparison files are usage errors
 **Identity — the receipt `id` must be the Phase 1 UUID.** Pass the issue **UUID** from the Phase 1
 `getIssue` result as `--id`, never the human identifier, and treat a receipt whose `id` differs as a
 failed read. The direct read authenticates with the environment's API key, which may belong to a
-different workspace than the tracker's MCP server; a human identifier can collide across
+different workspace than an MCP-backed tracker operation; a human identifier can collide across
 workspaces, and the wrong issue's description would become `## Original notes`. A UUID cannot
 collide.
 
@@ -275,7 +259,7 @@ collide.
 
 - Exit 0 there: every later read this run (4(f), step 5) uses `read-description` too, and a later
   exit 2 **fails that step** — it is never a per-site fallback. The direct read returns upload URLs
-  unsigned while the tracker adapter's `getIssue` operation returns them signed, so a run that mixed
+  unsigned while an MCP-backed `getIssue` operation returns them signed, so a run that mixed
   the two would compare two different byte forms and could report drift on a correct write.
 - Exit 2 there: the whole run takes the fallback — execute the tracker adapter's `getIssue`
   operation and copy the returned description byte-for-byte to the same `--out-file` path, for every

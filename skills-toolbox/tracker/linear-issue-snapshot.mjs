@@ -119,6 +119,8 @@ export async function linearReadIssueSnapshot({ apiKey, fetchImpl, endpoint, iss
     status: issue.state?.name,
     state: issue.state,
     team: issue.team?.name ?? null,
+    estimate: issue.estimate,
+    priority: issue.priority,
     labels,
     attachments: issue.attachments.nodes,
     ...(bucketed.ok ? { relations: bucketed.relations } : {}),

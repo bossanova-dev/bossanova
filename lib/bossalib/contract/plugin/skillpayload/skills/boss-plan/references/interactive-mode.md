@@ -28,7 +28,9 @@ re-plan confirmation — asking again after it has decided only repeats it:
 
 - planned and `action: "plan"` → proceed **without asking**, logging the verdict's `reasons[]`
   (they name what is wrong with the stored plan, which is why a re-plan is due);
-- `action: "noop"` → exit per SKILL.md, zero tracker writes; there is nothing to confirm;
+- `action: "noop"` → exit per SKILL.md, zero tracker writes; there is nothing to confirm. With
+  `skippedPlanning` there is no plan yet, and naming the ticket asks for one: proceed **without
+  asking**;
 - in-progress, `Done` or `Canceled` → warn and ask (AskUserQuestion) whether to re-plan before
   continuing.
 

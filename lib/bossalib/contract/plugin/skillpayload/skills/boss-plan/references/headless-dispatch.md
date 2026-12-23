@@ -94,6 +94,7 @@ output file (a symlink or a stub whose mtime and size never move), and never thr
 | `95`        | the draft sentinel landed and the drafter is still beating or inside the return grace; the returned object has not arrived | re-arm; once the returned object is in hand, step 4                   |
 | `0`         | a non-provisional sentinel landed and the drafter stopped beating or went quiet for the return grace                       | step 4 with the returned object; without it, the transport-death rule |
 | `96` / `97` | timed out / abandoned (a stale clock and no live beat)                                                                     | step 4 — its `disposition` classifies the dispatch failure            |
+| `5`         | only with `--claim-receipt`: the epic's claim is due for renewal                                                           | renew it ([epic-batch.md](epic-batch.md)), then re-arm                |
 | `2`         | the call itself is wrong (a missing, empty or future clock; a bad flag)                                                    | fix the call; never read it as a death                                |
 | any other   | the harness killed the call                                                                                                | unknown — re-arm; never read it as a death class                      |
 
@@ -121,10 +122,6 @@ orchestrator grants per run.
 
 Step 4's epic arm still re-verifies every one of those writes against the tracker before accepting
 the sentinel. Authority is not trust: the subagent may write, and the orchestrator must check.
-
-The same precedent covers a child fan-out ([`child-fanout.md`](child-fanout.md)): each child-planner
-dispatch holds Phase 4 tracker-write authority for **its own child only**, and the orchestrator
-accepts a child as planned only when `plan-run-guards.mjs idempotence` over a fresh read says `noop`.
 
 ### Hydrate the epic reverify before step 4's block runs
 

@@ -209,7 +209,7 @@ test('logical operation argument names match the reference adapter', () => {
   )
   assert.deepEqual(
     declaredOperationArgKeys(linear.operationMap.readPlanAttachment),
-    new Set(['id', 'format']),
+    new Set(['id', 'outFile']),
   )
   assert.deepEqual(
     declaredOperationArgKeys(adapter.operationMap.readComments),
@@ -549,6 +549,56 @@ test('planClaims reads paginated comments only for surviving candidates', async 
   await assert.rejects(
     adapter.selectPlanned({ state: 'boss:todo', unknown: true }),
     /unsupported query key/,
+  )
+})
+
+test('planClaims reads each local parent once and marks a foreign parent unclaimable', async () => {
+  const parent = (number, repository) => ({
+    number,
+    url: `https://github.com/${repository}/issues/${number}`,
+    state: 'OPEN',
+    repository: { nameWithOwner: repository },
+    labels: { nodes: [{ name: 'needs-human' }] },
+  })
+  const facts = Object.fromEntries(
+    [parent(9, 'acme/tasks'), parent(9, 'acme/tasks'), parent(4, 'acme/other')].map((row, i) => [
+      i + 1,
+      { milestone: null, parent: row, blocking: { nodes: [] } },
+    ]),
+  )
+  const claim = {
+    id: 7,
+    body: `bs-plan-claim:${'a'.repeat(32)}`,
+    created_at: '2026-11-08',
+    author_association: 'MEMBER',
+    user: { login: 'peer' },
+  }
+  let parentReads = 0
+  const spawn = (cmd, args) => {
+    let output
+    if (args[0] === 'label') output = [{ name: 'boss:todo' }]
+    else if (args[0] === 'issue') output = [raw(1), raw(2), raw(3)]
+    else if (isGraphql(args)) output = rankFactsAnswer(args, facts)
+    else if (args[1] === 'user') output = { login: 'runner' }
+    else if (args[1] === 'repos/acme/tasks/issues/9/comments') {
+      parentReads += 1
+      output = [[claim]]
+    } else output = [[]]
+    return { status: 0, stdout: JSON.stringify(output) }
+  }
+  const adapter = createGithubAdapter({ config, spawn })
+  const rows = await adapter.selectPlanned({ state: 'boss:todo', planClaims: true })
+  assert.equal(parentReads, 1)
+  assert.deepEqual(
+    rows.map((row) => row.parent.planClaimComments?.map(({ id }) => id) ?? null),
+    [[7], [7], null],
+  )
+  assert.deepEqual(rows[0].parent.labels, { nodes: [{ name: 'needs-human' }] })
+  const read = await adapter.readClaimComments('GH-9')
+  assert.equal(read.identifier, 'GH-9')
+  assert.deepEqual(
+    read.comments.map(({ id, author }) => [id, author]),
+    [['7', 'peer']],
   )
 })
 

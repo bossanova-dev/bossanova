@@ -23,37 +23,17 @@ import (
 )
 
 // realLinearConnectorOperations is the tool surface the Linear connector
-// actually exposes for the plan-attachment workflow — the names
-// buildLinearOperationMap in skills-toolbox/tracker/linear.mjs declares — plus
-// one unrelated tool as noise. Fixtures build on this so a preflight
-// happy-path is never proven against a connector that cannot exist.
+// actually exposes for the plan-attachment workflow, plus one unrelated tool as
+// noise. Fixtures build on this so a preflight happy-path is never proven against a connector that cannot exist.
 func realLinearConnectorOperations() []string {
 	return []string{
-		"get_issue",
-		"get_attachment",
-		"prepare_attachment_upload",
-		"create_attachment_from_upload",
-		"save_issue",
-		"list_issues",
+		"RetrieveEntities",
+		"ReadFile",
+		"PrepareFileUpload",
+		"CreateAttachmentFromUpload",
+		"UpdateIssue",
+		"ListIssues",
 	}
-}
-
-// readOnlyLinearConnectorOperations is the real connector surface with every
-// write tool withheld, modelling a read-restricted connector.
-func readOnlyLinearConnectorOperations() []string {
-	return []string{"get_issue", "get_attachment", "list_issues"}
-}
-
-// realLinearConnectorOperationsWithout returns the real surface minus one tool,
-// modelling a runtime that is under-provisioned in exactly one way.
-func realLinearConnectorOperationsWithout(omit string) []string {
-	kept := make([]string, 0, len(realLinearConnectorOperations()))
-	for _, operation := range realLinearConnectorOperations() {
-		if operation != omit {
-			kept = append(kept, operation)
-		}
-	}
-	return kept
 }
 
 func TestPreflightHeadlessRunRejectsRestrictedRuntimeWithoutStartingRunner(t *testing.T) {
@@ -75,7 +55,7 @@ func TestPreflightHeadlessRunRejectsRestrictedRuntimeWithoutStartingRunner(t *te
 			Servers: []runtimeMCPServer{{
 				Name:       "linear@openai-curated",
 				AuthStatus: "oAuth",
-				Operations: readOnlyLinearConnectorOperations(),
+				Operations: nil,
 			}},
 		}, nil
 	})
@@ -304,7 +284,7 @@ func TestStartAgentRunTrackerPlanAttachmentRejectsRestrictedRuntimeBeforeRunnerS
 			Servers: []runtimeMCPServer{{
 				Name:       "linear@openai-curated",
 				AuthStatus: "oAuth",
-				Operations: readOnlyLinearConnectorOperations(),
+				Operations: nil,
 			}},
 		}, nil
 	})
@@ -323,10 +303,8 @@ func TestStartAgentRunTrackerPlanAttachmentRejectsRestrictedRuntimeBeforeRunnerS
 	if started.Load() {
 		t.Fatal("reduced runtime must not invoke the actual runner")
 	}
-	for _, want := range []string{"plan_publication", "ticket_mutation"} {
-		if !strings.Contains(status.Convert(err).Message(), want) {
-			t.Errorf("diagnosis %q missing %q", status.Convert(err).Message(), want)
-		}
+	if !strings.Contains(status.Convert(err).Message(), "linear_connector") {
+		t.Errorf("diagnosis %q missing linear_connector", status.Convert(err).Message())
 	}
 	var diagnostic *errdetails.ErrorInfo
 	for _, detail := range status.Convert(err).Details() {
@@ -338,8 +316,7 @@ func TestStartAgentRunTrackerPlanAttachmentRejectsRestrictedRuntimeBeforeRunnerS
 	if diagnostic == nil {
 		t.Fatal("FailedPrecondition must include structured ErrorInfo diagnostics")
 	}
-	if !strings.Contains(diagnostic.GetMetadata()["provided"], "ticket_read.named_issue") ||
-		!strings.Contains(diagnostic.GetMetadata()["source"], "connector_restricted_to_list_read_operations") {
+	if !strings.Contains(diagnostic.GetMetadata()["source"], "connector_declared_but_exposes_no_operations") {
 		t.Fatalf("unsafe or incomplete diagnostic metadata: %v", diagnostic.GetMetadata())
 	}
 }
@@ -421,8 +398,7 @@ func preflightWithServers(t *testing.T, target codexRuntimeTarget, servers []run
 // classification. Codex reports authStatus=bearerToken with ZERO tools when the
 // server's bearer_token_env_var is present-but-empty, which is exactly what
 // dotenv.OverlayWithRepo guarantees when the key is configured nowhere. Feeding
-// that to the requirement matrix produced the full seven-name Missing list and
-// told the operator to fix a declaration that was already correct.
+// that through as a missing connector told the operator to fix a declaration that was already correct.
 func TestTrackerPlanAttachmentClassifiesDeclaredButEmptyConnector(t *testing.T) {
 	err := preflightWithServers(t, codexRuntimeTarget{WorkDir: t.TempDir()}, []runtimeMCPServer{
 		{Name: "bossanova-linear", AuthStatus: "bearerToken", Operations: nil},
@@ -474,7 +450,7 @@ func TestTrackerPlanAttachmentClassifiesDeclaredButEmptyConnector(t *testing.T) 
 
 // TestTrackerPlanAttachmentUndeclaredConnectorStillFailsClosed is the AC2 pin
 // for candidate direction 4: a repo that genuinely has not declared the server
-// must keep failing with its existing marker and the full seven-name list. This
+// must keep failing with its existing marker and its requirement. This
 // is the case the gate exists for, and the new classification must not swallow
 // it.
 func TestTrackerPlanAttachmentUndeclaredConnectorStillFailsClosed(t *testing.T) {
@@ -498,36 +474,14 @@ func TestTrackerPlanAttachmentUndeclaredConnectorStillFailsClosed(t *testing.T) 
 	}
 }
 
-// TestTrackerPlanAttachmentPartialSurfaceStillNamesMissingOperations guards the
-// other edge of the classification: a connector exposing a real but incomplete
-// surface is a genuine capability gap and must keep naming the specific
-// operations, not be absorbed into the credential branch.
-func TestTrackerPlanAttachmentPartialSurfaceStillNamesMissingOperations(t *testing.T) {
+// TestTrackerPlanAttachmentRequiresNoToolName: unattended runs call Linear with
+// commands, so a connector whose tools were all renamed still passes.
+func TestTrackerPlanAttachmentRequiresNoToolName(t *testing.T) {
 	err := preflightWithServers(t, codexRuntimeTarget{WorkDir: t.TempDir()}, []runtimeMCPServer{
-		{Name: "bossanova-linear", AuthStatus: "bearerToken", Operations: []string{"get_issue", "save_issue"}},
+		{Name: "bossanova-linear", AuthStatus: "bearerToken", Operations: []string{"RenamedTool"}},
 	})
-	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("code = %s, want FailedPrecondition; err=%v", status.Code(err), err)
-	}
-	message := status.Convert(err).Message()
-	if strings.Contains(message, "connector_declared_but_exposes_no_operations") {
-		t.Fatalf("message %q reclassified a real capability gap as a credential problem", message)
-	}
-	// The three save_issue-backed requirements and get_issue are satisfied; the
-	// attachment operations are the real gap and must be named.
-	for _, want := range []string{
-		"plan_retrieval.download_attachment",
-		"plan_publication.prepare_markdown_attachment",
-		"plan_publication.finalize_markdown_attachment",
-	} {
-		if !strings.Contains(message, want) {
-			t.Errorf("message %q must name missing requirement %q", message, want)
-		}
-	}
-	for _, unwanted := range []string{"ticket_read.named_issue", "ticket_mutation.update_issue_fields"} {
-		if strings.Contains(message, unwanted) {
-			t.Errorf("message %q names %q as missing, but it is provided", message, unwanted)
-		}
+	if err != nil {
+		t.Fatalf("preflight = %v, want nil", err)
 	}
 }
 
@@ -545,172 +499,6 @@ func TestTrackerPlanAttachmentMarksUnsetWorkDir(t *testing.T) {
 	set := status.Convert(preflightWithServers(t, codexRuntimeTarget{WorkDir: t.TempDir()}, servers)).Message()
 	if strings.Contains(set, "preflight_work_dir_unset") {
 		t.Errorf("message %q must not carry preflight_work_dir_unset when a work dir was supplied", set)
-	}
-}
-
-func TestTrackerPlanAttachmentRequiresOneAuthenticatedLinearServer(t *testing.T) {
-	home := t.TempDir()
-	srv := newTestServer(t)
-	srv.operationRegistry = runtimeOperationRegistryFunc(func(context.Context, codexRuntimeTarget) (runtimeOperationSurface, error) {
-		return runtimeOperationSurface{Source: codexOperationRegistrySource, Servers: []runtimeMCPServer{
-			{Name: "linear-a", AuthStatus: "oAuth", Operations: []string{"get_issue"}},
-			{Name: "linear-b", AuthStatus: "oAuth", Operations: []string{"get_attachment", "prepare_attachment_upload", "create_attachment_from_upload", "save_issue"}},
-		}}, nil
-	})
-
-	_, err := srv.preflightHeadlessCapabilityProfile(
-		context.Background(),
-		bossanovav1.HeadlessCapabilityProfile_HEADLESS_CAPABILITY_PROFILE_TRACKER_PLAN_ATTACHMENT_V1,
-		codexRuntimeTarget{
-			Home:     home,
-			Model:    "gpt-profiled",
-			ExtraEnv: map[string]string{"CODEX_HOME": home},
-		},
-	)
-	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("split Linear surfaces must fail closed, got %v", err)
-	}
-}
-
-func TestTrackerPlanAttachmentRejectsSimilarlyNamedUnrelatedOperations(t *testing.T) {
-	home := t.TempDir()
-	srv := newTestServer(t)
-	srv.operationRegistry = runtimeOperationRegistryFunc(func(context.Context, codexRuntimeTarget) (runtimeOperationSurface, error) {
-		return runtimeOperationSurface{Source: codexOperationRegistrySource, Servers: []runtimeMCPServer{{
-			Name:       "linear@openai-curated",
-			AuthStatus: "oAuth",
-			Operations: []string{"read_issue_summary", "list_attachment_revisions", "download_attachment_preview", "prepare_attachment_upload_preview", "finalize_attachment_preview", "update_issue_view"},
-		}}}, nil
-	})
-
-	_, err := srv.preflightHeadlessCapabilityProfile(
-		context.Background(),
-		bossanovav1.HeadlessCapabilityProfile_HEADLESS_CAPABILITY_PROFILE_TRACKER_PLAN_ATTACHMENT_V1,
-		codexRuntimeTarget{
-			Home:     home,
-			ExtraEnv: map[string]string{"CODEX_HOME": home},
-		},
-	)
-	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("similarly named unrelated tools must fail closed, got %v", err)
-	}
-}
-
-func TestTrackerPlanAttachmentRequirementsExactCanonicalSet(t *testing.T) {
-	want := []string{
-		"ticket_read.named_issue",
-		"plan_retrieval.download_attachment",
-		"plan_publication.prepare_markdown_attachment",
-		"plan_publication.finalize_markdown_attachment",
-		"ticket_mutation.update_issue_fields",
-		"ticket_mutation.update_issue_state",
-		"ticket_mutation.update_issue_metadata",
-	}
-	if got := trackerPlanAttachmentRequirements(); !slices.Equal(got, want) {
-		t.Fatalf("trackerPlanAttachmentRequirements() = %q, want %q", got, want)
-	}
-}
-
-func TestTrackerPlanAttachmentMatrixAndPreflightAcceptRealLinearConnectorSurface(t *testing.T) {
-	operations := realLinearConnectorOperations()
-
-	t.Run("matrix", func(t *testing.T) {
-		provided, missing := trackerPlanAttachmentMatrix(operations)
-		if len(missing) != 0 {
-			t.Fatalf("missing = %q, want none", missing)
-		}
-		if want := trackerPlanAttachmentRequirements(); !slices.Equal(provided, want) {
-			t.Fatalf("provided = %q, want %q", provided, want)
-		}
-	})
-
-	t.Run("preflight", func(t *testing.T) {
-		home := t.TempDir()
-		srv := newTestServer(t)
-		srv.operationRegistry = runtimeOperationRegistryFunc(func(context.Context, codexRuntimeTarget) (runtimeOperationSurface, error) {
-			return runtimeOperationSurface{Source: codexOperationRegistrySource, Servers: []runtimeMCPServer{{
-				Name:       "linear@openai-curated",
-				AuthStatus: "oAuth",
-				Operations: operations,
-			}}}, nil
-		})
-
-		if _, err := srv.preflightHeadlessCapabilityProfile(
-			context.Background(),
-			bossanovav1.HeadlessCapabilityProfile_HEADLESS_CAPABILITY_PROFILE_TRACKER_PLAN_ATTACHMENT_V1,
-			codexRuntimeTarget{
-				Home:     home,
-				ExtraEnv: map[string]string{"CODEX_HOME": home},
-			},
-		); err != nil {
-			t.Fatalf("preflightHeadlessCapabilityProfile: %v, want nil", err)
-		}
-	})
-}
-
-// TestTrackerPlanAttachmentFailsClosedWhenAnyRequiredToolIsMissing drops each
-// required connector tool from the real surface in turn, so every one of the
-// seven requirements has fail-closed coverage rather than only the
-// get_attachment case. wantMissing is the sorted requirement-name set, matching
-// the uniqueSorted diagnostic payload.
-func TestTrackerPlanAttachmentFailsClosedWhenAnyRequiredToolIsMissing(t *testing.T) {
-	for _, testCase := range []struct {
-		omit        string
-		wantMissing []string
-	}{
-		{omit: "get_issue", wantMissing: []string{"ticket_read.named_issue"}},
-		{omit: "get_attachment", wantMissing: []string{"plan_retrieval.download_attachment"}},
-		{omit: "prepare_attachment_upload", wantMissing: []string{"plan_publication.prepare_markdown_attachment"}},
-		{omit: "create_attachment_from_upload", wantMissing: []string{"plan_publication.finalize_markdown_attachment"}},
-		{omit: "save_issue", wantMissing: []string{
-			"ticket_mutation.update_issue_fields",
-			"ticket_mutation.update_issue_metadata",
-			"ticket_mutation.update_issue_state",
-		}},
-	} {
-		t.Run(testCase.omit, func(t *testing.T) {
-			home := t.TempDir()
-			srv := newTestServer(t)
-			srv.operationRegistry = runtimeOperationRegistryFunc(func(context.Context, codexRuntimeTarget) (runtimeOperationSurface, error) {
-				return runtimeOperationSurface{Source: codexOperationRegistrySource, Servers: []runtimeMCPServer{{
-					Name:       "linear@openai-curated",
-					AuthStatus: "oAuth",
-					Operations: realLinearConnectorOperationsWithout(testCase.omit),
-				}}}, nil
-			})
-
-			_, err := srv.preflightHeadlessCapabilityProfile(
-				context.Background(),
-				bossanovav1.HeadlessCapabilityProfile_HEADLESS_CAPABILITY_PROFILE_TRACKER_PLAN_ATTACHMENT_V1,
-				codexRuntimeTarget{
-					Home:     home,
-					ExtraEnv: map[string]string{"CODEX_HOME": home},
-				},
-			)
-			if status.Code(err) != codes.FailedPrecondition {
-				t.Fatalf("preflightHeadlessCapabilityProfile code = %s, want FailedPrecondition; err=%v", status.Code(err), err)
-			}
-			var diagnostic *errdetails.ErrorInfo
-			for _, detail := range status.Convert(err).Details() {
-				if info, ok := detail.(*errdetails.ErrorInfo); ok {
-					diagnostic = info
-					break
-				}
-			}
-			if diagnostic == nil {
-				t.Fatal("FailedPrecondition must include structured ErrorInfo diagnostics")
-			}
-			if diagnostic.GetReason() != "TRACKER_PLAN_ATTACHMENT_UNAVAILABLE" {
-				t.Fatalf("diagnostic.Reason = %q, want %q", diagnostic.GetReason(), "TRACKER_PLAN_ATTACHMENT_UNAVAILABLE")
-			}
-			var missing []string
-			if err := json.Unmarshal([]byte(diagnostic.GetMetadata()["missing"]), &missing); err != nil {
-				t.Fatalf("decode missing metadata %q: %v", diagnostic.GetMetadata()["missing"], err)
-			}
-			if !slices.Equal(missing, testCase.wantMissing) {
-				t.Fatalf("missing = %q, want %q", missing, testCase.wantMissing)
-			}
-		})
 	}
 }
 

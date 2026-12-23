@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import { readRootMakefile } from '../dev/root-makefile-lib.mjs'
+import { buildLinearOperationMap } from '../../skills-toolbox/tracker/linear.mjs'
 import assert from 'node:assert/strict'
 import {
   VENDOR_MAP,
@@ -665,6 +666,17 @@ test('withSkillSourceRewriteLock waits for a successor to the stale sentinel', a
   }
 })
 
+test('every toolbox with the tracker CLI ships the helpers its operations run', () => {
+  const helpers = Object.values(buildLinearOperationMap('fixture')).flatMap((op) =>
+    op.command ? [op.command.helper] : [],
+  )
+  assert.ok(helpers.length > 0)
+  for (const [core, files] of Object.entries(VENDORED_FILES)) {
+    if (!files.includes('tracker/cli.mjs')) continue
+    for (const helper of helpers) assert.ok(files.includes(helper), `${core} lacks ${helper}`)
+  }
+})
+
 test('VENDORED_FILES routes each helper to the right skills', () => {
   assert.deepEqual(
     VENDORED_FILES['boss-epic'].sort(),
@@ -754,6 +766,7 @@ test('VENDORED_FILES routes each helper to the right skills', () => {
       'tracker/linear-issue-create.mjs',
       // linear.mjs re-exports applyIssueWrites from linear-issue-writes.mjs.
       'tracker/linear-issue-writes.mjs',
+      'tracker/linear-operations.mjs',
       'tracker/linear-planned-query.mjs',
       'tracker/linear-rank-facts.mjs',
       'tracker/linear-settle-reads.mjs',

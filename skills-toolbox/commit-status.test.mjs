@@ -344,15 +344,11 @@ test('main post — boss/build success asks the ready gate with the head and the
       '/tmp/v',
       '--reviewed-head-file',
       '/tmp/h',
-      '--base',
-      'main',
     ],
     { spawn, readyGateReport: (flags) => (asked.push(flags), { ready: true, reasons: [] }) },
   )
   assert.equal(exitCode, 0)
-  assert.deepEqual(asked, [
-    { head: SHA, reviewVerdictFile: '/tmp/v', reviewedHeadFile: '/tmp/h', base: 'main' },
-  ])
+  assert.deepEqual(asked, [{ head: SHA, reviewVerdictFile: '/tmp/v', reviewedHeadFile: '/tmp/h' }])
   assert.equal(calls.length, 1)
   assert.ok(!calls[0].args.some((a) => /review|base=/.test(a)), 'gate flags never reach gh')
 })
@@ -365,7 +361,7 @@ test('main post — a not-ready boss/build success is refused with exit 3 and no
       spawn,
       readyGateReport: () => ({
         ready: false,
-        reasons: ['review-not-clean', 'tree-changed-since-review'],
+        reasons: ['review-not-clean', 'reviewed-head-unknown'],
       }),
     },
   )
@@ -376,11 +372,11 @@ test('main post — a not-ready boss/build success is refused with exit 3 and no
     sha: SHA,
     context: 'boss/build',
     state: 'success',
-    reasons: ['review-not-clean', 'tree-changed-since-review'],
+    reasons: ['review-not-clean', 'reviewed-head-unknown'],
   })
   assert.equal(
     stderr,
-    'commit-status: refused boss/build success: review-not-clean, tree-changed-since-review',
+    'commit-status: refused boss/build success: review-not-clean, reviewed-head-unknown',
   )
 })
 
@@ -419,7 +415,7 @@ test('main post — gate flags on any post but a boss/build success are a usage 
     ['boss/build', 'failure'],
     ['boss/verify', 'success'],
   ]) {
-    for (const flag of ['--review-verdict-file', '--reviewed-head-file', '--base']) {
+    for (const flag of ['--review-verdict-file', '--reviewed-head-file']) {
       const { spawn, calls } = fakeSpawn()
       assert.throws(
         () =>
@@ -457,13 +453,12 @@ test('readyGateOptions maps receipt flags without partial or route opt-ins', () 
   assert.deepEqual(
     readyGateOptions({
       sha: SHA,
-      base: 'main',
       'review-verdict-file': '/tmp/v',
       'reviewed-head-file': '/tmp/h',
       partial: true,
       honourRoute: true,
     }),
-    { head: SHA, base: 'main', reviewVerdictFile: '/tmp/v', reviewedHeadFile: '/tmp/h' },
+    { head: SHA, reviewVerdictFile: '/tmp/v', reviewedHeadFile: '/tmp/h' },
   )
 })
 
@@ -482,7 +477,7 @@ test('single seam — a boss/build receipt never takes the PARTIAL route file', 
     writeFileSync(path.join(gitDir, 'boss-build-ready-route'), 'partial\n')
     const report = (options) => readyGateReport(options, { cwd: dir })
     // The CLI honours the route file in this same repo...
-    assert.equal(gateMain(['--head', SHA], { cwd: dir }).admittedFor, 'partial')
+    assert.equal(gateMain([], { cwd: dir }).admittedFor, 'partial')
     // ...but the receipt's in-process gate does not, so the post is refused.
     const { spawn, calls } = fakeSpawn()
     const refused = main(['post', '--context', 'boss/build', '--state', 'success', '--sha', SHA], {
@@ -780,8 +775,6 @@ test('CLI post — boss/build success runs the real ready gate: refused (3) or p
         missing,
         '--reviewed-head-file',
         missing,
-        '--base',
-        'main',
       ])
       assert.equal(refused.status, 3, refused.stderr)
       assert.equal(JSON.parse(refused.stdout).verdict, 'refused')
@@ -804,8 +797,6 @@ test('CLI post — boss/build success runs the real ready gate: refused (3) or p
         verdictFile,
         '--reviewed-head-file',
         missing,
-        '--base',
-        'main',
       ])
       assert.equal(posted.status, 0, posted.stderr)
       assert.equal(JSON.parse(posted.stdout).verdict, 'posted')
@@ -816,8 +807,8 @@ test('CLI post — boss/build success runs the real ready gate: refused (3) or p
   }
 })
 
-test('boss/build refuses a disabled note after a tree-changing commit', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'commit-status-disabled-'))
+test('boss/build posted past the reviewed head names the reviewed commit, not the new one', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'commit-status-later-'))
   try {
     const git = (...args) => {
       const r = spawnSync(
@@ -840,25 +831,48 @@ test('boss/build refuses a disabled note after a tree-changing commit', () => {
     writeFileSync(path.join(dir, 'file'), 'base')
     git('add', 'file')
     git('commit', '-m', 'base')
-    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
     const reviewed = git('rev-parse', 'HEAD')
+    const pushed = () =>
+      git(
+        'update-ref',
+        '--create-reflog',
+        'refs/remotes/origin/main',
+        'HEAD',
+        '-m',
+        'update by push',
+      )
+    pushed()
     const gitDir = git('rev-parse', '--absolute-git-dir')
-    writeFileSync(path.join(gitDir, 'boss-build-review-verdict'), 'REVIEW_VERDICT=disabled\n')
+    writeFileSync(path.join(gitDir, 'boss-build-review-verdict'), 'REVIEW_VERDICT=clean\n')
     writeFileSync(path.join(gitDir, 'boss-build-reviewed-head'), reviewed)
     const { spawn, calls } = fakeSpawn()
     const post = (head) =>
       main(
-        ['post', '--context', 'boss/build', '--state', 'success', '--sha', head, '--base', 'main'],
+        [
+          'post',
+          '--context',
+          'boss/build',
+          '--state',
+          'success',
+          '--sha',
+          head,
+          '--description',
+          'repair pushed',
+        ],
         { spawn, readyGateReport: (options) => readyGateReport(options, { cwd: dir }) },
       )
+    const described = () => calls.at(-1).args.find((a) => a.startsWith('description='))
     assert.equal(post(reviewed).exitCode, 0)
+    assert.equal(described(), 'description=repair pushed')
     writeFileSync(path.join(dir, 'file'), 'repair')
     git('add', 'file')
     git('commit', '-m', 'repair')
-    const refused = post(git('rev-parse', 'HEAD'))
-    assert.equal(refused.exitCode, 3)
-    assert.deepEqual(refused.result.reasons, ['tree-changed-since-review'])
-    assert.equal(calls.length, 1, 'changed head never posts to GitHub')
+    pushed()
+    assert.equal(post(git('rev-parse', 'HEAD')).exitCode, 0)
+    assert.equal(
+      described(),
+      `description=repair pushed; reviewed at ${reviewed.slice(0, 12)}; later commits checked by CI, not review`,
+    )
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

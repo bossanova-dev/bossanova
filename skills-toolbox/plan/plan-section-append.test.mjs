@@ -7,7 +7,6 @@ import { spawnSync } from 'node:child_process'
 import { appendSectionBullets, planningBullet, sectionListMarker } from './plan-section-append.mjs'
 import { runCli } from '../tracker/cli.mjs'
 import { applyDescriptionPatch } from '../tracker/description-patch.mjs'
-import { buildLinearOperationMap } from '../tracker/linear.mjs'
 import { region } from '../../scripts/test-infra/gate-region-lib.mjs'
 import { openPullRequestOverlaps } from './plan-open-prs.mjs'
 import { inertReferences } from './plan-inert-references.mjs'
@@ -185,7 +184,12 @@ test('Planning and Open Questions appends reach Linear as safe description delta
         errWrite: (s) => {
           err += s
         },
-        resolveAdapter: () => ({ operationMap: buildLinearOperationMap('linear') }),
+        resolveAdapter: () => ({
+          operationMap: {
+            writeDescription: { tool: 'mcp__fixture__write', summary: '{id, description}' },
+            patchDescription: { tool: 'mcp__fixture__patch', summary: '{id, patch}' },
+          },
+        }),
       },
     )
     assert.equal(code, 0, err)

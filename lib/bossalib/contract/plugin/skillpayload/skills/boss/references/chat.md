@@ -33,7 +33,7 @@ Starts a brand-new live chat inside an existing session, reusing that session's 
 - `--agent` — Agent plugin to run (empty inherits the session's agent)
 - `--effort` — Agent reasoning effort, such as low or high (empty inherits like --model)
 - `--json` — Emit the new chat as a machine-readable JSON envelope
-- `--model` — Agent model id (empty inherits the session's model when the chat runs the session's agent, else the agent's default)
+- `--model` — Agent model id (empty inherits the session's model when the chat runs the session's agent, else the agent's default; a Claude verify or repair chat never inherits it and runs the pinned plugin model, else sonnet)
 - `--pool` — Run this chat's main agent on the best usable key of this pool (a third-party pool name, or anthropic). Claude only
 - `--role` — Purpose of the new chat: operator, coordinator, build, repair or verify. Automation may replace an idle build, repair or verify chat, never an operator or coordinator one (default: operator)
 - `--subagent-pool` — Run this chat's no-model subagents on this pool (a third-party pool name, or anthropic). Claude only; must differ from the main pool. --subagent-pool= (empty) keeps subagents on the main pool even when the session sets one

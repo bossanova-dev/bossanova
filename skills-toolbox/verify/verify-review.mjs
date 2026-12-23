@@ -266,8 +266,6 @@ export function recordReview(options, deps = {}) {
       join(runDir, 'review-verdict'),
       '--reviewed-head-file',
       join(runDir, 'reviewed-head'),
-      '--base',
-      plan.baseRef,
       ...(options.repo ? ['--repo', options.repo] : []),
     ],
     { spawn, readyGateReport: (gateOptions) => gate(gateOptions, { spawn, cwd }) },

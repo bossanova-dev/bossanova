@@ -142,6 +142,9 @@ func (s *Server) recordNewChat(ctx context.Context, msg *pb.RecordChatRequest) (
 	if err := s.bindNewChatPools(ctx, msg, agentName, model, &params); err != nil {
 		return nil, err
 	}
+	// Set after the pools bind, which read only what the caller asked for.
+	// No session model passed: an unnamed chat takes the session's at launch.
+	params.Model = session.ChatModel(params.Model, agentName, params.Role, "", "")
 	chat, err := s.agentChats.Create(ctx, params)
 	if err != nil {
 		return nil, recordChatCreateError(err, msg.AgentSessionId)

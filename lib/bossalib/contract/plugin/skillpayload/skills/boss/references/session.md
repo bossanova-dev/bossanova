@@ -161,7 +161,7 @@ Use --json on the non-interactive path for a machine-readable envelope instead o
 - `--effort` — Agent reasoning effort to run this session under; empty = agent default
 - `--force` — Create the session even if the ticket already shipped via a tagged PR or another active session already owns it (bypasses the already-shipped and duplicate-session guards). Non-interactive --repo + --prompt path only
 - `--json` — Emit the created session as a stable JSON schema instead of the two-line output
-- `--model` — Agent model id to run this session under (e.g. an Opus id); empty = agent default
+- `--model` — Agent model id to run this session under (e.g. an Opus id); empty = agent default, except that a Claude --prompt of /boss-plan, /boss-verify or /boss-repair runs sonnet unless a plugin model is pinned
 - `--no-attach` — Alias for --detach
 - `--policy-ref` — Trial verify policy for a --verify-only session: boss-verify judges with the .boss-skills.json and verify extensions on origin/<ref> instead of the PR base, and every verdict parks without merging. Requires --verify-only
 - `--pool` — Run the main agent on the best usable key of this pool (a third-party pool name, or anthropic). Claude only; mutually exclusive with --account. Non-interactive --repo + --prompt path only

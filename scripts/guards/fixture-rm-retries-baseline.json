@@ -70,7 +70,6 @@
   "skills-toolbox/boss-binary.test.mjs": 2,
   "skills-toolbox/build/completion-gate.test.mjs": 2,
   "skills-toolbox/build/followup-route.test.mjs": 1,
-  "skills-toolbox/build/ready-gate.test.mjs": 3,
   "skills-toolbox/ci-wait.test.mjs": 4,
   "skills-toolbox/commit-status.test.mjs": 5,
   "skills-toolbox/cron-gates/boss-release.test.mjs": 1,

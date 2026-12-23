@@ -22,7 +22,10 @@ type DisplayEntry struct {
 	// unreceipted head, so whichever tracker writer sees a push first cannot
 	// erase the receipted ancestor the display poller carries the receipt from
 	// (BOS-1452). Daemon-internal and in-memory only.
-	ReceiptHeadSHA      string
+	ReceiptHeadSHA string
+	// ReceiptUnreviewed latches with ReceiptHeadSHA: that receipt says no
+	// review ran.
+	ReceiptUnreviewed   bool
 	HasFailures         bool
 	HasChangesRequested bool
 	ChangesRequestedBy  []string
@@ -156,15 +159,16 @@ func (t *DisplayTracker) Set(sessionID string, info vcs.DisplayInfo) {
 		serveError = oldEntry.ServeError
 	}
 	var receiptHeadSHA string
+	var receiptUnreviewed bool
 	if existed {
-		receiptHeadSHA = oldEntry.ReceiptHeadSHA
+		receiptHeadSHA, receiptUnreviewed = oldEntry.ReceiptHeadSHA, oldEntry.ReceiptUnreviewed
 	}
 	var blockedRunWorkingAt time.Time
 	if existed {
 		blockedRunWorkingAt = oldEntry.BlockedRunWorkingAt
 	}
 	if info.HasBuildReceipt && info.HeadSHA != "" {
-		receiptHeadSHA = info.HeadSHA
+		receiptHeadSHA, receiptUnreviewed = info.HeadSHA, info.ReceiptUnreviewed
 	} else if info.BuildReceiptSeen && info.HeadSHA != "" && info.HeadSHA != receiptHeadSHA {
 		// A pending or failed boss/build on a newer head supersedes the
 		// latched success: carrying from it would skip that head's verdict.
@@ -175,6 +179,7 @@ func (t *DisplayTracker) Set(sessionID string, info vcs.DisplayInfo) {
 		HasBuildReceipt:     info.HasBuildReceipt,
 		IsPartial:           info.IsPartial,
 		ReceiptHeadSHA:      receiptHeadSHA,
+		ReceiptUnreviewed:   receiptUnreviewed,
 		HasFailures:         info.HasFailures,
 		HasChangesRequested: info.HasChangesRequested,
 		ChangesRequestedBy:  info.ChangesRequestedBy,

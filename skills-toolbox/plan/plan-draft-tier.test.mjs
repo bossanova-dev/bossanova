@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
-import { tierForEstimate, planBodyBytes } from './plan-draft-tier.mjs'
+import { DEFAULT_CONFIG, withTrackerDefaults } from '../skill-config.mjs'
+import { tierForEstimate, planBodyBytes, routeTicket } from './plan-draft-tier.mjs'
 
 const helper = resolve('skills-toolbox/plan/plan-draft-tier.mjs')
 function fixture() {
@@ -128,4 +129,68 @@ test('fenced template headings count toward the plan body budget', () => {
     assert.notEqual(result.status, 0)
     assert.match(result.stderr, /plan-over-tier-budget/)
   }
+})
+
+const size = (over, ticket) =>
+  routeTicket({
+    issue: {
+      title: 'Fix a typo',
+      description: 'Change "teh" to "the".',
+      labels: [],
+      attachments: [],
+      ...ticket,
+    },
+    estimate: 2,
+    sensitive: 'none',
+    clear: true,
+    openQuestion: false,
+    redact: false,
+    config: withTrackerDefaults(DEFAULT_CONFIG),
+    ...over,
+  }).route
+
+test('a small clear ticket goes direct', () => {
+  assert.equal(size({}), 'direct')
+  assert.equal(size({ clear: false }), 'light')
+  assert.equal(size({}, { attachments: [{ title: 'crash.log' }] }), 'light')
+  assert.equal(size({}, { description: '' }), 'light')
+  assert.equal(size({}, { labels: ['epic'] }), 'light')
+})
+
+test('a sensitive or oversized ticket is planned in full', () => {
+  assert.equal(size({ sensitive: 'auth' }), 'full')
+  assert.equal(size({ estimate: 3 }), 'full')
+  assert.equal(size({ estimate: 1 }, { estimate: 5 }), 'full')
+})
+
+test('a ticket with text to redact is planned in full', () => {
+  assert.equal(size({ redact: true }), 'full')
+  assert.equal(size({}, { description: 'Point the probe at db1.corp.internal.' }), 'full')
+})
+
+test('a route the drafter raises gets its reviewers and is never lowered', () => {
+  const f = fixture()
+  const issue = join(f.scratch, 'ABC-1.precheck.json')
+  writeFileSync(issue, JSON.stringify({ title: 'Fix it', description: 'Somewhere.', labels: [] }))
+  const cli = (...args) =>
+    spawnSync(process.execPath, [helper, ...args, '--run-scratch', f.scratch, '--issue', 'ABC-1'], {
+      encoding: 'utf8',
+    })
+  const run = (...args) => {
+    const r = cli(...args)
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout && JSON.parse(r.stdout)
+  }
+  const sizing = ['--sensitive', 'none', '--clear', 'no', '--open-question', 'no']
+  assert.notEqual(cli('route', '--issue-json', issue, '--estimate', '2', ...sizing).status, 0)
+  sizing.push('--redact', 'no')
+  assert.notEqual(cli('route', '--issue-json', issue, '--estimate', '', ...sizing).status, 0)
+  run('route', '--issue-json', issue, '--estimate', '2', ...sizing)
+  assert.equal(run('show').planReviewers, false)
+  // The light route drafts an estimate of 2 within the light limits.
+  assert.equal(run('select', '--estimate', '2').tier, 'light')
+  assert.equal(run('select', '--estimate', '3').tier, 'standard')
+  assert.equal(run('show').planReviewers, true)
+  run('select', '--estimate', '1')
+  assert.equal(run('show').route, 'full')
 })

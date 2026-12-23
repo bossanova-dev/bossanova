@@ -27,7 +27,7 @@ Do not use this to wait for or monitor something already in flight; see `boss cr
 - `--effort` — Agent reasoning effort each fire runs under, such as low or high (empty = plugin default)
 - `--enabled` — Whether the job is enabled (default: true)
 - `--gate` — Gate command run before each fire (empty = no gate)
-- `--model` — Agent model id (empty = plugin default)
+- `--model` — Agent model id (empty = pinned plugin model, else sonnet for a Claude /boss-plan, /boss-verify or /boss-repair prompt, else the agent's default)
 - `--name` — Job name (required)
 - `--prompt` — Prompt / plan for each run
 - `--prompt-file` — Read the prompt from a file (or '-' for stdin)

@@ -299,7 +299,7 @@ func (m *FormModel) buildForm() {
 	fields = append(fields,
 		huh.NewInput().
 			Title("Model").
-			Description("Agent model id (eg. claude-opus-5). blank = use the agent's default.").
+			Description("Agent model id (eg. claude-opus-5). blank = the agent's default, or sonnet for a Claude plan, verify or repair prompt.").
 			Suggestions(modelSuggestions(m.fd.agentName)).
 			Value(&m.fd.model),
 	)

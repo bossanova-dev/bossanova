@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
@@ -158,7 +159,7 @@ func interactiveTranscriptPaths(worktreePath string, chat *domain.AgentChat) ([]
 	}
 	switch chat.AgentName {
 	case "claude":
-		transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, chatResumeSessionIDForServer(chat))
+		transcript, err := claudetranscript.Path(worktreePath, chatResumeSessionIDForServer(chat))
 		if err != nil {
 			return nil, err
 		}

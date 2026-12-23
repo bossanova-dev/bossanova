@@ -92,6 +92,7 @@ go_library(
         "//lib/bossalib/contract/daemon/chatcontrol",
         "//lib/bossalib/contract/daemon/trackerref",
         "//lib/bossalib/contract/plugin/agenterr",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/skillinstall",
         "//lib/bossalib/contract/plugin/statusdetect",
         "//lib/bossalib/displaystatus",
@@ -266,6 +267,7 @@ go_test(
     deps = [
         "//lib/bossalib/agentcred",
         "//lib/bossalib/contract/cloud/sqlutil",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/skillinstall",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/clocktest",
@@ -286,7 +288,6 @@ go_test(
         "//services/bossd/internal/detach",
         "//services/bossd/internal/detach/detachgate",
         "//services/bossd/internal/domain",
-        "//services/bossd/internal/domain/agenttelemetry",
         "//services/bossd/internal/domain/questionsignal",
         "//services/bossd/internal/evidence",
         "//services/bossd/internal/ghusage",

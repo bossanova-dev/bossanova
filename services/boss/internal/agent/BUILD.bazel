@@ -5,10 +5,12 @@ go_library(
     srcs = ["title.go"],
     importpath = "github.com/recurser/boss/internal/agent",
     visibility = ["//services/boss:__subpackages__"],
+    deps = ["//lib/bossalib/contract/plugin/claudetranscript"],
 )
 
 go_test(
     name = "agent_test",
     srcs = ["title_test.go"],
     embed = [":agent"],
+    deps = ["//lib/bossalib/contract/plugin/claudetranscript"],
 )

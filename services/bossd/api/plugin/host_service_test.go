@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/adapter/dotenv"
 
 	"github.com/recurser/bossd/internal/domain"
@@ -27,7 +28,6 @@ import (
 	"github.com/recurser/bossd/internal/adapter/proofenv"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
-	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 	"github.com/recurser/bossd/internal/session"
 	"github.com/recurser/bossd/internal/status"
 	"google.golang.org/grpc"
@@ -2571,9 +2571,9 @@ func TestWaitChatRunRecordsTelemetryFromClaudeTranscriptDirectory(t *testing.T) 
 	if err := os.WriteFile(bossalog.AgentLogFile(srv.agentLogsDir, resp.GetAgentSessionId()), []byte(`raw tmux output is not structured telemetry`+"\n"), 0o600); err != nil {
 		t.Fatalf("write daemon log: %v", err)
 	}
-	transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, resp.GetAgentSessionId())
+	transcript, err := claudetranscript.Path(worktreePath, resp.GetAgentSessionId())
 	if err != nil {
-		t.Fatalf("ClaudeTranscriptPath: %v", err)
+		t.Fatalf("claudetranscript.Path: %v", err)
 	}
 	childDir := filepath.Join(filepath.Dir(transcript), resp.GetAgentSessionId(), "subagents")
 	if err := os.MkdirAll(childDir, 0o700); err != nil {

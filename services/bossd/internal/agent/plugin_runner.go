@@ -16,6 +16,7 @@ import (
 
 	"github.com/recurser/bossalib/contract/cloud/sqlutil"
 	"github.com/recurser/bossalib/contract/plugin/agenterr"
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/domain"
@@ -377,7 +378,7 @@ func tallyAgentLog(ctx context.Context, path, agentSessionID, workDir string, si
 		return agenttelemetry.Counts{}, err
 	}
 	if workDir != "" {
-		transcript, err := agenttelemetry.ClaudeTranscriptPath(workDir, agentSessionID)
+		transcript, err := claudetranscript.Path(workDir, agentSessionID)
 		if err == nil {
 			if _, statErr := os.Stat(transcript); statErr == nil {
 				counts, err := agenttelemetry.TallyClaudePathWithChildrenSinceContext(ctx, transcript, filepath.Dir(transcript), agentSessionID, since)

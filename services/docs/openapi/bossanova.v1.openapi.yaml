@@ -1246,8 +1246,19 @@ paths:
     post:
       tags:
         - bossanova.v1.OrchestratorService
-      summary: GetCloudAccessStatus
-      description: Cloud billing and access. User-authenticated.
+      summary: Cloud billing and access. User-authenticated.
+      description: |-
+        A new account has no trusted device until a daemon enrolls, and a daemon
+         needs a paid plan to enroll. So GetCloudAccessStatus, CreateCheckoutSession
+         and RefreshCloudEntitlements declare AUTHZ_LEVEL_DEVICE_ENROLLMENT, which
+         admits a signed-in user whose device is unapproved. Permission and handler
+         checks still apply. The billing portal still needs an approved device.
+
+         No API version bump: the three calls only turn require-mode refusals into
+         successes for unapproved users. The web is co-deployed, the version-skewed
+         boss CLI and TUI simply stop being refused, approved and verify/off callers
+         see no change, and no response transform can carry an admission change; see
+         docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
       operationId: bossanova.v1.OrchestratorService.GetCloudAccessStatus
       parameters:
         - name: Connect-Protocol-Version
@@ -8842,6 +8853,17 @@ components:
         subagentModel:
           type: string
           title: subagent_model
+        accountId:
+          type:
+            - string
+            - "null"
+          title: account_id
+          description: |-
+            The chat's OWN rotation account. Absent = the chat has no binding of its
+             own, so one running the session's agent uses Session.account_id; present
+             and empty = explicitly the system-default account. Read-only and
+             non-secret. Additive, so older clients ignore it and no dated apiversion
+             bump is needed.
       title: AgentChat
       additionalProperties: false
       description: AgentChat represents an agent conversation associated with a session.
@@ -10466,11 +10488,9 @@ components:
             type: string
           title: account_ids
           description: |-
-            No wire message carries a chat's account today (AgentChat has no
-             account_id), so this dimension is resolved daemon-side from the
-             agent_chats.account_id column. The delivery child either keeps resolving it
-             there or adds account_id to AgentChat. The "" default account is not
-             addressable.
+            Matched against AgentChat.account_id, the chat's own binding, which the
+             daemon reads from the agent_chats.account_id column. The "" default account
+             is not addressable.
         daemonIds:
           type: array
           items:

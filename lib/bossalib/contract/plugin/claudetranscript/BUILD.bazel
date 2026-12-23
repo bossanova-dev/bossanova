@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "claudetranscript",
+    srcs = ["claudetranscript.go"],
+    importpath = "github.com/recurser/bossalib/contract/plugin/claudetranscript",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "claudetranscript_test",
+    srcs = ["claudetranscript_test.go"],
+    embed = [":claudetranscript"],
+)

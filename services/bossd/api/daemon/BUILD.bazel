@@ -191,6 +191,7 @@ go_library(
         "//lib/bossalib/contract/daemon/trackerref",
         "//lib/bossalib/contract/plugin/agentsession",
         "//lib/bossalib/contract/plugin/answertext",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/plugin",
         "//lib/bossalib/daemonstate",
         "//lib/bossalib/displaystatus",

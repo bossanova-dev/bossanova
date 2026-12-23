@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"context"
-	"crypto/x509"
 	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
@@ -11,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/gen/bossanova/v1/bossanovav1connect"
+	"github.com/recurser/bossalib/wstunnel"
 	"github.com/recurser/bossd/internal/adapter/tmux"
 	"github.com/rs/zerolog"
+	"golang.org/x/net/http2"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -30,8 +32,8 @@ import (
 // A connect handler cannot express the shape (returning from it ends the
 // stream), so halfOpenServer mounts a raw http.Handler at the procedure paths
 // and drives the wire format by hand. The client side is the production stack:
-// buildHTTPSUpstreamTransport (http.Transport + http2.ConfigureTransports) →
-// the generated connect client → the real openers.
+// BuildUpstreamHTTPClient (HTTP/2 inside a WebSocket) → the generated connect
+// client → the real openers.
 
 // halfOpenDeadline bounds every wait in this file, so a regression fails the
 // test instead of hanging the package.
@@ -43,7 +45,7 @@ const halfOpenDeadline = 5 * time.Second
 // half-open shape.
 const connectStreamContentType = "application/connect+proto"
 
-// halfOpenServer is an HTTP/2-over-TLS server whose stream handlers write
+// halfOpenServer is a daemon-tunnel server whose stream handlers write
 // their data frames and the Connect end-stream envelope, flush, and then hold
 // the HTTP/2 stream open — never reading the request body — until the client
 // aborts the stream or the test releases them.
@@ -109,26 +111,25 @@ func newHalfOpenServer(t *testing.T) *halfOpenServer {
 		CommandId: "half-open",
 	}, &h.daemonOpens))
 
-	h.srv = httptest.NewUnstartedServer(mux)
-	h.srv.EnableHTTP2 = true
-	h.srv.StartTLS()
+	h.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ws, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		conn := wstunnel.Conn(ws)
+		defer func() { _ = conn.Close() }()
+		(&http2.Server{}).ServeConn(conn, &http2.ServeConnOpts{Handler: mux}) //nolint:staticcheck // The production server serves the tunnel the same way.
+	}))
 
-	// The production HTTPS stack. Add the test certificate to the existing
-	// TLS config rather than replacing it: replacing drops the h2 ALPN entry
-	// http2.ConfigureTransports installed, and connect then refuses the bidi
-	// stream as HTTP/1.1.
-	tr, _ := buildHTTPSUpstreamTransport()
-	pool := x509.NewCertPool()
-	pool.AddCert(h.srv.Certificate())
-	tr.TLSClientConfig.RootCAs = pool
-	h.client = bossanovav1connect.NewOrchestratorServiceClient(&http.Client{Transport: tr}, h.srv.URL)
+	client := BuildUpstreamHTTPClient(h.srv.URL)
+	h.client = bossanovav1connect.NewOrchestratorServiceClient(client, h.srv.URL)
 
 	t.Cleanup(func() {
-		// Release any handler still holding a stream (the red case), then let
-		// Close join every handler before the transport is dropped.
+		// Release any handler still holding a stream (the red case), then
+		// close the tunnel.
 		h.releaseAll()
+		client.CloseIdleConnections()
 		h.srv.Close()
-		tr.CloseIdleConnections()
 	})
 	return h
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/domain/agenttelemetry"
@@ -100,7 +101,7 @@ func tallyInteractiveAgentRun(ctx context.Context, client agent.RunnerClient, wo
 	}
 	switch chat.AgentName {
 	case "claude":
-		transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, chatResumeSessionID(chat))
+		transcript, err := claudetranscript.Path(worktreePath, chatResumeSessionID(chat))
 		if err != nil {
 			return agenttelemetry.Counts{}, err
 		}

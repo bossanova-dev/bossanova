@@ -135,6 +135,9 @@ func detailsAppOnFullList(t *testing.T, s *pb.Session, height int) tea.Model {
 func TestChatPickerConfirmPromptsFitTheScreen(t *testing.T) {
 	prNum := int32(42)
 	ready := &pb.Session{Id: "session-1", Title: "Ship the widget", PrNumber: &prNum, DisplayStatus: pb.DisplayStatus_DISPLAY_STATUS_PASSING}
+	// Bound to an account, so picking the unmanaged row is a real switch.
+	bound := proto.CloneOf(ready)
+	bound.AccountId = proto.String("acct-1")
 	prompts := []struct {
 		name    string
 		session *pb.Session
@@ -145,7 +148,7 @@ func TestChatPickerConfirmPromptsFitTheScreen(t *testing.T) {
 		{"archive", ready, pressKey('a'), "Archive this session?"},
 		{"merge", ready, pressKey('m'), "Merge PR #42?"},
 		{"rename", ready, pressKey('r'), "[enter] save"},
-		{"switch account", ready, func(model tea.Model) tea.Model {
+		{"switch account", bound, func(model tea.Model) tea.Model {
 			a := model.(App)
 			model, _ = a.Update(chatpicker.RefreshMsg{
 				DaemonStatuses: map[string]string{a.chatPicker.SelectedChatID(): ui.StatusWorking},

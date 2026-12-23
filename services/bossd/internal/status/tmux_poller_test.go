@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/recurser/bossalib/contract/plugin/statusdetect"
@@ -25,7 +26,6 @@ import (
 	"github.com/recurser/bossd/internal/adapter/tmux"
 	"github.com/recurser/bossd/internal/agent"
 	"github.com/recurser/bossd/internal/db"
-	"github.com/recurser/bossd/internal/domain/agenttelemetry"
 	"github.com/recurser/bossd/internal/domain/questionsignal"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
@@ -873,7 +873,7 @@ func TestTmuxStatusPoller_DeadPaneRecordsClaudeTelemetry(t *testing.T) {
 	agentSessionID := "claude-telemetry"
 	startedAt := time.Date(2026, 8, 26, 1, 0, 0, 0, time.UTC)
 	worktreePath := filepath.Join(tmpHome, "repo")
-	transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, agentSessionID)
+	transcript, err := claudetranscript.Path(worktreePath, agentSessionID)
 	if err != nil {
 		t.Fatalf("claude transcript path: %v", err)
 	}

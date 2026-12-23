@@ -2,33 +2,26 @@ package upstream
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"golang.org/x/net/http2"
 )
 
-// TestBuildUpstreamHTTPClient_HTTPSPreservesProxy verifies the production
-// (TLS) path preserves net/http's environment proxy behavior. Corporate and
-// controlled production environments may depend on HTTPS_PROXY/NO_PROXY; using
-// a raw *http2.Transport bypasses that proxy support.
-func TestBuildUpstreamHTTPClient_HTTPSPreservesProxy(t *testing.T) {
+// TestUpgradeTransportPreservesProxy verifies the WebSocket dial keeps
+// net/http's environment proxy behavior. Corporate and controlled production
+// environments may depend on HTTPS_PROXY/NO_PROXY.
+func TestUpgradeTransportPreservesProxy(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://proxy.example:3128")
 	t.Setenv("NO_PROXY", "")
 
-	c := BuildUpstreamHTTPClient("https://orchestrator.bossanova.dev")
-	wrapped, ok := c.Transport.(*RedialTransport)
-	if !ok {
-		t.Fatalf("transport = %T, want *RedialTransport", c.Transport)
-	}
-	tr, ok := wrapped.Current().(*http.Transport)
-	if !ok {
-		t.Fatalf("https:// path: expected *http.Transport, got %T", c.Transport)
-	}
+	tr := newUpgradeTransport()
 	if tr.Proxy == nil {
-		t.Fatal("https:// path: expected ProxyFromEnvironment-compatible proxy function")
+		t.Fatal("expected ProxyFromEnvironment-compatible proxy function")
 	}
-	req, err := http.NewRequest(http.MethodPost, "https://orchestrator.bossanova.dev", nil)
+	req, err := http.NewRequest(http.MethodGet, "https://orchestrator.bossanova.dev/ws/daemon", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,21 +32,54 @@ func TestBuildUpstreamHTTPClient_HTTPSPreservesProxy(t *testing.T) {
 	if proxyURL == nil || proxyURL.String() != "http://proxy.example:3128" {
 		t.Fatalf("proxy URL = %v, want http://proxy.example:3128", proxyURL)
 	}
-	if c.Timeout != 0 {
-		t.Errorf("Timeout = %s, want 0 (long-lived bidi streams must not have a client wall-clock timeout)", c.Timeout)
+}
+
+// A redirect followed on the upgrade would move the tunnel, and every bearer
+// token sent through it, to another origin.
+func TestBuildUpstreamHTTPClient_RefusesRedirect(t *testing.T) {
+	var elsewhereRequests atomic.Int32
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		elsewhereRequests.Add(1)
+	}))
+	t.Cleanup(elsewhere.Close)
+	orchestrator := httptest.NewServer(http.RedirectHandler(elsewhere.URL, http.StatusFound))
+	t.Cleanup(orchestrator.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, orchestrator.URL+"/call", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := BuildUpstreamHTTPClient(orchestrator.URL).Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("request through a redirected upgrade succeeded, want a dial error")
+	}
+	if got := elsewhereRequests.Load(); got != 0 {
+		t.Errorf("redirect target received %d requests, want 0", got)
 	}
 }
 
-// TestBuildUpstreamHTTPClient_HTTPSKeepalive verifies the HTTP/2 transport
-// nested under the production *http.Transport carries the keepalive knobs.
-func TestBuildUpstreamHTTPClient_HTTPSKeepalive(t *testing.T) {
-	_, h2tr := buildHTTPSUpstreamTransport()
-
-	if h2tr.ReadIdleTimeout != HTTP2ReadIdleTimeout {
-		t.Errorf("ReadIdleTimeout = %s, want %s", h2tr.ReadIdleTimeout, HTTP2ReadIdleTimeout)
+// TestBuildUpstreamHTTPClient_Keepalive pins what detects a half-open tunnel
+// and keeps an idle one from being dropped, and the absence of a wall-clock
+// timeout on the long-lived streams.
+func TestBuildUpstreamHTTPClient_Keepalive(t *testing.T) {
+	c := BuildUpstreamHTTPClient("https://orchestrator.bossanova.dev")
+	wrapped, ok := c.Transport.(*RedialTransport)
+	if !ok {
+		t.Fatalf("transport = %T, want *RedialTransport", c.Transport)
 	}
-	if h2tr.PingTimeout != HTTP2PingTimeout {
-		t.Errorf("PingTimeout = %s, want %s", h2tr.PingTimeout, HTTP2PingTimeout)
+	tr, ok := wrapped.Current().(*http2.Transport)
+	if !ok {
+		t.Fatalf("inner transport = %T, want *http2.Transport", wrapped.Current())
+	}
+	if tr.ReadIdleTimeout != HTTP2ReadIdleTimeout {
+		t.Errorf("ReadIdleTimeout = %s, want %s", tr.ReadIdleTimeout, HTTP2ReadIdleTimeout)
+	}
+	if tr.PingTimeout != HTTP2PingTimeout {
+		t.Errorf("PingTimeout = %s, want %s", tr.PingTimeout, HTTP2PingTimeout)
+	}
+	if c.Timeout != 0 {
+		t.Errorf("Timeout = %s, want 0 (long-lived bidi streams must not have a client wall-clock timeout)", c.Timeout)
 	}
 }
 
@@ -109,50 +135,5 @@ func TestWorkOSRefreshHTTPClientHasHalfOpenDetection(t *testing.T) {
 	if workOSRefreshTimeout < 5*time.Second {
 		t.Errorf("workOSRefreshTimeout = %s, want at least 5s so a cold DNS lookup, TCP connect, TLS handshake and round trip can finish",
 			workOSRefreshTimeout)
-	}
-}
-
-// TestBuildUpstreamHTTPClient_H2CKeepalive verifies the cleartext (h2c / local
-// dev) path keeps AllowHTTP + a plain dialer AND carries the same keepalive
-// knobs, so a dev daemon behaves like production.
-func TestBuildUpstreamHTTPClient_H2CKeepalive(t *testing.T) {
-	c := BuildUpstreamHTTPClient("http://localhost:8080")
-	wrapped, ok := c.Transport.(*RedialTransport)
-	if !ok {
-		t.Fatalf("transport = %T, want *RedialTransport", c.Transport)
-	}
-	tr, ok := wrapped.Current().(*http2.Transport)
-	if !ok {
-		t.Fatalf("http:// path: expected *http2.Transport, got %T", c.Transport)
-	}
-	if !tr.AllowHTTP {
-		t.Error("http:// path: expected AllowHTTP=true for h2c")
-	}
-	if tr.DialTLSContext == nil {
-		t.Error("http:// path: expected a plain DialTLSContext for h2c")
-	}
-	if tr.ReadIdleTimeout != HTTP2ReadIdleTimeout {
-		t.Errorf("ReadIdleTimeout = %s, want %s", tr.ReadIdleTimeout, HTTP2ReadIdleTimeout)
-	}
-	if tr.PingTimeout != HTTP2PingTimeout {
-		t.Errorf("PingTimeout = %s, want %s", tr.PingTimeout, HTTP2PingTimeout)
-	}
-}
-
-// TestH2CDialerIsBounded verifies the cleartext reconnect dialer has a bounded
-// connect timeout, so a routed-but-unreachable orchestrator fails fast instead
-// of wedging stream recovery on the OS default TCP connect timeout. The TLS
-// path inherits net/http's DefaultTransport dialer; the h2c path builds its own
-// and must not leave it unbounded.
-func TestH2CDialerIsBounded(t *testing.T) {
-	d := h2cDialer()
-	if d.Timeout != h2cDialTimeout {
-		t.Errorf("h2c dialer Timeout = %s, want %s", d.Timeout, h2cDialTimeout)
-	}
-	if d.Timeout == 0 {
-		t.Error("h2c dialer Timeout must be non-zero (unbounded connect wedges reconnect)")
-	}
-	if d.KeepAlive != h2cDialKeepAlive {
-		t.Errorf("h2c dialer KeepAlive = %s, want %s", d.KeepAlive, h2cDialKeepAlive)
 	}
 }

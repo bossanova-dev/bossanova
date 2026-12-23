@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossalib/contract/plugin/jsonlscan"
 	sharedplugin "github.com/recurser/bossalib/contract/plugin/plugin"
 	"github.com/recurser/bossalib/contract/plugin/workdirs"
@@ -84,7 +85,7 @@ func excludedProjectKeys(c *workdirs.Collector) []string {
 	prefixes := c.ExcludedPrefixes()
 	keys := make([]string, 0, len(prefixes))
 	for _, p := range prefixes {
-		keys = append(keys, pathToProjectKey(p))
+		keys = append(keys, claudetranscript.ProjectKey(p))
 	}
 	return keys
 }

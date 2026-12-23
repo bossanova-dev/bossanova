@@ -428,17 +428,17 @@ const maxSupersedeAttempts = 2
 
 // newWorkOSRefreshHTTPClient builds the client used for the refresh exchange.
 //
-// It shares the daemon's HTTP/2 keepalive settings (BuildUpstreamHTTPClient's
-// transport) rather than using http.DefaultTransport. Without the keepalive
-// PINGs, a pooled HTTP/2 connection to api.workos.com that has gone half-open
-// — no FIN/RST, exactly what a sleep/wake or network-path change produces — is
-// handed straight back out of the pool. httptrace's GotConn then fires, the
-// request is written into a dead connection, and the failure is classified as
-// a dispatched-but-unconfirmed exchange: the unrecoverable case. With
+// It shares the daemon's HTTP/2 keepalive values rather than using
+// http.DefaultTransport. Without the keepalive PINGs, a pooled HTTP/2
+// connection to api.workos.com that has gone half-open — no FIN/RST, exactly
+// what a sleep/wake or network-path change produces — is handed straight back
+// out of the pool. httptrace's GotConn then fires, the request is written into
+// a dead connection, and the failure is classified as a
+// dispatched-but-unconfirmed exchange: the unrecoverable case. With
 // ReadIdleTimeout/PingTimeout the dead connection is detected and evicted in
 // the background, so the next refresh dials a fresh one instead.
 func newWorkOSRefreshHTTPClient() *http.Client {
-	tr, _ := buildHTTPSUpstreamTransport()
+	tr, _ := buildKeepaliveHTTPSTransport()
 	return &http.Client{Transport: tr, Timeout: workOSRefreshTimeout}
 }
 

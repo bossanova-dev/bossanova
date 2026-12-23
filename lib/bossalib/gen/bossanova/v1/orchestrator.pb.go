@@ -34237,10 +34237,10 @@ const file_bossanova_v1_orchestrator_proto_rawDesc = "" +
 	"\x12ListGitHubAppRepos\x12'.bossanova.v1.ListGitHubAppReposRequest\x1a(.bossanova.v1.ListGitHubAppReposResponse\"\x16\xc8\xf3\x18\x02\xd0\xf3\x18\x02\xda\xf3\x18\n" +
 	"repos:read\x12\x90\x01\n" +
 	"\x17DisconnectGitHubAppRepo\x12,.bossanova.v1.DisconnectGitHubAppRepoRequest\x1a-.bossanova.v1.DisconnectGitHubAppRepoResponse\"\x18\xc8\xf3\x18\x02\xd0\xf3\x18\x02\xda\xf3\x18\frepos:delete\x12\x87\x01\n" +
-	"\x14GetCloudAccessStatus\x12).bossanova.v1.GetCloudAccessStatusRequest\x1a*.bossanova.v1.GetCloudAccessStatusResponse\"\x18\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\fbilling:read\x12\x8c\x01\n" +
-	"\x15CreateCheckoutSession\x12*.bossanova.v1.CreateCheckoutSessionRequest\x1a+.bossanova.v1.CreateCheckoutSessionResponse\"\x1a\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\x0ebilling:manage\x12\x9b\x01\n" +
+	"\x14GetCloudAccessStatus\x12).bossanova.v1.GetCloudAccessStatusRequest\x1a*.bossanova.v1.GetCloudAccessStatusResponse\"\x18\xc8\xf3\x18\a\xd0\xf3\x18\x01\xda\xf3\x18\fbilling:read\x12\x8c\x01\n" +
+	"\x15CreateCheckoutSession\x12*.bossanova.v1.CreateCheckoutSessionRequest\x1a+.bossanova.v1.CreateCheckoutSessionResponse\"\x1a\xc8\xf3\x18\a\xd0\xf3\x18\x01\xda\xf3\x18\x0ebilling:manage\x12\x9b\x01\n" +
 	"\x1aCreateBillingPortalSession\x12/.bossanova.v1.CreateBillingPortalSessionRequest\x1a0.bossanova.v1.CreateBillingPortalSessionResponse\"\x1a\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\x0ebilling:manage\x12\x93\x01\n" +
-	"\x18RefreshCloudEntitlements\x12-.bossanova.v1.RefreshCloudEntitlementsRequest\x1a..bossanova.v1.RefreshCloudEntitlementsResponse\"\x18\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\fbilling:read\x12\x84\x01\n" +
+	"\x18RefreshCloudEntitlements\x12-.bossanova.v1.RefreshCloudEntitlementsRequest\x1a..bossanova.v1.RefreshCloudEntitlementsResponse\"\x18\xc8\xf3\x18\a\xd0\xf3\x18\x01\xda\xf3\x18\fbilling:read\x12\x84\x01\n" +
 	"\x13GetNewsletterStatus\x12(.bossanova.v1.GetNewsletterStatusRequest\x1a).bossanova.v1.GetNewsletterStatusResponse\"\x18\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\faccount:read\x12\x8b\x01\n" +
 	"\x15SubscribeToNewsletter\x12*.bossanova.v1.SubscribeToNewsletterRequest\x1a+.bossanova.v1.SubscribeToNewsletterResponse\"\x19\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\raccount:write\x12\x97\x01\n" +
 	"\x19UnsubscribeFromNewsletter\x12..bossanova.v1.UnsubscribeFromNewsletterRequest\x1a/.bossanova.v1.UnsubscribeFromNewsletterResponse\"\x19\xc8\xf3\x18\x02\xd0\xf3\x18\x01\xda\xf3\x18\raccount:write\x12\x83\x01\n" +

@@ -5624,11 +5624,9 @@ public nonisolated struct Bossanova_V1_BroadcastSelectorClause: Sendable {
   /// AgentChat.agent_name
   public var agentNames: [String] = []
 
-  /// No wire message carries a chat's account today (AgentChat has no
-  /// account_id), so this dimension is resolved daemon-side from the
-  /// agent_chats.account_id column. The delivery child either keeps resolving it
-  /// there or adds account_id to AgentChat. The "" default account is not
-  /// addressable.
+  /// Matched against AgentChat.account_id, the chat's own binding, which the
+  /// daemon reads from the agent_chats.account_id column. The "" default account
+  /// is not addressable.
   public var accountIds: [String] = []
 
   /// AgentChat.daemon_id (the "" local daemon is not addressable)

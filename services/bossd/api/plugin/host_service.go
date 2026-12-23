@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	lifecycleplugin "github.com/recurser/bossd/internal/plugin"
 
 	"github.com/recurser/bossd/internal/domain"
@@ -1466,7 +1467,7 @@ func tallyAgentLog(ctx context.Context, path, worktreePath, agentSessionID strin
 		return agenttelemetry.Counts{}, err
 	}
 	if worktreePath != "" && agentSessionID != "" {
-		transcript, err := agenttelemetry.ClaudeTranscriptPath(worktreePath, agentSessionID)
+		transcript, err := claudetranscript.Path(worktreePath, agentSessionID)
 		if err == nil {
 			if _, statErr := os.Stat(transcript); statErr == nil {
 				counts, err := agenttelemetry.TallyClaudePathWithChildrenSinceContext(ctx, transcript, filepath.Dir(transcript), agentSessionID, since)

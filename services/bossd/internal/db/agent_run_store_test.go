@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/domain"
 
 	"github.com/recurser/bossalib/contract/cloud/sqlutil"
@@ -442,7 +443,7 @@ func TestAgentRunStoreBackfillImportsMatchingClaudeTranscript(t *testing.T) {
 	setSessionModelForBackfillTest(t, database, sess.ID, "raw-model", "configured-model")
 	store := NewAgentRunStore(database)
 
-	projectDir := filepath.Join(home, ".claude", "projects", projectKey(sess.WorktreePath))
+	projectDir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(sess.WorktreePath))
 	if err := os.MkdirAll(filepath.Join(projectDir, "agent-parent", "subagents"), 0o700); err != nil {
 		t.Fatalf("mkdir project: %v", err)
 	}
@@ -498,6 +499,51 @@ func TestAgentRunStoreBackfillImportsMatchingClaudeTranscript(t *testing.T) {
 	}
 }
 
+func TestAgentRunStoreBackfillFindsSymlinkedWorktree(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical, linked := filepath.Join(root, "real"), filepath.Join(root, "linked")
+	if err := os.Mkdir(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(physical, linked); err != nil {
+		t.Fatal(err)
+	}
+	database := setupTestDB(t)
+	ctx := t.Context()
+	repo := createTestRepo(t, NewRepoStore(database))
+	sess, err := NewSessionStore(database).Create(ctx, CreateSessionParams{
+		RepoID: repo.ID, Title: "symlinked", WorktreePath: linked, BranchName: "feat/symlinked", BaseBranch: "main",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setSessionCreatedAtForBackfillTest(t, database, sess.ID, time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC))
+	setSessionAgentNameForBackfillTest(t, database, sess.ID, "claude")
+
+	projectDir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(physical))
+	if err := os.MkdirAll(projectDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"timestamp":"2026-08-21T01:00:00Z","type":"assistant","message":{"role":"assistant"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(projectDir, "agent-parent.jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	since, until := time.Date(2026, 8, 20, 0, 0, 0, 0, time.UTC), time.Date(2026, 8, 26, 0, 0, 0, 0, time.UTC)
+	summary, err := NewAgentRunStore(database).CreateBackfilled(ctx, domain.AgentRunBackfillParams{Since: &since, Until: &until})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.InsertedCount != 1 {
+		t.Fatalf("summary = %+v, want the symlinked session's run inserted", summary)
+	}
+}
+
 func TestAgentRunStoreBackfillSkipsLiveRunWindowMatch(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -509,7 +555,7 @@ func TestAgentRunStoreBackfillSkipsLiveRunWindowMatch(t *testing.T) {
 	setSessionAgentNameForBackfillTest(t, database, sess.ID, "claude")
 	store := NewAgentRunStore(database)
 
-	projectDir := filepath.Join(home, ".claude", "projects", projectKey(sess.WorktreePath))
+	projectDir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(sess.WorktreePath))
 	if err := os.MkdirAll(projectDir, 0o700); err != nil {
 		t.Fatalf("mkdir project: %v", err)
 	}

@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//lib/bossalib/contract/cloud/sqlutil",
         "//lib/bossalib/contract/plugin/agenterr",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//lib/bossalib/kit/safego",
         "//services/bossd/internal/db",
@@ -45,9 +46,9 @@ go_test(
     data = glob(["testdata/**"]),
     embed = [":agent"],
     deps = [
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/gen/bossanova/v1:bossanova",
         "//services/bossd/internal/domain",
-        "//services/bossd/internal/domain/agenttelemetry",
         "@com_github_rs_zerolog//:zerolog",
         "@org_golang_google_grpc//codes",
         "@org_golang_google_grpc//status",

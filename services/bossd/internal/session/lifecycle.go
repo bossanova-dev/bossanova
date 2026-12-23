@@ -6,6 +6,7 @@ package session
 import (
 	"context"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	"github.com/recurser/bossd/internal/domain"
 	"github.com/recurser/bossd/internal/repoorigin"
 
@@ -1506,7 +1507,7 @@ func (l *Lifecycle) tallyAgentRunLog(ctx context.Context, sessionID, agentSessio
 	if sess != nil && sess.WorktreePath != "" {
 		if lifecycleAgentRunIsClaude(ctx, l.agentChats, sess, agentSessionID) {
 			for _, id := range lifecycleClaudeTranscriptIDs(ctx, l.agentChats, agentSessionID) {
-				transcript, err := agenttelemetry.ClaudeTranscriptPath(sess.WorktreePath, id)
+				transcript, err := claudetranscript.Path(sess.WorktreePath, id)
 				if err == nil {
 					if _, statErr := os.Stat(transcript); statErr == nil {
 						return agenttelemetry.TallyClaudePathWithChildrenSinceContext(ctx, transcript, filepath.Dir(transcript), id, since)

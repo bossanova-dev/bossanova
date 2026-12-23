@@ -1462,6 +1462,12 @@ message AgentChat {
   // older clients ignore them and no dated apiversion bump is needed.
   optional string subagent_pool = 17 [(bossanova.v1.seal) = SEAL_PART_BODY];
   string subagent_model = 18 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  // The chat's OWN rotation account. Absent = the chat has no binding of its
+  // own, so one running the session's agent uses Session.account_id; present
+  // and empty = explicitly the system-default account. Read-only and
+  // non-secret. Additive, so older clients ignore it and no dated apiversion
+  // bump is needed.
+  optional string account_id = 19 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // ChatRole is the purpose a chat was created for. Automation may replace an

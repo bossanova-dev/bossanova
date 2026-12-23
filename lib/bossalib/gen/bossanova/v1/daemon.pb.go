@@ -11537,11 +11537,9 @@ type BroadcastSelectorClause struct {
 	SessionIds []string               `protobuf:"bytes,2,rep,name=session_ids,json=sessionIds,proto3" json:"session_ids,omitempty"` // Session.id
 	RepoIds    []string               `protobuf:"bytes,3,rep,name=repo_ids,json=repoIds,proto3" json:"repo_ids,omitempty"`          // Session.repo_id
 	AgentNames []string               `protobuf:"bytes,4,rep,name=agent_names,json=agentNames,proto3" json:"agent_names,omitempty"` // AgentChat.agent_name
-	// No wire message carries a chat's account today (AgentChat has no
-	// account_id), so this dimension is resolved daemon-side from the
-	// agent_chats.account_id column. The delivery child either keeps resolving it
-	// there or adds account_id to AgentChat. The "" default account is not
-	// addressable.
+	// Matched against AgentChat.account_id, the chat's own binding, which the
+	// daemon reads from the agent_chats.account_id column. The "" default account
+	// is not addressable.
 	AccountIds    []string `protobuf:"bytes,5,rep,name=account_ids,json=accountIds,proto3" json:"account_ids,omitempty"`
 	DaemonIds     []string `protobuf:"bytes,6,rep,name=daemon_ids,json=daemonIds,proto3" json:"daemon_ids,omitempty"` // AgentChat.daemon_id (the "" local daemon is not addressable)
 	unknownFields protoimpl.UnknownFields

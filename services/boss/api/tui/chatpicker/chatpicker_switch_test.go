@@ -403,3 +403,94 @@ func TestChatPicker_SwitchAccount_EscCancelsPicker(t *testing.T) {
 		t.Error("esc must not dispatch SwitchSessionAgentAccount")
 	}
 }
+
+// TestChatPicker_SwitchAccount_StartsOnCurrentAccount checks that the picker
+// opens on the account the chat itself runs on and names it "current", even
+// when that account is cooling or differs from the session's.
+func TestChatPicker_SwitchAccount_StartsOnCurrentAccount(t *testing.T) {
+	str := func(s string) *string { return &s }
+	accounts := []*pb.AgentAccount{
+		{Id: "acct-1", Label: "First", Provider: "claude", Status: "active", Health: "ok"},
+		{Id: "acct-2", Label: "Second", Provider: "claude", Status: "active", Health: "ok"},
+		{Id: "acct-3", Label: "Third", Provider: "claude", Status: "active", Health: "ok", CooldownUntil: timestamppb.New(time.Now().Add(49 * time.Minute))},
+	}
+	for _, tc := range []struct {
+		name           string
+		chatAgent      string
+		chatAccount    *string
+		sessionAccount *string
+		want           string
+	}{
+		{name: "chat binding wins over session", chatAccount: str("acct-2"), sessionAccount: str("acct-1"), want: "Second"},
+		{name: "unbound chat follows session", sessionAccount: str("acct-2"), want: "Second"},
+		{name: "cooling account", chatAccount: str("acct-3"), sessionAccount: str("acct-1"), want: "Third"},
+		{name: "explicitly unmanaged chat", chatAccount: str(""), sessionAccount: str("acct-2"), want: display.UnmanagedLocalCredentialsLabel},
+		{name: "unbound chat on another agent", chatAgent: "codex", sessionAccount: str("acct-2"), want: display.UnmanagedLocalCredentialsLabel},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := seedChatPicker(&chatPickerStub{accounts: accounts}, ui.StatusStopped)
+			m.session = &pb.Session{Id: "session-1", AgentName: "claude", AccountId: tc.sessionAccount}
+			m.chats[0].AgentName = tc.chatAgent
+			m.chats[0].AccountId = tc.chatAccount
+			updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+			m = drivePickCAccount(t, updated.(Model))
+
+			var marked, current []string
+			for _, line := range strings.Split(stripANSI(m.View().Content), "\n") {
+				if strings.Contains(line, ui.CursorChevron) {
+					marked = append(marked, line)
+				}
+				if strings.Contains(line, "current") {
+					current = append(current, line)
+				}
+			}
+			if len(marked) != 1 || !strings.Contains(marked[0], tc.want) {
+				t.Errorf("caret rows = %q, want only %q", marked, tc.want)
+			}
+			if len(current) != 1 || !strings.Contains(current[0], tc.want) {
+				t.Errorf("current rows = %q, want only %q", current, tc.want)
+			}
+		})
+	}
+}
+
+// TestChatPicker_SwitchAccount_EnterOnCurrentAccountChangesNothing checks that
+// pressing Enter straight away sends no switch, which would restart a chat that
+// follows its session's account, and raises no interrupt prompt.
+func TestChatPicker_SwitchAccount_EnterOnCurrentAccountChangesNothing(t *testing.T) {
+	accountID, unmanaged := "acct-2", ""
+	for _, tc := range []struct {
+		name        string
+		chatAccount *string
+		session     *pb.Session
+		cooldown    *timestamppb.Timestamp
+		want        string
+	}{
+		{name: "own binding", chatAccount: &accountID, want: "already on Second"},
+		{name: "follows session", session: &pb.Session{Id: "session-1", AccountId: &accountID}, want: "already on Second"},
+		{name: "cooling", chatAccount: &accountID, cooldown: timestamppb.New(time.Now().Add(time.Hour)), want: "already on Second"},
+		{name: "unmanaged", chatAccount: &unmanaged, want: "already on " + display.UnmanagedLocalCredentialsLabel},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &chatPickerStub{accounts: []*pb.AgentAccount{
+				{Id: "acct-1", Label: "First", Provider: "claude", Status: "active", Health: "ok"},
+				{Id: "acct-2", Label: "Second", Provider: "claude", Status: "active", Health: "ok", CooldownUntil: tc.cooldown},
+			}}
+			m := seedChatPicker(stub, ui.StatusWorking)
+			m.session = tc.session
+			m.chats[0].AccountId = tc.chatAccount
+			updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+			m = drivePickCAccount(t, updated.(Model))
+
+			updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m = updated.(Model)
+			if cmd != nil || m.switching || m.confirm != confirmNone || m.pickingAccount {
+				t.Fatalf("cmd=%t switching=%t confirm=%d picking=%t, want a closed picker and nothing sent",
+					cmd != nil, m.switching, m.confirm, m.pickingAccount)
+			}
+			if view := stripANSI(m.View().Content); !strings.Contains(view, tc.want) {
+				t.Errorf("view is missing %q:\n%s", tc.want, view)
+			}
+		})
+	}
+}

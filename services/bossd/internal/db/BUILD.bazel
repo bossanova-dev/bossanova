@@ -53,6 +53,7 @@ go_library(
     deps = [
         "//lib/bossalib/contract/cloud/orgroster",
         "//lib/bossalib/contract/cloud/sqlutil",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/jsonlscan",
         "//lib/bossalib/githubcallback",
         "//lib/bossalib/kit/config",
@@ -172,6 +173,7 @@ go_test(
     deps = [
         "//lib/bossalib/contract/cloud/orgroster",
         "//lib/bossalib/contract/cloud/sqlutil",
+        "//lib/bossalib/contract/plugin/claudetranscript",
         "//lib/bossalib/contract/plugin/jsonlscan",
         "//lib/bossalib/githubcallback",
         "//lib/bossalib/kit/config",

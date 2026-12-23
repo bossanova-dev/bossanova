@@ -1,4 +1,4 @@
-.PHONY: all format lint test
+.PHONY: all format lint test test-gates
 
 ## all: Format, lint, and test scripts
 all: format lint test
@@ -120,8 +120,13 @@ test:
 	GOWORK=off go test -C ../tools/testscan -count=1 ./...
 	GOWORK=off go test -C ../tools/gometrics -count=1 ./...
 	cd .. && node scripts/test-infra/run-gate.mjs --label "scripts test" -- node scripts/layout/file-sets.mjs test
-# BOS-737: the vacuity scan runs here, not only from the root `test-all`. The suites above
+	@$(MAKE) --no-print-directory test-gates
+
+## test-gates: Run the gates that read the real tree
+# A narrowed `scripts` CI run calls this too (test-infra/scripts-job-scope.mjs).
+# BOS-737: the vacuity scan runs here, not only from the root `test-all`. The suites in `test`
 # exercise the detector against stub fixtures; this runs it against the real tree. `test-all`
 # is not reached by any feature-push job (see .github/workflows/bazel.yml), so wiring the
 # ratchet there alone would let a new offender merge green and only surface post-merge.
+test-gates:
 	cd .. && node scripts/guards/run-nontap-gates.mjs scripts/guards/check-test-command-manifest.mjs scripts/guards/check-skill-symbols.mjs scripts/guards/check-vacuous-regions.mjs scripts/guards/check-vacuous-job-gates.mjs

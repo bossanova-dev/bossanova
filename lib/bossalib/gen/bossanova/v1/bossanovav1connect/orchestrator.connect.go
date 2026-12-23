@@ -1221,6 +1221,18 @@ type OrchestratorServiceClient interface {
 	ListGitHubAppRepos(context.Context, *connect.Request[v1.ListGitHubAppReposRequest]) (*connect.Response[v1.ListGitHubAppReposResponse], error)
 	DisconnectGitHubAppRepo(context.Context, *connect.Request[v1.DisconnectGitHubAppRepoRequest]) (*connect.Response[v1.DisconnectGitHubAppRepoResponse], error)
 	// Cloud billing and access. User-authenticated.
+	//
+	// A new account has no trusted device until a daemon enrolls, and a daemon
+	// needs a paid plan to enroll. So GetCloudAccessStatus, CreateCheckoutSession
+	// and RefreshCloudEntitlements declare AUTHZ_LEVEL_DEVICE_ENROLLMENT, which
+	// admits a signed-in user whose device is unapproved. Permission and handler
+	// checks still apply. The billing portal still needs an approved device.
+	//
+	// No API version bump: the three calls only turn require-mode refusals into
+	// successes for unapproved users. The web is co-deployed, the version-skewed
+	// boss CLI and TUI simply stop being refused, approved and verify/off callers
+	// see no change, and no response transform can carry an admission change; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	GetCloudAccessStatus(context.Context, *connect.Request[v1.GetCloudAccessStatusRequest]) (*connect.Response[v1.GetCloudAccessStatusResponse], error)
 	CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error)
 	CreateBillingPortalSession(context.Context, *connect.Request[v1.CreateBillingPortalSessionRequest]) (*connect.Response[v1.CreateBillingPortalSessionResponse], error)
@@ -4729,6 +4741,18 @@ type OrchestratorServiceHandler interface {
 	ListGitHubAppRepos(context.Context, *connect.Request[v1.ListGitHubAppReposRequest]) (*connect.Response[v1.ListGitHubAppReposResponse], error)
 	DisconnectGitHubAppRepo(context.Context, *connect.Request[v1.DisconnectGitHubAppRepoRequest]) (*connect.Response[v1.DisconnectGitHubAppRepoResponse], error)
 	// Cloud billing and access. User-authenticated.
+	//
+	// A new account has no trusted device until a daemon enrolls, and a daemon
+	// needs a paid plan to enroll. So GetCloudAccessStatus, CreateCheckoutSession
+	// and RefreshCloudEntitlements declare AUTHZ_LEVEL_DEVICE_ENROLLMENT, which
+	// admits a signed-in user whose device is unapproved. Permission and handler
+	// checks still apply. The billing portal still needs an approved device.
+	//
+	// No API version bump: the three calls only turn require-mode refusals into
+	// successes for unapproved users. The web is co-deployed, the version-skewed
+	// boss CLI and TUI simply stop being refused, approved and verify/off callers
+	// see no change, and no response transform can carry an admission change; see
+	// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
 	GetCloudAccessStatus(context.Context, *connect.Request[v1.GetCloudAccessStatusRequest]) (*connect.Response[v1.GetCloudAccessStatusResponse], error)
 	CreateCheckoutSession(context.Context, *connect.Request[v1.CreateCheckoutSessionRequest]) (*connect.Response[v1.CreateCheckoutSessionResponse], error)
 	CreateBillingPortalSession(context.Context, *connect.Request[v1.CreateBillingPortalSessionRequest]) (*connect.Response[v1.CreateBillingPortalSessionResponse], error)

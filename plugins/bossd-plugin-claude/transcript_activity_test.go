@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -125,7 +126,7 @@ func TestReadTranscriptRPCHonoursTheActivityFlag(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	id := "0199a3c1-7b2e-7d40-9c55-000000000abc"
-	dir := filepath.Join(home, ".claude", "projects", pathToProjectKey(activityWorkDir))
+	dir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(activityWorkDir))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/recurser/bossalib/contract/plugin/claudetranscript"
 	bossanovav1 "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/rs/zerolog"
 )
@@ -261,7 +262,7 @@ func TestTranscriptExistsReturnsTrueForRealFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	key := pathToProjectKey(work)
+	key := claudetranscript.ProjectKey(work)
 	dir := filepath.Join(home, ".claude", "projects", key)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -282,37 +283,12 @@ func TestTranscriptExistsReturnsFalseForMissing(t *testing.T) {
 	}
 }
 
-func TestPathToProjectKey(t *testing.T) {
-	tests := []struct {
-		name string
-		path string
-		want string
-	}{
-		// Regression (the "Session ID already in use" bug): Claude folds "_" to
-		// "-" like every other non-alphanumeric char. Missing this made a
-		// worktree ".../rlimit_nofile-..." key to ".../rlimit_nofile-..." while
-		// Claude wrote ".../rlimit-nofile-...", so TranscriptExists missed the
-		// file and the attach used --session-id (create) → collision.
-		{name: "underscore folds to dash", path: "/Users/dave/wt/rlimit_nofile-dev", want: "-Users-dave-wt-rlimit-nofile-dev"},
-		{name: "dotdir and separators", path: "/Users/dave/.wt/foo", want: "-Users-dave--wt-foo"},
-		{name: "assorted non-alphanumerics", path: "/a/b_c d@e", want: "-a-b-c-d-e"},
-		{name: "trailing slash cleaned", path: "/Users/dave/wt/", want: "-Users-dave-wt"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := pathToProjectKey(tt.path); got != tt.want {
-				t.Errorf("pathToProjectKey(%q) = %q, want %q", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
 // TestTranscriptExistsFindsUnderscoreWorktreeTranscript is the end-to-end
 // regression for the reopen bug: the transcript is written at Claude's
 // canonical key (which folds "_"→"-"), and transcriptExists — which derives its
-// lookup path from pathToProjectKey — must still find it for a worktree path
+// lookup path from claudetranscript.ProjectKey — must still find it for a worktree path
 // containing "_". The expected key is hard-coded so a regression in
-// pathToProjectKey (dropping the "_" fold) makes this fail rather than silently
+// ProjectKey (dropping the "_" fold) makes this fail rather than silently
 // agreeing with the fixture.
 func TestTranscriptExistsFindsUnderscoreWorktreeTranscript(t *testing.T) {
 	home := t.TempDir()
@@ -330,6 +306,48 @@ func TestTranscriptExistsFindsUnderscoreWorktreeTranscript(t *testing.T) {
 
 	if !transcriptExists(work, "0199a3c1-7b2e-7d40-9c55-000000000006") {
 		t.Error("expected transcriptExists=true for a worktree path containing '_'")
+	}
+}
+
+// Claude keys the project folder by its physical working directory, so a repo
+// registered through a symlink must still find the transcript written there.
+func TestReadTranscriptFollowsSymlinkedWorkDir(t *testing.T) {
+	const id = "0199a3c1-7b2e-7d40-9c55-000000000009"
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	realRepo := filepath.Join(root, "Code", "answers")
+	if err := os.MkdirAll(realRepo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "Code"), filepath.Join(root, "Linked")); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(home, ".claude", "projects", claudetranscript.ProjectKey(realRepo))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","message":{"role":"user","content":"plan the epic"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkedRepo := filepath.Join(root, "Linked", "answers")
+
+	resp, err := (&Server{}).ReadTranscript(t.Context(), &bossanovav1.ReadTranscriptRequest{WorkDir: linkedRepo, AgentSessionId: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !resp.GetExists() || len(resp.GetMessages()) != 1 || resp.GetMessages()[0].GetText() != "plan the epic" {
+		t.Errorf("ReadTranscript through a symlink = exists %v, messages %v; want the one message", resp.GetExists(), resp.GetMessages())
+	}
+	if !transcriptExists(linkedRepo, id) {
+		t.Error("transcriptExists through a symlink = false, want true so the chat resumes")
+	}
+	if title, _ := cachedChatTitle(&titleProbe{}, linkedRepo, id); title != "plan the epic" {
+		t.Errorf("title through a symlink = %q, want %q", title, "plan the epic")
 	}
 }
 
@@ -528,53 +546,12 @@ func TestParseSessionMeta_MetaAfterRealFirstLineDoesNotDisplace(t *testing.T) {
 	}
 }
 
-func TestPathToProjectKeyReplacesPathSeparators(t *testing.T) {
-	tests := []struct {
-		name string
-		path string
-		want string
-	}{
-		{
-			name: "posix path",
-			path: "/Users/dave/Code/.worktrees/foo",
-			want: "-Users-dave-Code--worktrees-foo",
-		},
-		{
-			name: "windows path",
-			path: `C:\Users\dave\Code\.worktrees\foo`,
-			want: "C--Users-dave-Code--worktrees-foo",
-		},
-		{
-			// Regression: a repo registered with a trailing slash must encode
-			// to the same key as its clean form, or --resume silently breaks
-			// (Claude keys off the normalized getcwd, which has no trailing /).
-			name: "posix path with trailing slash",
-			path: "/Users/dave/Documents/Code/bossanova/",
-			want: "-Users-dave-Documents-Code-bossanova",
-		},
-		{
-			name: "posix path with redundant slashes",
-			path: "/Users/dave//Code/foo",
-			want: "-Users-dave-Code-foo",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := pathToProjectKey(tt.path)
-			if got != tt.want {
-				t.Fatalf("pathToProjectKey() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestReadTranscript_BasicMessages(t *testing.T) {
 	work := t.TempDir()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	key := pathToProjectKey(work)
+	key := claudetranscript.ProjectKey(work)
 	dir := filepath.Join(home, ".claude", "projects", key)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -702,7 +679,7 @@ func TestReadTranscript_ViaServer(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 
-	key := pathToProjectKey(work)
+	key := claudetranscript.ProjectKey(work)
 	dir := filepath.Join(home, ".claude", "projects", key)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

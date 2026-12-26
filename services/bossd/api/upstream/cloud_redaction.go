@@ -421,14 +421,10 @@ func (r *cloudRedactor) sealRepoSettings(ctx context.Context, settings *pb.RepoS
 	if !redact {
 		return
 	}
-	projection := &pb.Repo{
-		Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript,
-		MarkColor: settings.GetMarkColor(), MarkIcon: settings.GetMarkIcon(), SealedBody: settings.GetSealedBody(),
-	}
+	projection := &pb.Repo{Id: settings.GetId(), SetupScript: settings.SetupScript, ServeScript: settings.ServeScript, SealedBody: settings.GetSealedBody()}
 	sealed := sealEgress(projection, repoIdentityFields, key, ref, ready)
 	settings.SetupScript = nil
 	settings.ServeScript = nil
-	settings.MarkColor, settings.MarkIcon = "", ""
 	settings.SealedBody = sealed.GetSealedBody()
 }
 

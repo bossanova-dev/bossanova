@@ -244,8 +244,6 @@ struct SettingsCardHead<Actions: View>: View {
 struct SettingsRowText<Title: View>: View {
   @ViewBuilder let title: Title
   var description: String?
-  /// The mark before a description that opens on a repository's name.
-  var descriptionMark: RepoMark?
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp3) {
@@ -254,13 +252,10 @@ struct SettingsRowText<Title: View>: View {
         .foregroundStyle(Palette.title)
         .fixedSize(horizontal: false, vertical: true)
       if let description, !description.isEmpty {
-        HStack(spacing: Scale.sp6) {
-          if let descriptionMark { RepoMarkView(mark: descriptionMark) }
-          Text(description)
-            .font(.system(size: Scale.fsMini))
-            .foregroundStyle(Palette.cardSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
+        Text(description)
+          .font(.system(size: Scale.fsMini))
+          .foregroundStyle(Palette.cardSecondary)
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -272,14 +267,6 @@ struct SettingsRow<Title: View, Control: View>: View {
   @ViewBuilder let title: Title
   var description: String?
   @ViewBuilder let control: Control
-  var descriptionMark: RepoMark?
-
-  /// The same row with `mark` before its description.
-  func descriptionMark(_ mark: RepoMark?) -> Self {
-    var row = self
-    row.descriptionMark = mark
-    return row
-  }
 
   init(description: String? = nil, @ViewBuilder title: () -> Title, @ViewBuilder control: () -> Control) {
     self.title = title()
@@ -289,7 +276,7 @@ struct SettingsRow<Title: View, Control: View>: View {
 
   var body: some View {
     HStack(spacing: Scale.sp12) {
-      SettingsRowText(title: { title }, description: description, descriptionMark: descriptionMark)
+      SettingsRowText(title: { title }, description: description)
       control
     }
     .padding(.vertical, Scale.sp16)
@@ -561,23 +548,16 @@ struct SettingsSelect<Value: Hashable>: View {
   var isTool = false
   /// Takes no more than the width offered, cutting a long choice short.
   var isCut = false
-  /// The mark before a choice that names a repository.
-  var mark: (Value) -> RepoMark? = { _ in nil }
 
   var current: String { options.first { $0.value == selection }?.label ?? "" }
 
   var body: some View {
     DropdownMenu {
       ForEach(options.indices, id: \.self) { i in
-        MenuCheckRow(isOn: options[i].value == selection, action: { selection = options[i].value }) {
-          HStack(spacing: Scale.sp6) {
-            if let mark = mark(options[i].value) { RepoMarkView(mark: mark) }
-            Text(options[i].label)
-          }
-        }
+        MenuCheckRow(options[i].label, isOn: options[i].value == selection) { selection = options[i].value }
       }
     } label: {
-      SelectFace(text: current, mark: mark(selection), isTool: isTool)
+      SelectFace(text: current, isTool: isTool)
     }
     .buttonStyle(.plain)
     .fixedSize(horizontal: !isCut, vertical: true)
@@ -589,14 +569,12 @@ struct SettingsSelect<Value: Hashable>: View {
 /// A select's closed face: its value, then the chevron 11pt from the right.
 struct SelectFace: View {
   let text: String
-  var mark: RepoMark?
   var isTool = false
   @State var isHovered = false
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Scale.rControl)
     HStack(spacing: Scale.sp8) {
-      if let mark { RepoMarkView(mark: mark) }
       Text(text).lineLimit(1)
       Image(web: .down, size: Scale.iconXs).foregroundStyle(Palette.secondary)
     }
@@ -870,14 +848,10 @@ struct SettingsListFilter: View {
   let allLabel: String
   let options: [String]
   @Binding var selection: String?
-  /// The mark before an option that names a repository.
-  var mark: (String) -> RepoMark? = { _ in nil }
 
   var body: some View {
     let all: [(value: String?, label: String)] = [(nil, allLabel)]
-    SettingsSelect(
-      label: "Filter", selection: $selection, options: all + options.map { (Optional($0), $0) }, isTool: true,
-      mark: { $0.flatMap(mark) })
+    SettingsSelect(label: "Filter", selection: $selection, options: all + options.map { (Optional($0), $0) }, isTool: true)
   }
 }
 
@@ -1020,8 +994,6 @@ struct SettingsNameCell: View {
   var avatar: Avatar?
   let title: String
   var sub: String?
-  /// The mark before the title, where the row is a repository.
-  var mark: RepoMark?
 
   var body: some View {
     HStack(spacing: Scale.sp10) {
@@ -1037,10 +1009,7 @@ struct SettingsNameCell: View {
         .background(Circle().fill(Token.btnHover))
       }
       VStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: Scale.sp6) {
-          if let mark { RepoMarkView(mark: mark) }
-          Text(title).font(.system(size: Scale.fsSmall, weight: .medium)).foregroundStyle(Palette.body)
-        }
+        Text(title).font(.system(size: Scale.fsSmall, weight: .medium)).foregroundStyle(Palette.body)
         if let sub, !sub.isEmpty {
           Text(sub).font(.system(size: Scale.fsMini, weight: .medium)).foregroundStyle(Palette.secondary)
         }
@@ -1054,17 +1023,12 @@ struct SettingsNameCell: View {
 struct SettingsCell: View {
   let text: String
   var isMono = false
-  /// The mark before a repository's name.
-  var mark: RepoMark?
 
   var body: some View {
-    HStack(spacing: Scale.sp6) {
-      if let mark { RepoMarkView(mark: mark) }
-      Text(text)
-        .font(isMono ? .system(size: Scale.fsMini, design: .monospaced) : .system(size: Scale.fsMini))
-        .foregroundStyle(Palette.secondary)
-        .lineLimit(1)
-    }
+    Text(text)
+      .font(isMono ? .system(size: Scale.fsMini, design: .monospaced) : .system(size: Scale.fsMini))
+      .foregroundStyle(Palette.secondary)
+      .lineLimit(1)
   }
 }
 

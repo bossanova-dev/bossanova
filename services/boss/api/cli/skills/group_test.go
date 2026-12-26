@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	daemonrpc "github.com/recurser/boss/internal/adapter/daemonrpc"
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/spf13/cobra"
 )
 
@@ -32,6 +33,9 @@ func TestMain(m *testing.M) {
 	}
 	// An operator shell that trusts checkout skills would turn every unattended self-heal into a hold.
 	if err := os.Unsetenv(trustCheckoutSkillSourcesEnv); err != nil {
+		panic(err)
+	}
+	if err := os.Unsetenv(linearurl.EnvVar); err != nil {
 		panic(err)
 	}
 	code := m.Run()

@@ -69,16 +69,20 @@ type linearClient struct {
 	endpoint string
 }
 
-// newLinearClient creates a new Linear client with the given API key. The
-// endpoint is resolved by resolveLinearEndpoint, which returns the production
-// endpoint in normal builds; under the `e2e` build tag it additionally
-// honours LINEAR_API_ENDPOINT so integration tests can route traffic to a
-// local httptest.Server. Keeping the override behind a build tag ensures the
-// shipped plugin binary has no env-var redirect surface.
-func newLinearClient(apiKey string) *linearClient {
+// newLinearClient creates a new Linear client with the given API key. endpoint
+// is the request's Linear compatible API, which the daemon sends only for a
+// trusted repo that declares one. Empty means resolveLinearEndpoint: the
+// production endpoint, or LINEAR_API_ENDPOINT in an `e2e` build so integration
+// tests can route traffic to a local httptest.Server. Keeping the override
+// behind that tag ensures the shipped plugin binary has no env-var redirect
+// surface.
+func newLinearClient(apiKey, endpoint string) *linearClient {
+	if endpoint == "" {
+		endpoint = resolveLinearEndpoint()
+	}
 	return &linearClient{
 		apiKey:   apiKey,
-		endpoint: resolveLinearEndpoint(),
+		endpoint: endpoint,
 	}
 }
 

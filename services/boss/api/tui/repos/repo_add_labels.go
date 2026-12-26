@@ -18,6 +18,11 @@ import (
 
 const linearLabelsFixCommand = "boss init --merge --create-labels"
 
+// SeveralLinearTeamsClass is the error class of a label check on a checkout that
+// lists several Linear teams. Labels are created for a single team only, so the
+// command above is no help there.
+const SeveralLinearTeamsClass = "this repository lists several Linear teams"
+
 type linearLabelsStep int
 
 const (
@@ -239,10 +244,11 @@ func (m RepoAddModel) linearLabelsView() string {
 			ui.StyleActionBar.Render("[enter/esc] continue")
 
 	case linearLabelsStepNotice:
-		body := fmt.Sprintf(
-			"Could not check Linear pipeline labels (%s).\n\nYou can create them later with: %s",
-			sanitizeLinearDisplay(m.linearLabels.errClass), linearLabelsFixCommand,
-		)
+		next := "You can create them later with: " + linearLabelsFixCommand
+		if m.linearLabels.errClass == SeveralLinearTeamsClass {
+			next = "See which labels each team is missing with: boss init check"
+		}
+		body := fmt.Sprintf("Could not check Linear pipeline labels (%s).\n\n%s", sanitizeLinearDisplay(m.linearLabels.errClass), next)
 		return padding.Foreground(ui.ColorWarning).Render(body) + "\n" +
 			ui.StyleActionBar.Render("[esc] continue")
 	}

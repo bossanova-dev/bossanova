@@ -33,9 +33,6 @@ public enum Metrics {
   public static let listWidth: CGFloat = 440
   /// The column a row's kind of ask takes, so titles line up (`--col-ask-kind`).
   public static let askKindWidth: CGFloat = 84
-  /// The column a list row's reference takes, so titles line up: the repository's mark, then the
-  /// name and a five-digit pull request number (`.session-row-ref`).
-  public static let rowReferenceWidth: CGFloat = 156
   /// The narrowest the list goes: a row keeps its title, status and age.
   public static let listMinWidth: CGFloat = 300
   /// The narrowest the window goes, showing one pane.

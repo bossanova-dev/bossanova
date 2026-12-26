@@ -702,12 +702,25 @@ test('a session that cannot say whether it is a trial gets no proof page, bundle
   }
 })
 
-test('a failing hook leaves the verdict posted and the note with a null page @sessions.AC248604', async (t) => {
+test('a failing hook and hosted host leave the verdict posted and the note with a null page @sessions.AC248604', async (t) => {
   const { head, base, w, deps } = await setup(t, { STUB_FAIL: '1' })
+  deps.proof = {
+    ...deps.proof,
+    callDaemon: async () => {
+      throw Object.assign(new Error('off'), {
+        code: 'failed_precondition',
+        reason: 'not-configured',
+      })
+    },
+  }
   const judge = judgeFile(tempDir('verify-proof-run-', t), { head, base })
   const result = await main(post(head, 'human', ['--judge', judge]), deps)
   assert.equal(result.posted, true)
-  assert.deepEqual(result.proof.page, { published: false, reason: 'hook-failed:exit:3' })
+  assert.deepEqual(result.proof.page, {
+    published: false,
+    reason: 'not-configured',
+    fallbackFrom: { kind: 'hook', reason: 'exit:3' },
+  })
   const note = w.writes.find((x) => x.body?.includes('boss-proof-note'))
   assert.deepEqual(parseProofLine(note.body), { head, page: null, level: 'moderate' })
 })

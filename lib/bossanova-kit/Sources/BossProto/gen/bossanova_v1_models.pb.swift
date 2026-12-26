@@ -2590,21 +2590,6 @@ public nonisolated struct Bossanova_V1_Repo: @unchecked Sendable {
     set {_uniqueStorage()._defaultSubagentPool = newValue}
   }
 
-  /// The chosen repository mark: a color token name and an icon name, never a
-  /// hex value. Empty means the default for the repository's owner/name (see
-  /// lib/bossalib/repomark), as does a name the reader does not know. Sealed
-  /// with the other settings bosso never reads. Additive fields; no dated API
-  /// bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var markColor: String {
-    get {_storage._markColor}
-    set {_uniqueStorage()._markColor = newValue}
-  }
-
-  public var markIcon: String {
-    get {_storage._markIcon}
-    set {_uniqueStorage()._markIcon = newValue}
-  }
-
   /// Whether the daemon archives a session 24 hours after its pull request was
   /// closed without merging. On for repositories added with this field, off for
   /// older ones. Additive: older clients ignore it; no dated API bump. See
@@ -2619,6 +2604,16 @@ public nonisolated struct Bossanova_V1_Repo: @unchecked Sendable {
   public var shouldArchiveIdleSessions: Bool {
     get {_storage._shouldArchiveIdleSessions}
     set {_uniqueStorage()._shouldArchiveIdleSessions = newValue}
+  }
+
+  /// The names, sorted, of the repository's stored named tracker keys: the
+  /// environment variables its sessions and gates receive. Never a value, on
+  /// any path. Sealed with the other settings bosso never reads. Additive:
+  /// older clients ignore it; no dated API bump. See
+  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  public var trackerKeyNames: [String] {
+    get {_storage._trackerKeyNames}
+    set {_uniqueStorage()._trackerKeyNames = newValue}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -2802,19 +2797,6 @@ public nonisolated struct Bossanova_V1_RepoSettings: @unchecked Sendable {
   public var hasSealedBody: Bool {_storage._sealedBody != nil}
   /// Clears the value of `sealedBody`. Subsequent reads from it will return its default value.
   public mutating func clearSealedBody() {_uniqueStorage()._sealedBody = nil}
-
-  /// Projections of Repo.mark_color and Repo.mark_icon; a sealed repository's
-  /// ride in sealed_body with its scripts. Additive; no dated API bump. See
-  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var markColor: String {
-    get {_storage._markColor}
-    set {_uniqueStorage()._markColor = newValue}
-  }
-
-  public var markIcon: String {
-    get {_storage._markIcon}
-    set {_uniqueStorage()._markIcon = newValue}
-  }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -3987,20 +3969,6 @@ public nonisolated struct Bossanova_V1_Session: @unchecked Sendable {
   public var hasParentTrackerID: Bool {_storage._parentTrackerID != nil}
   /// Clears the value of `parentTrackerID`. Subsequent reads from it will return its default value.
   public mutating func clearParentTrackerID() {_uniqueStorage()._parentTrackerID = nil}
-
-  /// Projections of the repository's chosen mark, filled by the daemon like
-  /// repo_display_name; empty means the default mark (see Repo.mark_color).
-  /// Additive output fields; no dated API bump. See
-  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var repoMarkColor: String {
-    get {_storage._repoMarkColor}
-    set {_uniqueStorage()._repoMarkColor = newValue}
-  }
-
-  public var repoMarkIcon: String {
-    get {_storage._repoMarkIcon}
-    set {_uniqueStorage()._repoMarkIcon = newValue}
-  }
 
   /// Sub-sessions of this session's parent, or of this session when it is a
   /// parent itself, that are merged and archived on the same daemon. Archived
@@ -7906,7 +7874,7 @@ nonisolated extension Bossanova_V1_RotationEvent: SwiftProtobuf.Message, SwiftPr
 
 nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Repo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{3}mark_color\0\u{3}mark_icon\0\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}local_path\0\u{3}origin_url\0\u{3}default_base_branch\0\u{3}worktree_base_dir\0\u{3}setup_script\0\u{3}created_at\0\u{3}updated_at\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}is_trusted\0\u{3}is_missing_webhooks\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}has_linear_api_key\0\u{3}has_sentry_api_key\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_names\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{c}\u{1}\u{c}\u{d}\u{1}\u{c}\u{14}\u{1}\u{c}\u{10}\u{1}\u{c}\u{13}\u{1}\u{c}!\u{1}\u{c}\"\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -7936,10 +7904,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
     var _hasSentryApiKey_p: Bool = false
     var _sealedBody: Bossanova_V1_SealedBody? = nil
     var _defaultSubagentPool: String = String()
-    var _markColor: String = String()
-    var _markIcon: String = String()
     var _shouldArchiveSessionsAfterPrClose: Bool = false
     var _shouldArchiveIdleSessions: Bool = false
+    var _trackerKeyNames: [String] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -7977,10 +7944,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       _hasSentryApiKey_p = source._hasSentryApiKey_p
       _sealedBody = source._sealedBody
       _defaultSubagentPool = source._defaultSubagentPool
-      _markColor = source._markColor
-      _markIcon = source._markIcon
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
+      _trackerKeyNames = source._trackerKeyNames
     }
   }
 
@@ -8026,10 +7992,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         case 30: try { try decoder.decodeSingularBoolField(value: &_storage._hasSentryApiKey_p) }()
         case 31: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 32: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
-        case 33: try { try decoder.decodeSingularStringField(value: &_storage._markColor) }()
-        case 34: try { try decoder.decodeSingularStringField(value: &_storage._markIcon) }()
         case 35: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 36: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
+        case 37: try { try decoder.decodeRepeatedStringField(value: &_storage._trackerKeyNames) }()
         default: break
         }
       }
@@ -8123,17 +8088,14 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
       if !_storage._defaultSubagentPool.isEmpty {
         try visitor.visitSingularStringField(value: _storage._defaultSubagentPool, fieldNumber: 32)
       }
-      if !_storage._markColor.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._markColor, fieldNumber: 33)
-      }
-      if !_storage._markIcon.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._markIcon, fieldNumber: 34)
-      }
       if _storage._shouldArchiveSessionsAfterPrClose != false {
         try visitor.visitSingularBoolField(value: _storage._shouldArchiveSessionsAfterPrClose, fieldNumber: 35)
       }
       if _storage._shouldArchiveIdleSessions != false {
         try visitor.visitSingularBoolField(value: _storage._shouldArchiveIdleSessions, fieldNumber: 36)
+      }
+      if !_storage._trackerKeyNames.isEmpty {
+        try visitor.visitRepeatedStringField(value: _storage._trackerKeyNames, fieldNumber: 37)
       }
     }
     try unknownFields.traverse(visitor: &visitor)
@@ -8171,10 +8133,9 @@ nonisolated extension Bossanova_V1_Repo: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._hasSentryApiKey_p != rhs_storage._hasSentryApiKey_p {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
         if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
-        if _storage._markColor != rhs_storage._markColor {return false}
-        if _storage._markIcon != rhs_storage._markIcon {return false}
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
+        if _storage._trackerKeyNames != rhs_storage._trackerKeyNames {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -8225,7 +8186,7 @@ nonisolated extension Bossanova_V1_SecretUpdate: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RepoSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{3}mark_color\0\u{3}mark_icon\0\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}has_linear_key\0\u{3}has_sentry_key\0\u{3}updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}is_trusted\0\u{3}sealed_body\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{14}\u{1}\u{c}\u{15}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -8249,8 +8210,6 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
     var _isTrusted: Bool = false
     var _defaultSubagentPool: String = String()
     var _sealedBody: Bossanova_V1_SealedBody? = nil
-    var _markColor: String = String()
-    var _markIcon: String = String()
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8282,8 +8241,6 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       _isTrusted = source._isTrusted
       _defaultSubagentPool = source._defaultSubagentPool
       _sealedBody = source._sealedBody
-      _markColor = source._markColor
-      _markIcon = source._markIcon
     }
   }
 
@@ -8321,8 +8278,6 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._isTrusted) }()
         case 18: try { try decoder.decodeSingularMessageField(value: &_storage._sealedBody) }()
         case 19: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
-        case 20: try { try decoder.decodeSingularStringField(value: &_storage._markColor) }()
-        case 21: try { try decoder.decodeSingularStringField(value: &_storage._markIcon) }()
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 23: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         default: break
@@ -8394,12 +8349,6 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
       if !_storage._defaultSubagentPool.isEmpty {
         try visitor.visitSingularStringField(value: _storage._defaultSubagentPool, fieldNumber: 19)
       }
-      if !_storage._markColor.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._markColor, fieldNumber: 20)
-      }
-      if !_storage._markIcon.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._markIcon, fieldNumber: 21)
-      }
       if _storage._shouldArchiveSessionsAfterPrClose != false {
         try visitor.visitSingularBoolField(value: _storage._shouldArchiveSessionsAfterPrClose, fieldNumber: 22)
       }
@@ -8436,8 +8385,6 @@ nonisolated extension Bossanova_V1_RepoSettings: SwiftProtobuf.Message, SwiftPro
         if _storage._isTrusted != rhs_storage._isTrusted {return false}
         if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
         if _storage._sealedBody != rhs_storage._sealedBody {return false}
-        if _storage._markColor != rhs_storage._markColor {return false}
-        if _storage._markIcon != rhs_storage._markIcon {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -8578,7 +8525,7 @@ nonisolated extension Bossanova_V1_ArchiveRefusal: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}parent_session_id\0\u{3}parent_tracker_id\0\u{3}repo_mark_color\0\u{3}repo_mark_icon\0\u{3}parent_archived_merged_count\0\u{3}auto_archive_reason\0\u{3}auto_archive_hold\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}repo_id\0\u{1}title\0\u{1}plan\0\u{3}worktree_path\0\u{3}branch_name\0\u{3}base_branch\0\u{1}state\0\u{3}agent_session_id\0\u{3}pr_number\0\u{3}pr_url\0\u{3}last_check_state\0\u{3}is_automation_enabled\0\u{3}attempt_count\0\u{3}blocked_reason\0\u{3}archived_at\0\u{3}created_at\0\u{3}updated_at\0\u{3}repo_display_name\0\u{3}display_status\0\u{3}display_has_failures\0\u{3}attention_status\0\u{3}display_has_changes_requested\0\u{3}display_is_repairing\0\u{3}workflow_display_status\0\u{3}workflow_display_leg\0\u{3}workflow_display_max_legs\0\u{3}has_active_chat\0\u{3}tracker_id\0\u{3}tracker_url\0\u{3}tmux_session_name\0\u{3}pr_display_head_sha\0\u{3}display_label\0\u{3}display_intent\0\u{3}display_spinner\0\u{3}transferring_to\0\u{3}transferring_from\0\u{3}agent_name\0\u{3}last_repair_started_at\0\u{3}last_repair_runner_error\0\u{3}last_repair_exit_error\0\u{3}last_repair_attempt_count\0\u{3}last_chat_activity_at\0\u{3}last_repair_head_sha\0\u{3}last_repair_display_status\0\u{3}repo_origin_url\0\u{3}last_repair_review_fingerprint\0\u{3}display_setting_up\0\u{3}repo_can_auto_repair\0\u{3}setup_error\0\u{3}last_repair_blocked_reason\0\u{3}last_repair_blocked_at\0\u{3}repair_active\0\u{3}pr_mergeable\0\u{3}merge_block\0\u{3}last_agent_activity_at\0\u{3}account_id\0\u{3}account_label\0\u{3}rotation_events\0\u{3}display_merging\0\u{3}repo_should_archive_sessions_after_merge\0\u{3}archive_pending\0\u{3}http_endpoints\0\u{3}repair_stalled_at\0\u{3}last_check_state_observed\0\u{3}last_check_state_head_sha\0\u{3}last_check_state_at\0\u{3}state_entered_at\0\u{3}effective_model\0\u{3}effective_effort\0\u{3}organization_id\0\u{3}owner_user_id\0\u{3}owner_display_name\0\u{3}list_rank\0\u{3}is_waiting_demoted\0\u{3}has_build_receipt\0\u{3}is_ready_over_waiting\0\u{1}attention\0\u{3}is_working_over_waiting\0\u{3}last_repair_base_sha\0\u{3}verify_park_codes\0\u{3}is_verify_only\0\u{3}merged_confidence_level\0\u{3}pr_added_line_count\0\u{3}pr_deleted_line_count\0\u{3}pr_changed_file_count\0\u{3}pr_proof_digest\0\u{3}tracker_rank\0\u{3}pr_proof_url\0\u{3}pr_proof_head_sha\0\u{3}cloud_control\0\u{3}pr_base_branch\0\u{3}repo_default_branch\0\u{3}pr_stacked_on\0\u{3}verify_park\0\u{3}pr_proof_summary\0\u{3}service_links\0\u{3}caller_snooze\0\u{3}daemon_id\0\u{3}chat_count\0\u{3}working_chat_count\0\u{3}has_serve_command\0\u{3}is_serve_running\0\u{3}serve_error\0\u{1}labels\0\u{3}pr_author_login\0\u{3}pr_target_branch\0\u{3}pr_head_proof_confidence\0\u{3}pr_proof_page_problem\0\u{3}policy_ref\0\u{3}repair_queued_at\0\u{3}sealed_body\0\u{3}is_orchestrator\0\u{3}subagent_pool\0\u{3}subagent_model\0\u{3}parent_session_id\0\u{3}parent_tracker_id\0\u{4}\u{3}parent_archived_merged_count\0\u{3}auto_archive_reason\0\u{3}auto_archive_hold\0\u{b}repo_mark_color\0\u{b}repo_mark_icon\0\u{c}v\u{1}\u{1}\u{c}w\u{1}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -8698,8 +8645,6 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
     var _subagentModel: String = String()
     var _parentSessionID: String? = nil
     var _parentTrackerID: String? = nil
-    var _repoMarkColor: String = String()
-    var _repoMarkIcon: String = String()
     var _parentArchivedMergedCount: UInt32 = 0
     var _autoArchiveReason: Bossanova_V1_AutoArchiveReason = .unspecified
     var _autoArchiveHold: Bossanova_V1_AutoArchiveHold = .unspecified
@@ -8830,8 +8775,6 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       _subagentModel = source._subagentModel
       _parentSessionID = source._parentSessionID
       _parentTrackerID = source._parentTrackerID
-      _repoMarkColor = source._repoMarkColor
-      _repoMarkIcon = source._repoMarkIcon
       _parentArchivedMergedCount = source._parentArchivedMergedCount
       _autoArchiveReason = source._autoArchiveReason
       _autoArchiveHold = source._autoArchiveHold
@@ -8970,8 +8913,6 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         case 115: try { try decoder.decodeSingularStringField(value: &_storage._subagentModel) }()
         case 116: try { try decoder.decodeSingularStringField(value: &_storage._parentSessionID) }()
         case 117: try { try decoder.decodeSingularStringField(value: &_storage._parentTrackerID) }()
-        case 118: try { try decoder.decodeSingularStringField(value: &_storage._repoMarkColor) }()
-        case 119: try { try decoder.decodeSingularStringField(value: &_storage._repoMarkIcon) }()
         case 120: try { try decoder.decodeSingularUInt32Field(value: &_storage._parentArchivedMergedCount) }()
         case 121: try { try decoder.decodeSingularEnumField(value: &_storage._autoArchiveReason) }()
         case 122: try { try decoder.decodeSingularEnumField(value: &_storage._autoArchiveHold) }()
@@ -9338,12 +9279,6 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
       try { if let v = _storage._parentTrackerID {
         try visitor.visitSingularStringField(value: v, fieldNumber: 117)
       } }()
-      if !_storage._repoMarkColor.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._repoMarkColor, fieldNumber: 118)
-      }
-      if !_storage._repoMarkIcon.isEmpty {
-        try visitor.visitSingularStringField(value: _storage._repoMarkIcon, fieldNumber: 119)
-      }
       if _storage._parentArchivedMergedCount != 0 {
         try visitor.visitSingularUInt32Field(value: _storage._parentArchivedMergedCount, fieldNumber: 120)
       }
@@ -9479,8 +9414,6 @@ nonisolated extension Bossanova_V1_Session: SwiftProtobuf.Message, SwiftProtobuf
         if _storage._subagentModel != rhs_storage._subagentModel {return false}
         if _storage._parentSessionID != rhs_storage._parentSessionID {return false}
         if _storage._parentTrackerID != rhs_storage._parentTrackerID {return false}
-        if _storage._repoMarkColor != rhs_storage._repoMarkColor {return false}
-        if _storage._repoMarkIcon != rhs_storage._repoMarkIcon {return false}
         if _storage._parentArchivedMergedCount != rhs_storage._parentArchivedMergedCount {return false}
         if _storage._autoArchiveReason != rhs_storage._autoArchiveReason {return false}
         if _storage._autoArchiveHold != rhs_storage._autoArchiveHold {return false}

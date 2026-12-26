@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -386,5 +387,22 @@ func TestEnvJSON_AddsRevisionWithoutRenamingAnyField(t *testing.T) {
 	// relation is the field with no valid empty value.
 	if string(revision["relation"]) != `"behind"` {
 		t.Fatalf("revision.relation = %s, want \"behind\" — the report was not populated", revision["relation"])
+	}
+}
+
+func TestEnvReportHasNoTrackerKey_Repos_AC309204(t *testing.T) {
+	const value = "fake-named-key-value"
+	t.Setenv("ISSUES_LINEAR_API_KEY", value)
+	for _, args := range [][]string{nil, {"--json"}} {
+		cmd := newTestGroup().envCmd()
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if out.Len() == 0 || strings.Contains(out.String(), value) {
+			t.Fatalf("args %v: the report is empty or carries the key's value", args)
+		}
 	}
 }

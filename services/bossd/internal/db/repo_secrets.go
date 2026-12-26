@@ -50,6 +50,7 @@ func (s *SQLiteRepoStore) hydrate(ctx context.Context, r *domain.Repo) {
 	}
 	r.LinearAPIKey = sec.LinearAPIKey
 	r.SentryAPIKey = sec.SentryAPIKey
+	r.TrackerKeys = sec.Clone().TrackerKeys
 }
 
 // noUndo is the compensation for a key write that touched nothing outside the
@@ -159,7 +160,8 @@ func (s *SQLiteRepoStore) updateRowWithKeys(ctx context.Context, id string, para
 }
 
 // keyClauses holds the generated UPDATE parameters for an update's
-// LinearAPIKey / SentryAPIKey, resolved by writeKeysForUpdate.
+// LinearAPIKey / SentryAPIKey, resolved by writeKeysForUpdate. Named tracker
+// keys have no column: they exist only in the keyring item.
 type keyClauses struct {
 	setKeys           bool
 	linearAPIKey      string
@@ -289,8 +291,10 @@ func resolveKeyCommit(ctx context.Context, sqlDB *sql.DB, id string, e *uncertai
 // an error (a keyring write abandoned on ctx may still land); undo puts the
 // keyring item back as it was (the previous item for a flagged row, no item for
 // an unflagged one). undo is never nil. With no keyring available it returns
-// clauses that keep the keys in the columns with the flag clear. The caller
-// must hold id's key lock, so the read-merge-write of the two keys cannot
+// clauses that keep the keys in the columns with the flag clear, except that an
+// update leaving a named tracker key to store fails with
+// domain.ErrTrackerKeysNeedKeyring and writes nothing. The caller
+// must hold id's key lock, so the read-merge-write of the keys cannot
 // interleave with another key update of the repo. It takes no SQLite lock.
 // ctx bounds every keyring call here and how long undo waits; Update gives it
 // keyringWriteTimeout.
@@ -302,23 +306,19 @@ func (s *SQLiteRepoStore) writeKeysForUpdate(ctx context.Context, id string, par
 	current := domain.RepoSecrets{LinearAPIKey: row.LinearApiKey, SentryAPIKey: row.SentryApiKey}
 	hasKeyringSecrets := row.HasKeyringSecrets
 	if hasKeyringSecrets {
-		// The keyring holds the key this update does not touch. If it cannot be
-		// read, fail rather than silently drop that key.
+		// The keyring holds the keys this update does not touch. If it cannot be
+		// read, fail rather than silently drop them.
 		sec, err := s.secrets.Get(ctx, id)
 		if err != nil {
+			if errors.Is(err, domain.ErrRepoSecretsUnavailable) && len(params.TrackerKeys) > 0 {
+				return keyClauses{}, noUndo, domain.ErrTrackerKeysNeedKeyring
+			}
 			return keyClauses{}, noUndo, fmt.Errorf("read repo keys from keyring: %w", err)
 		}
 		current = sec
 	}
 
-	merged := current
-	if params.LinearAPIKey != nil {
-		merged.LinearAPIKey = *params.LinearAPIKey
-	}
-	if params.SentryAPIKey != nil {
-		merged.SentryAPIKey = *params.SentryAPIKey
-	}
-
+	merged := current.WithUpdate(params)
 	err = s.secrets.Set(ctx, id, merged)
 	switch {
 	case err == nil:
@@ -327,6 +327,8 @@ func (s *SQLiteRepoStore) writeKeysForUpdate(ctx context.Context, id string, par
 				requestsScrub: !hasKeyringSecrets && !current.IsEmpty(),
 			},
 			s.keyringUndo(ctx, id, current, hasKeyringSecrets), nil
+	case errors.Is(err, domain.ErrRepoSecretsUnavailable) && len(merged.TrackerKeys) > 0:
+		return keyClauses{}, noUndo, domain.ErrTrackerKeysNeedKeyring
 	case errors.Is(err, domain.ErrRepoSecretsUnavailable) && !hasKeyringSecrets:
 		// No keyring on this host (e.g. headless Linux without a secret
 		// service): keep today's column storage rather than lock the user out
@@ -523,7 +525,7 @@ func moveRepoSecretsInTx(ctx context.Context, sqlDB *sql.DB, secrets RepoSecretV
 	if err != nil {
 		return false, fmt.Errorf("read back keyring item: %w", err)
 	}
-	if readBack != sec {
+	if !readBack.Equal(sec) {
 		return false, errors.New("keyring item read back different from the stored keys")
 	}
 

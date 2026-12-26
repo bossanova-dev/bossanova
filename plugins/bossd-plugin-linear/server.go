@@ -31,17 +31,18 @@ type server struct {
 	bossanovav1.UnimplementedTaskSourceServiceServer
 	host   hostClient
 	logger zerolog.Logger
-	// newFetcher builds an issueFetcher for the per-request API key. It defaults
-	// to a real Linear client; tests override it to inject canned issues.
-	newFetcher func(apiKey string) issueFetcher
+	// newFetcher builds an issueFetcher for the per-request API key and
+	// endpoint (empty for the default). It defaults to a real Linear client;
+	// tests override it to inject canned issues.
+	newFetcher func(apiKey, endpoint string) issueFetcher
 }
 
 func newServer(host hostClient, logger zerolog.Logger) *server {
 	return &server{
 		host:   host,
 		logger: logger,
-		newFetcher: func(apiKey string) issueFetcher {
-			return newLinearClient(apiKey)
+		newFetcher: func(apiKey, endpoint string) issueFetcher {
+			return newLinearClient(apiKey, endpoint)
 		},
 	}
 }
@@ -86,6 +87,8 @@ const (
 	prMatchingSkip      = "skip"
 )
 
+const configKeyAPIEndpoint = "linear_api_endpoint"
+
 // ListAvailableIssues fetches Linear issues and matches them to existing PRs.
 func (s *server) ListAvailableIssues(ctx context.Context, req *bossanovav1.ListAvailableIssuesRequest) (*bossanovav1.ListAvailableIssuesResponse, error) {
 	repoURL := req.GetRepoOriginUrl()
@@ -103,7 +106,7 @@ func (s *server) ListAvailableIssues(ctx context.Context, req *bossanovav1.ListA
 	// Create Linear client and fetch issues. When query is set, it's pushed down
 	// to the GraphQL filter so search reaches the full backlog instead of only
 	// the first page that Linear returns by default.
-	issues, err := s.newFetcher(apiKey).FetchIssues(ctx, req.GetQuery())
+	issues, err := s.newFetcher(apiKey, config[configKeyAPIEndpoint]).FetchIssues(ctx, req.GetQuery())
 	if err != nil {
 		return nil, fmt.Errorf("fetch Linear issues: %w", err)
 	}

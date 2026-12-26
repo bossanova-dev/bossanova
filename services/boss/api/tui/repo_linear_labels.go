@@ -13,6 +13,8 @@ import (
 	"github.com/recurser/boss/internal/adapter/linearadmin"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
+	"github.com/recurser/bossalib/kit/trackerkey"
+	"github.com/recurser/bossalib/linearurl"
 )
 
 const (
@@ -21,8 +23,9 @@ const (
 )
 
 type repoLinearLabels struct {
-	getenv   func(string) string
-	newAdmin func(key string) linearadmin.Admin
+	getenv func(string) string
+	// newAdmin builds a client for key; an empty endpoint means Linear.
+	newAdmin func(key, endpoint string) linearadmin.Admin
 }
 
 var _ repos.LinearLabelClient = (*repoLinearLabels)(nil)
@@ -30,12 +33,14 @@ var _ repos.LinearLabelClient = (*repoLinearLabels)(nil)
 func newRepoLinearLabels(getenv func(string) string) *repoLinearLabels {
 	return &repoLinearLabels{
 		getenv: getenv,
-		newAdmin: func(key string) linearadmin.Admin {
-			c := linearadmin.New(key)
-			if c == nil {
+		newAdmin: func(key, endpoint string) linearadmin.Admin {
+			if strings.TrimSpace(key) == "" {
 				return nil
 			}
-			return c
+			if endpoint == "" {
+				return linearadmin.New(key)
+			}
+			return linearadmin.NewWithEndpoint(endpoint, key, nil)
 		},
 	}
 }
@@ -44,6 +49,9 @@ type repoLinearLabelConfig struct {
 	team       string
 	teamKey    string
 	wantLabels []string
+	// isSeveralTeams marks a checkout that lists its Linear teams, so it names no
+	// single team whose labels could be checked.
+	isSeveralTeams bool
 }
 
 func readRepoSkillsConfigFile(localPath string) ([]byte, bool) {
@@ -124,28 +132,31 @@ func readRepoLinearLabelConfig(localPath string) (repoLinearLabelConfig, bool) {
 		team:       strings.TrimSpace(doc.TrackerConfig.Linear.Team),
 		teamKey:    strings.TrimSpace(doc.TrackerConfig.Linear.TeamKey),
 		wantLabels: want,
+
+		isSeveralTeams: len(trackerkey.ParseTeams(trimmed)) > 0,
 	}, true
 }
 
-func (g *repoLinearLabels) resolveKey(repo *pb.Repo) string {
-	if repo != nil {
-		if key := strings.TrimSpace(repo.GetLinearApiKey()); key != "" {
-			return key
-		}
+func (g *repoLinearLabels) linearAccess(repo *pb.Repo) (key, endpoint, refusal string) {
+	endpoint, withhold := linearurl.Read(repo.GetLocalPath()).Endpoint(repo.GetIsTrusted())
+	if withhold {
+		return "", "", "invalid Linear API URL"
 	}
-	if g.getenv != nil {
-		if key := strings.TrimSpace(g.getenv("LINEAR_API_KEY")); key != "" {
-			return key
-		}
+	key = strings.TrimSpace(repo.GetLinearApiKey())
+	if key == "" && endpoint == "" && g.getenv != nil {
+		key = strings.TrimSpace(g.getenv("LINEAR_API_KEY"))
 	}
-	return ""
+	if key == "" {
+		return "", "", "missing Linear API key"
+	}
+	return key, endpoint, ""
 }
 
 func (g *repoLinearLabels) LinearLabelTarget(repo *pb.Repo) bool {
 	if repo == nil || !repo.GetIsTrusted() {
 		return false
 	}
-	if g.resolveKey(repo) == "" {
+	if _, _, refusal := g.linearAccess(repo); refusal != "" {
 		return false
 	}
 	_, ok := readRepoLinearLabelConfig(repo.GetLocalPath())
@@ -163,13 +174,14 @@ func (g *repoLinearLabels) CheckLinearLabels(ctx context.Context, repo *pb.Repo)
 	if !ok {
 		return repos.LinearLabelGap{}, linearadmin.NewAPIError("check Linear labels", "invalid skill config")
 	}
-	var admin linearadmin.Admin
-	if key := g.resolveKey(repo); key != "" && g.newAdmin != nil {
-		admin = g.newAdmin(key)
+	if cfg.isSeveralTeams {
+		return repos.LinearLabelGap{}, linearadmin.NewAPIError("check Linear labels", repos.SeveralLinearTeamsClass)
 	}
-	if admin == nil {
-		return repos.LinearLabelGap{}, linearadmin.NewAPIError("check Linear labels", "missing Linear API key")
+	key, endpoint, refusal := g.linearAccess(repo)
+	if refusal != "" {
+		return repos.LinearLabelGap{}, linearadmin.NewAPIError("check Linear labels", refusal)
 	}
+	admin := g.newAdmin(key, endpoint)
 	viewer, err := admin.Viewer(ctx)
 	if err != nil {
 		return repos.LinearLabelGap{}, err
@@ -206,13 +218,11 @@ func (g *repoLinearLabels) CreateLinearLabels(ctx context.Context, repo *pb.Repo
 	if repo == nil || !repo.GetIsTrusted() {
 		return linearLabelFailures(gap.Missing, "repository is not trusted")
 	}
-	var admin linearadmin.Admin
-	if key := g.resolveKey(repo); key != "" && g.newAdmin != nil {
-		admin = g.newAdmin(key)
+	key, endpoint, refusal := g.linearAccess(repo)
+	if refusal != "" {
+		return linearLabelFailures(gap.Missing, refusal)
 	}
-	if admin == nil {
-		return linearLabelFailures(gap.Missing, "missing Linear API key")
-	}
+	admin := g.newAdmin(key, endpoint)
 	valid := make([]string, 0, len(gap.Missing))
 	for _, name := range gap.Missing {
 		if isValidLinearLabelName(name) {

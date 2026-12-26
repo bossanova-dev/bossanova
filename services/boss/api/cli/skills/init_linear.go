@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/recurser/boss/internal/adapter/linearadmin"
+	"github.com/recurser/bossalib/linearurl"
+	"github.com/spf13/cobra"
 )
 
 type (
@@ -24,19 +28,57 @@ func linearErrorClass(err error, fallback string) string {
 }
 
 // newLinearAdmin builds the production client for one candidate key; a blank
-// key yields nil, meaning "no Linear access", never an error.
+// key yields nil, meaning "no Linear access", never an error. The endpoint
+// comes from LINEAR_API_ENDPOINT only, never from a repo file.
 func newLinearAdmin(key string) linearAdmin {
-	c := linearadmin.New(key)
-	if c == nil {
+	if strings.TrimSpace(key) == "" {
 		return nil
 	}
-	return c
+	if endpoint := strings.TrimSpace(os.Getenv(linearurl.EnvVar)); endpoint != "" {
+		return linearadmin.NewWithEndpoint(endpoint, key, nil)
+	}
+	return linearadmin.New(key)
+}
+
+func requireLinearEndpoint(dir string) error {
+	if dir == "" {
+		dir = "."
+	}
+	if strings.TrimSpace(os.Getenv(linearurl.EnvVar)) != "" {
+		return nil
+	}
+	for _, root := range linearConfigDirs(dir) {
+		if linearurl.Read(root).Declared {
+			return fmt.Errorf("%s declares trackerConfig.linear.apiUrl: set %s to that URL and re-run; nothing was written", filepath.Join(root, ConfigFilename), linearurl.EnvVar)
+		}
+	}
+	return nil
+}
+
+// linearConfigDirs is dir, its enclosing checkout and the main checkout a
+// registration is matched against; outside git, dir alone.
+func linearConfigDirs(dir string) []string {
+	dirs := []string{dir}
+	if top, err := checkoutGitOutput(dir, "rev-parse", "--show-toplevel"); err == nil {
+		dirs = append(dirs, top)
+	}
+	if main, err := MainCheckout(context.Background(), dir); err == nil {
+		dirs = append(dirs, main)
+	}
+	return dirs
 }
 
 // linearAdminFromEnv builds the client from ambient LINEAR_API_KEY, exactly as
 // boss init's team listing always has.
 func (g *Group) linearAdminFromEnv(getenv func(string) string) linearAdmin {
 	return g.initNewLinearAdmin(getenv("LINEAR_API_KEY"))
+}
+
+func (g *Group) requireFlagLinearEndpoint(c *cobra.Command, tracker, dir string) error {
+	if tracker != "linear" || (g.InitIsTerminal() && !c.Flags().Changed("tracker")) {
+		return nil
+	}
+	return requireLinearEndpoint(dir)
 }
 
 // --- boss init mapping flow -------------------------------------------------
@@ -147,6 +189,27 @@ func viewerDisplay(v linearViewer) string {
 		name += " <" + v.Email + ">"
 	}
 	return name
+}
+
+// teamNames renders listed team names in listing order, eliding past ten.
+func teamNames(teams []linearTeam, more bool) string {
+	if len(teams) == 0 {
+		return "none"
+	}
+	const shown = 10
+	names := make([]string, 0, shown)
+	for i, t := range teams {
+		if i == shown {
+			more = true
+			break
+		}
+		names = append(names, t.Name)
+	}
+	out := strings.Join(names, ", ")
+	if more {
+		out += ", …"
+	}
+	return out
 }
 
 func teamDisplay(t linearTeam) string {

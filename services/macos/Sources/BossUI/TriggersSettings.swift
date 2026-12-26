@@ -2,7 +2,6 @@ import AppKit
 import BossClient
 import BossCore
 import Dependencies
-import Sharing
 import SwiftUI
 
 /// An organization's triggers, as the web's Triggers page lists them. Turning one on or off,
@@ -12,8 +11,6 @@ struct TriggersPage: View {
   let model: AppModel
   let organizationID: String
   @Dependency(\.backend) var router
-  @SharedReader(.repositories) var repositories
-  @SharedReader(.sessions) var list
   @State var triggers: [OrgTrigger]?
   @State var eventNames: [String: String] = [:]
   @State var error: String?
@@ -50,7 +47,7 @@ struct TriggersPage: View {
           SettingsTable(columns: Self.columns, bands: [SettingsBand(label: "Triggers", rows: shown)], open: { opened = $0 }) { t in
             SettingsNameCell(avatar: .icon(.bolt), title: t.name, sub: t.id)
             SettingsCell(text: t.typeLabel)
-            SettingsCell(text: Self.repoName(t.repoOriginURL), mark: repoMark(t.repoOriginURL))
+            SettingsCell(text: Self.repoName(t.repoOriginURL))
             SettingsCell(text: t.firesOn(eventNames: eventNames))
             StatusDot(text: t.isEnabled ? "Enabled" : "Disabled", intent: t.isEnabled ? .success : .muted)
           }
@@ -70,12 +67,6 @@ struct TriggersPage: View {
   /// The repository's last path segment, as the web names one it has no display name for.
   static func repoName(_ originURL: String) -> String {
     Repository.key(originURL: originURL).split(separator: "/").last.map(String.init) ?? originURL
-  }
-
-  func repoMark(_ originURL: String) -> RepoMark? {
-    guard !originURL.isEmpty else { return nil }
-    return model.repoMarks(sessions: list.sessions, repositories: repositories)
-      .mark(originURL: originURL, displayName: Self.repoName(originURL))
   }
 
   func reload() async {

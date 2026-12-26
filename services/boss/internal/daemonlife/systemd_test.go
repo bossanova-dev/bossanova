@@ -58,7 +58,7 @@ func TestGenerateUnit(t *testing.T) {
 // failover proxy drain, so the unit pins its own value — which must exceed
 // LifecycleShutdownTimeout for the CLI's wait to be what bounds a stuck
 // shutdown. Note the reach limit recorded in systemd.go: this covers new
-// installs only, because platformRestart does not regenerate the unit.
+// installs only, because platformRestart does not touch this key.
 func TestGeneratedUnitTimeoutStopSecCoversShutdownBudget(t *testing.T) {
 	unit, err := generateUnit("/usr/local/bin/bossd")
 	if err != nil {

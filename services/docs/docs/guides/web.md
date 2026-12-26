@@ -70,9 +70,9 @@ can also see and drive from the web.
   `node_modules`, `dist` or a compiled program in `bin`, or your project lists
   it in [`archive.deletablePaths`](./project-config.md#archive), or it is an
   unchanged file `bossd` wrote, or it is a copy of the same file in your main
-  checkout. When you archive a session yourself and that would delete a file
-  that counts as work, the web asks once: **Keep session** or
-  **Archive anyway**. See
+  checkout, or it is a `.env` whose every line is also in your main checkout's.
+  When you archive a session yourself and that would delete a file that counts
+  as work, the web asks once: **Keep session** or **Archive anyway**. See
   [what counts](../concepts/worktrees.md#archiving-asks-before-it-deletes-files).
   Removing a repository in its settings asks the same way: **Keep repository**
   or **Remove anyway**.

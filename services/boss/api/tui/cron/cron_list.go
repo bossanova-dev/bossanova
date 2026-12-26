@@ -391,8 +391,6 @@ func (m *ListModel) rebuildTable() {
 	schedules := make([]string, n)
 	names := make([]string, n)
 	repoNames := make([]string, n)
-	// plainRepos is each repository cell without colour, for a muted row.
-	plainRepos := make([]string, n)
 	agents := make([]string, n)
 	enableds := make([]string, n)
 	lastRuns := make([]string, n)
@@ -404,9 +402,9 @@ func (m *ListModel) rebuildTable() {
 		names[i] = job.Name
 
 		if r, ok := m.repos[job.RepoId]; ok {
-			repoNames[i], plainRepos[i] = ui.RepoName(r), ui.RepoMarkLabel(r.DisplayName)
+			repoNames[i] = r.DisplayName
 		} else {
-			repoNames[i], plainRepos[i] = job.RepoId, job.RepoId
+			repoNames[i] = job.RepoId
 		}
 		agents[i] = cronDisplayAgentName(job.AgentName)
 
@@ -488,7 +486,7 @@ func (m *ListModel) rebuildTable() {
 		if !job.IsEnabled {
 			schedule = muted.Render(schedule)
 			name = muted.Render(name)
-			repo = muted.Render(plainRepos[i])
+			repo = muted.Render(repo)
 			agent = muted.Render(agent)
 			enabled = muted.Render(enabled)
 			lastRun = muted.Render(lastRun)

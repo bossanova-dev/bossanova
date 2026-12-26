@@ -107,7 +107,7 @@ func (h *Model) BuildTableRows() {
 	nameWidthLabels := make([]string, 0, len(sessions)*2)
 	prLabels := make([]string, len(sessions)) // visible text for width calc
 	for i, sess := range sessions {
-		repos[i] = ui.RepoMarkLabel(sess.RepoDisplayName)
+		repos[i] = sess.RepoDisplayName
 		if h.hasEndpointRow(sess) {
 			nameWidthLabels = append(nameWidthLabels, ui.SessionEndpointLabels(sess))
 		}
@@ -133,17 +133,16 @@ func (h *Model) BuildTableRows() {
 		nameWidthLabels = append(nameWidthLabels, "IN PROGRESS")
 	}
 	nameWidth := display.MaxColWidth("NAME", nameWidthLabels, 60) + ui.TableColumnSep
-	nameWidth, reasonWidth := h.fitNameAndReason(sessions, nameWidth, grouped, repos, prLabels)
+	if grouped && h.tableAvailWidth() > 0 {
+		other := 1 + (display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep) + (display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep) + (h.layout.statusWidth + ui.TableColumnSep) + 5
+		nameWidth = min(nameWidth, max(homeNameMinWidth(h.Width), h.tableAvailWidth()-other))
+	}
 	rcols := []ui.ResponsiveColumn{
 		{Col: ui.CursorColumn, Priority: 0, MinWidth: 1},
-		{Col: table.Column{Title: "REPO", Width: display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep}, Priority: 4, MinWidth: 6},
+		{Col: table.Column{Title: "REPO", Width: display.MaxColWidth("REPO", repos, 20) + ui.TableColumnSep}, Priority: 3, MinWidth: 6},
 		{Col: table.Column{Title: "NAME", Width: nameWidth}, Priority: 0, MinWidth: homeNameMinWidth(h.Width)},
-		{Col: table.Column{Title: "PR", Width: display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep}, Priority: 3, MinWidth: 3},
+		{Col: table.Column{Title: "PR", Width: display.MaxColWidth("PR", prLabels, 8) + ui.TableColumnSep}, Priority: 2, MinWidth: 3},
 		{Col: table.Column{Title: "STATUS", Width: h.layout.statusWidth + ui.TableColumnSep}, Priority: 1, MinWidth: 8},
-	}
-	h.layout.asking = reasonWidth > 0
-	if reasonWidth > 0 {
-		rcols = append(rcols, reasonColumn(reasonWidth))
 	}
 
 	fitted := ui.FitColumnsIndexed(rcols, h.tableAvailWidth())
@@ -158,9 +157,8 @@ func (h *Model) BuildTableRows() {
 	h.layout.statusVisible = statusVisible
 
 	// Project primary and auxiliary rows onto the surviving columns.
-	// Rows other than a session's own have no cell past STATUS.
 	h.layout.project = func(full table.Row) table.Row {
-		return ui.ProjectRow(fitted, padRow(full, len(rcols)))
+		return ui.ProjectRow(fitted, full)
 	}
 	cursor := h.Table.Cursor()
 	h.selectedRow = cursor

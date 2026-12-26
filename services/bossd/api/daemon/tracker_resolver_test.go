@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -137,5 +138,56 @@ func TestTrackerResolver_ParentTicket(t *testing.T) {
 	}
 	if _, err := resolver.ParentTicket(ctx, linear, "ABC-3"); !errors.Is(err, session.ErrTrackerIssueNotFound) {
 		t.Errorf("unlisted ticket error = %v, want ErrTrackerIssueNotFound", err)
+	}
+}
+
+func TestTrackerSourceLinearEndpoint_Sessions_AC309801_AC309802(t *testing.T) {
+	const usable = "https://issues.example.test/graphql"
+	keyOnly := map[string]string{"linear_api_key": "lin_key"}
+	for _, tc := range []struct {
+		name, apiURL string
+		trusted      bool
+		want         map[string]string
+	}{
+		{name: "undeclared and untrusted", want: keyOnly},
+		{name: "trusted usable", apiURL: usable, trusted: true, want: map[string]string{"linear_api_key": "lin_key", "linear_api_endpoint": usable}},
+		{name: "untrusted", apiURL: usable},
+		{name: "trusted unusable", apiURL: "http://issues.example.test/graphql", trusted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.apiURL != "" {
+				config := `{"trackerConfig":{"linear":{"apiUrl":"` + tc.apiURL + `"}}}`
+				if err := os.WriteFile(filepath.Join(dir, ".boss-skills.json"), []byte(config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			repo := &models.Repo{LocalPath: dir, LinearAPIKey: "lin_key", IsTrusted: tc.trusted}
+			stub := &stubTaskSource{}
+			sources := func() []plugin.TaskSource { return []plugin.TaskSource{stub} }
+
+			source, got, err := trackerSource(t.Context(), sources, repo, "linear")
+			if !maps.Equal(got, tc.want) {
+				t.Errorf("config = %v, want %v", got, tc.want)
+			}
+			if tc.want != nil {
+				if err != nil || source == nil {
+					t.Fatalf("source = %v, err = %v", source, err)
+				}
+				return
+			}
+			if source != nil || err == nil || !strings.Contains(err.Error(), "trackerConfig.linear.apiUrl") {
+				t.Fatalf("source = %v, err = %v, want a refusal naming the setting", source, err)
+			}
+			if strings.Contains(err.Error(), "lin_key") || strings.Contains(err.Error(), "issues.example.test") {
+				t.Errorf("refusal leaks the key or URL: %v", err)
+			}
+			if _, _, err := resolverOver(stub).ResolveTrackerIssue(t.Context(), repo, "BOS-1"); !errors.Is(err, session.ErrTrackerNotConfigured) {
+				t.Errorf("resolve err = %v, want ErrTrackerNotConfigured", err)
+			}
+			if stub.receivedConfig != nil {
+				t.Errorf("plugin was called with %v", stub.receivedConfig)
+			}
+		})
 	}
 }

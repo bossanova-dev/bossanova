@@ -50,7 +50,7 @@ import Testing
       await trash.load()
       trash.askEmpty()
       #expect(fake.calls.isEmpty)
-      #expect(m.confirm?.message.contains("all 1 archived session and") == true)
+      #expect(m.confirm?.message.contains("deletes 1 archived session and its chats") == true)
       await m.confirm?.action()
       #expect(fake.calls == ["empty trash"])
       #expect(trash.sessions?.isEmpty == true)

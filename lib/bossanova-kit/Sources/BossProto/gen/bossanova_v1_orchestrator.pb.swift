@@ -3621,28 +3621,6 @@ public nonisolated struct Bossanova_V1_ProxyUpdateRepoRequest: @unchecked Sendab
   /// Clears the value of `defaultSubagentPool`. Subsequent reads from it will return its default value.
   public mutating func clearDefaultSubagentPool() {_uniqueStorage()._defaultSubagentPool = nil}
 
-  /// The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-  /// empty returns to the default. Additive: older clients omit it, so no
-  /// version transform is needed. See
-  /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  public var markColor: String {
-    get {_storage._markColor ?? String()}
-    set {_uniqueStorage()._markColor = newValue}
-  }
-  /// Returns true if `markColor` has been explicitly set.
-  public var hasMarkColor: Bool {_storage._markColor != nil}
-  /// Clears the value of `markColor`. Subsequent reads from it will return its default value.
-  public mutating func clearMarkColor() {_uniqueStorage()._markColor = nil}
-
-  public var markIcon: String {
-    get {_storage._markIcon ?? String()}
-    set {_uniqueStorage()._markIcon = newValue}
-  }
-  /// Returns true if `markIcon` has been explicitly set.
-  public var hasMarkIcon: Bool {_storage._markIcon != nil}
-  /// Clears the value of `markIcon`. Subsequent reads from it will return its default value.
-  public mutating func clearMarkIcon() {_uniqueStorage()._markIcon = nil}
-
   /// Absent leaves each rule unchanged. Additive: older clients omit them and
   /// observe no change, so no version transform is needed. See
   /// docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
@@ -17990,7 +17968,7 @@ nonisolated extension Bossanova_V1_ProxyGetRepoSetupResponse: SwiftProtobuf.Mess
 
 nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProxyUpdateRepoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{3}mark_color\0\u{3}mark_icon\0\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}daemon_id\0\u{3}repo_id\0\u{3}display_name\0\u{3}setup_script\0\u{3}merge_strategy\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{3}can_auto_repair\0\u{3}sentry_org\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}serve_script\0\u{3}should_keep_branches_current\0\u{3}can_auto_delete_branches\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{13}\u{1}\u{c}\u{14}\u{1}")
 
   fileprivate class _StorageClass {
     var _daemonID: String = String()
@@ -18011,8 +17989,6 @@ nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message
     var _canAutoDeleteBranches: Bool? = nil
     var _canAutoRotate: Bool? = nil
     var _defaultSubagentPool: String? = nil
-    var _markColor: String? = nil
-    var _markIcon: String? = nil
     var _shouldArchiveSessionsAfterPrClose: Bool? = nil
     var _shouldArchiveIdleSessions: Bool? = nil
 
@@ -18043,8 +18019,6 @@ nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message
       _canAutoDeleteBranches = source._canAutoDeleteBranches
       _canAutoRotate = source._canAutoRotate
       _defaultSubagentPool = source._defaultSubagentPool
-      _markColor = source._markColor
-      _markIcon = source._markIcon
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
     }
@@ -18083,8 +18057,6 @@ nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message
         case 16: try { try decoder.decodeSingularBoolField(value: &_storage._canAutoDeleteBranches) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._canAutoRotate) }()
         case 18: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
-        case 19: try { try decoder.decodeSingularStringField(value: &_storage._markColor) }()
-        case 20: try { try decoder.decodeSingularStringField(value: &_storage._markIcon) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
         default: break
@@ -18153,12 +18125,6 @@ nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message
       try { if let v = _storage._defaultSubagentPool {
         try visitor.visitSingularStringField(value: v, fieldNumber: 18)
       } }()
-      try { if let v = _storage._markColor {
-        try visitor.visitSingularStringField(value: v, fieldNumber: 19)
-      } }()
-      try { if let v = _storage._markIcon {
-        try visitor.visitSingularStringField(value: v, fieldNumber: 20)
-      } }()
       try { if let v = _storage._shouldArchiveSessionsAfterPrClose {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 21)
       } }()
@@ -18192,8 +18158,6 @@ nonisolated extension Bossanova_V1_ProxyUpdateRepoRequest: SwiftProtobuf.Message
         if _storage._canAutoDeleteBranches != rhs_storage._canAutoDeleteBranches {return false}
         if _storage._canAutoRotate != rhs_storage._canAutoRotate {return false}
         if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
-        if _storage._markColor != rhs_storage._markColor {return false}
-        if _storage._markIcon != rhs_storage._markIcon {return false}
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
         return true

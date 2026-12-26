@@ -25,7 +25,7 @@ struct Drawer: View {
           .accessibilityActivationPoint(UnitPoint(x: 0.97, y: 0.5))
         SidebarPane(model: model, isSettingsShown: $isSettingsShown, close: close)
           .frame(width: Phone.drawer)
-          .glassEffect(.regular, in: .rect(cornerRadius: 34))
+          .glassEffect(.regular.tint(Palette.sidebar.opacity(0.82)), in: .rect(cornerRadius: 34))
           .padding(.horizontal, Scale.sp8)
           .padding(.vertical, Scale.sp4)
           .offset(x: min(drag, 0))
@@ -64,10 +64,6 @@ struct SidebarPane: View {
   @AppStorage("sidebar.repositories") private var repositoriesOpen = true
 
   var names: [String: String] { model.facetNames(repositories: repositories, machines: machines, organizations: organizations) }
-  var repoMarks: [String: RepoMark] {
-    let marks = model.repoMarks(sessions: list.sessions, repositories: repositories)
-    return Dictionary(repositories.map { ($0.id, marks.mark($0)) }, uniquingKeysWith: { a, _ in a })
-  }
   var isAllOn: Bool { model.view == .all && model.quick.isEmpty && model.savedViewID == nil && !model.isTrashShown }
 
   var body: some View {
@@ -113,7 +109,7 @@ struct SidebarPane: View {
             quick("Organizations", .organization, $organizationsOpen, organizations.map { ($0.id, $0.name) }, model.quick.organization)
           }
           quick("Daemons", .machine, $daemonsOpen, machines.map { ($0.id, $0.hostname) }, model.quick.machine)
-          quick("Repositories", .repository, $repositoriesOpen, repositories.map { ($0.id, $0.displayName) }, model.quick.repository, marks: repoMarks)
+          quick("Repositories", .repository, $repositoriesOpen, repositories.map { ($0.id, $0.displayName) }, model.quick.repository)
         }
         .padding(.horizontal, Scale.sp10)
         .padding(.bottom, Scale.sp16)
@@ -143,16 +139,13 @@ struct SidebarPane: View {
   /// Quick filters that combine; a second tap clears one. A row stays while it is picked or would
   /// show something.
   @ViewBuilder
-  func quick(
-    _ title: String, _ key: AppModel.QuickKey, _ isOpen: Binding<Bool>, _ values: [(String, String)], _ current: String?,
-    marks: [String: RepoMark] = [:]
-  ) -> some View {
+  func quick(_ title: String, _ key: AppModel.QuickKey, _ isOpen: Binding<Bool>, _ values: [(String, String)], _ current: String?) -> some View {
     let rows = values.map { (id: $0.0, name: $0.1, count: model.quickCount(key, $0.0, sessions: list.sessions)) }
       .filter { $0.count > 0 || current == $0.id }
     if !rows.isEmpty {
       section(title, isOpen) {
         ForEach(rows, id: \.id) { r in
-          row(r.name, mark: marks[r.id], count: r.count, isOn: current == r.id) { model.toggleQuick(key, r.id, sessions: list.sessions) }
+          row(r.name, count: r.count, isOn: current == r.id) { model.toggleQuick(key, r.id, sessions: list.sessions) }
         }
       }
     }
@@ -168,7 +161,7 @@ struct SidebarPane: View {
       }
       .font(Face.miniMedium)
       .foregroundStyle(Palette.sidebarSecondary)
-      .padding(.horizontal, Scale.sp10)
+      .padding(.horizontal, Scale.sp12)
       .frame(minHeight: 36)
       .contentShape(Rectangle())
     }
@@ -180,16 +173,15 @@ struct SidebarPane: View {
   }
 
   func row(
-    _ title: String, icon: WebIconName? = nil, mark: RepoMark? = nil, count: Int = 0, isBusy: Bool = false, isOn: Bool, _ action: @escaping () -> Void
+    _ title: String, icon: WebIconName? = nil, count: Int = 0, isBusy: Bool = false, isOn: Bool, _ action: @escaping () -> Void
   ) -> some View {
     Button(action: action) {
       HStack(spacing: Scale.sp10) {
         if let icon { Image(web: icon, size: Scale.fs18).foregroundStyle(isOn ? Palette.title : Palette.sidebarSecondary) }
-        if let mark { RepoMarkView(mark: mark) }
         Text(title).font(Face.bodyMedium).foregroundStyle(isOn ? Palette.title : Palette.sidebarText).lineLimit(1)
         Spacer(minLength: Scale.sp4)
         if isBusy { Spinner() }
-        if count > 0 { Text("\(count)").font(Face.mini).monospacedDigit().foregroundStyle(Palette.sidebarSecondary) }
+        if count > 0 { Text("\(count)").font(Face.mini).monospacedDigit().foregroundStyle(Palette.sidebarSecondary).contentTransition(.numericText()) }
       }
       .padding(.horizontal, Scale.sp12)
       .frame(minHeight: Phone.target)
@@ -197,6 +189,7 @@ struct SidebarPane: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .sensoryFeedback(.selection, trigger: isOn)
     .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 }

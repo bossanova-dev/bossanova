@@ -40,14 +40,14 @@ func (e *APIError) Class() string { return e.class }
 
 func (e *APIError) Error() string { return e.op + ": " + e.class }
 
-// Client reads tracker metadata without retaining credentials.
+// Client reads tracker metadata without retaining credentials. One client serves
+// every repo, so each Linear read names its endpoint; empty means Linear's own.
 type Client struct {
-	Endpoint   string
 	HTTPClient *http.Client
 	GitHub     ghlabel.Client
 }
 
-func (c *Client) do(ctx context.Context, key, op, query string, variables map[string]any, out any) error {
+func (c *Client) do(ctx context.Context, endpoint, key, op, query string, variables map[string]any, out any) error {
 	fail := func(class string) error { return &APIError{op: op, class: class} }
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
@@ -59,7 +59,6 @@ func (c *Client) do(ctx context.Context, key, op, query string, variables map[st
 	if err != nil {
 		return fail("request failed")
 	}
-	endpoint := c.Endpoint
 	if endpoint == "" {
 		endpoint = defaultEndpoint
 	}
@@ -135,7 +134,7 @@ type pageInfo struct {
 	HasNextPage bool `json:"hasNextPage"`
 }
 
-func (c *Client) ListTeams(ctx context.Context, key string) ([]setupcheck.TrackerTeam, error) {
+func (c *Client) ListTeams(ctx context.Context, endpoint, key string) ([]setupcheck.TrackerTeam, error) {
 	const op = "list Linear teams"
 	var data struct {
 		Teams *struct {
@@ -147,7 +146,7 @@ func (c *Client) ListTeams(ctx context.Context, key string) ([]setupcheck.Tracke
 			PageInfo pageInfo `json:"pageInfo"`
 		} `json:"teams"`
 	}
-	if err := c.do(ctx, key, op, teamsQuery, nil, &data); err != nil {
+	if err := c.do(ctx, endpoint, key, op, teamsQuery, nil, &data); err != nil {
 		return nil, err
 	}
 	if data.Teams == nil {
@@ -166,7 +165,7 @@ func (c *Client) ListTeams(ctx context.Context, key string) ([]setupcheck.Tracke
 	return teams, nil
 }
 
-func (c *Client) ListStates(ctx context.Context, key, teamID string) ([]string, error) {
+func (c *Client) ListStates(ctx context.Context, endpoint, key, teamID string) ([]string, error) {
 	const op = "list Linear workflow states"
 	var data struct {
 		Team *struct {
@@ -180,7 +179,7 @@ func (c *Client) ListStates(ctx context.Context, key, teamID string) ([]string, 
 			} `json:"states"`
 		} `json:"team"`
 	}
-	if err := c.do(ctx, key, op, statesQuery, map[string]any{"teamId": teamID}, &data); err != nil {
+	if err := c.do(ctx, endpoint, key, op, statesQuery, map[string]any{"teamId": teamID}, &data); err != nil {
 		return nil, err
 	}
 	if data.Team == nil || data.Team.States == nil {
@@ -207,7 +206,7 @@ func labelFilter(names []string) map[string]any {
 	return map[string]any{"or": or}
 }
 
-func (c *Client) FindLabels(ctx context.Context, key, teamID string, names []string) ([]string, error) {
+func (c *Client) FindLabels(ctx context.Context, endpoint, key, teamID string, names []string) ([]string, error) {
 	const op = "find Linear labels"
 	unique := make([]string, 0, len(names))
 	seen := map[string]bool{}
@@ -233,7 +232,7 @@ func (c *Client) FindLabels(ctx context.Context, key, teamID string, names []str
 			PageInfo pageInfo `json:"pageInfo"`
 		} `json:"issueLabels"`
 	}
-	if err := c.do(ctx, key, op, labelsQuery, map[string]any{"labels": labelFilter(unique)}, &data); err != nil {
+	if err := c.do(ctx, endpoint, key, op, labelsQuery, map[string]any{"labels": labelFilter(unique)}, &data); err != nil {
 		return nil, err
 	}
 	if data.IssueLabels == nil {

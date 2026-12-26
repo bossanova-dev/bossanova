@@ -523,13 +523,12 @@ export function selectTargets(files, { generatedConsumers = resolveGeneratedCons
       selectedPrimaryTarget = true
     }
 
-    // Web unit tests assert against these Go vector sources. No `continue`: the Go
-    // module rules below still run the Go suites.
+    // Web unit tests assert their vendored JSON fixtures are byte-identical to these Go
+    // vector sources. No `continue`: the Go module rules below still run the Go suites.
     if (
       file.startsWith('lib/bossalib/contract/cloud/contentkey/testdata/') ||
       file.startsWith('lib/bossalib/contract/cloud/devicesig/testdata/') ||
-      file.startsWith('services/bossd/internal/streamseal/testdata/') ||
-      file.startsWith('lib/bossalib/repomark/testdata/')
+      file.startsWith('services/bossd/internal/streamseal/testdata/')
     ) {
       selectWholeTarget(selections, 'test-web')
       selectedPrimaryTarget = true

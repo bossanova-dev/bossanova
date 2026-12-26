@@ -93,9 +93,7 @@ struct FilterChip: View {
       FacetValuesButton(model: model, facet: facet, sessions: sessions, names: names) {
         HStack(spacing: Scale.sp4) {
           ForEach(values.prefix(values.count > 1 ? 3 : 1), id: \.self) { v in
-            ValueGlyph(
-              facet: facet, value: v, sessions: sessions, statusSize: Scale.iconSm,
-              name: facet.valueLabel(v, names: names), saved: model.savedRepoMarks)
+            ValueGlyph(facet: facet, value: v, sessions: sessions, statusSize: Scale.iconSm)
           }
           Text(labels.count == 1 ? labels[0] : "\(labels.count) \(facet.plural)")
         }

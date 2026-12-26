@@ -640,8 +640,6 @@ public struct LocalDaemonBackend: BossBackend {
     req.canAutoRotate = s.canAutoRotate
     req.setupScript = s.setupScript
     req.serveScript = s.serveScript
-    if let color = s.markColor { req.markColor = color }
-    if let icon = s.markIcon { req.markIcon = icon }
     if let u = s.updatedAt { req.expectedUpdatedAt = .init(millisecondsOf: u) }
     _ = try call(await client.updateRepo(request: req, headers: [:]))
   }

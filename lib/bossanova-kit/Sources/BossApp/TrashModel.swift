@@ -73,11 +73,12 @@ public final class TrashModel {
   }
 
   public func askEmpty() {
-    let count = SessionTrash.count(sessions?.count ?? 0)
+    let n = sessions?.count ?? 0
     app.confirm = AppModel.Confirmation(
       title: "Empty the trash?",
-      message:
-        "This deletes all \(count) and their chats. Their local branches are deleted too, unless they hold commits that are not anywhere else. They cannot be restored.",
+      message: n == 1
+        ? "This deletes \(SessionTrash.count(n)) and its chats. Its local branch is deleted too, unless it holds commits that are not anywhere else. It cannot be restored."
+        : "This deletes all \(SessionTrash.count(n)) and their chats. Their local branches are deleted too, unless they hold commits that are not anywhere else. They cannot be restored.",
       actionTitle: "Empty trash", isDestructive: true
     ) { [weak self] in
       guard let self, let deleted = await self.run("all", { try await $0.emptyTrash() }) else { return }

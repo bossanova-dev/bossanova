@@ -245,13 +245,8 @@ message Repo {
   // it; no dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   string default_subagent_pool = 32 [(bossanova.v1.seal) = SEAL_PART_HEADER];
-  // The chosen repository mark: a color token name and an icon name, never a
-  // hex value. Empty means the default for the repository's owner/name (see
-  // lib/bossalib/repomark), as does a name the reader does not know. Sealed
-  // with the other settings bosso never reads. Additive fields; no dated API
-  // bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string mark_color = 33 [(bossanova.v1.seal) = SEAL_PART_BODY];
-  string mark_icon = 34 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  reserved 33, 34;
+  reserved "mark_color", "mark_icon";
   // Whether the daemon archives a session 24 hours after its pull request was
   // closed without merging. On for repositories added with this field, off for
   // older ones. Additive: older clients ignore it; no dated API bump. See
@@ -260,6 +255,12 @@ message Repo {
   // Whether the daemon archives a session that has no pull request once it has
   // been idle for 7 days. Same defaults and compatibility as the field above.
   bool should_archive_idle_sessions = 36 [(bossanova.v1.seal) = SEAL_PART_HEADER];
+  // The names, sorted, of the repository's stored named tracker keys: the
+  // environment variables its sessions and gates receive. Never a value, on
+  // any path. Sealed with the other settings bosso never reads. Additive:
+  // older clients ignore it; no dated API bump. See
+  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
+  repeated string tracker_key_names = 37 [(bossanova.v1.seal) = SEAL_PART_BODY];
 }
 
 // MergeStrategy is the merge method used when auto-merging PRs. Mirrors the
@@ -333,11 +334,12 @@ message RepoSettings {
   // dated API bump. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   SealedBody sealed_body = 18 [(bossanova.v1.seal) = SEAL_PART_HEADER];
-  // Projections of Repo.mark_color and Repo.mark_icon; a sealed repository's
-  // ride in sealed_body with its scripts. Additive; no dated API bump. See
+  // Removed response fields, no dated API bump: web and native clients are
+  // version-skewed, read the absent values as empty and draw their own default.
+  // No transform can restore them, because no daemon stores them. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string mark_color = 20 [(bossanova.v1.seal) = SEAL_PART_BODY];
-  string mark_icon = 21 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  reserved 20, 21;
+  reserved "mark_color", "mark_icon";
 }
 
 // RepoSetupSource identifies where a RepoSetupField's effective value came from.
@@ -934,12 +936,8 @@ message Session {
   // additive output field older clients ignore. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional string parent_tracker_id = 117 [(bossanova.v1.seal) = SEAL_PART_BODY];
-  // Projections of the repository's chosen mark, filled by the daemon like
-  // repo_display_name; empty means the default mark (see Repo.mark_color).
-  // Additive output fields; no dated API bump. See
-  // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  string repo_mark_color = 118 [(bossanova.v1.seal) = SEAL_PART_BODY];
-  string repo_mark_icon = 119 [(bossanova.v1.seal) = SEAL_PART_BODY];
+  reserved 118, 119;
+  reserved "repo_mark_color", "repo_mark_icon";
 
   // Sub-sessions of this session's parent, or of this session when it is a
   // parent itself, that are merged and archived on the same daemon. Archived

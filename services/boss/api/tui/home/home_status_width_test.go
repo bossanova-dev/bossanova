@@ -75,7 +75,7 @@ func TestHomeReviewStatusFitsWithoutSpinner_Sessions_AC216001(t *testing.T) {
 	for _, working := range []bool{false, true} {
 		cell := h.renderAttentionStatus(&pb.Session{Attention: &pb.SessionAttention{Kind: pb.AttentionKind_ATTENTION_KIND_REVIEW}}, working)
 		assertHomeStatusFits(t, cell)
-		if got := ansi.Strip(cell); got != "✎ Review" {
+		if got := ansi.Strip(cell); got != "waiting for you" {
 			t.Errorf("working=%v: got %q", working, got)
 		}
 	}

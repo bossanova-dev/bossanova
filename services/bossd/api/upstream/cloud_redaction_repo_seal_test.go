@@ -87,7 +87,6 @@ func TestRepoScriptsAreSealed(t *testing.T) {
 	handler.repoSettings = &pb.GetRepoSettingsResponse{Settings: &pb.RepoSettings{
 		Id: "a", DisplayName: "repo-a", SentryOrg: "acme-org", HasLinearKey: true,
 		SetupScript: proto.String(sealedSetupScript), ServeScript: proto.String(sealedServeScript),
-		MarkColor: "pink", MarkIcon: "key",
 	}}
 	handler.updatedRepo = &pb.UpdateRepoResponse{Repo: sealedRepoFixture("a")}
 	c.commandHandler = &repoSetupFakeHandler{fakeCommandHandler: handler, setup: &pb.GetRepoSetupResponse{Fields: []*pb.RepoSetupField{
@@ -115,18 +114,12 @@ func TestRepoScriptsAreSealed(t *testing.T) {
 		if !res.GetOk() || settings.SetupScript != nil || settings.ServeScript != nil {
 			t.Fatalf("get_repo scripts left bossd in plaintext: %v", res)
 		}
-		if settings.GetMarkColor() != "" || settings.GetMarkIcon() != "" {
-			t.Fatalf("get_repo mark left bossd in plaintext: %v", settings)
-		}
 		if settings.GetDisplayName() != "repo-a" || !settings.GetHasLinearKey() || settings.GetSealedBody().GetSealedType() != "bossanova.v1.Repo" {
 			t.Fatalf("get_repo settings = %v, want headers kept and a body sealed as Repo", settings)
 		}
 		opened := proto.CloneOf(settings)
 		if err := envelope.OpenAs(opened, (&pb.Repo{}).ProtoReflect().Type(), repoIdentityFields, cloudBodySealer{key: sealKeyA}); err != nil {
 			t.Fatalf("open get_repo settings as Repo: %v", err)
-		}
-		if opened.GetMarkColor() != "pink" || opened.GetMarkIcon() != "key" {
-			t.Fatalf("opened settings mark = %q/%q, want pink/key", opened.GetMarkColor(), opened.GetMarkIcon())
 		}
 		if opened.GetSetupScript() != sealedSetupScript || opened.GetServeScript() != sealedServeScript || opened.GetSealedBody() != nil {
 			t.Fatalf("opened settings = %v", opened)

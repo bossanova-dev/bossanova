@@ -181,7 +181,7 @@ func (m *Model) buildTable() {
 	archiveds := make([]string, len(m.filteredSessions))
 	for i, sessionIndex := range m.filteredSessions {
 		sess := m.sessions[sessionIndex]
-		repos[i] = ui.SessionRepo(sess, sess.RepoDisplayName)
+		repos[i] = sess.RepoDisplayName
 		names[i] = trashSessionName(sess)
 		prLabels[i] = trashSessionPRLabel(sess)
 		prs[i] = trashSessionPR(sess)

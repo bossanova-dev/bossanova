@@ -153,7 +153,6 @@ struct RepositoriesPage: View {
   var organizationID: String?
   @SharedReader(.repositories) var allRepositories
   @SharedReader(.machines) var machines
-  @SharedReader(.sessions) var list
   @State var query = ""
   @State var opened: String?
 
@@ -192,9 +191,8 @@ struct RepositoriesPage: View {
       } else if shown.isEmpty {
         SettingsListEmpty(text: "No repositories match.")
       } else {
-        let marks = model.repoMarks(sessions: list.sessions, repositories: repositories)
         SettingsTable(columns: Self.columns, bands: [SettingsBand(label: "Repositories", rows: shown)], open: { opened = $0.id }) { r in
-          SettingsNameCell(title: r.displayName, sub: r.id, mark: marks.mark(r))
+          SettingsNameCell(avatar: .icon(.repo), title: r.displayName, sub: r.id)
           SettingsCell(text: daemons(r))
           SettingsCell(text: r.defaultBranch, isMono: true)
         }
@@ -219,7 +217,6 @@ struct RepoSettingsPage: View {
   let model: AppModel
   let repo: Repository
   let machines: [Machine]
-  @SharedReader(.sessions) var list
   @State var machineID: String?
   @State var settings: RepoSettings?
   @State var saved: RepoSettings?
@@ -252,9 +249,7 @@ struct RepoSettingsPage: View {
         }
       }
       if let b = Binding($settings) {
-        RepoSettingsSections(
-          repo: repo, settings: b,
-          knownMark: model.repoMarks(sessions: list.sessions, repositories: [repo]).mark(repo))
+        RepoSettingsSections(repo: repo, settings: b)
         SettingsFormButtons(error: error) {
           Button("Revert") { settings = saved }.pillButton().disabled(settings == saved)
           Button(isSaving ? "Saving…" : "Save", action: save)
@@ -279,7 +274,6 @@ struct RepoSettingsPage: View {
       settings = s
       saved = s
       error = nil
-      model.noteRepoMark(s, for: repo)
     } catch {
       self.error = error.localizedDescription
     }
@@ -289,19 +283,11 @@ struct RepoSettingsPage: View {
     guard let m = currentMachine, let s = settings else { return }
     isSaving = true
     let backend = model.router.current
-    let change = s.leavingMark(of: saved)
-    let hostname = machines.first { $0.id == m }?.hostname ?? "The daemon"
     Task {
       do {
-        try await backend.updateRepoSettings(repo, machineID: m, change)
+        try await backend.updateRepoSettings(repo, machineID: m, s)
         await load()
-        // A daemon from before marks answers the save without keeping them.
-        if change.isMarkIgnored(by: settings) {
-          model.banner = AppModel.Banner(
-            text: "\(hostname) did not keep the color and icon. Update Bossanova there to set them.", isError: true)
-        } else {
-          model.banner = AppModel.Banner(text: "Saved \(s.displayName)", isError: false)
-        }
+        model.banner = AppModel.Banner(text: "Saved \(s.displayName)", isError: false)
       } catch {
         self.error = error.localizedDescription
       }
@@ -314,12 +300,10 @@ struct RepoSettingsPage: View {
 struct RepoSettingsSections: View {
   let repo: Repository
   @Binding var settings: RepoSettings
-  var knownMark: RepoMark?
 
   var body: some View {
     SettingsSection("General") {
       SettingsRow("Display name") { TextField("Display name", text: $settings.displayName).labelsHidden().accessibilityLabel("Display name").settingsField() }
-      RepoMarkRows(originURL: repo.originURL, settings: $settings, knownMark: knownMark)
       SettingsRow("Origin") { SettingsValue(text: repo.originURL) }
       SettingsRow("Trusted repository") { SettingsValue(text: settings.isTrusted ? "Yes" : "No") }
     }

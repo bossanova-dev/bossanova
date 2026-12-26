@@ -68,10 +68,15 @@ const (
 	// be a directive or a section header — prose in the template would blunt an
 	// injection guard to no operator benefit.
 	//
-	// Reach: NEW INSTALLS ONLY. Unlike launchd's, this platform's restart is a
-	// bare `systemctl --user restart`, so it neither regenerates the unit nor
-	// daemon-reloads; an existing install keeps whatever TimeoutStopSec it was
-	// written with until `boss daemon install --force`.
+	// Reach: NEW INSTALLS ONLY. refreshBossdUnit repairs an existing unit's
+	// ExecStart and KillMode and nothing else, so an existing install keeps
+	// whatever TimeoutStopSec it was written with until
+	// `boss daemon install --force`.
+	//
+	// KillMode=process, because the tmux server that holds every running chat is
+	// started by bossd and so lives in its cgroup: systemd's default would kill
+	// all of them on each restart. Plugins do not need the cgroup kill, since
+	// they exit once their bossd is gone.
 	unitTemplate = `[Unit]
 Description=Bossanova Daemon
 After=network.target
@@ -82,6 +87,7 @@ LimitNOFILE=65536
 Restart=always
 RestartSec=5
 TimeoutStopSec=90
+KillMode=process
 Environment="PATH={{.Path}}"
 Environment=LC_CTYPE=C.UTF-8
 {{- if .SettingsPath}}
@@ -269,6 +275,7 @@ func platformUninstall() error {
 
 	// Stop and disable the service (ignore errors if not running/enabled).
 	if !skipLaunchctl() {
+		refreshBossdUnit()
 		_, _ = runSystemctl("--user", "disable", "--now", ServiceName)
 	}
 
@@ -290,10 +297,12 @@ func platformRestart() error {
 		return nil
 	}
 
+	refreshBossdUnit()
 	out, err := runSystemctl("--user", "restart", ServiceName)
 	if err != nil {
 		return fmt.Errorf("systemctl --user restart %s: %w: %s", ServiceName, err, strings.TrimSpace(string(out)))
 	}
+	restartOutdatedMcp()
 	return nil
 }
 
@@ -305,6 +314,7 @@ func platformStop() error {
 		return nil
 	}
 
+	refreshBossdUnit()
 	out, err := runSystemctl("--user", "stop", ServiceName)
 	if err != nil {
 		return fmt.Errorf("systemctl --user stop %s: %w: %s", ServiceName, err, strings.TrimSpace(string(out)))
@@ -496,6 +506,7 @@ func platformMcpStart() error {
 	if skipLaunchctl() {
 		return nil
 	}
+	refreshMcpUnit()
 	out, err := runSystemctl("--user", "restart", McpServiceName)
 	if err != nil {
 		return fmt.Errorf("systemctl --user restart %s: %w: %s", McpServiceName, err, strings.TrimSpace(string(out)))
@@ -643,6 +654,8 @@ func platformEnsureRunningWithPolicy(socketPath string, policy DetachedFallbackP
 	st, err := platformGetStatus()
 	serviceInstalled := err == nil && st.Installed
 	if serviceInstalled && !st.Running {
+		refreshBossdUnit()
+		refreshMcpUnit()
 		if _, err := runSystemctl("--user", "start", ServiceName); err == nil {
 			if waitForSocket(socketPath, serviceManagerStartWait) {
 				return StartModeServiceManager, nil
@@ -720,9 +733,9 @@ func InstalledServiceEnvPath() (string, bool) {
 //
 // ok is false only when the unit could not be read (including when it is
 // absent), so "could not tell" is never reported as "default". Unlike launchd,
-// nothing on this platform rewrites an installed unit (platformRestart is a
-// bare `systemctl --user restart`), so this reader serves `boss daemon doctor`
-// alone.
+// nothing on this platform rewrites the settings path in an installed unit
+// (refreshBossdUnit leaves it alone), so this reader serves
+// `boss daemon doctor` alone.
 func InstalledServiceSettingsPath() (string, bool) {
 	unitPath, err := platformServicePath()
 	if err != nil {

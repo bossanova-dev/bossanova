@@ -1,10 +1,14 @@
 package server
 
 import (
+	"context"
 	"testing"
+
+	"connectrpc.com/connect"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/models"
+	"github.com/recurser/bossd/internal/db"
 	"github.com/recurser/bossd/internal/status"
 )
 
@@ -32,28 +36,48 @@ func TestHydrateServiceLinks(t *testing.T) {
 	}
 }
 
-func TestHydrateRepoFields(t *testing.T) {
+func TestHydrateRepoServe(t *testing.T) {
 	script := "pnpm dev"
 	empty := ""
 	p := &pb.Session{}
-	HydrateRepoFields(p, &models.Repo{ServeScript: &script})
+	HydrateRepoServe(p, &models.Repo{ServeScript: &script})
 	if !p.GetHasServeCommand() {
 		t.Fatal("expected HasServeCommand true for non-empty serve script")
 	}
-	HydrateRepoFields(p, &models.Repo{ServeScript: &empty})
+	HydrateRepoServe(p, &models.Repo{ServeScript: &empty})
 	if p.GetHasServeCommand() {
 		t.Fatal("expected HasServeCommand false for empty serve script")
 	}
-	HydrateRepoFields(p, &models.Repo{})
+	HydrateRepoServe(p, &models.Repo{})
 	if p.GetHasServeCommand() {
 		t.Fatal("expected HasServeCommand false for nil serve script")
 	}
-	HydrateRepoFields(p, &models.Repo{MarkColor: "pink", MarkIcon: "key"})
-	if p.GetRepoMarkColor() != "pink" || p.GetRepoMarkIcon() != "key" {
-		t.Fatalf("mark = %q/%q, want pink/key", p.GetRepoMarkColor(), p.GetRepoMarkIcon())
+}
+
+type serveRepoStoreFake struct{ db.RepoStore }
+
+func (serveRepoStoreFake) Get(context.Context, string) (*models.Repo, error) {
+	script := "pnpm dev"
+	return &models.Repo{ID: "r1", ServeScript: &script}, nil
+}
+
+// A session answered by a change to it must say its repository can serve, or
+// the web hides Serve until the next poll.
+func TestChangedSessionKeepsServeCommand(t *testing.T) {
+	sess := &models.Session{ID: "s1", RepoID: "r1", Title: "new title"}
+	srv := &Server{sessions: &lifecycleSessionStoreFake{session: sess}, repos: serveRepoStoreFake{}}
+	title := "new title"
+	resp, err := srv.UpdateSession(context.Background(), connect.NewRequest(&pb.UpdateSessionRequest{Id: "s1", Title: &title}))
+	if err != nil {
+		t.Fatal(err)
 	}
-	HydrateRepoFields(p, &models.Repo{})
-	if p.GetRepoMarkColor() != "" || p.GetRepoMarkIcon() != "" {
-		t.Fatal("expected the default mark to clear both names")
+	for name, p := range map[string]*pb.Session{
+		"update": resp.Msg.GetSession(),
+		"resume": srv.sessionProtoWithRepo(context.Background(), sess),
+		"move":   srv.hydrateMovedSession(context.Background(), sess),
+	} {
+		if !p.GetHasServeCommand() {
+			t.Errorf("%s: HasServeCommand = false, want true", name)
+		}
 	}
 }

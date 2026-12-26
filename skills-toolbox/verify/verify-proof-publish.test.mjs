@@ -172,7 +172,10 @@ test('access-put is selected only by trusted base config and hooks still win @se
         ...common,
         loadConfig: () => ({ publishConfig: { proof: { ...proof, baseUrl } } }),
       }),
-      { publisher: null, reason: 'invalid-publish-config' },
+      {
+        publisher: { kind: 'hosted' },
+        fallbackFrom: { kind: 'access-put', reason: 'invalid-publish-config' },
+      },
     )
   }
   for (const kind of [undefined, 'daemon']) {

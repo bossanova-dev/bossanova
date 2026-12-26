@@ -43,7 +43,7 @@ func TestStore_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	if got != want {
+	if !got.Equal(want) {
 		t.Fatalf("Get = %+v, want %+v", got, want)
 	}
 
@@ -80,7 +80,7 @@ func TestStore_CachesReadsAndInvalidatesOnWrite(t *testing.T) {
 	if err := store.Set(ctx, "repo-1", v2); err != nil {
 		t.Fatalf("Set v2: %v", err)
 	}
-	if got, _ := store.Get(ctx, "repo-1"); got != v2 {
+	if got, _ := store.Get(ctx, "repo-1"); !got.Equal(v2) {
 		t.Fatalf("Get after Set = %+v, want %+v", got, v2)
 	}
 
@@ -91,7 +91,7 @@ func TestStore_CachesReadsAndInvalidatesOnWrite(t *testing.T) {
 	}
 	ring.SetFailSet(false)
 	before := ring.GetCount()
-	if got, _ := store.Get(ctx, "repo-1"); got != v2 {
+	if got, _ := store.Get(ctx, "repo-1"); !got.Equal(v2) {
 		t.Fatalf("Get after failed Set = %+v, want keyring value %+v", got, v2)
 	}
 	if ring.GetCount() != before+1 {
@@ -239,14 +239,14 @@ func TestStore_BlockedItemDoesNotBlockOtherItemsOrCacheHits(t *testing.T) {
 		got, err = store.Get(ctx, "repo-b")
 		return err
 	})
-	if err != nil || got != markerSecrets("b") {
+	if err != nil || !got.Equal(markerSecrets("b")) {
 		t.Fatalf("Get repo-b while repo-a blocked = %+v, %v; want %+v, nil", got, err, markerSecrets("b"))
 	}
 	err = within(t, "cached Get while repo-a blocked", func() (err error) {
 		got, err = store.Get(ctx, "repo-cached")
 		return err
 	})
-	if err != nil || got != markerSecrets("c") {
+	if err != nil || !got.Equal(markerSecrets("c")) {
 		t.Fatalf("cached Get while repo-a blocked = %+v, %v; want %+v, nil", got, err, markerSecrets("c"))
 	}
 	err = within(t, "Set repo-b while repo-a blocked", func() error {
@@ -351,10 +351,10 @@ func TestStore_AbandonedSetNeverLandsAfterLaterWrite(t *testing.T) {
 		t.Fatalf("ring took %d writes, want exactly first then later; a cancelled queued write must be skipped", len(got))
 	}
 	fresh := reposecretstest.NewStore(g)
-	if got, err := fresh.Get(ctx, "repo-a"); err != nil || got != markerSecrets("later") {
+	if got, err := fresh.Get(ctx, "repo-a"); err != nil || !got.Equal(markerSecrets("later")) {
 		t.Fatalf("keyring holds %+v (err %v), want the later write %+v", got, err, markerSecrets("later"))
 	}
-	if got, err := store.Get(ctx, "repo-a"); err != nil || got != markerSecrets("later") {
+	if got, err := store.Get(ctx, "repo-a"); err != nil || !got.Equal(markerSecrets("later")) {
 		t.Fatalf("cache holds %+v (err %v), want the later write %+v", got, err, markerSecrets("later"))
 	}
 }
@@ -399,7 +399,7 @@ func TestStore_InFlightAbandonedSetLandsBeforeLaterWrite(t *testing.T) {
 	if got := g.Writes(); len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("ring writes out of order: got %d writes, want abandoned then later", len(got))
 	}
-	if got, err := store.Get(ctx, "repo-a"); err != nil || got != markerSecrets("later") {
+	if got, err := store.Get(ctx, "repo-a"); err != nil || !got.Equal(markerSecrets("later")) {
 		t.Fatalf("cache holds %+v (err %v), want the later write %+v", got, err, markerSecrets("later"))
 	}
 }
@@ -440,7 +440,7 @@ func TestStore_AbandonedCallsDoNotParkGoroutines(t *testing.T) {
 	if err := <-first; err != nil {
 		t.Fatalf("first Set: %v", err)
 	}
-	if got, err := store.Get(ctx, "repo-a"); err != nil || got != markerSecrets("first") {
+	if got, err := store.Get(ctx, "repo-a"); err != nil || !got.Equal(markerSecrets("first")) {
 		t.Fatalf("Get after release = %+v (err %v), want the first write", got, err)
 	}
 	if n := len(g.Writes()); n != 1 {
@@ -501,7 +501,7 @@ func TestStore_RestoreLandsAfterAbandonedWriteAndBeforeLaterOps(t *testing.T) {
 		t.Fatalf("later Set: %v", err)
 	}
 	<-landed
-	if got := <-read; got != markerSecrets("old") {
+	if got := <-read; !got.Equal(markerSecrets("old")) {
 		t.Fatalf("Get queued after Restore = %+v, want the restored value", got)
 	}
 	want := []string{
@@ -517,7 +517,7 @@ func TestStore_RestoreLandsAfterAbandonedWriteAndBeforeLaterOps(t *testing.T) {
 			t.Fatalf("ring write %d out of order; want seed, abandoned, restore, later", i)
 		}
 	}
-	if sec, err := reposecretstest.NewStore(g).Get(ctx, "repo-a"); err != nil || sec != markerSecrets("later") {
+	if sec, err := reposecretstest.NewStore(g).Get(ctx, "repo-a"); err != nil || !sec.Equal(markerSecrets("later")) {
 		t.Fatalf("keyring holds %+v (err %v), want the later write", sec, err)
 	}
 }
@@ -564,7 +564,28 @@ func TestStore_PanickingRingCallFailsItsOpAndFreesTheItem(t *testing.T) {
 		t.Fatalf("Set after a panicked op: %v", err)
 	}
 	got, err := store.Get(ctx, "repo-a")
-	if err != nil || got != want {
+	if err != nil || !got.Equal(want) {
 		t.Fatalf("Get after a panicked op = %+v, %v; want %+v, nil", got, err, want)
+	}
+}
+
+func TestStore_SharesNoTrackerKeyMap(t *testing.T) {
+	ctx := context.Background()
+	store := reposecretstest.NewStore(reposecretstest.NewRing())
+	want := domain.RepoSecrets{TrackerKeys: map[string]string{"ISSUES_LINEAR_API_KEY": "fake-issues"}}
+	written := want.Clone()
+	if err := store.Set(ctx, "a", written); err != nil {
+		t.Fatal(err)
+	}
+	written.TrackerKeys["ISSUES_LINEAR_API_KEY"] = "changed after Set"
+	for range 2 {
+		got, err := store.Get(ctx, "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Equal(want) {
+			t.Fatal("the store shares its map with a caller")
+		}
+		got.TrackerKeys["ISSUES_LINEAR_API_KEY"] = "changed after Get"
 	}
 }

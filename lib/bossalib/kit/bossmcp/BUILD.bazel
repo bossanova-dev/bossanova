@@ -48,7 +48,6 @@ go_library(
         "//lib/bossalib/kit/vcs",
         "//lib/bossalib/models",
         "//lib/bossalib/notesearch",
-        "//lib/bossalib/repomark",
         "//lib/bossalib/sessionorder",
         "//lib/bossalib/sessiontree",
         "//lib/bossalib/triggerprompt",

@@ -12,7 +12,6 @@ struct JobEditor: View {
   let saved: () -> Void
   @SharedReader(.repositories) var repositories
   @SharedReader(.machines) var machines
-  @SharedReader(.sessions) var list
   @Dependency(\.backend) var router
   @Environment(\.dismiss) var dismiss
   @State var job: ScheduledJob
@@ -38,11 +37,6 @@ struct JobEditor: View {
   /// The repositories checked out on the chosen machine.
   var machineRepos: [(name: String, id: String)] {
     repositories.compactMap { r in r.machineRepoIDs[job.machineID].map { (r.displayName, $0) } }
-  }
-
-  func repoMark(_ repoID: String) -> RepoMark? {
-    repositories.first { $0.machineRepoIDs[job.machineID] == repoID }
-      .map { model.repoMarks(sessions: list.sessions, repositories: repositories).mark($0) }
   }
 
   var canSave: Bool {
@@ -169,8 +163,7 @@ struct JobEditor: View {
         SettingsRow("Repository") {
           SettingsSelect(
             label: "Repository", selection: $job.repoID,
-            options: (job.repoID.isEmpty ? [("", "Choose…")] : []) + machineRepos.map { ($0.id, $0.name) },
-            mark: repoMark)
+            options: (job.repoID.isEmpty ? [("", "Choose…")] : []) + machineRepos.map { ($0.id, $0.name) })
             .disabled(job.machineID.isEmpty)
         }
       } else {

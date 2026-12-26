@@ -100,7 +100,7 @@ func (m *Model) buildTable() {
 		if s.GetPrChangedFileCount() > 0 {
 			size = fmt.Sprintf("+%d −%d · %d files", s.GetPrAddedLineCount(), s.GetPrDeletedLineCount(), s.GetPrChangedFileCount())
 		}
-		rows[i] = ui.ProjectRow(fitted, table.Row{"", level, fmt.Sprintf("#%d", s.GetPrNumber()), s.GetTitle(), ui.SessionRepo(s, s.GetRepoDisplayName()), size, wait})
+		rows[i] = ui.ProjectRow(fitted, table.Row{"", level, fmt.Sprintf("#%d", s.GetPrNumber()), s.GetTitle(), s.GetRepoDisplayName(), size, wait})
 	}
 	ui.SetTableContent(&m.table, ui.FittedColumns(fitted), rows)
 	m.table.SetWidth(ui.ColumnsWidth(ui.FittedColumns(fitted)))

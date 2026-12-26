@@ -22,6 +22,7 @@ go_library(
         "supervisionmode_darwin.go",
         "supervisionmode_other.go",
         "systemd.go",
+        "systemd_unit.go",
         "watchdog.go",
         "watchdog_darwin.go",
         "watchdog_other.go",
@@ -29,18 +30,11 @@ go_library(
     importpath = "github.com/recurser/boss/internal/daemonlife",
     visibility = ["//services/boss:__subpackages__"],
     deps = [
+        "//lib/bossalib/contract/daemon/daemonbin",
         "//lib/bossalib/contract/daemon/socketauth",
         "//lib/bossalib/daemonstate",
         "//lib/bossalib/kit/config",
-    ] + select({
-        "@rules_go//go/platform:darwin": [
-            "//lib/bossalib/contract/daemon/daemonbin",
-        ],
-        "@rules_go//go/platform:ios": [
-            "//lib/bossalib/contract/daemon/daemonbin",
-        ],
-        "//conditions:default": [],
-    }),
+    ],
 )
 
 go_test(
@@ -60,6 +54,7 @@ go_test(
         "spawnhistory_test.go",
         "supervisionmode_test.go",
         "systemd_test.go",
+        "systemd_unit_test.go",
         "watchdog_darwin_test.go",
         "watchdog_test.go",
     ],

@@ -529,3 +529,33 @@ func entryNames(entries []os.DirEntry) []string {
 	}
 	return names
 }
+
+func TestStableHomebrewBinary(t *testing.T) {
+	prefix := t.TempDir()
+	keg := filepath.Join(prefix, "Cellar", "bossanova", "2.0.0")
+	if err := os.MkdirAll(filepath.Join(keg, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(keg, "bin", "bossd"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(prefix, "opt"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(keg, filepath.Join(prefix, "opt", "bossanova")); err != nil {
+		t.Fatal(err)
+	}
+	deletedKeg := filepath.Join(prefix, "Cellar", "bossanova", "1.0.0", "bin")
+
+	for name, tc := range map[string]struct{ path, want string }{
+		"installed keg":         {filepath.Join(keg, "bin", "bossd"), filepath.Join(prefix, "opt", "bossanova", "bin", "bossd")},
+		"deleted keg":           {filepath.Join(deletedKeg, "bossd"), filepath.Join(prefix, "opt", "bossanova", "bin", "bossd")},
+		"nothing at the stable": {filepath.Join(deletedKeg, "other"), filepath.Join(deletedKeg, "other")},
+		"not Homebrew":          {"/usr/local/bin/bossd", "/usr/local/bin/bossd"},
+		"empty":                 {"", ""},
+	} {
+		if got := daemonbin.StableHomebrewBinary(tc.path); got != tc.want {
+			t.Errorf("%s: StableHomebrewBinary(%q) = %q, want %q", name, tc.path, got, tc.want)
+		}
+	}
+}

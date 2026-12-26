@@ -40,6 +40,7 @@ func TestTrackerInventoryBranches_BossInit_AC276502_AC276503_AC276504(t *testing
 			{"team", func(f *Facts) { f.Repo.TrackerTeam = ""; f.Repo.TrackerReadiness = "needs-team" }, StatusBlocked, StatusBlocked},
 			{"key", func(f *Facts) { f.Tracker.Inventory.HasKey = false }, StatusBlocked, StatusBlocked},
 			{"unresolved", func(f *Facts) { f.Tracker.Inventory.TeamError = "team unavailable" }, StatusBlocked, StatusBlocked},
+			{"withheld", func(f *Facts) { f.Tracker.Inventory.KeyWithheld = "key withheld" }, StatusBlocked, StatusBlocked},
 			{"unauthorized", func(f *Facts) { f.Tracker.Inventory.StateListing.ErrorClass = "unauthorized" }, StatusBlocked, StatusOK},
 			{"forbidden", func(f *Facts) { f.Tracker.Inventory.LabelListing.ErrorClass = "forbidden" }, StatusOK, StatusBlocked},
 			{"states truncated", func(f *Facts) { f.Tracker.Inventory.StateListing.ErrorClass = "truncated" }, StatusBlocked, StatusOK},
@@ -61,7 +62,7 @@ func TestTrackerInventoryBranches_BossInit_AC276502_AC276503_AC276504(t *testing
 					case "case":
 						states = StatusOK
 						labels = StatusOK
-					case "team", "key":
+					case "team", "key", "withheld":
 						states = StatusOK
 						labels = StatusOK
 					}
@@ -83,6 +84,28 @@ func TestTrackerInventoryBranches_BossInit_AC276502_AC276503_AC276504(t *testing
 					}
 				}
 			})
+		}
+	}
+}
+
+func TestTrackerInventoryKeyWithheldFix_BossInit_AC309802(t *testing.T) {
+	for _, tc := range []struct {
+		trusted     bool
+		wantKind    FixKind
+		wantCommand string
+	}{
+		{false, FixKindCommand, "boss repo update repo-1 --trusted"},
+		{true, FixKindAgentTask, ""},
+	} {
+		// A repo that lists several teams has neither a single team nor its key.
+		f := Facts{RepoRegistered: true, RepoID: "repo-1", Repo: RepoFacts{IsTrusted: tc.trusted, Tracker: "linear", TrackerReadiness: "ready"}, Tracker: TrackerFacts{Inventory: TrackerInventory{KeyWithheld: "key withheld"}}}
+		for _, got := range Evaluate(f) {
+			if got.ID != "tracker-states" && got.ID != "tracker-labels" {
+				continue
+			}
+			if got.Evidence != "key withheld" || got.Fix == nil || got.Fix.Kind != tc.wantKind || got.Fix.Command != tc.wantCommand {
+				t.Errorf("trusted=%t %s = %+v fix %+v", tc.trusted, got.ID, got, got.Fix)
+			}
 		}
 	}
 }

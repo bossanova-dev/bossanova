@@ -7682,9 +7682,6 @@ type UpdateRepoCommand struct {
 	// Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
 	// older daemon drops it, so bosso sends it only when set.
 	DefaultSubagentPool *string `protobuf:"bytes,17,opt,name=default_subagent_pool,json=defaultSubagentPool,proto3,oneof" json:"default_subagent_pool,omitempty"`
-	// The repository mark. An older daemon drops these and answers with no mark.
-	MarkColor *string `protobuf:"bytes,18,opt,name=mark_color,json=markColor,proto3,oneof" json:"mark_color,omitempty"`
-	MarkIcon  *string `protobuf:"bytes,19,opt,name=mark_icon,json=markIcon,proto3,oneof" json:"mark_icon,omitempty"`
 	// An older daemon drops these, so bosso sends each only when set.
 	ShouldArchiveSessionsAfterPrClose *bool `protobuf:"varint,20,opt,name=should_archive_sessions_after_pr_close,json=shouldArchiveSessionsAfterPrClose,proto3,oneof" json:"should_archive_sessions_after_pr_close,omitempty"`
 	ShouldArchiveIdleSessions         *bool `protobuf:"varint,21,opt,name=should_archive_idle_sessions,json=shouldArchiveIdleSessions,proto3,oneof" json:"should_archive_idle_sessions,omitempty"`
@@ -7837,20 +7834,6 @@ func (x *UpdateRepoCommand) GetCanAutoRotate() bool {
 func (x *UpdateRepoCommand) GetDefaultSubagentPool() string {
 	if x != nil && x.DefaultSubagentPool != nil {
 		return *x.DefaultSubagentPool
-	}
-	return ""
-}
-
-func (x *UpdateRepoCommand) GetMarkColor() string {
-	if x != nil && x.MarkColor != nil {
-		return *x.MarkColor
-	}
-	return ""
-}
-
-func (x *UpdateRepoCommand) GetMarkIcon() string {
-	if x != nil && x.MarkIcon != nil {
-		return *x.MarkIcon
 	}
 	return ""
 }
@@ -14119,7 +14102,7 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x0eGetRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\".\n" +
 	"\x13GetRepoSetupCommand\x12\x17\n" +
-	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"\xa3\f\n" +
+	"\arepo_id\x18\x01 \x01(\tR\x06repoId\"\xe3\v\n" +
 	"\x11UpdateRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x12&\n" +
 	"\fdisplay_name\x18\x02 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12&\n" +
@@ -14142,12 +14125,9 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x18can_auto_delete_branches\x18\x0f \x01(\bH\n" +
 	"R\x15canAutoDeleteBranches\x88\x01\x01\x12+\n" +
 	"\x0fcan_auto_rotate\x18\x10 \x01(\bH\vR\rcanAutoRotate\x88\x01\x01\x127\n" +
-	"\x15default_subagent_pool\x18\x11 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"mark_color\x18\x12 \x01(\tH\rR\tmarkColor\x88\x01\x01\x12 \n" +
-	"\tmark_icon\x18\x13 \x01(\tH\x0eR\bmarkIcon\x88\x01\x01\x12V\n" +
-	"&should_archive_sessions_after_pr_close\x18\x14 \x01(\bH\x0fR!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
-	"\x1cshould_archive_idle_sessions\x18\x15 \x01(\bH\x10R\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
+	"\x15default_subagent_pool\x18\x11 \x01(\tH\fR\x13defaultSubagentPool\x88\x01\x01\x12V\n" +
+	"&should_archive_sessions_after_pr_close\x18\x14 \x01(\bH\rR!shouldArchiveSessionsAfterPrClose\x88\x01\x01\x12D\n" +
+	"\x1cshould_archive_idle_sessions\x18\x15 \x01(\bH\x0eR\x19shouldArchiveIdleSessions\x88\x01\x01B\x0f\n" +
 	"\r_display_nameB\x0f\n" +
 	"\r_setup_scriptB\x11\n" +
 	"\x0f_merge_strategyB\x11\n" +
@@ -14160,12 +14140,10 @@ const file_bossanova_v1_stream_proto_rawDesc = "" +
 	"\x1d_should_keep_branches_currentB\x1b\n" +
 	"\x19_can_auto_delete_branchesB\x12\n" +
 	"\x10_can_auto_rotateB\x18\n" +
-	"\x16_default_subagent_poolB\r\n" +
-	"\v_mark_colorB\f\n" +
-	"\n" +
-	"_mark_iconB)\n" +
+	"\x16_default_subagent_poolB)\n" +
 	"'_should_archive_sessions_after_pr_closeB\x1f\n" +
-	"\x1d_should_archive_idle_sessions\"^\n" +
+	"\x1d_should_archive_idle_sessionsJ\x04\b\x12\x10\x13J\x04\b\x13\x10\x14R\n" +
+	"mark_colorR\tmark_icon\"^\n" +
 	"\x11RemoveRepoCommand\x12\x17\n" +
 	"\arepo_id\x18\x01 \x01(\tR\x06repoId\x120\n" +
 	"\x14should_discard_files\x18\x02 \x01(\bR\x12shouldDiscardFiles\"^\n" +

@@ -2,6 +2,7 @@ import BossApp
 import BossClient
 import BossCore
 import BossCrypto
+import Dependencies
 import Sharing
 import SwiftUI
 
@@ -9,6 +10,7 @@ import SwiftUI
 /// credential devices, and the person's API tokens.
 struct SecurityPage: View {
   let model: AppModel
+  @Dependency(\.date.now) var now
   @State private var enrol: DeviceEnrolModel?
   @State private var tokens: [APIToken]?
   @State private var error: String?
@@ -25,12 +27,6 @@ struct SecurityPage: View {
     ("Revoke a machine", "It stops receiving credentials at once", "boss account devices revoke <daemon-id>"),
   ]
 
-  var note: String {
-    if let error { return error }
-    guard let tokens else { return "Loading…" }
-    return tokens.contains { !$0.isRevoked } ? "" : "No API tokens."
-  }
-
   var body: some View {
     SettingsForm("Security & access") {
       if let account = model.account {
@@ -40,19 +36,19 @@ struct SecurityPage: View {
         if let pending = account.pendingReset { reset(pending, account) }
         if let enrol { EnrolCard(enrol: enrol, model: model) }
       }
-      Section("API tokens") {
+      Section(titled: "API tokens") {
         if let created {
           SecretRow(title: "Your new token \(created.name)", detail: "Copy it now: it is not shown again.", value: created.plaintext, model: model) { self.created = nil }
         }
         ForEach(tokens?.filter { !$0.isRevoked } ?? []) { t in
-          SetRow(t.name, t.summary(now: Date())) {
+          SetRow(t.name, t.summary(now: now)) {
             Button("Revoke") { revoking = t }.buttonStyle(.pill).accessibilityLabel("Revoke \(t.name)")
           }
         }
-        ListNote(text: note)
-        Button("New token") { isNewShown = true }.foregroundStyle(Token.link)
+        ListState(error: error, count: tokens?.count { !$0.isRevoked }, loading: "Loading tokens…", empty: "No API tokens yet.")
+        RowButton("New token") { isNewShown = true }
       }
-      Section("Credential devices") {
+      Section(titled: "Credential devices") {
         ForEach(Self.commands, id: \.command) { CommandRow(title: $0.title, detail: $0.detail, command: $0.command, model: model) }
       }
     }
@@ -84,10 +80,10 @@ struct SecurityPage: View {
   }
 
   func reset(_ pending: PendingRosterReset, _ account: AccountModel) -> some View {
-    Section("Device reset") {
+    Section(titled: "Device reset") {
       RowWords(title: pending.noticeTitle, detail: pending.noticeDescription)
-      if let error = account.error { Text(error).font(Face.small).foregroundStyle(Token.red) }
-      Button("Trust this reset") { account.trustPendingReset() }.foregroundStyle(Token.link)
+      if let error = account.error { ErrorNote(error) }
+      RowButton("Trust this reset") { account.trustPendingReset() }
     }
   }
 
@@ -153,7 +149,7 @@ struct EnrolCard: View {
         again("Something went wrong", detail.isEmpty ? "The request could not be completed. Check your connection, then start again." : detail)
       }
     } header: {
-      Text("This iPhone")
+      CardTitle("This iPhone")
     }
     .task(id: enrol.isPollingActive) {
       guard enrol.isPollingActive, !enrol.drivesOwnPolling else { return }
@@ -194,25 +190,17 @@ private struct NewTokenSheet: View {
 
   var body: some View {
     SheetFrame(title: "New API token") {
-      Form {
-        Group {
-          TextField("Name", text: $name, prompt: Text("e.g. ci-deploy")).accessibilityLabel("Name").autocorrectionDisabled().textInputAutocapitalization(.never)
-          Picker(selection: Binding(get: { org?.id ?? "" }, set: { organizationID = $0 })) {
-            ForEach(organizations) { Text($0.name).tag($0.id) }
-          } label: { RowWords(title: "Organization", detail: "The only one the token can reach") }
-          Picker("Access", selection: $access) { ForEach(TokenAccess.allCases, id: \.self) { Text($0.label).tag($0) } }
-          Picker("Expires", selection: $expiry) { ForEach(TokenExpiry.allCases, id: \.self) { Text($0.label).tag($0) } }
-          if let error { Text(error).foregroundStyle(Token.red) }
-        }
-        .listRowBackground(Palette.card)
+      TokenForm {
+        FieldRow(title: "Name", text: $name, prompt: "ci-deploy")
+        SetPicker(
+          "Organization", "The only one the token can reach", selection: Binding(get: { org?.id ?? "" }, set: { organizationID = $0 }),
+          options: organizations.map { ($0.id, $0.name) })
+        SetPicker("Access", selection: $access, options: TokenAccess.allCases.map { ($0, $0.label) })
+        SetPicker("Expires", selection: $expiry, options: TokenExpiry.allCases.map { ($0, $0.label) })
+        if let error { ErrorNote(error) }
       }
-      .font(Face.body)
-      .tokenForm()
       .toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Create", action: create).buttonStyle(.glassProminent).tint(Token.accent)
-            .disabled(isWorking || org == nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
-        }
+        SaveButton(title: "Create", isOff: org == nil || name.trimmingCharacters(in: .whitespaces).isEmpty, isBusy: isWorking, action: create)
       }
     }
   }

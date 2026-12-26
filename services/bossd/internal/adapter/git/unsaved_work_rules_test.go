@@ -143,6 +143,31 @@ func TestFindUnsavedWorkAllowsAWorktreeBossdJustMade_Sessions_AC306324(t *testin
 	}
 }
 
+func TestFindUnsavedWorkAllowsAnEnvFileCutFromTheMainCheckouts_Sessions_AC309009(t *testing.T) {
+	env := func(name, mine string) func(*testing.T, *domain.UnsavedWorkQuery) {
+		return func(t *testing.T, q *domain.UnsavedWorkQuery) {
+			ignore(t, q, name)
+			writeFixture(t, q.RepoPath, name, "# keys\nA=1\nexport B=two words\nC=3\n")
+			writeFixture(t, q.WorktreePath, name, mine)
+		}
+	}
+	runUnsavedCases(t, []unsavedCase{
+		{"some of its lines", env(".env", "A=1\n\nC=3\n"), ""},
+		{"no newline at the end", env(".env", "export B=two words"), ""},
+		{"a named env file", env(".env.local", "C=3\n"), ""},
+		{"a changed value", env(".env", "A=1\nC=30\n"), ".env"},
+		{"an added key", env(".env", "A=1\nMINE=1\n"), ".env"},
+		{"lines in another order", env(".env", "C=3\nA=1\n"), ".env"},
+		{"a changed indent", env(".env", "A=1\n  C=3\n"), ".env"},
+		{"an added comment", env(".env", "A=1\n# remember this\n"), ".env"},
+		{"another file cut the same way", env("notes.txt", "A=1\n"), "notes.txt"},
+		{"no env file in the main checkout", func(t *testing.T, q *domain.UnsavedWorkQuery) {
+			ignore(t, q, ".env")
+			writeFixture(t, q.WorktreePath, ".env", "A=1\n")
+		}, ".env"},
+	})
+}
+
 func TestFindUnsavedWorkAllowsToolchainOutput_Sessions_AC306324(t *testing.T) {
 	// One worktree holds every kind of output at once, so a name that stops
 	// counting is the path reported.

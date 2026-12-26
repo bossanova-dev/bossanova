@@ -1,4 +1,4 @@
-.PHONY: db-production db-staging macos-release release split stage-release
+.PHONY: db-production db-staging ios-testflight macos-release macos-testflight release split stage-release
 
 DB_PROJECT_ID ?= madverts-production
 DB_INSTANCE ?= madverts-production
@@ -66,6 +66,14 @@ db-production:
 ## macos-release: Build, sign, notarize and upload Bossanova.app to the latest production release (run on a Mac after it finishes)
 macos-release:
 	scripts/release/macos-release.sh
+
+## ios-testflight: Archive the iPhone app from this checkout and upload it to TestFlight (run on a Mac)
+ios-testflight:
+	scripts/release/testflight.sh ios
+
+## macos-testflight: Archive the sandboxed, cloud-only Mac app from this checkout and upload it to TestFlight (run on a Mac)
+macos-testflight:
+	scripts/release/testflight.sh macos
 
 ## release: Trigger the production release workflow (creates a PR from main → production)
 release:

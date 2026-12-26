@@ -114,10 +114,9 @@ Update repository settings
 - `--auto-merge` — Enable auto-merge
 - `--auto-merge-dependabot` — Enable auto-merge for Dependabot PRs
 - `--auto-repair` — Enable automatic repair (failing checks, conflicts, review feedback)
+- `--clear-tracker-key` — Remove the stored Linear API key of this name (repeatable)
 - `--delete-branches` — Enable deleting safe local branches after archiving
 - `--keep-branches-current` — Enable proactively rebasing in-flight session branches when the base advances
-- `--mark-color` — Set the color shown before the repository's name: teal, sky, blue, violet, plum, pink, slate (empty string for the default)
-- `--mark-icon` — Set the icon shown before the repository's name: bolt, sparkle, layers, terminal, bookmark, key, card, tag, repo, chat, computer, members (empty string for the default)
 - `--merge-strategy` — Set merge strategy (merge, rebase, squash)
 - `--name` — Set display name
 - `--no-archive-closed-pr` — Keep sessions whose PR closed unmerged
@@ -132,11 +131,11 @@ Update repository settings
 - `--serve-script` — Set serve script (empty string to clear)
 - `--setup-script` — Set setup script (empty string to clear)
 - `--subagent-pool` — Set the vendor pool new sessions of this repository send their subagents to when none is chosen (empty string or anthropic to clear)
+- `--tracker-key-stdin` — Store the Linear API key read from stdin under this environment variable name, such as ISSUES_LINEAR_API_KEY; sessions and gates of the repository receive it
 - `--trusted` — Trust this repository's own configuration: Codex project trust, Claude project configuration, and proof secrets for its sessions (--trusted=false revokes)
 - `--worktree-base-dir` — Set the absolute directory new session worktrees are created under (applies to new sessions)
 
 ```bash
 boss repo update my-repo --name "My Repo" --merge-strategy squash
 boss repo update my-repo --auto-merge-dependabot
-boss repo update my-repo --mark-color teal --mark-icon terminal
 ```

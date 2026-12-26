@@ -1,5 +1,6 @@
 import { runFetchBlockerGraph } from './blocker-graph-verb.mjs'
-import { candidateRow, listPlanCandidates } from './plan-candidates.mjs'
+import { EX_USAGE, runFetchCandidates } from './fetch-candidates.mjs'
+import { oneLine, parseStageFlags, runListStage } from './list-stage.mjs'
 // skills-toolbox/tracker/cli.mjs
 // Thin shell entrypoint that routes the boss-build spine's executable claim
 // helpers through the resolved tracker adapter, so the skill names a tracker-agnostic
@@ -10,10 +11,14 @@ import { candidateRow, listPlanCandidates } from './plan-candidates.mjs'
 //     -> full dependency candidates written atomically; stdout contains counts/bytes only
 //     --team scopes the scan to the run's resolved team when the config names none; a configured
 //     trackerConfig.<tracker>.team always wins, and a differing --team is ignored with a stderr
-//     warning. A blank --team is a usage error (exit 64).
+//     warning. A blank --team is a usage error (exit 64). A repo that lists several Linear teams is
+//     read whole; --team picks one by key or name, and each --id is read from its own team. A team
+//     that cannot be read is named on stderr and in `failedTeams`, and fails the call only when it
+//     owns an --id or is the run's team.
 //
 //   node tracker/cli.mjs fetch-marked --prefix <p> [--updated-after <iso>] [--max-pages <n>] --out-file <path>
-//     -> complete marker snapshot written atomically; stdout contains count only
+//     -> complete marker snapshot written atomically; stdout contains count only. Several Linear
+//     teams: every workspace is read, whatever team the run chose, and one failure fails the call.
 //   node tracker/cli.mjs create-issue --title <t> --body-file <path> --state-role <role> [--label-role <role>]... [--label <name>]... [--parent <id>] [--project <id>]
 //     -> MCP descriptor or operation-executed command result; configured team, state and label roles
 //   node tracker/cli.mjs claim-token
@@ -61,10 +66,8 @@ import { candidateRow, listPlanCandidates } from './plan-candidates.mjs'
 //        "stored-description-empty","id":<resolved issue id>,"identifier":<resolved identifier>}
 //     With comparison files, polls until expect matches or stale differs, adding settled, attempts
 //     and elapsedMs to the receipt (even when the budget expires). Without them, makes one read.
-//     The read half of write-description: a gate that compares the tracker's stored description
-//     reads a file CODE wrote from the tracker's response, never one the model retyped from a
-//     tool result. The bytes go to a temp sibling renamed onto --out-file, so a failed read or
-//     write never leaves a partial file there and never alters a pre-existing one. Executed through
+//     The read half of write-description. The bytes go to a temp sibling renamed onto --out-file,
+//     so a failure never leaves a partial file nor alters a pre-existing one. Executed through
 //     the adapter's OPTIONAL executable `readDescription` capability. Every read failure — no
 //     capability, a missing tracker credential, a tracker error — exits 2 with one stderr line and
 //     NOTHING on stdout; a missing, valueless or unknown flag is a usage error and exits 64, which
@@ -86,6 +89,10 @@ import { candidateRow, listPlanCandidates } from './plan-candidates.mjs'
 //     and so does every other failure (config, flags, an unresolvable selection value, tracker, a
 //     non-array result): a caller with a selection in effect must stop, never fall back to the
 //     unfiltered descriptor.
+//     Several Linear teams: every team is read whatever team the run is bound to, or the one --team
+//     names; rows gain `team` and `teamKey`. Each team's rows stay together, the team least recently
+//     served at that stage (`use-team --stage`) first; a team with a --passed unit still goes first.
+//     --limit bounds each team. A broken team is named on stderr; exit 2 only when all of them failed.
 //   node tracker/cli.mjs resolve-selection --stage <stage> [selection flags]
 //     -> stdout: {"stage","state","selection","requireLabels","excludeLabels","narrowed"} with every
 //        user/label/project in `selection` resolved to tracker ids / canonical label names, for
@@ -94,12 +101,8 @@ import { candidateRow, listPlanCandidates } from './plan-candidates.mjs'
 //   node tracker/cli.mjs classify-outcome (--observed <text> | --result <json>) [--operation read|write] [--status <code>]
 //     -> stdout: one machine-readable `tracker-outcome verdict=... reason=... retry=... operation=...`
 //        line, then one human line naming the action that verdict requires.
-//     The AGENT-DRIVEN half of the tracker seam. Those sites execute the MCP tool themselves, so
-//     no code wrapper can intercept the outcome and no retry can be injected for them. This verb
-//     hands them the SAME classifier the executable paths run on, from the same source of truth,
-//     which is what stops a second outcome vocabulary growing in skill prose. It is a capability
-//     of this CLI and NOT a tracker operation: classification is not something a tracker performs,
-//     and putting it in an operationMap would make every vendored adapter non-conforming.
+//     For agent-driven sites, which execute the MCP tool themselves: the same classifier the
+//     executable paths run on. Not a tracker operation, so no operationMap declares it.
 //
 // Verdict delegates to the resolved adapter's resolveClaim capability; the
 // Linear reference impl computes first-writer-wins over the claim comments, optionally after
@@ -111,6 +114,8 @@ import { runWriteDescription } from './write-description.mjs'
 import { runReadDescription } from './read-description.mjs'
 import { PREMISE_STATES_USAGE, runPremiseStates } from './premise-states.mjs'
 import { READ_ISSUE_USAGE, runReadIssue } from './read-issue.mjs' // complete bare snapshots
+import { linearTeamEntries, noTeamMessage } from './linear-teams.mjs'
+import { USE_TEAM_USAGE, runUseTeam } from './use-team.mjs'
 import { LINK_DEPENDENCY_USAGE, runLinkDependency } from './dependency-link.mjs'
 import { loadClaimComments, loadClaimLiveness } from '../linear-claim.mjs'
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -118,29 +123,17 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { resolveTrackerAdapter } from './adapter.mjs'
 import { resolveOperation, emitOperation, runInvokeOperation } from './operation-runner.mjs'
-import {
-  OPTIONAL_TRACKER_OPERATIONS,
-  REQUIRED_TRACKER_OPERATIONS,
-  TRACKER_CREDENTIALS_MISSING,
-} from './adapter-core.mjs'
+import { OPTIONAL_TRACKER_OPERATIONS, REQUIRED_TRACKER_OPERATIONS } from './adapter-core.mjs'
 import {
   loadSkillConfig,
   stageSelectionQuery,
   trackerConfigFor,
   stateName,
   labelName,
-  keyChangesSection,
-  descriptionAppearsTruncated,
   selectionBlockFor,
-  toleratedDescriptionTransforms,
 } from '../skill-config.mjs'
 import { TRACKER_VERDICTS, classifyTrackerOutcome, formatOutcomeLine } from './outcome.mjs'
-import {
-  SELECTION_STAGES,
-  isNarrowed,
-  parseSelectionFlags,
-  retroFilingSelection,
-} from '../selection.mjs'
+import { SELECTION_STAGES, isNarrowed, retroFilingSelection } from '../selection.mjs'
 
 // The action each verdict requires, as one line. This is the whole point of exposing the
 // classifier to sites no wrapper can reach: a verdict a reader cannot act on is a label, not a
@@ -188,7 +181,7 @@ function parseJsonFlag(value, label, errWrite) {
 // through to `unknown tracker capability: --help` with exit 2 and no list at all.
 // tracker/cli.test.mjs derives the expected names from the dispatch chain's own
 // `cmd === '...'` literals, so a capability cannot be added without appearing here.
-export const TRACKER_USAGE = `${SETTLE_VERBS_USAGE}${READ_ISSUE_USAGE}${LINK_DEPENDENCY_USAGE}${PREMISE_STATES_USAGE}usage: node tracker/cli.mjs <capability> [flags]
+export const TRACKER_USAGE = `${SETTLE_VERBS_USAGE}${READ_ISSUE_USAGE}${LINK_DEPENDENCY_USAGE}${PREMISE_STATES_USAGE}${USE_TEAM_USAGE}usage: node tracker/cli.mjs <capability> [flags]
 
 capabilities:
   claim-token
@@ -225,6 +218,7 @@ capabilities:
 
   fetch-marked --prefix <p> [--updated-after <iso>] [--max-pages <n>] --out-file <path>
       Write complete marked descriptions atomically. Optional selectMarked capability.
+      With several Linear teams every workspace is read, and one that cannot be read fails it.
 
   create-issue --title <t> --body-file <path> --state-role <role> [--label-role <role>]... [--label <name>]... [--parent <id>] [--project <id>]
       Emit an MCP descriptor or execute createIssue using configured team and roles.
@@ -241,6 +235,7 @@ capabilities:
       Atomically write full dependency candidates and verbatim keyChanges to disk.
       Prints one counts/bytes receipt. Failure exits 2; usage exits 64; no bodies printed.
       --team scopes a repo with no configured team; a configured team wins (warning).
+      With several Linear teams every team is read; --team picks one by key or name.
 
   list-planned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>]
   list-unplanned [selection flags] [--state <name>] [--limit <1-250>] [--team <name>] [--passed <ID,ID>]
@@ -255,6 +250,9 @@ capabilities:
       list-unplanned prints units: kind "issue" is one candidate; kind "epic" names the parent
       to plan and holds its candidates in children. --passed omits units this run was refused.
       --team scopes a repo with no configured team; a configured team wins (warning).
+      With several Linear teams every team is listed, the one owed a turn first, each row with
+      team and teamKey; --limit bounds each team; --team picks one by key or name. A team that
+      cannot be read is named on stderr.
       OPTIONAL: an adapter without selectPlanned exits 2 with a diagnostic and no stdout.
 
   resolve-selection --stage <plan|build|epic|verify|retro|release> [selection flags]
@@ -270,133 +268,6 @@ capabilities:
   --help, -h, help
       Print this message and exit 0.
 `
-
-const LIST_PLANNED_MAX_LIMIT = 250
-const LIST_STAGE_FLAGS = new Set(['state', 'limit', 'team'])
-const LIST_UNPLANNED_FLAGS = new Set([...LIST_STAGE_FLAGS, 'passed'])
-
-// The --team both team-scoped verbs accept: the run's resolved team, used only when the config
-// names none. A configured team always wins; a differing flag is reported on stderr and dropped,
-// so the read can never scope to a team the repo did not pin. Returns the team to forward, or
-// undefined when there is nothing to forward.
-function effectiveTeamFlag(config, flag, warn) {
-  if (flag === undefined) return undefined
-  flag = flag.trim()
-  const tc = trackerConfigFor(config)
-  const configured = typeof tc?.team === 'string' && tc.team !== '' ? tc.team : null
-  if (configured === null) return flag
-  const key = typeof tc?.teamKey === 'string' ? tc.teamKey.toLowerCase() : null
-  if (flag.toLowerCase() !== configured.toLowerCase() && flag.toLowerCase() !== key) {
-    warn(`--team ${flag} ignored: trackerConfig.${config.adapters.tracker}.team is ${configured}`)
-  }
-  return undefined
-}
-
-// The list verbs' flag parser: the eight shared selection flags (parsed by selection.mjs, so the
-// gate and the worker read them identically) plus --state, --limit and --team. Refuses an unknown
-// or valueless flag, an empty value and a repeated non-selection flag, and parses `--limit` as a
-// bounded integer, so a malformed invocation is an error rather than a different filter.
-function parseStageFlags(rest, allowed) {
-  const parsed = parseSelectionFlags(rest)
-  if (parsed.error) return { error: parsed.error }
-  const flags = { selection: parsed.flags }
-  const tokens = parsed.positionals
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i]
-    const eq = typeof token === 'string' && token.startsWith('--') ? token.indexOf('=') : -1
-    const name =
-      typeof token === 'string' && token.startsWith('--')
-        ? token.slice(2, eq === -1 ? undefined : eq)
-        : null
-    if (!name || !allowed.has(name)) {
-      return { error: `unknown flag ${JSON.stringify(token)}` }
-    }
-    const value = eq === -1 ? tokens[(i += 1)] : token.slice(eq + 1)
-    if (typeof value !== 'string' || value.trim() === '' || (eq === -1 && value.startsWith('--'))) {
-      return { error: `--${name} requires a non-empty value` }
-    }
-    if (flags[name] !== undefined) return { error: `--${name} given more than once` }
-    if (name === 'limit') {
-      const limit = /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN
-      if (!(limit >= 1 && limit <= LIST_PLANNED_MAX_LIMIT)) {
-        return {
-          error: `--limit must be an integer from 1 to ${LIST_PLANNED_MAX_LIMIT}; got ${value}`,
-        }
-      }
-      flags.limit = limit
-    } else {
-      flags[name] = value
-    }
-  }
-  return { flags }
-}
-
-// One line, always: the worker quotes this diagnostic verbatim in its NO_CHANGE reason.
-function oneLine(message) {
-  return String(message)
-    .replace(/\s*\n\s*/g, ' ')
-    .trim()
-}
-
-async function runListStage(
-  verb,
-  stage,
-  rest,
-  { write, errWrite, env, resolveAdapter, loadConfig },
-) {
-  const fail = (message) => {
-    errWrite(`${verb}: ${oneLine(message)}\n`)
-    return 2
-  }
-  const { flags, error } = parseStageFlags(
-    rest,
-    stage === 'plan' ? LIST_UNPLANNED_FLAGS : LIST_STAGE_FLAGS,
-  )
-  if (error) return fail(error)
-  let adapter
-  try {
-    adapter = resolveAdapter({ env })
-  } catch (err) {
-    return fail(`could not resolve the tracker adapter: ${err?.message ?? err}`)
-  }
-  // A narrowed selection cannot fall back to the unfiltered operation descriptor.
-  if (typeof adapter?.selectPlanned !== 'function') {
-    return fail(
-      'resolved tracker adapter has no selectPlanned capability, so a configured selection filter cannot be applied',
-    )
-  }
-  let query
-  let team
-  let tolerated
-  try {
-    const config = loadConfig()
-    tolerated = toleratedDescriptionTransforms(config)
-    query = stageSelectionQuery(config, stage, flags.selection)
-    team = effectiveTeamFlag(config, flags.team, (line) => errWrite(`${verb}: ${line}\n`))
-  } catch (err) {
-    return fail(`could not derive the selection from the repo config: ${err?.message ?? err}`)
-  }
-  if (flags.state !== undefined) query.state = flags.state
-  query.limit = flags.limit ?? LIST_PLANNED_MAX_LIMIT
-  if (team !== undefined) query.team = team
-  let nodes
-  try {
-    nodes =
-      stage === 'plan'
-        ? await listPlanCandidates(adapter, query, errWrite, {
-            tolerated,
-            passed: flags.passed?.split(','),
-          })
-        : await adapter.selectPlanned(query)
-  } catch (err) {
-    return fail(`selectPlanned failed: ${err?.message ?? err}`)
-  }
-  if (!Array.isArray(nodes)) {
-    return fail('selectPlanned returned a non-array result, so the candidate list cannot be read')
-  }
-  write(JSON.stringify(nodes.map((node) => candidateRow(adapter, node))) + '\n')
-  return 0
-}
 
 // resolve-selection: the stage's selection with every ref resolved, for an in-memory matchIssue.
 async function runResolveSelection(rest, { write, errWrite, env, resolveAdapter, loadConfig }) {
@@ -447,152 +318,6 @@ async function runResolveSelection(rest, { write, errWrite, env, resolveAdapter,
   return 0
 }
 
-// EX_USAGE (sysexits.h). Distinct from the read-failure code 2 on purpose: a caller falls back to
-// the MCP read on exit 2, and a mis-substituted invocation must stop the run instead of silently
-// routing every run back through the retyped path.
-const EX_USAGE = 64
-
-async function runFetchCandidates(rest, { write, errWrite, env, resolveAdapter, loadConfig }) {
-  const fail = (message, code = 2) => {
-    errWrite(`fetch-candidates: ${message}\n`)
-    return code
-  }
-  const states = [],
-    ids = []
-  let outFile,
-    teamFlag,
-    limit = 250,
-    hasLimit = false
-  for (let i = 0; i < rest.length; i += 2) {
-    const flag = rest[i],
-      value = rest[i + 1]
-    if (
-      !['--out-file', '--state', '--id', '--limit', '--team'].includes(flag) ||
-      typeof value !== 'string' ||
-      value.trim() === '' ||
-      value.startsWith('--')
-    ) {
-      return fail(
-        'usage: expected --out-file <path> [--state <name>]... [--id <id>[,<id>...]]... [--limit <1-250>] [--team <name>]',
-        EX_USAGE,
-      )
-    }
-    if (flag === '--out-file') {
-      if (outFile !== undefined) return fail('usage: repeated --out-file', EX_USAGE)
-      outFile = value
-    } else if (flag === '--team') {
-      if (teamFlag !== undefined) return fail('usage: repeated --team', EX_USAGE)
-      teamFlag = value.trim()
-    } else if (flag === '--state') states.push(value.trim())
-    else if (flag === '--id') {
-      const entries = value.split(',').map((s) => s.trim())
-      if (entries.some((s) => s === '')) return fail('usage: empty --id', EX_USAGE)
-      ids.push(...entries)
-    } else {
-      if (hasLimit || !/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 250)
-        return fail('usage: --limit must be 1-250', EX_USAGE)
-      limit = Number(value)
-      hasLimit = true
-    }
-  }
-  if (!outFile) return fail('usage: --out-file required', EX_USAGE)
-  let adapter, config
-  try {
-    adapter = resolveAdapter({ env })
-    config = loadConfig()
-  } catch {
-    return fail('could not resolve tracker configuration')
-  }
-  if (typeof adapter?.selectCandidates !== 'function')
-    return fail('missing selectCandidates capability; could not evaluate')
-  let candidates
-  try {
-    const defaults = trackerConfigFor(config)?.states
-    const adapterStates =
-      !states.length && typeof adapter.states === 'function' ? adapter.states() : null
-    const selected = states.length
-      ? states
-      : ['planned', 'inProgress', 'inReview'].map((role) => {
-          const name = adapterStates?.[role]
-          return typeof name === 'string' && name.trim() !== '' ? name : defaults?.[role]
-        })
-    if (selected.some((state) => typeof state !== 'string' || state.trim() === ''))
-      return fail('configured candidate states missing; could not evaluate')
-    const team = effectiveTeamFlag(config, teamFlag, (line) =>
-      errWrite(`fetch-candidates: ${line}\n`),
-    )
-    candidates = await adapter.selectCandidates({
-      states: [...new Set(selected)],
-      ids: [...new Set(ids)],
-      limit,
-      ...(team === undefined ? {} : { team }),
-    })
-  } catch (err) {
-    // Tracker errors can contain response bodies, credentials, and request text. Never echo them.
-    return fail(
-      err?.code === TRACKER_CREDENTIALS_MISSING
-        ? 'tracker credential missing; could not evaluate'
-        : 'tracker read failed; could not evaluate',
-    )
-  }
-  if (!Array.isArray(candidates)) return fail('unreadable candidate array; could not evaluate')
-  for (const row of candidates) {
-    if (
-      !row ||
-      !['id', 'identifier', 'title', 'stateName', 'stateType'].every(
-        (key) => typeof row[key] === 'string' && row[key].trim() !== '',
-      ) ||
-      typeof row.description !== 'string' ||
-      !row.description.isWellFormed() ||
-      !Object.hasOwn(row, 'parentId') ||
-      (row.parentId !== null && (typeof row.parentId !== 'string' || row.parentId.trim() === '')) ||
-      Object.hasOwn(row, 'state') ||
-      !['state', 'id'].includes(row.source)
-    )
-      return fail('unreadable candidate fields; could not evaluate')
-    if (descriptionAppearsTruncated(row.description))
-      return fail('truncated candidate description; could not evaluate')
-  }
-  let serialized
-  try {
-    serialized = JSON.stringify(
-      // `stateScope` records whether the state scan used the default states: a `--state`
-      // override narrows it, so the deps verb must not treat the file as a complete set.
-      candidates.map((row) => ({
-        ...row,
-        keyChanges: keyChangesSection(config, row.description),
-        stateScope: states.length ? 'override' : 'default',
-      })),
-    )
-  } catch {
-    return fail('could not serialize candidates')
-  }
-  const target = path.resolve(outFile)
-  const temp = path.join(
-    path.dirname(target),
-    `.${path.basename(target)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`,
-  )
-  let bytes
-  try {
-    writeFileSync(temp, serialized, { encoding: 'utf8', flag: 'wx', mode: 0o600 })
-    renameSync(temp, target)
-    bytes = statSync(target).size
-  } catch {
-    rmSync(temp, { force: true })
-    return fail('could not write candidate file')
-  }
-  write(
-    JSON.stringify({
-      outcome: 'candidates-written',
-      count: candidates.length,
-      byState: candidates.filter((row) => row.source === 'state').length,
-      byId: candidates.filter((row) => row.source === 'id').length,
-      bytes,
-      out: outFile,
-    }) + '\n',
-  )
-  return 0
-}
 // Both verbs use closed parsers: misspelled flags must not silently broaden a read
 // or drop a requested issue field. Only label flags are repeatable.
 function parseRetroFlags(rest, allowed, required, repeated = new Set()) {
@@ -681,7 +406,10 @@ function runCreateIssue(rest, { write, errWrite, env, resolveAdapter, loadConfig
     const config = loadConfig()
     const tracker = trackerConfigFor(config)
     const team = tracker.repository ?? tracker.team
-    if (typeof team !== 'string' || !team.trim()) return fail('configured tracker team is missing')
+    if (typeof team !== 'string' || !team.trim()) {
+      const teams = linearTeamEntries(config)
+      return fail(teams.length ? noTeamMessage(teams) : 'configured tracker team is missing')
+    }
     const state = stateName(config, flags['state-role'])
     if (typeof state !== 'string' || !state.trim())
       return fail(`unresolvable state role ${flags['state-role']}`)
@@ -712,7 +440,7 @@ function runCreateIssue(rest, { write, errWrite, env, resolveAdapter, loadConfig
         ...(flags.parent === undefined ? {} : { parentId: flags.parent }),
         ...(flags.project === undefined ? {} : { project: flags.project }),
       },
-      { write },
+      { write, env },
       { bytes },
     )
     return 0
@@ -817,7 +545,7 @@ function validClaimScope(scope, errWrite) {
  * Dispatch a tracker capability; asynchronous verbs return a Promise of the exit code.
  * @param {string[]} argv
  * @param {{write?: (s: string) => void, errWrite?: (s: string) => void, env?: object,
- *   resolveAdapter?: typeof resolveTrackerAdapter, loadConfig?: () => object,
+ *   resolveAdapter?: typeof resolveTrackerAdapter, loadConfig?: (options?: {bindTeam?: boolean}) => object,
  *   sleep?: (ms: number) => Promise<void>, now?: () => number}} [io]
  * @returns {number | Promise<number>}
  */
@@ -828,7 +556,7 @@ export function runCli(
     errWrite = (s) => process.stderr.write(s),
     env = process.env,
     resolveAdapter = resolveTrackerAdapter,
-    loadConfig = () => loadSkillConfig({ env }),
+    loadConfig = (options) => loadSkillConfig({ env, ...options }),
     sleep,
     now,
   } = {},
@@ -919,6 +647,7 @@ export function runCli(
   }
   if (cmd === 'invoke-operation')
     return runInvokeOperation(rest, { write, errWrite, env, resolveAdapter })
+  if (cmd === 'use-team') return runUseTeam(rest, { write, errWrite, env, loadConfig, now })
   if (cmd === 'operations') {
     return runOperations(rest, { write, errWrite, env, resolveAdapter })
   }
@@ -956,7 +685,7 @@ export function runCli(
       return 2
     }
     try {
-      emitOperation(op, { id, body }, { write }, {}, false)
+      emitOperation(op, { id, body }, { write, env }, {}, false)
     } catch (error) {
       errWrite(`update-comment: ${oneLine(error.message)}\n`)
       return 2

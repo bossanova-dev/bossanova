@@ -23,14 +23,14 @@ type repoSettings struct {
 	MergeStrategy                     string  `json:"mergeStrategy"`
 	WorktreeBaseDir                   string  `json:"worktreeBaseDir"`
 	DefaultSubagentPool               string  `json:"defaultSubagentPool"`
-	MarkColor                         string  `json:"markColor"`
-	MarkIcon                          string  `json:"markIcon"`
 	SetupScript                       *string `json:"setupScript"`
 	ServeScript                       *string `json:"serveScript"`
 	SentryOrg                         string  `json:"sentryOrg"`
 	HasLinearAPIKey                   bool    `json:"hasLinearApiKey"`
 	HasSentryAuthToken                bool    `json:"hasSentryAuthToken"`
 	IsTrusted                         *bool   `json:"isTrusted,omitempty"`
+	// TrackerKeyNames is absent for a cloud client, whose repos do not carry it.
+	TrackerKeyNames []string `json:"trackerKeyNames,omitzero"`
 }
 
 func repoSettingsFor(c Client, r *pb.Repo) repoSettings {
@@ -42,8 +42,8 @@ func repoSettingsFor(c Client, r *pb.Repo) repoSettings {
 		CanAutoDeleteBranches:           r.CanAutoDeleteBranches, ShouldKeepBranchesCurrent: r.ShouldKeepBranchesCurrent,
 		ShouldArchiveSessionsAfterPRClose: r.ShouldArchiveSessionsAfterPrClose, ShouldArchiveIdleSessions: r.ShouldArchiveIdleSessions,
 		MergeStrategy: r.MergeStrategy, WorktreeBaseDir: r.WorktreeBaseDir, DefaultSubagentPool: r.DefaultSubagentPool, SetupScript: r.SetupScript, ServeScript: r.ServeScript,
-		MarkColor: r.MarkColor, MarkIcon: r.MarkIcon,
 		SentryOrg: r.SentryOrg, HasLinearAPIKey: r.LinearApiKey != "", HasSentryAuthToken: r.SentryApiKey != "",
+		TrackerKeyNames: trackerKeyNames(c, r),
 	}
 	if _, remote := c.(*cloudrpc.RemoteClient); !remote {
 		result.IsTrusted = &r.IsTrusted

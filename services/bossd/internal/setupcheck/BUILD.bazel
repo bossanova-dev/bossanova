@@ -8,9 +8,11 @@ go_library(
         "setupcheck.go",
         "tracker.go",
         "tracker_inventory.go",
+        "tracker_teams.go",
     ],
     importpath = "github.com/recurser/bossd/internal/setupcheck",
     visibility = ["//services/bossd:__subpackages__"],
+    deps = ["//lib/bossalib/kit/trackerkey"],
 )
 
 go_test(

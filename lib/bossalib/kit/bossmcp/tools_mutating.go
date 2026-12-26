@@ -15,7 +15,6 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/githubcallback"
 	"github.com/recurser/bossalib/models"
-	"github.com/recurser/bossalib/repomark"
 )
 
 // newCreateSessionOutput shapes create_session's result from the drained
@@ -155,9 +154,6 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 		Description: "Update a repository's settings.",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args UpdateRepoArgs) (*mcp.CallToolResult, any, error) {
-		if err := checkRepoMark(args.MarkColor, args.MarkIcon); err != nil {
-			return errorResult(err), nil, nil
-		}
 		req := &pb.UpdateRepoRequest{
 			Id:                        args.ID,
 			DisplayName:               args.Name,
@@ -177,8 +173,6 @@ func registerMutatingTools(server *mcp.Server, backend Backend, opts Options) {
 			LinearApiKey:        args.LinearAPIKey,
 			SentryApiKey:        args.SentryAPIKey,
 			SentryOrg:           args.SentryOrg,
-			MarkColor:           args.MarkColor,
-			MarkIcon:            args.MarkIcon,
 		}
 		out, err := backend.UpdateRepo(ctx, req)
 		if err != nil {
@@ -980,16 +974,4 @@ func cronConcurrencyPolicyArg(raw string) (*pb.CronJobConcurrencyPolicy, error) 
 		return nil, fmt.Errorf("invalid concurrency_policy %q: want one of skip, cancel_in_progress, allow_concurrent", raw)
 	}
 	return models.CronJobConcurrencyPolicyToProto(policy).Enum(), nil
-}
-
-// checkRepoMark refuses a mark name this build does not draw, naming the ones it
-// does, so a caller can correct itself. "" is the default mark.
-func checkRepoMark(color, icon *string) error {
-	if color != nil && *color != "" && !repomark.IsColor(*color) {
-		return fmt.Errorf("mark_color %q is not one of %s", *color, strings.Join(repomark.Colors(), ", "))
-	}
-	if icon != nil && *icon != "" && !repomark.IsIcon(*icon) {
-		return fmt.Errorf("mark_icon %q is not one of %s", *icon, strings.Join(repomark.Icons(), ", "))
-	}
-	return nil
 }

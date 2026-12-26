@@ -9,8 +9,7 @@ import {
   discoverProofPublisher,
   fallbackNotice,
   hostedPageLimits,
-  isSetupFailure,
-  setupFailure,
+  publisherFailure,
 } from './verify-proof-publisher.mjs'
 import { parseProofLine } from './verify-proof.mjs'
 import { PAGE_OBJECT, PUBLISH_HOOK_TIMEOUT_MS } from './verify-publish-hook.mjs'
@@ -18,7 +17,7 @@ import { PAGE_OBJECT, PUBLISH_HOOK_TIMEOUT_MS } from './verify-publish-hook.mjs'
 const HEAD = 'a'.repeat(40)
 const BASE = 'b'.repeat(40)
 const HOSTED = 'EVIDENCE_DESTINATION_HOSTED'
-const LOCAL_OR_HOSTED = 'EVIDENCE_DESTINATION_LOCAL_OR_HOSTED'
+const OWN_BUCKET = 'EVIDENCE_DESTINATION_LOCAL'
 const REVIEW_URL = `https://review.example/review/acme/widgets/7?head=${HEAD}`
 const TARGET = { repo: 'acme/widgets', pr: 7, headSha: HEAD }
 const LOCAL = { keyPrefix: `acme/widgets/7/${HEAD}/`, publicBaseUrl: 'https://proof.example/' }
@@ -55,18 +54,26 @@ test('the trusted base tree picks hook, then publishConfig.proof, then hosted @s
   assert.deepEqual(discoverProofPublisher(common), { publisher: { kind: 'hosted' } })
   assert.deepEqual(pick(undefined), { publisher: { kind: 'hosted' } })
   const baseUrl = 'https://proof.example'
-  assert.deepEqual(pick({ baseUrl, bucket: 'proof' }), { publisher: { kind: 'daemon' } })
+  assert.deepEqual(pick({ baseUrl, bucket: 'proof' }), {
+    publisher: { kind: 'daemon' },
+    fallback: { kind: 'hosted' },
+  })
   assert.deepEqual(pick({ kind: 'daemon', baseUrl, bucket: 'proof' }), {
     publisher: { kind: 'daemon' },
+    fallback: { kind: 'hosted' },
   })
   assert.deepEqual(pick({ kind: 'access-put', baseUrl }), {
     publisher: { kind: 'access-put', baseUrl, keychainService: undefined },
     fallback: { kind: 'hosted' },
   })
   assert.deepEqual(pick({ kind: 'access-put', baseUrl: 'http://proof.example' }), {
-    publisher: null,
-    reason: 'invalid-publish-config',
+    publisher: { kind: 'hosted' },
+    fallbackFrom: { kind: 'access-put', reason: 'invalid-publish-config' },
   })
+  assert.deepEqual(
+    pick({ kind: 'access-put', baseUrl: 'http://proof.example', hostedFallback: false }),
+    { publisher: null, reason: 'invalid-publish-config' },
+  )
   assert.deepEqual(discoverProofPublisher({ ...common, trustedTree: () => ({ ok: false }) }), {
     publisher: null,
     reason: 'trusted-tree-unavailable',
@@ -92,6 +99,28 @@ test('a hostedFallback-only proof block loads, keeps a hook without fallback and
   assert.equal(found.fallback, undefined)
 })
 
+test('a base hook whose script path is unusable falls back, or publishes nothing when opted out @sessions.AC278701', (t) => {
+  const trusted = tempDir('publisher-bad-script-', t)
+  const skill = path.join(trusted, '.claude', 'skills', 'boss-verify-base-hook')
+  hook(trusted, 'boss-verify-base-hook')
+  const marker = path.join(skill, 'SKILL.md')
+  const text = fs.readFileSync(marker, 'utf8')
+  assert.match(text, /publish: publish\.mjs/)
+  fs.writeFileSync(marker, text.replace('publish: publish.mjs', 'publish: ../publish.mjs'))
+  const discover = () =>
+    discoverProofPublisher({
+      baseSha: BASE,
+      cwd: trusted,
+      trustedTree: () => ({ ok: true, root: trusted }),
+    })
+  assert.deepEqual(discover(), {
+    publisher: { kind: 'hosted' },
+    fallbackFrom: { kind: 'hook', reason: 'invalid-hook-marker' },
+  })
+  writeConfig(trusted, { publishConfig: { proof: { hostedFallback: false } } })
+  assert.deepEqual(discover(), { publisher: null, reason: 'invalid-hook-marker' })
+})
+
 test('a base opt-out or unreadable base config publishes nothing, unless a base hook exists @sessions.AC261102', (t) => {
   const trusted = tempDir('publisher-optout-', t)
   const common = { baseSha: BASE, cwd: trusted, trustedTree: () => ({ ok: true, root: trusted }) }
@@ -114,10 +143,27 @@ test('a base opt-out or unreadable base config publishes nothing, unless a base 
     publisher: null,
     reason: 'config-unreadable',
   })
-  // A discovery fault with a readable config is not a config fault, and never falls through.
+  // A discovery fault with a readable config is not a config fault, so only an opt-out stops it.
+  const undiscovered = (publishConfig) =>
+    discoverProofPublisher({
+      ...common,
+      discover: throwing,
+      loadConfig: () => ({ publishConfig }),
+    })
+  assert.deepEqual(undiscovered(undefined), {
+    publisher: { kind: 'hosted' },
+    fallbackFrom: { kind: 'hook', reason: 'publisher-discovery-failed' },
+  })
+  assert.deepEqual(undiscovered({ proof: false }), { publisher: null, reason: 'opted-out' })
+  assert.deepEqual(undiscovered({ proof: { hostedFallback: false } }), {
+    publisher: null,
+    reason: 'publisher-discovery-failed',
+  })
+  const baseUrl = 'https://proof.example'
   assert.deepEqual(
-    discoverProofPublisher({ ...common, discover: throwing, loadConfig: () => ({}) }),
-    { publisher: null, reason: 'publisher-discovery-failed' },
+    undiscovered({ proof: { kind: 'access-put', baseUrl } }).publisher,
+    { kind: 'access-put', baseUrl, keychainService: undefined },
+    'a hook that cannot be read leaves the configured publisher in place',
   )
   hook(trusted, 'boss-verify-base-hook')
   assert.equal(discoverProofPublisher({ ...common, loadConfig: throwing }).publisher.kind, 'hook')
@@ -152,7 +198,7 @@ async function daemonUpload(t, { publisher, count = 2, answer = LOCAL }) {
 
 test('a page that fits one call goes up in one call, index.html last, on the media budget @sessions.AC261103', async (t) => {
   for (const [publisher, destination, answer] of [
-    ['daemon', LOCAL_OR_HOSTED, LOCAL],
+    ['daemon', OWN_BUCKET, LOCAL],
     ['hosted', HOSTED, HOSTED_PAGE],
   ]) {
     const { result, calls } = await daemonUpload(t, { publisher, count: 63, answer })
@@ -178,8 +224,8 @@ test('a page over one call is sent as 64-object media calls, then index.html alo
   assert.deepEqual(
     calls.map((c) => [c.names.length, c.names.at(-1), c.message.destination]),
     [
-      [64, 'media/s63.png', LOCAL_OR_HOSTED],
-      [1, PAGE_OBJECT, LOCAL_OR_HOSTED],
+      [64, 'media/s63.png', OWN_BUCKET],
+      [1, PAGE_OBJECT, OWN_BUCKET],
     ],
   )
   assert.equal(calls[0].opts.timeoutMs, PUBLISH_HOOK_TIMEOUT_MS)
@@ -216,10 +262,10 @@ test('hosted refusals record their reason; other refusals keep the code map @ses
     ['hosted', refusal('failed_precondition', 'not-configured'), 'not-configured'],
     ['hosted', refusal('failed_precondition', 'quota-exhausted'), 'quota-exhausted'],
     ['hosted', refusal('resource_exhausted', 'over-limit'), 'over-limit'],
-    ['daemon', refusal('failed_precondition', 'quota-exhausted'), 'quota-exhausted'],
     ['daemon', refusal('resource_exhausted', 'over-limit'), 'over-limit'],
-    ['daemon', refusal('failed_precondition', 'not-configured'), 'page-refused'],
-    ['daemon', refusal('failed_precondition', 'no-token'), 'page-refused'],
+    ['daemon', refusal('failed_precondition', 'not-configured'), 'not-configured'],
+    ['daemon', refusal('failed_precondition', 'no-token'), 'credentials-missing'],
+    ['daemon', refusal('failed_precondition'), 'page-refused'],
     ['hosted', refusal('failed_precondition', 'no-token'), 'page-refused'],
     ['daemon', refusal('resource_exhausted'), 'over-limit'],
     ['hosted', refusal('unimplemented'), 'daemon-unsupported'],
@@ -358,7 +404,7 @@ test('an opted-out or unreadable base config never calls UploadEvidence @session
 const ACCESS = { kind: 'access-put', baseUrl: 'https://proof.example' }
 const NO_KEYCHAIN = { readKeychain: () => null }
 const uploads = (daemon) => daemon.filter((call) => call.method === 'UploadEvidence')
-function reportingHook(root, result) {
+function reportingHook(root, result, exitCode = 0) {
   hook(root, 'boss-verify-base-hook')
   const script = path.join(root, '.claude', 'skills', 'boss-verify-base-hook', 'publish.mjs')
   if (result === null) fs.rmSync(script)
@@ -368,7 +414,10 @@ function reportingHook(root, result) {
       role: 'proof-publish',
       ...result,
     })
-    fs.writeFileSync(script, `process.stdout.write(${JSON.stringify(out)})\n`)
+    fs.writeFileSync(
+      script,
+      `process.stdout.write(${JSON.stringify(out)})\nprocess.exitCode = ${exitCode}\n`,
+    )
   }
 }
 
@@ -406,7 +455,7 @@ test('access-put without credentials publishes once to the hosted host and names
   assert.match(body.split('\n').at(-1), /^<!-- boss-proof-note head=/)
 })
 
-test('an unreachable Access host falls back; an Access host that answers never does @sessions.AC278701', async (t) => {
+test('an Access host that is unreachable or refuses the page falls back @sessions.AC278701', async (t) => {
   const env = {
     PROOF_ACCESS_CLIENT_ID: 'client-id',
     PROOF_ACCESS_CLIENT_SECRET: 'client-secret-value',
@@ -432,14 +481,13 @@ test('an unreachable Access host falls back; an Access host that answers never d
     [500, 'upload-failed'],
   ]) {
     const { result, daemon } = await record(async () => ({ status }))
-    assert.equal(result.page.published, false, String(status))
-    assert.equal(result.page.reason, reason, String(status))
-    assert.equal(result.page.fallbackFrom, undefined)
-    assert.equal(uploads(daemon).length, 0, String(status))
+    assert.equal(result.page.url, REVIEW_URL, String(status))
+    assert.equal(result.page.fallbackFrom.reason, reason, String(status))
+    assert.equal(uploads(daemon).length, 1, String(status))
   }
 })
 
-test('a hook that reports not-configured or credentials-missing, or has no script, falls back @sessions.AC278701', async (t) => {
+test('a hook that reports a setup failure, has no script or crashes falls back @sessions.AC278701', async (t) => {
   for (const [result, reason] of [
     [{ ok: false, error: 'not-configured' }, 'not-configured'],
     [{ ok: false, error: 'credentials-missing' }, 'credentials-missing'],
@@ -459,11 +507,61 @@ test('a hook that reports not-configured or credentials-missing, or has no scrip
       recorded.notes[0].note.body.includes(`proof-publish hook: ${reason.replace('-', ' ')};`),
     )
   }
-  const trusted = tempDir('fallback-hook-other-', t)
-  reportingHook(trusted, { ok: false, error: 'quota-exhausted' })
-  const other = await recordParked(t, { trusted })
-  assert.equal(other.result.page.reason, 'hook-failed:invalid:ok must be true')
-  assert.equal(uploads(other.daemon).length, 0)
+  const trusted = tempDir('fallback-hook-crash-', t)
+  reportingHook(trusted, { ok: false, error: 'CLIENT_ID is not set' }, 1)
+  const crashed = await recordParked(t, { trusted })
+  assert.equal(crashed.result.page.url, REVIEW_URL)
+  assert.ok(
+    crashed.notes[0].note.body.includes(
+      'proof-publish hook: failed with exit code 1; published to Bossanova hosting instead.',
+    ),
+  )
+})
+
+test('a daemon without a bucket publishes hosted with no notice, and nothing when opted out @sessions.AC278701', async (t) => {
+  const run = (proof, reason = 'not-configured') => {
+    const sent = []
+    const callDaemon = async (_socket, method, message) => {
+      if (method !== 'UploadEvidence') return {}
+      sent.push(message.destination)
+      if (message.destination === HOSTED) return HOSTED_PAGE
+      throw Object.assign(new Error('refused'), {
+        code: 'failed_precondition',
+        reason,
+      })
+    }
+    return recordParked(t, {
+      trusted: tempDir('bucketless-', t),
+      loadConfig: () => ({ publishConfig: { proof } }),
+      actions: { callDaemon },
+    }).then((recorded) => ({ ...recorded, sent }))
+  }
+  const published = await run({ kind: 'daemon' })
+  assert.deepEqual(published.sent, [OWN_BUCKET, HOSTED])
+  assert.equal(published.result.page.url, REVIEW_URL)
+  assert.ok(!published.notes[0].note.body.includes('proof bucket'))
+  const tokenless = await run({ kind: 'daemon' }, 'no-token')
+  assert.equal(tokenless.result.page.url, REVIEW_URL)
+  assert.ok(tokenless.notes[0].note.body.includes('proof bucket: credentials missing;'))
+  const optedOut = await run({ kind: 'daemon', hostedFallback: false })
+  assert.deepEqual(optedOut.sent, [OWN_BUCKET])
+  assert.deepEqual(optedOut.result.page, { published: false, reason: 'not-configured' })
+})
+
+test('a hook that refuses the page for its content is never routed around @sessions.AC278701', async (t) => {
+  const trusted = tempDir('fallback-hook-secret-', t)
+  reportingHook(trusted, { ok: false, error: 'page-contains-secret' })
+  const { result, daemon, notes } = await recordParked(t, { trusted })
+  assert.deepEqual(result.page, { published: false, reason: 'hook-failed:page-contains-secret' })
+  assert.equal(uploads(daemon).length, 0)
+  const crashing = tempDir('fallback-hook-block-', t)
+  reportingHook(crashing, { ok: false }, 1)
+  const published = await recordParked(t, { trusted: crashing })
+  assert.ok(
+    published.notes[0].note.body.includes('diff --git'),
+    'the note normally quotes the diff',
+  )
+  assert.ok(!notes[0].note.body.includes('diff --git'), 'a refused page is not quoted on the PR')
 })
 
 test('an opt-out, an unreadable config or a content failure never uploads to the hosted host @sessions.AC278701', async (t) => {
@@ -505,28 +603,27 @@ test('an opt-out, an unreadable config or a content failure never uploads to the
   assert.equal(uploads(secret.daemon).length, 0)
 })
 
-test('only a hook or Access PUT setup failure is a fallback reason @sessions.AC278701', () => {
-  for (const reason of ['credentials-missing', 'not-configured', 'host-unreachable'])
-    assert.equal(isSetupFailure(reason), true, reason)
-  for (const reason of [
-    'page-contains-secret',
-    'over-limit',
-    'page-too-large',
-    'upload-refused',
-    'upload-failed',
-    'timeout',
-    'invalid-publish-config',
-  ]) {
-    assert.equal(isSetupFailure(reason), false, reason)
-    assert.equal(setupFailure(ACCESS, { ok: false, reason }), null, reason)
-    assert.equal(
-      setupFailure({ kind: 'hook' }, { ok: false, reason: `hook-failed:${reason}` }),
-      null,
-    )
-  }
-  for (const kind of ['hosted', 'daemon'])
-    assert.equal(setupFailure({ kind }, { ok: false, reason: 'not-configured' }), null, kind)
-  assert.equal(setupFailure(ACCESS, { ok: true, url: REVIEW_URL }), null)
+test('any failure of a repo publisher falls back, except one the hosted host would share @sessions.AC278701', () => {
+  for (const [kind, reason, named = reason] of [
+    ['hook', 'hook-failed:exit:1', 'exit:1'],
+    ['hook', 'hook-failed:timeout', 'timeout'],
+    ['hook', 'hook-failed:script-missing', 'not-configured'],
+    ['access-put', 'credentials-missing'],
+    ['access-put', 'upload-refused'],
+    ['daemon', 'page-refused'],
+    ['daemon', 'daemon-unavailable'],
+  ])
+    assert.deepEqual(publisherFailure({ kind }, { ok: false, reason }), { kind, reason: named })
+  for (const [kind, reason] of [
+    ['hook', 'hook-failed:page-contains-secret'],
+    ['access-put', 'page-contains-secret'],
+    ['access-put', 'over-limit'],
+    ['daemon', 'over-limit'],
+    ['daemon', 'daemon-unsupported'],
+  ])
+    assert.equal(publisherFailure({ kind }, { ok: false, reason }), null, `${kind} ${reason}`)
+  assert.equal(publisherFailure({ kind: 'hosted' }, { ok: false, reason: 'not-configured' }), null)
+  assert.equal(publisherFailure(ACCESS, { ok: true, url: REVIEW_URL }), null)
   assert.equal(
     fallbackNotice(
       {

@@ -11,6 +11,7 @@ import (
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"github.com/recurser/bossalib/kit/gatecmd"
 	"github.com/recurser/bossalib/kit/projectconfig"
+	"github.com/recurser/bossalib/kit/trackerkey"
 	"github.com/recurser/bossd/internal/domain"
 )
 
@@ -103,7 +104,7 @@ func (s *Server) repoTrackerRequest(repo *domain.Repo) domain.TrackerDetectionRe
 	)
 	if s.environmentOverlay != nil {
 		overlay := s.environmentOverlay(map[string]string{}, repo.LocalPath, repo)
-		hasLinearKey = overlay["LINEAR_API_KEY"] != ""
+		hasLinearKey = overlay["LINEAR_API_KEY"] != "" || hasTeamKey(repo, func(team trackerkey.Team) string { return overlay[team.KeyEnv] })
 		if candidate := strings.TrimSpace(overlay["TRACKER"]); candidate == "linear" || candidate == "github" {
 			trackerOverride = candidate
 		}
@@ -115,7 +116,7 @@ func (s *Server) repoTrackerRequest(repo *domain.Repo) domain.TrackerDetectionRe
 			}
 		}
 	} else {
-		hasLinearKey = repo.LinearAPIKey != ""
+		hasLinearKey = repo.LinearAPIKey != "" || hasTeamKey(repo, func(team trackerkey.Team) string { return storedTeamKey(repo, team) })
 	}
 	return domain.TrackerDetectionRequest{
 		Dir:             repo.LocalPath,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { tempDir } from '../../scripts/test-infra/test-tmpdir.mjs'
 import { linearListChildren, main } from './linear-children.mjs'
 import { routeSelectedIssue } from '../plan/plan-child-fanout.mjs'
 import { siblingSplitPlan, siblingMarker } from '../plan/plan-sibling-split.mjs'
@@ -181,6 +182,33 @@ test('CLI writes result JSON and rejects bad arguments', async (t) => {
   assert.ok(errors.length)
 })
 
+test('CLI sends no request when apiUrl is declared and LINEAR_API_ENDPOINT is empty', async (t) => {
+  const cwd = tempDir('linear-children-api-url-', t)
+  const config = {
+    trackerConfig: { linear: { apiUrl: 'https://declared.example.invalid/graphql' } },
+  }
+  writeFileSync(path.join(cwd, '.boss-skills.json'), JSON.stringify(config))
+  const file = path.join(cwd, 'args.json')
+  writeFileSync(file, JSON.stringify({ parentId: 'APP-1' }))
+  const f = fixture()
+  let output = '',
+    errors = ''
+  const code = await main(['list-children', '--args-file', file], {
+    env: { LINEAR_API_KEY: 'key', LINEAR_API_ENDPOINT: '' },
+    cwd,
+    fetchImpl: f.options.fetchImpl,
+    write: (s) => {
+      output += s
+    },
+    errWrite: (s) => {
+      errors += s
+    },
+  })
+  assert.equal(f.calls.length, 0)
+  assert.equal(code, 2)
+  assert.equal(output, '')
+  assert.match(errors, /trackerConfig\.linear\.apiUrl.*LINEAR_API_ENDPOINT/)
+})
 test('bounds hydration concurrency at four reads while retaining listing order', async () => {
   const ids = Array.from({ length: 8 }, (_, i) => `APP-${i + 2}`)
   const overrides = Object.fromEntries(ids.map((id) => [id, issue(id)]))

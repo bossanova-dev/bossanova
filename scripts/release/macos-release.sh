@@ -9,12 +9,14 @@
 #
 # Needs: Xcode, Go, gh signed in with access to bossanova-dev/bossanova, a "Developer ID
 # Application" certificate in the keychain, and notarization credentials stored once with
-#   xcrun notarytool store-credentials bossanova-notary --apple-id <id> --team-id <team>
-# (MACOS_NOTARY_PROFILE names another profile; MACOS_SIGN_IDENTITY picks one of several identities).
+#   xcrun notarytool store-credentials bossanova-notary --key <.p8 file> --key-id <id> --issuer <issuer>
+# (MACOS_NOTARY_PROFILE names another profile; MACOS_SIGN_IDENTITY names an identity, else the one of
+# APPLE_TEAM_ID's team is used, never another team's in the same keychain).
 set -euo pipefail
 
 PUBLIC_REPO=bossanova-dev/bossanova
 RELEASE_BRANCH=production
+TEAM=${APPLE_TEAM_ID:-TG6HTN42C9}
 NOTARY_PROFILE=${MACOS_NOTARY_PROFILE:-bossanova-notary}
 ARCHES=(arm64 amd64)
 
@@ -34,11 +36,11 @@ done
 gh auth status >/dev/null 2>&1 || fail "gh is not signed in (gh auth login)"
 
 identity=${MACOS_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
-  sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)}
-[ -n "$identity" ] || fail 'no "Developer ID Application" certificate in the keychain; import the one APPLE_DEVELOPER_CERTIFICATE_P12 holds'
+  sed -n "s/.*\"\(Developer ID Application: [^\"]*($TEAM)\)\".*/\1/p" | head -1)}
+[ -n "$identity" ] || fail "no \"Developer ID Application\" certificate for team $TEAM in the keychain; import the one APPLE_DEVELOPER_CERTIFICATE_P12 holds"
 
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 ||
-  fail "no notarization credentials named $NOTARY_PROFILE; store them once with: xcrun notarytool store-credentials $NOTARY_PROFILE --apple-id <id> --team-id <team>"
+  fail "no notarization credentials named $NOTARY_PROFILE; store them once with: xcrun notarytool store-credentials $NOTARY_PROFILE --key <.p8 file> --key-id <id> --issuer <issuer>"
 
 git_dir=$(git rev-parse --git-dir)
 for marker in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD; do

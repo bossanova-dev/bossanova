@@ -8,7 +8,7 @@ struct AccountSettings: View {
   var body: some View {
     SettingsPage("Account") {
       if let account = model.account {
-        AccountSection(account: account)
+        AccountSection(account: account, isCloudOnly: model.isCloudOnly)
       } else {
         SettingsGroup { SettingsEmptyRow(note: "Account settings are unavailable.") }
       }
@@ -20,12 +20,16 @@ struct AccountSettings: View {
 /// the code to approve; signed in it names the account.
 struct AccountSection: View {
   let account: AccountModel
+  var isCloudOnly = false
 
   var body: some View {
     SettingsSection("Bossanova Cloud") {
       switch account.state {
       case .signedOut:
-        SettingsRow("Signed out", description: "The app shows this Mac’s sessions. Sign in to see every machine in your organizations.") {
+        SettingsRow(
+          "Signed out",
+          description: (isCloudOnly ? "" : "The app shows this Mac’s sessions. ") + "Sign in to see every machine in your organizations."
+        ) {
           Button("Sign In…") { account.signIn() }.pillButton(.accent, small: true)
         }
       case .waiting(let code, let url):

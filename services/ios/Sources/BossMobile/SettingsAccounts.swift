@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import Dependencies
 import Sharing
 import SwiftUI
 
@@ -10,6 +11,7 @@ struct AgentAccountsPage: View {
   let model: AppModel
   @SharedReader(.machines) var machines
   @SharedReader(.sessions) var sessions
+  @Dependency(\.date.now) var now
   @State private var rows: [AccountRow] = []
   @State private var registry: SyncedAccounts?
   @State private var isRegistryUnread = false
@@ -41,7 +43,7 @@ struct AgentAccountsPage: View {
     let problems = readErrors + (isRegistryUnread ? ["Sync status unavailable"] : [])
     return SettingsForm("Agent accounts", lede: problems.joined(separator: "\n")) {
       if let suggestions = registry?.shownSuggestions, !suggestions.isEmpty {
-        Section("Suggested links") {
+        Section(titled: "Suggested links") {
           ForEach(suggestions) { s in
             VStack(alignment: .leading, spacing: Scale.sp10) {
               RowWords(title: "Looks like the same account", detail: "\(AccountSuggestion.name(s.first, machines)) and \(AccountSuggestion.name(s.second, machines))")
@@ -55,17 +57,15 @@ struct AgentAccountsPage: View {
           }
         }
       }
-      Section("Synced") {
+      Section(titled: "Synced") {
         ForEach(groups.synced) { row($0) }
         ListNote(text: AccountGroups.note(
           isLoaded: isLoaded, total: display.count, synced: groups.synced.count, readFailed: !readErrors.isEmpty, onlineDaemons: online.count))
       }
-      if !groups.local.isEmpty { Section("Local to one daemon") { ForEach(groups.local) { row($0) } } }
+      if !groups.local.isEmpty { Section(titled: "Local to one daemon") { ForEach(groups.local) { row($0) } } }
     }
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { isAdding = true } label: { Image(web: .plus, size: Scale.iconXl) }.disabled(online.isEmpty).accessibilityLabel("Add account")
-      }
+      AddButton(label: "Add account", isOff: online.isEmpty) { isAdding = true }
     }
     .refreshable { await load(refresh: true) }
     .task(id: online.map(\.id)) {
@@ -94,14 +94,13 @@ struct AgentAccountsPage: View {
   }
 
   func row(_ d: AccountDisplayRow) -> some View {
-    let now = Date()
     let status = d.status(now: now)
     return VStack(alignment: .leading, spacing: Scale.sp10) {
       HStack(spacing: Scale.sp10) {
         StatusDot(text: "", intent: status.intent)
         RowWords(title: d.title, detail: d.description(machines, inUse: d.inUse(sessions.sessions.accountUseCounts), status: status))
         Spacer(minLength: 0)
-        Menu {
+        MoreMenu("Actions for \(d.name)") {
           if let editable = d.editable { Button("Edit") { editing = Editing(row: editable, synced: d.synced) } }
           if d.isSynced {
             Menu("Test on") {
@@ -114,9 +113,8 @@ struct AgentAccountsPage: View {
             Button("Test") { test(d.row) }
           }
           Button("Remove…", role: .destructive) { removing = d }
-        } label: { Image(web: .more, size: Scale.iconXl).foregroundStyle(Palette.secondary).frame(width: 32, height: Phone.target) }
-          .disabled(isBusy || (d.isSynced && d.members.isEmpty))
-          .accessibilityLabel("Actions for \(d.name)")
+        }
+        .disabled(isBusy || (d.isSynced && d.members.isEmpty))
       }
       if let windows = d.row.account.accountWindows(now: now) {
         HStack(spacing: Scale.sp16) { ForEach(windows) { UsageMeter(bar: $0) } }.padding(.bottom, Scale.sp4)
@@ -235,43 +233,30 @@ private struct AddAccountSheet: View {
 
   var body: some View {
     SheetFrame(title: "Add account") {
-      Form {
-        Group {
-          Section {
-            Picker("Provider", selection: $provider) {
-              Text("Antigravity").tag("antigravity")
-              Text("Claude").tag("claude")
-              Text("Codex").tag("codex")
-            }
-            if machines.count > 1 {
-              Picker("Daemon", selection: Binding(get: { machine }, set: { machineID = $0 })) { ForEach(machines) { Text($0.hostname).tag($0.id) } }
-            }
+      TokenForm {
+        Section {
+          SetPicker("Provider", selection: $provider, options: [("antigravity", "Antigravity"), ("claude", "Claude"), ("codex", "Codex")])
+          if machines.count > 1 {
+            SetPicker("Daemon", selection: Binding(get: { machine }, set: { machineID = $0 }), options: machines.map { ($0.id, $0.hostname) })
           }
-          if provider == "claude" {
-            Section {
-              FieldRow(title: "Label", text: $label, prompt: "work@example.com")
-              SecureField("Setup token", text: $token)
-              FieldRow(title: "Priority", detail: "Lower is preferred; blank is 0", text: $priority, prompt: "0")
-            } footer: {
-              FootNote("Generate the token with claude setup-token. It goes once to the daemon’s keyring and is never stored on this iPhone.")
-            }
-          } else {
-            Section {
-              CommandRow(
-                title: "Add it from a terminal", detail: "Run this on the daemon’s machine.", command: "boss account add \(provider)", model: model)
-            }
-          }
-          if let error { Text(error).foregroundStyle(Token.red) }
         }
-        .listRowBackground(Palette.card)
-      }
-      .font(Face.body)
-      .tokenForm()
-      .toolbar {
         if provider == "claude" {
-          ToolbarItem(placement: .confirmationAction) { Button("Add", action: add).buttonStyle(.glassProminent).tint(Token.accent).disabled(isWorking) }
+          Section {
+            FieldRow(title: "Label", text: $label, prompt: "work@example.com")
+            FieldRow(title: "Setup token", text: $token, isSecret: true, prompt: "sk-ant-oat…")
+            FieldRow(title: "Priority", detail: "Lower is preferred; blank is 0", text: $priority, prompt: "0")
+          } footer: {
+            FootNote("Generate the token with claude setup-token. It goes once to the daemon’s keyring and is never stored on this iPhone.")
+          }
+        } else {
+          Section {
+            CommandRow(
+              title: "Add it from a terminal", detail: "Run this on the daemon’s machine.", command: "boss account add \(provider)", model: model)
+          }
         }
+        if let error { ErrorNote(error) }
       }
+      .toolbar { SaveButton(title: "Add", isShown: provider == "claude", isBusy: isWorking, action: add) }
     }
   }
 
@@ -304,6 +289,7 @@ private struct EditAccountSheet: View {
   let row: AccountRow
   let machines: [Machine]
   let saved: () -> Void
+  @Dependency(\.date.now) var now
   @State private var synced: SyncedAgentAccount?
   @State private var label: String
   @State private var priority = ""
@@ -337,35 +323,25 @@ private struct EditAccountSheet: View {
     let isSynced = synced != nil
     let check = row.account.healthStatus
     SheetFrame(title: row.account.label.isEmpty ? "Account" : row.account.label) {
-      Form {
-        Group {
-          Section {
-            FieldRow(title: "Label", text: $label)
-            FieldRow(title: "Priority", detail: "Lower is preferred", text: $priority)
-            Picker("Status", selection: $status) {
-              Text("Active").tag("active")
-              Text("Disabled").tag("disabled")
-            }
-            FieldRow(title: "Allowed models", detail: "Separate model ids with spaces. Leave blank to keep the current set.", text: $models)
-          } footer: {
-            FootNote(isSynced ? "Priority and status apply to every synced daemon; label and models to \(row.machineName) only." : "On \(row.machineName).")
-          }
-          if let synced { sync(synced) }
-          Section("Usage") {
-            if let bars = row.account.usageBars(now: Date()) { ForEach(bars) { UsageMeter(bar: $0) } } else { ListNote(text: "No usage data") }
-            SetRow("Credential check", row.account.lastTestError.isEmpty ? "The last live check of the stored credential" : row.account.lastTestError) {
-              StatusDot(text: check.text.prefix(1).uppercased() + check.text.dropFirst(), intent: check.intent)
-            }
-          }
-          if let error { Text(error).foregroundStyle(Token.red) }
+      TokenForm {
+        Section {
+          FieldRow(title: "Label", text: $label)
+          FieldRow(title: "Priority", detail: "Lower is preferred", text: $priority)
+          SetPicker("Status", selection: $status, options: [("active", "Active"), ("disabled", "Disabled")])
+          FieldRow(title: "Allowed models", detail: "Separate model ids with spaces. Leave blank to keep the current set.", text: $models, prompt: "Unchanged")
+        } footer: {
+          FootNote(isSynced ? "Priority and status apply to every synced daemon; label and models to \(row.machineName) only." : "On \(row.machineName).")
         }
-        .listRowBackground(Palette.card)
+        if let synced { sync(synced) }
+        Section(titled: "Usage") {
+          if let bars = row.account.usageBars(now: now) { ForEach(bars) { UsageMeter(bar: $0) } } else { ListNote(text: "No usage data") }
+          SetRow("Credential check", row.account.lastTestError.isEmpty ? "The last live check of the stored credential" : row.account.lastTestError) {
+            StatusDot(text: check.text.prefix(1).uppercased() + check.text.dropFirst(), intent: check.intent)
+          }
+        }
+        if let error { ErrorNote(error) }
       }
-      .font(Face.body)
-      .tokenForm()
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).buttonStyle(.glassProminent).tint(Token.accent).disabled(isWorking) }
-      }
+      .toolbar { SaveButton(isBusy: isWorking, action: save) }
     }
     .onAppear { if priority.isEmpty { readShared() } }
   }
@@ -374,11 +350,10 @@ private struct EditAccountSheet: View {
     var ids: [String] = []
     for m in synced.members where !ids.contains(m.machineID) { ids.append(m.machineID) }
     let daemons = ids
-    return Section("Sync") {
-      Picker("Sync to", selection: $scope) {
-        Text("All my daemons").tag(SyncedAgentAccount.allDaemons)
-        Text("Only these daemons").tag(SyncedAgentAccount.selectedDaemons)
-      }
+    return Section(titled: "Sync") {
+      SetPicker(
+        "Sync to", selection: $scope,
+        options: [(SyncedAgentAccount.allDaemons, "All my daemons"), (SyncedAgentAccount.selectedDaemons, "Only these daemons")])
       if scope == SyncedAgentAccount.selectedDaemons {
         ForEach(daemons, id: \.self) { id in
           SetToggle(

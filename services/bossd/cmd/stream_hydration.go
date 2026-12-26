@@ -140,7 +140,7 @@ func (h *streamSessionHydrator) Hydrate(ctx context.Context, pbSess *bossanovav1
 						display = h.displayTracker.Get(pbSess.Id)
 					}
 					server.HydrateBaseAttention(pbSess, row, repo, display)
-					server.HydrateRepoFields(pbSess, repo)
+					server.HydrateRepoServe(pbSess, repo)
 				}
 			}
 			if h.accountLabeler != nil {

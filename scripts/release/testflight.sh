@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# make ios-testflight, make macos-testflight: archives the iPhone or Mac app from this checkout and
+# uploads it to TestFlight.
+#
+# Needs Xcode and an App Store Connect API key with the Admin role, which Apple's cloud signing
+# asks for, named by:
+#   ASC_API_KEY_ID      the key's ID
+#   ASC_API_ISSUER_ID   the key's issuer
+#   ASC_API_KEY_PATH    the .p8 file, kept outside the repository
+# APPLE_TEAM_ID overrides the team that owns dev.bossanova.ios, and MARKETING_VERSION the version in
+# project.yml. The build number is the commit count, so each upload must come from a later commit
+# than the last.
+#
+# Xcode signs nothing here. Apple signs the export with a certificate it keeps, so this works over
+# ssh, where the login keychain is locked, and never picks up another team's certificate.
+set -euo pipefail
+
+fail() {
+  echo "testflight: $*" >&2
+  exit 1
+}
+
+cd "$(git rev-parse --show-toplevel)"
+case "${1:-}" in
+  ios) project=services/ios/BossanovaPhone.xcodeproj scheme=BossanovaPhone platform=iOS ;;
+  macos) project=services/macos/Bossanova.xcodeproj scheme=BossanovaTestFlight platform=macOS ;;
+  *) fail "usage: testflight.sh ios|macos" ;;
+esac
+[ "$(uname -s)" = Darwin ] || fail "the apps build only on macOS"
+for name in ASC_API_KEY_ID ASC_API_ISSUER_ID ASC_API_KEY_PATH; do
+  [ -n "${!name:-}" ] || fail "$name is not set"
+done
+[ -r "$ASC_API_KEY_PATH" ] || fail "cannot read the API key at $ASC_API_KEY_PATH"
+git diff --quiet HEAD || fail "commit your changes first, so the build number names what was built"
+
+team=${APPLE_TEAM_ID:-TG6HTN42C9}
+settings=(CODE_SIGNING_ALLOWED=NO DEVELOPMENT_TEAM="$team" CURRENT_PROJECT_VERSION="$(git rev-list --count HEAD)")
+[ -z "${MARKETING_VERSION:-}" ] || settings+=(MARKETING_VERSION="$MARKETING_VERSION")
+# A shell that names its own compiler would have Xcode build the packages with it.
+unset CC CXX CPP LD CFLAGS CXXFLAGS CPPFLAGS LDFLAGS MARKETING_VERSION
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+archive="$work/Bossanova.xcarchive"
+
+make -s "$1-project"
+xcodebuild -project "$project" -scheme "$scheme" -configuration Release -destination "generic/platform=$platform" \
+  -archivePath "$archive" -derivedDataPath "$work/derived" \
+  -skipMacroValidation -skipPackagePluginValidation -quiet "${settings[@]}" archive
+
+# The export keeps the entitlements it finds in the app, and an unsigned app has none.
+if [ "$1" = macos ]; then
+  codesign --force --sign - --entitlements services/macos/App/BossanovaTestFlight.entitlements \
+    "$archive/Products/Applications/Bossanova.app"
+fi
+
+cat >"$work/export.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+  <key>teamID</key><string>$team</string>
+</dict></plist>
+PLIST
+xcodebuild -exportArchive -archivePath "$archive" -exportPath "$work/export" \
+  -exportOptionsPlist "$work/export.plist" -allowProvisioningUpdates -authenticationKeyPath "$ASC_API_KEY_PATH" \
+  -authenticationKeyID "$ASC_API_KEY_ID" -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
+echo "testflight: uploaded; App Store Connect processes the build before testers see it"

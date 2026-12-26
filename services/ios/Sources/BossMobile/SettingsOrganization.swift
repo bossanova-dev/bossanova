@@ -1,6 +1,7 @@
 import BossApp
 import BossClient
 import BossCore
+import Dependencies
 import Sharing
 import SwiftUI
 
@@ -28,7 +29,7 @@ struct OrgGeneralPage: View {
   }
 
   @ViewBuilder func sections(_ org: Organization) -> some View {
-    Section("General") {
+    Section(titled: "General") {
       if org.isOwner {
         HStack {
           Text("Name")
@@ -49,15 +50,13 @@ struct OrgGeneralPage: View {
         SetRow("Share sessions with members") { SetValue(text: org.isMemberSessionSharingEnabled ? "On" : "Off") }
       }
     }
-    Section("In this organization") {
+    Section(titled: "In this organization") {
       ForEach(SettingsPages.organization(org).dropFirst(), id: \.page) { e in
-        Button { path.append(e.page) } label: {
-          HStack(spacing: Scale.sp12) {
-            Image(web: e.icon, size: Scale.fs18).foregroundStyle(Palette.secondary).frame(width: 24)
-            Text(e.label)
+        NavigationLink(value: e.page) {
+          HStack {
+            IconRow(icon: e.icon, title: e.label)
             Spacer()
             if e.label == "Members" { SetValue(text: "\(org.memberCount)") }
-            Image(web: .right, size: Scale.iconMd).foregroundStyle(Palette.tertiary)
           }
         }
       }
@@ -65,14 +64,14 @@ struct OrgGeneralPage: View {
     // The server refuses both on a personal organization, so it shows neither.
     if !org.isPersonal {
       Section {
-        Button("Leave organization…") { isLeaving = true }.foregroundStyle(Token.red)
+        RowButton("Leave organization…", isDanger: true) { isLeaving = true }
           .confirmationDialog("Leave \(org.name)?", isPresented: $isLeaving, titleVisibility: .visible) {
             Button("Leave", role: .destructive) { exit("You left \(org.name)") { try await $0.leaveOrganization(id: org.id) } }
           } message: {
             Text("You lose access to its sessions, settings and schedules. An owner can invite you back.")
           }
         if org.isOwner {
-          Button("Delete organization…") { isDeleting = true }.foregroundStyle(Token.red)
+          RowButton("Delete organization…", isDanger: true) { isDeleting = true }
             .alert("Delete \(org.name)?", isPresented: $isDeleting) {
               TextField("Type \(org.name) to confirm", text: $typed)
               Button("Delete", role: .destructive) { exit("\(org.name) deleted") { try await $0.deleteOrganization(id: org.id) } }.disabled(typed != org.name)
@@ -81,7 +80,7 @@ struct OrgGeneralPage: View {
               Text("Its settings, members, schedules, triggers, webhooks and notes are deleted. Repositories and pull requests stay on GitHub.")
             }
         }
-      } header: { Text("Danger zone") }
+      } header: { CardTitle("Danger zone") }
     }
   }
 
@@ -138,11 +137,11 @@ struct MembersPage: View {
 
   var body: some View {
     SettingsForm("Members") {
-      if let error { ListNote(text: error) } else if members == nil { ListNote(text: "Loading members…") } else if shown.isEmpty { ListNote(text: "No members match.") }
+      ListState(error: error, count: members == nil ? nil : shown.count, loading: "Loading members…", empty: "No members match.")
       let active = shown.filter { !$0.isInvited }
       let invited = shown.filter(\.isInvited)
-      if !active.isEmpty { Section("Active") { ForEach(active) { row($0) } } }
-      if !invited.isEmpty { Section("Invited") { ForEach(invited) { row($0) } } }
+      if !active.isEmpty { Section(titled: "Active") { ForEach(active) { row($0) } } }
+      if !invited.isEmpty { Section(titled: "Invited") { ForEach(invited) { row($0) } } }
     }
     .searchable(text: $query, prompt: "Search by name or email")
     .toolbar {
@@ -184,7 +183,7 @@ struct MembersPage: View {
       RowWords(title: m.displayName, detail: m.isInvited ? (m.isInviteAccepted ? "Accepted, waiting for sign-in" : "Invitation sent") : m.email)
       Spacer(minLength: 0)
       Text(m.isOwner ? "Owner" : "Member").font(Face.mini).foregroundStyle(Palette.secondary)
-      Menu {
+      MoreMenu("Actions for \(m.displayName)") {
         if !menu.roles.isEmpty {
           Section("Role") {
             ForEach(menu.roles, id: \.isOwner) { r in
@@ -198,8 +197,7 @@ struct MembersPage: View {
             if exit == .revoke { change("Invitation revoked") { try await $0.removeMember(organizationID: organizationID, m) } } else { asking = Ask(member: m, exit: exit) }
           }
         }
-      } label: { Image(web: .more, size: Scale.iconXl).foregroundStyle(Palette.secondary).frame(width: 32, height: Phone.target) }
-        .accessibilityLabel("Actions for \(m.displayName)")
+      }
     }
   }
 
@@ -247,9 +245,12 @@ struct NotesPage: View {
 
   var body: some View {
     SettingsForm("Notes", lede: quota?.usage) {
-      if let error { ListNote(text: error) } else if let notes { if notes.isEmpty { ListNote(text: "No notes yet.") } } else { ListNote(text: "Loading notes…") }
+      ListState(error: error, count: notes?.count, loading: "Loading notes…", empty: "No notes yet.")
       ForEach(notes ?? []) { note in
-        RowWords(title: note.parts.title, detail: [note.parts.detail, note.createdAt.map(Day.short) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+        VStack(alignment: .leading, spacing: 0) {
+          RowWords(title: note.parts.title, detail: note.parts.detail)
+          if let at = note.createdAt { Text(Day.short(at)).font(Face.mini).foregroundStyle(Palette.tertiary).padding(.bottom, Scale.sp3) }
+        }
           .swipeActions {
             Button("Delete", role: .destructive) { delete(note) }.tint(Token.redFill)
           }
@@ -257,9 +258,7 @@ struct NotesPage: View {
       }
     }
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { isAdding = true } label: { Image(web: .plus, size: Scale.iconXl) }.accessibilityLabel("New note")
-      }
+      AddButton(label: "New note") { isAdding = true }
     }
     .task { await reload() }
     .phoneSheet(isPresented: $isAdding) {
@@ -304,28 +303,19 @@ private struct NewNoteSheet: View {
 
   var body: some View {
     SheetFrame(title: "New note") {
-      Form {
-        Group {
-          TextField("Title", text: $title)
-          TextField("What agents should know", text: $detail, axis: .vertical).lineLimit(4...12)
-          if let error { Text(error).foregroundStyle(Token.red) }
-        }
-        .listRowBackground(Palette.card)
+      TokenForm {
+        TextField("Title", text: $title)
+        TextField("What agents should know", text: $detail, axis: .vertical).lineLimit(4...12)
+        if let error { ErrorNote(error) }
       }
-      .font(Face.body)
-      .tokenForm()
       .toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
-            isSaving = true
-            Task {
-              error = await save(title, detail)
-              isSaving = false
-              if error == nil { dismiss() }
-            }
+        SaveButton(isOff: title.trimmingCharacters(in: .whitespaces).isEmpty, isBusy: isSaving) {
+          isSaving = true
+          Task {
+            error = await save(title, detail)
+            isSaving = false
+            if error == nil { dismiss() }
           }
-          .buttonStyle(.glassProminent).tint(Token.accent)
-          .disabled(isSaving || title.trimmingCharacters(in: .whitespaces).isEmpty)
         }
       }
     }
@@ -336,15 +326,17 @@ private struct NewNoteSheet: View {
 struct BillingPage: View {
   let model: AppModel
   let organizationID: String
+  @Dependency(\.date.now) var now
   @State private var billing: OrgBilling?
   @State private var error: String?
   @State private var isOpening = false
 
   var body: some View {
-    SettingsForm("Billing", lede: error) {
+    SettingsForm("Billing") {
+      if let error { ErrorNote(error) }
       if let billing {
-        Section("Plan") {
-          if let plan = billing.summary(now: Date()) {
+        Section(titled: "Plan") {
+          if let plan = billing.summary(now: now) {
             SetRow(plan.title, plan.detail) { Button("Manage", action: openPortal).buttonStyle(.pill).disabled(isOpening) }
           } else {
             SetRow(billing.planlessNote) { Button("Subscribe") { model.openExternal(model.webURL("\(organizationID)/subscribe")) }.buttonStyle(.pillPrimary) }
@@ -354,10 +346,10 @@ struct BillingPage: View {
           }
         }
         if billing.hasSubscription {
-          Section { Button("Invoices, payment method and address", action: openPortal).foregroundStyle(Token.link).disabled(isOpening) } footer: { FootNote("Managed in Stripe.") }
+          Section { RowButton("Invoices, payment method and address", action: openPortal).disabled(isOpening) } footer: { FootNote("Managed in Stripe.") }
         }
       } else if error == nil {
-        ListNote(text: "Loading…")
+        LoadingNote()
       }
     }
     .task { do { billing = try await model.router.current.billing(organizationID: organizationID) } catch { self.error = error.localizedDescription } }
@@ -394,20 +386,20 @@ struct ReviewPagesPage: View {
   var machines: [Machine] { all.filter { $0.organizationID == organizationID } }
 
   var body: some View {
-    SettingsForm("Review pages", lede: error) {
+    SettingsForm("Review pages") {
+      if let error { ErrorNote(error) }
       Section {
         SetToggle(
           "Host review pages on Bossanova", isOwner ? nil : "Set by owners",
           isOn: Binding(get: { hosting?.isEnabled ?? false }, set: { on in save { $0.isEnabled = on } }))
-        Picker(selection: Binding(get: { hosting?.isLinkSharingEnabled ?? false }, set: { on in save { $0.isLinkSharingEnabled = on } })) {
-          Text("Members").tag(false)
-          Text("Anyone with the link").tag(true)
-        } label: { Text("Who can view") }
-      } header: { Text("General") } footer: {
+        SetPicker(
+          "Who can view", selection: Binding(get: { hosting?.isLinkSharingEnabled ?? false }, set: { on in save { $0.isLinkSharingEnabled = on } }),
+          options: [(false, "Members"), (true, "Anyone with the link")])
+      } header: { CardTitle("General") } footer: {
         FootNote("On by default; an owner can turn it off. Keeps each page for 90 days. Code from private repositories is stored on Bossanova’s servers.")
       }
       .disabled(!isOwner || hosting == nil || isSaving)
-      Section("Your own host") {
+      Section(titled: "Your own host") {
         if machines.isEmpty { ListNote(text: "No daemons in this organization.") }
         ForEach(machines) { m in
           NavigationLink { MachinePage(model: model, machine: m) } label: {
@@ -461,7 +453,7 @@ struct TriggersPage: View {
       "Triggers",
       lede: "A trigger starts a session when an event arrives: an HTTP request signed with its secret, or a GitHub event on one of this organization’s repositories."
     ) {
-      if let error { ListNote(text: error) } else if let triggers { if triggers.isEmpty { ListNote(text: "No triggers yet.") } } else { ListNote(text: "Loading triggers…") }
+      ListState(error: error, count: triggers?.count, loading: "Loading triggers…", empty: "No triggers yet.")
       ForEach((triggers ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { t in
         NavigationLink { TriggerPage(model: model, organizationID: organizationID, trigger: t, eventNames: eventNames) { Task { await reload() } } } label: {
           SetRow(t.name, "\(t.typeLabel) · \(t.firesOn(eventNames: eventNames))") { StatusDot(text: "", intent: t.isEnabled ? .success : .muted) }
@@ -470,10 +462,7 @@ struct TriggersPage: View {
       }
     }
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { model.openExternal(model.webURL("\(organizationID)/settings/triggers/new")) } label: { Image(web: .plus, size: Scale.iconXl) }
-          .accessibilityLabel("New trigger, opens in your browser")
-      }
+      AddButton(label: "New trigger, opens in your browser") { model.openExternal(model.webURL("\(organizationID)/settings/triggers/new")) }
     }
     .task { await reload() }
   }
@@ -513,20 +502,20 @@ private struct TriggerPage: View {
         if !trigger.managedBy.isEmpty { SetRow("Managed by") { SetValue(text: trigger.managedBy) } }
       }
       if case .http = trigger.kind {
-        Section("Signing secret") {
+        Section(titled: "Signing secret") {
           if let secret {
             SecretRow(
               title: "New secret", detail: "Copy it now: it is not shown again. Senders using the old secret are refused from now on.", value: secret,
               model: model) { self.secret = nil }
           } else {
-            Button("Rotate the secret…") { isRotating = true }.foregroundStyle(Token.link)
+            RowButton("Rotate the secret…") { isRotating = true }
               .confirmationDialog("Rotate the signing secret?", isPresented: $isRotating, titleVisibility: .visible) {
                 Button("Rotate") { model.write { secret = try await $0.rotateTriggerSecret(id: trigger.id) } }
               } message: { Text("Requests signed with the current secret are refused once the new one is made.") }
           }
         }
       }
-      Section("Recent runs") {
+      Section(titled: "Recent runs") {
         if let runs {
           if runs.isEmpty { ListNote(text: "Nothing has fired it yet.") }
           ForEach(runs) { r in
@@ -534,11 +523,11 @@ private struct TriggerPage: View {
               status: r.status.label, intent: r.status.intent, event: eventNames[r.eventType] ?? r.eventType,
               detail: [r.reasonText, r.errorDetail].filter { !$0.isEmpty }.joined(separator: " · "), at: r.receivedAt)
           }
-        } else { ListNote(text: "Loading runs…") }
+        } else { LoadingNote("Loading runs…") }
       }
       Section {
-        Button("Edit in browser") { model.openExternal(model.webURL("\(organizationID)/settings/triggers/\(trigger.id)")) }.foregroundStyle(Token.link)
-        Button("Delete trigger…") { isDeleting = true }.foregroundStyle(Token.red)
+        RowButton("Edit in browser") { model.openExternal(model.webURL("\(organizationID)/settings/triggers/\(trigger.id)")) }
+        RowButton("Delete trigger…", isDanger: true) { isDeleting = true }
           .confirmationDialog("Delete “\(trigger.name)”?", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
               model.write {
@@ -573,6 +562,7 @@ private struct OutcomeRow: View {
   let event: String
   let detail: String
   let at: Date?
+  @Dependency(\.date.now) var now
 
   var body: some View {
     VStack(alignment: .leading, spacing: Scale.sp4) {
@@ -580,7 +570,7 @@ private struct OutcomeRow: View {
         StatusDot(text: status, intent: intent)
         if !event.isEmpty { Text(event).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(1) }
         Spacer()
-        if let at { Text(RelativeTime.since(at, now: Date()) + " ago").font(Face.mini).foregroundStyle(Palette.tertiary) }
+        if let at { Text(RelativeTime.since(at, now: now) + " ago").font(Face.mini).foregroundStyle(Palette.tertiary) }
       }
       if !detail.isEmpty { Text(detail).font(Face.mini).foregroundStyle(Palette.secondary) }
     }
@@ -604,7 +594,7 @@ struct WebhooksPage: View {
           title: "Signing secret", detail: "Copy it now: it is not shown again. The endpoint checks each delivery with it.", value: secret, model: model
         ) { self.secret = nil }
       }
-      if let error { ListNote(text: error) } else if let webhooks { if webhooks.isEmpty { ListNote(text: "No webhooks.") } } else { ListNote(text: "Loading webhooks…") }
+      ListState(error: error, count: webhooks?.count, loading: "Loading webhooks…", empty: "No webhooks yet.")
       ForEach(webhooks ?? []) { w in
         NavigationLink { WebhookPage(model: model, organizationID: organizationID, webhook: w) { Task { await reload() } } } label: {
           SetRow(w.title, w.isRetireOnly ? OrgWebhook.retireOnlyExplanation : w.sortedEventTypes.joined(separator: ", ")) {
@@ -615,9 +605,7 @@ struct WebhooksPage: View {
       }
     }
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button { isAdding = true } label: { Image(web: .plus, size: Scale.iconXl) }.accessibilityLabel("New webhook")
-      }
+      AddButton(label: "New webhook") { isAdding = true }
     }
     .phoneSheet(isPresented: $isAdding, detents: [.large]) {
       WebhookSheet(model: model, organizationID: organizationID) { _, made in
@@ -661,22 +649,24 @@ private struct WebhookPage: View {
         if !webhook.managedBy.isEmpty { SetRow("Managed by") { SetValue(text: webhook.managedBy) } }
       }
       if !webhook.isRetireOnly {
-        Section("Signing secret") {
+        Section(titled: "Signing secret") {
           if let secret {
             SecretRow(
               title: "New secret", detail: "Copy it now: it is not shown again. Deliveries are signed with it from now on.", value: secret, model: model
             ) { self.secret = nil }
           } else {
-            Button("Rotate the secret…") { isRotating = true }.foregroundStyle(Token.link)
+            RowButton("Rotate the secret…") { isRotating = true }
               .confirmationDialog("Rotate the signing secret?", isPresented: $isRotating, titleVisibility: .visible) {
                 Button("Rotate") { model.write { secret = try await $0.rotateWebhookSecret(organizationID: organizationID, id: webhook.id) } }
               } message: { Text("The endpoint must accept the new secret before the next delivery, or it will refuse it.") }
           }
         }
       }
-      Section("Recent deliveries") {
+      Section(titled: "Recent deliveries") {
         if !webhook.isRetireOnly, webhook.isEnabled, !webhook.eventTypes.isEmpty {
-          Menu("Send test event") { ForEach(webhook.sortedEventTypes, id: \.self) { type in Button(type) { sendTest(type) } } }
+          Menu { ForEach(webhook.sortedEventTypes, id: \.self) { type in Button(type) { sendTest(type) } } } label: {
+            Text("Send a test event…").foregroundStyle(Token.link).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+          }
         }
         if let deliveries {
           if deliveries.isEmpty { ListNote(text: "Nothing has been sent yet.") }
@@ -686,13 +676,13 @@ private struct WebhookPage: View {
               detail: ["\(d.responseText) · \(d.attempts) \(d.attempts == 1 ? "attempt" : "attempts")", d.lastError].filter { !$0.isEmpty }.joined(separator: " · "),
               at: d.createdAt)
           }
-        } else { ListNote(text: "Loading deliveries…") }
+        } else { LoadingNote("Loading deliveries…") }
       }
       Section {
         if !webhook.isRetireOnly {
-          Button("Edit webhook") { isEditing = true }.foregroundStyle(Token.link)
+          RowButton("Edit webhook") { isEditing = true }
         }
-        Button("Delete webhook…") { isDeleting = true }.foregroundStyle(Token.red)
+        RowButton("Delete webhook…", isDanger: true) { isDeleting = true }
           .confirmationDialog("Delete “\(webhook.title)”?", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
               model.write {

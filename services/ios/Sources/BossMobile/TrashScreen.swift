@@ -24,9 +24,7 @@ struct TrashScreen: View {
     .navigationTitle("Trash")
     .toolbarTitleDisplayMode(.inline)
     .toolbar {
-      ToolbarItem(placement: .topBarLeading) {
-        Button { model.isSidebarPopoverShown = true } label: { Image(web: .menu, size: Scale.iconXl) }.accessibilityLabel("Show sidebar")
-      }
+      SidebarButton(model: model)
       if trash.sessions?.isEmpty == false {
         ToolbarItem(placement: .topBarTrailing) {
           Button("Empty") { trash.askEmpty() }
@@ -45,7 +43,7 @@ struct TrashScreen: View {
         Button("Try again") { Task { await trash.load() } }.buttonStyle(.pillPrimary)
       }
     } else if let sessions = trash.sessions, !sessions.isEmpty || !trash.unread.isEmpty {
-      List {
+      TokenForm {
         if let notice = SessionTrash.notice(trash.unread, subject: "Archived sessions") {
           VStack(alignment: .leading, spacing: Scale.sp4) {
             Text(notice)
@@ -53,24 +51,22 @@ struct TrashScreen: View {
           }
           .font(Face.small)
           .foregroundStyle(Token.red)
-          .listRowBackground(Palette.card)
         }
         if !sessions.isEmpty {
           Section {
-            ForEach(sessions) { row($0) }.listRowBackground(Palette.card)
+            ForEach(sessions) { row($0) }
           } header: {
-            Text(SessionTrash.count(sessions.count))
+            CardTitle(SessionTrash.count(sessions.count))
           } footer: {
-            Text("Restore one to bring it back on its branch with a new worktree.")
+            FootNote("Restore one to bring it back on its branch with a new worktree.")
           }
         }
       }
-      .tokenGround()
       .refreshable { await trash.load() }
     } else if trash.sessions != nil {
       EmptyNote(title: "Trash is empty", message: "Sessions you archive show up here.", icon: .trash)
     } else {
-      ProgressView()
+      PageLoading()
     }
   }
 
@@ -79,10 +75,7 @@ struct TrashScreen: View {
     return HStack(spacing: Scale.sp10) {
       VStack(alignment: .leading, spacing: Scale.sp3) {
         Text(name).font(Face.bodyMedium).foregroundStyle(Palette.title).lineLimit(2)
-        HStack(alignment: .firstTextBaseline, spacing: Scale.sp6) {
-          if let mark = model.repoMark(of: s) { RepoMarkView(mark: mark).alignmentGuide(.firstTextBaseline) { $0.height - Scale.sp3 } }
-          Text(SessionTrash.description(s, now: now)).font(Face.mini).foregroundStyle(Palette.secondary)
-        }
+        Text(SessionTrash.description(s, now: now)).font(Face.mini).foregroundStyle(Palette.secondary)
       }
       Spacer(minLength: Scale.sp4)
       Button(trash.busy == s.id ? "Working…" : "Restore") { Task { await trash.restore(s) } }
@@ -96,7 +89,8 @@ struct TrashScreen: View {
     }
     .contextMenu {
       Button { Task { await trash.restore(s) } } label: { Label(menu: "Restore", .up) }
-      Button(role: .destructive) { trash.askDelete(s) } label: { Label(menu: "Delete…", .trash) }
+      Button(role: .destructive) { trash.askDelete(s) } label: { Label(menu: "Delete…", .trash) }.tint(Token.red)
     }
+    .plainMenu()
   }
 }

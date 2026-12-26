@@ -100,8 +100,7 @@ struct QuotedText: View {
 
   var body: some View {
     Text(verbatim: text).font(Face.small).foregroundStyle(Palette.secondary).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
-      .padding(.leading, Scale.sp12)
-      .overlay(alignment: .leading) { Capsule().fill(Token.quoteBar).frame(width: Scale.sp3) }
+      .quoteBar()
   }
 }
 
@@ -195,12 +194,11 @@ struct Markdown: View {
         inline(item)
       }
     case .quote(let q):
-      inline(q).foregroundStyle(Palette.secondary).padding(.leading, Scale.sp12)
-        .overlay(alignment: .leading) { Capsule().fill(Token.quoteBar).frame(width: Scale.sp3) }
+      inline(q).foregroundStyle(Palette.secondary).quoteBar()
     case .code(_, let code):
       ScrollView(.horizontal, showsIndicators: false) { Text(verbatim: code).font(Face.mono).textSelection(.enabled).padding(Scale.sp14) }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Scale.r2xl, style: .continuous).fill(Token.codeBg))
+        .codeBox(Scale.r2xl)
     case .table(let header, _, let rows):
       // A table keeps its columns and scrolls, rather than wrapping each cell to a word a line.
       ScrollView(.horizontal, showsIndicators: false) {

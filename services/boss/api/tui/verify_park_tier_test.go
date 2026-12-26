@@ -54,14 +54,15 @@ func TestHomeVerifyParkTierByMix(t *testing.T) {
 			if tc.blocked {
 				wantCell, wantHint, wantPrefix = ui.StyleStatusDanger.Render("blocked"), ui.StyleStatusDanger, "blocked: "
 			}
-			// The home row names the kind of ask: a look-only park is a
-			// review, a blocked one a fix in danger.
-			wantKind := ui.StyleStatusReview.Render("✎ Review")
+			// The home row reads the served status phrase: a look-only park
+			// is a green review, a blocked one the fix it needs in danger.
+			got := h.RenderSessionStatus(s)
+			wantStyle := ui.StyleStatusSuccess
 			if tc.blocked {
-				wantKind = ui.StyleStatusDanger.Render("⨯ Fix")
+				wantStyle = ui.StyleStatusDanger
 			}
-			if got := h.RenderSessionStatus(s); got != wantKind {
-				t.Errorf("status cell = %q, want %q", got, wantKind)
+			if phrase := s.GetAttention().GetStatusPhrase(); phrase == "" || got != wantStyle.Render(phrase) {
+				t.Errorf("status cell = %q, want the served phrase %q in %q", got, phrase, wantStyle.Render(phrase))
 			}
 			if got := ui.RenderDisplayStatus(s, h.Spinner); got != wantCell {
 				t.Errorf("display status cell = %q, want %q", got, wantCell)

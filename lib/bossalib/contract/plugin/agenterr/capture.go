@@ -107,7 +107,7 @@ var (
 	// "...") where a closing quote sits between the label and the :/=. Without
 	// it, common OAuth/JSON dumps fall through unredacted (the label's leading
 	// \b already sits at the opening quote).
-	reEnvSecret = regexp.MustCompile(`(?i)((?:api[_-]?key|\b(?:[A-Za-z0-9]+[_-])*(?:key|secret|token|password|passwd))["']?\s*[=:]\s*)(?:"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\S+)`)
+	reEnvSecret = regexp.MustCompile(`(?i)((?:api[_-]?key(?:_[A-Za-z0-9]+)*|\b(?:[A-Za-z0-9]+[_-])*(?:key|secret|token|password|passwd))["']?\s*[=:]\s*)(?:"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|\S+)`)
 )
 
 // Redact strips known secret shapes from b, replacing each with

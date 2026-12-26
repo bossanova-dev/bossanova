@@ -167,9 +167,8 @@ func TestChatPickerNeededQuestionAndTimeline(t *testing.T) {
 		}
 		q := m.neededQuestion()
 		if kind == pb.AttentionKind_ATTENTION_KIND_FIX {
-			// A blocked park states what blocks it and gives no advice.
-			if q != "Verify is blocked: UI change." {
-				t.Fatalf("blocked park needed text = %q, want only what blocks it", q)
+			if q != "Should I retry after 3 attempts?\nWhat you can do: Open a chat and tell the agent how to go on." {
+				t.Fatalf("fix needed text = %q, want what is wrong and what to do", q)
 			}
 			continue
 		}
@@ -669,13 +668,15 @@ func TestChatPickerNeededFromYouShowsAShortQuestionWhole(t *testing.T) {
 // length while the terminal has room for it.
 func TestChatPickerBlockedParkNeededUnderItsLabel(t *testing.T) {
 	m := detailFixture(pb.AttentionKind_ATTENTION_KIND_FIX, 40)
+	m.session.Attention.ParkCodes = []string{"ledger-open"}
 	m.session.Attention.OpenItems = []string{"The Acceptance criteria section is missing.", "Open question: which region first?"}
-	want := []string{"Open in the PR checklist:", "  • The Acceptance criteria section is missing.", "  • Open question: which region first?"}
+	want := []string{"The pull request's checklist is not finished.", "What you can do: Ask a chat to finish it.", "  • The Acceptance criteria section is missing.", "  • Open question: which region first?"}
 	if rows := neededRows(t, m); !slices.Equal(rows, want) {
 		t.Fatalf("blocked park answer = %q, want %q", rows, want)
 	}
 	m = detailFixture(pb.AttentionKind_ATTENTION_KIND_FIX, 60)
-	want = []string{"Open in the PR checklist:"}
+	m.session.Attention.ParkCodes = []string{"ledger-open"}
+	want = []string{"The pull request's checklist is not finished.", "What you can do: Ask a chat to finish it."}
 	for i := range summaryMaxRows + 2 {
 		item := fmt.Sprintf("Item %d is open.", i+1)
 		m.session.Attention.OpenItems = append(m.session.Attention.OpenItems, item)
@@ -1501,7 +1502,7 @@ func TestChatPickerTimelineSitsUnderTheChatList(t *testing.T) {
 		t.Fatalf("missing %q:\n%s", text, strings.Join(lines, "\n"))
 		return -1
 	}
-	needed, header, lastChat, bar, timeline := row("Verify is blocked"), row("CHAT"), row("Run bs-build"), row("[esc] back"), row("Timeline")
+	needed, header, lastChat, bar, timeline := row("What you can do:"), row("CHAT"), row("Run bs-build"), row("[esc] back"), row("Timeline")
 	if needed >= header || lastChat >= bar || bar >= timeline {
 		t.Fatalf("needed row %d, table header %d, last chat %d, action bar %d, timeline %d:\n%s", needed, header, lastChat, bar, timeline, strings.Join(lines, "\n"))
 	}
@@ -1517,7 +1518,7 @@ func TestChatPickerTimelineSitsUnderTheChatList(t *testing.T) {
 // fold line and wrapped continuation included, renders in styleStatusMuted,
 // the style the rotation-history block used.
 func TestChatPickerTimelineUsesTheAccountSwapStyle(t *testing.T) {
-	m := withRotations(detailFixture(pb.AttentionKind_ATTENTION_KIND_FIX, 21))
+	m := withRotations(detailFixture(pb.AttentionKind_ATTENTION_KIND_FIX, 22))
 	m.timeline[3].Detail = strings.Repeat("all checks green ", 20)
 	lines := strings.Split(m.timelineBlock(), "\n")
 	if plain := stripANSI(strings.Join(lines, "\n")); !strings.Contains(plain, "earlier step") || !strings.Contains(plain, "…\n") {
@@ -1698,7 +1699,7 @@ func TestChatPickerTimelineKeepsTheWaitAmongLaterSteps(t *testing.T) {
 	for _, later := range []int{1, 2, 3, 6, 8, 12} {
 		for height := 16; height <= 60; height++ {
 			m := waitAmongLaterSteps(height, later)
-			if !assertTimelineFold(t, m) && height >= 19 {
+			if !assertTimelineFold(t, m) && height >= 20 {
 				t.Fatalf("%d later steps at 80x%d: no timeline:\n%s", later, height, stripANSI(m.View().Content))
 			}
 		}
@@ -1708,12 +1709,12 @@ func TestChatPickerTimelineKeepsTheWaitAmongLaterSteps(t *testing.T) {
 		height, later int
 		want          []string
 	}{
-		{"two later at 18 rows", 18, 2, nil},
-		{"two later at 19 rows", 19, 2, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  … 2 later steps"}},
-		{"two later at 20 rows", 20, 2, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  10:10  ✓ Resumed 0", "  10:11  ✓ Resumed 1"}},
-		{"two later at 21 rows", 21, 2, []string{"  … 3 earlier steps", "  10:04  ✓ Repair started", "  10:05  ● Waiting for a fix", "  10:10  ✓ Resumed 0", "  10:11  ✓ Resumed 1"}},
-		{"three later at 20 rows", 20, 3, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  … 2 later steps", "  10:12  ✓ Resumed 2"}},
-		{"six later at 38 rows", 38, 6, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  … 1 later step", "  10:11  ✓ Resumed 1", "  10:12  ✓ Resumed 2", "  10:13  ✓ Resumed 3", "  10:14  ✓ Resumed 4", "  10:15  ✓ Resumed 5"}},
+		{"two later at 19 rows", 19, 2, nil},
+		{"two later at 20 rows", 20, 2, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  … 2 later steps"}},
+		{"two later at 21 rows", 21, 2, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  10:10  ✓ Resumed 0", "  10:11  ✓ Resumed 1"}},
+		{"two later at 22 rows", 22, 2, []string{"  … 3 earlier steps", "  10:04  ✓ Repair started", "  10:05  ● Waiting for a fix", "  10:10  ✓ Resumed 0", "  10:11  ✓ Resumed 1"}},
+		{"three later at 21 rows", 21, 3, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  … 2 later steps", "  10:12  ✓ Resumed 2"}},
+		{"six later at 39 rows", 39, 6, []string{"  … 4 earlier steps", "  10:05  ● Waiting for a fix", "  … 1 later step", "  10:11  ✓ Resumed 1", "  10:12  ✓ Resumed 2", "  10:13  ✓ Resumed 3", "  10:14  ✓ Resumed 4", "  10:15  ✓ Resumed 5"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			m := waitAmongLaterSteps(tt.height, tt.later)

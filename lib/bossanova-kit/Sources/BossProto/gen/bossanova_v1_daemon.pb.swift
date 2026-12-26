@@ -1515,26 +1515,6 @@ public nonisolated struct Bossanova_V1_UpdateRepoRequest: @unchecked Sendable {
   /// Clears the value of `defaultSubagentPool`. Subsequent reads from it will return its default value.
   public mutating func clearDefaultSubagentPool() {_uniqueStorage()._defaultSubagentPool = nil}
 
-  /// The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-  /// empty returns to the default.
-  public var markColor: String {
-    get {_storage._markColor ?? String()}
-    set {_uniqueStorage()._markColor = newValue}
-  }
-  /// Returns true if `markColor` has been explicitly set.
-  public var hasMarkColor: Bool {_storage._markColor != nil}
-  /// Clears the value of `markColor`. Subsequent reads from it will return its default value.
-  public mutating func clearMarkColor() {_uniqueStorage()._markColor = nil}
-
-  public var markIcon: String {
-    get {_storage._markIcon ?? String()}
-    set {_uniqueStorage()._markIcon = newValue}
-  }
-  /// Returns true if `markIcon` has been explicitly set.
-  public var hasMarkIcon: Bool {_storage._markIcon != nil}
-  /// Clears the value of `markIcon`. Subsequent reads from it will return its default value.
-  public mutating func clearMarkIcon() {_uniqueStorage()._markIcon = nil}
-
   public var shouldArchiveSessionsAfterPrClose: Bool {
     get {_storage._shouldArchiveSessionsAfterPrClose ?? false}
     set {_uniqueStorage()._shouldArchiveSessionsAfterPrClose = newValue}
@@ -1553,11 +1533,47 @@ public nonisolated struct Bossanova_V1_UpdateRepoRequest: @unchecked Sendable {
   /// Clears the value of `shouldArchiveIdleSessions`. Subsequent reads from it will return its default value.
   public mutating func clearShouldArchiveIdleSessions() {_uniqueStorage()._shouldArchiveIdleSessions = nil}
 
+  /// Named tracker keys to set or clear, at most one entry per name; a stored
+  /// name that is absent keeps its value. Write-only and local-only: no response
+  /// carries a value, and the stream UpdateRepoCommand has no such field.
+  /// Additive: an older daemon ignores it, which a caller can tell because
+  /// Repo.tracker_key_names then lacks a name it set.
+  public var trackerKeyUpdates: [Bossanova_V1_TrackerKeyUpdate] {
+    get {_storage._trackerKeyUpdates}
+    set {_uniqueStorage()._trackerKeyUpdates = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// TrackerKeyUpdate sets or clears one named tracker key of a repository.
+public nonisolated struct Bossanova_V1_TrackerKeyUpdate: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The environment variable sessions and gates receive the key in, such as
+  /// ISSUES_LINEAR_API_KEY. LINEAR_API_KEY itself is UpdateRepoRequest.linear_key.
+  public var name: String = String()
+
+  public var key: Bossanova_V1_SecretUpdate {
+    get {_key ?? Bossanova_V1_SecretUpdate()}
+    set {_key = newValue}
+  }
+  /// Returns true if `key` has been explicitly set.
+  public var hasKey: Bool {self._key != nil}
+  /// Clears the value of `key`. Subsequent reads from it will return its default value.
+  public mutating func clearKey() {self._key = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _key: Bossanova_V1_SecretUpdate? = nil
 }
 
 public nonisolated struct Bossanova_V1_UpdateRepoResponse: Sendable {
@@ -11992,7 +12008,7 @@ nonisolated extension Bossanova_V1_RemoveRepoResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UpdateRepoRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}setup_script\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}worktree_base_dir\0\u{3}is_trusted\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{3}mark_color\0\u{3}mark_icon\0\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{c}\u{5}\u{1}\u{c}\u{6}\u{1}\u{c}\u{e}\u{1}\u{c}\u{a}\u{1}\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}display_name\0\u{3}can_auto_merge\0\u{3}can_auto_merge_dependabot\0\u{4}\u{3}merge_strategy\0\u{3}setup_script\0\u{3}linear_api_key\0\u{4}\u{2}sentry_api_key\0\u{3}sentry_org\0\u{4}\u{3}can_auto_repair\0\u{3}linear_key\0\u{3}sentry_key\0\u{3}expected_updated_at\0\u{3}should_archive_sessions_after_merge\0\u{3}can_auto_delete_branches\0\u{3}should_keep_branches_current\0\u{3}worktree_base_dir\0\u{3}is_trusted\0\u{3}serve_script\0\u{3}can_auto_rotate\0\u{3}default_subagent_pool\0\u{4}\u{3}should_archive_sessions_after_pr_close\0\u{3}should_archive_idle_sessions\0\u{3}tracker_key_updates\0\u{b}mark_color\0\u{b}mark_icon\0\u{c}\u{5}\u{1}\u{c}\u{6}\u{1}\u{c}\u{e}\u{1}\u{c}\u{a}\u{1}\u{c}\u{d}\u{1}\u{c}\u{1b}\u{1}\u{c}\u{1c}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -12016,10 +12032,9 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
     var _serveScript: String? = nil
     var _canAutoRotate: Bool? = nil
     var _defaultSubagentPool: String? = nil
-    var _markColor: String? = nil
-    var _markIcon: String? = nil
     var _shouldArchiveSessionsAfterPrClose: Bool? = nil
     var _shouldArchiveIdleSessions: Bool? = nil
+    var _trackerKeyUpdates: [Bossanova_V1_TrackerKeyUpdate] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -12051,10 +12066,9 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
       _serveScript = source._serveScript
       _canAutoRotate = source._canAutoRotate
       _defaultSubagentPool = source._defaultSubagentPool
-      _markColor = source._markColor
-      _markIcon = source._markIcon
       _shouldArchiveSessionsAfterPrClose = source._shouldArchiveSessionsAfterPrClose
       _shouldArchiveIdleSessions = source._shouldArchiveIdleSessions
+      _trackerKeyUpdates = source._trackerKeyUpdates
     }
   }
 
@@ -12094,10 +12108,9 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
         case 24: try { try decoder.decodeSingularStringField(value: &_storage._serveScript) }()
         case 25: try { try decoder.decodeSingularBoolField(value: &_storage._canAutoRotate) }()
         case 26: try { try decoder.decodeSingularStringField(value: &_storage._defaultSubagentPool) }()
-        case 27: try { try decoder.decodeSingularStringField(value: &_storage._markColor) }()
-        case 28: try { try decoder.decodeSingularStringField(value: &_storage._markIcon) }()
         case 29: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveSessionsAfterPrClose) }()
         case 30: try { try decoder.decodeSingularBoolField(value: &_storage._shouldArchiveIdleSessions) }()
+        case 31: try { try decoder.decodeRepeatedMessageField(value: &_storage._trackerKeyUpdates) }()
         default: break
         }
       }
@@ -12173,18 +12186,15 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
       try { if let v = _storage._defaultSubagentPool {
         try visitor.visitSingularStringField(value: v, fieldNumber: 26)
       } }()
-      try { if let v = _storage._markColor {
-        try visitor.visitSingularStringField(value: v, fieldNumber: 27)
-      } }()
-      try { if let v = _storage._markIcon {
-        try visitor.visitSingularStringField(value: v, fieldNumber: 28)
-      } }()
       try { if let v = _storage._shouldArchiveSessionsAfterPrClose {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 29)
       } }()
       try { if let v = _storage._shouldArchiveIdleSessions {
         try visitor.visitSingularBoolField(value: v, fieldNumber: 30)
       } }()
+      if !_storage._trackerKeyUpdates.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._trackerKeyUpdates, fieldNumber: 31)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -12215,14 +12225,52 @@ nonisolated extension Bossanova_V1_UpdateRepoRequest: SwiftProtobuf.Message, Swi
         if _storage._serveScript != rhs_storage._serveScript {return false}
         if _storage._canAutoRotate != rhs_storage._canAutoRotate {return false}
         if _storage._defaultSubagentPool != rhs_storage._defaultSubagentPool {return false}
-        if _storage._markColor != rhs_storage._markColor {return false}
-        if _storage._markIcon != rhs_storage._markIcon {return false}
         if _storage._shouldArchiveSessionsAfterPrClose != rhs_storage._shouldArchiveSessionsAfterPrClose {return false}
         if _storage._shouldArchiveIdleSessions != rhs_storage._shouldArchiveIdleSessions {return false}
+        if _storage._trackerKeyUpdates != rhs_storage._trackerKeyUpdates {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Bossanova_V1_TrackerKeyUpdate: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".TrackerKeyUpdate"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}key\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._key) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    try { if let v = self._key {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Bossanova_V1_TrackerKeyUpdate, rhs: Bossanova_V1_TrackerKeyUpdate) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs._key != rhs._key {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

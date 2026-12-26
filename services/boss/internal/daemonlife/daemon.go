@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/recurser/bossalib/contract/daemon/daemonbin"
 	"github.com/recurser/bossalib/contract/daemon/socketauth"
 )
 
@@ -353,6 +354,10 @@ func refuseDetachedFallback(socketPath, servicePath, reason string) (StartMode, 
 // ResolveBossdPath finds the bossd binary. It checks:
 // 1. Next to the boss binary (same directory)
 // 2. In $PATH
+//
+// Linux reports the running executable with Homebrew's symlinks resolved, so
+// the result goes through StableHomebrewBinary: callers record it in service
+// files that must outlive the installed version.
 func ResolveBossdPath() (string, error) {
 	// Check next to the current executable.
 	exe, err := executablePath()
@@ -360,7 +365,7 @@ func ResolveBossdPath() (string, error) {
 		exeDir := filepath.Dir(exe)
 		candidate := filepath.Join(exeDir, "bossd")
 		if _, err := os.Stat(candidate); err == nil {
-			return candidate, nil
+			return daemonbin.StableHomebrewBinary(candidate), nil
 		}
 	}
 
@@ -375,14 +380,15 @@ func ResolveBossdPath() (string, error) {
 
 // ResolveMcpPath finds the MCP binary, preferring the distributed name
 // "boss-mcp" over the local-dev name "mcp". It checks next to the current
-// executable first, then $PATH.
+// executable first, then $PATH, and returns a path that survives a Homebrew
+// upgrade as ResolveBossdPath does.
 func ResolveMcpPath() (string, error) {
 	exe, err := executablePath()
 	if err == nil {
 		for _, name := range []string{"boss-mcp", "mcp"} {
 			candidate := filepath.Join(filepath.Dir(exe), name)
 			if _, err := os.Stat(candidate); err == nil {
-				return candidate, nil
+				return daemonbin.StableHomebrewBinary(candidate), nil
 			}
 		}
 	}

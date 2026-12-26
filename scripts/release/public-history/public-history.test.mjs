@@ -19,6 +19,7 @@ import {
   replacementRuleMatches,
   uncoveredPrivatePaths,
 } from './public-history.mjs'
+import { SECRET_FAMILIES } from './public-history-scan.mjs'
 
 const scriptPath = fileURLToPath(new URL('./public-history.mjs', import.meta.url))
 const selfPath = fileURLToPath(import.meta.url)
@@ -578,3 +579,16 @@ test(
     assert.deepEqual(snapshot(source.dir), before, 'the source repository changed')
   },
 )
+
+test('the linear-key family finds Linear and issues.so keys', () => {
+  const { re } = SECRET_FAMILIES.find((entry) => entry.family === 'linear-key')
+  const tail = 'A1b2-C3d4_'.repeat(2)
+  const keys = [
+    'li' + 'n_api_' + 'Q7'.repeat(16),
+    'li' + 'n_oauth_' + 'Q7'.repeat(16),
+    ...['api', 'agt', 'agr', 'agd'].map((kind) => ['is' + 's', kind, tail].join('_')),
+    'is' + 's_api_' + 'Q'.repeat(19) + '-',
+  ]
+  for (const key of keys) assert.deepEqual(`token ${key}\n`.match(re), [key])
+  assert.equal(('is' + 's_api_' + 'Q'.repeat(19)).match(re), null)
+})

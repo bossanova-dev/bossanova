@@ -158,22 +158,6 @@ extension Token {
   public static let red = web(light: 0xD64545, dark: 0xEB5757)
   /// `--violet`
   public static let violet = web(light: 0x7A66E8, dark: 0x9B8AFB)
-  /// `--mark-teal`
-  public static let markTeal = web(light: 0x00868E, dark: 0x4DCED2)
-  /// `--mark-sky`
-  public static let markSky = web(light: 0x0C8DCE, dark: 0x82CAFF)
-  /// `--mark-blue`
-  public static let markBlue = web(light: 0x4855C2, dark: 0x878EF3)
-  /// `--mark-violet`
-  public static let markViolet = web(light: 0x945FCB, dark: 0xC996FB)
-  /// `--mark-plum`
-  public static let markPlum = web(light: 0x883378, dark: 0xC86AB8)
-  /// `--mark-pink`
-  public static let markPink = web(light: 0xD54F8E, dark: 0xFF8DC2)
-  /// `--mark-slate`
-  public static let markSlate = web(light: 0x646E7D, dark: 0x939CAB)
-  /// `--mark-ink`
-  public static let markInk = web(light: 0xFFFFFF, dark: 0x151A21)
   /// `--border-panel`
   public static let borderPanel = web(light: 0xE2E2E2, dark: 0x252D37)
   /// `--btn-open`

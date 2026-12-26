@@ -35,7 +35,7 @@ func (m SecurityModel) View() tea.View {
 	case securityConfirmPublic:
 		names := make([]string, len(m.edit.repos))
 		for i, index := range m.edit.repos {
-			names[i] = "  · " + m.markedRepoName(m.repos[index])
+			names[i] = "  · " + repoName(m.repos[index])
 		}
 		body = m.confirmView("Restrict public repos to View only?", "These public repos will change to View only:\n"+strings.Join(names, "\n"))
 	default:
@@ -92,7 +92,7 @@ func (m SecurityModel) overviewView() string {
 	for _, row := range m.rows {
 		switch row.kind {
 		case securityRowRepo:
-			keyWidth = max(keyWidth, lipgloss.Width(m.markedRepoName(m.repos[row.repo])))
+			keyWidth = max(keyWidth, lipgloss.Width(repoName(m.repos[row.repo])))
 		case securityRowDevice:
 			keyWidth = max(keyWidth, lipgloss.Width(m.deviceRows[row.device].name))
 		default: // the fixed labels are already counted
@@ -137,7 +137,7 @@ func (m SecurityModel) overviewView() string {
 		case securityRowRepo:
 			reposHeading()
 			exceptions++
-			b.WriteString(ui.RenderFieldRow(focused, padLabel(m.markedRepoName(m.repos[row.repo]), keyWidth)+m.repoValue(row.repo)))
+			b.WriteString(ui.RenderFieldRow(focused, padLabel(repoName(m.repos[row.repo]), keyWidth)+m.repoValue(row.repo)))
 			b.WriteString("\n")
 		}
 	}
@@ -181,7 +181,7 @@ func (m SecurityModel) reposView() string {
 
 	keyWidth := 0
 	for _, repo := range m.repos {
-		keyWidth = max(keyWidth, lipgloss.Width(m.markedRepoName(repo)))
+		keyWidth = max(keyWidth, lipgloss.Width(repoName(repo)))
 	}
 	group := ""
 	for i, repo := range m.repos {
@@ -191,7 +191,7 @@ func (m SecurityModel) reposView() string {
 			b.WriteString(securityHeading.Render(group))
 			b.WriteString("\n")
 		}
-		b.WriteString(ui.RenderFieldRow(i == m.repoCursor, padLabel(m.markedRepoName(repo), keyWidth)+m.repoValue(i)))
+		b.WriteString(ui.RenderFieldRow(i == m.repoCursor, padLabel(repoName(repo), keyWidth)+m.repoValue(i)))
 		b.WriteString("\n")
 	}
 

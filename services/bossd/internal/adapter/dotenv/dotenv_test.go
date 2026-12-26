@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/adapter/proofenv"
 )
@@ -765,4 +766,156 @@ func TestOverlayWithRepoSetsBossRepoID(t *testing.T) {
 			t.Fatalf("BOSS_REPO_ID = %q, want from-base", got["BOSS_REPO_ID"])
 		}
 	})
+}
+
+func TestOverlayWithRepo_TrackerKeys(t *testing.T) {
+	for _, name := range []string{"BASE", "FILE", "REPO", "LISTED", "BOSS"} {
+		t.Setenv(name+"_LINEAR_API_KEY", "ambient")
+	}
+	dir := writeEnvFile(t, "FILE_LINEAR_API_KEY=from-file\nBASE_LINEAR_API_KEY=from-file\n")
+	stored := map[string]string{"BASE_LINEAR_API_KEY": "from-repo", "FILE_LINEAR_API_KEY": "from-repo", "REPO_LINEAR_API_KEY": "from-repo"}
+	base := map[string]string{"BASE_LINEAR_API_KEY": "from-base"}
+	check := func(label string, got map[string]string, isListedPinned bool) {
+		t.Helper()
+		for name, want := range map[string]string{
+			"BASE_LINEAR_API_KEY": "from-base", "FILE_LINEAR_API_KEY": "from-file", "REPO_LINEAR_API_KEY": "from-repo", "LINEAR_API_KEY": "",
+		} {
+			if value, ok := got[name]; !ok || value != want {
+				t.Errorf("%s: %s = %q (set %v), want %q", label, name, value, ok, want)
+			}
+		}
+		if value, ok := got["LISTED_LINEAR_API_KEY"]; ok != isListedPinned || value != "" {
+			t.Errorf("%s: LISTED_LINEAR_API_KEY = %q (set %v), want pinned empty = %v", label, value, ok, isListedPinned)
+		}
+		if _, ok := got["BOSS_LINEAR_API_KEY"]; ok {
+			t.Errorf("%s: BOSS_LINEAR_API_KEY is overridden, want the daemon's value inherited", label)
+		}
+	}
+
+	check("one team", OverlayWithRepo(base, dir, &models.Repo{TrackerKeys: stored}), false)
+	for _, tc := range []struct {
+		label, config  string
+		isListedPinned bool
+	}{
+		{"several teams", `{"trackerConfig":{"linear":{"teams":[{"team":"R","teamKey":"R","apiKeyEnv":"REPO_LINEAR_API_KEY"},{"team":"L","teamKey":"L","apiKeyEnv":"LISTED_LINEAR_API_KEY"},{"team":"P","teamKey":"P","apiKeyEnv":"PATH"}]}}}`, true},
+		{"unreadable config", `{"trackerConfig":`, false},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, ".boss-skills.json"), []byte(tc.config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := OverlayWithRepo(base, dir, &models.Repo{TrackerKeys: stored})
+		check(tc.label, got, tc.isListedPinned)
+		if _, ok := got["PATH"]; ok {
+			t.Errorf("%s: a config replaced PATH", tc.label)
+		}
+	}
+	if len(base) != 1 || len(stored) != 3 {
+		t.Error("the overlay changed its inputs")
+	}
+}
+
+func TestOverlayWithRepoLinearEndpoint_Sessions_AC309802(t *testing.T) {
+	const (
+		repoURL   = "https://issues.so/graphql"
+		envURL    = "https://dotenv.example/graphql"
+		baseURL   = "https://base.example/graphql"
+		daemonURL = "https://daemon.example/graphql"
+		valid     = `{"trackerConfig":{"linear":{"apiUrl":"` + repoURL + `"}}}`
+		invalid   = `{"trackerConfig":{"linear":{"apiUrl":"http://issues.so/graphql"}}}`
+		dotenvURL = linearurl.EnvVar + "=" + envURL + "\n"
+	)
+	tests := []struct {
+		name           string
+		trusted        bool
+		nilRepo        bool
+		config         string
+		worktreeConfig string
+		envFile        string
+		daemonURL      string
+		base           map[string]string
+		wantKey        string
+		wantURL        string
+	}{
+		{name: "trusted and valid", trusted: true, config: valid, wantKey: "lin_repo", wantURL: repoURL},
+		{
+			name: "base wins", trusted: true, config: valid, envFile: dotenvURL, daemonURL: daemonURL,
+			base: map[string]string{linearurl.EnvVar: baseURL}, wantKey: "lin_repo", wantURL: baseURL,
+		},
+		{
+			name: ".env wins over the daemon and the repo", trusted: true, config: valid,
+			envFile: dotenvURL, daemonURL: daemonURL, wantKey: "lin_repo", wantURL: envURL,
+		},
+		{
+			name: "the daemon's own value wins over the repo and is pinned", trusted: true, config: valid,
+			daemonURL: daemonURL, wantKey: "lin_repo", wantURL: daemonURL,
+		},
+		{
+			name: "empty values count as absent", trusted: true, config: valid,
+			envFile: linearurl.EnvVar + "=\n", base: map[string]string{linearurl.EnvVar: ""},
+			wantKey: "lin_repo", wantURL: repoURL,
+		},
+		{
+			name: "an empty base value does not mask the .env", trusted: true, config: valid,
+			envFile: dotenvURL, base: map[string]string{linearurl.EnvVar: ""},
+			wantKey: "lin_repo", wantURL: envURL,
+		},
+		{name: "untrusted and declared", config: valid, daemonURL: daemonURL},
+		{name: "trusted and invalid", trusted: true, config: invalid},
+		{
+			name: "untrusted keeps the .env's own key", config: valid,
+			envFile: "LINEAR_API_KEY=lin_env\n" + dotenvURL, wantKey: "lin_env",
+		},
+		{
+			name: "untrusted keeps base's key and URL", config: valid,
+			base:    map[string]string{"LINEAR_API_KEY": "lin_base", linearurl.EnvVar: baseURL},
+			wantKey: "lin_base", wantURL: baseURL,
+		},
+		{name: "untrusted .env URL dropped when declared", config: valid, envFile: dotenvURL},
+		{name: "untrusted .env URL dropped when undeclared", envFile: dotenvURL, wantKey: "lin_repo"},
+		{name: "untrusted .env URL dropped for a nil repo", nilRepo: true, envFile: dotenvURL},
+		{name: "config in the worktree is ignored", trusted: true, worktreeConfig: valid, wantKey: "lin_repo"},
+		{name: "undeclared and trusted", trusted: true, envFile: dotenvURL, wantKey: "lin_repo", wantURL: envURL},
+		{name: "undeclared and untrusted", daemonURL: daemonURL, wantKey: "lin_repo"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(linearurl.EnvVar, tt.daemonURL)
+			dir, localPath := t.TempDir(), t.TempDir()
+			for path, content := range map[string]string{
+				filepath.Join(dir, ".env"):                    tt.envFile,
+				filepath.Join(dir, ".boss-skills.json"):       tt.worktreeConfig,
+				filepath.Join(localPath, ".boss-skills.json"): tt.config,
+			} {
+				if content == "" {
+					continue
+				}
+				if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+					t.Fatalf("write %s: %v", path, err)
+				}
+			}
+			t.Setenv("REPO_LINEAR_API_KEY", "ambient")
+			repo := &models.Repo{LocalPath: localPath, LinearAPIKey: "lin_repo", IsTrusted: tt.trusted, TrackerKeys: map[string]string{"REPO_LINEAR_API_KEY": "lin_named"}}
+			// A stored named key goes only where the default one may go. The
+			// declared URL decides it, not a LINEAR_API_KEY from the env.
+			wantNamed := "lin_named"
+			if tt.config == invalid || (tt.config != "" && !tt.trusted) {
+				wantNamed = ""
+			}
+			if tt.nilRepo {
+				repo = nil
+			}
+
+			got := OverlayWithRepo(tt.base, dir, repo)
+
+			if v, ok := got["LINEAR_API_KEY"]; !ok || v != tt.wantKey {
+				t.Errorf("LINEAR_API_KEY = %q (present %v), want present %q", v, ok, tt.wantKey)
+			}
+			if v, ok := got["REPO_LINEAR_API_KEY"]; !tt.nilRepo && (!ok || v != wantNamed) {
+				t.Errorf("REPO_LINEAR_API_KEY = %q (present %v), want present %q", v, ok, wantNamed)
+			}
+			if v, ok := got[linearurl.EnvVar]; v != tt.wantURL || ok != (tt.wantURL != "") {
+				t.Errorf("%s = %q (present %v), want %q", linearurl.EnvVar, v, ok, tt.wantURL)
+			}
+		})
+	}
 }

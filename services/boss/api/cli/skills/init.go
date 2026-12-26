@@ -31,7 +31,7 @@ const skillConfigModulePath = "skills/boss-plan/toolbox/skill-config.mjs"
 // skillConfigSiblingModules are the toolbox modules skill-config.mjs imports by
 // relative path. Extract them at those paths, or the bridge's import fails
 // with ERR_MODULE_NOT_FOUND before any detector code runs.
-var skillConfigSiblingModules = []string{"check-command-shell.mjs", "label-identity.mjs", "selection.mjs", "main-module.mjs", "second-model-order.mjs", "skill-config-validate.generated.mjs", "tracker/github-config.mjs", "tracker/detect-tracker.mjs", "verify/verify-review-policy.mjs", "ci/required-checks.mjs"}
+var skillConfigSiblingModules = []string{"check-command-shell.mjs", "label-identity.mjs", "selection.mjs", "main-module.mjs", "second-model-order.mjs", "skill-config-validate.generated.mjs", "tracker/github-config.mjs", "tracker/detect-tracker.mjs", "tracker/linear-teams.mjs", "tracker/linear-team-binding.mjs", "verify/verify-review-policy.mjs", "ci/required-checks.mjs"}
 
 // nodeBridgeTimeout bounds each short-lived node subprocess. The detector reads
 // a handful of marker files and returns; anything slower is a hang, not work.
@@ -83,7 +83,10 @@ func (g *Group) initCmd() *cobra.Command {
 			"Several teams write no tracker block and say to re-run with --team. With no key,\n" +
 			"nothing is listed: --team is then written unverified, and without it no tracker\n" +
 			"block is written -- the skills still auto-detect a single visible team at run time.\n" +
-			"A listing failure never fails this command and no response body is printed.\n\n" +
+			"A listing failure never fails this command and no response body is printed.\n" +
+			"LINEAR_API_ENDPOINT sends these requests to another Linear compatible API. It is\n" +
+			"never taken from the repo: when .boss-skills.json declares trackerConfig.linear.apiUrl,\n" +
+			"a linear run with it empty stops before anything is sent or written.\n\n" +
 			"Once a team is verified, its workflow states and the pipeline labels are looked up\n" +
 			"and each state and label role is matched case-insensitively to the team's real\n" +
 			"names; a name that is not byte-identical to the default is written to\n" +
@@ -134,6 +137,9 @@ func (g *Group) initCmd() *cobra.Command {
 				return err
 			}
 			if err := cronOpts.normalize(); err != nil {
+				return err
+			}
+			if err := g.requireFlagLinearEndpoint(c, trackerName, dir); err != nil {
 				return err
 			}
 			// Usage errors must precede stdin reads, config detection, and daemon writes.
@@ -499,27 +505,6 @@ func resolveInitTracker(ctx context.Context, bridge *nodeBridge, opts initOption
 		}
 		return initTracker{guidance: "Linear teams could not be listed (" + class + "), so no team is pinned; " + autoDetectStillApplies}, nil
 	}
-}
-
-// teamNames renders listed team names in listing order, eliding past ten.
-func teamNames(teams []linearTeam, more bool) string {
-	if len(teams) == 0 {
-		return "none"
-	}
-	const shown = 10
-	names := make([]string, 0, shown)
-	for i, t := range teams {
-		if i == shown {
-			more = true
-			break
-		}
-		names = append(names, t.Name)
-	}
-	out := strings.Join(names, ", ")
-	if more {
-		out += ", …"
-	}
-	return out
 }
 
 // writeConfigFile performs the write the refusal above guarded. The two are

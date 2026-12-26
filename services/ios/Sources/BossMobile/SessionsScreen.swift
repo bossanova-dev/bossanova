@@ -17,6 +17,7 @@ struct SessionsScreen: View {
   @SharedReader(.savedViews) var savedViews
   @SharedReader(.offlineMachines) var offlineMachines
   @State private var folded: Set<String> = []
+  @Dependency(\.date.now) var now
 
   var names: [String: String] { model.facetNames(repositories: repositories, machines: machines, organizations: organizations) }
   var visible: [Session] { model.visible(list.sessions, repositories: repositories) }
@@ -60,10 +61,7 @@ struct SessionsScreen: View {
   }
 
   @ToolbarContentBuilder var toolbar: some ToolbarContent {
-    ToolbarItem(placement: .topBarLeading) {
-      Button { model.isSidebarPopoverShown = true } label: { Image(web: .menu, size: Scale.iconXl) }
-        .accessibilityLabel("Show sidebar")
-    }
+    SidebarButton(model: model)
     ToolbarItemGroup(placement: .topBarTrailing) {
       Button { model.isFilterMenuShown = true } label: { Image(web: .filter, size: Scale.iconXl) }
         .accessibilityLabel(model.filter.isEmpty ? "Filter" : "Filter, on")
@@ -100,23 +98,39 @@ struct SessionsScreen: View {
     // Grouping a long list takes a few milliseconds, so one pass over the page does it once.
     let groups = self.groups
     if list.sessions.isEmpty, $list.isLoading || (list.isAwaitingAnswer && $list.loadError == nil) {
-      ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+      ListCover()
     } else if list.sessions.isEmpty, let error = $list.loadError {
       LoadFailure(error: error, model: model)
     } else if list.sessions.isEmpty {
       NoSessionsListed(model: model, offline: offlineMachines.beside(list.sessions))
     } else if groups.isEmpty {
       ScrollView {
-        VStack(spacing: Scale.sp20) {
-          Text(model.isFiltered ? "No sessions match the selected filters" : "Nothing needs you").font(Face.heading).foregroundStyle(Palette.secondary)
+        VStack(spacing: 0) {
+          nothing
           foot
         }
-        .padding(.top, 120)
+        .padding(.top, Scale.sp48)
         .frame(maxWidth: .infinity)
       }
       .refreshable { try? await $list.load() }
     } else {
       rows(groups)
+    }
+  }
+
+  /// Why the list is empty, in the words of whatever emptied it.
+  @ViewBuilder var nothing: some View {
+    let words = model.search.trimmingCharacters(in: .whitespaces)
+    if !words.isEmpty {
+      EmptyNote(title: "No sessions match “\(words)”", message: "Find looks at titles, branches, pull requests and tickets.", icon: .search) {
+        Button("Clear search") { model.search = "" }.buttonStyle(.pill)
+      }
+    } else if model.isFilterEdited || !model.quick.isEmpty {
+      EmptyNote(title: "No sessions match the selected filters", icon: .filter)
+    } else if model.view == .working {
+      EmptyNote(title: "Nothing is running", message: "Sessions show here while an agent works on them.", icon: .sparkle)
+    } else {
+      EmptyNote(title: "Nothing needs you", message: "You’re all caught up. Questions, reviews and merges show up here.", icon: .check)
     }
   }
 
@@ -126,7 +140,7 @@ struct SessionsScreen: View {
         if !g.isBare {
           // A row rather than a section header, which a plain list pads and pins over the first card.
           GroupHeader(
-            group: g, glyph: g.phoneGlyph(grouping), mark: model.repoMark(of: g, grouping: grouping, repositories: repositories),
+            group: g, glyph: g.phoneGlyph(grouping),
             isFiltered: model.isFiltered, isFolded: folded.contains(g.id)
           ) {
             withAnimation(.snappy) { if folded.remove(g.id) == nil { folded.insert(g.id) } }
@@ -153,7 +167,7 @@ struct SessionsScreen: View {
         row(s)
       } else {
         Text(item.family.name).font(Face.bodyMedium).foregroundStyle(Palette.title).lineLimit(2)
-          .padding(.horizontal, Scale.sp4)
+          .padding(.horizontal, Scale.sp16)
           .frame(maxWidth: .infinity, minHeight: Phone.target, alignment: .leading)
           .listLine()
       }
@@ -163,7 +177,7 @@ struct SessionsScreen: View {
     case .note(let text, _):
       Text(text).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .listLine(top: Scale.sp4, bottom: Scale.sp8, indent: Scale.sp20 + Scale.sp4)
+        .listLine(top: Scale.sp4, bottom: Scale.sp8, indent: Scale.sp20 + Scale.sp16)
     }
   }
 
@@ -174,7 +188,8 @@ struct SessionsScreen: View {
       .onTapGesture { model.selectedSessionID = s.id }
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { model.selectedSessionID = s.id }
-      .contextMenu { SessionMenu(session: s, model: model) }
+      .contentShape(.contextMenuPreview, .rect(cornerRadius: Phone.card, style: .continuous))
+      .contextMenu { SessionMenu(session: s, model: model).plainMenu() }
       .swipeActions(edge: .leading, allowsFullSwipe: true) {
         if model.applies(.snooze, to: s) {
           Button { model.snooze(s) } label: { Label(menu: "Not now", .belloff) }.tint(Token.violet)
@@ -191,14 +206,19 @@ struct SessionsScreen: View {
       .listLine(top: gap, bottom: gap, indent: isIndented ? Scale.sp20 : 0)
   }
 
-  /// What the filters hide, with Clear filters, and what is snoozed, with Show them.
+  /// What the search or the filters hide, with the way to clear them, and what is snoozed, with
+  /// Show them. A search with no match has already said so, over its own Clear search.
   @ViewBuilder var foot: some View {
     VStack(spacing: Scale.sp4) {
-      if hiddenCount > 0 {
+      if hiddenCount > 0, model.filter.isEmpty, !model.isFilterEdited {
+        if !visible.isEmpty {
+          note("\(hiddenCount) more \(hiddenCount == 1 ? "doesn’t" : "don’t") match", action: "Clear search") { model.search = "" }
+        }
+      } else if hiddenCount > 0 {
         note("\(hiddenCount) \(hiddenCount == 1 ? "session" : "sessions") hidden by filters", action: "Clear filters") { model.clearFilters() }
       }
       if !snoozed.isEmpty {
-        note("\(snoozed.count) snoozed\(SnoozeTerm.summary(snoozed, now: Date()))", action: snoozed.count == 1 ? "Show it" : "Show them") {
+        note("\(snoozed.count) snoozed\(SnoozeTerm.summary(snoozed, now: now))", action: snoozed.count == 1 ? "Show it" : "Show them") {
           Task { await model.unsnooze(snoozed) }
         }
         .disabled(!model.capabilities.contains([.sessionActions, .snooze]))
@@ -254,19 +274,39 @@ struct FamilyRollup: View {
     }
     .font(Face.mini)
     .foregroundStyle(Palette.secondary)
-    .padding(.horizontal, Scale.sp4)
+    .padding(.horizontal, Scale.sp16)
+  }
+}
+
+/// The list's shape while the first read is on its way.
+struct ListCover: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: Scale.sp10) {
+      ForEach(0..<4, id: \.self) { i in
+        VStack(alignment: .leading, spacing: Scale.sp12) {
+          SkeletonBar(width: 90, height: 10)
+          SkeletonBar(width: [230, 180, 250, 200][i], height: 14)
+          SkeletonBar(width: [150, 210, 120, 170][i], height: 10)
+        }
+        .padding(Scale.sp16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+      }
+      Spacer()
+    }
+    .padding(.horizontal, Phone.gutter)
+    .padding(.top, Scale.sp8)
+    .pulsing("Loading your sessions")
   }
 }
 
 /// "in <parent>", on a sub-session drawn away from its parent's row.
 struct ParentCrumb: View {
   let family: SessionFamily
-  let model: AppModel
 
   var body: some View {
     HStack(spacing: Scale.sp4) {
       Text("in")
-      if let mark = family.parent.flatMap(model.repoMark(of:)) { RepoMarkView(mark: mark) }
       Text(family.name).lineLimit(1)
     }
     .font(Face.mini)
@@ -305,13 +345,14 @@ struct ViewTabs: View {
             ForEach(saved) { v in
               tab(v.name, count: 0, isOn: model.savedViewID == v.id && model.quick.isEmpty) { model.open(v) }
                 .id(v.id)
-                .contextMenu { menu(v) }
+                .contextMenu { menu(v).plainMenu() }
             }
           }
           .padding(.horizontal, Phone.gutter)
           .padding(.vertical, Scale.sp2)
         }
       }
+      .sensoryFeedback(.selection, trigger: model.view)
       .onChange(of: model.savedViewID) { withAnimation { proxy.scrollTo(model.savedViewID ?? model.view.rawValue, anchor: .center) } }
       .onChange(of: model.view) { withAnimation { proxy.scrollTo(model.view.rawValue, anchor: .center) } }
     }
@@ -321,7 +362,7 @@ struct ViewTabs: View {
     Button(action: action) {
       HStack(spacing: Scale.sp6) {
         Text(title)
-        if count > 0 { Text("\(count)").monospacedDigit().foregroundStyle(isOn ? Token.onAccent.opacity(0.75) : Palette.secondary) }
+        if count > 0 { Text("\(count)").monospacedDigit().contentTransition(.numericText()).foregroundStyle(isOn ? Token.onAccent.opacity(0.75) : Palette.secondary) }
       }
       .font(Face.smallMedium)
       .foregroundStyle(isOn ? Token.onAccent : Palette.body)
@@ -351,17 +392,15 @@ struct ViewTabs: View {
         try? await model.router.current.deleteSavedView(id: id)
         try? await $savedViews.load()
       }
-    } label: { Label(menu: "Delete…", .trash) }
+    } label: { Label(menu: "Delete…", .trash) }.tint(Token.red)
   }
 }
 
-/// A group's band: a caret that folds it, its glyph, its name and its count, on glass so the rows
-/// pass under it while it is held at the top.
+/// A group's band: its glyph, its name and its count, and a caret that folds it. It scrolls with its
+/// rows, so it is a flat band of the page and not glass, which is kept for what floats.
 struct GroupHeader: View {
   let group: ListGroup
   let glyph: StatusGlyph.Kind?
-  /// The repository's mark, on a group by repository.
-  let mark: RepoMark?
   let isFiltered: Bool
   let isFolded: Bool
   let toggle: () -> Void
@@ -369,9 +408,9 @@ struct GroupHeader: View {
   var body: some View {
     Button(action: toggle) {
       HStack(spacing: Scale.sp8) {
-        if let glyph { StatusGlyph(kind: glyph) } else if let mark { RepoMarkView(mark: mark) }
+        if let glyph { StatusGlyph(kind: glyph) }
         Text(group.label).fontWeight(.semibold).foregroundStyle(Palette.title).lineLimit(1)
-        Text(SessionGrouping.groupCount(group, filtered: isFiltered)).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize()
+        Text(SessionGrouping.groupCount(group, filtered: isFiltered)).monospacedDigit().foregroundStyle(Palette.secondary).contentTransition(.numericText()).fixedSize()
         Spacer(minLength: 0)
         if let rollup = group.family?.rollup.text, !rollup.isEmpty {
           Text(rollup).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary).lineLimit(1)
@@ -379,13 +418,13 @@ struct GroupHeader: View {
         Image(web: .caret, size: Scale.iconLg).foregroundStyle(Palette.secondary).rotationEffect(.degrees(isFolded ? -90 : 0))
       }
       .font(Face.small)
-      .padding(.horizontal, Scale.sp14)
-      .frame(height: 38)
+      .padding(.horizontal, Scale.sp16)
+      .frame(minHeight: 38)
+      .background(Capsule().fill(Palette.chipFill))
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)
-    .textCase(nil)
-    .glassEffect(.regular, in: .capsule)
+    .sensoryFeedback(.selection, trigger: isFolded)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
     .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
@@ -409,17 +448,22 @@ struct SessionRow: View {
   }
 
   var quiet: some View {
-    HStack(spacing: Scale.sp10) {
-      confidence
-      VStack(alignment: .leading, spacing: Scale.sp2) {
-        Text(session.displayTitle).font(Face.bodyMedium).foregroundStyle(Palette.title).lineLimit(1)
-        if let crumb { ParentCrumb(family: crumb, model: model) }
+    Across(gap: Scale.sp10) {
+      HStack(spacing: Scale.sp10) {
+        confidence
+        VStack(alignment: .leading, spacing: Scale.sp2) {
+          Text(session.displayTitle).font(Face.bodyMedium).foregroundStyle(Palette.title).lineLimit(2)
+          if let crumb { ParentCrumb(family: crumb) }
+        }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      StatusPill(session.status)
-      if !age.isEmpty { Text(age).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize() }
+    } trailing: {
+      HStack(spacing: Scale.sp10) {
+        StatusPill(session.status)
+        if !age.isEmpty { Text(age).font(Face.mini).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize() }
+      }
     }
-    .padding(.horizontal, Scale.sp4)
+    .padding(.horizontal, Scale.sp16)
+    .padding(.vertical, Scale.sp6)
     .frame(minHeight: Phone.target + Scale.sp4)
     .accessibilityElement(children: .combine)
   }
@@ -443,18 +487,16 @@ struct SessionRow: View {
       }
       Text(session.displayTitle).font(Face.body.weight(.semibold)).foregroundStyle(Palette.title).lineLimit(2)
       if !ask.reason.isEmpty { Text(ask.reason).font(Face.small).foregroundStyle(Palette.body).lineLimit(3) }
-      if let crumb { ParentCrumb(family: crumb, model: model) }
-      HStack(spacing: Scale.sp8) {
-        if model.properties.contains(.repository), let mark = model.repoMark(of: session) { RepoMarkView(mark: mark).padding(.trailing, -Scale.sp2) }
+      if let crumb { ParentCrumb(family: crumb) }
+      Across(gap: Scale.sp24) {
         Text(session.reference(showingRepository: model.properties.contains(.repository)))
           .font(Face.mini).foregroundStyle(Palette.secondary).lineLimit(1).truncationMode(.middle)
-        Spacer(minLength: Scale.sp8)
-        AskButtons(session: session, ask: ask, model: model)
+      } trailing: {
+        AskButtons(session: session, ask: ask, model: model).padding(.trailing, -Scale.sp6)
       }
     }
     .multilineTextAlignment(.leading)
-    .padding(.leading, Scale.sp16)
-    .padding(.trailing, Scale.sp10)
+    .padding(.horizontal, Scale.sp16)
     .padding(.top, Scale.sp12)
     .padding(.bottom, Scale.sp10)
     .card()
@@ -471,12 +513,10 @@ struct AskButtons: View {
   var body: some View {
     HStack(spacing: Scale.sp2) {
       if !ask.secondary.isEmpty {
-        Menu {
+        MoreMenu("More actions") {
           ForEach(ask.secondary, id: \.self) { a in Button(a.label) { run(a) }.disabled(!model.canPerform(a, on: session)) }
-        } label: {
-          Image(web: .more, size: Scale.iconLg).foregroundStyle(Palette.secondary).frame(width: 36, height: 36).contentShape(Rectangle())
         }
-        .accessibilityLabel("More actions")
+        .padding(.vertical, -Scale.sp4)
       }
       Button(ask.primary.label) { run(ask.primary) }
         .buttonStyle(ask.primary == .merge ? .pillPrimary : .pill)
@@ -513,7 +553,7 @@ struct SessionMenu: View {
       }
     }
     if actions.contains(.archive) {
-      Button(role: .destructive) { model.askArchive(session) } label: { Label(menu: "Archive session…", .archive) }
+      Button(role: .destructive) { model.askArchive(session) } label: { Label(menu: "Archive session…", .archive) }.tint(Token.red)
         .disabled(session.archivePending)
     }
   }
@@ -556,19 +596,23 @@ struct DisplayMenu: View {
 
   var body: some View {
     Menu {
-      Picker("Grouping", selection: grouping) { ForEach(ListGrouping.allCases, id: \.self) { Text($0.label) } }.pickerStyle(.menu)
-      Picker("Sub-sessions", selection: subSessions) { ForEach(SubSessions.allCases, id: \.self) { Text($0.label) } }.pickerStyle(.menu)
-      Picker("Ordering", selection: $model.ordering) { ForEach(SessionOrdering.allCases, id: \.self) { Text($0.label) } }.pickerStyle(.menu)
-      Menu("Properties") {
+      Picker(selection: grouping) { ForEach(ListGrouping.allCases, id: \.self) { Text($0.label) } } label: { Label(menu: "Grouping", .layers) }
+        .pickerStyle(.menu)
+      Picker(selection: subSessions) { ForEach(SubSessions.allCases, id: \.self) { Text($0.label) } } label: { Label(menu: "Sub-sessions", .branch) }
+        .pickerStyle(.menu)
+      Picker(selection: $model.ordering) { ForEach(SessionOrdering.allCases, id: \.self) { Text($0.label) } } label: { Label(menu: "Ordering", .filter) }
+        .pickerStyle(.menu)
+      Menu {
         ForEach(RowProperty.allCases) { p in
           Toggle(p.label, isOn: Binding(
             get: { model.properties.contains(p) }, set: { model.properties = RowProperty.toggle(model.properties, p, on: $0) }))
         }
-      }
+      } label: { Label(menu: "Properties", .eye) }
       Section {
-        Button { model.isNamingView = true } label: { Label(menu: "Save as a new view", .layers) }
+        Button { model.isNamingView = true } label: { Label(menu: "Save as a new view", .plus) }
       }
     } label: { Image(web: .display, size: Scale.iconXl) }
+      .plainMenu()
       .accessibilityLabel("Display options")
   }
 }
@@ -591,7 +635,7 @@ private struct NoSessionsListed: View {
           }
         }
       }
-    case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+    case .loading: ListCover()
     case .noSessions: EmptyNote(title: "No sessions", icon: .sessions)
     case .firstRun:
       EmptyNote(title: "No sessions yet", message: "Start one with New session, or run boss in a repository on your computer.", icon: .sessions)
@@ -656,15 +700,12 @@ private struct ApprovalForm: View {
   @State private var enrol: DeviceEnrolModel?
 
   var body: some View {
-    Form {
-      Group {
-        Text("Your account shows sessions only on approved devices. Approve this iPhone from one of your other devices.")
-          .foregroundStyle(Palette.secondary).listRowBackground(Color.clear)
-        if let enrol { EnrolCard(enrol: enrol, model: model).listRowBackground(Palette.card) }
+    TokenForm {
+      Section {} footer: {
+        FootNote("Your account shows sessions only on approved devices. Approve this iPhone from one of your other devices.")
       }
+      if let enrol { EnrolCard(enrol: enrol, model: model) }
     }
-    .font(Face.body)
-    .tokenForm()
     .task(id: account.enrolment) {
       let current = model.deviceEnrolModel(account: account, cloud: cloud)
       enrol = current

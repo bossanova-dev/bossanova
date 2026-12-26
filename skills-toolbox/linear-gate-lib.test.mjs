@@ -2,6 +2,7 @@
 // Unit tests for the shared cron-gate Linear query helpers. node builtins only.
 
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 
 import {
@@ -889,4 +890,17 @@ test('gateFail: reports one reason line and exits 69', () => {
   })
   assert.deepEqual(writes, ['tracker unavailable\n'])
   assert.deepEqual(codes, [69])
+})
+
+test('LINEAR_ENDPOINT follows LINEAR_API_ENDPOINT, which is read at import', () => {
+  const lib = JSON.stringify(new URL('./linear-gate-lib.mjs', import.meta.url).href)
+  const script = `import { LINEAR_ENDPOINT } from ${lib}; process.stdout.write(LINEAR_ENDPOINT)`
+  const endpointWith = (value) =>
+    execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      env: { ...process.env, LINEAR_API_ENDPOINT: value },
+    })
+  const configured = 'https://tracker.example.invalid/graphql'
+  assert.equal(endpointWith(configured), configured)
+  assert.equal(endpointWith(''), 'https://api.linear.app/graphql')
 })

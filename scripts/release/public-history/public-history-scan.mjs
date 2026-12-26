@@ -12,7 +12,10 @@ export const SECRET_FAMILIES = [
   { family: 'stripe-key', re: /\b(?:sk|rk)_live_[0-9A-Za-z]{16,}\b/g },
   { family: 'anthropic-key', re: /\bsk-ant-[A-Za-z0-9_-]{20,}/g },
   { family: 'openai-key', re: /\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b/g },
-  { family: 'linear-key', re: /\blin_(?:api|oauth)_[A-Za-z0-9]{32,}\b/g },
+  {
+    family: 'linear-key',
+    re: /\b(?:lin_(?:api|oauth)_[A-Za-z0-9]{32,}\b|iss_(?:api|agt|agr|agd)_[A-Za-z0-9_-]{20,})/g,
+  },
   { family: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/g },
   { family: 'sentry-token', re: /\bsntr[ysu]_[A-Za-z0-9_=+/-]{40,}/g },
   {

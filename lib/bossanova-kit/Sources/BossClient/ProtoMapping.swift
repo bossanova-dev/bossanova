@@ -137,7 +137,6 @@ extension Session {
       updatedAt: p.hasUpdatedAt ? p.updatedAt.dateValue : nil,
       archivedAt: p.hasArchivedAt ? p.archivedAt.dateValue : nil)
     snooze = p.hasCallerSnooze ? SnoozeTerm(p.callerSnooze) : nil
-    repoMarkChoice = RepoMarkChoice(color: p.repoMarkColor, icon: p.repoMarkIcon)
   }
 }
 
@@ -247,7 +246,7 @@ extension Repository {
     self.init(
       id: Repository.key(originURL: r.originURL.isEmpty ? r.localPath : r.originURL), displayName: r.displayName,
       originURL: r.originURL, defaultBranch: r.defaultBaseBranch.isEmpty ? "main" : r.defaultBaseBranch,
-      machineRepoIDs: [machineID: r.id], markChoice: RepoMarkChoice(color: r.markColor, icon: r.markIcon))
+      machineRepoIDs: [machineID: r.id])
   }
 
   public init(_ r: Bossanova_V1_AggregatedRepo) {
@@ -353,7 +352,6 @@ extension RepoSettings {
       shouldArchiveSessionsAfterMerge: r.shouldArchiveSessionsAfterMerge, canAutoDeleteBranches: r.canAutoDeleteBranches,
       canAutoRotate: r.canAutoRotate, isTrusted: r.isTrusted, setupScript: r.hasSetupScript ? r.setupScript : "",
       serveScript: r.hasServeScript ? r.serveScript : "", hasSealedScripts: r.hasSealedBody,
-      markColor: r.hasSealedBody ? nil : r.markColor, markIcon: r.hasSealedBody ? nil : r.markIcon,
       updatedAt: r.hasUpdatedAt ? r.updatedAt.dateValue : nil)
     shouldArchiveSessionsAfterPrClose = r.shouldArchiveSessionsAfterPrClose
     shouldArchiveIdleSessions = r.shouldArchiveIdleSessions

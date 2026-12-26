@@ -106,6 +106,23 @@ func HomebrewCellarPrefixes(binDir string) (formulaPrefix, homebrewPrefix string
 	return "", "", false
 }
 
+// StableHomebrewBinary returns <brewPrefix>/opt/bossanova/bin/<name> for a
+// binary inside a Homebrew keg. `brew upgrade` deletes the keg but keeps that
+// path pointing at the installed version, so anything recorded for later use
+// must name it. Any other path, or a keg with nothing at the stable path, comes
+// back unchanged.
+func StableHomebrewBinary(path string) string {
+	_, brewPrefix, ok := HomebrewCellarPrefixes(filepath.Dir(path))
+	if !ok {
+		return path
+	}
+	stable := filepath.Join(brewPrefix, "opt", CellarFormulaName, BinDirName, filepath.Base(path))
+	if info, err := os.Stat(stable); err != nil || !info.Mode().IsRegular() {
+		return path
+	}
+	return stable
+}
+
 // IsHomebrewCellarBinary reports whether path is a binary inside a Homebrew
 // Cellar keg for this formula — the released install path, and the only one a
 // `brew upgrade` moves.

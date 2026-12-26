@@ -4,6 +4,7 @@ go_library(
     name = "prverdict",
     srcs = [
         "accept.go",
+        "approve.go",
         "prverdict.go",
     ],
     importpath = "github.com/recurser/boss/internal/domain/prverdict",

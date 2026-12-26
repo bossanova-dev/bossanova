@@ -185,17 +185,3 @@ extension SessionAction {
   /// The action's icon for one session: a link action draws its provider's mark.
   public func webIcon(for s: Session) -> WebIconName { WebIconName(rawValue: icon(for: s)) ?? webIcon }
 }
-
-extension RepoMark.Tint {
-  public var token: Color {
-    switch self {
-    case .teal: Token.markTeal
-    case .sky: Token.markSky
-    case .blue: Token.markBlue
-    case .violet: Token.markViolet
-    case .plum: Token.markPlum
-    case .pink: Token.markPink
-    case .slate: Token.markSlate
-    }
-  }
-}

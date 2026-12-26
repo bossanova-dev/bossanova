@@ -2678,12 +2678,14 @@ message ProxyUpdateRepoRequest {
   // older clients omit it and observe no change, so no version transform is
   // needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
   optional string default_subagent_pool = 18;
-  // The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-  // empty returns to the default. Additive: older clients omit it, so no
-  // version transform is needed. See
+  // Removed request fields, no dated API bump: version-skewed web, native, CLI
+  // and MCP clients may still send them, and they are ignored as unknown fields.
+  // Where commands are signed, an older client that changes a mark has that save
+  // refused, because its signature covers fields this message no longer carries.
+  // No transform or gate is needed for a value nothing reads. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-  optional string mark_color = 19;
-  optional string mark_icon = 20;
+  reserved 19, 20;
+  reserved "mark_color", "mark_icon";
   // Absent leaves each rule unchanged. Additive: older clients omit them and
   // observe no change, so no version transform is needed. See
   // docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff

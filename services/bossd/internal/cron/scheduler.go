@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -33,10 +34,13 @@ import (
 	"github.com/recurser/bossalib/kit/cronutil"
 	"github.com/recurser/bossalib/kit/gatecmd"
 	libtelemetry "github.com/recurser/bossalib/kit/telemetry"
+	"github.com/recurser/bossalib/kit/trackerkey"
+	"github.com/recurser/bossalib/linearurl"
 	"github.com/recurser/bossalib/machine"
 	"github.com/recurser/bossalib/models"
 	"github.com/recurser/bossd/internal/adapter/proofenv"
 	"github.com/recurser/bossd/internal/db"
+	"github.com/recurser/bossd/internal/domain/repotrust"
 	daemontelemetry "github.com/recurser/bossd/internal/domain/telemetry"
 	"github.com/recurser/bossd/internal/ghusage"
 	sessionpkg "github.com/recurser/bossd/internal/session"
@@ -51,6 +55,8 @@ import (
 // them under (verifyjob.QuotaFloorEnv). With an installed gh wrapper, every
 // run's gh calls are metered into the usage ledger as cron:<job name>; a nil
 // wrapper adds nothing. ExtraEnv is never nil, so callers may add to it.
+// A repo that declares a Linear apiUrl gets it as LINEAR_API_ENDPOINT, unless
+// the daemon's own env has one, or an empty Linear key (see linearurl).
 func GateOptions(repo *models.Repo, job *domain.CronJob, proof GateProofEnvResolver, cronRun bool, health WebhookHealth, gh *ghusage.Shim) gatecmd.Options {
 	proofKey, unsetEnv := proofenv.GateEnvFor(proof, repo)
 	extraEnv := gh.Env(ghusage.LabelPrefixCron + job.Name)
@@ -65,13 +71,22 @@ func GateOptions(repo *models.Repo, job *domain.CronJob, proof GateProofEnvResol
 		extraEnv["BOSS_WEBHOOKS_HEALTHY"] = healthy
 		extraEnv[verifyjob.QuotaFloorEnv] = verifyjob.QuotaFloorValue(job)
 	}
+	endpoint, withhold := linearurl.Read(repo.LocalPath).Endpoint(repotrust.Allowed(repo))
+	if endpoint != "" && os.Getenv(linearurl.EnvVar) == "" {
+		extraEnv[linearurl.EnvVar] = endpoint
+	}
+	linearKey, trackerKeys := repo.LinearAPIKey, repo.TrackerKeys
+	if withhold {
+		linearKey, trackerKeys = "", trackerkey.Withheld(trackerKeys)
+	}
 	return gatecmd.Options{
 		ExtraEnv:             extraEnv,
 		Command:              job.GateCommand,
 		RepoPath:             repo.LocalPath,
-		LinearAPIKey:         repo.LinearAPIKey,
+		LinearAPIKey:         linearKey,
 		SentryAPIKey:         repo.SentryAPIKey,
 		SentryOrg:            repo.SentryOrg,
+		TrackerKeys:          trackerKeys,
 		ProofAnthropicAPIKey: proofKey,
 		UnsetEnv:             unsetEnv,
 	}

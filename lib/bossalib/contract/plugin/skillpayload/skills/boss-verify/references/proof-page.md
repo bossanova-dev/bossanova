@@ -108,19 +108,18 @@ it. The first publisher that applies uploads them; only the trusted base tree is
    `PROOF_ACCESS_CLIENT_ID` and `PROOF_ACCESS_CLIENT_SECRET`, falling back on macOS to the
    same-named generic-password accounts under `keychainService` (default `boss-proof-publish`).
    `baseUrl` must be HTTPS without userinfo, query or fragment; redirects are refused.
-4. Else the daemon's evidence upload with destination `LOCAL_OR_HOSTED`, when the base tree sets a
-   `publishConfig.proof` block: the daemon's own bucket, which must enable pages, else the
-   daemon's hosted proof host.
+4. Else the daemon's evidence upload with destination `LOCAL`, when the base tree sets a
+   `publishConfig.proof` block: the daemon's own bucket, which must enable pages.
 5. Else the daemon's evidence upload with destination `HOSTED` (publisher `hosted`): the daemon's
    hosted proof host only.
 
-When a hook or `access-put` fails for a setup reason (`credentials-missing`, `not-configured` or
-`host-unreachable`), the same page goes through the `hosted` publisher instead, fitted to the same
-limits. The proof note names the failed publisher and its reason, for example `access-put:
-credentials missing (PROOF_ACCESS_CLIENT_ID)`, with variable names only. Content failures, HTTP
-refusals and timeouts never fall back. The trusted base config turns this off with
-`publishConfig.proof.hostedFallback: false`; `publishConfig.proof: false` and an unreadable config
-also mean no fallback.
+When a hook, `access-put` or the daemon's own bucket fails, however it failed, the same page goes
+through the `hosted` publisher instead, fitted to the same limits. The proof note names the failed
+publisher and its reason, for example `access-put: credentials missing (PROOF_ACCESS_CLIENT_ID)`,
+with variable names only; a daemon with no bucket of its own adds no note. A page refused for what
+it holds (`page-contains-secret`, `over-limit`) never falls back. The trusted base config turns this
+off with `publishConfig.proof.hostedFallback: false`; `publishConfig.proof: false` and an unreadable
+config also mean no fallback.
 
 Both daemon uploads send the media, the player and the page (last) in one call when they fit 64
 objects, with the media timeout; a larger page goes as 64-object media calls, then the page alone.

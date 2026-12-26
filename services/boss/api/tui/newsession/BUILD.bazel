@@ -42,6 +42,7 @@ go_test(
     srcs = [
         "newsession_conflict_test.go",
         "newsession_issue_activation_test.go",
+        "newsession_named_keys_test.go",
         "newsession_pool_repo_default_test.go",
         "newsession_pool_test.go",
         "newsession_sentry_test.go",

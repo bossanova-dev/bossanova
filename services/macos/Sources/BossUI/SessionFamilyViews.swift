@@ -26,17 +26,14 @@ struct FoldButton: View {
   }
 }
 
-/// "in <parent>", on a sub-session drawn away from its parent's row. A parent session leads its
-/// name with its repository's mark, as its own row does. A name cut at the edge shows in full on
-/// hover.
+/// "in <parent>", on a sub-session drawn away from its parent's row. A name cut at the edge shows
+/// in full on hover.
 struct ParentCrumb: View {
   let family: SessionFamily
-  let model: AppModel
 
   var body: some View {
     HStack(spacing: Scale.sp4) {
       Text("in")
-      if let mark = family.parent.flatMap(model.repoMark(of:)) { RepoMarkView(mark: mark) }
       Text(family.name)
         .lineLimit(1)
         .truncationMode(.tail)

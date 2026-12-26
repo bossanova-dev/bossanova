@@ -1,0 +1,14 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "linearurl",
+    srcs = ["linearurl.go"],
+    importpath = "github.com/recurser/bossalib/linearurl",
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "linearurl_test",
+    srcs = ["linearurl_test.go"],
+    embed = [":linearurl"],
+)

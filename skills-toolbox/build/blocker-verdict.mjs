@@ -11,6 +11,7 @@ import {
   softClearedBlockers,
 } from '../tracker/blocker-clearance.mjs'
 import { loadSkillConfig, trackerConfigFor, keyChangesSection } from '../skill-config.mjs'
+import { configForTicket } from '../tracker/linear-teams.mjs'
 import { createPrLookup } from './blocker-pr-facts.mjs'
 
 /** @typedef {{ id: string, state?: { name?: string, type?: string }, attachments?: { nodes?: { url?: string }[] } }} Blocker */
@@ -38,7 +39,6 @@ export async function evaluateBlockerRows({
   config = loadSkillConfig(),
 }) {
   if (!['strict', 'selection'].includes(mode)) throw new Error('--mode must be strict or selection')
-  const inReviewState = trackerConfigFor(config)?.states?.inReview
   if (typeof tracker?.readBlockers !== 'function')
     throw new Error('tracker does not support readBlockers')
   const candidates = await tracker.readBlockers(ids, { mode })
@@ -76,7 +76,7 @@ export async function evaluateBlockerRows({
     const options = {
       prFacts,
       mode,
-      inReviewState,
+      inReviewState: trackerConfigFor(configForTicket(config, id))?.states?.inReview,
       dependentPaths,
     }
     return {

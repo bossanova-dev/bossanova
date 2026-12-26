@@ -101,7 +101,7 @@ func (m *RepoListModel) buildTable() {
 	paths := make([]string, len(m.repos))
 	statuses := make([]string, len(m.repos))
 	for i, repo := range m.repos {
-		names[i] = ui.RepoName(repo)
+		names[i] = repo.DisplayName
 		p := repo.LocalPath
 		if home != "" {
 			p = strings.Replace(p, home, "~", 1)

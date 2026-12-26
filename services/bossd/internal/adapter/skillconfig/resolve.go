@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/recurser/bossd/internal/domain"
@@ -26,7 +27,7 @@ if (file) {
 const env = {}
 if (facts.hasLinearKey) env.LINEAR_API_KEY = 'present'
 if (facts.override === 'linear' || facts.override === 'github') env.TRACKER = facts.override
-const config = mod.loadSkillConfig({ cwd: facts.dir, env, home: facts.home })
+const config = mod.loadSkillConfig({ cwd: facts.dir, env, home: facts.home, bindTeam: false })
 const root = file ? dirname(file) : facts.dir
 const rawCommands =
   user.commands && typeof user.commands === 'object' && !Array.isArray(user.commands)
@@ -53,14 +54,20 @@ const tracker = mod.adapterFor(config, 'tracker') ?? ''
 const tc = mod.trackerConfigFor(config)
 const { githubRequiredLabels, GITHUB_DEFAULT_LABELS } = await import(new URL('./tracker/github-config.mjs', skillConfigURL))
 const stateRoles = ['unplanned', 'planned', 'inProgress', 'inReview']
-const trackerStates = Object.fromEntries(stateRoles.map(role => [role, tc?.states?.[role] ?? '']))
+const statesOf = (block) => Object.fromEntries(stateRoles.map(role => [role, block?.states?.[role] ?? '']))
+const linearLabelsOf = (block) =>
+  Object.keys(mod.DEFAULT_PIPELINE_LABELS).map(role => ({kind: 'pipeline', role, name: block?.labels?.[role] ?? ''}))
 const trackerLabels = tracker === 'github'
   ? [
       ...Object.entries(GITHUB_DEFAULT_LABELS).map(([role, fallback]) => ({kind: 'pipeline', role, name: tc?.labels?.[role] ?? fallback})),
       ...githubRequiredLabels().filter(label => label.kind === 'ranking'),
     ]
-  : Object.keys(mod.DEFAULT_PIPELINE_LABELS).map(role => ({kind: 'pipeline', role, name: tc?.labels?.[role] ?? ''}))
-const trackerTeam = typeof tc?.team === 'string' ? tc.team : ''
+  : linearLabelsOf(tc)
+const { ticketTeamEntries } = await import(new URL('./tracker/linear-teams.mjs', skillConfigURL))
+const teams = tracker === 'linear' ? ticketTeamEntries(config) : []
+const trackerTeam = teams.length
+  ? teams.map((entry) => entry.team + ' (' + entry.teamKey + ')').join(', ')
+  : typeof tc?.team === 'string' ? tc.team : ''
 const publish = mod.adapterFor(config, 'publish') ?? ''
 const cmdField = (key) => {
   const value = mod.command(config, key) ?? ''
@@ -81,10 +88,22 @@ const mergePolicy = mod.verifyAlwaysHumanPaths(config).includes('**')
   : Array.isArray(config.verifyDefaults?.merge?.auto) && config.verifyDefaults.merge.auto.length > 0
     ? 'rules' : 'default'
 process.stdout.write(JSON.stringify({
-  tracker_states: { value: JSON.stringify(trackerStates), source: trackerSource },
+  tracker_states: { value: JSON.stringify(statesOf(tc)), source: trackerSource },
   tracker_labels: { value: JSON.stringify(trackerLabels), source: trackerSource },
   tracker_repository: { value: tc?.repository ?? '', source: trackerSource },
   tracker_team_key: { value: tc?.teamKey ?? '', source: trackerSource },
+  ...(teams.length > 0 && {
+    tracker_teams: {
+      value: JSON.stringify(teams.map((entry) => ({
+        team: entry.team,
+        teamKey: entry.teamKey,
+        apiKeyEnv: entry.apiKeyEnv,
+        states: statesOf(entry),
+        labels: linearLabelsOf(entry),
+      }))),
+      source: trackerSource,
+    },
+  }),
   tracker_mcp_server: { value: tc?.mcpServer ?? '', source: trackerSource },
   tracker_readiness: { value: mod.trackerReadiness(config), source: trackerSource },
   merge_policy: { value: mergePolicy, source: 'skills_config' },
@@ -115,6 +134,7 @@ type repoSetupWire struct {
 	TrackerLabels     *repoSetupFieldWire `json:"tracker_labels"`
 	TrackerRepository *repoSetupFieldWire `json:"tracker_repository"`
 	TrackerTeamKey    *repoSetupFieldWire `json:"tracker_team_key"`
+	TrackerTeams      *repoSetupFieldWire `json:"tracker_teams"`
 	TrackerMCPServer  *repoSetupFieldWire `json:"tracker_mcp_server"`
 	TrackerReadiness  *repoSetupFieldWire `json:"tracker_readiness"`
 	MergePolicy       *repoSetupFieldWire `json:"merge_policy"`
@@ -130,6 +150,14 @@ var validSkillConfigSources = map[string]domain.RepoSetupSource{
 	string(domain.RepoSetupSourceDefault):      domain.RepoSetupSourceDefault,
 	string(domain.RepoSetupSourceDetected):     domain.RepoSetupSourceDetected,
 	string(domain.RepoSetupSourceSkillsConfig): domain.RepoSetupSourceSkillsConfig,
+}
+
+var optionalSetupFields = []string{
+	domain.RepoSetupKeyTrackerStates,
+	domain.RepoSetupKeyTrackerLabels,
+	domain.RepoSetupKeyTrackerRepository,
+	domain.RepoSetupKeyTrackerTeamKey,
+	domain.RepoSetupKeyTrackerTeams,
 }
 
 func (r *Runner) ResolveRepoSetup(ctx context.Context, req domain.RepoSetupRequest) []domain.RepoSetupField {
@@ -202,11 +230,12 @@ func decodeRepoSetup(out []byte) ([]domain.RepoSetupField, error) {
 		{domain.RepoSetupKeyTrackerLabels, wire.TrackerLabels},
 		{domain.RepoSetupKeyTrackerRepository, wire.TrackerRepository},
 		{domain.RepoSetupKeyTrackerTeamKey, wire.TrackerTeamKey},
+		{domain.RepoSetupKeyTrackerTeams, wire.TrackerTeams},
 	}
 
 	fields := make([]domain.RepoSetupField, 0, len(entries))
 	for _, entry := range entries {
-		if entry.wire == nil && (entry.key == domain.RepoSetupKeyTrackerStates || entry.key == domain.RepoSetupKeyTrackerLabels || entry.key == domain.RepoSetupKeyTrackerRepository || entry.key == domain.RepoSetupKeyTrackerTeamKey) {
+		if entry.wire == nil && slices.Contains(optionalSetupFields, entry.key) {
 			continue
 		}
 		if entry.wire == nil {

@@ -105,6 +105,22 @@ test('recordNotes caps the count and drops secret-bearing notes', () => {
   assert.match(result.notes, /over the cap/)
 })
 
+test('a note holding an issues.so key is refused', () => {
+  const tail = 'A1b2-C3d4_'.repeat(2)
+  for (const kind of ['api', 'agt', 'agr', 'agd']) {
+    const key = ['is' + 's', kind, tail].join('_')
+    assert.equal(isSecretBearing(`the run printed ${key} to the log`), true, kind)
+  }
+  assert.equal(isSecretBearing('the ' + 'is' + 's_api_ prefix is documented'), false)
+  const key = 'is' + 's_api_' + tail
+  const result = recordNotes(ENVELOPE, {
+    notesPath: writeNotes(note(`the run printed ${key}`)),
+    addNote: () => assert.fail('a secret-bearing note must not be filed'),
+  })
+  assert.equal(result.items.length, 0)
+  assert.match(result.notes, /secret shape/)
+})
+
 test('recordNotes fails its envelope, never throws, on missing or oversized input', () => {
   assert.equal(recordNotes(ENVELOPE, {}).ok, false)
   assert.equal(recordNotes(ENVELOPE, { notesPath: '/nonexistent/notes.md' }).ok, false)

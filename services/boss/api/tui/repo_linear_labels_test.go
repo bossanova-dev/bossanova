@@ -199,7 +199,7 @@ func TestRepoLinearLabels_CheckConfiguredTeamAndOverrides(t *testing.T) {
 			},
 		}
 		glue := newRepoLinearLabels(nil)
-		glue.newAdmin = func(string) linearadmin.Admin { return fake }
+		glue.newAdmin = func(string, string) linearadmin.Admin { return fake }
 
 		gap, err := glue.CheckLinearLabels(context.Background(), &pb.Repo{
 			LocalPath:    dir,
@@ -245,7 +245,7 @@ func TestRepoLinearLabels_CheckConfiguredTeamAndOverrides(t *testing.T) {
 			},
 		}
 		glue := newRepoLinearLabels(mapGetenv(map[string]string{"LINEAR_API_KEY": "lin_env"}))
-		glue.newAdmin = func(string) linearadmin.Admin { return fake }
+		glue.newAdmin = func(string, string) linearadmin.Admin { return fake }
 
 		gap, err := glue.CheckLinearLabels(context.Background(), &pb.Repo{LocalPath: dir, IsTrusted: true})
 		if err != nil {
@@ -269,7 +269,7 @@ func TestRepoLinearLabels_CheckTeamlessAndErrors(t *testing.T) {
 			teams:  []linearadmin.Team{{ID: "t-solo", Name: "Solo Team"}},
 		}
 		glue := newRepoLinearLabels(nil)
-		glue.newAdmin = func(string) linearadmin.Admin { return fake }
+		glue.newAdmin = func(string, string) linearadmin.Admin { return fake }
 
 		gap, err := glue.CheckLinearLabels(context.Background(), &pb.Repo{
 			LocalPath:    teamlessDir,
@@ -334,7 +334,7 @@ func TestRepoLinearLabels_CheckTeamlessAndErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			glue := newRepoLinearLabels(nil)
-			glue.newAdmin = func(string) linearadmin.Admin { return tt.fake }
+			glue.newAdmin = func(string, string) linearadmin.Admin { return tt.fake }
 
 			_, err := glue.CheckLinearLabels(context.Background(), &pb.Repo{
 				LocalPath:    teamlessDir,
@@ -355,6 +355,20 @@ func TestRepoLinearLabels_CheckTeamlessAndErrors(t *testing.T) {
 	}
 }
 
+func TestRepoLinearLabels_SeveralTeamsAreNotGuessed(t *testing.T) {
+	t.Parallel()
+	dir := writeTestSkillsConfig(t, `{"trackerConfig":{"linear":{"teams":[{"team":"Issues","teamKey":"ISS","apiKeyEnv":"ISSUES_LINEAR_API_KEY"}]}}}`)
+	glue := newRepoLinearLabels(nil)
+	glue.newAdmin = func(string, string) linearadmin.Admin {
+		t.Error("a workspace was opened")
+		return nil
+	}
+	_, err := glue.CheckLinearLabels(t.Context(), &pb.Repo{LocalPath: dir, LinearApiKey: "lin_key", IsTrusted: true})
+	if linearadmin.ErrorClass(err, "") != repos.SeveralLinearTeamsClass {
+		t.Fatalf("CheckLinearLabels() error = %v, want the several-teams class", err)
+	}
+}
+
 func TestRepoLinearLabels_KeyPrecedenceAndNoLeak(t *testing.T) {
 	t.Parallel()
 
@@ -364,7 +378,7 @@ func TestRepoLinearLabels_KeyPrecedenceAndNoLeak(t *testing.T) {
 		t.Parallel()
 		var gotKey string
 		glue := newRepoLinearLabels(mapGetenv(map[string]string{"LINEAR_API_KEY": "lin_from_env"}))
-		glue.newAdmin = func(key string) linearadmin.Admin {
+		glue.newAdmin = func(key, _ string) linearadmin.Admin {
 			gotKey = key
 			return &fakeGlueLinearAdmin{
 				viewer: linearadmin.Viewer{Organization: "Org"},
@@ -388,7 +402,7 @@ func TestRepoLinearLabels_KeyPrecedenceAndNoLeak(t *testing.T) {
 		t.Parallel()
 		var gotKey string
 		glue := newRepoLinearLabels(mapGetenv(map[string]string{"LINEAR_API_KEY": "  lin_from_env  "}))
-		glue.newAdmin = func(key string) linearadmin.Admin {
+		glue.newAdmin = func(key, _ string) linearadmin.Admin {
 			gotKey = key
 			return &fakeGlueLinearAdmin{
 				viewer: linearadmin.Viewer{Organization: "Org"},
@@ -414,7 +428,7 @@ func TestRepoLinearLabels_KeyPrecedenceAndNoLeak(t *testing.T) {
 		t.Cleanup(srv.Close)
 
 		glue := newRepoLinearLabels(nil)
-		glue.newAdmin = func(key string) linearadmin.Admin {
+		glue.newAdmin = func(key, _ string) linearadmin.Admin {
 			return linearadmin.NewWithEndpoint(srv.URL, key, srv.Client())
 		}
 
@@ -437,7 +451,7 @@ func TestRepoLinearLabels_KeyPrecedenceAndNoLeak(t *testing.T) {
 	t.Run("default newAdmin yields untyped nil for blank key", func(t *testing.T) {
 		t.Parallel()
 		glue := newRepoLinearLabels(nil)
-		if got := glue.newAdmin("   "); got != nil {
+		if got := glue.newAdmin("   ", ""); got != nil {
 			t.Fatalf("newAdmin(blank) = %#v, want nil", got)
 		}
 		_, err := glue.CheckLinearLabels(context.Background(), &pb.Repo{LocalPath: dir, IsTrusted: true})
@@ -461,7 +475,7 @@ func TestRepoLinearLabels_CreateMapsOutcomesInOrder(t *testing.T) {
 			},
 		}
 		glue := newRepoLinearLabels(nil)
-		glue.newAdmin = func(string) linearadmin.Admin { return fake }
+		glue.newAdmin = func(string, string) linearadmin.Admin { return fake }
 
 		gap := repos.LinearLabelGap{
 			TeamID:  "team-42",
@@ -514,7 +528,7 @@ func TestRepoLinearLabels_UntrustedRefused(t *testing.T) {
 		t.Parallel()
 		called := false
 		glue := newRepoLinearLabels(mapGetenv(map[string]string{"LINEAR_API_KEY": "lin_env"}))
-		glue.newAdmin = func(string) linearadmin.Admin {
+		glue.newAdmin = func(string, string) linearadmin.Admin {
 			called = true
 			return &fakeGlueLinearAdmin{}
 		}
@@ -532,7 +546,7 @@ func TestRepoLinearLabels_UntrustedRefused(t *testing.T) {
 		t.Parallel()
 		called := false
 		glue := newRepoLinearLabels(mapGetenv(map[string]string{"LINEAR_API_KEY": "lin_env"}))
-		glue.newAdmin = func(string) linearadmin.Admin {
+		glue.newAdmin = func(string, string) linearadmin.Admin {
 			called = true
 			return &fakeGlueLinearAdmin{}
 		}
@@ -679,7 +693,7 @@ func TestRepoLinearLabels_ConfigFileSafety(t *testing.T) {
 				dir := writeTestSkillsConfig(t, tt.json)
 				called := false
 				glue := newRepoLinearLabels(nil)
-				glue.newAdmin = func(string) linearadmin.Admin {
+				glue.newAdmin = func(string, string) linearadmin.Admin {
 					called = true
 					return &fakeGlueLinearAdmin{}
 				}
@@ -702,7 +716,7 @@ func TestRepoLinearLabels_ConfigFileSafety(t *testing.T) {
 		t.Parallel()
 		fake := &fakeGlueLinearAdmin{}
 		glue := newRepoLinearLabels(nil)
-		glue.newAdmin = func(string) linearadmin.Admin { return fake }
+		glue.newAdmin = func(string, string) linearadmin.Admin { return fake }
 
 		bad := "\x1b[8mhidden\roverwrite"
 		gap := repos.LinearLabelGap{
@@ -766,6 +780,95 @@ func TestNewRepoAddModel_LocalLinearLabelsBoundary(t *testing.T) {
 		rm := updated.(repos.RepoAddModel)
 		if cmd != nil || !rm.Done() {
 			t.Fatalf("expected Linear labels suppressed under --host; cmd=%v done=%v", cmd != nil, rm.Done())
+		}
+	})
+}
+
+func TestRepoLinearLabelsUseAPIURL_RepoSettings_AC309801(t *testing.T) {
+	t.Parallel()
+
+	const apiURL = "https://linear.example.test/graphql"
+	declaredDir := writeTestSkillsConfig(t, `{"trackerConfig":{"linear":{"team":"Team","apiUrl":"`+apiURL+`"}}}`)
+	undeclaredDir := writeTestSkillsConfig(t, `{"trackerConfig":{"linear":{"team":"Team"}}}`)
+	unusableDir := writeTestSkillsConfig(t, `{"trackerConfig":{"linear":{"team":"Team","apiUrl":"http://linear.example.test/graphql"}}}`)
+	ambient := map[string]string{"LINEAR_API_KEY": "lin_env"}
+
+	type call struct{ key, endpoint string }
+	tests := []struct {
+		name      string
+		dir       string
+		storedKey string
+		wantCalls []call
+		wantClass string
+	}{
+		{
+			name: "declared URL takes the stored key", dir: declaredDir, storedKey: "lin_stored",
+			wantCalls: []call{{"lin_stored", apiURL}, {"lin_stored", apiURL}},
+		},
+		{name: "declared URL never takes the ambient key", dir: declaredDir, wantClass: "missing Linear API key"},
+		{name: "unusable URL takes no key", dir: unusableDir, storedKey: "lin_stored", wantClass: "invalid Linear API URL"},
+		{
+			name: "undeclared keeps the stored key on Linear", dir: undeclaredDir, storedKey: "lin_stored",
+			wantCalls: []call{{"lin_stored", ""}, {"lin_stored", ""}},
+		},
+		{
+			name: "undeclared keeps the ambient fallback", dir: undeclaredDir,
+			wantCalls: []call{{"lin_env", ""}, {"lin_env", ""}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var calls []call
+			glue := newRepoLinearLabels(mapGetenv(ambient))
+			glue.newAdmin = func(key, endpoint string) linearadmin.Admin {
+				calls = append(calls, call{key, endpoint})
+				return &fakeGlueLinearAdmin{teams: []linearadmin.Team{{ID: "t-1", Name: "Team"}}}
+			}
+			repo := &pb.Repo{LocalPath: tt.dir, LinearApiKey: tt.storedKey, IsTrusted: true}
+
+			if got := glue.LinearLabelTarget(repo); got != (tt.wantClass == "") {
+				t.Errorf("LinearLabelTarget() = %v, want %v", got, tt.wantClass == "")
+			}
+			_, err := glue.CheckLinearLabels(context.Background(), repo)
+			if got := linearadmin.ErrorClass(err, ""); got != tt.wantClass || (err == nil) != (tt.wantClass == "") {
+				t.Errorf("CheckLinearLabels() error = %v, want class %q", err, tt.wantClass)
+			}
+			res := glue.CreateLinearLabels(context.Background(), repo, repos.LinearLabelGap{TeamID: "t-1", Missing: []string{"epic"}})
+			want := repos.LinearLabelResult{Created: []string{"epic"}}
+			if tt.wantClass != "" {
+				want = repos.LinearLabelResult{Failed: []repos.LinearLabelFailure{{Name: "epic", Class: tt.wantClass}}}
+			}
+			if !reflect.DeepEqual(res, want) {
+				t.Errorf("CreateLinearLabels() = %#v, want %#v", res, want)
+			}
+			if !reflect.DeepEqual(calls, tt.wantCalls) {
+				t.Errorf("clients built = %v, want %v", calls, tt.wantCalls)
+			}
+		})
+	}
+
+	t.Run("default newAdmin sends the key to the endpoint", func(t *testing.T) {
+		t.Parallel()
+		var gotAuth string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotAuth = r.Header.Get("Authorization")
+			_, _ = w.Write([]byte(`{"data":{"viewer":{"id":"u1","organization":{"name":"Elsewhere"}}}}`))
+		}))
+		t.Cleanup(srv.Close)
+
+		glue := newRepoLinearLabels(nil)
+		admin := glue.newAdmin("lin_stored", srv.URL)
+		if admin == nil {
+			t.Fatal("newAdmin() = nil, want a client")
+		}
+		viewer, err := admin.Viewer(context.Background())
+		if err != nil || viewer.Organization != "Elsewhere" || gotAuth != "lin_stored" {
+			t.Fatalf("Viewer() = %v, %v with Authorization %q", viewer, err, gotAuth)
+		}
+		if got := glue.newAdmin("  ", srv.URL); got != nil {
+			t.Fatalf("newAdmin(blank, endpoint) = %#v, want nil", got)
 		}
 	})
 }

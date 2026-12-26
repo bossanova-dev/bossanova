@@ -116,8 +116,6 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
   public var repoID: String
   public var repoDisplayName: String
   public var repoOriginURL: String
-  /// The repository mark the session's daemon has chosen; nil or empty follows the default.
-  public var repoMarkChoice: RepoMarkChoice?
   public var organizationID: String
   public var daemonID: String
   public var branchName: String
@@ -298,7 +296,6 @@ public struct Session: Sendable, Equatable, Identifiable, Codable {
     self.isOrchestrator = try values.decode(Bool.self, forKey: .isOrchestrator)
     self.isRepairPaused = try values.decodeIfPresent(Bool.self, forKey: .isRepairPaused) ?? false
     self.prState = try values.decodeIfPresent(String.self, forKey: .prState) ?? ""
-    self.repoMarkChoice = try values.decodeIfPresent(RepoMarkChoice.self, forKey: .repoMarkChoice)
     self.autoArchiveReason = try values.decodeIfPresent(AutoArchiveReason.self, forKey: .autoArchiveReason)
     self.autoArchiveHold = try values.decodeIfPresent(AutoArchiveHold.self, forKey: .autoArchiveHold)
     self.parentSessionID = try values.decodeIfPresent(String.self, forKey: .parentSessionID) ?? ""

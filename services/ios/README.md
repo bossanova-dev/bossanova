@@ -17,6 +17,10 @@ needs a sign-in; there is no daemon on a phone.
 Colours, sizes and icons come from the web through `Token`, `Palette`, `Scale` and `Image(web:)`.
 Liquid Glass is only for what floats over content: bars, buttons and the reply box.
 
+Every form, list and sheet is built from the parts in `Sources/BossMobile/FormParts.swift`: rows,
+pickers, fields, notes, loading and error states, and the bar buttons. Add to those parts rather than
+styling a row on one screen.
+
 ## Build and run
 
 ```sh

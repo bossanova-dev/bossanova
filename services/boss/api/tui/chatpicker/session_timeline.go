@@ -15,7 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/recurser/boss/internal/domain/prverdict"
 	"github.com/recurser/bossalib/attention"
+	"github.com/recurser/bossalib/kit/vcs"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
 	"google.golang.org/protobuf/proto"
@@ -101,11 +103,13 @@ func timelineLabelInputs(chats []*pb.AgentChat, sessionTitle string) string {
 func (m Model) neededQuestion() string {
 	question := m.neededAsk()
 	a := m.session.GetAttention()
-	if question == "" || m.checklistNamesLevel() && !hasReason(a.GetLoweredBy()) {
+	// A level says how sure verify is of work a person signs off. Beside a
+	// fault it reads as a contradiction.
+	if question == "" || a.GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX || m.checklistNamesLevel() && !hasReason(a.GetLoweredBy()) {
 		return question
 	}
 	if sentence := attention.ConfidenceSentence(a.GetConfidenceLevel(), a.GetLoweredBy()); sentence != "" {
-		return question + "\n\n" + sentence
+		return question + "\n\nConfidence is " + strings.ToLower(sentence[:1]) + sentence[1:]
 	}
 	return question
 }
@@ -153,10 +157,7 @@ func (m Model) neededAsk() string {
 		}
 		return strings.Join(lines, "\n")
 	case pb.AttentionKind_ATTENTION_KIND_FIX:
-		if len(a.GetParkCodes()) > 0 {
-			return blockedParkNeeded(a)
-		}
-		return "How should the agent proceed after this failure?"
+		return fixNeeded(m.session)
 	case pb.AttentionKind_ATTENTION_KIND_MERGE:
 		return "Should this PR be merged?"
 	default:
@@ -164,18 +165,15 @@ func (m Model) neededAsk() string {
 	}
 }
 
-// blockedParkNeeded is what keeps a blocked verify park from merging, in
-// plain words: each open checklist item its park note recorded, or what the
-// park is about.
-func blockedParkNeeded(a *pb.SessionAttention) string {
-	var lines []string
-	if items := a.GetOpenItems(); len(items) > 0 {
-		lines = append(lines, "Open in the PR checklist:")
-		for _, item := range items {
-			lines = append(lines, "  • "+item)
-		}
-	} else {
-		lines = append(lines, "Verify is blocked: "+strings.Join(attention.ParkCategories(a.GetParkCodes()), ", ")+".")
+// fixNeeded is what is wrong with a session that needs a fix, what the operator
+// can do about it, then each open checklist item its park recorded. The items
+// come last because a short terminal cuts the end.
+func fixNeeded(s *pb.Session) string {
+	a := s.GetAttention()
+	lines, choice := attention.FixGuidance(a, prverdict.ApproveCommand(s.GetPrNumber(), strings.ToLower(vcs.RepoSlug(s.GetRepoOriginUrl()))))
+	lines = append(lines, "What you can do: "+choice)
+	for _, item := range a.GetOpenItems() {
+		lines = append(lines, "  • "+item)
 	}
 	return strings.Join(lines, "\n")
 }

@@ -111,7 +111,7 @@ public struct DropdownMenusPreview: View {
         MenuPanelShot {
           PickPanel(
             placeholder: "Find a repository…", isWide: false, selected: world.repositories.first?.id,
-            groups: { q in PickGroups.menu(world.repositories.map { PickRow(value: $0.id, label: $0.displayName, mark: RepoMarks(sessions: world.sessions).mark($0)) }, query: q) },
+            groups: { q in PickGroups.menu(world.repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) },
             query: .constant("")
           ) { _ in }
         }

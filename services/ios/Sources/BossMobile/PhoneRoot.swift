@@ -63,7 +63,9 @@ struct SignedInRoot: View {
     }
     .overlay { Drawer(model: model, isSettingsShown: $isSettingsShown) }
     .overlay(alignment: .top) { BannerHost(model: model) }
+    // Outside the sheets, so every sheet's frame can show the toast over itself.
     .modifier(SessionSheets(model: model, isSettingsShown: $isSettingsShown))
+    .environment(model)
     .onChange(of: model.selectedSessionID) {
       model.sessionSelected(list.sessions.first { $0.id == model.selectedSessionID })
     }
@@ -127,6 +129,8 @@ struct SessionSheets: ViewModifier {
 /// The web's toast as a glass capsule under the status bar, with Undo while it is up.
 struct BannerHost: View {
   let model: AppModel
+  /// A sheet draws its own over the one beneath it, which alone speaks, taps and times the toast.
+  var isRoot = true
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
@@ -147,12 +151,13 @@ struct BannerHost: View {
         }
         .padding(.horizontal, Scale.sp16)
         .padding(.vertical, b.undo == nil ? Scale.sp14 : Scale.sp4)
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+        .glassEffect(.regular.tint(Palette.content.opacity(0.92)).interactive(), in: .rect(cornerRadius: 24))
         .padding(.horizontal, Phone.gutter)
         .onTapGesture { close(b) }
         .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
         .accessibilityElement(children: .contain)
         .task(id: b.id) {
+          guard isRoot else { return }
           AccessibilityNotification.Announcement(b.text).post()
           do { try await Task.sleep(for: .seconds(b.isError || b.undo != nil ? 6 : 3)) } catch { return }
           close(b)
@@ -160,6 +165,10 @@ struct BannerHost: View {
       }
     }
     .animation(.snappy(duration: 0.3), value: model.banner)
+    .sensoryFeedback(trigger: model.banner?.id) { _, new in
+      guard isRoot, new != nil, let b = model.banner else { return nil }
+      return b.isError ? .error : .success
+    }
   }
 
   func close(_ b: AppModel.Banner) {

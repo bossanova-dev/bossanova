@@ -810,12 +810,24 @@ message UpdateRepoRequest {
   // Repo.default_subagent_pool). Absent leaves it unchanged; empty or
   // "anthropic" clears it; any other value must name an upstream pool.
   optional string default_subagent_pool = 26;
-  // The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-  // empty returns to the default.
-  optional string mark_color = 27;
-  optional string mark_icon = 28;
+  reserved 27, 28;
+  reserved "mark_color", "mark_icon";
   optional bool should_archive_sessions_after_pr_close = 29;
   optional bool should_archive_idle_sessions = 30;
+  // Named tracker keys to set or clear, at most one entry per name; a stored
+  // name that is absent keeps its value. Write-only and local-only: no response
+  // carries a value, and the stream UpdateRepoCommand has no such field.
+  // Additive: an older daemon ignores it, which a caller can tell because
+  // Repo.tracker_key_names then lacks a name it set.
+  repeated TrackerKeyUpdate tracker_key_updates = 31;
+}
+
+// TrackerKeyUpdate sets or clears one named tracker key of a repository.
+message TrackerKeyUpdate {
+  // The environment variable sessions and gates receive the key in, such as
+  // ISSUES_LINEAR_API_KEY. LINEAR_API_KEY itself is UpdateRepoRequest.linear_key.
+  string name = 1;
+  SecretUpdate key = 2;
 }
 
 message UpdateRepoResponse {

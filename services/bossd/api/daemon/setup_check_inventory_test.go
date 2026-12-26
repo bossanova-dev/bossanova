@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,24 +27,28 @@ type inventoryReaderStub struct {
 	failed         string
 	err            error
 	calls          []string
+	endpoints      []string
 }
 
-func (r *inventoryReaderStub) ListTeams(_ context.Context, key string) ([]setupcheck.TrackerTeam, error) {
+func (r *inventoryReaderStub) ListTeams(_ context.Context, endpoint, key string) ([]setupcheck.TrackerTeam, error) {
 	r.calls = append(r.calls, "teams")
+	r.endpoints = append(r.endpoints, endpoint)
 	if r.failed == "teams" {
 		return nil, r.err
 	}
 	return r.teams, nil
 }
-func (r *inventoryReaderStub) ListStates(_ context.Context, key, team string) ([]string, error) {
+func (r *inventoryReaderStub) ListStates(_ context.Context, endpoint, key, team string) ([]string, error) {
 	r.calls = append(r.calls, "states")
+	r.endpoints = append(r.endpoints, endpoint)
 	if r.failed == "states" {
 		return nil, r.err
 	}
 	return r.states, nil
 }
-func (r *inventoryReaderStub) FindLabels(_ context.Context, key, team string, names []string) ([]string, error) {
+func (r *inventoryReaderStub) FindLabels(_ context.Context, endpoint, key, team string, names []string) ([]string, error) {
 	r.calls = append(r.calls, "labels")
+	r.endpoints = append(r.endpoints, endpoint)
 	if r.failed == "labels" {
 		return nil, r.err
 	}
@@ -162,6 +168,63 @@ func TestListTrackerInventory_BossInit_AC276501_AC276502_AC276503_AC276504_AC276
 			} else if !tc.missingTeam && tc.failed != "teams" {
 				if !reflect.DeepEqual(reader.calls, []string{"teams", "states", "labels", "teams", "states", "labels"}) {
 					t.Fatalf("calls=%v", reader.calls)
+				}
+			}
+		})
+	}
+}
+
+func TestSetupCheckSkipsUntrustedAPIURL_BossInit_AC309802_AC309803(t *testing.T) {
+	const usable = "https://issues.example.test/graphql"
+	for _, tc := range []struct {
+		name, tracker, apiURL string
+		trusted               bool
+		wantEndpoints         []string
+		wantStatus            pb.SetupCheckStatus
+	}{
+		{name: "untrusted", tracker: "linear", apiURL: usable, wantStatus: pb.SetupCheckStatus_SETUP_CHECK_STATUS_BLOCKED},
+		{name: "trusted unusable", tracker: "linear", apiURL: "http://issues.example.test/graphql", trusted: true, wantStatus: pb.SetupCheckStatus_SETUP_CHECK_STATUS_BLOCKED},
+		{name: "trusted usable", tracker: "linear", apiURL: usable, trusted: true, wantEndpoints: []string{usable, usable, usable}, wantStatus: pb.SetupCheckStatus_SETUP_CHECK_STATUS_OK},
+		{name: "github", tracker: "github", apiURL: usable, wantStatus: pb.SetupCheckStatus_SETUP_CHECK_STATUS_OK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			config := `{"trackerConfig":{"linear":{"apiUrl":"` + tc.apiURL + `"}}}`
+			if err := os.WriteFile(filepath.Join(dir, ".boss-skills.json"), []byte(config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			srv, repos, _ := newSetupCheckTestServer(t, dir)
+			repo := repos.repos[0]
+			repo.LinearAPIKey = "sentinel-never-in-checks"
+			repo.IsTrusted = tc.trusted
+			fields := repoCheckResolverFields()
+			for i := range fields {
+				switch fields[i].Key {
+				case domain.RepoSetupKeyTracker:
+					fields[i].Value = tc.tracker
+				case domain.RepoSetupKeyTrackerTeam:
+					fields[i].Value = "Example"
+				}
+			}
+			fields = append(fields, domain.RepoSetupField{Key: domain.RepoSetupKeyTrackerStates, Value: `{"unplanned":"Todo","planned":"Todo","inProgress":"Todo","inReview":"Todo"}`}, domain.RepoSetupField{Key: domain.RepoSetupKeyTrackerLabels, Value: `[{"kind":"pipeline","role":"epic","name":"epic"}]`}, domain.RepoSetupField{Key: domain.RepoSetupKeyTrackerRepository, Value: "acme/app"})
+			srv.repoSetup = &stubRepoSetupResolver{fields: fields}
+			reader := &inventoryReaderStub{teams: []setupcheck.TrackerTeam{{ID: "team", Name: "Example", Key: "EX"}}, states: []string{"Todo"}, labels: []string{"epic"}}
+			srv.setupProbes.Tracker = reader
+
+			resp, err := srv.ListSetupChecks(t.Context(), connect.NewRequest(&pb.ListSetupChecksRequest{RepoId: repo.ID}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(reader.endpoints, tc.wantEndpoints) {
+				t.Errorf("Linear calls went to %q, want %q", reader.endpoints, tc.wantEndpoints)
+			}
+			for _, id := range []string{"tracker-states", "tracker-labels"} {
+				got := findProtoCheck(t, resp.Msg.Checks, id)
+				if got.Status != tc.wantStatus {
+					t.Errorf("%s = %v, want %v", id, got, tc.wantStatus)
+				}
+				if text := got.String(); strings.Contains(text, "sentinel-never-in-checks") || strings.Contains(text, "issues.example.test") {
+					t.Errorf("%s leaked the key or URL: %s", id, text)
 				}
 			}
 		})

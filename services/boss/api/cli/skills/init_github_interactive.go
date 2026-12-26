@@ -30,6 +30,11 @@ func (iv *initInterview) askTracker() error {
 	if iv.opts.tracker == "linear" && iv.cmd.Flags().Changed("github-repo") {
 		return errors.New("--github-repo requires --tracker github")
 	}
+	if iv.opts.tracker == "linear" {
+		if err := requireLinearEndpoint(iv.dir); err != nil {
+			return err
+		}
+	}
 	return iv.opts.repo.readCredentials(iv.cmd.InOrStdin(), iv.getenv)
 }
 

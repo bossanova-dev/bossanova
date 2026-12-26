@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/recurser/boss/api/tui/ui"
-	"github.com/recurser/bossalib/attention"
 	"github.com/recurser/bossalib/displaystatus"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -29,12 +28,11 @@ func (h Model) BoardSessions() []*pb.Session {
 
 func homeFilterHaystack(sess *pb.Session) string {
 	status := sess.GetDisplayLabel()
-	if att := sess.GetAttention(); att != nil && !displaystatus.IsStateEndingLabel(status) && showsAttentionStatus(sess) {
+	if att := sess.GetAttention(); att != nil && !displaystatus.IsStateEndingLabel(status) && (att.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || showsAttentionStatus(sess)) {
 		// Progress labels are stable; the rendered spinner is deliberately excluded,
-		// and an ask's cell is matched by its resting text.
+		// and a merge cell is matched by its resting text.
 		// A served phrase is matched with its detail line, so an area the
-		// phrase counts as "+N" is still found. A Needs you row is matched by
-		// its phrase and by the kind and reason it draws.
+		// phrase counts as "+N" is still found.
 		if phrase := att.GetStatusPhrase(); phrase != "" {
 			status = phrase
 		} else if att.GetKind() == pb.AttentionKind_ATTENTION_KIND_IN_PROGRESS {
@@ -43,12 +41,7 @@ func homeFilterHaystack(sess *pb.Session) string {
 			status = ansi.Strip((Model{}).renderAttentionStatus(sess, false))
 		}
 	}
-	// A fix row draws its kind, so its PR state is matched here.
-	if sess.GetAttention().GetKind() == pb.AttentionKind_ATTENTION_KIND_FIX {
-		status += " " + sess.GetDisplayLabel()
-	}
-	fields := []string{sess.GetRepoDisplayName(), sess.GetTitle(), sess.GetBranchName(), sess.GetTrackerId(), status, ui.SessionStatusDetail(sess),
-		attention.AskLabel(sess.GetAttention().GetKind()), attention.AskReason(sess.GetAttention())}
+	fields := []string{sess.GetRepoDisplayName(), sess.GetTitle(), sess.GetBranchName(), sess.GetTrackerId(), status, ui.SessionStatusDetail(sess)}
 	if sess.PrNumber != nil {
 		fields = append(fields, fmt.Sprintf("#%d", sess.GetPrNumber()))
 	}

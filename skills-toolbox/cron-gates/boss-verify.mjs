@@ -37,8 +37,8 @@
 //
 // The gate's environment (decided, no scheduler change): the scheduler hands a gate the daemon's own
 // env plus REPO_DIR — no BOSS_BIN, no BOSS_SOCKET. The configured tracker needs its credential:
-// LINEAR_API_KEY for Linear, the host's gh login for GitHub. Both service managers bake the
-// shared service PATH (Homebrew, /usr/local/bin, ~/.local/bin) and BOSS_SETTINGS_PATH into that env,
+// LINEAR_API_KEY for Linear (each team's own variable where several teams are listed), the host's gh
+// login for GitHub. Both service managers bake the shared service PATH (Homebrew, /usr/local/bin, ~/.local/bin) and BOSS_SETTINGS_PATH into that env,
 // and `resolveBossBinary` adds $BOSS_BIN and <repo>/bin/boss on top, so `boss` resolves for every
 // standard install and finds the daemon socket through the same settings file. A non-standard host
 // (a dev daemon run from a checkout against another repo, say) is what the exit-0 fallback covers;
@@ -78,9 +78,12 @@ export function evaluateBossVerifyGate({ argv = [], env = process.env, deps = {}
   const failureExit = eventPrUrl ? EXIT_COULD_NOT_EVALUATE : 1
   let trackerName
   try {
-    const config = (deps.loadConfig ?? loadSkillConfig)({ cwd: deps.cwd ?? process.cwd() })
+    const config = (deps.loadConfig ?? loadSkillConfig)({
+      cwd: deps.cwd ?? process.cwd(),
+      bindTeam: false,
+    })
     trackerName = configuredTrackerName({ env, config })
-    const gap = trackerCredentialGap({ tracker: trackerName, env })
+    const gap = trackerCredentialGap({ tracker: trackerName, env, config })
     if (gap) return { exitCode: failureExit, lines: [`${PREFIX}: ${gap}`] }
   } catch (error) {
     return { exitCode: failureExit, lines: [`${PREFIX}: ${error?.message ?? String(error)}`] }
@@ -154,6 +157,7 @@ export function evaluateBossVerifyGate({ argv = [], env = process.env, deps = {}
     lines.push(
       `${PREFIX}: judge failed for ${failedJudges.length} candidate(s): ${failedJudges.map((r) => `#${r.pr} (${r.judgeFailed})`).join(', ')}`,
     )
+  for (const failure of result.trackerFailures ?? []) lines.push(`${PREFIX}: ${failure}`)
   if (refresh?.health) lines.push(`${PREFIX}: health: ${refresh.health}`)
   if (result.idle) lines.push(`${PREFIX}: idle: ${result.idle}`)
   if (result.unchanged) lines.push(`${PREFIX}: unchanged since the last quiet tick`)

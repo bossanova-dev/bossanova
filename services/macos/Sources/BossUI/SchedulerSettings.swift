@@ -52,7 +52,6 @@ private struct SchedulerContentPage: View {
   var organizationID: String?
   @SharedReader(.scheduledJobs) var allJobs
   @SharedReader(.repositories) var repositories
-  @SharedReader(.sessions) var list
   @Dependency(\.date.now) var now
   @State var editing: Editing?
   @State var query = ""
@@ -88,9 +87,7 @@ private struct SchedulerContentPage: View {
   var body: some View {
     SettingsListPage("Scheduler") {
       SettingsTools(placeholder: "Filter by name…", query: $query) {
-        SettingsListFilter(
-          allLabel: "All repositories", options: Array(Set(jobs.map(repoName))).sorted(), selection: $repository,
-          mark: { name in repoMark(jobs.first { repoName($0) == name }) })
+        SettingsListFilter(allLabel: "All repositories", options: Array(Set(jobs.map(repoName))).sorted(), selection: $repository)
       } actions: {
         Button("New schedule") { editing = .new }.pillButton(.accent)
       }
@@ -109,7 +106,7 @@ private struct SchedulerContentPage: View {
           SettingsNameCell(avatar: .icon(.clock), title: job.name, sub: ScheduleWords.line(job, chat: chatNames[job.targetChatID]))
           SettingsCell(text: job.skill, isMono: true)
           SettingsCell(text: job.schedule, isMono: true)
-          SettingsCell(text: repoName(job), mark: repoMark(job))
+          SettingsCell(text: repoName(job))
           SettingsCell(text: job.machineName)
           trailing(job).help(runLine(job))
         }
@@ -139,15 +136,7 @@ private struct SchedulerContentPage: View {
   }
 
   func repoName(_ job: ScheduledJob) -> String {
-    repository(of: job)?.displayName ?? job.repoID
-  }
-
-  func repository(of job: ScheduledJob) -> Repository? {
-    repositories.first { $0.machineRepoIDs[job.machineID] == job.repoID }
-  }
-
-  func repoMark(_ job: ScheduledJob?) -> RepoMark? {
-    job.flatMap(repository(of:)).map { model.repoMarks(sessions: list.sessions, repositories: repositories).mark($0) }
+    repositories.first { $0.machineRepoIDs[job.machineID] == job.repoID }?.displayName ?? job.repoID
   }
 
   func setEnabled(_ job: ScheduledJob, _ on: Bool) {

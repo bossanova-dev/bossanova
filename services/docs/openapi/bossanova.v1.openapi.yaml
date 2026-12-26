@@ -26964,21 +26964,6 @@ components:
             Absent leaves it unchanged; empty or "anthropic" clears it. Additive:
              older clients omit it and observe no change, so no version transform is
              needed. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        markColor:
-          type:
-            - string
-            - "null"
-          title: mark_color
-          description: |-
-            The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-             empty returns to the default. Additive: older clients omit it, so no
-             version transform is needed. See
-             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        markIcon:
-          type:
-            - string
-            - "null"
-          title: mark_icon
         shouldArchiveSessionsAfterPrClose:
           type:
             - boolean
@@ -28517,18 +28502,6 @@ components:
              default. A pool name is not secret. Additive field: older clients ignore
              it; no dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        markColor:
-          type: string
-          title: mark_color
-          description: |-
-            The chosen repository mark: a color token name and an icon name, never a
-             hex value. Empty means the default for the repository's owner/name (see
-             lib/bossalib/repomark), as does a name the reader does not know. Sealed
-             with the other settings bosso never reads. Additive fields; no dated API
-             bump. See docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        markIcon:
-          type: string
-          title: mark_icon
         shouldArchiveSessionsAfterPrClose:
           type: boolean
           title: should_archive_sessions_after_pr_close
@@ -28543,6 +28516,17 @@ components:
           description: |-
             Whether the daemon archives a session that has no pull request once it has
              been idle for 7 days. Same defaults and compatibility as the field above.
+        trackerKeyNames:
+          type: array
+          items:
+            type: string
+          title: tracker_key_names
+          description: |-
+            The names, sorted, of the repository's stored named tracker keys: the
+             environment variables its sessions and gates receive. Never a value, on
+             any path. Sealed with the other settings bosso never reads. Additive:
+             older clients ignore it; no dated API bump. See
+             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff
       title: Repo
       additionalProperties: false
       description: Repo represents a registered Git repository.
@@ -28815,16 +28799,6 @@ components:
              dated API bump. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
           $ref: '#/components/schemas/bossanova.v1.SealedBody'
-        markColor:
-          type: string
-          title: mark_color
-          description: |-
-            Projections of Repo.mark_color and Repo.mark_icon; a sealed repository's
-             ride in sealed_body with its scripts. Additive; no dated API bump. See
-             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        markIcon:
-          type: string
-          title: mark_icon
       title: RepoSettings
       additionalProperties: false
       description: |-
@@ -31546,17 +31520,6 @@ components:
              as tracker_id is: the orchestrator never reads it. No dated API bump:
              additive output field older clients ignore. See
              docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        repoMarkColor:
-          type: string
-          title: repo_mark_color
-          description: |-
-            Projections of the repository's chosen mark, filled by the daemon like
-             repo_display_name; empty means the default mark (see Repo.mark_color).
-             Additive output fields; no dated API bump. See
-             docs/structure/contracts.md#skipping-a-bump-justify-it-in-the-diff.
-        repoMarkIcon:
-          type: string
-          title: repo_mark_icon
         parentArchivedMergedCount:
           type: integer
           title: parent_archived_merged_count
@@ -34814,6 +34777,21 @@ components:
         - TRACKER_ISSUE_LEASE_SCOPE_ORGANIZATION
         - TRACKER_ISSUE_LEASE_SCOPE_DAEMON
       description: TrackerIssueLeaseScope identifies the coordinator that arbitrates a lease.
+    bossanova.v1.TrackerKeyUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          title: name
+          description: |-
+            The environment variable sessions and gates receive the key in, such as
+             ISSUES_LINEAR_API_KEY. LINEAR_API_KEY itself is UpdateRepoRequest.linear_key.
+        key:
+          title: key
+          $ref: '#/components/schemas/bossanova.v1.SecretUpdate'
+      title: TrackerKeyUpdate
+      additionalProperties: false
+      description: TrackerKeyUpdate sets or clears one named tracker key of a repository.
     bossanova.v1.TrackerRank:
       type: object
       properties:
@@ -36067,17 +36045,6 @@ components:
           description: |-
             Absent leaves it unchanged; empty or "anthropic" clears it. Additive: an
              older daemon drops it, so bosso sends it only when set.
-        markColor:
-          type:
-            - string
-            - "null"
-          title: mark_color
-          description: The repository mark. An older daemon drops these and answers with no mark.
-        markIcon:
-          type:
-            - string
-            - "null"
-          title: mark_icon
         shouldArchiveSessionsAfterPrClose:
           type:
             - boolean
@@ -36216,19 +36183,6 @@ components:
             Default subagent pool for the repo's new sessions (see
              Repo.default_subagent_pool). Absent leaves it unchanged; empty or
              "anthropic" clears it; any other value must name an upstream pool.
-        markColor:
-          type:
-            - string
-            - "null"
-          title: mark_color
-          description: |-
-            The repository mark (see Repo.mark_color). Absent leaves it unchanged;
-             empty returns to the default.
-        markIcon:
-          type:
-            - string
-            - "null"
-          title: mark_icon
         shouldArchiveSessionsAfterPrClose:
           type:
             - boolean
@@ -36239,6 +36193,17 @@ components:
             - boolean
             - "null"
           title: should_archive_idle_sessions
+        trackerKeyUpdates:
+          type: array
+          items:
+            $ref: '#/components/schemas/bossanova.v1.TrackerKeyUpdate'
+          title: tracker_key_updates
+          description: |-
+            Named tracker keys to set or clear, at most one entry per name; a stored
+             name that is absent keeps its value. Write-only and local-only: no response
+             carries a value, and the stream UpdateRepoCommand has no such field.
+             Additive: an older daemon ignores it, which a caller can tell because
+             Repo.tracker_key_names then lacks a name it set.
       title: UpdateRepoRequest
       additionalProperties: false
     bossanova.v1.UpdateRepoResponse:

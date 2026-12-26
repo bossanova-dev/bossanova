@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/recurser/boss/api/cli/cliutil"
+	"github.com/recurser/boss/internal/domain/prverdict"
 	"github.com/recurser/boss/internal/domain/rpc"
 	"github.com/recurser/bossalib/attention"
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -158,7 +158,7 @@ func buildSignOffRow(s *pb.Session, now time.Time) prSignOffRowJSON {
 		Asks:      append([]string(nil), att.GetAsks()...),
 		ParkCodes: append([]string(nil), att.GetParkCodes()...),
 	}
-	row.ApproveCommand = approveCommand(pr, row.Repo)
+	row.ApproveCommand = prverdict.ApproveCommand(pr, row.Repo)
 	if since, ok := signOffSince(att); ok {
 		row.Since = cliutil.Rfc3339OrEmpty(att.GetSince())
 		d := now.Sub(since)
@@ -168,40 +168,6 @@ func buildSignOffRow(s *pb.Session, now time.Time) prSignOffRowJSON {
 		}
 	}
 	return row
-}
-
-func approveCommand(pr int32, repo string) string {
-	if pr <= 0 {
-		return ""
-	}
-	if repo == "" || containsControlChar(repo) {
-		return fmt.Sprintf("boss pr approve %d", pr)
-	}
-	return fmt.Sprintf("boss pr approve %d --repo %s", pr, shellQuoteRepo(repo))
-}
-
-func containsControlChar(s string) bool {
-	for _, r := range s {
-		if unicode.IsControl(r) {
-			return true
-		}
-	}
-	return false
-}
-
-func shellQuoteRepo(s string) string {
-	if s == "" {
-		return "''"
-	}
-	for _, r := range s {
-		switch {
-		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-		case r == '_' || r == '.' || r == '/' || r == '-':
-		default:
-			return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-		}
-	}
-	return s
 }
 
 func signOffTitle(s *pb.Session) string {

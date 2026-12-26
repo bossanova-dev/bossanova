@@ -7,21 +7,15 @@ public struct PickRow: Sendable, Equatable, Identifiable {
   public var label: String
   public var detail: String
   public var icon: String?
-  /// A repository row's mark, drawn in place of an icon.
-  public var mark: RepoMark?
   /// A row shown but not chosen, such as a pull request that has a session already.
   public var isEnabled: Bool
   public var id: String { value }
 
-  public init(
-    value: String, label: String, detail: String = "", icon: String? = nil, mark: RepoMark? = nil,
-    isEnabled: Bool = true
-  ) {
+  public init(value: String, label: String, detail: String = "", icon: String? = nil, isEnabled: Bool = true) {
     self.value = value
     self.label = label
     self.detail = detail
     self.icon = icon
-    self.mark = mark
     self.isEnabled = isEnabled
   }
 

@@ -112,6 +112,7 @@ go_test(
         "//services/boss/internal/adapter/daemontest",
         "//services/boss/internal/adapter/rpcerror",
         "//services/boss/internal/domain/display",
+        "//services/boss/internal/domain/prverdict",
         "//services/boss/internal/domain/rpc",
         "//services/boss/internal/domain/rpcerr",
         "@com_connectrpc_connect//:connect",

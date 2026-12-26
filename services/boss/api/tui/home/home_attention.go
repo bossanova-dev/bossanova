@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/recurser/boss/api/tui/ui"
 	"github.com/recurser/bossalib/attention"
+	"github.com/recurser/bossalib/displaystatus"
 	"github.com/recurser/bossalib/kit/config"
 
 	pb "github.com/recurser/bossalib/gen/bossanova/v1"
@@ -172,19 +173,42 @@ func sectionRule(title string, width int) string {
 	return ui.StyleStatusMuted.Render(strings.Repeat("─", side/2)) + " " + ui.StyleEmphasis.Render(title) + " " + ui.StyleStatusMuted.Render(strings.Repeat("─", side-side/2))
 }
 
-// renderAttentionStatus styles a row's attention cell. A row that needs a
-// person names its kind of ask (renderAskKind); the REASON column says why. An
-// in-progress row reads the daemon's status phrase, or against an older daemon
-// its progress label.
+// renderAttentionStatus styles a row's attention cell. working says an agent
+// chat of the row's session is working now (the session's served display
+// label). A daemon that serves the row's status phrase gets that phrase
+// (ui.RenderStatusPhrase), its leading mark spun while working. Against an
+// older daemon the cell keeps its kind's words. An
+// outcome the row names (fix, ready) keeps its words and colour, but the
+// spinner takes the place of its leading glyph: the PR may be ready, but the
+// agent is still at it. A verified merge keeps its check mark, because the PR
+// is mergeable whatever the agent is doing. A question or sign-off stays as it
+// is, because the agent is waiting on the operator.
 func (h Model) renderAttentionStatus(sess *pb.Session, working bool) string {
 	a := sess.GetAttention()
-	if cell, ok := h.renderAskKind(a, working); ok {
-		return cell
-	}
 	if cell, ok := ui.RenderStatusPhrase(a, h.Spinner, working); ok {
 		return cell
 	}
-	return h.renderProgressStatus(a.GetProgressLabel())
+	lead := func(resting string) string {
+		if working {
+			return h.Spinner.View()
+		}
+		return resting
+	}
+	switch a.GetKind() {
+	case pb.AttentionKind_ATTENTION_KIND_FIX:
+		return ui.StyleStatusDanger.Render(lead("") + "fix")
+	case pb.AttentionKind_ATTENTION_KIND_QUESTION:
+		return ui.StyleStatusWarning.Render("? question")
+	case pb.AttentionKind_ATTENTION_KIND_REVIEW:
+		return ui.StyleStatusWarning.Render("waiting for you")
+	case pb.AttentionKind_ATTENTION_KIND_MERGE:
+		if a.GetIsUnverified() {
+			return ui.StyleStatusSuccess.Render(lead("✓ ") + "ready")
+		}
+		return ui.StyleStatusSuccess.Render("✓ merge")
+	default:
+		return h.renderProgressStatus(a.GetProgressLabel())
+	}
 }
 
 // renderProgressStatus styles an older daemon's in-progress label as
@@ -198,10 +222,18 @@ func (h Model) renderProgressStatus(label string) string {
 }
 
 // showsAttentionStatus reports whether a row's STATUS cell reads its attention
-// rather than its display status.
+// rather than its display status. A FIX whose own state is a failure reads that
+// failure instead (displaystatus.FixShowsLabel), unless the daemon serves the
+// row's status phrase, which names the fix in the board's one grammar.
 func showsAttentionStatus(sess *pb.Session) bool {
 	a := sess.GetAttention()
-	return a != nil && a.GetKind() != pb.AttentionKind_ATTENTION_KIND_DONE
+	if a == nil || a.GetKind() == pb.AttentionKind_ATTENTION_KIND_DONE {
+		return false
+	}
+	if a.GetKind() != pb.AttentionKind_ATTENTION_KIND_FIX || !displaystatus.FixShowsLabel(sess) {
+		return true
+	}
+	return a.GetStatusPhrase() != ""
 }
 
 // homeStatusColumnWidth is the STATUS column's text width for a board: the

@@ -24,12 +24,8 @@ struct NewChatSheet: View {
     SheetFrame(title: "New chat") {
       ScrollView {
         VStack(alignment: .leading, spacing: Scale.sp16) {
-          TextField("First message to the agent", text: $message, prompt: Text("Ask \(agentName) to…").foregroundStyle(Palette.tertiary), axis: .vertical).accessibilityLabel("First message to the agent")
-            .font(.body).foregroundStyle(Palette.title).lineLimit(5...14).focused($isFocused)
-            .padding(Scale.sp16)
-            .frame(maxWidth: .infinity, minHeight: 140, alignment: .topLeading)
-            .card()
-          AgentPills(choice: $agent, options: options, fallbackAgent: session.agentName)
+          MessageField(title: "First message to the agent", prompt: "Ask \(agentName) to…", text: $message, focus: $isFocused)
+          Flow(spacing: Scale.sp8) { AgentPills(choice: $agent, options: options, fallbackAgent: session.agentName) }
           Text("Runs in this session’s worktree on \(machineName), on its branch.").font(Face.small).foregroundStyle(Palette.secondary)
         }
         .padding(Phone.gutter)
@@ -124,14 +120,16 @@ private struct NewSessionComposer: View {
         }
         .padding(Scale.sp16)
         .card()
-        Flow(spacing: Scale.sp8) { pills }
-        AgentPills(choice: $agent, options: options, fallbackAgent: defaultAgent)
+        Flow(spacing: Scale.sp8) {
+          pills
+          AgentPills(choice: $agent, options: options, fallbackAgent: defaultAgent)
+        }
         if !output.isEmpty {
           Text(output.suffix(40).joined(separator: "\n")).font(Face.monoMini).foregroundStyle(Palette.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(Scale.sp12)
-            .background(RoundedRectangle(cornerRadius: Scale.rXl).fill(Token.codeBg))
+            .codeBox()
         }
-        if let error { Text(error).font(Face.small).foregroundStyle(Token.red) }
+        if let error { ErrorNote(error) }
       }
       .padding(Phone.gutter)
     }
@@ -181,10 +179,7 @@ private struct NewSessionComposer: View {
       pick: { kind = NewSession.Kind(rawValue: $0) ?? kind })
     PickPill(
       title: repo?.displayName ?? "Repository", icon: .repo, heading: "Repository", selected: repo?.id,
-      groups: { q in
-        let marks = model.repoMarks(sessions: list.sessions, repositories: repositories)
-        return PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName, mark: marks.mark($0)) }, query: q)
-      }, pick: { repoID = $0 })
+      groups: { q in PickGroups.menu(repositories.map { PickRow(value: $0.id, label: $0.displayName) }, query: q) }, pick: { repoID = $0 })
     PickPill(
       title: onlineMachines.first { $0.id == machine }?.hostname ?? "No daemon online", icon: .device, heading: "Daemon", selected: machine,
       groups: { q in PickGroups.menu(onlineMachines.map { PickRow(value: $0.id, label: $0.hostname) }, query: q) }, pick: { machineID = $0 })
@@ -207,10 +202,7 @@ private struct NewSessionComposer: View {
         pick: { id in issue = issues.first { $0.id == id } }, query: $issueQuery)
     default:
       Button { isBranchShown = true } label: {
-        HStack(spacing: Scale.sp6) {
-          Image(web: .branch, size: Scale.iconLg).foregroundStyle(Palette.secondary)
-          Text(baseBranch.isEmpty ? (repo?.defaultBranch ?? "main") : baseBranch)
-        }
+        PillLabel(title: baseBranch.isEmpty ? (repo?.defaultBranch ?? "main") : baseBranch, icon: .branch)
       }
       .buttonStyle(.pill)
       .accessibilityLabel("Base branch")

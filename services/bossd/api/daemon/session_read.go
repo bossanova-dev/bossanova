@@ -34,7 +34,7 @@ func (s *Server) GetSession(ctx context.Context, req *connect.Request[pb.GetSess
 		p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
 		p.RepoShouldArchiveSessionsAfterMerge = repo.ShouldArchiveSessionsAfterMerge
 		p.RepoCanAutoRepair = repo.CanAutoRepair
-		HydrateRepoFields(p, repo)
+		HydrateRepoServe(p, repo)
 	}
 
 	// Hydrate PR display status from the in-memory tracker.
@@ -142,7 +142,7 @@ func (s *Server) ListSessions(ctx context.Context, req *connect.Request[pb.ListS
 		if repo, ok := repoCache[sess.RepoID]; ok {
 			p.RepoDisplayName = repo.DisplayName
 			p.RepoOriginUrl = CanonicalRepoOriginURL(repo.OriginURL)
-			HydrateRepoFields(p, repo)
+			HydrateRepoServe(p, repo)
 			var display *status.DisplayEntry
 			if s.displayTracker != nil {
 				display = s.displayTracker.Get(sess.ID)

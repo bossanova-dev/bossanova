@@ -21,7 +21,7 @@ the plan file, the description artifact and the sentinel. Only the epic path wri
   only source for `## Original notes`: copy from it, add nothing, and never re-read the tracker
   description (signed upload URLs rotate). It may be empty.
 - `PLAN_PATH` — the path the orchestrator computed with `plan-slug.mjs plan-path`. Use it exactly as given; never rebuild it.
-- `team` — the tracker team resolved in Phase 0; pass it to every team-scoped read.
+- `team` — the run's tracker team; pass it to every team-scoped read.
 - `RUN_SENTINEL`, `RUN_DIR`, `RUN_ID` — the run-file sentinel you write your outcome to. `RUN_DIR` is
   under `$TMPDIR` and is not where scratch goes.
 - `<RUN-SCRATCH-ID>` — every local file you write goes in `.linear-plans/run-<RUN-SCRATCH-ID>/`,

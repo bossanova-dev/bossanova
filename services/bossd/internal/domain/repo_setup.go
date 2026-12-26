@@ -15,6 +15,7 @@ const (
 	RepoSetupKeyTrackerLabels          = "tracker_labels"
 	RepoSetupKeyTrackerRepository      = "tracker_repository"
 	RepoSetupKeyTrackerTeamKey         = "tracker_team_key"
+	RepoSetupKeyTrackerTeams           = "tracker_teams"
 	RepoSetupKeyTracker                = "tracker"
 	RepoSetupKeyTrackerTeam            = "tracker_team"
 	RepoSetupKeyTrackerMCPServer       = "tracker_mcp_server"

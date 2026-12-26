@@ -29,7 +29,7 @@ struct SessionScreen: View {
         SessionBody(session: s, model: model, list: ChatList(), isLoading: false)
       }
     } else if $alone.loadError == nil {
-      ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.content.ignoresSafeArea())
+      PageLoading()
     } else {
       EmptyNote(title: "Session not found", message: "It may have been archived or moved.", icon: .sessions)
         .background(Palette.content.ignoresSafeArea())
@@ -170,36 +170,36 @@ struct SessionButtons: View {
 
   var body: some View {
     HStack(spacing: Scale.sp6) {
-        if model.applies(.proof, to: session) {
-          GlassIconButton(icon: .proof, label: "Review page", isOn: screen.tab == .proof, dot: session.lacksProofPage) { model.go(.proof) }
+      if model.applies(.proof, to: session) {
+        GlassIconButton(icon: .proof, label: "Review page", isOn: screen.tab == .proof, dot: session.lacksProofPage) { model.go(.proof) }
+      }
+      GlassIconButton(icon: .chat, label: "Chats", isOn: screen.tab == .chats, badge: chatCount > 1 ? chatCount : nil) {
+        model.go(screen.chatsButton)
+      }
+      GlassIconButton(icon: .info, label: "Details", isOn: screen.tab == .details) { model.go(.details) }
+      if model.applies(.serve, to: session) {
+        GlassIconButton(icon: SessionAction.serve.webIcon(for: session), label: SessionAction.serve.label(for: session)) {
+          model.perform(.serve, on: session)
         }
-        GlassIconButton(icon: .chat, label: "Chats", isOn: screen.tab == .chats, badge: chatCount > 1 ? chatCount : nil) {
-          model.go(screen.chatsButton)
-        }
-        GlassIconButton(icon: .info, label: "Details", isOn: screen.tab == .details) { model.go(.details) }
-        if model.applies(.serve, to: session) {
-          GlassIconButton(icon: SessionAction.serve.webIcon(for: session), label: SessionAction.serve.label(for: session)) {
-            model.perform(.serve, on: session)
+      }
+      if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
+        GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
+          isOpeningPage = true
+          Task {
+            await model.openReviewPage(session)
+            isOpeningPage = false
           }
         }
-        if screen.tab == .proof, model.applies(.proof, to: session), ProofLink.href(session) != nil {
-          GlassIconButton(icon: .ext, label: "Open the review page in your browser") {
-            isOpeningPage = true
-            Task {
-              await model.openReviewPage(session)
-              isOpeningPage = false
-            }
-          }
-          .disabled(isOpeningPage)
+        .disabled(isOpeningPage)
+      }
+      Spacer(minLength: 0)
+      if model.applies(.merge, to: session) {
+        // Its words give way when every other button is up.
+        ViewThatFits(in: .horizontal) {
+          merge(isShort: false)
+          merge(isShort: true)
         }
-        Spacer(minLength: 0)
-        if model.applies(.merge, to: session) {
-          // Its words give way when every other button is up.
-          ViewThatFits(in: .horizontal) {
-            merge(isShort: false)
-            merge(isShort: true)
-          }
-        }
+      }
     }
     .padding(.horizontal, Phone.gutter)
     .padding(.vertical, Scale.sp6)
@@ -250,6 +250,7 @@ struct SessionMoreMenu: View {
       }
       if actions.contains(.archive) { Section { row(.archive) } }
     } label: { Image(web: .more, size: Scale.iconXl) }
+      .plainMenu()
       .accessibilityLabel("More actions")
   }
 
@@ -275,7 +276,7 @@ struct ChatMenu: View {
     if model.capabilities.contains(.stopChats), chat.status == .working {
       Button { model.askStopChat(session, chat) } label: { Label(menu: "Stop agent…", .stop) }
     }
-    Button(role: .destructive) { model.askDeleteChat(session, chat) } label: { Label(menu: "Delete chat…", .trash) }
+    Button(role: .destructive) { model.askDeleteChat(session, chat) } label: { Label(menu: "Delete chat…", .trash) }.tint(Token.red)
   }
 }
 
@@ -296,12 +297,12 @@ struct ChatListScreen: View {
         }
         // With its machine offline the chats are not known, so none is not said.
         if list.chats.isEmpty, !list.isDaemonOffline {
-          Text(isLoading ? "Loading chats…" : "No chats yet").font(Face.body).foregroundStyle(Palette.secondary).padding(.vertical, Scale.sp32)
+          Group { if isLoading { LoadingNote("Loading chats…") } else { ListNote(text: "No chats yet") } }.padding(.vertical, Scale.sp32)
         }
         ForEach(list.newestFirst) { chat in
           Button { withAnimation(.snappy) { model.go(.chat(chat.id)) } } label: { ChatRow(chat: chat, title: labels[chat.id] ?? chat.title) }
             .buttonStyle(.plain)
-            .contextMenu { ChatMenu(session: session, chat: chat, model: model) }
+            .contextMenu { ChatMenu(session: session, chat: chat, model: model).plainMenu() }
         }
         Button { model.newChatSessionID = session.id } label: {
           HStack(spacing: Scale.sp10) {

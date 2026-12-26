@@ -157,7 +157,6 @@ public struct SessionListView: View {
       if !g.isBare {
         GroupHeader(
           label: g.label, glyph: g.glyph(grouping),
-          mark: model.repoMark(of: g, grouping: grouping, repositories: repositories),
           count: SessionGrouping.groupCount(g, filtered: model.isFiltered),
           rollup: g.family?.rollup.text, isFolded: folded.contains(g.id)) {
           if folded.contains(g.id) { folded.remove(g.id) } else { folded.insert(g.id) }
@@ -275,13 +274,10 @@ public struct SessionListView: View {
 }
 
 /// A group's band in the list (SessionsGroupList.css `.sessions-group-band`): 36pt, inset 8 and
-/// rounded on the band fill, a fold caret, the group's status glyph or repository mark, its name
-/// and its count.
+/// rounded on the band fill, a fold caret, the group's status glyph, its name and its count.
 struct GroupHeader: View {
   let label: String
   let glyph: StatusGlyph.Kind?
-  /// The repository's mark, on a group by repository.
-  var mark: RepoMark?
   /// "3", or "3 / 5" while filtered.
   let count: String
   /// Grouped by parent: the parent's rollup.
@@ -303,8 +299,7 @@ struct GroupHeader: View {
       .padding(.trailing, -Scale.sp2)
       .accessibilityLabel(isFolded ? "Expand group" : "Collapse group")
       .accessibilityValue(isFolded ? "Collapsed" : "Expanded")
-      Group { if let glyph { StatusGlyph(kind: glyph) } else if let mark { RepoMarkView(mark: mark) } }
-        .frame(width: Scale.iconLg)
+      Group { if let glyph { StatusGlyph(kind: glyph) } }.frame(width: Scale.iconLg)
       Text(label).fontWeight(.medium).foregroundStyle(Palette.body)
       Text(count).monospacedDigit().foregroundStyle(Palette.secondary)
       Spacer(minLength: 0)
@@ -318,24 +313,6 @@ struct GroupHeader: View {
     .padding(.vertical, Scale.sp2)
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
-  }
-}
-
-/// A session's repository and pull request, the repository's mark before its name.
-struct SessionReference: View {
-  let session: Session
-  let model: AppModel
-  /// What follows the reference on the same line, after a dot.
-  var suffix = ""
-
-  var body: some View {
-    let showing = model.properties.contains(.repository)
-    HStack(spacing: Scale.sp6) {
-      if showing, let mark = model.repoMark(of: session) { RepoMarkView(mark: mark) }
-      Text([session.reference(showingRepository: showing), suffix].filter { !$0.isEmpty }.joined(separator: " · "))
-        .lineLimit(1)
-        .truncationMode(.tail)
-    }
   }
 }
 
@@ -398,11 +375,11 @@ struct SessionRow: View {
     if isCompact {
       // The panel has one width, so every row keeps its reference and a wide status takes its
       // room from the title.
-      line(reference: Metrics.rowReferenceWidth, chips: false)
+      line(reference: 136, chips: false)
     } else {
       ViewThatFits(in: .horizontal) {
-        line(reference: Metrics.rowReferenceWidth, chips: true)
-        line(reference: Metrics.rowReferenceWidth, chips: false)
+        line(reference: 136, chips: true)
+        line(reference: 136, chips: false)
         line(reference: nil, chips: false)
       }
     }
@@ -441,19 +418,20 @@ struct SessionRow: View {
 
   func askText(_ ask: RowAsk) -> some View {
     let age = model.properties.contains(.updated) ? RelativeTime.rowAge(session.updatedAt, now: now) : ""
+    let place = [session.reference(showingRepository: model.properties.contains(.repository)), age]
+      .filter { !$0.isEmpty }.joined(separator: " · ")
     return VStack(alignment: .leading, spacing: 0) {
       title
       HStack(spacing: Scale.sp6) {
         if let crumb {
-          ParentCrumb(family: crumb, model: model)
+          ParentCrumb(family: crumb)
           Text("·").foregroundStyle(Palette.secondary)
         }
         if !ask.reason.isEmpty {
           Text(ask.reason).foregroundStyle(Palette.body).lineLimit(1).truncationMode(.tail).help(ask.reason)
         }
-        if !ask.reason.isEmpty { Text("·").foregroundStyle(Palette.secondary) }
-        SessionReference(session: session, model: model, suffix: age)
-          .foregroundStyle(Palette.secondary).layoutPriority(1)
+        Text(ask.reason.isEmpty ? place : "· \(place)")
+          .foregroundStyle(Palette.secondary).lineLimit(1).layoutPriority(1)
       }
       .font(.system(size: Scale.fsMini))
     }
@@ -464,11 +442,13 @@ struct SessionRow: View {
   func line(reference: CGFloat?, chips showsChips: Bool) -> some View {
     HStack(spacing: Scale.sp10) {
       if let reference {
-        SessionReference(session: session, model: model)
+        Text(session.reference(showingRepository: model.properties.contains(.repository)))
           .foregroundStyle(Palette.secondary)
+          .lineLimit(1)
+          .truncationMode(.tail)
           .frame(width: reference, alignment: .leading)
       }
-      if let crumb { ParentCrumb(family: crumb, model: model) }
+      if let crumb { ParentCrumb(family: crumb) }
       title.frame(minWidth: isCompact ? 0 : 120, maxWidth: .infinity, alignment: .leading)
       if showsChips { SessionChips(session: session, properties: model.properties).fixedSize() }
     }
@@ -571,6 +551,9 @@ struct LoadErrorState: View {
       EmptyState(title: "No sessions could be loaded", message: error.localizedDescription, isDanger: true) {
         if let account = model.account, (error as? BackendError)?.kind == .unauthenticated {
           Button("Sign In Again") { account.signInAgain() }.pillButton(.accent, small: true)
+        } else if model.isCloudOnly, model.account?.isSignedIn != true {
+          // The first run's account step shows the code to approve.
+          Button("Sign In…") { model.hasCompletedFirstRun = false }.pillButton(.accent, small: true)
         }
       }
     }

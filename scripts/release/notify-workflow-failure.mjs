@@ -1,3 +1,5 @@
+import { LINEAR_ENDPOINT } from '../../skills-toolbox/linear-gate-lib.mjs'
+
 /**
  * @typedef {{name: string, conclusion: string | null, steps?: {name: string, conclusion: string | null}[]}} Job
  * @typedef {{repo: {owner: string, repo: string}, serverUrl: string, runId: number, ref: string, workflow: string, eventName: string, sha: string}} RunContext
@@ -25,7 +27,7 @@ export async function notifyWorkflowFailure(options) {
   async function request(operation, query, variables) {
     let response
     try {
-      response = await fetch('https://api.linear.app/graphql', {
+      response = await fetch(LINEAR_ENDPOINT, {
         method: 'POST',
         headers: { authorization: apiKey, 'content-type': 'application/json' },
         body: JSON.stringify({ query, variables }),

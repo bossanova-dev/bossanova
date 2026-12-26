@@ -5,25 +5,6 @@ import Dependencies
 import Sharing
 import SwiftUI
 
-/// A sheet's frame: its title and close button on glass over the web's ground.
-struct SheetFrame<Content: View>: View {
-  let title: String
-  @ViewBuilder let content: Content
-  @Environment(\.dismiss) private var dismiss
-
-  var body: some View {
-    NavigationStack {
-      content
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.content.ignoresSafeArea())
-        .navigationTitle(title)
-        .toolbarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) { CloseButton { dismiss() } } }
-    }
-    .tint(Token.accent)
-  }
-}
-
 /// Send back: the operator's note for the repair agent.
 struct SendBackSheet: View {
   let session: Session
@@ -37,11 +18,7 @@ struct SendBackSheet: View {
       VStack(alignment: .leading, spacing: Scale.sp14) {
         Text("A repair agent picks it up in a new chat with your note. You can undo for a few seconds after sending.")
           .font(Face.body).foregroundStyle(Palette.secondary)
-        TextField("What should change?", text: $note, axis: .vertical)
-          .font(.body).lineLimit(4...10).focused($isFocused)
-          .padding(Scale.sp16)
-          .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-          .card()
+        MessageField(title: "What should change?", prompt: "What should change?", text: $note, focus: $isFocused)
         Spacer(minLength: 0)
         Button("Send back") {
           model.sendBack(session, note: note)
@@ -79,7 +56,7 @@ struct HistorySheet: View {
       } else if steps != nil {
         EmptyNote(title: "No history yet", icon: .clock)
       } else {
-        ProgressView()
+        PageLoading()
       }
     }
     .task {
@@ -168,7 +145,7 @@ struct ChatTrashSheet: View {
           .padding(Phone.gutter)
         }
       } else {
-        ProgressView()
+        PageLoading()
       }
     }
     .task {
@@ -220,44 +197,39 @@ struct LabelSheet: View {
   }
 
   var list: some View {
-    List {
-      Group {
-        if let name = naming {
-          ForEach(LabelPicker.colors, id: \.hex) { color in
-            Button { create(name, color.hex) } label: { dot(color.hex, color.name) }
-          }
-          Button("Back") { naming = nil }.foregroundStyle(Token.link)
-        } else {
-          let rows = LabelPicker.rows(all: all, attached: attached, first: first, query: query)
-          ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-            switch row {
-            case .label(let label, let isOn):
-              Button { toggle(label) } label: {
-                HStack {
-                  dot(label.color, label.name)
-                  if isOn { Image(web: .check, size: Scale.fs18).foregroundStyle(Token.accentTint) }
-                }
-              }
-              .accessibilityAddTraits(isOn ? .isSelected : [])
-            case .create(let name):
-              Button { naming = name } label: { Label(menu: "Create new label “\(name)”", .plus) }
-            }
-          }
-          if rows.isEmpty { Text("No labels yet. Type a name to create one.").foregroundStyle(Palette.secondary) }
+    TokenForm {
+      if let name = naming {
+        ForEach(LabelPicker.colors, id: \.hex) { color in
+          Button { create(name, color.hex) } label: { dot(color.hex, color.name) }
         }
+        RowButton("Back") { naming = nil }
+      } else {
+        let rows = LabelPicker.rows(all: all, attached: attached, first: first, query: query)
+        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+          switch row {
+          case .label(let label, let isOn):
+            Button { toggle(label) } label: {
+              HStack {
+                dot(label.color, label.name)
+                if isOn { Image(web: .check, size: Scale.fs18).foregroundStyle(Token.accentTint) }
+              }
+            }
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+          case .create(let name):
+            Button { naming = name } label: { Label(menu: "Create new label “\(name)”", .plus) }
+          }
+        }
+        if rows.isEmpty { ListNote(text: "No labels yet. Type a name to create one.") }
       }
-      .font(Face.body)
-      .foregroundStyle(Palette.title)
-      .listRowBackground(Palette.card)
     }
-    .tokenGround()
-    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Change or add labels…")
+    // Picking a new label's colour has nothing to search.
+    .modifier(PickSearch(isOn: naming == nil, text: $query, prompt: "Change or add labels…"))
   }
 
   func dot(_ hex: String, _ name: String) -> some View {
     HStack(spacing: Scale.sp12) {
       Circle().fill(Color(webHex: hex) ?? Palette.secondary).frame(width: Scale.sp10, height: Scale.sp10)
-      Text(name)
+      Text(name).foregroundStyle(Palette.title)
       Spacer()
     }
     .contentShape(Rectangle())
